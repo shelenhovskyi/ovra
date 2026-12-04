@@ -340,3 +340,19 @@ it("says what a working session does now from the core's activity, else from its
   expect(nowLine(working, undefined, [], true)).toBe("Writing");
   expect(nowLine({ state: "idle" }, run, [], false)).toBeNull();
 });
+
+it("names tools of no shared kind in a step and in a burst, and counts them when there are many", () => {
+  const step = (id: string, name: string, input: unknown = {}): Step => ({
+    use: use(id, name, input) as Step["use"],
+    result: result(id) as Step["result"],
+  });
+  const board = step("b1", "mcp__ovra__read_board");
+  expect(stepLabel(board, describeTool("mcp__ovra__read_board", {}, undefined).action)).toBe("Read the board");
+  expect(stepIcon(step("p1", "mcp__ovra__browser_open"))).toBe("globe");
+  expect(burstLabel([board, step("b2", "mcp__ovra__read_board"), step("r1", "mcp__redmine__get_issue")])).toBe(
+    "Read the board twice, used get issue (Redmine)",
+  );
+  expect(
+    burstLabel([board, step("r1", "mcp__redmine__get_issue"), step("p2", "mcp__ovra__post", { text: "hi" })]),
+  ).toBe("Used 3 tools");
+});

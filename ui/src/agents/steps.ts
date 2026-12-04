@@ -315,43 +315,54 @@ export function turnCost(usage: TurnUsage, billing: Billing | null): string {
   return tokens < 1000 ? `${tokens} tokens` : `${(tokens / 1000).toFixed(1)}k tokens`;
 }
 
-/** The first word of a tool's summary, as done. */
-const PAST: Record<string, string> = {
-  Run: "Ran",
-  Edit: "Edited",
-  Write: "Wrote",
-  Read: "Read",
-  Search: "Searched",
-  Find: "Found",
-  Fetch: "Fetched",
-  Start: "Started",
-  Message: "Messaged",
-  Stop: "Stopped",
-  List: "Listed",
-  Ask: "Asked",
-  Mark: "Marked",
-  Show: "Showed",
-  Use: "Used",
-};
-
-/** The first word of a tool's summary, while it runs. */
-const NOW: Record<string, string> = {
-  Run: "Running:",
-  Edit: "Editing",
-  Write: "Writing",
-  Read: "Reading",
-  Search: "Searching",
-  Find: "Finding",
-  Fetch: "Fetching",
-  Start: "Starting",
-  Message: "Messaging",
-  Stop: "Stopping",
-  List: "Listing",
-  Ask: "Asking",
-  Mark: "Marking",
-  Show: "Showing",
-  Use: "Using",
-};
+/** The first word of a tool's summary (`describeTool`), as done and while it runs. */
+const VERB_FORMS: [string, string, string][] = [
+  ["Run", "Ran", "Running:"],
+  ["Edit", "Edited", "Editing"],
+  ["Write", "Wrote", "Writing"],
+  ["Read", "Read", "Reading"],
+  ["Search", "Searched", "Searching"],
+  ["Find", "Found", "Finding"],
+  ["Fetch", "Fetched", "Fetching"],
+  ["Start", "Started", "Starting"],
+  ["Restart", "Restarted", "Restarting"],
+  ["Message", "Messaged", "Messaging"],
+  ["Stop", "Stopped", "Stopping"],
+  ["List", "Listed", "Listing"],
+  ["Ask", "Asked", "Asking"],
+  ["Answer", "Answered", "Answering"],
+  ["Mark", "Marked", "Marking"],
+  ["Show", "Showed", "Showing"],
+  ["Use", "Used", "Using"],
+  ["Push", "Pushed", "Pushing"],
+  ["Claim", "Claimed", "Claiming"],
+  ["Release", "Released", "Releasing"],
+  ["Post", "Posted", "Posting"],
+  ["Open", "Opened", "Opening"],
+  ["Go", "Went", "Going"],
+  ["Reload", "Reloaded", "Reloading"],
+  ["Click", "Clicked", "Clicking"],
+  ["Type", "Typed", "Typing"],
+  ["Press", "Pressed", "Pressing"],
+  ["Wait", "Waited", "Waiting"],
+  ["Close", "Closed", "Closing"],
+  ["Take", "Took", "Taking"],
+  ["Inspect", "Inspected", "Inspecting"],
+  ["Hover", "Hovered", "Hovering"],
+  ["Tap", "Tapped", "Tapping"],
+  ["Scroll", "Scrolled", "Scrolling"],
+  ["Drag", "Dragged", "Dragging"],
+  ["Choose", "Chose", "Choosing"],
+  ["Point", "Pointed", "Pointing"],
+  ["Resize", "Resized", "Resizing"],
+  ["Measure", "Measured", "Measuring"],
+  ["Compare", "Compared", "Comparing"],
+  ["Check", "Checked", "Checking"],
+  ["Evaluate", "Evaluated", "Evaluating"],
+  ["Swipe", "Swiped", "Swiping"],
+];
+const PAST = Object.fromEntries(VERB_FORMS.map(([verb, past]) => [verb, past]));
+const NOW = Object.fromEntries(VERB_FORMS.map(([verb, , now]) => [verb, now]));
 
 /** A step's summary without what follows a colon (a worker's task, a review summary). */
 function short(kind: ToolKind, action: string): string {
@@ -389,6 +400,7 @@ export function stepIcon(step: Step): IconName {
     case "subagent":
       return "agent";
     default:
+      if (step.use?.name.startsWith("mcp__ovra__browser_")) return "globe";
       return step.use?.name.startsWith("mcp__ovra__") ? "agent" : "more";
   }
 }
@@ -466,8 +478,25 @@ const DID: [ToolKind, (n: number, steps: Step[]) => string][] = [
   ["search", (n) => `searched ${n === 1 ? "once" : `${n} times`}`],
   ["fetch", (n) => count(n, "opened", "page")],
   ["subagent", (n) => count(n, "asked", "helper agent")],
-  ["other", (n) => count(n, "used", "tool")],
+  ["other", (n, steps) => toolsUsed(n, steps)],
 ];
+
+/** Tools of no shared kind by what they did ("read the board twice"), or "used 4 tools" when that is more than two things. */
+function toolsUsed(n: number, steps: Step[]): string {
+  const said = new Map<string, number>();
+  for (const step of steps) {
+    const use = step.use;
+    const label = use ? stepLabel(step, describeTool(use.name, use.input, use.call).action) : "";
+    said.set(label, (said.get(label) ?? 0) + 1);
+  }
+  if (said.size > 2 || said.has("")) return count(n, "used", "tool");
+  return [...said]
+    .map(([label, times]) => {
+      const lower = label.charAt(0).toLowerCase() + label.slice(1);
+      return times === 1 ? lower : `${lower} ${times === 2 ? "twice" : `${times} times`}`;
+    })
+    .join(", ");
+}
 
 function count(n: number, verb: string, noun: string): string {
   return `${verb} ${n} ${n === 1 ? noun : `${noun}s`}`;

@@ -37,7 +37,7 @@ describe("describeTool", () => {
 
   it("shows the raw input of tools it does not know, and of known tools with odd input", () => {
     expect(describeClaude("mcp__x__deploy", { env: "prod" })).toEqual({
-      action: "Use mcp__x__deploy",
+      action: "Use deploy (X)",
       object: "",
       details: [{ label: "Input", text: '{\n  "env": "prod"\n}' }],
     });

@@ -3,6 +3,7 @@
 // tools show their raw input.
 
 import type { PushPlan, ToolCall } from "../lib/protocol";
+import { mcpToolAction, ovraToolAction } from "./tool-names";
 
 type Detail = { label: string; text: string };
 
@@ -112,7 +113,8 @@ export function describeTool(tool: string, input: unknown, call: ToolCall | unde
   if (kind === "fetch" && call?.url !== undefined) {
     return done("Fetch", oneLine(call.url), [{ label: "url", text: call.url }, ...pick("prompt")]);
   }
-  return { action: `Use ${tool}`, object: "", details: [raw(input)] };
+  const ovra = tool.startsWith(IDE_PREFIX) ? ovraToolAction(tool.slice(IDE_PREFIX.length), input) : null;
+  return { action: ovra ?? mcpToolAction(tool) ?? `Use ${tool}`, object: "", details: [raw(input)] };
 }
 
 /** The tool name of a worker's push put to the person (`docs/specs/agent-push.md`); its input is a `PushPlan`. */
