@@ -1,0 +1,106 @@
+import { expect, describe as group, it } from "vitest";
+import type { Request, SessionInfo } from "../lib/protocol";
+import type { SettingsChange } from "../lib/protocol/board";
+import { CoreError, type Transport } from "../lib/transport";
+import { FakePolicyCore } from "../policy/fake-policy";
+import { AppliedSome, appliedAnswer, apply, describe } from "./changes";
+
+const SANDBOX = { sandbox: true, computer: "this computer" };
+const session = {
+  id: "s1",
+  project: "p1",
+  access: "edit_files",
+  model: "opus",
+  effort: "high",
+} as unknown as SessionInfo;
+
+group("a settings request", () => {
+  it("says each change in Settings' words, and only what loosens security in red", () => {
+    const now = { session, newTasks: "work_alone" as const, here: SANDBOX };
+    const lines = (
+      [
+        { key: "task_access", level: "work_alone" },
+        { key: "task_access", level: "ask_first" },
+        { key: "new_tasks_access", level: "edit_files" },
+        { key: "rule", rule: { tool: "Bash", match: "npm test", action: "auto" } },
+        { key: "rule", rule: { tool: "Bash", match: "rm", action: "deny" } },
+        { key: "site", site: { host: "registry.npmjs.org" } },
+        { key: "model", model: "sonnet" },
+        { key: "effort", effort: "low" },
+        { key: "agent_limit", limit: 4 },
+      ] as SettingsChange[]
+    ).map((c) => describe(c, now));
+    expect(lines.map((l) => `${l.text}${l.risk ? " [red]" : ""}`)).toEqual([
+      "This task's access: Work alone [red]",
+      "This task's access: Ask first",
+      "Access of new tasks: Edit files",
+      "Rule: Bash(npm test) auto [red]",
+      "Rule: Bash(rm) deny",
+      "Network: allow registry.npmjs.org [red]",
+      "This task's model: Sonnet",
+      "This task's effort: Low",
+      "Agents at once: 4",
+    ]);
+    // Without a sandbox, a looser level says what its menu says.
+    const bare = describe(
+      { key: "task_access", level: "work_alone" },
+      { ...now, here: { sandbox: false, computer: "this Mac" } },
+    );
+    expect(bare.risk).toContain("no sandbox");
+    expect(describe({ key: "task_access", level: "bypass" }, now).risk).toContain("Nothing asks");
+    expect(appliedAnswer(lines.slice(6, 8))).toBe("Applied: This task's model: Sonnet; This task's effort: Low.");
+  });
+
+  it("makes the changes with Settings' own methods, in order, and stops at the first refusal", async () => {
+    const policy = new FakePolicyCore();
+    policy.rules.set("p1", []);
+    const sent: Request[] = [];
+    let hosts = [{ host: "docs.rs" }];
+    const transport = {
+      call: ((request: Request): Promise<unknown> => {
+        if (request.method.startsWith("policy.")) return policy.call(request);
+        sent.push(request);
+        if (request.method === "netproxy.get_allowlist")
+          return Promise.resolve({
+            type: "netproxy.allowlist",
+            data: { base: { hosts: [] }, project: { hosts }, broad: [] },
+          });
+        if (request.method === "netproxy.set_allowlist") {
+          hosts = request.params.allowlist.hosts;
+          return Promise.resolve({
+            type: "netproxy.allowlist",
+            data: { base: { hosts: [] }, project: { hosts }, broad: [] },
+          });
+        }
+        if (request.method === "agents.set_limit")
+          return Promise.reject(new CoreError({ code: "bad_request", message: "out of range" }));
+        return Promise.resolve({ type: "ok" });
+      }) as unknown as Transport["call"],
+      onEvent: (listener) => policy.onEvent(listener),
+    } as Transport;
+    const changes: SettingsChange[] = [
+      { key: "task_access", level: "work_alone" },
+      { key: "rule", rule: { tool: "Bash", match: "npm test", action: "auto" } },
+      { key: "site", site: { host: "registry.npmjs.org" } },
+      { key: "model", model: "sonnet" },
+      { key: "agent_limit", limit: 4 },
+      { key: "effort", effort: "low" },
+    ];
+    const refused = await apply(transport, session, changes).catch((err: unknown) => err);
+    expect(refused).toBeInstanceOf(AppliedSome);
+    expect((refused as AppliedSome).made).toBe(4);
+    expect((refused as AppliedSome).message).toBe("out of range");
+    expect(sent.map((r) => r.method)).toEqual([
+      "agents.set_access",
+      "netproxy.get_allowlist",
+      "netproxy.set_allowlist",
+      "agents.set_level",
+      "agents.set_limit",
+    ]);
+    expect(policy.rules.get("p1")).toEqual([{ tool: "Bash", match: "npm test", action: "auto" }]);
+    expect(hosts).toEqual([{ host: "docs.rs" }, { host: "registry.npmjs.org" }]);
+    // The model changes; the task's effort stays.
+    const level = sent.find((r) => r.method === "agents.set_level");
+    expect(level?.params).toEqual({ session: "s1", level: { model: "sonnet", effort: "high", context: undefined } });
+  });
+});

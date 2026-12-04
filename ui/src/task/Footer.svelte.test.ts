@@ -415,3 +415,50 @@ it("shows no result line once its task has closed before the answer came back", 
   expect(answered).not.toHaveBeenCalled();
   answered.mockRestore();
 });
+
+it("shows an agent's settings request with Apply, makes the change, and answers Applied", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Run the tests", { state: "idle" });
+  lead.access = "edit_files";
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  core.boards.set("t1", [
+    {
+      id: "b1",
+      author: { kind: "coordinator" },
+      body: {
+        kind: "question",
+        to: { kind: "person" },
+        text: "The tests need to run.",
+        must_answer: true,
+        settings: [{ key: "task_access", level: "work_alone" }],
+      },
+    },
+  ]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  taskBoards(core).watch("t1");
+  vi.useFakeTimers();
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: lead.id } });
+  await settle();
+  await settle();
+  const lines = [...document.querySelectorAll("[data-testid=settings-change]")].map((l) => l.textContent);
+  expect(lines[0]).toContain("This task's access: Work alone");
+  expect(document.querySelector("[data-testid=settings-change]")?.classList.contains("risk")).toBe(true);
+  document.querySelector<HTMLButtonElement>("[data-testid=settings-apply]")?.click();
+  await settle();
+  await settle();
+  expect(core.sent("agents.set_access")[0]?.params).toMatchObject({ session: lead.id, level: "work_alone" });
+  expect(core.sent("board.answer")[0]?.params).toMatchObject({
+    task: "t1",
+    question: "b1",
+    text: "Applied: This task's access: Work alone.",
+  });
+});

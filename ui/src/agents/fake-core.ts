@@ -734,6 +734,11 @@ export class FakeAgentCore implements Transport {
       case "shell.stop":
         this.finishRun(request.params.run, { kind: "stopped" });
         return { type: "ok" };
+      case "agents.set_access": {
+        const session = this.sessions.find((s) => s.id === request.params.session);
+        if (session) session.access = request.params.level;
+        return { type: "ok" };
+      }
       case "shell.leave_out": {
         const run = this.runs.find((r) => r.id === request.params.run);
         if (run) {

@@ -22,6 +22,7 @@ import { aheadText } from "../kit/time";
 import type { SessionInfo } from "../lib/protocol";
 import type { BoardEntry } from "../lib/protocol/board";
 import { askLines } from "../needs/ask";
+import SettingsRequest from "../requests/SettingsRequest.svelte";
 import DecisionBar from "../review/DecisionBar.svelte";
 import type { OpenReview } from "../review/open-review.svelte";
 import { useOvra } from "../shell/context";
@@ -227,6 +228,9 @@ function copy(value: string): void {
                 {/if}
               </div>
               {#if lines.more && opened === entry.id}<p class="ask-more">{lines.more}</p>{/if}
+              {#if body?.settings?.length}
+                <SettingsRequest changes={body.settings} {session} busy={task.busy} onanswer={(text) => reply(entry, text)} />
+              {/if}
               <span class="buttons options">
                 {#each body?.options ?? [] as option, o (o)}
                   <button

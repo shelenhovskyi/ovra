@@ -1,0 +1,154 @@
+// What an agent's settings request (docs/specs/settings-requests.md) says, line by line in
+// Settings' words, which lines loosen security, and how the person's Apply makes them: with the
+// same core methods Settings calls, as the person, in order, stopping at the first refusal.
+
+import { type Here, LEVEL_NAMES, riskSentence } from "../access/words";
+import { EFFORT_NAMES, MODEL_NAMES } from "../levels/words";
+import type { AccessLevel, SessionInfo } from "../lib/protocol";
+import type { SettingsChange } from "../lib/protocol/board";
+import { CoreError, type Transport } from "../lib/transport";
+import { ProjectPolicy } from "../policy/policy.svelte";
+import { ruleLabel } from "../policy/rules";
+
+/** One change as the card shows it; `risk` is said in red under a change that loosens security. */
+export type ChangeLine = { text: string; risk: string | null };
+
+const ORDER: AccessLevel[] = ["ask_first", "edit_files", "work_alone", "full_access", "bypass"];
+
+function looser(level: AccessLevel, than: AccessLevel | null | undefined): boolean {
+  return ORDER.indexOf(level) > ORDER.indexOf(than ?? "ask_first");
+}
+
+/** What the card knows of now: the asking task, and the project's level for new tasks. */
+export type Now = { session: Pick<SessionInfo, "access">; newTasks: AccessLevel | null; here: Here };
+
+/** A change in Settings' words, with the risk sentence when it loosens security. */
+export function describe(change: SettingsChange, now: Now): ChangeLine {
+  switch (change.key) {
+    case "task_access":
+      return {
+        text: `This task's access: ${LEVEL_NAMES[change.level]}`,
+        risk: looser(change.level, now.session.access) ? levelRisk(change.level, now.here) : null,
+      };
+    case "new_tasks_access":
+      return {
+        text: `Access of new tasks: ${LEVEL_NAMES[change.level]}`,
+        risk: looser(change.level, now.newTasks) ? levelRisk(change.level, now.here) : null,
+      };
+    case "rule":
+      return {
+        text: `Rule: ${ruleLabel(change.rule)}`,
+        risk: change.rule.action === "auto" ? "Calls this rule names then run without asking." : null,
+      };
+    case "site": {
+      const site = change.site.port === undefined ? change.site.host : `${change.site.host}:${change.site.port}`;
+      return { text: `Network: allow ${site}`, risk: "Agents' commands can then send and fetch data there." };
+    }
+    case "model":
+      return { text: `This task's model: ${MODEL_NAMES[change.model]}`, risk: null };
+    case "effort":
+      return { text: `This task's effort: ${EFFORT_NAMES[change.effort]}`, risk: null };
+    case "agent_limit":
+      return { text: `Agents at once: ${change.limit}`, risk: null };
+  }
+}
+
+/** What a looser level risks, as its access menu says it. */
+function levelRisk(level: AccessLevel, here: Here): string {
+  return riskSentence(level, here, true) ?? "The agent then does more without asking.";
+}
+
+/** Makes `changes` as the person, in order; throws at the first refusal, with how many were made. */
+export async function apply(transport: Transport, session: SessionInfo, changes: SettingsChange[]): Promise<void> {
+  let policy: ProjectPolicy | null = null;
+  const projectPolicy = async (): Promise<ProjectPolicy> => {
+    if (!policy) {
+      policy = new ProjectPolicy(transport);
+      await policy.show(session.project);
+    }
+    return policy;
+  };
+  let made = 0;
+  try {
+    for (const change of changes) {
+      await applyOne(transport, session, change, projectPolicy);
+      made++;
+    }
+  } catch (err) {
+    throw new AppliedSome(made, err);
+  } finally {
+    (policy as ProjectPolicy | null)?.dispose();
+  }
+}
+
+async function applyOne(
+  transport: Transport,
+  session: SessionInfo,
+  change: SettingsChange,
+  projectPolicy: () => Promise<ProjectPolicy>,
+): Promise<void> {
+  const level = { model: session.model, effort: session.effort, context: session.context_size };
+  switch (change.key) {
+    case "task_access":
+      await transport.call({ method: "agents.set_access", params: { session: session.id, level: change.level } });
+      return;
+    case "new_tasks_access":
+      await (await projectPolicy()).setNewTasks(change.level);
+      return;
+    case "rule": {
+      const policy = await projectPolicy();
+      const rules = policy.rules ?? [];
+      await policy.save([...rules, change.rule], rules);
+      return;
+    }
+    case "site": {
+      const now = await transport.call({ method: "netproxy.get_allowlist", params: { project: session.project } });
+      const hosts = now.data.project.hosts;
+      const site = change.site;
+      if (hosts.some((h) => h.host === site.host && h.port === site.port)) return;
+      await transport.call({
+        method: "netproxy.set_allowlist",
+        params: { project: session.project, allowlist: { hosts: [...hosts, site] } },
+      });
+      return;
+    }
+    case "model":
+      await transport.call({
+        method: "agents.set_level",
+        params: { session: session.id, level: { ...level, model: change.model } },
+      });
+      return;
+    case "effort":
+      await transport.call({
+        method: "agents.set_level",
+        params: { session: session.id, level: { ...level, effort: change.effort } },
+      });
+      return;
+    case "agent_limit":
+      await transport.call({ method: "agents.set_limit", params: { limit: change.limit } });
+      return;
+  }
+}
+
+/** Apply stopped: `made` changes went in before the core refused the next, for this message. */
+export class AppliedSome extends Error {
+  constructor(
+    readonly made: number,
+    refused: unknown,
+  ) {
+    super(
+      refused instanceof CoreError
+        ? refused.error.message
+        : refused instanceof Error
+          ? refused.message
+          : String(refused),
+    );
+  }
+}
+
+/** The answer the agent reads once the changes are made: only this one starts with "Applied:". */
+export function appliedAnswer(lines: ChangeLine[]): string {
+  return `Applied: ${lines.map((l) => l.text).join("; ")}.`;
+}
+
+export const NOT_APPLIED = "Not applied.";

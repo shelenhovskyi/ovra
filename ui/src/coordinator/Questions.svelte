@@ -7,8 +7,11 @@
 import { SvelteMap } from "svelte/reactivity";
 import ContextInput from "../agents/ContextInput.svelte";
 import { ANSWER_IN_MESSAGE, sendAnswerFiles } from "../agents/context.svelte";
+import { agentSessions } from "../agents/sessions.svelte";
 import { taskBoards } from "../board/boards.svelte";
+import type { SessionInfo } from "../lib/protocol";
 import type { Need } from "../needs/queue";
+import SettingsRequest from "../requests/SettingsRequest.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { groups, type Row, toSend } from "./questions";
@@ -28,6 +31,7 @@ let {
 
 const { transport } = useOvra();
 const boards = taskBoards(transport);
+const sessions = agentSessions(transport);
 
 const picked = new SvelteMap<string, number>();
 const words = new SvelteMap<string, string>();
@@ -144,6 +148,18 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
             </button>
             {#if open === row.key}
               <div class="more">
+                {#if row.choices.settings?.length && sessions.byId.get(group.lead)}
+                  {@const asking = sessions.byId.get(group.lead) as SessionInfo}
+                  <SettingsRequest
+                    changes={row.choices.settings}
+                    session={asking}
+                    {busy}
+                    onanswer={async (text) => {
+                      await boards.answer(row.task, row.entry.id, text);
+                      open = null;
+                    }}
+                  />
+                {/if}
                 {#if options.length > 0}
                   <div class="opts" role="radiogroup" aria-label={row.text}>
                     {#each options as option, i (i)}

@@ -1,7 +1,11 @@
 // Mirrors crates/core/src/protocol/board.rs: a task's board, where its agents,
 // Ovra and the person leave claims, questions, answers and notes.
 
+import type { AgentModel } from "./agents";
+import type { AgentEffort } from "./levels";
+import type { AllowedHost } from "./netproxy";
 import type { TaskId } from "./orchestration";
+import type { AccessLevel, PolicyRule } from "./policy";
 import type { ProjectId } from "./projects";
 
 /** `b1`, `b2`, ... in the order entries were written, per task. */
@@ -33,7 +37,23 @@ export type Choices = {
   done?: string;
   /** With `done`: what the person presses when they cannot do it. */
   fallback?: string;
+  /** A settings request (`request_settings_change`): the changes the person's UI applies on one press. */
+  settings?: SettingsChange[];
 };
+
+/**
+ * One change an agent asks the person to make (docs/specs/settings-requests.md): a closed list, each
+ * the change a Settings control makes. The asking task is the one whose board holds the request.
+ */
+export type SettingsChange =
+  | { key: "task_access"; level: AccessLevel }
+  /** Never `full_access` or `bypass`. */
+  | { key: "new_tasks_access"; level: AccessLevel }
+  | { key: "rule"; rule: PolicyRule }
+  | { key: "site"; site: AllowedHost }
+  | { key: "model"; model: AgentModel }
+  | { key: "effort"; effort: AgentEffort }
+  | { key: "agent_limit"; limit: number };
 
 export type EntryBody =
   /** A worker takes these paths (relative, globs allowed). */
