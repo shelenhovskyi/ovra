@@ -392,3 +392,13 @@ grep -rn --exclude-dir=.claude TODO src
 rg -n shopt scripts/ && cat *.md
 ---
 cat .claude/skills/review/SKILL.md
+---
+git commit -am "remove the id_rsa fixture"
+---
+git commit -am "chore: stop tracking .claude/settings.local.json"
+---
+tree -I .git
+---
+ls -la .git
+---
+sed -n '1,20p' .claude/commands/review.md

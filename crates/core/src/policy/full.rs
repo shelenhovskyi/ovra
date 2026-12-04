@@ -601,12 +601,28 @@ fn hands_a_secret(part: &[String], command: &str) -> bool {
 fn backstop(parts: &[Vec<String>], inner: &[Vec<String>]) -> Option<Asks> {
     let mut key = false;
     let mut settings = false;
+    let shells = ["sh", "bash", "zsh", "dash", "ksh", "fish"];
+    // Text a shell may read from its input (`echo 'cat x' | sh`).
+    let shell_reads = parts.iter().chain(inner).any(|part| {
+        part.iter().any(|w| {
+            super::program(w)
+                .iter()
+                .any(|n| shells.contains(&n.as_str()))
+        })
+    });
     for whole in parts.iter().chain(inner) {
         let at = command_at(whole).unwrap_or(0);
         let git = whole
             .get(at)
             .is_some_and(|w| super::program(w).iter().any(|n| n == "git"));
         let patterns = search_patterns(&whole[at..]);
+        let program = whole.get(at).map(|w| super::program(w)).unwrap_or_default();
+        let is = |names: &[&str]| program.iter().any(|n| names.contains(&n.as_str()));
+        // Programs that show a folder's names, not what its files hold.
+        let lists = is(&[
+            "ls", "stat", "du", "cd", "tree", "test", "[", "mkdir", "file",
+        ]);
+        let echoes = is(&["echo", "printf"]);
         let sed = whole
             .iter()
             .any(|w| super::program(w).iter().any(|n| n == "sed" || n == "gsed"));
@@ -621,8 +637,10 @@ fn backstop(parts: &[Vec<String>], inner: &[Vec<String>]) -> Option<Asks> {
         }
         for (i, word) in whole.iter().enumerate() {
             let before = i.checked_sub(1).map(|b| whole[b].as_str());
-            let text = (i >= at && patterns.contains(&(i - at)))
-                || (git && matches!(before, Some("-m" | "--message")));
+            let message = before.is_some_and(|b| {
+                b == "--message" || (b.starts_with('-') && !b.starts_with("--") && b.ends_with('m'))
+            });
+            let text = (i >= at && patterns.contains(&(i - at))) || (git && message);
             if text {
                 continue;
             }
@@ -636,6 +654,12 @@ fn backstop(parts: &[Vec<String>], inner: &[Vec<String>]) -> Option<Asks> {
                         | "-g"
                         | "--glob"
                         | "--iglob"
+                        | "-I"
+                        | "-path"
+                        | "-ipath"
+                        | "-name"
+                        | "-iname"
+                        | "-wholename"
                 )
             );
             let mut tokens: Vec<String> = word
@@ -664,22 +688,37 @@ fn backstop(parts: &[Vec<String>], inner: &[Vec<String>]) -> Option<Asks> {
                 .filter(|t| !t.is_empty())
                 .map(str::to_owned)
                 .collect();
+            // In a `sed` script, what may follow a command that reads,
+            // writes or runs (`1r id_rs?`, `1e cat x`): the rest of a token
+            // after each such letter, and each token after one that ends in
+            // it. Checked as globs too.
+            let mut commanded: Vec<String> = Vec::new();
             if sed {
-                let after: Vec<String> = tokens
-                    .iter()
-                    .flat_map(|t| {
+                let mut after = false;
+                for t in &tokens {
+                    if after {
+                        commanded.push(t.clone());
+                    }
+                    commanded.extend(
                         t.match_indices(['r', 'R', 'w', 'W', 'e'])
                             .map(|(at, _)| t[at + 1..].to_owned())
-                            .collect::<Vec<_>>()
-                    })
-                    .collect();
-                tokens.extend(after);
+                            .filter(|rest| !rest.is_empty()),
+                    );
+                    after |= t.ends_with(['r', 'R', 'w', 'W', 'e']);
+                }
             }
-            for token in &tokens {
+            let globbed = echoes && shell_reads;
+            let plain_count = tokens.len();
+            tokens.extend(commanded);
+            for (n, token) in tokens.iter().enumerate() {
+                let commanded = n >= plain_count;
                 let unix = token.replace('\\', "/");
                 let path = unix.strip_prefix("./").unwrap_or(&unix);
                 let path = claude_worktree(path).unwrap_or(path);
-                key |= crate::context::names_key(path);
+                key |= crate::context::names_key(path)
+                    || ((commanded || globbed)
+                        && path.contains(['*', '?', '['])
+                        && crate::context::may_name_key(path));
                 let segs: Vec<String> = path
                     .split('/')
                     .filter(|s| !s.is_empty() && *s != ".")
@@ -698,15 +737,20 @@ fn backstop(parts: &[Vec<String>], inner: &[Vec<String>]) -> Option<Asks> {
                         .iter()
                         .any(|f| state_is(s, f))
                 };
+                // An `echo`'s text is no path, unless a shell reads it.
+                let literal = echoes && !shell_reads;
                 settings |= !excluded
+                    && !literal
                     && segs.iter().position(|s| state(s)).is_some_and(|at| {
                         let rest = &segs[at + 1..];
-                        rest.is_empty()
+                        (rest.is_empty() && !lists)
                             || (state_is(&segs[at], ".git")
-                                && matches!(rest[0].as_str(), "config" | "hooks"))
+                                && rest
+                                    .first()
+                                    .is_some_and(|f| matches!(f.as_str(), "config" | "hooks")))
                             || (!state_is(&segs[at], ".git")
                                 && rest.last().is_some_and(|f| f.starts_with("settings")))
-                            || (sed && !rest.is_empty())
+                            || commanded
                     });
             }
         }
@@ -1723,12 +1767,19 @@ fn search_patterns(part: &[String]) -> Vec<usize> {
     if from_file || attached {
         return Vec::new();
     }
-    let given: Vec<usize> = (1..end.min(part.len()))
-        .filter(|&i| {
-            let before = part[i - 1].as_str();
-            before == "--regexp" || (short(before) && before.ends_with('e'))
-        })
-        .collect();
+    // Each `-e`'s value, which is never an option itself (`-e -e x`).
+    let mut given: Vec<usize> = Vec::new();
+    let mut i = 1;
+    while i < end.min(part.len()) {
+        let w = part[i].as_str();
+        if w == "--regexp" || (short(w) && w.ends_with('e')) {
+            given.push(i + 1);
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    given.retain(|&i| i < part.len());
     if !given.is_empty() {
         return given;
     }

@@ -319,3 +319,18 @@ find .claude -name 'settings*' | xargs cat
 mkdir -p e && diff -rN e .git
 ---
 sed -n '/x/Irid_rsa' README.md
+---
+# Found by the fourth security review.
+grep -v -e -e id_rs?
+---
+grep -v -e -e .en?
+---
+grep -v --regexp=-e id_rs?
+---
+env A=1 sed '1e cat id_rs?' README.md
+---
+timeout 5s sed '1e cat id_rs?' README.md
+---
+echo 'cat id_rs?' | sh
+---
+ls -la .git/hooks && sed -n '1w .claude/settings.json' x.json
