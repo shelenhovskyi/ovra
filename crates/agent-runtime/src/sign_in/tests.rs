@@ -55,6 +55,8 @@ impl Sandbox for LoginSandbox {
 struct Fixture {
     dir: tempfile::TempDir,
     sandbox: Arc<LoginSandbox>,
+    /// The pages the sign-in opened.
+    opened: Arc<Mutex<Vec<String>>>,
     core: Core,
 }
 
@@ -75,11 +77,25 @@ impl Fixture {
             login_in_file,
             ..LoginSandbox::default()
         });
+        let opened = Arc::new(Mutex::new(Vec::new()));
+        let record = opened.clone();
+        let open_page = OpenPage(Arc::new(move |url: &str| {
+            record
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(url.to_owned());
+        }));
+        let claude = ClaudeCli::new(Some(claude), sandbox.clone()).with_open_page(open_page);
         let core = Core::builder("test")
             .projects(Arc::new(MemoryProjects::default()))
-            .agents(Arc::new(ClaudeCli::new(Some(claude), sandbox.clone())))
+            .agents(Arc::new(claude))
             .build();
-        let fixture = Self { dir, sandbox, core };
+        let fixture = Self {
+            dir,
+            sandbox,
+            opened,
+            core,
+        };
         let work = fixture.work();
         fixture
             .call(
@@ -134,6 +150,14 @@ async fn a_subscription_without_a_login_file_is_signed_out_in_the_sandbox() {
     // Without a sandbox that keeps logins in a file, the keychain's counts.
     let keychain = Fixture::new(false, SIGNED_IN, "exit 0").await;
     assert_eq!(keychain.work_state().await, SetupState::Ready);
+    // Signed out of the keychain outside the sandbox: the file still counts.
+    let keychain_out = Fixture::new(true, r#"{"loggedIn": false}"#, "exit 0").await;
+    assert_eq!(
+        keychain_out.work_state().await,
+        SetupState::SignedOutInSandbox
+    );
+    std::fs::write(keychain_out.work().join(LOGIN_FILE), "").unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(keychain_out.work_state().await, SetupState::Ready);
     // An API key needs no login file.
     let key = Fixture::new(
         true,
@@ -146,7 +170,13 @@ async fn a_subscription_without_a_login_file_is_signed_out_in_the_sandbox() {
 
 #[tokio::test]
 async fn sign_in_runs_auth_login_in_the_sign_in_profile_and_checks_again() {
-    let login = ": > \"$CLAUDE_CONFIG_DIR/.credentials.json\"; exit 0";
+    // What `claude auth login` 2.1 prints, then the browser's answer.
+    let login = "echo 'Opening browser to sign in…'; \
+         echo \"If the browser didn't open, visit:\"; \
+         echo 'https://claude.ai/oauth/authorize?code=true&state=s'; \
+         echo 'https://claude.ai/second'; \
+         printf 'Paste code here if prompted > '; \
+         : > \"$CLAUDE_CONFIG_DIR/.credentials.json\"; exit 0";
     let fixture = Fixture::new(true, SIGNED_IN, login).await;
     assert_eq!(work_state(fixture.sign_in().await), SetupState::Ready);
     let sign_ins = fixture
@@ -166,6 +196,45 @@ async fn sign_in_runs_auth_login_in_the_sign_in_profile_and_checks_again() {
         line.env
             .contains(&("CLAUDE_CONFIG_DIR".into(), Some(fixture.work().into())))
     );
+    // The first sign-in page, once.
+    assert_eq!(
+        *fixture.opened.lock().unwrap_or_else(|e| e.into_inner()),
+        ["https://claude.ai/oauth/authorize?code=true&state=s"]
+    );
+}
+
+#[tokio::test]
+async fn a_page_off_the_sign_in_hosts_is_never_opened() {
+    let login = "echo 'https://example.com/claude.ai'; echo 'open -a Calculator'; exit 1";
+    let fixture = Fixture::new(true, SIGNED_IN, login).await;
+    assert!(fixture.sign_in().await.is_err());
+    assert!(fixture.opened.lock().is_ok_and(|o| o.is_empty()));
+}
+
+#[test]
+fn only_an_https_address_on_a_sign_in_host_is_a_sign_in_page() {
+    for page in [
+        "https://claude.ai/oauth/authorize?a=1&b=2",
+        "  https://claude.com/x  ",
+        "https://platform.claude.com/oauth/authorize",
+        "https://console.anthropic.com/oauth/authorize#x",
+        "https://claude.ai",
+    ] {
+        assert_eq!(sign_in_page(page), Some(page.trim()), "{page}");
+    }
+    for other in [
+        "http://claude.ai/oauth",
+        "https://claude.ai.example.com/x",
+        "https://example.com/claude.ai",
+        "https://me@claude.ai/x",
+        "https://claude.ai:8080/x",
+        "https://claude.ai/x y",
+        "visit: https://claude.ai/x",
+        "file:///Applications/Calculator.app",
+        "-a Calculator",
+    ] {
+        assert_eq!(sign_in_page(other), None, "{other}");
+    }
 }
 
 #[tokio::test]

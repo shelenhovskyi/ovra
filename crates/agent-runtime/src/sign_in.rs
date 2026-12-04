@@ -3,11 +3,16 @@
 //! the keychain, it keeps its login in `.credentials.json` in the account's
 //! folder, and the person makes that file with `claude auth login` in the
 //! sandbox's sign-in profile. Ovra only checks that the file exists; it
-//! never opens it and sees nothing of the exchange (ADR 0006).
+//! never opens it and sees nothing of the exchange (ADR 0006). The one
+//! thing it reads is the sign-in page's address in what `claude` prints,
+//! to open it in the browser: the sandbox lets `claude` open no program.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
 use std::time::Duration;
+
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader};
 
 use ovra_core::protocol::agents::{AgentSetup, Billing, SetupState};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
@@ -21,10 +26,78 @@ const LOGIN_FILE: &str = ".credentials.json";
 /// How long the person has to finish signing in, in the browser.
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
-/// `setup` as sandboxed sessions see it: signed out where the sandbox keeps
-/// the login in a file and the account folder `account` has none. A login
-/// that is no Claude subscription (an API key, a cloud provider) needs no
-/// file; other states come from the program itself and stay.
+/// The hosts of a sign-in page Ovra opens; any other address `claude`
+/// prints stays unopened.
+const SIGN_IN_HOSTS: [&str; 4] = [
+    "claude.ai",
+    "claude.com",
+    "platform.claude.com",
+    "console.anthropic.com",
+];
+
+/// How long the output may stay open after `claude` ended.
+const OUTPUT_TAIL: Duration = Duration::from_secs(1);
+
+/// How much of `claude`'s output is searched for the sign-in page.
+const OUTPUT_LIMIT: u64 = 64 * 1024;
+
+/// Opens a page in the person's browser, outside the sandbox.
+#[derive(Clone)]
+pub(crate) struct OpenPage(pub(crate) Arc<dyn Fn(&str) + Send + Sync>);
+
+impl Default for OpenPage {
+    fn default() -> Self {
+        Self(Arc::new(open_in_browser))
+    }
+}
+
+impl std::fmt::Debug for OpenPage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OpenPage")
+    }
+}
+
+/// Opens `url` in the default browser, as the person's own action.
+fn open_in_browser(url: &str) {
+    #[cfg(target_os = "macos")]
+    if let Err(e) = std::process::Command::new("/usr/bin/open").arg(url).spawn() {
+        tracing::warn!("could not open the sign-in page: {e}");
+    }
+    #[cfg(not(target_os = "macos"))]
+    tracing::warn!("no browser to open the sign-in page {url} on this system");
+}
+
+/// The sign-in page in a line `claude` printed: an `https` address on one
+/// of [`SIGN_IN_HOSTS`], with no user, port or space in it.
+fn sign_in_page(line: &str) -> Option<&str> {
+    let url = line.trim();
+    let rest = url.strip_prefix("https://")?;
+    let host = rest.split(['/', '?', '#']).next()?;
+    let plain = url.chars().all(|c| c.is_ascii_graphic());
+    (plain && SIGN_IN_HOSTS.contains(&host)).then_some(url)
+}
+
+/// Reads `claude`'s output and opens the first sign-in page in it, once;
+/// the rest is read and dropped, so that `claude` never waits on a full
+/// pipe.
+async fn open_sign_in_page(output: impl AsyncRead + Unpin, open_page: OpenPage) {
+    let mut lines = BufReader::new(output.take(OUTPUT_LIMIT)).lines();
+    while let Ok(Some(line)) = lines.next_line().await {
+        if let Some(url) = sign_in_page(&line) {
+            (open_page.0)(url);
+            break;
+        }
+    }
+    let mut rest = lines.into_inner().into_inner().into_inner();
+    let _ = tokio::io::copy(&mut rest, &mut tokio::io::sink()).await;
+}
+
+/// `setup` as sandboxed sessions see it, where the sandbox keeps the login
+/// in a file: the file of the account folder `account` decides, whatever
+/// `claude auth status` found outside the sandbox (in the keychain, which
+/// sandboxed sessions never read). A login that is no Claude subscription
+/// (an API key, a cloud provider) needs no file; other states come from the
+/// program itself and stay.
 pub(crate) fn sandboxed(
     mut setup: AgentSetup,
     sandbox: &dyn Sandbox,
@@ -32,7 +105,13 @@ pub(crate) fn sandboxed(
 ) -> AgentSetup {
     let subscription = matches!(setup.billing, None | Some(Billing::Subscription));
     let checked = matches!(setup.state, SetupState::Ready | SetupState::SignedOut);
-    if checked && subscription && sandbox.login_in_file() && !has_login(account) {
+    if !(checked && subscription && sandbox.login_in_file()) {
+        return setup;
+    }
+    if has_login(account) {
+        setup.state = SetupState::Ready;
+        setup.billing = Some(Billing::Subscription);
+    } else {
         setup.state = SetupState::SignedOutInSandbox;
         setup.billing = None;
     }
@@ -46,14 +125,16 @@ fn has_login(account: Option<&Path>) -> bool {
 }
 
 /// Runs `executable auth login` for the account folder `config_dir`
-/// (`None`: the default one) in the sandbox's sign-in profile and waits
-/// for it to end. On failure, `claude`'s own message; nothing it prints is
-/// passed on otherwise.
+/// (`None`: the default one) in the sandbox's sign-in profile, opens the
+/// sign-in page it prints with `open_page` and waits for it to end. On
+/// failure, `claude`'s own message; nothing it prints is passed on
+/// otherwise.
 pub(crate) async fn run(
     executable: &Path,
     sandbox: &dyn Sandbox,
     config_dir: Option<PathBuf>,
     network: ProfileNetwork,
+    open_page: OpenPage,
 ) -> Result<()> {
     if !sandbox.login_in_file() {
         return Err(ProtocolError::new(
@@ -73,9 +154,9 @@ pub(crate) async fn run(
         config_dir,
     };
     let line = sandbox.wrap_sign_in(state, network, line)?;
-    let child = crate::launch::spawnable(&line)
+    let mut child = crate::launch::spawnable(&line)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
@@ -85,7 +166,19 @@ pub(crate) async fn run(
                 format!("could not start {}: {e}", executable.display()),
             )
         })?;
-    let output = match tokio::time::timeout(SIGN_IN_TIMEOUT, child.wait_with_output()).await {
+    let page = child
+        .stdout
+        .take()
+        .map(|stdout| tokio::spawn(open_sign_in_page(stdout, open_page)));
+    let ended = tokio::time::timeout(SIGN_IN_TIMEOUT, child.wait_with_output()).await;
+    // The rest of the output, unless a program `claude` left running holds
+    // it open.
+    if let Some(mut page) = page
+        && tokio::time::timeout(OUTPUT_TAIL, &mut page).await.is_err()
+    {
+        page.abort();
+    }
+    let output = match ended {
         Err(_) => {
             return Err(ProtocolError::new(
                 ErrorCode::Unavailable,

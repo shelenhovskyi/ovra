@@ -22,8 +22,11 @@ browser's callback, and Launch Services to open the browser.
 - Where setup shows this state (Settings > Agents and the first-run setup),
   one button: **Sign in**. Pressing it runs `claude auth login` in the
   sign-in profile with the account's folder, as the person's own action.
-  `claude` opens the browser itself; Ovra shows nothing of the exchange and
-  passes no code or token. When `claude` exits, setup is checked again.
+  Ovra opens the sign-in page `claude` prints in the default browser, only
+  an `https` address on `claude.ai`, `claude.com`, `platform.claude.com` or
+  `console.anthropic.com`; it reads nothing else of what `claude` prints and
+  passes no code or token. (The sandbox lets `claude` open no program:
+  Launch Services would start it outside the sandbox.) When `claude` exits, setup is checked again.
 - A failed or cancelled sign-in leaves the state as it was, with
   `claude`'s own message.
 
@@ -33,8 +36,6 @@ browser's callback, and Launch Services to open the browser.
 On macOS it is the agent profile for an empty temporary work dir, plus:
 
 - `network-bind` and `network-inbound` on `localhost` only;
-- `lsopen` and the Launch Services services (`launchservicesd`, `lsd`), so
-  `claude` can open the sign-in page in the default browser;
 - the netproxy with only the login hosts (`claude.ai`,
   `platform.claude.com`, `api.anthropic.com`).
 
@@ -48,8 +49,8 @@ Only the person starts it, never an agent or a schedule.
 - `sandbox-macos`: snapshot of the sign-in profile; the agent profile does
   not change.
 - `tests/security`: the sign-in profile still denies the keychain, secrets
-  and writes outside; the agent profile still denies a loopback listener
-  and `open`.
+  and writes outside, and `open`; the agent profile still denies a
+  loopback listener and `open`.
 - `agent-runtime`: the state with and without the file, with a fake
   sandbox; the button's method runs `auth login` through `wrap_sign_in`
   with a fake `claude`.
@@ -70,9 +71,10 @@ Built and tested on Linux with fakes; these need a Mac, with
 3. Cancelling in the browser, or closing it and waiting: the button comes
    back with `claude`'s own message (Ovra stops the sign-in after 10
    minutes).
-4. If the browser does not open: the sign-in profile needs another Launch
-   Services name; `log stream --predicate 'sender == "Sandbox"'` shows the
-   refusal.
+4. If the browser does not open: `claude` printed its page in another
+   form, or on another host; `log stream --predicate 'sender == "Sandbox"'`
+   shows any refusal. (Found 2026-12-04: `open` inside the sandbox cannot
+   reach Launch Services, so Ovra opens the page.)
 5. Token refresh: after the login's access token expires (or with its
    `expiresAt` set in the past by hand), a sandboxed task still runs and
    the file has a new `expiresAt`.

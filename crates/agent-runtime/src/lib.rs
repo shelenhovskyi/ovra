@@ -60,6 +60,8 @@ pub struct ClaudeCli {
     hook: Option<PathBuf>,
     /// The last market listing, so a search does not run `claude` again.
     market: Arc<market::Cache>,
+    /// Opens the page of a sign-in (`sign_in::run`).
+    open_page: sign_in::OpenPage,
 }
 
 impl ClaudeCli {
@@ -69,6 +71,7 @@ impl ClaudeCli {
             sandbox,
             hook: None,
             market: Arc::default(),
+            open_page: sign_in::OpenPage::default(),
         }
     }
 
@@ -77,6 +80,13 @@ impl ClaudeCli {
     #[must_use]
     pub fn with_hook_program(mut self, program: PathBuf) -> Self {
         self.hook = Some(program);
+        self
+    }
+
+    /// Hands sign-in pages to `open_page` instead of the browser.
+    #[cfg(test)]
+    fn with_open_page(mut self, open_page: sign_in::OpenPage) -> Self {
+        self.open_page = open_page;
         self
     }
 
@@ -235,6 +245,7 @@ impl AgentRuntime for ClaudeCli {
     ) -> BoxFuture<'_, Result<()>> {
         let chosen = path.or_else(|| self.executable.clone());
         let sandbox = self.sandbox.clone();
+        let open_page = self.open_page.clone();
         Box::pin(async move {
             if agent != AgentKind::Claude {
                 return Err(ProtocolError::new(
@@ -245,7 +256,7 @@ impl AgentRuntime for ClaudeCli {
             let executable = found(chosen.as_deref())
                 .await
                 .map_err(|e| ProtocolError::new(ErrorCode::Unavailable, e))?;
-            sign_in::run(&executable, &*sandbox, config_dir, network).await
+            sign_in::run(&executable, &*sandbox, config_dir, network, open_page).await
         })
     }
 
