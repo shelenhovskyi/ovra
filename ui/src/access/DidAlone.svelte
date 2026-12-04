@@ -174,9 +174,10 @@ function toggle(seq: number): void {
     margin: 0;
     color: var(--danger);
   }
-  /* On the rows' text line, not indented by its own padding. */
+  /* Its label on the rows' text line: the capsule pulls back by its padding
+     instead of dropping it, so its hover fill still holds the label. */
   .did > :global(:is(.btn, #kit).log) {
     align-self: flex-start;
-    padding-inline: 0;
+    margin-inline-start: calc(-1 * var(--btn-pad));
   }
 </style>

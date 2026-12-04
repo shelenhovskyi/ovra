@@ -25,9 +25,12 @@ function shapes(icon: IconName) {
 // 18 px alone (rail, title bar), 16 px (`small`) beside text.
 
 let { name, small = false }: { name: IconName; small?: boolean } = $props();
+// A chevron's lines take the middle quarter of its square; a button pulls it
+// into its padding (kit/buttons.css).
+const narrow = $derived(name === "chevron-right" || name === "chevron-left");
 </script>
 
-<svg class="icon" class:small viewBox="0 0 24 24" aria-hidden="true" focusable="false" {@attach shapes(name)}></svg>
+<svg class="icon" class:small class:narrow viewBox="0 0 24 24" aria-hidden="true" focusable="false" {@attach shapes(name)}></svg>
 
 <style>
   .icon {

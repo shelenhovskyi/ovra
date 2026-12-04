@@ -6,6 +6,7 @@ import type { AxeResults, RunOptions } from "axe-core";
 import { controlsOutOfBox } from "./boxed";
 import { startSharedDaemon } from "./daemon";
 import { contentAtEdge, PADDED } from "./edges";
+import { crampedButtons } from "./insets";
 import { scrollingHeaders } from "./pinned";
 
 // The desktop window runs with Tauri's `freezePrototype` (app/tauri.conf.json),
@@ -258,7 +259,8 @@ const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/
  * where the rest was checked already. It also fails on a title or Close/Hide
  * button that scrolls away with the content under it (pinned.ts) and, at
  * every step, on a control that sticks out of the box drawn around it
- * (boxed.ts) or text stuck to its island's edge (edges.ts): cheap looks on
+ * (boxed.ts), text stuck to its island's edge (edges.ts) or a button label
+ * cramped against its capsule's ends (insets.ts): cheap looks on
  * every screen axe already visits.
  */
 export async function expectAccessible(
@@ -271,6 +273,7 @@ export async function expectAccessible(
     await page.evaluate(axeSource);
     await page.evaluate(`window.ovraOutOfBox = ${controlsOutOfBox}`);
     await page.evaluate(`window.ovraAtEdge = ${contentAtEdge}`);
+    await page.evaluate(`window.ovraCramped = ${crampedButtons}`);
   }
   const options: RunOptions = {
     runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"],
@@ -281,10 +284,11 @@ export async function expectAccessible(
   };
   const { found: violations, boxed } = await page.evaluate(
     async ({ given, within, steps, padded }) => {
-      const { axe, ovraOutOfBox, ovraAtEdge } = window as unknown as {
+      const { axe, ovraOutOfBox, ovraAtEdge, ovraCramped } = window as unknown as {
         axe: { run: (context: Document | Element, options: RunOptions) => Promise<AxeResults> };
         ovraOutOfBox: typeof controlsOutOfBox;
         ovraAtEdge: typeof contentAtEdge;
+        ovraCramped: typeof crampedButtons;
       };
       // axe settles each rule on a zero-delay timer. Under the page clock of
       // `page.clock.install()` those fire one after another, about 0.4 s per
@@ -332,6 +336,8 @@ export async function expectAccessible(
             boxed.push(`${step.name ? `${step.name}: ` : ""}${o.control} out of ${o.box} by ${o.by}px`);
           for (const e of ovraAtEdge(padded, within))
             boxed.push(`${step.name ? `${step.name}: ` : ""}${e.what} ${e.gap}px from the edge of ${e.island}`);
+          for (const c of ovraCramped(within ?? null))
+            boxed.push(`${step.name ? `${step.name}: ` : ""}${c.what} ${c.left}px / ${c.right}px from its ends`);
         }
       } finally {
         window.setTimeout = timer;

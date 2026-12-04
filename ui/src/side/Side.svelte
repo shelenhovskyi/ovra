@@ -628,6 +628,10 @@ $effect(() => {
     min-width: var(--ctl-sm);
     padding-inline: var(--sp-1);
   }
+  /* With its count beside the icon, the filled tab keeps --sp-2 at both ends (tests/e2e/insets.ts). */
+  .seg > :global(:is(.btn, #kit)[role="tab"]:has(.n)) {
+    padding-inline: var(--sp-2);
+  }
   .seg > :global(:is(.btn, #kit)[role="radio"]) {
     padding-inline: var(--sp-2);
   }

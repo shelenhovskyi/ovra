@@ -96,6 +96,13 @@ link is only for leaving Ovra (a web page, a file in another app).
   takes `wrap`: it breaks onto a second line and the capsule grows, beside
   its Cancel on the same line. `expectAccessible` fails on a control out of
   its box (`tests/e2e/boxed.ts`).
+- A button keeps its padding (`--btn-pad`: 16 px, `sm` 12, `lg` 20). A quiet
+  button whose label lines up with text above pulls back by it
+  (`margin-inline-start: calc(-1 * var(--btn-pad))`) instead of dropping it,
+  so its hover fill still holds the label. A chevron beside the label reaches
+  `--sp-1` into the padding, as its lines take only the middle of its square.
+  `expectAccessible` fails on a label or icon closer than 8 px to a capsule's
+  end, or a centred one 4 px nearer one end (`tests/e2e/insets.ts`).
 
 ## Status
 

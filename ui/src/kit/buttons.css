@@ -22,10 +22,11 @@
   display: none;
 }
 :is(.btn, #kit) {
+  --btn-pad: var(--sp-4);
   gap: var(--sp-2);
   height: var(--ctl);
   min-height: 0;
-  padding: 0 var(--sp-4);
+  padding: 0 var(--btn-pad);
   font: inherit;
   font-size: var(--fs-ui);
   font-weight: 500;
@@ -96,14 +97,27 @@
   background: transparent;
 }
 :is(.btn, #kit).sm {
+  --btn-pad: var(--sp-3);
   height: var(--ctl-sm);
-  padding: 0 var(--sp-3);
+  padding: 0 var(--btn-pad);
   gap: var(--sp-2);
   font-size: var(--fs-ui-sm);
 }
 :is(.btn, #kit).lg {
+  --btn-pad: var(--sp-5);
   height: var(--ctl-lg);
-  padding: 0 var(--sp-5);
+  padding: 0 var(--btn-pad);
+}
+/* A chevron beside the label (Open the activity log >): its lines take the
+   middle quarter of its square, leaving 5 px of empty square on each side,
+   so it reaches that far into the capsule's padding and the label and the
+   chevron's ink sit about as far from the two ends (owner, 2026-12-04;
+   tests/e2e/insets.ts measures every button). */
+:is(.btn, #kit):not(.icon) > .icon.narrow:last-child {
+  margin-inline-end: calc(-1 * var(--sp-1));
+}
+:is(.btn, #kit):not(.icon) > .icon.narrow:first-child {
+  margin-inline-start: calc(-1 * var(--sp-1));
 }
 /* "wrap" (default and sm sizes): a long label (a confirm that names the project) may take a second
    line instead of running out of a narrow box; the capsule grows with it. */
