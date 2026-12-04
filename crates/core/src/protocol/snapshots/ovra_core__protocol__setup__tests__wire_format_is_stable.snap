@@ -1,6 +1,6 @@
 ---
 source: crates/core/src/protocol/setup.rs
-expression: "serde_json::json!({\n    \"requests\":\n    [Request::Setup(SetupRequest::Check { project: None }),\n    Request::Setup(SetupRequest::Check\n    { project: Some(ProjectId(\"p1\".into())) }),], \"responses\":\n    [Response::Setup(SetupResponse::Report(report)),\n    Response::Setup(SetupResponse::Report(skipped)),],\n})"
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Setup(SetupRequest::Check { project: None }),\n    Request::Setup(SetupRequest::Check\n    { project: Some(ProjectId(\"p1\".into())) }),\n    Request::Setup(SetupRequest::Sandbox { on: true }),], \"responses\":\n    [Response::Setup(SetupResponse::Report(report)),\n    Response::Setup(SetupResponse::Report(skipped)),],\n})"
 ---
 {
   "requests": [
@@ -14,6 +14,12 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Setup(SetupRe
       "method": "setup.check",
       "params": {
         "project": "p1"
+      }
+    },
+    {
+      "method": "setup.sandbox",
+      "params": {
+        "on": true
       }
     }
   ],
@@ -50,7 +56,8 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Setup(SetupRe
         "sandbox": {
           "reason": "bubblewrap is not installed",
           "state": "unavailable"
-        }
+        },
+        "sandbox_switch": null
       },
       "type": "setup.report"
     },
@@ -74,7 +81,8 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Setup(SetupRe
           "name": "bubblewrap",
           "quiet": true,
           "state": "available"
-        }
+        },
+        "sandbox_switch": true
       },
       "type": "setup.report"
     }

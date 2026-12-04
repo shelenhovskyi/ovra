@@ -1,6 +1,7 @@
 //! The setup check (`setup.check`): asks every service what it needs from
 //! this computer, all at once, and reports the facts. Nothing here starts
-//! an agent or changes anything.
+//! an agent; the one change is the person's sandbox switch
+//! (`setup.sandbox`).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -12,7 +13,7 @@ use crate::protocol::projects::ProjectId;
 use crate::protocol::setup::{
     AgentCheck, GitTool, Probe, SandboxCheck, SetupReport, SetupRequest, SetupResponse,
 };
-use crate::protocol::{ProtocolError, Response};
+use crate::protocol::{ErrorCode, ProtocolError, Response};
 use crate::services::{AgentRuntime, Forge, GitService, ProjectStore, Sandbox, SandboxStatus};
 
 /// The services a check asks, apart from the core so each check can run
@@ -27,7 +28,16 @@ pub(crate) struct Services {
 }
 
 pub(crate) async fn handle(core: &Core, request: SetupRequest) -> Result<Response, ProtocolError> {
-    let SetupRequest::Check { project } = request;
+    let project = match request {
+        SetupRequest::Check { project } => project,
+        SetupRequest::Sandbox { on } => {
+            let sandbox = core.setup_services().sandbox.ok_or_else(|| {
+                ProtocolError::new(ErrorCode::Unavailable, "this build of Ovra has no sandbox")
+            })?;
+            sandbox.set_on(on)?;
+            None
+        }
+    };
     let root = project.as_ref().map(|id| core.root(id)).transpose()?;
     let report = check(core.setup_services(), project, root).await;
     Ok(Response::Setup(SetupResponse::Report(report)))
@@ -108,6 +118,7 @@ async fn check(
             },
         },
     };
+    let sandbox_switch = services.sandbox.as_ref().and_then(|s| s.switch());
     let sandbox = match services.sandbox.map(|s| s.status()) {
         Some(SandboxStatus::Available { name, gaps }) => SandboxCheck::Available {
             quiet: crate::policy::quiet::trusts_sandbox(&name),
@@ -124,6 +135,7 @@ async fn check(
         git,
         gh,
         sandbox,
+        sandbox_switch,
     }
 }
 

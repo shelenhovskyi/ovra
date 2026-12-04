@@ -121,6 +121,102 @@ async fn says_quiet_mode_applies_only_under_the_sandbox_it_trusts() {
     }
 }
 
+/// A sandbox the person switches, off until they turn it on.
+#[derive(Debug, Default)]
+struct Switched {
+    on: Mutex<bool>,
+}
+
+impl crate::services::Sandbox for Switched {
+    fn status(&self) -> SandboxStatus {
+        if *self.on.lock().unwrap_or_else(|e| e.into_inner()) {
+            SandboxStatus::Available {
+                name: "fake".into(),
+                gaps: Vec::new(),
+            }
+        } else {
+            SandboxStatus::Unavailable {
+                reason: "off".into(),
+            }
+        }
+    }
+
+    fn wrap(
+        &self,
+        _: &crate::services::SandboxProfile,
+        line: crate::services::CommandLine,
+    ) -> crate::services::Result<crate::services::CommandLine> {
+        Ok(line)
+    }
+
+    fn switch(&self) -> Option<bool> {
+        Some(*self.on.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    fn set_on(&self, on: bool) -> crate::services::Result<()> {
+        *self.on.lock().unwrap_or_else(|e| e.into_inner()) = on;
+        Ok(())
+    }
+}
+
+async fn switch(core: &Core, on: bool) -> Result<SetupReport, ErrorCode> {
+    let request = json!({"method": "setup.sandbox", "params": {"on": on}});
+    let request: Request = serde_json::from_value(request).unwrap_or_else(|e| panic!("{e}"));
+    match core.handle(request).await {
+        Ok(Response::Setup(SetupResponse::Report(report))) => Ok(report),
+        Ok(other) => panic!("unexpected {other:?}"),
+        Err(e) => Err(e.code),
+    }
+}
+
+#[tokio::test]
+async fn the_person_switches_the_sandbox_and_the_report_says_so() {
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(ScriptedAgent::default()))
+        .sandbox(Arc::new(Switched::default()))
+        .build();
+    let off = check(&core, json!({}))
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(off.sandbox_switch, Some(false));
+    assert!(matches!(off.sandbox, SandboxCheck::Unavailable { .. }));
+    let on = switch(&core, true)
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(on.sandbox_switch, Some(true));
+    assert!(matches!(on.sandbox, SandboxCheck::Available { .. }));
+    let off = switch(&core, false)
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(off.sandbox_switch, Some(false));
+}
+
+#[tokio::test]
+async fn a_sandbox_without_a_switch_is_never_turned_off() {
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(ScriptedAgent::default()))
+        .sandbox(Arc::new(FakeSandbox::available()))
+        .build();
+    let report = check(&core, json!({}))
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(report.sandbox_switch, None);
+    assert_eq!(
+        switch(&core, false).await.err(),
+        Some(ErrorCode::Unavailable)
+    );
+    let none = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(ScriptedAgent::default()))
+        .build();
+    assert_eq!(
+        switch(&none, true).await.err(),
+        Some(ErrorCode::Unavailable)
+    );
+}
+
 /// Claude whose accounts are signed in only in `signed_in` (`None`: the
 /// default account), remembering which folders were checked.
 #[derive(Debug, Default)]

@@ -670,6 +670,22 @@ pub trait Sandbox: Send + Sync + Debug {
             "this sandbox has no sign-in of its own",
         ))
     }
+    /// Whether the person turned this sandbox on, where they can switch it
+    /// (`docs/specs/sandbox-switch.md`); `None`: no switch, it is on
+    /// wherever it works.
+    fn switch(&self) -> Option<bool> {
+        None
+    }
+    /// Turns the sandbox on or off for sessions started from now on: only
+    /// the person's own action. A sandbox without a switch answers
+    /// `unavailable`.
+    fn set_on(&self, on: bool) -> Result<()> {
+        let _ = on;
+        Err(ProtocolError::new(
+            ErrorCode::Unavailable,
+            "this sandbox cannot be switched off",
+        ))
+    }
 }
 
 /// What one language server may touch (ADR 0007, `docs/specs/lsp.md`).

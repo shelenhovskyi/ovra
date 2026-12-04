@@ -499,6 +499,20 @@ export class FakeAgentCore implements Transport {
       case "setup.check":
         if (!this.setupReport) throw new CoreError({ code: "unavailable", message: "setup.check is not faked" });
         return { type: "setup.report", data: this.setupReport };
+      case "setup.sandbox": {
+        const report = this.setupReport;
+        if (report?.sandbox_switch == null)
+          throw new CoreError({ code: "unavailable", message: "this sandbox cannot be switched off" });
+        const on = request.params.on;
+        this.setupReport = {
+          ...report,
+          sandbox_switch: on,
+          sandbox: on
+            ? { state: "available", name: "Seatbelt", gaps: [], quiet: false }
+            : { state: "unavailable", reason: "turned off in Settings > Access" },
+        };
+        return { type: "setup.report", data: this.setupReport };
+      }
       case "agents.providers":
         return { type: "agents.providers", data: this.providers.map((p) => ({ ...p })) };
       case "agents.setup":

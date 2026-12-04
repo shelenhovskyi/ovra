@@ -26,6 +26,7 @@ const report: SetupReport = {
   git: { state: "checked", found: { installed: true, version: "2.47.1" } },
   gh: { state: "skipped" },
   sandbox: { state: "available", name: "bubblewrap", gaps: ["DNS lookups"], quiet: true },
+  sandbox_switch: null,
 };
 
 let cleanup: (() => void)[] = [];
@@ -147,7 +148,8 @@ it("says it is ready first, keeps notes as rows and folds every check that passe
       state: "checked",
       found: { installed: true, version: "2.60.0", host: "gitlab.com", login: null, signed_in: false },
     },
-    sandbox: { state: "unavailable", reason: "the macOS sandbox has not been tested on a Mac yet" },
+    sandbox: { state: "unavailable", reason: "turned off in Settings > Access" },
+    sandbox_switch: false,
   } as SetupReport;
   const copied: string[] = [];
   Object.defineProperty(navigator, "clipboard", {

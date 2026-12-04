@@ -190,6 +190,7 @@ it("names what the setup check found, and the API key warning until Got it", asy
     git: { state: "checked", found: { installed: false, version: null } },
     gh: { state: "skipped" },
     sandbox: { state: "unavailable", reason: "install bubblewrap (bwrap) to sandbox agents" },
+    sandbox_switch: null,
   };
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
@@ -489,6 +490,7 @@ it("offers another Claude account on this computer when this project's is signed
     git: { state: "checked", found: { installed: true, version: "2.47.0" } },
     gh: { state: "skipped" },
     sandbox: { state: "available", name: "bubblewrap", gaps: [], quiet: true },
+    sandbox_switch: null,
   };
   core.accounts = [
     { account: { provider: "claude", id: "default", name: "Default", config_dir: null }, setup: signedOut },

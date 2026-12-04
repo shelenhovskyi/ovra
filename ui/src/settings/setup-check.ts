@@ -9,7 +9,7 @@ import type { AgentCheck, SetupReport } from "../lib/protocol";
 /**
  * `problem`: gets in the way of tasks, so the Coordinator page and the
  * Agents badge name it. `warning`: worth a look, only here. `note`: a fact
- * that needs nothing, such as the Mac sandbox staying off by design.
+ * that needs nothing, such as a sandbox the person keeps off.
  */
 export type CheckLevel = "ok" | "warning" | "problem" | "note" | "skipped";
 
@@ -148,7 +148,7 @@ export function problemLine(row: CheckRow): string {
   return row.id === "sandbox" ? "No sandbox on this computer" : row.title;
 }
 
-function sandboxRow({ sandbox }: SetupReport): CheckRow {
+function sandboxRow({ sandbox, sandbox_switch }: SetupReport): CheckRow {
   const row = { id: "sandbox", name: "Sandbox", commands: [] };
   if (sandbox.state === "available") {
     const gaps = sandbox.gaps.length > 0 ? `It does not cover ${sandbox.gaps.join(", ")}.` : null;
@@ -169,13 +169,13 @@ function sandboxRow({ sandbox }: SetupReport): CheckRow {
       ],
     };
   }
-  if (/macOS sandbox has not been tested/i.test(reason)) {
-    // Off by design until it is tested: nothing to do, so not a warning.
+  if (sandbox_switch === false) {
+    // Off by the person's choice (the default): nothing to fix, so not a warning.
     return {
       ...row,
       level: "note",
-      title: "No sandbox on this Mac yet",
-      fix: "The Mac sandbox stays off until it has been tested on a Mac. Ovra still asks before agents change files or run commands.",
+      title: "Sandbox off",
+      fix: "Turn it on in Settings > Access to keep agents' commands in their folders.",
     };
   }
   const fix = reason ? `${capital(reason)}.` : "Ovra still asks before agents change files or run commands.";

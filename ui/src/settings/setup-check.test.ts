@@ -23,6 +23,7 @@ const fine: SetupReport = {
     found: { installed: true, version: "2.60.0", host: "github.com", login: "octo", signed_in: true },
   },
   sandbox: { state: "available", name: "bubblewrap", gaps: [], quiet: true },
+  sandbox_switch: null,
 };
 
 const short = (report: SetupReport) => checkRows(report).map((r) => `${r.level} ${r.id}: ${r.title}`);
@@ -49,6 +50,7 @@ it("gives each problem one fix, with the commands that do it", () => {
       found: { installed: true, version: "2.60.0", host: "github.com", login: null, signed_in: false },
     },
     sandbox: { state: "unavailable", reason: "install bubblewrap (bwrap) to sandbox agents" },
+    sandbox_switch: null,
   };
   const rows = checkRows(broken);
   expect(short(broken)).toEqual([
@@ -85,13 +87,14 @@ it("explains what was not or could not be checked", () => {
     ],
     git: { state: "checked", found: { installed: false, version: null } },
     gh: { state: "skipped" },
-    sandbox: { state: "unavailable", reason: "the macOS sandbox has not been tested on a Mac yet" },
+    sandbox: { state: "unavailable", reason: "turned off in Settings > Access" },
+    sandbox_switch: false,
   };
   const rows = checkRows(report);
   expect(short(report)).toEqual([
     "problem agent:claude: Claude is not installed",
     "problem git: git is not installed",
-    "note sandbox: No sandbox on this Mac yet",
+    "note sandbox: Sandbox off",
     "skipped gh: Open a project to check its GitHub sign-in",
   ]);
   // Claude's install commands for every OS, as its setup card shows them.

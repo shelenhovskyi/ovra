@@ -17,6 +17,11 @@ pub enum SetupRequest {
         #[serde(default)]
         project: Option<ProjectId>,
     },
+    /// Turns the sandbox on or off for sessions started from now on, where
+    /// it has a switch (`docs/specs/sandbox-switch.md`). Answers
+    /// `setup.report` without a project.
+    #[serde(rename = "setup.sandbox")]
+    Sandbox { on: bool },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,6 +40,9 @@ pub struct SetupReport {
     /// the one the project's `origin` names.
     pub gh: Probe<GhStatus>,
     pub sandbox: SandboxCheck,
+    /// Whether the person turned the sandbox on, where it has a switch;
+    /// `None`: no switch.
+    pub sandbox_switch: Option<bool>,
 }
 
 /// One provider's `agents.setup`, with what the person chose for it.
@@ -116,6 +124,7 @@ mod tests {
             sandbox: SandboxCheck::Unavailable {
                 reason: "bubblewrap is not installed".into(),
             },
+            sandbox_switch: None,
         };
         let skipped = SetupReport {
             agents: Vec::new(),
@@ -128,11 +137,13 @@ mod tests {
                 gaps: vec!["DNS lookups".into()],
                 quiet: true,
             },
+            sandbox_switch: Some(true),
         };
         insta::assert_json_snapshot!(serde_json::json!({
             "requests": [
                 Request::Setup(SetupRequest::Check { project: None }),
                 Request::Setup(SetupRequest::Check { project: Some(ProjectId("p1".into())) }),
+                Request::Setup(SetupRequest::Sandbox { on: true }),
             ],
             "responses": [
                 Response::Setup(SetupResponse::Report(report)),

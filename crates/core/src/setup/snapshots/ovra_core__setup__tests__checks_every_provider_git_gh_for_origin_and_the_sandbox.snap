@@ -55,5 +55,6 @@ expression: report
     "name": "fake",
     "gaps": [],
     "quiet": false
-  }
+  },
+  "sandbox_switch": null
 }

@@ -29,5 +29,6 @@ expression: "report.unwrap_or_else(|e| panic!(\"{e:?}\"))"
   "sandbox": {
     "state": "unavailable",
     "reason": "this build of Ovra has no sandbox"
-  }
+  },
+  "sandbox_switch": null
 }
