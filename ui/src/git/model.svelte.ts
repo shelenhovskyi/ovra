@@ -60,7 +60,7 @@ export function message(err: unknown): string {
 }
 
 /** `text` as a sentence of its own: capital first letter, full stop at the end. */
-function sentence(text: string): string {
+export function sentence(text: string): string {
   const trimmed = text.trim();
   return `${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1)}${/[.!?]$/.test(trimmed) ? "" : "."}`;
 }

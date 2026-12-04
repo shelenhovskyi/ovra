@@ -1,9 +1,10 @@
 <script lang="ts">
 // The open project's current branch, quietly beside its name in the top bar,
 // read again whenever git says something changed (a switch in a terminal
-// too). A press opens the Git panel's branch menu. Nothing shows outside a
-// git repository or on a detached HEAD.
-import { listCommands } from "../keys/commands";
+// too). A press opens the branch menu right under it; the side panel stays
+// as it is. Nothing shows outside a git repository or on a detached HEAD.
+import BranchMenu from "../git/BranchMenu.svelte";
+import { BranchChooser } from "../git/chooser.svelte";
 import type { Project } from "../lib/protocol";
 import { useOvra } from "./context";
 import Icon from "./Icon.svelte";
@@ -12,8 +13,13 @@ let { project }: { project: Project } = $props();
 const { transport } = useOvra();
 
 let branch = $state<string | null>(null);
+let chooser = $state<BranchChooser | null>(null);
+let place = $state("");
+let button = $state<HTMLElement>();
 // The id alone: a new object for the same project (trusted, say) reads nothing again.
 const id = $derived(project.id);
+/** Reads the branch again; set while a project is shown. */
+let reload = (): void => {};
 
 $effect(() => {
   const project = id;
@@ -34,31 +40,51 @@ $effect(() => {
       });
   };
   load();
+  reload = load;
   const off = transport.onEvent((event) => {
     if (event.type === "fs.git_changed" && event.data.project === project) load();
   });
   return () => {
     latest = -1;
+    chooser = null;
     off();
   };
 });
 
-function switchBranch(): void {
-  void listCommands()
-    .find((c) => c.id === "git.switch_branch")
-    ?.run();
+function toggle(): void {
+  if (chooser) {
+    chooser = null;
+    return;
+  }
+  // Fixed, so the bar's clipping and the panels under it do not cut it.
+  const at = button?.getBoundingClientRect();
+  place = at ? `position: fixed; top: ${at.bottom + 4}px; left: ${at.left}px; z-index: 100; width: 300px;` : "";
+  chooser = new BranchChooser(transport, id);
+}
+
+function closed(): void {
+  chooser = null;
+  // A switch made here reads the branch at once, before git's own event.
+  reload();
 }
 </script>
 
 {#if branch}
   <button
     type="button"
-    class="branch tip"
+    class="branch"
+    class:tip={!chooser}
     data-testid="top-branch"
     data-tip="Switch branch"
     aria-label={`Branch ${branch}, switch branch`}
-    onclick={switchBranch}><Icon name="branch" small /><span class="name">{branch}</span></button
+    aria-expanded={!!chooser}
+    aria-controls="top-branch-menu"
+    bind:this={button}
+    onclick={toggle}><Icon name="branch" small /><span class="name">{branch}</span></button
   >
+  {#if chooser}
+    <BranchMenu source={chooser} id="top-branch-menu" anchor={button} {place} onclose={closed} />
+  {/if}
 {/if}
 
 <style>
@@ -83,7 +109,8 @@ function switchBranch(): void {
     border-radius: var(--r-control);
     cursor: pointer;
   }
-  .branch:hover {
+  .branch:hover,
+  .branch[aria-expanded="true"] {
     color: var(--text);
     background: var(--s3);
   }
