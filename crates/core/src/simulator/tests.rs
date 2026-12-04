@@ -74,6 +74,15 @@ async fn a_mobile_project_on_a_mac_shows_the_tab() {
         (&["App.xcworkspace/contents.xcworkspacedata"][..], true),
         (&["ios/Podfile", "package.json"][..], true),
         (&["pubspec.yaml"][..], true),
+        // The app a folder or two below the top.
+        (
+            &["Equip/Equip.xcodeproj/project.pbxproj", "README.md"][..],
+            true,
+        ),
+        (&["apps/mobile/pubspec.yaml"][..], true),
+        (&["a/b/c/App.xcodeproj/x"][..], false),
+        (&["node_modules/x/ios/Podfile"][..], false),
+        (&[".hidden/App.xcodeproj/x"][..], false),
         (&["package.json", "src/main.ts"][..], false),
         // A file named like a folder is not a project.
         (&["ios"][..], false),
@@ -123,10 +132,17 @@ async fn boot_then_screen_and_input() {
         .lock()
         .map(|i| i.iter().map(|(_, i)| i.clone()).collect::<Vec<_>>());
     assert_eq!(inputs.ok(), Some(vec![SimInput::Tap { x: 5000, y: 2500 }]));
+    let window = json!({"method": "simulator.window", "params": {"device": IPHONE}});
+    assert_eq!(
+        call(&core, window.clone()).await,
+        Ok(Response::Ok(OkResponse::Ok))
+    );
+    assert_eq!(sims.windows.lock().map(|w| w.len()).ok(), Some(1));
     let down = json!({"method": "simulator.shutdown", "params": {"device": IPHONE}});
     assert_eq!(call(&core, down).await, Ok(Response::Ok(OkResponse::Ok)));
     let screen = json!({"method": "simulator.screen", "params": {"device": IPHONE}});
     assert_eq!(call(&core, screen).await.err(), Some(ErrorCode::Conflict));
+    assert_eq!(call(&core, window).await.err(), Some(ErrorCode::Conflict));
 }
 
 #[test]

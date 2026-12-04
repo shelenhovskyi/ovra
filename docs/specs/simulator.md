@@ -7,13 +7,19 @@ version.
 ## What the person sees
 
 - A Simulator tab (phone icon) after Preview, on a Mac with Xcode, for a
-  project that looks like a mobile app or while a simulator runs. Anywhere
+  project that looks like a mobile app (also with the app a folder or two
+  below the top, like `Equip/Equip.xcodeproj`) or while a simulator runs. Anywhere
   else the tab does not exist.
 - No simulator running: the list of installed iPhone and iPad simulators
   and a Start button on each (the last used first).
 - One running: its screen, fitted to the tab and refreshed while the tab
   shows. Click taps, drag swipes, typing goes to the simulator while the
-  screen has the focus (Enter too), Home and Stop under the screen.
+  screen has the focus (Enter too), Home, Open in Simulator and Stop under
+  the screen. Until the first screenshot comes the screen's place says
+  so, and why when it fails.
+- Open in Simulator shows the device in Xcode's Simulator window too (the
+  Simulator.app of `xcode-select -p`, else of `/Applications/Xcode*.app`),
+  for signing in and typing.
 - Without AXe: the screen still shows; one line says taps need AXe
   (`brew install cameroncooke/axe/axe`).
 - Same in the task's and the project's scope: there is one simulator.
@@ -26,6 +32,7 @@ version.
   use it); `simulator.shutdown {device}` -> ok (nobody's after).
 - `simulator.screen {device}` -> `simulator.screen {png, width, height}`
   (`png` base64; pixels).
+- `simulator.window {device}` -> ok: the running device in Simulator.app.
 - `simulator.input {device, input}` -> ok; `input` is `tap {x, y}`,
   `swipe {from_x, from_y, to_x, to_y}`, `text {text}` or `home`. Positions
   are ten-thousandths of the screen's width and height (0..=10000).
@@ -63,7 +70,7 @@ The crate's real paths run only on macOS and are not covered by CI.
 1. With Xcode and an iOS runtime: a project with an `.xcodeproj` shows the
    Simulator tab; a project without one does not.
 2. Start an iPhone: it boots without a window and its screen shows and
-   follows the app (`simctl io <id> screenshot --type=png -` to stdout).
+   follows the app (`simctl io <id> screenshot --type=png <file>` into a fresh file in the temporary folder: `-` is a file named `-`, not stdout).
 3. Without AXe the line about `brew install cameroncooke/axe/axe` shows;
    with it (Ovra started from the Dock, not a terminal) a click taps where
    pressed, a drag scrolls, typing fills a focused field, Home works.

@@ -72,10 +72,21 @@ fn reads_the_png_size_and_the_screen_in_points() {
 #[test]
 fn command_lines() {
     assert_eq!(
-        args::screenshot(&id()),
-        ["simctl", "io", ID, "screenshot", "--type=png", "-"]
+        args::screenshot(&id(), std::path::Path::new("/tmp/shot.png")),
+        [
+            "simctl",
+            "io",
+            ID,
+            "screenshot",
+            "--type=png",
+            "/tmp/shot.png"
+        ]
     );
     assert_eq!(args::boot(&id()), ["simctl", "bootstatus", ID, "-b"]);
+    assert_eq!(
+        args::window(std::path::Path::new("/X/Simulator.app"), &id()),
+        ["-a", "/X/Simulator.app", "--args", "-CurrentDeviceUDID", ID]
+    );
     let size = (393.0, 852.0);
     assert_eq!(
         args::input(&id(), &SimInput::Tap { x: 5000, y: 10_000 }, size),
@@ -133,4 +144,59 @@ async fn off_a_mac_nothing_is_available() {
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     assert!(!found.available && found.devices.is_empty());
+}
+
+#[test]
+fn screenshots_go_to_fresh_files_in_the_temporary_folder() {
+    let (a, b) = (super::shot_file(), super::shot_file());
+    assert_ne!(a, b);
+    assert!(a.starts_with(std::env::temp_dir()) && a.is_absolute());
+}
+
+/// A launched Mac app's working folder is the read-only `/`: the tools run
+/// in the temporary folder, so a file they write beside them can be written.
+#[cfg(unix)]
+#[tokio::test]
+async fn tools_run_in_the_temporary_folder() {
+    let out = super::run(
+        std::path::Path::new("/bin/sh"),
+        vec!["-c".into(), "pwd -P".into()],
+        std::time::Duration::from_secs(2),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    let temp = std::env::temp_dir()
+        .canonicalize()
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(String::from_utf8_lossy(&out).trim(), temp.to_string_lossy());
+}
+
+#[test]
+fn finds_simulator_app_in_the_xcode_in_use_else_in_applications() {
+    let tmp = std::env::temp_dir().join(format!("ovra-sim-app-{}", std::process::id()));
+    let inside = |xcode: &str| {
+        tmp.join(xcode)
+            .join("Contents/Developer/Applications/Simulator.app")
+    };
+    for xcode in ["Xcode.app", "Xcode-beta.app"] {
+        std::fs::create_dir_all(inside(xcode)).unwrap_or_else(|e| panic!("{e}"));
+    }
+    std::fs::create_dir_all(tmp.join("Other.app")).unwrap_or_else(|e| panic!("{e}"));
+    let selected = tmp.join("Xcode.app/Contents/Developer");
+    assert_eq!(
+        super::simulator_app(Some(selected), &tmp),
+        Some(inside("Xcode.app"))
+    );
+    // Only the command line tools selected: an Xcode in Applications.
+    let tools = Some(std::path::PathBuf::from(
+        "/Library/Developer/CommandLineTools",
+    ));
+    assert_eq!(super::simulator_app(tools, &tmp), Some(inside("Xcode.app")));
+    std::fs::remove_dir_all(inside("Xcode.app")).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        super::simulator_app(None, &tmp),
+        Some(inside("Xcode-beta.app"))
+    );
+    std::fs::remove_dir_all(&tmp).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(super::simulator_app(None, &tmp), None);
 }

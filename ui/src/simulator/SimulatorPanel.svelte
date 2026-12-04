@@ -4,6 +4,7 @@
 // swipes, typing goes in while the screen has the focus. With none running,
 // the simulators to start.
 import type { DeviceId, SimInput, SimScreen, SimulatorStatus } from "../lib/protocol/simulator";
+import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
 import { gesture, shownDevice, TEXT_FLUSH, typed } from "./model";
 
@@ -18,18 +19,28 @@ const deviceId = $derived(device?.id ?? null);
 const shared = $derived(!!device && status.shared.includes(device.id));
 let screen = $state<SimScreen | null>(null);
 let error = $state<string | null>(null);
+/** Why the screen is not showing; it stays in the stage, not under it. */
+let screenError = $state<string | null>(null);
+const waiting = $derived(
+  screenError
+    ? `The screen does not show: ${screenError}. Stop and start the simulator to try again.`
+    : "Waiting for the screen",
+);
 let starting = $state<DeviceId | null>(null);
 
 /** Time between screenshots: a new one is asked for only after the last came. */
 const EVERY_MS = 250;
 
+/** What went wrong, in the core's words without its error code. */
 function message(err: unknown): string {
+  if (err instanceof CoreError) return err.error.message;
   return err instanceof Error ? err.message : String(err);
 }
 
 $effect(() => {
   const id = deviceId;
   screen = null;
+  screenError = null;
   if (!id) return;
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -39,10 +50,10 @@ $effect(() => {
         const shot = await transport.call({ method: "simulator.screen", params: { device: id } });
         if (stopped) return;
         screen = shot.data;
-        error = null;
+        screenError = null;
       } catch (err) {
         if (stopped) return;
-        error = message(err);
+        screenError = message(err);
       }
     }
     if (!stopped) timer = setTimeout(() => void next(), EVERY_MS);
@@ -72,6 +83,15 @@ async function stop(id: DeviceId): Promise<void> {
   try {
     await transport.call({ method: "simulator.shutdown", params: { device: id } });
     onchanged();
+  } catch (err) {
+    error = message(err);
+  }
+}
+
+async function openWindow(id: DeviceId): Promise<void> {
+  error = null;
+  try {
+    await transport.call({ method: "simulator.window", params: { device: id } });
   } catch (err) {
     error = message(err);
   }
@@ -160,6 +180,10 @@ $effect(() => () => clearTimeout(flush));
           draggable="false"
           data-testid="simulator-screen"
         />
+      {:else}
+        <p class="line wait" data-testid="simulator-wait">
+          {waiting}
+        </p>
       {/if}
     </div>
     <div class="row">
@@ -173,6 +197,12 @@ $effect(() => () => clearTimeout(flush));
           disabled={starting !== null}
           onclick={() => void start(device.id)}>Let agents use it</button
         >{/if}
+      <button
+        type="button"
+        class="btn quiet sm"
+        title="Show it in Xcode's Simulator window too, where signing in and typing are easier"
+        onclick={() => void openWindow(device.id)}>Open in Simulator</button
+      >
       <button type="button" class="btn quiet sm" onclick={() => void stop(device.id)}>Stop</button>
     </div>
     {#if !status.touch}<p class="line">Taps need AXe: <code>brew install cameroncooke/axe/axe</code></p>{/if}
@@ -241,6 +271,10 @@ $effect(() => () => clearTimeout(flush));
   }
   .spacer {
     flex: 1;
+  }
+  .wait {
+    max-width: 32ch;
+    text-align: center;
   }
   .line,
   .error {

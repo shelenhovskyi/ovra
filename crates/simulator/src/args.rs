@@ -1,5 +1,7 @@
 //! The command lines, built from checked values only.
 
+use std::path::Path;
+
 use ovra_core::protocol::simulator::{DeviceId, SCREEN_SPAN, SimInput};
 
 fn strings(args: &[&str]) -> Vec<String> {
@@ -18,15 +20,28 @@ pub(crate) fn shutdown(device: &DeviceId) -> Vec<String> {
     strings(&["simctl", "shutdown", device.as_str()])
 }
 
-pub(crate) fn screenshot(device: &DeviceId) -> Vec<String> {
-    strings(&[
-        "simctl",
-        "io",
-        device.as_str(),
-        "screenshot",
-        "--type=png",
-        "-",
-    ])
+/// simctl writes the screenshot to a file: `-` is no stdout to it but a
+/// file named `-`, which fails in a launched app's read-only `/`.
+pub(crate) fn screenshot(device: &DeviceId, to: &Path) -> Vec<String> {
+    vec![
+        "simctl".into(),
+        "io".into(),
+        device.as_str().into(),
+        "screenshot".into(),
+        "--type=png".into(),
+        to.to_string_lossy().into_owned(),
+    ]
+}
+
+/// Opens `app` (Simulator.app) on `device`'s window.
+pub(crate) fn window(app: &Path, device: &DeviceId) -> Vec<String> {
+    vec![
+        "-a".into(),
+        app.to_string_lossy().into_owned(),
+        "--args".into(),
+        "-CurrentDeviceUDID".into(),
+        device.as_str().into(),
+    ]
 }
 
 pub(crate) fn describe(device: &DeviceId) -> Vec<String> {

@@ -282,6 +282,8 @@ pub trait Simulators: Send + Sync + Debug {
     fn shutdown<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<()>>;
     /// The running simulator's screen as a PNG.
     fn screen<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<SimScreen>>;
+    /// Shows the running simulator in Xcode's Simulator window.
+    fn window<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<()>>;
     /// A checked [`SimInput`] (`SimInput::check`); fails when AXe is missing.
     fn input<'a>(&'a self, device: &'a DeviceId, input: &'a SimInput) -> BoxFuture<'a, Result<()>>;
 }
@@ -2703,6 +2705,9 @@ impl Simulators for Unavailable {
         self.later()
     }
     fn screen<'a>(&'a self, _: &'a DeviceId) -> BoxFuture<'a, Result<SimScreen>> {
+        self.later()
+    }
+    fn window<'a>(&'a self, _: &'a DeviceId) -> BoxFuture<'a, Result<()>> {
         self.later()
     }
     fn input<'a>(&'a self, _: &'a DeviceId, _: &'a SimInput) -> BoxFuture<'a, Result<()>> {

@@ -32,6 +32,10 @@ pub enum SimulatorRequest {
     /// The running simulator's screen now. Answers `simulator.screen`.
     #[serde(rename = "simulator.screen")]
     Screen { device: DeviceId },
+    /// Shows the running simulator in Xcode's Simulator window too, for
+    /// what is easier there (signing in, the keyboard). Answers `ok`.
+    #[serde(rename = "simulator.window")]
+    Window { device: DeviceId },
     /// A tap, swipe, text or button press. Answers `ok`.
     #[serde(rename = "simulator.input")]
     Input { device: DeviceId, input: SimInput },
@@ -193,6 +197,7 @@ mod tests {
                 Request::Simulator(SimulatorRequest::Boot { device: device(), project: Some(ProjectId("p".into())) }),
                 Request::Simulator(SimulatorRequest::Shutdown { device: device() }),
                 Request::Simulator(SimulatorRequest::Screen { device: device() }),
+                Request::Simulator(SimulatorRequest::Window { device: device() }),
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Tap { x: 5000, y: 10_000 } }),
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Swipe { from_x: 1, from_y: 2, to_x: 3, to_y: 4 } }),
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Text { text: "hi".into() } }),

@@ -129,6 +129,10 @@ pub(crate) async fn handle(
             .screen(&device)
             .await
             .map(|screen| Response::Simulator(SimulatorResponse::Screen(screen))),
+        SimulatorRequest::Window { device } => {
+            service.window(&device).await?;
+            Ok(Response::Ok(OkResponse::Ok))
+        }
         SimulatorRequest::Input { device, input } => {
             input.check()?;
             service.input(&device, &input).await?;
@@ -137,17 +141,60 @@ pub(crate) async fn handle(
     }
 }
 
+/// How deep under the project's top a mobile app may sit (`Equip/` holding
+/// `Equip.xcodeproj`, `apps/mobile/` holding `pubspec.yaml`).
+const MOBILE_DEPTH: usize = 2;
+/// Folders listed at most while looking, so a huge project stays quick.
+const MOBILE_LISTINGS: usize = 64;
+
 async fn is_mobile(core: &Core, project: &ProjectId) -> Result<bool, ProtocolError> {
     let root = core.root(project)?;
-    Ok(core
-        .fs_service()
-        .list_dir(root, RelPath::root())
-        .await
-        .is_ok_and(|listing| looks_mobile(&listing.entries)))
+    let fs = core.fs_service();
+    let mut level = vec![RelPath::root()];
+    let mut listed = 0;
+    for depth in 0..=MOBILE_DEPTH {
+        let mut next = Vec::new();
+        for dir in level {
+            if listed == MOBILE_LISTINGS {
+                return Ok(false);
+            }
+            listed += 1;
+            let Ok(listing) = fs.list_dir(root.clone(), dir.clone()).await else {
+                continue;
+            };
+            if looks_mobile(&listing.entries) {
+                return Ok(true);
+            }
+            if depth < MOBILE_DEPTH {
+                next.extend(
+                    listing
+                        .entries
+                        .iter()
+                        .filter(|e| worth_looking_in(e))
+                        .filter_map(|e| dir.join(&e.name).ok()),
+                );
+            }
+        }
+        level = next;
+    }
+    Ok(false)
+}
+
+/// A folder that may hold the app: not hidden, not ignored, not a
+/// dependency or build folder.
+fn worth_looking_in(e: &DirEntry) -> bool {
+    e.kind == EntryKind::Dir
+        && !e.ignored
+        && !e.name.starts_with('.')
+        && !matches!(
+            e.name.as_str(),
+            "node_modules" | "Pods" | "build" | "DerivedData" | "target" | "vendor"
+        )
 }
 
 /// An Xcode project or workspace, a Flutter app (`pubspec.yaml`) or a React
-/// Native or Expo app's `ios` folder at the project's top.
+/// Native or Expo app's `ios` folder, at the project's top or a folder or
+/// two below it.
 pub(crate) fn looks_mobile(entries: &[DirEntry]) -> bool {
     entries.iter().any(|e| {
         let dir = e.kind == EntryKind::Dir;
@@ -340,7 +387,7 @@ async fn agent_may(
     if !is_mobile(core, &caller.project).await? {
         return Err(ProtocolError::new(
             ErrorCode::Forbidden,
-            "the simulator is for projects that are mobile apps (an Xcode project, ios/ or pubspec.yaml at the top)",
+            "the simulator is for projects that are mobile apps (an Xcode project, ios/ or pubspec.yaml at the top or a folder or two below)",
         ));
     }
     Ok(found)

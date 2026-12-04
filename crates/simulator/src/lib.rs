@@ -10,6 +10,7 @@ mod parse;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
@@ -21,6 +22,10 @@ use tokio::process::Command;
 
 /// Xcode's own launcher, at its fixed place.
 const XCRUN: &str = "/usr/bin/xcrun";
+/// Says which Xcode is in use.
+const XCODE_SELECT: &str = "/usr/bin/xcode-select";
+/// Opens applications on a Mac.
+const OPEN: &str = "/usr/bin/open";
 /// Booting can take a while on a cold Mac.
 const BOOT_TIMEOUT: Duration = Duration::from_secs(120);
 /// Everything else is quick: a hung screenshot must not stall the tab.
@@ -114,7 +119,15 @@ impl Simulators for XcodeSimulators {
 
     fn screen<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<SimScreen>> {
         Box::pin(async move {
-            let png = self.simctl(args::screenshot(device)).await?;
+            let file = shot_file();
+            let taken = self.simctl(args::screenshot(device, &file)).await;
+            let png = tokio::fs::read(&file).await;
+            // Removing what may not exist: nothing to report.
+            let _ = tokio::fs::remove_file(&file).await;
+            taken?;
+            let png = png.map_err(|e| {
+                ProtocolError::new(ErrorCode::Internal, format!("no screenshot came: {e}"))
+            })?;
             let (width, height) = parse::png_size(&png).ok_or_else(|| {
                 ProtocolError::new(
                     ErrorCode::Internal,
@@ -129,6 +142,25 @@ impl Simulators for XcodeSimulators {
         })
     }
 
+    fn window<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            // The Xcode in use first (`xcode-select -p`), then any in /Applications.
+            let selected = run(Path::new(XCODE_SELECT), vec!["-p".into()], TIMEOUT)
+                .await
+                .ok()
+                .map(|out| PathBuf::from(String::from_utf8_lossy(&out).trim()));
+            let app = simulator_app(selected, Path::new("/Applications")).ok_or_else(|| {
+                ProtocolError::new(
+                    ErrorCode::Unavailable,
+                    "Simulator.app was not found in Xcode: open Xcode once, or pick it with xcode-select",
+                )
+            })?;
+            run(Path::new(OPEN), args::window(&app, device), TIMEOUT)
+                .await
+                .map(drop)
+        })
+    }
+
     fn input<'a>(&'a self, device: &'a DeviceId, input: &'a SimInput) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             input.check()?;
@@ -139,6 +171,42 @@ impl Simulators for XcodeSimulators {
             self.axe(args::input(device, input, size)).await.map(drop)
         })
     }
+}
+
+/// Simulator.app inside the Xcode in use (`selected`, its `Developer`
+/// folder), else inside the newest-named `Xcode*.app` in `apps`.
+fn simulator_app(selected: Option<PathBuf>, apps: &Path) -> Option<PathBuf> {
+    const INSIDE: &str = "Applications/Simulator.app";
+    if let Some(dev) = selected.filter(|d| d.is_absolute()) {
+        let app = dev.join(INSIDE);
+        if app.is_dir() {
+            return Some(app);
+        }
+    }
+    let mut xcodes: Vec<PathBuf> = std::fs::read_dir(apps)
+        .ok()?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("Xcode") && n.ends_with(".app"))
+        })
+        .collect();
+    xcodes.sort();
+    xcodes
+        .into_iter()
+        .rev()
+        .map(|x| x.join("Contents/Developer").join(INSIDE))
+        .find(|app| app.is_dir())
+}
+
+/// A fresh file in the temporary folder for one screenshot: a launched
+/// app's working folder is the read-only `/`, its bundle is read-only too.
+fn shot_file() -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    std::env::temp_dir().join(format!("ovra-simulator-{}-{n}.png", std::process::id()))
 }
 
 /// AXe on the login shell's `PATH`, else where Homebrew puts it.
@@ -165,6 +233,8 @@ async fn run(program: &Path, args: Vec<String>, timeout: Duration) -> Result<Vec
     command
         .args(&args)
         .env("PATH", path)
+        // Not the app's `/`: whatever a tool writes beside it can be written.
+        .current_dir(std::env::temp_dir())
         .stdin(std::process::Stdio::null())
         .kill_on_drop(true);
     let out = tokio::time::timeout(timeout, command.output())

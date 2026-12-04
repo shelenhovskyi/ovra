@@ -42,6 +42,8 @@ export type SimulatorRequest =
   | { method: "simulator.boot"; params: { device: DeviceId; project?: string } }
   | { method: "simulator.shutdown"; params: { device: DeviceId } }
   | { method: "simulator.screen"; params: { device: DeviceId } }
+  /** Shows it in Xcode's Simulator window too. */
+  | { method: "simulator.window"; params: { device: DeviceId } }
   | { method: "simulator.input"; params: { device: DeviceId; input: SimInput } };
 
 export type SimulatorResponse =

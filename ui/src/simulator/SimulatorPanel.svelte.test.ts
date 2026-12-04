@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import type { SimulatorStatus } from "../lib/protocol/simulator";
-import type { Transport } from "../lib/transport";
+import { CoreError, type Transport } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -52,4 +52,24 @@ it("keeps the screen and its refresh when a new status says the same", async () 
   expect(methods).toEqual(["simulator.screen"]);
   await vi.advanceTimersByTimeAsync(250);
   expect(methods).toEqual(["simulator.screen", "simulator.screen"]);
+});
+
+it("says in the stage why the screen does not show, without the error code", async () => {
+  vi.useFakeTimers();
+  const transport: Transport = {
+    call: (() =>
+      Promise.reject(
+        new CoreError({ code: "internal", message: "Read-only file system" }),
+      )) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  app = mount(TestHost, { target: document.body, props: { transport, workspace: new Workspace(), status: running() } });
+  flushSync();
+  expect(document.querySelector('[data-testid="simulator-wait"]')?.textContent?.trim()).toBe("Waiting for the screen");
+  await vi.advanceTimersByTimeAsync(0);
+  flushSync();
+  expect(document.querySelector('[data-testid="simulator-wait"]')?.textContent?.trim()).toBe(
+    "The screen does not show: Read-only file system. Stop and start the simulator to try again.",
+  );
+  expect(document.querySelector('[role="alert"]')).toBeNull();
 });
