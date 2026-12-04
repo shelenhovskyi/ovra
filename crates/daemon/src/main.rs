@@ -1137,6 +1137,91 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
             Step::Say("Two questions wait for you; I go on with the rest."),
         ]],
     );
+    // Tasks that start with "Plan and " walk the Coordinator-as-partner flow
+    // (docs/specs/coordinator-partner.md) for UX reviews: the lead sets its
+    // steps, says what it decided, starts two parts and asks the person one
+    // gathered question; each part asks its lead, asks for a site and
+    // waits for review.
+    let steps = |current: u32| Step::Use {
+        tool: "mcp__ovra__set_steps",
+        input: serde_json::json!({
+            "steps": [
+                "Read how sign-in works now",
+                "Add the Apple button to the sign-in page",
+                "Check the server accepts Apple tokens",
+                "Test the whole sign-in",
+            ],
+            "current": current,
+        }),
+    };
+    let part = |name: &str, task: &str| Step::Use {
+        tool: "mcp__ovra__spawn_agent",
+        input: serde_json::json!({ "name": name, "task": format!("Plan part: {task}") }),
+    };
+    let plan = ScriptedAgent::new(Vec::new())
+        .for_role(
+            ovra_core::services::ToolRole::Coordinator,
+            vec![
+                vec![
+                    steps(0),
+                    Step::Say(
+                        "Plan: one part adds the button, one checks the server.\n\n\
+                         Decided: the Apple button goes under the Google one, as on the other pages.",
+                    ),
+                    part("apple-button", "add the Apple button to the sign-in page."),
+                    part("apple-server", "check the server accepts Apple tokens."),
+                    steps(1),
+                ],
+                vec![
+                    steps(2),
+                    Step::Use {
+                        tool: "mcp__ovra__ask",
+                        input: serde_json::json!({
+                            "to": "person",
+                            "question": "Should Apple sign-in show in the phone app too, or only on the website?",
+                            "options": ["Website and phone app", "Website only"],
+                            "consequences": ["One more screen to change", "Ready sooner; the phone app stays as it is"],
+                            "recommended": 0,
+                            "reason": "People who sign in with Apple mostly use iPhones.",
+                            "meanwhile": "checking the server",
+                        }),
+                    },
+                    Step::Say("One question waits for you; the parts go on."),
+                ],
+                vec![steps(3), Step::Say("Decided: I test on the website first, then the phone app.")],
+            ],
+        )
+        .for_role(
+            ovra_core::services::ToolRole::Worker,
+            vec![vec![
+                Step::Use {
+                    tool: "mcp__ovra__ask",
+                    input: serde_json::json!({
+                        "to": "person",
+                        "question": "Black or white Apple button?",
+                        "options": ["Black", "White"],
+                        "recommended": 0,
+                        "reason": "Apple's guide prefers black on a light page.",
+                    }),
+                },
+                Step::Use {
+                    tool: "Write",
+                    input: serde_json::json!({ "file_path": "SIGN_IN.md", "content": "Sign in with Apple.\n" }),
+                },
+                Step::Use {
+                    tool: "mcp__ovra__request_settings_change",
+                    input: serde_json::json!({
+                        "changes": [{ "key": "site", "site": { "host": "appleid.apple.com" } }],
+                        "reason": "The sign-in check calls Apple's server.",
+                    }),
+                },
+                Step::Use {
+                    tool: "mcp__ovra__request_review",
+                    input: serde_json::json!({ "summary": "Done: wrote SIGN_IN.md\nChecked: Not checked\nLeft: Nothing" }),
+                },
+            ]],
+        )
+        .writes_files(|path, text| std::fs::write(path, text));
     // Tasks that start with "Broken" fail as an overloaded API does, also
     // when Ovra resumes them once (docs/specs/coordinator-lead.md).
     let fail = || vec![Step::Fail("API Error: 529 Overloaded")];
@@ -1146,6 +1231,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
         broken,
         triage,
         questions,
+        plan,
         harsh,
         split,
         long,
@@ -1261,6 +1347,8 @@ struct FakeAgent {
     triage: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Questions".
     questions: ovra_core::fakes::ScriptedAgent,
+    /// For tasks that start with "Plan and ", and their parts.
+    plan: ovra_core::fakes::ScriptedAgent,
     claude: ClaudeCli,
 }
 
@@ -1311,6 +1399,9 @@ impl AgentRuntime for FakeAgent {
         }
         if spec.prompt.starts_with("Questions") {
             return self.questions.start(spec, host);
+        }
+        if spec.prompt.starts_with("Plan and ") || spec.prompt.contains("Plan part:") {
+            return self.plan.start(spec, host);
         }
         if spec.prompt.starts_with("Broken") || spec.prompt.contains("529 Overloaded") {
             return self.broken.start(spec, host);
