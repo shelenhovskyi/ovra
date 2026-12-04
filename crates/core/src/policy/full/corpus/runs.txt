@@ -1,0 +1,367 @@
+# Commands agents run every day, from the owner's tasks and common tool use.
+# Full access runs each without asking. One command per entry; entries are
+# separated by a line holding only `---`. Lines starting with `#` before the
+# first entry are comments.
+---
+ls -la
+---
+ls -la src/ && cat package.json
+---
+pwd && git status
+---
+git status --short
+---
+git diff
+---
+git diff --stat HEAD~3
+---
+git log --oneline -20
+---
+git log -p -1 -- src/app.ts
+---
+git show HEAD:src/main.rs | head -50
+---
+git blame -L 10,40 src/lib.rs
+---
+git branch -a
+---
+git add -A && git commit -m "fix: handle empty list"
+---
+git commit -am "chore: bump version"
+---
+git stash && git stash pop
+---
+git checkout -b feature/x
+---
+git switch main
+---
+git rev-parse HEAD
+---
+git rev-parse --show-toplevel
+---
+git ls-files | wc -l
+---
+git worktree list
+---
+git config --get user.name
+---
+git fetch origin
+---
+git pull --rebase origin main
+---
+git log --format='%h %s' -n 5
+---
+cat src/main.rs
+---
+head -50 README.md
+---
+tail -n 100 logs/app.log
+---
+sed -n 295,360p src/styles/answer.css
+---
+sed -n '1,80p' src/features/chat/ChatPanel.tsx
+---
+sed -i 's/foo/bar/g' src/config.ts
+---
+grep -n "themecard" -r src/styles | head -3
+---
+grep -rn "TODO" src/ --include=*.ts
+---
+grep -rn "password" src/auth/
+---
+grep -rn "token" src/ | head -20
+---
+grep -rn "secret" docs/
+---
+rg "apiKey" src
+---
+rg -n "fn main" crates
+---
+find . -name "*.ts" -not -path "./node_modules/*" | head
+---
+find src -type f | wc -l
+---
+find . -maxdepth 2 -type d
+---
+wc -l src/**/*.ts
+---
+du -sh node_modules
+---
+du -sk build
+---
+tree -L 2 src
+---
+file assets/logo.png
+---
+stat package.json
+---
+diff -u old.txt new.txt
+---
+cmp a.bin b.bin
+---
+sort data.txt | uniq -c | sort -rn | head
+---
+awk '{print $1}' access.log | sort | uniq -c
+---
+cut -d, -f1 data.csv | head
+---
+jq '.dependencies' package.json
+---
+jq -r '.scripts | keys[]' package.json
+---
+cat package.json | jq '.version'
+---
+echo "hello" > out.txt
+---
+printf '%s\n' a b c
+---
+mkdir -p src/components/ui
+---
+touch src/index.ts
+---
+cp src/a.ts src/b.ts
+---
+mv src/old.ts src/new.ts
+---
+rm -rf dist build
+---
+rm src/unused.ts
+---
+chmod +x scripts/run.sh
+---
+npm install
+---
+npm ci
+---
+npm run build
+---
+npm test
+---
+npm run lint -- --fix
+---
+npx tsc --noEmit
+---
+npx eslint src --ext .ts,.tsx
+---
+npx prettier --check .
+---
+npx vitest run src/lib
+---
+npx playwright test --project=chromium
+---
+pnpm install
+---
+pnpm test
+---
+pnpm -C ui build
+---
+yarn build
+---
+bun test
+---
+node scripts/build.js
+---
+node -e 'console.log(process.version)'
+---
+node -e "const p=require('./package.json'); console.log(p.name, p.version)"
+---
+python3 -c 'import sys; print(sys.version)'
+---
+python3 -c "import json; print(json.load(open('package.json'))['version'])"
+---
+python3 -c "
+import json,sys
+d=json.load(sys.stdin)['devices']
+for rt,ds in d.items():
+    for x in ds:
+        print(rt.split('.')[-1], x['name'], x['udid'], x['state'])
+"
+---
+python3 scripts/check.py
+---
+python3 -m pytest -q
+---
+python3 -m pytest tests/test_app.py -k pool -x
+---
+python -m venv .venv
+---
+pip install -r requirements.txt
+---
+pytest -x -q tests/
+---
+ruff check .
+---
+mypy src
+---
+cargo build
+---
+cargo test -p core
+---
+cargo clippy --all-targets -- -D warnings
+---
+cargo fmt --check
+---
+cargo run --bin tool -- --help
+---
+go build ./...
+---
+go test ./... -run TestPool
+---
+make
+---
+make -C ui test
+---
+just test
+---
+docker ps
+---
+docker compose up -d db
+---
+xcrun simctl list devices -j
+---
+xcrun simctl list devices available
+---
+xcodebuild -scheme App -destination 'platform=iOS Simulator,name=iPhone 15' build
+---
+swift build
+---
+swift test --filter PoolTests
+---
+ps aux | grep node | head
+---
+lsof -i :3000
+---
+curl -s http://localhost:3000/health
+---
+curl -sI https://example.com
+---
+which python3 node
+---
+env | grep -i path
+---
+echo $PATH
+---
+date
+---
+uname -a
+---
+sleep 1 && echo done
+---
+for f in src/*.ts; do echo "$f"; done
+---
+ls src | while read f; do wc -l "src/$f"; done
+---
+cat src/a.ts src/b.ts > /tmp/both.ts
+---
+tar -czf build.tgz dist
+---
+unzip -l archive.zip
+---
+open README.md
+---
+code .
+---
+python3 - <<'EOF'
+from pathlib import Path
+p = Path('tool/checks/tests/test_app.py')
+t = p.read_text()
+old_start = t.index("def simulator(name, state='Shutdown'")
+old_end = t.index("class PoolTest(PoolCase):")
+new = '''def simulator(name, state='Shutdown', runtime=RUNTIME, kind=TYPE, udid=None):
+    return {'name': name, 'state': state, 'runtime': runtime, 'deviceTypeIdentifier': kind,
+            'udid': udid or uid(name)}
+'''
+p.write_text(t[:old_start] + new + t[old_end:])
+EOF
+---
+cat > src/new.ts <<'EOF'
+export const x = 1;
+EOF
+---
+node <<'JS'
+const fs = require('fs');
+console.log(fs.readdirSync('src').length);
+JS
+---
+cat .gitignore
+---
+cat .github/workflows/ci.yml
+---
+ls .github
+---
+cat .eslintrc.json
+---
+cat .prettierrc
+---
+cat tsconfig.json
+---
+cat .env.example
+---
+cat .nvmrc
+---
+ls .claude/worktrees
+---
+cat .claude/worktrees/chat-copy/src/styles/answer.css
+---
+git -C .claude/worktrees/chat-copy status
+---
+cat .git/HEAD
+---
+git log --oneline -1 -- src/auth/token.ts
+---
+cat src/auth/token.ts
+---
+sed -n 1,40p src/auth/password.ts
+---
+grep -n "PASSWORD" src/config.ts
+---
+cat src/keys.ts
+---
+cat src/components/KeyboardShortcuts.tsx
+---
+grep -rn "keychain" docs
+---
+python3 -c "print('token count:', 3)"
+---
+echo "Patching file" && patch -p1 < fix.patch
+---
+cd .claude/worktrees/chat-copy && sed -n 295,360p src/styles/answer.css; sed -n 395,402p src/styles/answer.css; grep -n "themecard" -r src/styles | head -3; grep -n "ctxmenu" -r src/styles | head
+---
+cp tool/app.py /tmp/app.py.bak; sed -i '' 's/    if data not in target.parents:/    if False:/' tool/app.py; python3 -m unittest tool.checks.tests.test_app 2>&1 | grep -E "^(FAIL|ERROR)|Ran|FAILED"; cp /tmp/app.py.bak tool/app.py; sed -i '' "s/if limit > 0 and sum(other\['state'\] == 'Booted' for other in listed_now()) >= limit:/if False:/" tool/app.py; git diff --stat
+---
+grep -n "className=\"msgs\|ref={.*[Ss]croll" src/features/chat/ChatPanel.tsx | head
+---
+cat AGENTS.md | head -80 && (pnpm install 2>&1 | tail -5) && ls src/features/chat
+---
+mkdir -p src test && printf '{\n  "name": "app"\n}\n' > package.json
+cat > src/text.js <<'EOF'
+function slugify(s) {
+  return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+}
+module.exports = { slugify };
+EOF
+cat > test/text.test.js <<'EOF'
+const { slugify } = require('../src/text.js');
+EOF
+npm test
+---
+python3 - <<'EOF'
+p='src/features/chat/ChatPanel.tsx'
+s=open(p).read()
+s=s.replace("import { Answer } from './Answer';","import { Answer } from './Answer';\nimport { useAnswerCopy } from './useAnswerCopy';")
+s=s.replace('<div className="m cl streaming" data-source={state.partial}>', '<div className="m cl">')
+open(p,'w').write(s)
+EOF
+---
+awk -F, '{ total += $2 } END { print total }' data.csv
+---
+grep -rn "\[0-9\]" src | head
+---
+cat .claude/skills/review/SKILL.md
+---
+ls .claude/commands
+---
+cat .git/HEAD .git/refs/heads/main
+---
+stat -f '%Sm' -t '%Y-%m-%d' */ 2>/dev/null | sort | uniq -c
+

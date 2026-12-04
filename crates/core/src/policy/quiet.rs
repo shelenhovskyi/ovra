@@ -187,7 +187,7 @@ pub(crate) fn allows(
             // the person's file rules hold for every path it may read, a
             // folder it searches, or a glob they cannot follow.
             if let Some(read) = super::reads::read_paths(work_dir, c) {
-                let paths: Vec<String> = read.into_iter().map(|r| r.path).collect();
+                let paths = dotted(c, read.into_iter().map(|r| r.path).collect());
                 let globbed = paths.iter().any(|p| p.contains(['*', '?', '[']));
                 return !held(&paths)
                     && !searches_held(policy, work_dir, &paths)
@@ -198,7 +198,7 @@ pub(crate) fn allows(
                 && (!unsandboxed
                     || (policy.unsandboxed_commands && unsandboxed_command(work_dir, c)))
                 && command(work_dir, c)
-                && !held(&words(c).iter().map(|w| bare(w)).collect::<Vec<_>>())
+                && !held(&dotted(c, words(c).iter().map(|w| bare(w)).collect()))
         }),
         ToolKind::Fetch => {
             !policy.ask_commands && !unsandboxed && call.url.as_deref().is_some_and(fetch)
@@ -237,6 +237,20 @@ fn held_by_rule(policy: &Policy, work_dir: &Path, paths: &[String]) -> bool {
 /// Whether a search may look into files a deny or ask rule of a file tool
 /// holds: it covers the whole folder, a folder above what a rule names
 /// (`src` for `src/keys/**`), or one its glob reaches (any for `**/.env`).
+/// `paths`, and with `dotglob` (or zsh's `globdots`) in `command` each
+/// that starts with `*` or `?` as a hidden name too: `.env` for `*`.
+fn dotted(command: &str, mut paths: Vec<String>) -> Vec<String> {
+    if super::dotglob(command) {
+        let hidden: Vec<String> = paths
+            .iter()
+            .filter(|p| p.starts_with(['*', '?']))
+            .map(|p| format!(".{p}"))
+            .collect();
+        paths.extend(hidden);
+    }
+    paths
+}
+
 fn searches_held(policy: &Policy, work_dir: &Path, paths: &[String]) -> bool {
     let folders: Vec<String> = if paths.is_empty() {
         vec![String::new()]

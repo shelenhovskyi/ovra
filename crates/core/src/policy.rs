@@ -497,6 +497,25 @@ fn short_name(path: &str) -> bool {
     })
 }
 
+/// Whether `command` makes `*` match hidden names: bash's `dotglob` (or a
+/// `GLOBIGNORE`), zsh's `globdots` or a `(D)` glob qualifier (`*(D)`).
+fn dotglob(command: &str) -> bool {
+    let qualifier = command.match_indices("*(").any(|(at, _)| {
+        let rest = &command[at + 2..];
+        rest.find(')').is_some_and(|end| {
+            let q = &rest[..end];
+            q.contains('D')
+                && q.chars().all(|c| {
+                    c.is_ascii_alphanumeric() || matches!(c, '.' | '^' | '-' | ':' | '[' | ']')
+                })
+        })
+    });
+    qualifier
+        || ["dotglob", "globdots", "glob_dots", "GLOBIGNORE"]
+            .iter()
+            .any(|o| command.contains(o))
+}
+
 /// The names the shell may find for a command's first word: without
 /// quotes, backslashes, folder, `.exe` or version (`python3.12`), in lower
 /// case. Two when a backslash may be an escape or a Windows folder.

@@ -74,14 +74,13 @@ const SECRET_NAMES: [&str; 30] = [
 ];
 
 /// Folder names whose files usually are secrets, compared in lower case.
-const SECRET_FOLDERS: [&str; 12] = [
+const SECRET_FOLDERS: [&str; 11] = [
     "secrets",
     ".ssh",
     ".aws",
     ".kube",
     ".docker",
     ".gnupg",
-    ".git",
     ".claude",
     ".codex",
     ".gemini",
@@ -494,28 +493,74 @@ pub(crate) fn names_secret(path: &str) -> bool {
     let Some((file, folders)) = names.split_last() else {
         return false;
     };
-    let secret_name = SECRET_NAMES.iter().any(|pattern| {
-        if let Some(start) = pattern.strip_suffix('*') {
-            file.starts_with(start)
-        } else if let Some(end) = pattern.strip_prefix('*') {
-            file.ends_with(end)
-        } else {
-            file == pattern
-        }
-    });
+    // A template of one (`.env.example`) holds no secret.
+    let template = file.starts_with(".env")
+        && [".example", ".sample", ".template", ".dist"]
+            .iter()
+            .any(|t| file.ends_with(t));
+    let secret_name = !template
+        && SECRET_NAMES.iter().any(|pattern| {
+            if let Some(start) = pattern.strip_suffix('*') {
+                file.starts_with(start)
+            } else if let Some(end) = pattern.strip_prefix('*') {
+                file.ends_with(end)
+            } else {
+                file == pattern
+            }
+        });
     let in_secrets = names
         .iter()
         .take(folders.len() + 1)
         .any(|n| SECRET_FOLDERS.contains(&n.as_str()));
-    secret_name || in_secrets
+    secret_name || in_secrets || git_config(folders, file)
+}
+
+/// Whether `path` (`/` separators) names a key or password file: as
+/// [`names_secret`], but in an agent's own folder (`.claude`, `.codex`,
+/// `.gemini`) only its login (`.credentials.json`, `auth.json`,
+/// `oauth_creds.json`), as the rest of it is the agent's settings and the
+/// project's skills, which ask as settings where they do.
+pub(crate) fn names_key(path: &str) -> bool {
+    let names: Vec<String> = path.split('/').map(str::to_lowercase).collect();
+    let agent = |n: &str| matches!(n, ".claude" | ".codex" | ".gemini");
+    let kept: Vec<&str> = names
+        .iter()
+        .map(String::as_str)
+        .filter(|n| !agent(n))
+        .collect();
+    names_secret(&kept.join("/"))
+        || (names.iter().any(|n| agent(n)) && names.last().is_some_and(|f| f == "oauth_creds.json"))
+}
+
+/// [`may_name_secret`] as [`names_key`] reads a path: in an agent's own
+/// folder only its login counts.
+pub(crate) fn may_name_key(path: &str) -> bool {
+    let agent = |n: &str| {
+        let n = n.to_lowercase();
+        matches!(n.as_str(), ".claude" | ".codex" | ".gemini")
+    };
+    let segments: Vec<&str> = path.split('/').collect();
+    if !segments.iter().any(|s| agent(s)) {
+        return may_name_secret(path);
+    }
+    let kept: Vec<&str> = segments.iter().copied().filter(|s| !agent(s)).collect();
+    may_name_secret(&kept.join("/"))
+        || segments
+            .last()
+            .is_some_and(|f| f.eq_ignore_ascii_case("oauth_creds.json"))
 }
 
 /// Whether `path`, which may hold shell globs, may name a secret file
 /// ([`names_secret`]): a glob that one of the secret names or folders can
 /// match. As the shell expands, `*` and `?` match no leading dot unless the
-/// glob starts with one; `[` and `{` are taken to match anything.
+/// glob starts with one; `[` and `{` are taken to match anything. A
+/// wildcard says nothing of what it matches, so a glob needs fixed text
+/// that names the secret: `*.pem`, `.env*`, `cred*`, `*auth.json` may,
+/// `*`, `src/**/*.ts` and `*.json` do not.
 pub(crate) fn may_name_secret(path: &str) -> bool {
-    let is_glob = |s: &str| s.contains(['*', '?', '[', '{']);
+    // A variable's `${…}` is no glob, whatever is in it.
+    let path = &without_braced_variables(path);
+    let is_glob = |s: &str| s.contains(['*', '?']) || group(s, '[', ']') || group(s, '{', '}');
     if !is_glob(path) {
         return names_secret(path);
     }
@@ -524,40 +569,87 @@ pub(crate) fn may_name_secret(path: &str) -> bool {
     let Some((file, folders)) = segments.split_last() else {
         return false;
     };
-    let fits = |glob: &str, name: &str| {
-        glob.contains(['[', '{'])
-            || ((glob.starts_with('.') || !name.starts_with('.'))
-                && crate::policy::segment(glob, name))
+    let wild = |c: char| matches!(c, '*' | '?' | '[' | '{');
+    // Whether `glob`, one name, may match `name`, a secret's name with
+    // `*` at its start or end or none.
+    let may_be = |glob: &str, name: &str| {
+        if group(glob, '[', ']') || group(glob, '{', '}') {
+            return true;
+        }
+        let hidden = name.starts_with('.');
+        if !glob.starts_with('.') && hidden {
+            return false;
+        }
+        let head = &glob[..glob.find(wild).unwrap_or(glob.len())];
+        let tail = &glob[glob.rfind(wild).map_or(0, |i| i + 1)..];
+        if let Some(start) = name.strip_suffix('*') {
+            !head.is_empty() && (head.starts_with(start) || start.starts_with(head))
+        } else if let Some(end) = name.strip_prefix('*') {
+            if tail.is_empty() {
+                // `cert.p*`: the fixed start ends as the name's end starts.
+                (1..=head.len().min(end.len())).any(|n| end.starts_with(&head[head.len() - n..]))
+            } else {
+                tail.ends_with(end) || end.ends_with(tail)
+            }
+        } else if !head.is_empty() {
+            crate::policy::segment(glob, name)
+        } else {
+            // Led by a wildcard: the fixed end must reach into the name's
+            // stem, past an extension any file may have (`*.json`).
+            let ext = name.rfind('.').map_or(0, |i| name.len() - i);
+            tail.len() > ext && crate::policy::segment(glob, name)
+        }
     };
     let in_secrets = folders.iter().any(|seg| {
-        *seg == "**"
-            || SECRET_FOLDERS
-                .iter()
-                .any(|f| if is_glob(seg) { fits(seg, f) } else { seg == f })
-    });
-    if !is_glob(file) {
-        return in_secrets || names_secret(file);
-    }
-    in_secrets
-        || SECRET_FOLDERS.iter().any(|f| fits(file, f))
-        || SECRET_NAMES.iter().any(|pattern| {
-            // The glob's fixed text before its first and after its last
-            // wildcard: a name the pattern takes may fit it when that text
-            // and the pattern's own fixed part can be one another's start
-            // (or end).
-            let wild = |c: char| matches!(c, '*' | '?' | '[' | '{');
-            let head = &file[..file.find(wild).unwrap_or(file.len())];
-            let tail = &file[file.rfind(wild).map_or(0, |i| i + 1)..];
-            let hidden_ok = |name_dot: bool| file.starts_with('.') || !name_dot;
-            if let Some(start) = pattern.strip_suffix('*') {
-                hidden_ok(start.starts_with('.'))
-                    && (head.starts_with(start) || start.starts_with(head))
-            } else if let Some(end) = pattern.strip_prefix('*') {
-                tail.ends_with(end) || end.ends_with(tail)
+        SECRET_FOLDERS.iter().any(|f| {
+            if is_glob(seg) {
+                may_be(seg, f)
             } else {
-                fits(file, pattern)
+                seg == f
             }
         })
+    });
+    if !is_glob(file) {
+        return in_secrets || names_secret(file) || git_config(folders, file);
+    }
+    in_secrets
+        || SECRET_FOLDERS.iter().any(|f| may_be(file, f))
+        || SECRET_NAMES.iter().any(|pattern| may_be(file, pattern))
+        || folders.last() == Some(&".git") && may_be(file, "config")
+}
+
+/// Whether `text` holds a `[…]` (`open` `[`) or a `{…}` brace expansion,
+/// with a `,` or `..` in it: a lone `{` or `[`, or `{x}`, is text.
+fn group(text: &str, open: char, close: char) -> bool {
+    text.match_indices(open).any(|(at, _)| {
+        text[at + 1..].find(close).is_some_and(|end| {
+            let inside = &text[at + 1..at + 1 + end];
+            open == '[' || inside.contains(',') || inside.contains("..")
+        })
+    })
+}
+
+/// `path` with each `${…}` as a bare `$`.
+fn without_braced_variables(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    let mut rest = path;
+    while let Some(at) = rest.find("${") {
+        out.push_str(&rest[..=at]);
+        match rest[at..].find('}') {
+            Some(end) => rest = &rest[at + end + 1..],
+            None => {
+                rest = &rest[at + 1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Whether `file` in `folders` is a repository's `.git/config`, where a
+/// remote's URL may hold a token.
+fn git_config<S: AsRef<str>>(folders: &[S], file: &str) -> bool {
+    folders.last().is_some_and(|f| f.as_ref() == ".git") && file == "config"
 }
 
 fn holds_secret(text: &str, known: &[SecretValue]) -> bool {
@@ -571,7 +663,7 @@ fn holds_secret(text: &str, known: &[SecretValue]) -> bool {
 
 /// Whether `text` has a URL whose user info holds a password
 /// (`postgres://app:hunter2@db/prod`).
-fn url_with_password(text: &str) -> bool {
+pub(crate) fn url_with_password(text: &str) -> bool {
     text.match_indices("://").any(|(at, _)| {
         let rest = &text[at + 3..];
         let end = rest

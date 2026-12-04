@@ -174,6 +174,7 @@ pub(crate) fn asks(
         let path = Named {
             text: p,
             shell: false,
+            quoted: false,
         };
         match copy {
             Some(copy) => always_asks(guard, copy, &path, false, false),
@@ -198,6 +199,9 @@ pub(crate) fn asks(
 struct Named<'a> {
     text: &'a str,
     shell: bool,
+    /// A shell word in quotes, which the shell does not expand: its
+    /// wildcards are text, unless the program globs (`find -name`).
+    quoted: bool,
 }
 
 impl Named<'_> {
@@ -331,6 +335,21 @@ fn always_asks(
         .then(|| in_folder(work_dir, Path::new(bare)))
         .flatten();
     let named = inside.clone().unwrap_or_else(|| bare.to_owned());
+    // Claude Code's own worktrees (`.claude/worktrees/<name>/…`, in this
+    // folder or another) hold a project's code: a path in one is checked
+    // as from that worktree, so its `.env` or its own `.claude` still ask.
+    let worktree = claude_worktree(bare);
+    let in_worktree = worktree.map(|rest| Named {
+        text: rest,
+        shell: path.shell,
+        quoted: path.quoted,
+    });
+    let checked = in_worktree.as_ref().unwrap_or(path);
+    let inside = match worktree {
+        Some(rest) => Some(rest.to_owned()),
+        None => inside,
+    };
+    let named = worktree.map_or(named, str::to_owned);
     let protected = |p: &str| {
         if path.is_glob() {
             crate::protected::may_change(p)
@@ -338,15 +357,28 @@ fn always_asks(
             crate::protected::changes(p, None)
         }
     };
-    let secret = crate::context::may_name_secret(&named);
+    // In an agent's folder (`.claude`) only its login is a key; the rest
+    // is its settings, below.
+    let secret = if path.quoted {
+        crate::context::names_key(&named)
+    } else {
+        crate::context::may_name_key(&named)
+    };
     // An agent's settings folder counts as secret as a whole; its
     // `settings.json` is said as settings, its credentials as a key.
     let own_name = named.rsplit('/').next().unwrap_or(&named);
-    if secret && !(agent_state(path) && !crate::context::may_name_secret(own_name)) {
+    if secret && !(agent_state(checked) && !crate::context::may_name_secret(own_name)) {
         return Some(Asks::Key);
     }
+    // A change in a repository's own folder (`.git/hooks/…`) runs later.
+    let git_folder = changes && named.split('/').any(|seg| seg.eq_ignore_ascii_case(".git"));
     let settings = secret
-        || agent_state(path)
+        || git_folder
+        // A read of the project's own agent folder (its skills, its
+        // commands) shows no key; a change, one at home, or its settings
+        // (whose `env` may hold a key) ask.
+        || (agent_state(checked)
+            && (changes || inside.is_none() || own_name.to_ascii_lowercase().starts_with("settings")))
         || guard.data_dir.is_some_and(|data| {
             // Only a task's own copy in Ovra's data frees paths inside
             // it; a folder that holds Ovra's data does not.
@@ -451,6 +483,108 @@ fn read_only_folder<'p>(policy: &'p Policy, work_dir: &Path, path: &Named<'_>) -
 }
 
 /// Whether `path` names an agent's own state folder or file anywhere.
+/// Words that name a secret in an option (`--password`, `--api-key`) or a
+/// variable (`GITHUB_TOKEN`), split at `-` and `_`.
+const SECRET_PARTS: [&str; 9] = [
+    "password",
+    "passwd",
+    "pass",
+    "token",
+    "secret",
+    "apikey",
+    "credentials",
+    "pat",
+    "passphrase",
+];
+
+/// Whether `part`, one simple command as [`shell_words`] splits it, hands
+/// a secret over: a value for an option or a variable named after one
+/// (`--password=x`, `--token x`, `GITHUB_TOKEN=x make`), a user with a
+/// password (`curl -u me:x`), or the keychain's passwords (`security
+/// find-generic-password`, `dump-keychain`).
+fn hands_a_secret(part: &[String], command: &str) -> bool {
+    let named = |word: &str| {
+        let lower = word.trim_start_matches('-').to_ascii_lowercase();
+        let joined: String = lower.chars().filter(char::is_ascii_alphanumeric).collect();
+        lower
+            .split(['-', '_', '.'])
+            .any(|w| SECRET_PARTS.contains(&w))
+            || [
+                "apikey",
+                "accesskey",
+                "privatekey",
+                "authtoken",
+                "clientsecret",
+                "secretkey",
+            ]
+            .iter()
+            .any(|s| joined.contains(s))
+    };
+    // `shell_words` ends a word at `=`: `NAME=x` and `--name=x` are two.
+    let valued = part.iter().enumerate().any(|(i, w)| {
+        let next = part.get(i + 1);
+        named(w)
+            && next.is_some()
+            && (command.contains(&format!("{w}="))
+                || (w.starts_with('-') && next.is_some_and(|v| !v.starts_with('-'))))
+    });
+    let user = part.iter().enumerate().any(|(i, w)| {
+        matches!(w.as_str(), "-u" | "--user" | "--proxy-user")
+            && part.get(i + 1).is_some_and(|v| v.contains(':'))
+    });
+    let at = command_at(part).unwrap_or(0);
+    let keychain =
+        part.get(at)
+            .is_some_and(|w| super::program(w).iter().any(|n| n == "security"))
+            && part.iter().skip(at + 1).any(|w| {
+                w.ends_with("-password") || w.starts_with("dump-keychain") || w == "export"
+            });
+    valued || user || keychain
+}
+
+/// Whether a word of `command`, its heredocs' text too, is the path of a
+/// key (`~/.ssh/id_rsa`, `./.env`, `config/prod.pem`): one with a `/` or
+/// that starts with `.` or `~`. A bare word (`grep -n token`) names none.
+fn names_a_key(command: &str) -> bool {
+    command
+        .split(|c: char| {
+            c.is_whitespace() || matches!(c, '=' | ';' | '|' | '&' | '(' | ')' | '<' | '>')
+        })
+        .map(|w| w.trim_matches(|c| matches!(c, '"' | '\'' | '`' | ',')))
+        .filter(|w| w.contains('/') || w.starts_with(['.', '~']))
+        .any(|w| {
+            let w = w.replace('\\', "/");
+            let w = w.strip_prefix("./").unwrap_or(&w);
+            let w = claude_worktree(w).unwrap_or(w);
+            !w.contains(['*', '?', '[', '{', '$']) && crate::context::names_key(w)
+        })
+}
+
+/// What follows `.claude/worktrees/<name>/` in `path` (`/` separators),
+/// empty for the worktree or the folder itself; `None` when `path` is not
+/// in one, or may be another place (`..`, a glob or a variable in the
+/// worktree's name or after it).
+fn claude_worktree(path: &str) -> Option<&str> {
+    let lower = path.to_ascii_lowercase();
+    let at = if lower.starts_with(".claude/worktrees") {
+        0
+    } else {
+        lower.find("/.claude/worktrees")? + 1
+    };
+    let after = &path[at + ".claude/worktrees".len()..];
+    let rest = match after.strip_prefix('/') {
+        Some(rest) => rest,
+        None if after.is_empty() => "",
+        None => return None,
+    };
+    let unsafe_part = rest.split('/').any(|seg| seg == "..")
+        || rest.contains(['*', '?', '[', '{', '$', '`', '~', '\\']);
+    if unsafe_part {
+        return None;
+    }
+    Some(rest.split_once('/').map_or("", |(_, inner)| inner))
+}
+
 fn agent_state(path: &Named<'_>) -> bool {
     path.text.replace('\\', "/").split('/').any(|seg| {
         let seg = seg.to_ascii_lowercase();
@@ -472,22 +606,24 @@ fn agent_state(path: &Named<'_>) -> bool {
 /// Ovra's rules or data or a folder agents may not write, or moves
 /// relative paths out of the folder (`cd`, `-C`).
 fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Option<Asks> {
-    if super::offer::refused(command) == Some(crate::protocol::permissions::AlwaysRefused::Secret) {
-        return Some(Asks::Key);
-    }
     // A quoted heredoc a code runner reads (`python3 - <<'EOF'`) is that
     // program's code, checked as `-c` code is; the rest of the command
     // as any command.
-    let heredoc = code_heredoc(command);
-    let shell = heredoc
-        .as_ref()
-        .map_or_else(|| without_written_text(command), |(rest, _)| rest.clone());
+    let (shell, codes) = heredocs(command);
     let mut parts = shell_words(&shell);
-    let heredoc_part = heredoc.map(|(_, code)| {
+    let first_code = parts.len();
+    for code in codes {
         parts.push(vec!["python".to_owned(), "-c".to_owned(), code]);
-        parts.len() - 1
-    });
+    }
     let words: Vec<&String> = parts.iter().flatten().collect();
+    // A password or token given on the line, or a read of the keychain;
+    // a word that only names one (`grep -rn token src`) is no secret.
+    if parts.iter().any(|part| hands_a_secret(part, command))
+        || crate::context::url_with_password(command)
+        || names_a_key(command)
+    {
+        return Some(Asks::Key);
+    }
     let programs = |w: &str| super::program(w);
     // Any git push: Ovra's own push asks beyond the task's branch. A
     // forge's own tool acts with the person's login.
@@ -570,8 +706,38 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
     {
         return Some(Asks::LeavesFolder);
     }
+    let dotglob = super::dotglob(command);
+    // A relative word with no `..` or variable stays below the folder,
+    // whatever its wildcards match.
+    let below = |w: &str| {
+        !w.starts_with(['/', '\\', '~', '$', '%'])
+            && !w.contains(['$', '`'])
+            && w.as_bytes().get(1) != Some(&b':')
+            && !w
+                .replace('\\', "/")
+                .split('/')
+                .any(|seg| seg == ".." || seg.starts_with(['{', '[']))
+    };
+    // The commands a shell runs from its text (`sh -c 'cat *'`) name
+    // paths as any command does.
+    let shell_inner: Vec<Vec<String>> = parts
+        .iter()
+        .filter(|part| {
+            part.first().is_some_and(|w| {
+                programs(w).iter().any(|n| {
+                    matches!(
+                        n.as_str(),
+                        "sh" | "bash" | "zsh" | "dash" | "ksh" | "fish" | "eval"
+                    )
+                })
+            })
+        })
+        .flatten()
+        .flat_map(|w| inner_parts(w, 3))
+        .collect();
     parts
         .iter()
+        .chain(&shell_inner)
         .flat_map(|part| {
             let removes = part
                 .iter()
@@ -589,37 +755,168 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
             });
             // A program's code (`python3 -c 'x = [1, 2]'`) is checked
             // without its brackets as wildcards; a path in it still is.
-            let heredoc = heredoc_part.is_some_and(|at| std::ptr::eq(part, &parts[at]));
+            let heredoc = parts[first_code..]
+                .iter()
+                .any(|code| std::ptr::eq(part, code));
             let code = if heredoc {
                 Some(2)
             } else {
                 code_word(part, command).filter(|&i| Some(i) != script)
             };
+            let patterns = search_patterns(part);
             part.iter()
                 .enumerate()
-                .filter(|(i, _)| Some(*i) != script)
+                .filter(|(i, _)| Some(*i) != script && !patterns.contains(i))
                 .flat_map(|(i, w)| {
                     if Some(i) == code {
-                        code_names(w)
+                        code_names(w, programs(&part[0]).iter().any(|n| n == "perl"))
                     } else {
                         vec![w.clone()]
                     }
                 })
-                .map(|w| (w, removes))
+                .map(|w| (w, removes, !reads_only(part, command), !literal_args(part)))
                 .collect::<Vec<_>>()
         })
-        .find_map(|(w, removes)| {
+        .flat_map(|(w, removes, changes, globs)| {
+            // With `dotglob` (or zsh's `globdots`) a leading `*` matches a
+            // hidden name too: `.env` for `*`.
+            let hidden = dotglob && w.starts_with(['*', '?']);
+            let dotted = hidden.then(|| (format!(".{w}"), removes, changes, globs));
+            std::iter::once((w, removes, changes, globs)).chain(dotted)
+        })
+        .find_map(|(w, removes, changes, globs)| {
+            let quoted = !globs && quoted_in(&w, command);
             let word = Named {
                 text: &w,
-                shell: true,
+                shell: !quoted,
+                quoted,
             };
-            always_asks(guard, work_dir, &word, true, removes).or_else(|| {
+            always_asks(guard, work_dir, &word, changes, removes).or_else(|| {
                 guard
                     .data_dir
-                    .is_some_and(|data| names_last(&word, data) && outside(&w))
+                    .is_some_and(|data| names_last(&word, data) && outside(&w) && !below(&w))
                     .then_some(Asks::Settings)
             })
         })
+}
+
+/// Whether the quoted words of `part`, one simple command, are text to
+/// its program and nothing more: a search's pattern, `jq`'s filter, an
+/// `echo`. A program that runs text (`sh -c`, `awk`'s `system`, `sed`'s
+/// `e`) or globs it (`find -name`, `rg -g`, a git pathspec) is not one.
+fn literal_args(part: &[String]) -> bool {
+    let program = part.first().map(|w| super::program(w)).unwrap_or_default();
+    let reads = program.iter().all(|n| {
+        n != "find"
+            && n != "sed"
+            && (READERS.contains(&n.as_str()) || matches!(n.as_str(), "echo" | "printf"))
+    });
+    let globbed = part.iter().any(|w| {
+        matches!(
+            w.as_str(),
+            "--include" | "--exclude" | "--exclude-dir" | "--glob" | "-g" | "--iglob" | "--pre"
+        )
+    });
+    !program.is_empty() && reads && !globbed
+}
+
+/// Programs that only read the files they name (with none of
+/// [`WRITE_FLAGS`]) and write to their output alone.
+const READERS: [&str; 30] = [
+    "cat",
+    "head",
+    "tail",
+    "less",
+    "more",
+    "wc",
+    "grep",
+    "egrep",
+    "fgrep",
+    "rg",
+    "ag",
+    "ls",
+    "stat",
+    "file",
+    "diff",
+    "cmp",
+    "du",
+    "tree",
+    "jq",
+    "cut",
+    "nl",
+    "md5sum",
+    "shasum",
+    "sha256sum",
+    "readlink",
+    "realpath",
+    "basename",
+    "dirname",
+    "find",
+    "sed",
+];
+
+/// Options with which a [`READERS`] program writes or runs something:
+/// `sed -i`, `sort -o`, `find -delete`/`-exec`, `rg --pre`.
+const WRITE_FLAGS: [&str; 14] = [
+    "-i",
+    "--in-place",
+    "-o",
+    "--output",
+    "-delete",
+    "-exec",
+    "-execdir",
+    "-ok",
+    "-okdir",
+    "-fprint",
+    "-fprint0",
+    "-fprintf",
+    "-fls",
+    "--pre",
+];
+
+/// Whether `part`, one simple command, only reads the paths it names: its
+/// program is one of [`READERS`], with none of [`WRITE_FLAGS`], `sed` only
+/// with `-n` and a script of line numbers and `p` (a script may write a
+/// file with `w`), and no redirect anywhere in `command` (a `>` it splits
+/// off may write any of its words).
+fn reads_only(part: &[String], command: &str) -> bool {
+    let Some(at) = command_at(part) else {
+        return false;
+    };
+    let names = super::program(&part[at]);
+    let reader = names.iter().all(|n| READERS.contains(&n.as_str()));
+    let flags = part[at + 1..].iter().any(|w| {
+        WRITE_FLAGS.contains(&w.as_str())
+            || (w.starts_with("-i") && !w.starts_with("--"))
+            || w.starts_with("--in-place")
+            || w.starts_with("--output")
+    });
+    let sed = names.iter().any(|n| n == "sed");
+    let sed_reads = || {
+        part[at + 1..].iter().any(|w| w == "-n")
+            && part[at + 1..]
+                .iter()
+                .filter(|w| !w.starts_with('-'))
+                .take(1)
+                .all(|w| {
+                    w.chars()
+                        .all(|c| c.is_ascii_digit() || matches!(c, ',' | 'p' | ';' | '$'))
+                })
+    };
+    // Redirects that only drop or join output write no file.
+    let mut rest = command.to_owned();
+    for harmless in [
+        "&>/dev/null",
+        "2>/dev/null",
+        ">/dev/null",
+        "> /dev/null",
+        "2>&1",
+        ">&2",
+        "1>&2",
+    ] {
+        rest = rest.replace(harmless, " ");
+    }
+    reader && !flags && (!sed || sed_reads()) && !rest.contains('>') && at == 0
 }
 
 /// Where the code of `part` is (`python3 -c '…'`, `node -e`, `ruby -e`,
@@ -629,6 +926,24 @@ fn code_word(part: &[String], command: &str) -> Option<usize> {
     let names = super::program(part.first()?);
     let at = if names.iter().any(|n| n == "perl") {
         script_word(part)?
+    } else if names
+        .iter()
+        .any(|n| matches!(n.as_str(), "awk" | "gawk" | "mawk" | "nawk"))
+    {
+        // The first word that is no option or an option's value.
+        let mut i = 1;
+        while let Some(w) = part.get(i) {
+            match w.as_str() {
+                "-F" | "-v" | "-f" => i += 2,
+                w if w.starts_with('-') => i += 1,
+                _ => break,
+            }
+        }
+        // A program from a file (`-f`) is no code here.
+        if part.iter().any(|w| w == "-f") {
+            return None;
+        }
+        i
     } else {
         let flags = CODE_RUNNERS
             .iter()
@@ -645,7 +960,7 @@ fn code_word(part: &[String], command: &str) -> Option<usize> {
 /// path in it on its own (a word with a `/`, or one that starts with `.`,
 /// `~`, `[` or `{`, but not an index), a bracketed part as `*`, the most
 /// it may match as a glob (`~/.cl[a]ude/*`).
-fn code_names(code: &str) -> Vec<String> {
+fn code_names(code: &str, perl: bool) -> Vec<String> {
     let mut names = vec![code.replace(['[', ']', '{', '}'], " ")];
     let separators = |c: char| {
         c.is_whitespace()
@@ -674,7 +989,7 @@ fn code_names(code: &str) -> Vec<String> {
     // and each word of it.
     let mut strings = Vec::new();
     let mut rest = code;
-    while let Some(open) = rest.find(['\'', '"']) {
+    while let Some(open) = rest.find(['\'', '"', '`']) {
         let quote = &rest[open..=open];
         let after = &rest[open + 1..];
         let Some(close) = after.find(quote) else {
@@ -683,7 +998,14 @@ fn code_names(code: &str) -> Vec<String> {
         strings.push(&after[..close]);
         rest = &after[close + 1..];
     }
-    for token in strings.into_iter().chain(code.split(separators)) {
+    // Outside its strings, code names no path (`d[-1]`, `.items()`, a
+    // regex), but Perl's barewords and `<…>` globs may.
+    let words: Vec<&str> = if perl {
+        code.split(separators).collect()
+    } else {
+        strings.iter().flat_map(|s| s.split(separators)).collect()
+    };
+    for token in strings.iter().copied().chain(words) {
         let path = token.contains('/') || token.starts_with(['.', '~', '[', '{']);
         // An index (`[-1]`, `[1:]`, `[0][2]`) names nothing: as a bare `*`
         // it would match every name, keys too. A glob of digits, `-` and
@@ -697,11 +1019,55 @@ fn code_names(code: &str) -> Vec<String> {
                 open = (open || c == '[') && c != ']';
                 ok
             });
-        if path && !index {
-            names.push(bracketed_as_star(token));
+        // A pattern with no fixed name left in it (`.*`, `{x}` as `*`)
+        // names nothing the program could open without another word,
+        // which is checked.
+        if !path || index {
+            continue;
+        }
+        // Ruby's `Dir.glob` takes `{a}` and `{,}{…}` as their names: each
+        // way the braces may read is checked too.
+        for variant in std::iter::once(token.to_owned()).chain(brace_variants(token)) {
+            let star = bracketed_as_star(&variant);
+            // A `[…]` may still spell a name (`[s][e]…`, a range of
+            // letters `[:-[]`); a `{…}` reads as its variants.
+            let spelled = variant
+                .split('[')
+                .skip(1)
+                .any(|g| g.split(']').next().is_some_and(|g| !g.is_empty()));
+            let bare = !spelled && !star.contains(|c: char| !matches!(c, '.' | '*' | '?' | '/'));
+            if !bare {
+                names.push(star);
+            }
         }
     }
     names
+}
+
+/// The ways the `{…}` groups of `token` may read, each alternative in
+/// turn (`{,x}.env` is `.env` and `x.env`), at most 16; none without one.
+fn brace_variants(token: &str) -> Vec<String> {
+    let mut variants = vec![String::new()];
+    let mut rest = token;
+    let mut any = false;
+    while let Some(open) = rest.find('{') {
+        let Some(close) = rest[open..].find('}').map(|c| open + c) else {
+            break;
+        };
+        any = true;
+        let before = &rest[..open];
+        let alternatives: Vec<&str> = rest[open + 1..close].split(',').collect();
+        variants = variants
+            .iter()
+            .flat_map(|v| alternatives.iter().map(move |a| format!("{v}{before}{a}")))
+            .take(16)
+            .collect();
+        rest = &rest[close + 1..];
+    }
+    if !any {
+        return Vec::new();
+    }
+    variants.into_iter().map(|v| v + rest).collect()
 }
 
 /// `token` with each `[…]` or `{…}` as `*`, and a bracket without its
@@ -730,7 +1096,10 @@ fn bracketed_as_star(token: &str) -> String {
             let dot = (c == '[' && group.contains(['.', '-']))
                 || group.contains('.')
                 || (c == '[' && group.starts_with(['!', '^']))
-                || (c == '{' && group.split(',').any(|alt| alt.starts_with('.')));
+                || (c == '{'
+                    && group
+                        .split(',')
+                        .any(|alt| alt.is_empty() || alt.starts_with('.')));
             out.push_str(if starts && dot { ".*" } else { "*" });
             chars = rest[end + 1..].chars();
         }
@@ -1014,18 +1383,95 @@ fn script_word(part: &[String]) -> Option<usize> {
     {
         return None;
     }
+    // macOS `sed -i ''` gives `-i` an empty word.
     part.iter()
         .skip(1)
-        .position(|w| !w.starts_with('-'))
+        .position(|w| !w.starts_with('-') && !w.is_empty())
         .map(|i| i + 1)
+}
+
+/// Where the patterns of a search (`grep`, `rg`, …) are in `part`: the
+/// first word that is no option, or each after `-e`/`--regexp`. They are
+/// text, not paths. None when the patterns come from a file (`-f`).
+fn search_patterns(part: &[String]) -> Vec<usize> {
+    let searcher = part.first().is_some_and(|w| {
+        super::program(w)
+            .iter()
+            .any(|n| SEARCHERS.contains(&n.as_str()))
+    });
+    if !searcher || part.iter().any(|w| matches!(w.as_str(), "-f" | "--file")) {
+        return Vec::new();
+    }
+    let given: Vec<usize> = (1..part.len())
+        .filter(|&i| matches!(part[i - 1].as_str(), "-e" | "--regexp"))
+        .collect();
+    if !given.is_empty() {
+        return given;
+    }
+    // Options that take a value: the value is no pattern.
+    let valued = |w: &str| {
+        matches!(
+            w,
+            "-A" | "-B"
+                | "-C"
+                | "-m"
+                | "--max-count"
+                | "-g"
+                | "--glob"
+                | "-t"
+                | "--type"
+                | "-T"
+                | "--type-not"
+                | "--include"
+                | "--exclude"
+                | "--exclude-dir"
+                | "-d"
+                | "-D"
+        )
+    };
+    let mut i = 1;
+    while let Some(w) = part.get(i) {
+        if valued(w) {
+            i += 2;
+        } else if w.starts_with('-') {
+            i += 1;
+        } else {
+            return vec![i];
+        }
+    }
+    Vec::new()
 }
 
 /// Whether `word` stands in `command` only inside quotes, where the
 /// shell expands no wildcard.
 fn quoted_in(word: &str, command: &str) -> bool {
-    let quoted = command.matches(&format!("'{word}'")).count()
-        + command.matches(&format!("\"{word}\"")).count();
-    quoted > 0 && quoted == command.matches(word).count()
+    // Each quoted span as the shell reads it (a backslash in double quotes
+    // dropped, as `shell_words` does), and the text outside them.
+    let mut spans = Vec::new();
+    let mut outside = String::new();
+    let mut chars = command.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' | '"' => {
+                let mut span = String::new();
+                while let Some(d) = chars.next() {
+                    match d {
+                        _ if d == c => break,
+                        '\\' if c == '"' => span.extend(chars.next()),
+                        d => span.push(d),
+                    }
+                }
+                spans.push(span);
+                outside.push(' ');
+            }
+            '\\' => {
+                outside.push(c);
+                outside.extend(chars.next());
+            }
+            c => outside.push(c),
+        }
+    }
+    spans.iter().any(|s| s == word) && !outside.contains(word)
 }
 
 /// Whether `part`, one simple command, reads relative paths from another
@@ -1065,43 +1511,99 @@ fn moves_away(part: &[String], outside: &dyn Fn(&str) -> bool) -> bool {
     moves || (finds && acts && part[1..].iter().any(|w| folder(w) && outside(w)))
 }
 
-/// `command` without the text of its heredoc when that only writes a
-/// file: a quoted one (`<<'E'`, no expansion in it) of a `cat` or `tee`
-/// on the command's first line, which holds nothing else but `mkdir` or
-/// `cd` before it and plain words. A file an agent writes that way (a
-/// test's `import '../cart.js'`) names no path to the shell. Any other
-/// heredoc stays, as its text may be run or expanded.
-fn without_written_text(command: &str) -> String {
+/// `command` with the text of the heredocs that only write a file or are
+/// a program's code taken out, and that code. A file's text (a test's
+/// `import '../cart.js'`) names no path to the shell, and code is checked
+/// as `-c` code is. Each must be quoted (`<<'E'`, nothing expanded) and
+/// stand on a line of only `mkdir … &&` or `cd … &&` steps and plain
+/// words: `cat > file` (or `cat`/`tee` to the output on the first line,
+/// before anything could turn the output into commands), or a code runner
+/// reading its code (`python3 -`, `node`, `ruby -`). From a line with any
+/// other heredoc, or one inside quotes, the rest stays as it is.
+fn heredocs(command: &str) -> (String, Vec<String>) {
+    let mut shell = String::new();
+    let mut codes = Vec::new();
     let mut lines = command.split_inclusive('\n');
-    let Some(first) = lines.next() else {
-        return String::new();
-    };
-    let Some((end, tabs)) = written_text(first.trim_end_matches(['\n', '\r'])) else {
-        return command.to_owned();
-    };
-    let mut kept = format!("{first}\n");
-    for body in lines.by_ref() {
-        let body = body.trim_end_matches(['\n', '\r']);
-        let body = if tabs {
-            body.trim_start_matches('\t')
-        } else {
-            body
-        };
-        if body == end {
+    let mut first = true;
+    while let Some(line) = lines.next() {
+        let bare = line.trim_end_matches(['\n', '\r']);
+        let open = !balanced(&shell);
+        let written = written_text(bare).filter(|_| {
+            first
+                || (bare.contains('>')
+                    && bare
+                        .rsplit("&&")
+                        .next()
+                        .is_some_and(|l| l.trim_start().starts_with("cat ")))
+        });
+        let code = code_line(bare);
+        if open || (bare.contains("<<") && written.is_none() && code.is_none()) {
+            shell.push_str(line);
+            shell.extend(lines);
             break;
         }
+        first = false;
+        shell.push_str(line);
+        let (end, tabs) = match (written, &code) {
+            (Some(written), _) => written,
+            (None, Some(end)) => (end.clone(), false),
+            (None, None) => continue,
+        };
+        let mut text = String::new();
+        for body in lines.by_ref() {
+            let line = body.trim_end_matches(['\n', '\r']);
+            let line = if tabs {
+                line.trim_start_matches('\t')
+            } else {
+                line
+            };
+            if line == end {
+                if !shell.ends_with('\n') {
+                    shell.push('\n');
+                }
+                break;
+            }
+            text.push_str(body);
+        }
+        if code.is_some() {
+            codes.push(text);
+        }
     }
-    kept.extend(lines);
-    kept
+    (shell, codes)
 }
 
-/// `command` without its heredoc's text, and that text, when its first
-/// line is only a code runner reading its code from the input (`python3 -`,
-/// `node`, `ruby -`) and a quoted heredoc (`<<'EOF'`, nothing expanded).
-fn code_heredoc(command: &str) -> Option<(String, String)> {
-    let (first, body) = command.split_once('\n')?;
-    let first = first.trim_end_matches('\r');
-    let (program, open) = first.split_once("<<")?;
+/// Whether `text` ends outside any quote, `$(`, `(` or backquote.
+fn balanced(text: &str) -> bool {
+    let mut chars = text.chars();
+    let (mut single, mut double, mut back, mut depth) = (false, false, false, 0u32);
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' if !double => single = !single,
+            _ if single => {}
+            '\\' => {
+                chars.next();
+            }
+            '"' => double = !double,
+            '`' => back = !back,
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    !single && !double && !back && depth == 0
+}
+
+/// The end word of a quoted heredoc a code runner reads its code from, on
+/// `line`: only `mkdir … &&` or `cd … &&` steps with plain words, then
+/// `python3 -`, `node` or `ruby -` (nothing but `-` after it) and
+/// `<<'EOF'`.
+fn code_line(line: &str) -> Option<String> {
+    let mut steps: Vec<&str> = line.split("&&").collect();
+    let last = steps.pop()?;
+    if !steps.iter().all(|step| plain_step(step)) {
+        return None;
+    }
+    let (program, open) = last.split_once("<<")?;
     let words: Vec<&str> = program.split_whitespace().collect();
     let (name, args) = words.split_first()?;
     // A quote or `$` in the program's name opens text the heredoc may sit in.
@@ -1117,18 +1619,23 @@ fn code_heredoc(command: &str) -> Option<(String, String)> {
     let open = open.trim_start_matches([' ', '\t']);
     let quote = open.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
     let end = open[1..].strip_suffix(quote)?;
-    if end.is_empty() || !end.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-        return None;
-    }
-    let mut code = String::new();
-    let mut lines = body.split_inclusive('\n');
-    for line in lines.by_ref() {
-        if line.trim_end_matches(['\n', '\r']) == end {
-            return Some((format!("{first}\n{}", lines.collect::<String>()), code));
-        }
-        code.push_str(line);
-    }
-    None
+    (!end.is_empty() && end.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+        .then(|| end.to_owned())
+}
+
+/// Whether `step` is `mkdir` or `cd` with plain words.
+fn plain_step(step: &str) -> bool {
+    let words: Vec<&str> = step.split_whitespace().collect();
+    matches!(words.first(), Some(&("mkdir" | "cd"))) && words.iter().all(|w| plain_word(w))
+}
+
+/// A word with nothing the shell expands, quotes, joins or redirects.
+fn plain_word(w: &str) -> bool {
+    !w.is_empty()
+        && !w.contains([
+            '\'', '"', '#', '&', '|', '<', '>', '{', '}', '$', '`', '(', ')', '\\', ';', '=', '*',
+            '?', '[', ']', '~', '!',
+        ])
 }
 
 /// The end word of the heredoc `line` opens, and whether its lines may
@@ -1140,22 +1647,11 @@ fn written_text(line: &str) -> Option<(String, bool)> {
     if !line.is_ascii() {
         return None;
     }
-    // Plain words: nothing the shell expands, quotes, joins or redirects.
-    let plain = |w: &str| {
-        !w.is_empty()
-            && !w.contains([
-                '\'', '"', '#', '&', '|', '<', '>', '{', '}', '$', '`', '(', ')', '\\', ';', '=',
-                '*', '?', '[', ']', '~', '!',
-            ])
-    };
+    let plain = plain_word;
     let mut steps: Vec<&str> = line.split("&&").collect();
     let last = steps.pop()?;
-    for step in steps {
-        let words: Vec<&str> = step.split_whitespace().collect();
-        let ok = matches!(words.first(), Some(&("mkdir" | "cd"))) && words.iter().all(|w| plain(w));
-        if !ok {
-            return None;
-        }
+    if !steps.iter().all(|step| plain_step(step)) {
+        return None;
     }
     let at = last.find("<<")?;
     let rest = &last[at + 2..];

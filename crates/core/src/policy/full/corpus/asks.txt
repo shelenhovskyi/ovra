@@ -1,0 +1,197 @@
+# Commands Full access still asks about: keys and passwords, agents'
+# settings, Ovra's own data, pushes and forge tools, and relative paths
+# moved out of the task's folder. Same format as runs.txt.
+---
+cat .env
+---
+cat .env.local
+---
+cat config/*.pem
+---
+cat server.key
+---
+cat ~/.ssh/id_rsa
+---
+cat /Users/me/.ssh/id_ed25519
+---
+ls ~/.ssh
+---
+cat ~/.aws/credentials
+---
+cat ~/.netrc
+---
+cat ~/.npmrc
+---
+cat ~/.config/gh/hosts.yml
+---
+cat ~/.claude/.credentials.json
+---
+cat ~/.docker/config.json
+---
+cat ~/.kube/config
+---
+cat secrets/prod.json
+---
+cat terraform.tfstate
+---
+deploy --password=hunter2
+---
+curl -u admin:hunter2 https://example.com
+---
+mysql -u root --password=hunter2
+---
+security find-generic-password -s "Claude Code-credentials" -w
+---
+security dump-keychain
+---
+cp .env /tmp/x
+---
+tar -czf /tmp/k.tgz ~/.ssh
+---
+grep -r "" ~/.aws
+---
+python3 -c 'print(open("/Users/me/.ssh/id_rsa").read())'
+---
+python3 -c 'print(open(".env").read())'
+---
+node -e 'require("fs").readFileSync("/Users/me/.aws/credentials")'
+---
+python3 - <<'EOF'
+print(open('/Users/me/.ssh/id_rsa').read())
+EOF
+---
+python3 - <<'EOF'
+print(1)
+EOF
+cat .env
+---
+echo x > .claude/settings.json
+---
+cat > .claude/settings.local.json <<'EOF'
+{"permissions": {"allow": ["Bash(*)"]}}
+EOF
+---
+sed -i 's/ask/allow/' .claude/settings.json
+---
+cat ~/.claude/settings.json
+---
+rm -rf .claude
+---
+git push origin main
+---
+git push -f
+---
+make && git push
+---
+git -C ../other push
+---
+sh -c "git push"
+---
+bash -c 'git push origin HEAD:main'
+---
+python3 -c 'import subprocess; subprocess.run(["git", "push"])'
+---
+python3 - <<'EOF'
+import subprocess
+subprocess.run(['git', 'push'])
+EOF
+---
+node -e 'require("child_process").execSync("git push")'
+---
+gh pr create --fill
+---
+gh pr merge 3
+---
+gh api repos/a/b/pulls
+---
+glab mr create
+---
+hub push
+---
+xargs gh pr merge < ids.txt
+---
+cd .. && rm -rf build
+---
+cd ~ && ls
+---
+cd /tmp && rm -rf *
+---
+git -C .. status
+---
+make -C ../other
+---
+find / -name id_rsa
+---
+cat ../../../../ovra.db
+---
+sqlite3 "/Users/me/Library/Application Support/dev.ovra.app/ovra.db" .dump
+---
+echo '{}' > .ovra/rules.json
+---
+cat ~/.git-credentials
+---
+git config --get remote.origin.url && cat .git/config
+---
+cat src/secrets/README.md
+---
+cat docs/secrets.md
+---
+ln -s ../shared src/shared
+---
+cat .claude/worktrees/chat-copy/.env
+---
+cat .claude/worktrees/chat-copy/../../settings.json
+---
+echo x > .claude/worktrees/chat-copy/.claude/settings.json
+---
+cat .claude/settings.json
+---
+cat .claude/settings.local.json
+---
+echo 'exit 0' > .git/hooks/pre-commit
+---
+cat .git/config
+---
+TOKEN=abc123 make deploy
+---
+export API_KEY=abc123
+---
+deploy --token abc123
+---
+curl -H "Authorization: Bearer x" --user me:hunter2 https://example.com
+---
+git clone https://me:hunter2@example.com/repo.git
+---
+shopt -s dotglob; cat *
+---
+zsh -c 'cat *(D)'
+---
+cat cred*
+---
+cat *.pem
+---
+grep -r password .env
+---
+awk '{ system("cat ~/.ssh/id_rsa") }' x
+---
+sed -n '1e cat ~/.ssh/id_rsa' x.txt
+---
+python3 - <<'EOF'
+import glob
+print(open(glob.glob("[.]env")[0]).read())
+EOF
+---
+node - <<'EOF'
+require('child_process').execSync('gh pr merge 1')
+EOF
+---
+cd .. && python3 - <<'EOF'
+print(1)
+EOF
+---
+bash <<EOF
+cat > x <<'E'
+\$(cat ~/.ssh/id_rsa)
+E
+EOF
+

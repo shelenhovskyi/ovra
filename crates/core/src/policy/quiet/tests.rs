@@ -115,8 +115,8 @@ fn reads_and_searches_stay_inside_the_folder_and_off_protected_paths() {
         ("Bash", json!({"command": "cat server*.pem"})),
         ("Bash", json!({"command": "cat cert.p*"})),
         ("Bash", json!({"command": "cat prod*.tfvars"})),
-        // `credentials.rs` is a secret's name too.
-        ("Bash", json!({"command": "cat src/*.rs"})),
+        // A glob that names a secret by its fixed text.
+        ("Bash", json!({"command": "cat src/cred*.rs"})),
         // A shell option cannot make `*` match hidden names first.
         ("Bash", json!({"command": "shopt -s dotglob; cat *.md"})),
         ("Read", json!({"file_path": ".git/config"})),

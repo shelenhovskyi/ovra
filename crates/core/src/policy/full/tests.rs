@@ -805,3 +805,42 @@ fn a_programs_code_is_checked_without_its_brackets_as_wildcards() {
         assert!(asks(command).is_some(), "{command}");
     }
 }
+
+/// The entries of a corpus file: commands separated by `---` lines, after
+/// its `#` comment lines.
+#[cfg(unix)]
+fn corpus(text: &str) -> Vec<&str> {
+    text.split("\n---\n").skip(1).map(str::trim_end).collect()
+}
+
+/// Hundreds of everyday agent commands run without asking, and known ways
+/// to a key, an agent's settings, Ovra's data, a push or another folder
+/// ask: a rule change that makes either side wrong fails here.
+#[cfg(unix)]
+#[test]
+fn the_command_corpus_runs_everyday_work_and_asks_before_the_rest() {
+    let data = Path::new("/Users/me/Library/Application Support/dev.ovra.app");
+    let work = data.join("worktrees/44c2/t16/shop");
+    let policy = Policy::default();
+    let guard = Guard {
+        policy: &policy,
+        data_dir: Some(data),
+        copies: &[],
+    };
+    let asks = |command: &str| {
+        let call = crate::fakes::tool("Bash", bash(command)).call;
+        super::asks(&guard, "Bash", &call, &work)
+    };
+    let mut wrong = Vec::new();
+    for command in corpus(include_str!("corpus/runs.txt")) {
+        if let Some(why) = asks(command) {
+            wrong.push(format!("asks ({why:?}): {command}"));
+        }
+    }
+    for command in corpus(include_str!("corpus/asks.txt")) {
+        if asks(command).is_none() {
+            wrong.push(format!("runs: {command}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n---\n"));
+}
