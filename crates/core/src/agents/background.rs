@@ -78,6 +78,11 @@ impl SessionView<'_> {
         self.session.busy()
     }
 
+    /// Whether a long run Ovra owns for it runs, ended or not.
+    pub(crate) fn has_long_runs(&self) -> bool {
+        !self.session.long_runs.is_empty()
+    }
+
     /// Whether the turn that just ended waits for background work: called
     /// as the session moves to a new status.
     pub(super) fn defer_idle(&mut self) -> bool {

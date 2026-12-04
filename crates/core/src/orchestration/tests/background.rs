@@ -77,3 +77,66 @@ async fn a_turn_that_leaves_work_in_the_background_ends_the_task_only_with_it() 
     assert!(told_ended(&transcript(&f.core, "s1").await));
     ok(&f.core, approve).await;
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_long_run_of_an_ended_worker_blocks_its_keep_and_stops_with_its_discard() {
+    let f = fx(vec![vec![]]).await;
+    let mut rx = f.core.subscribe();
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = f.core.spawn_agent(&boss, "w", "x", false).await;
+    let worker = worker.unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    f.wt.put(&worker.worktree, "b.rs", "new\n");
+    let me = caller("s2", ToolRole::Worker);
+    let run = {
+        let core = f.core.clone();
+        let me = me.clone();
+        tokio::spawn(async move { core.run_long(&me, "make test", "Run the tests").await })
+    };
+    let id = loop {
+        if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+            Core::next_event(&mut rx).await
+        {
+            break r.id.0;
+        }
+    };
+    ok(
+        &f.core,
+        json!({"method": "permissions.answer", "params": {"id": id, "decision": "allow"}}),
+    )
+    .await;
+    run.await
+        .unwrap_or_else(|e| panic!("{e}"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let item = f.core.request_review(&me, None, "done").await;
+    let item = item.unwrap_or_else(|e| panic!("{e}")).id;
+    // Its process ends; the run goes on and may still write.
+    AgentHost::new(
+        sid("s2"),
+        ProjectId("p1".into()),
+        f.core.inner_sessions(),
+        f.core.sink(),
+    )
+    .status(AgentStatus::Failed {
+        message: "the agent process exited".into(),
+    });
+    let approve = approval(&f.core, &item.0, json!(null)).await;
+    let err = call(&f.core, approve).await.err();
+    assert_eq!(err.map(|e| e.code), Some(ErrorCode::Conflict));
+
+    let started = f.agent.started.lock().map(|s| s.len()).unwrap_or(0);
+    ok(
+        &f.core,
+        json!({"method": "review.reject", "params": {"id": item.0}}),
+    )
+    .await;
+    tokio::time::sleep(SETTLE).await;
+    let stopped = f.runs.stopped.lock().map(|s| s.clone()).unwrap_or_default();
+    assert_eq!(stopped, ["ovra-run-1"]);
+    // Its end wakes nobody.
+    assert_eq!(
+        f.agent.started.lock().map(|s| s.len()).unwrap_or(0),
+        started
+    );
+}

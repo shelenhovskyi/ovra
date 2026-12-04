@@ -34,6 +34,7 @@ struct Fx {
     wt: Arc<MemoryWorktrees>,
     fs: Arc<MemoryFs>,
     audit: Arc<MemoryAudit>,
+    runs: Arc<crate::fakes::FakeLongRuns>,
 }
 
 /// A core with project `p1` at [`ROOT`]; every session plays `turns`.
@@ -68,7 +69,10 @@ async fn fx_built(
     let fs = Arc::new(MemoryFs::default());
     wt.put(ROOT, "a.rs", "one\n");
     let audit = Arc::new(MemoryAudit::default());
-    let mut builder = Core::builder("test");
+    let runs = Arc::new(crate::fakes::FakeLongRuns::default());
+    let mut builder = Core::builder("test")
+        .long_runs(runs.clone())
+        .data_dir(PathBuf::from(crate::test_path!("/data")));
     if let Some(git) = git {
         builder = builder.git(git);
     }
@@ -96,6 +100,7 @@ async fn fx_built(
         wt,
         fs,
         audit,
+        runs,
     }
 }
 

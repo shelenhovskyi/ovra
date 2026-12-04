@@ -295,6 +295,15 @@ pub(super) fn all_decided(entry: &Entry) -> bool {
 /// for an item of a linked repository, the task's own project's too,
 /// where its worker is listed.
 async fn clean_up(core: &Core, project: ProjectId, session: SessionId) {
+    // A worker that ended is done with once its work was decided: a long
+    // run it left must not start it again.
+    let ended = core
+        .sessions()
+        .find(&session, |s| s.status().is_ended())
+        .unwrap_or(false);
+    if ended {
+        agents::long_runs::session_stopped(core, &session);
+    }
     super::tasks::clean_up(core, &project).await;
     super::copies::drop_built(core, &session);
     if let Some(main) = super::repos::task_repos(core, &session).first()
@@ -1718,7 +1727,10 @@ pub(super) async fn servers_stopped(core: &Core, session: &SessionId) -> Result<
 
 pub(super) fn busy(core: &Core, session: &SessionId) -> bool {
     core.sessions()
-        .find(session, |s| !s.status().is_ended() && s.busy())
+        .find(session, |s| {
+            // A long run outlives the process, and may still write.
+            (!s.status().is_ended() && s.busy()) || s.has_long_runs()
+        })
         .unwrap_or(false)
 }
 
