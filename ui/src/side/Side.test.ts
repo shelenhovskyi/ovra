@@ -10,7 +10,7 @@ import type { Transport } from "../lib/transport";
 import { openReview } from "../review/open-review.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { changesWidth } from "./changes-width";
-import { changeCount, changedSessions, loadSide, saveSide, sideTabs } from "./model";
+import { changeCount, changedSessions, firstPart, foldParts, loadSide, saveSide, sideTabs } from "./model";
 import { sidePick } from "./pick.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -221,6 +221,19 @@ it("shows a split task's parts by their own names, without a count of nothing, a
   target.remove();
 });
 
+it("folds a task's finished parts behind one chip and opens on a part that waits or works", () => {
+  const words = { a: "no-changes", b: "working", c: "kept", d: "wants-approval" } as const;
+  const wordOf = (id: string) => words[id as keyof typeof words];
+  const parts = ["a", "b", "c", "d"];
+  expect(foldParts(parts, wordOf, "d")).toEqual({ live: ["b", "d"], done: ["a", "c"] });
+  // The part being shown stays in front, even once it is finished.
+  expect(foldParts(parts, wordOf, "a")).toEqual({ live: ["a", "b", "d"], done: ["c"] });
+  expect(firstPart(parts, wordOf, (id) => id === "d")).toBe("d");
+  expect(firstPart(parts, wordOf, () => false)).toBe("b");
+  expect(firstPart(["a", "c"], wordOf, () => false)).toBe("a");
+  expect(firstPart([], wordOf, () => false)).toBeNull();
+});
+
 it("puts a task's parts first on the Parts tab, on the part that waits, with a warm dot while one does", () => {
   const transport: Transport = {
     call: (() => new Promise(() => {})) as unknown as Transport["call"],
@@ -233,11 +246,12 @@ it("puts a task's parts first on the Parts tab, on the part that waits, with a w
     title: "Split the parser",
     status: { state: "working" },
   } as never);
-  for (const [id, name] of [
-    ["w1", "lexer"],
-    ["w2", "tests"],
+  for (const [id, name, state] of [
+    ["w0", "reader", "idle"],
+    ["w1", "lexer", "working"],
+    ["w2", "tests", "working"],
   ] as const) {
-    sessions.byId.set(id, { id, project: "p1", title: name, status: { state: "working" } } as never);
+    sessions.byId.set(id, { id, project: "p1", title: name, status: { state } } as never);
     sessions.roles.set(id, { kind: "worker", name, coordinator: "t1", task: "k1" } as never);
   }
   sessions.roles.set("t1", { kind: "coordinator", task: "k1" } as never);
@@ -256,13 +270,19 @@ it("puts a task's parts first on the Parts tab, on the part that waits, with a w
   expect(tabs[0]).toBe("side-tab-parts");
   expect(target.querySelector("[data-testid=side-tab-parts] .warm-dot")).not.toBeNull();
   const chips = () => [...target.querySelectorAll<HTMLButtonElement>("[aria-label=Parts] button")];
-  expect(chips().map((b) => b.textContent)).toEqual(["lexer", "tests"]);
-  // The part that waits for the person is the one shown first.
-  expect(chips().map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+  // The finished part folds behind one chip; the part that waits for the person is the one shown first.
+  expect(chips().map((b) => b.textContent)).toEqual(["lexer", "tests", "1 done"]);
+  expect(chips().map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true", null]);
   expect(target.querySelector("[data-testid=part-chat]")).not.toBeNull();
   chips()[0]?.click();
   flushSync();
-  expect(chips().map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+  expect(chips().map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false", null]);
+  const done = target.querySelector<HTMLButtonElement>("[data-testid=parts-done]");
+  expect(done?.getAttribute("aria-expanded")).toBe("false");
+  done?.click();
+  flushSync();
+  expect(done?.getAttribute("aria-expanded")).toBe("true");
+  expect(chips().map((b) => b.textContent)).toEqual(["lexer", "tests", "1 done", "reader"]);
   // The Coordinator page has no parts of its own.
   expect(sideTabs("coordinator", false, true).map((t) => t.id)).not.toContain("parts");
   target.remove();

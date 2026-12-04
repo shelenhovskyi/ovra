@@ -2,6 +2,7 @@
 // selection has, the "Changes N" count the task header shows, and the
 // window's side kept across reloads.
 
+import type { Word } from "../kit/status";
 import type { ReviewItem, SessionId } from "../lib/protocol";
 import { taskItems, taskReview } from "../review/model";
 import type { IconName } from "../shell/icons";
@@ -91,4 +92,31 @@ export function saveSide(side: Side): void {
   } catch {
     // A full or blocked store only loses the memory.
   }
+}
+
+/** A part with one of these words is finished and needs nothing from the person. */
+const DONE: ReadonlySet<Word> = new Set<Word>(["kept", "discarded", "no-changes"]);
+
+/**
+ * The Parts tab's chips: the parts still at work or waiting for the person, then one "N done" chip that
+ * holds the finished ones and lists them after it when opened. The part being shown stays in front.
+ */
+export function foldParts(
+  parts: readonly SessionId[],
+  wordOf: (id: SessionId) => Word,
+  talking: SessionId | null,
+): { live: SessionId[]; done: SessionId[] } {
+  const live: SessionId[] = [];
+  const done: SessionId[] = [];
+  for (const id of parts) (id !== talking && DONE.has(wordOf(id)) ? done : live).push(id);
+  return { live, done };
+}
+
+/** The part the Parts tab opens on: the first that waits for the person, else the first still at work. */
+export function firstPart(
+  parts: readonly SessionId[],
+  wordOf: (id: SessionId) => Word,
+  waits: (id: SessionId) => boolean,
+): SessionId | null {
+  return parts.find(waits) ?? parts.find((id) => !DONE.has(wordOf(id))) ?? parts[0] ?? null;
 }

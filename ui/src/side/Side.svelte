@@ -50,7 +50,16 @@ import { shownServer } from "../task/preview-wish.svelte";
 import { ownServers } from "../task/tabs";
 import AgentCommands from "./AgentCommands.svelte";
 import { keepChangesWidth } from "./changes-width";
-import { changeCount, changedSessions, loadSide, saveSide, showsTerminal, sideTabs } from "./model";
+import {
+  changeCount,
+  changedSessions,
+  firstPart,
+  foldParts,
+  loadSide,
+  saveSide,
+  showsTerminal,
+  sideTabs,
+} from "./model";
 import PartChat from "./PartChat.svelte";
 import { sidePick } from "./pick.svelte";
 
@@ -104,13 +113,15 @@ $effect(() => {
 const parts = $derived(info ? sessions.workers(info.id) : []);
 const tabs = $derived(sideTabs(selected, showsTab(simulator), parts.length > 0));
 const tab = $derived<SideTab>(tabs.some((t) => t.id === side.tab) ? side.tab : "changes");
-/** The part the Parts tab shows: the one picked, else the first that waits for the person, else the first. */
+/** The part the Parts tab shows: the one picked, else the first that waits for the person, else one at work. */
 const talking = $derived.by(() => {
-  if (parts.length === 0) return null;
   const picked = sidePick.part;
   if (picked && parts.includes(picked)) return picked;
-  return parts.find((p) => needsOf(needs.list, p) !== null) ?? parts[0] ?? null;
+  return firstPart(parts, partWord, (p) => needsOf(needs.list, p) !== null);
 });
+/** Finished parts fold into one "N done" chip, so the ones at work and those that wait keep the row. */
+const folded = $derived(foldParts(parts, partWord, talking));
+let doneOpen = $state(false);
 const talkingInfo = $derived(talking ? (sessions.byId.get(talking) ?? null) : null);
 /** A part waits for the person: the Parts tab carries a warm dot. */
 const partWaits = $derived(parts.some((p) => needsOf(needs.list, p) !== null));
@@ -460,19 +471,36 @@ $effect(() => {
 
 {#snippet partChips()}
   <div class="parts" role="group" aria-label="Parts">
-    {#each parts as each (each)}
-      {@const word = partWord(each)}
-      {@const g = WORD_GLYPH[word]}
+    {#each folded.live as each (each)}{@render partChip(each)}{/each}
+    {#if folded.done.length > 0}
       <button
         type="button"
         class="btn sm part"
-        aria-pressed={each === talking}
-        title="{sessions.name(each)} · {WORD[word]}"
-        onclick={() => (sidePick.part = each)}
-        ><StatusGlyph kind={g.kind} still={g.still} /><span class="name">{partName(each)}</span></button
+        aria-expanded={doneOpen}
+        title={doneOpen ? "Hide the finished parts" : "Show the finished parts"}
+        data-testid="parts-done"
+        onclick={() => (doneOpen = !doneOpen)}
+        ><StatusGlyph kind="done" /><span class="name">{folded.done.length} done</span><Icon
+          name={doneOpen ? "chevron-left" : "chevron-right"}
+          small
+        /></button
       >
-    {/each}
+      {#if doneOpen}{#each folded.done as each (each)}{@render partChip(each)}{/each}{/if}
+    {/if}
   </div>
+{/snippet}
+
+{#snippet partChip(each: SessionId)}
+  {@const word = partWord(each)}
+  {@const g = WORD_GLYPH[word]}
+  <button
+    type="button"
+    class="btn sm part"
+    aria-pressed={each === talking}
+    title="{sessions.name(each)} · {WORD[word]}"
+    onclick={() => (sidePick.part = each)}
+    ><StatusGlyph kind={g.kind} still={g.still} /><span class="name">{partName(each)}</span></button
+  >
 {/snippet}
 
 {#snippet changesOf()}
