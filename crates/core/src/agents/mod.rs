@@ -1186,17 +1186,16 @@ impl AgentHost {
     }
 
     /// What the project's policy says about a call of this session, in its
-    /// folder and sandbox as the runtime reported them, quiet mode included. `Err` when the
-    /// policy or the session cannot be read: callers then never skip a
-    /// question, and the hook refuses.
-    fn policy(&self, tool: &ToolRequest) -> Result<Decided, ()> {
-        self.policy_and_why(tool).map(|(decided, _)| decided)
-    }
-
-    /// [`Self::policy`], with why full access still asks when the task has
+    /// folder and sandbox as the runtime reported them, quiet mode included,
+    /// with why full access still asks when the task has
     /// it and nothing else decided: the person reads Ovra's reason, not the
-    /// agent's (`policy::full::Asks`).
-    fn policy_and_why(&self, tool: &ToolRequest) -> Result<(Decided, Option<String>), ()> {
+    /// agent's (`policy::full::Asks`). Only the hook (`in_hook`) may decide a
+    /// command by the sandbox: only its answer puts the command in it.
+    fn policy_and_why(
+        &self,
+        tool: &ToolRequest,
+        in_hook: bool,
+    ) -> Result<(Decided, Option<String>), ()> {
         let core = self.sessions.core().ok_or(())?;
         let (cwd, sandbox, mode, access) = self
             .sessions
@@ -1249,9 +1248,15 @@ impl AgentHost {
         }
         // Full access where each command runs inside the sandbox: a
         // command no deny or ask rule names needs no reading, the sandbox
-        // holds the boundary (`docs/specs/task-boundary.md`).
-        let contained = access == Some(AccessLevel::FullAccess)
+        // holds the boundary (`docs/specs/task-boundary.md`). Only in the
+        // hook, whose answer wraps it; not across repositories, whose
+        // copies not every sandbox protects; and only while the sandbox
+        // still works, else full access's own checks ask.
+        let contained = in_hook
+            && access == Some(AccessLevel::FullAccess)
             && tool.call.kind == ToolKind::Execute
+            && !across
+            && core.sandbox_contains_commands()
             && !matches!(decided, Some((PolicyAction::Deny | PolicyAction::Ask, _)))
             && !core.on_remote_machine()
             && self
@@ -1472,7 +1477,7 @@ impl AgentHost {
         };
         let mut contained = None;
         if !name.starts_with(crate::orchestration::IDE_TOOL_PREFIX) {
-            let refused = match self.policy(tool) {
+            let refused = match self.policy_and_why(tool, true).map(|(d, _)| d) {
                 Ok(Some((PolicyAction::Deny, rule))) => Some((
                     format!(
                         "The project's policy refuses this ({rule}). Ask the person if it is needed."
@@ -1756,7 +1761,7 @@ impl AgentHost {
                 None => PermissionAnswer::deny("Ovra is shutting down"),
             };
         }
-        let (mut decided, full_asks) = match self.policy_and_why(&tool) {
+        let (mut decided, full_asks) = match self.policy_and_why(&tool, false) {
             Ok((decided, why)) => (Ok(decided), why),
             Err(()) => (Err(()), None),
         };

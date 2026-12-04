@@ -77,3 +77,17 @@ fn a_sandbox_that_cannot_wrap_refuses_the_command() {
 fn a_quote_closes_escapes_and_reopens() {
     assert_eq!(quote(OsStr::new("a 'b' $HOME")), r#"'a '\''b'\'' $HOME'"#);
 }
+
+#[test]
+fn the_hook_allows_the_wrapped_command_or_refuses_it() {
+    let container = Container::new(Arc::new(FakeSandbox::available()), &spec(true), None);
+    let allowed = verdict(container.as_ref(), &hook("ls", "/work")).to_hook_output();
+    insta::assert_json_snapshot!(allowed);
+    let refused = verdict(None, &hook("ls", "/work")).to_hook_output();
+    assert_eq!(refused["hookSpecificOutput"]["permissionDecision"], "deny");
+    assert!(
+        refused
+            .to_string()
+            .contains("cannot run this command in the sandbox")
+    );
+}

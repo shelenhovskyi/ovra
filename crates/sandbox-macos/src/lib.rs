@@ -254,6 +254,10 @@ impl Sandbox for Seatbelt {
         self.available()
     }
 
+    fn contains_shell_commands(&self) -> bool {
+        true
+    }
+
     /// Runs in [`SIGN_IN_DIR`], emptied first, in Ovra's data folder.
     fn wrap_sign_in(
         &self,

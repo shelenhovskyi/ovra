@@ -305,15 +305,9 @@ impl Driver {
                         BeforeTool::Proceed => policy::pre_tool_use(&self.cwd, &input),
                         // Never run as the session does: without a
                         // container, the command is refused.
-                        BeforeTool::Contain => match &self.contain {
-                            Some(container) => match container.wrap(&input) {
-                                Ok(input) => policy::Verdict::Allow(input),
-                                Err(why) => policy::Verdict::Deny(why),
-                            },
-                            None => policy::Verdict::Deny(
-                                "Ovra cannot run this command in the sandbox here.".to_owned(),
-                            ),
-                        },
+                        BeforeTool::Contain => {
+                            crate::contain::verdict(self.contain.as_ref(), &input)
+                        }
                     };
                     wire::success(&request_id, verdict.to_hook_output())
                 } else if callback_id == wire::AFTER_HOOK {

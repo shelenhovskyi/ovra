@@ -1511,7 +1511,9 @@ async fn run(
     // keeps nothing.
     let contain_commands = outside_sandbox
         && sessions.find(id, |s| s.info().access)? == Some(AccessLevel::FullAccess)
-        && core.as_ref().is_some_and(crate::Core::sandbox_works);
+        && core
+            .as_ref()
+            .is_some_and(crate::Core::sandbox_contains_commands);
     let spec = AgentSpec {
         session: id.clone(),
         agent,

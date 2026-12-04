@@ -674,6 +674,12 @@ pub trait Sandbox: Send + Sync + Debug {
     }
     /// The command line that runs `line` inside `profile`. Starts nothing.
     fn wrap(&self, profile: &SandboxProfile, line: CommandLine) -> Result<CommandLine>;
+    /// Whether [`Sandbox::wrap`] can hold one POSIX shell command
+    /// (`/bin/sh -c`) of an agent that runs outside the sandbox
+    /// (`docs/specs/task-boundary.md`).
+    fn contains_shell_commands(&self) -> bool {
+        false
+    }
     /// The command line that runs a language server's `line` inside
     /// `profile` (ADR 0007). Starts nothing. A sandbox that cannot do this
     /// yet answers `unavailable`, and the server does not start.

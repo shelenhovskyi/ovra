@@ -1,0 +1,15 @@
+---
+source: crates/agent-runtime/src/contain/tests.rs
+expression: allowed
+---
+{
+  "hookSpecificOutput": {
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "allow",
+    "updatedInput": {
+      "command": "cd '/work' && exec /usr/bin/env 'OVRA_FAKE_SANDBOX=1' '/bin/sh' '-c' 'ls'",
+      "description": "d",
+      "timeout": 5
+    }
+  }
+}

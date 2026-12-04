@@ -729,12 +729,12 @@ impl Core {
         }
     }
 
-    /// Whether this core's sandbox is on and works now.
-    pub(crate) fn sandbox_works(&self) -> bool {
-        self.inner
-            .sandbox
-            .as_ref()
-            .is_some_and(|s| matches!(s.status(), SandboxStatus::Available { .. }))
+    /// Whether this core's sandbox is on, works now, and can hold the
+    /// shell commands of an agent that runs outside it.
+    pub(crate) fn sandbox_contains_commands(&self) -> bool {
+        self.inner.sandbox.as_ref().is_some_and(|s| {
+            s.contains_shell_commands() && matches!(s.status(), SandboxStatus::Available { .. })
+        })
     }
 
     pub(crate) fn dev_servers(&self) -> &DevServerState {

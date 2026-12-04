@@ -302,6 +302,10 @@ impl Sandbox for Bubblewrap {
         self.line(&plan::Plan::new(&self.setup, profile)?, line)
     }
 
+    fn contains_shell_commands(&self) -> bool {
+        true
+    }
+
     fn wrap_server(&self, profile: &ServerProfile, line: CommandLine) -> Result<CommandLine> {
         self.available()?;
         self.line(&plan::Plan::server(&self.setup, profile)?, line)

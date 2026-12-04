@@ -740,6 +740,10 @@ impl Sandbox for FakeSandbox {
         Ok(line)
     }
 
+    fn contains_shell_commands(&self) -> bool {
+        true
+    }
+
     fn wrap_server(&self, profile: &ServerProfile, mut line: CommandLine) -> Result<CommandLine> {
         lock(&self.servers).push(profile.clone());
         if self.fails {

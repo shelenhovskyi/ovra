@@ -105,6 +105,9 @@ pub(crate) enum Asks {
     PerlOpens,
     /// A tool whose effect Ovra does not know.
     Unknown,
+    /// A shell's startup file outside the task's folder: every command
+    /// the agent runs starts through it, outside any sandbox.
+    ShellStartup,
 }
 
 impl Asks {
@@ -142,6 +145,9 @@ impl Asks {
                  command or open it for writing."
                 .to_owned(),
             Self::Unknown => "Full access still asks about a tool Ovra does not know.".to_owned(),
+            Self::ShellStartup => "Full access still asks before a change to your shell's \
+                 startup files: every command starts through them."
+                .to_owned(),
         }
     }
 }
@@ -423,6 +429,9 @@ fn always_asks(
     if settings {
         return Some(Asks::Settings);
     }
+    if changes && inside.is_none() && shell_startup(&named) {
+        return Some(Asks::ShellStartup);
+    }
     let folder = if changes {
         read_only_folder(guard.policy, work_dir, path)
     } else {
@@ -441,6 +450,33 @@ fn always_asks(
         folder: folder.to_owned(),
         read_only: never_writes(guard.policy, folder),
     })
+}
+
+/// Files a shell reads as it starts, which run before any command it is
+/// given (`zsh -c` reads `.zshenv`): by name, and fish's folder.
+const SHELL_STARTUP: [&str; 10] = [
+    ".zshenv",
+    ".zshrc",
+    ".zprofile",
+    ".zlogin",
+    ".bashrc",
+    ".bash_profile",
+    ".bash_login",
+    ".profile",
+    ".bash_env",
+    ".envrc",
+];
+
+/// Whether `path` (`/` or `\\` separators) names a shell's startup file,
+/// or is in fish's settings folder or a zsh framework's folder.
+fn shell_startup(path: &str) -> bool {
+    let unix = path.replace('\\', "/").to_ascii_lowercase();
+    let name = unix.rsplit('/').next().unwrap_or(&unix);
+    SHELL_STARTUP.contains(&name)
+        || unix.contains(".config/fish")
+        || unix
+            .split('/')
+            .any(|seg| seg == ".zsh" || seg == ".oh-my-zsh")
 }
 
 /// Whether `folder`'s rules refuse writes there ("Read only"), rather

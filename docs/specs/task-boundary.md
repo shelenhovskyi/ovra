@@ -134,6 +134,26 @@ full: `/mnt/project-files/ovra/permissions-rethink/spike-seatbelt.md`.
 - SwiftPM's own sandbox cannot start inside Seatbelt: the task note tells
   agents to run `swift build --disable-sandbox` (the outer sandbox holds).
 
+## Step 1 as built, and what it leaves open
+
+Full access only, where the core's sandbox holds shell commands
+(`Sandbox::contains_shell_commands`: bubblewrap and Seatbelt, not Windows
+yet) and works now; not for a worker across repositories. Only the hook's
+answer contains a command: a command that reaches the CLI's own
+permission flow (`can_use_tool`) is decided by full access's checks, as
+before.
+
+- Claude's Bash tool starts the person's shell outside the sandbox before
+  the wrapped command, so the shell's startup files run as the person. Full
+  access asks before the agent's file tools change them (`.zshenv`,
+  `.zshrc`, `.bashrc`, `.profile`, fish's folder and others). A wrap of the
+  shell itself (a shell prefix setting of the CLI) would close this
+  without a list; to check.
+- That the CLI honours `updatedInput` from a hook is not yet recorded from
+  a real CLI: one fixture from the owner's Mac.
+- The activity log says "allowed by task boundary" when the core decides,
+  before the runtime wraps; a wrap that fails refuses the command after.
+
 ## Grants
 
 - Stored on the task (`SessionInfo::grants`, shared by its coordinator and

@@ -716,13 +716,32 @@ async fn a_contained_command_runs_unread_but_a_file_call_is_still_checked() {
             "{command}: {verdict:?}"
         );
     }
+    // Only the hook's answer puts a command in the sandbox: asked through
+    // the CLI's own flow, full access's checks hold.
+    let asked = crate::fakes::tool("Bash", json!({"command": "cat ~/.ssh/id_rsa"}));
+    let mut rx = core.subscribe();
+    let asking = host.clone();
+    let answer = tokio::spawn(async move { asking.ask(asked, None, None).await });
+    loop {
+        match Core::next_event(&mut rx).await {
+            Some(Event::Permissions(PermissionsEvent::Requested(r))) => {
+                let deny = json!({"method": "permissions.answer",
+                    "params": {"id": r.id.0, "decision": "deny"}});
+                ok(&core, deny).await;
+                break;
+            }
+            Some(_) => {}
+            None => panic!("core closed"),
+        }
+    }
+    let answer = answer.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(answer.decision, Decision::Deny);
     // A file tool runs outside the sandbox: its path is still checked.
     let key = crate::fakes::tool("Read", json!({"file_path": "/home/me/.ssh/id_rsa"}));
     assert!(matches!(
         host.before_tool(None, &key).await,
         crate::agents::BeforeTool::Proceed
     ));
-    let mut rx = core.subscribe();
     let asking = host.clone();
     let answer = tokio::spawn(async move { asking.ask(key, None, None).await });
     loop {

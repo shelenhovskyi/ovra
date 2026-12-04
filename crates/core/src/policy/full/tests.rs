@@ -1064,3 +1064,21 @@ fn a_cd_to_a_temporary_folder_with_a_stricter_folder_rule_asks() {
     let call = crate::fakes::tool("Bash", bash("cd /private/tmp && ls")).call;
     assert!(super::asks(&guard, "Bash", &call, Path::new(WORK)).is_some());
 }
+
+#[test]
+fn a_change_to_a_shell_startup_file_outside_the_folder_asks() {
+    for path in [
+        "/home/me/.zshenv",
+        "/home/me/.zshrc",
+        "/Users/me/.bash_profile",
+        "/home/me/.profile",
+        "/home/me/.config/fish/config.fish",
+        "/home/me/.oh-my-zsh/custom/a.zsh",
+    ] {
+        assert!(!runs("Edit", json!({ "file_path": path })), "{path}");
+        assert!(!runs("Write", json!({ "file_path": path })), "{path}");
+    }
+    // Reading one, or one in the project, is no start of anything.
+    assert!(runs("Read", json!({"file_path": "/home/me/.zshrc"})));
+    assert!(runs("Edit", json!({"file_path": "scripts/.bashrc"})));
+}

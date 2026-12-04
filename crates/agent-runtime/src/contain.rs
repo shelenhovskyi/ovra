@@ -90,6 +90,19 @@ impl Container {
     }
 }
 
+/// What the hook answers for a command the core says to contain: allowed
+/// with the wrapped command, or refused. Never as the agent sent it.
+pub(crate) fn verdict(container: Option<&Container>, hook: &Value) -> crate::policy::Verdict {
+    use crate::policy::Verdict;
+    match container {
+        Some(container) => match container.wrap(hook) {
+            Ok(input) => Verdict::Allow(input),
+            Err(why) => Verdict::Deny(why),
+        },
+        None => Verdict::Deny("Ovra cannot run this command in the sandbox here.".to_owned()),
+    }
+}
+
 /// Whether `dir`, absolute, is `root` or a folder in it, as written.
 fn within(root: &Path, dir: &Path) -> bool {
     dir.is_absolute()

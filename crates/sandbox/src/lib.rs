@@ -148,6 +148,10 @@ impl Sandbox for Required {
         self.0.login_in_file()
     }
 
+    fn contains_shell_commands(&self) -> bool {
+        self.0.contains_shell_commands()
+    }
+
     /// Never: the sign-in opens a browser on this machine's own screen,
     /// which nobody watches.
     fn wrap_sign_in(
