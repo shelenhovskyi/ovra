@@ -6,12 +6,13 @@
 import type { DeviceId, SimInput, SimScreen, SimulatorStatus } from "../lib/protocol/simulator";
 import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
-import { gesture, shownDevice, TEXT_FLUSH, typed } from "./model";
+import { showTerminal } from "../terminal/open-in";
+import { gesture, pressed, shownDevice, TEXT_FLUSH, typed } from "./model";
 
 let { status, project, onchanged }: { status: SimulatorStatus; project: string | null; onchanged: () => void } =
   $props();
 
-const { transport } = useOvra();
+const { transport, workspace } = useOvra();
 const device = $derived(shownDevice(status));
 /** The shown simulator's id: a string, so a new status saying the same keeps the screen and its refresh. */
 const deviceId = $derived(device?.id ?? null);
@@ -97,12 +98,43 @@ async function openWindow(id: DeviceId): Promise<void> {
   }
 }
 
-async function send(input: SimInput): Promise<void> {
+/** Inputs go in one after another: each starts AXe, and a key must not overtake the text typed before it. */
+let queue: Promise<void> = Promise.resolve();
+function send(input: SimInput): Promise<void> {
+  queue = queue.then(() => sendNow(input));
+  return queue;
+}
+
+async function sendNow(input: SimInput): Promise<void> {
   if (!device || !status.touch) return;
   try {
     await transport.call({ method: "simulator.input", params: { device: device.id, input } });
   } catch (err) {
     error = message(err);
+  }
+}
+
+/** Installs AXe with the person's Homebrew in the project's terminal, where they watch it. */
+let installing = $state(false);
+async function installAxe(): Promise<void> {
+  if (!project || installing) return;
+  installing = true;
+  error = null;
+  try {
+    const { data } = await transport.call({
+      method: "simulator.install_axe",
+      params: { project, size: { cols: 100, rows: 30 } },
+    });
+    if (showTerminal(data.id, "Install AXe", project)) {
+      workspace.setSide({ open: true, tab: "terminal", scope: "project" });
+      return;
+    }
+    await transport.call({ method: "terminals.close", params: { id: data.id } }).catch(() => {});
+    error = "Open this project to install AXe in its terminal.";
+  } catch (err) {
+    error = message(err);
+  } finally {
+    installing = false;
   }
 }
 
@@ -134,17 +166,25 @@ function release(event: PointerEvent): void {
 // Keys typed close together go in as one text.
 let pending = "";
 let flush: ReturnType<typeof setTimeout> | undefined;
+function go(): void {
+  const all = pending;
+  pending = "";
+  clearTimeout(flush);
+  if (all) void send({ kind: "text", text: all });
+}
 function key(event: KeyboardEvent): void {
+  const special = status.touch ? pressed(event) : null;
+  if (special) {
+    event.preventDefault();
+    go();
+    void send({ kind: "key", key: special });
+    return;
+  }
   const text = typed(event);
   if (text === null || !status.touch) return;
   event.preventDefault();
   pending += text;
   clearTimeout(flush);
-  const go = (): void => {
-    const all = pending;
-    pending = "";
-    void send({ kind: "text", text: all });
-  };
   if (new TextEncoder().encode(pending).length >= TEXT_FLUSH) go();
   else flush = setTimeout(go, 60);
 }
@@ -205,7 +245,16 @@ $effect(() => () => clearTimeout(flush));
       >
       <button type="button" class="btn quiet sm" onclick={() => void stop(device.id)}>Stop</button>
     </div>
-    {#if !status.touch}<p class="line">Taps need AXe: <code>brew install cameroncooke/axe/axe</code></p>{/if}
+    {#if !status.touch}<p class="line">
+        Taps and typing need AXe.
+        {#if project}<button
+            type="button"
+            class="btn quiet sm"
+            title="Runs brew install cameroncooke/axe/axe in this project's terminal"
+            disabled={installing}
+            onclick={() => void installAxe()}>Install AXe</button
+          >{:else}<code>brew install cameroncooke/axe/axe</code>{/if}
+      </p>{/if}
   {:else if status.devices.length === 0}
     <p class="line">No iOS simulators. Add one in Xcode, Window, Devices and Simulators.</p>
   {:else}

@@ -1,8 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { gesture, onScreen, shownDevice, showsTab, typed } from "./model";
+import { gesture, onScreen, pressed, shownDevice, showsTab, typed } from "./model";
 
-const status = (over: object) => ({ available: true, touch: true, mobile: false, devices: [], shared: [], ...over });
-const iphone = { id: "A", name: "iPhone 16", runtime: "iOS 18.2", booted: false };
+const status = (over: object) => ({
+  available: true,
+  touch: true,
+  mobile: false,
+  devices: [],
+  shared: [],
+  ...over,
+});
+const iphone = {
+  id: "A",
+  name: "iPhone 16",
+  runtime: "iOS 18.2",
+  booted: false,
+};
 
 describe("simulator tab", () => {
   it("shows on a Mac for a mobile project or a running simulator", () => {
@@ -25,7 +37,11 @@ describe("simulator tab", () => {
     const rect = { left: 10, top: 20, width: 200, height: 400 };
     expect(onScreen(rect, { x: 110, y: 420 })).toEqual({ x: 5000, y: 10000 });
     expect(onScreen(rect, { x: 0, y: 900 })).toEqual({ x: 0, y: 10000 });
-    expect(gesture(rect, { x: 110, y: 220 }, { x: 113, y: 222 })).toEqual({ kind: "tap", x: 5000, y: 5000 });
+    expect(gesture(rect, { x: 110, y: 220 }, { x: 113, y: 222 })).toEqual({
+      kind: "tap",
+      x: 5000,
+      y: 5000,
+    });
     expect(gesture(rect, { x: 110, y: 320 }, { x: 110, y: 120 })).toEqual({
       kind: "swipe",
       from_x: 5000,
@@ -41,5 +57,19 @@ describe("simulator tab", () => {
     expect(key("Enter")).toBe("\n");
     expect(key("Shift")).toBe(null);
     expect(key("c", true)).toBe(null);
+  });
+
+  it("passes on editing keys as keys", () => {
+    const key = (key: string, metaKey = false, code = "") =>
+      pressed({ key, code, metaKey, ctrlKey: false, altKey: false });
+    expect(key("Backspace")).toBe("backspace");
+    expect(key("ArrowLeft")).toBe("left");
+    expect(key("a", true, "KeyA")).toBe("select_all");
+    // Command-A on a Cyrillic layout.
+    expect(key("\u0444", true, "KeyA")).toBe("select_all");
+    expect(key("a", false, "KeyA")).toBe(null);
+    // Tab leaves the screen.
+    expect(key("Tab")).toBe(null);
+    expect(key("Enter")).toBe(null);
   });
 });
