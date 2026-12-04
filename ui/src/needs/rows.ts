@@ -58,6 +58,20 @@ export function rowText(need: Need): RowText {
   return { word: wordOf(need), line: lineOf(need) };
 }
 
+const KIND_WORDS: Record<Need["kind"], [string, string]> = {
+  approval: ["approval", "approvals"],
+  question: ["question", "questions"],
+  failed: ["failed step", "failed steps"],
+  review: ["result to review", "results to review"],
+};
+
+/** What a task's row says when several of its entries wait: "3 approvals", "2 questions, 1 approval". */
+export function manyLine(all: readonly Need[]): string {
+  const counts = new Map<Need["kind"], number>();
+  for (const need of all) counts.set(need.kind, (counts.get(need.kind) ?? 0) + 1);
+  return [...counts].map(([kind, n]) => `${n} ${KIND_WORDS[kind][n === 1 ? 0 : 1]}`).join(", ");
+}
+
 /** "waiting 3 h"; empty when nobody knows since when, or for a wait under an hour. */
 export function waited(since: number | null, now: number): string {
   if (since === null || now - since < LONG_WAIT) return "";

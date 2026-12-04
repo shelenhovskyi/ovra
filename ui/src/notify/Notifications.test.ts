@@ -332,7 +332,7 @@ describe("Notifications", () => {
     expect(stack?.style.bottom).toBe("");
   });
 
-  it("counts waiting requests in the window title", async () => {
+  it("counts the tasks that wait in the window title", async () => {
     const core = new FakeAgentCore();
     app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
     await settle();
@@ -341,7 +341,12 @@ describe("Notifications", () => {
     await new Promise((resolve) => setTimeout(resolve));
     core.ask(bash("perm2"));
     await settle();
+    // Two requests of one task: one task waits.
+    expect(document.title).toBe("(1) Ovra");
+    core.ask({ ...bash("perm3"), session: "s2" });
+    await settle();
     expect(document.title).toBe("(2) Ovra");
+    core.emit({ type: "permissions.resolved", data: { id: "perm3", decision: "allow" } });
     core.emit({ type: "permissions.resolved", data: { id: "perm1", decision: "allow" } });
     await settle();
     expect(document.title).toBe("(1) Ovra");

@@ -133,11 +133,12 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   await expect(box(page)).toBeFocused();
   await expect(box(page)).toHaveValue("");
 
-  // Its parts ask one by one; the top bar counts what waits, and so does the title. The parts have no rows of
-  // their own: the task's row says the most urgent of them (docs/specs/several-projects.md, S3).
+  // Its parts ask one by one; the top bar counts the tasks that wait, and so does the title: one task, its
+  // three parts asking (ADR 0022, amended). The parts have no rows of their own: the task's row says the most
+  // urgent of them (docs/specs/several-projects.md, S3).
   const list = page.getByRole("navigation", { name: "Tasks" });
-  await expect(page.getByTestId("top-bar").getByRole("button", { name: /^Needs you/ })).toHaveText(/3/);
-  await expect(page).toHaveTitle("(3) Ovra");
+  await expect(page.getByTestId("top-bar").getByRole("button", { name: /^Needs you/ })).toHaveText(/1/);
+  await expect(page).toHaveTitle("(1) Ovra");
   await expect(list.getByRole("button", { name: /^Write the notes/ })).toContainText("Wants approval");
   await expect(list.getByRole("button", { name: /^(docs|tests|lint)/ })).toHaveCount(0);
 
@@ -174,8 +175,8 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   const chips = side.getByRole("group", { name: "Parts" });
   await chips.getByRole("button", { name: "lint" }).click();
   await expect(side.getByTestId("part-chat").getByRole("button", { name: /^Keep changes/ })).toBeVisible();
-  // Each part now waits for review instead, in words on its chip; the title still counts them.
-  await expect(page).toHaveTitle("(3) Ovra");
+  // Each part now waits for review instead, in words on its chip; the title counts their task once.
+  await expect(page).toHaveTitle("(1) Ovra");
   for (const part of ["docs", "tests", "lint"])
     await expect(chips.getByRole("button", { name: part })).toHaveAttribute("title", /Ready for review$/);
 });

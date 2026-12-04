@@ -1,8 +1,10 @@
 <script lang="ts">
 // The rows of the open Needs you list (docs/specs/redesign-board.md, N3), in
 // walk order, one line each (owner, 2026-12-04): the task's word, its name
-// and what waits. A row opens its task's conversation, where the details
-// are; an approval is answered in its row with Deny or Allow. An answered
+// and what waits. One row per task: a task with several things waiting says
+// how many ("3 approvals") and opens, where each is answered (ADR 0022,
+// amended 2026-12-04). A row opens its task's conversation, where the details
+// are; a task's one approval is answered in its row with Deny or Allow. An answered
 // row leaves the list at once: the count drops with it.
 import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
@@ -12,8 +14,8 @@ import { WORD, WORD_GLYPH } from "../kit/status";
 import type { PermissionRequest, Project, SessionId } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import ProjectMark from "../shell/ProjectMark.svelte";
-import type { Need, Row } from "./queue";
-import { askLine, rowText, waited } from "./rows";
+import { type Need, perTask, type Row } from "./queue";
+import { askLine, manyLine, rowText, waited } from "./rows";
 
 let {
   rows,
@@ -45,7 +47,7 @@ const { transport } = useOvra();
 const queue = approvalQueue(transport);
 const browsers = sessionBrowsers(transport);
 
-const shown = $derived(rows.filter((row) => !row.settled));
+const shown = $derived(perTask(rows));
 
 // Deny and Allow take a press only a moment after the list opened, so a
 // double click on Needs you never answers (as the approval box does).
@@ -80,9 +82,10 @@ function name(need: Need): string {
 {:else}
   {#if failed}<p class="failed" role="alert">{failed}</p>{/if}
   <ul class="rows">
-    {#each shown as row (row.need.key)}
+    {#each shown as { row, more } (row.need.key)}
       {@const need = row.need}
-      {@const asks = openTask !== need.lead && (need.what === "tool" || need.what === "site")}
+      {@const many = more.length > 0}
+      {@const asks = !many && openTask !== need.lead && (need.what === "tool" || need.what === "site")}
       {@const text = rowText(need)}
       {@const glyph = WORD_GLYPH[text.word]}
       {@const ask = asks ? askLine(need) : null}
@@ -102,8 +105,8 @@ function name(need: Need): string {
           <StatusGlyph kind={glyph.kind} still={glyph.still} />
           {#if !asks}<span class="word">{WORD[text.word]}</span>{/if}
           <span class="what"
-            ><span class="name"><Cut text={name(need)} /></span>{" "}<span class="line"
-              ><Cut text={ask ? ask.line : text.line} /></span
+            ><span class="name"><Cut text={many ? title(need.lead) : name(need)} /></span>{" "}<span class="line"
+              ><Cut text={many ? manyLine([need, ...more]) : ask ? ask.line : text.line} /></span
             >{#if elsewhere}<span class="risk away" data-testid="needs-away"><Cut text={elsewhere} /></span>{/if}{#if risk}<span class="risk" data-testid="needs-risk">{risk}</span>{/if}{#if since}<span class="since"
                 >{since}</span
               >{/if}</span

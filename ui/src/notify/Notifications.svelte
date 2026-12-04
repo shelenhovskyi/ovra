@@ -19,7 +19,7 @@ import { announce, spoke } from "../kit/announce.svelte";
 import type { PermissionId, SessionId } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
 import { intoProjectOf } from "../needs/project";
-import { toolKey } from "../needs/queue";
+import { toolKey, waitingTasks } from "../needs/queue";
 import { showNeed } from "../needs/walk.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
@@ -65,7 +65,7 @@ $effect(() => watchAgents(transport, notifier, review, openReview));
 // Seen from another tab or window too: "(2) Ovra" while two things wait in the Needs you list.
 const approvals = approvalQueue(transport);
 $effect(() => {
-  const waiting = needs.list.length;
+  const waiting = waitingTasks(needs.list);
   const base = document.title.replace(/^\(\d+\) /, "");
   document.title = waiting > 0 ? `(${waiting}) ${base}` : base;
   return () => {

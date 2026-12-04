@@ -17,7 +17,7 @@ import { openProjects } from "../shell/open-projects.svelte";
 import { liveNeeds } from "./live.svelte";
 import NeedsList from "./NeedsList.svelte";
 import { projectOfNeed } from "./project";
-import { frozen, type Need } from "./queue";
+import { frozen, type Need, waitingTasks } from "./queue";
 import { needsWalk, openNeed } from "./walk.svelte";
 
 let { onclosed }: { /** After the list closed: the board tidies (ADR 0020). */ onclosed?: () => void } = $props();
@@ -26,7 +26,7 @@ const { transport, workspace } = useOvra();
 const live = liveNeeds(transport);
 const sessions = agentSessions(transport);
 
-const count = $derived(live.list.length);
+const count = $derived(waitingTasks(live.list));
 /** The list as it was when it opened; null while closed. */
 let opened = $state<Need[] | null>(null);
 let now = $state(Date.now());

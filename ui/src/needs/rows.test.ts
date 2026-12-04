@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { ReviewItem } from "../lib/protocol";
 import type { Need } from "./queue";
-import { askLine, rowText, waited } from "./rows";
+import { askLine, manyLine, rowText, waited } from "./rows";
 
 const need = (what: Partial<Need> & Pick<Need, "kind" | "what">): Need =>
   ({ key: "k", lead: "s1", session: "s1", task: null, since: null, ...what }) as Need;
@@ -54,4 +54,10 @@ it("says what an approval asks in a few words: the agent's own for a command, el
   expect(
     askLine(need({ kind: "approval", what: "site", ask: { page: "p", session: "s1", origin: "https://a.test" } })),
   ).toEqual({ line: "Open https://a.test", whole: "https://a.test" });
+});
+
+it("says how many things of each kind wait when a task's row holds several", () => {
+  const tool = need({ kind: "approval", what: "plan" } as unknown as Need);
+  expect(manyLine([tool, tool, tool])).toBe("3 approvals");
+  expect(manyLine([tool, need({ kind: "question", what: "plan" })])).toBe("1 approval, 1 question");
 });

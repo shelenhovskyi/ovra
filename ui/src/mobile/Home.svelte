@@ -5,6 +5,7 @@
 
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH } from "../kit/status";
+import { waitingTasks } from "../needs/queue";
 import Icon from "../shell/Icon.svelte";
 import Header from "./Header.svelte";
 import type { Phone } from "./phone.svelte";
@@ -15,7 +16,7 @@ let { phone }: { phone: Phone } = $props();
 
 const all = $derived(phoneTasks(phone));
 const groups = $derived(groupTasks(all));
-const count = $derived(phoneNeeds(phone).length);
+const count = $derived(waitingTasks(phoneNeeds(phone)));
 const sections = $derived(
   [
     { id: "needs-you", title: "Needs you", count, rows: groups.needs },

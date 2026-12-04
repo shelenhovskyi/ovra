@@ -56,7 +56,7 @@ test("the new window passes axe and keeps the focus along a task, the side and b
       centre.getByRole("log", { name: "Conversation with the Coordinator" }).getByTestId("coordinator-task").first(),
     ).toContainText("Write the notes");
     await expect(field).toBeFocused();
-    await expect(page.getByTestId("needs-button")).toHaveText(/3/);
+    await expect(page.getByTestId("needs-button")).toHaveText(/· 1$/);
     // At 200% zoom (640 px) the project's name and the Needs you count never lie under each other.
     await page.setViewportSize({ width: 640, height: 400 });
     const name = await page.getByTestId("project-name").boundingBox();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BoardEntry, PermissionRequest, ReviewItem, SessionInfo, Task } from "../lib/protocol";
-import { frozen, type Need, type NeedsSource, needs, needsOf, next } from "./queue";
+import { frozen, type Need, type NeedsSource, needs, needsOf, next, perTask, waitingTasks } from "./queue";
 
 type State = SessionInfo["status"]["state"];
 
@@ -184,6 +184,30 @@ describe("frozen", () => {
       ["tool:q-a", true],
       ["tool:q-b", false],
       ["tool:q-c", false],
+    ]);
+  });
+});
+
+describe("perTask", () => {
+  it("counts and lists each task once, its other entries under its first", () => {
+    const src = source({
+      sessions: [session("lead"), session("p1"), session("p2"), session("solo")],
+      tasks: [task("t1", "lead", ["p1", "p2"])],
+      approvals: [ask("p1", 1), ask("solo", 2), ask("p2", 3)],
+    });
+    const list = needs(src);
+    expect(list).toHaveLength(3);
+    expect(waitingTasks(list)).toBe(2);
+    const rows = perTask(frozen(list, list));
+    expect(rows.map((r) => [r.row.need.key, r.more.map((n) => n.key)])).toEqual([
+      ["tool:q-p1", ["tool:q-p2"]],
+      ["tool:q-solo", []],
+    ]);
+    // An answered entry leaves its task's row; the task stays while another waits.
+    const after = needs({ ...src, approvals: [ask("solo", 2), ask("p2", 3)] });
+    expect(perTask(frozen(list, after)).map((r) => [r.row.need.key, r.more.length])).toEqual([
+      ["tool:q-p2", 0],
+      ["tool:q-solo", 0],
     ]);
   });
 });

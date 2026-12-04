@@ -168,7 +168,11 @@ it("rolls the count and warms the button once something new waits, never while t
   expect(button?.querySelector(".glow")).toBeNull();
 
   await settle(1000);
+  // Another request of the same task: still one task waits, no news.
   core.ask({ id: "q1", session: "s1", project: "p1", tool: "Bash", input: { command: "npm test" }, title: null });
+  await settle();
+  expect(words(button)).toBe("Needs you · 1");
+  core.ask({ id: "q2", session: "s2", project: "p1", tool: "Bash", input: { command: "ls" }, title: null });
   await settle();
   expect(words(button)).toBe("Needs you · 2");
   expect(button?.querySelector(".n.rolled.rose")).not.toBeNull();

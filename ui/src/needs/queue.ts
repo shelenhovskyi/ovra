@@ -1,8 +1,8 @@
 // The one list of what waits for the person (ADR 0022): every approval,
 // question, failed thing and result ready for review, in that order, oldest
-// first within a kind. The top bar, the Needs you column, the window title
-// and the phone all count `needs(...).length`. Pure: the stores are read by
-// the caller and passed in.
+// first within a kind. The top bar, the window title and the phone count the
+// tasks something waits in (`waitingTasks`), as many as the list's rows (one
+// per task, `perTask`). Pure: the stores are read by the caller and passed in.
 
 import { atWork } from "../agents/status";
 import type { NavigationAsk } from "../browser/browser.svelte";
@@ -153,6 +153,35 @@ export function needs(source: NeedsSource): Need[] {
         a.at - b.at,
     )
     .map(({ need }) => need);
+}
+
+/**
+ * How many tasks something waits in: the one count (ADR 0022, amended
+ * 2026-12-04). A split task whose three parts each ask counts once, as its
+ * one row in the list.
+ */
+export function waitingTasks(list: readonly Need[]): number {
+  return new Set(list.map((n) => n.lead)).size;
+}
+
+/** A row of the list per task: its first entry in walk order, and the task's other entries. */
+export type TaskRow = { row: Row; more: Need[] };
+
+/**
+ * The rows still waiting, one per task, each where its task's first row was
+ * when the list opened: an answer never moves a task's row (ROUND-3 rule 3).
+ */
+export function perTask(rows: readonly Row[]): TaskRow[] {
+  const out = new Map<SessionId, TaskRow | null>();
+  for (const row of rows) {
+    const lead = row.need.lead;
+    const task = out.get(lead);
+    if (!out.has(lead)) out.set(lead, null);
+    if (row.settled) continue;
+    if (task) task.more.push(row.need);
+    else out.set(lead, { row, more: [] });
+  }
+  return [...out.values()].filter((t): t is TaskRow => t !== null);
 }
 
 /**

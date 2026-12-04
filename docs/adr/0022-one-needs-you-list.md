@@ -1,7 +1,7 @@
 # 0022. One "needs you" list
 
 - Status: accepted (owner, 2026-12-01; details in
-  `docs/specs/redesign-board.md`)
+  `docs/specs/redesign-board.md`); count amended (owner, 2026-12-04)
 - Date: 2026-12-01
 
 ## Context
@@ -36,6 +36,18 @@ honest count" (`docs/specs/redesign-board.md`, Appendix A, rule 4).
 - For now the list is one pure function in the UI (`ui/src/needs/queue.ts`)
   that the phone's pages use too. Building it in the core, as a `needs`
   protocol domain, is a later step.
+
+## Amendment: the count is of tasks (owner, 2026-12-04)
+
+The list stays one list of entries, walked by Next as above. Its count, and
+the Needs you menu's rows, are per task: the top bar, the window title and
+the phone show how many tasks something waits in, and the menu shows one
+row per task, where its first entry was when the menu opened. A task with
+one approval keeps Deny and Allow in its row; a task with several waiting
+entries says how many of each ("3 approvals") and opens, where each is
+answered. Why: a split task whose three parts asked showed "Needs you · 5"
+beside two rows in the task list, and a person looks for the missing ones
+(review against the ux-interface-design skill, 2026-12-04).
 
 ## Amends
 
