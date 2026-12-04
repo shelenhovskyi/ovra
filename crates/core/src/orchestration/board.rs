@@ -181,6 +181,10 @@ impl Core {
         if choices.done.is_some() && to != Recipient::Person {
             return Err(bad("done is for actions the person does"));
         }
+        // A part asks the person through its task's coordinator, which
+        // answers it or asks the person one gathered question (ADR 0027).
+        let routed = to == Recipient::Person && through_lead(self, &seat);
+        let to = if routed { Recipient::Coordinator } else { to };
         if author_of(&to) == seat.author {
             return Err(bad("ask someone else than yourself"));
         }
@@ -190,6 +194,12 @@ impl Core {
             ));
         }
         let later = match &to {
+            Recipient::Coordinator if routed => Some(
+                "Your task's coordinator gets your questions for the person: it answers \
+                 you itself or asks the person, and its answer comes as a board entry. \
+                 Keep working on what does not depend on it."
+                    .to_owned(),
+            ),
             Recipient::Worker { name } => {
                 let session = worker_session(&seat.task, name);
                 let busy = session.is_some_and(|s| working(self, &s));
@@ -754,6 +764,8 @@ fn targets(
             // agent that asked: it ended its turn waiting for it, and nothing
             // else would make it go on. B1: any other answer waits for the
             // asker's next turn.
+            // The coordinator's answer wakes it too: a part asks the person
+            // through it (ADR 0027), so that answer is often the person's.
             let for_person = asked.is_some_and(|e| {
                 matches!(
                     &e.body,
@@ -761,7 +773,8 @@ fn targets(
                         to: Recipient::Person,
                         ..
                     }
-                )
+                ) || (entry.author == Author::Coordinator
+                    && matches!(e.author, Author::Worker { .. }))
             });
             if let Some(asker) = asked.map(|e| &e.author) {
                 add(session_of(asker), for_person);
@@ -996,6 +1009,19 @@ fn person(core: &Core, task: &TaskId, by: &DecidedBy) -> Result<Seat> {
             _ => None,
         },
     })
+}
+
+/// Whether a question `seat` asks the person goes to its task's
+/// coordinator instead: a worker's, while the task has a lead that has
+/// not ended. A solo task's worker, or one whose lead ended, asks the
+/// person itself.
+fn through_lead(core: &Core, seat: &Seat) -> bool {
+    matches!(seat.author, Author::Worker { .. })
+        && !seat.task.solo
+        && core
+            .sessions()
+            .find(&seat.task.coordinator, |s| !s.status().is_ended())
+            .unwrap_or(false)
 }
 
 /// The worker a claim or release is for: the caller, or the one a

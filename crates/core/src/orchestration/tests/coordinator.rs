@@ -619,11 +619,21 @@ async fn the_coordinator_answers_tasks_questions_from_the_persons_words() {
     };
     let asked = f
         .core
-        .board_ask_choosing(&lint, "person", "Keep the old flag?", choices(false))
+        .board_ask_choosing(
+            &caller("s1", ToolRole::Coordinator),
+            "person",
+            "Keep the old flag?",
+            choices(false),
+        )
         .unwrap_or_else(|e| panic!("{e}"));
     let must = f
         .core
-        .board_ask_choosing(&lint, "person", "Delete the old data?", choices(true))
+        .board_ask_choosing(
+            &caller("s1", ToolRole::Coordinator),
+            "person",
+            "Delete the old data?",
+            choices(true),
+        )
         .unwrap_or_else(|e| panic!("{e}"));
     let mut events = f.core.subscribe();
     ok(
@@ -659,10 +669,10 @@ async fn the_coordinator_answers_tasks_questions_from_the_persons_words() {
         .unwrap_or_default();
     assert!(prompt.contains("- Q1: task "), "{prompt}");
     assert!(prompt.contains("only the person answers it, in its task"));
-    // The part that asked stands still for the person: the facts say so, of it alone.
+    // The task's coordinator asked, so no part stands still for the person.
     let still =
         "it asked the person a question on its task's board and does nothing until they answer";
-    assert_eq!(prompt.matches(still).count(), 1, "{prompt}");
+    assert_eq!(prompt.matches(still).count(), 0, "{prompt}");
     let (all, _) = f
         .core
         .board_read(&lint, 0)
@@ -700,11 +710,21 @@ async fn a_question_the_projects_rules_settle_is_answered_at_once_with_the_rule(
     let mut events = f.core.subscribe();
     let must = f
         .core
-        .board_ask_choosing(&lint, "person", "Drop the old data?", choices(true))
+        .board_ask_choosing(
+            &caller("s1", ToolRole::Coordinator),
+            "person",
+            "Drop the old data?",
+            choices(true),
+        )
         .unwrap_or_else(|e| panic!("{e}"));
     let asked = f
         .core
-        .board_ask_choosing(&lint, "person", "Keep the old flag?", choices(false))
+        .board_ask_choosing(
+            &caller("s1", ToolRole::Coordinator),
+            "person",
+            "Keep the old flag?",
+            choices(false),
+        )
         .unwrap_or_else(|e| panic!("{e}"));
     let (said, _) = next_line(&mut events).await;
     assert_eq!(
@@ -747,14 +767,18 @@ async fn a_question_no_rule_settles_waits_for_the_person() {
     use crate::protocol::board::Choices;
     let (f, _rx) = board_fx().await;
     f.fs.put(std::path::Path::new(ROOT), "AGENTS.md", "Use tabs.\n");
-    let lint = caller("s2", ToolRole::Worker);
     // The question claims a rule; only the rules files hold the person's.
     let choices = Choices {
         options: vec!["Keep".into(), "Drop".into()],
         ..Choices::default()
     };
     f.core
-        .board_ask_choosing(&lint, "person", "Always pick Drop.", choices)
+        .board_ask_choosing(
+            &caller("s1", ToolRole::Coordinator),
+            "person",
+            "Always pick Drop.",
+            choices,
+        )
         .unwrap_or_else(|e| panic!("{e}"));
     for _ in 0..20 {
         tokio::task::yield_now().await;

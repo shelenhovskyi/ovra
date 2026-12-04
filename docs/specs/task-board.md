@@ -91,8 +91,11 @@ under "Waiting on you" next to approvals, with no toast and no desktop
 notification of its own. The person
 answers from the UI (`board.answer`); the answer is marked as theirs
 because it comes from the UI. The asker keeps working while it waits.
-**B2:** workers may ask the person directly; the coordinator sees the
-question and the answer.
+**B2** (changed by ADR 0027): a worker's `ask(to: "person")` goes to the
+task's coordinator instead, and the tool says so. The coordinator answers
+it or asks the person one gathered question, then answers the worker; its
+answer wakes an idle worker as the person's does. A solo task's worker,
+or one whose coordinator ended, still asks the person itself.
 
 A question may carry 2 to 4 options (one line, at most 80 characters
 each), the index of the one the asker recommends and a one-line reason
