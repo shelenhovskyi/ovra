@@ -393,3 +393,11 @@ it("folds each run of a command and a read of its screenshot into one line", () 
   const two = other.flatMap((e) => (e.kind === "steps" ? e.steps : []));
   expect(shotRuns(two).map((r) => r.kind)).toEqual(["step", "step"]);
 });
+
+it("says a command sent to the background started, not that it ran", () => {
+  const [entry] = entries([use("b", "Bash", { command: "npm run dev", run_in_background: true }), result("b")]);
+  const step = entry?.kind === "steps" ? entry.steps[0] : undefined;
+  expect(step && stepLabel(step, describeTool("Bash", step.use?.input, step.use?.call).action)).toBe(
+    "Started npm run dev",
+  );
+});

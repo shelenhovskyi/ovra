@@ -424,7 +424,11 @@ export function stepLabel(step: Step, action: string): string {
   if (!step.use) return step.result?.is_error ? "Tool failed" : "Tool finished";
   const few = short(kindOf(step), action);
   // A call that failed did not do what it says: no past tense.
-  return step.result && !step.result.is_error ? reword(few, PAST) : few;
+  if (!step.result || step.result.is_error) return few;
+  // A command sent to the background has only started: "Started npm run dev", not "Ran".
+  const input = step.use.input as { run_in_background?: unknown } | null;
+  if (kindOf(step) === "execute" && input?.run_in_background === true) return few.replace(/^Run\b/, "Started");
+  return reword(few, PAST);
 }
 
 export function stepIcon(step: Step): IconName {
