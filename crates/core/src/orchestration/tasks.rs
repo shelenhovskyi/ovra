@@ -124,7 +124,7 @@ impl Entry {
         made.chain(self.starting.iter().map(|s| s.port))
     }
 
-    fn sessions(&self) -> impl Iterator<Item = &SessionId> {
+    pub(super) fn sessions(&self) -> impl Iterator<Item = &SessionId> {
         std::iter::once(&self.coordinator)
             .filter(|_| !self.solo)
             .chain(self.workers.iter().map(|w| &w.session))
@@ -285,6 +285,12 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
             prepare::remove_leftover(core, &project, &path).await?;
             Ok(Response::Ok(OkResponse::Ok))
         }
+        OrchestrationRequest::Copies { project } => Ok(Response::Orchestration(
+            OrchestrationResponse::Copies(super::copies::view(core, &project).await?),
+        )),
+        OrchestrationRequest::CleanUp { project } => Ok(Response::Orchestration(
+            OrchestrationResponse::Copies(super::copies::clean_up(core, &project).await?),
+        )),
         OrchestrationRequest::Ready { project } => Ok(Response::Orchestration(
             OrchestrationResponse::Ready(super::ready::view(core, &project).await?),
         )),

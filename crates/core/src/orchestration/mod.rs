@@ -15,6 +15,7 @@ mod behind;
 mod board;
 mod check;
 mod coordinator;
+mod copies;
 pub(crate) mod direct;
 mod hunks;
 mod ide;

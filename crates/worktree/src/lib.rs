@@ -7,6 +7,7 @@
 //! (snapshots, diffs) and restoring files use a temporary index, so HEAD,
 //! the real index and the stash only change in `commit`.
 
+mod built;
 mod diff;
 #[cfg(test)]
 mod direct;
@@ -533,6 +534,14 @@ impl Worktrees for GitWorktrees {
 
     fn usage(&self, dir: PathBuf, budget: Duration) -> BoxFuture<'_, Result<DiskUsage>> {
         blocking(move || Ok(usage::usage(&dir, budget)))
+    }
+
+    fn drop_built(
+        &self,
+        dir: PathBuf,
+        included: Vec<IncludedFile>,
+    ) -> BoxFuture<'_, Result<Vec<String>>> {
+        blocking(move || built::drop_built(&dir, &included))
     }
 
     fn lock(&self, root: PathBuf, dir: PathBuf, reason: String) -> BoxFuture<'_, Result<()>> {

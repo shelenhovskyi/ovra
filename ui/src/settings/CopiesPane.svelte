@@ -6,6 +6,7 @@
 import Leftovers from "../agents/Leftovers.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { useOvra } from "../shell/context";
+import CopiesDiskField from "./CopiesDiskField.svelte";
 import ReadyCopyField from "./ReadyCopyField.svelte";
 
 const { transport, workspace } = useOvra();
@@ -29,6 +30,7 @@ $effect(() => {
     </p>
     {#if project}
       <ReadyCopyField {transport} project={project.id} />
+      <CopiesDiskField {transport} project={project.id} />
     {/if}
   </div>
 </section>

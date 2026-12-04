@@ -38,6 +38,8 @@ pub struct MemoryWorktrees {
     pub refuse_remove: Mutex<Option<String>>,
     /// `(dir, included)` of every `remove` call that removed a tree.
     pub removed: Mutex<Vec<(PathBuf, Vec<IncludedFile>)>>,
+    /// The dir of every `drop_built` call.
+    pub dropped_built: Mutex<Vec<PathBuf>>,
     /// What `include` reports. Each copied path the main checkout has is
     /// copied into the worktree with its text.
     pub to_include: Mutex<Included>,
@@ -638,6 +640,17 @@ impl Worktrees for MemoryWorktrees {
                 bytes,
                 complete: true,
             })
+        })
+    }
+
+    fn drop_built(
+        &self,
+        dir: PathBuf,
+        _included: Vec<IncludedFile>,
+    ) -> BoxFuture<'_, Result<Vec<String>>> {
+        Box::pin(async move {
+            lock(&self.dropped_built).push(dir);
+            Ok(Vec::new())
         })
     }
 

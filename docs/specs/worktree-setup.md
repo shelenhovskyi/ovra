@@ -167,6 +167,21 @@ Added:
   is in the main checkout. A changed one still blocks and is named.
 - Ignored folders (`node_modules`, `target`) go with the worktree; they are
   rebuilt by setup.
+- A task ends only when the person stops or archives it. Archiving a task
+  whose agents already stopped (with Ovra, or on their own) ends it too, so
+  its copies go once settled (2026-12-04: such copies stayed for days).
+- Settings > General > Copies says what the project's task copies and the
+  copy made ahead take on disk (`orchestration.copies`, at most 3 s of
+  walking). Clean up (`orchestration.clean_up`) ends every task whose agents
+  all stopped and removes the copies that are settled; a copy whose work
+  waits for the person stays. No confirmation: nothing undecided is removed.
+- Once the person keeps or discards a copy's latest work and nothing runs
+  in it, its build output goes in the background (`Worktrees::drop_built`):
+  ignored folders named `.build`, `target`, `DerivedData`, `.next`,
+  `.nuxt`, `.svelte-kit`, `.turbo`, `.gradle` or `.parcel-cache`, never
+  ones `.worktreeinclude` copied in and never through a link. Dependencies
+  (`node_modules`, `.venv`, `Pods`) stay, so the task can go on; a build
+  makes the rest again.
 - Leftovers: a folder under `<data>/worktrees/<project>` that no task
   knows (a crash, an old version) is listed with its size under "Leftover
   worktrees". The person removes it there; Ovra never does on its own.

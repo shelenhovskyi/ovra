@@ -1,0 +1,113 @@
+//! What task copies take on disk, and Clean up of the tasks that stopped on
+//! their own (`docs/specs/worktree-setup.md`, "Disk use").
+
+use super::*;
+use crate::protocol::orchestration::{Copies, Worker};
+
+async fn copies(core: &Core, method: &str) -> Copies {
+    match ok(core, json!({"method": method, "params": {"project": "p1"}})).await {
+        Response::Orchestration(OrchestrationResponse::Copies(copies)) => copies,
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+/// A solo task whose agent changed `a.rs`, idle.
+async fn solo_task(f: &Fx) -> Worker {
+    let mut rx = f.core.subscribe();
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "fix it", "agent": "claude", "solo": true}});
+    let Response::Orchestration(OrchestrationResponse::Task(task)) = ok(&f.core, start).await
+    else {
+        panic!("no task");
+    };
+    let worker = task.workers[0].clone();
+    until(&mut rx, &worker.session.0, AgentStatus::Idle).await;
+    f.wt.put(&worker.worktree, "a.rs", "one\ntwo\n");
+    worker
+}
+
+/// The agent stopped with Ovra, not because the person stopped it.
+fn stopped_on_its_own(core: &Core, session: &SessionId) {
+    AgentHost::new(
+        session.clone(),
+        ProjectId("p1".into()),
+        core.inner_sessions(),
+        core.sink(),
+    )
+    .status(AgentStatus::Stopped);
+}
+
+fn removed(f: &Fx) -> Vec<PathBuf> {
+    let removed = f.wt.removed.lock().map(|r| r.clone()).unwrap_or_default();
+    removed.into_iter().map(|(dir, _)| dir).collect()
+}
+
+#[tokio::test]
+async fn clean_up_removes_the_copy_of_a_decided_task_that_stopped_on_its_own() {
+    let f = fx(say()).await;
+    let worker = solo_task(&f).await;
+    let items = reviews(&f.core).await;
+    ok(
+        &f.core,
+        approval(&f.core, &items[0].id.0, json!(null)).await,
+    )
+    .await;
+    stopped_on_its_own(&f.core, &worker.session);
+
+    let before = copies(&f.core, "orchestration.copies").await;
+    assert_eq!(before.stopped, 1);
+    assert!(
+        before.disk.is_some_and(|d| d.bytes > 0 && d.complete),
+        "{before:?}"
+    );
+    // Only the person's stop ends a task: on its own the copy stays.
+    assert!(removed(&f).is_empty());
+
+    let after = copies(&f.core, "orchestration.clean_up").await;
+    assert_eq!(removed(&f), vec![PathBuf::from(&worker.worktree)]);
+    assert_eq!(after.stopped, 0);
+    assert_eq!(after.disk.map(|d| d.bytes), Some(0));
+}
+
+#[tokio::test]
+async fn clean_up_keeps_a_copy_whose_work_waits_and_a_task_that_runs() {
+    let f = fx(say()).await;
+    let waits = solo_task(&f).await;
+    stopped_on_its_own(&f.core, &waits.session);
+    // Idle, not stopped: it may go on.
+    let _runs = solo_task(&f).await;
+
+    let after = copies(&f.core, "orchestration.clean_up").await;
+    assert!(removed(&f).is_empty());
+    assert_eq!(after.stopped, 1, "the stopped one still has its copy");
+}
+
+fn dropped(f: &Fx) -> Vec<PathBuf> {
+    f.wt.dropped_built
+        .lock()
+        .map(|d| d.clone())
+        .unwrap_or_default()
+}
+
+/// Lets the background drop run.
+async fn settle() {
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+}
+
+#[tokio::test]
+async fn build_output_goes_once_the_work_is_kept_and_not_while_it_waits() {
+    let f = fx(say()).await;
+    let worker = solo_task(&f).await;
+    let items = reviews(&f.core).await;
+    settle().await;
+    assert!(dropped(&f).is_empty(), "nothing decided yet");
+    ok(
+        &f.core,
+        approval(&f.core, &items[0].id.0, json!(null)).await,
+    )
+    .await;
+    settle().await;
+    assert_eq!(dropped(&f), vec![PathBuf::from(&worker.worktree)]);
+}

@@ -273,11 +273,19 @@ pub(super) fn waits_from_now(core: &Core, session: &SessionId) {
     }
 }
 
-/// [`super::tasks::clean_up`] after a decision on an item of `project`:
+/// Whether the person kept or discarded all of `entry`, with no replace
+/// left to undo.
+pub(super) fn all_decided(entry: &Entry) -> bool {
+    matches!(entry.state, ReviewState::Approved | ReviewState::Rejected) && entry.taken.is_none()
+}
+
+/// [`super::tasks::clean_up`] after a decision on an item of `project`,
+/// and the build output of a copy that stays:
 /// for an item of a linked repository, the task's own project's too,
 /// where its worker is listed.
 async fn clean_up(core: &Core, project: ProjectId, session: SessionId) {
     super::tasks::clean_up(core, &project).await;
+    super::copies::drop_built(core, &session);
     if let Some(main) = super::repos::task_repos(core, &session).first()
         && *main != project
     {

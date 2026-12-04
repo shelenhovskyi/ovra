@@ -4397,6 +4397,7 @@ async fn a_discarded_hunk_of_a_direct_agent_keeps_the_file_the_agents() {
         ErrorCode::Conflict
     );
 }
+mod copies;
 mod interrupted;
 mod repos;
 mod second_opinion;
