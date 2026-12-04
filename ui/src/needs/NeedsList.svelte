@@ -1,16 +1,16 @@
 <script lang="ts">
 // The rows of the open Needs you list (docs/specs/redesign-board.md, N3), in
-// walk order, one line each (owner, 2026-12-04): the task's word, its name
-// and what waits. One row per task: a task with several things waiting says
-// how many ("3 approvals") and opens, where each is answered (ADR 0022,
-// amended 2026-12-04). A row opens its task's conversation, where the details
-// are; a task's one approval is answered in its row with Deny or Allow. An answered
-// row leaves the list at once: the count drops with it.
+// walk order: one per task (ADR 0022, amended 2026-12-04), which opens its
+// conversation, where the details are. A task's approvals are answered right
+// here (owner, 2026-12-04): one approval sits in its task's line with Deny and
+// Allow; several get a line each under the task's name, with what each asks.
+// Anything else of the task (a question, a result) is counted in its line. An
+// answered request leaves the list at once: the count drops with it.
 import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
 import Cut from "../kit/Cut.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
-import { WORD, WORD_GLYPH } from "../kit/status";
+import { WORD, WORD_GLYPH, type Word } from "../kit/status";
 import type { PermissionRequest, Project, SessionId } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import ProjectMark from "../shell/ProjectMark.svelte";
@@ -72,10 +72,49 @@ async function answer(need: Need, allow: boolean): Promise<void> {
   }
 }
 
+/** What the menu answers itself: a request with Deny and Allow, unless its task's sheet is open. */
+function answerable(need: Need): boolean {
+  return need.what === "tool" || need.what === "site";
+}
+
+/** The id of a request's line, which its Deny and Allow are described by. */
+function idOf(need: Need): string {
+  return `need-${need.key.replace(/[^\w-]/g, "_")}`;
+}
+
 function name(need: Need): string {
   return need.session === need.lead ? title(need.lead) : `${title(need.lead)} · ${title(need.session)}`;
 }
 </script>
+
+{#snippet answers(need: Need, about: string)}
+  <span class="answers">
+    <button
+      type="button"
+      class="btn sm"
+      aria-disabled={!armed}
+      aria-describedby={about}
+      onclick={() => void answer(need, false)}>Deny</button
+    >
+    <button
+      type="button"
+      class="btn sm primary"
+      aria-disabled={!armed}
+      aria-describedby={about}
+      onclick={() => void answer(need, true)}>Allow</button
+    >
+  </span>
+{/snippet}
+
+{#snippet badge(need: Need, word: Word)}
+  <!-- One mark leads a row: the project's while several are open, else the state's glyph. -->
+  {@const of = project(need)}
+  <span class="lead">{#if of}<ProjectMark project={of} small /><span class="visually-hidden">{of.name}:</span>{:else}<StatusGlyph
+      kind={WORD_GLYPH[word].kind}
+      still={WORD_GLYPH[word].still}
+    />{/if}</span
+  >
+{/snippet}
 
 {#if shown.length === 0}
   <p class="empty">Nothing is waiting for you.</p>
@@ -84,48 +123,81 @@ function name(need: Need): string {
   <ul class="rows">
     {#each shown as { row, more } (row.need.key)}
       {@const need = row.need}
-      {@const many = more.length > 0}
-      {@const asks = !many && openTask !== need.lead && (need.what === "tool" || need.what === "site")}
+      {@const all = [need, ...more]}
+      {@const asked = openTask === need.lead ? [] : all.filter(answerable)}
+      {@const rest = all.filter((n) => !asked.includes(n))}
+      {@const single = all.length === 1 && asked.length === 1}
       {@const text = rowText(need)}
-      {@const glyph = WORD_GLYPH[text.word]}
-      {@const ask = asks ? askLine(need) : null}
-      {@const risk = need.kind === "approval" ? mark(need.session) : null}
-      {@const elsewhere = asks && need.what === "tool" ? away(need.request) : ""}
       {@const since = waited(need.since, now)}
-      {@const of = project(need)}
-      <li class="row" data-testid="needs-row" data-asks={asks || undefined}>
-        <button
-          type="button"
-          class="open"
-          title={ask?.whole || undefined}
-          aria-current={openTask === need.lead ? "true" : undefined}
-          onclick={() => onopen(need)}
-        >
-          {#if of}<ProjectMark project={of} small /><span class="visually-hidden">{of.name}:</span>{/if}
-          <StatusGlyph kind={glyph.kind} still={glyph.still} />
-          {#if !asks}<span class="word">{WORD[text.word]}</span>{/if}
-          <span class="what"
-            ><span class="name"><Cut text={many ? title(need.lead) : name(need)} /></span>{" "}<span class="line"
-              ><Cut text={many ? manyLine([need, ...more]) : ask ? ask.line : text.line} /></span
-            >{#if elsewhere}<span class="risk away" data-testid="needs-away"><Cut text={elsewhere} /></span>{/if}{#if risk}<span class="risk" data-testid="needs-risk">{risk}</span>{/if}{#if since}<span class="since"
-                >{since}</span
-              >{/if}</span
-          >
-        </button>
-        {#if asks}
-          <span class="answers">
-            <button type="button" class="btn sm" aria-disabled={!armed} onclick={() => void answer(need, false)}
-              >Deny</button
+      <li class="task" data-testid="needs-row" data-asks={asked.length > 0 || undefined}>
+        {#if single}
+          {@const ask = askLine(need)}
+          {@const about = idOf(need)}
+          <div class="row">
+            <button
+              type="button"
+              class="open"
+              title={ask.whole || undefined}
+              onclick={() => onopen(need)}
             >
-            <button type="button" class="btn sm primary" aria-disabled={!armed} onclick={() => void answer(need, true)}
-              >Allow</button
+              {@render badge(need, text.word)}
+              <span class="what" id={about}
+                ><span class="name"><Cut text={name(need)} /></span>{" "}<span class="line"><Cut text={ask.line} /></span
+                >{@render marks(need)}{#if since}<span class="since">{since}</span>{/if}</span
+              >
+            </button>
+            {@render answers(need, about)}
+          </div>
+        {:else}
+          <div class="row">
+            <button
+              type="button"
+              class="open"
+              aria-current={openTask === need.lead ? "true" : undefined}
+              onclick={() => onopen(need)}
             >
-          </span>
+              {@render badge(need, text.word)}
+              <!-- Approvals listed below say what waits; the word is for a row that lists none. -->
+              {#if asked.length === 0}<span class="word">{WORD[text.word]}</span>{/if}
+              <span class="what"
+                ><span class="name"><Cut text={rest.length === 1 && asked.length === 0 ? name(need) : title(need.lead)} /></span
+                >{#if rest.length > 0}{" "}<span class="line"
+                    ><Cut text={rest.length === 1 && asked.length === 0 ? text.line : manyLine(rest)} /></span
+                  >{/if}{#if all.length === 1 && need.kind === "approval"}{@render marks(need)}{/if}{#if since}<span class="since">{since}</span>{/if}</span
+              >
+            </button>
+          </div>
+          {#if asked.length > 0}
+            <ul class="asks">
+              {#each asked as each (each.key)}
+                {@const ask = askLine(each)}
+                {@const about = idOf(each)}
+                <li class="row" data-testid="needs-ask">
+                  <button type="button" class="open" title={ask.whole || undefined} onclick={() => onopen(each)}>
+                    <span class="what" id={about}
+                      >{#if each.session !== each.lead}<span class="part"><Cut text={title(each.session)} /></span
+                        >{" "}{/if}<span class="line ask"><Cut text={ask.line} /></span>{@render marks(each)}</span
+                    >
+                  </button>
+                  {@render answers(each, about)}
+                </li>
+              {/each}
+            </ul>
+          {/if}
         {/if}
       </li>
     {/each}
   </ul>
 {/if}
+
+{#snippet marks(need: Need)}
+  {@const elsewhere = need.what === "tool" ? away(need.request) : ""}
+  {@const risk = mark(need.session)}
+  {#if elsewhere}<span class="risk away" data-testid="needs-away"><Cut text={elsewhere} /></span>{/if}{#if risk}<span
+      class="risk"
+      data-testid="needs-risk">{risk}</span
+    >{/if}
+{/snippet}
 
 <style>
   .empty,
@@ -139,12 +211,19 @@ function name(need: Need): string {
     color: var(--danger);
   }
   .rows {
+    /* The width of a row's leading mark: a small project mark, which the glyph fits in. */
+    --lead-w: 18px;
     display: flex;
     flex-direction: column;
     gap: var(--sp-1);
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  .task {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
   }
   .row {
     display: flex;
@@ -155,6 +234,17 @@ function name(need: Need): string {
   }
   .row:hover {
     background: var(--s3);
+  }
+  /* A task's requests sit under its name, lined up with it. */
+  .asks {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0 0 0 calc(var(--lead-w) + var(--sp-2));
+    list-style: none;
+  }
+  .asks .open {
+    padding-block: var(--sp-1);
   }
   .open {
     display: flex;
@@ -188,16 +278,27 @@ function name(need: Need): string {
     min-width: 0;
     white-space: nowrap;
   }
-  .name {
+  /* Name and line share a short row by their lengths: neither is cut while there is room. */
+  .name,
+  .part {
     flex: 0 1 auto;
     min-width: 0;
-    max-width: 50%;
+  }
+  /* What a request asks matters more than which part asks: the part's name gives way first. */
+  .part {
+    max-width: 35%;
+    color: var(--text-2);
+    font: var(--t-small);
   }
   .line {
-    flex: 1 1 0;
+    flex: 0 1 auto;
     min-width: 0;
     color: var(--text-2);
     font: var(--t-small);
+  }
+  .line.ask {
+    flex-grow: 1;
+    color: var(--text);
   }
   /* Warm only where it is a risk (P0-3), as on the task's access chip. */
   .risk,
@@ -213,7 +314,14 @@ function name(need: Need): string {
     min-width: 0;
   }
   .since {
+    margin-left: auto;
     color: var(--text-2);
+  }
+  .lead {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: var(--lead-w);
   }
   .answers {
     display: flex;

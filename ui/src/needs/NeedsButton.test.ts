@@ -92,6 +92,51 @@ it("counts what waits, answers an approval in its one-line row, which then leave
   expect(closed).toHaveBeenCalledOnce();
 });
 
+it("lists each request of a task under its name, answered one by one with Deny or Allow", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Set up the client CRM module", { state: "idle" });
+  const docs = core.addSession("p1", "docs", { state: "waiting_for_approval" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [{ session: docs.id, name: "docs", branch: "ovra/docs", worktree: "/w/docs", kept: null }],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+  void agentSessions(core).show("p1");
+  await settle();
+  for (const [id, session, command] of [
+    ["q1", lead.id, "npm test"],
+    ["q2", docs.id, "ls"],
+  ] as const)
+    core.ask({ id, session, project: "p1", tool: "Bash", input: { command }, title: null });
+  await settle();
+  const button = target.querySelector<HTMLButtonElement>("[data-testid=needs-button]");
+  expect(words(button)).toBe("Needs you · 1");
+  button?.click();
+  await settle(ARM_MS);
+  const rows = () => [...target.querySelectorAll<HTMLElement>("[data-testid=needs-row]")];
+  const asks = () => [...target.querySelectorAll<HTMLElement>("[data-testid=needs-ask]")];
+  // The task's whole name, no word or count: each request says what it asks, the part's name first.
+  expect(words(rows()[0]?.querySelector("button"))).toBe("Set up the client CRM module");
+  expect(asks().map((r) => words(r))).toEqual(["Run npm test Deny Allow", "docs Run ls Deny Allow"]);
+  const press = (row: HTMLElement | undefined, label: string) =>
+    [...(row?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => words(b) === label)?.click();
+
+  press(asks()[1], "Deny");
+  await settle();
+  expect(core.sent("permissions.answer").map((c) => c.params)).toEqual([{ id: "q2", decision: "deny" }]);
+  // The one left sits in its task's line, as a task's one approval does.
+  expect(asks()).toHaveLength(0);
+  expect(rows().map((r) => words(r))).toEqual(["Set up the client CRM module Run npm test Deny Allow"]);
+  press(rows()[0], "Allow");
+  await settle();
+  expect(core.sent("permissions.answer").map((c) => c.params)).toContainEqual({ id: "q1", decision: "allow" });
+  expect(rows()).toHaveLength(0);
+});
+
 it("names the part beside its task, so a split task's rows tell its parts apart", async () => {
   const core = new FakeAgentCore();
   const lead = core.addSession("p1", "Write the notes", { state: "idle" });

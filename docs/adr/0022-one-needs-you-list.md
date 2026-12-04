@@ -43,9 +43,10 @@ The list stays one list of entries, walked by Next as above. Its count, and
 the Needs you menu's rows, are per task: the top bar, the window title and
 the phone show how many tasks something waits in, and the menu shows one
 row per task, where its first entry was when the menu opened. A task with
-one approval keeps Deny and Allow in its row; a task with several waiting
-entries says how many of each ("3 approvals") and opens, where each is
-answered. Why: a split task whose three parts asked showed "Needs you · 5"
+one approval keeps Deny and Allow in its row; a task with several lists each
+approval under its name, one line each with what it asks and Deny and Allow
+(owner, 2026-12-04: answer them without opening the task), and counts the
+rest of what waits ("1 question"), answered in the task. Why: a split task whose three parts asked showed "Needs you · 5"
 beside two rows in the task list, and a person looks for the missing ones
 (review against the ux-interface-design skill, 2026-12-04).
 
