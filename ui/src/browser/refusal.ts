@@ -34,8 +34,8 @@ export function refusalText({ code, reason }: Refusal): RefusalText {
       return { headline: "The agent browser works only on Linux for now.", detail: null, retry: false };
     case "not_sandboxed":
       return {
-        headline: "This agent runs outside the sandbox, so it gets no browser.",
-        detail: "Agents that run in the sandbox each get their own.",
+        headline: "This agent has no network of its own, so it gets no browser.",
+        detail: null,
         retry: false,
       };
     case "session_ended":

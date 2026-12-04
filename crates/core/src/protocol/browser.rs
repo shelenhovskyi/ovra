@@ -154,8 +154,8 @@ pub enum BrowserRefusal {
     NoSandbox,
     /// Not on this system yet (Linux only for now).
     NotSupported,
-    /// The session's agent does not run in the sandbox behind its own
-    /// netproxy.
+    /// The session has no netproxy of its own for the browser to go out
+    /// through.
     NotSandboxed,
     SessionEnded,
 }

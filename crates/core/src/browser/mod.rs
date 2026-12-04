@@ -21,7 +21,7 @@ use tokio::sync::watch;
 
 use crate::Core;
 use crate::core::WeakCore;
-use crate::protocol::agents::{SandboxNetwork, SandboxReport, SessionId};
+use crate::protocol::agents::SessionId;
 use crate::protocol::browser::{
     BrowserAvailability, BrowserEvent, BrowserRefusal, BrowserRequest, BrowserResponse,
     FrameMetadata, InputEvent, PageId, PageInfo, Pick,
@@ -316,22 +316,16 @@ pub(crate) async fn open(
 /// empty placeholder, so a service that does not replace it cannot start
 /// one), and the session's netproxy as its only way out. Never the
 /// project: Chromium runs with `--no-sandbox` inside Ovra's sandbox, so a
-/// page that breaks its renderer gets what this profile allows. Only for
-/// a session whose agent runs in the sandbox behind that netproxy.
+/// page that breaks its renderer gets what this profile allows. The
+/// browser runs in the sandbox whatever the agent's level, even where the
+/// person switched it off for agents (`docs/specs/browser-in-sandbox.md`).
 fn profile(core: &Core, session: &SessionId) -> Result<SandboxProfile> {
     let (info, network) = core.sessions().find(session, |s| (s.info(), s.network()))?;
     if info.status.is_ended() {
         return Err(conflict("the session has ended"));
     }
-    let proxied = matches!(
-        info.sandbox,
-        Some(SandboxReport {
-            network: SandboxNetwork::Proxy,
-            ..
-        })
-    );
     match network {
-        Some(network @ ProfileNetwork::Proxy { .. }) if proxied => Ok(SandboxProfile {
+        Some(network @ ProfileNetwork::Proxy { .. }) => Ok(SandboxProfile {
             more_work_dirs: Vec::new(),
             kind: crate::services::ProfileKind::Browser,
             agent_state: None,
@@ -347,14 +341,14 @@ fn profile(core: &Core, session: &SessionId) -> Result<SandboxProfile> {
         }),
         _ => Err(ProtocolError::new(
             ErrorCode::Unavailable,
-            "the agent browser runs only for sessions whose agent runs in the sandbox behind \
-             its own netproxy, and this session's agent does not",
+            "the agent browser runs only behind its session's netproxy, and this session has \
+             none",
         )),
     }
 }
 
 /// Whether `session`'s browser can run, and if not, why, most basic first:
-/// the session ended, no browser here, or not an agent in the sandbox.
+/// the session ended, no browser here, or no netproxy for it.
 fn availability(core: &Core, session: &SessionId) -> Result<BrowserAvailability> {
     let refused = |code, reason| Ok(BrowserAvailability::Refused { code, reason });
     let profile = profile(core, session);

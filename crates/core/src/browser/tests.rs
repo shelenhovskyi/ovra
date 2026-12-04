@@ -16,7 +16,7 @@ use crate::protocol::browser::{
 use crate::protocol::projects::ProjectId;
 use crate::protocol::servers::{ServerStatus, ServersResponse};
 use crate::protocol::{ErrorCode, Event, ProtocolError, Request, Response};
-use crate::services::{AuditLog, ProfileNetwork};
+use crate::services::{AuditLog, ProfileNetwork, SandboxProfile};
 
 const ROOT: &str = crate::test_path!("/work/a");
 
@@ -31,6 +31,11 @@ pub(super) struct Fx {
 /// Project `p1` defining server `web` on 5173, every service fake. Its
 /// agents report a sandbox behind the netproxy when `sandboxed`.
 pub(super) async fn fx(sandboxed: bool) -> Fx {
+    fx_as(sandboxed, true).await
+}
+
+/// [`fx`], with a netproxy wired in or not.
+async fn fx_as(sandboxed: bool, netproxy: bool) -> Fx {
     let fs = Arc::new(MemoryFs::default());
     let servers = r#"{"servers": [{"name": "web", "command": ["pnpm", "dev"], "port": 5173}]}"#;
     fs.put(Path::new(ROOT), ".ovra/servers.json", servers);
@@ -44,11 +49,14 @@ pub(super) async fn fx(sandboxed: bool) -> Fx {
     }
     let (browser, dev) = (Arc::default(), Arc::new(FakeDevServers::default()));
     let audit = Arc::new(MemoryAudit::default());
-    let core = Core::builder("test")
+    let mut core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
         .fs(fs)
-        .agents(agent.clone())
-        .netproxy(Arc::new(FakeNetProxy::default()))
+        .agents(agent.clone());
+    if netproxy {
+        core = core.netproxy(Arc::new(FakeNetProxy::default()));
+    }
+    let core = core
         .dev_servers(dev.clone())
         .browser(Arc::clone(&browser) as Arc<dyn crate::services::Browser>)
         .audit(audit.clone())
@@ -208,16 +216,34 @@ async fn a_page_opens_behind_the_agents_netproxy_and_reports_to_every_front_end(
 }
 
 #[tokio::test]
-async fn only_a_session_behind_its_netproxy_gets_a_browser() {
+async fn an_agent_outside_the_sandbox_still_gets_its_browser_in_it() {
     let f = fx(false).await;
+    assert!(open(&f.core, "about:blank").await.is_ok());
+    let started = super::lock(&f.browser.started).clone();
+    assert!(matches!(
+        started.as_slice(),
+        [(
+            _,
+            SandboxProfile {
+                kind: crate::services::ProfileKind::Browser,
+                network: ProfileNetwork::Proxy { .. },
+                ..
+            }
+        )]
+    ));
+}
+
+#[tokio::test]
+async fn only_a_session_behind_its_netproxy_gets_a_browser() {
+    let f = fx_as(true, false).await;
     let refused = open(&f.core, "http://localhost:5173/").await;
     let message = refused.as_ref().err().map(|e| (e.code, e.message.clone()));
     assert_eq!(
         message,
         Some((
             ErrorCode::Unavailable,
-            "the agent browser runs only for sessions whose agent runs in the sandbox behind \
-             its own netproxy, and this session's agent does not"
+            "the agent browser runs only behind its session's netproxy, and this session has \
+             none"
                 .to_owned()
         ))
     );
@@ -270,7 +296,7 @@ async fn status_says_why_a_session_gets_no_browser() {
         "asking starts nothing"
     );
 
-    let f = fx(false).await;
+    let f = fx_as(true, false).await;
     assert_eq!(
         refusal(status(&f.core).await),
         Some(BrowserRefusal::NotSandboxed)

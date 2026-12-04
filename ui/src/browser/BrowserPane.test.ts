@@ -504,13 +504,13 @@ describe("the agent browser", () => {
     const [first] = core.sessions;
     if (!first) throw new Error("no session");
     core.sessions = [first, { ...first, id: "s2", title: "Other" }];
-    const reason = "the agent browser runs only for sessions whose agent runs in the sandbox";
+    const reason = "the agent browser runs only behind its session's netproxy";
     core.status.set("s1", { state: "refused", code: "not_sandboxed", reason });
     await setup(core, { frame: false });
     // The pane asked about the session it shows before anyone tried.
     expect(core.sent("browser.status").at(-1)).toEqual({ session: "s1" });
     const note = () => $("[data-testid=browser-unavailable]")?.textContent ?? null;
-    expect(note()).toContain("This agent runs outside the sandbox, so it gets no browser.");
+    expect(note()).toContain("This agent has no network of its own, so it gets no browser.");
     expect(note()).not.toContain("Chromium");
     expect(button("Try again")).toBeUndefined();
     expect($("#browser-address")).toBeNull();

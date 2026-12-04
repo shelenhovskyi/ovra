@@ -9,8 +9,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use ovra_core::services::{
-    AgentState, CommandLine, ProfileNetwork, Result, Sandbox, SandboxProfile, SandboxStatus,
-    ServerProfile,
+    AgentState, CommandLine, ProfileKind, ProfileNetwork, Result, Sandbox, SandboxProfile,
+    SandboxStatus, ServerProfile,
 };
 
 #[cfg(unix)]
@@ -174,7 +174,15 @@ impl Sandbox for Unsandboxed {
         }
     }
 
-    fn wrap(&self, _profile: &SandboxProfile, line: CommandLine) -> Result<CommandLine> {
+    /// Runs the line as it is, except the agent browser's: it never runs
+    /// outside a sandbox (ADR 0009).
+    fn wrap(&self, profile: &SandboxProfile, line: CommandLine) -> Result<CommandLine> {
+        if profile.kind == ProfileKind::Browser {
+            return Err(ovra_core::protocol::ProtocolError::new(
+                ovra_core::protocol::ErrorCode::Unavailable,
+                "the agent browser runs only in a sandbox, and this system has none",
+            ));
+        }
         Ok(line)
     }
 
@@ -224,7 +232,16 @@ mod tests {
             read: Vec::new(),
             network: ProfileNetwork::Blocked,
         };
-        assert_eq!(sandbox.wrap_server(&server, line.clone()).ok(), Some(line));
+        assert_eq!(
+            sandbox.wrap_server(&server, line.clone()).ok(),
+            Some(line.clone())
+        );
+        // Never the agent browser.
+        let browser = SandboxProfile {
+            kind: ovra_core::services::ProfileKind::Browser,
+            ..profile
+        };
+        assert!(sandbox.wrap(&browser, line).is_err());
     }
 
     #[test]

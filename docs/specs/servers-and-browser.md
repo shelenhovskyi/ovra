@@ -425,7 +425,8 @@ call is decided as today.
 `browser.status { session }` (whether the session's browser can run, or a
 refusal code: first `session_ended`; then why no browser runs here,
 `not_supported`, `no_sandbox` or `no_chromium`; last `not_sandboxed` for
-an agent outside the sandbox), events
+a session without a netproxy; an agent outside the sandbox still gets its
+browser in it, `docs/specs/browser-in-sandbox.md`), events
 `browser.frame { page, jpeg, metadata }`, `browser.pages`,
 `browser.navigation_asked { page, origin }`.
 

@@ -44,8 +44,8 @@ const DEFAULT_SIZE: (u32, u32) = (1280, 800);
 pub struct ChromiumBrowser {
     launcher: Option<Box<dyn Launch>>,
     /// The sandbox and browser it was made with, judged again on every
-    /// call: a sandbox the person turns on works without a restart
-    /// (`docs/specs/sandbox-switch.md`). `None`: `status` holds.
+    /// call: a sandbox whose probe failed can work later without a
+    /// restart. `None`: `status` holds.
     live: Option<Live>,
     status: SandboxStatus,
     /// Why `status` is unavailable.
@@ -60,24 +60,24 @@ pub struct ChromiumBrowser {
 impl ChromiumBrowser {
     /// The user's Chromium at `chromium`, else the first of `chromium`,
     /// `chromium-browser`, `google-chrome` and `google-chrome-stable` on
-    /// `PATH`, run in `sandbox`. Never downloads one.
+    /// `PATH`, else on a Mac Google Chrome or Chromium in `Applications`,
+    /// run in `sandbox`. Never downloads one.
     pub fn new(sandbox: Arc<dyn Sandbox>, chromium: Option<PathBuf>) -> Self {
         let path = ovra_core::child_path::or_inherited(std::env::var_os("PATH"));
-        let found = launch::find(chromium.as_deref(), path.as_deref());
+        let found = launch::find(chromium.as_deref(), path.as_deref(), &launch::apps());
         let live = Live {
             sandbox: sandbox.clone(),
             found: found.clone(),
             chromium,
         };
-        let (status, refusal) = live.judge();
-        // Whether it may run is asked at each start; the sandbox's `wrap`
-        // refuses as well while it is off.
+        // Whether it may run is asked at each start, before the launcher
+        // runs anything (`now`).
         let launcher = found
             .filter(|_| cfg!(unix))
             .map(|program| Box::new(launch::Chromium { program, sandbox }) as Box<dyn Launch>);
+        let status = live.judge().0;
         Self {
             live: Some(live),
-            refusal,
             ..Self::with(launcher, status)
         }
     }
@@ -167,7 +167,7 @@ impl Live {
     fn judge(&self) -> (SandboxStatus, Option<BrowserRefusal>) {
         let unavailable =
             |code, reason: String| (SandboxStatus::Unavailable { reason }, Some(code));
-        match (&self.found, self.sandbox.status()) {
+        match (&self.found, self.sandbox.browser_status()) {
             _ if !cfg!(unix) => unavailable(
                 BrowserRefusal::NotSupported,
                 "the agent browser needs Linux for now".into(),

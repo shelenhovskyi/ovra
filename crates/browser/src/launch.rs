@@ -26,18 +26,52 @@ const PROXY: &str = "http://127.0.0.1:3128";
 /// its stdout off it, and becomes the sandboxed line: no `unsafe` needed.
 const ON_PIPE: &str = r#"exec "$@" 3<&0 4>&1 </dev/null >&2"#;
 
+/// Programs inside the app bundles a Mac keeps browsers in, under
+/// `/Applications` and `~/Applications`, in order.
+const APPS: [&str; 2] = [
+    "Google Chrome.app/Contents/MacOS/Google Chrome",
+    "Chromium.app/Contents/MacOS/Chromium",
+];
+
+/// Where [`find`] looks after `PATH`: the app bundles on a Mac, nothing
+/// elsewhere.
+pub(crate) fn apps() -> Vec<PathBuf> {
+    if !cfg!(target_os = "macos") {
+        return Vec::new();
+    }
+    let mut roots = vec![PathBuf::from("/Applications")];
+    roots.extend(std::env::home_dir().map(|home| home.join("Applications")));
+    roots
+        .iter()
+        .flat_map(|root| APPS.iter().map(move |app| root.join(app)))
+        .collect()
+}
+
 /// The configured path if it is a program, else the first of [`NAMES`] on
-/// `path`.
-pub(crate) fn find(configured: Option<&Path>, path: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
+/// `path`, else the first program of `apps`.
+pub(crate) fn find(
+    configured: Option<&Path>,
+    path: Option<&std::ffi::OsStr>,
+    apps: &[PathBuf],
+) -> Option<PathBuf> {
     if let Some(configured) = configured {
         return runnable(configured).then(|| configured.to_path_buf());
     }
-    let dirs: Vec<PathBuf> = path.map(|p| std::env::split_paths(p).collect())?;
-    NAMES.iter().find_map(|name| {
-        dirs.iter()
-            .map(|dir| dir.join(name))
-            .find(|candidate| candidate.is_absolute() && runnable(candidate))
-    })
+    let dirs: Vec<PathBuf> = path
+        .map(|p| std::env::split_paths(p).collect())
+        .unwrap_or_default();
+    NAMES
+        .iter()
+        .find_map(|name| {
+            dirs.iter()
+                .map(|dir| dir.join(name))
+                .find(|candidate| candidate.is_absolute() && runnable(candidate))
+        })
+        .or_else(|| {
+            apps.iter()
+                .find(|app| app.is_absolute() && runnable(app))
+                .cloned()
+        })
 }
 
 fn runnable(path: &Path) -> bool {
@@ -232,10 +266,15 @@ mod tests {
         let chrome = program(&a, "google-chrome", 0o755);
         let browser = program(&b, "chromium-browser", 0o755);
         let path = std::env::join_paths([&a, &b]).expect("path");
-        assert_eq!(find(None, Some(&path)), Some(browser.clone()));
-        assert_eq!(find(Some(&chrome), Some(&path)), Some(chrome));
-        assert_eq!(find(Some(&a.join("missing")), Some(&path)), None);
-        assert_eq!(find(None, Some(std::ffi::OsStr::new(""))), None);
+        assert_eq!(find(None, Some(&path), &[]), Some(browser.clone()));
+        assert_eq!(find(Some(&chrome), Some(&path), &[]), Some(chrome.clone()));
+        assert_eq!(find(Some(&a.join("missing")), Some(&path), &[]), None);
+        let empty = std::ffi::OsStr::new("");
+        assert_eq!(find(None, Some(empty), &[]), None);
+        // A Mac's app bundles come after PATH.
+        let apps = [a.join("chromium"), b.join("missing"), chrome.clone()];
+        assert_eq!(find(None, Some(empty), &apps), Some(chrome));
+        assert_eq!(find(None, Some(&path), &apps), Some(browser));
         let _ = std::fs::remove_dir_all(root);
     }
 

@@ -129,6 +129,9 @@ const GAPS: [&str; 7] = [
     "the session's own folders in the agent's settings (todos, logs, ...)",
 ];
 
+/// Why the agent browser does not run on a Mac yet.
+const BROWSER_NOT_YET: &str = "the macOS sandbox cannot run the agent browser yet";
+
 /// The macOS sandbox: Seatbelt through `sandbox-exec`.
 #[derive(Debug)]
 pub struct Seatbelt {
@@ -215,6 +218,14 @@ impl Seatbelt {
 impl Sandbox for Seatbelt {
     fn status(&self) -> SandboxStatus {
         self.current()
+    }
+
+    /// Not yet: its plan has no browser profile (`docs/specs/sandbox-macos.md`,
+    /// `docs/specs/browser-in-sandbox.md`).
+    fn browser_status(&self) -> SandboxStatus {
+        SandboxStatus::Unavailable {
+            reason: BROWSER_NOT_YET.into(),
+        }
     }
 
     fn wrap(&self, profile: &SandboxProfile, line: CommandLine) -> Result<CommandLine> {
@@ -352,7 +363,7 @@ fn invalid(what: impl std::fmt::Display) -> ProtocolError {
 
 #[cfg(test)]
 mod tests {
-    use ovra_core::services::{ProfileKind, ProfileNetwork};
+    use ovra_core::services::ProfileKind;
 
     use super::*;
 
@@ -404,6 +415,25 @@ mod tests {
         assert!(sandbox.wrap(&profile, line.clone()).is_err());
         // Never probed while off.
         assert!(sandbox.probed.lock().is_ok_and(|p| p.is_none()));
+        // The agent browser is not run by it yet: said without a probe,
+        // and a browser profile is refused while off all the same.
+        assert_eq!(
+            sandbox.browser_status(),
+            SandboxStatus::Unavailable {
+                reason: BROWSER_NOT_YET.into()
+            }
+        );
+        let browser = SandboxProfile {
+            kind: ProfileKind::Browser,
+            ..profile
+        };
+        assert!(sandbox.wrap(&browser, line).is_err());
+        assert!(sandbox.probed.lock().is_ok_and(|p| p.is_none()));
+        // Agents still do not run in it.
+        assert_eq!(
+            sandbox.status(),
+            SandboxStatus::Unavailable { reason: OFF.into() }
+        );
     }
 
     #[test]

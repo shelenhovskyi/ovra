@@ -774,12 +774,19 @@ async fn routes_answer_the_main_frames_fetch_and_xhr_on_their_origin_only() {
     insta::assert_debug_snapshot!(answered);
 }
 
-/// A sandbox the person switches, off until turned on.
+/// A sandbox switched off for agents that can hold the browser once the
+/// flag is set. Its `wrap` runs any line as it is.
 #[derive(Debug, Default)]
 struct Switched(AtomicBool);
 
 impl Sandbox for Switched {
     fn status(&self) -> SandboxStatus {
+        SandboxStatus::Unavailable {
+            reason: "turned off".into(),
+        }
+    }
+
+    fn browser_status(&self) -> SandboxStatus {
         if self.0.load(Ordering::Relaxed) {
             SandboxStatus::Available {
                 name: "fake".into(),
@@ -787,7 +794,7 @@ impl Sandbox for Switched {
             }
         } else {
             SandboxStatus::Unavailable {
-                reason: "turned off".into(),
+                reason: "probe failed".into(),
             }
         }
     }
@@ -803,7 +810,7 @@ impl Sandbox for Switched {
 
 #[cfg(unix)]
 #[test]
-fn a_sandbox_turned_on_later_counts_without_a_restart() {
+fn the_browser_asks_its_own_sandbox_status_at_every_call() {
     let sandbox = Arc::new(Switched::default());
     let browser = ChromiumBrowser::new(sandbox.clone(), Some("/bin/sh".into()));
     assert_eq!(browser.refusal(), Some(BrowserRefusal::NoSandbox));
@@ -812,4 +819,22 @@ fn a_sandbox_turned_on_later_counts_without_a_restart() {
     assert!(matches!(browser.status(), SandboxStatus::Available { .. }));
     sandbox.0.store(false, Ordering::Relaxed);
     assert_eq!(browser.refusal(), Some(BrowserRefusal::NoSandbox));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_sandbox_that_cannot_hold_it_starts_no_browser_even_if_it_would_wrap() {
+    let browser = ChromiumBrowser::new(Arc::new(Switched::default()), Some("/bin/sh".into()));
+    let sink: Arc<dyn BrowserSink> = Arc::new(Sink::default());
+    let opened = browser
+        .open(
+            SessionId("s1".into()),
+            profile(),
+            "about:blank".into(),
+            None,
+            sink,
+        )
+        .await;
+    assert_eq!(opened.err().map(|e| e.code), Some(ErrorCode::Unavailable));
+    assert_eq!(browser.pid(&SessionId("s1".into())), None);
 }

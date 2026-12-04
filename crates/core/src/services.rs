@@ -634,6 +634,13 @@ pub enum SandboxStatus {
 /// reports what it did through [`AgentHost::sandboxed`].
 pub trait Sandbox: Send + Sync + Debug {
     fn status(&self) -> SandboxStatus;
+    /// Whether it can hold the agent browser, which runs only in it: a
+    /// sandbox the person switched off still does, so their tasks get a
+    /// browser whatever their level (`docs/specs/browser-in-sandbox.md`).
+    /// `wrap` takes a [`ProfileKind::Browser`] profile then.
+    fn browser_status(&self) -> SandboxStatus {
+        self.status()
+    }
     /// The command line that runs `line` inside `profile`. Starts nothing.
     fn wrap(&self, profile: &SandboxProfile, line: CommandLine) -> Result<CommandLine>;
     /// The command line that runs a language server's `line` inside
