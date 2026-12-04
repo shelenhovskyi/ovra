@@ -2,8 +2,9 @@
 //! questions, answers and notes of its agents and the person, and Ovra's
 //! own entries, in order. The core sets every author from the caller. An
 //! entry reaches an agent with its next message, inside a `<board-entry>`
-//! mark only the core writes, with the text escaped; an idle worker is never
-//! woken for it, an idle coordinator only for what needs it.
+//! mark only the core writes, with the text escaped; an idle worker is woken
+//! only by the person's answer to its question, an idle coordinator only for
+//! what needs it.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -677,7 +678,8 @@ fn now_ms() -> u64 {
 
 /// Queues entry `index` for the agents it concerns and gives every one
 /// that works now what waits for it. An idle coordinator gets it now too
-/// when it is `urgent` for it; an idle worker never.
+/// when it is `urgent` for it; an idle worker only the person's answer to
+/// its own question.
 fn deliver(core: &Core, task: &tasks::Entry, index: usize, urgent: bool) {
     let entries = entries_of(core, &task.id);
     let Some(entry) = entries.get(index) else {
@@ -702,7 +704,13 @@ fn deliver(core: &Core, task: &tasks::Entry, index: usize, urgent: bool) {
             .sessions()
             .find(&session, |s| !s.status().is_ended())
             .unwrap_or(false);
-        if working(core, &session) || (wake && running) {
+        if working(core, &session) {
+            flush(core, &session);
+        } else if wake && running {
+            // Its turn's end tells the coordinator: the person set it going.
+            if task.workers.iter().any(|w| w.session == session) {
+                super::lead::woken_by_answer(core, &session);
+            }
             flush(core, &session);
         }
     }
@@ -738,13 +746,22 @@ fn targets(
             add(Some(coordinator.clone()), false);
         }
         EntryBody::Answer { question, .. } => {
-            let asker = entries
-                .iter()
-                .find(|e| &e.id == question)
-                .map(|e| e.author.clone());
-            // B1: an answer waits for the coordinator's next turn.
-            if let Some(asker) = asker {
-                add(session_of(&asker), false);
+            let asked = entries.iter().find(|e| &e.id == question);
+            // The person's answer (or Ovra's, by the person's rule) wakes the
+            // agent that asked: it ended its turn waiting for it, and nothing
+            // else would make it go on. B1: any other answer waits for the
+            // asker's next turn.
+            let for_person = asked.is_some_and(|e| {
+                matches!(
+                    &e.body,
+                    EntryBody::Question {
+                        to: Recipient::Person,
+                        ..
+                    }
+                )
+            });
+            if let Some(asker) = asked.map(|e| &e.author) {
+                add(session_of(asker), for_person);
             }
             add(Some(coordinator.clone()), false);
         }
@@ -1577,6 +1594,22 @@ pub(super) fn open_question_in(state: &State, task: &TaskId) -> Option<String> {
             EntryBody::Question { text, .. } => Some(text.clone()),
             _ => None,
         })
+}
+
+/// The questions for the person that worker `name` asked on `task`'s board
+/// and nobody answered yet, oldest first: it waits for the person.
+pub(super) fn asks_person(state: &State, task: &TaskId, name: &str) -> Vec<EntryId> {
+    let Some(board) = state.boards.get(task) else {
+        return Vec::new();
+    };
+    let open = open_for_person(&board.entries);
+    board
+        .entries
+        .iter()
+        .filter(|e| open.contains(&e.id))
+        .filter(|e| matches!(&e.author, Author::Worker { name: n } if n == name))
+        .map(|e| e.id.clone())
+        .collect()
 }
 
 /// Questions for the person without an answer yet.

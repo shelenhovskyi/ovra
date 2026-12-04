@@ -78,6 +78,9 @@ struct Inner {
     retrying: BTreeMap<TaskId, u64>,
     /// Parts that asked for review in the turn they are in: its end says so.
     asked: BTreeSet<SessionId>,
+    /// Parts the person's answer to their question woke: their turn's end
+    /// tells the coordinator, although only Ovra's delivery started it.
+    answered: BTreeSet<SessionId>,
     /// Looks not taken yet, per task: a task that just changed may still
     /// be about to work (or be retried), so others' results wait for it.
     pending: BTreeMap<TaskId, u32>,
@@ -405,6 +408,18 @@ pub(super) fn asked_in_turn(core: &Core, worker: &SessionId) {
 pub(super) fn take_asked(core: &Core, worker: &SessionId) -> bool {
     let lead = &core.orchestration_state().lead;
     lead.with(|i| i.asked.remove(worker))
+}
+
+/// The person's answer to the part `worker`'s question woke it.
+pub(super) fn woken_by_answer(core: &Core, worker: &SessionId) {
+    let lead = &core.orchestration_state().lead;
+    lead.with(|i| i.answered.insert(worker.clone()));
+}
+
+/// Whether the person's answer started the part `worker`'s turn that just ended.
+pub(super) fn take_answered(core: &Core, worker: &SessionId) -> bool {
+    let lead = &core.orchestration_state().lead;
+    lead.with(|i| i.answered.remove(worker))
 }
 
 /// Whether a failure may go away when the lead goes on.

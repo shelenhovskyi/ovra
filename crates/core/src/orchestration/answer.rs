@@ -577,9 +577,17 @@ async fn facts(core: &Core, project: &ProjectId) -> (String, Labels) {
                 } else {
                     ""
                 };
+            // A part that asked the person stands still until they answer.
+            let asks = if busy(&info.status)
+                || super::tasks::asks_person_of(core, &info.id).is_empty()
+            {
+                ""
+            } else {
+                "; it asked the person a question on its task's board and does nothing until they answer"
+            };
             labels.agents.push(info.id.clone());
             out.push_str(&format!(
-                "- A{}: {}: {}{interrupted}{waiting}\n",
+                "- A{}: {}: {}{interrupted}{waiting}{asks}\n",
                 labels.agents.len(),
                 untrusted("agent", &info.title),
                 words(&info.status)

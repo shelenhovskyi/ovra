@@ -8,6 +8,7 @@ use crate::agents::{self, NewSession};
 use crate::protocol::agents::{
     AgentKind, AgentMessage, AgentStatus, MessageFrom, SessionId, SessionMode,
 };
+use crate::protocol::board::EntryId;
 use crate::protocol::coordinator::Said;
 use crate::protocol::levels::{Cap, Level, LevelPick, TaskLevels};
 use crate::protocol::orchestration::{
@@ -735,6 +736,7 @@ pub(super) fn tell_coordinator(core: &Core, worker: &SessionId, what: &str) {
 /// asked for review in that turn goes with it.
 pub(super) fn turn_ended(core: &Core, worker: &SessionId) {
     let asked = super::lead::take_asked(core, worker);
+    let answered = super::lead::take_answered(core, worker);
     // A turn that only Ovra's notes or board entries started tells nobody,
     // unless the worker asked for review in it: the coordinator and the
     // worker would wake each other in turn.
@@ -751,15 +753,38 @@ pub(super) fn turn_ended(core: &Core, worker: &SessionId) {
             _ => None,
         })
         .collect();
-    if !asked && senders.iter().all(|f| *f == MessageFrom::Ovra) {
+    if !asked && !answered && senders.iter().all(|f| *f == MessageFrom::Ovra) {
         return;
     }
+    let waits = asks_person_of(core, worker);
     let what = if asked {
-        "asked for review and ended its turn"
+        "asked for review and ended its turn".to_owned()
+    } else if let Some(first) = waits.first() {
+        // It stands still until the person answers: not at work, not done.
+        format!(
+            "ended its turn waiting for the person's answer to {}; it does nothing until \
+             the person answers",
+            first.0
+        )
     } else {
-        "ended its turn without asking for review"
+        "ended its turn without asking for review".to_owned()
     };
-    tell_coordinator(core, worker, what);
+    tell_coordinator(core, worker, &what);
+}
+
+/// The questions for the person the part `worker` asked and nobody
+/// answered yet ([`super::board::asks_person`]).
+pub(super) fn asks_person_of(core: &Core, worker: &SessionId) -> Vec<EntryId> {
+    let state = core.orchestration_state();
+    let state = state.lock();
+    state
+        .tasks
+        .iter()
+        .find_map(|t| {
+            let w = t.workers.iter().find(|w| &w.session == worker)?;
+            Some(super::board::asks_person(&state, &t.id, &w.name))
+        })
+        .unwrap_or_default()
 }
 
 /// A stopped coordinator takes its workers with it: the person stopped the

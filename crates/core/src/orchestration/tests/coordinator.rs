@@ -659,6 +659,10 @@ async fn the_coordinator_answers_tasks_questions_from_the_persons_words() {
         .unwrap_or_default();
     assert!(prompt.contains("- Q1: task "), "{prompt}");
     assert!(prompt.contains("only the person answers it, in its task"));
+    // The part that asked stands still for the person: the facts say so, of it alone.
+    let still =
+        "it asked the person a question on its task's board and does nothing until they answer";
+    assert_eq!(prompt.matches(still).count(), 1, "{prompt}");
     let (all, _) = f
         .core
         .board_read(&lint, 0)

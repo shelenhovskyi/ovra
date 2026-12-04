@@ -159,6 +159,9 @@ pub(crate) async fn call(
                     agent["review"] = state
                         .review
                         .map_or(Value::Null, |(id, state)| json!({"id": id, "state": state}));
+                    if !state.asks_person.is_empty() {
+                        agent["waits_for_person"] = json!(state.asks_person);
+                    }
                     agent
                 })
                 .collect();

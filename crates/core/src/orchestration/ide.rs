@@ -7,6 +7,7 @@ use crate::Core;
 use crate::agents;
 use crate::path::RelPath;
 use crate::protocol::agents::{AgentMessage, AgentStatus, MessageFrom, SessionId, SessionMode};
+use crate::protocol::board::EntryId;
 use crate::protocol::levels::Level;
 use crate::protocol::orchestration::{OrchestrationEvent, ShowTarget, Worker};
 use crate::protocol::review::{ReviewId, ReviewItem, ReviewState};
@@ -23,6 +24,9 @@ pub struct WorkerState {
     pub status: AgentStatus,
     /// Its review item, once it has one.
     pub review: Option<(ReviewId, ReviewState)>,
+    /// Its questions for the person nobody answered yet: an idle worker
+    /// with any waits for the person, it is neither at work nor done.
+    pub asks_person: Vec<EntryId>,
 }
 
 /// A part of a worker's transcript.
@@ -81,10 +85,12 @@ impl Core {
                     .sessions()
                     .find(&worker.session, |s| s.status().clone())?;
                 let review = review::of_session(self, &worker.session).map(|r| (r.id, r.state));
+                let asks_person = tasks::asks_person_of(self, &worker.session);
                 Ok(WorkerState {
                     worker,
                     status,
                     review,
+                    asks_person,
                 })
             })
             .collect()

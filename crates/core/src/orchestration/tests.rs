@@ -3511,12 +3511,6 @@ async fn what_waits_comes_with_the_next_turn_and_only_some_entries_wake_the_coor
         .unwrap_or_else(|e| panic!("{e}"));
     // B1: none of these wake the idle coordinator.
     assert!(f.core.board_post(&lint, "halfway").is_ok());
-    let (to_person, _) = f
-        .core
-        .board_ask(&lint, "person", "Keep the flag?")
-        .unwrap_or_else(|e| panic!("{e}"));
-    let answer = json!({"method": "board.answer", "params": {"task": "t1", "question": to_person.id, "text": "No"}});
-    ok(&f.core, answer).await;
     assert!(
         f.core
             .board_claim(&lint, None, &["lib/".into()], "")
@@ -3575,6 +3569,86 @@ async fn what_waits_comes_with_the_next_turn_and_only_some_entries_wake_the_coor
     assert_eq!(
         met.map(|c| c.overlaps).ok(),
         Some(vec![("lint".to_owned(), "docs/".to_owned())])
+    );
+}
+
+/// The Ovra notes in `session`'s transcript that say a worker's turn ended.
+async fn turn_notes(core: &Core, session: &str) -> Vec<String> {
+    transcript(core, session)
+        .await
+        .into_iter()
+        .filter_map(|m| match m {
+            AgentMessage::UserText {
+                text,
+                from: MessageFrom::Ovra,
+            } if text.starts_with("Ovra: Worker ") => Some(text),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_worker_that_asked_the_person_waits_and_their_answer_sets_it_going() {
+    let (f, mut rx) = board_fx().await;
+    let lint = caller("s2", ToolRole::Worker);
+    let boss = caller("s1", ToolRole::Coordinator);
+    let (asked, _) = f
+        .core
+        .board_ask(&lint, "person", "Keep the flag?")
+        .unwrap_or_else(|e| panic!("{e}"));
+    // The coordinator sees that lint waits for the person, and its turn's
+    // end says so instead of reading as finished.
+    let waits = |f: &Fx| -> Vec<(String, Vec<String>)> {
+        f.core
+            .list_agents(&boss)
+            .unwrap_or_else(|e| panic!("{e}"))
+            .into_iter()
+            .map(|w| {
+                (
+                    w.worker.name,
+                    w.asks_person.into_iter().map(|e| e.0).collect(),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(
+        waits(&f),
+        [
+            ("lint".into(), vec![asked.id.0.clone()]),
+            ("docs".into(), vec![])
+        ]
+    );
+    assert!(f.core.send_message(&boss, &sid("s2"), "go on").is_ok());
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let told = turn_notes(&f.core, "s1").await;
+    assert!(
+        told.last().is_some_and(|t| t.contains(&format!(
+            "Worker lint ended its turn waiting for the person's answer to {}",
+            asked.id.0
+        ))),
+        "{told:?}"
+    );
+    // The person's answer wakes idle lint with it; its turn's end tells the
+    // coordinator, although only Ovra's delivery started it.
+    let before = turn_notes(&f.core, "s1").await.len();
+    let answer = json!({"method": "board.answer", "params": {"task": "t1", "question": asked.id, "text": "No"}});
+    ok(&f.core, answer).await;
+    until(&mut rx, "s2", AgentStatus::Working).await;
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let notes = board_notes(transcript(&f.core, "s2").await);
+    assert!(
+        notes.last().is_some_and(|n| n.contains("kind=\"answer\"")),
+        "{notes:?}"
+    );
+    assert_eq!(
+        waits(&f),
+        [("lint".into(), vec![]), ("docs".into(), vec![])]
+    );
+    let told = turn_notes(&f.core, "s1").await;
+    assert_eq!(told.len(), before + 1, "{told:?}");
+    assert!(
+        told.last()
+            .is_some_and(|t| t.contains("without asking for review"))
     );
 }
 
@@ -4513,12 +4587,10 @@ async fn ovra_takes_the_recommendation_after_30_minutes_only_when_the_person_tur
             if *question == due.id && text.starts_with("Drop. No answer from the person in 30 minutes")),
         "{taken:?}"
     );
-    // It waits for the worker that asked, as the person's own answer does.
-    let state = f.core.orchestration_state();
-    let pending = state.lock().boards.values().any(|b| {
-        b.pending
-            .get(&crate::protocol::agents::SessionId("s2".into()))
-            .is_some_and(|p| !p.is_empty())
-    });
-    assert!(pending);
+    // It wakes the worker that asked, as the person's own answer does.
+    let notes = board_notes(transcript(&f.core, "s2").await);
+    assert!(
+        notes.last().is_some_and(|n| n.contains("kind=\"answer\"")),
+        "{notes:?}"
+    );
 }

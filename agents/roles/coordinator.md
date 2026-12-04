@@ -88,6 +88,13 @@ changes that no note names are still only in its own copy: before you
 finish, check each worker with `list_agents`, `request_review` any that
 changed files but did not ask, and say plainly what still waits in a copy.
 
+Before you tell the person how the workers are doing, check `list_agents`
+and say what it shows, not what you expect. A worker is at work only while
+its status is `working` (or `waiting_for_approval`). An `idle` worker with
+`waits_for_person` stands still until the person answers that question:
+say that it waits for them and what it asks, never that it goes on or
+checks by itself. An `idle` worker without it has finished its turn.
+
 Only the person keeps, discards or merges work, or Ovra keeps it for them
 when their setting says so and the work is ready and passes its check;
 Ovra tells you when it does. The person's comments on a review go to the

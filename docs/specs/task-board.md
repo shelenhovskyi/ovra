@@ -71,6 +71,13 @@ becomes the new worker's first claim.
   `send_message` today. An idle or ended worker is never woken by the
   board: a question to it is answered by the core with "worker X waits
   idle; ask the coordinator", and the entry stays for whoever resumes it.
+  The one exception (2026-12-04): the person's answer to a question the
+  agent asked them (or Ovra's, taking the recommendation for them) wakes
+  the idle agent that asked, which ended its turn waiting for it. That
+  turn's end tells the coordinator, as one the coordinator started does.
+  Until the answer comes, `list_agents` lists the question under the
+  worker's `waits_for_person`, and the note on its turn's end says that
+  it waits for the person's answer.
 - The coordinator gets every entry, also when idle: it is the task's
   planner. **B1:** an idle coordinator is woken only for questions to
   it, overlaps and `ovra` entries; the rest waits for its next turn.
@@ -136,7 +143,8 @@ limits, persistence and the Board tab. Decisions made while building it:
 - What waits for an agent is sent as one Ovra message when its next turn
   starts (its status turns working), not merged into the message that
   starts it; what cannot be sent (a queued or stopping session) waits on.
-- An answer to the coordinator's question waits for its next turn (B1).
+- An answer to the coordinator's question waits for its next turn (B1),
+  unless it is the person's answer to a question for the person.
 - The chain limit counts questions and answers between the same two
   agents since the person or the coordinator last wrote; other entries do
   not end the run, and talk with the person is not limited.
