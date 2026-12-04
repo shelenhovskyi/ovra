@@ -10,7 +10,7 @@ publish = false
 [dependencies]
 ovra-core.workspace = true
 sha2 = "0.10"
-tokio = { workspace = true, features = ["rt"] }
+tokio = { workspace = true, features = ["rt", "sync"] }
 
 [target.'cfg(unix)'.dependencies]
 # `openat`/`unlinkat`: deleting under a folder an agent may swap for a link;

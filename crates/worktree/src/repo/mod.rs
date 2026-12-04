@@ -8,6 +8,7 @@
 
 mod blame;
 mod diff;
+mod shared;
 mod status;
 #[cfg(test)]
 mod tests;
@@ -53,6 +54,7 @@ const LIMIT: Duration = Duration::from_secs(10 * 60);
 #[derive(Debug)]
 pub struct GitRepo {
     running: Arc<Running>,
+    statuses: shared::SharedStatus,
     limit: Duration,
 }
 
@@ -64,6 +66,7 @@ impl GitRepo {
     fn with_limit(limit: Duration) -> Self {
         Self {
             running: Arc::default(),
+            statuses: shared::SharedStatus::default(),
             limit,
         }
     }
@@ -905,7 +908,10 @@ impl GitService for GitRepo {
         blocking(git::installed_version)
     }
     fn status(&self, root: PathBuf) -> BoxFuture<'_, Result<Option<RepoStatus>>> {
-        blocking(move || status::status(&root))
+        Box::pin(
+            self.statuses
+                .read(root, |root| blocking(move || status::status(&root))),
+        )
     }
     fn init(&self, root: PathBuf) -> BoxFuture<'_, Result<()>> {
         blocking(move || init(&root))
