@@ -4,14 +4,18 @@
 //! (those started or shared in its Simulator tab, or booted by its agents),
 //! and checks every input.
 
-use std::collections::HashMap;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::Core;
+use crate::agents::{AgentHost, ToolRequest};
 use crate::path::RelPath;
-use crate::protocol::agents::{SessionId, SessionMode};
+use crate::protocol::agents::{SandboxNetwork, SessionId, SessionMode, ToolCall};
 use crate::protocol::fs::{DirEntry, EntryKind};
+use crate::protocol::permissions::Decision;
 use crate::protocol::projects::ProjectId;
+use crate::protocol::secrets::SecretInfo;
 use crate::protocol::simulator::{
     DeviceId, SCREEN_SPAN, SimFound, SimInput, SimKey, SimScreen, SimulatorRequest,
     SimulatorResponse, SimulatorStatus,
@@ -19,6 +23,9 @@ use crate::protocol::simulator::{
 use crate::protocol::terminals::TerminalsResponse;
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::ToolCaller;
+
+/// The question a sandboxed session asks before its build runs.
+pub(crate) const RUN_BUILD: &str = "RunBuild";
 
 #[derive(Debug, Default)]
 pub(crate) struct State {
@@ -31,11 +38,28 @@ pub(crate) struct State {
     /// Held across an agent's check, boot and share, so two workers of a
     /// project cannot both start one.
     booting: tokio::sync::Mutex<()>,
+    /// Held across each act on a device (input, install, launch, a
+    /// password), so a tap never lands between a password field's check
+    /// and the typing.
+    acting: Mutex<HashMap<DeviceId, Arc<tokio::sync::Mutex<()>>>>,
+    /// Sandboxed sessions the person allowed to run their build in the
+    /// simulator, outside the sandbox (once a session).
+    may_run: Mutex<HashSet<SessionId>>,
 }
 
 impl State {
     fn shared(&self) -> MutexGuard<'_, HashMap<DeviceId, ProjectId>> {
         self.shared.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The lock of acts on `device`.
+    fn acting(&self, device: &DeviceId) -> Arc<tokio::sync::Mutex<()>> {
+        self.acting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(device.clone())
+            .or_default()
+            .clone()
     }
 
     fn shots(&self) -> MutexGuard<'_, HashMap<(SessionId, DeviceId), (u32, u32)>> {
@@ -304,7 +328,176 @@ impl Core {
             }
         };
         input.check()?;
+        let acting = self.simulator_state().acting(device);
+        let _acting = acting.lock().await;
         self.simulators().input(device, &input).await
+    }
+
+    /// `simulator_install`: the `.app` folder `app`, a path in the caller's
+    /// own work dir, onto the project's running simulator. Nothing outside
+    /// the work dir: the build the agent made, not another app of the Mac.
+    pub async fn simulator_install(
+        &self,
+        caller: &ToolCaller,
+        device: &DeviceId,
+        app: &str,
+    ) -> Result<(), ProtocolError> {
+        agent_may(self, caller, true).await?;
+        self.shared_with_caller(caller, device)?;
+        let rel = RelPath::parse(app)?;
+        if !app.ends_with(".app") {
+            return Err(ProtocolError::new(
+                ErrorCode::BadRequest,
+                "give the .app folder your build made, such as build/Build/Products/Debug-iphonesimulator/App.app",
+            ));
+        }
+        let cwd = self
+            .sessions()
+            .find(&caller.session, |s| s.launch().map(|l| l.cwd))?
+            .ok_or_else(|| ProtocolError::new(ErrorCode::Conflict, "your work dir is not known"))?;
+        // A folder that lists is one inside the work dir (the listing
+        // refuses a path that leaves it); the service checks again, with
+        // no link on the way, right before it installs.
+        self.fs_service().list_dir(cwd.clone(), rel.clone()).await?;
+        self.may_run_build(caller).await?;
+        let acting = self.simulator_state().acting(device);
+        let _acting = acting.lock().await;
+        self.simulators()
+            .install(device, &cwd, Path::new(rel.as_str()))
+            .await
+    }
+
+    /// `simulator_launch`: starts the installed app `bundle` (its bundle
+    /// id) on the project's running simulator, a new copy each time.
+    pub async fn simulator_launch(
+        &self,
+        caller: &ToolCaller,
+        device: &DeviceId,
+        bundle: &str,
+    ) -> Result<(), ProtocolError> {
+        agent_may(self, caller, true).await?;
+        self.shared_with_caller(caller, device)?;
+        if !bundle_id(bundle) {
+            return Err(ProtocolError::new(
+                ErrorCode::BadRequest,
+                "a bundle id is letters, digits, dots and dashes, such as com.example.app",
+            ));
+        }
+        self.may_run_build(caller).await?;
+        let acting = self.simulator_state().acting(device);
+        let _acting = acting.lock().await;
+        self.simulators().launch(device, bundle).await
+    }
+
+    /// `simulator_type_password`: Ovra types the project's simulator
+    /// password `name` (the only one when `None`) into the password field at
+    /// pixel `at` of the caller's latest screenshot, once the person allowed
+    /// it like a key. The agent never gets the value.
+    pub async fn simulator_type_password(
+        &self,
+        caller: &ToolCaller,
+        device: &DeviceId,
+        name: Option<&str>,
+        at: (u32, u32),
+    ) -> Result<(), ProtocolError> {
+        agent_may(self, caller, true).await?;
+        self.shared_with_caller(caller, device)?;
+        let at = self.on_screen(caller, device, at)?;
+        let (store, project) = (self.secrets_store(), caller.project.clone());
+        let passwords: Vec<SecretInfo> = crate::secrets::blocking(move || store.list(&project))
+            .await?
+            .into_iter()
+            .filter(|s| s.simulator)
+            .collect();
+        let found = match name {
+            Some(name) => passwords.iter().find(|s| s.name == name),
+            None if passwords.len() == 1 => passwords.first(),
+            None => None,
+        };
+        let Some(secret) = found.cloned() else {
+            let names: Vec<&str> = passwords.iter().map(|s| s.name.as_str()).collect();
+            return Err(if names.is_empty() {
+                ProtocolError::new(
+                    ErrorCode::NotFound,
+                    "this project has no simulator password: ask the person to add one in Settings, Access, Keys",
+                )
+            } else {
+                ProtocolError::new(
+                    ErrorCode::NotFound,
+                    format!(
+                        "name one of this project's simulator passwords: {}",
+                        names.join(", ")
+                    ),
+                )
+            });
+        };
+        let host = AgentHost::new(
+            caller.session.clone(),
+            caller.project.clone(),
+            self.sessions().clone(),
+            self.sink(),
+        );
+        if !host.use_key(self, &secret).await {
+            return Err(ProtocolError::new(
+                ErrorCode::Forbidden,
+                format!("the person did not allow typing {}", secret.name),
+            ));
+        }
+        let (store, project) = (self.secrets_store(), caller.project.clone());
+        let value = crate::secrets::blocking(move || store.value(&project, &secret.name)).await?;
+        let acting = self.simulator_state().acting(device);
+        let _acting = acting.lock().await;
+        self.simulators().type_password(device, at, &value).await
+    }
+
+    /// An app in the simulator runs as the person, outside the sandbox:
+    /// a sandboxed session asks the person once before it installs or
+    /// launches one (ADR 0023). An unsandboxed one runs as the person
+    /// already.
+    async fn may_run_build(&self, caller: &ToolCaller) -> Result<(), ProtocolError> {
+        let sandboxed = self.sessions().find(&caller.session, |s| {
+            s.info()
+                .sandbox
+                .is_some_and(|b| b.network != SandboxNetwork::Open)
+        })?;
+        let state = self.simulator_state();
+        let allowed = |state: &State| {
+            state
+                .may_run
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .contains(&caller.session)
+        };
+        if !sandboxed || allowed(state) {
+            return Ok(());
+        }
+        let host = AgentHost::new(
+            caller.session.clone(),
+            caller.project.clone(),
+            self.sessions().clone(),
+            self.sink(),
+        );
+        let tool = ToolRequest {
+            name: RUN_BUILD.to_owned(),
+            input: serde_json::json!({}),
+            call: ToolCall::default(),
+            written: None,
+        };
+        let title = "Run this task's build in the simulator, outside the sandbox".to_owned();
+        let never = |_: Option<&Path>, _: Option<&_>| None.into();
+        let answer = host.ask_person(&tool, Some(title), None, never).await;
+        if answer.decision != Decision::Allow {
+            return Err(ProtocolError::new(
+                ErrorCode::Forbidden,
+                "the person did not allow running your build in the simulator",
+            ));
+        }
+        state
+            .may_run
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(caller.session.clone());
+        Ok(())
     }
 
     /// Refuses a simulator not started or shared for the caller's project.
@@ -359,6 +552,16 @@ fn not_shared() -> ProtocolError {
         ErrorCode::Forbidden,
         "this simulator is not this project's: start one with simulator_boot, or ask the person to share it in the Simulator tab",
     )
+}
+
+/// A bundle id as Info.plist has it: 1 to 255 letters, digits, dots and
+/// dashes, starting with a letter or digit, so it never reads as an option.
+fn bundle_id(id: &str) -> bool {
+    id.len() <= 255
+        && id.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
 }
 
 /// What the agent may find: only in a project that looks like a mobile

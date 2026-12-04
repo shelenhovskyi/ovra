@@ -1,3 +1,4 @@
+use ovra_core::protocol::ErrorCode;
 use ovra_core::protocol::simulator::{DeviceId, SimInput, SimKey};
 use ovra_core::services::Simulators as _;
 
@@ -70,6 +71,34 @@ fn reads_the_png_size_and_the_screen_in_points() {
 }
 
 #[test]
+fn only_a_secure_text_field_is_a_password_field() {
+    for field in [
+        br#"[{"type": "SecureTextField", "frame": {}}]"#.as_slice(),
+        br#"{"role": "AXTextField", "subrole": "AXSecureTextField"}"#,
+        br#"[{"type": "Other", "role_description": "Secure Text Field"}]"#,
+    ] {
+        assert!(
+            parse::password_field(field),
+            "{}",
+            String::from_utf8_lossy(field)
+        );
+    }
+    for other in [
+        br#"[{"type": "TextField", "role_description": "text field"}]"#.as_slice(),
+        // A field inside the element at the point is not that element.
+        br#"[{"type": "Application", "children": [{"type": "SecureTextField"}]}]"#,
+        br#"[]"#,
+        b"not json",
+    ] {
+        assert!(
+            !parse::password_field(other),
+            "{}",
+            String::from_utf8_lossy(other)
+        );
+    }
+}
+
+#[test]
 fn command_lines() {
     assert_eq!(
         args::screenshot(&id(), std::path::Path::new("/tmp/shot.png")),
@@ -83,6 +112,26 @@ fn command_lines() {
         ]
     );
     assert_eq!(args::boot(&id()), ["simctl", "bootstatus", ID, "-b"]);
+    assert_eq!(
+        args::describe_at(&id(), (5000, 2500), (400.0, 800.0)),
+        ["describe-ui", "--point", "200.0,200.0", "--udid", ID]
+    );
+    // The password goes on standard input, never in the arguments.
+    assert_eq!(args::type_stdin(&id()), ["type", "--stdin", "--udid", ID]);
+    assert_eq!(
+        args::install(&id(), std::path::Path::new("/w/build/App.app")),
+        ["simctl", "install", ID, "/w/build/App.app"]
+    );
+    assert_eq!(
+        args::launch(&id(), "com.example.app"),
+        [
+            "simctl",
+            "launch",
+            "--terminate-running-process",
+            ID,
+            "com.example.app"
+        ]
+    );
     assert_eq!(
         args::window(std::path::Path::new("/X/Simulator.app"), &id()),
         ["-a", "/X/Simulator.app", "--args", "-CurrentDeviceUDID", ID]
@@ -190,6 +239,56 @@ async fn tools_run_in_the_temporary_folder() {
         .canonicalize()
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(String::from_utf8_lossy(&out).trim(), temp.to_string_lossy());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn input_goes_to_standard_input_to_its_end() {
+    let out = super::run_with(
+        std::path::Path::new("/bin/cat"),
+        Vec::new(),
+        std::time::Duration::from_secs(2),
+        Some(b"hunter 2"),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(out, b"hunter 2");
+}
+
+#[cfg(unix)]
+#[test]
+fn installs_only_a_folder_inside_the_work_dir_with_no_link_on_the_way() {
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let (work, other) = (dir.path().join("work"), dir.path().join("other"));
+    for app in [work.join("build/App.app"), other.join("Other.app")] {
+        std::fs::create_dir_all(app).unwrap_or_else(|e| panic!("{e}"));
+    }
+    let link = |to: &std::path::Path, at: &str| {
+        std::os::unix::fs::symlink(to, work.join(at)).unwrap_or_else(|e| panic!("{e}"));
+    };
+    link(&other.join("Other.app"), "build/Link.app");
+    link(&other, "out");
+    let real = work
+        .join("build/App.app")
+        .canonicalize()
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        super::inside(&work, std::path::Path::new("build/App.app")).ok(),
+        Some(real)
+    );
+    for refused in [
+        "build/Link.app",
+        "out/Other.app",
+        "../other/Other.app",
+        "build/None.app",
+    ] {
+        let tried = super::inside(&work, std::path::Path::new(refused));
+        assert_eq!(
+            tried.map_err(|e| e.code),
+            Err(ErrorCode::Forbidden),
+            "{refused}"
+        );
+    }
 }
 
 #[test]

@@ -1342,5 +1342,50 @@
       "required": ["device_id"],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "simulator_install",
+    "description": "Installs the app your build made onto the running simulator. The .app folder must be in your own work dir: build with xcodebuild -derivedDataPath build (or another folder inside it) so the app lands there, not in ~/Library.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "device_id": { "type": "string", "description": "From simulator_list." },
+        "app": {
+          "type": "string",
+          "minLength": 5,
+          "description": "The .app folder, relative to your work dir, such as build/Build/Products/Debug-iphonesimulator/App.app."
+        }
+      },
+      "required": ["device_id", "app"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "simulator_launch",
+    "description": "Starts an installed app on the running simulator by its bundle id (CFBundleIdentifier in the app's Info.plist); a running copy is ended first, so the new build starts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "device_id": { "type": "string", "description": "From simulator_list." },
+        "bundle_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,254}$" }
+      },
+      "required": ["device_id", "bundle_id"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "simulator_type_password",
+    "description": "Has Ovra type a test account's password, which the person keeps in Settings, into the password field at a point of your latest simulator_screenshot. You never see the password; Ovra types only into a password field, and the person allows it once for you.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "device_id": { "type": "string", "description": "From simulator_list." },
+        "name": { "type": "string", "description": "Which password, when the project has more than one." },
+        "x": { "type": "integer", "minimum": 0, "description": "Pixels from the left." },
+        "y": { "type": "integer", "minimum": 0, "description": "Pixels from the top." }
+      },
+      "required": ["device_id", "x", "y"],
+      "additionalProperties": false
+    }
   }
 ]

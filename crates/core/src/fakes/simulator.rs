@@ -1,6 +1,7 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use crate::protocol::secrets::SecretValue;
 use crate::protocol::simulator::{DeviceId, SimDevice, SimFound, SimInput, SimScreen};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{BoxFuture, CommandLine, Result, Simulators};
@@ -17,6 +18,12 @@ pub struct FakeSimulators {
     pub found: Mutex<SimFound>,
     pub inputs: Mutex<Vec<(DeviceId, SimInput)>>,
     pub windows: Mutex<Vec<DeviceId>>,
+    /// Apps installed and launched, in order: `install <path>`, `launch <id>`.
+    pub apps: Mutex<Vec<(DeviceId, String)>>,
+    /// Passwords typed, with where: the fake's screen is a password field
+    /// everywhere unless `no_password_field`.
+    pub passwords: Mutex<Vec<(DeviceId, (u16, u16), String)>>,
+    pub no_password_field: Mutex<bool>,
 }
 
 impl FakeSimulators {
@@ -37,6 +44,9 @@ impl FakeSimulators {
             }),
             inputs: Mutex::default(),
             windows: Mutex::default(),
+            apps: Mutex::default(),
+            passwords: Mutex::default(),
+            no_password_field: Mutex::default(),
         }
     }
 
@@ -110,5 +120,45 @@ impl Simulators for FakeSimulators {
             env: Vec::new(),
             cwd,
         })
+    }
+
+    fn install<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        root: &'a Path,
+        app: &'a Path,
+    ) -> BoxFuture<'a, Result<()>> {
+        let result = self.booted(device).map(|()| {
+            let done = format!("install {}", root.join(app).display());
+            lock(&self.apps).push((device.clone(), done));
+        });
+        Box::pin(async move { result })
+    }
+
+    fn launch<'a>(&'a self, device: &'a DeviceId, bundle: &'a str) -> BoxFuture<'a, Result<()>> {
+        let result = self.booted(device).map(|()| {
+            lock(&self.apps).push((device.clone(), format!("launch {bundle}")));
+        });
+        Box::pin(async move { result })
+    }
+
+    fn type_password<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        at: (u16, u16),
+        value: &'a SecretValue,
+    ) -> BoxFuture<'a, Result<()>> {
+        let result = self.booted(device).and_then(|()| {
+            if *lock(&self.no_password_field) {
+                return Err(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    "no password field there",
+                ));
+            }
+            let typed = (device.clone(), at, value.expose().to_owned());
+            lock(&self.passwords).push(typed);
+            Ok(())
+        });
+        Box::pin(async move { result })
     }
 }

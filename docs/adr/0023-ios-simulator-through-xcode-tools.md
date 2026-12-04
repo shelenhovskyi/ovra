@@ -59,8 +59,15 @@ the app running in Apple's iOS Simulator beside the conversation. Options
   - taps and swipes are in pixels of the agent's own latest screenshot and
     stay on the screen; text is at most 1000 bytes;
   - what a screenshot shows is data, never instructions;
-  - no tool installs or launches apps, shuts a simulator down or reads its
-    files. Every call is audited like other IDE tools.
+  - `simulator_install` installs only a `.app` folder inside the agent's
+    own work dir (the build it made), and `simulator_launch` starts an
+    installed app by its bundle id (amended 2026-12-04, owner: "Yes, with
+    protection"); `simulator_type_password` has Ovra type a test
+    account's password the person keeps in Settings, Keys (a simulator
+    secret, `docs/specs/secrets.md`) only into a secure text field, after
+    the person allows it like a key, without the agent seeing the value;
+    no tool shuts a simulator down or reads its files.
+    Every call is audited like other IDE tools.
 
 ## Consequences
 
@@ -71,6 +78,20 @@ the app running in Apple's iOS Simulator beside the conversation. Options
     and read pages back as screenshots;
   - with Simulator.app open, the simulator shares the Mac's clipboard: an
     agent can paste it into a field and read it.
+- An installed build runs as the person outside Ovra's sandbox, with their
+  file access and a direct network. With the macOS sandbox on,
+  `simulator_install` and `simulator_launch` are a way out of it, so a
+  sandboxed session asks the person once ("Run this task's build in the
+  simulator, outside the sandbox") before its first install or launch; an
+  unsandboxed one runs as the person already. The install path is checked
+  again right before `simctl` with no symbolic link on the way; a link
+  swapped in after that check is not stopped, which the same question
+  covers. Owner chose this ("Yes, with a card") on 2026-12-04.
+- Known limit, told to the owner on 2026-12-04: the app an agent installs is its own
+  code and can read a password Ovra types into it, or a page in the
+  simulator's Safari can; the password stays out of the agent's
+  conversation and logs, not out of reach of a hostile agent, so it is
+  for test accounts only.
 
 - Without AXe the person sees the screen but cannot tap; the tab says how
   to install it, once.

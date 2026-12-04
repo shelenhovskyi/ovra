@@ -89,3 +89,28 @@ pub(crate) fn points(json: &[u8]) -> Option<(f64, f64)> {
     }
     first(&serde_json::from_slice(json).ok()?)
 }
+
+/// Whether `axe describe-ui --point` found a password (secure text) field:
+/// the element itself, not one inside it, as AXe names it in any of its
+/// fields for the kind.
+pub(crate) fn password_field(json: &[u8]) -> bool {
+    let Ok(value) = serde_json::from_slice::<Value>(json) else {
+        return false;
+    };
+    let element = match &value {
+        Value::Array(items) => items.first(),
+        Value::Object(_) => Some(&value),
+        _ => None,
+    };
+    let Some(element) = element else {
+        return false;
+    };
+    let says = |field: &str, what: &str| {
+        element[field]
+            .as_str()
+            .is_some_and(|v| v.eq_ignore_ascii_case(what))
+    };
+    says("type", "SecureTextField")
+        || says("subrole", "AXSecureTextField")
+        || says("role_description", "secure text field")
+}

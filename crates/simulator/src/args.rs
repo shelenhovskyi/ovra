@@ -16,6 +16,28 @@ pub(crate) fn boot(device: &DeviceId) -> Vec<String> {
     strings(&["simctl", "bootstatus", device.as_str(), "-b"])
 }
 
+/// `app` is a checked absolute path of a `.app` folder.
+pub(crate) fn install(device: &DeviceId, app: &Path) -> Vec<String> {
+    vec![
+        "simctl".into(),
+        "install".into(),
+        device.as_str().into(),
+        app.to_string_lossy().into_owned(),
+    ]
+}
+
+/// `--terminate-running-process` starts the new build, not the old one;
+/// `bundle` is a checked bundle id, so it cannot read as an option.
+pub(crate) fn launch(device: &DeviceId, bundle: &str) -> Vec<String> {
+    strings(&[
+        "simctl",
+        "launch",
+        "--terminate-running-process",
+        device.as_str(),
+        bundle,
+    ])
+}
+
 pub(crate) fn shutdown(device: &DeviceId) -> Vec<String> {
     strings(&["simctl", "shutdown", device.as_str()])
 }
@@ -46,6 +68,24 @@ pub(crate) fn window(app: &Path, device: &DeviceId) -> Vec<String> {
 
 pub(crate) fn describe(device: &DeviceId) -> Vec<String> {
     strings(&["describe-ui", "--udid", device.as_str()])
+}
+
+/// The element at `point` (ten-thousandths of the screen, `size` in points).
+pub(crate) fn describe_at(device: &DeviceId, point: (u16, u16), size: (f64, f64)) -> Vec<String> {
+    let at = format!("{},{}", at(point.0, size.0), at(point.1, size.1));
+    vec![
+        "describe-ui".into(),
+        "--point".into(),
+        at,
+        "--udid".into(),
+        device.as_str().into(),
+    ]
+}
+
+/// Types what AXe reads on standard input: a password never goes on a
+/// command line, where other programs of the Mac could read it.
+pub(crate) fn type_stdin(device: &DeviceId) -> Vec<String> {
+    strings(&["type", "--stdin", "--udid", device.as_str()])
 }
 
 /// A position in ten-thousandths of `span` points, to one decimal.

@@ -303,6 +303,29 @@ pub trait Simulators: Send + Sync + Debug {
     /// The command that installs AXe with the person's Homebrew, to run in
     /// `cwd` in a terminal the person sees; fails without Homebrew.
     fn install_axe(&self, cwd: PathBuf) -> Result<CommandLine>;
+    /// Installs the app bundle `app` (a `.app` folder, relative to `root`)
+    /// on the running simulator: only when, right then, it lies inside
+    /// `root` with no symbolic link on the way, so a link swapped in after
+    /// the core's check cannot point it at another app of the computer.
+    fn install<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        root: &'a Path,
+        app: &'a Path,
+    ) -> BoxFuture<'a, Result<()>>;
+    /// Starts the installed app with bundle id `bundle`, ending a running
+    /// copy first.
+    fn launch<'a>(&'a self, device: &'a DeviceId, bundle: &'a str) -> BoxFuture<'a, Result<()>>;
+    /// Taps `(x, y)` (ten-thousandths of the screen) and types `value`
+    /// there, only while the element at that point is a password (secure
+    /// text) field: anything else is refused and nothing is typed. `value`
+    /// goes on no command line and into no error.
+    fn type_password<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        at: (u16, u16),
+        value: &'a SecretValue,
+    ) -> BoxFuture<'a, Result<()>>;
 }
 
 /// Shells in pseudo-terminals (implemented by `ovra-pty`).
@@ -2815,6 +2838,25 @@ impl Simulators for Unavailable {
     }
     fn install_axe(&self, _: PathBuf) -> Result<CommandLine> {
         self.err()
+    }
+    fn install<'a>(
+        &'a self,
+        _: &'a DeviceId,
+        _: &'a Path,
+        _: &'a Path,
+    ) -> BoxFuture<'a, Result<()>> {
+        self.later()
+    }
+    fn launch<'a>(&'a self, _: &'a DeviceId, _: &'a str) -> BoxFuture<'a, Result<()>> {
+        self.later()
+    }
+    fn type_password<'a>(
+        &'a self,
+        _: &'a DeviceId,
+        _: (u16, u16),
+        _: &'a SecretValue,
+    ) -> BoxFuture<'a, Result<()>> {
+        self.later()
     }
 }
 

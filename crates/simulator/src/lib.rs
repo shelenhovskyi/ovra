@@ -15,9 +15,11 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
+use ovra_core::protocol::secrets::SecretValue;
 use ovra_core::protocol::simulator::{DeviceId, SimFound, SimInput, SimScreen};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{BoxFuture, CommandLine, Result, Simulators};
+use tokio::io::AsyncWriteExt as _;
 use tokio::process::Command;
 
 /// Xcode's own launcher, at its fixed place.
@@ -55,12 +57,7 @@ impl XcodeSimulators {
     }
 
     async fn axe(&self, args: Vec<String>) -> Result<Vec<u8>> {
-        let axe = self.working_axe().await.ok_or_else(|| {
-            ProtocolError::new(
-                ErrorCode::Unavailable,
-                "taps and typing need AXe, and it is not installed or does not start: brew install cameroncooke/axe/axe",
-            )
-        })?;
+        let axe = self.working_axe().await.ok_or_else(no_axe)?;
         run(&axe, args, TIMEOUT).await
     }
 
@@ -81,6 +78,24 @@ impl XcodeSimulators {
         *self.axe.lock().unwrap_or_else(PoisonError::into_inner) =
             Some((Instant::now(), axe.clone()));
         axe
+    }
+
+    /// Refuses unless the element at `at` is a password field.
+    async fn password_field(
+        &self,
+        device: &DeviceId,
+        at: (u16, u16),
+        size: (f64, f64),
+    ) -> Result<()> {
+        let out = self.axe(args::describe_at(device, at, size)).await?;
+        if parse::password_field(&out) {
+            Ok(())
+        } else {
+            Err(ProtocolError::new(
+                ErrorCode::Conflict,
+                "there is no password field at that point: Ovra types the password only into one",
+            ))
+        }
     }
 
     /// The device's screen in points, asked of AXe once per device.
@@ -216,6 +231,53 @@ impl Simulators for XcodeSimulators {
             cwd,
         })
     }
+
+    fn install<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        root: &'a Path,
+        app: &'a Path,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            let app = inside(root, app)?;
+            run(Path::new(XCRUN), args::install(device, &app), BOOT_TIMEOUT)
+                .await
+                .map(drop)
+        })
+    }
+
+    fn launch<'a>(&'a self, device: &'a DeviceId, bundle: &'a str) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move { self.simctl(args::launch(device, bundle)).await.map(drop) })
+    }
+
+    fn type_password<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        at: (u16, u16),
+        value: &'a SecretValue,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            let tap = SimInput::Tap { x: at.0, y: at.1 };
+            tap.check()?;
+            let size = self.points(device).await?;
+            self.password_field(device, at, size).await?;
+            self.axe(args::input(device, &tap, size)).await?;
+            // The tap may have moved the screen: type only if the field is
+            // still there.
+            self.password_field(device, at, size).await?;
+            let axe = self.working_axe().await.ok_or_else(no_axe)?;
+            run_with(
+                &axe,
+                args::type_stdin(device),
+                TIMEOUT,
+                Some(value.expose().as_bytes()),
+            )
+            .await
+            .map(drop)
+            // What AXe said could quote what it was given.
+            .map_err(|_| ProtocolError::new(ErrorCode::Internal, "AXe could not type the password"))
+        })
+    }
 }
 
 /// Simulator.app inside the Xcode in use (`selected`, its `Developer`
@@ -295,9 +357,51 @@ async fn first_working(candidates: Vec<PathBuf>) -> Option<PathBuf> {
     None
 }
 
+/// `app` under `root` as a real path, when it is a folder and nothing on
+/// the way from `root` to it is a symbolic link.
+fn inside(root: &Path, app: &Path) -> Result<PathBuf> {
+    let refused = || {
+        ProtocolError::new(
+            ErrorCode::Forbidden,
+            "the app must be a folder inside your work dir, with no link on the way",
+        )
+    };
+    let mut at = root.canonicalize().map_err(|_| refused())?;
+    for part in app.components() {
+        let std::path::Component::Normal(part) = part else {
+            return Err(refused());
+        };
+        at.push(part);
+        let kind = std::fs::symlink_metadata(&at)
+            .map_err(|_| refused())?
+            .file_type();
+        if kind.is_symlink() {
+            return Err(refused());
+        }
+    }
+    if at.is_dir() { Ok(at) } else { Err(refused()) }
+}
+
+fn no_axe() -> ProtocolError {
+    ProtocolError::new(
+        ErrorCode::Unavailable,
+        "taps and typing need AXe, and it is not installed or does not start: brew install cameroncooke/axe/axe",
+    )
+}
+
 /// Runs `program` without a shell and with only absolute `PATH` entries;
 /// its standard output, or an error with what it wrote to standard error.
 async fn run(program: &Path, args: Vec<String>, timeout: Duration) -> Result<Vec<u8>> {
+    run_with(program, args, timeout, None).await
+}
+
+/// [`run`], writing `input` to the program's standard input.
+async fn run_with(
+    program: &Path,
+    args: Vec<String>,
+    timeout: Duration,
+    input: Option<&[u8]>,
+) -> Result<Vec<u8>> {
     let path: OsString = ovra_core::child_path::absolute(std::env::var_os("PATH"));
     let mut command = Command::new(program);
     command
@@ -305,9 +409,24 @@ async fn run(program: &Path, args: Vec<String>, timeout: Duration) -> Result<Vec
         .env("PATH", path)
         // Not the app's `/`: whatever a tool writes beside it can be written.
         .current_dir(std::env::temp_dir())
-        .stdin(std::process::Stdio::null())
+        .stdin(if input.is_some() {
+            std::process::Stdio::piped()
+        } else {
+            std::process::Stdio::null()
+        })
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
-    let out = tokio::time::timeout(timeout, command.output())
+    let output = async {
+        let mut child = command.spawn()?;
+        if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+            stdin.write_all(input).await?;
+            // Closed, so the program reads to the end.
+            drop(stdin);
+        }
+        child.wait_with_output().await
+    };
+    let out = tokio::time::timeout(timeout, output)
         .await
         .map_err(|_| {
             ProtocolError::new(ErrorCode::Internal, "the simulator did not answer in time")

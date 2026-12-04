@@ -1774,5 +1774,83 @@ expression: tools
       "type": "object"
     },
     "name": "simulator_home"
+  },
+  {
+    "description": "Installs the app your build made onto the running simulator. The .app folder must be in your own work dir: build with xcodebuild -derivedDataPath build (or another folder inside it) so the app lands there, not in ~/Library.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "description": "The .app folder, relative to your work dir, such as build/Build/Products/Debug-iphonesimulator/App.app.",
+          "minLength": 5,
+          "type": "string"
+        },
+        "device_id": {
+          "description": "From simulator_list.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "device_id",
+        "app"
+      ],
+      "type": "object"
+    },
+    "name": "simulator_install"
+  },
+  {
+    "description": "Starts an installed app on the running simulator by its bundle id (CFBundleIdentifier in the app's Info.plist); a running copy is ended first, so the new build starts.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "bundle_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,254}$",
+          "type": "string"
+        },
+        "device_id": {
+          "description": "From simulator_list.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "device_id",
+        "bundle_id"
+      ],
+      "type": "object"
+    },
+    "name": "simulator_launch"
+  },
+  {
+    "description": "Has Ovra type a test account's password, which the person keeps in Settings, into the password field at a point of your latest simulator_screenshot. You never see the password; Ovra types only into a password field, and the person allows it once for you.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "device_id": {
+          "description": "From simulator_list.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Which password, when the project has more than one.",
+          "type": "string"
+        },
+        "x": {
+          "description": "Pixels from the left.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "y": {
+          "description": "Pixels from the top.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "device_id",
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
+    "name": "simulator_type_password"
   }
 ]

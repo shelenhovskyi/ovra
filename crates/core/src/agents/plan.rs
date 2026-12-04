@@ -29,7 +29,7 @@ pub(super) const ASKS: &str =
 /// Ovra's IDE tools that run the project's commands, in a pod that can
 /// write its folder, or act in the person's simulator: refused while a
 /// session plans.
-const RUNS_COMMANDS: [&str; 8] = [
+const RUNS_COMMANDS: [&str; 11] = [
     "server_start",
     "server_restart",
     "simulator_boot",
@@ -38,6 +38,9 @@ const RUNS_COMMANDS: [&str; 8] = [
     "simulator_type",
     "simulator_key",
     "simulator_home",
+    "simulator_install",
+    "simulator_launch",
+    "simulator_type_password",
 ];
 
 /// What plan first does to one tool call.

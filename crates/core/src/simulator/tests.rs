@@ -4,12 +4,15 @@ use std::sync::Arc;
 use serde_json::json;
 
 use crate::AgentInput;
-use crate::fakes::{EchoTerminals, FakeSimulators, MemoryFs, MemoryProjects, ScriptedAgent, Step};
-use crate::protocol::agents::SessionId;
+use crate::fakes::{
+    EchoTerminals, FakeSimulators, MemoryFs, MemoryProjects, MemorySecrets, ScriptedAgent, Step,
+};
+use crate::protocol::agents::{SandboxNetwork, SandboxReport, SessionId};
+use crate::protocol::permissions::PermissionsEvent;
 use crate::protocol::projects::{ProjectId, ProjectsRequest, ProjectsResponse};
 use crate::protocol::simulator::DeviceId;
 use crate::protocol::simulator::{SimInput, SimulatorResponse, SimulatorStatus};
-use crate::protocol::{ErrorCode, OkResponse, Request, Response};
+use crate::protocol::{ErrorCode, Event, OkResponse, Request, Response};
 use crate::services::{ToolCaller, ToolRole};
 use crate::{Core, test_path};
 
@@ -27,6 +30,15 @@ async fn fixture_with_terminals(
     files: &[&str],
     sims: FakeSimulators,
 ) -> (Core, ProjectId, Arc<FakeSimulators>, Arc<EchoTerminals>) {
+    built(files, sims, false).await
+}
+
+/// With `sandboxed`, every agent runs in a sandbox with a limited network.
+async fn built(
+    files: &[&str],
+    sims: FakeSimulators,
+    sandboxed: bool,
+) -> (Core, ProjectId, Arc<FakeSimulators>, Arc<EchoTerminals>) {
     let terminals = Arc::new(EchoTerminals::default());
     let fs = Arc::new(MemoryFs::default());
     for path in files {
@@ -37,11 +49,18 @@ async fn fixture_with_terminals(
     let core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
         .fs(fs)
-        .agents(Arc::new(ScriptedAgent::new(vec![
-            vec![Step::Say("on it")];
-            4
-        ])))
+        .agents({
+            let agent = ScriptedAgent::new(vec![vec![Step::Say("on it")]; 4]);
+            *agent.sandbox.lock().unwrap_or_else(|e| e.into_inner()) =
+                sandboxed.then(|| SandboxReport {
+                    name: "test".into(),
+                    network: SandboxNetwork::Proxy,
+                    gaps: Vec::new(),
+                });
+            Arc::new(agent)
+        })
         .simulators(sims.clone())
+        .secrets(Arc::new(MemorySecrets::default()))
         .terminals(terminals.clone())
         .build();
     let added = core
@@ -402,4 +421,209 @@ async fn install_axe_runs_brew_in_a_terminal_of_the_project() {
     let unknown =
         json!({"method": "simulator.install_axe", "params": {"project": "nope", "size": size}});
     assert_eq!(call(&core, unknown).await.err(), Some(ErrorCode::NotFound));
+}
+
+#[tokio::test]
+async fn an_agent_installs_and_launches_only_a_build_from_its_own_work_dir() {
+    let files = ["App.xcodeproj/x", "build/App.app/Info.plist"];
+    let (core, _, sims) = fixture(&files, FakeSimulators::mac()).await;
+    let me = agent(&core, false).await;
+    // Not before its project's simulator runs.
+    let early = core
+        .simulator_install(&me, &iphone(), "build/App.app")
+        .await;
+    assert_eq!(code(early), Err(ErrorCode::Forbidden));
+    core.simulator_boot(&me, &iphone())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    core.simulator_install(&me, &iphone(), "build/App.app")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    for (app, refused) in [
+        ("../other/build/App.app", ErrorCode::Forbidden),
+        ("/Applications/Safari.app", ErrorCode::Forbidden),
+        ("build/App.app/Info.plist", ErrorCode::BadRequest),
+        ("build/Missing.app", ErrorCode::NotFound),
+    ] {
+        let tried = core.simulator_install(&me, &iphone(), app).await;
+        assert_eq!(code(tried), Err(refused), "{app}");
+    }
+    core.simulator_launch(&me, &iphone(), "com.example.app")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    for bundle in ["", "-x", "com.example app", "com.example;rm"] {
+        let tried = core.simulator_launch(&me, &iphone(), bundle).await;
+        assert_eq!(code(tried), Err(ErrorCode::BadRequest), "{bundle}");
+    }
+    let apps: Vec<String> = sims
+        .apps
+        .lock()
+        .map(|a| a.iter().map(|(_, a)| a.clone()).collect())
+        .unwrap_or_default();
+    let path = Path::new(ROOT).join("build/App.app");
+    assert_eq!(
+        apps,
+        [
+            format!("install {}", path.display()),
+            "launch com.example.app".to_owned()
+        ]
+    );
+    // A research session only looks.
+    let reader = agent(&core, true).await;
+    let looked = core
+        .simulator_launch(&reader, &iphone(), "com.example.app")
+        .await;
+    assert_eq!(code(looked), Err(ErrorCode::Forbidden));
+}
+
+async fn password(core: &Core, name: &str, value: &str) {
+    let set = call(
+        core,
+        json!({"method": "secrets.set", "params": {"project": "p1", "secret": {
+            "name": name, "host": "", "header": "", "simulator": true}, "value": value}}),
+    )
+    .await;
+    assert!(set.is_ok(), "{set:?}");
+}
+
+async fn key_rule(core: &Core, action: &str) {
+    let rules = if action == "ask" {
+        json!([])
+    } else {
+        json!([{"tool": "UseKey", "match": "tester", "action": action}])
+    };
+    let set = call(
+        core,
+        json!({"method": "policy.set", "params": {"project": "p1", "policy": {"rules": rules}}}),
+    )
+    .await;
+    assert!(set.is_ok(), "{set:?}");
+}
+
+#[tokio::test]
+async fn ovra_types_a_kept_password_only_into_a_password_field_once_allowed() {
+    let (core, _, sims) = fixture(&["App.xcodeproj/x"], FakeSimulators::mac()).await;
+    let me = agent(&core, false).await;
+    core.simulator_boot(&me, &iphone())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    core.simulator_screenshot(&me, &iphone())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let phone = iphone();
+    let typed = |name| core.simulator_type_password(&me, &phone, name, (9, 19));
+    // None kept yet: the error says where the person adds one.
+    let none = typed(None).await;
+    assert!(
+        none.as_ref().is_err_and(|e| e.message.contains("Settings")),
+        "{none:?}"
+    );
+    password(&core, "tester", "hunter2").await;
+    password(&core, "admin", "s3cret").await;
+    // Two kept: the agent names one, and the error names them, never values.
+    let which = typed(None).await.map_err(|e| e.message);
+    assert_eq!(
+        which,
+        Err("name one of this project's simulator passwords: admin, tester".into())
+    );
+    key_rule(&core, "deny").await;
+    assert_eq!(code(typed(Some("tester")).await), Err(ErrorCode::Forbidden));
+    key_rule(&core, "ask").await;
+    *sims
+        .no_password_field
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = true;
+    // The person is asked once for the task; no password field, nothing typed.
+    let mut rx = core.subscribe();
+    let person = async {
+        let request = loop {
+            if let Ok(Event::Permissions(PermissionsEvent::Requested(r))) = rx.recv().await {
+                break *r;
+            }
+        };
+        assert_eq!(
+            request.title.as_deref(),
+            Some("Type your tester password into the simulator")
+        );
+        let answered = call(
+            &core,
+            json!({"method": "permissions.answer", "params": {
+                "id": request.id, "decision": "allow", "always": false}}),
+        )
+        .await;
+        assert!(answered.is_ok(), "{answered:?}");
+    };
+    let (tried, ()) = tokio::join!(typed(Some("tester")), person);
+    assert_eq!(code(tried), Err(ErrorCode::Conflict));
+    *sims
+        .no_password_field
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = false;
+    typed(Some("tester"))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let passwords = sims
+        .passwords
+        .lock()
+        .map(|p| {
+            p.iter()
+                .map(|(_, at, v)| (*at, v.clone()))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    assert_eq!(passwords, [((10_000, 10_000), "hunter2".to_owned())]);
+    // Off the screenshot, or from a research session: refused.
+    let off = core
+        .simulator_type_password(&me, &iphone(), Some("tester"), (10, 19))
+        .await;
+    assert_eq!(code(off), Err(ErrorCode::BadRequest));
+    let reader = agent(&core, true).await;
+    let looked = core
+        .simulator_type_password(&reader, &iphone(), Some("tester"), (1, 1))
+        .await;
+    assert_eq!(code(looked), Err(ErrorCode::Forbidden));
+}
+
+#[tokio::test]
+async fn a_sandboxed_agent_runs_its_build_only_once_the_person_allows_it() {
+    let files = ["App.xcodeproj/x", "build/App.app/Info.plist"];
+    let (core, _, sims, _) = built(&files, FakeSimulators::mac(), true).await;
+    let me = agent(&core, false).await;
+    core.simulator_boot(&me, &iphone())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let rx = core.subscribe();
+    let person = |decision: &'static str| {
+        let core = core.clone();
+        let mut rx = rx.resubscribe();
+        async move {
+            let request = loop {
+                if let Ok(Event::Permissions(PermissionsEvent::Requested(r))) = rx.recv().await {
+                    break *r;
+                }
+            };
+            assert_eq!(request.tool, "RunBuild");
+            let answered = call(
+                &core,
+                json!({"method": "permissions.answer", "params": {
+                    "id": request.id, "decision": decision, "always": false}}),
+            )
+            .await;
+            assert!(answered.is_ok(), "{answered:?}");
+        }
+    };
+    let phone = iphone();
+    let install = || core.simulator_install(&me, &phone, "build/App.app");
+    let (denied, ()) = tokio::join!(install(), person("deny"));
+    assert_eq!(code(denied), Err(ErrorCode::Forbidden));
+    let (allowed, ()) = tokio::join!(install(), person("allow"));
+    assert_eq!(code(allowed), Ok(()));
+    // Once allowed, the session asks no more.
+    assert_eq!(code(install().await), Ok(()));
+    assert_eq!(
+        code(core.simulator_launch(&me, &phone, "com.example.app").await),
+        Ok(())
+    );
+    let apps = sims.apps.lock().map(|a| a.len()).unwrap_or_default();
+    assert_eq!(apps, 3);
 }

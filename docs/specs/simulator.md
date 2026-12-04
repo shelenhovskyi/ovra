@@ -49,7 +49,13 @@ Not for the phone companion.
 ## Agent tools
 
 `simulator_list`, `simulator_boot`, `simulator_screenshot`, `simulator_tap`,
-`simulator_swipe`, `simulator_type`, `simulator_key`, `simulator_home`, for workers (ADR 0023
+`simulator_swipe`, `simulator_type`, `simulator_key`, `simulator_home`,
+`simulator_install` (a `.app` folder in the agent's own work dir, through
+`simctl install`) and `simulator_launch` (a bundle id, through `simctl
+launch --terminate-running-process`) and `simulator_type_password` (a test
+account's password from Settings, Keys, typed by Ovra through `axe type
+--stdin` only into a secure text field; `docs/specs/secrets.md`), for
+workers (ADR 0023
 for the limits). Taps are in pixels of the agent's latest screenshot of the
 device. Agents reach only the simulators started or shared for their
 project: the tab's Start shares one, and "Let agents use it" shares one
@@ -58,9 +64,6 @@ agent starts shows up.
 
 ## Later
 
-- Agent tools to install and launch the built app (`simctl install`,
-  `launch`). Today the agent runs `xcrun` in its own shell, which works
-  only while the macOS sandbox is off (it has no CoreSimulator access).
 - Re-read the screen size in points when the simulator rotates.
 - Before the macOS sandbox goes on: tie a share to the simulator's boot
   (for example `lastBootedAt` in `simctl list --json`), so one stopped and
@@ -88,3 +91,14 @@ The crate's real paths run only on macOS and are not covered by CI.
    `simulator_screenshot` and taps with `simulator_tap`; an agent of
    another project gets "not this project's".
 6. Rotate the simulator: note whether taps land wrong (known gap).
+7. Install and launch: a worker's `simulator_install` of its build's
+   `.app` and `simulator_launch` of its bundle id start the new build;
+   with the macOS sandbox on, the first one asks once. A test app that
+   reads a file under `~` outside its container shows how far a build
+   reaches.
+8. Passwords: add a simulator password in Settings, Keys; a worker's
+   `simulator_type_password` on a login screen's password field asks once,
+   then types it (the field shows dots); on the user name field it is
+   refused and nothing is typed. If AXe names a secure field otherwise
+   than `SecureTextField`, `AXSecureTextField` or "secure text field" in
+   `describe-ui --point`, fix `parse::password_field`.

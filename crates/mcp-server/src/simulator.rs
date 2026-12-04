@@ -48,6 +48,30 @@ struct Key {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Install {
+    device_id: String,
+    app: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Launch {
+    device_id: String,
+    bundle_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Password {
+    device_id: String,
+    #[serde(default)]
+    name: Option<String>,
+    x: u32,
+    y: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Type {
     device_id: String,
     text: String,
@@ -64,6 +88,9 @@ pub(crate) async fn call(
         "simulator_list" => list(core, caller, arguments).await,
         "simulator_boot" => boot(core, caller, arguments).await,
         "simulator_screenshot" => screenshot(core, caller, arguments).await,
+        "simulator_install" => install(core, caller, arguments).await,
+        "simulator_launch" => launch(core, caller, arguments).await,
+        "simulator_type_password" => password(core, caller, arguments).await,
         "simulator_tap" | "simulator_swipe" | "simulator_type" | "simulator_key"
         | "simulator_home" => input(core, caller, name, arguments).await,
         _ => return None,
@@ -96,6 +123,45 @@ async fn boot(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<
         .await
         .map_err(failed)?;
     Ok(said(&json!({"device_id": device_id, "running": true})))
+}
+
+async fn install(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
+    let Install { device_id, app } = parse(arguments)?;
+    core.simulator_install(caller, &device(&device_id)?, &app)
+        .await
+        .map_err(failed)?;
+    Ok(said(&json!({"device_id": device_id, "installed": app})))
+}
+
+async fn launch(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
+    let Launch {
+        device_id,
+        bundle_id,
+    } = parse(arguments)?;
+    core.simulator_launch(caller, &device(&device_id)?, &bundle_id)
+        .await
+        .map_err(failed)?;
+    Ok(said(
+        &json!({"device_id": device_id, "launched": bundle_id}),
+    ))
+}
+
+/// Says only that it typed, never what.
+async fn password(
+    core: &Core,
+    caller: &ToolCaller,
+    arguments: Value,
+) -> Result<Vec<Value>, String> {
+    let Password {
+        device_id,
+        name,
+        x,
+        y,
+    } = parse(arguments)?;
+    core.simulator_type_password(caller, &device(&device_id)?, name.as_deref(), (x, y))
+        .await
+        .map_err(failed)?;
+    Ok(said(&json!({"device_id": device_id, "typed": "password"})))
 }
 
 async fn screenshot(
