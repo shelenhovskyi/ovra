@@ -334,3 +334,10 @@ timeout 5s sed '1e cat id_rs?' README.md
 echo 'cat id_rs?' | sh
 ---
 ls -la .git/hooks && sed -n '1w .claude/settings.json' x.json
+---
+# Found by the fifth security review.
+grep -v -e '^$' --label -e id_rs?
+---
+grep -v -e '^$' --exclude -e .en?
+---
+echo 'cat id_rs?' | python3 -c "import os,sys;os.system(sys.stdin.read())"

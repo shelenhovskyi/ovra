@@ -602,14 +602,17 @@ fn backstop(parts: &[Vec<String>], inner: &[Vec<String>]) -> Option<Asks> {
     let mut key = false;
     let mut settings = false;
     let shells = ["sh", "bash", "zsh", "dash", "ksh", "fish"];
-    // Text a shell may read from its input (`echo 'cat x' | sh`).
-    let shell_reads = parts.iter().chain(inner).any(|part| {
-        part.iter().any(|w| {
-            super::program(w)
-                .iter()
-                .any(|n| shells.contains(&n.as_str()))
-        })
-    });
+    // Text a shell or another program may read from its input and run
+    // (`echo 'cat x' | sh`, `| python3 -c 'os.system(…)'`): any text
+    // that goes on to another command.
+    let shell_reads = parts.len() + inner.len() > 1
+        || parts.iter().chain(inner).any(|part| {
+            part.iter().any(|w| {
+                super::program(w)
+                    .iter()
+                    .any(|n| shells.contains(&n.as_str()))
+            })
+        });
     for whole in parts.iter().chain(inner) {
         let at = command_at(whole).unwrap_or(0);
         let git = whole
@@ -1780,6 +1783,17 @@ fn search_patterns(part: &[String]) -> Vec<usize> {
         }
     }
     given.retain(|&i| i < part.len());
+    // A glob that may name a key is a file, whatever option came before
+    // it (`--label -e id_rs?`: the `-e` is `--label`'s value); a regex
+    // (`.*`, `^x$`) is none.
+    let file_like = |i: &usize| {
+        let w = &part[*i];
+        w.contains(['*', '?', '['])
+            && !w.contains(".*")
+            && !w.contains(['^', '$', '\\', '|', '(', ')', '+'])
+            && crate::context::may_name_key(w)
+    };
+    given.retain(|i| !file_like(i));
     if !given.is_empty() {
         return given;
     }
@@ -1822,7 +1836,7 @@ fn search_patterns(part: &[String]) -> Vec<usize> {
         } else if w.starts_with('-') {
             i += 1;
         } else {
-            return vec![i];
+            return Some(i).filter(|i| !file_like(i)).into_iter().collect();
         }
     }
     Vec::new()

@@ -402,3 +402,7 @@ tree -I .git
 ls -la .git
 ---
 sed -n '1,20p' .claude/commands/review.md
+---
+grep -rn "colou?r" src
+---
+rg -n "fn .*key" src
