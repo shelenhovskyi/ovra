@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Project } from "../lib/protocol";
+import type { Project, Request, ResponseFor, SessionInfo } from "../lib/protocol";
 import { registerPaletteCommands } from "../palette/commands";
 import { FAKE_HOME, FakeCore } from "../tree/fake-core";
 import SwitcherHarness from "./SwitcherHarness.svelte";
@@ -28,6 +28,18 @@ const project = (id: string, name: string): Project => ({
 class DesktopCore extends FakeCore {
   async pickFolder(): Promise<string | null> {
     return "/work/picked";
+  }
+}
+
+/** A core where `empty` has an agent at work. */
+class BusyCore extends FakeCore {
+  async call<R extends Request>(request: R): Promise<ResponseFor<R>> {
+    if (request.method === "agents.list") {
+      const busy = request.params.project === "p2";
+      const data = busy ? [{ id: "s1", project: "p2", status: { state: "working" }, title: "Fix" } as SessionInfo] : [];
+      return { type: "agents.list", data } as ResponseFor<R>;
+    }
+    return super.call(request);
   }
 }
 
@@ -212,5 +224,19 @@ describe("ProjectSwitcher and remote machines", () => {
     expect([settings.pane, settingsWindow.open]).toEqual(["machines", true]);
     settingsWindow.close(false);
     off();
+  });
+
+  it("marks another project whose agent works, its word in a tooltip, and nothing beside a quiet one", async () => {
+    const core = new BusyCore(new Map([["", []]]), [
+      project("p1", "demo-app"),
+      project("p2", "empty"),
+      project("p3", "quiet"),
+    ]);
+    const { button, target } = await mountSwitcher(core);
+    button()?.click();
+    await settle();
+    const states = [...target.querySelectorAll<HTMLElement>("[data-testid=project-state]")].map((s) => s.dataset.tip);
+    expect(states).toEqual(["Working"]);
+    expect(target.querySelector("[role=menuitem][aria-label='empty, Working']")).not.toBeNull();
   });
 });

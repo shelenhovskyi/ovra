@@ -994,7 +994,7 @@ export function usageText(usage: TurnUsage, billing: Billing | null): string {
 }
 
 /** Whether a review item waits for the person, as the inbox counts it. */
-function waits(item: ReviewItem): boolean {
+export function waits(item: ReviewItem): boolean {
   return (
     item.state === "partly_approved" ||
     (item.state === "open" && (item.git_changes.length > 0 || item.files.some((f) => f.by !== "outside")))

@@ -4,15 +4,21 @@
 // Home, End and a first letter move; Escape closes and gives focus back.
 // "Open a folder…" runs Mod+O's command: the system's folder dialog, or Ovra's
 // folder browser; the current project stays open until the new folder opens.
+// Each other project's row has a glyph for what goes on there
+// (./project-state.ts), read when the menu opens; its word shows in a tooltip
+// on hover or keyboard focus.
 import { tick } from "svelte";
+import { waits } from "../agents/sessions.svelte";
 import { listCommands } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
-import type { Project } from "../lib/protocol";
+import StatusGlyph from "../kit/StatusGlyph.svelte";
+import type { Project, ProjectId } from "../lib/protocol";
 import { FolderOpener } from "../tree/folder-opener.svelte";
 import { useOvra } from "./context";
 import Icon from "./Icon.svelte";
 import { menuTarget } from "./menu";
 import { folderDialogCommand, openAnotherFolder } from "./open-folder";
+import { type ProjectState, projectState } from "./project-state";
 
 /** Recent projects shown at most. */
 const RECENT = 8;
@@ -33,6 +39,24 @@ let button = $state<HTMLButtonElement>();
 let menu = $state<HTMLElement>();
 let place = $state("");
 
+/** Each listed project's state, read when the menu opens. */
+let states = $state<Record<ProjectId, ProjectState>>({});
+
+/** Reads what goes on in `list`'s projects; a project that cannot be read shows nothing. */
+function readStates(list: Project[]): void {
+  states = {};
+  for (const p of list)
+    void Promise.all([
+      transport.call({ method: "agents.list", params: { project: p.id } }),
+      transport.call({ method: "review.list", params: { project: p.id } }).catch(() => ({ data: [] })),
+    ])
+      .then(([agents, reviews]) => {
+        const state = projectState(agents.data, reviews.data, waits);
+        if (open && state) states = { ...states, [p.id]: state };
+      })
+      .catch(() => {});
+}
+
 function items(): HTMLElement[] {
   return [...(menu?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
 }
@@ -51,6 +75,7 @@ async function show(focus: "first" | "last"): Promise<void> {
     recent = [];
   }
   open = true;
+  readStates(recent);
   await tick();
   const all = items();
   (focus === "first" ? all[0] : all[all.length - 1])?.focus();
@@ -150,16 +175,21 @@ $effect(() => {
         <div role="group" aria-labelledby="project-menu-recent">
           <p class="heading" id="project-menu-recent" aria-hidden="true">Recent projects</p>
           {#each recent as other (other.id)}
+            {@const state = states[other.id]}
             <button
               type="button"
               role="menuitem"
               tabindex="-1"
-              aria-label={other.name}
+              aria-label={state ? `${other.name}, ${state.word}` : other.name}
               aria-describedby={`project-menu-root-${other.id}`}
               disabled={opener.busy}
               onclick={() => void switchTo(other)}
             >
-              <span class="name">{other.name}</span>
+              <span class="name"
+                >{other.name}{#if state}<span class="state" data-testid="project-state" data-tip={state.word}
+                    ><StatusGlyph kind={state.kind} /></span
+                  >{/if}</span
+              >
               <span class="path" id={`project-menu-root-${other.id}`}>{other.root}</span>
             </button>
           {/each}
@@ -258,6 +288,33 @@ $effect(() => {
     display: flex;
     align-items: center;
     width: 100%;
+  }
+  .state {
+    position: relative;
+    display: flex;
+    margin-left: auto;
+    padding-left: var(--sp-4);
+  }
+  /* The word, over the row's right end: on the glyph's hover, or the row's keyboard focus. */
+  .state::after {
+    content: attr(data-tip);
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + var(--sp-1));
+    padding: var(--sp-1) var(--sp-2);
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text);
+    white-space: nowrap;
+    background: var(--s1);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--card-shadow);
+    pointer-events: none;
+    opacity: 0;
+  }
+  .state:hover::after,
+  [role="menuitem"]:focus-visible .state::after {
+    opacity: 1;
   }
   kbd {
     margin-left: auto;
