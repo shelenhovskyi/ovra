@@ -4,6 +4,7 @@
 // and the phone all count `needs(...).length`. Pure: the stores are read by
 // the caller and passed in.
 
+import { atWork } from "../agents/status";
 import type { NavigationAsk } from "../browser/browser.svelte";
 import type { Needs } from "../kit/status";
 import type {
@@ -131,12 +132,14 @@ export function needs(source: NeedsSource): Need[] {
       add("failed", `failed:${session.id}`, session.id, since, { what: "failed", message: session.status.message });
   }
 
+  // Changes of an agent still at work wait for nobody yet: the agent may change them again.
+  const working = new Set(source.sessions.filter((s) => atWork(s.status)).map((s) => s.id));
   for (const review of source.reviews) {
     if (review.check?.state === "failed" && !review.check.stale && review.state === "open")
       add("failed", `check:${review.id}`, review.session, review.ready_ms, { what: "check", review });
     else if (review.state === "published" && review.pull_request?.status?.checks.some((c) => c.state === "failed"))
       add("failed", `pr-check:${review.id}`, review.session, review.ready_ms, { what: "pr-check", review });
-    else if (waitsForReview(review))
+    else if (waitsForReview(review) && !working.has(review.session))
       add("review", `review:${review.id}`, review.session, review.ready_ms, { what: "review", review });
   }
 

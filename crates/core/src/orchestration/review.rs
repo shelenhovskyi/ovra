@@ -1364,7 +1364,7 @@ async fn approve(
     // snapshot below either way.
     if busy(core, &entry.session) {
         return Err(conflict(
-            "the agent is still working on these changes; approve once it is idle or stopped",
+            "The agent is still working on these changes. Keep them once it finishes.",
         ));
     }
     if commit.as_deref().is_some_and(|m| m.trim().is_empty()) {
@@ -1597,7 +1597,7 @@ async fn take(
     }
     if busy(core, &entry.session) {
         return Err(conflict(
-            "the worker is at work again; replace once it is idle or stopped",
+            "The agent is working again. Try once it finishes.",
         ));
     }
     let waits = direct_touched(core, &entry.project).await;
@@ -1764,7 +1764,7 @@ async fn undo_keep(core: &Core, id: &ReviewId) -> Result<(ReviewItem, Vec<String
     }
     if busy(core, &entry.session) {
         return Err(conflict(
-            "the agent is at work again; undo the keep once it is idle or stopped",
+            "The agent is working again. Undo the keep once it finishes.",
         ));
     }
     let mut conflicts = Vec::new();

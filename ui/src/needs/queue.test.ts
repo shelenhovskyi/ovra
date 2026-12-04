@@ -105,10 +105,12 @@ describe("needs", () => {
     const list = needs(
       source({
         sessions: [
-          session("c"),
+          session("c", "idle"),
           session("w", "failed"),
           session("planning", "working", { planning: true }),
           session("kept", "idle"),
+          session("busy", "working"),
+          session("next", "queued"),
         ],
         tasks: [task("t", "c", ["w"])],
         // Its session was closed by the person.
@@ -118,6 +120,9 @@ describe("needs", () => {
           review("kept", 1, { state: "approved" }),
           review("w", 1, { files: [{ path: "a", by: "outside" }] as ReviewItem["files"] }),
           review("c", 1, { check: { state: "failed", command: "x", stale: true } }),
+          // Its agent is still at work: the changes may change again, Keep would be refused.
+          review("busy", 1),
+          review("next", 1),
         ],
       }),
     );

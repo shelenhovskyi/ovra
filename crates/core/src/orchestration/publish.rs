@@ -231,7 +231,7 @@ async fn reviewed(core: &Core, entry: &review::Entry, seen: Seen) -> Result<Stri
     };
     if review::busy(core, &entry.session) {
         return Err(conflict(
-            "the worker is still working on these changes; try once it is idle or stopped",
+            "The agent is still working on these changes. Try once it finishes.",
         ));
     }
     let snapshot = core

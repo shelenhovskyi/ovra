@@ -32,6 +32,15 @@ export function isEnded(status: AgentStatus): boolean {
   return status.state === "stopped" || status.state === "failed";
 }
 
+/**
+ * Whether the session may still change its files: anything but idle or
+ * ended, queued too. Its changes wait for no decision until then: the core
+ * refuses Keep while it works (`review.approve`).
+ */
+export function atWork(status: AgentStatus | null | undefined): boolean {
+  return !!status && status.state !== "idle" && !isEnded(status);
+}
+
 /** Whether the session is being prepared, starting or in a turn. */
 export function isBusy(status: AgentStatus | null): boolean {
   return (

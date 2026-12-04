@@ -2,6 +2,7 @@
 // Test-only host: a task's Review tab and its decision bar, as the sheet
 // mounts them (or the bar alone, as the dock does), with the shell's context
 // and key handling.
+import type { AgentSessions } from "../agents/sessions.svelte";
 import Keybindings from "../keys/Keybindings.svelte";
 import type { Transport } from "../lib/transport";
 import { provideOvra } from "../shell/context";
@@ -17,7 +18,15 @@ let {
   tab = true,
   onshow,
   workspace = new Workspace(),
-}: { transport: Transport; review: OpenReview; tab?: boolean; onshow?: () => void; workspace?: Workspace } = $props();
+  sessions,
+}: {
+  transport: Transport;
+  review: OpenReview;
+  tab?: boolean;
+  onshow?: () => void;
+  workspace?: Workspace;
+  sessions?: AgentSessions;
+} = $props();
 
 // svelte-ignore state_referenced_locally
 provideOvra({ transport, workspace });
@@ -26,4 +35,4 @@ provideOvra({ transport, workspace });
 <Keybindings />
 <UndoDecision {review} />
 {#if tab}<ReviewTab {review} />{/if}
-<DecisionBar {review} {onshow} />
+<DecisionBar {review} {onshow} {sessions} />

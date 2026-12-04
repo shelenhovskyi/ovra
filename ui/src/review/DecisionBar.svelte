@@ -20,6 +20,7 @@
 // part kept first (docs/specs/keep-all-parts.md).
 import { tick, untrack } from "svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
+import { atWork } from "../agents/status";
 import { updatedText } from "../inbox/behind";
 import { gitWarning, notCopiedHint } from "../inbox/describe";
 import { registerBoardCommand } from "../keys/board-commands";
@@ -97,6 +98,12 @@ $effect(() => {
   });
 });
 const keeps = $derived(review.keeps);
+/**
+ * The agent is still at work on these changes: nothing is decided yet, so no
+ * bar stands under its Thinking (the core would refuse Keep). A split task
+ * says which part Keep all waits for instead.
+ */
+const working = $derived(!review.split && open.some((i) => atWork(sessions?.byId.get(i.session)?.status)));
 const busy = $derived(review.busy);
 const failed = $derived(failedCheck(open));
 const waits = $derived(keeps.map((i) => keepWaits(i, review.looksAt(i).unseen(i))).find((w) => w !== null) ?? null);
@@ -210,7 +217,7 @@ function tickText(t: { item: ReviewItem; label: string; waits: string | null }):
 }
 
 async function keep(): Promise<void> {
-  if (busy || waits !== null || keeps.length === 0) return;
+  if (working || busy || waits !== null || keeps.length === 0) return;
   if (await review.keep()) decided();
 }
 
@@ -316,7 +323,7 @@ function typing(): boolean {
 }
 
 $effect(() =>
-  keys
+  keys && !working
     ? registerBoardCommand("review.keep", () => {
         if (typing()) return;
         // Never nothing (KEY-13): what Keep waits for is read out.
@@ -328,12 +335,12 @@ $effect(() =>
 
 // The bar's other answers, from the palette (Show changes also by key): the open task's verbs (design-leads 6A).
 $effect(() =>
-  keys && !shown
+  keys && !shown && !working
     ? registerBoardCommand("review.show_changes", () => (typing() ? undefined : showChanges()))
     : undefined,
 );
-$effect(() => (keys ? registerBoardCommand("review.ask", () => void ask()) : undefined));
-$effect(() => (keys ? registerBoardCommand("review.discard", () => void discard()) : undefined));
+$effect(() => (keys && !working ? registerBoardCommand("review.ask", () => void ask()) : undefined));
+$effect(() => (keys && !working ? registerBoardCommand("review.discard", () => void discard()) : undefined));
 
 // Words put in the box from elsewhere (a second opinion's problem) open it, for the person to send.
 $effect(() => {
@@ -351,6 +358,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
 </script>
 
 <svelte:window bind:innerWidth={windowWidth} />
+{#if !working}
 <div class="bar" class:compact data-testid="review-decision" bind:this={barEl} {@attach measure}>
   {#if open.length === 0}
     {#each partly as item (item.id)}
@@ -482,6 +490,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
     {/if}
   {/if}
 </div>
+{/if}
 
 <style>
   .bar {

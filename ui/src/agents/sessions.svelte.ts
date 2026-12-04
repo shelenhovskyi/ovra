@@ -37,7 +37,7 @@ import { failedLabel } from "./errors";
 import { agentPrefs } from "./prefs.svelte";
 import { providerName } from "./providers.svelte";
 import { pressureNote, waitingLabel } from "./resources";
-import { isBusy, isEnded, statusLabel } from "./status";
+import { atWork, isBusy, isEnded, statusLabel } from "./status";
 import { diskTotal, preparingLabel, waitingReason } from "./worktrees";
 
 /** A session's part in a task, if it has one. */
@@ -218,9 +218,13 @@ export class AgentSessions {
     }
   }
 
-  /** Whether any of `id`'s review items waits for the person, as the inbox counts it. */
+  /**
+   * Whether any of `id`'s review items waits for the person, as the inbox
+   * counts it. Not while its agent is still at work: the changes may change
+   * again and Keep would be refused, so the task is Working, not Ready.
+   */
   waitsForReview(id: SessionId): boolean {
-    return this.waitingReview.has(id);
+    return this.waitingReview.has(id) && !atWork(this.byId.get(id)?.status);
   }
 
   /**

@@ -47,7 +47,7 @@ pub(super) async fn discard(core: &Core, id: &ReviewId, path: &str, hunk: Hunk) 
     hunk.check()?;
     let path = RelPath::parse(path)?;
     let entry = review::find(core, id)?;
-    workable(core, &entry, "discard parts")?;
+    workable(core, &entry, "Discard parts")?;
     let files = review::files(core, &entry).await?;
     let file = files
         .iter()
@@ -132,7 +132,7 @@ pub(super) async fn undo(core: &Core, id: &ReviewId) -> Result<Done> {
     let Some(discarded) = entry.discarded.clone() else {
         return Err(conflict("there is no discard to undo"));
     };
-    workable(core, &entry, "undo the discard")?;
+    workable(core, &entry, "Undo the discard")?;
     let path = RelPath::parse(&discarded.path)?;
     let ws = entry.workspace.clone();
     let worktrees = core.worktrees();
@@ -174,7 +174,7 @@ fn workable(core: &Core, entry: &Entry, what: &str) -> Result<()> {
     review::check_open(entry)?;
     if review::busy(core, &entry.session) {
         return Err(conflict(format!(
-            "the agent is still working on these changes; {what} once it is idle or stopped"
+            "The agent is still working on these changes. {what} once it finishes."
         )));
     }
     Ok(())

@@ -94,3 +94,15 @@ it("renames a task and shows the core's name for it", async () => {
   expect(sessions.inProject("p1").map((s) => s.title)).toEqual(["Fix the login page"]);
   await expect(sessions.rename("s1", "   ")).rejects.toThrow();
 });
+
+it("says a session's changes wait for review only once its agent stopped working on them", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix sync", { state: "working" });
+  core.reviews = [review("r1", { session: "s1" })];
+  const sessions = new AgentSessions(core);
+  await sessions.load("p1");
+  await sessions.loadReviews("p1");
+  expect(sessions.waitsForReview("s1")).toBe(false);
+  core.status("s1", { state: "idle" });
+  expect(sessions.waitsForReview("s1")).toBe(true);
+});

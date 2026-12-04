@@ -3,6 +3,7 @@ import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
+import { review } from "../inbox/fake-review";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { RESULT_MS } from "./footer";
 import { openTask } from "./open-task.svelte";
@@ -49,4 +50,24 @@ it("shows the task's request, then the answer's result line in its place, then t
   expect(footer.box).toEqual({ kind: "result", text: "Allowed" });
   vi.advanceTimersByTime(RESULT_MS);
   expect(footer.box.kind).toBe("composer");
+});
+
+it("keeps the composer while the agent still works on its changes, and shows the decision once it is idle", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Upgrade sqlx", { state: "working" });
+  core.reviews = [review("r1", { session: "s1" })];
+  const sessions = agentSessions(core);
+  await sessions.show("p1");
+  const inbox = reviewInbox(core);
+  await inbox.show("p1");
+  const task = openTask(core, {
+    session: () => sessions.byId.get("s1") ?? null,
+    focusReply: async () => undefined,
+    openFile: () => undefined,
+  });
+  const footer = new SheetFooter(task, { sessions, approvals: approvalQueue(core), boards: taskBoards(core), inbox });
+  // Keep would be refused while it works: no bar under its Thinking.
+  expect(footer.box.kind).toBe("composer");
+  core.status("s1", { state: "idle" });
+  expect(footer.box.kind).toBe("decision");
 });

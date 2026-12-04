@@ -262,7 +262,7 @@ async fn update_checked(
     }
     if review::busy(core, &entry.session) {
         return Err(conflict(
-            "the agent is still working on these changes; update once it is idle or stopped",
+            "The agent is still working on these changes. Bring in project changes once it finishes.",
         ));
     }
     // What came in would reach a pull request unseen: the next push picks

@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AgentSessions } from "../agents/sessions.svelte";
 import { change, FakeReviewCore, review } from "../inbox/fake-review";
 import { ReviewInbox } from "../inbox/reviews.svelte";
 import { announced } from "../kit/announce.svelte";
@@ -33,7 +34,7 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-async function setup(item: ReviewItem, host: { tab?: boolean; onshow?: () => void } = {}) {
+async function setup(item: ReviewItem, host: { tab?: boolean; onshow?: () => void; sessions?: AgentSessions } = {}) {
   const core = new FakeReviewCore();
   core.items = [item];
   const inbox = new ReviewInbox(core);
@@ -52,6 +53,15 @@ const press = (code: string, extra: KeyboardEventInit) =>
   window.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true, ...extra }));
 
 describe("a task's Review tab", () => {
+  it("shows no decision bar while the agent still works on the changes, and Keep's key does nothing", async () => {
+    const sessions = { byId: new Map([["s1", { status: { state: "working" } }]]) } as unknown as AgentSessions;
+    const { core } = await setup(review("r1"), { tab: false, sessions });
+    expect(target.querySelector("[data-testid=review-decision]")).toBeNull();
+    press("KeyK", { metaKey: true, ctrlKey: true, shiftKey: true });
+    await settle();
+    expect(core.sent("review.approve")).toHaveLength(0);
+  });
+
   it("plays the agent's recording frame by frame, at the pace it was recorded", async () => {
     const core = new FakeReviewCore();
     core.items = [review("r1")];
