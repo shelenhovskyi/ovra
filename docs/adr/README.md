@@ -18,3 +18,5 @@ layout of `docs/specs/redesign-board.md`):
   through Xcode's own tools (accepted).
 - [0024](0024-bypass.md) Bypass: a level where nothing asks, the
   default for new projects (accepted).
+- [0026](0026-task-boundary.md) The task boundary: the sandbox decides,
+  not the command's text (accepted).
