@@ -37,7 +37,7 @@ async function retry(skip: boolean): Promise<void> {
 }
 </script>
 
-<div class="setup" data-testid="worker-setup" role="group" aria-label="Worktree setup">
+<div class="setup" data-testid="worker-setup" data-session={session} role="group" aria-label="Worktree setup">
   {#if secrets.length > 0}
     <p class="note" data-testid="worker-setup-secrets">
       Copied into this worker's folder, where its agent can read them: {secrets.join(", ")}. For tokens, use

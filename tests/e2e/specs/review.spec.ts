@@ -403,12 +403,14 @@ test("a part is prepared, its setup fails, and Start anyway starts it", async ({
   await prepared.getByRole("button", { name: "Show output" }).click();
   await expect(prepared.getByTestId("worker-setup-log")).toHaveText("fake fail");
   await expect(prepared.getByRole("button", { name: "Retry" })).toBeVisible();
+  // Every part runs the same setup: the one started anyway is the one that leaves.
+  const started = task.locator(`[data-session="${await prepared.getAttribute("data-session")}"]`);
   await prepared.getByRole("button", { name: "Start anyway" }).click();
   // The part's agent starts in its copy and asks to write its notes, on the side's Parts tab.
   await page.getByTestId("centre-dock").getByRole("button", { name: "Open Parts" }).click();
   const write = page.getByTestId("part-chat").getByRole("group", { name: "Approval: Wants to change a file" });
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
-  await expect(prepared).toHaveCount(0);
+  await expect(started).toHaveCount(0);
 });
 test("a task in your folder: files that can run code and git hooks need a look before Keep", async ({ page }) => {
   const dir = await openGitProject(page, "ovra-review-protected-");
