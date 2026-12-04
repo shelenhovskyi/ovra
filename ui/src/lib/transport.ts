@@ -63,8 +63,10 @@ export interface Transport {
   openPreview?(url: string): Promise<void>;
   /** Draws the whole window at `scale` (1 is the default size; Settings > General). Absent in a browser tab. */
   setZoom?(scale: number): Promise<void>;
-  /** Keys of the waiting things the person picks in the menu-bar icon's menu. Laptop's app window only. */
+  /** Keys of the rows the person picks in the menu-bar icon's menu. Laptop's app window only. */
   onOpenNeed?(listener: (key: string) => void): () => void;
+  /** Allow or Deny the person picked for a task's one approval in the menu-bar icon's menu. Laptop's app window only. */
+  onAnswerNeed?(listener: (key: string, allow: boolean) => void): () => void;
   /** How far an install's upload is, in bytes. Laptop's app window only. */
   onInstallProgress?(listener: (id: string, sent: number, total: number) => void): () => void;
 }
@@ -73,11 +75,26 @@ export interface Transport {
 export type Attention = {
   /** The menu-bar icon is on (Settings > General). */
   icon: boolean;
-  /** The Dock badge counts what waits. */
+  /** The Dock badge counts the tasks that need the person. */
   badge: boolean;
-  working: number;
-  /** Everything that waits, in the Needs you order: its key and one line. */
-  needs: { key: string; title: string }[];
+  /** The system draws dark: the icon's coloured dot is drawn for a dark menu bar. */
+  dark: boolean;
+  /** One row per task: those that need the person in the Needs you order, then those at work. */
+  tasks: AttentionTask[];
+};
+
+/** A task's row in the menu-bar icon's menu. */
+export type AttentionTask = {
+  /** Its first waiting entry's key (`Need.key`), or `working:<lead>`; handed back when picked. */
+  key: string;
+  /** Its project's name while several are open, else "". */
+  project: string;
+  title: string;
+  /** What waits ("Wants to run npm test", "3 approvals"), or how long it has worked ("12 min"). */
+  line: string;
+  state: "needs" | "review" | "working";
+  /** Its one approval's request, spelled out: the menu answers it with Allow or Deny. Null otherwise. */
+  ask: string | null;
 };
 
 /** A remote machine as its window knows it: from the app, never from the machine. */
@@ -217,6 +234,7 @@ type AppMessage =
   | { frame: string }
   | { menu: string }
   | { need: string }
+  | { answer: { key: string; allow: boolean } }
   | { drop: WindowDrop }
   | { dragOver: Point | null }
   | { sshStatus: RemoteLink & { id: string } }
@@ -259,6 +277,7 @@ export function connectTauri(): Transport {
   const linkListeners = new Set<(id: string, link: RemoteLink) => void>();
   const installListeners = new Set<(id: string, sent: number, total: number) => void>();
   const needListeners = new Set<(key: string) => void>();
+  const answerListeners = new Set<(key: string, allow: boolean) => void>();
   // Everything the app tells this window comes on the window's own channel:
   // app events would reach every window, a remote machine's too.
   const ready = import("@tauri-apps/api/core").then(async (core) => {
@@ -266,6 +285,8 @@ export function connectTauri(): Transport {
       if ("frame" in message) router.deliver(message.frame);
       else if ("menu" in message) for (const listener of menuListeners) listener(message.menu);
       else if ("need" in message && !machine) for (const listener of needListeners) listener(message.need);
+      else if ("answer" in message && !machine)
+        for (const listener of answerListeners) listener(message.answer.key, message.answer.allow === true);
       else if ("drop" in message) for (const listener of dropListeners) listener(message.drop);
       // The app follows the drag too, so its position is in CSS pixels on every platform.
       else if ("dragOver" in message) for (const listener of overListeners) listener(message.dragOver);
@@ -366,6 +387,10 @@ export function connectTauri(): Transport {
     onOpenNeed: (listener: (key: string) => void) => {
       needListeners.add(listener);
       return () => needListeners.delete(listener);
+    },
+    onAnswerNeed: (listener: (key: string, allow: boolean) => void) => {
+      answerListeners.add(listener);
+      return () => answerListeners.delete(listener);
     },
   });
 }

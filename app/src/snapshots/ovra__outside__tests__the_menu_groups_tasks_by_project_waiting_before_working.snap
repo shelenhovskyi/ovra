@@ -1,0 +1,16 @@
+---
+source: app/src/outside.rs
+expression: outline(&lines(&attention))
+---
+[ovra]
+Needs Fix login · Run npm test > (npm test) Allow | Deny | Open task -> tool:7
+Needs CRM setup · 2 approvals -> tool:8
+Working Add tests · 12 min -> working:s1
+[spark]
+Review Sort imports · 3 changed files -> review:3
+Working Dark mode -> working:s2
+---
+Tell the Coordinator…
+Open Ovra
+---
+Quit Ovra

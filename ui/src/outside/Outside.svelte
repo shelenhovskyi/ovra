@@ -1,23 +1,77 @@
 <script lang="ts">
 // Ovra outside its window, in the desktop app: keeps the menu-bar icon and
-// the Dock badge on what waits, hands the app the person's shortcut, and
-// opens what the person picks in the icon's menu. Nothing on the page.
+// the Dock badge on what waits and what runs, hands the app the person's
+// shortcut, opens what the person picks in the icon's menu and sends the
+// Allow or Deny picked there. Nothing on the page.
+import { taskMark } from "../access/levels";
 import { agentSessions } from "../agents/sessions.svelte";
+import { approvalQueue } from "../approvals/queue.svelte";
+import { runsAway } from "../approvals/runs-in";
+import { sessionBrowsers } from "../browser/browser.svelte";
+import type { ProjectId } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
+import { intoProjectOf } from "../needs/project";
+import type { Need } from "../needs/queue";
 import { showNeed } from "../needs/walk.svelte";
 import { useOvra } from "../shell/context";
-import { attentionOf } from "./attention";
+import { openProjects } from "../shell/open-projects.svelte";
+import { attentionOf, workingKey } from "./attention";
 import { outsidePrefs } from "./prefs.svelte";
 
 const { transport, workspace } = useOvra();
 const needs = liveNeeds(transport);
 const sessions = agentSessions(transport);
+const approvals = approvalQueue(transport);
+const browsers = sessionBrowsers(transport);
+const projects = openProjects();
+
+/** Whether the system draws dark, as the menu bar does. */
+let dark = $state(true);
+$effect(() => {
+  if (typeof matchMedia !== "function") return;
+  const query = matchMedia("(prefers-color-scheme: light)");
+  const follow = () => (dark = !query.matches);
+  follow();
+  query.addEventListener("change", follow);
+  return () => query.removeEventListener("change", follow);
+});
+
+/** The clock a working task's minutes are read against: a tick a minute while the icon is on. */
+let now = $state(Date.now());
+$effect(() => {
+  if (!outsidePrefs.icon) return;
+  now = Date.now();
+  const tick = setInterval(() => (now = Date.now()), 60_000);
+  return () => clearInterval(tick);
+});
+
+function projectName(id: ProjectId | undefined): string {
+  if (projects.list.length < 2) return "";
+  return projects.list.find((p) => p.id === id)?.name ?? "";
+}
+
+/** What the Needs you row says beside Allow (`NeedsButton.svelte`): the menu leaves such requests to the window. */
+function warning(need: Need): string {
+  if (need.kind !== "approval") return "";
+  const info = sessions.byId.get(need.session);
+  const mark = info ? taskMark(info) : null;
+  if (mark) return mark;
+  return need.what === "tool" ? runsAway(need.request, info?.mode, workspace.project) : "";
+}
 
 const attention = $derived(
-  attentionOf(needs.list, [...sessions.byId.values()], sessions.closed, {
-    icon: outsidePrefs.icon,
-    badge: outsidePrefs.badge,
-  }),
+  attentionOf(
+    {
+      needs: needs.list,
+      sessions: [...sessions.byId.values()],
+      hidden: sessions.closed,
+      roles: sessions.roles,
+      projectName,
+      warning,
+      now,
+    },
+    { icon: outsidePrefs.icon, badge: outsidePrefs.badge, dark },
+  ),
 );
 
 /** What the app shows now, so an unchanged list is not sent again. */
@@ -53,7 +107,30 @@ $effect(() => {
 $effect(() =>
   transport.onOpenNeed?.((key) => {
     const need = needs.list.find((n) => n.key === key);
-    if (need) void showNeed(transport, workspace, need);
+    if (need) {
+      void showNeed(transport, workspace, need);
+      return;
+    }
+    const lead = [...sessions.byId.keys()].find((id) => workingKey(id) === key);
+    if (lead)
+      void intoProjectOf(transport, workspace, lead).then(() =>
+        workspace.openSheet({ kind: "task", session: lead, tab: "conversation" }),
+      );
+  }),
+);
+
+// Allow or Deny from the icon's menu answers as the row's buttons in Needs
+// you do, and only a task's one approval: the menu offers no more than that.
+// A failed answer says nothing here on purpose: the row stays in the menu and
+// in Needs you, where it can be answered again.
+$effect(() =>
+  transport.onAnswerNeed?.((key, allow) => {
+    // Only what the menu offers now: a warning that came since the menu was drawn takes the offer back.
+    if (!attention.tasks.some((t) => t.key === key && t.ask !== null)) return;
+    const need = needs.list.find((n) => n.key === key);
+    if (!need) return;
+    if (need.what === "tool") void approvals.answer(need.request.id, allow ? "allow" : "deny");
+    else if (need.what === "site") void browsers.answer(need.ask, allow).catch(() => {});
   }),
 );
 </script>

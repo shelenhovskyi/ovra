@@ -1,8 +1,8 @@
 ---
 source: app/src/outside.rs
-expression: "outline(&lines(&Attention::default()))"
+expression: outline(&lines(&attention))
 ---
-(Nothing needs you)
+(Nothing going on)
 ---
 Tell the Coordinator…
 Open Ovra

@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
+import { sessionBrowsers } from "../browser/browser.svelte";
 import type { Attention } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
 import { outsidePrefs } from "./prefs.svelte";
@@ -28,6 +29,7 @@ afterEach(() => {
 function inApp() {
   const core = new FakeAgentCore();
   let pick: ((key: string) => void) | undefined;
+  let answer: ((key: string, allow: boolean) => void) | undefined;
   const sent: Attention[] = [];
   const shortcuts: (string | null)[] = [];
   let refuse: string | null = null;
@@ -41,8 +43,19 @@ function inApp() {
       pick = listener;
       return () => (pick = undefined);
     },
+    onAnswerNeed: (listener: (key: string, allow: boolean) => void) => {
+      answer = listener;
+      return () => (answer = undefined);
+    },
   });
-  return { core, sent, shortcuts, pick: (key: string) => pick?.(key), refuse: (why: string | null) => (refuse = why) };
+  return {
+    core,
+    sent,
+    shortcuts,
+    pick: (key: string) => pick?.(key),
+    answer: (key: string, allow: boolean) => answer?.(key, allow),
+    refuse: (why: string | null) => (refuse = why),
+  };
 }
 
 const field = (id: string) => target.querySelector<HTMLInputElement>(`[data-testid=${id}]`);
@@ -65,7 +78,7 @@ it("shows no fields where there is no app, as in a browser tab", async () => {
 it("tells the app what waits and opens what the person picks in the icon's menu", async () => {
   const { core, sent, pick } = inApp();
   const waiting = core.addSession("p1", "Fix login", { state: "failed", message: "exit 1" });
-  core.addSession("p1", "Sort imports", { state: "working" });
+  const busy = core.addSession("p1", "Sort imports", { state: "working" });
   const workspace = new Workspace();
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   void agentSessions(core).show("p1");
@@ -73,8 +86,11 @@ it("tells the app what waits and opens what the person picks in the icon's menu"
   expect(sent.at(-1)).toEqual({
     icon: false,
     badge: true,
-    working: 1,
-    needs: [{ key: expect.any(String), title: "Fix login · Failed: exit 1" }],
+    dark: expect.any(Boolean),
+    tasks: [
+      expect.objectContaining({ title: "Fix login", line: "Failed: exit 1", state: "needs", ask: null }),
+      expect.objectContaining({ key: `working:${busy.id}`, title: "Sort imports", state: "working" }),
+    ],
   });
   const count = sent.length;
   // The person turns the icon on: sent again; nothing changed: not sent.
@@ -85,9 +101,60 @@ it("tells the app what waits and opens what the person picks in the icon's menu"
   await settle();
   expect(sent.length).toBe(count + 1);
 
-  pick(sent.at(-1)?.needs[0]?.key ?? "");
+  pick(sent.at(-1)?.tasks[0]?.key ?? "");
   await settle();
   expect(workspace.place.sheet).toMatchObject({ kind: "task", session: waiting.id });
+  // A working task's row opens its conversation.
+  pick(`working:${busy.id}`);
+  await settle();
+  expect(workspace.place.sheet).toMatchObject({ kind: "task", session: busy.id, tab: "conversation" });
+});
+
+it("answers a task's one approval picked in the icon's menu, and nothing it was not offered", async () => {
+  const { core, sent, answer } = inApp();
+  const one = core.addSession("p1", "Fix login", { state: "waiting_for_approval" });
+  const two = core.addSession("p1", "Sort imports", { state: "waiting_for_approval" });
+  core.ask({ id: "q1", session: one.id, project: "p1", tool: "Bash", input: { command: "npm test" }, title: null });
+  core.ask({ id: "q2", session: two.id, project: "p1", tool: "Bash", input: { command: "ls" }, title: null });
+  core.ask({ id: "q3", session: two.id, project: "p1", tool: "Bash", input: { command: "pwd" }, title: null });
+  app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+  void agentSessions(core).show("p1");
+  await settle();
+  expect(sent.at(-1)?.tasks).toEqual([
+    expect.objectContaining({ key: "tool:q1", line: "Run npm test", ask: "npm test" }),
+    expect.objectContaining({ key: "tool:q2", line: "2 approvals", ask: null }),
+  ]);
+  // Two wait in that task: the menu offers no answer, and one sent anyway is dropped.
+  answer("tool:q2", true);
+  answer("tool:q1", true);
+  await settle();
+  expect(core.sent("permissions.answer").map((c) => c.params)).toEqual([{ id: "q1", decision: "allow" }]);
+  // Answered already, so no longer listed: a late pick sends nothing.
+  answer("tool:q1", false);
+  answer("tool:gone", true);
+  await settle();
+  expect(core.sent("permissions.answer")).toHaveLength(1);
+  // A warning that comes after the menu was drawn takes its Allow back.
+  core.ask({ id: "q4", session: one.id, project: "p1", tool: "Bash", input: { command: "ls" }, title: null });
+  core.sandboxed(one.id, { name: "bwrap", network: "open", gaps: [] });
+  await settle();
+  answer("tool:q4", true);
+  await settle();
+  expect(core.sent("permissions.answer")).toHaveLength(1);
+});
+
+it("answers a site request picked in the icon's menu", async () => {
+  const { core, answer } = inApp();
+  const page = core.addSession("p1", "Check docs", { state: "working" });
+  app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+  void agentSessions(core).show("p1");
+  sessionBrowsers(core).asks = [{ page: "pg", session: page.id, origin: "https://a.test" }];
+  await settle();
+  answer("site:pg:https://a.test", false);
+  await settle();
+  expect(core.sent("browser.answer_navigation").map((c) => c.params)).toEqual([
+    { page: "pg", origin: "https://a.test", allow: false, script: undefined },
+  ]);
 });
 
 it("sets the shortcut, says why the app refused one, records other keys and turns it off", async () => {

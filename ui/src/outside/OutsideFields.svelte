@@ -43,7 +43,7 @@ function record(event: KeyboardEvent): void {
   <div class="xrow">
     <span class="text">
       <label for="outside-icon">Icon in the menu bar</label>
-      <span class="hint" id="outside-icon-why">Shows what needs you.</span>
+      <span class="hint" id="outside-icon-why">Shows what needs you and what runs.</span>
     </span>
     <input
       id="outside-icon"

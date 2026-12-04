@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
-import type { SessionId } from "../lib/protocol";
+import type { SessionRole } from "../agents/sessions.svelte";
+import { claudeCall } from "../approvals/claude-calls";
+import type { ReviewItem, SessionId } from "../lib/protocol";
 import type { Need } from "../needs/queue";
 import { attentionOf } from "./attention";
 import { pressedKeys } from "./keys";
@@ -23,19 +25,55 @@ const failed = (lead: SessionId): Need => ({
   since: null,
 });
 
-it("lists each waiting thing as its task and what waits, and counts the agents at work", () => {
-  const attention = attentionOf([failed(fix.id), failed(sort.id)], [fix, sort, queued, gone], new Set([gone.id]), {
-    icon: true,
-    badge: false,
-  });
+const review = (session: SessionId): Need => ({
+  what: "review",
+  review: { files: [{ path: "a.ts", by: "agent" }] } as unknown as ReviewItem,
+  key: `review:${session}`,
+  kind: "review",
+  lead: session,
+  session,
+  task: null,
+  since: null,
+});
+
+it("lists one row per task: what waits in the Needs you order, then the tasks at work and for how long", () => {
+  const lead = core.addSession("p2", "Split task", { state: "working" });
+  const part = core.addSession("p2", "Part one", { state: "working" });
+  lead.status_since_ms = 50_000;
+  part.status_since_ms = 40_000;
+  const roles = new Map<SessionId, SessionRole>([
+    [lead.id, { kind: "coordinator", task: "t1" }],
+    [part.id, { kind: "worker", task: "t1", name: "one", branch: "b", worktree: "/w" } as SessionRole],
+  ]);
+  sort.status_since_ms = 1_000;
+  const attention = attentionOf(
+    {
+      needs: [failed(fix.id), { ...failed(fix.id), key: "failed:again" }, review(sort.id)],
+      sessions: [fix, sort, queued, gone, lead, part],
+      hidden: new Set([gone.id]),
+      roles,
+      projectName: (id) => (id === "p2" ? "spark" : ""),
+      warning: () => "",
+      now: 13 * 60_000 + 40_000,
+    },
+    { icon: true, badge: false, dark: true },
+  );
   expect(attention).toEqual({
     icon: true,
     badge: false,
-    // Queued has not begun; the closed one is hidden.
-    working: 1,
-    needs: [
-      { key: `failed:${fix.id}`, title: "Fix login · Failed: exit 1" },
-      { key: `failed:${sort.id}`, title: "Untitled task · Failed: exit 1" },
+    dark: true,
+    tasks: [
+      { key: `failed:${fix.id}`, project: "", title: "Fix login", line: "2 failed steps", state: "needs", ask: null },
+      {
+        key: `review:${sort.id}`,
+        project: "",
+        title: "Untitled task",
+        line: "1 changed file",
+        state: "review",
+        ask: null,
+      },
+      // Queued has not begun, the closed one is hidden, and a part at work is its task's, since the first began.
+      { key: `working:${lead.id}`, project: "spark", title: "Split task", line: "13 min", state: "working", ask: null },
     ],
   });
 });
@@ -77,4 +115,42 @@ it("keeps the menu-bar icon and shortcut off and the badge on until the person c
   const again = new OutsidePrefs(storage);
   expect([again.icon, again.badge, again.shortcut]).toEqual([true, false, "Alt+Space"]);
   expect(new OutsidePrefs({ getItem: () => "{", setItem: () => {} }).badge).toBe(true);
+});
+
+it("offers no answer for a request with a warning beside Allow, and spells out only what the row does not say", () => {
+  const ask = core.addSession("p1", "Fix login", { state: "waiting_for_approval" });
+  const tool = (id: string, command: string): Need => ({
+    what: "tool",
+    request: {
+      id,
+      session: ask.id,
+      project: "p1",
+      tool: "Bash",
+      input: { command },
+      title: null,
+      call: claudeCall("Bash", { command }),
+    },
+    key: `tool:${id}`,
+    kind: "approval",
+    lead: ask.id,
+    session: ask.id,
+    task: null,
+    since: null,
+  });
+  const of = (need: Need, warning: string) =>
+    attentionOf(
+      {
+        needs: [need],
+        sessions: [ask],
+        hidden: new Set(),
+        roles: new Map(),
+        projectName: () => "",
+        warning: () => warning,
+        now: 0,
+      },
+      { icon: true, badge: true, dark: false },
+    ).tasks[0];
+  expect(of(tool("q1", "npm test"), "")).toMatchObject({ line: "Run npm test", ask: "npm test" });
+  expect(of(tool("q2", "npm test"), "No sandbox")).toMatchObject({ line: "Wants to run a command", ask: null });
+  expect(of(tool("q3", "npm test"), "Runs outside the project")?.ask).toBeNull();
 });

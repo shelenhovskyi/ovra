@@ -140,7 +140,12 @@ describe("Ovra outside its window", () => {
   it("tells the app what waits, the person's shortcut and the window's size, and passes on refusals", async () => {
     tauri.state.channel = null;
     const transport = connectTauri();
-    const attention = { icon: true, badge: true, working: 1, needs: [{ key: "tool:1", title: "Fix login" }] };
+    const attention = {
+      icon: true,
+      badge: true,
+      dark: true,
+      tasks: [{ key: "tool:1", project: "", title: "Fix login", line: "Run ls", state: "needs" as const, ask: "ls" }],
+    };
     tauri.invoke.mockResolvedValueOnce(null);
     await transport.setAttention?.(attention);
     expect(tauri.invoke).toHaveBeenCalledWith("ovra_attention", { attention });
@@ -169,6 +174,22 @@ describe("Ovra outside its window", () => {
     off?.();
     send({ need: "tool:2" });
     expect(picked).toEqual(["tool:1"]);
+  });
+
+  it("hands Allow or Deny picked in the icon's menu to listeners", async () => {
+    tauri.state.channel = null;
+    const transport = connectTauri();
+    const answers: unknown[] = [];
+    const off = transport.onAnswerNeed?.((key, allow) => answers.push([key, allow]));
+    await vi.waitFor(() => expect(tauri.state.channel).not.toBeNull());
+    send({ answer: { key: "tool:1", allow: true } });
+    send({ answer: { key: "tool:2", allow: false } });
+    off?.();
+    send({ answer: { key: "tool:3", allow: true } });
+    expect(answers).toEqual([
+      ["tool:1", true],
+      ["tool:2", false],
+    ]);
   });
 });
 
@@ -205,6 +226,7 @@ describe("a remote machine's Tauri window", () => {
     expect(transport.setGlobalShortcut).toBeUndefined();
     expect(transport.openPreview).toBeUndefined();
     expect(transport.onOpenNeed).toBeUndefined();
+    expect(transport.onAnswerNeed).toBeUndefined();
   });
 
   it("follows its own machine's link only", async () => {

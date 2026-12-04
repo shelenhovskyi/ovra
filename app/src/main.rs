@@ -5,6 +5,7 @@
 
 #[cfg(target_os = "macos")]
 mod frame_rate;
+mod glyph;
 mod mailbox;
 mod menu;
 mod outside;
