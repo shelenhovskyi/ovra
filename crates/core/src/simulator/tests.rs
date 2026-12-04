@@ -30,14 +30,14 @@ async fn fixture_with_terminals(
     files: &[&str],
     sims: FakeSimulators,
 ) -> (Core, ProjectId, Arc<FakeSimulators>, Arc<EchoTerminals>) {
-    built(files, sims, false).await
+    built(files, sims, None).await
 }
 
-/// With `sandboxed`, every agent runs in a sandbox with a limited network.
+/// With `network`, every agent runs in a sandbox with that network.
 async fn built(
     files: &[&str],
     sims: FakeSimulators,
-    sandboxed: bool,
+    network: Option<SandboxNetwork>,
 ) -> (Core, ProjectId, Arc<FakeSimulators>, Arc<EchoTerminals>) {
     let terminals = Arc::new(EchoTerminals::default());
     let fs = Arc::new(MemoryFs::default());
@@ -52,9 +52,9 @@ async fn built(
         .agents({
             let agent = ScriptedAgent::new(vec![vec![Step::Say("on it")]; 4]);
             *agent.sandbox.lock().unwrap_or_else(|e| e.into_inner()) =
-                sandboxed.then(|| SandboxReport {
+                network.map(|network| SandboxReport {
                     name: "test".into(),
-                    network: SandboxNetwork::Proxy,
+                    network,
                     gaps: Vec::new(),
                 });
             Arc::new(agent)
@@ -587,7 +587,8 @@ async fn ovra_types_a_kept_password_only_into_a_password_field_once_allowed() {
 #[tokio::test]
 async fn a_sandboxed_agent_runs_its_build_only_once_the_person_allows_it() {
     let files = ["App.xcodeproj/x", "build/App.app/Info.plist"];
-    let (core, _, sims, _) = built(&files, FakeSimulators::mac(), true).await;
+    let (core, _, sims, _) =
+        built(&files, FakeSimulators::mac(), Some(SandboxNetwork::Proxy)).await;
     let me = agent(&core, false).await;
     core.simulator_boot(&me, &iphone())
         .await
@@ -626,4 +627,36 @@ async fn a_sandboxed_agent_runs_its_build_only_once_the_person_allows_it() {
     );
     let apps = sims.apps.lock().map(|a| a.len()).unwrap_or_default();
     assert_eq!(apps, 3);
+}
+
+#[tokio::test]
+async fn a_sandbox_with_an_open_network_asks_too_and_launch_asks_first() {
+    let files = ["App.xcodeproj/x"];
+    let (core, _, _, _) = built(&files, FakeSimulators::mac(), Some(SandboxNetwork::Open)).await;
+    let me = agent(&core, false).await;
+    core.simulator_boot(&me, &iphone())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let mut rx = core.subscribe();
+    let person = async {
+        let request = loop {
+            if let Ok(Event::Permissions(PermissionsEvent::Requested(r))) = rx.recv().await {
+                break *r;
+            }
+        };
+        assert_eq!(request.tool, "RunBuild");
+        let answered = call(
+            &core,
+            json!({"method": "permissions.answer", "params": {
+                "id": request.id, "decision": "deny", "always": false}}),
+        )
+        .await;
+        assert!(answered.is_ok(), "{answered:?}");
+    };
+    let phone = iphone();
+    let (launched, ()) = tokio::join!(
+        core.simulator_launch(&me, &phone, "com.example.app"),
+        person
+    );
+    assert_eq!(code(launched), Err(ErrorCode::Forbidden));
 }

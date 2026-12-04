@@ -48,8 +48,6 @@ impl Sessions {
         let bound = secrets.list(project)?;
         let variables = bound
             .iter()
-            // A simulator password has none; kept apart all the same.
-            .filter(|s| !s.simulator)
             .filter_map(|s| Some((s.variable.clone()?, s.placeholder())))
             .collect();
         // It reaches its own provider's hosts, no other's (ADR 0011).

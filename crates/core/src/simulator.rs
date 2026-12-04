@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use crate::Core;
 use crate::agents::{AgentHost, ToolRequest};
 use crate::path::RelPath;
-use crate::protocol::agents::{SandboxNetwork, SessionId, SessionMode, ToolCall};
+use crate::protocol::agents::{SessionId, SessionMode, ToolCall};
 use crate::protocol::fs::{DirEntry, EntryKind};
 use crate::protocol::permissions::Decision;
 use crate::protocol::projects::ProjectId;
@@ -45,6 +45,8 @@ pub(crate) struct State {
     /// Sandboxed sessions the person allowed to run their build in the
     /// simulator, outside the sandbox (once a session).
     may_run: Mutex<HashSet<SessionId>>,
+    /// Held while a session's question about running its build waits.
+    run_gates: Mutex<HashMap<SessionId, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 impl State {
@@ -455,12 +457,21 @@ impl Core {
     /// launches one (ADR 0023). An unsandboxed one runs as the person
     /// already.
     async fn may_run_build(&self, caller: &ToolCaller) -> Result<(), ProtocolError> {
+        // Any sandbox, an open network too; and one not reported yet.
         let sandboxed = self.sessions().find(&caller.session, |s| {
-            s.info()
-                .sandbox
-                .is_some_and(|b| b.network != SandboxNetwork::Open)
+            let info = s.info();
+            info.sandbox.is_some() || !info.sandbox_reported
         })?;
         let state = self.simulator_state();
+        // Two first calls at once ask once.
+        let gate = state
+            .run_gates
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(caller.session.clone())
+            .or_default()
+            .clone();
+        let _gate = gate.lock().await;
         let allowed = |state: &State| {
             state
                 .may_run
