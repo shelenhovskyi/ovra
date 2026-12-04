@@ -660,3 +660,72 @@ async fn a_sandbox_with_an_open_network_asks_too_and_launch_asks_first() {
     );
     assert_eq!(code(launched), Err(ErrorCode::Forbidden));
 }
+
+/// Answers every `RunBuild` question with `decision`; how many came.
+async fn answer_runs(
+    core: &Core,
+    rx: &mut tokio::sync::broadcast::Receiver<Event>,
+    decision: &str,
+    until: usize,
+) -> usize {
+    let mut asked = 0;
+    while asked < until {
+        let Ok(Event::Permissions(PermissionsEvent::Requested(r))) = rx.recv().await else {
+            continue;
+        };
+        assert_eq!(r.tool, "RunBuild");
+        asked += 1;
+        let answered = call(
+            core,
+            json!({"method": "permissions.answer", "params": {
+                "id": r.id, "decision": decision, "always": false}}),
+        )
+        .await;
+        assert!(answered.is_ok(), "{answered:?}");
+    }
+    asked
+}
+
+#[tokio::test]
+async fn two_first_launches_at_once_ask_once() {
+    let files = ["App.xcodeproj/x"];
+    let (core, _, sims, _) =
+        built(&files, FakeSimulators::mac(), Some(SandboxNetwork::Proxy)).await;
+    let me = agent(&core, false).await;
+    core.simulator_boot(&me, &iphone())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let mut rx = core.subscribe();
+    let phone = iphone();
+    let (a, b, asked) = tokio::join!(
+        core.simulator_launch(&me, &phone, "com.example.app"),
+        core.simulator_launch(&me, &phone, "com.example.app"),
+        answer_runs(&core, &mut rx, "allow", 1),
+    );
+    assert_eq!((code(a), code(b), asked), (Ok(()), Ok(()), 1));
+    let more = std::iter::from_fn(|| rx.try_recv().ok())
+        .filter(|e| matches!(e, Event::Permissions(PermissionsEvent::Requested(_))))
+        .count();
+    assert_eq!(more, 0);
+    assert_eq!(sims.apps.lock().map(|a| a.len()).unwrap_or_default(), 2);
+}
+
+#[tokio::test]
+async fn a_session_whose_sandbox_is_not_reported_yet_asks() {
+    let (core, _, _) = fixture(&["App.xcodeproj/x"], FakeSimulators::mac()).await;
+    let me = agent(&core, false).await;
+    core.simulator_boot(&me, &iphone())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    // A new run: its process has not said how it runs yet.
+    core.sessions()
+        .find(&me.session, |s| s.restart())
+        .unwrap_or_else(|e| panic!("{e}"));
+    let mut rx = core.subscribe();
+    let phone = iphone();
+    let (launched, asked) = tokio::join!(
+        core.simulator_launch(&me, &phone, "com.example.app"),
+        answer_runs(&core, &mut rx, "deny", 1),
+    );
+    assert_eq!((code(launched), asked), (Err(ErrorCode::Forbidden), 1));
+}
