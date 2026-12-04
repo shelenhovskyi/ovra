@@ -26,3 +26,5 @@ layout of `docs/specs/redesign-board.md`):
   through their task's coordinator (accepted).
 - [0028](0028-the-coordinator-as-a-partner.md) The Coordinator as a
   partner: one conversation, a journal, how much it decides (accepted).
+- [0030](0030-the-lead-settles-reviews-on-the-persons-words.md) A task's
+  lead keeps or discards its parts' work on the person's words (accepted).
