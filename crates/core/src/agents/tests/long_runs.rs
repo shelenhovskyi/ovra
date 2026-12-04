@@ -9,7 +9,11 @@ struct Fx {
     runs: Arc<FakeLongRuns>,
     agent: Arc<ScriptedAgent>,
     sandbox: Arc<FakeSandbox>,
+    fs: Arc<MemoryFs>,
 }
+
+/// The folder of the session's Claude account.
+const ACCOUNT: &str = crate::test_path!("/home/me/.claude");
 
 /// A session whose agent starts and waits, then crashes on "crash".
 async fn fx(sandboxed: bool) -> Fx {
@@ -36,10 +40,16 @@ async fn fx_with(sandboxed: bool, access: Option<&str>, turns: Vec<Vec<Step>>) -
                 gaps: Vec::new(),
             });
     }
+    *agent
+        .account
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(ACCOUNT.into());
     let agent = Arc::new(agent);
     let sandbox = Arc::new(FakeSandbox::available());
+    let fs = Arc::new(MemoryFs::default());
     let core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
+        .fs(fs.clone())
         .agents(agent.clone())
         .long_runs(runs.clone())
         .sandbox(sandbox.clone())
@@ -58,6 +68,7 @@ async fn fx_with(sandboxed: bool, access: Option<&str>, turns: Vec<Vec<Step>>) -
         runs,
         agent,
         sandbox,
+        fs,
     }
 }
 
@@ -443,6 +454,7 @@ async fn an_ended_session_restored_after_a_quit_shows_no_long_run() {
     let build = |agent: ScriptedAgent| {
         Core::builder("test")
             .projects(projects.clone())
+            .fs(Arc::new(MemoryFs::default()))
             .sessions(kept.clone())
             .agents(Arc::new(agent))
             .long_runs(runs.clone())
@@ -468,4 +480,46 @@ async fn an_ended_session_restored_after_a_quit_shows_no_long_run() {
     let restored = &sessions(&second).await[0];
     assert!(restored.status.is_ended());
     assert!(restored.background.is_empty());
+}
+
+/// Calls `run_long` with nothing asked: it must answer by itself.
+async fn refused(fx: &Fx) -> Option<ErrorCode> {
+    let err = fx
+        .core
+        .run_long(&caller(), "make && xcodebuild test", "Run the tests")
+        .await
+        .err();
+    assert!(started(fx).is_empty());
+    err.map(|e| e.code)
+}
+
+#[tokio::test]
+async fn a_long_run_outside_the_sandbox_is_refused_where_the_accounts_settings_deny_it() {
+    let fx = fx(false).await;
+    fx.fs.put(
+        std::path::Path::new(ACCOUNT),
+        "settings.json",
+        r#"{"permissions": {"deny": ["Read(./.env)", "Bash(xcodebuild:*)"]}}"#,
+    );
+    assert_eq!(refused(&fx).await, Some(ErrorCode::Forbidden));
+}
+
+#[tokio::test]
+async fn a_long_run_outside_the_sandbox_is_refused_where_the_projects_settings_deny_it() {
+    let fx = fx(false).await;
+    let root = std::path::Path::new(crate::test_path!("/work/a"));
+    fx.fs.put(
+        root,
+        ".claude/settings.local.json",
+        r#"{"permissions": {"deny": ["Bash"]}}"#,
+    );
+    assert_eq!(refused(&fx).await, Some(ErrorCode::Forbidden));
+}
+
+#[tokio::test]
+async fn settings_ovra_cannot_read_refuse_a_long_run_outside_the_sandbox() {
+    let fx = fx(false).await;
+    let root = std::path::Path::new(crate::test_path!("/work/a"));
+    fx.fs.put(root, ".claude/settings.json", "{not json");
+    assert_eq!(refused(&fx).await, Some(ErrorCode::Forbidden));
 }

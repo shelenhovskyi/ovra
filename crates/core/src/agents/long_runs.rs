@@ -12,8 +12,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use super::{AgentHost, BeforeTool, SessionView, ToolRequest, now_ms, requests};
 use crate::Core;
 use crate::protocol::agents::{
-    BackgroundJob, BackgroundKind, BackgroundOutput, BoundaryGrant, MessageFrom, SessionId,
-    ToolCall, ToolKind,
+    AgentKind, BackgroundJob, BackgroundKind, BackgroundOutput, BoundaryGrant, MessageFrom,
+    SessionId, ToolCall, ToolKind,
 };
 use crate::protocol::permissions::{Decision, PermissionReason};
 use crate::protocol::{ErrorCode, ProtocolError};
@@ -113,7 +113,24 @@ impl Core {
             sessions.clone(),
             self.sink(),
         );
-        let contained = decide(&host, command, description).await?;
+        // Outside the sandbox, nothing the person's own Claude settings deny.
+        let unwrapped = if reported.is_some() {
+            None
+        } else {
+            match &spec {
+                Some(spec) if spec.agent != AgentKind::Claude => None,
+                Some(spec) => {
+                    let mut folders = vec![spec.cwd.clone()];
+                    if let Ok(project) = self.project_store().get(&caller.project) {
+                        folders.push(PathBuf::from(project.root));
+                    }
+                    let account = self.agent_runtime().account_dir(spec.config_dir.clone());
+                    super::claude_deny::refusal(self, account, &folders, command).await
+                }
+                None => Some(conflict("the session's settings are not known")),
+            }
+        };
+        let contained = decide(&host, command, description, unwrapped).await?;
         let line = CommandLine {
             program: PathBuf::from(SHELL),
             args: vec!["-c".into(), command.into()],
@@ -223,11 +240,13 @@ impl Core {
 
 /// Decides the command as the session's own shell call: refused, asked or
 /// allowed by the same rules. `Some`: it runs in the sandbox unasked, with
-/// these grants.
+/// these grants. Otherwise it runs as decided, `unwrapped` refuses it
+/// first when it would go outside the sandbox.
 async fn decide(
     host: &AgentHost,
     command: &str,
     description: &str,
+    unwrapped: Option<ProtocolError>,
 ) -> Result<Option<Vec<BoundaryGrant>>> {
     let tool = ToolRequest {
         name: "Bash".to_owned(),
@@ -245,6 +264,9 @@ async fn decide(
         BeforeTool::Ask(text) => Some(PermissionReason { text, kind: None }),
         BeforeTool::Proceed => None,
     };
+    if let Some(refused) = unwrapped {
+        return Err(refused);
+    }
     // Where the agent's own settings might let a command run unasked, this
     // follows only Ovra's rules: never less asked than the agent's call.
     let answer = host.ask(tool, None, reason).await;

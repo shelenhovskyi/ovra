@@ -21,6 +21,13 @@ Details: `docs/specs/long-runs.md`.
   where the session's commands are contained, the same `Sandbox::wrap`
   with the session's profile and no agent state. It never gets more
   access than the agent's own command.
+- A run that goes outside the sandbox (no sandbox, no containment) is
+  also refused where the person's own Claude settings deny the command
+  (owner's decision, 2026-12-04): the `permissions.deny` Bash rules of the
+  account's `settings.json` and the project's `.claude/settings.json` and
+  `.claude/settings.local.json`, read through the file service. Ovra
+  matches them more broadly than Claude, never more narrowly, and a
+  settings file it cannot read refuses the run.
 - A new service trait, `LongRuns`, runs it with its output to a log file
   in Ovra's data; `ovra-pty` implements it. The run joins the session's
   background list, and its end wakes the agent with an Ovra note: exit

@@ -29,7 +29,19 @@ process restarting:
   session's profile and none of the agent's own state. A sandbox that
   cannot wrap refuses: a long run never runs unwrapped instead. Outside
   the sandbox (Bypass, or no sandbox here) it runs as the agent's own
-  command would.
+  command would, and is refused where the person's own Claude settings
+  deny that command (below).
+- **Claude's deny rules hold outside the sandbox.** A Claude session's
+  own Bash call is refused by the `permissions.deny` rules of the
+  account's `settings.json` (`~/.claude` or the account's
+  `CLAUDE_CONFIG_DIR` folder) and the project's `.claude/settings.json`
+  and `.claude/settings.local.json`; Ovra reads those rules (only those
+  files, never the login) and refuses an unwrapped long run they name,
+  before the person is asked. Bare `Bash`, `Bash(prefix:*)`,
+  `Bash(exact)` and `*` wildcards all match as prefixes wherever a word
+  starts in the command, ignoring case, quotes and backslashes: broader
+  than Claude, never narrower. A settings file Ovra cannot read or
+  understand refuses the run, and says which.
 - **In the session's folder**, with its output (stdout and stderr) going
   to a log file in Ovra's data: `long-runs/<session>/<run>.log`.
 - **In the background list.** The run shows on the task's background line

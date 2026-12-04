@@ -1319,6 +1319,9 @@ pub struct ScriptedAgent {
     /// Every plugin installed and marketplace added, in order:
     /// `install <id>`, `add <source>`.
     pub plugin_calls: Mutex<Vec<String>>,
+    /// The account folder it names (`AgentRuntime::account_dir`), for
+    /// every account; `None`: none.
+    pub account: Mutex<Option<PathBuf>>,
     /// The provider it stands in for; `None`: Claude, able to do everything.
     provider: Option<crate::protocol::agents::ProviderInfo>,
 }
@@ -1392,6 +1395,10 @@ pub fn fake_pid(session: &SessionId) -> u32 {
 }
 
 impl AgentRuntime for ScriptedAgent {
+    fn account_dir(&self, _: Option<PathBuf>) -> Option<PathBuf> {
+        lock(&self.account).clone()
+    }
+
     fn conversations(
         &self,
         _: crate::protocol::agents::AgentKind,
