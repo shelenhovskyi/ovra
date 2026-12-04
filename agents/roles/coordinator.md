@@ -128,7 +128,8 @@ How to work:
    Name workers by their labels and never by Ovra's ids for reviews or
    board entries (r9, b4); the person never sees those. Work that waits
    for review already shows the person its own Keep: never ask them under
-   `## Needs you` to review or keep it.
+   `## Needs you` to review or keep it, and do not repeat there what you
+   already asked with `ask`: the person sees that question once.
 
 Ovra's note on a worker whose work was kept names the files it copied into
 the project. Say that work is in the project, moved, merged or done only for

@@ -1007,3 +1007,40 @@ async fn asked_to_keep_them_posted_the_coordinator_writes_a_note_and_is_quiet_ot
     });
     assert_eq!(replies, [1], "quiet when nobody asked");
 }
+
+/// What `core`'s task board asks the person and nobody answered yet.
+fn open_asks(core: &Core) -> Vec<String> {
+    crate::orchestration::board::open_questions(core, &ProjectId("p1".into()))
+        .into_iter()
+        .map(|q| q.text)
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lead_s_report_that_needs_the_person_asks_on_the_board_until_they_reply() {
+    let (core, _) = core_with(vec![(
+        vec!["flag"],
+        vec![
+            vec![Step::Say(
+                "Two ways to go.\n\n## Needs you\n- Keep the old flag or drop it?\n\n## Status\ndone: read it",
+            )],
+            vec![Step::Say("Dropped it.\n\nDone: dropped the flag.")],
+        ],
+    )])
+    .await;
+    let mut rx = core.subscribe();
+    let lead = start(&core, "Tidy the flag").await;
+    next_report(&mut rx).await;
+    assert_eq!(open_asks(&core), ["- Keep the old flag or drop it?"]);
+    // The same report settling again asks nothing new.
+    crate::orchestration::on_status(&core, &lead, &AgentStatus::Idle);
+    assert_eq!(open_asks(&core).len(), 1);
+    // The person answers in the task's own conversation.
+    ok(
+        &core,
+        json!({"method": "agents.send", "params": {"session": lead.0, "text": "Drop it"}}),
+    )
+    .await;
+    next_report(&mut rx).await;
+    assert!(open_asks(&core).is_empty());
+}

@@ -18,7 +18,9 @@ use super::{Result, State, conflict, forbidden, not_found, tasks};
 use crate::Core;
 use crate::agents;
 use crate::path::RelPath;
-use crate::protocol::agents::{AgentStatus, BoundaryGrant, SessionId, ToolCall, ToolKind};
+use crate::protocol::agents::{
+    AgentMessage, AgentStatus, BoundaryGrant, MessageFrom, SessionId, ToolCall, ToolKind,
+};
 use crate::protocol::audit::{AuditEvent, BoardEntryKind, DecidedBy};
 use crate::protocol::board::{
     Author, BoardEntry, BoardEvent, BoardRequest, BoardResponse, Choices, EntryBody, EntryId,
@@ -75,6 +77,18 @@ pub(super) struct Board {
     /// another message sent meanwhile leaves them out. Not saved.
     #[serde(skip)]
     sending: BTreeMap<SessionId, Vec<usize>>,
+    /// The lead's report whose `## Needs you` went on the board, and the
+    /// question it became ([`ask_from_report`]). Not saved.
+    #[serde(skip)]
+    from_report: Option<FromReport>,
+}
+
+/// A lead's report put to the person: where it is in the lead's
+/// transcript, and the question, until it is settled.
+#[derive(Debug, Clone)]
+struct FromReport {
+    at: usize,
+    question: Option<EntryId>,
 }
 
 /// What a caller is on the board.
@@ -1891,6 +1905,162 @@ pub(super) fn asks_person(state: &State, task: &TaskId, name: &str) -> Vec<Entry
         .filter(|e| matches!(&e.author, Author::Worker { name: n } if n == name))
         .map(|e| e.id.clone())
         .collect()
+}
+
+/// The lead `lead` ended a turn with a report whose `## Needs you` asks the
+/// person something (agents/roles/answers.md): it goes on the task's board
+/// as one question for the person, so the list, Needs you and the phone
+/// show it like an `ask` (ADR 0027), unless the lead already waits on a
+/// question there. The lead has it in its own words already, so it is not
+/// delivered to it. A person's message to the lead after the report
+/// settles it ([`settle_from_report`]).
+pub(super) fn ask_from_report(core: &Core, lead: &SessionId) {
+    let Ok(task) = tasks::of_coordinator(core, lead) else {
+        return;
+    };
+    let Ok(transcript) = core.sessions().find(lead, |s| s.transcript()) else {
+        return;
+    };
+    let Some((at, asked)) = report_needs(&transcript) else {
+        return;
+    };
+    if check_text(&asked, false).is_err() {
+        return;
+    }
+    let seat = Seat {
+        task,
+        author: Author::Coordinator,
+        phone: None,
+    };
+    let body = EntryBody::Question {
+        to: Recipient::Person,
+        text: asked,
+        choices: Box::default(),
+    };
+    let pushed = push(core, &seat, body, |board| {
+        let seen = board.from_report.as_ref().is_some_and(|r| r.at >= at);
+        let waits = open_for_person(&board.entries).iter().any(|id| {
+            board
+                .entries
+                .iter()
+                .any(|e| &e.id == id && e.author == Author::Coordinator)
+        });
+        if seen || waits {
+            return Err(conflict("the lead asks already"));
+        }
+        Ok(())
+    });
+    if let Ok((entry, _)) = pushed {
+        let state = core.orchestration_state();
+        if let Some(board) = state.lock().boards.get_mut(&seat.task.id) {
+            board.from_report = Some(FromReport {
+                at,
+                question: Some(entry.id),
+            });
+        }
+    }
+}
+
+/// The person wrote to the lead `lead` after the report whose question
+/// still waits on the board: they answered it in the task's conversation,
+/// so it no longer waits. Ovra says so on the board, not to the lead.
+pub(super) fn settle_from_report(core: &Core, lead: &SessionId) {
+    let Ok(task) = tasks::of_coordinator(core, lead) else {
+        return;
+    };
+    let question = {
+        let state = core.orchestration_state();
+        let state = state.lock();
+        match state
+            .boards
+            .get(&task.id)
+            .and_then(|b| b.from_report.clone())
+        {
+            Some(FromReport {
+                at,
+                question: Some(q),
+            }) => (at, q),
+            _ => return,
+        }
+    };
+    let Ok(transcript) = core.sessions().find(lead, |s| s.transcript()) else {
+        return;
+    };
+    let (at, question) = question;
+    let replied = transcript.iter().skip(at).any(|m| {
+        matches!(
+            m,
+            AgentMessage::UserText {
+                from: MessageFrom::Person,
+                ..
+            }
+        )
+    });
+    if !replied {
+        return;
+    }
+    let seat = Seat {
+        task,
+        author: Author::Ovra,
+        phone: None,
+    };
+    let body = EntryBody::Answer {
+        question: question.clone(),
+        text: "The person answered in the task's conversation.".into(),
+    };
+    let _ = push(core, &seat, body, |board| {
+        if let Some(r) = board.from_report.as_mut() {
+            r.question = None;
+        }
+        if answered(&board.entries, &question) {
+            return Err(conflict("that question has an answer already"));
+        }
+        Ok(())
+    });
+}
+
+/// Where the lead's latest report is in `transcript` and what its
+/// `## Needs you` section says, when it has one: the last text the lead
+/// wrote since the last message it got.
+fn report_needs(transcript: &[AgentMessage]) -> Option<(usize, String)> {
+    let start = transcript
+        .iter()
+        .rposition(|m| matches!(m, AgentMessage::UserText { .. }))
+        .map_or(0, |i| i + 1);
+    let (at, text) =
+        transcript
+            .iter()
+            .enumerate()
+            .skip(start)
+            .rev()
+            .find_map(|(i, m)| match m {
+                AgentMessage::AssistantText { text, parent: None } if !text.trim().is_empty() => {
+                    Some((i, text))
+                }
+                _ => None,
+            })?;
+    needs_section(text).map(|needs| (at, needs))
+}
+
+/// The text under a `## Needs you` heading, up to the next heading.
+fn needs_section(report: &str) -> Option<String> {
+    let heading = |line: &str| line.trim_start().starts_with('#');
+    let needs = |line: &str| {
+        heading(line)
+            && line
+                .trim()
+                .trim_start_matches('#')
+                .trim()
+                .eq_ignore_ascii_case("needs you")
+    };
+    let body: Vec<&str> = report
+        .lines()
+        .skip_while(|l| !needs(l))
+        .skip(1)
+        .take_while(|l| !heading(l))
+        .collect();
+    let text = body.join("\n").trim().to_owned();
+    (!text.is_empty()).then_some(text)
 }
 
 /// Questions for the person without an answer yet.

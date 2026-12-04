@@ -319,7 +319,10 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
         tasks::stop_workers_of(core, session);
     }
     match status {
+        AgentStatus::Working => board::settle_from_report(core, session),
         AgentStatus::Idle => {
+            board::settle_from_report(core, session);
+            board::ask_from_report(core, session);
             tasks::turn_ended(core, session);
             auto_keep::consider(core, session);
         }
