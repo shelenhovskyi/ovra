@@ -139,6 +139,11 @@ fn contract(store: &dyn ProjectStore, folders: &Folders) {
         review_each: true,
         schedules: Vec::new(),
         schedules_made: 2,
+        decides: [(
+            a.id.clone(),
+            ovra_core::protocol::coordinator::Decides::Alone,
+        )]
+        .into(),
     };
     store
         .set_agent_settings(settings.clone())
