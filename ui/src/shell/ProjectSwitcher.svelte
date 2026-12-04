@@ -16,10 +16,10 @@ import type { Project, ProjectId } from "../lib/protocol";
 import { FolderOpener } from "../tree/folder-opener.svelte";
 import { useOvra } from "./context";
 import Icon from "./Icon.svelte";
-import { projectTitle } from "./open-projects.svelte";
-import ProjectName from "./ProjectName.svelte";
 import { menuTarget } from "./menu";
 import { folderDialogCommand, openAnotherFolder } from "./open-folder";
+import { projectTitle } from "./open-projects.svelte";
+import ProjectName from "./ProjectName.svelte";
 import { type ProjectState, projectState } from "./project-state";
 
 /** Recent projects shown at most. */
