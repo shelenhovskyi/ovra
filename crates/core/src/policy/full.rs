@@ -18,6 +18,11 @@ use crate::protocol::policy::{Policy, PolicyAction};
 /// The rule name full access decides by, in the activity log.
 pub(crate) const FULL_ACCESS_RULE: &str = "full access";
 
+/// The rule name a command decided by the sandbox, not by its text, is
+/// allowed by (`docs/specs/task-boundary.md`): it runs inside the task's
+/// boundary.
+pub(crate) const CONTAINED_RULE: &str = "task boundary";
+
 /// Programs that delete or move what they name, and what it holds.
 const REMOVERS: [&str; 8] = [
     "rm", "rmdir", "mv", "shred", "unlink", "trash", "srm", "rsync",

@@ -1247,6 +1247,28 @@ impl AgentHost {
                 None,
             ));
         }
+        // Full access where each command runs inside the sandbox: a
+        // command no deny or ask rule names needs no reading, the sandbox
+        // holds the boundary (`docs/specs/task-boundary.md`).
+        let contained = access == Some(AccessLevel::FullAccess)
+            && tool.call.kind == ToolKind::Execute
+            && !matches!(decided, Some((PolicyAction::Deny | PolicyAction::Ask, _)))
+            && !core.on_remote_machine()
+            && self
+                .sessions
+                .find(&self.session, |s| {
+                    s.spec().is_some_and(|spec| spec.contain_commands)
+                })
+                .unwrap_or(false);
+        if contained {
+            return Ok((
+                Some((
+                    PolicyAction::Auto,
+                    crate::policy::full::CONTAINED_RULE.to_owned(),
+                )),
+                None,
+            ));
+        }
         // Quiet mode decides only what no rule does, as an auto rule would
         // (ADR 0015). Not across repositories: its checks know only the
         // main copy, and a command could reach a linked one past that
@@ -1448,6 +1470,7 @@ impl AgentHost {
         } else {
             BeforeTool::Proceed
         };
+        let mut contained = None;
         if !name.starts_with(crate::orchestration::IDE_TOOL_PREFIX) {
             let refused = match self.policy(tool) {
                 Ok(Some((PolicyAction::Deny, rule))) => Some((
@@ -1469,6 +1492,15 @@ impl AgentHost {
                     ));
                     None
                 }
+                // A command decided by the sandbox runs in it, whatever
+                // the user's settings say.
+                Ok(Some((PolicyAction::Auto, rule)))
+                    if rule == crate::policy::full::CONTAINED_RULE
+                        && matches!(verdict, BeforeTool::Proceed) =>
+                {
+                    contained = Some(rule);
+                    None
+                }
                 // Auto never skips more than the user's settings: the CLI
                 // decides as usual, and `Self::ask` applies the rule.
                 Ok(Some((PolicyAction::Auto, _)) | None) => None,
@@ -1478,6 +1510,11 @@ impl AgentHost {
                 self.audit_tool(tool, false, by).await;
                 return BeforeTool::Deny(why);
             }
+        }
+        if let Some(rule) = contained {
+            self.audit_tool(tool, true, DecidedBy::Policy { rule })
+                .await;
+            verdict = BeforeTool::Contain;
         }
         if let Some(id) = id {
             self.sessions
@@ -2082,6 +2119,10 @@ pub enum BeforeTool {
     Ask(String),
     /// Refused, for this reason.
     Deny(String),
+    /// A command that runs without a question, inside the sandbox: the
+    /// runtime wraps it and refuses it if it cannot
+    /// (`AgentSpec::contain_commands`).
+    Contain,
 }
 
 /// Withdraws the request when the agent stops waiting before it is answered

@@ -648,3 +648,131 @@ async fn at_full_access_the_box_says_ovras_reason_not_the_agents() {
     cd .. && ls: Full access still asks when a command leaves the task's folder first: Ovra cannot tell which files it then names.
     "#);
 }
+
+/// A session started at `level` by a core whose sandbox is `sandbox`,
+/// working, with its audit log.
+async fn started_with(
+    level: &str,
+    sandbox: crate::fakes::FakeSandbox,
+) -> (Core, Arc<ScriptedAgent>, Arc<crate::fakes::MemoryAudit>) {
+    let agent = Arc::new(ScriptedAgent::default());
+    let audit = Arc::new(crate::fakes::MemoryAudit::default());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .terminals(Arc::new(EchoTerminals::default()))
+        .agents(agent.clone())
+        .audit(audit.clone())
+        .sandbox(Arc::new(sandbox))
+        .build();
+    project(&core).await;
+    let mut rx = core.subscribe();
+    let mut begin = start("x");
+    begin["params"]["access"] = json!(level);
+    ok(&core, begin).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    host(&core).status(AgentStatus::Working);
+    (core, agent, audit)
+}
+
+#[tokio::test]
+async fn only_full_access_with_a_working_sandbox_contains_each_command() {
+    use crate::fakes::FakeSandbox;
+    use crate::services::SandboxStatus;
+    let off = || FakeSandbox {
+        status: SandboxStatus::Unavailable {
+            reason: "off".into(),
+        },
+        ..FakeSandbox::available()
+    };
+    let mut contained = Vec::new();
+    for (level, sandbox) in [
+        ("work_alone", FakeSandbox::available()),
+        ("full_access", FakeSandbox::available()),
+        ("full_access", off()),
+        ("bypass", FakeSandbox::available()),
+    ] {
+        let (_core, agent, _audit) = started_with(level, sandbox).await;
+        contained.push(super::lock_started(&agent, 0).contain_commands);
+    }
+    assert_eq!(contained, [false, true, false, false]);
+}
+
+#[tokio::test]
+async fn a_contained_command_runs_unread_but_a_file_call_is_still_checked() {
+    let (core, _agent, audit) =
+        started_with("full_access", crate::fakes::FakeSandbox::available()).await;
+    let host = host(&core);
+    // What full access asked about by its text now runs, in the sandbox.
+    for command in [
+        "cat ~/.ssh/id_rsa",
+        "M=/x; git -C $M show HEAD:a",
+        "xcodebuild -packageDependencySCMToRegistryTransformation useRegistryIdentityAndSources",
+        "git push origin main",
+    ] {
+        let request = crate::fakes::tool("Bash", json!({ "command": command }));
+        let verdict = host.before_tool(None, &request).await;
+        assert!(
+            matches!(verdict, crate::agents::BeforeTool::Contain),
+            "{command}: {verdict:?}"
+        );
+    }
+    // A file tool runs outside the sandbox: its path is still checked.
+    let key = crate::fakes::tool("Read", json!({"file_path": "/home/me/.ssh/id_rsa"}));
+    assert!(matches!(
+        host.before_tool(None, &key).await,
+        crate::agents::BeforeTool::Proceed
+    ));
+    let mut rx = core.subscribe();
+    let asking = host.clone();
+    let answer = tokio::spawn(async move { asking.ask(key, None, None).await });
+    loop {
+        match Core::next_event(&mut rx).await {
+            Some(Event::Permissions(PermissionsEvent::Requested(r))) => {
+                let deny = json!({"method": "permissions.answer",
+                    "params": {"id": r.id.0, "decision": "deny"}});
+                ok(&core, deny).await;
+                break;
+            }
+            Some(_) => {}
+            None => panic!("core closed"),
+        }
+    }
+    let answer = answer.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(answer.decision, Decision::Deny);
+    // Each contained command is logged as allowed by the task boundary.
+    use crate::services::AuditLog;
+    let entries = audit
+        .list(&ProjectId("p1".into()), Default::default(), 100)
+        .unwrap_or_default();
+    let logged = entries
+        .iter()
+        .filter(|e| {
+            matches!(&e.event, AuditEvent::ToolDecided { allowed: true,
+                by: crate::protocol::audit::DecidedBy::Policy { rule }, .. } if rule == "task boundary")
+        })
+        .count();
+    assert_eq!(logged, 4);
+}
+
+#[tokio::test]
+async fn a_deny_rule_still_refuses_a_command_that_would_be_contained() {
+    let (core, _agent, _audit) =
+        started_with("full_access", crate::fakes::FakeSandbox::available()).await;
+    let deny = json!({"method": "policy.set", "params": {"project": "p1", "policy": {"rules": [
+        {"tool": "Bash", "match": "rm", "action": "deny"},
+        {"tool": "Bash", "match": "npm publish", "action": "ask"}]}}});
+    ok(&core, deny).await;
+    // The stricter project lowered the task; the person raises it again.
+    ok(&core, set_access("full_access", &[])).await;
+    let host = host(&core);
+    let rm = crate::fakes::tool("Bash", json!({"command": "rm -rf build"}));
+    assert!(matches!(
+        host.before_tool(None, &rm).await,
+        crate::agents::BeforeTool::Deny(_)
+    ));
+    let publish = crate::fakes::tool("Bash", json!({"command": "npm publish"}));
+    assert!(matches!(
+        host.before_tool(None, &publish).await,
+        crate::agents::BeforeTool::Ask(_)
+    ));
+}

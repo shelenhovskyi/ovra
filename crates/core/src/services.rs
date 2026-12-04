@@ -365,6 +365,11 @@ pub struct AgentSpec {
     /// Only a runtime whose every call Ovra decides honours it; an agent
     /// whose policy Ovra cannot enforce stays in its sandbox.
     pub outside_sandbox: bool,
+    /// Full access with a sandbox that works (`docs/specs/task-boundary.md`):
+    /// the agent runs outside it, each of its commands inside it, with the
+    /// session's profile and no agent state. A runtime that cannot wrap a
+    /// command refuses it. Read only with `outside_sandbox`.
+    pub contain_commands: bool,
     /// A research session without `WebSearch` ([`SessionInfo::no_web`]).
     pub no_web: bool,
     /// The model, effort and context to ask for ([`SessionInfo::model`],

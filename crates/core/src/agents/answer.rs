@@ -80,6 +80,7 @@ pub(super) async fn once_spec(
         resume: None,
         sandbox,
         outside_sandbox: false,
+        contain_commands: false,
         no_web: true,
         level,
         images: Vec::new(),

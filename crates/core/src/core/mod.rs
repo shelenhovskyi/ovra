@@ -23,8 +23,8 @@ use crate::servers::DevServerState;
 use crate::services::{
     AgentRuntime, AuditLog, Browser, DevServers, EventSink, Forge, FsService, GitService, IdeTools,
     KeepAwake, LanguageServers, NetProxy, Opener, ProjectStore, RemoteAccess, RemoteHosts,
-    ResourceMonitor, Sandbox, Secrets, SessionStore, Simulators, TerminalService, Unavailable,
-    Worktrees,
+    ResourceMonitor, Sandbox, SandboxStatus, Secrets, SessionStore, Simulators, TerminalService,
+    Unavailable, Worktrees,
 };
 
 const EVENT_CAPACITY: usize = 1024;
@@ -727,6 +727,14 @@ impl Core {
             forge: self.inner.forge.clone(),
             sandbox: self.inner.sandbox.clone(),
         }
+    }
+
+    /// Whether this core's sandbox is on and works now.
+    pub(crate) fn sandbox_works(&self) -> bool {
+        self.inner
+            .sandbox
+            .as_ref()
+            .is_some_and(|s| matches!(s.status(), SandboxStatus::Available { .. }))
     }
 
     pub(crate) fn dev_servers(&self) -> &DevServerState {

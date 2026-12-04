@@ -204,7 +204,7 @@ fn record(event: &str, hook: &Value, verdict: Option<&Verdict>) -> Value {
     match verdict {
         Some(Verdict::Deny(why)) => line["denied"] = json!(why),
         Some(Verdict::Ask(why)) => line["asked"] = json!(why),
-        Some(Verdict::Pass) | None => {}
+        Some(Verdict::Pass | Verdict::Allow(_)) | None => {}
     }
     line
 }

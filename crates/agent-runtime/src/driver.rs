@@ -116,6 +116,8 @@ struct Driver {
     /// When the plan's usage limit resets, while the CLI says it is
     /// reached (`rate_limit_event`): a failed turn then waits for it.
     limit_resets_ms: Option<u64>,
+    /// Where the commands the core says to contain run.
+    contain: Option<crate::contain::Container>,
 }
 
 /// Who the conversation is for: the session's folder, its host, its IDE
@@ -126,6 +128,8 @@ pub(crate) struct Session {
     pub(crate) host: AgentHost,
     pub(crate) ide: Option<ToolRole>,
     pub(crate) rules: Vec<String>,
+    /// Where its commands run when the core says to contain them.
+    pub(crate) contain: Option<crate::contain::Container>,
 }
 
 impl Driver {
@@ -299,6 +303,17 @@ impl Driver {
                         BeforeTool::Deny(reason) => policy::Verdict::Deny(reason),
                         BeforeTool::Ask(reason) => policy::Verdict::Ask(reason),
                         BeforeTool::Proceed => policy::pre_tool_use(&self.cwd, &input),
+                        // Never run as the session does: without a
+                        // container, the command is refused.
+                        BeforeTool::Contain => match &self.contain {
+                            Some(container) => match container.wrap(&input) {
+                                Ok(input) => policy::Verdict::Allow(input),
+                                Err(why) => policy::Verdict::Deny(why),
+                            },
+                            None => policy::Verdict::Deny(
+                                "Ovra cannot run this command in the sandbox here.".to_owned(),
+                            ),
+                        },
                     };
                     wire::success(&request_id, verdict.to_hook_output())
                 } else if callback_id == wire::AFTER_HOOK {
@@ -450,6 +465,7 @@ pub(crate) async fn run(
         host,
         ide,
         rules,
+        contain,
     } = session;
     let mut driver = Driver {
         cwd,
@@ -465,6 +481,7 @@ pub(crate) async fn run(
         stopping: false,
         cost_micro_usd: 0,
         rules,
+        contain,
         passport: None,
         cleared: false,
         limit_resets_ms: None,

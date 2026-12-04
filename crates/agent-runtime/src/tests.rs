@@ -134,6 +134,7 @@ impl AgentRuntime for Replay {
                     host: host.clone(),
                     ide,
                     rules: vec!["CLAUDE.md".to_owned()],
+                    contain: None,
                 },
                 (spec.prompt, spec.images),
                 rx,

@@ -6,6 +6,7 @@
 
 mod aside;
 mod claude_lists;
+mod contain;
 mod conversations;
 mod detect;
 mod driver;
@@ -121,7 +122,7 @@ impl ClaudeCli {
         }
         let (commands, rx) = mpsc::unbounded_channel();
         tokio::spawn(async move {
-            let status = session(executable, &*sandbox, spec, conversation, host.clone(), rx).await;
+            let status = session(executable, sandbox, spec, conversation, host.clone(), rx).await;
             host.status(status);
         });
         Ok(Box::new(ClaudeProcess(commands)))
@@ -435,12 +436,13 @@ fn claude_only(agent: AgentKind) -> Result<()> {
 /// Runs one session from version check to exit; returns its final state.
 async fn session(
     chosen: Option<PathBuf>,
-    sandbox: &dyn Sandbox,
+    container_sandbox: Arc<dyn Sandbox>,
     spec: AgentSpec,
     conversation: Conversation,
     host: AgentHost,
     commands: mpsc::UnboundedReceiver<Command>,
 ) -> AgentStatus {
+    let sandbox = &*container_sandbox;
     let failed = |message: String| AgentStatus::Failed { message };
     let executable = match found(chosen.as_deref()).await {
         Ok(executable) => executable,
@@ -526,6 +528,8 @@ async fn session(
         .await
         .unwrap_or_default()
     };
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let contain = contain::Container::new(container_sandbox.clone(), &spec, home.as_deref());
     let ended = driver::run(
         BufReader::new(stdout),
         stdin,
@@ -534,6 +538,7 @@ async fn session(
             host,
             ide: spec.tools,
             rules,
+            contain,
         },
         (spec.prompt, spec.images),
         commands,

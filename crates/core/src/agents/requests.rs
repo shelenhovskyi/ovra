@@ -1506,6 +1506,12 @@ async fn run(
         && sessions
             .find(id, |s| s.info().access)?
             .is_some_and(AccessLevel::outside_sandbox);
+    // Full access where a sandbox works: each command runs inside it, so
+    // its text need not be read (`docs/specs/task-boundary.md`). Bypass
+    // keeps nothing.
+    let contain_commands = outside_sandbox
+        && sessions.find(id, |s| s.info().access)? == Some(AccessLevel::FullAccess)
+        && core.as_ref().is_some_and(crate::Core::sandbox_works);
     let spec = AgentSpec {
         session: id.clone(),
         agent,
@@ -1527,6 +1533,7 @@ async fn run(
         resume,
         sandbox,
         outside_sandbox,
+        contain_commands,
         no_web,
         level,
         images,
@@ -1540,6 +1547,8 @@ async fn run(
     let base = AgentSpec {
         prompt: String::new(),
         images: Vec::new(),
+        // `contain_commands` stays as the core decided its calls; without
+        // `outside_sandbox` nothing reads it.
         outside_sandbox: false,
         ..spec.clone()
     };

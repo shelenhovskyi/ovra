@@ -752,6 +752,7 @@ pub(crate) mod tests {
             terminal: false,
             policy: None,
             outside_sandbox: false,
+            contain_commands: false,
             sandbox: ovra_core::services::SandboxProfile {
                 more_work_dirs: Vec::new(),
                 kind: ovra_core::services::ProfileKind::Agent,

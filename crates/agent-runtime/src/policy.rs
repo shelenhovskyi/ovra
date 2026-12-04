@@ -18,6 +18,9 @@ pub(crate) enum Verdict {
     Ask(String),
     /// The project's policy refuses the call, for this reason.
     Deny(String),
+    /// It runs without a question, with this input in place of the
+    /// agent's (a command put in the sandbox).
+    Allow(Value),
 }
 
 impl Verdict {
@@ -29,6 +32,11 @@ impl Verdict {
                 "hookEventName": "PreToolUse",
                 "permissionDecision": "ask",
                 "permissionDecisionReason": reason,
+            }}),
+            Self::Allow(input) => json!({"hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "allow",
+                "updatedInput": input,
             }}),
             Self::Deny(reason) => json!({"hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
