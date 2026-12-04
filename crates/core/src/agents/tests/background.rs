@@ -1,6 +1,7 @@
 //! Work an agent leaves in the background, and what quitting Ovra would stop.
 
 use super::*;
+use crate::agents::background::SETTLE;
 
 #[tokio::test]
 async fn quitting_asks_while_an_agent_works_or_its_command_runs_in_the_background() {
@@ -30,4 +31,143 @@ async fn quitting_asks_while_an_agent_works_or_its_command_runs_in_the_backgroun
     // Nothing runs any more: there is nothing to read or stop.
     let output = json!({"method": "agents.background_output", "params": {"session": "s1", "job": "Run the tests"}});
     assert_eq!(code(&core, output).await, ErrorCode::NotFound);
+}
+
+fn started(agent: &ScriptedAgent) -> Vec<crate::services::AgentSpec> {
+    agent.started.lock().map(|s| s.clone()).unwrap_or_default()
+}
+
+fn ovra_notes(transcript: Vec<AgentMessage>) -> Vec<String> {
+    transcript
+        .into_iter()
+        .filter_map(|m| match m {
+            AgentMessage::UserText {
+                from: MessageFrom::Ovra,
+                text,
+            } => Some(text),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_process_that_dies_with_work_in_the_background_goes_on_with_ovras_note() {
+    // Each run starts the tests and dies: Ovra goes on once, not over and over.
+    let agent = Arc::new(ScriptedAgent::new(vec![vec![
+        Step::Background(&["Run the tests"]),
+        Step::Fail("the agent process exited"),
+    ]]));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .build();
+    project(&core).await;
+    let mut rx = core.subscribe();
+    ok(&core, start("run the tests")).await;
+    for _ in 0..2 {
+        until(&mut rx, AgentStatus::Starting).await;
+        until(
+            &mut rx,
+            AgentStatus::Failed {
+                message: "the agent process exited".into(),
+            },
+        )
+        .await;
+    }
+    tokio::time::sleep(SETTLE * 2).await;
+
+    let started = started(&agent);
+    assert_eq!(started.len(), 2, "resumed once");
+    assert_eq!(started[1].resume.as_deref(), Some("scripted-s1"));
+    insta::assert_snapshot!(ovra_notes(transcript(&core).await).join("\n---\n"), @r"
+    A restart of your agent process cut the work you left running in the background.
+    - Run the tests
+    It did not finish and its output is gone. Run it again, then go on with the task.
+    ");
+    assert!(started[1].prompt.contains("- Run the tests"));
+    // Ovra's words alone do not switch the agent's language.
+    assert!(
+        started[1]
+            .prompt
+            .contains("<ovra-note>\nWrite whatever the person reads")
+    );
+    assert!(sessions(&core).await[0].background.is_empty());
+
+    // The second run's cut waits for its next run, whatever starts it.
+    ok(
+        &core,
+        json!({"method": "agents.resume", "params": {"session": "s1", "prompt": "go on"}}),
+    )
+    .await;
+    assert_eq!(ovra_notes(transcript(&core).await).len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_persons_stop_ends_background_work_without_a_resume_or_a_note() {
+    let agent = Arc::new(ScriptedAgent::new(vec![vec![
+        Step::Background(&["Run the tests"]),
+        Step::Say("The tests run in the background."),
+    ]]));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .build();
+    project(&core).await;
+    let mut rx = core.subscribe();
+    ok(&core, start("run the tests")).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    ok(
+        &core,
+        json!({"method": "agents.stop", "params": {"session": "s1"}}),
+    )
+    .await;
+    until(&mut rx, AgentStatus::Stopped).await;
+    tokio::time::sleep(SETTLE * 2).await;
+    assert_eq!(started(&agent).len(), 1);
+
+    ok(
+        &core,
+        json!({"method": "agents.resume", "params": {"session": "s1", "prompt": "go on"}}),
+    )
+    .await;
+    until(&mut rx, AgentStatus::Idle).await;
+    assert_eq!(ovra_notes(transcript(&core).await), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_quit_while_work_runs_in_the_background_cuts_the_turn_and_says_what_it_cut() {
+    let projects = Arc::new(MemoryProjects::default());
+    let kept = Arc::new(MemorySessions::default());
+    let first = restartable(
+        ScriptedAgent::new(vec![vec![
+            Step::Background(&["Run the tests"]),
+            Step::Say("The tests run in the background."),
+        ]]),
+        &projects,
+        &kept,
+    );
+    project(&first).await;
+    let mut rx = first.subscribe();
+    ok(&first, start("run the tests")).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    drop(first);
+
+    let second = restartable(ScriptedAgent::new(vec![vec![]]), &projects, &kept);
+    let before = sessions(&second).await;
+    assert!(before[0].interrupted, "its turn waited for the tests");
+    assert!(before[0].background.is_empty());
+    let mut rx = second.subscribe();
+    ok(
+        &second,
+        json!({"method": "agents.resume_interrupted", "params": {"project": "p1"}}),
+    )
+    .await;
+    until(&mut rx, AgentStatus::Idle).await;
+    let notes = ovra_notes(transcript(&second).await);
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert!(notes[0].contains("- Run the tests"), "{notes:?}");
+    assert!(
+        notes[1].starts_with("Continued after Ovra closed"),
+        "{notes:?}"
+    );
 }

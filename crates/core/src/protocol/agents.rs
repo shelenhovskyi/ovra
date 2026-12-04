@@ -286,7 +286,8 @@ pub struct SessionInfo {
     /// What the agent left running in the background (a command it started
     /// with `run_in_background`, a background subagent), oldest first.
     /// While any runs, the task is not done: the agent goes on by itself
-    /// once each ends. Never stored (`agents.background` sends changes).
+    /// once each ends. `agents.background` sends changes; kept only so the
+    /// next run of Ovra can tell the agent what its quit cut.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub background: Vec<BackgroundJob>,
     /// What the person let its task use beyond the task's boundary

@@ -552,11 +552,14 @@ fn writes_main(ctx: &Ctx<'_>, session: &SessionId) -> Result<()> {
     Err(ProtocolError::new(ErrorCode::BadRequest, refused))
 }
 
-/// `parts` after the note a go-back left for the agent, if any.
+/// `parts` after the note a go-back left for the agent and the one about
+/// background work its last process took with it, if any.
 fn with_note(ctx: &Ctx<'_>, session: &SessionId, parts: Parts) -> Parts {
     let note = ctx.sessions.direct.note(session);
-    note.map(|n| (n, MessageFrom::Ovra))
-        .into_iter()
+    let cut = ctx.sessions.find(session, |s| s.take_cut()).ok().flatten();
+    note.into_iter()
+        .chain(cut)
+        .map(|n| (n, MessageFrom::Ovra))
         .chain(parts)
         .collect()
 }
@@ -1405,8 +1408,19 @@ async fn run(
 ) -> Result<SessionInfo> {
     let parts = with_note(ctx, id, parts);
     let (parts, board) = with_board(ctx, id, parts);
-    let prompt = joined(&parts)?;
+    let mut prompt = joined(&parts)?;
     let sessions = ctx.sessions;
+    // A resume that carries only Ovra's words keeps the reply in the
+    // person's language, as `send` does.
+    if resume.is_some() && !target.terminal {
+        let note = sessions.find(id, |s| {
+            crate::provenance::language_note(&parts, &s.transcript())
+        })?;
+        if let Some(note) = note {
+            prompt.push_str(&format!("\n\n<ovra-note>\n{note}\n</ovra-note>"));
+            check_text(&prompt)?;
+        }
+    }
     let project = target.project.id.clone();
     // Its first message's images go with this run only, whatever happens to it.
     let (run, images, told) = sessions.find(id, |s| {

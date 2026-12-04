@@ -76,7 +76,11 @@ the project database). A session that ran when the core quit shows as
 stopped; `agents.resume` continues it with the agent's own conversation id
 (`claude --resume`). One that was mid-turn is marked `interrupted`, and
 `agents.resume_interrupted` continues those with Ovra's note, coordinators
-first. While a session works, the core watches for a stuck turn (repeats,
+first. Work an agent left in the background dies with its process: its
+next run starts with Ovra's note naming that work, and a session whose
+process ended under a running Ovra (not by the person's stop) goes on with
+it right away; one idle while that work ran when Ovra quit counts as
+interrupted. While a session works, the core watches for a stuck turn (repeats,
 failures in a row, silence) and sends a hint (`agents.stuck`); see
 `docs/specs/stuck-and-resume.md`.
 

@@ -192,6 +192,8 @@ struct Session {
     error_retries: u8,
     /// Its current turn reported an error.
     turn_error: bool,
+    /// Background work its last process took with it, for the next run.
+    cut: background::Cut,
 }
 
 /// A session that has not ended, as the resource monitor sees it.
@@ -304,6 +306,7 @@ impl Sessions {
                 idle_deferred: false,
                 error_retries: 0,
                 turn_error: false,
+                cut: background::Cut::default(),
                 spec: None,
                 aside: None,
                 asked_name: false,
@@ -321,8 +324,12 @@ impl Sessions {
             let waited = session.info.plan_wait_ms.take().is_some();
             session.info.wait_retry = false;
             if !session.info.status.is_ended() {
+                // The work it left in the background ended with Ovra; its
+                // turn waited for that work, so it was cut off too.
+                let cut = session.cut.quit(&mut session.info.background);
                 // Cut off in the middle of its work: it can go on from there.
                 session.info.interrupted = (waited
+                    || cut
                     || matches!(
                         session.info.status,
                         AgentStatus::Starting
@@ -403,6 +410,7 @@ impl Sessions {
             idle_deferred: false,
             error_retries: 0,
             turn_error: false,
+            cut: background::Cut::default(),
             spec: None,
             aside: None,
             asked_name: false,
@@ -741,7 +749,6 @@ impl Session {
             info: SessionInfo {
                 queue: Vec::new(),
                 activity: None,
-                background: Vec::new(),
                 ..self.info()
             },
             agent_session: self.agent_session.clone(),
@@ -995,10 +1002,16 @@ impl SessionView<'_> {
         if status.is_ended() {
             self.session.process = None;
             self.session.pid = None;
-            self.session.info.background.clear();
+            // A person's stop ends that work on purpose.
+            let background = std::mem::take(&mut self.session.info.background);
+            if !self.session.stopping {
+                self.session.cut.ended(background);
+            }
         }
         if status != AgentStatus::Idle {
             self.session.idle_deferred = false;
+        } else {
+            self.session.cut.turn_ended();
         }
         if status.is_ended() || status == AgentStatus::Idle {
             self.session.stopped_note = None;
@@ -1734,10 +1747,11 @@ impl AgentHost {
                 s.run(),
                 s.stuck_changed(),
                 changed && s.defer_idle(),
+                changed.then(|| s.resume_cut()).flatten(),
             )
         });
         // The run that ended: a resume may have started the next one since.
-        let (told, run, stuck, deferred) = changed.unwrap_or((None, 0, None, false));
+        let (told, run, stuck, deferred, cut) = changed.unwrap_or((None, 0, None, false, None));
         let changed = told.is_some();
         if let Some(told) = told {
             self.sink.emit(told);
@@ -1761,6 +1775,9 @@ impl AgentHost {
                 if status.is_ended() {
                     crate::servers::session_ended(&core, &self.session, run);
                     crate::browser::session_ended(&core, &self.session);
+                }
+                if let Some(jobs) = cut {
+                    background::resume_cut(core, self.session.clone(), jobs);
                 }
             }
         }
