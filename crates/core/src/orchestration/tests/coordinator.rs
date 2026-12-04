@@ -879,6 +879,7 @@ async fn a_settings_request_is_a_question_only_the_person_answers_with_checked_c
         json!([{"key": "rule", "rule": {"tool": "WriteFolder", "match": "/etc", "action": "auto"}}]),
         json!([{"key": "rule", "rule": {"tool": "Push", "match": "origin main", "action": "auto"}}]),
         json!([{"key": "rule", "rule": {"tool": "StartTask", "match": "x", "action": "auto"}}]),
+        json!([{"key": "rule", "rule": {"tool": "WebFetch", "match": "gist.github.com", "action": "auto"}}]),
         // Nothing on the card hides or reorders what the person reads.
         json!([{"key": "rule", "rule": {"tool": "Bash", "match": "npm test\u{202e}", "action": "auto"}}]),
         json!([{"key": "site", "site": {"host": "evil.com\u{200b}"}}]),

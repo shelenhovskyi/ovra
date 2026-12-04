@@ -56,8 +56,9 @@ IDE, extension and MCP keys (step C) build on this card later.
 ## Tests
 
 Core: the tool writes a `must_answer` question with the changes; a key out
-of range or a forbidden level is refused; take-recommended and the
-project's rules leave it. UI: the card's lines and red loosenings; Apply
-calls the methods in order and answers; a refusal stops and shows; Not now
-answers. e2e: a fake agent asks to raise its access, the person applies,
-the task's chip shows the new level.
+of range, a forbidden level, rule or host is refused (take-recommended and
+the project's rules leave any `must_answer` question, tested once for all).
+MCP: the tool's arguments and reply. UI: the card's lines and red
+loosenings; Apply calls the methods in order and answers; a refusal stops
+and shows; Not now answers. These cover the flow at the lowest level, so
+there is no e2e test for it.

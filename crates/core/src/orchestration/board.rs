@@ -1172,6 +1172,16 @@ fn check_settings(changes: &[SettingsChange]) -> Result<()> {
                 {
                     return Err(bad("an auto rule names what it matches"));
                 }
+                if rule.tool == "WebFetch"
+                    && rule
+                        .pattern
+                        .as_deref()
+                        .is_some_and(crate::netproxy::is_broad)
+                {
+                    return Err(bad(
+                        "hosts where anyone can receive data are allowed in Settings only",
+                    ));
+                }
                 if !plain(&rule.tool) || !rule.pattern.as_deref().is_none_or(plain) {
                     return Err(bad("a rule is plain text"));
                 }
