@@ -11,8 +11,7 @@ same box.
 - Settings > Access, where the sandbox can be switched: one row,
   **Sandbox**, with a switch. Off: "Agents' commands run as you." On: what
   the sandbox report already says. Nothing is shown where no switch exists
-  (Linux and Windows: their sandbox is on whenever it works; a remote
-  machine: it must be on).
+  (Linux and Windows: their sandbox is on whenever it works).
 - The switch changes new sessions at once, without a restart; running
   sessions keep how they started, as with a level change (ADR 0019).
   Turning it on makes Claude accounts without a login file show **Sign in**
@@ -41,8 +40,9 @@ same box.
   and the checklist), and the switch cannot turn it off then. `VERIFIED`
   goes: the switch is the opt-in.
 - `setup.sandbox { on }` sets it and answers `setup.report`, which carries
-  `sandbox_switch: bool | null`. A remote machine's core gets `Required`,
-  so it reports no switch.
+  `sandbox_switch: bool | null`. On a remote machine agents, servers and
+  the browser go through `Required`, so a switch there can only make them
+  refuse; its setup check keeps the machine's own state.
 - The agent browser reads the sandbox once at start: after turning the
   sandbox on, it waits for a restart of Ovra (it runs only on Linux now).
 

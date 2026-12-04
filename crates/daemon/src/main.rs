@@ -287,8 +287,7 @@ fn services(
         .browser(agent_browser(args))
         .forge(forge(args))
         .resources(resources(args))
-        // A remote machine's sandbox has no switch: it must be on.
-        .sandbox(services_sandbox(args)))
+        .sandbox(ovra_sandbox::for_this_os(&args.data_dir)))
 }
 
 /// `--stdio`: one client, the laptop's Ovra over the person's `ssh`
