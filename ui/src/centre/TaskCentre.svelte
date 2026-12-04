@@ -22,7 +22,7 @@ import { followTaskLink, taskLink } from "../code/task-links";
 import { coordinatorThread, startedBy } from "../coordinator/thread.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerCommand } from "../keys/commands";
-import { wordStatus } from "../kit/status";
+import { taskStatus } from "../kit/status";
 import type { SessionInfo } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
 import { needsOf } from "../needs/queue";
@@ -255,7 +255,8 @@ function show(tab: SideTab): void {
       <TaskState
         said={SAID_BELOW.has(waits.box.kind)}
         info={{
-          status: wordStatus(info),
+          // A part still at work keeps the task Working, as its row in the list.
+          status: taskStatus([info, ...sessions.workers(session).flatMap((id) => sessions.byId.get(id) ?? [])]),
           statusSince: info.status_since_ms,
           review: review.items[0] ?? null,
           approval: waits.box.kind === "approval" ? waits.box.request : null,

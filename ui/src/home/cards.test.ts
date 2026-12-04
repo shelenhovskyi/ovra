@@ -256,6 +256,21 @@ describe("tasks with parts", () => {
     ]);
   });
 
+  it("a part ready while another still works: the task is Working, the ready part says so", () => {
+    const list = [
+      session("c", { state: "idle" }),
+      session("w1", { state: "idle" }),
+      session("w2", { state: "working" }),
+    ];
+    const reviews = new Map([["w1", review("w1", "open")]]);
+    const [c] = cards(facts({ sessions: list, roles, reviews, label: () => "Workers are on it" }));
+    expect([c?.word, c?.column, c?.parts.map((p) => p.word)]).toEqual([
+      "working",
+      "working",
+      ["ready-for-review", "working"],
+    ]);
+  });
+
   it("a part that asked for review without changing anything says No changes, as the report does", () => {
     const list = [session("c", { state: "idle" }), session("w1", { state: "idle" })];
     const reviews = new Map([["w1", review("w1", "open", { files: [] })]]);

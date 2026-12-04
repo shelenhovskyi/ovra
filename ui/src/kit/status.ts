@@ -103,6 +103,20 @@ export function wordStatus(info: Pick<SessionInfo, "status" | "turn_stopped">): 
   return info.turn_stopped && info.status.state === "idle" ? { state: "stopped" } : info.status;
 }
 
+/**
+ * The state a task's word goes by: its lead's (`all[0]`), unless any of its
+ * sessions is still at work. A task whose part still runs is Working, never
+ * Ready for review, even while its lead's turn has ended.
+ */
+export function taskStatus(all: readonly Pick<SessionInfo, "status" | "turn_stopped">[]): AgentStatus {
+  if (all.some((s) => BUSY.includes(s.status.state))) return { state: "working" };
+  if (all.some((s) => s.status.state === "queued")) return { state: "queued" };
+  const [lead] = all;
+  return lead ? wordStatus(lead) : { state: "stopped" };
+}
+
+const BUSY: readonly AgentStatus["state"][] = ["preparing", "starting", "working", "waiting_for_approval"];
+
 /** What of a task waits in the "needs you" list, by the list's kinds; null when nothing does. */
 export type Needs = "approval" | "question" | "failed" | "review";
 

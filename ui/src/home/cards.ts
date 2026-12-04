@@ -5,16 +5,16 @@
 
 import { AFTER_WORDS } from "../agents/after";
 import type { AgentSessions, SessionRole } from "../agents/sessions.svelte";
+import { atWork } from "../agents/status";
 import { nowLine } from "../agents/steps";
 import { describeTool } from "../approvals/describe";
 import type { ApprovalQueue } from "../approvals/queue.svelte";
 import type { TaskBoards } from "../board/boards.svelte";
 import { itemSummary } from "../inbox/describe";
-import { type Needs, WORD, type Word, word, wordStatus } from "../kit/status";
+import { type Needs, taskStatus, WORD, type Word, word, wordStatus } from "../kit/status";
 import { aheadText, span } from "../kit/time";
 import type {
   AgentCapacity,
-  AgentStatus,
   BoardEntry,
   PermissionRequest,
   ProjectId,
@@ -148,7 +148,8 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
   const plan = all.find((s) => s.planning && s.status.state === "idle");
   const failed = all.find((s) => failure(facts, s) !== null);
   const reviews = all.flatMap((s) => facts.reviews.get(s.id) ?? []);
-  const waiting = all.filter((s) => facts.waitsForReview(s.id));
+  // Nothing of it waits for review while any of it is still at work (as `needs/queue.ts` says).
+  const waiting = all.some((s) => atWork(s.status)) ? [] : all.filter((s) => facts.waitsForReview(s.id));
 
   const own: Needs | null =
     approvals.length > 0
@@ -183,7 +184,7 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
     since = earliest(items.map((i) => i.ready_ms));
   }
 
-  const status = liveStatus(all);
+  const status = taskStatus(all);
   const planWait = all.find((s) => s.plan_wait_ms)?.plan_wait_ms ?? null;
   const setup = failed !== undefined && setupOnly(facts, failed);
   const shown = word(status, reviewState(reviews.filter((r) => counts(facts, r))), needs, setup, planWait !== null);
@@ -280,14 +281,6 @@ function failure(facts: Facts, s: SessionInfo): string | null {
 }
 
 /** A task's state across its sessions: working while any of them works, queued while any waits for a place. */
-function liveStatus(all: SessionInfo[]): AgentStatus {
-  const head = all[0] as SessionInfo;
-  const busy = all.find((s) => ["preparing", "starting", "working", "waiting_for_approval"].includes(s.status.state));
-  if (busy) return { state: "working" };
-  if (all.some((s) => s.status.state === "queued")) return { state: "queued" };
-  return wordStatus(head);
-}
-
 /** One state for a task's review items: open wins, then kept, then discarded. */
 function reviewState(items: ReviewItem[]): ReviewState | null {
   const states = new Set(items.map((i) => i.state));

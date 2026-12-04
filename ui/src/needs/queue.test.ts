@@ -130,6 +130,30 @@ describe("needs", () => {
     expect(keys(list)).toEqual(["review:r-c"]);
   });
 
+  it("keeps a part's changes out while its lead or another part of the task still works", () => {
+    const list = (states: Record<string, State>, approvals: PermissionRequest[] = []) =>
+      keys(
+        needs(
+          source({
+            sessions: Object.entries({ lead: "idle", ready: "idle", other: "idle", ...states }).map(([id, state]) =>
+              session(id, state as State),
+            ),
+            tasks: [task("t", "lead", ["ready", "other"])],
+            reviews: [review("ready", 1)],
+            approvals,
+          }),
+        ),
+      );
+    // Another part still runs, or the lead is in a turn: the task is Working, not Ready for review.
+    expect(list({ other: "working" })).toEqual([]);
+    expect(list({ other: "queued" })).toEqual([]);
+    expect(list({ lead: "working" })).toEqual([]);
+    // Another part waits for approval: that is what the task needs.
+    expect(list({ other: "waiting_for_approval" }, [ask("other", 2)])).toEqual(["tool:q-other"]);
+    // All of it done: the changes wait for the person.
+    expect(list({})).toEqual(["review:r-ready"]);
+  });
+
   it("says a signed out session once, before its failure", () => {
     const list = needs(
       source({ sessions: [session("a", "failed")], signedOut: new Map([["a", "Please run /login"]]) }),
