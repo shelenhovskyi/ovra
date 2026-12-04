@@ -122,6 +122,7 @@ result, or the failure's `error`) for "Operation not permitted",
 is outside the boundary, "No such file or directory" for a path that is
 there on the computer (`crates/agent-runtime/src/crossing.rs`). The agent
 writes those words, so they only propose:
+
 - each path becomes its real folder (links followed; a path not made yet,
   its parent), never the whole disk, a folder holding the home folder, the
   session's folder, one in it or one holding it, nor what the profile
@@ -131,17 +132,17 @@ writes those words, so they only propose:
 - the agent hears one fixed note whenever a refused path outside its
   folder is named, whatever the lookup found, so it learns nothing about
   the computer from it.
-The core (`AgentHost::after_contained`) takes three per command; skips one
-a written grant covers (the sandbox's own line inside it), a path with a
-hiding or control character or over 200 characters, any task copies, and
-what `agents::grants::checked` refuses; asks to write one refused again
-under a read grant. The rest is a settings request with a `folder`
-change, asked once per session (kept only once posted, so a question the
-board's limits refused is asked again) as the session that hit it, so the
-person's "Applied:" answer reaches it; Apply calls `agents.grant`. Agents
-cannot ask for a folder themselves (`request_settings_change` refuses it).
-Not built yet: the sandbox's own refusal log (step 2 above), several paths
-in one question, and Allow for the project.
+  The core (`AgentHost::after_contained`) takes three per command; skips one
+  a written grant covers (the sandbox's own line inside it), a path with a
+  hiding or control character or over 200 characters, any task copies, and
+  what `agents::grants::checked` refuses; asks to write one refused again
+  under a read grant. The rest is a settings request with a `folder`
+  change, asked once per session (kept only once posted, so a question the
+  board's limits refused is asked again) as the session that hit it, so the
+  person's "Applied:" answer reaches it; Apply calls `agents.grant`. Agents
+  cannot ask for a folder themselves (`request_settings_change` refuses it).
+  Not built yet: the sandbox's own refusal log (step 2 above), several paths
+  in one question, and Allow for the project.
 
 ## Grants
 
