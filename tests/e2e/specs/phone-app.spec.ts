@@ -102,7 +102,14 @@ test("pair a phone, answer an agent's requests, reply and stop it", async ({ pag
   writeFileSync(join(dir, "README.md"), "teh readme\n");
   const { data: project } = (await call("projects.add", { root: dir })) as { data: { id: string; name: string } };
   const title = `Phone check ${Date.now()}`;
-  await call("agents.start", { project: project.id, agent: "claude", mode: "direct", prompt: title });
+  // A level that asks: a new project starts at Bypass, where nothing would wait for the phone.
+  await call("agents.start", {
+    project: project.id,
+    agent: "claude",
+    mode: "direct",
+    prompt: title,
+    access: "ask_first",
+  });
 
   const listener = await fakeListener(page);
   await page.clock.install();
