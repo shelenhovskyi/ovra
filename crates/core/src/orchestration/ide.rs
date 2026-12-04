@@ -53,17 +53,19 @@ impl Core {
         task: &str,
         skip_setup: bool,
     ) -> Result<Worker> {
-        self.spawn_agent_at(caller, name, task, skip_setup, None)
+        self.spawn_agent_at(caller, name, None, task, skip_setup, None)
             .await
     }
 
     /// [`Core::spawn_agent`] with the level the coordinator `asked` for
     /// and why, unless the person or Settings fixed the task's
-    /// (`docs/specs/model-effort.md`).
+    /// (`docs/specs/model-effort.md`), and with the `title` the person
+    /// reads instead of `name`, which stays the agents' id for it.
     pub async fn spawn_agent_at(
         &self,
         caller: &ToolCaller,
         name: &str,
+        title: Option<&str>,
         task: &str,
         skip_setup: bool,
         asked: Option<(Level, String)>,
@@ -73,6 +75,7 @@ impl Core {
             self,
             &caller.session,
             name.to_owned(),
+            title.map(str::to_owned),
             task.to_owned(),
             skip_setup,
             asked,

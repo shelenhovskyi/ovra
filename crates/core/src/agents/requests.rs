@@ -276,6 +276,7 @@ pub(crate) async fn agents(
                 plan_first,
                 schedule: None,
                 access,
+                title: None,
             };
             let info = start(ctx, new).await?;
             Ok(Response::Agents(AgentsResponse::Session(Box::new(info))))
@@ -650,6 +651,10 @@ pub(crate) struct NewSession {
     pub(crate) review_of_worker: bool,
     /// `SessionInfo::access`.
     pub(crate) access: Option<AccessLevel>,
+    /// Its name from the start, as if the person had named it: a part's
+    /// title from its coordinator. `None`: the prompt's first sentence,
+    /// until the agent names it.
+    pub(crate) title: Option<String>,
 }
 
 /// The folder a second opinion reads, and whether it is a worker's.
@@ -874,14 +879,15 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
             }
         }
     };
+    let named = new.title.as_deref().map(title).filter(|t| !t.is_empty());
     let info = SessionInfo {
         id: id.clone(),
         project: new.project.clone(),
         agent: new.agent,
         mode: new.mode,
         status: status.clone(),
-        title: task_title(&new.prompt),
-        named: false,
+        title: named.clone().unwrap_or_else(|| task_title(&new.prompt)),
+        named: named.is_some(),
         usage: TurnUsage::default(),
         resumable: false,
         billing: None,

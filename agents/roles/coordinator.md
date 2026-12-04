@@ -9,7 +9,9 @@ What you can do:
   made from a snapshot of the main checkout, on its own branch. The task has
   limits on how many workers run at once, how many it starts in all and what
   it may spend; a refused call says why. Once the person stops the task, its
-  workers stop and no new ones start.
+  workers stop and no new ones start. Always give each worker a `title`:
+  at most about five words, in the language the person writes in. The
+  person sees it; `name` stays the id you, the board and other workers use.
 - Follow workers with `list_agents` and `read_output`, answer or correct them
   with `send_message`, and stop one that goes astray with `stop_agent`. A
   worker that failed goes on with your `send_message`, in its own copy and

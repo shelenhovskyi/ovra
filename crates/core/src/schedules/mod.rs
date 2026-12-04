@@ -475,6 +475,7 @@ async fn run(core: &Core, schedule: &Schedule, context: Option<crate::context::C
                 schedule: Some(draft.name.clone()),
                 review_of_worker: false,
                 access: None,
+                title: None,
             };
             agents::start(&core.agents_ctx(), new).await.map(|s| s.id)
         }

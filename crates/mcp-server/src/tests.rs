@@ -701,6 +701,37 @@ async fn a_coordinator_gives_a_worker_its_level_and_says_why() {
 }
 
 #[tokio::test]
+async fn a_parts_title_names_it_for_the_person_and_its_name_stays_the_id() {
+    let core = task().await;
+    let boss = caller(ToolRole::Coordinator);
+    let spawn = json!({"task": "x", "name": "figma-check",
+        "title": "  Check the paywall against Figma\nand more"});
+    let (text, error) = tool(&core, boss, "spawn_agent", spawn).await;
+    assert!(!error, "{text}");
+    let request: Request =
+        serde_json::from_value(json!({"method": "agents.list", "params": {"project": "p1"}}))
+            .unwrap_or_else(|e| panic!("{e}"));
+    let sessions = core.handle(request).await.unwrap_or_else(|e| panic!("{e}"));
+    let sessions = serde_json::to_value(sessions).unwrap_or_else(|e| panic!("{e}"));
+    let info = sessions
+        .pointer("/data")
+        .and_then(Value::as_array)
+        .and_then(|all| all.iter().find(|s| s["id"] == "s2"))
+        .cloned()
+        .unwrap_or_else(|| panic!("no part in {sessions}"));
+    insta::assert_json_snapshot!(
+        json!({"agent": parsed(&text)["name"], "title": info["title"], "named": info["named"]}),
+        @r#"
+    {
+      "agent": "figma-check",
+      "named": true,
+      "title": "Check the paywall against Figma"
+    }
+    "#
+    );
+}
+
+#[tokio::test]
 async fn start_task_starts_a_task_in_another_project_by_the_persons_rule() {
     let core = task().await;
     let rule = |action: &str| {

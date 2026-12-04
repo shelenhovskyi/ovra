@@ -26,6 +26,9 @@ pub(crate) struct Nothing {}
 struct Spawn {
     task: String,
     name: String,
+    /// What the person reads instead of `name`.
+    #[serde(default)]
+    title: Option<String>,
     #[serde(default)]
     skip_setup: bool,
     /// The worker's first claim on the board.
@@ -124,6 +127,7 @@ pub(crate) async fn call(
             let Spawn {
                 task,
                 name,
+                title,
                 skip_setup,
                 files,
                 model,
@@ -138,7 +142,7 @@ pub(crate) async fn call(
             };
             let asked = (!level.is_default()).then_some((level, why));
             let worker = core
-                .spawn_agent_at(caller, &name, &task, skip_setup, asked)
+                .spawn_agent_at(caller, &name, title.as_deref(), &task, skip_setup, asked)
                 .await
                 .map_err(failed)?;
             let mut answer = worker_json(&worker);

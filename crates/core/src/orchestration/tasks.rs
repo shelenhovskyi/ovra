@@ -396,6 +396,7 @@ async fn start(
         plan_first: false,
         schedule: None,
         review_of_worker: false,
+        title: None,
     };
     let coordinator = agents::start(&core.agents_ctx(), new).await?.id;
     let entry = {
@@ -586,6 +587,7 @@ pub(crate) async fn start_solo(
     let (level, pick) = levels.first();
     let new = NewWorker {
         name: SOLO,
+        title: None,
         prompt,
         context,
         agent,
@@ -992,11 +994,13 @@ fn valid_name(name: &str) -> bool {
 /// project has as many agents working as it may, the worker waits `queued`
 /// in its worktree and starts when a place frees. Its worktree is prepared
 /// first (`prepare`), unless `skip_setup`; a failed setup answers which
-/// step failed, and a spawn with the same name then retries it.
+/// step failed, and a spawn with the same name then retries it. Its
+/// `title` is what the person reads instead of `name`.
 pub(super) async fn spawn(
     core: &Core,
     coordinator: &SessionId,
     name: String,
+    title: Option<String>,
     prompt: String,
     skip_setup: bool,
     asked: Option<(Level, String)>,
@@ -1090,6 +1094,7 @@ pub(super) async fn spawn(
     );
     let new = NewWorker {
         name: &name,
+        title,
         prompt,
         context: None,
         agent: AgentKind::Claude,
@@ -1207,6 +1212,8 @@ fn worker_now(core: &Core, session: &SessionId) -> Option<Worker> {
 /// What [`create_worker`] makes.
 struct NewWorker<'a> {
     name: &'a str,
+    /// Its name for the person (`SessionInfo::title`).
+    title: Option<String>,
     prompt: String,
     /// Ovra's message after the prompt, the person's `@` context, and its
     /// images.
@@ -1250,6 +1257,7 @@ async fn create_worker(
 )> {
     let NewWorker {
         name,
+        title,
         prompt,
         mut context,
         agent,
@@ -1380,6 +1388,7 @@ async fn create_worker(
         plan_first,
         schedule,
         review_of_worker: false,
+        title,
     };
     let session = match agents::start(&core.agents_ctx(), new).await {
         Ok(session) => session.id,
