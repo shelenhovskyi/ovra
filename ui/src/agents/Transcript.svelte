@@ -36,7 +36,10 @@ import {
   keepSame,
   noteLine,
   notesLabel,
+  type Run,
   type Step,
+  shotRuns,
+  shotsLabel,
   stepIcon,
   stepLabel,
   stepMeta,
@@ -459,8 +462,20 @@ const LITERAL: ReadonlySet<string> = new Set([
   {/if}
 {/snippet}
 
+{#snippet runItem(run: Run)}
+  {#if run.kind === "step"}{@render card(run.step)}{:else}
+    <!-- "Command, then read its screenshot" again and again: one line, the steps inside. -->
+    <details class="group shots" data-testid="shot-run">
+      <summary>{shotsLabel(run.steps)}</summary>
+      <div class="cards">{#each run.steps as step, m (m)}{@render card(step)}{/each}</div>
+    </details>
+  {/if}
+{/snippet}
+
 {#snippet burst(entry: Burst, turn: number, current: boolean)}
   {@const meta = foldMeta(entry.steps)}
+  {@const runs = shotRuns(entry.steps)}
+  {@const hide = current ? runs.length - 1 : 0}
   <li class="steps" class:undone={isUndone(turn)}>
     <details class="group burst" data-testid="burst" open={current}>
       <summary
@@ -469,7 +484,14 @@ const LITERAL: ReadonlySet<string> = new Set([
         >{#if meta}<span class="meta">{meta}</span>{/if}</summary
       >
       <div class="cards">
-        {#each entry.steps as step, n (n)}{@render card(step)}{/each}
+        {#if hide > 0}
+          <!-- While it works, only its latest step shows; what came before stays a fold away. -->
+          <details class="group earlier-steps" data-testid="earlier-steps">
+            <summary>{hide === 1 ? "1 step before" : `${hide} steps before`}</summary>
+            <div class="cards">{#each runs.slice(0, hide) as run, n (n)}{@render runItem(run)}{/each}</div>
+          </details>
+        {/if}
+        {#each runs.slice(hide) as run, n (hide + n)}{@render runItem(run)}{/each}
       </div>
     </details>
   </li>
@@ -531,9 +553,11 @@ const LITERAL: ReadonlySet<string> = new Set([
           <details class="group">
             <summary>{notesLabel(entry.notes)}</summary>
             <div class="cards">
-              {#each entry.notes as { line, rest }, n (n)}
+              {#each entry.notes as { line, rest, files }, n (n)}
                 {#if entry.notes.length > 1}<p>{noteLine(line)}</p>{/if}
-                {#if rest}
+                {#if files}
+                  <pre class="files">{rest}</pre>
+                {:else if rest}
                   <p class="detail">Message sent to {agent}:</p>
                   <pre>{clip(rest)}</pre>
                 {/if}

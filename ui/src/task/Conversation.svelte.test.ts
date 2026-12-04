@@ -54,6 +54,10 @@ it("folds a burst of work into one line, says what runs now with Stop, and sends
   expect(bursts[0]?.querySelector("summary")?.textContent).toBe("Ran 1 command, read 1 file");
   // A finished burst stays folded; the one the agent is in shows its steps as they happen.
   expect(bursts.map((b) => b.open)).toEqual([false, true]);
+  // The live one shows only its latest step; what came before is one fold.
+  const live = bursts[1];
+  expect(live?.querySelector("[data-testid=earlier-steps] > summary")?.textContent).toBe("1 step before");
+  expect(live?.querySelector(":scope > .cards > .step summary")?.textContent).toContain("npm run build");
   // What runs now is above the composer, not at the end of the transcript.
   expect(document.querySelector("[data-testid=live-activity]")).toBeNull();
   expect(document.querySelector("[data-testid=task-live] .what")?.textContent).toBe("Running: npm run build");

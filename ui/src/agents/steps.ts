@@ -15,7 +15,8 @@ type ToolResult = Extract<AgentMessage, { kind: "tool_result" }>;
 export type Step = { use: ToolUse | null; result: ToolResult | null };
 
 /** Ovra's note to an agent: its first line is for the person, the rest (ids, tool hints, a diff) for the agent. */
-export type Note = { line: string; rest: string };
+/** One of Ovra's notes: its line, and under it the message the agent read or, with `files`, the files it names. */
+export type Note = { line: string; rest: string; files?: true };
 
 type Entry =
   | { kind: "message"; message: AgentMessage }
@@ -57,8 +58,46 @@ function note(text: string): Note {
   const both = overlaps(plain);
   if (both.length > 0)
     return { line: both.map((o) => `Workers ${o.names.join(" and ")} both changed ${o.files}.`).join(" "), rest: "" };
+  const also = alsoChanged(plain);
+  if (also) return also;
   const end = plain.indexOf("\n");
   return end < 0 ? { line: plain, rest: "" } : { line: plain.slice(0, end), rest: plain.slice(end + 1).trim() };
+}
+
+/**
+ * "Worker docs of your task also changed a, b and 3 more files. Leave these
+ * files to it…" (the core's `overlap::tell_changes`): one short line with a
+ * count, the files under it grouped by folder (owner, 2026-12-04: paths
+ * filled the screen).
+ */
+function alsoChanged(text: string): Note | null {
+  const match = /^(?:Worker|Part) (\S+) of your task also changed (.+?)\. Leave these files/.exec(text);
+  if (!match) return null;
+  const [, name = "", list = ""] = match;
+  const more = /(?:^|,? and )(\d+) more files?$|^(\d+) files?$/.exec(list);
+  const shown = list
+    .replace(/(?:^|,? and )\d+ more files?$|^\d+ files?$/, "")
+    .split(/, | and /)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const count = shown.length + Number(more?.[1] ?? more?.[2] ?? 0);
+  const what = count === 1 && shown[0] ? (shown[0].split("/").at(-1) ?? shown[0]) : `${count} of the same files`;
+  // A lone file in the project's root is all on the line already.
+  const rest = count === 1 && shown[0] === what ? "" : byFolder(shown, count - shown.length);
+  return { line: `Part ${name} also changed ${what}`, rest, files: true };
+}
+
+/** Paths one line per folder: the folder once, then its files' names. */
+function byFolder(paths: string[], more: number): string {
+  const folders = new Map<string, string[]>();
+  for (const path of paths) {
+    const at = path.lastIndexOf("/");
+    const folder = at < 0 ? "" : path.slice(0, at + 1);
+    folders.set(folder, [...(folders.get(folder) ?? []), path.slice(at + 1)]);
+  }
+  const lines = [...folders].map(([folder, names]) => `${folder}${names.length > 1 ? " " : ""}${names.join(", ")}`);
+  if (more > 0) lines.push(`and ${more} more ${more === 1 ? "file" : "files"}`);
+  return lines.join("\n");
 }
 
 const named = (names: string[]): string =>
@@ -502,13 +541,57 @@ function count(n: number, verb: string, noun: string): string {
   return `${verb} ${n} ${n === 1 ? noun : `${noun}s`}`;
 }
 
+const IMAGE = /\.(?:png|jpe?g|gif|webp|heic)$/i;
+
+/** A command that worked, then a read of the image it wrote: one screenshot. */
+function shotPair(command: Step, read: Step | undefined): boolean {
+  const path = read?.use?.call?.paths?.[0];
+  if (!read || !path || !IMAGE.test(path) || kindOf(read) !== "read" || read.result?.is_error) return false;
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  return (
+    kindOf(command) === "execute" &&
+    command.result !== null &&
+    !command.result.is_error &&
+    JSON.stringify(command.use?.input ?? "").includes(name)
+  );
+}
+
+/** A burst's steps with each run of "command, then read its screenshot" as one item (owner, 2026-12-04). */
+export type Run = { kind: "step"; step: Step } | { kind: "shots"; steps: Step[] };
+
+export function shotRuns(steps: Step[]): Run[] {
+  const out: Run[] = [];
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i] as Step;
+    const next = steps[i + 1];
+    if (next && shotPair(step, next)) {
+      const last = out.at(-1);
+      if (last?.kind === "shots") last.steps.push(step, next);
+      else out.push({ kind: "shots", steps: [step, next] });
+      i++;
+    } else out.push({ kind: "step", step });
+  }
+  return out;
+}
+
+/** A run of screenshots in one line: "Took 6 screenshots". */
+export function shotsLabel(steps: Step[]): string {
+  const n = steps.length / 2;
+  return n === 1 ? "Took a screenshot" : `Took ${n} screenshots`;
+}
+
 /**
  * A burst in one line, in the order of what matters: "Edited 9 files, ran 4
  * commands, 1 failed". A step the person denied did not happen: it is
  * counted as denied, not as an edit or a command, nor as a failure.
  */
-export function burstLabel(steps: Step[], answeredNo?: AnsweredNo): string {
+export function burstLabel(all: Step[], answeredNo?: AnsweredNo): string {
   const parts: string[] = [];
+  const pairs = shotRuns(all).flatMap((run) => (run.kind === "shots" ? [run.steps] : []));
+  const shots = pairs.reduce((n, steps) => n + steps.length / 2, 0);
+  if (shots > 0) parts.push(shots === 1 ? "took a screenshot" : `took ${shots} screenshots`);
+  const paired = new Set(pairs.flat());
+  const steps = all.filter((s) => !paired.has(s));
   const denied = steps.filter((s) => isDenied(s, answeredNo));
   // A step still waiting for its answer, or still running, has not happened yet: no past tense for it.
   const open = steps.filter((s) => s.use !== null && s.result === null && !denied.includes(s));

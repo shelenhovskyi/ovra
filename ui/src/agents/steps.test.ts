@@ -16,6 +16,7 @@ import {
   notesLabel,
   nowLine,
   type Step,
+  shotRuns,
   stepIcon,
   stepLabel,
   stepMeta,
@@ -211,14 +212,31 @@ describe("notes", () => {
     // Notes written for agents read in the person's words.
     expect(
       noteLine(
-        "Ovra: Worker docs of your task also changed NOTES.md. Leave these files to it unless your subtask needs them; the coordinator knows.",
+        "Ovra: Part lint of your task stopped. Leave these files unless your subtask needs them; the coordinator knows.",
       ),
     ).toBe(
-      "Ovra: Part docs of your task also changed NOTES.md. Leave these files to it unless your part needs them; the Coordinator knows",
+      "Ovra: Part lint of your task stopped. Leave these files unless your part needs them; the Coordinator knows",
     );
     expect(noteLine("Worker lint had its work rejected by the person; its changes were discarded.")).toBe(
       "You discarded lint",
     );
+  });
+
+  it("says which part changed the same files in one line, the files under it by folder", () => {
+    const notesOf = (text: string) =>
+      entries([{ kind: "user_text", text, from: "ovra" }]).flatMap((e) => (e.kind === "notes" ? e.notes : []));
+    const [one] = notesOf(
+      "Ovra: Worker docs of your task also changed NOTES.md. Leave these files to it unless your subtask needs them; the coordinator knows.",
+    );
+    expect(one).toEqual({ line: "Part docs also changed NOTES.md", rest: "", files: true });
+    const [many] = notesOf(
+      "Ovra: Part cr5 of your task also changed Equip/Sub/Buy.swift, openspec/pw/design.md, openspec/pw/tasks.md and 3 more files. Leave these files to it unless your part needs them; the Coordinator knows",
+    );
+    expect(many).toEqual({
+      line: "Part cr5 also changed 6 of the same files",
+      rest: "Equip/Sub/Buy.swift\nopenspec/pw/ design.md, tasks.md\nand 3 more files",
+      files: true,
+    });
   });
 
   it("says what Ovra kept and what several parts did in plain words", () => {
@@ -355,4 +373,23 @@ it("names tools of no shared kind in a step and in a burst, and counts them when
   expect(
     burstLabel([board, step("r1", "mcp__redmine__get_issue"), step("p2", "mcp__ovra__post", { text: "hi" })]),
   ).toBe("Used 3 tools");
+});
+
+it("folds each run of a command and a read of its screenshot into one line", () => {
+  const shot = (n: number): AgentMessage[] => [
+    use(`c${n}`, "Bash", { command: `xcrun simctl io booted screenshot /tmp/s${n}.png` }),
+    result(`c${n}`),
+    use(`r${n}`, "Read", { file_path: `/tmp/s${n}.png` }),
+    result(`r${n}`),
+  ];
+  const list = bursts(
+    entries([...shot(1), ...shot(2), ...shot(3), use("e", "Bash", { command: "swift build" }), result("e")]),
+  );
+  const steps = list[0]?.kind === "burst" ? list[0].steps : [];
+  expect(shotRuns(steps).map((r) => (r.kind === "shots" ? r.steps.length : r.kind))).toEqual([6, "step"]);
+  expect(burstLabel(steps)).toBe("Took 3 screenshots, ran 1 command");
+  // A read of some other file stays its own step.
+  const other = entries([...shot(1).slice(0, 2), use("x", "Read", { file_path: "/tmp/other.png" }), result("x")]);
+  const two = other.flatMap((e) => (e.kind === "steps" ? e.steps : []));
+  expect(shotRuns(two).map((r) => r.kind)).toEqual(["step", "step"]);
 });
