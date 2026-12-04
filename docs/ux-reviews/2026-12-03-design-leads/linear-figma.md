@@ -11,6 +11,7 @@ But the list rows give their width to repeated status words, glyphs do not tell 
 verbs (Keep, Discard, Allow, Answer) are not reachable from the palette or from keys. That makes this a fast mouse app, not a keyboard-first one.
 
 ### LIN-1 Status words take the row, titles get cut
+
 - Screens: 05, 08, 17, 27, 38
 - Problem: Each row spends about 90 px of a 256 px list on a coloured word ("Wants approval" four times under a
   "Needs you" header in 05), so the titles get cut: "Fix the typo in ...", "Questions about Te...". At 1024 (38)
@@ -22,6 +23,7 @@ verbs (Keep, Discard, Allow, Answer) are not reachable from the palette or from 
 - Severity: high
 
 ### LIN-2 One glyph for different asks
+
 - Screens: 05, 08, 12, 17 (light 05, 08)
 - Problem: "Wants approval" and "Asks you" use the same filled amber dot, though one needs a yes/no and the
   other needs an answer. A Ready part has an accent-blue check next to an amber "Ready", so glyph and word use
@@ -33,6 +35,7 @@ verbs (Keep, Discard, Allow, Answer) are not reachable from the palette or from 
 - Severity: high
 
 ### LIN-3 The palette is not the hub (still visible)
+
 - Screens: 29, 48
 - Problem: The palette opens with two suggestions ("Next thing that needs you", "Tell the Coordinator") and the
   placeholder "Search files, or type > for commands". It finds no tasks (`palette/sources.ts` has no task
@@ -44,6 +47,7 @@ verbs (Keep, Discard, Allow, Answer) are not reachable from the palette or from 
 - Severity: high
 
 ### LIN-4 The decision verbs have no keys; editor keys get the top spots
+
 - Screens: 08, 12, 27, 48
 - Problem: Settings > Keyboard opens with 40 "Everywhere" rows such as "Focus second editor group" and "Git: go to
   previous change". Keep (Ctrl+Shift+K) is the only decision verb with a key, and it sits in a "Review" group after
@@ -55,6 +59,7 @@ verbs (Keep, Discard, Allow, Answer) are not reachable from the palette or from 
 - Severity: high
 
 ### LIN-5 Copy on the split task contradicts its own button
+
 - Screens: 27, 29, 32
 - Problem: The parts line says "3 parts changed NOTES.md. You can keep one version · ... · You kept docs", but
   the main button below says "Keep all 3", and after Undo (16) "You kept docs" is stale because docs is Ready
@@ -64,6 +69,7 @@ verbs (Keep, Discard, Allow, Answer) are not reachable from the palette or from 
 - Severity: medium
 
 ### LIN-6 Counts disagree across surfaces
+
 - Screens: 29, 36, 39-50
 - Problem: The top bar says "Needs you · 6", the toast says "1 approval waits", the list shows 2 asking rows and 4
   ready rows, the side toggle carries an unlabelled "3", and the Changes tab says "1". A count that means
@@ -73,6 +79,7 @@ verbs (Keep, Discard, Allow, Answer) are not reachable from the palette or from 
 - Severity: medium
 
 ### LIN-7 Row menu is near-empty and offers the wrong verb
+
 - Screens: 31
 - Problem: The context menu on "Write the notes" (Ready for review) has only "Open" and "Stop". Stop does
   nothing for a finished task, and Keep, Discard, Archive and Rename are missing. The menu also covers the row's own
@@ -82,6 +89,7 @@ verbs (Keep, Discard, Allow, Answer) are not reachable from the palette or from 
 - Severity: medium
 
 ### LIN-8 Activity log: ragged columns and repeated warnings
+
 - Screens: 33 (light 33)
 - Problem: There are two right columns (the actor "lint / tests / Coordinator" and the time), and both are ragged. The time shows
   on some rows only, so the eye cannot scan. "Agent started without a sandbox" in amber appears 5 times in 20
@@ -91,8 +99,9 @@ verbs (Keep, Discard, Allow, Answer) are not reachable from the palette or from 
 - Severity: medium
 
 ### LIN-9 Header meta line: mixed separators, all amber
+
 - Screens: 08, 12, 18, 27
-- Problem: "Wants approval · waiting under 1 min  In your folder" mixes a middle dot with a double space and
+- Problem: "Wants approval · waiting under 1 min In your folder" mixes a middle dot with a double space and
   sets all three facts in amber. A Ready task reads "Ready for review · waiting under 1 min", but nothing is waiting on
   the agent.
 - Fix (small): Use one separator. Only the state word takes the state colour; the time and "In your folder" use
@@ -100,6 +109,7 @@ verbs (Keep, Discard, Allow, Answer) are not reachable from the palette or from 
 - Severity: low
 
 ### LIN-10 Decision bar: verbs scattered across the width
+
 - Screens: 12, 13, 17, 27, 38
 - Problem: Discard sits alone at the far left, "..." floats in the middle gap, and the other three buttons sit at the right.
   The hand travels 600 px, and at 1024 (38) the bar silently drops to "..." + "Keep all 3".
@@ -108,6 +118,7 @@ verbs (Keep, Discard, Allow, Answer) are not reachable from the palette or from 
 - Severity: low
 
 ### LIN-11 "Coordinator" four times on one screen
+
 - Screens: 02, 03, 05
 - Problem: The empty Coordinator page names "Coordinator" in the list row, the page title, the message author
   and the mode chip, under two standing setup banners. The chip uses a git-branch icon while the row uses an
@@ -117,6 +128,7 @@ verbs (Keep, Discard, Allow, Answer) are not reachable from the palette or from 
 - Severity: low
 
 ### LIN-12 Earlier tasks: an empty full page
+
 - Screens: 28
 - Problem: An empty project opens a full-width page with an 1100 px search field over the line "No earlier tasks in this
   project."
@@ -132,6 +144,7 @@ several screens style raw elements instead of using a kit component. The fastest
 concept in `ui/src/kit` and delete the local copies.
 
 ### FIG-1 Four diff renderers for one change
+
 - Screens: 13, 14, 18, 25
 - Problem: The same `NOTES.md` change appears as a rounded pill line with "+Notes" and no gap (13, Changes
   summary). After Keep, a git-style hunk with "@@ -0,0 +1 @@", a "new" chip and square rows appears below the first
@@ -144,6 +157,7 @@ concept in `ui/src/kit` and delete the local copies.
 - Severity: high
 
 ### FIG-2 On/off settings: three controls, two sides
+
 - Screens: 39, 41, 44, 47, 50 (light 39, 41)
 - Problem: Switches sit at the right in General and Extras, but at the left in Access ("Levels in shop-app",
   "Saved answers in shop-app"). The global rule in `settings/Settings.svelte` uses `row-reverse` and assumes the
@@ -155,6 +169,7 @@ concept in `ui/src/kit` and delete the local copies.
 - Severity: high
 
 ### FIG-3 An unstyled field at the decision moment
+
 - Screens: 06
 - Problem: "Or answer in your words" is a square, grey-filled native input with a 1 px border and larger text,
   inside a card of rounded option rows. It uses `class="field"`, which `coordinator/Questions.svelte` never defines.
@@ -164,6 +179,7 @@ concept in `ui/src/kit` and delete the local copies.
 - Severity: high
 
 ### FIG-4 Selection looks different in every list
+
 - Screens: 02, 05, 08, 13, 26, 34, 39 (light 08, 13)
 - Problem: The selected Coordinator row has a 1 px accent outline, which looks like a focus ring. A selected task row
   has a left accent bar plus a fill. The Settings nav, the Skills list and the file tree use a fill only. In light (08, 13) the
@@ -174,6 +190,7 @@ concept in `ui/src/kit` and delete the local copies.
 - Severity: high
 
 ### FIG-5 Two status vocabularies in one list
+
 - Screens: 12, 17, 27
 - Problem: The parent says "Ready for review" while its parts say "Ready", and "Kept" vs "Ready" vs "No changes"
   each sit in a different column position. `kit/status.ts` keeps both `STATUS_WORD` (old) and `WORD` (board), and
@@ -183,6 +200,7 @@ concept in `ui/src/kit` and delete the local copies.
 - Severity: medium
 
 ### FIG-6 Tabs and segmented controls stack up to three levels
+
 - Screens: 19-26, 33, 34, 35
 - Problem: In 26 the side panel stacks icon tabs (a label on the active tab only, so the widths jump), a Task/Project segmented control, a
   full-width Files/Search segmented control, then a "Files" heading, with a "Terminal" footer bar under it although a
@@ -195,6 +213,7 @@ concept in `ui/src/kit` and delete the local copies.
 - Severity: medium
 
 ### FIG-7 Empty states: six patterns
+
 - Screens: 19, 20, 22, 23, 24, 28
 - Problem: "No changes to review." is plain text (19). "This task has not changed any files yet." comes with an orphan file
   icon row and an "Open review" button floating at the panel's bottom right (20). "No dev server yet" is a bold heading
@@ -205,6 +224,7 @@ concept in `ui/src/kit` and delete the local copies.
 - Severity: medium
 
 ### FIG-8 Composers and messages in four shapes
+
 - Screens: 02, 06, 11, 14, 27 (light 19)
 - Problem: The Coordinator box is tall with a mode chip and a "Start" capsule. The task reply box is one line with slider and
   @ icons and a round arrow send. The answer field in 06 is a third shape. In messages, the user's text is a right pill,
@@ -216,6 +236,7 @@ concept in `ui/src/kit` and delete the local copies.
 - Severity: medium
 
 ### FIG-9 Two homes for the same panes
+
 - Screens: 33-37, 36, 39-50
 - Problem: Settings is a modal over a dimmed window, while Activity log, Skills and tools and This week are centre
   pages with a close X. Yet Settings links to both kinds: "Activity log" in Access > More, "Skills and tools - Open for
@@ -227,6 +248,7 @@ concept in `ui/src/kit` and delete the local copies.
 - Severity: medium
 
 ### FIG-10 One concept, several icons
+
 - Screens: 02, 03, 25, 26, 41
 - Problem: The Coordinator has an org-chart icon in the list but a git-branch icon on the mode chip and in "How it
   runs", the same icon as the "main" branch in the top bar and the side panel. The file tree (26) uses multicolour file-type icons while
@@ -236,6 +258,7 @@ concept in `ui/src/kit` and delete the local copies.
 - Severity: medium
 
 ### FIG-11 Disclosures and chevrons in four styles
+
 - Screens: 12, 27, 36, 42, 49
 - Problem: Disclosures use a chevron "›" ("Edited 1 file", 12), a tiny filled "▸" (the parts line, 27), the native "▶"
   of a `<details>` ("Details", 36) and a down-chevron at the far right ("3 checks passed", 49). In 42 the three single-row cards
@@ -245,6 +268,7 @@ concept in `ui/src/kit` and delete the local copies.
 - Severity: low
 
 ### FIG-12 Square focus box on page titles
+
 - Screens: 33, 34, 35
 - Problem: "Activity log", "Skills and tools" and "This week" open with a square 2 px box around the title (an `h2`
   with `tabindex="-1"` that gets focus for screen readers, `sheet/Sheet.svelte`, `shell/ListShell.svelte`). It is

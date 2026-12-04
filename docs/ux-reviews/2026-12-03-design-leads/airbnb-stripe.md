@@ -11,6 +11,7 @@ already earn trust. Moments of decision are where it fails: the screen asks for 
 the warning, the review, or the way back. Empty states also open with warnings instead of an invitation.
 
 ### ABB-1 In a narrow window, Keep is the only action left
+
 - Screens: 38 (vs 27)
 - Problem: At 1024x720 the decision bar shows only "..." and "Keep all 3". "Show changes", "Ask for changes",
   "Discard" and the "1 of 3 parts seen." line are gone. The easiest path is to keep three parts without looking, and
@@ -21,6 +22,7 @@ the warning, the review, or the way back. Empty states also open with warnings i
 - Severity: high
 
 ### ABB-2 "Keep all 3" contradicts "You can keep one version"
+
 - Screens: 27, 32, 38
 - Problem: The only warning that the three parts conflict ("3 parts changed NOTES.md. You can keep one version") is in
   small grey text inside a run-on line behind a tiny triangle. The filled primary button right below says "Keep all
@@ -33,6 +35,7 @@ the warning, the review, or the way back. Empty states also open with warnings i
 - Severity: high
 
 ### ABB-3 The Needs you popover asks for approval with less context than the task does
+
 - Screens: 07 vs 08, 11
 - Problem: In the task, the request box says where the change happens ("in your folder shop-app" or "in its copy of
   shop-app") and what Always allow risks ("No sandbox. With Always allow, ..."). The same request in the "Needs you"
@@ -44,6 +47,7 @@ the warning, the review, or the way back. Empty states also open with warnings i
 - Severity: high
 
 ### ABB-4 After Keep, Undo is hidden in "..."
+
 - Screens: 14, 15
 - Problem: After Keep, the footer says "Kept. In your folder on main, not committed yet." with no Undo next to it.
   "Undo Keep" is only the first entry of a 12-item "..." menu. The owner's rule is "act + Undo" with no confirmation
@@ -53,6 +57,7 @@ the warning, the review, or the way back. Empty states also open with warnings i
 - Severity: medium
 
 ### ABB-5 The risk sentence and the Always allow control do not fit the request
+
 - Screens: 08, 11, 18
 - Problem: On a file write in the task's own copy (11), the box says "No sandbox. With Always allow, this runs as you
   without asking." The word "runs" fits commands, not edits. "Always allow NOTES.md in this project" is styled like a
@@ -63,6 +68,7 @@ the warning, the review, or the way back. Empty states also open with warnings i
 - Severity: medium
 
 ### ABB-6 The first screen opens with two warnings and "No tasks yet."
+
 - Screens: 02, 04 (light 02)
 - Problem: Before the person has done anything, the page shows a triangle "No sandbox on this computer." and a shield
   "This project's own Claude settings are off until you trust them.", each with its own button. The list says "No
@@ -75,6 +81,7 @@ the warning, the review, or the way back. Empty states also open with warnings i
 - Severity: medium
 
 ### ABB-7 "Coordinator" names four things on one screen
+
 - Screens: 02, 03, 05
 - Problem: The word "Coordinator" appears as the sidebar row, the page title, the author label above each reply, and
   the run-mode chip in the box ("Coordinator: Splits it among agents", next to "One agent", "In my folder" and
@@ -84,6 +91,7 @@ the warning, the review, or the way back. Empty states also open with warnings i
 - Severity: medium
 
 ### ABB-8 Good news is drawn in warning amber
+
 - Screens: 12, 17, 27 (light 05, 08, 13)
 - Problem: "Ready for review" and "Ready" use the same amber text as "Wants approval" even though their icon is a
   blue check. The list cannot be scanned for "done, look when you like" versus "blocked on me". In the light theme
@@ -93,6 +101,7 @@ the warning, the review, or the way back. Empty states also open with warnings i
 - Severity: medium
 
 ### ABB-9 One part, three names
+
 - Screens: 07, 11, 12
 - Problem: The same part is "docs" in the list, "Write the docs notes." (with a full stop) in the header, and "Write
   the notes · Write the docs n..." in the popover. A non-expert cannot tell that these are one thing.
@@ -101,6 +110,7 @@ the warning, the review, or the way back. Empty states also open with warnings i
 - Severity: medium
 
 ### ABB-10 "Or answer in your words" is not an Ovra field
+
 - Screens: 06
 - Problem: Among capsule radios, the free-text field is a sharp grey rectangle with a hard border. Under it sits a line
   that belongs to nobody: "Same look as the system, no files to wait for. Meanwhile: fixing #10 to #14, spacing".
@@ -109,6 +119,7 @@ the warning, the review, or the way back. Empty states also open with warnings i
 - Severity: low
 
 ### ABB-11 Side tabs show empty and unrelated panels to a newcomer
+
 - Screens: 20, 22, 23
 - Problem: Files shows "This task has not changed any files yet." over an orphan file-icon row and a floating "Open
   review" button; the review is called "Show changes" everywhere else. A README task shows a Simulator tab with
@@ -118,6 +129,7 @@ the warning, the review, or the way back. Empty states also open with warnings i
 - Severity: low
 
 ### ABB-12 "This week" gamifies and contradicts itself
+
 - Screens: 35
 - Problem: "Kept 0 · Discarded 0 · Streak 1 day" right after the person kept (and undid) a part. The heat map has no
   day or month labels, and every file under "Changed most" is "1x". It is noise, not delight.
@@ -133,6 +145,7 @@ disagree, a summary keeps a state that was undone, and one risk has five severit
 rather than by information architecture.
 
 ### STR-1 Counts that disagree on the same screen
+
 - Screens: 11 to 17, 29, 36, 39 to 50
 - Problem: The top bar says "Needs you · 6" while a banner says "1 approval waits". The pill goes from 5 to 6 when a
   part becomes Ready (11 to 12), from 6 to 5 after Keep, and back to 6 after Undo (14, 16). Nothing on screen says
@@ -143,6 +156,7 @@ rather than by information architecture.
 - Severity: high
 
 ### STR-2 The access level you pick can silently do nothing
+
 - Screens: 41, 42
 - Problem: "New tasks in shop-app start with" offers Ask first, Edit files, Work alone and Full access as live radios.
   Lower down, "Levels in shop-app: Off. Every task asks before each change, as at Ask first, whatever its level."
@@ -154,6 +168,7 @@ rather than by information architecture.
 - Severity: high
 
 ### STR-3 The split-task summary states a past that was undone, in broken grammar
+
 - Screens: 27, 32, 38
 - Problem: After Keep and then Undo on docs (14, 16), the lead's notice still says "You kept docs". It also says
   "Parts tests and lint asked for review and ended its turn" ("its" should be "their") and "Part docs asked...". The
@@ -164,6 +179,7 @@ rather than by information architecture.
 - Severity: high
 
 ### STR-4 One fact ("no sandbox") at five severities and in five wordings
+
 - Screens: 02, 08, 33, 36, 41, 49
 - Problem: The same condition is an amber triangle banner "No sandbox on this computer." (02), a brown filled bar "No
   sandbox: the agent can change anything you can." (36), a red error X under "Fix to start tasks" (49), an amber log
@@ -175,6 +191,7 @@ rather than by information architecture.
 - Severity: medium
 
 ### STR-5 The Activity log is a table without columns
+
 - Screens: 33 (dark and light)
 - Problem: There are no column headers. Times appear only on some rows (23:42, 23:41, then blank). The actor ("lint",
   "tests", "Coordinator") sits in a right column at a different x than the time, and is missing on some rows.
@@ -187,6 +204,7 @@ rather than by information architecture.
 - Severity: medium
 
 ### STR-6 Step summaries that count wrong or say the same thing three times
+
 - Screens: 12, 18
 - Problem: "Ran 1 command, 1 not done yet" (18) reads as if two commands ran; the pending item is an edit. On 12 the
   same change is "Edited 1 file, used 1 tool +1 -0" (where the tool was the edit), then "1 file changed." above the
@@ -196,6 +214,7 @@ rather than by information architecture.
 - Severity: medium
 
 ### STR-7 The same diff renders two different ways
+
 - Screens: 13 vs 14
 - Problem: Before Keep, NOTES.md shows as a rounded green pill with a stray "(" at its left edge and no file header.
   After Keep it is a classic hunk with "@@ -0,0 +1 @@", a "new" badge and "1 file changed, +1 -0". What the person
@@ -205,6 +224,7 @@ rather than by information architecture.
 - Severity: medium
 
 ### STR-8 Settings information architecture: scope and duplicates
+
 - Screens: 39, 40, 41, 43, 44
 - Problem: Settings that apply to this project are buried at the bottom of General ("This project · shop-app >
   Servers, Copies"), while Access mixes project rows ("Levels in shop-app") with global ones. The model is set in two
@@ -217,6 +237,7 @@ rather than by information architecture.
 - Severity: medium
 
 ### STR-9 The task "..." menu mixes consequences
+
 - Screens: 15, 09
 - Problem: Twelve items in one list: decisions (Undo Keep, Commit...), an external action ("Upload and open a pull
   request..." with no remote or branch named), access, details and export. "Archive" is red as if destructive,
@@ -226,15 +247,17 @@ rather than by information architecture.
 - Severity: medium
 
 ### STR-10 Header metadata mixes status and place
+
 - Screens: 08, 18, 19 (light)
-- Problem: "Wants approval · waiting under 1 min  In your folder" uses "·" in one place and a double space in another,
-  and colours the location amber as if it were a status. After the task ends, the line reads "No changes  In your
+- Problem: "Wants approval · waiting under 1 min In your folder" uses "·" in one place and a double space in another,
+  and colours the location amber as if it were a status. After the task ends, the line reads "No changes In your
   folder".
 - Fix: small. Colour only the status. Show the location in neutral grey after the same "·" separator: "Wants approval
   · under 1 min · In your folder".
 - Severity: low
 
 ### STR-11 One kind of data, several kinds of control
+
 - Screens: 39, 43, 44, 47, 50
 - Problem: Numbers are text fields in some rows ("Agents at once 3", "Research agents at once 2", "Text size 13.5")
   and a dropdown in another ("Finished tasks to keep 20"). Booleans are right-side toggles, left-side toggles (41) or
@@ -245,6 +268,7 @@ rather than by information architecture.
 - Severity: low
 
 ### STR-12 Labels that are not exact
+
 - Screens: 01, 29, 43
 - Problem: "Billed to your own account." does not say which account (Claude plan or API key), and ADR 0006 asks
   Ovra to show where usage is billed. The palette's placeholder "Search files, or type > for commands" does not match

@@ -44,18 +44,18 @@ principles (72 findings, 12 per persona):
 
 ## Fixed in this round
 
-| Finding                        | Change                                                                                                            |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| GOO-1, ABB-8, LIN-2 (part)     | Ready and Ready for review take the accent (their glyph's colour) in the list and the task header, not the amber. |
-| APL-2 (part)                   | The task header shows no wait under an hour ("Wants approval", not "Wants approval · waiting under 1 min").        |
-| APL-7, STR-3 (part), LIN-5     | Note line: "3 parts changed NOTES.md" (Keep all stops at a real conflict), "Parts tests and lint asked for review", "Ovra kept docs". |
-| GOO-2, STR-1, LIN-6 (part)     | The banner over a modal has no number: "An approval waits · Show"; the title bar keeps the only count.            |
-| FIG-3, ABB-10                  | "Or answer in your words" is the kit's field, as in a task's own answer.                                           |
-| FIG-2, APL-10, STR-2 (part)    | Settings switches sit at the end of the row wherever a pane puts them in the label (Access had them on the left). |
-| ABB-1                          | In a narrow window the decision bar keeps Show changes beside Keep; Keep is never the only way on.                |
-| GOO-8 (part)                   | Activity log: the agent and time columns use text-2 (over 4.5:1), not text-3.                                     |
-| APL-3                          | A Markdown file's h1 and h2 use the title2 and title3 roles, so a document never outranks its page.               |
-| GOO-12, FIG-11 (part)          | The note line's folding uses the drawn chevron, not "▸" and "▾".                                                  |
+| Finding                     | Change                                                                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| GOO-1, ABB-8, LIN-2 (part)  | Ready and Ready for review take the accent (their glyph's colour) in the list and the task header, not the amber.                     |
+| APL-2 (part)                | The task header shows no wait under an hour ("Wants approval", not "Wants approval · waiting under 1 min").                           |
+| APL-7, STR-3 (part), LIN-5  | Note line: "3 parts changed NOTES.md" (Keep all stops at a real conflict), "Parts tests and lint asked for review", "Ovra kept docs". |
+| GOO-2, STR-1, LIN-6 (part)  | The banner over a modal has no number: "An approval waits · Show"; the title bar keeps the only count.                                |
+| FIG-3, ABB-10               | "Or answer in your words" is the kit's field, as in a task's own answer.                                                              |
+| FIG-2, APL-10, STR-2 (part) | Settings switches sit at the end of the row wherever a pane puts them in the label (Access had them on the left).                     |
+| ABB-1                       | In a narrow window the decision bar keeps Show changes beside Keep; Keep is never the only way on.                                    |
+| GOO-8 (part)                | Activity log: the agent and time columns use text-2 (over 4.5:1), not text-3.                                                         |
+| APL-3                       | A Markdown file's h1 and h2 use the title2 and title3 roles, so a document never outranks its page.                                   |
+| GOO-12, FIG-11 (part)       | The note line's folding uses the drawn chevron, not "▸" and "▾".                                                                      |
 
 ## For the owner (variants page)
 
