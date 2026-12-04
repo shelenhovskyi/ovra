@@ -316,6 +316,39 @@ fn commands_that_hide_what_runs_ask() {
     for command in ["echo `id`", "echo $(id)", "diff <(ls) a", "tee >(cat)"] {
         assert!(!bash(command), "{command}");
     }
+    // Text `cat` writes to a file from a quoted here-document runs nothing.
+    // A git write in written text is text, but only in a block that starts
+    // the command.
+    assert!(bash("cat > a.md <<'E'\ngit push --force\nE"));
+    assert!(!bash("echo hi\ncat > a.md <<'E'\ngit push --force\nE"));
+    let written = "cat >> calc.py <<'EOF'\ndef f(n):\n    \"\"\"The ``n``th, $(n).\"\"\"\nEOF\nsed -i 's/a/b/' t.py";
+    assert!(bash(written));
+    for hides in [
+        // Unquoted: the shell expands it.
+        "cat > a.py <<EOF\n`id`\nEOF",
+        // Fed to a shell, or to anything but a file.
+        "cat <<'EOF' | sh\n`id`\nEOF",
+        "bash <<'EOF'\n`id`\nEOF",
+        // A command after its end, or no end at all.
+        "cat > a.py <<'EOF'\nx\nEOF\necho `id`",
+        "cat > a.py <<'EOF'\n`id`",
+        // Inside a string the outer shell expands.
+        "bash -c \"\ncat > f <<'EOF'\n`id`\nEOF\n\"",
+        // A target the check cannot read plainly.
+        "cat > $(id) <<'EOF'\nx\nEOF",
+        // Earlier lines that change what a block means.
+        "cat <<X\ncat > a <<'Y'\n`id`\nY\nX",
+        "echo hi # \"\necho \"\ncat > a <<'E'\n`id`\nE\n\"",
+        "cat() { sh; }\ncat > a <<'E'\ngit push --force\necho `id`\nE",
+        "export PATH=.:/usr/bin\ncat > a <<'E'\n`id`\nE",
+        "sh -s \\\ncat > a <<'E'\ngit push --force\nE",
+        // Line ends and spaces the shell does not split on.
+        "cat > a <<'EOF'\r\nEOF\r\ngit push --force\necho `id`\nEOF",
+        "cat > a <<'EOF'\u{b}\nEOF\u{b}\necho `id`\nEOF",
+        "cat > a <<'EOF'\u{a0}\nEOF\u{a0}\necho `id`\nEOF",
+    ] {
+        assert!(!bash(hides), "{hides}");
+    }
 }
 
 #[test]

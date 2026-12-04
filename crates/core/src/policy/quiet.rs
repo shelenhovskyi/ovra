@@ -363,6 +363,7 @@ pub(super) fn kept_out(relative: &str) -> bool {
 /// Whether a command only does what the sandbox contains: nothing hidden,
 /// git only reading, no protected path, home folder or agent login named.
 fn command(work_dir: &Path, command: &str) -> bool {
+    let command = &without_written_text(command);
     if HIDDEN.iter().any(|h| command.contains(h)) {
         return false;
     }
@@ -389,6 +390,89 @@ fn command(work_dir: &Path, command: &str) -> bool {
         })
     });
     !names_kept_out && git_reads_only(&words)
+}
+
+/// `command` without the text of the here-documents it starts with, each
+/// one only `cat` writing a file (`cat > a.py <<'EOF'`): with its delimiter
+/// quoted, the shell expands nothing in it, so a backtick there is text,
+/// not a command. Only blocks from the first line on count, one after
+/// another, so no earlier line can set up quotes, functions, `PATH` or a
+/// continuation that changes what a block means; everything after the last
+/// end line is checked as usual (stricter on purpose than `full::heredocs`,
+/// which Full access uses). A command with a control character other
+/// than newline and tab, or without an end line, stays whole.
+fn without_written_text(command: &str) -> String {
+    if command
+        .chars()
+        .any(|c| c.is_control() && c != '\n' && c != '\t')
+    {
+        return command.to_owned();
+    }
+    let mut out = String::with_capacity(command.len());
+    let mut lines = command.split('\n').peekable();
+    while let Some((end, tabs)) = lines.peek().and_then(|line| written_heredoc(line)) {
+        out.push_str(lines.next().unwrap_or_default());
+        out.push('\n');
+        let ended = lines.by_ref().any(|body| {
+            let body = if tabs {
+                body.trim_start_matches('\t')
+            } else {
+                body
+            };
+            body == end
+        });
+        if !ended {
+            return command.to_owned();
+        }
+        out.push_str(end);
+        out.push('\n');
+    }
+    out.push_str(&lines.collect::<Vec<_>>().join("\n"));
+    out
+}
+
+/// The end line of `line`'s here-document, and whether leading tabs are
+/// cut from its lines (`<<-`), when `line` is exactly `cat`, one redirect
+/// to a plainly named file and one here-document with a quoted delimiter.
+fn written_heredoc(line: &str) -> Option<(&str, bool)> {
+    if !line.is_ascii() {
+        return None;
+    }
+    let mut tokens = line.split([' ', '\t']).filter(|t| !t.is_empty());
+    if tokens.next()? != "cat" {
+        return None;
+    }
+    let (mut target, mut heredoc) = (None, None);
+    let mut rest: Vec<&str> = tokens.collect();
+    rest.reverse();
+    while let Some(token) = rest.pop() {
+        if let Some(op) = token.strip_prefix("<<") {
+            if heredoc.is_some() {
+                return None;
+            }
+            heredoc = Some(if op.is_empty() { rest.pop()? } else { op });
+        } else {
+            let file = token
+                .strip_prefix(">>")
+                .or_else(|| token.strip_prefix('>'))?;
+            if target.is_some() {
+                return None;
+            }
+            target = Some(if file.is_empty() { rest.pop()? } else { file });
+        }
+    }
+    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/');
+    if !target?.chars().all(plain) {
+        return None;
+    }
+    let op = heredoc?;
+    let (op, tabs) = op.strip_prefix('-').map_or((op, false), |op| (op, true));
+    let end = op
+        .strip_prefix('\'')
+        .and_then(|d| d.strip_suffix('\''))
+        .or_else(|| op.strip_prefix('"').and_then(|d| d.strip_suffix('"')))?;
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    (!end.is_empty() && end.chars().all(word)).then_some((end, tabs))
 }
 
 /// What Work alone runs without a sandbox, after the person's second press
