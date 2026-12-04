@@ -223,7 +223,8 @@ describe("tasks with parts", () => {
     const list = [
       session("c", { state: "idle" }, { title: "Add CSV export" }),
       session("w1", { state: "working" }),
-      session("w2", { state: "idle" }),
+      // A part its Coordinator gave a title is named by it.
+      session("w2", { state: "idle" }, { title: "Web page", named: true }),
     ];
     const reviews = new Map([["w2", review("w2", "approved")]]);
     const all = cards(facts({ sessions: list, roles, reviews, label: () => "Workers are on it" }));
@@ -231,7 +232,7 @@ describe("tasks with parts", () => {
     expect(all[0]?.title).toBe("Add CSV export");
     expect(all[0]?.parts).toEqual([
       { id: "w1", name: "api", word: "working" },
-      { id: "w2", name: "web", word: "kept" },
+      { id: "w2", name: "Web page", word: "kept" },
     ]);
     // Idle itself, it works while a part works.
     expect(brief(all[0] as Card).slice(0, 3)).toEqual(["working", "working", "Workers are on it"]);

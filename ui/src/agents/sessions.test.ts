@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { review } from "../inbox/fake-review";
+import type { SessionInfo } from "../lib/protocol";
 import { FakeAgentCore } from "./fake-core";
 import { AgentSessions } from "./sessions.svelte";
 
@@ -105,4 +106,18 @@ it("says a session's changes wait for review only once its agent stopped working
   expect(sessions.waitsForReview("s1")).toBe(false);
   core.status("s1", { state: "idle" });
   expect(sessions.waitsForReview("s1")).toBe(true);
+});
+
+it("names a task's part by its title once it has one, with its task, and by its id before", () => {
+  const sessions = new AgentSessions(new FakeAgentCore());
+  const info = (id: string, title: string, named: boolean) =>
+    ({ id, project: "p1", title, named, status: { state: "idle" } }) as unknown as SessionInfo;
+  sessions.byId.set("t1", info("t1", "Ship the paywall", true));
+  sessions.byId.set("w1", info("w1", "Compare the paywall screens with the", false));
+  sessions.roles.set("w1", { kind: "worker", name: "figma-check", coordinator: "t1" } as never);
+  expect(sessions.name("w1")).toBe("figma-check · Ship the paywall");
+  sessions.byId.set("w1", info("w1", "Check the paywall against Figma", true));
+  expect(sessions.name("w1")).toBe("Check the paywall against Figma · Ship the paywall");
+  expect(sessions.partTitle("w1")).toBe("Check the paywall against Figma");
+  expect(sessions.partTitle("t1")).toBeUndefined();
 });

@@ -100,6 +100,7 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     {agent}
     {root}
     workerName={(id) => task.workerName(id)}
+    partTitle={(name) => task.partTitle(name)}
     status={session.status}
     stuck={session.stuck}
     {partial}

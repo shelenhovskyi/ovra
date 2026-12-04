@@ -129,8 +129,7 @@ const failedSetup = $derived(
 
 /** A part's name as its row in Parts says it. */
 function partName(id: string): string {
-  const role = sessions.roles.get(id);
-  return role?.kind === "worker" ? role.name : (sessions.byId.get(id)?.title ?? "A part");
+  return sessions.partTitle(id) ?? sessions.byId.get(id)?.title ?? "A part";
 }
 
 /** Turn into task: the Coordinator field opens with the findings quoted; the person says what to do. */

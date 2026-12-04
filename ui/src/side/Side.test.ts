@@ -242,6 +242,14 @@ it("shows a split task's parts by their own names, without a count of nothing, a
     sessions.byId.set(id, { id, project: "p1", title: name, status: { state: "idle" } } as unknown as SessionInfo);
     sessions.roles.set(id, { kind: "worker", name, coordinator: "t1" } as never);
   }
+  // The title its coordinator gave a part names it; its id is on hover.
+  sessions.byId.set("w1", {
+    id: "w1",
+    project: "p1",
+    title: "Sort the feedback",
+    named: true,
+    status: { state: "idle" },
+  } as unknown as SessionInfo);
   const workspace = new Workspace();
   workspace.openTask("t1");
   workspace.setSide({ open: true, tab: "changes", scope: "task" });
@@ -252,9 +260,9 @@ it("shows a split task's parts by their own names, without a count of nothing, a
 
   const parts = () => [...target.querySelectorAll<HTMLButtonElement>("[aria-label='Changes of'] button")];
   // Each part by its own name; the task's title is on hover only, and no "0" stands beside a part.
-  expect(parts().map((b) => b.textContent)).toEqual(["feedback-triage2", "top-bar-ios27"]);
+  expect(parts().map((b) => b.textContent)).toEqual(["Sort the feedback2", "top-bar-ios27"]);
   expect(parts().map((b) => b.title)).toEqual([
-    "feedback-triage · Take in all the feedback",
+    "Sort the feedback · Take in all the feedback (feedback-triage)",
     "top-bar-ios27 · Take in all the feedback",
   ]);
   // No track around them: they are the kit's capsules, the picked one pressed.

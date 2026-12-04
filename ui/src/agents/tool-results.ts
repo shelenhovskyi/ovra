@@ -17,13 +17,17 @@ function parsed(output: string): Record<string, unknown> | null {
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** A plain line for a successful answer of Ovra's tool `tool`; null for other tools or answers it does not know. */
-export function ideResult(tool: string, output: string): string | null {
+/**
+ * A plain line for a successful answer of Ovra's tool `tool`; null for other tools or answers it does not know.
+ * `part` names a part for the person by its session id (its title), where one is known.
+ */
+export function ideResult(tool: string, output: string, part?: (id: string) => string | undefined): string | null {
   if (!tool.startsWith(PREFIX)) return null;
   const json = parsed(output);
   switch (tool.slice(PREFIX.length)) {
     case "spawn_agent": {
-      const name = typeof json?.name === "string" ? json.name : null;
+      const titled = typeof json?.agent_id === "string" ? part?.(json.agent_id) : undefined;
+      const name = titled ?? (typeof json?.name === "string" ? json.name : null);
       const branch = typeof json?.branch === "string" ? json.branch : null;
       if (!name) return null;
       return `Worker ${name} started on a separate copy of the project${branch ? ` (branch ${branch})` : ""}`;

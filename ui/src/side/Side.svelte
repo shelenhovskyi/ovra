@@ -212,8 +212,14 @@ function partWord(id: SessionId): Word {
 
 /** A part by its own name (its task is the one open beside it); the full name shows on hover. */
 function partName(id: SessionId): string {
+  return sessions.partTitle(id) ?? sessions.name(id);
+}
+
+/** A part's full name on hover, with the id agents call it by when its title differs. */
+function partHover(id: SessionId): string {
   const role = sessions.roles.get(id);
-  return role?.kind === "worker" ? role.name : sessions.name(id);
+  const idNote = role?.kind === "worker" && sessions.partTitle(id) !== role.name ? ` (${role.name})` : "";
+  return `${sessions.name(id)}${idNote}`;
 }
 
 function set(patch: Partial<Side>): void {
@@ -520,7 +526,7 @@ $effect(() => {
     type="button"
     class="btn sm part"
     aria-pressed={each === talking}
-    title="{sessions.name(each)} · {WORD[word]}"
+    title="{partHover(each)} · {WORD[word]}"
     onclick={() => (sidePick.part = each)}
     ><StatusGlyph kind={g.kind} still={g.still} /><span class="name">{partName(each)}</span></button
   >
@@ -535,7 +541,7 @@ $effect(() => {
           type="button"
           class="btn sm part"
           aria-pressed={each === shown}
-          title={sessions.name(each)}
+          title={partHover(each)}
           onclick={() => (sidePick.part = each)}
           ><span class="name">{partName(each)}</span>{#if files > 0}<span class="n">{files}</span>{/if}</button
         >
@@ -552,7 +558,7 @@ $effect(() => {
         type="button"
         class="btn sm part"
         aria-pressed={each === shownPart}
-        title={sessions.name(each)}
+        title={partHover(each)}
         onclick={() => (sidePick.part = each === shownPart ? null : each)}><span class="name">{partName(each)}</span></button
       >
     {/each}

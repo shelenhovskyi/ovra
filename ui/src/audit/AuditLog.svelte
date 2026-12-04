@@ -56,7 +56,7 @@ function groupTitle(key: string, entry: AuditEntry): string {
 /** Which of a task's agents did it. */
 function agentOf(entry: AuditEntry): string | null {
   const role = entry.session ? sessions.roles.get(entry.session) : undefined;
-  if (role?.kind === "worker") return role.name;
+  if (role?.kind === "worker") return sessions.partTitle(entry.session ?? "") ?? role.name;
   return role?.kind === "coordinator" ? "Coordinator" : null;
 }
 

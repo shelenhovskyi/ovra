@@ -3,6 +3,7 @@
 // Allow and Deny, what it did (one line per run of steps), its summary when
 // it is ready, its parts, a reply box and Stop. Starting tasks, Always
 // allow, Keep and Discard stay on the computer (ADR 0014).
+import { partTitle } from "../agents/part-title";
 import { isBusy, isEnded } from "../agents/status";
 import { sessionSummary } from "../agents/summary";
 import TaskSummary from "../agents/TaskSummary.svelte";
@@ -104,7 +105,8 @@ async function send(event: SubmitEvent): Promise<void> {
 function who(requestSession: string): string | undefined {
   if (!task || task.sessions.length < 2) return undefined;
   const worker = task.task?.workers.find((w) => w.session === requestSession);
-  return worker?.name ?? phone.session(requestSession)?.title;
+  const info = phone.session(requestSession);
+  return worker ? partTitle(worker.name, info) : info?.title;
 }
 </script>
 
@@ -162,7 +164,7 @@ function who(requestSession: string): string | undefined {
               still={!!info && isStill(info.status)}
             />
             <span class="text">
-              <span class="title">{worker.name}</span>
+              <span class="title" title={worker.name}>{partTitle(worker.name, info)}</span>
               <span class="note">{worker.waiting ?? (info ? phrase(info.status) : "")}</span>
             </span>
           </a>

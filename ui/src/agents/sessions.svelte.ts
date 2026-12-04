@@ -36,6 +36,7 @@ import type {
 import { CoreError, type Transport } from "../lib/transport";
 import { AFTER_WORDS } from "./after";
 import { failedLabel } from "./errors";
+import { partTitle } from "./part-title";
 import { agentPrefs } from "./prefs.svelte";
 import { providerName } from "./providers.svelte";
 import { pressureNote, waitingLabel } from "./resources";
@@ -367,7 +368,8 @@ export class AgentSessions {
     // One agent in its own copy is named by its own title.
     if (role?.kind === "worker" && role.coordinator !== null) {
       const task = this.byId.get(role.coordinator)?.title;
-      return task ? `${role.name} · ${task}` : `Worker ${role.name}`;
+      const part = partTitle(role.name, this.byId.get(id));
+      return task ? `${part} · ${task}` : `Worker ${part}`;
     }
     if (role?.kind === "coordinator") return `Task: ${base}`;
     if (role?.kind === "worker" && role.attempt) {
@@ -375,6 +377,12 @@ export class AgentSessions {
       return `Attempt ${role.attempt.number}${agent ? ` (${providerName(agent)})` : ""} · ${base}`;
     }
     return base;
+  }
+
+  /** A part's name for the person (`partTitle`); undefined for a session that is no part. */
+  partTitle(id: SessionId): string | undefined {
+    const role = this.roles.get(id);
+    return role?.kind === "worker" ? partTitle(role.name, this.byId.get(id)) : undefined;
   }
 
   /** The other attempts at the prompt `id` tries, if it is one of several. */

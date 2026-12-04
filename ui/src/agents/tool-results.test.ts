@@ -11,6 +11,14 @@ describe("ideResult", () => {
     // An answer it does not know, or another tool's, keeps the raw fold.
     expect(ideResult("mcp__ovra__spawn_agent", "not json")).toBeNull();
     expect(ideResult("Bash", '{"agents":[]}')).toBeNull();
+    // A part by its title, where one is known, else by its id.
+    const started = '{"agent_id":"s2","name":"figma-check","branch":"ovra/t1/figma-check"}';
+    expect(ideResult("mcp__ovra__spawn_agent", started, () => "Check the paywall")).toBe(
+      "Worker Check the paywall started on a separate copy of the project (branch ovra/t1/figma-check)",
+    );
+    expect(ideResult("mcp__ovra__spawn_agent", started, () => undefined)).toBe(
+      "Worker figma-check started on a separate copy of the project (branch ovra/t1/figma-check)",
+    );
   });
 });
 

@@ -48,9 +48,15 @@ const VERBS: Record<string, string> = { Write: "Write", Glob: "Find files" };
 
 /**
  * `call` is what the call does in shared terms (absent: `other`); the agent's
- * own name and input only add wording and details.
+ * own name and input only add wording and details. `part` names a task's
+ * part for the person by its session id (its title), where one is known.
  */
-export function describeTool(tool: string, input: unknown, call: ToolCall | undefined): ToolSummary {
+export function describeTool(
+  tool: string,
+  input: unknown,
+  call: ToolCall | undefined,
+  part?: (id: string) => string | undefined,
+): ToolSummary {
   const kind = call?.kind ?? "other";
   const file = call?.paths?.[0];
   const pick = (...keys: string[]): Detail[] =>
@@ -101,7 +107,7 @@ export function describeTool(tool: string, input: unknown, call: ToolCall | unde
       };
     }
   }
-  const ide = isIdeTool(tool) ? describeIdeTool(tool.slice(IDE_PREFIX.length), input) : null;
+  const ide = isIdeTool(tool) ? describeIdeTool(tool.slice(IDE_PREFIX.length), input, part) : null;
   if (ide) return { action: ide, object: "", details: pick("task", "text", "summary", "path") };
   if (kind === "execute" && call?.command !== undefined) {
     const command = call.command;
@@ -214,14 +220,15 @@ const id = (input: unknown, key: string): string | undefined => {
 };
 
 /** Ovra's own tools (`mcp__ovra__*`), which a task's coordinator and workers call. */
-function describeIdeTool(name: string, input: unknown): string | null {
+function describeIdeTool(name: string, input: unknown, part?: (id: string) => string | undefined): string | null {
   const agent = id(input, "agent_id");
-  // "Part" is the person's word for a worker (docs/glossary.md).
-  const worker = agent ? `part ${agent}` : "a part";
+  // "Part" is the person's word for a worker (docs/glossary.md); its title, where known, names it.
+  const worker = agent ? `part ${part?.(agent) ?? agent}` : "a part";
   switch (name) {
     case "spawn_agent": {
       const task = str(input, "task");
-      const named = id(input, "name");
+      const title = str(input, "title")?.trim();
+      const named = title ? oneLine(title) : id(input, "name");
       return `Start ${named ? `part ${named}` : "a part"}${task ? `: ${oneLine(task)}` : ""}`;
     }
     case "list_agents":

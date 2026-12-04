@@ -494,10 +494,20 @@ export class OpenTask {
     });
   }
 
-  /** A Split-into-parts worker's name, as its task calls it. */
+  /** A Split-into-parts worker's name for the person: its title, else its id. */
   workerName(id: SessionId): string | undefined {
-    const role = this.#d.sessions.roles.get(id);
-    return role?.kind === "worker" ? role.name : undefined;
+    return this.#d.sessions.partTitle(id);
+  }
+
+  /** A part of the open task by the id Ovra's notes name it with, for the person: its title, if it has one. */
+  partTitle(name: string): string | undefined {
+    const { sessions } = this.#d;
+    if (!this.current) return undefined;
+    const part = sessions.workers(this.current.id).find((id) => {
+      const role = sessions.roles.get(id);
+      return role?.kind === "worker" && role.name === name;
+    });
+    return part ? sessions.partTitle(part) : undefined;
   }
 
   /** The open task's board, if the open session is a task's coordinator. */
@@ -509,13 +519,18 @@ export class OpenTask {
   readonly partChanges = $derived.by((): WorkerChanges[] => {
     const { sessions } = this.#d;
     if (!this.current || !this.board) return [];
-    return sessions.workers(this.current.id).map((id) => ({
-      worker: this.workerName(id) ?? id,
-      paths: sessions.changes(id).flatMap((f) => (f.from ? [f.path, f.from] : [f.path])),
-      // As the core: an ended worker's claims, or a discarded one's, no longer count.
-      active:
-        !isEnded(sessions.byId.get(id)?.status ?? { state: "idle" }) && sessions.reviews.get(id)?.state !== "rejected",
-    }));
+    return sessions.workers(this.current.id).map((id) => {
+      const role = sessions.roles.get(id);
+      return {
+        // The board names parts by their ids.
+        worker: role?.kind === "worker" ? role.name : id,
+        paths: sessions.changes(id).flatMap((f) => (f.from ? [f.path, f.from] : [f.path])),
+        // As the core: an ended worker's claims, or a discarded one's, no longer count.
+        active:
+          !isEnded(sessions.byId.get(id)?.status ?? { state: "idle" }) &&
+          sessions.reviews.get(id)?.state !== "rejected",
+      };
+    });
   });
   /** Files two parts of the open task claim or change: the Board tab says so. */
   readonly overlaps = $derived.by(() => {

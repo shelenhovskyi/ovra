@@ -47,8 +47,9 @@ import { ideResult, shotIds } from "./tool-results";
 
 /**
  * `agent`: the provider's display name, such as `Claude`, for the speaker label.
- * `workerName`: a task's worker by its session id, so tool lines name
- * workers as the person knows them instead of by id.
+ * `workerName`: a task's worker by its session id, and `partTitle` by the
+ * id Ovra's notes call it, so tool lines and notes name workers as the
+ * person knows them (their titles).
  * `status` and `partial` (the text Claude is writing) show at the end what
  * a working session does now. `onretry`, when given, puts Retry on an error
  * that ended the last turn. `root`: the session's folder; files in it show
@@ -73,6 +74,7 @@ let {
   agent = "Agent",
   root = null,
   workerName = () => undefined,
+  partTitle = () => undefined,
   status = null,
   stuck = null,
   partial = "",
@@ -96,6 +98,7 @@ let {
   agent?: string;
   root?: string | null;
   workerName?: (session: string) => string | undefined;
+  partTitle?: (name: string) => string | undefined;
   status?: AgentStatus | null;
   /** Why the working turn may be stuck (`SessionInfo.stuck`). */
   stuck?: Stuck | null;
@@ -138,11 +141,12 @@ function clip(text: string): string {
   return `${text.slice(0, head)}\n… ${text.length - MAX_OUTPUT} characters left out …\n${text.slice(-tail)}`;
 }
 
-/** A tool call in words, with a worker's id replaced by its name and files relative to the session's folder. */
+/** A part named in Ovra's notes, by its title where it has one. */
+const titled = (name: string): string => partTitle(name) ?? name;
+
+/** A tool call in words, with a worker named for the person and files relative to the session's folder. */
 function describe(tool: string, input: unknown, call: ToolCall | undefined) {
-  const fields = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : null;
-  const name = typeof fields?.agent_id === "string" ? workerName(fields.agent_id) : undefined;
-  return describeTool(tool, name ? { ...fields, agent_id: name } : input, inFolder(call, root));
+  return describeTool(tool, input, inFolder(call, root), workerName);
 }
 
 /** The file a step works on, in full, for its tooltip. */
@@ -402,7 +406,7 @@ const LITERAL: ReadonlySet<string> = new Set([
   {@const said = failed && step.use !== null && answeredNo(step.use)}
   {@const denied = isDenied(step, answeredNo)}
   {@const summary = step.use ? describe(step.use.name, step.use.input, step.use.call) : null}
-  {@const plain = step.use && step.result && !failed ? ideResult(step.use.name, step.result.output) : null}
+  {@const plain = step.use && step.result && !failed ? ideResult(step.use.name, step.result.output, workerName) : null}
   {@const parts = verbAndObject(stepLabel(step, summary?.action ?? ""), summary?.object ?? "")}
   {@const meta = failed ? "" : stepMeta(step)}
   {@const file = fileOf(step)}
@@ -542,13 +546,13 @@ const LITERAL: ReadonlySet<string> = new Set([
       <!-- What Ovra told the agent: one quiet line; what the agent read, folded. -->
       <li class="notes" class:undone={isUndone(turn)}>
         {#if entry.notes.length === 1 && !entry.notes[0]?.rest}
-          <span class="line">{notesLabel(entry.notes)}</span>
+          <span class="line">{notesLabel(entry.notes, titled)}</span>
         {:else}
           <details class="group">
-            <summary>{notesLabel(entry.notes)}</summary>
+            <summary>{notesLabel(entry.notes, titled)}</summary>
             <div class="cards">
               {#each entry.notes as { line, rest, files }, n (n)}
-                {#if entry.notes.length > 1}<p>{noteLine(line)}</p>{/if}
+                {#if entry.notes.length > 1}<p>{noteLine(line, titled)}</p>{/if}
                 {#if files}
                   <pre class="files">{rest}</pre>
                 {:else if rest}

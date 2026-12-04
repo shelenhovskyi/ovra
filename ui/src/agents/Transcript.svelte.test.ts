@@ -582,3 +582,19 @@ it("shows the files the person put in a message as pills, by the context note af
   expect(pill?.getAttribute("title")).toBe(".ovra-attachments/Screenshot 2026-12-04 at 10.33.36.png");
   expect(pill?.closest("p")?.textContent).toBe("Look at Screenshot 10.33 and fix");
 });
+
+it("names a part in tool lines by its title", () => {
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [
+        { kind: "tool_use", id: "t1", name: "mcp__ovra__send_message", input: { agent_id: "s2", text: "Go on." } },
+        { kind: "tool_result", tool_use_id: "t1", output: "Sent to s2.", is_error: false },
+      ],
+      workerName: (id: string) => (id === "s2" ? "Check the paywall" : undefined),
+    },
+  });
+  flushSync();
+  const text = document.querySelector("[data-testid=transcript]")?.textContent ?? "";
+  expect(text).toContain("Messaged part Check the paywall");
+});

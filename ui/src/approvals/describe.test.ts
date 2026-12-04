@@ -20,6 +20,18 @@ describe("describeTool", () => {
     ]);
   });
 
+  it("names a part by its title, and never pastes an id the tools refuse", () => {
+    const titles = (id: string) => (id === "s2" ? "Check the paywall" : undefined);
+    const action = (name: string, input: unknown) =>
+      describeTool(`mcp__ovra__${name}`, input, undefined, titles).action;
+    expect(action("send_message", { agent_id: "s2", text: "go" })).toBe("Message part Check the paywall");
+    expect(action("read_output", { agent_id: "s3" })).toBe("Read the output of part s3");
+    expect(action("read_output", { agent_id: "S 2" })).toBe("Read the output of a part");
+    expect(action("spawn_agent", { name: "figma-check", title: "Check the\npaywall", task: "x" })).toBe(
+      "Start part Check the paywall: x",
+    );
+  });
+
   it("shows the command a Bash call runs, on one line", () => {
     const summary = describeClaude("Bash", { command: "ls -la\n  && pwd", description: "List files" });
     expect(summary.action).toBe("Run ls -la && pwd");

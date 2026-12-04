@@ -24,6 +24,9 @@ describe("rowOf", () => {
       null,
       false,
     ]);
+    expect(said(call("mcp__ovra__spawn_agent", { name: "cart-rename", title: "Rename the cart" }))[0]).toBe(
+      "Started agent Rename the cart",
+    );
     expect(said(call("mcp__ovra__request_review", { summary: "Done: renamed" }))).toEqual([
       "Asked for review",
       null,

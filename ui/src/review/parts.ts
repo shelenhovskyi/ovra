@@ -15,10 +15,9 @@ export function splitParts(sessions: AgentSessions, inbox: ReviewInbox, lead: Se
       .workers(lead)
       .filter((session) => taskItems(session, inbox.items).length > 0)
       .map((session) => {
-        const role = sessions.roles.get(session);
         return {
           session,
-          name: role?.kind === "worker" ? role.name : sessions.name(session),
+          name: sessions.partTitle(session) ?? sessions.name(session),
           working: isBusy(sessions.byId.get(session)?.status ?? null),
         };
       });

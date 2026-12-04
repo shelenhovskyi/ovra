@@ -269,6 +269,23 @@ describe("notes", () => {
     ).toBe("Parts tests and lint asked for review · Ovra kept docs");
   });
 
+  it("names parts in notes by their titles", () => {
+    const title = (name: string) => (name === "figma-check" ? "Check the paywall" : name);
+    const lines = [
+      "Worker figma-check asked for review and ended its turn.",
+      "Worker lint asked for review and ended its turn.",
+    ];
+    expect(
+      notesLabel(
+        lines.map((line) => ({ line, rest: "" })),
+        title,
+      ),
+    ).toBe("Parts Check the paywall and lint asked for review");
+    expect(noteLine("Worker figma-check had its work approved by the person.", title)).toBe(
+      "You kept Check the paywall",
+    );
+  });
+
   it("says once that several parts changed the same file, without the coordinator's part", () => {
     const told = (a: string, b: string) =>
       `Ovra: Workers ${a} and ${b} both changed NOTES.md. Only one version of each file can be kept without a conflict, and Ovra does not repeat this for the same workers.\nFor the coordinator: the agent_ids are s2 and s3. Tell one of them to leave these files, or split the work differently.`;

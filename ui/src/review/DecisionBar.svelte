@@ -214,7 +214,9 @@ function keptFrom(item: ReviewItem): Map<string, string> {
     const role = sessions?.roles.get(other.session);
     if (other.id === item.id || role?.kind !== "worker" || !role.coordinator) continue;
     if (other.state !== "approved" && other.state !== "partly_approved") continue;
-    for (const f of other.files) if (item.not_copied.includes(f.path) && !by.has(f.path)) by.set(f.path, role.name);
+    for (const f of other.files)
+      if (item.not_copied.includes(f.path) && !by.has(f.path))
+        by.set(f.path, sessions?.partTitle(other.session) ?? role.name);
   }
   return by;
 }

@@ -96,7 +96,7 @@ function close(): void {
 }
 
 function title(lead: SessionId): string {
-  return sessions.byId.get(lead)?.title || "Task";
+  return sessions.partTitle(lead) ?? (sessions.byId.get(lead)?.title || "Task");
 }
 
 function mark(session: SessionId): string | null {

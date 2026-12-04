@@ -4,6 +4,7 @@
 // where a card is drawn, `Card.svelte` draws it.
 
 import { AFTER_WORDS } from "../agents/after";
+import { partTitle } from "../agents/part-title";
 import type { AgentSessions, SessionRole } from "../agents/sessions.svelte";
 import { stillWorks } from "../agents/status";
 import { nowLine } from "../agents/steps";
@@ -282,7 +283,7 @@ function part(facts: Facts, s: SessionInfo): Part {
     role?.kind === "worker" && role.attempt
       ? `Attempt ${role.attempt.number}`
       : role?.kind === "worker"
-        ? role.name
+        ? partTitle(role.name, s)
         : s.title;
   const asks = facts.approvals.some((a) => a.session === s.id);
   const needs: Needs | null = asks

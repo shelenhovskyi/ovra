@@ -418,7 +418,7 @@ it("names a task's parts, counts what waits for review and the files two parts c
     body: { kind: "claim" as const, worker, paths: ["README.md"], note: "" },
   });
   core.boards.set("t1", [claim("docs"), claim("tests")]);
-  const { task } = await openTask(core);
+  const { task, sessions } = await openTask(core);
   taskBoards(core).watch("t1");
   await settle();
   expect([task.board, task.workerName(docs.id), task.workerName(coordinator.id)]).toEqual(["t1", "docs", undefined]);
@@ -428,6 +428,15 @@ it("names a task's parts, counts what waits for review and the files two parts c
   ]);
   expect(task.overlaps).toBe(1);
   expect(task.waiting).toBe(0);
+  // A titled part: the person reads its title, the board still matches its id.
+  sessions.byId.set(docs.id, { ...docs, title: "Write the docs", named: true });
+  expect([task.workerName(docs.id), task.partTitle("docs"), task.partTitle("tests"), task.partTitle("x")]).toEqual([
+    "Write the docs",
+    "Write the docs",
+    "tests",
+    undefined,
+  ]);
+  expect(task.partChanges.map((c) => c.worker)).toEqual(["docs", "tests"]);
 });
 
 it("says how a part's copy is prepared, and which copied files look like secrets, only while it is", async () => {

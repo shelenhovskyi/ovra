@@ -79,7 +79,8 @@ const CLAUDE: Record<string, Said> = {
 
 /** Ovra's own tools for agents (`crates/mcp-server/src/tools.json`) in plain words. */
 function ovraTool(name: string, input: Record<string, unknown>): Said | null {
-  const agent = str(input.name);
+  // A part by the title its coordinator gave it, else its id.
+  const agent = str(input.title) ?? str(input.name);
   switch (name) {
     case "spawn_agent":
       return { icon: "agent", lead: agent ? `Started agent ${agent}` : "Started an agent" };

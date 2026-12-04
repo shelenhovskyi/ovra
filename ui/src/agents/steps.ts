@@ -112,6 +112,8 @@ const BY_PERSON: [RegExp, string][] = [
 ];
 
 type Said = { name: string; what: string; you: string | null };
+/** A part's name for the person (its title) by the id Ovra's notes use. */
+type Title = (name: string) => string;
 
 /** A note about one worker: its name, what it did, or what the person did ("You kept"). */
 function said(line: string): Said | null {
@@ -133,7 +135,8 @@ function overlaps(text: string): Overlap[] {
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
-function sentence(names: string[], what: Said): string {
+function sentence(given: string[], what: Said, title: Title): string {
+  const names = given.map(title);
   if (what.you) return `${what.you} ${named(names)}`;
   const words = personWords(what.what).replace(/^asked for review and ended its turn$/, "asked for review");
   if (names.length < 2) return `Part ${named(names)} ${words}`;
@@ -155,9 +158,9 @@ function personWords(text: string): string {
 }
 
 /** One note's line in the person's words: "You kept lint", not "Worker lint had its work approved by the person". */
-export function noteLine(line: string): string {
+export function noteLine(line: string, title: Title = (name) => name): string {
   const what = said(line);
-  return what ? sentence([what.name], what) : capital(personWords(line.replace(/\.$/, "")));
+  return what ? sentence([what.name], what, title) : capital(personWords(line.replace(/\.$/, "")));
 }
 
 /**
@@ -165,7 +168,7 @@ export function noteLine(line: string): string {
  * several workers become one (`Workers docs, tests and lint asked for
  * review · You kept lint`), the others keep their own line.
  */
-export function notesLabel(notes: Note[]): string {
+export function notesLabel(notes: Note[], title: Title = (name) => name): string {
   // Parts that changed the same files say so once: "3 parts changed NOTES.md". Keep all stops at a real conflict.
   const both = new Map<string, Set<string>>();
   const rest: Note[] = [];
@@ -175,7 +178,7 @@ export function notesLabel(notes: Note[]): string {
     for (const o of found) for (const name of o.names) both.set(o.files, (both.get(o.files) ?? new Set()).add(name));
   }
   const changed = [...both].map(([files, names]) => `${names.size} parts changed ${files}`);
-  if (changed.length > 0) return [...changed, ...(rest.length > 0 ? [notesLabel(rest)] : [])].join(" · ");
+  if (changed.length > 0) return [...changed, ...(rest.length > 0 ? [notesLabel(rest, title)] : [])].join(" · ");
   const runs: { what: Said | null; names: string[]; line: string }[] = [];
   for (const { line } of notes) {
     const what = said(line);
@@ -184,7 +187,7 @@ export function notesLabel(notes: Note[]): string {
       if (!last.names.includes(what.name)) last.names.push(what.name);
     } else runs.push({ what, names: what ? [what.name] : [], line });
   }
-  return runs.map((run) => (run.what ? sentence(run.names, run.what) : noteLine(run.line))).join(" · ");
+  return runs.map((run) => (run.what ? sentence(run.names, run.what, title) : noteLine(run.line, title))).join(" · ");
 }
 
 /** Tools that only look: in a row they fold into one line. */
