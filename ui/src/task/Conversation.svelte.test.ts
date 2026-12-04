@@ -101,3 +101,23 @@ it("shows the agent's screenshot from its own session, fetched once", async () =
   expect(core.sent("browser.shot").map((c) => c.params)).toEqual([{ session: "s1", id: 4 }]);
   expect(document.querySelector("[data-testid=step-shot]")?.getAttribute("src")).toBe("data:image/png;base64,AA==");
 });
+
+it("says Thinking in the conversation until the turn shows something, and once", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the export", { state: "working" });
+  core.transcripts.set("s1", [{ kind: "user_text", text: "Fix the export", from: "person" }]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  await agentSessions(core).loadTranscript("s1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+  const thinking = () => document.querySelector("[data-testid=transcript] [data-testid=task-thinking]");
+  expect(thinking()?.textContent?.replace(/\s+/g, " ").trim()).toBe("Claude Thinking");
+  // Said once: the line above the reply box waits for a step.
+  expect(document.querySelector("[data-testid=task-live]")).toBeNull();
+  core.emit({ type: "agents.text_delta", data: { session: "s1", text: "The export" } });
+  await settle();
+  expect(thinking()).toBeNull();
+  expect(document.querySelector("[data-testid=streaming-text]")).not.toBeNull();
+});

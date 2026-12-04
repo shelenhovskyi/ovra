@@ -19,6 +19,7 @@ import {
   stepIcon,
   stepLabel,
   stepMeta,
+  thinkingFirst,
 } from "./steps";
 
 const use = (id: string, name: string, input: unknown): AgentMessage => ({
@@ -105,6 +106,20 @@ describe("steps", () => {
     expect(liveStep({ state: "starting" }, [], false)).toBe("Starting");
     expect(liveStep({ state: "waiting_for_approval" }, [edit], false)).toBeNull();
     expect(liveStep({ state: "idle" }, [], false)).toBeNull();
+  });
+
+  it("knows a turn that has shown nothing since the person's message", () => {
+    const asked: AgentMessage = { kind: "user_text", text: "Fix it", from: "person" };
+    const said: AgentMessage = { kind: "assistant_text", text: "Looking." };
+    expect(thinkingFirst(working, undefined, [], false)).toBe(true);
+    expect(thinkingFirst(working, undefined, [said, asked], false)).toBe(true);
+    expect(thinkingFirst(working, undefined, [asked, said], false)).toBe(false);
+    expect(thinkingFirst(working, undefined, [asked, use("t0", "Read", { file_path: "a.ts" })], false)).toBe(false);
+    // Streaming text, a step the core reports, or no turn at all: not "Thinking" here.
+    expect(thinkingFirst(working, undefined, [asked], true)).toBe(false);
+    const activity = { name: "Bash", call: { kind: "execute", command: "npm test" } } as const;
+    expect(thinkingFirst(working, activity, [asked], false)).toBe(false);
+    expect(thinkingFirst({ state: "idle" }, undefined, [asked], false)).toBe(false);
   });
 });
 

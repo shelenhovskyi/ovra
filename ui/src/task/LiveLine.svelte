@@ -3,7 +3,7 @@
 // does now and for how long, the core's hint when it may be stuck, and Stop,
 // which ends the step and leaves the task waiting for the person (without
 // `onstop` the page has its Stop elsewhere, as the centre's header does).
-import { nowLine } from "../agents/steps";
+import { nowLine, thinkingFirst } from "../agents/steps";
 import { stuckLine } from "../agents/stuck";
 import { elapsed } from "../kit/time";
 import type { AgentMessage, SessionInfo } from "../lib/protocol";
@@ -26,7 +26,12 @@ let {
   onstop?: () => void;
 } = $props();
 
-const step = $derived(nowLine(session.status, session.activity, messages, writing, root));
+// A turn that has shown nothing yet says "Thinking" in the conversation (Conversation), not twice.
+const step = $derived(
+  thinkingFirst(session.status, session.activity, messages, writing)
+    ? null
+    : nowLine(session.status, session.activity, messages, writing, root),
+);
 const hint = $derived(session.status.state === "working" ? stuckLine(session.stuck ?? null) : null);
 let since = $state(Date.now());
 let now = $state(Date.now());
@@ -59,8 +64,8 @@ const stoppable = $derived(session.status.state === "working" || session.status.
       >
     {/if}
   </div>
-  {#if hint}<p class="stuck" data-testid="task-stuck">{hint} Stop it, or send it a hint.</p>{/if}
 {/if}
+{#if hint}<p class="stuck" data-testid="task-stuck">{hint} Stop it, or send it a hint.</p>{/if}
 
 <style>
   .live {

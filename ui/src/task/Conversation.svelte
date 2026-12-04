@@ -13,8 +13,10 @@ import { ConversationFind, findHere, listenForFind } from "../agents/find.svelte
 import ItemTasks from "../agents/ItemTasks.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { isBusy } from "../agents/status";
+import { thinkingFirst } from "../agents/steps";
 import Transcript from "../agents/Transcript.svelte";
 import { isApple } from "../keys/shortcut";
+import Pulse from "../kit/Pulse.svelte";
 import type { SessionInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import CommandRuns from "./CommandRuns.svelte";
@@ -82,6 +84,9 @@ function shot(id: number): Promise<string> {
   }
   return found;
 }
+const partial = $derived(sessions.partial.get(session.id) ?? "");
+/** Nothing to show of the turn yet: it says "Thinking" where the answer will come, as the Coordinator's does. */
+const thinking = $derived(thinkingFirst(session.status, session.activity, task.messages ?? [], partial !== ""));
 const capacity = $derived(sessions.capacity.get(session.project));
 /** Places free under the agent limit; agents already in line take theirs first. */
 const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working - capacity.queued) : undefined);
@@ -97,7 +102,7 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     workerName={(id) => task.workerName(id)}
     status={session.status}
     stuck={session.stuck}
-    partial={sessions.partial.get(session.id) ?? ""}
+    {partial}
     onretry={task.retryTurn}
     denied={(use) => sessions.denied(session.id, use.name, use.input)}
     checkpoints={task.checkpoints}
@@ -105,7 +110,7 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     undone={task.undone}
     ongoback={task.goesBack ? (turn, text) => void task.goBack(turn, text) : undefined}
     {onlink}
-    tail={task.items.length > 0 || runs.length > 0 ? after : undefined}
+    tail={task.items.length > 0 || runs.length > 0 || thinking ? after : undefined}
     onanswer={task.canAnswer ? () => void task.answerInReply() : undefined}
     onsendanswers={(text) => void task.sendAnswers(text)}
     onstartitems={task.items.length > 0 && !task.itemsStarted ? () => picker?.pickAll() : undefined}
@@ -117,6 +122,13 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
   {#snippet after()}
     {#if task.items.length > 0}{@render items()}{/if}
     {#if runs.length > 0}<CommandRuns {runs} {agent} />{/if}
+    {#if thinking}
+      <!-- Not read out: the answer that follows is. -->
+      <div class="thinking" data-testid="task-thinking" aria-hidden="true">
+        <span class="who">{agent}</span>
+        <Pulse word="Thinking" />
+      </div>
+    {/if}
   {/snippet}
   {#snippet items()}
     {#key session.id}
@@ -185,6 +197,11 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     gap: var(--sp-3);
     padding-inline: var(--column);
     font: var(--t-small);
+    color: var(--text-2);
+  }
+  .who {
+    display: block;
+    font-size: var(--fs-ui);
     color: var(--text-2);
   }
   .went-back p {

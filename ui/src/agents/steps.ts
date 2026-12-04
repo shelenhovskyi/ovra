@@ -628,3 +628,24 @@ export function nowLine(
     );
   return liveStep(status, messages, writing, root);
 }
+
+/**
+ * A turn that has shown nothing yet: the agent works, writes no text and
+ * runs nothing, and has said or done nothing since the person's last
+ * message. The conversation itself then says "Thinking", as the
+ * Coordinator's does; the line above the reply box takes over once a step runs.
+ */
+export function thinkingFirst(
+  status: AgentStatus,
+  activity: Activity | undefined,
+  messages: AgentMessage[],
+  writing: boolean,
+): boolean {
+  if (nowLine(status, activity, messages, writing) !== "Thinking") return false;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const kind = messages[i]?.kind;
+    if (kind === "user_text") return true;
+    if (kind === "assistant_text" || kind === "tool_use" || kind === "tool_result") return false;
+  }
+  return true;
+}
