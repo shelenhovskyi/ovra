@@ -185,9 +185,10 @@ pub(crate) fn asks(
             shell: false,
             quoted: false,
         };
+        let names_only = matches!(tool, "Glob" | "LS");
         match copy {
-            Some(copy) => always_asks(guard, copy, &path, false, false),
-            None => always_asks(guard, work_dir, &path, changes, removes),
+            Some(copy) => always_asks(guard, copy, &path, false, false, names_only),
+            None => always_asks(guard, work_dir, &path, changes, removes, names_only),
         }
     });
     if path.is_some() {
@@ -337,6 +338,7 @@ fn always_asks(
     path: &Named<'_>,
     changes: bool,
     removes: bool,
+    names_only: bool,
 ) -> Option<Asks> {
     let unix = path.text.replace('\\', "/");
     let bare = unix.strip_prefix("./").unwrap_or(&unix);
@@ -387,18 +389,23 @@ fn always_asks(
         path.reaches(data, work_dir)
             && (inside.is_none() || super::inside(data, work_dir).is_none())
     };
-    let settings = secret
+    let settings = (secret && !(!changes && agent_doc(checked)))
         || git_folder
         // A read of the project's own agent folder (its skills, its
         // commands) shows no key; a change, one at home, or its settings
         // (whose `env` may hold a key) ask.
+        // A list of names (`Glob`, `LS`, `ls`) and a read of a skill,
+        // command or agent's description show none of it (owner,
+        // 2026-12-04).
         || (agent_state(checked)
             && (changes
-                || inside.is_none()
-                || own_name.to_ascii_lowercase().starts_with("settings")
-                || ["settings.json", "settings.local.json"]
-                    .iter()
-                    .any(|name| checked.is_glob() && checked.fits(own_name, name))))
+                || ((inside.is_none()
+                    || own_name.to_ascii_lowercase().starts_with("settings")
+                    || ["settings.json", "settings.local.json"]
+                        .iter()
+                        .any(|name| checked.is_glob() && checked.fits(own_name, name)))
+                    && !names_only
+                    && !agent_doc(checked))))
         || guard.data_dir.is_some_and(ovras)
         || guard.project_copies.is_some_and(ovras)
         || (changes
@@ -839,6 +846,120 @@ fn agent_state(path: &Named<'_>) -> bool {
     })
 }
 
+/// Where full access lets a command `cd` (or `-C`) unasked besides the
+/// task's folder: a temporary folder (owner, 2026-12-04, ADR 0019): `/tmp`,
+/// macOS's `/private/tmp` and per-user `/var/folders/…/T`, or `$TMPDIR`,
+/// which Ovra sets to the task's own. Only as written: no `..`, variable,
+/// wildcard or hidden name after it (a link someone made there to a hidden
+/// folder is reached by name), and never while Ovra's data or the
+/// project's copies may lie in a temporary folder (a relative path there
+/// would be checked against the task's folder).
+fn temp_folder(guard: &Guard<'_>, word: &str) -> bool {
+    let in_temp = |path: &Path| temp_rest(&path.to_string_lossy()).is_some();
+    let data_in_temp = [guard.data_dir, guard.project_copies]
+        .into_iter()
+        .flatten()
+        .any(in_temp);
+    !data_in_temp
+        && temp_rest(word).is_some_and(|rest| {
+            rest.split('/').filter(|s| !s.is_empty()).all(|seg| {
+                seg != ".."
+                    && !seg.starts_with('.')
+                    && !seg.contains(['*', '?', '[', '{', '$', '`', '\\', '~', '('])
+            })
+        })
+}
+
+/// What follows a temporary folder at the start of `word`: `""` for the
+/// folder itself; `None` when `word` starts with none.
+fn temp_rest(word: &str) -> Option<&str> {
+    let rest = ["$TMPDIR", "/tmp", "/private/tmp"]
+        .iter()
+        .find_map(|root| word.strip_prefix(root))
+        .or_else(|| {
+            // `/var/folders/<xx>/<id>/T`, the per-user temporary folder.
+            let rest = word
+                .strip_prefix("/private/var/folders/")
+                .or_else(|| word.strip_prefix("/var/folders/"))?;
+            let mut segs = rest.splitn(4, '/');
+            let (a, b, t) = (segs.next()?, segs.next()?, segs.next()?);
+            let plain =
+                |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+            (plain(a) && plain(b) && t == "T").then(|| &rest[a.len() + b.len() + 3..])
+        })?;
+    (rest.is_empty() || rest.starts_with('/')).then_some(rest)
+}
+
+/// Whether `word` is a word that, after a `cd` to a temporary folder, may
+/// still name a place above it: a `..`, or a hidden glob that may match one
+/// (`.*`).
+fn may_climb(word: &str) -> bool {
+    word.split(|c: char| !(c.is_alphanumeric() || "._-*?[]".contains(c)))
+        .any(|t| t == ".." || (t.starts_with('.') && t.contains(['*', '?', '['])))
+}
+
+/// Whether `word`, the program a command runs, is a program of the
+/// person's own in Claude's `~/.claude/bin` (owner, 2026-12-04): run
+/// unasked; reading or changing it, and the rest of `~/.claude`, still ask.
+/// Only as written: `~`, `$HOME` or a full path, no `..`, variable or
+/// wildcard after it.
+fn claude_bin(word: &str) -> bool {
+    let unix = word.replace('\\', "/");
+    let Some(rest) = ["~/", "$HOME/", "${HOME}/", "/"]
+        .iter()
+        .find_map(|home| unix.strip_prefix(home))
+    else {
+        return false;
+    };
+    let segs: Vec<&str> = rest.split('/').collect();
+    let n = segs.len();
+    n >= 3
+        && super::fold(segs[n - 3]) == ".claude"
+        && super::fold(segs[n - 2]) == "bin"
+        && segs.iter().all(|seg| {
+            !seg.is_empty()
+                && *seg != "."
+                && *seg != ".."
+                && !seg.contains(['*', '?', '[', '{', '$', '`', '~', '(', '\''])
+        })
+        && !segs[n - 1].starts_with('.')
+}
+
+/// Whether `path` names a skill, a command or an agent's description in
+/// an agent folder (`.claude/skills/…`, `commands`, `agents`), in any
+/// project or at home (owner, 2026-12-04): read unasked under full access;
+/// a change still asks. Only as written: no `..`, variable or brace, and
+/// no hidden name or glob that may match `..` below the folder.
+fn agent_doc(path: &Named<'_>) -> bool {
+    let unix = path.text.replace('\\', "/");
+    let rest = ["$HOME/", "${HOME}/"]
+        .iter()
+        .find_map(|home| unix.strip_prefix(home))
+        .unwrap_or(&unix);
+    if rest.contains(['$', '`', '{', '(']) {
+        return false;
+    }
+    let segs: Vec<&str> = rest
+        .split('/')
+        .filter(|s| !s.is_empty() && *s != ".")
+        .collect();
+    if segs.iter().any(|seg| seg.contains("..")) {
+        return false;
+    }
+    let state = |seg: &str| {
+        let seg = super::fold(seg);
+        seg == ".claude" || seg.starts_with(".claude-")
+    };
+    let Some(at) = segs.iter().position(|seg| state(seg)) else {
+        return false;
+    };
+    let kind = segs.get(at + 1).map(|k| super::fold(k));
+    matches!(kind.as_deref(), Some("skills" | "commands" | "agents"))
+        && segs[at + 2..]
+            .iter()
+            .all(|seg| !seg.starts_with('.') && !(path.shell && seg.starts_with(['[', '{'])))
+}
+
 /// Why a command asks: it pushes, names a secret, an agent's settings,
 /// Ovra's rules or data or a folder agents may not write, or moves
 /// relative paths out of the folder (`cd`, `-C`).
@@ -846,8 +967,33 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
     // A quoted heredoc a code runner reads (`python3 - <<'EOF'`) is that
     // program's code, checked as `-c` code is; the rest of the command
     // as any command.
-    let (shell, codes) = heredocs(command);
+    let (shell, codes, files) = heredocs(command);
     let mut parts = shell_words(&shell);
+    // A file written here and run in the same command (`cat > s.sh <<'E'
+    // … E; sh s.sh`): what it names of keys and agents' settings asks, as
+    // in a command (keys are checked in the whole command above). Its
+    // relative paths are the file's (an `import '../x'`), not checked.
+    let runs_a_file = parts.iter().any(|part| {
+        command_at(part).is_some_and(|at| {
+            let word = &part[at];
+            word.contains('/')
+                || super::program(word).iter().any(|n| {
+                    TEXT_RUNNERS.contains(&n.as_str())
+                        || matches!(
+                            n.as_str(),
+                            "source" | "." | "deno" | "bun" | "tsx" | "chmod"
+                        )
+                })
+        })
+    });
+    if runs_a_file {
+        if let Some(asks) = files
+            .iter()
+            .find_map(|text| backstop(&shell_words(text), &[], text))
+        {
+            return Some(asks);
+        }
+    }
     let first_code = parts.len();
     for code in codes {
         parts.push(vec!["python".to_owned(), "-c".to_owned(), code]);
@@ -942,11 +1088,16 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
             || w.contains(['*', '?', '[', '{'])
             || in_folder(work_dir, Path::new(w)).is_none()
     };
-    if parts
-        .iter()
-        .chain(&run_inner)
-        .any(|part| moves_away(part, &outside))
-    {
+    // A temporary folder is no other folder (owner, 2026-12-04), while
+    // nothing in the command may climb out of it again.
+    let leaves = |w: &str| outside(w) && !temp_folder(guard, w);
+    let moved = |to: &dyn Fn(&str) -> bool| {
+        parts
+            .iter()
+            .chain(&run_inner)
+            .any(|part| moves_away(part, to))
+    };
+    if moved(&leaves) || (moved(&outside) && words.iter().any(|w| may_climb(w))) {
         return Some(Asks::LeavesFolder);
     }
     let dotglob = super::dotglob(command);
@@ -1044,14 +1195,19 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
                     .map(|i| &part[i])
                     .collect()
             };
-            let sed_files: Vec<(String, bool, bool, bool)> = scripts
+            let sed_files: Vec<(String, bool, bool, bool, bool)> = scripts
                 .into_iter()
                 .flat_map(|w| sed_names(w))
-                .map(|w| (w, removes, true, true))
+                .map(|w| (w, removes, true, true, false))
                 .collect();
+            let changes = !reads_only(part, command);
+            // `ls` shows names, not what files hold.
+            let names_only = !changes && programs(&part[0]).iter().all(|n| n == "ls");
             part.iter()
                 .enumerate()
                 .filter(|(i, _)| Some(*i) != script && !patterns.contains(i))
+                // The person's own program in `~/.claude/bin`, run.
+                .filter(|(i, w)| !(*i == 0 && claude_bin(w)))
                 .flat_map(|(i, w)| {
                     if Some(i) == code {
                         code_names(w, programs(&part[0]).iter().any(|n| n == "perl"))
@@ -1059,31 +1215,33 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
                         vec![w.clone()]
                     }
                 })
-                .map(|w| (w, removes, !reads_only(part, command), !literal_args(part)))
-                .chain(lead.iter().map(|w| (w.clone(), removes, true, true)))
+                .map(|w| (w, removes, changes, !literal_args(part), names_only))
+                .chain(lead.iter().map(|w| (w.clone(), removes, true, true, false)))
                 .chain(sed_files)
                 .collect::<Vec<_>>()
         })
-        .flat_map(|(w, removes, changes, globs)| {
+        .flat_map(|(w, removes, changes, globs, names_only)| {
             // With `dotglob` (or zsh's `globdots`) a leading `*` matches a
             // hidden name too: `.env` for `*`.
             let dotted = dotglob
                 .then(|| super::dotted_glob(&w))
                 .flatten()
-                .map(|d| (d, removes, changes, globs));
-            std::iter::once((w, removes, changes, globs)).chain(dotted)
+                .map(|d| (d, removes, changes, globs, names_only));
+            std::iter::once((w, removes, changes, globs, names_only)).chain(dotted)
         })
-        .find_map(|(w, removes, changes, globs)| {
+        .find_map(|(w, removes, changes, globs, names_only)| {
             let quoted = !globs && quoted_in(&w, command);
             let word = Named {
                 text: &w,
                 shell: !quoted,
                 quoted,
             };
-            always_asks(guard, work_dir, &word, changes, removes).or_else(|| {
+            always_asks(guard, work_dir, &word, changes, removes, names_only).or_else(|| {
                 guard
                     .data_dir
-                    .is_some_and(|data| names_last(&word, data) && outside(&w) && !below(&w))
+                    .is_some_and(|data| {
+                        names_last(&word, data) && outside(&w) && !below(&w) && !agent_doc(&word)
+                    })
                     .then_some(Asks::Settings)
             })
         })
@@ -1979,9 +2137,10 @@ fn moves_away(part: &[String], outside: &dyn Fn(&str) -> bool) -> bool {
 /// before anything could turn the output into commands), or a code runner
 /// reading its code (`python3 -`, `node`, `ruby -`). From a line with any
 /// other heredoc, or one inside quotes, the rest stays as it is.
-fn heredocs(command: &str) -> (String, Vec<String>) {
+fn heredocs(command: &str) -> (String, Vec<String>, Vec<String>) {
     let mut shell = String::new();
     let mut codes = Vec::new();
+    let mut files = Vec::new();
     let mut lines = command.split_inclusive('\n');
     let mut first = true;
     while let Some(line) = lines.next() {
@@ -2026,9 +2185,11 @@ fn heredocs(command: &str) -> (String, Vec<String>) {
         }
         if code.is_some() {
             codes.push(text);
+        } else {
+            files.push(text);
         }
     }
-    (shell, codes)
+    (shell, codes, files)
 }
 
 /// Whether `text` ends outside any quote, `$(`, `(` or backquote.

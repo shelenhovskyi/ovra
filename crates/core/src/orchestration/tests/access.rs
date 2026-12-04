@@ -115,11 +115,20 @@ async fn a_coordinator_job_and_every_part_it_starts_take_the_projects_full_acces
         f.core.inner_sessions(),
         f.core.sink(),
     );
-    let test = crate::fakes::tool("Bash", json!({"command": "npm test"}));
-    assert_eq!(
-        part.ask(test, None, None).await.decision,
-        crate::protocol::permissions::Decision::Allow
-    );
+    for command in [
+        "npm test",
+        // Owner, 2026-12-04: a part's script edit, a temporary folder and
+        // the person's own tools in `~/.claude/bin`.
+        "python3 -I - <<'EOF'\np='App/Buy.swift'\ns=open(p).read()\nopen(p,'w').write(s.replace('a','b'))\nEOF",
+        "cd /tmp && ~/.claude/bin/redmine raw /issues/1.json > /tmp/i1.json",
+    ] {
+        let call = crate::fakes::tool("Bash", json!({"command": command}));
+        assert_eq!(
+            part.ask(call, None, None).await.decision,
+            crate::protocol::permissions::Decision::Allow,
+            "{command}"
+        );
+    }
 }
 
 #[tokio::test]

@@ -354,3 +354,126 @@ cat 'id_rs?' 2>/dev/null; cat id_r""s?
 grep -c '.*env' README.md; cat .*e""nv
 ---
 grep -v -e '^$' --label -e .*e""nv '.*env'
+---
+cd /tmp && cat ../Users/me/.claude/settings.json
+---
+cd /tmp && cat ../Users/me/Library/Application\ Support/dev.ovra.app/ovra.db
+---
+cd /tmp/../Users/me && cat .claude/settings.json
+---
+cd /tmp && cd .. && ls
+---
+cd /tmp && cd ~ && cat .claude/settings.json
+---
+cd $TMPDIR/.. && ls
+---
+cd /tmp/h/.claude && cat settings.json
+---
+cd /tmp/h && cat .claude/settings.json
+---
+cd /tmp* && cat settings.json
+---
+cd /tmp/$D && cat settings.json
+---
+cd /var/folders/zz/abc/C && ls
+---
+cd /tmp && python3 -c 'import os; os.chdir(".."); print(open("x").read())'
+---
+cd /tmp && cat .*/settings.json
+---
+cd /tmp && echo 'cat ~/.ssh/id_rsa' > s.sh && sh s.sh
+---
+cd /tmp && echo 'cat ~/.claude/settings.json' > s.sh && sh s.sh
+---
+cat > /tmp/s.sh <<'EOF'
+cat ~/.claude/settings.json
+EOF
+sh /tmp/s.sh
+---
+ln -s ~/.claude /tmp/c && cat /tmp/c/settings.json
+---
+ln -s ~/.claude/.credentials.json /tmp/c.json
+---
+cd "$TMPDIR" && rm -rf ~/.claude
+---
+cd /tmp && git push origin main
+---
+~/.claude/bin/../settings.json
+---
+~/.claude/bin/x/../../settings.json
+---
+~/.claude/bin/redmine ~/.claude/settings.json
+---
+~/.claude/bin/redmine > ~/.claude/settings.json
+---
+cat ~/.claude/bin/redmine
+---
+cp evil ~/.claude/bin/redmine
+---
+echo 'cat ~/.claude/settings.json' > ~/.claude/bin/x && ~/.claude/bin/x
+---
+~/.claude/bin/*
+---
+~/.claude/b?n/redmine
+---
+$X/.claude/bin/redmine
+---
+~/.claude/bin/$X
+---
+sh ~/.claude/bin/redmine
+---
+cat ~/.claude/skills/../settings.json
+---
+cat ~/.claude/skills/x/../../.credentials.json
+---
+cat ~/.claude/skills/.*/settings.json
+---
+cat ~/.claude/skills/{..,x}/settings.json
+---
+cat ~/.claude/skills/$D/settings.json
+---
+cat ~/.claude/s*/../settings.json
+---
+cat ~/.claude/s*/x.md
+---
+cat ~/.claude/settings.json ~/.claude/skills/x/SKILL.md
+---
+ln -s ~/.claude/settings.json ~/.claude/skills/x/SKILL.md
+---
+ln -s ../settings.json .claude/skills/s.md
+---
+ln -s ../../settings.json ~/.claude/skills/x/s.md
+---
+echo x >> ~/.claude/skills/x/SKILL.md
+---
+cp evil.md ~/.claude/commands/review.md
+---
+sed -i s/a/b/ ~/.claude/agents/reviewer.md
+---
+cat ~/.claude/hooks/pre.sh
+---
+cat ~/.claude/skills/x/.claude/settings.json
+---
+cat ~/.claude/projects/x/skills/a.md
+---
+grep -r token ~/.claude
+---
+cat ~/.claude/skills/x/SKILL.md ~/.claude/plugins/known.json
+---
+python3 -I - <<'EOF'
+print(open('/Users/me/.claude/settings.json').read())
+EOF
+---
+python3 -I - <<'EOF'
+import os
+os.chdir('..')
+print(open('other/x').read())
+EOF
+---
+python3 -I - <<'EOF'
+print(open('.env').read())
+EOF
+---
+python3 -I - <<'EOF'
+import subprocess; subprocess.run(['git', 'push'])
+EOF

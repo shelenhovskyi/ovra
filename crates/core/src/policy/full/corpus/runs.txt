@@ -412,3 +412,61 @@ grep -rn 'id_rs?' docs
 grep -c 'id_rs?' notes.md
 ---
 cat 'a*b.txt'
+---
+cd /tmp && for id in 63884 63885 63889 63890; do ~/.claude/bin/redmine raw /issues/$id.json include=journals,attachments,children,relations > /tmp/cr-issue-$id.json 2>/tmp/cr-err-$id.txt; done; ls -la /tmp/cr-*
+---
+cd /tmp && rm -rf cr-*.json
+---
+cd "$TMPDIR" && git clone https://github.com/a/b && ls b
+---
+cd "$TMPDIR/build" && make
+---
+cd /private/tmp && ls
+---
+cd /var/folders/zz/zyxvpxvq6csfxvn_n0000000000000/T/ovra-task-x1 && tar -xzf src.tgz && ls
+---
+git -C /tmp/b log --oneline -5
+---
+pushd /tmp && unzip -o report.zip
+---
+find /tmp -name 'cr-*.json' -delete
+---
+~/.claude/bin/redmine raw /issues/1.json
+---
+$HOME/.claude/bin/redmine issues --mine | head
+---
+/Users/me/.claude/bin/redmine issues > /tmp/issues.json
+---
+cat ~/.claude/skills/redmine/SKILL.md; ls ~/.claude/bin
+---
+cat /Users/me/code/other/.claude/skills/review/SKILL.md
+---
+grep -rn redmine ~/.claude/skills ~/.claude/commands
+---
+cat ~/.claude/agents/reviewer.md
+---
+sed -n 1,40p ~/.claude/skills/redmine/scripts/fetch.py
+---
+cat ~/.claude-work/skills/story/SKILL.md
+---
+cat ~/.claude/skills/*/SKILL.md
+---
+ls ~/.claude
+---
+python3 -I - <<'EOF'
+p='Equip/Equip/Features/Subscription/BuySubscriptionViewModel.swift'
+s=open(p).read()
+s=s.replace('let price: Double', 'let price: Decimal')
+open(p,'w').write(s)
+print('ok')
+EOF
+---
+python3 - <<'EOF'
+import re
+p = 'Equip/Equip/Features/Nutrition/FeedPlanView.swift'
+s = open(p).read()
+s = re.sub(r'%\.1f', '%.2f', s)
+open(p, 'w').write(s)
+EOF
+---
+python3 -I -c "import json; print(json.load(open('package.json'))['name'])"

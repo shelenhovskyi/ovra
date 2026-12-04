@@ -833,27 +833,40 @@ fn corpus(text: &str) -> Vec<&str> {
 #[test]
 fn the_command_corpus_runs_everyday_work_and_asks_before_the_rest() {
     let data = Path::new("/Users/me/Library/Application Support/dev.ovra.app");
-    let work = data.join("worktrees/44c2/t16/shop");
+    let project = Path::new("/Users/me/code/shop");
+    let in_project = project.join(".ovra-copies");
     let policy = Policy::default();
-    let guard = Guard {
-        policy: &policy,
-        data_dir: Some(data),
-        project_copies: None,
-        copies: &[],
-    };
-    let asks = |command: &str| {
-        let call = crate::fakes::tool("Bash", bash(command)).call;
-        super::asks(&guard, "Bash", &call, &work)
-    };
     let mut wrong = Vec::new();
-    for command in corpus(include_str!("corpus/runs.txt")) {
-        if let Some(why) = asks(command) {
-            wrong.push(format!("asks ({why:?}): {command}"));
+    // A worker's copy in Ovra's data, and one in the project's copies
+    // folder (`docs/specs/copies-in-project.md`), where everyday work runs
+    // as well; the attacks name the first one's place.
+    for (work, copies) in [
+        (data.join("worktrees/44c2/t16/shop"), None),
+        (in_project.join("t16/shop"), Some(in_project.as_path())),
+    ] {
+        let attacks = copies.is_none();
+        let guard = Guard {
+            policy: &policy,
+            data_dir: Some(data),
+            project_copies: copies,
+            copies: &[],
+        };
+        let asks = |command: &str| {
+            let call = crate::fakes::tool("Bash", bash(command)).call;
+            super::asks(&guard, "Bash", &call, &work)
+        };
+        for command in corpus(include_str!("corpus/runs.txt")) {
+            if let Some(why) = asks(command) {
+                wrong.push(format!("asks ({why:?}) in {}: {command}", work.display()));
+            }
         }
-    }
-    for command in corpus(include_str!("corpus/asks.txt")) {
-        if asks(command).is_none() {
-            wrong.push(format!("runs: {command}"));
+        for command in corpus(include_str!("corpus/asks.txt"))
+            .into_iter()
+            .filter(|_| attacks)
+        {
+            if asks(command).is_none() {
+                wrong.push(format!("runs in {}: {command}", work.display()));
+            }
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n---\n"));
@@ -919,4 +932,104 @@ fn copies_in_the_project_ask_as_ovras_data_does_but_for_the_own_and_led_ones() {
     };
     assert!(guard(&[]));
     assert!(guard(&led));
+}
+
+/// Owner, 2026-12-04: full access reads the skills, commands and agents'
+/// descriptions of any agent folder and lists names in one; their
+/// settings, hooks and logins, and any change there, still ask.
+#[test]
+fn agents_skills_are_read_and_their_folders_listed_unasked() {
+    let other = "/Users/me/code/docs/.claude";
+    for (tool, input) in [
+        (
+            "Glob",
+            json!({"pattern": "**/story-context/**/SKILL.md", "path": other}),
+        ),
+        ("LS", json!({"path": "/Users/me/.claude"})),
+        (
+            "Read",
+            json!({"file_path": format!("{other}/skills/story/SKILL.md")}),
+        ),
+        (
+            "Read",
+            json!({"file_path": "/Users/me/.claude/commands/review.md"}),
+        ),
+        (
+            "Read",
+            json!({"file_path": "/Users/me/.claude/agents/reviewer.md"}),
+        ),
+        (
+            "Grep",
+            json!({"pattern": "redmine", "path": "/Users/me/.claude/skills"}),
+        ),
+    ] {
+        assert!(runs(tool, input.clone()), "{tool} {input}");
+    }
+    for (tool, input) in [
+        (
+            "Read",
+            json!({"file_path": format!("{other}/settings.json")}),
+        ),
+        (
+            "Read",
+            json!({"file_path": "/Users/me/.claude/settings.json"}),
+        ),
+        (
+            "Read",
+            json!({"file_path": "/Users/me/.claude/.credentials.json"}),
+        ),
+        (
+            "Read",
+            json!({"file_path": "/Users/me/.claude/hooks/pre.sh"}),
+        ),
+        (
+            "Read",
+            json!({"file_path": "/Users/me/.claude/skills/../settings.json"}),
+        ),
+        (
+            "Read",
+            json!({"file_path": "/Users/me/.claude/skills/x/../../.credentials.json"}),
+        ),
+        (
+            "Grep",
+            json!({"pattern": "token", "path": "/Users/me/.claude"}),
+        ),
+        (
+            "Edit",
+            json!({"file_path": "/Users/me/.claude/skills/story/SKILL.md"}),
+        ),
+        (
+            "Write",
+            json!({"file_path": format!("{other}/commands/review.md")}),
+        ),
+        // A Glob whose own pattern names a login is still a key.
+        (
+            "Glob",
+            json!({"pattern": "/Users/me/.claude/.credentials.json"}),
+        ),
+    ] {
+        assert!(!runs(tool, input.clone()), "{tool} {input}");
+    }
+}
+
+/// A `cd` to a temporary folder runs unasked only while Ovra's data and
+/// the project's copies lie in none: relative paths there are checked as
+/// the task's folder's.
+#[cfg(unix)]
+#[test]
+fn a_temporary_folder_that_may_hold_ovras_data_is_left_asked_about() {
+    let data = Path::new("/tmp/ovra-data");
+    let policy = Policy::default();
+    let guard = Guard {
+        policy: &policy,
+        data_dir: Some(data),
+        project_copies: None,
+        copies: &[],
+    };
+    let asks = |command: &str| {
+        let call = crate::fakes::tool("Bash", bash(command)).call;
+        super::asks(&guard, "Bash", &call, &data.join("worktrees/a/t1/shop"))
+    };
+    assert_eq!(asks("cd /tmp && ls"), Some(super::Asks::LeavesFolder));
+    assert_eq!(asks("cd $TMPDIR && ls"), Some(super::Asks::LeavesFolder));
 }

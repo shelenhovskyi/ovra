@@ -59,6 +59,28 @@ three, and the owner approved them with its decisions D1, D2 and D10.
   its parts' copies unasked, but never changes them), `.ovra/`, and the agent's
   own settings and hooks. A shell glob that may expand to one of these
   counts as naming it, and a `cd` out of the task's folder asks.
+- **Loosened by the owner, 2026-12-04** (the "Always asks" list asked
+  about everyday work). At Full access:
+  1. A session without a sandbox gets a temporary folder of its own
+     (`TMPDIR`, removed when it exits). A `cd` (or `-C`, `pushd`) to it, to
+     `/tmp`, `/private/tmp` or the per-user `/var/folders/…/T` no longer
+     asks, while nothing in the command may climb out again (`..`, a
+     hidden glob), the target names no hidden folder, variable or wildcard
+     after it, and Ovra's data and the project's copies lie in no
+     temporary folder.
+  2. Running a program from `~/.claude/bin` (as the command's program,
+     written as `~`, `$HOME` or a full path, no `..`, variable or
+     wildcard) no longer asks. Reading or changing it, and the rest of
+     `~/.claude`, still ask.
+  3. Reading skills, commands and agents' descriptions
+     (`.claude/skills`, `commands`, `agents`, in any project or at home)
+     and listing names in an agent folder (`Glob`, `LS`, `ls`) no longer
+     ask. Settings, hooks, logins and any change there still ask.
+  A file a command writes through a heredoc and then runs is checked for
+  keys and agents' settings as a command is. The checks stay lexical: a
+  link someone else made earlier (in `/tmp`, or in a cloned project's
+  `skills/`) is followed unseen, as in the task's own folder. The command
+  corpus (`policy/full/corpus/`) holds each case and its bypasses.
 - **Folder rules survive full access.** A rule the person made stricter
   (Read only; Read, ask before writing) still holds; the full-access box
   lists them, each with Lift. Full access opens only the implicit last row,
