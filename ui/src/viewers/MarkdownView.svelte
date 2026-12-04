@@ -138,8 +138,15 @@ async function openWeb(url: string) {
   .markdown :global(img) {
     max-width: 100%;
   }
+  /* A document's headings stay under the window's own titles: a file never outranks its page. */
   .markdown :global(h1),
   .markdown :global(h2) {
     font-weight: 600;
+  }
+  .markdown :global(h1) {
+    font: var(--t-title2);
+  }
+  .markdown :global(h2) {
+    font: var(--t-title3);
   }
 </style>

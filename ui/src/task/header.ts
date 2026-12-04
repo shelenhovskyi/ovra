@@ -29,7 +29,7 @@ export type HeaderInput = {
   now: number;
 };
 
-/** The state word with its time: "Wants approval · waiting 9 min", "Working · 12 min", "Kept". */
+/** The state word with its time: "Wants approval", "Ready for review · waiting 2 h", "Working · 12 min", "Kept". */
 export function headerState(input: HeaderInput): { word: Word; line: string } {
   const reviewWaits = input.review !== null && (input.review.state === "open" || input.review.state === "published");
   const idle = input.status.state === "idle" || input.status.state === "stopped";
@@ -58,12 +58,16 @@ export function headerState(input: HeaderInput): { word: Word; line: string } {
           ? input.review?.ready_ms
           : input.statusSince;
   const timed = needs !== null || shown === "working";
-  const time = timed && since ? span(Math.max(0, input.now - since)) : null;
+  const waited = since ? Math.max(0, input.now - since) : null;
+  // A wait shorter than an hour is not worth a word (docs/glossary.md); work's own time is.
+  const time = timed && waited !== null && (needs === null || waited >= HOUR) ? span(waited) : null;
   // Ovra kept it for the person (docs/specs/auto-keep.md): the word says who did.
   const plain = shown === "kept" && input.review?.auto_kept ? "Kept automatically" : WORD[shown];
   const line = time ? `${plain} · ${needs ? `waiting ${time}` : time}` : plain;
   return { word: shown, line };
 }
+
+const HOUR = 60 * 60 * 1000;
 
 const ITEM_TITLE = /^Item \d+ of the answer to "(.+)":?$/s;
 

@@ -851,11 +851,19 @@ const LITERAL: ReadonlySet<string> = new Set([
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* The same chevron as a burst's, drawn: it points right, and down when open. */
   .group > summary::before {
-    content: "▸";
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-inline: var(--sp-1);
+    border-right: 1.5px solid var(--text-3);
+    border-bottom: 1.5px solid var(--text-3);
+    transform: rotate(-45deg);
   }
   .group[open] > summary::before {
-    content: "▾";
+    transform: rotate(45deg);
   }
   /* A burst of work: a chevron that turns down when open, the words, the time at the end (concept B). */
   .burst > summary {

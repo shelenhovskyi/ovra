@@ -50,15 +50,15 @@ it("says the task's word with how long it waits for the person or has worked", (
   ].map((i) => headerState(i).line);
   expect(lines).toEqual([
     "Working · 12 min",
-    "Wants approval · waiting 9 min",
-    "Asks you · waiting 24 min",
+    "Wants approval",
+    "Asks you",
     "Ready for review · waiting 1 h",
     "Kept",
     "Kept automatically",
     "Stopped",
-    "Stopped · waiting 31 min",
+    "Stopped",
     "Working",
-    "Setup failed · waiting 2 min",
+    "Setup failed",
   ]);
 });
 

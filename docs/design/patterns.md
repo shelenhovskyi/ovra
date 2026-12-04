@@ -151,13 +151,13 @@ behind Details.
 
 ## Surfacing an approval
 
-| Where the person is        | What they see                                                                |
-| -------------------------- | ---------------------------------------------------------------------------- |
-| Agents column visible      | The card in the attention area and the row's Approve pill; focus never moves |
-| Agents column folded       | A `--warn` count badge on the strip                                          |
-| In a modal or another view | A 32 px banner "1 approval waits · Show"; never hidden behind it             |
-| Window in the background   | One system notification per burst ("3 requests need approval")               |
-| Several projects           | Requests are labelled with their project                                     |
+| Where the person is        | What they see                                                                                      |
+| -------------------------- | -------------------------------------------------------------------------------------------------- |
+| Agents column visible      | The card in the attention area and the row's Approve pill; focus never moves                       |
+| Agents column folded       | A `--warn` count badge on the strip                                                                |
+| In a modal or another view | A 32 px banner "An approval waits · Show" (no count: the title bar has it); never hidden behind it |
+| Window in the background   | One system notification per burst ("3 requests need approval")                                     |
+| Several projects           | Requests are labelled with their project                                                           |
 
 No in-app toast when the card is already visible.
 

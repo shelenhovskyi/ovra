@@ -221,6 +221,19 @@ describe("notes", () => {
     );
   });
 
+  it("says what Ovra kept and what several parts did in plain words", () => {
+    const note = (line: string) => ({ line, rest: "" });
+    expect(
+      notesLabel([
+        note("Worker tests asked for review and ended its turn."),
+        note("Worker lint asked for review and ended its turn."),
+        note(
+          "Worker docs had its work kept by Ovra, as the person's setting keeps work that is ready and passes its check (the person can undo it).",
+        ),
+      ]),
+    ).toBe("Parts tests and lint asked for review · Ovra kept docs");
+  });
+
   it("says once that several parts changed the same file, without the coordinator's part", () => {
     const told = (a: string, b: string) =>
       `Ovra: Workers ${a} and ${b} both changed NOTES.md. Only one version of each file can be kept without a conflict, and Ovra does not repeat this for the same workers.\nFor the coordinator: the agent_ids are s2 and s3. Tell one of them to leave these files, or split the work differently.`;
@@ -231,7 +244,7 @@ describe("notes", () => {
     ]);
     expect(shown).toMatchObject([{ kind: "notes", notes: [{ rest: "" }, { rest: "" }, {}] }]);
     const notes = shown[0]?.kind === "notes" ? shown[0].notes : [];
-    expect(notesLabel(notes)).toBe("3 parts changed NOTES.md. You can keep one version · You kept lint");
+    expect(notesLabel(notes)).toBe("3 parts changed NOTES.md · You kept lint");
   });
 
   it("shows the person's @ context as one line, the message folded under it", () => {

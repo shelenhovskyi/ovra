@@ -858,16 +858,18 @@ function onListKeydown(event: KeyboardEvent): void {
   .window .body :global(*) {
     max-width: none;
   }
-  /* An on/off setting: its name on the left, a switch at the end of the row. */
+  /* An on/off setting: its name on the left, a switch at the end of the row,
+     wherever the pane put the switch in the label. */
   .window .body :global(label:has(> input[role="switch"])) {
     display: flex;
-    flex-direction: row-reverse;
+    flex-direction: row;
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-4);
     min-height: var(--ctl);
   }
   .window .body :global(input[type="checkbox"][role="switch"]) {
+    order: 1;
     flex: none;
     width: var(--sp-10);
     height: var(--sp-6);

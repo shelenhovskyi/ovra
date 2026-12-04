@@ -170,6 +170,19 @@ function focusWhenAlone(node: HTMLInputElement, alone: boolean): void {
 {/if}
 
 <style>
+  /* The answer in the person's words: the same field as a task's own answer (task/Footer.svelte). */
+  .field {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: var(--ctl);
+    padding: 0 var(--sp-4);
+    color: var(--text);
+    font: var(--t-body);
+    background: var(--s0);
+    border: 1px solid var(--separator);
+    border-radius: var(--r-control);
+  }
   .questions {
     display: flex;
     flex-direction: column;

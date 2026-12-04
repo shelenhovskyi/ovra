@@ -2,7 +2,7 @@
 // One task in the list, on one line: a glyph, the title and, when the task
 // waits for the person, its word; every other state is the glyph's (its word
 // is read to screen readers, the time is in the tooltip). Then all its parts.
-// Only a word that waits for the person is shown, and it is warm.
+// Only a word that waits for the person is shown: warm, or the accent for Ready.
 import { untrack } from "svelte";
 import { type Card, sinceText } from "../home/cards";
 import Cut from "../kit/Cut.svelte";
@@ -60,6 +60,7 @@ $effect.pre(() => {
   type="button"
   class="row task"
   class:warm
+  class:ready={card.word === "ready-for-review"}
   class:under
   data-row={card.id}
   data-need-lead={card.needs ? card.id : undefined}
@@ -86,6 +87,7 @@ $effect.pre(() => {
       type="button"
       class="row part"
       class:warm={part.needs}
+      class:ready={part.word === "ready-for-review"}
       data-row={part.id}
       aria-current={selected === part.id ? "page" : undefined}
       tabindex={stop === part.id ? 0 : -1}
@@ -164,6 +166,11 @@ $effect.pre(() => {
   .warm .state,
   .part.warm .word {
     color: var(--warn);
+  }
+  /* Ready is good news: its word takes its glyph's colour, not the warning's. */
+  .ready .state,
+  .part.ready .word {
+    color: var(--accent);
   }
   /* Parts, and a task that follows the one above it, sit a step in. */
   .part,

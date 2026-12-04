@@ -390,15 +390,16 @@ async function saveAs(): Promise<void> {
   .quote {
     color: var(--text-2);
   }
+  /* Small text: text-2 keeps it over 4.5:1 (WCAG AA); text-3 was about 3.6:1. */
   .agent {
-    color: var(--text-3);
+    color: var(--text-2);
     font: var(--t-caption);
     font-weight: 400;
     white-space: nowrap;
   }
   time {
     text-align: right;
-    color: var(--text-3);
+    color: var(--text-2);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }

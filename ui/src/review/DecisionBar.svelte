@@ -145,7 +145,7 @@ let asking = $state(false);
 let barEl = $state<HTMLDivElement>();
 /**
  * In a narrow window (a small laptop, a zoomed window: side/changes-width.ts)
- * or a narrow bar, it keeps one row: Keep and More, with Ask for changes and
+ * or a narrow bar, it keeps one row: Show changes, Keep and More, with Ask for changes and
  * Discard first in More and the sentence in Keep's tooltip, so the changes
  * above keep the room.
  */
@@ -172,8 +172,9 @@ const gitWarnings = $derived(shown ? [] : open.map(gitWarning).filter((w): w is 
 /** The reason the git warning already gives is not said twice. */
 const held = $derived(gitWarnings.length > 0 && open.some((i) => i.held?.kind === "git") ? null : heldLine(open));
 const moved = $derived([
-  // Keep acts without them on screen; Show changes stands beside it, or in More where the row has no room.
-  ...(!shown && (compact || clash !== null || failed !== null) ? [{ label: "Show changes", run: showChanges }] : []),
+  // Keep acts without them on screen; Show changes stands beside it, also in a narrow row (Keep is
+  // never the only way on), and in More only where the row holds other answers.
+  ...(!shown && (clash !== null || failed !== null) ? [{ label: "Show changes", run: showChanges }] : []),
   ...(compact
     ? [
         { label: "Ask for changes", run: () => void ask() },
@@ -453,7 +454,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
           {#if !compact}<button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}
               >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
             >{/if}
-          {#if !shown && !compact}
+          {#if !shown}
             <button type="button" class="btn lg" data-testid="review-show-changes" onclick={showChanges}>Show changes</button>
           {/if}
           <button

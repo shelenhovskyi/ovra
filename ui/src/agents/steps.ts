@@ -69,6 +69,7 @@ const BY_PERSON: [RegExp, string][] = [
   [/^had its work approved by the person, except /, "You kept part of"],
   [/^had its work approved by the person/, "You kept"],
   [/^had its work rejected by the person/, "You discarded"],
+  [/^had its work kept by Ovra/, "Ovra kept"],
 ];
 
 type Said = { name: string; what: string; you: string | null };
@@ -95,7 +96,13 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 
 function sentence(names: string[], what: Said): string {
   if (what.you) return `${what.you} ${named(names)}`;
-  return `${names.length > 1 ? "Parts" : "Part"} ${named(names)} ${personWords(what.what)}`;
+  const words = personWords(what.what).replace(/^asked for review and ended its turn$/, "asked for review");
+  if (names.length < 2) return `Part ${named(names)} ${words}`;
+  // Several parts: "Parts tests and lint asked for review", never "ended its turn".
+  return `Parts ${named(names)} ${words
+    .replace(/\bits\b/g, "their")
+    .replace(/\bhas\b/g, "have")
+    .replace(/\bwas\b/g, "were")}`;
 }
 
 /** Ovra's notes are written for agents; shown to the person, they use the person's words (docs/glossary.md). */
@@ -120,7 +127,7 @@ export function noteLine(line: string): string {
  * review · You kept lint`), the others keep their own line.
  */
 export function notesLabel(notes: Note[]): string {
-  // Parts that changed the same files say so once: "3 parts changed NOTES.md. You can keep one version."
+  // Parts that changed the same files say so once: "3 parts changed NOTES.md". Keep all stops at a real conflict.
   const both = new Map<string, Set<string>>();
   const rest: Note[] = [];
   for (const n of notes) {
@@ -128,7 +135,7 @@ export function notesLabel(notes: Note[]): string {
     if (found.length === 0) rest.push(n);
     for (const o of found) for (const name of o.names) both.set(o.files, (both.get(o.files) ?? new Set()).add(name));
   }
-  const changed = [...both].map(([files, names]) => `${names.size} parts changed ${files}. You can keep one version`);
+  const changed = [...both].map(([files, names]) => `${names.size} parts changed ${files}`);
   if (changed.length > 0) return [...changed, ...(rest.length > 0 ? [notesLabel(rest)] : [])].join(" · ");
   const runs: { what: Said | null; names: string[]; line: string }[] = [];
   for (const { line } of notes) {

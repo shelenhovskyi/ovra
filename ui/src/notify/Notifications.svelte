@@ -386,7 +386,8 @@ $effect(() => {
   {@const count = approvals.pending.length}
   <div class="banner" role="status" data-testid="approvals-banner">
     <span class="dot" aria-hidden="true"></span>
-    <p>{count === 1 ? "1 approval waits" : `${count} approvals wait`}</p>
+    <!-- No number: the title bar's Needs you count is the only count (docs/glossary.md). -->
+    <p>{count === 1 ? "An approval waits" : "Approvals wait"}</p>
     <button type="button" class="act" onclick={showApprovals}>Show</button>
   </div>
 {/if}

@@ -49,7 +49,11 @@ const time = $derived(shown.line.slice(word.length));
     }
   }
   /* Warm only while the task waits for the person (P0-3 rule). */
-  .word:is([data-word="wants-approval"], [data-word="asks-you"], [data-word="ready-for-review"], [data-word="check-failed"], [data-word="setup-failed"]) {
+  .word:is([data-word="wants-approval"], [data-word="asks-you"], [data-word="check-failed"], [data-word="setup-failed"]) {
     color: var(--waits);
+  }
+  /* Ready is good news: the accent, as its glyph in the list. */
+  .word[data-word="ready-for-review"] {
+    color: var(--accent);
   }
 </style>

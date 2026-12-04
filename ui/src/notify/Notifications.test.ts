@@ -255,7 +255,7 @@ describe("Notifications", () => {
     core.ask(bash("perm1"));
     await settle();
     const banner = () => target.querySelector("[data-testid=approvals-banner]");
-    expect(banner()?.textContent?.replace(/\s+/g, " ").trim()).toBe("1 approval waits Show");
+    expect(banner()?.textContent?.replace(/\s+/g, " ").trim()).toBe("An approval waits Show");
     // Nothing else about approvals while the modal covers them.
     expect(target.querySelectorAll("[data-testid=toast]")).toHaveLength(0);
     banner()?.querySelector("button")?.click();
