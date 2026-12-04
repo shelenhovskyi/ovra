@@ -72,9 +72,20 @@ $effect.pre(() => {
  * result's decision while it holds text: a message "Go back to here" put back
  * is never out of sight.
  */
+/**
+ * A split task's decision bar stands alone (owner, 2026-12-04, design-leads 3A):
+ * one bar, not a bar over a field. Ask for changes opens the field, which
+ * writes to the Coordinator; it stays while it holds text.
+ */
+let writing = $state(false);
+const barAlone = $derived(box.kind === "parts-review" && !!review?.split && !writing && task.reply.trim() === "");
+$effect.pre(() => {
+  if (box.kind !== "parts-review") writing = false;
+});
+
 const withComposer = $derived(
   // An ended task that cannot go on takes no message: no field whose Send never works.
-  (WITH_COMPOSER.has(box.kind) && (!ENDED.has(session.status.state) || session.resumable)) ||
+  (WITH_COMPOSER.has(box.kind) && !barAlone && (!ENDED.has(session.status.state) || session.resumable)) ||
     (box.kind === "decision" && task.reply.trim() !== "") ||
     // A result line never takes the field's place for good while the task
     // still runs: once the line lets go of the answered box's height, the
@@ -239,7 +250,15 @@ function copy(value: string): void {
       <DecisionBar {review} {sessions} ondecided={(text) => footer.answer(text)} />
     {:else if box.kind === "parts-review" && review?.split}
       <!-- One bar for every part (docs/specs/keep-all-parts.md); Ask for changes writes to the Coordinator below. -->
-      <DecisionBar {review} {sessions} onask={() => composer?.focus()} ondecided={(text) => footer.answer(text)} />
+      <DecisionBar
+        {review}
+        {sessions}
+        onask={() => {
+          writing = true;
+          void tick().then(() => composer?.focus());
+        }}
+        ondecided={(text) => footer.answer(text)}
+      />
     {:else if box.kind === "parts-review"}
       {@const first = box.reviews[0]?.session ?? ""}
       {@const name = partName(first)}
