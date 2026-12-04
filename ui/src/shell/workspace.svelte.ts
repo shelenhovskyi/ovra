@@ -59,8 +59,8 @@ export type Place = { sheet: SheetTarget | null; settings: SettingsGroup | null 
 /** What the centre of the list layout shows (docs/specs/redesign-list.md): the Coordinator page or one task. */
 export type Selected = "coordinator" | SessionId;
 
-/** The side's tabs. */
-export type SideTab = "changes" | "files" | "terminal" | "preview" | "simulator" | "activity";
+/** The side's tabs; Parts only for a task with parts (docs/specs/several-projects.md, S3). */
+export type SideTab = "parts" | "changes" | "files" | "terminal" | "preview" | "simulator" | "activity";
 
 /**
  * The side beside the centre: closed until the person opens it, then one for
