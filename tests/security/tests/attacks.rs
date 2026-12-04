@@ -1098,6 +1098,7 @@ fn secret_proxy() {
         .unwrap();
     let project = ProjectId("p1".into());
     let info = SecretInfo {
+        simulator: false,
         name: "token".into(),
         host: BOUND.into(),
         header: "Authorization".into(),
