@@ -27,36 +27,6 @@ const SETTLE: Duration = Duration::from_millis(1500);
 /// The longest outcome text kept, in characters.
 const MAX_TEXT: usize = 300;
 
-/// Words of a failure that may pass by itself: an overloaded or failing
-/// API, or the network. Anything else needs the person.
-const TRANSIENT: [&str; 11] = [
-    "overloaded",
-    "request timed out",
-    "connection error",
-    "api error: 500",
-    "api error: 502",
-    "api error: 503",
-    "api error: 504",
-    "api error: 529",
-    "internal server error",
-    "econnreset",
-    "etimedout",
-];
-
-/// Words that keep a failure from being retried even when it also names a
-/// passing error: the person must act (sign in, limits, billing, access).
-const NEEDS_PERSON: [&str; 9] = [
-    "limit",
-    "login",
-    "log in",
-    "sign in",
-    "auth",
-    "credit",
-    "billing",
-    "denied",
-    "permission",
-];
-
 /// What the Coordinator holds back and has said; in memory only.
 #[derive(Debug, Default)]
 pub(super) struct Lead(Mutex<Inner>);
@@ -439,8 +409,7 @@ pub(super) fn take_answered(core: &Core, worker: &SessionId) -> bool {
 
 /// Whether a failure may go away when the lead goes on.
 fn retryable(line: &str) -> bool {
-    let line = line.to_lowercase();
-    !NEEDS_PERSON.iter().any(|w| line.contains(w)) && TRANSIENT.iter().any(|w| line.contains(w))
+    crate::agents::plan_wait::passing_failure(line)
 }
 
 /// Resumes the failed `lead` with Ovra's note; `false` if it could not.

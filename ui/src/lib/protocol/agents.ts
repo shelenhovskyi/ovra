@@ -143,6 +143,8 @@ export type SessionInfo = {
    * usage limit, which resets then. Absent when nothing waits (`agents.plan_wait` sends changes).
    */
   plan_wait_ms?: number | null;
+  /** `plan_wait_ms` waits for a passing failure of the service (busy, timed out), not the plan: Ovra tries the turn again then. */
+  wait_retry?: boolean;
   /** The name of the schedule that started it (ADR 0017); absent for a person's start. */
   schedule?: string;
   /**
@@ -689,6 +691,6 @@ export type AgentsEvent =
   /** The session's model, effort or context, or who set them, changed (`agents.set_level`). */
   | { type: "agents.level"; data: { session: SessionId; level: Level; pick?: LevelPick } }
   /** Ovra continues the session by itself at `until_ms`, or no longer will (absent). */
-  | { type: "agents.plan_wait"; data: { session: SessionId; until_ms?: number | null } }
+  | { type: "agents.plan_wait"; data: { session: SessionId; until_ms?: number | null; retry?: boolean } }
   /** A working session may be stuck, or no longer looks so (`null`). */
   | { type: "agents.stuck"; data: { session: SessionId; stuck: Stuck | null } };

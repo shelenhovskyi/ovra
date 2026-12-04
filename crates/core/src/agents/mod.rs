@@ -18,7 +18,7 @@ mod naming;
 mod net;
 mod permissions;
 mod plan;
-mod plan_wait;
+pub(crate) mod plan_wait;
 mod prompts;
 mod queue;
 mod requests;
@@ -186,6 +186,11 @@ struct Session {
     /// finished turn sets off (the coordinator hears, the review opens) waits
     /// until that work ends too (`background`).
     idle_deferred: bool,
+    /// Turns tried again in a row after a passing failure of the service
+    /// (`plan_wait`); a turn that ends without an error starts over.
+    error_retries: u8,
+    /// Its current turn reported an error.
+    turn_error: bool,
 }
 
 /// A session that has not ended, as the resource monitor sees it.
@@ -296,6 +301,8 @@ impl Sessions {
                 watch: stuck::Watch::default(),
                 doing: state::Doing::default(),
                 idle_deferred: false,
+                error_retries: 0,
+                turn_error: false,
                 spec: None,
                 aside: None,
                 asked_name: false,
@@ -311,6 +318,7 @@ impl Sessions {
             // Waiting for the plan's limit needs a running Ovra: such a
             // session is offered to continue like one cut off.
             let waited = session.info.plan_wait_ms.take().is_some();
+            session.info.wait_retry = false;
             if !session.info.status.is_ended() {
                 // Cut off in the middle of its work: it can go on from there.
                 session.info.interrupted = (waited
@@ -392,6 +400,8 @@ impl Sessions {
             watch: stuck::Watch::default(),
             doing: state::Doing::default(),
             idle_deferred: false,
+            error_retries: 0,
+            turn_error: false,
             spec: None,
             aside: None,
             asked_name: false,
@@ -1581,6 +1591,9 @@ impl AgentHost {
             AgentMessage::PlanLimit { resets_at_ms, .. } => Some(*resets_at_ms),
             _ => None,
         };
+        let passing = matches!(&message, AgentMessage::Error { message }
+            if plan_wait::passing_failure(message.lines().next().unwrap_or("")));
+        self.turn_error(&message);
         if let AgentMessage::ToolResult { tool_use_id, .. } = &message {
             self.sessions.direct.tool_ended(&self.session, tool_use_id);
         }
@@ -1612,6 +1625,9 @@ impl AgentHost {
         }
         if let Some(resets_at_ms) = limit {
             self.plan_limit(resets_at_ms);
+        }
+        if passing {
+            self.retry_later();
         }
     }
 
