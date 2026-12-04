@@ -891,11 +891,9 @@ fn flush(core: &Core, session: &SessionId) {
 /// [`DELIVER_BYTES`], the first one cut if it alone is longer, and how many
 /// more there are.
 fn delivery(entries: &[BoardEntry]) -> String {
-    // These turns start without the person's words: their language must not slip to the entries' or another one.
-    // On a line of its own, so the person's transcript still reads "New on your task's board." alone.
-    let mut text = String::from(
-        "Ovra: New on your task's board.\nWrite whatever the person reads in the language they last wrote to you in.\n",
-    );
+    // The note that keeps the reply in the person's language is added
+    // when it is sent (`provenance::language_note`).
+    let mut text = String::from("Ovra: New on your task's board.\n");
     let mut shown = 0;
     for entry in entries {
         let mut block = marked(entry, None);

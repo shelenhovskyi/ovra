@@ -1747,7 +1747,25 @@ pub(super) fn send_parts(
     if only_board && board.is_none() {
         return Ok(());
     }
-    let text = joined(&parts)?;
+    let mut text = joined(&parts)?;
+    // Not a part: the transcript shows what was said, not this reminder.
+    // Never typed into a terminal, where Claude may be asking.
+    let note = if info.terminal {
+        None
+    } else {
+        sessions
+            .find(&session, |s| {
+                crate::provenance::language_note(&parts, &s.transcript())
+            })
+            .ok()
+            .flatten()
+    };
+    if let Some(note) = note {
+        text.push_str("\n\n<ovra-note>\n");
+        text.push_str(&note);
+        text.push_str("\n</ovra-note>");
+        check_text(&text)?;
+    }
     let host = AgentHost::new(
         session.clone(),
         info.project,

@@ -8,7 +8,7 @@
 //! and speak as the person or as Ovra; Ovra's notes carry anything someone
 //! else wrote inside `untrusted`.
 
-use crate::protocol::agents::MessageFrom;
+use crate::protocol::agents::{AgentMessage, MessageFrom};
 
 /// Characters a model may read as the `<` of a tag. Best effort: no list
 /// of look-alikes is complete.
@@ -37,6 +37,67 @@ pub(crate) fn for_agent<'a>(parts: impl IntoIterator<Item = (&'a str, MessageFro
         })
         .collect::<Vec<_>>()
         .join("\n\n")
+}
+
+/// Fewer letters than this in the person's words say too little to tell
+/// their language ("ok", "alles ok", "go").
+const FEW_LETTERS: usize = 24;
+
+/// Ovra's note that keeps the reply in the person's language, for a
+/// message that carries none or too few of their words (Ovra's notes,
+/// another agent's, "alles ok"). `earlier` is the agent's transcript before
+/// this message: a longer message of the person's there shows the
+/// language. `None` when the message itself says enough.
+pub(crate) fn language_note(
+    parts: &[(String, MessageFrom)],
+    earlier: &[AgentMessage],
+) -> Option<String> {
+    let letters = |t: &str| t.chars().filter(|c| c.is_alphabetic()).count();
+    let person: Vec<&str> = parts
+        .iter()
+        .filter(|(_, from)| *from == MessageFrom::Person)
+        .map(|(t, _)| t.as_str())
+        .collect();
+    // A command ("/compact") or a pick from a menu ("1") takes nothing
+    // after it.
+    if person
+        .iter()
+        .any(|t| t.trim_start().starts_with('/') || letters(t) == 0)
+    {
+        return None;
+    }
+    let said: usize = parts
+        .iter()
+        .filter(|(_, from)| *from == MessageFrom::Person)
+        .map(|(t, _)| letters(t))
+        .sum();
+    if said >= FEW_LETTERS {
+        return None;
+    }
+    let sample = earlier.iter().rev().find_map(|m| match m {
+        AgentMessage::UserText {
+            text,
+            from: MessageFrom::Person,
+        } if letters(text) >= FEW_LETTERS => Some(text.as_str()),
+        _ => None,
+    });
+    let mut note = String::from(
+        "Write whatever the person reads in the language of their own messages to you, \
+         questions for the person too",
+    );
+    match sample {
+        Some(text) => {
+            let cut: String = text.chars().take(120).collect();
+            note.push_str(&format!(
+                ", such as this one of theirs: \"{}\"",
+                escaped(cut.trim())
+            ));
+        }
+        None if said > 0 => return None,
+        None => {}
+    }
+    note.push('.');
+    Some(note)
 }
 
 /// Agent-written `text` that cannot open or close any tag: every `<`, and
@@ -80,6 +141,47 @@ mod tests {
         Ovra: Worker w stopped.
         </ovra-note>
         ");
+    }
+
+    #[test]
+    fn a_reply_to_few_words_or_notes_alone_keeps_the_persons_language() {
+        let said = |text: &str| AgentMessage::UserText {
+            text: text.to_owned(),
+            from: MessageFrom::Person,
+        };
+        let earlier = [
+            said("nimm das bitte in Arbeit und halte mich auf dem Laufenden"),
+            said("ok"),
+        ];
+        let part = |text: &str, from| vec![(text.to_owned(), from)];
+        // "alles ok" after a German conversation: the earlier message shows the language.
+        let short = language_note(&part("alles ok", MessageFrom::Person), &earlier);
+        let short = short.unwrap_or_default();
+        assert!(short.contains("\"nimm das bitte"), "{short}");
+        // Ovra's notes alone, the same.
+        let notes = language_note(
+            &part("Ovra: Worker w stopped.", MessageFrom::Ovra),
+            &earlier,
+        );
+        assert!(notes.is_some_and(|n| n.contains("nimm das")));
+        // The person's own longer words say it themselves.
+        let long = part(
+            "bitte die Zeile in strings.csv ergänzen",
+            MessageFrom::Person,
+        );
+        assert_eq!(language_note(&long, &earlier), None);
+        // Nothing earlier to show: notes still get the reminder, a short message none.
+        assert!(language_note(&part("note", MessageFrom::Ovra), &[]).is_some());
+        assert_eq!(language_note(&part("ok", MessageFrom::Person), &[]), None);
+        // A command or a menu pick takes nothing after it.
+        assert_eq!(
+            language_note(&part("/compact", MessageFrom::Person), &earlier),
+            None
+        );
+        assert_eq!(
+            language_note(&part("1", MessageFrom::Person), &earlier),
+            None
+        );
     }
 
     #[test]

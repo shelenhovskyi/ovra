@@ -1630,12 +1630,20 @@ fn edited(prompt: &str) -> Option<String> {
     Some(format!("```\n{}\n```", selection.join("\n")))
 }
 
-/// Whether `text` is one note from Ovra and nothing else, as
-/// [`crate::provenance`] marks it.
+/// Whether `text` is notes from Ovra and nothing else, as
+/// [`crate::provenance`] marks them.
 fn only_a_note(text: &str) -> bool {
-    text.strip_prefix("<ovra-note>\n")
-        .and_then(|rest| rest.strip_suffix("\n</ovra-note>"))
-        .is_some_and(|note| !note.contains("</ovra-note>"))
+    text.split("\n\n<ovra-note>\n")
+        .enumerate()
+        .all(|(i, part)| {
+            let part = if i == 0 {
+                part.strip_prefix("<ovra-note>\n")
+            } else {
+                Some(part)
+            };
+            part.and_then(|rest| rest.strip_suffix("\n</ovra-note>"))
+                .is_some_and(|note| !note.contains("</ovra-note>"))
+        })
 }
 
 /// What a scripted session's allowed tool calls reach.
