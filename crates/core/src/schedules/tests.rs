@@ -445,22 +445,24 @@ async fn a_remote_core_without_a_client_starts_nothing_scheduled_until_one_attac
 }
 
 #[tokio::test]
-async fn a_scheduled_run_gets_at_most_work_alone_in_a_full_access_project() {
+async fn a_scheduled_run_gets_at_most_work_alone_in_a_full_access_or_bypass_project() {
     use crate::protocol::policy::AccessLevel;
-    let f = fx(vec![vec![Step::Say("done")]]).await;
-    ok(
-        &f.core,
-        json!({"method": "policy.set", "params": {"project": "p1",
-            "policy": {"rules": [], "quiet": true, "ask_commands": true, "new_tasks": "full_access"}}}),
-    )
-    .await;
-    let schedule = save(&f.core, "own_copy").await;
-    enable(&f.core).await;
-    due_at(&f.core, &schedule.id, NOW);
-    tick(&f.core, NOW).await;
-    let task = sessions(&f.core);
-    assert_eq!(task.len(), 1);
-    assert_eq!(task[0].access, Some(AccessLevel::WorkAlone));
+    for level in ["full_access", "bypass"] {
+        let f = fx(vec![vec![Step::Say("done")]]).await;
+        ok(
+            &f.core,
+            json!({"method": "policy.set", "params": {"project": "p1",
+                "policy": {"rules": [], "quiet": true, "ask_commands": true, "new_tasks": level}}}),
+        )
+        .await;
+        let schedule = save(&f.core, "own_copy").await;
+        enable(&f.core).await;
+        due_at(&f.core, &schedule.id, NOW);
+        tick(&f.core, NOW).await;
+        let task = sessions(&f.core);
+        assert_eq!(task.len(), 1);
+        assert_eq!(task[0].access, Some(AccessLevel::WorkAlone), "{level}");
+    }
 }
 
 // Event schedules (ADR 0017, amended 2026-12-02).

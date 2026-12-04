@@ -94,7 +94,7 @@ export function confirmLabel(level: AccessLevel): string {
 
 /** Bypass's risk sentence: what Full access still asks about runs too. */
 export const BYPASS_RISK =
-  "Nothing asks: the agent can use keys and passwords, push, and change Ovra's settings, as you. Only your Deny rules still refuse. The activity log keeps every step.";
+  "Nothing asks: the agent can use keys and passwords, push, and change Ovra's settings, as you. Only your Deny rules still refuse. The activity log keeps what Ovra allowed.";
 
 /** The red mark in a task's header at Bypass; its tooltip. */
 export const BYPASS_MARK = "Nothing asks in this task. Change its access";

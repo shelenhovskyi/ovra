@@ -40,9 +40,12 @@ new projects start with.
   whose calls Ovra cannot decide stay in their sandbox; the agent's
   browser always runs in its sandbox (ADR 0009).
 - **Seen and logged.** A task at Bypass shows a red "Bypass" in its header,
-  which opens its access menu; the chip is red. Every call it makes is
+  which opens its access menu; the chip is red. Every call Ovra decides is
   written to the activity log as allowed by `bypass`, and shows in "What it
-  did without asking" as "Allowed by Bypass".
+  did without asking" as "Allowed by Bypass". Calls the agent's own program
+  allows by itself (reads, the person's own allow list) never reach Ovra
+  and are not logged, as at every level. An unreadable policy decides
+  nothing: the call asks, as at every level.
 - Parts take their task's level as for every level (ADR 0019).
 
 ## Amends

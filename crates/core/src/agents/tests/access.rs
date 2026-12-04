@@ -526,6 +526,27 @@ async fn bypass_runs_the_always_asks_list_too_and_logs_each_call() {
 }
 
 #[tokio::test]
+async fn at_bypass_the_hook_still_refuses_what_a_deny_rule_names() {
+    let (core, _audit) = running("bypass").await;
+    let deny = json!({"method": "policy.set", "params": {"project": "p1", "policy": {"rules": [
+        {"tool": "Bash", "match": "git push", "action": "deny"},
+        {"tool": "Bash", "match": "npm test", "action": "ask"}]}}});
+    ok(&core, deny).await;
+    // The stricter project lowered the task; the person raises it again.
+    ok(&core, set_access("bypass", &[])).await;
+    let push = crate::fakes::tool("Bash", json!({"command": "git push origin main"}));
+    assert!(matches!(
+        host(&core).before_tool(None, &push).await,
+        crate::agents::BeforeTool::Deny(_)
+    ));
+    let test = crate::fakes::tool("Bash", json!({"command": "npm test"}));
+    assert!(matches!(
+        host(&core).before_tool(None, &test).await,
+        crate::agents::BeforeTool::Proceed
+    ));
+}
+
+#[tokio::test]
 async fn bypass_is_refused_on_a_remote_machine_before_anything_starts() {
     let core = Core::builder("remote")
         .projects(Arc::new(MemoryProjects::default()))

@@ -478,3 +478,32 @@ async fn work_decided_on_while_the_card_waited_is_not_pushed() {
     assert_eq!(refused.map(|e| e.code), Some(ErrorCode::Conflict));
     assert_eq!(lock(&f.forge.pushed).len(), before);
 }
+
+#[tokio::test]
+async fn at_bypass_a_push_goes_unasked_unless_a_deny_rule_names_it() {
+    let f = fx().await;
+    // A stricter project lowers the task: the person raises it after each change.
+    let bypass = json!({"method": "agents.set_access",
+        "params": {"session": "s2", "level": "bypass"}});
+    let deny = json!({"method": "policy.set", "params": {"project": "p1",
+        "policy": {"rules": [{"tool": "Push", "match": "origin ovra/*", "action": "deny"}]}}});
+    ok(&f.core, deny).await;
+    ok(&f.core, bypass.clone()).await;
+    let pushed = f
+        .core
+        .push_work(&caller(ToolRole::Worker), args(None))
+        .await;
+    assert_eq!(pushed.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+    assert!(lock(&f.forge.pushed).is_empty());
+
+    let none = json!({"method": "policy.set", "params": {"project": "p1",
+        "policy": {"rules": []}}});
+    ok(&f.core, none).await;
+    ok(&f.core, bypass).await;
+    let pushed = f
+        .core
+        .push_work(&caller(ToolRole::Worker), args(None))
+        .await;
+    assert!(pushed.is_ok(), "{pushed:?}");
+    assert_eq!(lock(&f.forge.pushed).len(), 1);
+}

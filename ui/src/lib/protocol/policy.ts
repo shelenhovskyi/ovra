@@ -28,8 +28,8 @@ export type PolicyRule = {
 };
 
 /**
- * How much a task's agent does without asking (ADR 0019, a draft), from the strictest. Kept and echoed
- * only: no decision reads a level yet, a call is still decided by the project's `quiet` and `ask_commands`.
+ * How much a task's agent does without asking (ADR 0019, ADR 0024), from the strictest; a session's
+ * level decides its calls in place of the project's `quiet` and `ask_commands`.
  */
 export type AccessLevel = "ask_first" | "edit_files" | "work_alone" | "full_access" | "bypass";
 

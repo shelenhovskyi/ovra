@@ -356,11 +356,11 @@ async fn approved(core: &Core, caller: &ToolCaller, plan: &PushPlan) -> Result<(
         .map_err(|_| conflict("the session ended"))?;
     let target = plan.target();
     // An unreadable policy decides nothing: the person is asked.
-    let decided = core
-        .project_store()
-        .policy(&caller.project)
+    let read = core.project_store().policy(&caller.project);
+    let decided = read
+        .as_ref()
         .ok()
-        .and_then(|p| policy::decide_push(&p, &target, sandbox.as_ref()));
+        .and_then(|p| policy::decide_push(p, &target, sandbox.as_ref()));
     let record = |allowed: bool, by: DecidedBy| {
         crate::audit::tool_decided(
             core,
@@ -385,10 +385,23 @@ async fn approved(core: &Core, caller: &ToolCaller, plan: &PushPlan) -> Result<(
         }
         _ => {}
     }
-    // Bypass (ADR 0024): nothing asks, a push neither.
-    if access == Some(AccessLevel::Bypass) && !core.on_remote_machine() {
+    // Bypass (ADR 0024): nothing asks, a push neither; but only once the
+    // person's deny rules could be read.
+    if read.is_ok() && access == Some(AccessLevel::Bypass) && !core.on_remote_machine() {
         let rule = crate::policy::access::BYPASS_RULE.to_owned();
-        let _ = record(true, DecidedBy::Policy { rule }).await;
+        let _ = crate::audit::tool_decided(
+            core,
+            &caller.project,
+            Some(&caller.session),
+            &tool,
+            true,
+            DecidedBy::Policy { rule },
+            crate::audit::Detail {
+                level: Some(AccessLevel::Bypass),
+                note: None,
+            },
+        )
+        .await;
         return Ok(());
     }
     let host = AgentHost::new(
