@@ -102,18 +102,20 @@ it("records the physical keys, whatever the layout", () => {
   expect(pressedKeys(press("F13", { altKey: true }), true)).toBeNull();
 });
 
-it("keeps the menu-bar icon and shortcut off and the badge on until the person chooses", () => {
+it("keeps the menu-bar icon and the badge on and the shortcut off until the person chooses", () => {
   const kept = new Map<string, string>();
   const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v) };
   const prefs = new OutsidePrefs(storage);
-  expect([prefs.icon, prefs.badge, prefs.shortcut]).toEqual([false, true, null]);
-  prefs.icon = true;
+  expect([prefs.icon, prefs.badge, prefs.shortcut]).toEqual([true, true, null]);
+  // Off as it was the old default, not the person's choice: on.
+  expect(new OutsidePrefs({ getItem: () => '{"icon":false}', setItem: () => {} }).icon).toBe(true);
+  prefs.icon = false;
   prefs.badge = false;
   prefs.shortcutError = "Another app uses Alt+Space.";
   prefs.shortcut = "Alt+Space";
   expect(prefs.shortcutError).toBeNull();
   const again = new OutsidePrefs(storage);
-  expect([again.icon, again.badge, again.shortcut]).toEqual([true, false, "Alt+Space"]);
+  expect([again.icon, again.badge, again.shortcut]).toEqual([false, false, "Alt+Space"]);
   expect(new OutsidePrefs({ getItem: () => "{", setItem: () => {} }).badge).toBe(true);
 });
 

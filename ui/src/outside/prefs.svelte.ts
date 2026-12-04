@@ -1,14 +1,16 @@
 // What Ovra shows outside its window, kept in the page's storage so it
-// survives a reload; Settings > General changes it. The menu-bar icon and
-// the shortcut are off until the person turns them on; the Dock badge is on,
-// as it only counts what the window title counts already.
+// survives a reload; Settings > General changes it. The menu-bar icon is on
+// until the person turns it off (owner, 2026-12-04: it is kept as `menu_icon`,
+// so an `icon: false` stored while off was the default does not count); the
+// shortcut is off until the person picks keys; the Dock badge is on, as it
+// only counts what the window title counts already.
 
 const KEY = "ovra.outside.prefs";
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
 export class OutsidePrefs {
-  #icon = $state(false);
+  #icon = $state(true);
   #badge = $state(true);
   #shortcut = $state<string | null>(null);
   /** Why the app refused the shortcut; for this run only. */
@@ -18,7 +20,7 @@ export class OutsidePrefs {
     try {
       const stored: unknown = JSON.parse(storage?.getItem(KEY) ?? "null");
       if (typeof stored === "object" && stored !== null) {
-        if ("icon" in stored) this.#icon = stored.icon === true;
+        if ("menu_icon" in stored) this.#icon = stored.menu_icon !== false;
         if ("badge" in stored) this.#badge = stored.badge !== false;
         if ("shortcut" in stored && typeof stored.shortcut === "string") this.#shortcut = stored.shortcut;
       }
@@ -60,7 +62,10 @@ export class OutsidePrefs {
 
   private save(): void {
     try {
-      this.storage?.setItem(KEY, JSON.stringify({ icon: this.#icon, badge: this.#badge, shortcut: this.#shortcut }));
+      this.storage?.setItem(
+        KEY,
+        JSON.stringify({ menu_icon: this.#icon, badge: this.#badge, shortcut: this.#shortcut }),
+      );
     } catch {
       // Storage full or off: the choice lasts until the window closes.
     }
