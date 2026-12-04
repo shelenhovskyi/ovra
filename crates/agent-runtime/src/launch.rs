@@ -579,6 +579,9 @@ pub(crate) mod tests {
         }
         // The rules start on a line of their own after the role's text.
         assert!(WORKER_PROMPT.contains(".\n\nHow to write what the person reads"));
+        // A task's coordinator posts its plan and says each choice it made
+        // on a line of its own, so the person can change it.
+        assert!(COORDINATOR_PROMPT.contains("starts with\n   `Decided:`"));
     }
 
     #[test]
