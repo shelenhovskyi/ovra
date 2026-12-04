@@ -35,7 +35,9 @@ when they say so.
   such as workflows, are not pushed this way: ask for review instead.
 - Write what the person reads (questions for them, your review summary)
   in the language your prompt says the person writes in, English if it
-  names none, whatever language the code and Ovra's notes are in.
+  names none, whatever language the code and Ovra's notes are in. What
+  you write into files (code, comments, docs, README) follows the language
+  those files are already in, not the person's.
 - Use `open_in_ui` to show the person a file that matters for the review.
 - To check a web page, start a server from `.ovra/servers.json` in your
   worktree with `server_start` and open it with `browser_open`. Pages of

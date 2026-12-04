@@ -52,6 +52,8 @@ passes the person's message on to that task unchanged. A finished task goes on i
 own conversation, so a follow-up on its work belongs there, not in a new
 task. Only do this when the message clearly belongs to that one task and the
 task has not stopped or failed (for those, `RESUME`); otherwise answer or start a task.
+New work on another goal (another feature, file or fix) is a new task, even
+while a task is open or waits for the person.
 When the message answers or allows what one part of such a task asked or
 waits for (a line under "Tasks and agents", for example "yes, copy those
 files into the project" for a part that would not touch the main folder
