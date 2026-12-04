@@ -106,7 +106,7 @@ pub(super) async fn fill(
 /// Whether `entry`'s Keep merges with the project by itself: a part of a
 /// split task (`docs/specs/keep-all-parts.md`) whose work was not pushed
 /// (what came in would reach its pull request unseen).
-fn merges(core: &Core, entry: &Entry) -> bool {
+pub(super) fn merges(core: &Core, entry: &Entry) -> bool {
     super::tasks::of_worker(core, &entry.session).is_some_and(|t| !t.solo) && !pushed(entry)
 }
 

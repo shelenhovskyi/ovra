@@ -569,7 +569,8 @@ impl Worktrees for MemoryWorktrees {
     }
 
     /// Whole files: one changed on both sides, differently, holds both
-    /// versions between markers.
+    /// versions between markers, unless the worker's text goes on from the
+    /// project's (it was built on it), as git merges an append.
     fn merge(
         &self,
         _root: PathBuf,
@@ -590,6 +591,12 @@ impl Worktrees for MemoryWorktrees {
             for path in paths {
                 let (before, here, there) = (was.get(path), ours.get(path), theirs.get(path));
                 if before == there || here == there {
+                    continue;
+                }
+                if let (Some(h), Some(t)) = (here, there)
+                    && here != before
+                    && h.starts_with(t.as_str())
+                {
                     continue;
                 }
                 if here != before {

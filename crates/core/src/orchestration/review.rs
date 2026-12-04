@@ -346,7 +346,12 @@ async fn list(core: &Core, project: &ProjectId) -> Result<Vec<ReviewItem>> {
     let mut items = Vec::new();
     for entry in entries {
         let item = item(core, &entry).await?;
-        let shown = entry.requested || entry.state != ReviewState::Open;
+        // A worker that changed nothing has nothing to review, though it
+        // asked: its summary stays in its conversation.
+        let empty = entry.mode == SessionMode::Isolated
+            && item.files.is_empty()
+            && item.git_changes.is_empty();
+        let shown = (entry.requested && !empty) || entry.state != ReviewState::Open;
         // A planted hook alone is a change to show.
         if shown || !item.files.is_empty() || !item.git_changes.is_empty() {
             items.push(item);
@@ -1329,7 +1334,7 @@ pub(super) async fn keep(
         reviewed,
         include_protected,
     };
-    let (mut item, conflicts) = approve(core, id, choice).await?;
+    let (mut item, conflicts, merged) = approve(core, id, choice).await?;
     let partly = item.state == ReviewState::PartlyApproved;
     if auto || item.auto_kept {
         let entry = update(core, id, |e| e.auto_kept = auto)?;
@@ -1356,7 +1361,12 @@ pub(super) async fn keep(
     );
     let what = if partly {
         format!(
-            "had its work {by}, except files the person had changed too, that wait for the direct session, or protected files the person did not include: those were not copied and wait for the person. {copied}"
+            "had its work {by}, except files the person had changed too, that wait for the direct session, or protected files the person did not include: those were not copied and wait for the person. {copied}{} Never ask the person to copy or merge files with git: to bring the rest in, start a worker on the project as it is now to redo those changes, or let the person choose a version in the review.",
+            if merged {
+                " Ovra merged in what git could merge cleanly."
+            } else {
+                ""
+            }
         )
     } else if conflicts.is_empty() {
         format!("had its work {by}. {copied}")
@@ -1414,7 +1424,7 @@ async fn approve(
     core: &Core,
     id: &ReviewId,
     choice: Approval,
-) -> Result<(ReviewItem, Vec<String>)> {
+) -> Result<(ReviewItem, Vec<String>, bool)> {
     let Approval {
         commit,
         reviewed,
@@ -1464,7 +1474,7 @@ async fn approve(
                 e.decided = decided;
                 e.decided_diffs = diffs;
             })?;
-            return Ok((item(core, &entry).await?, Vec::new()));
+            return Ok((item(core, &entry).await?, Vec::new(), false));
         }
         let undoable = commit.is_none();
         let outcome = direct.approve(&entry.session, commit, &guard).await?;
@@ -1488,7 +1498,7 @@ async fn approve(
                 e.workspace.base = base;
             }
         })?;
-        return Ok((item(core, &entry).await?, outcome.conflicts));
+        return Ok((item(core, &entry).await?, outcome.conflicts, false));
     }
     let root = core.root(&entry.project)?;
     // The servers run in the main repository's copy only.
@@ -1543,6 +1553,11 @@ async fn approve(
             rel_paths(&ready)?,
         )
         .await?;
+    // As `behind::merge_for_keep`: only a task's part, and never a
+    // protected file the person ticked, lands in a merged version.
+    let merged = !include_protected
+        && super::behind::merges(core, &entry)
+        && merged_in(core, &root, &ws.base, &snapshot, &mut conflicts).await;
     let applied: Vec<RelPath> = rel_paths(&ready)?
         .into_iter()
         .filter(|p| !conflicts.iter().any(|c| c == p.as_str()))
@@ -1617,7 +1632,68 @@ async fn approve(
         e.decided = decided;
         e.decided_diffs = diffs;
     })?;
-    Ok((item(core, &entry).await?, conflicts))
+    Ok((item(core, &entry).await?, conflicts, merged))
+}
+
+/// Of `conflicts`, the files the project changed since the worker's copy
+/// was made that git merges cleanly with the worker's version (the worker
+/// built on the version kept before, or changed other lines) get the
+/// merged text and leave `conflicts`. They are written by `apply`, with
+/// its checks: a path it refuses (a link out of the project, a submodule,
+/// a name that is not plain) or one the person saved meanwhile stays.
+/// Those both changed in the same place stay for the person. Whether any
+/// file was merged in.
+async fn merged_in(
+    core: &Core,
+    root: &std::path::Path,
+    base: &str,
+    snapshot: &str,
+    conflicts: &mut Vec<String>,
+) -> bool {
+    if conflicts.is_empty() {
+        return false;
+    }
+    let worktrees = core.worktrees();
+    let Ok(main) = worktrees.snapshot(root.to_path_buf()).await else {
+        return false;
+    };
+    // Only files the project itself changed since the copy was made; a
+    // path `apply` left out for any other reason stays out.
+    let Ok(moved) = worktrees
+        .diff(root.to_path_buf(), base.to_owned(), main.clone())
+        .await
+    else {
+        return false;
+    };
+    let Ok(merged) = worktrees
+        .merge(
+            root.to_path_buf(),
+            base.to_owned(),
+            snapshot.to_owned(),
+            main.clone(),
+        )
+        .await
+    else {
+        return false;
+    };
+    let clean: Vec<RelPath> = conflicts
+        .iter()
+        .filter(|p| moved.iter().any(|d| &d.path == *p && d.from.is_none()))
+        .filter(|p| !merged.conflicts.contains(p) && !merged.whole.contains(p))
+        .filter_map(|p| RelPath::parse(p).ok())
+        .collect();
+    if clean.is_empty() {
+        return false;
+    }
+    let Ok(refused) = worktrees
+        .apply(merged.commit, main, root.to_path_buf(), clean.clone())
+        .await
+    else {
+        return false;
+    };
+    let before = conflicts.len();
+    conflicts.retain(|c| !clean.iter().any(|p| p.as_str() == c) || refused.contains(c));
+    conflicts.len() < before
 }
 
 /// Whether `session` is at work: neither idle nor ended.

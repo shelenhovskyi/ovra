@@ -17,6 +17,7 @@ use crate::protocol::orchestration::{
 };
 use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
+use crate::protocol::review::ReviewState;
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::{IncludedFile, ToolRole};
 
@@ -24,9 +25,11 @@ use crate::services::{IncludedFile, ToolRole};
 /// `claude` process with its own worktree.
 const MAX_WORKERS_CAP: u32 = 16;
 
-/// A task may start at most this many times `max_workers` workers over its
-/// life: each one is a branch and a worktree, and spawns need no approval.
-const SPAWNS_PER_PLACE: usize = 3;
+/// A task may hold at most this many times `max_workers` workers whose
+/// work is still unsettled: each one is a branch and a worktree, and
+/// spawns need no approval. A worker that ended with nothing changed, or
+/// whose work the person kept or discarded, holds no place.
+const SPAWNS_PER_PLACE: usize = 5;
 
 /// Most tasks that try one prompt: the first and its `attempt_of`s
 /// (`docs/specs/attempts.md`). Each is an agent, a worktree and a branch.
@@ -858,9 +861,37 @@ pub(super) fn asked_for_review(reviews: &[review::Entry]) -> Vec<SessionId> {
         .collect()
 }
 
+/// The workers of a task that leave nothing to decide, from `changed`
+/// and `reviews` of the orchestration state: their last look found no
+/// changes, or the person kept or discarded their work. Whether each
+/// still works is [`spawn_blocked`]'s to check.
+pub(super) fn settled(
+    changed: &std::collections::BTreeMap<SessionId, std::collections::BTreeSet<String>>,
+    reviews: &[review::Entry],
+) -> Vec<SessionId> {
+    // Each session's latest item: new work after a decision is a new one.
+    let mut seen = std::collections::BTreeSet::new();
+    let decided = reviews
+        .iter()
+        .rev()
+        .filter(|r| seen.insert(r.session.clone()))
+        .filter(|r| matches!(r.state, ReviewState::Approved | ReviewState::Rejected));
+    changed
+        .iter()
+        .filter(|(_, files)| files.is_empty())
+        .map(|(s, _)| s.clone())
+        .chain(decided.map(|r| r.session.clone()))
+        .collect()
+}
+
 /// Why `entry` may not start another worker now, if it may not. `asked` is
 /// [`asked_for_review`] of the current state.
-pub(super) fn spawn_blocked(core: &Core, entry: &Entry, asked: &[SessionId]) -> Option<String> {
+pub(super) fn spawn_blocked(
+    core: &Core,
+    entry: &Entry,
+    asked: &[SessionId],
+    settled: &[SessionId],
+) -> Option<String> {
     let ended = |id: &SessionId| {
         core.sessions()
             .find(id, |s| s.status().is_ended())
@@ -873,11 +904,25 @@ pub(super) fn spawn_blocked(core: &Core, entry: &Entry, asked: &[SessionId]) -> 
     let most = usize::try_from(max)
         .unwrap_or(usize::MAX)
         .saturating_mul(SPAWNS_PER_PLACE);
-    let started = entry.workers.len() + entry.starting.len();
-    if started >= most {
+    let unsettled = entry
+        .workers
+        .iter()
+        .filter(|w| {
+            let busy = core
+                .sessions()
+                .find(&w.session, |s| {
+                    !s.status().is_ended() && *s.status() != AgentStatus::Idle
+                })
+                .unwrap_or(false);
+            busy || !settled.contains(&w.session)
+        })
+        .count()
+        + entry.starting.len();
+    if unsettled >= most {
         return Some(format!(
-            "the task has started {started} workers, the most it may over its life \
-             ({SPAWNS_PER_PLACE} times its limit of {max}); finish with the workers it has"
+            "the task holds {unsettled} workers with work the person has not kept or \
+             discarded, the most it may ({SPAWNS_PER_PLACE} times its limit of {max}); \
+             finish with the workers it has"
         ));
     }
     // A worker that asked for review and waits idle for the person does no
@@ -973,6 +1018,7 @@ pub(super) async fn spawn(
     let (entry, queued, port) = {
         let mut guard = state.lock();
         let asked = asked_for_review(&guard.reviews);
+        let settled = settled(&guard.changed, &guard.reviews);
         let project = guard
             .tasks
             .iter()
@@ -993,7 +1039,7 @@ pub(super) async fn spawn(
             .iter_mut()
             .find(|t| &t.coordinator == coordinator)
             .ok_or_else(|| forbidden("only a task's coordinator may start workers"))?;
-        if let Some(reason) = spawn_blocked(core, entry, &asked) {
+        if let Some(reason) = spawn_blocked(core, entry, &asked, &settled) {
             return Err(conflict(reason));
         }
         let taken = entry.workers.iter().any(|w| w.name == name)

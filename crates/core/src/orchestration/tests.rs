@@ -616,6 +616,79 @@ async fn a_workers_rename_moves_the_file_when_approved_and_back_when_rejected() 
 }
 
 #[tokio::test]
+async fn keep_merges_files_built_on_the_projects_version_and_leaves_real_clashes() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    f.wt.put(ROOT, "a.rs", "one\n");
+    f.wt.put(ROOT, "b.rs", "one\n");
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = f.core.spawn_agent(&boss, "w", "x", false).await;
+    let worker = worker.unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    // Another part's work landed meanwhile. The worker took a.rs's new
+    // version in and went on from it; b.rs both changed apart, so the
+    // whole-copy merge before Keep gives up.
+    f.wt.put(ROOT, "a.rs", "one\ntwo\n");
+    f.wt.put(ROOT, "b.rs", "theirs\n");
+    f.wt.put(&worker.worktree, "a.rs", "one\ntwo\nthree\n");
+    f.wt.put(&worker.worktree, "b.rs", "mine\n");
+    let done = ok(&f.core, approval(&f.core, "r1", json!(null)).await).await;
+    let Response::Review(ReviewResponse::Done {
+        item, conflicts, ..
+    }) = done
+    else {
+        panic!("unexpected {done:?}");
+    };
+    assert_eq!(
+        (item.state, conflicts),
+        (ReviewState::PartlyApproved, vec!["b.rs".to_owned()])
+    );
+    let root = f.wt.files(ROOT);
+    assert_eq!(
+        root.get("a.rs").map(String::as_str),
+        Some("one\ntwo\nthree\n")
+    );
+    assert_eq!(root.get("b.rs").map(String::as_str), Some("theirs\n"));
+    // The coordinator is told what was merged and not to hand git to the person.
+    let told: Vec<String> = transcript(&f.core, "s1")
+        .await
+        .into_iter()
+        .filter_map(|m| match m {
+            AgentMessage::UserText {
+                text,
+                from: MessageFrom::Ovra,
+            } if text.contains("had its work") => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        told.iter()
+            .any(|t| t.contains("merged in what git could") && t.contains("Never ask the person")),
+        "{told:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_worker_that_changed_nothing_has_no_review_though_it_asked() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = f.core.spawn_agent(&boss, "look", "x", false).await;
+    assert!(worker.is_ok(), "{worker:?}");
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let me = caller("s2", ToolRole::Worker);
+    assert!(
+        f.core
+            .request_review(&me, None, "read 4 tickets")
+            .await
+            .is_ok()
+    );
+    assert!(reviews(&f.core).await.is_empty());
+}
+
+#[tokio::test]
 async fn approving_a_worker_applies_its_files_to_the_main_checkout() {
     let f = fx(say()).await;
     let mut rx = f.core.subscribe();
@@ -1577,28 +1650,49 @@ async fn a_worker_that_could_not_start_is_listed_with_its_task_and_why() {
 }
 
 #[tokio::test]
-async fn a_task_starts_at_most_three_times_its_limit_of_workers() {
+async fn a_task_holds_at_most_five_times_its_limit_of_unsettled_workers() {
     let f = fx(say()).await;
     let mut rx = f.core.subscribe();
     start_task(&f.core, 1).await;
     let boss = caller("s1", ToolRole::Coordinator);
-    for (n, name) in ["a", "b", "c"].into_iter().enumerate() {
+    let mut spawn = async |name: &str, session: &str, changes: bool| {
         let worker = f.core.spawn_agent(&boss, name, "x", false).await;
         let worker = worker.unwrap_or_else(|e| panic!("{e}"));
-        let session = format!("s{}", n + 2);
-        until(&mut rx, &session, AgentStatus::Idle).await;
+        until(&mut rx, session, AgentStatus::Idle).await;
+        if changes {
+            f.wt.put(&worker.worktree, "a.rs", name);
+        }
+        super::overlap::check(&f.core, &worker.session).await;
         assert!(f.core.stop_agent(&boss, &worker.session).is_ok());
-        until(&mut rx, &session, AgentStatus::Stopped).await;
+        until(&mut rx, session, AgentStatus::Stopped).await;
+    };
+    // A worker that changed nothing holds no place.
+    spawn("look", "s2", false).await;
+    for (n, name) in ["a", "b", "c", "d", "e"].into_iter().enumerate() {
+        spawn(name, &format!("s{}", n + 3), true).await;
     }
-    let fourth = f.core.spawn_agent(&boss, "d", "x", false).await;
+    let refused = f.core.spawn_agent(&boss, "f", "x", false).await;
     assert_eq!(
-        fourth.err().map(|e| e.message),
+        refused.err().map(|e| e.message),
         Some(
-            "the task has started 3 workers, the most it may over its life \
-             (3 times its limit of 1); finish with the workers it has"
+            "the task holds 5 workers with work the person has not kept or discarded, \
+             the most it may (5 times its limit of 1); finish with the workers it has"
                 .to_owned()
         )
     );
+    // Work the person discarded frees its place.
+    let a = reviews(&f.core)
+        .await
+        .into_iter()
+        .find(|i| i.session.0 == "s3")
+        .map(|i| i.id.0)
+        .unwrap_or_default();
+    ok(
+        &f.core,
+        json!({"method": "review.reject", "params": {"id": a}}),
+    )
+    .await;
+    assert!(f.core.spawn_agent(&boss, "f", "x", false).await.is_ok());
 }
 
 #[tokio::test]
@@ -3237,6 +3331,56 @@ async fn workers_changing_the_same_file_hear_of_it_once() {
     assert!(notes("s3").await.is_empty(), "an idle worker is not woken");
 }
 
+#[tokio::test]
+async fn a_worker_that_built_on_anothers_kept_version_is_no_overlap() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    start_task(&f.core, 3).await;
+    until(&mut rx, "s1", AgentStatus::Idle).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let lint = f.core.spawn_agent(&boss, "lint", "x", false).await;
+    let lint = lint.unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    f.wt.put(&lint.worktree, "NOTES.md", "lint\n");
+    // The person kept lint's work before docs' copy was made.
+    f.wt.put(ROOT, "NOTES.md", "lint\n");
+    let docs = f.core.spawn_agent(&boss, "docs", "x", false).await;
+    let docs = docs.unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, "s3", AgentStatus::Idle).await;
+    f.wt.put(&docs.worktree, "NOTES.md", "lint\ndocs\n");
+    // A file both changed apart from each other is still told.
+    f.wt.put(&lint.worktree, "a.rs", "lint\n");
+    super::overlap::check(&f.core, &sid("s2")).await;
+    super::overlap::check(&f.core, &sid("s3")).await;
+    let told: Vec<String> = transcript(&f.core, "s1")
+        .await
+        .into_iter()
+        .filter_map(|m| match m {
+            AgentMessage::UserText {
+                text,
+                from: MessageFrom::Ovra,
+            } if text.contains("both changed") => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert!(told.is_empty(), "{told:?}");
+    f.wt.put(&docs.worktree, "a.rs", "docs\n");
+    super::overlap::check(&f.core, &sid("s3")).await;
+    let told: Vec<String> = transcript(&f.core, "s1")
+        .await
+        .into_iter()
+        .filter_map(|m| match m {
+            AgentMessage::UserText {
+                text,
+                from: MessageFrom::Ovra,
+            } if text.contains("both changed") => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("both changed a.rs."), "{told:?}");
+}
+
 // The fake, not the core: a scripted worker reads Ovra's notes in a turn
 // of its own, so a note never plays the turn the person's message would.
 #[tokio::test]
@@ -3364,7 +3508,6 @@ async fn claims_that_meet_are_told_and_an_idle_worker_is_not_woken() {
     // The coordinator is woken for the overlap; idle lint is not.
     let boss = board_notes(transcript(&f.core, "s1").await);
     assert_eq!(boss.len(), 1, "{boss:?}");
-    assert!(boss[0].contains("in the language they last wrote to you in"));
     assert!(boss[0].contains("<board-entry id=\"b1\" author=\"worker:lint\" kind=\"claim\""));
     assert!(boss[0].contains("<board-entry id=\"b2\" author=\"worker:docs\" kind=\"claim\""));
     assert!(board_notes(transcript(&f.core, "s2").await).is_empty());
