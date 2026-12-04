@@ -11,7 +11,7 @@ import type { Snippet } from "svelte";
 import type { AccessLevel } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
 import type { IconName } from "../shell/icons";
-import type { Choice } from "./levels";
+import { type Choice, outside } from "./levels";
 import {
   alsoRuns,
   confirmLabel,
@@ -92,6 +92,7 @@ const ICON: Record<AccessLevel, IconName> = {
   edit_files: "text",
   work_alone: "shield-check",
   full_access: "shield-alert",
+  bypass: "shield-alert",
 };
 
 let pending = $state<AccessLevel | null>(null);
@@ -99,8 +100,8 @@ let busy = $state(false);
 let error = $state<string | null>(null);
 let group = $state<HTMLDivElement>();
 
-const ladder = $derived(levels.filter((level) => level !== "full_access"));
-const full = $derived(levels.includes("full_access"));
+const ladder = $derived(levels.filter((level) => !outside(level)));
+const apart = $derived(levels.filter(outside));
 const box = $derived(pending ? boxLines(pending) : []);
 const headingId = $props.id();
 /** The radio Tab reaches: the level in force, or the first one when it is not offered. */
@@ -108,7 +109,7 @@ const tabStop = $derived(levels.includes(current) ? current : levels[0]);
 
 /** Without a sandbox a ladder level counts only with the person's yes, given in the box. */
 function optsIn(level: AccessLevel): boolean {
-  return !counts && level !== "ask_first" && level !== "full_access";
+  return !counts && level !== "ask_first" && !outside(level);
 }
 
 /** What the box says before the second press; none: one press is enough. */
@@ -253,9 +254,9 @@ function focusBox(node: HTMLElement): void {
     onkeydown={arrows}
   >
     {#each ladder as id (id)}{@render level(id)}{/each}
-    {#if full}
+    {#if apart.length > 0}
       <hr />
-      {@render level("full_access")}
+      {#each apart as id (id)}{@render level(id)}{/each}
     {/if}
   </div>
   {#if pending && box.length > 0}
@@ -274,6 +275,7 @@ function focusBox(node: HTMLElement): void {
       {#if alsoRuns(waiting)}<p id="{headingId}-runs" class="quiet" data-testid="access-runs">{alsoRuns(waiting)}</p>{/if}
       <!-- Running tasks keep their level, but not their commands: the box says so above instead. -->
       {#if project && !turnsOnCommands(pending)}<p class="quiet">{RUNNING_KEEP}</p>{/if}
+      {#if pending === "bypass" && project}<p class="quiet">{SCHEDULED}</p>{/if}
       {#if pending === "full_access"}
         {#if project}<p class="quiet">{SCHEDULED}</p>{/if}
         <p class="quiet">{STILL_ASKS}{stay.length > 0 ? ` So do your stricter folders: ${stay.join(", ")}.` : ""}</p>

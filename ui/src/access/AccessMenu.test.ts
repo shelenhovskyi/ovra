@@ -188,6 +188,22 @@ it("gives Full access only from the second press, says what still asks, and offe
   menu = open(null, all.slice(0, 3));
   expect($("access-level-full_access")).toBeNull();
   unmount(menu);
+
+  // Bypass, after Full access, apart from the ladder: its box says what Full access still asks runs too.
+  menu = open("spark", [...all, "bypass"]);
+  const rows = [...target.querySelectorAll("[role=radio]")].map((r) => r.getAttribute("data-level"));
+  expect(rows.slice(-2)).toEqual(["full_access", "bypass"]);
+  $("access-level-bypass")?.click();
+  flushSync();
+  const bypass = $("access-risk")?.textContent ?? "";
+  expect(bypass).toContain("Nothing asks");
+  expect(bypass).toContain("Only your Deny rules still refuse.");
+  expect(bypass).not.toContain("still ask.");
+  expect($("access-confirm")?.textContent).toBe("Use Bypass");
+  $("access-confirm")?.click();
+  await tick();
+  expect(onchoose).toHaveBeenLastCalledWith("bypass", { runWaiting: false, optIn: false, commands: false });
+  unmount(menu);
   target.remove();
 });
 

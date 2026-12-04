@@ -46,6 +46,17 @@ describe("levels", () => {
     expect(newTasksLevel({ rules: [], quiet: true })).toBe("work_alone");
     expect(newTasksLevel({ rules: [], quiet: true, new_tasks: "edit_files" })).toBe("edit_files");
     expect(newTasksLevel({ rules: [] })).toBe("ask_first");
+    expect(newTasksLevel({ rules: [], quiet: true, full_access: true })).toBe("full_access");
+    expect(newTasksLevel({ rules: [], quiet: true, full_access: true, bypass: true })).toBe("bypass");
+  });
+
+  it("keep Bypass in force wherever it is given, and offer it in the person's own folder", () => {
+    expect(inForce("bypass", false, "direct")).toBe("bypass");
+    expect(offered("direct", ["ask_first", "edit_files", "full_access", "bypass"])).toEqual([
+      "ask_first",
+      "full_access",
+      "bypass",
+    ]);
   });
 
   it("offer Ask first and Full access in the person's own folder, nothing to a research task", () => {
@@ -203,6 +214,7 @@ describe("what it did without asking", () => {
     ]);
     // Full access is not a rule the person wrote.
     expect(didAlone([call(6, true, { kind: "policy", rule: "full access" })])[0]?.why).toBe("Allowed by Full access");
+    expect(didAlone([call(7, true, { kind: "policy", rule: "bypass" })])[0]?.why).toBe("Allowed by Bypass");
     const prefix = { tool: "Bash", match: "cargo test", action: "auto", from_approval: true } as const;
     expect(didAlone([call(4, true, { kind: "policy", rule: "Bash(cargo test)" })], [prefix])[0]?.why).toBe(
       "Your prefix rule: anything that starts with cargo test",

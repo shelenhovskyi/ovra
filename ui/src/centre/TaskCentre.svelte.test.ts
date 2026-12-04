@@ -190,6 +190,22 @@ it("marks nothing on a task that works in its own copy", async () => {
   expect(document.querySelector("[data-testid=task-in-folder]")).toBeNull();
 });
 
+it("marks a task at Bypass in red in its header, and the mark opens its access", async () => {
+  const core = new FakeAgentCore();
+  const info = core.addSession("p1", "Fix the export", { state: "working" });
+  info.mode = "isolated";
+  info.access = "bypass";
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  workspace.openTask("s1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+  const mark = document.querySelector<HTMLButtonElement>("[data-testid=task-bypass]");
+  expect(mark?.textContent).toBe("Bypass");
+  expect(mark?.title).toBe("Nothing asks in this task. Change its access");
+});
+
 it("marks nothing on a task's lead: it runs in the folder, its parts change copies", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Write the notes", { state: "idle" }).mode = "direct";

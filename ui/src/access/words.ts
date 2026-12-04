@@ -15,6 +15,7 @@ export const LEVEL_NAMES: Record<AccessLevel, string> = {
   edit_files: "Edit files",
   work_alone: "Work alone",
   full_access: "Full access",
+  bypass: "Bypass",
 };
 
 /**
@@ -37,6 +38,8 @@ export function levelLine(level: AccessLevel, here: Here, counts: boolean, comma
     case "full_access":
       // A full-access task starts outside the sandbox (AC5c); one raised while it runs leaves at its next start.
       return here.sandbox ? "Works as you, outside the sandbox." : "Works as you, on the whole computer.";
+    case "bypass":
+      return "Does anything you can. Nothing asks.";
   }
 }
 
@@ -70,6 +73,8 @@ export function riskSentence(level: AccessLevel, here: Here, levelsCount: boolea
       return here.sandbox ? null : sandboxSentence(here);
     case "full_access":
       return `The agent can change or delete anything you can and use the network, without asking.${direct ? " There is no copy to discard." : ""}${here.sandbox ? " A task leaves the sandbox from its next start." : ""}`;
+    case "bypass":
+      return `${BYPASS_RISK}${direct ? " There is no copy to discard." : ""}${here.sandbox ? " A task leaves the sandbox from its next start." : ""}`;
   }
 }
 
@@ -86,6 +91,13 @@ export const SCHEDULED = "Scheduled tasks run at Work alone.";
 export function confirmLabel(level: AccessLevel): string {
   return level === "full_access" ? "Give full access" : `Use ${LEVEL_NAMES[level]}`;
 }
+
+/** Bypass's risk sentence: what Full access still asks about runs too. */
+export const BYPASS_RISK =
+  "Nothing asks: the agent can use keys and passwords, push, and change Ovra's settings, as you. Only your Deny rules still refuse. The activity log keeps every step.";
+
+/** The red mark in a task's header at Bypass; its tooltip. */
+export const BYPASS_MARK = "Nothing asks in this task. Change its access";
 
 /** In the risk box: the waiting work its button also runs, said before the press. */
 export function alsoRuns(waiting: Waiting): string | null {

@@ -22,6 +22,8 @@ export class ProjectPolicy {
   unsandboxedCommands = $state(false);
   /** New tasks get full access (`Policy.full_access`); kept through every change, set only by naming the level. */
   fullAccess = $state(false);
+  /** New tasks get bypass (`Policy.bypass`, on full access); set only by naming the level. */
+  bypass = $state(false);
   /** Whether saved answers and `auto` rules count without a sandbox: absent, as `unsandboxed`. */
   savedAnswersOn = $derived(this.savedAnswers ?? this.unsandboxed);
   /** The levels a task of the project may be given here, as the core says. */
@@ -64,6 +66,7 @@ export class ProjectPolicy {
       this.savedAnswers = undefined;
       this.unsandboxedCommands = false;
       this.fullAccess = false;
+      this.bypass = false;
       this.newTasks = "ask_first";
     }
     this.project = project;
@@ -125,7 +128,7 @@ export class ProjectPolicy {
     const now = this.switches();
     // Saved answers keep what they mean now: absent, they follow `unsandboxed` (ADR 0019).
     const savedAnswers = now.savedAnswers ?? now.unsandboxed;
-    const full = level === "full_access";
+    const full = level === "full_access" || level === "bypass";
     const switches = full ? {} : switchesOf(level);
     const next = policy(rules, {
       ...now,
@@ -134,6 +137,7 @@ export class ProjectPolicy {
       savedAnswers,
       commands: unsandboxed && commands,
       fullAccess: full,
+      bypass: level === "bypass",
     });
     await this.replace({ ...next, new_tasks: level }, policy(rules, now));
   }
@@ -190,6 +194,7 @@ export class ProjectPolicy {
       savedAnswers: this.savedAnswers,
       commands: this.unsandboxedCommands,
       fullAccess: this.fullAccess,
+      bypass: this.bypass,
     };
   }
 
@@ -219,6 +224,7 @@ export class ProjectPolicy {
     this.savedAnswers = data.saved_answers;
     this.unsandboxedCommands = data.unsandboxed_commands === true;
     this.fullAccess = data.full_access === true;
+    this.bypass = data.bypass === true;
     this.newTasks = newTasksLevel(data);
     this.levels = data.levels ?? LADDER;
     this.suggested = data.suggested === true;
@@ -243,6 +249,8 @@ type Switches = {
   commands: boolean;
   /** `Policy.full_access`: sent as stored, so `expected` matches; only `new_tasks` changes it. */
   fullAccess: boolean;
+  /** `Policy.bypass`, sent as stored as `fullAccess` is. */
+  bypass: boolean;
 };
 
 /** A policy as the core keeps it: each switch only when on. */
@@ -255,6 +263,7 @@ function policy(rules: PolicyRule[], on: Switches): Policy {
     ...(on.savedAnswers === undefined ? {} : { saved_answers: on.savedAnswers }),
     ...(on.commands ? { unsandboxed_commands: true } : {}),
     ...(on.fullAccess ? { full_access: true } : {}),
+    ...(on.bypass ? { bypass: true } : {}),
   };
 }
 

@@ -19,7 +19,7 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import AccessMenu from "./AccessMenu.svelte";
 import { thisComputer } from "./here.svelte";
-import { type Choice, inForce, levelsCount, offered, taskHere, taskLevel, taskMark } from "./levels";
+import { type Choice, inForce, levelsCount, offered, outside, taskHere, taskLevel, taskMark } from "./levels";
 import { commandsReach, LEVEL_NAMES, MARK_MEANS, OWN_FOLDER, optInReach } from "./words";
 
 let {
@@ -97,12 +97,13 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
       type="button"
       class="btn quiet sm chip"
       class:full={level === "full_access"}
+      class:bypass={level === "bypass"}
       aria-haspopup="dialog"
       aria-expanded={open}
       title="What this task may do without asking"
       data-testid="task-access"
       onclick={() => (open = !open)}
-      ><Icon name={level === "full_access" ? "shield-alert" : "shield"} small />Access: {LEVEL_NAMES[level]}{#if mark}<span
+      ><Icon name={outside(level) ? "shield-alert" : "shield"} small />Access: {LEVEL_NAMES[level]}{#if mark}<span
           class="risk"
           title={MARK_MEANS[mark] ?? mark}
           data-testid="task-access-risk">· {mark}</span
@@ -151,6 +152,10 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
    */
   .chip.full {
     color: var(--warn);
+  }
+  /* Nothing asks at Bypass: red, the loosest state there is. */
+  .chip.bypass {
+    color: var(--danger);
   }
   .risk {
     color: var(--text-2);

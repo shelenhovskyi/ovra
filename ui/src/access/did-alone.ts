@@ -24,6 +24,8 @@ export type DidAlone = {
 const LEVEL_RULE = "quiet mode";
 /** The core's name for a call Full access allowed (`policy/full.rs`, `FULL_ACCESS_RULE`): not a rule the person wrote. */
 const FULL_RULE = "full access";
+/** The core's name for a call Bypass allowed (`policy/access.rs`, `BYPASS_RULE`). */
+const BYPASS_RULE = "bypass";
 
 /**
  * Why a call did not ask, from the rule the core names (`Bash(cargo test)`,
@@ -33,6 +35,7 @@ const FULL_RULE = "full access";
 function why(rule: string, rules: PolicyRule[]): string {
   if (rule === LEVEL_RULE) return "Its access level allows this";
   if (rule === FULL_RULE) return "Allowed by Full access";
+  if (rule === BYPASS_RULE) return "Allowed by Bypass";
   if (/^(ReadFolder|WriteFolder)\(/.test(rule)) return `Your folder rule: ${rule.replace(/^\w+\((.*)\)$/, "$1")}`;
   const named = rules.filter((r) => r.action === "auto" && ruleText(r) === rule);
   const prefix = named.find((r) => r.tool === "Bash" && r.match !== undefined && r.exact !== true);

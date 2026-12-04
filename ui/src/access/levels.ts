@@ -12,6 +12,11 @@ import type { Here } from "./words";
  */
 export const LADDER: AccessLevel[] = ["ask_first", "edit_files", "work_alone"];
 
+/** Full access and Bypass: the task runs outside the sandbox, as the person, drawn apart from the ladder. */
+export function outside(level: AccessLevel): boolean {
+  return level === "full_access" || level === "bypass";
+}
+
 /** The level today's two switches make (`Policy.new_tasks` from an older core). */
 export function levelOfSwitches(quiet: boolean, askCommands: boolean): AccessLevel {
   if (!quiet) return "ask_first";
@@ -33,7 +38,8 @@ export type Choice = { runWaiting: boolean; optIn: boolean; commands: boolean };
 /** The level new tasks of the project start with. */
 export function newTasksLevel(policy: Policy): AccessLevel {
   if (policy.new_tasks) return policy.new_tasks;
-  return policy.full_access ? "full_access" : levelOfSwitches(policy.quiet === true, policy.ask_commands === true);
+  if (policy.full_access) return policy.bypass ? "bypass" : "full_access";
+  return levelOfSwitches(policy.quiet === true, policy.ask_commands === true);
 }
 
 /**
@@ -43,7 +49,7 @@ export function newTasksLevel(policy: Policy): AccessLevel {
  */
 export function offered(mode: SessionInfo["mode"] | null, levels: AccessLevel[]): AccessLevel[] {
   if (mode === "research") return [];
-  if (mode === "direct") return levels.filter((level) => level === "ask_first" || level === "full_access");
+  if (mode === "direct") return levels.filter((level) => level === "ask_first" || outside(level));
   return levels;
 }
 
@@ -61,7 +67,7 @@ export function levelsCount(here: Here, unsandboxed: boolean): boolean {
  * where edits and commands always ask below Full access (ADR 0015).
  */
 export function inForce(level: AccessLevel, counts: boolean, mode: SessionInfo["mode"] | null = null): AccessLevel {
-  if (level === "ask_first" || level === "full_access") return level;
+  if (level === "ask_first" || outside(level)) return level;
   return counts && mode !== "direct" ? level : "ask_first";
 }
 

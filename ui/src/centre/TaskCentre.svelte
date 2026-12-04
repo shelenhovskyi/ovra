@@ -9,6 +9,7 @@
 // decision the task settles in place: it stays here, with its result line,
 // until the person leaves it, even when it leaves the list meanwhile.
 import AccessChip from "../access/AccessChip.svelte";
+import { BYPASS_MARK } from "../access/words";
 import { contextDrafts } from "../agents/context.svelte";
 import { providers } from "../agents/providers.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
@@ -268,6 +269,12 @@ function show(tab: SideTab): void {
           needs: needsOf(needs.list, session),
         }}
       />
+      <!-- Nothing asks at Bypass: said in red where the task is read, and one press away from changing it. -->
+      {#if info.access === "bypass"}
+        <button type="button" class="bypass" title={BYPASS_MARK} data-testid="task-bypass" onclick={() => (accessOpen = true)}
+          ><Icon name="shield-alert" small />Bypass</button
+        >
+      {/if}
       <!-- A lead runs in the folder but its parts change copies: only a task that changes the folder itself says so. -->
       {#if info.mode === "direct" && role?.kind !== "coordinator"}
         <span class="folder" data-testid="task-in-folder" title="This task changes your project folder itself, not a copy"
@@ -326,6 +333,19 @@ function show(tab: SideTab): void {
     align-items: center;
     color: var(--text-2);
     white-space: nowrap;
+  }
+  /* Red: the loosest level there is, and it never asks. */
+  .bypass {
+    display: inline-flex;
+    gap: var(--sp-1);
+    align-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--danger);
+    font: inherit;
+    white-space: nowrap;
+    cursor: pointer;
   }
   /* The access choices open from here, right under More. */
   .anchor {
