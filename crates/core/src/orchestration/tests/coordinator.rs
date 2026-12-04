@@ -1333,3 +1333,36 @@ async fn set_to_ask_first_the_coordinator_proposes_a_task_and_starts_it_on_the_p
             .is_ok_and(|s| s.decides.is_empty())
     );
 }
+
+#[tokio::test]
+async fn one_apply_answers_every_part_that_asked_for_the_same_settings() {
+    use crate::protocol::board::SettingsChange;
+    let (f, _rx) = board_fx().await;
+    let site = |host: &str| -> Vec<SettingsChange> {
+        serde_json::from_value(json!([{"key": "site", "site": {"host": host}}]))
+            .unwrap_or_else(|e| panic!("{e}"))
+    };
+    let ask = |session: &str, host: &str| {
+        f.core
+            .board_request_settings(&caller(session, ToolRole::Worker), site(host), "x")
+            .unwrap_or_else(|e| panic!("{e}"))
+    };
+    let lint = ask("s2", "appleid.apple.com");
+    ask("s3", "appleid.apple.com");
+    let other = ask("s3", "registry.npmjs.org");
+    let answer = json!({"method": "board.answer",
+        "params": {"task": "t1", "question": lint.id, "text": "Applied: Network: allow appleid.apple.com."}});
+    ok(&f.core, answer).await;
+    let list = ok(
+        &f.core,
+        json!({"method": "board.list", "params": {"task": "t1"}}),
+    )
+    .await;
+    let Response::Board(crate::protocol::board::BoardResponse::Entries {
+        open_for_person, ..
+    }) = list
+    else {
+        panic!("unexpected {list:?}");
+    };
+    assert_eq!(open_for_person, [other.id]);
+}

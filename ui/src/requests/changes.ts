@@ -24,6 +24,13 @@ function looser(level: AccessLevel, than: AccessLevel | null | undefined): boole
 /** What the card knows of now: the asking task, and the project's level for new tasks. */
 export type Now = { session: Pick<SessionInfo, "access">; newTasks: AccessLevel | null; here: Here };
 
+/** A settings request in one line, for a list row: its first change, and how many more. */
+export function requestTitle(changes: readonly SettingsChange[], now: Now): string {
+  const [first, ...rest] = changes.map((change) => describe(change, now).text);
+  if (first === undefined) return "";
+  return rest.length === 0 ? first : `${first} and ${rest.length} more`;
+}
+
 /** A change in Settings' words, with the risk sentence when it loosens security. */
 export function describe(change: SettingsChange, now: Now): ChangeLine {
   switch (change.key) {

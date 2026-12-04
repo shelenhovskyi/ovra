@@ -5,12 +5,14 @@
 // words only when a row is opened, one Send. Agents keep working while these
 // wait; nothing is sent before Send.
 import { SvelteMap } from "svelte/reactivity";
+import { thisComputer } from "../access/here.svelte";
 import ContextInput from "../agents/ContextInput.svelte";
 import { ANSWER_IN_MESSAGE, sendAnswerFiles } from "../agents/context.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import type { SessionInfo } from "../lib/protocol";
 import type { Need } from "../needs/queue";
+import { requestTitle } from "../requests/changes";
 import SettingsRequest from "../requests/SettingsRequest.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
@@ -32,6 +34,15 @@ let {
 const { transport } = useOvra();
 const boards = taskBoards(transport);
 const sessions = agentSessions(transport);
+const computer = thisComputer(transport);
+
+/** A settings request's row says what Apply changes, not the agent's reason. */
+function rowText(row: Row, lead: string): string {
+  const settings = row.choices.settings;
+  const session = sessions.byId.get(lead);
+  if (!settings?.length || !session) return row.text;
+  return requestTitle(settings, { session, newTasks: null, here: computer.here });
+}
 
 const picked = new SvelteMap<string, number>();
 const words = new SvelteMap<string, string>();
@@ -140,9 +151,9 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
               title={row.text}
               onclick={() => toggle(row)}
             >
-              <span class="q">{row.text}</span>
+              <span class="q">{rowText(row, group.lead)}</span>
               <span class="a" class:still={!typed && row.answer === null}
-                >{typed || (row.answer === null ? "Reply" : options[row.answer])}</span
+                >{typed || (row.answer === null ? (row.choices.settings?.length ? "Apply" : "Reply") : options[row.answer])}</span
               >
               <span class="chev" class:down={open === row.key}><Icon name="chevron-right" small /></span>
             </button>

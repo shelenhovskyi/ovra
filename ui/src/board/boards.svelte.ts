@@ -33,7 +33,20 @@ export class TaskBoards {
   openForPerson(task: TaskId): BoardEntry[] {
     const entries = this.entries.get(task) ?? [];
     const answered = new Set(entries.flatMap((e) => (e.body.kind === "answer" ? [e.body.question] : [])));
-    return entries.filter((e) => e.body.kind === "question" && e.body.to.kind === "person" && !answered.has(e.id));
+    const open = entries.filter(
+      (e) => e.body.kind === "question" && e.body.to.kind === "person" && !answered.has(e.id),
+    );
+    // Parts that ask for the very same settings show as one request: one
+    // Apply answers them all (the core answers the twins).
+    const asked = new Set<string>();
+    return open.filter((e) => {
+      const settings = e.body.kind === "question" ? e.body.settings : undefined;
+      if (!settings?.length) return true;
+      const key = JSON.stringify(settings);
+      if (asked.has(key)) return false;
+      asked.add(key);
+      return true;
+    });
   }
 
   async answer(task: TaskId, question: EntryId, text: string): Promise<void> {

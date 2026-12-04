@@ -344,6 +344,11 @@ pub(super) fn handle(core: &Core, request: BoardRequest, by: &DecidedBy) -> Resu
         } => {
             let seat = person(core, &task, by)?;
             let entry = answer(core, &seat, &question, &text)?;
+            // Parts that asked for the very same settings get the same
+            // answer: the person applied them once, for all of them.
+            for twin in settings_twins(core, &seat.task.id, &question) {
+                answer(core, &seat, &twin, &text).ok();
+            }
             Ok(Response::Board(BoardResponse::Entry(Box::new(entry))))
         }
         BoardRequest::TakeRecommended => Ok(Response::Board(BoardResponse::TakeRecommended {
@@ -1868,6 +1873,39 @@ fn answered(entries: &[BoardEntry], question: &EntryId) -> bool {
     entries
         .iter()
         .any(|e| matches!(&e.body, EntryBody::Answer { question: q, .. } if q == question))
+}
+
+/// The open settings requests on `task`'s board that ask for exactly the
+/// changes `question` asked for, other than `question` itself.
+fn settings_twins(core: &Core, task: &TaskId, question: &EntryId) -> Vec<EntryId> {
+    let state = core.orchestration_state();
+    let state = state.lock();
+    let Some(board) = state.boards.get(task) else {
+        return Vec::new();
+    };
+    let settings_of = |e: &BoardEntry| match &e.body {
+        EntryBody::Question {
+            to: Recipient::Person,
+            choices,
+            ..
+        } if !choices.settings.is_empty() => Some(choices.settings.clone()),
+        _ => None,
+    };
+    let Some(wanted) = board
+        .entries
+        .iter()
+        .find(|e| &e.id == question)
+        .and_then(settings_of)
+    else {
+        return Vec::new();
+    };
+    board
+        .entries
+        .iter()
+        .filter(|e| &e.id != question && !answered(&board.entries, &e.id))
+        .filter(|e| settings_of(e).is_some_and(|s| s == wanted))
+        .map(|e| e.id.clone())
+        .collect()
 }
 
 /// The first question to the person on `task`'s board without an answer.

@@ -35,4 +35,23 @@ describe("task boards", () => {
     await new Promise((resolve) => setImmediate(resolve));
     expect(boards.openForPerson("t1").map((e) => e.id)).toEqual(["b3"]);
   });
+
+  it("shows parts that ask for the same settings as one request", async () => {
+    const core = new FakeAgentCore();
+    const site = (host: string) => ({ settings: [{ key: "site" as const, site: { host } }], must_answer: true });
+    const ask = (id: string, name: string, host: string): BoardEntry => ({
+      id,
+      author: { kind: "worker", name },
+      body: { kind: "question", to: { kind: "person" }, text: "Calls Apple.", ...site(host) },
+    });
+    core.boards.set("t1", [
+      ask("b1", "button", "appleid.apple.com"),
+      ask("b2", "server", "appleid.apple.com"),
+      ask("b3", "server", "registry.npmjs.org"),
+    ]);
+    const boards = new TaskBoards(core);
+    boards.watch("t1");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(boards.openForPerson("t1").map((e) => e.id)).toEqual(["b1", "b3"]);
+  });
 });
