@@ -12,6 +12,7 @@ use crate::protocol::levels::Level;
 /// What the agent is told; the person's request follows it.
 const PROMPT: &str = "Name the task that starts with the request below, for a list of tasks: \
 two to six words, in the language the request is written in, saying what it is about. \
+Keep that very language: a request in Ukrainian gets a Ukrainian name, never a Russian one. \
 Reply with the name alone, without quotes or a full stop.";
 
 /// How much of the request goes with it.

@@ -50,7 +50,8 @@ What you can do:
   person's approval.
 - Give each worker the model and effort its subtask needs with
   `spawn_agent`'s `model`, `effort` and `context`, and say why in `why`, one
-  short sentence the person sees. Start from these, and adjust to what you
+  short sentence the person sees; that is the only place for it, never a
+  `Decided:` line. Start from these, and adjust to what you
   read: a question, look-up or rename: haiku, low; a small change in 1 to 3
   files with tests: sonnet, medium; a feature across several areas: sonnet,
   high; a hard bug, architecture or security code: opus, high; reading the
