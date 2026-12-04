@@ -6,6 +6,7 @@
 
 use super::{board, coordinator, lead, results, tasks};
 use crate::Core;
+use crate::agents::now_ms;
 use crate::protocol::agents::{AgentKind, AgentStatus, MessageFrom, SessionId};
 use crate::protocol::audit::AuditEvent;
 use crate::protocol::context::ContextItem;
@@ -41,6 +42,28 @@ const ASK_BACK: &str = "What should be done? Say it in a sentence: a task gets o
 
 /// How many of the conversation's last lines go with the message.
 const LINES: usize = 12;
+
+/// How many lines of the journal a new conversation gets (ADR 0028).
+const JOURNAL: usize = 200;
+
+/// The longest journal line, in characters.
+const JOURNAL_LINE: usize = 200;
+
+/// A conversation whose last turn read more context than this starts
+/// anew: 60% of the model's 200k window (ADR 0028).
+const KEPT_CONTEXT: u64 = 120_000;
+
+/// A conversation with no message for this long starts anew (ADR 0028).
+const KEPT_PAUSE_MS: u64 = 8 * 60 * 60 * 1000;
+
+/// The most lines of a handoff a new conversation gets.
+const HANDOFF: usize = 15;
+
+/// What the old conversation is asked before a new one starts.
+const HANDOFF_ASK: &str = "This conversation ends here and a new one goes on with the person. In at most 15 short lines of plain text, write what the next one must know that Ovra's journal of tasks and answers does not say: open threads, what the person prefers, what you promised. Nothing else.";
+
+/// What a turn of the kept conversation starts with.
+const KEPT_NOTE: &str = "The person wrote again. The facts below are as of now; labels from earlier turns (T1, A1, Q1) no longer hold. The conversation lines below are what happened since your last answer.";
 
 /// How many of the project's latest tasks the facts list.
 const TASKS: usize = 20;
@@ -386,22 +409,10 @@ async fn answered(
     if how.agent != AgentKind::Claude {
         return Err("only Claude answers in the Coordinator conversation".into());
     }
-    let Some((prompt, labels)) = prompt(core, project, reply_to, text, context).await else {
-        return Err("an item added with @ could not be read".into());
-    };
-    let ctx = core.agents_ctx();
-    let account = how.account.as_deref();
-    let partial = streamed(core, project, reply_to);
-    let answer = crate::agents::answer_once(
-        &ctx,
-        project,
-        account,
-        prompt,
-        how.levels.first().0,
-        partial,
-    )
-    .await
-    .map_err(|e| format!("the Coordinator could not answer: {}", cut(&e.message)))?;
+    let answer = conversed(core, project, reply_to, text, context, how)
+        .await?
+        .ok_or_else(|| "an item added with @ could not be read".to_owned())?;
+    let (answer, labels) = answer;
     if let Some(asked) = resume_labels(&answer) {
         if !context.is_empty() {
             return Err("a message with @ items starts a task of its own".into());
@@ -667,6 +678,109 @@ pub(super) struct Labels {
     questions: Vec<Option<board::OpenQuestion>>,
 }
 
+/// The Coordinator's answer in the project's kept conversation (ADR 0028),
+/// with what its labels name: the next turn of it, or a new one when there
+/// is none, it ran with another account, read too much context or waited
+/// too long (with the old one's handoff), or going on with it failed.
+/// `Ok(None)` when an attached item cannot be read.
+async fn conversed(
+    core: &Core,
+    project: &ProjectId,
+    reply_to: u64,
+    text: &str,
+    context: &[ContextItem],
+    how: &How,
+) -> std::result::Result<Option<(String, Labels)>, String> {
+    let ctx = core.agents_ctx();
+    let account = how.account.as_deref();
+    let level = how.levels.first().0;
+    let kept = coordinator::kept(core, project).filter(|k| k.account.as_deref() == account);
+    let mut handoff = None;
+    let mut resume = None;
+    if let Some(kept) = kept {
+        let stale = now_ms().saturating_sub(kept.at_ms) > KEPT_PAUSE_MS;
+        if stale || kept.context > KEPT_CONTEXT {
+            handoff = handed_off(core, project, account, kept.id).await;
+        } else {
+            resume = Some(kept);
+        }
+    }
+    let answered = loop {
+        let turn = match &resume {
+            Some(kept) => Turn::Kept { seen: kept.seen },
+            None => Turn::New {
+                handoff: handoff.as_deref(),
+            },
+        };
+        let Some((prompt, labels)) = prompt(core, project, reply_to, text, context, turn).await
+        else {
+            return Ok(None);
+        };
+        let partial = streamed(core, project, reply_to);
+        let id = resume.as_ref().map(|k| k.id.clone());
+        match crate::agents::coordinator_converse(
+            &ctx, project, account, prompt, level, partial, id,
+        )
+        .await
+        {
+            Ok(answered) => break (answered, labels),
+            // The conversation is gone: a new one remembers the journal.
+            Err(_) if resume.take().is_some() => {}
+            Err(e) => {
+                coordinator::set_kept(core, project, None);
+                return Err(format!(
+                    "the Coordinator could not answer: {}",
+                    cut(&e.message)
+                ));
+            }
+        }
+    };
+    let (answered, labels) = answered;
+    coordinator::set_kept(
+        core,
+        project,
+        answered.conversation.map(|id| coordinator::Kept {
+            id,
+            account: account.map(str::to_owned),
+            context: answered.context_tokens,
+            at_ms: now_ms(),
+            seen: reply_to,
+        }),
+    );
+    Ok(Some((answered.text, labels)))
+}
+
+/// The old conversation's handoff to a new one, at most [`HANDOFF`] lines;
+/// `None` when it cannot be asked.
+async fn handed_off(
+    core: &Core,
+    project: &ProjectId,
+    account: Option<&str>,
+    conversation: String,
+) -> Option<String> {
+    let ctx = core.agents_ctx();
+    let said = crate::agents::coordinator_branch(
+        &ctx,
+        project,
+        account,
+        conversation,
+        HANDOFF_ASK.to_owned(),
+    )
+    .await
+    .ok()?;
+    let lines: Vec<&str> = said.lines().filter(|l| !l.trim().is_empty()).collect();
+    (!lines.is_empty()).then(|| lines[..lines.len().min(HANDOFF)].join("\n"))
+}
+
+/// How a turn's prompt starts.
+enum Turn<'a> {
+    /// A new conversation: the instructions, the journal and the old
+    /// conversation's handoff, if any.
+    New { handoff: Option<&'a str> },
+    /// The kept one: what is new since the person's line `seen`.
+    Kept { seen: u64 },
+}
+
 /// The whole prompt: instructions, what Ovra knows, the conversation so
 /// far and the message, with what its labels name.
 /// `None` when an attached item cannot be read: the task's start says why.
@@ -676,6 +790,7 @@ async fn prompt(
     reply_to: u64,
     text: &str,
     context: &[ContextItem],
+    turn: Turn<'_>,
 ) -> Option<(String, Labels)> {
     let attached = if context.is_empty() {
         String::new()
@@ -686,11 +801,31 @@ async fn prompt(
         format!("<attached>\n{}\n</attached>\n\n", escaped(&message.text))
     };
     let (facts, labels) = facts(core, project).await;
-    let conversation = conversation(core, project, reply_to);
+    let start = match turn {
+        Turn::Kept { seen } => {
+            let since = lines_between(core, project, seen, reply_to);
+            format!(
+                "{KEPT_NOTE}\n<ovra-facts>\n{facts}</ovra-facts>\n\n<conversation>\n{since}</conversation>\n"
+            )
+        }
+        Turn::New { handoff } => {
+            let mut start = PROMPT.to_owned();
+            let journal = journal(core, project, reply_to);
+            if !journal.is_empty() {
+                start.push_str(&format!("\n<journal>\n{journal}</journal>\n"));
+            }
+            if let Some(handoff) = handoff {
+                let handoff = escaped(handoff);
+                start.push_str(&format!("\n<handoff>\n{handoff}\n</handoff>\n"));
+            }
+            let conversation = conversation(core, project, reply_to);
+            format!(
+                "{start}\n<ovra-facts>\n{facts}</ovra-facts>\n\n<conversation>\n{conversation}</conversation>\n"
+            )
+        }
+    };
     Some((
-        format!(
-            "{PROMPT}\n<ovra-facts>\n{facts}</ovra-facts>\n\n<conversation>\n{conversation}</conversation>\n\n{attached}<message>\n{text}\n</message>\n"
-        ),
+        format!("{start}\n{attached}<message>\n{text}\n</message>\n"),
         labels,
     ))
 }
@@ -936,98 +1071,150 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
         .collect();
     let mut out = String::new();
     for entry in &before[before.len().saturating_sub(LINES)..] {
-        let line = match &entry.said {
-            Said::You { text, .. } => format!("Person: {text}"),
-            Said::Reply { text, .. } => format!("Coordinator: {text}"),
-            Said::Started { session, .. } => {
-                let title = core
-                    .sessions()
-                    .find(session, |s| s.info().title)
-                    .unwrap_or_default();
-                format!("Coordinator: started the task \"{title}\"")
-            }
-            Said::NotStarted { message, .. } => {
-                format!("Coordinator: could not start a task: {message}")
-            }
-            Said::Proposed { .. } => {
-                "Coordinator: offered to start a task for it; it waits for the person's yes"
-                    .to_owned()
-            }
-            Said::Report { items, working } => {
-                let mut said = "Coordinator: reported".to_owned();
-                for item in items {
-                    let title = labels_title(core, &item.task);
-                    let state = lead::words(&item.outcome, None);
-                    said.push_str(&format!("\n\"{title}\": {state}"));
-                    if let Some(text) = &item.text {
-                        let text = untrusted("agent", text);
-                        said.push_str(&format!(" {text}"));
-                    }
-                }
-                if !working.is_empty() {
-                    said.push_str(&format!("\n{} still working", working.len()));
-                }
-                said
-            }
-            Said::Forwarded { session, .. } => {
-                let title = core
-                    .sessions()
-                    .find(session, |s| s.info().title)
-                    .unwrap_or_default();
-                format!("Coordinator: passed the message on to \"{title}\"")
-            }
-            Said::Resumed {
-                sessions,
-                not_resumed,
-                ..
-            } => {
-                let title = |s: &SessionId| {
-                    core.sessions()
-                        .find(s, |v| v.info().title)
-                        .unwrap_or_default()
-                };
-                let mut said = "Coordinator: went on with".to_owned();
-                for session in sessions {
-                    let title = untrusted("agent", &title(session));
-                    said.push_str(&format!("\n{title}"));
-                }
-                for left in not_resumed {
-                    let title = untrusted("agent", &title(&left.session));
-                    said.push_str(&format!("\ncould not go on with {title}: {}", left.reason));
-                }
-                said
-            }
-            Said::Answered { answers, left, .. } => {
-                let mut said = "Coordinator: answered for the person".to_owned();
-                for a in answers {
-                    let q = untrusted("agent", &a.question);
-                    let o = untrusted("agent", &a.answer);
-                    said.push_str(&format!("\n{q}: {o}"));
-                }
-                for a in left {
-                    let q = untrusted("agent", &a.question);
-                    said.push_str(&format!("\ncould not answer {q}: {}", a.answer));
-                }
-                said
-            }
-            Said::Decided {
-                question,
-                answer,
-                rule,
-                ..
-            } => format!(
-                "Coordinator: answered {} with {} for the person, by the project's rule \"{rule}\"",
-                untrusted("agent", question),
-                untrusted("agent", answer),
-            ),
-            Said::Fresh => continue,
-        };
-        // Lines after the first are indented: no text but the person's
-        // starts a line with "Person:".
-        out.push_str(&escaped(&line).replace('\n', "\n  "));
+        if let Some(line) = line(core, entry) {
+            out.push_str(&line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// The conversation's lines after the person's line `seen` and before
+/// `reply_to`: what the kept conversation has not read yet.
+fn lines_between(core: &Core, project: &ProjectId, seen: u64, reply_to: u64) -> String {
+    let entries = coordinator::entries(core, project);
+    let mut out = String::new();
+    for entry in coordinator::since_fresh(&entries)
+        .iter()
+        .filter(|e| e.id > seen && e.id < reply_to)
+    {
+        if let Some(line) = line(core, entry) {
+            out.push_str(&line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// What a new conversation remembers of the project (ADR 0028): Ovra's own
+/// lines from before the last [`LINES`] before `reply_to`, never the
+/// Coordinator's replies, each cut to [`JOURNAL_LINE`] characters, at most
+/// [`JOURNAL`] of the latest; none from before the person started over.
+fn journal(core: &Core, project: &ProjectId, reply_to: u64) -> String {
+    let entries = coordinator::entries(core, project);
+    let before: Vec<&Entry> = coordinator::since_fresh(&entries)
+        .iter()
+        .filter(|e| e.id < reply_to)
+        .collect();
+    let older = &before[..before.len().saturating_sub(LINES)];
+    let lines: Vec<String> = older
+        .iter()
+        .filter(|e| !matches!(e.said, Said::Reply { .. }))
+        .filter_map(|e| line(core, e))
+        .map(|l| match l.char_indices().nth(JOURNAL_LINE) {
+            Some((at, _)) => format!("{}...", &l[..at]),
+            None => l,
+        })
+        .collect();
+    let mut out = String::new();
+    for line in &lines[lines.len().saturating_sub(JOURNAL)..] {
+        out.push_str(line);
         out.push('\n');
     }
     out
+}
+
+/// One entry of the conversation as a line, escaped; `None` for one that
+/// says nothing.
+fn line(core: &Core, entry: &Entry) -> Option<String> {
+    let line = match &entry.said {
+        Said::You { text, .. } => format!("Person: {text}"),
+        Said::Reply { text, .. } => format!("Coordinator: {text}"),
+        Said::Started { session, .. } => {
+            let title = core
+                .sessions()
+                .find(session, |s| s.info().title)
+                .unwrap_or_default();
+            format!("Coordinator: started the task \"{title}\"")
+        }
+        Said::NotStarted { message, .. } => {
+            format!("Coordinator: could not start a task: {message}")
+        }
+        Said::Proposed { .. } => {
+            "Coordinator: offered to start a task for it; it waits for the person's yes".to_owned()
+        }
+        Said::Report { items, working } => {
+            let mut said = "Coordinator: reported".to_owned();
+            for item in items {
+                let title = labels_title(core, &item.task);
+                let state = lead::words(&item.outcome, None);
+                said.push_str(&format!("\n\"{title}\": {state}"));
+                if let Some(text) = &item.text {
+                    let text = untrusted("agent", text);
+                    said.push_str(&format!(" {text}"));
+                }
+            }
+            if !working.is_empty() {
+                said.push_str(&format!("\n{} still working", working.len()));
+            }
+            said
+        }
+        Said::Forwarded { session, .. } => {
+            let title = core
+                .sessions()
+                .find(session, |s| s.info().title)
+                .unwrap_or_default();
+            format!("Coordinator: passed the message on to \"{title}\"")
+        }
+        Said::Resumed {
+            sessions,
+            not_resumed,
+            ..
+        } => {
+            let title = |s: &SessionId| {
+                core.sessions()
+                    .find(s, |v| v.info().title)
+                    .unwrap_or_default()
+            };
+            let mut said = "Coordinator: went on with".to_owned();
+            for session in sessions {
+                let title = untrusted("agent", &title(session));
+                said.push_str(&format!("\n{title}"));
+            }
+            for left in not_resumed {
+                let title = untrusted("agent", &title(&left.session));
+                said.push_str(&format!("\ncould not go on with {title}: {}", left.reason));
+            }
+            said
+        }
+        Said::Answered { answers, left, .. } => {
+            let mut said = "Coordinator: answered for the person".to_owned();
+            for a in answers {
+                let q = untrusted("agent", &a.question);
+                let o = untrusted("agent", &a.answer);
+                said.push_str(&format!("\n{q}: {o}"));
+            }
+            for a in left {
+                let q = untrusted("agent", &a.question);
+                said.push_str(&format!("\ncould not answer {q}: {}", a.answer));
+            }
+            said
+        }
+        Said::Decided {
+            question,
+            answer,
+            rule,
+            ..
+        } => format!(
+            "Coordinator: answered {} with {} for the person, by the project's rule \"{rule}\"",
+            untrusted("agent", question),
+            untrusted("agent", answer),
+        ),
+        Said::Fresh => return None,
+    };
+    // Lines after the first are indented: no text but the person's
+    // starts a line with "Person:".
+    Some(escaped(&line).replace('\n', "\n  "))
 }
 
 #[cfg(test)]

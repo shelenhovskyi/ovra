@@ -20,19 +20,18 @@ Today each message is a fresh `answer_once` run with the facts and the last
 
 - Ovra keeps the Coordinator's `claude` session id per project and resumes
   it for each message (`--resume`, same agent and account as the project's
-  default). The prompt of a resumed turn carries only the new facts (what
-  changed since the last turn) and the message; the role text and the full
-  facts go only into the first turn of a session.
+  default). The prompt of a resumed turn carries the facts as of now, the
+  conversation's lines since its last answer and the message; the role
+  text goes only into the first turn of a session.
 - Access does not change: read-only sandbox, `Read`, `Grep`, `Glob`, no MCP,
   no commands. A label (`START_TASK`, `TASK`, `RESUME`, `ANSWER`, `SAY`) is
   still its only way to act, parsed as today.
-- The journal: Ovra appends a line for each thing worth remembering, in its
-  own words, from events, never from the model's text: the person's message
-  that started a task, how each task ended (its title and Done / Checked /
-  Left lines), each answer the person gave, each choice the Coordinator made
-  alone (section 4). Kept in the project's Ovra data, at most 200 lines (the
-  oldest drop first). Every new session gets it in `<journal>` marks, as
-  data.
+- The journal: Ovra's own lines of the conversation (the person's
+  messages, tasks started, reports with how each task ended, answers given
+  for the person, choices made alone), never the Coordinator's replies, from
+  before the last 12 lines and since the person last started over; each
+  line cut to 200 characters, at most the latest 200. Every new session
+  gets it in `<journal>` marks, as data.
 - A new session starts when the last turn's context passed 60% of the
   model's window, or after 8 hours without a message. Before it does, the
   old session is asked once, without tools, for a handoff of at most 15

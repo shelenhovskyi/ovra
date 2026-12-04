@@ -35,6 +35,46 @@ pub(crate) async fn ask(
     ctx.runtime.answer_streaming(spec, partial).await
 }
 
+/// [`ask`] in the project Coordinator's kept conversation (ADR 0028): goes
+/// on with `resume` when set, else starts one. The same read-only sandbox
+/// and tools; only the conversation is kept.
+pub(crate) async fn converse(
+    ctx: &Ctx<'_>,
+    project: &ProjectId,
+    account: Option<&str>,
+    prompt: String,
+    level: Level,
+    partial: crate::services::Partial,
+    resume: Option<String>,
+) -> Result<crate::services::Conversed> {
+    let (mut spec, _proxy) =
+        once_spec(ctx, "coordinator-answer", project, account, prompt, level).await?;
+    spec.resume = resume;
+    ctx.runtime.converse(spec, partial).await
+}
+
+/// Asks the kept conversation `conversation` once in a branch that is not
+/// kept, with no tools: the Coordinator's handoff before a new one.
+pub(crate) async fn branch(
+    ctx: &Ctx<'_>,
+    project: &ProjectId,
+    account: Option<&str>,
+    conversation: String,
+    prompt: String,
+) -> Result<String> {
+    let (mut spec, _proxy) = once_spec(
+        ctx,
+        "coordinator-handoff",
+        project,
+        account,
+        prompt,
+        Level::default(),
+    )
+    .await?;
+    spec.resume = Some(conversation);
+    ctx.runtime.aside(spec).await
+}
+
 /// The spec of one answer that is not kept, its id named after `kind`: in
 /// the project's main checkout, in a read-only sandbox whose network
 /// reaches Claude's own hosts alone, with the project's hooks off. The

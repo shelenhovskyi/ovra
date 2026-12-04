@@ -29,6 +29,24 @@ pub(super) struct Log {
     /// The person's lines the Coordinator is answering now.
     #[serde(skip)]
     answering: Vec<u64>,
+    /// The Coordinator's kept conversation (ADR 0028); `None` before the
+    /// first answer and after the person starts over.
+    kept: Option<Kept>,
+}
+
+/// The Coordinator's one conversation of a project (ADR 0028).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Kept {
+    /// The agent's id of the conversation, to go on with.
+    pub(super) id: String,
+    /// The Claude account it runs with; `None` for the project's.
+    pub(super) account: Option<String>,
+    /// How many tokens of context its last turn read.
+    pub(super) context: u64,
+    /// When its last turn ended.
+    pub(super) at_ms: u64,
+    /// The person's line its last turn answered: later lines are new to it.
+    pub(super) seen: u64,
 }
 
 impl Log {
@@ -210,6 +228,8 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
             if fresh {
                 say(core, &project, Said::Fresh);
             }
+            // Starting over forgets: the next answer starts a conversation.
+            set_kept(core, &project, None);
             Ok(Response::Ok(OkResponse::Ok))
         }
         CoordinatorRequest::SetDecides { project, decides } => {
@@ -241,6 +261,8 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
             if log.entries.len() == before {
                 return Ok(Response::Ok(OkResponse::Ok));
             }
+            // The earlier lines count again: a new conversation reads them.
+            log.kept = None;
             let (unread, answering) = (log.unread(), log.answering.clone());
             orchestration.save(&state);
             drop(state);
@@ -341,6 +363,24 @@ pub(super) fn start(core: &Core, project: &ProjectId, reply_to: u64) -> Result<(
         started(&core, &project, reply_to, &task, None);
     });
     Ok(())
+}
+
+/// The Coordinator's kept conversation of `project`.
+pub(super) fn kept(core: &Core, project: &ProjectId) -> Option<Kept> {
+    let orchestration = core.orchestration_state();
+    let state = orchestration.lock();
+    state.coordinator.get(project).and_then(|l| l.kept.clone())
+}
+
+/// Keeps (or with `None` forgets) the Coordinator's conversation of `project`.
+pub(super) fn set_kept(core: &Core, project: &ProjectId, kept: Option<Kept>) {
+    let orchestration = core.orchestration_state();
+    let mut state = orchestration.lock();
+    let log = state.coordinator.entry(project.clone()).or_default();
+    if log.kept != kept {
+        log.kept = kept;
+        orchestration.save(&state);
+    }
 }
 
 /// How much `project`'s Coordinator decides alone (ADR 0028).
