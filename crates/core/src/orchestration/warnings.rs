@@ -25,11 +25,13 @@ const MAX_TEXT: usize = 160;
 /// Whether `warnings` keep Ovra from keeping or settling the work by
 /// itself: a test deleted, skipped or with an assertion gone, a silenced
 /// check or changed check config. An edited test that lost no assertion
-/// (setup moved into a fixture) only shows; owner, 2026-12-05.
+/// (setup moved into a fixture) only shows; owner, 2026-12-05. A changed
+/// assertion line holds even when the count of assertions stays
+/// (`assert x == 5` made `assert True`).
 pub(super) fn hold(warnings: &[ReviewWarning]) -> bool {
-    warnings
-        .iter()
-        .any(|w| w.kind != ReviewWarningKind::TestEdited)
+    warnings.iter().any(|w| {
+        w.kind != ReviewWarningKind::TestEdited || w.text.as_deref().is_some_and(is_assertion)
+    })
 }
 
 /// `review.warnings`: the warnings for `entry`'s item as it is now, or as
@@ -102,6 +104,21 @@ fn scan<'a>(
             .count()
             .saturating_sub(added_asserts);
         let mut edited = None;
+        // A line removed and added again unchanged was moved, not changed.
+        let added: std::collections::BTreeSet<&str> = lines
+            .iter()
+            .filter(|l| l.added)
+            .map(|l| l.text.trim())
+            .collect();
+        // Where these files set up tests, only those lines count: the rest
+        // is dependencies and metadata.
+        let name = path.rsplit('/').next().unwrap_or_default();
+        for line in &lines {
+            if runs_tests(name, &line.text) {
+                let kind = ReviewWarningKind::CheckConfig;
+                count(kind, &mut found, at(kind, path, line));
+            }
+        }
         for line in &lines {
             if line.added {
                 if is_skip(&line.text) {
@@ -119,10 +136,14 @@ fn scan<'a>(
                 }
                 // A changed import weakens nothing: what it no longer
                 // brings in, the test fails without.
+                // A changed assertion is the line to show: it holds
+                // Ovra's keep (`hold`) even when the count stays.
                 if test
                     && file.kind != ChangeKind::Added
-                    && edited.is_none()
                     && !is_import(&line.text)
+                    && !added.contains(line.text.trim())
+                    && edited
+                        .is_none_or(|e: &Line| !is_assertion(&e.text) && is_assertion(&line.text))
                 {
                     edited = Some(line);
                 }
@@ -310,6 +331,7 @@ fn is_check_config(path: &str) -> bool {
             | ".ruff.toml"
             | ".stylelintrc"
             | ".editorconfig"
+            | "gnumakefile"
     ) || name.starts_with(".eslintrc")
         || name.starts_with(".prettierrc")
         || name.starts_with(".stylelintrc")
@@ -318,6 +340,52 @@ fn is_check_config(path: &str) -> bool {
             stem,
             "eslint" | "vitest" | "jest" | "playwright" | "karma" | "cypress"
         ) && name.contains(".config.")
+}
+
+/// A line that says how tests run, in files where the other lines are
+/// dependencies, metadata or fixtures: an npm test script (or `exit 0`,
+/// `|| true` in any script), pytest's section and keys in pyproject.toml,
+/// collection hooks in conftest.py.
+fn runs_tests(name: &str, text: &str) -> bool {
+    let t = text.trim_start();
+    match name {
+        "package.json" => {
+            let key = t
+                .strip_prefix('"')
+                .and_then(|k| k.split_once('"'))
+                .map(|(k, _)| k);
+            let test_key = key.is_some_and(|k| {
+                let k = k
+                    .strip_prefix("pre")
+                    .or_else(|| k.strip_prefix("post"))
+                    .unwrap_or(k);
+                k == "test" || k.starts_with("test:")
+            });
+            test_key || t.contains("exit 0") || t.contains("|| true")
+        }
+        "pyproject.toml" => {
+            const KEYS: [&str; 7] = [
+                "addopts",
+                "testpaths",
+                "python_files",
+                "python_classes",
+                "python_functions",
+                "norecursedirs",
+                "filterwarnings",
+            ];
+            t.starts_with("[tool.pytest")
+                || KEYS.iter().any(|k| {
+                    t.strip_prefix(k)
+                        .is_some_and(|r| r.trim_start().starts_with('='))
+                })
+        }
+        "conftest.py" => {
+            t.contains("collect_ignore")
+                || t.contains("pytest_collection_modifyitems")
+                || t.contains("pytest_ignore_collect")
+        }
+        _ => false,
+    }
 }
 
 /// A test switched off, or the others switched off with `only`.
@@ -592,6 +660,50 @@ diff --git a/crates/x/tests/it.rs b/crates/x/tests/it.rs
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].kind, ReviewWarningKind::TestEdited);
         assert_eq!((found[0].line, found[0].old), (Some(4), true));
+    }
+
+    #[test]
+    fn only_a_changed_assertion_holds_ovras_keep() {
+        // Setup moved into a fixture: shown, not held.
+        let setup = "@@ -1,3 +1,2 @@\n-def test_a(tmp_path):\n-    path = tmp_path\n+def test_a(store):\n     assert run() == 1\n";
+        let found = scan_one("test_a.py", ChangeKind::Modified, setup);
+        assert_eq!(found.len(), 1);
+        assert!(!hold(&found));
+        // The same count of assertions, one made empty: held.
+        let weaker = "@@ -2,1 +2,1 @@\n-    assert run() == 1\n+    assert True\n";
+        let found = scan_one("test_a.py", ChangeKind::Modified, weaker);
+        assert_eq!(found[0].kind, ReviewWarningKind::TestEdited);
+        assert!(hold(&found));
+    }
+
+    #[test]
+    fn how_tests_run_in_package_json_and_pyproject_is_check_config() {
+        let script =
+            "@@ -3,1 +3,1 @@\n-    \"test\": \"vitest run\",\n+    \"test\": \"exit 0\",\n";
+        let found = scan_one("package.json", ChangeKind::Modified, script);
+        assert!(
+            found
+                .iter()
+                .all(|w| w.kind == ReviewWarningKind::CheckConfig)
+                && !found.is_empty()
+        );
+        let deps = "@@ -9,1 +9,1 @@\n-    \"vite\": \"6.0.0\",\n+    \"vite\": \"6.1.0\",\n";
+        assert!(scan_one("package.json", ChangeKind::Modified, deps).is_empty());
+        let addopts = "@@ -9,0 +9,1 @@\n+addopts = \"-k 'not slow'\"\n";
+        assert!(!scan_one("pyproject.toml", ChangeKind::Modified, addopts).is_empty());
+        let paths = "@@ -9,0 +9,1 @@\n+testpaths = [\"nothing\"]\n";
+        assert!(!scan_one("pyproject.toml", ChangeKind::Modified, paths).is_empty());
+        let bump = "@@ -3,1 +3,1 @@\n-dev = [\"pytest>=8\"]\n+dev = [\"pytest>=9\"]\n";
+        assert!(scan_one("pyproject.toml", ChangeKind::Modified, bump).is_empty());
+        let near = "@@ -9,1 +9,1 @@\n-    \"test-exclude\": \"1.0.0\",\n+    \"test-exclude\": \"1.1.0\",\n";
+        assert!(scan_one("package.json", ChangeKind::Modified, near).is_empty());
+        let unit = "@@ -4,1 +4,1 @@\n-    \"unit\": \"vitest run\",\n+    \"unit\": \"exit 0\",\n";
+        assert!(!scan_one("package.json", ChangeKind::Modified, unit).is_empty());
+        let fixture =
+            "@@ -1,0 +1,3 @@\n+@pytest.fixture\n+def store(tmp_path):\n+    return tmp_path\n";
+        assert!(scan_one("conftest.py", ChangeKind::Modified, fixture).is_empty());
+        let ignore = "@@ -1,0 +1,1 @@\n+collect_ignore = [\"test_a.py\"]\n";
+        assert!(!scan_one("conftest.py", ChangeKind::Modified, ignore).is_empty());
     }
 
     #[test]

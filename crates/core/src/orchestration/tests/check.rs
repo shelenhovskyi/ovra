@@ -677,13 +677,43 @@ async fn ovras_keep_waits_when_the_check_went_unfinished() {
 /// only a real failure holds its keep, a runner that is missing does not.
 #[tokio::test]
 async fn ovra_finds_the_projects_tests_and_only_their_failure_holds_its_keep() {
-    for (log, state, kept) in [
+    let killed = SetupEnd::Failed {
+        step: 0,
+        code: None,
+        reason: None,
+    };
+    let code1 = SetupEnd::Failed {
+        step: 0,
+        code: Some(1),
+        reason: None,
+    };
+    for (end, log, state, kept) in [
         (
+            code1.clone(),
             "1 failed, 3 passed in 0.10s",
             ReviewCheckState::Failed,
             false,
         ),
+        // Killed (a crash, out of memory), its pod gone, or timed out: failed.
+        (killed, "", ReviewCheckState::Failed, false),
         (
+            SetupEnd::Failed {
+                step: 0,
+                code: None,
+                reason: Some("the pod ended".into()),
+            },
+            "",
+            ReviewCheckState::Failed,
+            false,
+        ),
+        (
+            SetupEnd::TimedOut { step: 0 },
+            "",
+            ReviewCheckState::Failed,
+            false,
+        ),
+        (
+            code1.clone(),
             "/usr/bin/python3: No module named pytest",
             ReviewCheckState::NotRun,
             true,
@@ -699,11 +729,7 @@ async fn ovra_finds_the_projects_tests_and_only_their_failure_holds_its_keep() {
         let mut rx = f.core.subscribe();
         let me = worker(&f, &mut rx).await;
         *f.dev.setup_output.lock().unwrap_or_else(|e| e.into_inner()) = vec![log.into()];
-        *f.dev.setup_end.lock().unwrap_or_else(|e| e.into_inner()) = Some(SetupEnd::Failed {
-            step: 0,
-            code: Some(1),
-            reason: None,
-        });
+        *f.dev.setup_end.lock().unwrap_or_else(|e| e.into_inner()) = Some(end);
         assert!(f.core.request_review(&me, None, "done").await.is_ok());
         let done = settled(&f.core, &mut rx).await;
         let done = done.map(|c| (c.state, c.command));

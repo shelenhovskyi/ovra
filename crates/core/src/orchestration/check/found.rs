@@ -111,20 +111,32 @@ async fn python_tests(fs: &dyn FsService, root: &Path) -> bool {
 /// rather than that tests failed: a missing program or module, or pytest's
 /// "no tests collected".
 pub(super) fn could_not_run(command: &[String], code: i32, log: &[String]) -> bool {
-    if code == 127 || command.get(2).is_some_and(|w| w == "pytest") && code == 5 {
+    let program = command.first().map(String::as_str).unwrap_or_default();
+    let pytest = command.get(2).is_some_and(|w| w == "pytest");
+    if pytest && code == 5 {
         return true;
     }
-    // Only the runner itself missing: a test's own missing file or module
-    // is a real failure.
-    const MISSING: [&str; 4] = [
-        "command not found",
-        "no module named pytest",
-        "error: no such command",
-        "is not recognized as",
-    ];
-    log.iter().rev().take(20).any(|line| {
+    // Only the runner itself missing, said of the runner: a test's own
+    // missing file, module or program is a real failure.
+    log.iter().rev().take(5).any(|line| {
         let line = line.to_ascii_lowercase();
-        MISSING.iter().any(|m| line.contains(m))
+        pytest && line.contains(": no module named pytest")
+            || program == "cargo" && line.starts_with("error: no such command")
+            || said_of(&line, program, ": command not found")
+            || said_of(&line, program, ": not found")
+    })
+}
+
+/// Whether `line` says `what` right after `program` as a whole name: at
+/// the line's start or after a space or `/`, so `cmake: not found` is not
+/// `make`'s and `pnpm: not found` is not `npm`'s.
+fn said_of(line: &str, program: &str, what: &str) -> bool {
+    let needle = format!("{program}{what}");
+    line.match_indices(&needle).any(|(at, _)| {
+        line[..at]
+            .chars()
+            .next_back()
+            .is_none_or(|c| c == ' ' || c == '/')
     })
 }
 
@@ -171,11 +183,23 @@ mod tests {
             &log("1 failed, 3 passed in 0.10s")
         ));
         let npm: Vec<String> = ["npm", "test"].map(str::to_owned).to_vec();
-        assert!(could_not_run(&npm, 127, &[]));
-        assert!(could_not_run(
-            &npm,
+        // A 127 from inside the run (a tool a recipe calls) is a failure.
+        assert!(!could_not_run(&npm, 127, &[]));
+        assert!(could_not_run(&npm, 1, &log("bash: npm: command not found")));
+        assert!(could_not_run(&npm, 1, &log("/bin/sh: 1: npm: not found")));
+        let make: Vec<String> = ["make", "test"].map(str::to_owned).to_vec();
+        assert!(!could_not_run(
+            &make,
+            2,
+            &log("/bin/sh: 1: cmake: not found")
+        ));
+        assert!(!could_not_run(&npm, 1, &log("sh: 1: pnpm: not found")));
+        // Said by a test or a tool it runs: a real failure.
+        assert!(!could_not_run(&npm, 1, &log("sh: 1: vitest: not found")));
+        assert!(!could_not_run(
+            &pytest,
             1,
-            &log("sh: 1: vitest: not found... command not found")
+            &log("E   ModuleNotFoundError: No module named 'yaml'")
         ));
     }
 }

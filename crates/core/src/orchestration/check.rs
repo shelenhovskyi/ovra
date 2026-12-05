@@ -417,12 +417,19 @@ fn finish(core: &Core, entry: &Entry, generation: u64, ran: Ran, tree: Option<St
     };
     // A check Ovra found holds nothing when its runner could not run here
     // (missing, or it never started): it says so instead of "Failed". A
-    // run that timed out failed: the work may hang.
+    // run that timed out or was killed failed.
     let missing = match &end {
         Ok(SetupEnd::Failed {
             code: Some(code), ..
         }) => could_not_run(Some(*code)),
-        Ok(SetupEnd::Failed { .. }) => could_not_run(None),
+        // Never started (the spawn failed); a run killed by a signal, or
+        // whose pod died under it (servers' pods.rs says "the pod ended"),
+        // failed.
+        Ok(SetupEnd::Failed {
+            code: None,
+            reason: Some(reason),
+            ..
+        }) if reason != "the pod ended" => could_not_run(None),
         _ => false,
     };
     let (state, detail) = match end {
