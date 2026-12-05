@@ -228,11 +228,13 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
   store and its `proxyConfigurations` set to a refusing proxy (macOS
   14+). Step E3a checks each engine first (and that the bridge works with
   `connect-src 'none'`). Screens are offered only where, at start, each
-  switch was applied and read back (the WebKitGTK setting, the WebView2
-  environment created with its arguments and proxy, macOS 14 or later
-  with the proxy set) and the engine is at least the version E3's tests
-  passed on; otherwise files open as Text and the extension's page says
-  so.
+  switch was applied and checked (WebKitGTK cannot read its proxy back:
+  a probe webview built as every screen is fetches a listener of Ovra's
+  on loopback, and the request must never arrive; the WebView2
+  environment created with its arguments and proxy, read back; macOS 14
+  or later with the proxy set) and the engine is at least the version
+  E3's tests passed on (WebKitGTK 2.52 or later); otherwise files open as
+  Text and the extension's page says so.
 - **The bridge.** Tauri commands granted to the screen's label only:
   `ext_ready` (Ovra answers once per webview with `{file: {path, text},
   theme, settings}`), `ext_changed(text)` (a string, and only when
