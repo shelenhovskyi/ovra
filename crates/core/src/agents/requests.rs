@@ -318,9 +318,11 @@ pub(crate) async fn agents(
                     "this session runs in a terminal: answer it on the computer",
                 ));
             }
+            // When the person wrote it, before anything is awaited: work that
+            // becomes ready meanwhile came after these words (ADR 0030).
+            let written = Written::now(matches!(by, DecidedBy::Phone { .. }));
             let (mut parts, images, picks) = person_parts(ctx, &session, text, &context).await?;
             let commands = with_commands(ctx, &session, &mut parts);
-            let written = Written::now(matches!(by, DecidedBy::Phone { .. }));
             let sent = send_parts(ctx, session.clone(), parts, images, written);
             commands_settled(ctx, &session, &commands, sent.is_ok());
             sent?;
@@ -342,6 +344,9 @@ pub(crate) async fn agents(
                     "this session runs in a terminal: type the message on its screen",
                 ));
             }
+            // When the person wrote it, before anything is awaited: work that
+            // becomes ready meanwhile came after these words (ADR 0030).
+            let written = Written::now(matches!(by, DecidedBy::Phone { .. }));
             let (parts, images, picks) = person_parts(ctx, &session, text, &context).await?;
             // Picked elements go with the next message the person sends.
             // Picks and commands' output go with the message when it is
@@ -350,7 +355,6 @@ pub(crate) async fn agents(
                 Some(_) => parts[..parts.len() - 1].to_vec(),
                 None => parts,
             };
-            let written = Written::now(matches!(by, DecidedBy::Phone { .. }));
             super::queue::queue(ctx, &session, parts, images, written)?;
             Ok(OK)
         }
