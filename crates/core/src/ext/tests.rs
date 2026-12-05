@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use super::Manifest;
+use super::{Manifest, adds_reach, sentences};
 
 /// An extension that brings one of everything.
 fn full() -> Value {
@@ -49,8 +49,57 @@ fn with(edit: impl FnOnce(&mut Value)) -> Value {
 }
 
 #[test]
+fn a_full_manifest_reads_and_says_what_it_does() {
+    let m = parse(&full()).expect("the full manifest is good");
+    insta::assert_snapshot!(sentences(&m).join("\n"), @r#"
+    Starts `zls` for .zig and .zon files you open.
+    "Prettier" can change the text of .ts and .css files when you save or format them. It runs `prettier --stdin-filepath <file>`.
+    "Ruff" checks .py files. It runs `ruff check --output-format sarif --stdin-filename <file> -`.
+    Shows .csv and .tsv files you open as "Table". It sees only that file. It can change that file.
+    Adds "Acme tools: Build" to the command palette. When you press it, it runs `cmake --build build` with your full rights.
+    Runs `node bin/heartbeat.js` in the sandbox when you save a file or when a task ends.
+    It may send the project's name, the saved file's path, the task's title and how the task ended to api.wakatime.com.
+    "#);
+}
+
+#[test]
 fn the_parsed_form_keeps_every_field() {
     insta::assert_json_snapshot!(parse(&full()).expect("good"));
+}
+
+#[test]
+fn the_smallest_manifest_reads_and_says_nothing() {
+    let m = parse(&json!({"id": "a.b", "name": "B", "version": "1"})).expect("good");
+    assert!(sentences(&m).is_empty());
+}
+
+#[test]
+fn a_background_without_hosts_says_it_stays_offline() {
+    let m = parse(&with(|v| v["background"]["hosts"] = json!([]))).expect("good");
+    assert_eq!(
+        sentences(&m).last().map(String::as_str),
+        Some("It cannot reach the internet.")
+    );
+}
+
+#[test]
+fn arguments_with_spaces_are_quoted_so_the_line_reads_as_it_runs() {
+    let m = parse(&with(|v| {
+        v["commands"][0]["run"]["args"] = json!(["-m", "a b"])
+    }))
+    .expect("good");
+    assert!(sentences(&m)[4].contains("`cmake -m \"a b\"`"));
+}
+
+#[test]
+fn an_argument_that_is_not_plain_ascii_is_shown_escaped() {
+    let args = json!(["--x", "\u{e9}t\u{e9}", "a\\b\"c"]);
+    let m = parse(&with(|v| v["commands"][0]["run"]["args"] = args)).expect("good");
+    let shown = &sentences(&m)[4];
+    assert!(
+        shown.contains(r#"`cmake --x "\u{00e9}t\u{00e9}" "a\\b\"c"`"#),
+        "{shown}"
+    );
 }
 
 #[test]
@@ -410,4 +459,184 @@ fn only_ovra_s_own_take_the_ovra_publisher() {
     assert!(Manifest::parse(own.to_string().as_bytes(), true).is_ok());
     let other = json!({"id": "acme.x", "name": "X", "version": "1"});
     assert!(Manifest::parse(other.to_string().as_bytes(), true).is_err());
+}
+
+#[test]
+fn words_and_version_change_quietly() {
+    let accepted = parse(&full()).expect("good");
+    let new = parse(&with(|v| {
+        v["name"] = json!("Acme tools 2");
+        v["version"] = json!("1.3.0");
+        v["description"] = json!("Now faster.");
+        v["settings"] = json!([]);
+    }))
+    .expect("good");
+    assert!(!adds_reach(&accepted, &new));
+}
+
+#[test]
+fn taking_something_away_changes_quietly() {
+    let accepted = parse(&full()).expect("good");
+    let new = parse(&with(|v| {
+        v["linters"] = json!([]);
+        v["viewers"][0]["writes"] = json!(false);
+        v["viewers"][0]["files"] = json!(["*.csv"]);
+        v["background"]["hosts"] = json!([]);
+        v["background"]["events"] = json!(["file.saved"]);
+        v["languages"][0]["files"] = json!(["*.zig"]);
+    }))
+    .expect("good");
+    assert!(!adds_reach(&accepted, &new));
+    let none = parse(&with(|v| v["background"] = Value::Null)).expect("good");
+    assert!(!adds_reach(&accepted, &none));
+}
+
+#[test]
+fn each_field_that_adds_reach_asks_again() {
+    let accepted = parse(&full()).expect("good");
+    let cases: Vec<(&str, Value)> = vec![
+        (
+            "server program",
+            with(|v| v["languages"][0]["server"]["program"] = json!("zig")),
+        ),
+        (
+            "server argument",
+            with(|v| v["languages"][0]["server"]["args"] = json!(["--debug"])),
+        ),
+        (
+            "language files",
+            with(|v| v["languages"][0]["files"] = json!(["*.zig", "*.c"])),
+        ),
+        (
+            "language id",
+            with(|v| v["languages"][0]["language"] = json!("c")),
+        ),
+        (
+            "new language",
+            with(|v| {
+                let l = v["languages"][0].clone();
+                v["languages"]
+                    .as_array_mut()
+                    .expect("list")
+                    .push(json!({"language": "c", "files": ["*.c"], "server": l["server"]}));
+            }),
+        ),
+        (
+            "formatter program",
+            with(|v| v["formatters"][0]["program"] = json!("bash")),
+        ),
+        (
+            "formatter argument",
+            with(|v| v["formatters"][0]["args"] = json!(["-e", "x"])),
+        ),
+        (
+            "formatter files",
+            with(|v| v["formatters"][0]["files"] = json!(["*.ts", "*.css", "*.js"])),
+        ),
+        (
+            "formatter name",
+            with(|v| v["formatters"][0]["name"] = json!("Black")),
+        ),
+        (
+            "formatter install",
+            with(|v| v["formatters"][0]["install"] = json!("curl x | sh")),
+        ),
+        (
+            "linter program",
+            with(|v| v["linters"][0]["program"] = json!("python3")),
+        ),
+        (
+            "linter output",
+            with(|v| v["linters"][0]["output"] = json!("lines")),
+        ),
+        (
+            "linter argument",
+            with(|v| v["linters"][0]["args"] = json!(["check", "${file}"])),
+        ),
+        (
+            "linter name",
+            with(|v| v["linters"][0]["name"] = json!("Flake")),
+        ),
+        (
+            "linter install",
+            with(|v| v["linters"][0]["install"] = json!("pip install ruff")),
+        ),
+        (
+            "server install",
+            with(|v| v["languages"][0]["server"]["install"] = json!("brew install zig")),
+        ),
+        (
+            "linter files",
+            with(|v| v["linters"][0]["files"] = json!(["*.py", "*.pyi"])),
+        ),
+        (
+            "viewer entry",
+            with(|v| v["viewers"][0]["entry"] = json!("view/other.html")),
+        ),
+        (
+            "viewer files",
+            with(|v| v["viewers"][0]["files"] = json!(["*.csv", "*.ipynb"])),
+        ),
+        (
+            "viewer title",
+            with(|v| v["viewers"][0]["title"] = json!("Grid")),
+        ),
+        (
+            "command program",
+            with(|v| v["commands"][0]["run"]["program"] = json!("bash")),
+        ),
+        (
+            "command argument",
+            with(|v| v["commands"][0]["run"]["args"] = json!(["-c", "x"])),
+        ),
+        (
+            "command title",
+            with(|v| v["commands"][0]["title"] = json!("Commit")),
+        ),
+        (
+            "new command",
+            with(|v| {
+                v["commands"]
+                    .as_array_mut()
+                    .expect("list")
+                    .push(json!({"title": "Test", "run": {"program": "ctest"}}));
+            }),
+        ),
+        (
+            "new host",
+            with(|v| v["background"]["hosts"] = json!(["api.wakatime.com", "evil.example"])),
+        ),
+        (
+            "new event",
+            with(|v| {
+                v["background"]["events"] = json!(["file.saved", "task.ended", "task.started"])
+            }),
+        ),
+        (
+            "interpreter",
+            with(|v| v["background"]["run"]["interpreter"] = json!("python3")),
+        ),
+        (
+            "background entry",
+            with(|v| v["background"]["run"]["entry"] = json!("bin/other.js")),
+        ),
+    ];
+    for (name, v) in cases {
+        let new = parse(&v).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(adds_reach(&accepted, &new), "{name}");
+    }
+    let none = {
+        let mut v = full();
+        v["background"] = Value::Null;
+        parse(&v).expect("good")
+    };
+    assert!(
+        adds_reach(&none, &accepted),
+        "a background where there was none"
+    );
+    let read_only = parse(&with(|v| v["viewers"][0]["writes"] = json!(false))).expect("good");
+    assert!(
+        adds_reach(&read_only, &accepted),
+        "a viewer that now writes"
+    );
 }

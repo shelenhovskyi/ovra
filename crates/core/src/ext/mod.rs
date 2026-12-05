@@ -1,14 +1,20 @@
 //! Ovra extensions (ADR 0031, `docs/specs/extensions.md`): what an
-//! extension's `ovra-extension.json` brings and the checks it must pass.
-//! Pure: nothing here reads files or runs anything.
+//! extension's `ovra-extension.json` brings, the checks it must pass, the
+//! sentences the person reads before adding it, and whether an update
+//! brings more than the person accepted. Pure: nothing here reads files or
+//! runs anything.
 
 mod manifest;
+mod reach;
+mod words;
 
 pub use manifest::{
     Background, BackgroundRun, Command, Event, Formatter, Language, LintOutput, Linter,
     MANIFEST_FILE, MAX_MANIFEST_BYTES, Manifest, ManifestError, Run, Server, Setting, SettingKind,
     Viewer, viewer_may_open,
 };
+pub use reach::adds_reach;
+pub use words::sentences;
 
 #[cfg(test)]
 mod tests;
