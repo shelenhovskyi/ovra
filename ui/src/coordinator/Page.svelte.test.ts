@@ -1,7 +1,9 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
+import { reviewInbox } from "../inbox/reviews.svelte";
 import { listCommands } from "../keys/commands";
+import type { ReviewItem } from "../lib/protocol";
 import { closeContextMenu, contextMenu, type MenuItem } from "../menu/context-menu.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { quickBox } from "./quick.svelte";
@@ -689,4 +691,45 @@ it("says the sites the person allowed, and Undo takes them out of the network li
     "Undid my answer to b1: appleid.apple.com no longer allowed.",
   ]);
   expect(target.querySelector('[data-testid="coordinator-answered-row"]')).toBeNull();
+});
+
+it("says when it kept a task's work itself, its check passed, with Undo", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Fix the login", { state: "idle" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  core.reviews = [
+    {
+      id: "r1",
+      project: "p1",
+      session: lead.id,
+      state: "approved",
+      auto_kept: true,
+      can_undo_keep: true,
+      not_copied: [],
+      files: [{ path: "a.rs", by: "agent" }],
+      git_changes: [],
+    } as unknown as ReviewItem,
+  ];
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  void reviewInbox(core).show("p1");
+  await settle();
+  core.say("p1", {
+    kind: "report",
+    items: [{ task: "t1", session: lead.id, outcome: { state: "done", decided: "approved" }, kept: ["a.rs"] }],
+  });
+  await settle();
+  const line = target.querySelector('[data-testid="report-decided"]');
+  expect(line?.textContent?.replace(/\s+/g, " ").trim()).toBe("Decided: kept it, its check passed. Undo");
+  line?.querySelector("button")?.click();
+  await settle();
+  expect(core.sent("review.undo_keep").map((c) => c.params)).toEqual([{ id: "r1" }]);
 });

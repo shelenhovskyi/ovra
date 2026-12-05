@@ -29,11 +29,12 @@ import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import Centre from "../centre/Centre.svelte";
 import { cards, factsOf } from "../home/cards";
+import { reviewInbox } from "../inbox/reviews.svelte";
 import { isApple } from "../keys/shortcut";
 import { rise } from "../kit/motion";
 import Pulse from "../kit/Pulse.svelte";
 import { type Word, word, wordStatus } from "../kit/status";
-import type { CoordinatorEntry, Decides, Project } from "../lib/protocol";
+import type { CoordinatorEntry, Decides, Project, ReviewItem } from "../lib/protocol";
 import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
@@ -58,6 +59,7 @@ const threads = coordinatorThread(transport);
 const box = coordinatorBox(transport);
 const sessions = agentSessions(transport);
 const needs = liveNeeds(transport);
+const reviews = reviewInbox(transport);
 
 const project = $derived(workspace.project);
 const all = $derived(project ? threads.entries(project.id) : []);
@@ -160,6 +162,20 @@ const answeredRows = $derived.by(() => {
     if (role.kind === "coordinator" && inProject(session)) tasks.set(role.task, session);
   return answeredByYou(boards.entries, tasks, seen, Date.now());
 });
+
+/** The task's items Ovra kept itself (On its own, or Keep changes: Automatically): its report says so, with Undo. */
+function keptForYou(task: string): ReviewItem[] {
+  return reviews.items.filter(
+    (i) =>
+      i.auto_kept &&
+      i.state === "approved" &&
+      (sessions.roles.get(i.session) as { task?: string } | undefined)?.task === task,
+  );
+}
+
+async function undoKept(items: readonly ReviewItem[]): Promise<void> {
+  for (const item of items) if (!(await reviews.undoKeep(item.id))) error = "Could not undo it. Try again.";
+}
 
 /** After an answer, the focus goes to the next thing that waits, else to the box. */
 function focusNext(): void {
@@ -665,6 +681,7 @@ export function focus(): void {
                 <ul class="lines">
                   {#each view.rows as row (row.item.task)}
                     {@const kept = keptWords(row.item.kept)}
+                    {@const auto = keptForYou(row.item.task)}
                     <li>
                       <TaskLine
                         title={titleOf(row.item.session)}
@@ -672,6 +689,16 @@ export function focus(): void {
                         onclick={() => workspace.openTask(row.item.session)}
                       />
                       {#if kept}<p class="said-text" data-testid="report-kept">{kept}</p>{/if}
+                      {#if auto.length > 0}
+                        <p class="said-text" data-testid="report-decided">
+                          Decided: kept it, its check passed.
+                          {#if auto.every((i) => i.can_undo_keep)}<button
+                              type="button"
+                              class="name"
+                              onclick={() => void undoKept(auto)}>Undo</button
+                            >{/if}
+                        </p>
+                      {/if}
                     </li>
                   {/each}
                 </ul>

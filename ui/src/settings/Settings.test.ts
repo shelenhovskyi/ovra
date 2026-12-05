@@ -628,9 +628,13 @@ it("takes the recommended answer after 30 minutes only once the person turns it 
 
 it("keeps a task's changes automatically until the person picks their own review", async () => {
   const core = new FakeAgentCore();
+  // The project's Coordinator decides On its own: it keeps work whatever this says, and the field tells.
+  core.decides.set("p1", "alone");
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   const target = document.createElement("div");
   document.body.append(target);
-  const app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+  const app = mount(TestHost, { target, props: { transport: core, workspace } });
   cleanup.push(registerSettingsCommands(), () => {
     unmount(app);
     target.remove();
@@ -640,6 +644,8 @@ it("keeps a task's changes automatically until the person picks their own review
     ?.run();
   await settle();
   await settle();
+  const alone = () => target.querySelector("[data-testid=keep-changes-alone]")?.textContent;
+  expect(alone()).toBeUndefined();
   const select = target.querySelector<HTMLSelectElement>("[data-testid=keep-changes]");
   expect(select?.value).toBe("auto");
   if (select) {
@@ -649,6 +655,7 @@ it("keeps a task's changes automatically until the person picks their own review
   await settle();
   expect(core.sent("review.set_auto_keep").map((c) => c.params)).toEqual([{ on: false }]);
   expect(core.autoKeep).toBe(false);
+  expect(alone()).toBe("On its own keeps it in this project.");
 });
 
 it("says what Model and effort does only once it is changed from Auto", async () => {

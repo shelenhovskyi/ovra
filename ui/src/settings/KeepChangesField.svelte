@@ -4,10 +4,18 @@
 // the task asked for review, its check passed and nothing needs the person;
 // Undo stays until a commit. The core keeps the choice.
 import { untrack } from "svelte";
+import { coordinatorThread } from "../coordinator/thread.svelte";
 import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
 
-const { transport } = useOvra();
+const { transport, workspace } = useOvra();
+const threads = coordinatorThread(transport);
+const project = $derived(workspace.project?.id ?? null);
+$effect(() => {
+  if (project) threads.watch(project);
+});
+/** The project's Coordinator decides On its own: it keeps work that passed its check whatever this says (ADR 0028). */
+const alone = $derived(project !== null && threads.decides(project) === "alone");
 let on = $state<boolean | null>(null);
 let error = $state<string | null>(null);
 
@@ -45,11 +53,17 @@ async function set(value: boolean): Promise<void> {
     </select>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </div>
+  {#if !on && alone}<p class="note" data-testid="keep-changes-alone">On its own keeps it in this project.</p>{/if}
 {/if}
 
 <style>
   .xrow {
     min-height: calc(44px - 2 * var(--sp-2));
+  }
+  .note {
+    margin: 0;
+    color: var(--text-2);
+    font: var(--t-small);
   }
   .error {
     margin: 0;
