@@ -1,0 +1,47 @@
+---
+source: crates/core/src/ext/tools/tests.rs
+assertion_line: 107
+expression: found
+---
+[
+  {
+    "line": 3,
+    "column": 5,
+    "end_line": null,
+    "end_column": null,
+    "severity": "error",
+    "message": "undefined name 'x'",
+    "source": "Lint",
+    "code": null
+  },
+  {
+    "line": 7,
+    "column": 1,
+    "end_line": null,
+    "end_column": null,
+    "severity": "warning",
+    "message": "unused variable",
+    "source": "Lint",
+    "code": null
+  },
+  {
+    "line": 9,
+    "column": null,
+    "end_line": null,
+    "end_column": null,
+    "severity": "info",
+    "message": "from stdin, no column",
+    "source": "Lint",
+    "code": null
+  },
+  {
+    "line": 2,
+    "column": 1,
+    "end_line": null,
+    "end_column": null,
+    "severity": "warning",
+    "message": "a message with no severity",
+    "source": "Lint",
+    "code": null
+  }
+]

@@ -403,7 +403,7 @@ fn check_not_ovra(field: &str, text: &str, builtin: bool) -> Checked {
 /// Characters that hide, reorder or break text: controls, every space but
 /// U+0020, line and paragraph separators, format characters (bidi marks,
 /// zero-width characters, tags), fillers and variation selectors.
-fn hidden(c: char) -> bool {
+pub(crate) fn hidden(c: char) -> bool {
     (c.is_whitespace() && c != ' ')
         || c.is_control()
         || matches!(c,

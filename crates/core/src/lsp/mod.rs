@@ -6,7 +6,7 @@
 //! [`LanguageServers`](crate::services::LanguageServers) service's.
 
 mod answer;
-mod uris;
+pub(crate) mod uris;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;

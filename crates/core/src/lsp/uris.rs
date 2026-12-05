@@ -281,7 +281,7 @@ fn encode(text: &str) -> String {
 }
 
 /// Percent-decodes `text`; `None` if it is not valid UTF-8 after decoding.
-fn decode(text: &str) -> Option<String> {
+pub(crate) fn decode(text: &str) -> Option<String> {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;

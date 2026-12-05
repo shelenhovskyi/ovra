@@ -8,6 +8,13 @@ mod accepted;
 pub(crate) mod handle;
 mod manifest;
 mod reach;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "formatters and linters run from the next commit on"
+    )
+)]
 mod tools;
 mod words;
 

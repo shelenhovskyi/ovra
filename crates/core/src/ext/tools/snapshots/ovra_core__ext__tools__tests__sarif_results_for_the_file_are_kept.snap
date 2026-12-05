@@ -1,0 +1,37 @@
+---
+source: crates/core/src/ext/tools/tests.rs
+assertion_line: 89
+expression: found
+---
+[
+  {
+    "line": 1,
+    "column": 8,
+    "end_line": 1,
+    "end_column": 10,
+    "severity": "error",
+    "message": "`os` imported but unused",
+    "source": "Ruff",
+    "code": "F401"
+  },
+  {
+    "line": 3,
+    "column": null,
+    "end_line": null,
+    "end_column": null,
+    "severity": "warning",
+    "message": "Line too long",
+    "source": "Ruff",
+    "code": "E501"
+  },
+  {
+    "line": 1,
+    "column": null,
+    "end_line": null,
+    "end_column": null,
+    "severity": "info",
+    "message": "about the input",
+    "source": "Ruff",
+    "code": null
+  }
+]
