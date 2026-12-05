@@ -18,6 +18,14 @@ fn main() {
         "ovra_global_shortcut",
         "ovra_notice",
         "ovra_zoom",
+        "ovra_screen_open",
+        "ovra_screen_place",
+        "ovra_screen_close",
+        // An extension screen's bridge (`src/screens.rs`), for
+        // `capabilities/ext-screen.json` only.
+        "ext_ready",
+        "ext_changed",
+        "ext_open",
     ]);
     remote_builds();
     if let Err(err) = tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))

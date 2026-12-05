@@ -40,6 +40,21 @@ pub(crate) fn remote_only(webview: &tauri::Webview) -> Result<HostId, String> {
     }
 }
 
+/// The screen number of an extension screen's webview, `ext-screen-<n>`
+/// (`capabilities/ext-screen.json`); `None` for every other label.
+pub(crate) fn screen(label: &str) -> Option<u64> {
+    let digits = label.strip_prefix("ext-screen-")?;
+    if digits.is_empty() || digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// The calling extension screen's number; refuses any other webview.
+pub(crate) fn screen_only(webview: &tauri::Webview) -> Result<u64, String> {
+    screen(webview.label()).ok_or_else(|| "not an extension's screen".to_owned())
+}
+
 /// Refuses any webview but the main window's and remote windows'.
 pub(crate) fn main_or_remote(webview: &tauri::Webview) -> Result<Caller, String> {
     caller(webview.label()).ok_or_else(|| "this window may not do this".to_owned())
@@ -75,6 +90,29 @@ mod tests {
         }
     }
 
+    #[test]
+    fn only_numbered_screen_labels_are_screens() {
+        assert_eq!(screen("ext-screen-1"), Some(1));
+        assert_eq!(screen("ext-screen-42"), Some(42));
+        for refused in [
+            "main",
+            "ssh-devbox",
+            "ext-screen-",
+            "ext-screen-0",
+            "ext-screen-01",
+            "ext-screen-1a",
+            "ext-screen--1",
+            "ext-screen-+1",
+            "ext-screen-1 ",
+            "ext-screen-main",
+            "ext-screen-99999999999999999999",
+            "ext-probe",
+            "Ext-screen-1",
+        ] {
+            assert_eq!(screen(refused), None, "{refused:?}");
+        }
+    }
+
     fn capability(name: &str) -> serde_json::Value {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("capabilities")
@@ -103,5 +141,34 @@ mod tests {
             checked += 1;
         }
         assert!(checked >= 2, "no capabilities read from {}", dir.display());
+    }
+
+    fn permissions(name: &str) -> Vec<String> {
+        capability(name)["permissions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|p| p.as_str().unwrap_or_default().to_owned())
+            .collect()
+    }
+
+    /// A screen reaches the three bridge commands and nothing else, and no
+    /// other webview reaches them.
+    #[test]
+    fn screens_reach_only_the_bridge_and_only_screens_reach_it() {
+        let bridge = ["allow-ext-ready", "allow-ext-changed", "allow-ext-open"];
+        let json = capability("ext-screen.json");
+        assert_eq!(json["webviews"], serde_json::json!(["ext-screen-*"]));
+        assert_eq!(json.get("remote"), None);
+        assert_eq!(permissions("ext-screen.json"), bridge);
+        for other in ["main.json", "remote.json"] {
+            let granted = permissions(other);
+            assert!(
+                bridge.iter().all(|b| !granted.iter().any(|g| g == b)),
+                "{other}: {granted:?}"
+            );
+            let webviews = capability(other)["webviews"].to_string();
+            assert!(!webviews.contains("ext-"), "{other}: {webviews}");
+        }
     }
 }

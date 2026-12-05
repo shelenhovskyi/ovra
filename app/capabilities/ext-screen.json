@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "ext-screen",
+  "description": "An extension's screen (docs/specs/extensions.md, level 4): a child webview of the main window that runs the extension's own page. Only the bridge, tied to the one file the screen was opened for; no other command, no plugin, no window or core permission. Keep this list minimal: every entry is reviewed by a human (CODEOWNERS).",
+  "webviews": ["ext-screen-*"],
+  "permissions": ["allow-ext-ready", "allow-ext-changed", "allow-ext-open"]
+}

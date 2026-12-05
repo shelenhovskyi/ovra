@@ -15,6 +15,7 @@ mod notices;
 mod outside;
 mod preview;
 mod remote;
+mod screens;
 mod window_state;
 
 use std::sync::Arc;
@@ -73,6 +74,12 @@ fn ovra_subscribe(
     }
     mailboxes.set(label, channel);
     remotes.replay(&mailboxes, label);
+    // The main page started again: the screens it laid out are gone.
+    if label == "main"
+        && let Some(screens) = webview.try_state::<screens::Screens>()
+    {
+        screens.close_all(webview.app_handle());
+    }
     Ok(())
 }
 
@@ -317,8 +324,12 @@ fn keep_drop(
     let Some(importer) = window.try_state::<Importer>() else {
         return;
     };
-    let id = importer.drops.put(paths.to_vec(), Instant::now());
     let at = css_point(window, at);
+    // A drop onto an extension's screen is the screen's, never the project's.
+    if over_screen(window, at) {
+        return;
+    }
+    let id = importer.drops.put(paths.to_vec(), Instant::now());
     let frame = DropFrame {
         id,
         paths: paths
@@ -339,10 +350,19 @@ fn on_drag_over(window: &tauri::Window, at: Option<tauri::PhysicalPosition<f64>>
     if window.label() != "main" {
         return;
     }
-    let at = at.map(|at| css_point(window, at));
+    let at = at
+        .map(|at| css_point(window, at))
+        .filter(|at| !over_screen(window, *at));
     if let Some(mailboxes) = window.try_state::<mailbox::Mailboxes>() {
         mailboxes.send("main", json!({ "dragOver": at }));
     }
+}
+
+/// Whether an extension's screen lies under `at`.
+fn over_screen(window: &tauri::Window, at: tauri::LogicalPosition<f64>) -> bool {
+    window
+        .try_state::<screens::Screens>()
+        .is_some_and(|screens| screens.covers(at.x, at.y))
 }
 
 /// A drag position from the window's drop handler in CSS pixels. Tauri
@@ -495,6 +515,11 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         confirmed: std::sync::atomic::AtomicBool::new(false),
     });
     app.manage(ServersDir(servers_dir));
+    app.manage(screens::Screens::start(
+        app.handle(),
+        core.clone(),
+        &data_dir,
+    ));
     app.manage(remote::Remotes::new(ssh));
     app.manage(mailbox::Mailboxes::default());
     notices::setup(app.handle());
@@ -512,6 +537,18 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     tauri::async_runtime::spawn(async move {
         // A lagging window gets `info.resync` and keeps receiving.
         while let Some(event) = Core::next_event(&mut events).await {
+            // A screen whose extension went off closes.
+            if matches!(
+                event,
+                ovra_core::protocol::Event::Ext(ovra_core::protocol::ext::ExtEvent::Changed)
+            ) {
+                let app = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Some(screens) = app.try_state::<screens::Screens>() {
+                        screens.close_gone(&app).await;
+                    }
+                });
+            }
             // The laptop's events reach its own window only.
             let frame = ovra_transport::event_frame(event);
             handle
@@ -612,6 +649,8 @@ fn main() {
         // Windows open at their last size and place, inside the screen.
         .plugin(window_state::plugin())
         .plugin(window_state::fit_plugin())
+        // Extension screens' own path (`screens.rs`).
+        .register_asynchronous_uri_scheme_protocol("ovra-ext", screens::serve)
         .setup(|app| {
             // An error returned here would abort the process from inside
             // macOS's launch event: a "quit unexpectedly" report instead of
@@ -661,7 +700,13 @@ fn main() {
             ovra_attention,
             ovra_global_shortcut,
             ovra_notice,
-            ovra_zoom
+            ovra_zoom,
+            screens::ovra_screen_open,
+            screens::ovra_screen_place,
+            screens::ovra_screen_close,
+            screens::ext_ready,
+            screens::ext_changed,
+            screens::ext_open
         ])
         .build(tauri::generate_context!());
     match result {
