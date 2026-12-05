@@ -17,6 +17,8 @@ pub(crate) struct State {
     service: Arc<dyn Extensions>,
     /// Held while the person's choices are read, changed and written back.
     changing: Mutex<Removed>,
+    /// The screens open now (`screens.rs`).
+    pub(super) screens: Mutex<super::screens::Screens>,
 }
 
 /// What `ext.remove` dropped in this run, for `ext.undo_remove`: the
@@ -28,7 +30,12 @@ impl State {
         Self {
             service,
             changing: Mutex::new(BTreeMap::new()),
+            screens: Mutex::default(),
         }
+    }
+
+    pub(super) fn service(&self) -> &dyn Extensions {
+        self.service.as_ref()
     }
 }
 
@@ -50,8 +57,10 @@ pub(crate) async fn handle(core: &Core, request: ExtRequest) -> Result<Response,
             let found = super::run::lint(core, &project, &path, &text).await?;
             return Ok(Response::Ext(ExtResponse::Linted(found)));
         }
-        // No screen is offered anywhere yet.
-        ExtRequest::Viewers { .. } => return Ok(Response::Ext(ExtResponse::Viewers(Vec::new()))),
+        ExtRequest::Viewers { project, path } => {
+            let offered = super::screens::viewers(core, &project, &path).await?;
+            return Ok(Response::Ext(ExtResponse::Viewers(offered)));
+        }
         request => request,
     };
     let removing = match &request {
@@ -89,7 +98,8 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
     match request {
         ExtRequest::List { project } => {
             let no_sandbox = core.language_servers().sandbox().is_none();
-            let rows = list(service, project.as_ref(), no_sandbox)?;
+            let screens = core.screens_here();
+            let rows = list(service, project.as_ref(), no_sandbox, screens)?;
             Ok((Response::Ext(ExtResponse::List(rows)), false))
         }
         ExtRequest::Inspect { folder } => {
@@ -238,6 +248,7 @@ fn list(
     service: &dyn Extensions,
     project: Option<&ProjectId>,
     no_sandbox: bool,
+    screens: super::screens::ScreensHere,
 ) -> Result<Vec<ExtRow>, ProtocolError> {
     let accepted = service.accepted()?.extensions;
     Ok(service
@@ -255,7 +266,7 @@ fn list(
                     let m = folder.manifest;
                     ExtRow {
                         needs_sandbox: no_sandbox && sandboxed(&m),
-                        screens_off: None,
+                        screens_off: screens.off().filter(|_| !m.viewers.is_empty()),
                         sentences: sentences(&m),
                         id,
                         name: m.name,
@@ -295,6 +306,12 @@ pub(crate) fn on_in(core: &Core, project: &ProjectId) -> Vec<Manifest> {
     if !core.project_store().get(project).is_ok_and(|p| p.trusted) {
         return Vec::new();
     }
+    on_here(core, project)
+}
+
+/// [`on_in`] for any project, trusted or not: for screens (level 4),
+/// which see only the one file they opened.
+pub(crate) fn on_here(core: &Core, project: &ProjectId) -> Vec<Manifest> {
     let service = core.ext().service.as_ref();
     let Ok(accepted) = service.accepted() else {
         return Vec::new();

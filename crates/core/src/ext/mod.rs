@@ -10,6 +10,7 @@ mod manifest;
 mod reach;
 pub(crate) mod run;
 pub mod screen;
+mod screens;
 mod tools;
 mod words;
 
@@ -20,6 +21,7 @@ pub use manifest::{
     Viewer, folder_path_ok, viewer_may_open,
 };
 pub use reach::adds_reach;
+pub use screens::{OpenedScreen, ScreenFile, ScreensHere};
 pub use tools::{BUILTIN, builtin};
 pub use words::sentences;
 

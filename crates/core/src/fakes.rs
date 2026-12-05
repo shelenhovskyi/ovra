@@ -256,6 +256,8 @@ pub struct MemoryFs {
     pub searches: Mutex<Vec<SearchCancel>>,
     /// Paths under a root that are links leading out of it.
     pub links_out: Mutex<BTreeSet<(PathBuf, String)>>,
+    /// Paths under a root that `list_dir` lists as links.
+    pub links: Mutex<BTreeSet<(PathBuf, String)>>,
 }
 
 impl MemoryFs {
@@ -450,6 +452,11 @@ impl FsService for MemoryFs {
             }
             if entries.is_empty() && !path.is_root() && !self.exists(&root, &path) {
                 return Err(not_found(&path));
+            }
+            for (r, p) in lock(&self.links).iter() {
+                if let Some(name) = p.strip_prefix(&prefix).filter(|_| *r == root) {
+                    entries.insert(name.to_owned(), EntryKind::Symlink);
+                }
             }
             let mut entries: Vec<DirEntry> = entries
                 .into_iter()
