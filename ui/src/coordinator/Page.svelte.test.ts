@@ -547,31 +547,27 @@ it("offers another Claude account on this computer when this project's is signed
   expect(core.sent("agents.set_default_account")[0]?.params).toEqual({ account: "account-1" });
 });
 
-it("keeps the person's latest line and what came after it below what waits, so it never lands mid-chat", async () => {
+it("pins what waits above the box, out of the conversation, which keeps its own order", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Broken build", { state: "failed", message: "exit 1" });
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
-  const order = () =>
+  const talk = () =>
     [...target.querySelectorAll<HTMLElement>(".talk > li")]
       .slice(1)
-      .map((li) =>
-        li.dataset.testid === "coordinator-waits" ? "waits" : li.classList.contains("you") ? "you" : "said",
-      );
-  // Nothing said yet: what waits is the last line.
-  expect(order()).toEqual(["waits"]);
-
+      .map((li) => (li.classList.contains("you") ? "you" : "said"));
+  const waits = () => target.querySelector("[data-testid=coordinator-waits]");
+  // What waits sits right above the box, never in the conversation.
+  expect(waits()?.closest(".dock")?.querySelector("#coordinator-dock")).not.toBeNull();
+  expect(target.querySelector(".talk [data-testid=coordinator-waits]")).toBeNull();
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Fix the build");
   await settle();
-  // The person's line and its answer go under what waits, at the bottom.
-  expect(order()).toEqual(["waits", "you", "said"]);
-
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "these");
   await settle();
-  // The next line moves what waits down above it: the earlier exchange stays where it was.
-  expect(order()).toEqual(["you", "said", "waits", "you", "said"]);
+  // The conversation only grows at its end.
+  expect(talk()).toEqual(["you", "said", "you", "said"]);
 });
 
 it("says how much the Coordinator decides alone, and set to ask first starts a task on the person's Start", async () => {
@@ -604,12 +600,29 @@ it("says how much the Coordinator decides alone, and set to ask first starts a t
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Add a health check endpoint");
   await settle();
   expect(core.sent("orchestration.start")).toHaveLength(0);
-  const proposed = () => target.querySelector("[data-testid=coordinator-proposed]");
-  const startButton = [...(proposed()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Start");
-  startButton?.click();
+  // It waits above the box with the person's words, Start and Not now.
+  const proposal = () => target.querySelector("[data-testid=coordinator-proposal]");
+  const button = (name: string) =>
+    [...(proposal()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === name);
+  expect(proposal()?.textContent).toContain("Start “Add a health check endpoint”?");
+  expect(target.querySelector("[data-testid=coordinator-waits]")?.textContent).toContain("These wait for you:");
+  button("Start")?.click();
   await settle();
   expect(core.sent("coordinator.start")[0]?.params).toEqual({ project: "p1", reply_to: 1 });
   expect(core.sent("orchestration.start")).toHaveLength(1);
   // Started, it is no longer offered.
-  expect(proposed()?.querySelector("button")).toBeNull();
+  expect(proposal()).toBeNull();
+
+  // Not now: it waits no more, and the line it leaves still starts it.
+  type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Add a status page");
+  await settle();
+  button("Not now")?.click();
+  await settle();
+  expect(core.sent("coordinator.not_now")[0]?.params).toMatchObject({ project: "p1" });
+  expect(proposal()).toBeNull();
+  const line = target.querySelector("[data-testid=coordinator-not-now]");
+  expect(line?.textContent).toContain("Not started.");
+  line?.querySelector("button")?.click();
+  await settle();
+  expect(core.sent("coordinator.start")).toHaveLength(2);
 });

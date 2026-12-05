@@ -7,6 +7,7 @@ import { untrack } from "svelte";
 import { taskMark } from "../access/levels";
 import { agentSessions } from "../agents/sessions.svelte";
 import { runsAway } from "../approvals/runs-in";
+import { coordinatorThread, openProposals } from "../coordinator/thread.svelte";
 import { registerBoardCommand } from "../keys/board-commands";
 import { announce } from "../kit/announce.svelte";
 import { inside } from "../kit/inside";
@@ -16,7 +17,7 @@ import { useOvra } from "../shell/context";
 import { openProjects } from "../shell/open-projects.svelte";
 import { liveNeeds } from "./live.svelte";
 import NeedsList from "./NeedsList.svelte";
-import { projectOfNeed } from "./project";
+import { intoProject, projectOfNeed } from "./project";
 import { frozen, type Need, waitingTasks } from "./queue";
 import { needsWalk, openNeed } from "./walk.svelte";
 
@@ -26,7 +27,22 @@ const { transport, workspace } = useOvra();
 const live = liveNeeds(transport);
 const sessions = agentSessions(transport);
 
-const count = $derived(waitingTasks(live.list));
+const threads = coordinatorThread(transport);
+/** Tasks a Coordinator proposed that wait for Start, in each open project (Checks with you). */
+/** Every open project, the window's own among them even before it joined. */
+const projects = $derived.by(() => {
+  const list = openProjects().list;
+  const own = workspace.project;
+  return own && !list.some((p) => p.id === own.id) ? [...list, own] : list;
+});
+$effect(() => {
+  for (const project of projects) threads.watch(project.id);
+});
+/** Tasks a Coordinator proposed that wait for Start, in each open project (Checks with you). */
+const proposed = $derived(
+  projects.flatMap((project) => openProposals(threads.entries(project.id)).map(({ text }) => ({ project, text }))),
+);
+const count = $derived(waitingTasks(live.list) + proposed.length);
 /** The list as it was when it opened; null while closed. */
 let opened = $state<Need[] | null>(null);
 let now = $state(Date.now());
@@ -116,6 +132,17 @@ function projectOf(need: Need): Project | null {
   return open.find((p) => p.id === id) ?? null;
 }
 
+async function openProposed(project: Project): Promise<void> {
+  close();
+  try {
+    await intoProject(transport, workspace, project.id);
+  } catch (err) {
+    announce(`Could not open the project: ${err instanceof Error ? err.message : String(err)}`);
+    return;
+  }
+  workspace.openCoordinator();
+}
+
 function open(need: Need): void {
   close();
   void openNeed(transport, workspace, need);
@@ -151,7 +178,7 @@ $effect(() =>
     <div class="place" {@attach inside}>
       <Popover label="Needs you" onclose={close}>
         <div class="list" data-testid="needs-list">
-          <NeedsList rows={frozen(opened, live.list)} {now} {title} {openTask} {mark} {away} project={projectOf} onopen={open} />
+          <NeedsList rows={frozen(opened, live.list)} {now} {title} {openTask} {mark} {away} project={projectOf} {proposed} onproposed={(p) => void openProposed(p)} onopen={open} />
         </div>
       </Popover>
     </div>

@@ -25,7 +25,9 @@ let {
   mark = () => null,
   away = () => "",
   project = () => null,
+  proposed = [],
   onopen,
+  onproposed = () => {},
 }: {
   rows: Row[];
   /** The clock "waiting 12 min" is read against. */
@@ -41,6 +43,9 @@ let {
   /** The project a row belongs to, marked while several are open (docs/specs/several-projects.md). */
   project?: (need: Need) => Project | null;
   onopen: (need: Need) => void;
+  /** Tasks a Coordinator proposed that wait for Start (Checks with you), first: each opens its Coordinator. */
+  proposed?: { project: Project; text: string }[];
+  onproposed?: (project: Project) => void;
 } = $props();
 
 const { transport } = useOvra();
@@ -116,11 +121,22 @@ function name(need: Need): string {
   >
 {/snippet}
 
-{#if shown.length === 0}
+{#if shown.length === 0 && proposed.length === 0}
   <p class="empty">Nothing is waiting for you.</p>
 {:else}
   {#if failed}<p class="failed" role="alert">{failed}</p>{/if}
   <ul class="rows">
+    {#each proposed as each, i (i)}
+      <li class="task" data-testid="needs-proposal">
+        <div class="row">
+          <button type="button" class="open" onclick={() => onproposed(each.project)}>
+            <span class="lead"><StatusGlyph kind="needs-you" /></span>
+            <span class="what"><span class="name"><Cut text={each.text || "A new task"} /></span></span>
+            <span class="word">Waits to start</span>
+          </button>
+        </div>
+      </li>
+    {/each}
     {#each shown as { row, more } (row.need.key)}
       {@const need = row.need}
       {@const all = [need, ...more]}

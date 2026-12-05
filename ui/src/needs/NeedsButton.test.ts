@@ -254,3 +254,24 @@ it("reads out a count that grows, unless the news was just said", async () => {
   await settle(1000);
   expect(words(target.querySelector(".announcer"))).toBe("Needs you: 1.");
 });
+
+it("counts a task the Coordinator proposed, and its row opens the Coordinator", async () => {
+  const core = new FakeAgentCore();
+  const shop = { id: "p1", name: "shop", root: "/shop", last_opened_ms: null, trusted: false };
+  core.decides.set("p1", "asks");
+  await core.call({ method: "coordinator.send", params: { project: "p1", text: "Fix the login" } });
+  openProjects().join(shop);
+  const workspace = new Workspace();
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const button = target.querySelector<HTMLButtonElement>("[data-testid=needs-button]");
+  expect(words(button)).toBe("Needs you · 1");
+  button?.click();
+  await settle(ARM_MS);
+  const row = target.querySelector<HTMLButtonElement>("[data-testid=needs-proposal] button");
+  expect(words(row)).toBe("Fix the login Waits to start");
+  row?.click();
+  await settle();
+  expect(workspace.selected).toBe("coordinator");
+  expect(target.querySelector("[data-testid=needs-list]")).toBeNull();
+});

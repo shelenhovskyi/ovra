@@ -4,8 +4,8 @@
 // access chip for new tasks), the conversation (the person's messages, the
 // Coordinator's own answers (docs/specs/coordinator-answers.md), the tasks
 // it started and its reports on them (docs/specs/coordinator-lead.md), and
-// what waits for the person now, last or just above their latest line), and
-// the new-task box as the dock.
+// and the new-task box as the dock, with what waits for the person now
+// pinned just above it, out of the conversation's order (owner, 2026-12-05).
 // It never opens the side by itself (its Files button in the corner does,
 // on the project) and never shows a commit form. Lines that arrive while it
 // is on screen are read. Mod+F finds words in the conversation; More copies
@@ -33,7 +33,7 @@ import { isApple } from "../keys/shortcut";
 import { rise } from "../kit/motion";
 import Pulse from "../kit/Pulse.svelte";
 import { type Word, word, wordStatus } from "../kit/status";
-import type { CoordinatorEntry, Decides } from "../lib/protocol";
+import type { CoordinatorEntry, Decides, Project } from "../lib/protocol";
 import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
@@ -42,12 +42,13 @@ import Box from "./Box.svelte";
 import Decided from "./Decided.svelte";
 import { coordinatorBox } from "./dock.svelte";
 import { coordinatorBlocks } from "./export";
+import Proposal from "./Proposal.svelte";
 import Questions from "./Questions.svelte";
 import { decided } from "./questions";
 import { keptWords, reportView, shownReports, sinceWords } from "./report";
 import SetupNote from "./SetupNote.svelte";
 import TaskLine from "./TaskLine.svelte";
-import { coordinatorThread, sinceFresh } from "./thread.svelte";
+import { coordinatorThread, NOT_NOW, openProposals, sinceFresh } from "./thread.svelte";
 import WaitRow from "./WaitRow.svelte";
 import { awayWords, type Said, waits } from "./waits";
 
@@ -65,14 +66,6 @@ let earlier = $state(false);
 /** The last line when the person started over in this window: Undo takes back the start over after it, until they write again. */
 let undoable = $state<number | null>(null);
 const entries = $derived(earlier ? all : fresh.now);
-/**
- * The person's latest line: what waits shows just above it, so their own message and what came
- * after it stay at the bottom, below the standing list, as in any chat (null: what waits is last).
- */
-const waitsBefore = $derived.by(() => {
-  for (let at = entries.length - 1; at >= 0; at--) if (entries[at]?.kind === "you") return entries[at]?.id ?? null;
-  return null;
-});
 const canUndo = $derived(
   fresh.fresh !== null && undoable !== null && fresh.fresh.id > undoable && !fresh.now.some((e) => e.kind === "you"),
 );
@@ -105,6 +98,7 @@ const rows = $derived.by(() => {
   leads.sort((a, b) => (firstAt.get(a) ?? 0) - (firstAt.get(b) ?? 0));
   return leads.map((lead) => ({ lead, wait: by.get(lead) ?? null }));
 });
+const proposals = $derived(openProposals(entries));
 /** The project's open board questions for the person: their own rows, under what else waits. */
 const asked = $derived(project ? needs.list.filter((n) => n.what === "question" && inProject(n.lead)) : []);
 /** One row per task across the reports, in the latest that names it; what needs the person is in the rows of what waits. */
@@ -450,6 +444,16 @@ async function start(reply_to: number): Promise<void> {
   }
 }
 
+async function notNow(reply_to: number): Promise<void> {
+  if (!project) return;
+  try {
+    await threads.notNow(project.id, reply_to);
+    field?.focus();
+  } catch {
+    error = "Could not do it. Try again.";
+  }
+}
+
 /** Puts the focus in the dock (`Mod+N` on this page). */
 export function focus(): void {
   field?.focus();
@@ -539,7 +543,6 @@ export function focus(): void {
             {/if}
           </li>
           {#each entries as entry (entry.id)}
-            {#if entry.id === waitsBefore}{@render waitsNow()}{/if}
             {#if entry.kind === "fresh"}
               <li class="divider" data-entry={entry.id} tabindex="-1" data-testid="coordinator-divider">
                 <p>New conversation</p>
@@ -628,13 +631,9 @@ export function focus(): void {
                 {/each}
               </li>
             {:else if entry.kind === "proposed"}
-              {@const begun = entries.some((e) => e.kind === "started" && e.reply_to === entry.reply_to)}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-proposed" in:rise>
                 <p class="who">Coordinator</p>
                 <p>This needs a task. Shall I start it?</p>
-                {#if !begun}
-                  <p><button type="button" class="btn sm" onclick={() => void start(entry.reply_to)}>Start</button></p>
-                {/if}
               </li>
             {:else if entry.kind === "report"}
               {@const items = reports.get(entry.id)}
@@ -661,6 +660,15 @@ export function focus(): void {
                 {/if}
               </li>
               {/if}
+            {:else if entry.message === NOT_NOW}
+              {@const begun = entries.some((e) => e.kind === "started" && e.reply_to === entry.reply_to)}
+              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-not-now">
+                <p class="who">Coordinator</p>
+                <p>
+                  Not started.{#if !begun}
+                    <button type="button" class="btn quiet sm" onclick={() => void start(entry.reply_to)}>Start</button>{/if}
+                </p>
+              </li>
             {:else}
               <li class="said" data-entry={entry.id} tabindex="-1">
                 <p class="who">Coordinator</p>
@@ -679,12 +687,11 @@ export function focus(): void {
               {/if}
             </li>
           {/if}
-          {#if waitsBefore === null}{@render waitsNow()}{/if}
         </ol>
       </div>
     {/snippet}
     <!-- No announce on a start: the conversation is a log and reads its Started line itself (A11Y-3). -->
-    {#snippet dock()}<Box bind:this={field} {project} id="coordinator-dock" />{/snippet}
+    {#snippet dock()}{@render waitsNow()}<Box bind:this={field} {project} id="coordinator-dock" />{/snippet}
   </Centre>
   <ReplyPoint root={talk} onreply={replyTo} />
 {/if}
@@ -696,16 +703,23 @@ export function focus(): void {
 
 <!-- What waits for the person now: last, or just above their latest line. -->
 {#snippet waitsNow()}
-  {#if rows.length > 0 || asked.length > 0 || decidedRows.length > 0 || away}
-    <li class="said" data-testid="coordinator-waits" in:rise>
-      <p class="who">Coordinator</p>
+  {#if rows.length > 0 || asked.length > 0 || decidedRows.length > 0 || proposals.length > 0 || away}
+    <section class="waits-now" aria-label="Waits for you" data-testid="coordinator-waits" in:rise>
       <p>
-        {away ? `${away} ` : ""}{waiting.length > 0
+        {away ? `${away} ` : ""}{waiting.length > 0 || proposals.length > 0
           ? "These wait for you:"
           : asked.length > 0
             ? "These questions wait for you:"
             : "Nothing waits for you now."}
       </p>
+      {#each project ? proposals : [] as proposal (proposal.reply_to)}
+        <Proposal
+          project={project as Project}
+          text={proposal.text}
+          onstart={() => void start(proposal.reply_to)}
+          onnotnow={() => void notNow(proposal.reply_to)}
+        />
+      {/each}
       {#if rows.length > 0}
         <ul class="waits">
           {#each rows as row, n (row.lead)}
@@ -728,11 +742,23 @@ export function focus(): void {
       {#if asked.length > 0}
         <div class="asked"><Questions list={asked} title={titleOf} project={project?.id ?? ""} /></div>
       {/if}
-    </li>
+    </section>
   {/if}
 {/snippet}
 
 <style>
+  /* What waits, pinned above the box: out of the conversation's order, and it scrolls on its own when long. */
+  .waits-now {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    max-height: 40vh;
+    margin-bottom: var(--sp-2);
+    overflow-y: auto;
+  }
+  .waits-now > p {
+    margin: 0;
+  }
   /* Decides: the position in use reads as picked, the others stay quiet. */
   .chips {
     display: flex;

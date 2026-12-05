@@ -16,10 +16,23 @@ type Log = { entries: CoordinatorEntry[]; unread: number; answering: number[]; d
 /** The row's quiet line: `fresh` while replies wait unread, drawn in the accent. */
 export type RowStatus = { text: string; fresh: boolean };
 
-/** The pinned row's line: replies the person has not seen first, then a kept draft; else none. */
-export function rowStatus(unread: number, draft: string): RowStatus {
+/** The pinned row's line: replies the person has not seen first, then a task that waits for Start, then a kept draft; else none. */
+export function rowStatus(unread: number, draft: string, proposed = 0): RowStatus {
   if (unread > 0) return { text: unread === 1 ? "1 new reply" : `${unread} new replies`, fresh: true };
+  if (proposed > 0) return { text: "Waits to start", fresh: true };
   return { text: draft.trim() ? "Draft kept" : "", fresh: false };
+}
+
+/** Tasks proposed and waiting for the person's Start or Not now (Checks with you), with the person's words. */
+export function openProposals(entries: readonly CoordinatorEntry[]): { reply_to: number; text: string }[] {
+  return entries.flatMap((e) => {
+    if (e.kind !== "proposed") return [];
+    const settled = entries.some(
+      (o) => (o.kind === "started" || o.kind === "not_started") && o.reply_to === e.reply_to,
+    );
+    const asked = entries.find((o) => o.id === e.reply_to);
+    return settled ? [] : [{ reply_to: e.reply_to, text: asked?.kind === "you" ? asked.text : "" }];
+  });
 }
 
 /** The person's line that started the task led by `session`, for "Your message"; null without one. */
@@ -51,6 +64,9 @@ function added(entries: readonly CoordinatorEntry[], entry: CoordinatorEntry): C
 }
 
 const DRAFTS = "ovra.coordinator.drafts";
+
+/** The `not_started` line "Not now" leaves (the core's `NOT_NOW`): its Start still starts the task. */
+export const NOT_NOW = "Not started: you said not now.";
 
 /**
  * A project's text in the Coordinator box, kept in the browser's storage so a reload keeps it ("Draft kept"); with
@@ -161,7 +177,7 @@ export class CoordinatorThreads {
   }
 
   status(project: ProjectId): RowStatus {
-    return rowStatus(this.unread(project), this.drafts.get(project) ?? "");
+    return rowStatus(this.unread(project), this.drafts.get(project) ?? "", openProposals(this.entries(project)).length);
   }
 
   /** The person saw every line: the row goes quiet here at once, and in other windows by the event. */
@@ -196,6 +212,11 @@ export class CoordinatorThreads {
   /** Starts the task the Coordinator proposed for the person's line `reply_to`. */
   async start(project: ProjectId, reply_to: number): Promise<void> {
     await this.transport.call({ method: "coordinator.start", params: { project, reply_to } });
+  }
+
+  /** "Not now" on the task proposed for the person's line `reply_to`: it waits no more; Start on its line still starts it. */
+  async notNow(project: ProjectId, reply_to: number): Promise<void> {
+    await this.transport.call({ method: "coordinator.not_now", params: { project, reply_to } });
   }
 
   /** Starts `project`'s conversation over; the earlier lines stay, folded away. */

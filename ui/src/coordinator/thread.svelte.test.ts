@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import type { CoordinatorEntry } from "../lib/protocol";
 import type { Need } from "../needs/queue";
-import { CoordinatorThreads, Drafts, rowStatus, startedBy } from "./thread.svelte";
+import { CoordinatorThreads, Drafts, openProposals, rowStatus, startedBy } from "./thread.svelte";
 import { awayWords, waits } from "./waits";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -15,6 +15,19 @@ describe("the Coordinator conversation", () => {
       { text: "1 new reply", fresh: true },
       { text: "2 new replies", fresh: true },
     ]);
+  });
+
+  it("says a proposed task waits to start until Start or Not now settles it", () => {
+    const entries: CoordinatorEntry[] = [
+      { id: 1, at_ms: 0, kind: "you", text: "Fix the login" },
+      { id: 2, at_ms: 1, kind: "proposed", reply_to: 1 },
+      { id: 3, at_ms: 2, kind: "you", text: "Add dark mode" },
+      { id: 4, at_ms: 3, kind: "proposed", reply_to: 3 },
+      { id: 5, at_ms: 4, kind: "not_started", reply_to: 3, message: "Not started: you said not now." },
+    ];
+    expect(openProposals(entries)).toEqual([{ reply_to: 1, text: "Fix the login" }]);
+    expect(rowStatus(0, "x", 1)).toEqual({ text: "Waits to start", fresh: true });
+    expect(rowStatus(1, "", 1).text).toBe("1 new reply");
   });
 
   it("finds the person's line that started a task", () => {
