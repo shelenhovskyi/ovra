@@ -56,6 +56,9 @@ struct Screen {
     project: ProjectId,
     path: String,
     ext: String,
+    /// The extension's hash and the viewer's entry it opened with.
+    hash: String,
+    entry: String,
     writes: bool,
     /// What `ext_ready` answers, until it was asked once.
     ready: Option<Value>,
@@ -112,10 +115,10 @@ impl Core {
         if !theme_ok(&theme) {
             return Err(ProtocolError::new(ErrorCode::BadRequest, "not a theme"));
         }
-        let Some((manifest, viewer)) = offered(self, project, path)
+        let Some((hash, manifest, viewer)) = offered(self, project, path)
             .await?
             .into_iter()
-            .find(|(m, _)| m.id == ext)
+            .find(|(_, m, _)| m.id == ext)
         else {
             return Err(ProtocolError::new(
                 ErrorCode::Forbidden,
@@ -167,6 +170,8 @@ impl Core {
                 project: project.clone(),
                 path: path.to_owned(),
                 ext: ext.to_owned(),
+                hash,
+                entry: viewer.entry.clone(),
                 writes: viewer.writes,
                 ready: Some(ready),
             },
@@ -216,23 +221,28 @@ impl Core {
         self.screens().open.remove(&n);
     }
 
-    /// The open screens that may no longer be open: screens went off, or
-    /// their extension is off, removed or changed. The app closes them.
+    /// The open screens that may no longer be open: screens went off;
+    /// their extension is off, removed or changed since the screen opened;
+    /// or it no longer offers that screen, as it opened, for the file. The
+    /// app closes them.
     pub async fn screens_gone(&self) -> Vec<u64> {
-        let open: Vec<(u64, ProjectId, String)> = self
+        type Opened = (u64, ProjectId, String, (String, String, String, bool));
+        let open: Vec<Opened> = self
             .screens()
             .open
             .iter()
-            .map(|(n, s)| (*n, s.project.clone(), s.ext.clone()))
+            .map(|(n, s)| {
+                let seen = (s.ext.clone(), s.hash.clone(), s.entry.clone(), s.writes);
+                (*n, s.project.clone(), s.path.clone(), seen)
+            })
             .collect();
         let mut gone = Vec::new();
-        for (n, project, ext) in open {
-            let on = self.screens_here() == ScreensHere::On
-                && screens_on(self, &project)
-                    .await
-                    .iter()
-                    .any(|m| m.id == ext && !m.viewers.is_empty());
-            if !on {
+        for (n, project, path, seen) in open {
+            let offers = offered(self, &project, &path).await.unwrap_or_default();
+            let still = offers
+                .into_iter()
+                .any(|(hash, m, v)| (m.id, hash, v.entry, v.writes) == seen);
+            if !still {
                 gone.push(n);
             }
         }
@@ -267,9 +277,9 @@ fn no_screen() -> ProtocolError {
 /// The extensions whose screens may open in `project`, read off the
 /// async threads: it hashes their files. Any project, trusted or not: a
 /// screen sees only the one file it opened.
-async fn screens_on(core: &Core, project: &ProjectId) -> Vec<Manifest> {
+async fn screens_on(core: &Core, project: &ProjectId) -> Vec<(String, Manifest)> {
     let (core, project) = (core.clone(), project.clone());
-    tokio::task::spawn_blocking(move || handle::on_here(&core, &project))
+    tokio::task::spawn_blocking(move || handle::on_here_hashed(&core, &project))
         .await
         .unwrap_or_default()
 }
@@ -283,21 +293,22 @@ pub(crate) async fn viewers(
     Ok(offered(core, project, path)
         .await?
         .into_iter()
-        .map(|(m, v)| ExtViewer {
+        .map(|(_, m, v)| ExtViewer {
             ext: m.id,
             title: v.title,
         })
         .collect())
 }
 
-/// Each extension's first screen for the file at `path`, when screens
-/// are on here and a screen may open that file: a name a viewer may
-/// claim, and a plain file with no link on the way to it.
+/// Each extension's first screen for the file at `path`, with the
+/// extension's hash, when screens are on here and a screen may open that
+/// file: a name a viewer may claim, and a plain file with no link on the
+/// way to it.
 async fn offered(
     core: &Core,
     project: &ProjectId,
     path: &str,
-) -> Result<Vec<(Manifest, Viewer)>, ProtocolError> {
+) -> Result<Vec<(String, Manifest, Viewer)>, ProtocolError> {
     let rel = RelPath::parse(path)?;
     let root = core.root(project)?;
     if core.screens_here() != ScreensHere::On || !viewer_may_open(path) {
@@ -329,10 +340,10 @@ async fn offered(
     Ok(screens_on(core, project)
         .await
         .into_iter()
-        .filter_map(|mut m| {
+        .filter_map(|(hash, mut m)| {
             let at = m.viewers.iter().position(|v| files_match(&v.files, name))?;
             let viewer = m.viewers.swap_remove(at);
-            Some((m, viewer))
+            Some((hash, m, viewer))
         })
         .collect())
 }

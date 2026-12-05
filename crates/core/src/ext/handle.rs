@@ -312,6 +312,14 @@ pub(crate) fn on_in(core: &Core, project: &ProjectId) -> Vec<Manifest> {
 /// [`on_in`] for any project, trusted or not: for screens (level 4),
 /// which see only the one file they opened.
 pub(crate) fn on_here(core: &Core, project: &ProjectId) -> Vec<Manifest> {
+    on_here_hashed(core, project)
+        .into_iter()
+        .map(|(_, m)| m)
+        .collect()
+}
+
+/// [`on_here`] with each extension's hash.
+pub(crate) fn on_here_hashed(core: &Core, project: &ProjectId) -> Vec<(String, Manifest)> {
     let service = core.ext().service.as_ref();
     let Ok(accepted) = service.accepted() else {
         return Vec::new();
@@ -327,7 +335,7 @@ pub(crate) fn on_here(core: &Core, project: &ProjectId) -> Vec<Manifest> {
         .filter(|(id, ext)| {
             ext.on && !ext.off_in.contains(project) && hashes.get(id) == Some(&ext.hash)
         })
-        .map(|(_, ext)| ext.manifest)
+        .map(|(_, ext)| (ext.hash, ext.manifest))
         .collect()
 }
 

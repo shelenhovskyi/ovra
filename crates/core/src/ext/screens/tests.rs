@@ -34,6 +34,7 @@ fn manifest(writes: bool) -> Vec<u8> {
 
 struct Test {
     core: Core,
+    ext: Arc<FakeExtensions>,
     fs: Arc<MemoryFs>,
     p1: ProjectId,
     events: tokio::sync::broadcast::Receiver<Event>,
@@ -49,17 +50,19 @@ async fn setup(writes: bool) -> Test {
         ],
     );
     let fs = Arc::new(MemoryFs::default());
+    let ext_service = ext.clone();
     fs.put(Path::new(ROOT), "data/a.csv", "a,b\n1,2\n");
     fs.put(Path::new(ROOT), "data/a.txt", "text");
     fs.put(Path::new(ROOT), ".git/b.csv", "x");
     let core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
-        .extensions(ext)
+        .extensions(ext_service)
         .fs(fs.clone())
         .build();
     let t = Test {
         events: core.subscribe(),
         core,
+        ext: ext.clone(),
         fs,
         p1: ProjectId("p1".into()),
     };
@@ -72,6 +75,26 @@ async fn setup(writes: bool) -> Test {
     t.call("ext.add", json!({"folder": PICKED, "hash": seen.hash}))
         .await;
     t
+}
+
+/// The person adds a new copy of the extension: its manifest from
+/// `manifest(writes)` and its page saying `page`.
+async fn update(t: &Test, writes: bool, page: &[u8]) {
+    let folder = test_path!("/picked/csv-2");
+    t.ext.put_folder(
+        folder,
+        &[
+            ("ovra-extension.json", &manifest(writes)),
+            ("view/index.html", page),
+        ],
+    );
+    let Response::Ext(ExtResponse::Inspected(seen)) =
+        t.call("ext.inspect", json!({"folder": folder})).await
+    else {
+        panic!("not inspected");
+    };
+    t.call("ext.add", json!({"folder": folder, "hash": seen.hash}))
+        .await;
 }
 
 impl Test {
@@ -321,4 +344,31 @@ async fn the_served_path_answers_only_the_screen_opened_for_it() {
     }
     t.core.close_screen(n);
     assert_eq!(t.core.serve_screen(Some(n), true, page).status, 403);
+}
+
+#[tokio::test]
+async fn a_screen_goes_when_its_extension_or_file_is_no_longer_as_it_opened() {
+    let t = setup(true).await;
+    t.core.set_screens(ScreensHere::On);
+    let n = t.open(None).await;
+    update(&t, true, b"<p>table</p>").await;
+    assert!(t.core.screens_gone().await.is_empty(), "the same files");
+    update(&t, true, b"<p>table 2</p>").await;
+    assert_eq!(t.core.screens_gone().await, [n], "changed files");
+    t.core.close_screen(n);
+    let n = t.open(None).await;
+    update(&t, false, b"<p>table 2</p>").await;
+    assert_eq!(t.core.screens_gone().await, [n], "no longer writes");
+    t.core.close_screen(n);
+    let n = t.open(None).await;
+    assert!(t.core.screens_gone().await.is_empty());
+    t.fs.links
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert((ROOT.into(), "data".into()));
+    assert_eq!(
+        t.core.screens_gone().await,
+        [n],
+        "its file is behind a link"
+    );
 }
