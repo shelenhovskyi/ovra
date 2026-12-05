@@ -1,0 +1,318 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use crate::Core;
+use crate::fakes::{FakeExtensions, FakeLanguageServers, MemoryProjects};
+use crate::protocol::agents::ProjectAgentConfig;
+use crate::protocol::ext::{ExtDiagnostic, ExtResponse};
+use crate::protocol::lsp::LspResponse;
+use crate::protocol::projects::ProjectId;
+use crate::protocol::{ErrorCode, ProtocolError, Request, Response};
+use crate::services::{ProjectStore, ToolOutput};
+use crate::test_path;
+
+const ROOT: &str = test_path!("/work/a");
+const ZIG: &str = test_path!("/picked/zig");
+
+struct Test {
+    core: Core,
+    store: Arc<MemoryProjects>,
+    servers: Arc<FakeLanguageServers>,
+}
+
+fn output(stdout: &str, success: bool) -> crate::services::Result<ToolOutput> {
+    Ok(ToolOutput {
+        stdout: stdout.as_bytes().to_vec(),
+        cut: false,
+        success,
+    })
+}
+
+async fn setup(trusted: bool, sandbox: bool) -> Test {
+    let store = Arc::new(MemoryProjects::default());
+    let mut servers = FakeLanguageServers::default();
+    if !sandbox {
+        servers.sandbox = None;
+    }
+    let servers = Arc::new(servers);
+    let ext = Arc::new(FakeExtensions::default());
+    let manifest = json!({
+        "id": "acme.zig",
+        "name": "Zig",
+        "version": "1.0.0",
+        "languages": [{ "language": "zig", "files": ["*.zig"], "server": { "program": "zls" } }],
+        "formatters": [{ "name": "zig fmt", "files": ["*.zig"], "program": "zig", "args": ["fmt", "--stdin"] }],
+        "linters": [{
+            "name": "zlint", "files": ["*.zig"], "program": "zlint",
+            "args": ["${file}"], "output": "lines"
+        }]
+    });
+    ext.put_folder(
+        ZIG,
+        &[("ovra-extension.json", manifest.to_string().as_bytes())],
+    );
+    let core = Core::builder("test")
+        .projects(store.clone())
+        .lsp(servers.clone())
+        .extensions(ext)
+        .build();
+    let t = Test {
+        core,
+        store,
+        servers,
+    };
+    t.call(json!({"method": "projects.add", "params": {"root": ROOT}}))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    if trusted {
+        t.trust();
+    }
+    let seen = match t
+        .call(json!({"method": "ext.inspect", "params": {"folder": ZIG}}))
+        .await
+    {
+        Ok(Response::Ext(ExtResponse::Inspected(i))) => i,
+        other => panic!("unexpected {other:?}"),
+    };
+    let add = json!({"method": "ext.add", "params": {"folder": ZIG, "hash": seen.hash}});
+    t.call(add).await.unwrap_or_else(|e| panic!("{e}"));
+    t
+}
+
+impl Test {
+    fn trust(&self) {
+        let config = ProjectAgentConfig {
+            fingerprint: "f".into(),
+            items: Vec::new(),
+        };
+        let p1 = ProjectId("p1".into());
+        assert!(self.store.set_trusted(&p1, Some(config)).is_ok());
+    }
+
+    async fn call(&self, json: Value) -> Result<Response, ProtocolError> {
+        let request: Request = serde_json::from_value(json).unwrap_or_else(|e| panic!("{e}"));
+        self.core.handle(request).await
+    }
+
+    async fn format(&self, path: &str) -> Result<Option<String>, ProtocolError> {
+        let params = json!({"project": "p1", "path": path, "text": "x  =1\n"});
+        match self
+            .call(json!({"method": "ext.format", "params": params}))
+            .await?
+        {
+            Response::Ext(ExtResponse::Formatted(text)) => Ok(text),
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    async fn lint(&self, path: &str) -> Vec<ExtDiagnostic> {
+        let params = json!({"project": "p1", "path": path, "text": "import os\n"});
+        match self
+            .call(json!({"method": "ext.lint", "params": params}))
+            .await
+        {
+            Ok(Response::Ext(ExtResponse::Linted(found))) => found,
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn nothing_runs_for_an_untrusted_project_or_without_the_sandbox() {
+    for (trusted, sandbox, refusal) in [
+        (false, true, ErrorCode::Forbidden),
+        (true, false, ErrorCode::Unavailable),
+    ] {
+        let t = setup(trusted, sandbox).await;
+        t.servers.tool("black", output("x = 1\n", true));
+        t.servers.tool("ruff", output("{}", false));
+        let code = t.format("src/app.py").await.map_err(|e| e.code);
+        assert_eq!(code, Err(refusal));
+        assert_eq!(t.lint("src/app.py").await, []);
+        assert_eq!(t.servers.runs(), []);
+        let rows = t.call(json!({"method": "ext.list", "params": {}})).await;
+        let Ok(Response::Ext(ExtResponse::List(rows))) = rows else {
+            panic!("unexpected {rows:?}");
+        };
+        // The page says so where it is the sandbox that is missing.
+        assert_eq!(rows[0].needs_sandbox, !sandbox);
+    }
+}
+
+#[tokio::test]
+async fn the_first_installed_formatter_formats_through_the_service() {
+    let t = setup(true, true).await;
+    t.servers.tool("black", output("x = 1\n", true));
+    assert_eq!(t.format("src/app.py").await, Ok(Some("x = 1\n".into())));
+    let runs = t.servers.runs();
+    // Ruff comes first in Ovra's own table but is not installed.
+    let programs: Vec<&str> = runs.iter().map(|r| r.program.as_str()).collect();
+    assert_eq!(programs, ["ruff", "black"]);
+    let black = &runs[1];
+    let file = std::path::Path::new(ROOT).join("src").join("app.py");
+    let file = file.display().to_string();
+    assert_eq!(black.cache, "ovra.languages.formatter2");
+    assert_eq!(black.args, ["--quiet", "--stdin-filename", &*file, "-"]);
+    assert_eq!(black.root, std::path::Path::new(ROOT));
+    assert_eq!(black.input, "x  =1\n");
+    assert_eq!(black.timeout, Duration::from_secs(5));
+
+    assert_eq!(t.format("notes.txt").await, Ok(None));
+    t.servers.tool("black", output("", false));
+    let failed = t.format("src/app.py").await.map_err(|e| e.message);
+    assert_eq!(failed, Err("Black could not format this file".into()));
+    // Nothing on stdout for some text would wipe the file on save.
+    t.servers.tool("black", output("", true));
+    let failed = t.format("src/app.py").await.map_err(|e| e.message);
+    assert_eq!(failed, Err("Black could not format this file".into()));
+    t.servers.tool(
+        "black",
+        Ok(ToolOutput {
+            stdout: Vec::new(),
+            cut: true,
+            success: true,
+        }),
+    );
+    let failed = t.format("src/app.py").await.map_err(|e| e.message);
+    assert_eq!(failed, Err("Black wrote more than 4 MiB".into()));
+    let bad = t.format("../x.py").await.map_err(|e| e.code);
+    assert_eq!(bad, Err(ErrorCode::Forbidden));
+}
+
+#[tokio::test]
+async fn an_extension_s_tools_run_only_while_it_is_on_here() {
+    let t = setup(true, true).await;
+    t.servers.tool("zig", output("const x = 1;\n", true));
+    t.servers
+        .tool("zlint", output("src/a.zig:2:3: error: bad\n", false));
+    assert_eq!(
+        t.format("src/a.zig").await,
+        Ok(Some("const x = 1;\n".into()))
+    );
+    let found = t.lint("src/a.zig").await;
+    assert_eq!(
+        found
+            .iter()
+            .map(|d| (d.line, d.message.as_str(), d.source.as_str()))
+            .collect::<Vec<_>>(),
+        [(2, "bad", "zlint")]
+    );
+    let runs = t.servers.runs();
+    assert_eq!(runs[0].cache, "acme.zig.formatter0");
+    assert_eq!(runs[1].cache, "acme.zig.linter0");
+    assert_eq!(runs[1].timeout, Duration::from_secs(15));
+
+    let off = json!({"id": "acme.zig", "project": "p1", "on": false});
+    t.call(json!({"method": "ext.set_here", "params": off}))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(t.format("src/a.zig").await, Ok(None));
+    assert_eq!(t.lint("src/a.zig").await, []);
+    assert_eq!(t.servers.runs().len(), 2);
+}
+
+#[tokio::test]
+async fn sarif_from_ovra_s_own_linter_becomes_diagnostics() {
+    let t = setup(true, true).await;
+    let sarif = json!({"runs": [{"results": [{
+        "ruleId": "F401", "level": "error", "message": {"text": "unused"},
+        "locations": [{"physicalLocation": {
+            "artifactLocation": {"uri": "src/app.py"}, "region": {"startLine": 1}
+        }}]
+    }]}]});
+    t.servers.tool("ruff", output(&sarif.to_string(), false));
+    let found = t.lint("src/app.py").await;
+    assert_eq!(
+        found
+            .iter()
+            .map(|d| (d.code.as_deref(), d.source.as_str()))
+            .collect::<Vec<_>>(),
+        [(Some("F401"), "Ruff")]
+    );
+}
+
+#[tokio::test]
+async fn an_extension_s_language_server_is_offered_and_stops_when_it_is_off() {
+    let t = setup(true, true).await;
+    let status = t
+        .call(json!({"method": "lsp.status", "params": {"project": "p1"}}))
+        .await;
+    let Ok(Response::Lsp(LspResponse::Status(status))) = status else {
+        panic!("unexpected {status:?}");
+    };
+    let zig = status.known.iter().find(|k| k.language == "zig");
+    assert_eq!(zig.map(|k| k.files.clone()), Some(vec!["*.zig".into()]));
+
+    let start = json!({"method": "lsp.start", "params": {"project": "p1", "language": "zig"}});
+    let Ok(Response::Lsp(LspResponse::Server(info))) = t.call(start).await else {
+        panic!("did not start");
+    };
+    assert_eq!(info.name, "zls");
+    let offered = t.servers.offered();
+    assert_eq!(
+        offered
+            .iter()
+            .map(|s| (s.ext.as_str(), s.index))
+            .collect::<Vec<_>>(),
+        [("acme.zig", 0)]
+    );
+    // Ovra's own servers are offered nothing more.
+    let rust = json!({"method": "lsp.start", "params": {"project": "p1", "language": "rust"}});
+    t.call(rust).await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(t.servers.offered(), []);
+
+    let off = json!({"id": "acme.zig", "on": false});
+    t.call(json!({"method": "ext.set", "params": off}))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let started = t.servers.started();
+    assert!(started[0].stopped(), "the extension's server stops");
+    assert!(!started[1].stopped(), "Ovra's own keeps running");
+}
+
+#[tokio::test]
+async fn a_server_whose_extension_was_turned_off_as_it_started_is_stopped() {
+    let t = setup(true, true).await;
+    let gate = t.servers.hold_starts();
+    let core = t.core.clone();
+    let start = json!({"method": "lsp.start", "params": {"project": "p1", "language": "zig"}});
+    let request: Request = serde_json::from_value(start).unwrap_or_else(|e| panic!("{e}"));
+    let starting = tokio::spawn(async move { core.handle(request).await });
+    // The service has it, with the extension still on.
+    while t.servers.offered().is_empty() {
+        tokio::task::yield_now().await;
+    }
+    let off = json!({"id": "acme.zig", "on": false});
+    t.call(json!({"method": "ext.set", "params": off}))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    gate.add_permits(1);
+    let started = starting.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        started.map(|_| ()).map_err(|e| e.code),
+        Err(ErrorCode::Conflict)
+    );
+    assert!(t.servers.started()[0].stopped());
+    let status = t
+        .call(json!({"method": "lsp.status", "params": {"project": "p1"}}))
+        .await;
+    let Ok(Response::Lsp(LspResponse::Status(status))) = status else {
+        panic!("unexpected {status:?}");
+    };
+    assert_eq!(status.servers, []);
+}
+
+#[tokio::test]
+async fn removing_an_extension_forgets_its_caches() {
+    let t = setup(true, true).await;
+    let off = json!({"id": "acme.zig", "on": false});
+    t.call(json!({"method": "ext.set", "params": off}))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(t.servers.forgotten_exts(), Vec::<String>::new());
+    let remove = json!({"method": "ext.remove", "params": {"id": "acme.zig"}});
+    t.call(remove).await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(t.servers.forgotten_exts(), ["acme.zig"]);
+}

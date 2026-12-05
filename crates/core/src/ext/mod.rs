@@ -1,20 +1,14 @@
 //! Ovra extensions (ADR 0031, `docs/specs/extensions.md`): what an
 //! extension's `ovra-extension.json` brings, the checks it must pass, the
 //! sentences the person reads before adding it, and whether an update
-//! brings more than the person accepted. Pure: nothing here reads files or
-//! runs anything.
+//! brings more than the person accepted, and level 2's formatters and
+//! linters. Only `handle` and `run` call services; the rest is pure.
 
 mod accepted;
 pub(crate) mod handle;
 mod manifest;
 mod reach;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "formatters and linters run from the next commit on"
-    )
-)]
+pub(crate) mod run;
 mod tools;
 mod words;
 

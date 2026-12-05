@@ -263,31 +263,31 @@ async fn on_in_a_project_needs_the_switch_trust_and_the_same_files() {
         .await;
     let seen = t.add(V1).await;
     let id = "acme.csv-table";
-    assert!(!on_in(&t.core, id, &p1), "an untrusted project");
+    let on = |t: &Test| -> Vec<String> { on_in(&t.core, &p1).into_iter().map(|m| m.id).collect() };
+    assert!(on(&t).is_empty(), "an untrusted project");
 
     let config = ProjectAgentConfig {
         fingerprint: "f".into(),
         items: Vec::new(),
     };
     assert!(t.store.set_trusted(&p1, Some(config)).is_ok());
-    assert!(on_in(&t.core, id, &p1));
-    assert!(!on_in(&t.core, "acme.other", &p1));
+    assert_eq!(on(&t), [id]);
 
     t.must(
         "ext.set_here",
         json!({"id": id, "project": "p1", "on": false}),
     )
     .await;
-    assert!(!on_in(&t.core, id, &p1), "off in this project");
+    assert!(on(&t).is_empty(), "off in this project");
     t.must(
         "ext.set_here",
         json!({"id": id, "project": "p1", "on": true}),
     )
     .await;
     t.must("ext.set", json!({"id": id, "on": false})).await;
-    assert!(!on_in(&t.core, id, &p1), "switched off");
+    assert!(on(&t).is_empty(), "switched off");
     t.must("ext.set", json!({"id": id, "on": true})).await;
-    assert!(on_in(&t.core, id, &p1));
+    assert_eq!(on(&t), [id]);
 
     let read = t.ext.inspect(V1.as_ref()).unwrap_or_else(|e| panic!("{e}"));
     let changed = ExtFolder {
@@ -295,5 +295,5 @@ async fn on_in_a_project_needs_the_switch_trust_and_the_same_files() {
         ..read
     };
     t.ext.put_installed(id, Ok(changed));
-    assert!(!on_in(&t.core, id, &p1), "its files changed");
+    assert!(on(&t).is_empty(), "its files changed");
 }

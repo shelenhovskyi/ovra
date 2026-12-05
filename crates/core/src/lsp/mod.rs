@@ -62,6 +62,8 @@ struct Entry {
     root: PathBuf,
     /// `None` while the service starts it.
     process: Option<Arc<dyn RunningServer>>,
+    /// The extension that named it; `None` for Ovra's own.
+    ext: Option<String>,
 }
 
 impl Servers {
@@ -94,11 +96,12 @@ pub(crate) async fn handle(core: &Core, request: LspRequest) -> Result<Response,
                 .filter(|e| e.info.project == project)
                 .map(|e| e.info.clone())
                 .collect();
+            let extra = crate::ext::run::servers(core, &project, None).await;
             Ok(Response::Lsp(LspResponse::Status(LspStatus {
                 trusted,
                 sandbox: service.sandbox(),
                 servers,
-                known: service.known(Vec::new()).await,
+                known: service.known(extra).await,
             })))
         }
         LspRequest::Start { project, language } => start(core, project, language)
@@ -132,6 +135,28 @@ pub(crate) fn stop_project(core: &Core, project: &ProjectId) {
         stop(core, &id);
     }
     core.language_servers().forget(project);
+}
+
+/// Stops each server an extension named that is no longer on in its
+/// project: switched off, off there or removed. Runs after an `ext.*`
+/// request changes that state; an extension changed on disk is caught at
+/// the next start or request, when its hash no longer matches.
+pub(crate) async fn stop_turned_off(core: &Core) {
+    let named: Vec<(ServerId, ProjectId, String)> = core
+        .lsp_servers()
+        .lock()
+        .servers
+        .values()
+        .filter_map(|e| Some((e.info.id.clone(), e.info.project.clone(), e.ext.clone()?)))
+        .collect();
+    for (id, project, ext) in named {
+        if !crate::ext::run::ids_on_in(core, &project)
+            .await
+            .contains(&ext)
+        {
+            stop(core, &id);
+        }
+    }
 }
 
 async fn start(
@@ -185,6 +210,7 @@ async fn start(
                 info,
                 root: root.clone(),
                 process: None,
+                ext: None,
             },
         );
         id
@@ -198,19 +224,18 @@ async fn start(
         #[cfg(any(test, feature = "fakes"))]
         record: None,
     };
+    let extra = crate::ext::run::servers(core, &project, Some(&language)).await;
     let spec = ServerSpec {
         project: project.clone(),
         root,
         language,
-        extra: Vec::new(),
+        extra,
     };
     let started = core.language_servers().start(spec, host).await;
-    let mut state = core.lsp_servers().lock();
     let started = match started {
         Ok(started) => started,
         Err(e) => {
-            let entry = state.servers.remove(&id);
-            drop(state);
+            let entry = core.lsp_servers().lock().servers.remove(&id);
             // The service may have made the cache folder before it failed.
             forget_if_gone(core, &project);
             if let Some(entry) = entry {
@@ -224,6 +249,24 @@ async fn start(
         }
     };
     let process: Arc<dyn RunningServer> = Arc::from(started.process);
+    if let Some(entry) = core.lsp_servers().lock().servers.get_mut(&id) {
+        // Noted before the check below: a later turn-off stops it.
+        entry.ext.clone_from(&started.ext);
+    }
+    // Its extension may have been turned off while the service started it.
+    if let Some(ext) = &started.ext
+        && !crate::ext::run::ids_on_in(core, &project)
+            .await
+            .contains(ext)
+    {
+        stop(core, &id);
+        process.stop();
+        return Err(ProtocolError::new(
+            ErrorCode::Conflict,
+            format!("{ext} was turned off as its language server started"),
+        ));
+    }
+    let mut state = core.lsp_servers().lock();
     let Some(entry) = state.servers.get_mut(&id) else {
         // It ended, or was stopped, before it was ready.
         drop(state);

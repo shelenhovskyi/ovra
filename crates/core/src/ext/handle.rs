@@ -33,11 +33,28 @@ impl State {
 }
 
 pub(crate) async fn handle(core: &Core, request: ExtRequest) -> Result<Response, ProtocolError> {
-    // No formatter or linter applies yet.
     let request = match request {
-        ExtRequest::Format { .. } => return Ok(Response::Ext(ExtResponse::Formatted(None))),
-        ExtRequest::Lint { .. } => return Ok(Response::Ext(ExtResponse::Linted(Vec::new()))),
+        ExtRequest::Format {
+            project,
+            path,
+            text,
+        } => {
+            let formatted = super::run::format(core, &project, &path, &text).await?;
+            return Ok(Response::Ext(ExtResponse::Formatted(formatted)));
+        }
+        ExtRequest::Lint {
+            project,
+            path,
+            text,
+        } => {
+            let found = super::run::lint(core, &project, &path, &text).await?;
+            return Ok(Response::Ext(ExtResponse::Linted(found)));
+        }
         request => request,
+    };
+    let removing = match &request {
+        ExtRequest::Remove { id } => Some(id.clone()),
+        _ => None,
     };
     let worker = core.clone();
     // Reading and copying folders blocks; each request does it on its own
@@ -47,6 +64,10 @@ pub(crate) async fn handle(core: &Core, request: ExtRequest) -> Result<Response,
         .map_err(|_| ProtocolError::new(ErrorCode::Internal, "the extension call stopped"))??;
     if changed {
         core.emit(ExtEvent::Changed);
+        crate::lsp::stop_turned_off(core).await;
+    }
+    if let Some(id) = removing {
+        core.language_servers().forget_ext(&id);
     }
     Ok(response)
 }
@@ -260,32 +281,31 @@ fn list(
         .collect())
 }
 
-/// Whether extension `id` is on in `project` now: its switch is on, it
-/// is not off there, its files are the ones the person added and the
-/// project is trusted. Levels 2 and 3 and background runs ask this.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "levels 2, 3 and background runs ask it from step E2 on"
-    )
-)]
-pub(crate) fn on_in(core: &Core, id: &str, project: &ProjectId) -> bool {
+/// The manifests of the extensions on in `project` now: their switch is
+/// on, they are not off there, their files are the ones the person added
+/// and the project is trusted. Levels 2 and 3 and background runs ask
+/// this. It hashes every extension's files: call it off the async threads.
+pub(crate) fn on_in(core: &Core, project: &ProjectId) -> Vec<Manifest> {
+    if !core.project_store().get(project).is_ok_and(|p| p.trusted) {
+        return Vec::new();
+    }
     let service = core.ext().service.as_ref();
-    let Ok(mut accepted) = service.accepted() else {
-        return false;
+    let Ok(accepted) = service.accepted() else {
+        return Vec::new();
     };
-    let Some(ext) = accepted.extensions.remove(id) else {
-        return false;
-    };
-    let same_files = service
+    let hashes: BTreeMap<String, String> = service
         .list()
         .into_iter()
-        .any(|l| l.id == id && l.read.is_ok_and(|f| f.hash == ext.hash));
-    ext.on
-        && !ext.off_in.contains(project)
-        && same_files
-        && core.project_store().get(project).is_ok_and(|p| p.trusted)
+        .filter_map(|l| l.read.ok().map(|f| (l.id, f.hash)))
+        .collect();
+    accepted
+        .extensions
+        .into_iter()
+        .filter(|(id, ext)| {
+            ext.on && !ext.off_in.contains(project) && hashes.get(id) == Some(&ext.hash)
+        })
+        .map(|(_, ext)| ext.manifest)
+        .collect()
 }
 
 #[cfg(test)]
