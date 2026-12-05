@@ -72,18 +72,43 @@ pub(super) struct Saved {
 }
 
 impl Saved {
-    /// It passed, judging the workspace's look `tree`.
-    pub(super) fn passed_on(&self, tree: Option<&String>) -> bool {
+    /// Ovra may keep `entry`'s work by itself: the check passed on the
+    /// workspace's look `now`, or it is one Ovra found and its runner could
+    /// not run here.
+    pub(super) async fn lets_keep(&self, core: &Core, entry: &Entry, now: Option<&String>) -> bool {
         self.check.state == ReviewCheckState::Passed
-            && self.tree.is_some()
-            && self.tree.as_ref() == tree
+            && judged(core, entry, self.tree.as_ref(), now).await
+            || self.found && self.check.state == ReviewCheckState::NotRun
     }
+}
 
-    /// Ovra may keep the work by itself: the check passed on `tree`, or it
-    /// is one Ovra found and its runner could not run here.
-    pub(super) fn lets_keep(&self, tree: Option<&String>) -> bool {
-        self.passed_on(tree) || self.found && self.check.state == ReviewCheckState::NotRun
+/// Whether the workspace's look `now` holds the files a check judged in
+/// `then`. The sandbox's placeholders (empty protected files that stand
+/// while a sandboxed process runs there, `protected::PLACEHOLDERS`) come
+/// and go with the agent's and the check's processes: they change no file.
+async fn judged(core: &Core, entry: &Entry, then: Option<&String>, now: Option<&String>) -> bool {
+    let (Some(then), Some(now)) = (then, now) else {
+        return false;
+    };
+    if then == now {
+        return true;
     }
+    let dir = &entry.workspace.dir;
+    let worktrees = core.worktrees();
+    for (from, to) in [(then, now), (now, then)] {
+        let Ok(deltas) = worktrees.diff(dir.clone(), from.clone(), to.clone()).await else {
+            return false;
+        };
+        // An empty placeholder one way is a deleted one the other way.
+        if !deltas.iter().all(|d| {
+            crate::protected::is_placeholder(d)
+                || d.kind == crate::protocol::review::ChangeKind::Deleted
+                    && crate::protected::PLACEHOLDERS.contains(&d.path.as_str())
+        }) {
+            return false;
+        }
+    }
+    true
 }
 
 /// How many passed runs per project make its usual time.
@@ -541,7 +566,11 @@ fn changed(core: &Core, entry: &Entry) {
 /// What `entry`'s item shows of its latest check: a run in progress, else
 /// the saved result, stale when the workspace's look `now` is not the one
 /// it judged.
-pub(super) fn view(core: &Core, entry: &Entry, now: Option<&String>) -> Option<Box<ReviewCheck>> {
+pub(super) async fn view(
+    core: &Core,
+    entry: &Entry,
+    now: Option<&String>,
+) -> Option<Box<ReviewCheck>> {
     {
         let state = core.orchestration_state();
         let guard = state.lock();
@@ -560,7 +589,9 @@ pub(super) fn view(core: &Core, entry: &Entry, now: Option<&String>) -> Option<B
         }
     }
     let saved = entry.check.as_ref()?;
-    let stale = matches!((&saved.tree, now), (Some(then), Some(now)) if then != now);
+    let stale = saved.tree.is_some()
+        && now.is_some()
+        && !judged(core, entry, saved.tree.as_ref(), now).await;
     Some(Box::new(ReviewCheck {
         stale,
         ..saved.check.clone()

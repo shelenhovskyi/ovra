@@ -295,9 +295,10 @@ async fn settles(
     let root = core.root(&entry.project)?;
     let passed = match check::defined(core.fs_service(), &root).await {
         Ok(false) => true,
-        Ok(true) => review::find(core, &entry.id)?
-            .check
-            .is_some_and(|c| c.lets_keep(tree.as_ref())),
+        Ok(true) => match review::find(core, &entry.id)?.check {
+            Some(c) => c.lets_keep(core, entry, tree.as_ref()).await,
+            None => false,
+        },
         Err(_) => false,
     };
     if !passed || super::warnings::hold(&super::warnings::of(core, entry).await?) {

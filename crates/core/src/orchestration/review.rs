@@ -1005,9 +1005,11 @@ async fn current(core: &Core, entry: &Entry) -> Result<(ReviewItem, Option<Strin
         git_unchecked: git.unchecked,
         pull_request: entry.pull_request.clone().map(Box::new),
         // The check runs in the main repository's copy only.
-        check: main_item(core, entry)
-            .then(|| super::check::view(core, entry, tree.as_ref()))
-            .flatten(),
+        check: if main_item(core, entry) {
+            super::check::view(core, entry, tree.as_ref()).await
+        } else {
+            None
+        },
         behind: None,
         last_step: super::step::base(core, entry).await.is_some(),
         auto_kept: entry.auto_kept && !live(entry.state),

@@ -653,6 +653,35 @@ async fn ovras_keep_waits_for_the_check_and_only_a_pass_keeps() {
     }
 }
 
+/// The sandbox's empty placeholders stand in a worker's copy while its
+/// process or the check's runs there, and go when it ends: a pass judged
+/// the same files either way, so it keeps and never reads as stale.
+#[tokio::test]
+async fn sandbox_placeholders_that_come_and_go_leave_a_pass_standing() {
+    let f = checked(Some(r#"{"command": ["just", "check"]}"#)).await;
+    let mut rx = f.core.subscribe();
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let spawned = f.core.spawn_agent(&boss, "w", "x", false).await;
+    let copy = spawned.unwrap_or_else(|e| panic!("{e}")).worktree;
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let me = caller("s2", ToolRole::Worker);
+    f.wt.put(&copy, "a.rs", "two\n");
+    f.wt.put(&copy, "CLAUDE.md", "");
+    f.wt.put(&copy, ".mcp.json", "");
+    assert!(f.core.request_review(&me, None, "done").await.is_ok());
+    let passed = settled(&f.core, &mut rx).await.map(|c| (c.state, c.stale));
+    assert_eq!(passed, Some((ReviewCheckState::Passed, false)));
+    // The worker's process ended: its placeholders went.
+    f.wt.delete(&copy, "CLAUDE.md");
+    f.wt.delete(&copy, ".mcp.json");
+    let now = check(&f.core).await.map(|c| (c.state, c.stale));
+    assert_eq!(now, Some((ReviewCheckState::Passed, false)));
+    set_auto_keep(&f.core, true).await;
+    crate::orchestration::auto_keep::run(&f.core, &sid("s2")).await;
+    assert_eq!(reviews(&f.core).await[0].state, ReviewState::Approved);
+}
+
 /// A check that went before it finished (the agent worked again) passed
 /// nothing: Ovra's keep waits for the person.
 #[tokio::test]
