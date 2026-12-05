@@ -241,6 +241,9 @@ impl Manifest {
         if !self.name.starts_with(|c: char| c.is_ascii_alphanumeric()) {
             return Err(refuse("name", "starts with a letter or digit of A-Z, 0-9"));
         }
+        if self.name.contains(['"', '`', ':']) {
+            return Err(refuse("name", "no \", ` or :"));
+        }
         check_not_ovra("name", &self.name, builtin)?;
         if self.version.is_empty()
             || self.version.len() > 32
@@ -373,7 +376,12 @@ fn check_label(field: &str, label: &str, builtin: bool) -> Checked {
 /// Only Ovra's own extensions use names that start like "Ovra", also with
 /// a digit zero or a letter of another script in its place.
 fn check_not_ovra(field: &str, text: &str, builtin: bool) -> Checked {
-    let start: Vec<char> = text.trim_start().chars().take(4).collect();
+    // Marks that combine with a letter are not alphanumeric: "Ov\u{301}ra".
+    let start: Vec<char> = text
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .take(4)
+        .collect();
     let like = start.len() == 4
         && start.iter().zip("ovra".chars()).all(|(c, o)| {
             let c = if *c == '0' {
@@ -421,6 +429,9 @@ fn hidden(c: char) -> bool {
             | '\u{FFA0}'
             | '\u{FFF0}'..='\u{FFFB}'
             | '\u{110BD}'
+            | '\u{110CD}'
+            | '\u{2800}'
+            | '\u{FFFC}'
             | '\u{13430}'..='\u{1343F}'
             | '\u{1BCA0}'..='\u{1BCA3}'
             | '\u{1D173}'..='\u{1D17A}'
@@ -504,7 +515,10 @@ fn check_files(field: &str, files: &[String], viewer: bool) -> Checked {
         // `*` also matches nothing, so `*.npmrc` claims `.npmrc` too.
         let (ok, samples) = match pattern.strip_prefix("*.") {
             Some(ext) => (
-                !ext.is_empty() && ext.len() <= 20 && ext.chars().all(name_char),
+                !ext.is_empty()
+                    && ext.len() <= 20
+                    && ext.chars().all(name_char)
+                    && !ext.ends_with('.'),
                 vec![format!("x.{ext}"), format!(".{ext}")],
             ),
             None => (
@@ -533,9 +547,19 @@ fn check_files(field: &str, files: &[String], viewer: bool) -> Checked {
 
 /// Whether an extension's screen may open the file at `path` (relative to
 /// the project, `/`-separated): not one that holds secrets, not one that
-/// agents, tools or CI run (`protected.rs`), nothing inside `.git`.
+/// agents, tools or CI run (`protected.rs`), nothing inside `.git`. A path
+/// that `RelPath::parse` refuses (`..`, backslashes, names Windows reads
+/// otherwise) or with a segment ending in a dot or space is refused too.
+/// The caller checks the path again after resolving links: a `notes.md`
+/// that links to `.env` passes on its name alone.
 pub fn viewer_may_open(path: &str) -> bool {
-    let lower = path.to_lowercase();
+    let Ok(path) = crate::path::RelPath::parse(path) else {
+        return false;
+    };
+    let lower = path.as_str().to_lowercase();
+    if lower.is_empty() || lower.split('/').any(|s| s.ends_with(['.', ' '])) {
+        return false;
+    }
     !crate::context::names_secret(&lower)
         && !crate::protected::is_marked(&lower)
         && !lower.split('/').any(|s| s == ".git" || s == ".mcp.json")

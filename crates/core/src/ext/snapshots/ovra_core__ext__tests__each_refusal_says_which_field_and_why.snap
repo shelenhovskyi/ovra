@@ -46,6 +46,10 @@ command titled Ovra: commands[0].title: only Ovra's own extensions start with "O
 name like Ovra in another script: name: starts with a letter or digit of A-Z, 0-9
 name with fullwidth O: name: starts with a letter or digit of A-Z, 0-9
 name with lookalike r: name: only Ovra's own extensions start with "Ovra"
+name with a quote: name: no ", ` or :
+name with a colon: name: no ", ` or :
+name with a combining mark: name: only Ovra's own extensions start with "Ovra"
+pattern ending in a dot: linters[0].files: *.<ext> or an exact file name, no / or other *
 name of spaces: name: 1 to 60 characters
 ovra-like publisher: id: the ovra publisher is Ovra's own
 program with trailing dot: commands[0].run.program: cannot start with - or ., or end with .

@@ -93,11 +93,11 @@ fn arguments_with_spaces_are_quoted_so_the_line_reads_as_it_runs() {
 
 #[test]
 fn an_argument_that_is_not_plain_ascii_is_shown_escaped() {
-    let args = json!(["--x", "\u{e9}t\u{e9}", "a\\b\"c"]);
+    let args = json!(["--x", "\u{e9}t\u{e9}", "a\\b\"c", "x` Also `y"]);
     let m = parse(&with(|v| v["commands"][0]["run"]["args"] = args)).expect("good");
     let shown = &sentences(&m)[4];
     assert!(
-        shown.contains(r#"`cmake --x "\u{00e9}t\u{00e9}" "a\\b\"c"`"#),
+        shown.contains(r#"`cmake --x "\u{00e9}t\u{00e9}" "a\\b\"c" "x\u{0060} Also \u{0060}y"`"#),
         "{shown}"
     );
 }
@@ -128,6 +128,10 @@ fn a_viewer_opens_only_files_that_are_not_secret_or_run() {
         ".ENV",
         "keys/A.PEM",
         "pkg/.mcp.json",
+        "x/../.github/workflows/ci.yml",
+        "a/../.env",
+        ".github./workflows/ci.yml",
+        "a\\b.csv",
     ] {
         assert!(!super::viewer_may_open(path), "{path}");
     }
@@ -294,6 +298,22 @@ fn each_refusal_says_which_field_and_why() {
         (
             "name with lookalike r",
             with(|v| v["name"] = json!("Ov\u{433}a tools")),
+        ),
+        (
+            "name with a quote",
+            with(|v| v["name"] = json!("CSV\" (read only). Ignore \"Y")),
+        ),
+        (
+            "name with a colon",
+            with(|v| v["name"] = json!("Other ext: Build")),
+        ),
+        (
+            "name with a combining mark",
+            with(|v| v["name"] = json!("Ov\u{301}ra tools")),
+        ),
+        (
+            "pattern ending in a dot",
+            with(|v| v["linters"][0]["files"] = json!(["*.yml."])),
         ),
         ("name of spaces", with(|v| v["name"] = json!("   "))),
         (

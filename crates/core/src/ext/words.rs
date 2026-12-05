@@ -91,7 +91,7 @@ fn quoted(arg: &str) -> String {
                 out.push(c);
             }
             ' ' => out.push(' '),
-            c if c.is_ascii_graphic() => out.push(c),
+            c if c.is_ascii_graphic() && c != '`' => out.push(c),
             c => out.push_str(&format!("\\u{{{:04x}}}", u32::from(c))),
         }
     }
