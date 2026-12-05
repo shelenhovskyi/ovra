@@ -85,7 +85,9 @@ pub struct ReviewItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ready_ms: Option<u64>,
     pub files: Vec<FileChange>,
-    /// A direct session's last reject can be undone (`review.undo_reject`).
+    /// The last reject can be undone (`review.undo_reject`): a direct
+    /// session's until the next decision, a worker's for a day while its
+    /// copy is there.
     #[serde(default)]
     pub can_undo: bool,
     /// A worker's files that approve did not copy: the person's version

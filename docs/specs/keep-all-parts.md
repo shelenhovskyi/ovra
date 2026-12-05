@@ -22,8 +22,9 @@ task only says "3 parts wait for review" with a button to the first one.
    2026-12-03: Undo takes it back); "Show changes" beside it opens the side
    on the first part not seen yet. Keep all keeps the parts in the order the side's part
    chips show them and stops at the first part that cannot be kept; what was
-   kept stays kept. Discard discards every open part (a copy's discard
-   cannot be undone, so it asks once). Ask for changes goes to the
+   kept stays kept. Discard discards every open part at once (owner,
+   2026-12-05: Undo brings a copy's work back for a day, its copy stays
+   that long). Ask for changes goes to the
    Coordinator through the task's own message box, not to one part.
    A part that needs its own decision (a check running or failed, protected
    files) makes the bar say so, as Keep all does for a task across several

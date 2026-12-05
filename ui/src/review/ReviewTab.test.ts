@@ -235,7 +235,7 @@ describe("a task's Review tab", () => {
     unmount(second);
   });
 
-  it("makes fixing a failed check the main button, ticks protected files once seen, and asks once before discarding a copy", async () => {
+  it("makes fixing a failed check the main button, ticks protected files once seen, and discards a copy at once", async () => {
     const { core } = await setup(
       review("r1", {
         mode: "isolated",
@@ -267,19 +267,8 @@ describe("a task's Review tab", () => {
       named("Discard")?.click();
       await settle();
     };
+    // Discard acts at once: Undo brings the work back, so nothing asks first.
     await discard();
-    expect(core.sent("review.reject")).toHaveLength(0);
-    expect(text("review-decision")).toContain("This cannot be undone.");
-    // The question is read out and its Cancel takes the focus (a bounced Enter keeps the work);
-    // Cancel gives it back to More, where Discard is.
-    expect(announced.text).toContain("This cannot be undone.");
-    expect(document.activeElement).toBe(named("Cancel"));
-    named("Cancel")?.click();
-    await settle();
-    expect(document.activeElement).toBe(more());
-    await discard();
-    named("Discard for good")?.click();
-    await settle();
     expect(core.sent("review.reject")).toHaveLength(1);
     expect(text("review-decision")).toContain("Discarded.");
   });

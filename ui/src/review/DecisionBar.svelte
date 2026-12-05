@@ -204,8 +204,6 @@ const moved = $derived([
   { label: "Discard", danger: true, run: () => void discard() },
 ]);
 let draft = $state("");
-let confirming = $state(false);
-let cancelButton = $state<HTMLButtonElement>();
 /** The failed check an ask to fix was sent for: the button waits until it changes. */
 let fixedFor = $state<string | null>(null);
 let box = $state<HTMLTextAreaElement>();
@@ -250,35 +248,12 @@ function decided(): void {
   if (review.said && review.open.length === 0) ondecided?.(review.said);
 }
 
-const DISCARD_WARNING = "Discard removes the changes from its copy. This cannot be undone.";
-
 /**
- * Discard acts at once where Undo can take it back; a copy's asks once, in
- * the middle of the bar. The question is read out and its Cancel takes the
- * focus, so a bounced Enter never discards for good.
+ * Discard acts at once, without a question (owner, 2026-12-05): Undo brings
+ * the work back, a task's copy for a day (`review.undo_reject`).
  */
 async function discard(): Promise<void> {
-  if (busy || confirming) return;
-  if (review.discardUndoes) {
-    if (await review.discard()) decided();
-    return;
-  }
-  confirming = true;
-  announce(DISCARD_WARNING);
-  await tick();
-  cancelButton?.focus();
-}
-
-/** Cancel gives the focus back to Discard. */
-async function keepIt(): Promise<void> {
-  confirming = false;
-  await tick();
-  barEl?.querySelector<HTMLElement>('[data-testid="review-more"]')?.focus();
-}
-
-async function discardForGood(): Promise<void> {
   if (busy) return;
-  confirming = false;
   if (await review.discard()) decided();
 }
 
@@ -434,13 +409,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
     {:else}
       <div class="row decide">
         <div class="line">
-          {#if confirming}
-            <span>{DISCARD_WARNING}</span>
-            <button type="button" class="btn sm danger" onclick={() => void discardForGood()}
-              >Discard for good</button
-            >
-            <button type="button" class="btn sm quiet" bind:this={cancelButton} onclick={() => void keepIt()}>Cancel</button>
-          {:else if review.said}
+          {#if review.said}
             <ResultLine text={review.said} />
           {:else if clash && !failed}
             <span class="say" title="Bring in adds your project's newest changes to the agent's copy first."

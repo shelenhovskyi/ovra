@@ -117,15 +117,12 @@ describe("the open task's review", () => {
     expect(core.sent("review.approve")).toHaveLength(1);
   });
 
-  it("discards a task in the person's folder with Undo, a copy's without", async () => {
-    const direct = await open([review("r1", { mode: "direct" })]);
-    expect(direct.task.discardUndoes).toBe(true);
-    await direct.task.discard();
-    expect(direct.task.said).toBe("Discarded. Undo is beside “Discarded” at the top.");
-    const copy = await open([review("r1", { mode: "isolated" })]);
-    expect(copy.task.discardUndoes).toBe(false);
-    await copy.task.discard();
-    expect(copy.task.said).toBe("Discarded.");
+  it("discards at once, with Undo, in the person's folder and in a copy alike", async () => {
+    for (const mode of ["direct", "isolated"] as const) {
+      const { task } = await open([review("r1", { mode })]);
+      await task.discard();
+      expect(task.said).toBe("Discarded. Undo is beside “Discarded” at the top.");
+    }
   });
 
   it("sends Ask for changes with the line comments and leaves the person where they were", async () => {

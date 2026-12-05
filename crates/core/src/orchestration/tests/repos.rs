@@ -108,6 +108,8 @@ async fn one_agent_changes_two_repositories_each_in_its_own_copy() {
     let main_item = main_item.unwrap_or_else(|| panic!("no main item"));
     let reject = json!({"method": "review.reject", "params": {"id": main_item.id.0}});
     ok(&f.core, reject).await;
+    // Its day to undo the discard is over: only the undecided item holds the copies.
+    crate::orchestration::review::age_discards(&f.core);
     assert_eq!(
         f.wt.files(API).get("lib.rs").map(String::as_str),
         Some("pub fn v1() {}\n")

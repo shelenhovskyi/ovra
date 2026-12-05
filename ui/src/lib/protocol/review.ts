@@ -47,7 +47,7 @@ export type ReviewItem = {
    */
   ready_ms?: number;
   files: FileChange[];
-  /** A direct session's last reject can be undone (`review.undo_reject`). */
+  /** The last reject can be undone (`review.undo_reject`): a direct session's until the next decision, a worker's for a day while its copy is there. */
   can_undo: boolean;
   /** A worker's files approve did not copy (including protected files not included); the worker's version stays in its diff. */
   not_copied: string[];

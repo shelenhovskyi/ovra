@@ -185,12 +185,11 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   await clickWhenArmed(page, dock.getByRole("button", { name: /^Keep changes/ }));
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
 
-  // Discard of a separate copy cannot be undone, so it asks once, in the middle of the bar.
+  // Discard of a separate copy acts at once: Undo brings the work back for a day.
   dock = await openPart(page, "tests");
   await expect(dock).toContainText("Write the tests notes.");
   await discard(page, dock);
-  await dock.getByRole("button", { name: "Discard for good" }).click();
-  await expect(dock.getByText(/^Discarded\./)).toBeVisible();
+  await expect(dock.getByText(/^Discarded\. Undo/)).toBeVisible();
   expect(readIfThere(join(dir, "NOTES.md"))).toBe("Notes from a worker.\n");
 
   // Ask for changes sends the person's words; the rework shows in the same review once the write is allowed.

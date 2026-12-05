@@ -119,6 +119,49 @@ pub(super) struct Entry {
     /// `ReviewItem::held`: what Ovra's last look found (`auto_keep`).
     #[serde(default)]
     pub(super) held: Option<Held>,
+    /// A worker's discarded work, for `review.undo_reject` within
+    /// [`UNDO_DISCARD_MS`]: its copy is kept that long.
+    #[serde(default)]
+    unreject: Option<Unreject>,
+}
+
+/// How long a worker's discarded work can be brought back (owner,
+/// 2026-12-05: Discard acts at once, with Undo for a day); after it, the
+/// copy goes at the next clean-up.
+pub(super) const UNDO_DISCARD_MS: u64 = 24 * 60 * 60 * 1000;
+
+/// A worker's worktree as it was just before Discard put it back.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct Unreject {
+    /// The snapshot of the worktree before the restore.
+    tree: String,
+    /// When it was discarded, in ms since the Unix epoch.
+    at_ms: u64,
+}
+
+impl Unreject {
+    fn fresh(&self) -> bool {
+        agents::now_ms().saturating_sub(self.at_ms) < UNDO_DISCARD_MS
+    }
+}
+
+/// Lets every discard's day pass, in tests.
+#[cfg(test)]
+pub(super) fn age_discards(core: &Core) {
+    let state = core.orchestration_state();
+    let mut state = state.lock();
+    for entry in &mut state.reviews {
+        if let Some(u) = entry.unreject.as_mut() {
+            u.at_ms = 0;
+        }
+    }
+}
+
+/// A worker's discard that can still be undone.
+fn undoable_reject(entry: &Entry) -> bool {
+    entry.mode != SessionMode::Direct
+        && entry.state == ReviewState::Rejected
+        && entry.unreject.as_ref().is_some_and(Unreject::fresh)
 }
 
 /// Open, or published and so still the worker's live work.
@@ -258,6 +301,7 @@ fn workspace_in(core: &Core, session: &SessionId, linked: Option<ProjectId>, wor
         auto_kept: false,
         manual: false,
         held: None,
+        unreject: None,
     });
     orchestration.save(&state);
 }
@@ -754,6 +798,10 @@ pub(super) async fn settled(
         (partial, mine().next_back().cloned())
     };
     let latest = latest.filter(|_| !partial)?;
+    // Discarded work that can still be brought back keeps its copy.
+    if undoable_reject(&latest) {
+        return None;
+    }
     // A published item's work is on the remote: what counts is what
     // changed since it was pushed.
     let base = match (&latest.state, &latest.published_from) {
@@ -936,9 +984,10 @@ async fn current(core: &Core, entry: &Entry) -> Result<(ReviewItem, Option<Strin
         summary: entry.summary.clone(),
         ready_ms: entry.ready_ms,
         files,
-        can_undo: entry.mode == SessionMode::Direct
+        can_undo: (entry.mode == SessionMode::Direct
             && entry.state == ReviewState::Rejected
-            && core.sessions().direct.can_undo(&entry.session),
+            && core.sessions().direct.can_undo(&entry.session))
+            || (undoable_reject(entry) && !super::tasks::cleaned(core, &entry.session)),
         not_copied: entry.not_copied.clone(),
         can_undo_take: entry.taken.is_some(),
         can_undo_discard: entry.discarded.is_some() && live(entry.state),
@@ -2191,6 +2240,8 @@ async fn reject(core: &Core, id: &ReviewId) -> Result<(ReviewItem, Vec<String>, 
     let diff = worktrees
         .patch(ws.dir.clone(), ws.base.clone(), rel_paths(&files)?)
         .await?;
+    // What Undo brings back: without it, Discard could not act at once.
+    let tree = worktrees.snapshot(ws.dir.clone()).await?;
     worktrees
         .restore(ws.dir, ws.base, rel_paths(&files)?)
         .await?;
@@ -2202,6 +2253,10 @@ async fn reject(core: &Core, id: &ReviewId) -> Result<(ReviewItem, Vec<String>, 
         e.rejected = Some(diff);
         e.decided = files;
         e.decided_diffs = diffs;
+        e.unreject = Some(Unreject {
+            tree,
+            at_ms: agents::now_ms(),
+        });
     })?;
     if main_item(core, &entry) {
         super::overlap::discarded(core, &entry.session);
@@ -2240,7 +2295,10 @@ async fn reject_direct(
 /// again, as before the reject.
 async fn undo_reject(core: &Core, id: &ReviewId) -> Result<(ReviewItem, Vec<String>, Vec<String>)> {
     let entry = find(core, id)?;
-    if entry.mode != SessionMode::Direct || entry.state != ReviewState::Rejected {
+    if entry.mode != SessionMode::Direct {
+        return undo_reject_worker(core, &entry).await;
+    }
+    if entry.state != ReviewState::Rejected {
         return Err(conflict("only a rejected direct session can be undone"));
     }
     let outcome = core.sessions().direct.undo_reject(&entry.session).await?;
@@ -2261,6 +2319,49 @@ async fn undo_reject(core: &Core, id: &ReviewId) -> Result<(ReviewItem, Vec<Stri
         outcome.conflicts,
         outcome.restored,
     ))
+}
+
+/// Writes a worker's discarded files back into its copy, from the
+/// snapshot taken just before Discard, within [`UNDO_DISCARD_MS`] and while
+/// the copy is there; the item is open again and waits for the person.
+async fn undo_reject_worker(
+    core: &Core,
+    entry: &Entry,
+) -> Result<(ReviewItem, Vec<String>, Vec<String>)> {
+    let Some(unreject) = entry.unreject.clone().filter(|_| undoable_reject(entry)) else {
+        return Err(conflict("this discard can no longer be undone"));
+    };
+    if super::tasks::cleaned(core, &entry.session) {
+        return Err(conflict(
+            "this discard can no longer be undone: its copy is gone",
+        ));
+    }
+    let ws = entry.workspace.clone();
+    let paths: Vec<String> = entry.decided.iter().map(|f| f.path.clone()).collect();
+    let conflicts = core
+        .worktrees()
+        .apply(unreject.tree, ws.base, ws.dir, rel_paths(&entry.decided)?)
+        .await?;
+    let entry = update(core, &entry.id, |e| {
+        e.state = ReviewState::Open;
+        // Undone, it waits for the person's own decision (`auto_keep`).
+        e.manual = true;
+        e.decided_git = None;
+        e.rejected = None;
+        e.decided = Vec::new();
+        e.decided_diffs = BTreeMap::new();
+        e.unreject = None;
+    })?;
+    super::tasks::tell_coordinator(
+        core,
+        &entry.session,
+        "had the discard of its work undone by the person; its changes wait for review again",
+    );
+    let restored = paths
+        .into_iter()
+        .filter(|p| !conflicts.contains(p))
+        .collect();
+    Ok((item(core, &entry).await?, conflicts, restored))
 }
 
 /// Reopens the item and sends `text` to its session, resuming it if it
@@ -2572,6 +2673,8 @@ async fn prune(core: &Core, project: &ProjectId) {
             let taken = e.taken.map(|t| [t.before, t.after]).into_iter().flatten();
             let taken = taken.chain(kept.into_iter().flatten());
             let discarded = e.discarded.map(|d| d.snapshots()).into_iter().flatten();
+            // A discard that can still be undone.
+            let unreject = e.unreject.filter(Unreject::fresh).map(|u| u.tree);
             // A kept worker's base, while its folder can still be pushed from.
             let from = e
                 .kept_from
@@ -2583,6 +2686,7 @@ async fn prune(core: &Core, project: &ProjectId) {
                 .chain(from)
                 .chain(taken)
                 .chain(discarded)
+                .chain(unreject)
         })
         .collect();
     if let Ok(root) = core.root(project) {

@@ -379,19 +379,13 @@ export class OpenReview {
     return true;
   }
 
-  /** Whether Discard can be taken back afterwards: a task in the person's folder can. */
-  get discardUndoes(): boolean {
-    return this.open.every((i) => i.mode === "direct");
-  }
-
   async discard(): Promise<boolean> {
     const open = this.open;
     if (open.length === 0 || this.busy) return false;
-    // Read before the items leave `open`: of none, every one is "direct".
-    const undoes = this.discardUndoes;
     for (const item of open) if (!(await this.inbox.reject(item.id))) return false;
     this.comments = [];
-    this.said = undoes ? "Discarded. Undo is beside “Discarded” at the top." : "Discarded.";
+    // A task's copy keeps the work for a day (`review.undo_reject`); the person's folder until the next decision.
+    this.said = "Discarded. Undo is beside “Discarded” at the top.";
     return true;
   }
 

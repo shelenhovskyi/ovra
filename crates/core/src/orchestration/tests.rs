@@ -649,6 +649,60 @@ async fn a_workers_rename_moves_the_file_when_approved_and_back_when_rejected() 
     assert_eq!(main.keys().collect::<Vec<_>>(), ["moved.rs"]);
 }
 
+/// Discard acts at once: a worker's discarded work comes back with Undo,
+/// and its copy stays for that while (owner, 2026-12-05).
+#[tokio::test]
+async fn a_workers_discard_is_undone_from_its_copy() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = f.core.spawn_agent(&boss, "w", "x", false).await;
+    let worker = worker.unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    f.wt.put(&worker.worktree, "new.rs", "mine\n");
+
+    let rejected = ok(
+        &f.core,
+        json!({"method": "review.reject", "params": {"id": "r1"}}),
+    )
+    .await;
+    let Response::Review(ReviewResponse::Done { item, .. }) = rejected else {
+        panic!("unexpected {rejected:?}");
+    };
+    assert_eq!((item.state, item.can_undo), (ReviewState::Rejected, true));
+    assert!(!f.wt.files(&worker.worktree).contains_key("new.rs"));
+
+    let undone = ok(
+        &f.core,
+        json!({"method": "review.undo_reject", "params": {"id": "r1"}}),
+    )
+    .await;
+    let Response::Review(ReviewResponse::Done {
+        item, conflicts, ..
+    }) = undone
+    else {
+        panic!("unexpected {undone:?}");
+    };
+    assert_eq!(
+        (item.state, conflicts),
+        (ReviewState::Open, Vec::<String>::new())
+    );
+    assert_eq!(
+        f.wt.files(&worker.worktree)
+            .get("new.rs")
+            .map(String::as_str),
+        Some("mine\n")
+    );
+    // Once undone, there is nothing more to undo.
+    let again = call(
+        &f.core,
+        json!({"method": "review.undo_reject", "params": {"id": "r1"}}),
+    )
+    .await;
+    assert_eq!(code(again), ErrorCode::Conflict);
+}
+
 #[tokio::test]
 async fn keep_merges_files_built_on_the_projects_version_and_leaves_real_clashes() {
     let f = fx(say()).await;
@@ -1775,6 +1829,12 @@ async fn an_ended_tasks_settled_worktrees_are_removed_and_the_rest_kept() {
         json!({"method": "review.reject", "params": {"id": "r2"}}),
     )
     .await;
+    assert!(
+        f.wt.has(&busy.worktree),
+        "a discard can be undone for a day"
+    );
+    super::review::age_discards(&f.core);
+    ok(&f.core, list.clone()).await;
     assert!(!f.wt.has(&busy.worktree));
     let deleted =
         f.wt.deleted_branches

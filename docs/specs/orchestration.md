@@ -156,6 +156,12 @@ How direct mode tells them apart (`crates/core/src/orchestration/direct.rs`):
   the reject stays and is listed as a conflict. The item is open again and
   an ended session gets its attribution back. A comment that continues the
   session drops the undo.
+- A worker's reject (Discard, owner 2026-12-05: at once, no question)
+  snapshots its copy first. For a day `review.undo_reject` writes the
+  files back from that snapshot into the copy (a file changed since is a
+  conflict) and the item is open again; meanwhile the copy is not cleaned
+  up and the snapshot is not pruned. After the day the copy goes at the
+  next clean-up.
 - `review.undo_keep` takes back a keep that made no commit
   (`ReviewItem.can_undo_keep`). A worker's copy is undone like a replace:
   the files it wrote go back to the person's versions from a snapshot taken
