@@ -115,11 +115,13 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
   from the person's action (opening, saving, "Format file"), through the
   sandbox with `ServerProfile` (project read-only, a cache folder per
   project, extension id and entry index, network off). The project's
-  secret files (the shared list above, also through links, `.git/config`
-  and the task copies) are hidden from them (`ServerProfile::hide`): their
+  secret files (the shared list above, also through links, every git
+  `config` and the task copies) are hidden from them (`ServerProfile::hide`): their
   output can be saved into a file unseen, so what they could read could
   leave in a commit. A project too large to look through (over 200,000
-  entries outside `node_modules`, `target`, `.venv`) runs none of them. A bare name on
+  entries outside `node_modules` and build output) runs none of them. An
+  extension's language server is looked through when it starts, so a
+  secret file made later stays readable to it until it starts again. A bare name on
   `PATH` is still any program (`node -e ...`), so **language servers,
   formatters and linters an extension names run only through the
   sandbox.** Where there is none (a Mac with the sandbox off, Linux

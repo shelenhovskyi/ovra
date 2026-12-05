@@ -125,7 +125,22 @@ fn unshim(found: &Path, path: Option<&OsStr>) -> Option<(PathBuf, PathBuf)> {
     } else {
         find(Path::new("node"), path)?
     };
+    // Only Node itself: a version manager's `node.cmd` would run
+    // through `cmd.exe` again.
+    if !runs_directly(&node, cfg!(windows)) {
+        return None;
+    }
     Some((node, script))
+}
+
+/// Whether `node` is a program Windows starts without `cmd.exe`: an
+/// `.exe`. Anything elsewhere.
+fn runs_directly(node: &Path, windows: bool) -> bool {
+    !windows
+        || node
+            .extension()
+            .and_then(OsStr::to_str)
+            .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
 }
 
 /// A shim is a few hundred bytes; anything longer is not one.
@@ -267,6 +282,19 @@ fn the_script_of_an_npm_or_pnpm_shim_is_found() {
         "",
     ] {
         assert_eq!(shim_script(other), None, "{other}");
+    }
+}
+
+#[test]
+fn on_windows_only_an_exe_node_runs_a_shim() {
+    for (node, windows, runs) in [
+        ("C:/nvm/node.exe", true, true),
+        ("C:/nvm/node.EXE", true, true),
+        ("C:/nvm/node.cmd", true, false),
+        ("C:/nvm/node", true, false),
+        ("/usr/bin/node", false, true),
+    ] {
+        assert_eq!(runs_directly(Path::new(node), windows), runs, "{node}");
     }
 }
 

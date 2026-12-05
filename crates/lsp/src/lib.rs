@@ -27,7 +27,7 @@ use ovra_core::services::{
 pub use crate::known::ServerDef;
 
 /// The language servers of this machine.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Servers {
     sandbox: Arc<dyn Sandbox>,
     /// `<data dir>/lsp`: one cache folder per project and language.
@@ -73,7 +73,12 @@ impl LanguageServers for Servers {
     fn start(&self, spec: ServerSpec, host: ServerHost) -> BoxFuture<'_, Result<StartedServer>> {
         Box::pin(async move {
             let path = ovra_core::child_path::or_inherited(std::env::var_os("PATH"));
-            let ready = self.ready(&spec, path.as_deref())?;
+            // Off the async threads: an extension's server looks through
+            // the project for secrets.
+            let servers = self.clone();
+            let ready = tokio::task::spawn_blocking(move || servers.ready(&spec, path.as_deref()))
+                .await
+                .map_err(|e| ProtocolError::new(ErrorCode::Internal, e.to_string()))??;
             let process = process::spawn(&ready.line, &ready.name, host)?;
             Ok(StartedServer {
                 process: Box::new(process),
@@ -573,7 +578,13 @@ mod tests {
         );
 
         let caches = dir.path().join("lsp");
+        let project = dir.path().join("project");
+        std::fs::create_dir(&project).expect("mkdir");
+        std::fs::write(project.join(".env"), "TOKEN=1").expect("write");
+        with_ext.root = project.clone();
         let sandbox = Arc::new(FakeSandbox::available());
+        let mine = Servers::with_known(sandbox.clone(), caches.clone(), vec![own.clone()]);
+        mine.ready(&with_ext, Some(&path)).expect("own");
         let servers = Servers::with_known(sandbox.clone(), caches.clone(), vec![]);
         let ready = servers.ready(&with_ext, Some(&path)).expect("ready");
         assert_eq!(
@@ -581,10 +592,13 @@ mod tests {
             (Some("fake"), Some("acme.zig"))
         );
         let profiles = sandbox.servers.lock().expect("lock").clone();
+        // Only the extension's server has the project's secrets hidden.
+        assert_eq!(profiles[0].hide, Vec::<PathBuf>::new());
         assert_eq!(
-            profiles[0].cache_dir,
+            profiles[1].cache_dir,
             caches.join("p1").join("acme.zig.server1")
         );
+        assert_eq!(profiles[1].hide, [project.join(".env")]);
 
         let off = Arc::new(FakeSandbox {
             status: SandboxStatus::Unavailable {

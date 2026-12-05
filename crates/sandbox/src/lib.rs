@@ -190,7 +190,15 @@ impl Sandbox for Unsandboxed {
         Ok(line)
     }
 
-    fn wrap_server(&self, _profile: &ServerProfile, line: CommandLine) -> Result<CommandLine> {
+    /// Runs the line as it is, except one that must not read the
+    /// project's secrets: only a sandbox can hide them.
+    fn wrap_server(&self, profile: &ServerProfile, line: CommandLine) -> Result<CommandLine> {
+        if !profile.hide.is_empty() {
+            return Err(ovra_core::protocol::ProtocolError::new(
+                ovra_core::protocol::ErrorCode::Unavailable,
+                "only a sandbox can hide the project's secret files, and this system has none",
+            ));
+        }
         Ok(line)
     }
 }
@@ -242,6 +250,12 @@ mod tests {
             sandbox.wrap_server(&server, line.clone()).ok(),
             Some(line.clone())
         );
+        // Never one that must not read the project's secrets.
+        let hiding = ServerProfile {
+            hide: vec!["/w/.env".into()],
+            ..server
+        };
+        assert!(sandbox.wrap_server(&hiding, line.clone()).is_err());
         // Never the agent browser.
         let browser = SandboxProfile {
             kind: ovra_core::services::ProfileKind::Browser,
