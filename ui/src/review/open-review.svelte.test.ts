@@ -235,6 +235,13 @@ describe("the summary", () => {
     ]);
   });
 
+  it("leaves out a failed command whose failure came from a step after its check", () => {
+    const tidy = "python -m pytest -q 2>&1 | tail -15; d=$(mktemp -d); cd $d && python notes.py del 5; rm -rf $d";
+    expect(checksRun([run("1", tidy), result("1", true)])).toEqual([]);
+    expect(checksRun([run("1", tidy), result("1", false)]).map((c) => c.text)).toEqual(["Passed"]);
+    expect(checksRun([run("1", "cd app && cargo test"), result("1", true)]).map((c) => c.text)).toEqual(["Failed"]);
+  });
+
   it("puts the project's check first and reads Done and Left from the agent's words", () => {
     const item = review("r1", {
       summary: "Done: tokens expire after 15 minutes\nChecked: tests\nLeft: set the secret",

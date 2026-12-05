@@ -73,17 +73,22 @@ const LOOKS = new Set([
   "date",
 ]);
 
+/** A shell command's steps, split at `&&`, `||`, `;`, `|` and new lines. */
+const steps = (command: string): string[] => command.split(/&&|\|\||;|\||\n/).filter((step) => step.trim());
+
 /** Whether a shell command runs a check: one of its steps starts with a check word in its first words. */
 export function isCheck(command: string): boolean {
-  return command.split(/&&|\|\||;|\||\n/).some((step) => {
-    const words = step
-      .trim()
-      .split(/\s+/)
-      .filter((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
-    const program = (words[0] ?? "").split("/").pop() ?? "";
-    if (!program || LOOKS.has(program)) return false;
-    return CHECK.test(words.slice(0, 4).join(" "));
-  });
+  return steps(command).some(isCheckStep);
+}
+
+function isCheckStep(step: string): boolean {
+  const words = step
+    .trim()
+    .split(/\s+/)
+    .filter((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
+  const program = (words[0] ?? "").split("/").pop() ?? "";
+  if (!program || LOOKS.has(program)) return false;
+  return CHECK.test(words.slice(0, 4).join(" "));
 }
 
 /** The agent's last words as a short plain paragraph, when it wrote no summary lines. */
@@ -138,6 +143,9 @@ export function checksRun(messages: readonly AgentMessage[]): CheckRow[] {
     const command = m.call.command?.trim();
     if (!command || !isCheck(command)) continue;
     const failed = results.get(m.id);
+    // A failure says nothing of the check when other steps ran after it
+    // (`pytest; cd $d && rm -rf $d`): the agent's own Checked line tells.
+    if (failed && !isCheckStep(steps(command).at(-1) ?? "")) continue;
     const result: CheckResult = failed === undefined ? "running" : failed ? "failed" : "passed";
     // The latest run of a command is the one that counts; it moves to the end.
     last.delete(command);
