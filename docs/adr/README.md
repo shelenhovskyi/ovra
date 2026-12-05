@@ -31,4 +31,4 @@ layout of `docs/specs/redesign-board.md`):
 - [0030](0030-the-lead-settles-reviews-on-the-persons-words.md) A task's
   lead keeps or discards its parts' work on the person's words (accepted).
 - [0031](0031-extensions-give-data-ovra-draws.md) Extensions give data;
-  Ovra draws it, and their own code runs only isolated (proposed).
+  Ovra draws it, and their own code runs only isolated (accepted).

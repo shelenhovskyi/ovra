@@ -1,6 +1,7 @@
 # Extensions
 
-Status: proposed 2026-12-05. The owner approved the model on 2026-12-01
+Status: approved by the owner 2026-12-05 (spec, ADR 0031 and the new
+crate `ovra-ext-host`). The owner approved the model on 2026-12-01
 (four levels, screens bound to a file type, formatters and linters as
 commands, background extensions; no VS Code extension compatibility):
 section 10 of `redesign-board.md` and the research

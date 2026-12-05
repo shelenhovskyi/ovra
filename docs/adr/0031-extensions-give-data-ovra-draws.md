@@ -1,7 +1,6 @@
 # 0031. Extensions give data; Ovra draws it, and their own code runs only isolated
 
-- Status: proposed (model approved by the owner 2026-12-01; this record
-  waits for the owner's yes on `docs/specs/extensions.md`)
+- Status: accepted (owner, 2026-12-05; the model was approved 2026-12-01)
 - Date: 2026-12-05
 
 ## Context
