@@ -3602,6 +3602,7 @@ dependencies = [
  "ovra-agent-runtime",
  "ovra-browser",
  "ovra-core",
+ "ovra-ext-host",
  "ovra-forge",
  "ovra-fs-index",
  "ovra-lsp",
@@ -3675,6 +3676,7 @@ dependencies = [
  "ovra-agent-runtime",
  "ovra-browser",
  "ovra-core",
+ "ovra-ext-host",
  "ovra-forge",
  "ovra-fs-index",
  "ovra-lsp",
@@ -3703,6 +3705,18 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "ovra-ext-host"
+version = "0.1.0"
+dependencies = [
+ "ovra-core",
+ "rustix",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tracing",
 ]
 
 [[package]]

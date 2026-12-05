@@ -32,6 +32,7 @@ ovra-browser = { path = "crates/browser" }
 ovra-forge = { path = "crates/forge" }
 ovra-resources = { path = "crates/resources" }
 ovra-power = { path = "crates/power" }
+ovra-ext-host = { path = "crates/ext-host" }
 ovra-simulator = { path = "crates/simulator" }
 ovra-remote = { path = "crates/remote" }
 ovra-ssh = { path = "crates/ssh" }

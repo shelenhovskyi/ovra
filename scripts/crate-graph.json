@@ -22,6 +22,7 @@
     "ovra-forge": ["ovra-core"],
     "ovra-resources": ["ovra-core"],
     "ovra-power": ["ovra-core"],
+    "ovra-ext-host": ["ovra-core"],
     "ovra-simulator": ["ovra-core"],
     "ovra-remote": ["ovra-core", "ovra-transport"],
     "ovra-ssh": ["ovra-core", "ovra-transport"],
@@ -47,6 +48,7 @@
       "ovra-forge",
       "ovra-resources",
       "ovra-power",
+      "ovra-ext-host",
       "ovra-simulator",
       "ovra-remote",
       "ovra-ssh"
@@ -71,6 +73,7 @@
       "ovra-forge",
       "ovra-resources",
       "ovra-power",
+      "ovra-ext-host",
       "ovra-simulator",
       "ovra-remote",
       "ovra-ssh"
@@ -98,6 +101,7 @@
     "ovra-browser": ["tauri", "wry", "axum", "hyper", "tokio-tungstenite"],
     "ovra-forge": ["tauri", "wry", "axum", "hyper", "tokio-tungstenite"],
     "ovra-resources": ["tauri", "wry", "axum", "hyper", "tokio-tungstenite"],
+    "ovra-ext-host": ["tauri", "wry", "axum", "hyper", "tokio-tungstenite"],
     "ovra-acp-client": ["tauri", "wry", "axum", "hyper", "tokio-tungstenite"],
     "ovra-remote": ["tauri", "wry"],
     "ovra-ssh": ["tauri", "wry", "axum", "hyper", "tokio-tungstenite"]

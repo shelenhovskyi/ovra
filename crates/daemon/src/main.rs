@@ -226,6 +226,10 @@ async fn serve() -> anyhow::Result<()> {
     let core = services(&args, Core::builder("headless"), dev_servers)?
         .opener(Arc::new(SystemOpener::new()))
         .keep_awake(keep_awake(&args))
+        .extensions(Arc::new(
+            ovra_ext_host::ExtHost::open(&args.data_dir)
+                .context("opening the extensions folder")?,
+        ))
         .simulators(simulators(&args))
         .remote(remote)
         .build();

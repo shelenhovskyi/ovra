@@ -1,0 +1,344 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use ovra_core::ext::{Accepted, AcceptedExt};
+use ovra_core::protocol::ErrorCode;
+use ovra_core::services::{ExtFolder, Extensions};
+
+use super::ExtHost;
+use crate::tree::{MAX_BYTES, MAX_FILES};
+
+const ID: &str = "acme.csv-table";
+
+fn manifest(version: &str) -> String {
+    format!(
+        r#"{{"id": "{ID}", "name": "CSV table", "version": "{version}",
+        "viewers": [{{"title": "Table", "files": ["*.csv"], "entry": "view/index.html"}}]}}"#
+    )
+}
+
+struct Test {
+    _temp: tempfile::TempDir,
+    data: PathBuf,
+    host: ExtHost,
+}
+
+impl Test {
+    fn new() -> Self {
+        let temp = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let data = temp.path().join("data");
+        let host = ExtHost::open(&data).unwrap_or_else(|e| panic!("{e}"));
+        Self {
+            _temp: temp,
+            data,
+            host,
+        }
+    }
+
+    /// A folder the person could pick, holding `files`.
+    fn folder(&self, name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let dir = self
+            .data
+            .parent()
+            .map_or_else(PathBuf::new, |p| p.join(name));
+        for (rel, text) in files {
+            let path = dir.join(rel);
+            if let Some(parent) = path.parent() {
+                ok(fs::create_dir_all(parent));
+            }
+            ok(fs::write(path, text));
+        }
+        dir
+    }
+
+    fn csv(&self, name: &str, version: &str) -> PathBuf {
+        self.folder(
+            name,
+            &[
+                ("ovra-extension.json", &manifest(version)),
+                ("view/index.html", "<p>table</p>"),
+            ],
+        )
+    }
+
+    fn ext(&self, rest: &str) -> PathBuf {
+        self.data.join("extensions").join(rest)
+    }
+
+    fn add(&self, folder: &Path) -> ExtFolder {
+        let seen = ok(self.host.inspect(folder));
+        ok(self.host.add(folder, &seen.hash))
+    }
+
+    fn versions(&self) -> Vec<(String, Result<String, String>)> {
+        self.host
+            .list()
+            .into_iter()
+            .map(|l| (l.id, l.read.map(|f| f.manifest.version)))
+            .collect()
+    }
+}
+
+fn ok<T, E: std::fmt::Display>(result: Result<T, E>) -> T {
+    result.unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn names(dir: &Path) -> usize {
+    fs::read_dir(dir).map_or(0, Iterator::count)
+}
+
+fn refusal(t: &Test, folder: &Path) -> String {
+    match t.host.inspect(folder) {
+        Err(e) => {
+            assert_eq!(e.code, ErrorCode::BadRequest, "{}", e.message);
+            e.message
+        }
+        Ok(f) => panic!("read {f:?}"),
+    }
+}
+
+#[test]
+fn add_copies_what_was_hashed_and_replace_moves_the_old_copy_aside() {
+    let t = Test::new();
+    let v1 = t.csv("v1", "1.2.0");
+    let added = t.add(&v1);
+    assert_eq!(
+        (added.files, added.bytes),
+        (2, 12 + manifest("1.2.0").len() as u64)
+    );
+    assert_eq!(
+        ok(fs::read_to_string(t.ext("acme.csv-table/view/index.html"))),
+        "<p>table</p>"
+    );
+    assert_eq!(t.versions(), [(ID.to_owned(), Ok("1.2.0".to_owned()))]);
+    let listed = t.host.list().remove(0);
+    assert_eq!(listed.read.map(|f| f.hash).ok(), Some(added.hash));
+
+    t.add(&t.csv("v2", "1.3.0"));
+    assert_eq!(t.versions(), [(ID.to_owned(), Ok("1.3.0".to_owned()))]);
+    assert_eq!(names(&t.ext(".removed")), 1);
+    assert_eq!(names(&t.ext(".staging")), 0);
+}
+
+#[test]
+fn a_folder_that_changed_since_it_was_seen_is_not_added() {
+    let t = Test::new();
+    let v1 = t.csv("v1", "1.2.0");
+    let seen = ok(t.host.inspect(&v1));
+    ok(fs::write(v1.join("view/index.html"), "<p>other</p>"));
+    let refused = t.host.add(&v1, &seen.hash).map(|_| ());
+    assert_eq!(refused.map_err(|e| e.code), Err(ErrorCode::Conflict));
+    assert_eq!(t.versions(), []);
+    assert_eq!(names(&t.ext(".staging")), 0);
+}
+
+#[test]
+fn remove_moves_it_aside_and_undo_puts_it_back() {
+    let t = Test::new();
+    t.add(&t.csv("v1", "1.2.0"));
+    ok(t.host.remove(ID));
+    assert_eq!(t.versions(), []);
+    assert!(t.ext(".removed/acme.csv-table/view/index.html").is_file());
+    ok(t.host.undo_remove(ID));
+    assert_eq!(t.versions(), [(ID.to_owned(), Ok("1.2.0".to_owned()))]);
+    let again = t.host.undo_remove(ID).map_err(|e| e.code);
+    assert_eq!(again, Err(ErrorCode::NotFound));
+    assert_eq!(
+        t.host.remove("../data").map_err(|e| e.code),
+        Err(ErrorCode::BadRequest)
+    );
+}
+
+#[test]
+fn staged_and_removed_copies_are_gone_at_the_next_start() {
+    let t = Test::new();
+    t.add(&t.csv("v1", "1.2.0"));
+    ok(t.host.remove(ID));
+    ok(fs::create_dir_all(t.ext(".staging/9-9/view")));
+    let again = ok(ExtHost::open(&t.data));
+    assert!(!t.ext(".removed").exists());
+    assert!(!t.ext(".staging").exists());
+    assert_eq!(
+        again.undo_remove(ID).map_err(|e| e.code),
+        Err(ErrorCode::NotFound)
+    );
+}
+
+#[test]
+fn accepted_choices_are_kept_beside_the_extensions() {
+    let t = Test::new();
+    assert_eq!(ok(t.host.accepted()), Accepted::default());
+    let accepted = accepted_one(t.add(&t.csv("v1", "1.2.0")));
+    ok(t.host.set_accepted(&accepted));
+    assert_eq!(ok(ExtHost::open(&t.data)).accepted().ok(), Some(accepted));
+    // Only the file itself: no temporary one left, and it is not listed.
+    assert_eq!(names(&t.ext("")), 2);
+    assert_eq!(t.versions().len(), 1);
+}
+
+#[test]
+fn a_copy_that_does_not_match_its_folder_name_is_unreadable() {
+    let t = Test::new();
+    t.add(&t.csv("v1", "1.2.0"));
+    ok(fs::rename(t.ext(ID), t.ext("acme.other")));
+    assert_eq!(
+        t.versions(),
+        [(
+            "acme.other".to_owned(),
+            Err(format!("its folder holds {ID}"))
+        )]
+    );
+}
+
+#[test]
+fn a_git_folder_is_left_out() {
+    let t = Test::new();
+    let plain = ok(t.host.inspect(&t.csv("v1", "1.2.0")));
+    let repo = t.csv("v2", "1.2.0");
+    ok(fs::create_dir_all(repo.join(".git/objects")));
+    ok(fs::write(repo.join(".git/HEAD"), "ref"));
+    assert_eq!(ok(t.host.inspect(&repo)).hash, plain.hash);
+}
+
+#[test]
+fn names_a_manifest_could_not_use_are_refused() {
+    let t = Test::new();
+    let folder = t.csv("v1", "1.2.0");
+    ok(fs::write(folder.join("view/a b.txt"), ""));
+    assert!(refusal(&t, &folder).starts_with("view/a b.txt:"));
+    let empty = t.folder("none", &[("readme.md", "")]);
+    assert_eq!(refusal(&t, &empty), "the folder has no ovra-extension.json");
+}
+
+#[test]
+fn over_the_limits_is_refused() {
+    let t = Test::new();
+    let big = t.csv("big", "1.2.0");
+    let file = ok(fs::File::create(big.join("view/data.bin")));
+    ok(file.set_len(MAX_BYTES));
+    assert_eq!(refusal(&t, &big), "larger than 50 MiB");
+
+    let many = t.csv("many", "1.2.0");
+    for i in 0..MAX_FILES {
+        ok(fs::write(many.join(format!("view/{i}")), ""));
+    }
+    assert_eq!(refusal(&t, &many), "more than 2,000 files");
+}
+
+#[cfg(unix)]
+#[test]
+fn links_and_special_files_are_refused_anywhere_in_the_tree() {
+    use std::os::unix::fs::symlink;
+    let t = Test::new();
+    let secret = t.folder("secret", &[("key", "x")]);
+
+    let top = t.csv("top", "1.2.0");
+    ok(symlink(secret.join("key"), top.join("key")));
+    assert_eq!(refusal(&t, &top), "key is a link");
+
+    let nested = t.csv("nested", "1.2.0");
+    ok(fs::create_dir_all(nested.join("view/deep")));
+    ok(symlink(&secret, nested.join("view/deep/more")));
+    assert_eq!(refusal(&t, &nested), "view/deep/more is a link");
+
+    let whole = t.data.parent().map(|p| p.join("whole")).unwrap_or_default();
+    ok(symlink(t.csv("real", "1.2.0"), &whole));
+    assert!(refusal(&t, &whole).contains("is a link"));
+
+    let manifest = t.folder("manifest", &[("view/index.html", "")]);
+    ok(symlink(
+        top.join("ovra-extension.json"),
+        manifest.join("ovra-extension.json"),
+    ));
+    assert_eq!(refusal(&t, &manifest), "ovra-extension.json is not a file");
+
+    let socket = t.csv("socket", "1.2.0");
+    let _listener = ok(std::os::unix::net::UnixListener::bind(socket.join("s")));
+    assert_eq!(refusal(&t, &socket), "s is not a file or folder");
+}
+
+fn accepted_one(added: ExtFolder) -> Accepted {
+    let mut accepted = Accepted::default();
+    accepted.extensions.insert(
+        added.manifest.id.clone(),
+        AcceptedExt {
+            hash: added.hash,
+            manifest: added.manifest,
+            on: true,
+            off_in: Default::default(),
+        },
+    );
+    accepted
+}
+
+#[test]
+fn no_extension_can_replace_or_remove_the_accepted_choices() {
+    let t = Test::new();
+    let accepted = accepted_one(t.add(&t.csv("v1", "1.2.0")));
+    ok(t.host.set_accepted(&accepted));
+    let manifest = manifest("1.0.0").replace(ID, "accepted.json");
+    let named = t.folder("named", &[("ovra-extension.json", &manifest)]);
+    t.add(&named);
+    for id in ["accepted.json", ".accepted.json"] {
+        let _ = t.host.remove(id);
+        let _ = t.host.undo_remove(id);
+    }
+    assert_eq!(ok(t.host.accepted()), accepted);
+    assert_eq!(
+        t.versions(),
+        [
+            ("accepted.json".to_owned(), Ok("1.0.0".to_owned())),
+            (ID.to_owned(), Ok("1.2.0".to_owned())),
+        ]
+    );
+    let refused = t.host.remove(".accepted.json").map_err(|e| e.code);
+    assert_eq!(refused, Err(ErrorCode::BadRequest));
+}
+
+#[test]
+fn a_plain_file_in_the_extensions_folder_is_neither_moved_nor_replaced() {
+    let t = Test::new();
+    ok(fs::write(t.ext(ID), "mine"));
+    let refused = t.host.remove(ID).map_err(|e| e.code);
+    assert_eq!(refused, Err(ErrorCode::Conflict));
+    let v1 = t.csv("v1", "1.2.0");
+    let seen = ok(t.host.inspect(&v1));
+    let refused = t.host.add(&v1, &seen.hash).map(|_| ()).map_err(|e| e.code);
+    assert_eq!(refused, Err(ErrorCode::Conflict));
+    assert_eq!(ok(fs::read_to_string(t.ext(ID))), "mine");
+
+    ok(fs::create_dir_all(t.ext(".removed")));
+    ok(fs::write(t.ext(".removed/acme.other"), "x"));
+    let refused = t.host.undo_remove("acme.other").map_err(|e| e.code);
+    assert_eq!(refused, Err(ErrorCode::Conflict));
+    assert!(!t.ext("acme.other").exists());
+}
+
+#[test]
+fn unreadable_choices_read_as_none_accepted() {
+    let t = Test::new();
+    ok(fs::write(t.ext(".accepted.json"), "{not json"));
+    assert_eq!(ok(t.host.accepted()), Accepted::default());
+}
+
+#[test]
+fn names_that_differ_only_in_case_are_refused() {
+    let t = Test::new();
+    let folder = t.csv("v1", "1.2.0");
+    ok(fs::write(folder.join("view/Index.html"), ""));
+    let refused = refusal(&t, &folder);
+    assert!(
+        refused.ends_with("two names that differ only in case"),
+        "{refused}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_hard_linked_file_is_refused() {
+    let t = Test::new();
+    let secret = t.folder("secret", &[("key", "x")]);
+    let folder = t.csv("v1", "1.2.0");
+    ok(fs::hard_link(secret.join("key"), folder.join("view/key")));
+    assert_eq!(refusal(&t, &folder), "view/key is a hard link");
+}
