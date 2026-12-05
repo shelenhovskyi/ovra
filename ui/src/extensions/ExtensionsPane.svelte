@@ -1,0 +1,282 @@
+<script lang="ts">
+// Settings > Extras > Extensions (docs/specs/extensions.md, ADR 0031): a
+// row per extension with its switch, the extension's page, and "Add from
+// folder…". Picking a folder shows what it brings; pressing Add is the
+// consent. An update that brings nothing more is added at once. What an
+// extension says is shown as plain text, never as HTML.
+import { untrack } from "svelte";
+import type { ExtInspected, ExtRow } from "../lib/protocol";
+import { CoreError } from "../lib/transport";
+import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
+import FolderBrowser from "../tree/FolderBrowser.svelte";
+import { FolderInspector } from "./folder-inspector.svelte";
+
+const { transport, workspace } = useOvra();
+
+let rows = $state<ExtRow[] | null>(null);
+/** The extension whose page is shown. */
+let shown = $state<string | null>(null);
+/** A folder read and waiting for Add. */
+let picked = $state<{ folder: string; seen: ExtInspected } | null>(null);
+/** "Replaces CSV table 1.2.0 with 1.3.0" after a quiet update. */
+let replaced = $state<string | null>(null);
+let removed = $state<{ id: string; name: string } | null>(null);
+let error = $state<string | null>(null);
+let browsing = $state(false);
+
+const project = $derived(workspace.project?.id);
+const page = $derived(rows?.find((r) => r.id === shown));
+
+function message(err: unknown): string {
+  return err instanceof CoreError ? err.error.message : err instanceof Error ? err.message : String(err);
+}
+
+async function load(): Promise<void> {
+  try {
+    rows = (await transport.call({ method: "ext.list", params: project ? { project } : {} })).data;
+  } catch (err) {
+    error = message(err);
+  }
+}
+
+$effect(() => {
+  void project;
+  untrack(() => void load());
+});
+$effect(() =>
+  transport.onEvent((event) => {
+    if (event.type === "ext.changed") void load();
+  }),
+);
+
+/** Runs a change; a refusal shows, and the list is read again so switches match. */
+async function act(run: () => Promise<unknown>): Promise<boolean> {
+  error = null;
+  try {
+    await run();
+    return true;
+  } catch (err) {
+    error = message(err);
+    void load();
+    return false;
+  }
+}
+
+/** Reads the folder the person chose; returns why it cannot be added, or null. */
+async function inspect(folder: string): Promise<string | null> {
+  picked = null;
+  replaced = null;
+  removed = null;
+  try {
+    const seen = (await transport.call({ method: "ext.inspect", params: { folder } })).data;
+    if (seen.asks) {
+      picked = { folder, seen };
+      return null;
+    }
+    await transport.call({ method: "ext.add", params: { folder, hash: seen.hash } });
+    replaced = `Replaces ${seen.name} ${seen.replaces ?? ""} with ${seen.version}`;
+    return null;
+  } catch (err) {
+    return message(err);
+  }
+}
+
+const inspector = new FolderInspector(transport, inspect);
+
+async function pick(): Promise<void> {
+  error = null;
+  if (!transport.pickFolder) {
+    browsing = true;
+    return;
+  }
+  try {
+    const folder = await transport.pickFolder();
+    if (folder) error = await inspect(folder);
+  } catch (err) {
+    error = message(err);
+  }
+}
+
+async function add(): Promise<void> {
+  if (!picked) return;
+  const { folder, seen } = picked;
+  if (await act(() => transport.call({ method: "ext.add", params: { folder, hash: seen.hash } }))) picked = null;
+}
+
+async function remove(row: ExtRow): Promise<void> {
+  if (await act(() => transport.call({ method: "ext.remove", params: { id: row.id } }))) {
+    shown = null;
+    removed = { id: row.id, name: row.name };
+  }
+}
+
+async function undo(): Promise<void> {
+  const was = removed;
+  if (was && (await act(() => transport.call({ method: "ext.undo_remove", params: { id: was.id } })))) removed = null;
+}
+
+/** "Off in this project", inverted: `on` is whether it is on here. */
+async function setHere(row: ExtRow, on: boolean): Promise<void> {
+  const here = project;
+  if (here) await act(() => transport.call({ method: "ext.set_here", params: { id: row.id, project: here, on } }));
+}
+
+/** The row's one line: what it brings, or why it is off. */
+function line(row: ExtRow): string {
+  if (row.state === "unreadable") return row.problem ?? "";
+  if (row.state === "changed") return "Its files changed since it was added. Add it again to turn it on.";
+  return row.sentences[0] ?? row.description;
+}
+</script>
+
+{#snippet brings(sentences: string[], description: string)}
+  <ul class="sentences" data-testid="ext-sentences">
+    {#each sentences as sentence, i (i)}<li>{sentence}</li>{/each}
+  </ul>
+  {#if description}<p class="own" data-testid="ext-description">{description}</p>{/if}
+{/snippet}
+
+{#if page}
+  {@const ext = page}
+  <button type="button" class="back" onclick={() => (shown = null)} data-testid="ext-back"
+    ><Icon name="chevron-left" small />Extensions</button
+  >
+  <h3 class="title">{page.name} <span class="version">{page.version}</span></h3>
+  <div class="box" data-testid="ext-page">
+    {#if page.state === "ready"}
+      {@render brings(page.sentences, page.description)}
+    {:else}
+      <p class="note">{line(page)}</p>
+    {/if}
+    {#if project && page.state === "ready"}
+      <div class="xrow">
+        <label class="text" for="ext-off-here">Off in this project</label>
+        <input
+          id="ext-off-here"
+          type="checkbox"
+          role="switch"
+          checked={page.off_here}
+          data-testid="ext-off-here"
+          onchange={(e) => void setHere(ext, !e.currentTarget.checked)}
+        />
+      </div>
+    {/if}
+    <p class="field">
+      <span></span>
+      <button type="button" class="btn danger sm" onclick={() => void remove(ext)} data-testid="ext-remove"
+        >Remove</button
+      >
+    </p>
+  </div>
+{:else}
+  {#if picked}
+    {@const seen = picked.seen}
+    <h3 class="title">{seen.name} <span class="version">{seen.version}</span></h3>
+    <div class="box" data-testid="ext-picked">
+      {@render brings(seen.sentences, seen.description)}
+      <p class="field">
+        <span></span>
+        <span class="actions">
+          <button type="button" class="btn quiet sm" onclick={() => (picked = null)}>Cancel</button>
+          <button type="button" class="btn primary sm" onclick={() => void add()} data-testid="ext-add">Add</button>
+        </span>
+      </p>
+    </div>
+  {/if}
+  {#if replaced}<p class="note" role="status" data-testid="ext-replaced">{replaced}</p>{/if}
+  {#if removed}
+    <p class="note" role="status" data-testid="ext-removed">
+      {removed.name} removed · <button type="button" class="link" onclick={() => void undo()}>Undo</button>
+    </p>
+  {/if}
+  {#if rows && rows.length > 0}
+    <div class="box" data-testid="ext-rows">
+      {#each rows as row (row.id)}
+        <div class="xrow" data-ext={row.id}>
+          <button type="button" class="text open" onclick={() => (shown = row.id)}
+            ><span class="name">{row.name}</span><span class="hint">{line(row)}</span></button
+          >
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label={row.name}
+            checked={row.on}
+            disabled={row.state !== "ready"}
+            onchange={(e) => {
+              const on = e.currentTarget.checked;
+              void act(() => transport.call({ method: "ext.set", params: { id: row.id, on } }));
+            }}
+          />
+        </div>
+      {/each}
+    </div>
+  {/if}
+  <p class="add">
+    <button type="button" class="btn sm" onclick={() => void pick()} data-testid="ext-add-folder"
+      >Add from folder…</button
+    >
+  </p>
+{/if}
+{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if browsing}
+  <FolderBrowser {transport} opener={inspector} onclose={() => (browsing = false)} />
+{/if}
+
+<style>
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-1);
+    font: var(--t-small);
+    color: var(--text-2);
+    background: transparent;
+    border: 0;
+    border-radius: var(--r-sm);
+  }
+  .title {
+    color: var(--text);
+  }
+  .version {
+    font-weight: 400;
+    color: var(--text-2);
+  }
+  .sentences {
+    margin: 0;
+    padding-left: var(--sp-4);
+  }
+  .own {
+    margin: 0;
+    color: var(--text-2);
+    font-style: italic;
+  }
+  .open {
+    padding: 0;
+    font: inherit;
+    text-align: left;
+    color: var(--text);
+    background: none;
+    border: 0;
+    cursor: default;
+  }
+  .actions {
+    display: flex;
+    gap: var(--sp-2);
+  }
+  .add {
+    margin: var(--sp-4) 0 0;
+  }
+  .link {
+    padding: 0;
+    font: inherit;
+    color: var(--accent);
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+  .error {
+    margin: var(--sp-2) 0 0;
+    color: var(--danger);
+  }
+</style>

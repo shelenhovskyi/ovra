@@ -9,6 +9,7 @@
 import { untrack } from "svelte";
 import AccessPane from "../access/AccessPane.svelte";
 import { providers } from "../agents/providers.svelte";
+import ExtensionsPane from "../extensions/ExtensionsPane.svelte";
 import { listCommands } from "../keys/commands";
 import { listContextKeys } from "../keys/context-keys";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
@@ -372,6 +373,8 @@ function onListKeydown(event: KeyboardEvent): void {
           <ServersPanel />
         {:else if pane.id === "schedules"}
           <SchedulesPane />
+        {:else if pane.id === "extensions"}
+          <ExtensionsPane />
         {:else if pane.id === "phone"}
           <PhonePane />
         {:else if pane.id === "machines"}

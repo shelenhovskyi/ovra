@@ -17,6 +17,7 @@ export type PaneId =
   | "keys"
   | "servers"
   | "schedules"
+  | "extensions"
   | "editor"
   | "setup"
   | "keyboard"
@@ -222,6 +223,15 @@ export const PANES: Pane[] = [
     group: "project",
     keywords: ["scheduled tasks", "cron", "nightly", "timer", "recurring"],
     optional: true,
+  },
+  {
+    id: "extensions",
+    under: "extras",
+    title: "Extensions",
+    icon: "plus",
+    line: "Formatters, linters, languages and screens for files, added from a folder.",
+    group: "general",
+    keywords: ["extension", "plugin", "add-on", "formatter", "linter", "language", "viewer"],
   },
   {
     id: "setup",
