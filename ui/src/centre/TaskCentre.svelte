@@ -40,6 +40,7 @@ import AfterLine from "../task/AfterLine.svelte";
 import BackgroundLine from "../task/BackgroundLine.svelte";
 import Conversation from "../task/Conversation.svelte";
 import Footer from "../task/Footer.svelte";
+import { headerState } from "../task/header";
 import LiveLine from "../task/LiveLine.svelte";
 import { openTask } from "../task/open-task.svelte";
 import PreviewLine from "../task/PreviewLine.svelte";
@@ -116,6 +117,23 @@ $effect(() => {
   const open = review;
   return () => open.close();
 });
+
+/** The task's state in its header, and the word it reads as. */
+const stateInfo = $derived({
+  status: taskStatus(all),
+  background: taskInBackground(all),
+  statusSince: info?.status_since_ms,
+  review: review.items[0] ?? null,
+  approval: waits.box.kind === "approval" ? waits.box.request : null,
+  question: waits.box.kind === "question" ? waits.box.entry : null,
+  failed: task.signedOut !== null || task.setupFailed,
+  setupFailed: task.signedOut === null && task.setupFailed,
+  planWait: info?.plan_wait_ms ?? null,
+  waitRetry: info?.wait_retry === true,
+  // The same word as the task's row: what waits, from the Needs you list.
+  needs: needsOf(needs.list, session),
+});
+const stateWord = $derived(headerState({ ...stateInfo, now: Date.now() }).word);
 
 $effect(() => {
   const id = session;
@@ -273,25 +291,10 @@ function show(tab: SideTab): void {
       >
     {/snippet}
     {#snippet meta()}
-      <TaskState
-        said={SAID_BELOW.has(waits.box.kind)}
-        info={{
-          status: taskStatus(all),
-          background: taskInBackground(all),
-          statusSince: info.status_since_ms,
-          review: review.items[0] ?? null,
-          approval: waits.box.kind === "approval" ? waits.box.request : null,
-          question: waits.box.kind === "question" ? waits.box.entry : null,
-          failed: task.signedOut !== null || task.setupFailed,
-          setupFailed: task.signedOut === null && task.setupFailed,
-          planWait: info.plan_wait_ms ?? null,
-          waitRetry: info.wait_retry === true,
-          // The same word as the task's row: what waits, from the Needs you list.
-          needs: needsOf(needs.list, session),
-        }}
-      />
-      <!-- Ovra kept it itself: Undo stands beside "Kept automatically", not only in More (DYS-1). -->
-      {#if review.undoable.some((i) => i.auto_kept)}<UndoDecision {review} />{/if}
+      <TaskState said={SAID_BELOW.has(waits.box.kind)} info={stateInfo} />
+      <!-- Ovra kept it itself: Undo stands beside "Kept automatically", not only in More (DYS-1);
+           while the task still works or asks, no word says what it would undo, and More has it. -->
+      {#if stateWord === "kept" && review.undoable.some((i) => i.auto_kept)}<UndoDecision {review} />{/if}
       <!-- Nothing asks at Bypass: said in red where the task is read, and one press away from changing it. -->
       {#if info.access === "bypass"}
         <button type="button" class="bypass" title={BYPASS_MARK} data-testid="task-bypass" onclick={() => (accessOpen = true)}
