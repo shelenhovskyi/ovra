@@ -58,6 +58,13 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
 tokio = { workspace = true, features = ["sync", "time"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# Extension screens on WebKitGTK (`src/screens/linux.rs`): their settings,
+# permission requests and place over the main webview. The versions Tauri
+# uses.
+gtk = "0.18"
+webkit2gtk = { version = "2.0", features = ["v2_40"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 # Turns WebKit's 60 fps cap off on ProMotion displays (`src/frame_rate.rs`).
 objc2 = "0.6"
@@ -69,7 +76,8 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "bitflags", "UNNotification", "UNNotificationAction", "UNNotificationCategory", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 
 # The workspace forbids `unsafe`; only `src/frame_rate.rs`, `src/notices/mac.rs`
-# and `src/drop_promise.rs` (macOS APIs) allow it.
+# and `src/drop_promise.rs` (macOS APIs) and `version` in
+# `src/screens/linux.rs` (WebKitGTK's version) allow it.
 [lints.rust]
 unreachable_pub = "warn"
 unsafe_code = "deny"

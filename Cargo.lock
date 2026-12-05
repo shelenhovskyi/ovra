@@ -3593,6 +3593,7 @@ name = "ovra-app"
 version = "0.1.0"
 dependencies = [
  "block2",
+ "gtk",
  "insta",
  "objc2",
  "objc2-app-kit",
@@ -3633,6 +3634,7 @@ dependencies = [
  "tauri-plugin-window-state",
  "tempfile",
  "tokio",
+ "webkit2gtk",
 ]
 
 [[package]]

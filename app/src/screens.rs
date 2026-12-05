@@ -20,6 +20,11 @@ use tauri::{AppHandle, Manager};
 
 use crate::caller::{main_only, screen_only};
 
+#[cfg(target_os = "linux")]
+#[path = "screens/linux.rs"]
+mod engine;
+
+#[cfg(not(target_os = "linux"))]
 #[path = "screens/other.rs"]
 mod engine;
 
