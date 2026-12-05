@@ -97,7 +97,9 @@ export function decided(
       if (seen.has(key) || now - (entry.at_ms ?? 0) > DECIDED_FOR_MS) continue;
       const asked = entry.body.question;
       const question = entries.find((e) => e.id === asked);
-      if (question?.body.kind !== "question") continue;
+      // Only a pick among options is Ovra deciding for the person: a settings
+      // request it answered itself (sites at Bypass) has none.
+      if (question?.body.kind !== "question" || !question.body.options?.length) continue;
       const changed = entries.some(
         (e) =>
           e.author.kind === "person" &&

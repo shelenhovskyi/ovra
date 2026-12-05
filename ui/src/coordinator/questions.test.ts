@@ -90,6 +90,19 @@ it("lists what Ovra decided after 30 minutes until the person changes it, puts i
   };
   expect(change.body.kind === "note" && change.body.text).toBe('Changed my answer to b1 ("Dark too?"): Both');
   expect(decided(new Map([["t1", [ask, took, change]]]), tasks, new Set(), 2_000)).toEqual([]);
+  // A sites request Ovra answered itself at Bypass decided nothing for the person.
+  const sites: BoardEntry = {
+    id: "b4",
+    author: { kind: "worker", name: "lint" },
+    body: { kind: "question", to: { kind: "person" }, text: "It calls Apple's server.", must_answer: true },
+  };
+  const notNeeded: BoardEntry = {
+    id: "b5",
+    author: { kind: "ovra" },
+    body: { kind: "answer", question: "b4", text: "Not needed: this task runs at Bypass…" },
+    at_ms: 1_000,
+  };
+  expect(decided(new Map([["t1", [sites, notNeeded]]]), tasks, new Set(), 2_000)).toEqual([]);
 });
 
 it("traces the person's own answers for an hour: an Apply of sites alone can be undone, the rest changed", () => {
