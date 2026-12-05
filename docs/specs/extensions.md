@@ -368,12 +368,15 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
   the event fold, `protocol/ext.rs` (`ext.list`, `ext.inspect`,
   `ext.add`, `ext.remove`, `ext.undo_remove`, `ext.set`, `ext.settings`,
   `ext.format`, `ext.lint`; event `ext.changed`) and its `.ts` twin.
-- Trait `Extensions` in `services.rs` (folder copy, listing, running
-  formatters, linters and background commands through the `Sandbox`),
-  fake in `fakes.rs`, real one in a new crate `crates/ext-host`
-  (`ovra-ext-host`, depends on `ovra-core` only), wired by `daemon` and
-  `app`. Language servers stay in `crates/lsp`, which takes extra
-  definitions from the core. The new crate adds an edge to
+- Trait `Extensions` in `services.rs` (folder copy, listing and
+  storage only), fake in `fakes.rs`, real one in a new crate
+  `crates/ext-host` (`ovra-ext-host`, depends on `ovra-core` only), wired
+  by `daemon` and `app`. Formatters, linters and extension language
+  servers are run by `LanguageServers` in `crates/lsp`
+  (`LanguageServers::run_tool`, and extra server definitions from the
+  core): they reuse its server sandbox profile, its cache folders under
+  `<data>/lsp/<project>/` and its `forget` (with `forget_ext` when an
+  extension is removed). The new crate adds an edge to
   `scripts/crate-graph.json` (architecture: the owner approves it with
   this spec and ADR 0031).
 - `services.rs` gains a netproxy start with no base list (port 443 only,

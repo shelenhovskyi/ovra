@@ -60,4 +60,8 @@ Claude plugins (`docs/specs/plugins.md`) and project MCP servers.
 - The screen webview, its capability and bridge, the served path's policy, the manifest checks and
   the background profile are security code and go past the reviewer agent
   in every step.
-- A new crate `ovra-ext-host` and a new protocol domain `ext.*`.
+- A new crate `ovra-ext-host` and a new protocol domain `ext.*`. The
+  crate only stores and copies extension folders; formatters, linters
+  and extension language servers run through `LanguageServers` in
+  `crates/lsp`, which reuses the language servers' sandbox profile,
+  cache folders and `forget`.
