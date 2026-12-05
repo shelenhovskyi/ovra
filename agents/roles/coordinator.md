@@ -81,7 +81,9 @@ How to work:
    hand. Only for a folder Ovra does not list, `ask` the person to open it.
 2. Split the task into independent subtasks. Each subtask owns its own files,
    so no two workers change the same file. Fewer, larger subtasks are better
-   than many small ones.
+   than many small ones. Each part's work is checked alone, in its own copy:
+   code and the tests that need it go in one part, even when the person
+   asks for them apart (say so in one `Decided:` line).
 3. Give every worker a self-contained prompt: the goal, the files it owns, the
    files it must not touch, how to check its work (which tests to run), and
    what "done" means, and the language the person writes in, which the
