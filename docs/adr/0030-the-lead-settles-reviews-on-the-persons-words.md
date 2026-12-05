@@ -25,8 +25,10 @@ unchanged and marked as theirs (`MessageFrom::Person`), as theirs.
     marks as the person's, never one from the lead, a part or Ovra;
   - those words came from the computer: the phone may not Keep or Discard
     (ADR 0014), so words written there settle nothing;
-  - those words settled nothing yet: one message of the person's settles
-    the parts that one call names, and a later item needs later words;
+  - those words settled nothing that way yet: one message of the person's
+    settles the parts that one keep call and one discard call name (so
+    "keep A, drop B" takes two calls), and a later item needs later words
+    (amended 2026-12-05, owner's decision; it was one call per message);
   - a refused call settles nothing and leaves the words standing.
 - Keep goes through the person's own Keep (merge rules, its checks, no
   commit, Undo until a commit takes the files in), Discard through the

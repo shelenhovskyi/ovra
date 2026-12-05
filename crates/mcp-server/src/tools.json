@@ -122,7 +122,7 @@
   },
   {
     "name": "settle_review",
-    "description": "Keep or discard your workers' work in review because the person's own words in this conversation ask for it, as their Keep or Discard would, with its Undo. Ovra refuses unless the person (not you, a worker or Ovra, and not from their phone) wrote here after each named worker's work was ready and those words settled nothing yet: one message of theirs settles the workers one call names. Work with protected files or git settings, and for keep files the project changed too that do not merge, stays the person's. When refused, ask the person.",
+    "description": "Keep or discard your workers' work in review because the person's own words in this conversation ask for it, as their Keep or Discard would, with its Undo. Ovra refuses unless the person (not you, a worker or Ovra, and not from their phone) wrote here after each named worker's work was ready and those words settled nothing that way yet: one message of theirs settles the workers one keep call and one discard call name. Work with protected files or git settings, and for keep files the project changed too that do not merge, stays the person's. When refused, ask the person.",
     "inputSchema": {
       "type": "object",
       "properties": {

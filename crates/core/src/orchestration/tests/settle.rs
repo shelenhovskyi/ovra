@@ -76,8 +76,75 @@ async fn the_persons_words_let_the_lead_discard_once() {
             if text.contains("had its work discarded by you on the person's words"))
     });
     assert!(told);
-    // The same words settle nothing more.
+    // Nor does a discarded part, kept on the same words.
     assert!(refused(settle(&f, "s2", Settle::Keep).await).starts_with("Forbidden"));
+}
+
+#[tokio::test]
+async fn one_message_keeps_one_part_and_discards_another() {
+    // "Keep w, drop v": one keep call and one discard call, no more.
+    let f = fx(say()).await;
+    ready(&f).await;
+    let mut rx = f.core.subscribe();
+    let lead = caller("s1", ToolRole::Coordinator);
+    let other = f.core.spawn_agent(&lead, "v", "y", false).await;
+    let other = other.unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, "s3", AgentStatus::Idle).await;
+    f.wt.put(&other.worktree, "c.rs", "other\n");
+    let asked = f
+        .core
+        .request_review(&caller("s3", ToolRole::Worker), None, "done")
+        .await;
+    assert!(asked.is_ok(), "{asked:?}");
+    lead_hears(&f, "keep w, drop v", MessageFrom::Person).await;
+
+    let kept = settle(&f, "s2", Settle::Keep).await;
+    assert_eq!(kept.map(|i| i[0].state), Ok(ReviewState::Approved));
+    let dropped = settle(&f, "s3", Settle::Discard).await;
+    assert_eq!(dropped.map(|i| i[0].state), Ok(ReviewState::Rejected));
+    // Neither way twice on the same words, nor a keep again after its Undo.
+    let again = refused(settle(&f, "s3", Settle::Discard).await);
+    ok(
+        &f.core,
+        json!({"method": "review.undo_keep", "params": {"id": "r1"}}),
+    )
+    .await;
+    let undone = refused(settle(&f, "s2", Settle::Keep).await);
+    insta::assert_snapshot!([again, undone].join("\n"), @r"
+    Forbidden: the person's latest words settled work this way already; each message of theirs settles the parts one keep call and one discard call name. Ask the person
+    Forbidden: the person's latest words settled work this way already; each message of theirs settles the parts one keep call and one discard call name. Ask the person
+    ");
+}
+
+#[tokio::test]
+async fn an_item_kept_and_undone_is_not_discarded_on_the_same_words() {
+    let f = fx(say()).await;
+    ready(&f).await;
+    lead_hears(&f, "keep w", MessageFrom::Person).await;
+    assert!(settle(&f, "s2", Settle::Keep).await.is_ok());
+    ok(
+        &f.core,
+        json!({"method": "review.undo_keep", "params": {"id": "r1"}}),
+    )
+    .await;
+    insta::assert_snapshot!(refused(settle(&f, "s2", Settle::Discard).await), @"Forbidden: the person's latest words settled that work already; ask the person");
+    assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
+}
+
+#[tokio::test]
+async fn an_item_discarded_and_undone_is_not_kept_on_the_same_words() {
+    let f = fx(say()).await;
+    ready(&f).await;
+    lead_hears(&f, "drop w", MessageFrom::Person).await;
+    assert!(settle(&f, "s2", Settle::Discard).await.is_ok());
+    ok(
+        &f.core,
+        json!({"method": "review.undo_reject", "params": {"id": "r1"}}),
+    )
+    .await;
+    assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
+    insta::assert_snapshot!(refused(settle(&f, "s2", Settle::Keep).await), @"Forbidden: the person's latest words settled that work already; ask the person");
+    assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
 }
 
 #[tokio::test]

@@ -3,9 +3,10 @@
 //! model: the person (never the lead, a part or Ovra, and never from a
 //! paired phone, where Keep and Discard are not allowed) wrote in the
 //! lead's conversation after each named item was ready, and those words
-//! have not settled anything yet. One message settles the items one call
-//! names. Keep and Discard then take the person's own paths, with their
-//! checks and Undo; anything the person must look at stays theirs.
+//! have not settled that way yet. One message settles the items one keep
+//! call and one discard call name ("keep A, drop B"), each item once.
+//! Keep and Discard then take the person's own paths, with their checks
+//! and Undo; anything the person must look at stays theirs.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -30,8 +31,30 @@ pub(super) struct Heard {
     text: String,
     /// Written on a paired phone.
     phone: bool,
-    /// They settled items already.
-    used: bool,
+    /// A keep call took them already.
+    kept: bool,
+    /// A discard call took them already.
+    discarded: bool,
+    /// The items they settled, either way: an item undone after it never
+    /// goes the other way on the same words.
+    taken: Vec<crate::protocol::review::ReviewId>,
+}
+
+impl Heard {
+    /// Whether a call that settles as `settle` took these words already.
+    fn used(&self, settle: Settle) -> bool {
+        match settle {
+            Settle::Keep => self.kept,
+            Settle::Discard => self.discarded,
+        }
+    }
+
+    fn mark(&mut self, settle: Settle, used: bool) {
+        match settle {
+            Settle::Keep => self.kept = used,
+            Settle::Discard => self.discarded = used,
+        }
+    }
 }
 
 static TICKS: AtomicU64 = AtomicU64::new(0);
@@ -75,7 +98,9 @@ pub(crate) fn person_wrote(core: &Core, session: &SessionId, text: &str, written
             tick: written.tick,
             text: text.to_owned(),
             phone: written.phone,
-            used: false,
+            kept: false,
+            discarded: false,
+            taken: Vec::new(),
         };
         state.heard.insert(session.clone(), heard);
     }
@@ -106,7 +131,7 @@ impl Core {
                 "name the parts whose work to settle (agent_ids)",
             ));
         }
-        let heard = words(self, &caller.session)?;
+        let heard = words(self, &caller.session, settle)?;
         // Every check first, with nothing changed: a refused call, or one
         // that lost the words to another, leaves each part's copy as it was.
         let mut ready = Vec::new();
@@ -144,7 +169,8 @@ impl Core {
             let look = settles(self, &entry, settle).await?.map_err(refuse)?;
             ready.push((worker.name.clone(), entry.id, look));
         }
-        take_words(self, &caller.session, heard.tick)?;
+        let ids: Vec<_> = ready.iter().map(|(_, id, _)| id.clone()).collect();
+        take_words(self, &caller.session, heard.tick, settle, &ids)?;
         let mut kept = Vec::new();
         for (name, id, look) in ready {
             let merged = merged(self, &id, look)
@@ -155,7 +181,7 @@ impl Core {
                 Err(e) => {
                     // Parts merged before it only took the project's own
                     // changes, which merged cleanly, as Ovra's keep does.
-                    give_back(self, &caller.session, heard.tick);
+                    give_back(self, &caller.session, heard.tick, settle, &ids);
                     return Err(e);
                 }
             };
@@ -181,7 +207,7 @@ impl Core {
                 Ok((item, _, _)) => items.push(item),
                 Err(e) if items.is_empty() => {
                     // Nothing was settled: the words still stand.
-                    give_back(self, &caller.session, heard.tick);
+                    give_back(self, &caller.session, heard.tick, settle, &ids);
                     return Err(e);
                 }
                 Err(e) => {
@@ -198,7 +224,7 @@ impl Core {
 }
 
 /// The person's words that may settle items now.
-fn words(core: &Core, lead: &SessionId) -> Result<Heard> {
+fn words(core: &Core, lead: &SessionId, settle: Settle) -> Result<Heard> {
     let heard = core.orchestration_state().lock().heard.get(lead).cloned();
     match heard {
         None => Err(forbidden(
@@ -209,21 +235,32 @@ fn words(core: &Core, lead: &SessionId) -> Result<Heard> {
             "the person's latest words came from their phone, where Keep and Discard are not \
              allowed; ask them to decide on the computer",
         )),
-        Some(h) if h.used => Err(forbidden(
-            "the person's latest words settled work already; each message of theirs settles \
-             only the parts one call names. Ask the person",
+        Some(h) if h.used(settle) => Err(forbidden(
+            "the person's latest words settled work this way already; each message of theirs \
+             settles the parts one keep call and one discard call name. Ask the person",
         )),
         Some(h) => Ok(h),
     }
 }
 
-/// Marks the words `tick` as used, unless another call took them first.
-fn take_words(core: &Core, lead: &SessionId, tick: u64) -> Result<()> {
+/// Marks the words `tick` as used for `settle` on items `ids`, unless
+/// another call took them first or they settled one of `ids` already.
+fn take_words(
+    core: &Core,
+    lead: &SessionId,
+    tick: u64,
+    settle: Settle,
+    ids: &[crate::protocol::review::ReviewId],
+) -> Result<()> {
     let state = core.orchestration_state();
     let mut guard = state.lock();
     match guard.heard.get_mut(lead) {
-        Some(h) if h.tick == tick && !h.used => {
-            h.used = true;
+        Some(h) if h.tick == tick && ids.iter().any(|id| h.taken.contains(id)) => Err(forbidden(
+            "the person's latest words settled that work already; ask the person",
+        )),
+        Some(h) if h.tick == tick && !h.used(settle) => {
+            h.mark(settle, true);
+            h.taken.extend_from_slice(ids);
             Ok(())
         }
         _ => Err(conflict(
@@ -232,11 +269,18 @@ fn take_words(core: &Core, lead: &SessionId, tick: u64) -> Result<()> {
     }
 }
 
-fn give_back(core: &Core, lead: &SessionId, tick: u64) {
+fn give_back(
+    core: &Core,
+    lead: &SessionId,
+    tick: u64,
+    settle: Settle,
+    ids: &[crate::protocol::review::ReviewId],
+) {
     if let Some(h) = core.orchestration_state().lock().heard.get_mut(lead)
         && h.tick == tick
     {
-        h.used = false;
+        h.mark(settle, false);
+        h.taken.retain(|id| !ids.contains(id));
     }
 }
 
