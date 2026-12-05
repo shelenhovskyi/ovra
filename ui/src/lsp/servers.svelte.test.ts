@@ -4,7 +4,9 @@ import { type LanguageServerStatus, languageServers } from "./servers.svelte";
 
 it("keeps its hints live after the component that asked for it first is gone", async () => {
   const core = new FakeLspCore();
-  core.known = [{ language: "go", name: "gopls", path: null, install: "go install golang.org/x/tools/gopls@latest" }];
+  core.known = [
+    { language: "go", name: "gopls", path: null, install: "go install golang.org/x/tools/gopls@latest", files: [] },
+  ];
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   let lsp: LanguageServerStatus | undefined;
   // A component's effect asks first, then goes (a project switch unmounts it).

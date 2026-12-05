@@ -30,6 +30,7 @@ fn spec(root: &Path) -> ServerSpec {
         project: ProjectId("p1".into()),
         root: root.into(),
         language: "rust".into(),
+        extra: Vec::new(),
     }
 }
 

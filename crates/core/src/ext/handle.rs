@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use super::{AcceptedExt, adds_reach, sentences};
+use super::{AcceptedExt, Manifest, adds_reach, sentences};
 use crate::Core;
 use crate::protocol::ext::{ExtEvent, ExtRequest, ExtResponse, ExtRow, ExtState, Inspected};
 use crate::protocol::projects::ProjectId;
@@ -33,6 +33,12 @@ impl State {
 }
 
 pub(crate) async fn handle(core: &Core, request: ExtRequest) -> Result<Response, ProtocolError> {
+    // No formatter or linter applies yet.
+    let request = match request {
+        ExtRequest::Format { .. } => return Ok(Response::Ext(ExtResponse::Formatted(None))),
+        ExtRequest::Lint { .. } => return Ok(Response::Ext(ExtResponse::Linted(Vec::new()))),
+        request => request,
+    };
     let worker = core.clone();
     // Reading and copying folders blocks; each request does it on its own
     // thread.
@@ -59,7 +65,8 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
         .unwrap_or_else(PoisonError::into_inner);
     match request {
         ExtRequest::List { project } => {
-            let rows = list(service, project.as_ref())?;
+            let no_sandbox = core.language_servers().sandbox().is_none();
+            let rows = list(service, project.as_ref(), no_sandbox)?;
             Ok((Response::Ext(ExtResponse::List(rows)), false))
         }
         ExtRequest::Inspect { folder } => {
@@ -143,6 +150,10 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
             })?;
             Ok((ok(), true))
         }
+        ExtRequest::Format { .. } | ExtRequest::Lint { .. } => Err(ProtocolError::new(
+            ErrorCode::Internal,
+            "formatting and linting run on their own",
+        )),
     }
 }
 
@@ -190,9 +201,18 @@ fn state_of(read: Option<&Result<ExtFolder, String>>, accepted: Option<&Accepted
     }
 }
 
+/// Whether `m` brings what runs only in the sandbox.
+fn sandboxed(m: &Manifest) -> bool {
+    !m.languages.is_empty()
+        || !m.formatters.is_empty()
+        || !m.linters.is_empty()
+        || m.background.is_some()
+}
+
 fn list(
     service: &dyn Extensions,
     project: Option<&ProjectId>,
+    no_sandbox: bool,
 ) -> Result<Vec<ExtRow>, ProtocolError> {
     let accepted = service.accepted()?.extensions;
     Ok(service
@@ -209,6 +229,7 @@ fn list(
                 Ok(folder) => {
                     let m = folder.manifest;
                     ExtRow {
+                        needs_sandbox: no_sandbox && sandboxed(&m),
                         sentences: sentences(&m),
                         id,
                         name: m.name,
@@ -231,6 +252,7 @@ fn list(
                     on,
                     off_here,
                     state,
+                    needs_sandbox: false,
                     problem: Some(problem),
                 },
             }

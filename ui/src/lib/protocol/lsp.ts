@@ -23,7 +23,14 @@ export type ServerInfo = {
 } & ServerState;
 
 /** A server Ovra knows for a language; `path` is null when it is not installed. */
-export type KnownServer = { language: string; name: string; path: string | null; install: string };
+export type KnownServer = {
+  language: string;
+  name: string;
+  path: string | null;
+  install: string;
+  /** The file names it serves (`*.<ext>` or an exact name), for files the editor has no language for. */
+  files: string[];
+};
 
 export type LspStatus = {
   /** Servers start only for a trusted project. */

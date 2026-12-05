@@ -81,7 +81,7 @@ describe("LanguageServers", () => {
   it("names the server of the shown file, or the missing one it needs", async () => {
     const core = new FakeLspCore();
     core.servers = [server("a"), server("t", { language: "typescript", name: "tsserver" })];
-    core.known = [{ language: "python", name: "pyright", path: null, install: "pip install pyright" }];
+    core.known = [{ language: "python", name: "pyright", path: null, install: "pip install pyright", files: [] }];
     const workspace = await mountWith(core);
     workspace.openPath = "src/app.ts";
     flushSync();
@@ -190,7 +190,9 @@ describe("LanguageServers", () => {
   it("says why servers do not start in an untrusted project", async () => {
     const core = new FakeLspCore();
     core.trusted = false;
-    core.known = [{ language: "go", name: "gopls", path: null, install: "go install golang.org/x/tools/gopls@latest" }];
+    core.known = [
+      { language: "go", name: "gopls", path: null, install: "go install golang.org/x/tools/gopls@latest", files: [] },
+    ];
     await mountWith(core);
     expect(item()).toBeNull();
     languageServers(core).needServer("rust");
@@ -205,7 +207,9 @@ describe("LanguageServers", () => {
 
   it("shows a missing server once the editor needed it", async () => {
     const core = new FakeLspCore();
-    core.known = [{ language: "go", name: "gopls", path: null, install: "go install golang.org/x/tools/gopls@latest" }];
+    core.known = [
+      { language: "go", name: "gopls", path: null, install: "go install golang.org/x/tools/gopls@latest", files: [] },
+    ];
     await mountWith(core);
     expect(item()).toBeNull();
     languageServers(core).needServer("go");

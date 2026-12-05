@@ -38,6 +38,25 @@ pub enum ExtRequest {
         project: ProjectId,
         on: bool,
     },
+    /// Formats `text`, the shown text of the file at `path`, with the
+    /// first formatter installed for it (level 2): the formatted text, or
+    /// `None` when no formatter applies. Only for a trusted project and
+    /// only with the sandbox: `forbidden` or `unavailable` otherwise.
+    #[serde(rename = "ext.format")]
+    Format {
+        project: ProjectId,
+        path: String,
+        text: String,
+    },
+    /// Checks `text`, the shown text of the file at `path`, with every
+    /// linter installed for it: what they report for that file. None for
+    /// an untrusted project or without the sandbox.
+    #[serde(rename = "ext.lint")]
+    Lint {
+        project: ProjectId,
+        path: String,
+        text: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,6 +66,10 @@ pub enum ExtResponse {
     List(Vec<ExtRow>),
     #[serde(rename = "ext.inspected")]
     Inspected(Inspected),
+    #[serde(rename = "ext.formatted")]
+    Formatted(Option<String>),
+    #[serde(rename = "ext.linted")]
+    Linted(Vec<ExtDiagnostic>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,6 +95,9 @@ pub struct ExtRow {
     /// Whether it is off in the project `ext.list` asked for.
     pub off_here: bool,
     pub state: ExtState,
+    /// Whether it brings what runs only in the sandbox (language servers,
+    /// formatters, linters) and there is no sandbox now: none of that runs.
+    pub needs_sandbox: bool,
     /// Why the folder cannot be read, for `unreadable`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
@@ -87,6 +113,31 @@ pub enum ExtState {
     Changed,
     /// Its folder cannot be read; `problem` says why.
     Unreadable,
+}
+
+/// One finding of a linter in the file it checked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtDiagnostic {
+    /// From 1.
+    pub line: u32,
+    /// From 1, in characters; `None` for the whole line.
+    pub column: Option<u32>,
+    pub end_line: Option<u32>,
+    pub end_column: Option<u32>,
+    pub severity: ExtSeverity,
+    pub message: String,
+    /// The linter's name.
+    pub source: String,
+    /// The rule, when the linter names one.
+    pub code: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExtSeverity {
+    Error,
+    Warning,
+    Info,
 }
 
 /// A folder the person picked, as `ext.add` would take it.
@@ -124,6 +175,7 @@ mod tests {
             on: true,
             off_here: false,
             state: ExtState::Ready,
+            needs_sandbox: true,
             problem: None,
         };
         let broken = ExtRow {
@@ -135,6 +187,7 @@ mod tests {
             on: false,
             off_here: true,
             state: ExtState::Unreadable,
+            needs_sandbox: false,
             problem: Some("view/x is a link".into()),
         };
         let p1 = ProjectId("p1".into());
@@ -147,7 +200,9 @@ mod tests {
                 Request::Ext(ExtRequest::Remove { id: "acme.csv-table".into() }),
                 Request::Ext(ExtRequest::UndoRemove { id: "acme.csv-table".into() }),
                 Request::Ext(ExtRequest::Set { id: "acme.csv-table".into(), on: false }),
-                Request::Ext(ExtRequest::SetHere { id: "acme.csv-table".into(), project: p1, on: false }),
+                Request::Ext(ExtRequest::SetHere { id: "acme.csv-table".into(), project: p1.clone(), on: false }),
+                Request::Ext(ExtRequest::Format { project: p1.clone(), path: "src/a.py".into(), text: "x=1\n".into() }),
+                Request::Ext(ExtRequest::Lint { project: p1, path: "src/a.py".into(), text: "import os\n".into() }),
             ],
             "responses": [
                 Response::Ext(ExtResponse::List(vec![row, broken])),
@@ -161,6 +216,18 @@ mod tests {
                     replaces: Some("1.2.0".into()),
                     asks: false,
                 })),
+                Response::Ext(ExtResponse::Formatted(Some("x = 1\n".into()))),
+                Response::Ext(ExtResponse::Formatted(None)),
+                Response::Ext(ExtResponse::Linted(vec![ExtDiagnostic {
+                    line: 1,
+                    column: Some(8),
+                    end_line: Some(1),
+                    end_column: Some(10),
+                    severity: ExtSeverity::Warning,
+                    message: "`os` imported but unused".into(),
+                    source: "Ruff".into(),
+                    code: Some("F401".into()),
+                }])),
             ],
             "events": [Event::from(ExtEvent::Changed)],
         }));

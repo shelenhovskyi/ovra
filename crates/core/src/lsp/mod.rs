@@ -98,7 +98,7 @@ pub(crate) async fn handle(core: &Core, request: LspRequest) -> Result<Response,
                 trusted,
                 sandbox: service.sandbox(),
                 servers,
-                known: service.known().await,
+                known: service.known(Vec::new()).await,
             })))
         }
         LspRequest::Start { project, language } => start(core, project, language)
@@ -202,6 +202,7 @@ async fn start(
         project: project.clone(),
         root,
         language,
+        extra: Vec::new(),
     };
     let started = core.language_servers().start(spec, host).await;
     let mut state = core.lsp_servers().lock();

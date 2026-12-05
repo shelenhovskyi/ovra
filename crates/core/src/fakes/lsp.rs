@@ -1,5 +1,6 @@
 //! A language-server service whose servers are driven by the test.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -7,20 +8,28 @@ use super::{lock, not_found};
 use crate::protocol::lsp::KnownServer;
 use crate::protocol::projects::ProjectId;
 use crate::services::{
-    BoxFuture, LanguageServers, Result, RunningServer, ServerHost, ServerSpec, StartedServer,
+    BoxFuture, ExtServer, LanguageServers, Result, RunningServer, ServerHost, ServerSpec,
+    StartedServer, ToolOutput, ToolRun,
 };
 
 /// Starts a [`FakeServer`] for every language in `known` that has a path,
+/// then for the first extension server the core offers (as installed),
 /// and `not_found` for any other. The test reads what the core sent each
-/// server and makes it say things.
+/// server and makes it say things. Formatters and linters are the
+/// programs given an output with [`FakeLanguageServers::tool`]; any other
+/// is not installed.
 #[derive(Debug)]
 pub struct FakeLanguageServers {
     pub known: Vec<KnownServer>,
     pub sandbox: Option<String>,
     started: Mutex<Vec<FakeServer>>,
     forgotten: Mutex<Vec<ProjectId>>,
+    forgotten_exts: Mutex<Vec<String>>,
     /// Starts wait for a permit when set.
     gate: Mutex<Option<Arc<tokio::sync::Semaphore>>>,
+    tools: Mutex<BTreeMap<String, Result<ToolOutput>>>,
+    runs: Mutex<Vec<ToolRun>>,
+    offered: Mutex<Vec<ExtServer>>,
 }
 
 impl Default for FakeLanguageServers {
@@ -31,6 +40,7 @@ impl Default for FakeLanguageServers {
             name: "fake-ls".into(),
             path: Some(crate::test_path!("/bin/fake-ls").into()),
             install: "install fake-ls".into(),
+            files: vec!["*.rs".into()],
         }])
     }
 }
@@ -42,8 +52,28 @@ impl FakeLanguageServers {
             sandbox: Some("fake".into()),
             started: Mutex::default(),
             forgotten: Mutex::default(),
+            forgotten_exts: Mutex::default(),
             gate: Mutex::default(),
+            tools: Mutex::default(),
+            runs: Mutex::default(),
+            offered: Mutex::default(),
         }
+    }
+
+    /// Makes `program` an installed formatter or linter that answers `out`.
+    pub fn tool(&self, program: &str, out: Result<ToolOutput>) {
+        lock(&self.tools).insert(program.to_owned(), out);
+    }
+
+    /// Every formatter and linter run so far, installed or not, first first.
+    pub fn runs(&self) -> Vec<ToolRun> {
+        lock(&self.runs).clone()
+    }
+
+    /// The extension servers the core offered with its last start or
+    /// `known`.
+    pub fn offered(&self) -> Vec<ExtServer> {
+        lock(&self.offered).clone()
     }
 
     /// Makes every later start wait until the test adds a permit to the
@@ -63,11 +93,32 @@ impl FakeLanguageServers {
     pub fn forgotten(&self) -> Vec<ProjectId> {
         lock(&self.forgotten).clone()
     }
+
+    /// The extensions whose caches the core asked it to forget, first
+    /// first.
+    pub fn forgotten_exts(&self) -> Vec<String> {
+        lock(&self.forgotten_exts).clone()
+    }
 }
 
 impl LanguageServers for FakeLanguageServers {
-    fn known(&self) -> BoxFuture<'_, Vec<KnownServer>> {
-        Box::pin(async move { self.known.clone() })
+    fn known(&self, extra: Vec<ExtServer>) -> BoxFuture<'_, Vec<KnownServer>> {
+        Box::pin(async move {
+            let mut known = self.known.clone();
+            for e in &extra {
+                if !known.iter().any(|k| k.language == e.language) {
+                    known.push(KnownServer {
+                        language: e.language.clone(),
+                        name: e.server.program.clone(),
+                        path: Some(e.server.program.clone()),
+                        install: e.server.install.clone(),
+                        files: e.files.clone(),
+                    });
+                }
+            }
+            *lock(&self.offered) = extra;
+            known
+        })
     }
 
     fn sandbox(&self) -> Option<String> {
@@ -76,14 +127,22 @@ impl LanguageServers for FakeLanguageServers {
 
     fn start(&self, spec: ServerSpec, host: ServerHost) -> BoxFuture<'_, Result<StartedServer>> {
         Box::pin(async move {
+            // Set before the gate, so a test sees a held start's offer.
+            *lock(&self.offered) = spec.extra.clone();
             let gate = lock(&self.gate).clone();
             if let Some(gate) = gate {
                 let _ = gate.acquire().await;
             }
-            let known = self
+            let own = self
                 .known
                 .iter()
                 .find(|k| k.language == spec.language && k.path.is_some())
+                .map(|k| (k.name.clone(), None));
+            let (name, ext) = own
+                .or_else(|| {
+                    let e = spec.extra.first()?;
+                    Some((e.server.program.clone(), Some(e.ext.clone())))
+                })
                 .ok_or_else(|| not_found(format!("a language server for {}", spec.language)))?;
             let server = FakeServer {
                 spec,
@@ -94,14 +153,28 @@ impl LanguageServers for FakeLanguageServers {
             lock(&self.started).push(server.clone());
             Ok(StartedServer {
                 process: Box::new(server),
-                name: known.name.clone(),
+                name,
                 sandbox: self.sandbox.clone(),
+                ext,
             })
+        })
+    }
+
+    fn run_tool(&self, run: ToolRun) -> BoxFuture<'_, Result<ToolOutput>> {
+        Box::pin(async move {
+            let out = lock(&self.tools).get(&run.program).cloned();
+            let program = run.program.clone();
+            lock(&self.runs).push(run);
+            out.unwrap_or_else(|| Err(not_found(program)))
         })
     }
 
     fn forget(&self, project: &ProjectId) {
         lock(&self.forgotten).push(project.clone());
+    }
+
+    fn forget_ext(&self, ext: &str) {
+        lock(&self.forgotten_exts).push(ext.to_owned());
     }
 }
 

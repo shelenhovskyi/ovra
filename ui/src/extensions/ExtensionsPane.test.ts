@@ -18,6 +18,7 @@ const CSV: ExtRow = {
   on: true,
   off_here: false,
   state: "ready",
+  needs_sandbox: false,
 };
 
 const SEEN: ExtInspected = {

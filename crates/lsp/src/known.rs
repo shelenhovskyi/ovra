@@ -112,6 +112,7 @@ pub(crate) fn known(defs: &[ServerDef], path: Option<&OsStr>) -> Vec<KnownServer
             name: def.name.clone(),
             path: found.map(|p| p.display().to_string()),
             install: def.install.clone(),
+            files: Vec::new(),
         };
         match known.iter_mut().find(|k| k.language == def.language) {
             Some(k) if k.path.is_none() && entry.path.is_some() => *k = entry,

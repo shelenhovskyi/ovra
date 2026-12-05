@@ -18,8 +18,8 @@ use ovra_core::protocol::lsp::KnownServer;
 use ovra_core::protocol::projects::ProjectId;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
-    BoxFuture, CommandLine, LanguageServers, ProfileNetwork, Result, Sandbox, SandboxStatus,
-    ServerHost, ServerProfile, ServerSpec, StartedServer,
+    BoxFuture, CommandLine, ExtServer, LanguageServers, ProfileNetwork, Result, Sandbox,
+    SandboxStatus, ServerHost, ServerProfile, ServerSpec, StartedServer, ToolOutput, ToolRun,
 };
 
 pub use crate::known::ServerDef;
@@ -50,7 +50,7 @@ impl Servers {
 }
 
 impl LanguageServers for Servers {
-    fn known(&self) -> BoxFuture<'_, Vec<KnownServer>> {
+    fn known(&self, _extra: Vec<ExtServer>) -> BoxFuture<'_, Vec<KnownServer>> {
         Box::pin(async move {
             let defs = self.defs.clone();
             let path = ovra_core::child_path::or_inherited(std::env::var_os("PATH"));
@@ -107,7 +107,17 @@ impl LanguageServers for Servers {
                 process: Box::new(process),
                 name: def.name.clone(),
                 sandbox,
+                ext: None,
             })
+        })
+    }
+
+    fn run_tool(&self, run: ToolRun) -> BoxFuture<'_, Result<ToolOutput>> {
+        Box::pin(async move {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                format!("{} cannot run: no formatters or linters yet", run.program),
+            ))
         })
     }
 
@@ -267,6 +277,7 @@ mod tests {
             project: ProjectId("p1".into()),
             root: ovra_core::test_path!("/work/a").into(),
             language: language.into(),
+            extra: Vec::new(),
         }
     }
 
@@ -368,7 +379,7 @@ mod tests {
         let (host, _) = ServerHost::recording();
         let code = servers.start(bad, host).await.err().map(|e| e.code);
         assert_eq!(code, Some(ErrorCode::BadRequest));
-        let known = servers.known().await;
+        let known = servers.known(Vec::new()).await;
         assert_eq!(known.len(), 1);
         assert!(known[0].path.is_some());
     }

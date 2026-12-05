@@ -9,8 +9,20 @@ import { FakeCore } from "../fake-core";
 export class FakeLspCore extends FakeCore {
   trusted = true;
   known: KnownServer[] = [
-    { language: "typescript", name: "typescript-language-server", path: "/bin/tsls", install: "npm i -g" },
-    { language: "rust", name: "rust-analyzer", path: null, install: "rustup component add rust-analyzer" },
+    {
+      language: "typescript",
+      name: "typescript-language-server",
+      path: "/bin/tsls",
+      install: "npm i -g",
+      files: ["*.ts"],
+    },
+    {
+      language: "rust",
+      name: "rust-analyzer",
+      path: null,
+      install: "rustup component add rust-analyzer",
+      files: ["*.rs"],
+    },
   ];
   /** Every `lsp.*` call, in order. */
   lspCalls: Request[] = [];

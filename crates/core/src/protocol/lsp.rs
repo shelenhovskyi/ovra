@@ -45,6 +45,10 @@ pub struct KnownServer {
     pub path: Option<String>,
     /// How to install it, for the person to run themselves.
     pub install: String,
+    /// The file names it serves (`*.<ext>` or an exact name), for files
+    /// the editor has no language of its own for.
+    #[serde(default)]
+    pub files: Vec<String>,
 }
 
 /// What a project's language servers look like.

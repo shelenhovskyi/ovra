@@ -23,7 +23,24 @@ export type ExtRow = {
   /** Whether it is off in the project `ext.list` asked for. */
   off_here: boolean;
   state: ExtState;
+  /** It brings language servers, formatters or linters and there is no sandbox now: none of them runs. */
+  needs_sandbox: boolean;
   problem?: string;
+};
+
+/** One finding of a linter in the file it checked. Lines and columns count from 1. */
+export type ExtDiagnostic = {
+  line: number;
+  /** In characters; null for the whole line. */
+  column: number | null;
+  end_line: number | null;
+  end_column: number | null;
+  severity: "error" | "warning" | "info";
+  message: string;
+  /** The linter's name. */
+  source: string;
+  /** The rule, when the linter names one. */
+  code: string | null;
 };
 
 /** A folder the person picked, as `ext.add` would take it. */
@@ -52,9 +69,20 @@ export type ExtRequest =
   /** The row's switch; only for a `ready` one. */
   | { method: "ext.set"; params: { id: string; on: boolean } }
   /** "Off in this project", inverted: `on` is whether it is on in `project`. */
-  | { method: "ext.set_here"; params: { id: string; project: ProjectId; on: boolean } };
+  | { method: "ext.set_here"; params: { id: string; project: ProjectId; on: boolean } }
+  /**
+   * Formats the shown `text` of `path` with the first formatter installed for it; null when none applies.
+   * `forbidden` for an untrusted project, `unavailable` without the sandbox.
+   */
+  | { method: "ext.format"; params: { project: ProjectId; path: string; text: string } }
+  /** What every linter installed for `path` reports about the shown `text`; none when untrusted or without the sandbox. */
+  | { method: "ext.lint"; params: { project: ProjectId; path: string; text: string } };
 
-export type ExtResponse = { type: "ext.list"; data: ExtRow[] } | { type: "ext.inspected"; data: ExtInspected };
+export type ExtResponse =
+  | { type: "ext.list"; data: ExtRow[] }
+  | { type: "ext.inspected"; data: ExtInspected }
+  | { type: "ext.formatted"; data: string | null }
+  | { type: "ext.linted"; data: ExtDiagnostic[] };
 
 export type ExtEvent = { type: "ext.changed" };
 
@@ -62,4 +90,8 @@ export type ExtResponseFor<M extends ExtRequest["method"]> = M extends "ext.list
   ? Extract<ExtResponse, { type: "ext.list" }>
   : M extends "ext.inspect"
     ? Extract<ExtResponse, { type: "ext.inspected" }>
-    : { type: "ok" };
+    : M extends "ext.format"
+      ? Extract<ExtResponse, { type: "ext.formatted" }>
+      : M extends "ext.lint"
+        ? Extract<ExtResponse, { type: "ext.linted" }>
+        : { type: "ok" };

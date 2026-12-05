@@ -18,7 +18,9 @@ describe("LanguageServerStatus", () => {
   it("loads the project's status and leaves stopped servers out", async () => {
     const core = new FakeLspCore();
     core.servers = [server("a"), server("b", { state: "stopped" })];
-    core.known = [{ language: "go", name: "gopls", path: null, install: "go install golang.org/x/tools/gopls@latest" }];
+    core.known = [
+      { language: "go", name: "gopls", path: null, install: "go install golang.org/x/tools/gopls@latest", files: [] },
+    ];
     const { state } = await opened(core);
     expect(core.calls).toEqual([{ method: "lsp.status", params: { project: "p1" } }]);
     expect(ids(state)).toEqual(["a:running"]);
@@ -80,9 +82,10 @@ describe("LanguageServerStatus", () => {
         name: "rust-analyzer",
         path: "/bin/rust-analyzer",
         install: "rustup component add rust-analyzer",
+        files: ["*.rs"],
       },
-      { language: "go", name: "gopls", path: null, install: "go install golang.org/x/tools/gopls@latest" },
-      { language: "python", name: "pyright", path: null, install: "npm install -g pyright" },
+      { language: "go", name: "gopls", path: null, install: "go install golang.org/x/tools/gopls@latest", files: [] },
+      { language: "python", name: "pyright", path: null, install: "npm install -g pyright", files: [] },
     ];
     const { state } = await opened(core);
     expect(state.hints).toEqual([]);

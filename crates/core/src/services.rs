@@ -858,6 +858,23 @@ pub struct ServerSpec {
     pub root: PathBuf,
     /// The editor's language id (`rust`, `typescript`, ...).
     pub language: String,
+    /// The servers extensions on in the project name for the language,
+    /// tried after Ovra's own.
+    pub extra: Vec<ExtServer>,
+}
+
+/// A language server an extension names (`docs/specs/extensions.md`,
+/// level 2). Unlike Ovra's own, it runs only through the sandbox.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtServer {
+    /// The extension's id.
+    pub ext: String,
+    /// Its place in the extension's `languages`, which names its cache
+    /// folder.
+    pub index: usize,
+    pub language: String,
+    pub files: Vec<String>,
+    pub server: crate::ext::Server,
 }
 
 /// A server that started.
@@ -868,14 +885,50 @@ pub struct StartedServer {
     pub name: String,
     /// The sandbox it runs in; `None` when it runs unsandboxed.
     pub sandbox: Option<String>,
+    /// The extension that named it; `None` for Ovra's own.
+    pub ext: Option<String>,
+}
+
+/// The most a formatter or linter may write; the rest is dropped.
+pub const MAX_TOOL_OUTPUT: usize = 4 << 20;
+
+/// One run of a formatter or linter (`docs/specs/extensions.md`, level 2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolRun {
+    pub project: ProjectId,
+    /// The project root, absolute: its working folder, never writable.
+    pub root: PathBuf,
+    /// Its cache folder's name in the project's: `<extension
+    /// id>.<formatter|linter><index>`.
+    pub cache: String,
+    /// A bare name, found on the absolute entries of `PATH`.
+    pub program: String,
+    /// With `${file}` replaced.
+    pub args: Vec<String>,
+    /// What it reads on stdin: the file's text.
+    pub input: String,
+    /// When it is cut off.
+    pub timeout: Duration,
+}
+
+/// What a formatter or linter wrote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolOutput {
+    /// Its stdout, at most [`MAX_TOOL_OUTPUT`] bytes.
+    pub stdout: Vec<u8>,
+    /// Whether it wrote more, which was dropped.
+    pub cut: bool,
+    /// Whether it exited with status 0.
+    pub success: bool,
 }
 
 /// Language servers found on the machine and run through the sandbox
 /// (ADR 0007; implemented by `ovra-lsp`). Trust, URIs and the requests a
 /// server makes are the core's job; this is the process.
 pub trait LanguageServers: Send + Sync + Debug {
-    /// The servers Ovra knows, one per language, and where each was found.
-    fn known(&self) -> BoxFuture<'_, Vec<KnownServer>>;
+    /// The servers Ovra knows and then those of `extra`, one per
+    /// language, and where each was found.
+    fn known(&self, extra: Vec<ExtServer>) -> BoxFuture<'_, Vec<KnownServer>>;
     /// The sandbox servers run in; `None` when they run unsandboxed.
     fn sandbox(&self) -> Option<String>;
     /// Starts the server for `spec.language` in the project root, through
@@ -885,11 +938,22 @@ pub trait LanguageServers: Send + Sync + Debug {
     /// [`ServerHost::message`] in order, held back while
     /// [`ServerHost::busy`]; [`ServerHost::exited`] comes once, last.
     fn start(&self, spec: ServerSpec, host: ServerHost) -> BoxFuture<'_, Result<StartedServer>>;
+    /// Runs a formatter or linter once, only through the sandbox
+    /// (`unavailable` without one), with the project readable, its own
+    /// cache folder writable and no network. `not_found` when the program
+    /// is not installed; `unavailable` when it was cut off at
+    /// `run.timeout`.
+    fn run_tool(&self, run: ToolRun) -> BoxFuture<'_, Result<ToolOutput>>;
     /// Deletes what the service keeps for `project` (its servers' cache
     /// folders), after the core stopped its servers because its trust was
     /// taken back or it was removed. Never touches the project's files.
     fn forget(&self, project: &ProjectId) {
         let _ = project;
+    }
+    /// Deletes the cache folders of extension `ext`'s servers, formatters
+    /// and linters in every project, after it was removed.
+    fn forget_ext(&self, ext: &str) {
+        let _ = ext;
     }
 }
 
@@ -3232,13 +3296,16 @@ impl IdeTools for Unavailable {
 }
 
 impl LanguageServers for Unavailable {
-    fn known(&self) -> BoxFuture<'_, Vec<KnownServer>> {
+    fn known(&self, _: Vec<ExtServer>) -> BoxFuture<'_, Vec<KnownServer>> {
         Box::pin(async { Vec::new() })
     }
     fn sandbox(&self) -> Option<String> {
         None
     }
     fn start(&self, _: ServerSpec, _: ServerHost) -> BoxFuture<'_, Result<StartedServer>> {
+        Box::pin(async move { self.err() })
+    }
+    fn run_tool(&self, _: ToolRun) -> BoxFuture<'_, Result<ToolOutput>> {
         Box::pin(async move { self.err() })
     }
 }
