@@ -3,6 +3,7 @@
 // the log folds away (it is still there, one press away). Kept apart from
 // the component so every kind is tested without mounting it.
 
+import { spawnedTitle } from "../agents/part-title";
 import { authorName } from "../board/describe";
 import type { AuditEntry, AuditEvent, ReviewAction } from "../lib/protocol";
 import type { IconName } from "../shell/icons";
@@ -80,7 +81,7 @@ const CLAUDE: Record<string, Said> = {
 /** Ovra's own tools for agents (`crates/mcp-server/src/tools.json`) in plain words. */
 function ovraTool(name: string, input: Record<string, unknown>): Said | null {
   // A part by the title its coordinator gave it, else its id.
-  const agent = str(input.title) ?? str(input.name);
+  const agent = spawnedTitle(str(input.title)) ?? str(input.name);
   switch (name) {
     case "spawn_agent":
       return { icon: "agent", lead: agent ? `Started agent ${agent}` : "Started an agent" };

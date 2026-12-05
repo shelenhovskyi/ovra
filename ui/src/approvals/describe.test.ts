@@ -27,7 +27,8 @@ describe("describeTool", () => {
     expect(action("send_message", { agent_id: "s2", text: "go" })).toBe("Message part Check the paywall");
     expect(action("read_output", { agent_id: "s3" })).toBe("Read the output of part s3");
     expect(action("read_output", { agent_id: "S 2" })).toBe("Read the output of a part");
-    expect(action("spawn_agent", { name: "figma-check", title: "Check the\npaywall", task: "x" })).toBe(
+    // As the core names the part: hidden characters dropped, the first line.
+    expect(action("spawn_agent", { name: "figma-check", title: "Check the pay\u202ewall\nand more", task: "x" })).toBe(
       "Start part Check the paywall: x",
     );
   });

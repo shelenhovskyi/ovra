@@ -2,6 +2,7 @@
 // transcripts and notifications, by the call's kind (any agent's). Unknown
 // tools show their raw input.
 
+import { spawnedTitle } from "../agents/part-title";
 import type { PushPlan, ToolCall } from "../lib/protocol";
 import { mcpToolAction, ovraToolAction } from "./tool-names";
 
@@ -227,8 +228,7 @@ function describeIdeTool(name: string, input: unknown, part?: (id: string) => st
   switch (name) {
     case "spawn_agent": {
       const task = str(input, "task");
-      const title = str(input, "title")?.trim();
-      const named = title ? oneLine(title) : id(input, "name");
+      const named = spawnedTitle(str(input, "title")) ?? id(input, "name");
       return `Start ${named ? `part ${named}` : "a part"}${task ? `: ${oneLine(task)}` : ""}`;
     }
     case "list_agents":
