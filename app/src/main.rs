@@ -230,7 +230,13 @@ fn ovra_zoom(webview: tauri::Webview, scale: f64) -> Result<(), String> {
     }
     webview
         .set_zoom(scale)
-        .map_err(|err| format!("Ovra could not resize the window's contents: {err}"))
+        .map_err(|err| format!("Ovra could not resize the window's contents: {err}"))?;
+    if webview.label() == "main"
+        && let Some(screens) = webview.try_state::<screens::Screens>()
+    {
+        screens.zoomed(scale);
+    }
+    Ok(())
 }
 
 /// Shows the system's folder dialog over `window` and returns the chosen

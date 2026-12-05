@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
@@ -49,12 +50,22 @@ impl Bounds {
     }
 }
 
+/// Whether one of `places` (CSS pixels times `zoom`) lies under the main
+/// page's point `(x, y)` in CSS pixels.
+fn hit(mut places: impl Iterator<Item = Bounds>, zoom: f64, x: f64, y: f64) -> bool {
+    places.any(|at| at.contains(x * zoom, y * zoom))
+}
+
 /// The screens open in the main window.
 pub(crate) struct Screens {
     core: Core,
     /// `<data>/webview/ext-screens`: a folder per screen, emptied at start.
     dir: PathBuf,
     open: Mutex<HashMap<u64, Open>>,
+    /// The main window's zoom (`ovra_zoom`), as the bits of an `f64`.
+    zoom: AtomicU64,
+    /// Bumped by `close_all`: a screen being opened from before is not kept.
+    page: AtomicU64,
 }
 
 #[derive(Default)]
@@ -83,6 +94,8 @@ impl Screens {
             core,
             dir,
             open: Mutex::default(),
+            zoom: AtomicU64::new(1.0_f64.to_bits()),
+            page: AtomicU64::new(0),
         }
     }
 
@@ -90,12 +103,16 @@ impl Screens {
         self.open.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Whether a screen lies under the main window's point `(x, y)`: a
-    /// drop there is the screen's, never the project's.
+    /// Whether a screen lies under the main page's point `(x, y)` in CSS
+    /// pixels: a drop there is the screen's, never the project's.
     pub(crate) fn covers(&self, x: f64, y: f64) -> bool {
-        self.lock()
-            .values()
-            .any(|o| o.at.is_some_and(|at| at.contains(x, y)))
+        let zoom = f64::from_bits(self.zoom.load(Ordering::Relaxed));
+        hit(self.lock().values().filter_map(|o| o.at), zoom, x, y)
+    }
+
+    /// The main window is drawn at `scale` now.
+    pub(crate) fn zoomed(&self, scale: f64) {
+        self.zoom.store(scale.to_bits(), Ordering::Relaxed);
     }
 
     /// Closes screen `n` and forgets its file.
@@ -110,6 +127,7 @@ impl Screens {
 
     /// Closes every screen: the main page started again.
     pub(crate) fn close_all(&self, app: &AppHandle) {
+        self.page.fetch_add(1, Ordering::SeqCst);
         let open: Vec<u64> = self.lock().keys().copied().collect();
         for n in open {
             self.close(app, n);
@@ -181,6 +199,7 @@ impl Screens {
         if !at.sane() {
             return Err("not a place on the window".to_owned());
         }
+        let page = self.page.load(Ordering::SeqCst);
         let opened = self
             .core
             .open_screen(&file.project, &file.path, &file.ext, file.text, file.theme)
@@ -198,6 +217,15 @@ impl Screens {
         if let Err(e) = engine::open(app, &label(n), &opened, dir, at).await {
             self.close(app, n);
             return Err(e);
+        }
+        // Closed while its webview was made (`close_all`, `close_gone` or
+        // the page's own close): the webview made since goes too.
+        let kept = self.page.load(Ordering::SeqCst) == page
+            && self.lock().contains_key(&n)
+            && self.core.screen_open(n);
+        if !kept {
+            self.close(app, n);
+            return Err("the screen was closed while it opened".to_owned());
         }
         Ok(n)
     }
@@ -377,6 +405,27 @@ mod tests {
         assert!(place.contains(109.0, 69.0));
         assert!(!place.contains(110.0, 30.0));
         assert!(!place.contains(50.0, 19.0));
+    }
+
+    #[test]
+    fn a_drop_hits_a_place_in_the_same_pixels_at_any_zoom() {
+        // A place at CSS (100, 50) to (300, 150), sent at zoom 1.5.
+        let place = Bounds {
+            x: 150.0,
+            y: 75.0,
+            width: 300.0,
+            height: 150.0,
+        };
+        let hits = |zoom, x, y| hit(std::iter::once(place), zoom, x, y);
+        assert!(hits(1.5, 100.0, 50.0));
+        assert!(hits(1.5, 299.0, 149.0));
+        // In CSS pixels this point is past the place, though under its
+        // zoomed numbers.
+        assert!(!hits(1.5, 310.0, 100.0));
+        assert!(!hits(1.5, 99.0, 100.0));
+        assert!(hits(1.0, 310.0, 100.0));
+        assert!(!hits(1.0, 120.0, 60.0));
+        assert!(!hit(std::iter::empty(), 1.0, 200.0, 100.0));
     }
 
     #[test]
