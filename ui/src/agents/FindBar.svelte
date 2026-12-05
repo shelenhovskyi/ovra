@@ -81,7 +81,7 @@ function onkeydown(event: KeyboardEvent): void {
     padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2);
     color: var(--text-2);
     background: var(--s2);
-    border-radius: var(--r-pill);
+    border-radius: var(--r-control);
     /* A hairline and a soft lift: it floats over the conversation. */
     box-shadow:
       0 0 0 1px var(--s3),
@@ -120,7 +120,7 @@ function onkeydown(event: KeyboardEvent): void {
     color: inherit;
     background: none;
     border: none;
-    border-radius: var(--r-pill);
+    border-radius: var(--r-control);
     cursor: pointer;
   }
   button:hover:not(:disabled) {

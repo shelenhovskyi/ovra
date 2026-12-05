@@ -39,7 +39,7 @@ let {
   }
   .needs-you,
   .asks {
-    background: var(--warn);
+    background: var(--waits-fill);
     box-shadow: 0 0 0 3px var(--warn-soft);
   }
   /* A question: the same dot with a "?", so a row without its word still says which ask it is. */

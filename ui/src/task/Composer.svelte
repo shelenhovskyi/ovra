@@ -209,7 +209,7 @@ function onkeydown(event: KeyboardEvent): void {
     font: var(--t-caption);
     color: var(--accent);
     background: var(--accent-soft);
-    border-radius: var(--r-pill);
+    border-radius: var(--r-control);
     white-space: nowrap;
   }
   .hint {
@@ -263,7 +263,7 @@ function onkeydown(event: KeyboardEvent): void {
     padding-left: var(--sp-2);
     font: var(--t-small);
     background: var(--s3);
-    border-radius: var(--r-pill);
+    border-radius: var(--r-control);
   }
   .error {
     margin: 0;

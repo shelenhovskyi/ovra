@@ -876,6 +876,8 @@ const LITERAL: ReadonlySet<string> = new Set([
   }
   /* The person's own message: a bubble on the right, as wide as its words, as on the Coordinator page. */
   .user_text.mine {
+    /* Your words in ink: a faint accent tint, as on the Coordinator page. */
+    background: var(--accent-soft);
     width: fit-content;
     max-width: 85%;
     margin-left: auto;

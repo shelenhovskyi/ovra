@@ -172,7 +172,7 @@ function manage(): void {
     white-space: nowrap;
     background: var(--btn);
     border: 0;
-    border-radius: var(--r-pill);
+    border-radius: var(--r-control);
   }
   .chip:hover {
     background: var(--btn-h);
@@ -213,7 +213,7 @@ function manage(): void {
     font: var(--t-small);
     background: var(--btn);
     border: 0;
-    border-radius: var(--r-pill);
+    border-radius: var(--r-control);
   }
   .seg:hover {
     background: var(--btn-h);

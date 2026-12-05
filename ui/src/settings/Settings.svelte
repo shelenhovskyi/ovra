@@ -475,7 +475,7 @@ function onListKeydown(event: KeyboardEvent): void {
     color: var(--text-2);
     background: transparent;
     border: 0;
-    border-radius: var(--r-pill);
+    border-radius: var(--r-control);
     cursor: default;
   }
   .close:hover {

@@ -911,7 +911,8 @@ export function focus(): void {
     max-width: 85%;
     padding: var(--sp-3) var(--sp-4);
     white-space: pre-wrap;
-    background: var(--s3);
+    /* Your words in ink: a faint accent tint, not a grey bubble. */
+    background: var(--accent-soft);
     border-radius: var(--r-lg);
   }
   .fresh-row {

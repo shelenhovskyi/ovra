@@ -268,7 +268,7 @@ const next = $derived(open.find((item) => draftOf(item) === null && editing !== 
     width: max-content;
     max-width: 100%;
     padding: 2px var(--sp-2) 2px 2px;
-    border-radius: var(--r-pill);
+    border-radius: var(--r-control);
     background: var(--btn);
     color: var(--text-2);
     font-size: var(--fs-ui-sm);

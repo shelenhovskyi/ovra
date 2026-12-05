@@ -527,7 +527,8 @@ $effect(() => {
     padding: 0 var(--gap-island) var(--gap-island);
   }
   /* The three islands (list, centre, side) look the same: one surface, one
-     radius, one hairline ring and no shadow, so none sits higher than another. */
+     radius, one ring (a hairline, and in the light theme a breath of shadow),
+     so none sits higher than another. */
   .island,
   .centre-main,
   .centre > :global(.side) {

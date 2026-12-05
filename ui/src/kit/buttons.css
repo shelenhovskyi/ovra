@@ -1,7 +1,7 @@
 /* The four button styles (docs/design/components.md, "Buttons"). Every
-   clickable word is one of these capsules; plain text is never a button.
+   clickable word is one of these buttons; plain text is never a button.
 
-   class="btn"          secondary: grey capsule with a hairline
+   class="btn"          secondary: grey button with a hairline
    class="btn primary"  one per area: accent fill
    class="btn quiet"    no fill until hover (Cancel, Close, toolbar words)
    class="btn danger"   red words on a hairline (Discard…, Delete…)
@@ -86,7 +86,7 @@
 }
 /* Disabled never fades a primary into "a lighter primary": every style turns
    into the same flat grey, so it cannot be mistaken for the next step. The
-   grey is --s3, the fill of a field, so the capsule shows on cards and the
+   grey is --s3, the fill of a field, so the button shows on cards and the
    composer: --s2 vanished there (both --s2), leaving the label floating in
    its padding. No hairline and the faint label keep it apart from a
    secondary button. */
@@ -112,7 +112,7 @@
 }
 /* A chevron beside the label (Open the activity log >): its lines take the
    middle quarter of its square, leaving 5 px of empty square on each side,
-   so it reaches that far into the capsule's padding and the label and the
+   so it reaches that far into the button's padding and the label and the
    chevron's ink sit about as far from the two ends (owner, 2026-12-04;
    tests/e2e/insets.ts measures every button). */
 :is(.btn, #kit):not(.icon) > .icon.narrow:last-child {
@@ -122,7 +122,7 @@
   margin-inline-start: calc(-1 * var(--sp-1));
 }
 /* "wrap" (default and sm sizes): a long label (a confirm that names the project) may take a second
-   line instead of running out of a narrow box; the capsule grows with it. */
+   line instead of running out of a narrow box; the button grows with it. */
 :is(.btn, #kit).wrap {
   height: auto;
   min-height: var(--ctl);

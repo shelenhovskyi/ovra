@@ -1,104 +1,115 @@
 @import "../kit/buttons.css";
 @import "../kit/code-copy.css";
 
-/* Ovra's look ("Quiet", chosen by the owner 2026-11-25). Every area takes its
-   colours from these tokens, never from hex values of its own.
-   Surfaces: --page < --s0 (rail, title bar) < --s1 (side panels) < --s2 (editor)
-   < --s3 (hover, inputs) < --s4 (raised: tooltips, menus). Areas are told
-   apart by tone and by one --separator hairline where two areas meet; no
-   lines inside an area. Text: --text, --text-2 (secondary), --text-3
+/* Ovra's look ("Paper", chosen by the owner 2026-12-05): warm neutral
+   surfaces, one ink-blue accent, modest radii. Every area takes its colours
+   from these tokens, never from hex values of its own.
+   Surfaces: --page < --s0 (rail, title bar) < --s1 (islands) < --s2 (editor)
+   < --s3 (hover, inputs) < --s4 (raised: tooltips, menus). In the dark theme
+   areas are told apart by tone; in the light theme the islands and the
+   editor are both white sheets and differ by their edge (--island-ring).
+   No lines inside an area. Text: --text, --text-2 (secondary), --text-3
    (icons and large text only: 3:1, not 4.5:1). --text, --text-2, --accent,
    --warn, --ok, --danger and --com keep 4.5:1 on every surface and on the
    -soft fills over --s1 and --s2; --text also on --btn and --btn-h, --text-2
-   and --waits on --btn; theme.test.ts checks it. Sizes, type
-   roles, radii and motion: docs/design/tokens.md. */
+   and --waits on --btn. The state colours (--accent, --warn, --ok, --danger)
+   stay apart for colour-blind eyes and differ in lightness, not hue alone;
+   theme.test.ts checks all of it. Sizes, type roles, radii and motion:
+   docs/design/tokens.md. */
 :root {
-  --page: #0a0c0f;
-  --s0: #111318;
-  --s1: #15181d;
-  --s2: #1a1d23;
-  --s3: #22262e;
-  --s4: #2b3039;
-  --scrim: rgba(8, 10, 13, 0.62);
-  --text: #e4e7ec;
-  --text-2: #9ba3ae;
-  --text-3: #6a727e;
-  --accent: #5fbfdc;
-  --accent-soft: rgba(95, 191, 220, 0.13);
-  --accent-ink: #05161c;
-  --warn: #e2b360;
-  --warn-soft: rgba(226, 179, 96, 0.13);
-  --ok: #78c597;
-  --ok-soft: rgba(120, 197, 151, 0.12);
-  --danger-soft: rgba(236, 123, 123, 0.13);
-  --danger: #ec7b7b;
+  --page: #121110;
+  --s0: #161514;
+  --s1: #1b1a18;
+  --s2: #201f1d;
+  --s3: #2a2926;
+  --s4: #34322f;
+  --scrim: rgba(10, 9, 8, 0.64);
+  --text: #edebe7;
+  --text-2: #aaa59e;
+  --text-3: #79756e;
+  --accent: #8a9cff;
+  --accent-soft: rgba(138, 156, 255, 0.14);
+  --accent-ink: #0c1236;
+  --warn: #f0ad55;
+  --warn-soft: rgba(240, 173, 85, 0.13);
+  --ok: #6fe3d6;
+  --ok-soft: rgba(111, 227, 214, 0.12);
+  --danger-soft: rgba(255, 107, 152, 0.13);
+  --danger: #ff6b98;
   /* The warm colour under the name of its one use: only for what waits for
      you (a card's state line, the "Needs you" count, a sheet's state word). */
   --waits: var(--warn);
+  /* The fill of a waiting dot (StatusGlyph): a graphic, not text, so 3:1 is
+     enough; in the light theme it is brighter than --warn, so the dot stands
+     apart from the ready dot by lightness too, not by hue alone. */
+  --waits-fill: var(--warn);
   /* Button and chip fills and their hover. The light theme has its own:
      --s3 on --s1 does not show there. */
   --btn: var(--s3);
   --btn-h: var(--s4);
   /* List selection while the list is not focused, and while it is. */
-  --sel: #262a32;
+  --sel: #2b2a27;
   /* 0.18, not 0.22 as in tokens.md: --text-2 keeps 4.5:1 on it over --s2. */
-  --sel-focus: rgba(95, 191, 220, 0.18);
+  --sel-focus: rgba(138, 156, 255, 0.16);
   /* Control edges and the hairlines between areas (stronger in increased contrast). */
-  --separator: rgba(255, 255, 255, 0.08);
+  --separator: rgba(255, 245, 230, 0.09);
   /* Menus, palette and tooltips, over --menu-blur. */
-  --menu: rgba(43, 48, 57, 0.86);
-  --selection-text: rgba(95, 191, 220, 0.32);
-  --shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.05);
-  --card-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --menu: rgba(44, 42, 39, 0.9);
+  --selection-text: rgba(138, 156, 255, 0.3);
+  --shadow: 0 24px 64px -20px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 245, 230, 0.06);
+  --card-shadow: 0 16px 40px -16px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 245, 230, 0.07);
   /* The window's islands (list, centre, side) lie flat on the window, with one hairline ring and no lift. */
-  --island-ring: 0 0 0 1px rgba(255, 255, 255, 0.06);
-  --kw: #86aef5;
-  --ty: #72cfc4;
-  --str: #a9d391;
-  --num: #e3b07a;
-  --com: #87909c;
-  --fn: #cfd8f0;
-  --attr: #d59ad0;
+  --island-ring: 0 0 0 1px rgba(255, 245, 230, 0.07);
+  --kw: #a9b6ff;
+  --ty: #7fcfc4;
+  --str: #bcd58e;
+  --num: #f0b27c;
+  --com: #8f8b84;
+  --fn: #e8e3da;
+  --attr: #dba5e2;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
-    --page: #dce1e7;
-    --s0: #e3e7ec;
-    --s1: #eef1f4;
-    --s2: #ffffff;
-    --s3: #e4e8ed;
-    --s4: #dce1e7;
-    --scrim: rgba(225, 229, 235, 0.6);
-    --text: #171a20;
-    --text-2: #535d6b;
-    --text-3: #788190;
-    --accent: #006387;
-    --accent-soft: rgba(0, 106, 142, 0.1);
+    --page: #e9e7e2;
+    --s0: #ebe9e4;
+    --s1: #ffffff;
+    --s2: #fbfaf8;
+    --s3: #f1efeb;
+    --s4: #e6e3dd;
+    --scrim: rgba(232, 230, 225, 0.62);
+    --text: #1c1b19;
+    --text-2: #5b5751;
+    --text-3: #89847c;
+    --accent: #2f45c5;
+    --accent-soft: rgba(47, 69, 197, 0.09);
     --accent-ink: #ffffff;
-    --warn: #7f5300;
-    --warn-soft: rgba(196, 135, 30, 0.13);
-    --ok: #1b6c47;
-    --ok-soft: rgba(35, 136, 90, 0.1);
-    --danger-soft: rgba(201, 60, 60, 0.1);
-    --danger: #b02a2a;
-    --btn: #d9dee5;
-    --btn-h: #cdd3db;
-    --sel: #dfe3e8;
-    --sel-focus: rgba(8, 118, 156, 0.14);
-    --separator: rgba(0, 0, 0, 0.1);
-    --menu: rgba(255, 255, 255, 0.88);
-    --selection-text: rgba(8, 118, 156, 0.22);
-    --shadow: 0 30px 70px -24px rgba(30, 40, 60, 0.35), 0 0 0 1px rgba(20, 30, 50, 0.07);
-    --card-shadow: 0 24px 60px -16px rgba(30, 40, 60, 0.35), 0 0 0 1px rgba(20, 30, 50, 0.08);
-    --island-ring: 0 0 0 1px rgba(20, 30, 50, 0.08);
-    --kw: #2f5fc4;
-    --ty: #0f7d72;
-    --str: #3f7d23;
-    --num: #a5610f;
-    --com: #626b77;
-    --fn: #1f2633;
-    --attr: #9a3a95;
+    --waits-fill: #b86200;
+    --warn: #8a4b00;
+    --warn-soft: rgba(170, 100, 10, 0.12);
+    --ok: #006b55;
+    --ok-soft: rgba(0, 107, 85, 0.09);
+    --danger-soft: rgba(140, 13, 51, 0.08);
+    --danger: #8c0d33;
+    --btn: #ebe8e2;
+    --btn-h: #dfdbd4;
+    --sel: #efece7;
+    --sel-focus: rgba(47, 69, 197, 0.1);
+    --separator: rgba(40, 30, 10, 0.11);
+    --menu: rgba(255, 255, 255, 0.92);
+    --selection-text: rgba(47, 69, 197, 0.18);
+    --shadow: 0 24px 60px -24px rgba(50, 40, 20, 0.3), 0 0 0 1px rgba(40, 30, 10, 0.08);
+    --card-shadow: 0 16px 40px -18px rgba(50, 40, 20, 0.28), 0 0 0 1px rgba(40, 30, 10, 0.09);
+    /* White sheets on the warm desk: a hairline and a breath of shadow, as
+       the sheets and the editor share one white and differ by edge, not tone. */
+    --island-ring: 0 1px 3px rgba(40, 30, 10, 0.07), 0 0 0 1px rgba(40, 30, 10, 0.09);
+    --kw: #3346b8;
+    --ty: #0d6e64;
+    --str: #3c6e1e;
+    --num: #9a5410;
+    --com: #6b665e;
+    --fn: #24221e;
+    --attr: #8e3a8a;
   }
 }
 
@@ -108,14 +119,15 @@
     system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, "Noto Sans", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
   /* Type roles, for `font:`; letter-spacing -0.01em from 14 px, -0.02em from 17 px.
-     Roomy scale (owner, 2026-11-28): 14 px is the interface's own text. */
+     14 px is the interface's own text; reading text is 15 on a 24 px line,
+     titles 17, 20 and 28 (Paper, 2026-12-05). */
   --t-caption: 500 12px / 16px var(--font);
   --t-small: 400 14px / 20px var(--font);
-  --t-body: 400 15px / 22px var(--font);
+  --t-body: 400 15px / 24px var(--font);
   --t-headline: 600 15px / 22px var(--font);
-  --t-title3: 600 16px / 22px var(--font);
-  --t-title2: 600 18px / 24px var(--font);
-  --t-title1: 600 24px / 30px var(--font);
+  --t-title3: 600 17px / 24px var(--font);
+  --t-title2: 600 20px / 28px var(--font);
+  --t-title1: 650 28px / 34px var(--font);
   /* Font sizes for rules that set only a size: the interface text and the
      smaller secondary text. */
   --fs-ui: 14px;
@@ -156,17 +168,18 @@
   --rail-w: 52px;
   --icon-sm: 16px;
   --icon: 18px;
-  /* Concentric radii: inner = outer minus inset, never below 4 px. Large and
-     soft, after the Claude app's proportions (owner, 2026-11-28). */
-  --r-xs: 8px;
-  --r-sm: 12px;
-  --r-md: 16px;
-  --r-lg: 24px;
-  --r-xl: 30px;
+  /* Concentric radii: inner = outer minus inset, never below 4 px. Modest,
+     as on a sheet of paper (owner chose "Paper", 2026-12-05). */
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 12px;
+  --r-xl: 16px;
   --r-pill: 999px;
-  /* Buttons, fields, selects, tabs and segments are capsules; an icon-only
-     button is a circle. Cards, menus and panels take --r-lg / --r-xl. */
-  --r-control: var(--r-pill);
+  /* Buttons, fields, selects, tabs and segments take --r-control; dots,
+     meters, switches and count badges stay round (--r-pill). Cards, menus
+     and panels take --r-lg / --r-xl. */
+  --r-control: 8px;
   /* The older names, until every area uses the ones above. */
   --radius-xs: var(--r-xs);
   --radius-sm: var(--r-sm);
@@ -224,16 +237,16 @@
    only edge of the panels and their splitters, so they reach 3:1. */
 @media (prefers-contrast: more) {
   :root {
-    --text-2: #c3c9d1;
-    --text-3: #9ba3ae;
-    --separator: rgba(255, 255, 255, 0.4);
+    --text-2: #d2cdc5;
+    --text-3: #aaa59e;
+    --separator: rgba(255, 245, 230, 0.4);
   }
 }
 @media (prefers-contrast: more) and (prefers-color-scheme: light) {
   :root {
-    --text-2: #3a424d;
-    --text-3: #535d6b;
-    --separator: rgba(0, 0, 0, 0.45);
+    --text-2: #3b3833;
+    --text-3: #5b5751;
+    --separator: rgba(40, 30, 10, 0.5);
   }
 }
 /* Menus are opaque without blur when transparency is reduced or colours forced. */
@@ -266,7 +279,7 @@
   white-space: nowrap;
 }
 /* Tabs and segments of the new window (docs/specs/redesign-list.md, W): one
-   track, the chosen one a quiet filled capsule. Never an underline: the owner
+   track, the chosen one a quiet filled segment. Never an underline: the owner
    found the 2px accent line loud. */
 .seg {
   display: inline-flex;
@@ -274,7 +287,7 @@
   gap: var(--sp-1);
   padding: 2px;
   background: var(--s0);
-  border-radius: var(--r-pill);
+  border-radius: calc(var(--r-control) + 2px);
   box-shadow: inset 0 0 0 1px var(--separator);
 }
 .seg > :is(button, [role="tab"]) {
@@ -289,7 +302,7 @@
   color: var(--text-2);
   background: transparent;
   border: 0;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-control);
 }
 .seg > :is(button, [role="tab"]):hover {
   color: var(--text);

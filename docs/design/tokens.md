@@ -1,12 +1,14 @@
 # Tokens
 
 All values live in `ui/src/shell/theme.css`. Components use tokens only; no
-hex values, no stray sizes. Existing Quiet names stay; this page adds to them.
+hex values, no stray sizes. The look is "Paper" (owner, 2026-12-05; the
+proposal with the other directions: /mnt/project-files/ovra/visual-style-2026-12/):
+warm neutral surfaces, one ink-blue accent, modest radii, calm reading type.
 
 ## Type
 
-The roomy scale (owner, 2026-11-28, after the Claude app's proportions): 15
-body, 14 for the interface's own text, 12 for key caps and badges. Roles get
+15 body on a 24 px line (conversations are read, not scanned), 14 for the
+interface's own text, 12 for key caps and badges. Roles get
 names so every area uses the same pairs. A rule that sets only a size uses
 `--fs-ui` (14) or `--fs-ui-sm` (13), never a px value.
 
@@ -14,11 +16,11 @@ names so every area uses the same pairs. A rule that sets only a size uses
 | -------------- | ----------- | ------ | ---------------------------------------------------- |
 | `--t-caption`  | 12 / 16     | 500    | key caps, badges, status bar, section labels         |
 | `--t-small`    | 14 / 20     | 400    | secondary text, menu items, tooltips, chrome buttons |
-| `--t-body`     | 15 / 22     | 400    | rows, transcript, approvals, forms                   |
+| `--t-body`     | 15 / 24     | 400    | rows, transcript, approvals, forms                   |
 | `--t-headline` | 15 / 22     | 600    | panel titles, task titles                            |
-| `--t-title3`   | 16 / 22     | 600    | card titles ("Run npm test")                         |
-| `--t-title2`   | 18 / 24     | 600    | sheet and settings pane titles                       |
-| `--t-title1`   | 24 / 30     | 600    | start screen heading only                            |
+| `--t-title3`   | 17 / 24     | 600    | card titles ("Run npm test")                         |
+| `--t-title2`   | 20 / 28     | 600    | sheet and settings pane titles                       |
+| `--t-title1`   | 28 / 34     | 650    | start screen heading only                            |
 
 - `body` line height is an exact `20px`, so rows land on the 4 px grid.
 - `letter-spacing: -0.01em` from 14 px, `-0.02em` from 17 px (WebKit's
@@ -113,33 +115,33 @@ same width: 768 px (48rem), about 110 characters of 15 px text a line.
 ## Radii (concentric)
 
 ```css
---r-xs: 8px;    /* kbd, badges, inline code, row selection */
---r-sm: 12px;   /* menu item highlight, code blocks, small cards */
---r-md: 16px;   /* panels' inner cards, popovers */
---r-lg: 24px;   /* cards: approval, composer, toasts, menus */
---r-xl: 30px;   /* palette, sheets */
---r-pill: 999px;
---r-control: var(--r-pill); /* buttons, fields, selects, tabs, segments */
+--r-xs: 6px;    /* kbd, badges, inline code, row selection */
+--r-sm: 8px;    /* menu item highlight, code blocks, small cards */
+--r-md: 10px;   /* panels' inner cards, popovers */
+--r-lg: 12px;   /* islands, cards: approval, composer, toasts, menus */
+--r-xl: 16px;   /* palette, sheets */
+--r-pill: 999px; /* dots, meters, switches, count badges */
+--r-control: 8px; /* buttons, fields, selects, tabs, segments, icon buttons */
 ```
 
-Rule: inner radius = outer radius minus inset, never below 4. A menu of 24
-with 8 px padding gets 16 px highlights; the palette of 30 with a 10 px inset
-gets 20 px rows. Controls are capsules (`--r-control`) and an icon-only
-button is a circle. These replace `--radius`, `--radius-sm` and the stray values.
+Rule: inner radius = outer radius minus inset, never below 4. A card of 12
+with 4 px padding gets 8 px rows. Controls, icon-only buttons included, take
+`--r-control`; only dots, meters, switches and count badges are round. These replace `--radius`, `--radius-sm` and the stray values.
 
 ## Colour additions
 
 | Token              | Dark                    | Light                   | Use                                                                       |
 | ------------------ | ----------------------- | ----------------------- | ------------------------------------------------------------------------- |
-| `--sel`            | `#262a32`               | `#dfe3e8`               | selection while the list is not focused                                   |
-| `--sel-focus`      | `rgba(95,191,220,.18)`  | `rgba(8,118,156,.14)`   | selection while the list is focused                                       |
-| `--separator`      | `rgba(255,255,255,.08)` | `rgba(0,0,0,.10)`       | control edges; the hairline where two areas meet                          |
-| `--menu`           | `rgba(43,48,57,.86)`    | `rgba(255,255,255,.88)` | menus, palette, tooltips over `backdrop-filter: blur(24px) saturate(1.6)` |
-| `--selection-text` | `rgba(95,191,220,.32)`  | `rgba(8,118,156,.22)`   | `::selection`                                                             |
-| `--danger-soft`    | `rgba(236,123,123,.13)` | `rgba(201,60,60,.10)`   | danger chips, failed cards                                                |
-| `--btn`            | `--s3`                  | `#d9dee5`               | the fill of buttons and chips in the board's areas                        |
-| `--btn-h`          | `--s4`                  | `#cdd3db`               | that fill under the pointer                                               |
+| `--sel`            | `#2b2a27`               | `#efece7`               | selection while the list is not focused                                   |
+| `--sel-focus`      | `rgba(138,156,255,.16)` | `rgba(47,69,197,.10)`   | selection while the list is focused                                       |
+| `--separator`      | `rgba(255,245,230,.09)` | `rgba(40,30,10,.11)`    | control edges; the hairline where two areas meet                          |
+| `--menu`           | `rgba(44,42,39,.90)`    | `rgba(255,255,255,.92)` | menus, palette, tooltips over `backdrop-filter: blur(24px) saturate(1.6)` |
+| `--selection-text` | `rgba(138,156,255,.30)` | `rgba(47,69,197,.18)`   | `::selection`                                                             |
+| `--danger-soft`    | `rgba(255,107,152,.13)` | `rgba(140,13,51,.08)`   | danger chips, failed cards                                                |
+| `--btn`            | `--s3`                  | `#ebe8e2`               | the fill of buttons and chips in the board's areas                        |
+| `--btn-h`          | `--s4`                  | `#dfdbd4`               | that fill under the pointer                                               |
 | `--waits`          | `--warn`                | `--warn`                | the warm colour, named for its one use (rule below)                       |
+| `--waits-fill`     | `--warn`                | `#b86200`               | the waiting dot's fill: a graphic (3:1), lighter than the ready dot       |
 
 - `--btn` and `--btn-h` exist because of the light theme: `--s3` on `--s1`
   does not show there, so a button had no fill. Dark keeps `--s3` and `--s4`.
@@ -150,7 +152,18 @@ button is a circle. These replace `--radius`, `--radius-sm` and the stray values
   sheet. Nothing else is warm: not Working, not a result line, not a border
   or a fill. Warnings that are not waiting on the person keep `--warn`.
 
-Light-theme fixes (warnings and primaries were under 4.5:1):
+State colours (`--accent`, `--warn`, `--ok`, `--danger`) stay apart for
+colour-blind eyes (simulated protanopia, deuteranopia and tritanopia: ΔE 18 in
+the dark theme, 10 in the light one, where 4.5:1 leaves less room) and the
+waiting and ready dots differ by 8 L* in lightness; `theme.test.ts` checks
+both. Every state also has its own glyph shape, so colour is never the only cue.
+
+In the light theme the islands (`--s1`) and the editor (`--s2`) are nearly the
+same white: sheets on a warm desk, set apart by `--island-ring` (a hairline
+and a breath of shadow), not by tone. Your own messages are tinted
+`--accent-soft`, the agent's words stand on the sheet.
+
+Earlier light-theme fixes (Quiet, kept for history):
 
 ```diff
 - --warn: #a96d0c;   + --warn: #8a5806;

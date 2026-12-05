@@ -439,7 +439,7 @@ function log(): void {
     flex: none;
     padding: 0 var(--sp-2);
     border: 1px solid var(--separator);
-    border-radius: var(--r-pill);
+    border-radius: var(--r-control);
     color: var(--text-2);
     font: var(--t-small);
   }

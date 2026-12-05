@@ -40,6 +40,45 @@ function ratio(a: Rgba, b: Rgba): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
+// Colour vision deficiencies (Machado, Oliveira and Fernandes 2009, severity 1), in linear RGB.
+const CVD: Record<string, number[][] | null> = {
+  normal: null,
+  protan: [
+    [0.152286, 1.052583, -0.204868],
+    [0.114503, 0.786281, 0.099216],
+    [-0.003882, -0.048116, 1.051998],
+  ],
+  deutan: [
+    [0.367322, 0.860646, -0.227968],
+    [0.280085, 0.672501, 0.047413],
+    [-0.01182, 0.04294, 0.968881],
+  ],
+  tritan: [
+    [1.255528, -0.076749, -0.178779],
+    [-0.078411, 0.930809, 0.147602],
+    [0.004733, 0.691367, 0.3039],
+  ],
+};
+const unlinear = (l: number) => 255 * (l <= 0.0031308 ? 12.92 * l : 1.055 * l ** (1 / 2.4) - 0.055);
+function simulate(colour: Rgba, m: number[][] | null): Rgba {
+  if (!m) return colour;
+  const lin = colour.slice(0, 3).map(channel);
+  const mixed = (row: number[]) => row.reduce((sum, k, i) => sum + k * (lin[i] ?? 0), 0);
+  const out = m.map((row) => unlinear(Math.min(1, Math.max(0, mixed(row)))));
+  return [out[0] ?? 0, out[1] ?? 0, out[2] ?? 0, 1];
+}
+/** CIE L*a*b* (D65). */
+function lab(colour: Rgba): [number, number, number] {
+  const [r, g, b] = colour.slice(0, 3).map(channel) as [number, number, number];
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
+  const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
+  const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+const lightness = (colour: Rgba) => lab(colour)[0];
+const deltaE = (a: Rgba, b: Rgba) => Math.hypot(...lab(a).map((v, i) => v - (lab(b)[i] ?? 0)));
+
 const SURFACES = ["s0", "s1", "s2", "s3", "s4"];
 const TEXT = ["text", "text-2", "accent", "warn", "ok", "danger"];
 
@@ -107,9 +146,26 @@ describe.each([
     expect(low).toEqual([]);
   });
 
-  it("tells the rail, panels and editor apart by tone", () => {
+  it("tells the rail, panels and editor apart by tone, or the light sheets by their edge", () => {
     check("s0 to s1", ratio(c("s0"), c("s1")), step);
-    check("s1 to s2", ratio(c("s1"), c("s2")), step);
+    // Light theme (Paper): the islands and the editor are both white sheets; the ring is their edge.
+    if (theme === dark) check("s1 to s2", ratio(c("s1"), c("s2")), step);
+    else expect(theme["island-ring"]).toMatch(/0 0 0 1px rgba/);
+    expect(low).toEqual([]);
+  });
+
+  it("keeps the state colours apart for colour-blind eyes and in lightness", () => {
+    const states = ["accent", "warn", "ok", "danger"];
+    // Darker colours on the light theme leave less room: 10 there, 18 in the dark.
+    const min = theme === dark ? 18 : 10;
+    for (const [kind, m] of Object.entries(CVD))
+      for (let i = 0; i < states.length; i++)
+        for (let j = i + 1; j < states.length; j++) {
+          const [a, b] = [states[i], states[j]].map((n) => simulate(c(n as string), m));
+          check(`${kind} ${states[i]} to ${states[j]}`, deltaE(a as Rgba, b as Rgba), min);
+        }
+    // The waiting dot and the ready dot differ in lightness, so they part in greyscale too.
+    check("waits-fill to accent in L*", Math.abs(lightness(c("waits-fill")) - lightness(c("accent"))), 8);
     expect(low).toEqual([]);
   });
 });
