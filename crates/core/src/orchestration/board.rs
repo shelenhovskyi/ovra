@@ -254,6 +254,13 @@ impl Core {
         let seat = seat(self, caller)?;
         check_text(reason, false)?;
         check_settings(&changes)?;
+        if changes
+            .iter()
+            .all(|c| matches!(c, SettingsChange::Site { .. }))
+            && reaches_every_site(self, &caller.session)
+        {
+            return sites_not_needed(self, &seat, changes, reason);
+        }
         settings_question(self, &seat, changes, reason)
     }
 
@@ -1186,6 +1193,57 @@ fn settings_question(
         },
         true,
     )
+}
+
+/// Ovra's answer to a request for sites from a task that reaches every
+/// site already: it changes nothing.
+pub(crate) const SITES_NOT_NEEDED: &str =
+    "Not needed: this task runs at Bypass and reaches every site, so Ovra changed nothing.";
+
+/// Whether `session` runs at Bypass, where the network list does not hold
+/// its commands back (owner, 2026-12-05).
+fn reaches_every_site(core: &Core, session: &SessionId) -> bool {
+    core.sessions()
+        .find(session, |s| s.info().access)
+        .is_ok_and(|access| access == Some(crate::protocol::policy::AccessLevel::Bypass))
+}
+
+/// A sites request Ovra answers itself: the question and its answer go on
+/// the board together, so no card ever asks the person; only the answer is
+/// delivered.
+fn sites_not_needed(
+    core: &Core,
+    seat: &Seat,
+    changes: Vec<SettingsChange>,
+    reason: &str,
+) -> Result<BoardEntry> {
+    let choices = Choices {
+        must_answer: true,
+        settings: changes,
+        ..Choices::default()
+    };
+    let (question, _) = push(
+        core,
+        seat,
+        EntryBody::Question {
+            to: Recipient::Person,
+            text: reason.to_owned(),
+            choices: Box::new(choices),
+        },
+        |board| within_limits(board, &seat.author),
+    )?;
+    let ovra = Seat {
+        task: seat.task.clone(),
+        author: Author::Ovra,
+        phone: None,
+    };
+    let body = EntryBody::Answer {
+        question: question.id.clone(),
+        text: SITES_NOT_NEEDED.to_owned(),
+    };
+    let (_, index) = push(core, &ovra, body, |_| Ok(()))?;
+    deliver(core, &seat.task, index, false);
+    Ok(question)
 }
 
 /// Ovra's question for a folder the sandbox kept `session`'s command out

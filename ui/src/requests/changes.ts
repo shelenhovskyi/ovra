@@ -51,7 +51,10 @@ export function describe(change: SettingsChange, now: Now): ChangeLine {
       };
     case "site": {
       const site = change.site.port === undefined ? change.site.host : `${change.site.host}:${change.site.port}`;
-      return { text: `Network: allow ${site}`, risk: "Agents' commands can then send and fetch data there." };
+      return {
+        text: `Network: allow ${site}`,
+        risk: "Agents' commands can then send and fetch data there, in every task of the project, until you remove it in Settings > Network.",
+      };
     }
     case "model":
       return { text: `This task's model: ${MODEL_NAMES[change.model]}`, risk: null };

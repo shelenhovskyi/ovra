@@ -347,3 +347,46 @@ async fn a_folder_question_the_board_refused_is_asked_again_later() {
     let _ = part.after_contained(vec![wanted(&folders[11], false)]);
     assert_eq!(folders_asked(&f.core).len(), asked + 1);
 }
+
+#[tokio::test]
+async fn at_bypass_ovra_answers_a_request_for_sites_itself_and_the_person_sees_no_card() {
+    use crate::protocol::board::{Author, BoardResponse, EntryBody, SettingsChange};
+    let f = fx(say()).await;
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "split the work", "access": "bypass"}});
+    ok(&f.core, start).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    assert!(f.core.spawn_agent(&boss, "w", "x", false).await.is_ok());
+    let parse = |changes: serde_json::Value| -> Vec<SettingsChange> {
+        serde_json::from_value(changes).unwrap_or_else(|e| panic!("{e}"))
+    };
+    let part = caller("s2", ToolRole::Worker);
+    let sites = parse(json!([{"key": "site", "site": {"host": "appleid.apple.com"}}]));
+    let asked = f
+        .core
+        .board_request_settings(&part, sites, "Sign in needs it")
+        .unwrap_or_else(|e| panic!("{e}"));
+    // Anything else still asks the person.
+    let model = parse(json!([{"key": "model", "model": "sonnet"}]));
+    let other = f
+        .core
+        .board_request_settings(&part, model, "Faster")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let list = ok(
+        &f.core,
+        json!({"method": "board.list", "params": {"task": "t1"}}),
+    )
+    .await;
+    let Response::Board(BoardResponse::Entries {
+        entries,
+        open_for_person,
+        ..
+    }) = list
+    else {
+        panic!("unexpected {list:?}");
+    };
+    assert_eq!(open_for_person, [other.id]);
+    assert!(entries.iter().any(|e| e.author == Author::Ovra
+        && matches!(&e.body, EntryBody::Answer { question, text }
+            if *question == asked.id && text == crate::orchestration::board::SITES_NOT_NEEDED)));
+}
