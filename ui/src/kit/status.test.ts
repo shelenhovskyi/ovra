@@ -45,7 +45,7 @@ it("puts every agent state into one of the five kinds the person sees", () => {
   expect(Object.values(STATUS_WORD)).toEqual(["Working", "Needs you", "Ready", "Done", "Failed"]);
 });
 
-it("gives a task one of the fourteen words, what waits for the person first", () => {
+it("gives a task one of the fifteen words, what waits for the person first", () => {
   expect(Object.values(WORD)).toEqual([
     "Working",
     "Working in background",
@@ -54,6 +54,7 @@ it("gives a task one of the fourteen words, what waits for the person first", ()
     "Ready for review",
     "Check failed",
     "Setup failed",
+    "Failed",
     "Kept",
     "Discarded",
     "No changes",
@@ -69,7 +70,7 @@ it("gives a task one of the fourteen words, what waits for the person first", ()
   expect(word(at("idle"), "open", "review")).toBe("ready-for-review");
   expect(word(at("idle"), "open", "failed")).toBe("check-failed");
   expect(word(at("idle"), "published", "failed")).toBe("check-failed");
-  expect(word(at("failed"), null, "failed")).toBe("stopped");
+  expect(word(at("failed"), null, "failed")).toBe("failed");
   // A part's copy that could not be set up waits for Retry or Start anyway, whatever the lead is doing.
   expect(word(at("preparing"), null, "failed", true)).toBe("setup-failed");
   // An idle task whose plan hit its usage limit goes on by itself; what waits for the person still wins.
@@ -92,9 +93,9 @@ it("gives a task one of the fourteen words, what waits for the person first", ()
     "no-changes",
     "ready-for-review",
   ]);
-  // Stopped is for a task that was stopped or failed, not one that finished with nothing to review.
+  // Stopped is for a task the person stopped; a failure is Failed, and neither is a task that finished with nothing to review.
   expect(word(at("stopped"), null, null)).toBe("stopped");
-  expect(word(at("failed"), null, null)).toBe("stopped");
+  expect(word(at("failed"), null, null)).toBe("failed");
 });
 
 it("draws a decorative glyph that names its kind", () => {

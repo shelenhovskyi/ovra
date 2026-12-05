@@ -56,7 +56,7 @@ it("says the task's word with how long it waits for the person or has worked", (
     "Kept",
     "Kept automatically",
     "Stopped",
-    "Stopped",
+    "Failed",
     "Working",
     "Setup failed",
   ]);

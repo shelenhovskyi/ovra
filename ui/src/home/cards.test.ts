@@ -130,7 +130,7 @@ describe("one session's card in every core state (inventory 2.1)", () => {
     ["idle, discarded", { state: "idle" }, "rejected", ["discarded", "finished", "1 file", 2_000]],
     ["idle, pull request", { state: "idle" }, "published", ["ready-for-review", "finished", "1 file", 2_000]],
     ["stopped", { state: "stopped" }, null, ["stopped", "finished", "Stopped before it finished", 2_000]],
-    ["failed", { state: "failed", message: "signed out" }, null, ["stopped", "needs", "signed out", 2_000]],
+    ["failed", { state: "failed", message: "signed out" }, null, ["failed", "needs", "signed out", 2_000]],
   ];
   it.each(rows)("%s", (_name, status, state, expected) => {
     const s = session("a", status);
@@ -386,7 +386,7 @@ it("takes what waits from the one list where it is given, so the card and the co
   const reviews = new Map([["a", review("a", "open")]]);
   expect(cards(facts({ sessions: [s], reviews, waits: () => null }))[0]?.column).toBe("finished");
   const [c] = cards(facts({ sessions: [s], waits: () => "failed", label: () => "Failed: signed out" }));
-  expect([c?.word, c?.column, c?.line]).toEqual(["stopped", "needs", "Failed: signed out"]);
+  expect([c?.word, c?.column, c?.line]).toEqual(["failed", "needs", "Failed: signed out"]);
 });
 
 describe("the lead's plan", () => {

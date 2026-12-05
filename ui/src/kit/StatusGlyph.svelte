@@ -85,6 +85,19 @@ let {
     background: var(--danger-soft);
     border: 1.5px solid var(--danger);
   }
+  /* A "!" inside: failed reads by shape too, not by red alone. */
+  .failed::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 2.5px;
+    width: 2px;
+    height: 4.5px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--danger);
+    box-shadow: 0 6px 0 -0.25px var(--danger);
+  }
   .enter.ready,
   .enter.done {
     animation: pop var(--dur-3) var(--ease-out);

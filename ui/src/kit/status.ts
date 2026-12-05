@@ -54,6 +54,7 @@ export type Word =
   | "ready-for-review"
   | "check-failed"
   | "setup-failed"
+  | "failed"
   | "kept"
   | "discarded"
   | "no-changes"
@@ -70,6 +71,7 @@ export const WORD: Record<Word, string> = {
   "ready-for-review": "Ready for review",
   "check-failed": "Check failed",
   "setup-failed": "Setup failed",
+  failed: "Failed",
   kept: "Kept",
   discarded: "Discarded",
   "no-changes": "No changes",
@@ -92,6 +94,7 @@ export const WORD_GLYPH: Record<Word, { kind: GlyphKind; still?: boolean }> = {
   "ready-for-review": { kind: "ready" },
   "check-failed": { kind: "failed" },
   "setup-failed": { kind: "failed" },
+  failed: { kind: "failed" },
   kept: { kind: "done" },
   discarded: { kind: "discarded" },
   "no-changes": { kind: "done" },
@@ -146,8 +149,8 @@ export type Needs = "approval" | "question" | "failed" | "review";
  * follows. `review`: the state of the task's review item, or null without
  * one. `setup`: the failure that waits is a part's copy that could not be
  * set up (it waits for Retry or Start anyway): Setup failed. Any other failure
- * that is not a check's has no word of its own: the task is Stopped and its
- * card's line says why. A task that finished its turn with nothing to review
+ * is Failed, never Stopped: Stopped is what the person did, and a failure
+ * told only by a red toast was lost on people who do not see red (CV-2). A task that finished its turn with nothing to review
  * says No changes. `planWait`: an idle task whose plan hit its usage limit
  * goes on by itself once the limit resets: Waits for your plan; `"retry"`: its
  * turn failed in passing and Ovra tries it again: Tries again soon. `background`:
@@ -168,7 +171,7 @@ export function word(
     case "question":
       return "asks-you";
     case "failed":
-      return reviewOpen ? "check-failed" : setup ? "setup-failed" : "stopped";
+      return reviewOpen ? "check-failed" : setup ? "setup-failed" : "failed";
     case "review":
       return "ready-for-review";
   }
@@ -187,7 +190,8 @@ export function word(
       if (reviewOpen) return "ready-for-review";
       if (review === "rejected") return "discarded";
       if (review) return "kept";
-      // Finished its turn with nothing to review: it changed no files. Stopped is for a task that was stopped or failed.
+      // Finished its turn with nothing to review: it changed no files.
+      if (session.state === "failed") return "failed";
       return session.state === "idle" ? "no-changes" : "stopped";
   }
 }

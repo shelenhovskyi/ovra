@@ -86,7 +86,7 @@ it("counts changes to review as needing you, with their size, and finishes kept 
   // A failed task waits for the person too: the phone counts what the computer counts.
   expect(groups.needs.map((r) => [r.lead, r.word, r.note])).toEqual([
     ["w", "ready-for-review", "+3 −1 · 2 files · name-p1"],
-    ["broke", "stopped", "Failed: no space left · name-p2"],
+    ["broke", "failed", "Failed: no space left · name-p2"],
   ]);
   expect(groups.finished.map((r) => [r.lead, r.word, r.note])).toEqual([["kept", "kept", "name-p1"]]);
   expect(phoneNeeds(src).map((n) => n.kind)).toEqual(["failed", "review"]);
