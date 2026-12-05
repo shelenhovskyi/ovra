@@ -32,3 +32,5 @@ layout of `docs/specs/redesign-board.md`):
   lead keeps or discards its parts' work on the person's words (accepted).
 - [0031](0031-extensions-give-data-ovra-draws.md) Extensions give data;
   Ovra draws it, and their own code runs only isolated (accepted).
+- [0032](0032-auto-level.md) Auto: Claude's auto mode decides, switches
+  widen it (accepted).

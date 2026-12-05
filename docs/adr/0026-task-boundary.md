@@ -50,3 +50,8 @@ so parts, retries and relays ask again. Details and today's cases:
   list as before.
 - On a Mac the sandbox must be on for Within bounds; it no longer costs an
   extra sign-in, since the agent's process stays outside it.
+
+## Amended by ADR 0032 (2026-12-05)
+
+Auto (`docs/specs/auto-level.md`) is the default level; see ADR 0032 for
+what it changes here.

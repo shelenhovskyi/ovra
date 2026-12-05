@@ -167,3 +167,8 @@ loading a project's agent settings.
   access, Ovra's push of the task's own branch keeps today's `Push` rules.
   (3) A task in the person's own folder offers Ask first and Full access
   only. (4) Which sandboxes count as trusted stays ADR 0015's list.
+
+## Amended by ADR 0032 (2026-12-05)
+
+Auto (`docs/specs/auto-level.md`) is the default level; see ADR 0032 for
+what it changes here.

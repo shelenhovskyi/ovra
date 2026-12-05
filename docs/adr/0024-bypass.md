@@ -63,3 +63,8 @@ new projects start with.
   cannot undo it; Discard undoes only what is in the task's copy.
 - Questions before a push or a forced push can come back as their own
   opt-in if the owner asks for them.
+
+## Amended by ADR 0032 (2026-12-05)
+
+Auto (`docs/specs/auto-level.md`) is the default level; see ADR 0032 for
+what it changes here.
