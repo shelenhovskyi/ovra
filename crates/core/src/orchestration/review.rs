@@ -1656,11 +1656,26 @@ async fn approve(
         },
         None => None,
     };
-    // A folder task's review does not claim what this Keep wrote (JUN-1).
-    core.sessions()
-        .direct
-        .kept_elsewhere(&entry.project, &snapshot, &written)
-        .await;
+    // A folder task's review does not claim what this Keep wrote (JUN-1):
+    // the reviewed versions, or, where some were merged with the project's,
+    // the checkout as the Keep left it.
+    let wrote = match (merged, &kept) {
+        (false, _) => Some(snapshot.clone()),
+        (
+            true,
+            Some(Kept {
+                copied: Some(taken),
+                ..
+            }),
+        ) => Some(taken.after.clone()),
+        (true, _) => worktrees.snapshot(root.clone()).await.ok(),
+    };
+    if let Some(wrote) = wrote {
+        core.sessions()
+            .direct
+            .kept_elsewhere(&entry.project, &wrote, &written)
+            .await;
+    }
     if let Some(message) = commit
         && !applied.is_empty()
     {

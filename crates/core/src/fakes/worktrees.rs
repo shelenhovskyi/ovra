@@ -570,7 +570,8 @@ impl Worktrees for MemoryWorktrees {
 
     /// Whole files: one changed on both sides, differently, holds both
     /// versions between markers, unless the worker's text goes on from the
-    /// project's (it was built on it), as git merges an append.
+    /// project's (it was built on it), as git merges an append, or the
+    /// worker put lines before the text and the project after it.
     fn merge(
         &self,
         _root: PathBuf,
@@ -597,6 +598,17 @@ impl Worktrees for MemoryWorktrees {
                     && here != before
                     && h.starts_with(t.as_str())
                 {
+                    continue;
+                }
+                // Lines put before the file's text on one side and after it
+                // on the other merge, as git merges hunks apart.
+                if let (Some(b), Some(h), Some(t)) = (before, here, there)
+                    && let Some(head) = h.strip_suffix(b.as_str())
+                    && t.starts_with(b.as_str())
+                    && !head.is_empty()
+                    && t != b
+                {
+                    tree.insert(path.clone(), format!("{head}{t}"));
                     continue;
                 }
                 if here != before {

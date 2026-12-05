@@ -2507,6 +2507,35 @@ async fn a_direct_item_does_not_list_what_a_workers_keep_wrote() {
     );
 }
 
+/// JUN-1 for a part's Keep that merged a file with the project's: what
+/// landed is the merged version, not the one reviewed.
+#[tokio::test]
+async fn a_direct_item_does_not_list_what_a_merged_keep_wrote() {
+    let f = DirectFx::start().await;
+    f.wt.put(&f.worktree, "a.rs", "worker\none\n");
+    f.wt.put(&f.worktree, "z.rs", "worker z\n");
+    // The project moved on: a.rs merges, z.rs clashes, so the part's copy
+    // is not brought up to date and the Keep merges a.rs by itself.
+    f.wt.put(ROOT, "a.rs", "one\nmine\n");
+    f.wt.put(ROOT, "z.rs", "mine z\n");
+    let id = f.worker_item().await.id.0;
+    ok(&f.core, approval(&f.core, &id, json!(null)).await).await;
+    assert_eq!(
+        f.wt.files(ROOT).get("a.rs").map(String::as_str),
+        Some("worker\none\nmine\n")
+    );
+    let item = reviews(&f.core)
+        .await
+        .into_iter()
+        .find(|i| i.mode == SessionMode::Direct)
+        .unwrap_or_else(|| panic!("no direct item"));
+    let files: Vec<_> = item.files.iter().map(|f| (f.path.as_str(), f.by)).collect();
+    assert_eq!(
+        files,
+        [("z.rs", crate::protocol::review::ChangedBy::Outside)]
+    );
+}
+
 #[tokio::test]
 async fn a_direct_item_does_not_list_what_a_workers_replace_wrote() {
     let f = DirectFx::start().await;
