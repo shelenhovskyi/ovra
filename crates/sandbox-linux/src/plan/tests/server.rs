@@ -7,6 +7,7 @@ fn server(project: &Path, cache: &Path) -> ServerProfile {
         project: project.to_path_buf(),
         cache_dir: cache.to_path_buf(),
         read: Vec::new(),
+        hide: Vec::new(),
         network: ProfileNetwork::Blocked,
     }
 }

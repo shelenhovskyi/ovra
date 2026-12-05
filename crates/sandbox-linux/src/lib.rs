@@ -444,6 +444,7 @@ mod tests {
             project: "/".into(),
             cache_dir: "/".into(),
             read: Vec::new(),
+            hide: Vec::new(),
             network: ProfileNetwork::Blocked,
         };
         let wrap = sandbox.wrap(&agent, line.clone()).unwrap_err();

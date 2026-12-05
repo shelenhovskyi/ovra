@@ -290,6 +290,7 @@ fn a_language_server() {
         project: root.dir("projects/app"),
         cache_dir: root.dir("data/lsp/p1/rust"),
         read: Vec::new(),
+        hide: Vec::new(),
         network: ProfileNetwork::Blocked,
     };
     let mut line = root.line();

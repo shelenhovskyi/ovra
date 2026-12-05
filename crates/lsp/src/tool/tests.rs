@@ -63,6 +63,7 @@ fn a_tool_runs_in_the_server_profile_with_its_own_cache() {
             project: run("fmt").root,
             cache_dir: cache.clone(),
             read: vec![],
+            hide: Vec::new(),
             network: ProfileNetwork::Blocked,
         }]
     );

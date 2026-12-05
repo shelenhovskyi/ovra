@@ -1037,6 +1037,7 @@ fn a_language_server_reads_the_project_and_writes_only_its_cache() {
         project: world.project.clone(),
         cache_dir: cache.clone(),
         read: Vec::new(),
+        hide: Vec::new(),
         network: ProfileNetwork::Blocked,
     };
     // What `ovra-lsp` passes: build output and temporary files in the cache.

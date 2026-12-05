@@ -850,6 +850,12 @@ pub struct ServerProfile {
     pub cache_dir: PathBuf,
     /// More folders it may read.
     pub read: Vec<PathBuf>,
+    /// Files and folders in `project` it never reads, not even through a
+    /// link: the project's secrets (`.env`, keys), for a program whose
+    /// output Ovra may save into a file (formatters, linters, extensions'
+    /// language servers). Each sandbox covers those that exist, or
+    /// refuses the profile.
+    pub hide: Vec<PathBuf>,
     pub network: ProfileNetwork,
 }
 

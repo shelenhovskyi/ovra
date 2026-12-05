@@ -139,6 +139,7 @@ impl Servers {
                     project: spec.root.clone(),
                     cache_dir: cache,
                     read: Vec::new(),
+                    hide: Vec::new(),
                     network: ProfileNetwork::Blocked,
                 };
                 // Never falls back to running it unsandboxed.
@@ -494,6 +495,7 @@ mod tests {
                 project: spec("rust").root,
                 cache_dir: cache_dir.clone(),
                 read: vec![],
+                hide: Vec::new(),
                 network: ProfileNetwork::Blocked,
             }]
         );

@@ -70,6 +70,7 @@ pub(crate) fn line(
         project: run.root.clone(),
         cache_dir: cache,
         read: Vec::new(),
+        hide: Vec::new(),
         network: ProfileNetwork::Blocked,
     };
     sandbox.wrap_server(&profile, line).map_err(|e| {

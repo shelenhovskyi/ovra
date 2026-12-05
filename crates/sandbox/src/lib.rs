@@ -235,6 +235,7 @@ mod tests {
             project: "/w".into(),
             cache_dir: "/c".into(),
             read: Vec::new(),
+            hide: Vec::new(),
             network: ProfileNetwork::Blocked,
         };
         assert_eq!(
@@ -284,6 +285,7 @@ mod tests {
             project: "/w".into(),
             cache_dir: "/c".into(),
             read: Vec::new(),
+            hide: Vec::new(),
             network: ProfileNetwork::Blocked,
         };
         assert!(required.wrap_server(&server, line.clone()).is_err());
