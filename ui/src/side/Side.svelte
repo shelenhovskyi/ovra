@@ -88,13 +88,19 @@ const info = $derived(selected === "coordinator" ? null : (sessions.byId.get(sel
 const project = $derived(info?.project ?? workspace.project?.id ?? null);
 /** The simulators on this computer, asked when the side opens and for each project (docs/specs/simulator.md). */
 let simulator = $state<SimulatorStatus | null>(null);
+/** Cleared when the side goes: an answer that comes after reads nothing of it. */
+let mounted = true;
+$effect(() => () => {
+  mounted = false;
+});
 async function findSimulators(of: string | null): Promise<void> {
+  let found: SimulatorStatus | null = null;
   try {
-    const found = await transport.call({ method: "simulator.status", params: of ? { project: of } : {} });
-    if (of === project) simulator = found.data;
+    found = (await transport.call({ method: "simulator.status", params: of ? { project: of } : {} })).data;
   } catch {
-    if (of === project) simulator = null;
+    // None found: the tab stays away.
   }
+  if (mounted && of === project) simulator = found;
 }
 $effect(() => {
   const of = project;

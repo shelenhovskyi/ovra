@@ -1,5 +1,5 @@
 import { flushSync, mount, tick, unmount } from "svelte";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { change, review } from "../inbox/fake-review";
@@ -681,4 +681,39 @@ it("opens a server on this computer in a window of its own in the app, saying wh
   await tick();
   expect(target.querySelector("[data-testid=host-frame] [role=alert]")?.textContent).toContain("dev servers");
   target.remove();
+});
+
+it("reads nothing of a closed side when the simulators' answer comes after it went", async () => {
+  let answer: (value: unknown) => void = () => {};
+  const transport: Transport = {
+    call: ((request: { method: string }) =>
+      request.method === "simulator.status"
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : new Promise(() => {})) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo" } as Workspace["project"];
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  flushSync();
+  void listCommands()
+    .find((c) => c.id === "side.toggle")
+    ?.run();
+  flushSync();
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    unmount(app);
+    app = null;
+    answer({ type: "simulator.status", data: { available: false, devices: [] } });
+    await tick();
+    await tick();
+    expect(warn.mock.calls.flat().join(" ")).not.toContain("derived_inert");
+  } finally {
+    warn.mockRestore();
+    target.remove();
+  }
 });
