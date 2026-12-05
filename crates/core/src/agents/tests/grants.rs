@@ -6,7 +6,7 @@ use super::access::started_with;
 use super::*;
 use crate::agents::BeforeTool;
 use crate::fakes::FakeSandbox;
-use crate::protocol::agents::{BoundaryGrant, SessionId};
+use crate::protocol::agents::BoundaryGrant;
 
 async fn grants_of_a_command(host: &crate::agents::AgentHost) -> Vec<BoundaryGrant> {
     let request = crate::fakes::tool("Bash", json!({"command": "ls ~/datasets"}));
@@ -16,6 +16,8 @@ async fn grants_of_a_command(host: &crate::agents::AgentHost) -> Vec<BoundaryGra
     }
 }
 
+// Grants reach contained commands, which run only on unix; the paths are unix ones.
+#[cfg(unix)]
 #[tokio::test]
 async fn a_grant_reaches_the_next_command_until_it_is_taken_back() {
     let (core, _agent, audit) = started_with("full_access", FakeSandbox::available()).await;
@@ -42,7 +44,9 @@ async fn a_grant_reaches_the_next_command_until_it_is_taken_back() {
     assert_eq!(grants_of_a_command(&host).await, expected);
     let listed = core
         .inner_sessions()
-        .find(&SessionId("s1".into()), |s| s.info().grants)
+        .find(&crate::protocol::agents::SessionId("s1".into()), |s| {
+            s.info().grants
+        })
         .unwrap_or_default();
     assert_eq!(listed, expected);
     // Taken back as written when given, its last slash or not.

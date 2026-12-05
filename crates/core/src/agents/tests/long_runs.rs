@@ -406,6 +406,8 @@ async fn the_projects_policy_refuses_a_long_run_as_the_agents_own_command() {
     assert!(started(&fx).is_empty());
 }
 
+// Contained commands run only on unix; the paths are unix ones.
+#[cfg(unix)]
 #[tokio::test]
 async fn a_contained_long_run_runs_unasked_in_the_sandbox_with_the_tasks_grants() {
     let fx = fx_with(true, Some("full_access"), vec![vec![]]).await;

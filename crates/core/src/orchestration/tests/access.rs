@@ -294,7 +294,13 @@ async fn a_folder_the_sandbox_kept_a_part_out_of_is_asked_of_the_person_once() {
         note.as_deref().is_some_and(|n| n.contains("Applied:")),
         "{note:?}"
     );
-    assert_eq!(folders_asked(&f.core), [("w".into(), sdk.into(), false)]);
+    // As the system writes it (`C:\opt\sdk` on Windows).
+    let shown = std::path::Path::new(sdk)
+        .components()
+        .collect::<std::path::PathBuf>()
+        .display()
+        .to_string();
+    assert_eq!(folders_asked(&f.core), [("w".into(), shown, false)]);
     // Asked once; the agent hears the same words.
     assert_eq!(part.after_contained(vec![wanted(sdk, false)]), note);
     assert_eq!(folders_asked(&f.core).len(), 1);

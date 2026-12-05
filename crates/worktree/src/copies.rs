@@ -62,7 +62,7 @@ pub(crate) fn no_links_below(root: &Path, dir: &Path) -> bool {
 /// A project in iCloud Drive, Dropbox, OneDrive or Google Drive: syncing
 /// gigabytes of builds is worse than keeping copies in Ovra's data folder.
 fn synced(root: &Path) -> bool {
-    let text = root.to_string_lossy();
+    let text = root.to_string_lossy().replace('\\', "/");
     text.contains("/Library/Mobile Documents/")
         || text.contains("/Library/CloudStorage/")
         || root.components().any(|c| {

@@ -167,5 +167,6 @@ fn quote(text: &OsStr) -> String {
     format!("'{}'", text.to_string_lossy().replace('\'', r"'\''"))
 }
 
-#[cfg(test)]
+// Commands are contained only on unix (`Container::new`).
+#[cfg(all(test, unix))]
 mod tests;

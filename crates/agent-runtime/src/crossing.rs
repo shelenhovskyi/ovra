@@ -259,6 +259,8 @@ mod tests {
         }
     }
 
+    // Refusals are read from unix tools' words, and only contained commands (unix) say them.
+    #[cfg(unix)]
     #[test]
     fn a_refused_path_asks_for_its_real_folder_beyond_what_the_task_reaches() {
         let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));

@@ -488,7 +488,8 @@ fn a_target_through_a_link_is_refused_and_a_swap_after_the_plan_is_not_followed(
 
 #[test]
 fn a_file_the_system_refuses_says_so_in_words_and_offers_a_paste() {
-    let refused = io::Error::from_raw_os_error(1);
+    // EPERM on unix, ERROR_ACCESS_DENIED on Windows.
+    let refused = io::Error::from_raw_os_error(if cfg!(windows) { 5 } else { 1 });
     let err = failure("Screenshot 10.33.36.png", &refused);
     assert_eq!(err.code, ErrorCode::Forbidden);
     assert!(
