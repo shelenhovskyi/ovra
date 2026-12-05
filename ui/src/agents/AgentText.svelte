@@ -284,6 +284,10 @@ function onclick(event: MouseEvent): void {
     font-weight: 600;
     white-space: nowrap;
   }
+  /* The header's surface is darker: a stronger tint keeps code on it in sight (paper look, light). */
+  .md :global(th code) {
+    background: color-mix(in srgb, var(--text) 16%, transparent);
+  }
   .md :global(th[align="right"]),
   .md :global(td[align="right"]) {
     text-align: right;
