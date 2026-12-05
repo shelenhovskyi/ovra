@@ -291,6 +291,7 @@ async function openExternal() {
           {path}
           ext={screen.ext}
           unsaved={() => unsavedText(project, path)}
+          disk={loaded && "view" in loaded && "text" in loaded.view ? loaded.view.text : null}
           onchanged={(text) => void screenChanged(project, path, text)}
           onclosed={() => (viewers = viewers.filter((v) => v.ext !== screen?.ext))}
         />

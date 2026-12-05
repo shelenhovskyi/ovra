@@ -2,8 +2,9 @@
 // The place of an extension's screen (docs/specs/extensions.md, level 4).
 // The app lays the screen's own webview over this element and keeps it on
 // it; while something of this page is drawn over the place (a menu, the
-// palette, a sheet), the screen hides. A link the screen asks to open
-// waits here, with its host, for the person's press.
+// palette, a sheet), the screen hides, and while the place is not drawn at
+// all, the screen is closed. A link the screen asks to open waits here, with
+// its host, for the person's press; one at a time.
 import { untrack } from "svelte";
 import type { ProjectId } from "../lib/protocol";
 import type { ScreenPlace } from "../lib/transport";
@@ -16,6 +17,7 @@ let {
   path,
   ext,
   unsaved,
+  disk,
   onchanged,
   onclosed,
 }: {
@@ -24,6 +26,8 @@ let {
   ext: string;
   /** The editor's unsaved text of the file, read once as the screen opens. */
   unsaved: () => string | null;
+  /** The file's text on disk, as last read; an outside change to it opens the screen again. */
+  disk: string | null;
   /** The screen changed the file: its whole new text. */
   onchanged: (text: string) => void;
   /** The app closed the screen (its extension went off). */
@@ -57,6 +61,10 @@ const TOKENS = [
 let place = $state<HTMLElement | null>(null);
 let link = $state<{ url: string; host: string } | null>(null);
 let failed = $state("");
+/** The text the open screen holds, as far as this page knows. */
+let seen: string | null = null;
+/** Closes the open screen and opens it again with the file's text now. */
+let reopen: (() => void) | null = null;
 
 function theme(): Record<string, string> {
   const style = getComputedStyle(document.documentElement);
@@ -84,64 +92,102 @@ function covered(el: HTMLElement, rect: DOMRect): boolean {
   });
 }
 
-/** The place in the window's pixels, or null while hidden or covered. */
+/** Whether the place has a size: a place not drawn (its sheet put away) has none. */
+function sized(el: HTMLElement): boolean {
+  const rect = el.getBoundingClientRect();
+  return rect.width >= 1 && rect.height >= 1;
+}
+
+/** The place in the window's pixels, or null while covered. */
 function where(el: HTMLElement): ScreenPlace | null {
   const rect = el.getBoundingClientRect();
-  if (rect.width < 1 || rect.height < 1 || covered(el, rect)) return null;
+  if (!sized(el) || covered(el, rect)) return null;
   const zoom = windowZoom.level;
   return { x: rect.left * zoom, y: rect.top * zoom, width: rect.width * zoom, height: rect.height * zoom };
 }
 
+// The screen runs only while its place is drawn: put away (no size), it is
+// closed, and opened again with the file's text when the place comes back.
+// Covered by something of this page, it only hides.
 $effect(() => {
   const screens = transport.screens;
   const el = place;
   if (!screens || !el) return;
   const file = { project, path, ext };
-  failed = "";
-  let n: number | null = null;
-  let live = true;
+  /** The open screen: its number once the app gave it, and whether it still counts. */
+  let open: { n: number | null; live: boolean } | null = null;
+  /** The app closed the screen (its extension went off): not opened again. */
+  let ended = false;
   let last = "";
   let frame = 0;
+  const start = () => {
+    failed = "";
+    const now = { n: null as number | null, live: true };
+    open = now;
+    last = "";
+    opening(file.path);
+    // Read once: the screen's own changes make the text unsaved, and the zoom
+    // moves it later through `place`.
+    const [text, at] = untrack(() => [unsaved(), where(el) ?? { x: 0, y: 0, width: 1, height: 1 }] as const);
+    seen = text ?? untrack(() => disk);
+    screens
+      .open({ ...file, text, theme: theme(), at })
+      .then((number) => {
+        opened();
+        if (!now.live) {
+          void screens.close(number).catch(() => {});
+          return;
+        }
+        now.n = number;
+        soon();
+      })
+      .catch((err: unknown) => {
+        opened();
+        if (now.live) failed = err instanceof Error ? err.message : String(err);
+      });
+  };
+  const stop = () => {
+    if (!open) return;
+    open.live = false;
+    if (open.n !== null) void screens.close(open.n).catch(() => {});
+    open = null;
+    link = null;
+  };
   const update = () => {
     frame = 0;
-    if (n === null) return;
+    if (!sized(el)) return stop();
+    if (!open) return ended ? undefined : start();
+    if (open.n === null) return;
     const at = where(el);
     const key = JSON.stringify(at);
     if (key === last) return;
     last = key;
-    void screens.place(n, at).catch(() => {});
+    void screens.place(open.n, at).catch(() => {});
   };
   const soon = () => {
     if (!frame) frame = requestAnimationFrame(update);
   };
   const off = screens.onMessage((message) => {
-    if (message.n !== n) return;
-    if (message.changed !== undefined) onchanged(message.changed);
-    if (message.link) link = message.link;
+    // Only the shown screen speaks: one closed or closing is not listened to.
+    if (!open?.live || open.n === null || message.n !== open.n) return;
+    if (message.changed !== undefined) {
+      seen = message.changed;
+      onchanged(message.changed);
+    }
+    // One link waits at a time; the screen cannot swap it under the press.
+    if (message.link && !link) link = message.link;
     if (message.closed) {
-      n = null;
+      open = null;
+      ended = true;
+      link = null;
       onclosed();
     }
   });
-  opening(file.path);
-  // Read once: the screen's own changes make the text unsaved, and the zoom
-  // moves it later through `place`.
-  const [text, at] = untrack(() => [unsaved(), where(el) ?? { x: 0, y: 0, width: 1, height: 1 }] as const);
-  screens
-    .open({ ...file, text, theme: theme(), at })
-    .then((number) => {
-      opened();
-      if (!live) {
-        void screens.close(number).catch(() => {});
-        return;
-      }
-      n = number;
-      soon();
-    })
-    .catch((err: unknown) => {
-      opened();
-      if (live) failed = err instanceof Error ? err.message : String(err);
-    });
+  reopen = () => {
+    stop();
+    update();
+  };
+  update();
   const resized = new ResizeObserver(soon);
   resized.observe(el);
   const drawn = new MutationObserver(soon);
@@ -149,16 +195,28 @@ $effect(() => {
   window.addEventListener("resize", soon);
   window.addEventListener("scroll", soon, true);
   return () => {
-    live = false;
     off();
     resized.disconnect();
     drawn.disconnect();
     window.removeEventListener("resize", soon);
     window.removeEventListener("scroll", soon, true);
     if (frame) cancelAnimationFrame(frame);
-    if (n !== null) void screens.close(n).catch(() => {});
+    stop();
+    reopen = null;
     link = null;
   };
+});
+
+// Changed on disk by someone else while the file has no unsaved edits: the
+// screen opens again on the new text, so its next change cannot silently
+// write over the outside one. (With unsaved edits the editor holds a conflict.)
+$effect(() => {
+  const text = disk;
+  const lf = (value: string) => value.replaceAll("\r\n", "\n");
+  if (text === null || seen === null || lf(text) === lf(seen)) return;
+  untrack(() => {
+    if (unsaved() === null) reopen?.();
+  });
 });
 
 async function openLink(): Promise<void> {

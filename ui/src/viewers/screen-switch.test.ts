@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CoreEvent, Request } from "../lib/protocol";
 import type { AppScreens, ScreenMessage, ScreenOpen, Transport } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
@@ -12,10 +12,15 @@ globalThis.ResizeObserver ??= class {
 };
 
 let cleanup: (() => void) | null = null;
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  // jsdom lays nothing out; a screen opens only in a place with a size.
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, 400, 300));
+});
 afterEach(() => {
   cleanup?.();
   cleanup = null;
+  vi.restoreAllMocks();
 });
 
 async function settle(): Promise<void> {
