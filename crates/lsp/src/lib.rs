@@ -166,8 +166,8 @@ impl Servers {
 }
 
 /// Ovra's own server for the language when one is installed, else the
-/// first installed one an extension names (never a batch file on
-/// Windows), with the extension.
+/// first installed one an extension names (on Windows never a batch file
+/// but an npm or pnpm shim's script, run by Node), with the extension.
 fn pick<'a>(
     defs: &[ServerDef],
     spec: &'a ServerSpec,
@@ -185,16 +185,20 @@ fn pick<'a>(
             known::find(&def.program, path).map(|program| (def, program, Some(e)))
         });
     match found {
-        Some((def, program, _)) if known::batch(&program, cfg!(windows)) => {
-            Err(ProtocolError::new(
+        Some((mut def, program, e)) => match known::direct(program, path, cfg!(windows)) {
+            Some((program, None)) => Ok((def, program, e)),
+            Some((program, Some(script))) if script.to_str().is_some() => {
+                def.args.insert(0, script.display().to_string());
+                Ok((def, program, e))
+            }
+            _ => Err(ProtocolError::new(
                 ErrorCode::BadRequest,
                 format!(
                     "{} is a batch file, which an extension cannot run",
                     def.name
                 ),
-            ))
-        }
-        Some(found) => Ok(found),
+            )),
+        },
         None => Err(ProtocolError::new(
             ErrorCode::NotFound,
             format!("no language server is installed for {}", spec.language),

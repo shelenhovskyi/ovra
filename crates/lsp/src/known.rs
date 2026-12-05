@@ -88,6 +88,77 @@ pub(crate) fn batch(found: &Path, windows: bool) -> bool {
             .is_some_and(|e| e.eq_ignore_ascii_case("bat") || e.eq_ignore_ascii_case("cmd"))
 }
 
+/// `found` as it runs without `cmd.exe`: itself, or for an npm or pnpm
+/// shim on Windows Node with the script it names as the first argument.
+/// `None` for any other batch file.
+pub(crate) fn direct(
+    found: PathBuf,
+    path: Option<&OsStr>,
+    windows: bool,
+) -> Option<(PathBuf, Option<PathBuf>)> {
+    if !batch(&found, windows) {
+        return Some((found, None));
+    }
+    unshim(&found, path).map(|(node, script)| (node, Some(script)))
+}
+
+/// What runs in place of the `.cmd` shim npm or pnpm made at `found`
+/// (Prettier on Windows): Node and the shim's script, so nothing passes
+/// through `cmd.exe`. Node is the one beside the shim, as the shim
+/// prefers, else the first on `path`. `None` for any other batch file.
+fn unshim(found: &Path, path: Option<&OsStr>) -> Option<(PathBuf, PathBuf)> {
+    use std::io::Read;
+    let mut text = String::new();
+    std::fs::File::open(found)
+        .ok()?
+        .take(SHIM_MAX)
+        .read_to_string(&mut text)
+        .ok()?;
+    let dir = found.parent()?;
+    let script = dir.join(shim_script(&text)?);
+    if !script.is_file() {
+        return None;
+    }
+    let beside = dir.join("node.exe");
+    let node = if beside.is_file() {
+        beside
+    } else {
+        find(Path::new("node"), path)?
+    };
+    Some((node, script))
+}
+
+/// A shim is a few hundred bytes; anything longer is not one.
+const SHIM_MAX: u64 = 4096;
+
+/// The script a `.cmd` shim of npm (`"%dp0%\node_modules\...\x.js" %*`)
+/// or pnpm (`"%~dp0\...\x.js" %*`) hands its arguments to, relative to
+/// the shim's folder (never above it) with this system's separators. Every line that runs
+/// something must name the same script, which must be JavaScript.
+fn shim_script(text: &str) -> Option<PathBuf> {
+    let mut script: Option<&str> = None;
+    for line in text.lines().filter(|l| l.trim_end().ends_with("%*")) {
+        let rest = line
+            .rsplit_once("\"%dp0%\\")
+            .or_else(|| line.rsplit_once("\"%~dp0\\"))?
+            .1;
+        let (named, tail) = rest.split_once('"')?;
+        if tail.trim() != "%*" || script.is_some_and(|s| s != named) {
+            return None;
+        }
+        script = Some(named);
+    }
+    let script = script?;
+    let js = [".js", ".cjs", ".mjs"]
+        .iter()
+        .any(|e| script.to_ascii_lowercase().ends_with(e));
+    let parts: Vec<&str> = script.split('\\').collect();
+    let plain = parts.iter().all(|p| {
+        !p.is_empty() && *p != ".." && !p.contains(['%', '"', '/', ':', '!', '^', '&', '|'])
+    });
+    (js && plain).then(|| parts.iter().collect())
+}
+
 /// One entry per language in `defs`: the first server found, or the first
 /// one named when none is installed.
 pub(crate) fn known(defs: &[ServerDef], path: Option<&OsStr>) -> Vec<KnownServer> {
@@ -165,6 +236,41 @@ fn executable(path: &Path) -> bool {
 }
 
 #[test]
+fn the_script_of_an_npm_or_pnpm_shim_is_found() {
+    let npm = "@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\nIF EXIST \"%dp0%\\node.exe\" (\r\n  SET \"_prog=%dp0%\\node.exe\"\r\n) ELSE (\r\n  SET \"_prog=node\"\r\n  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & \"%_prog%\"  \"%dp0%\\node_modules\\prettier\\bin\\prettier.cjs\" %*\r\n";
+    let pnpm = "@SETLOCAL\n@IF EXIST \"%~dp0\\node.exe\" (\n  \"%~dp0\\node.exe\"  \"%~dp0\\global\\5\\node_modules\\prettier\\bin\\prettier.cjs\" %*\n) ELSE (\n  @SET PATHEXT=%PATHEXT:;.JS;=;%\n  node  \"%~dp0\\global\\5\\node_modules\\prettier\\bin\\prettier.cjs\" %*\n)\n";
+    let path = |parts: &[&str]| parts.iter().collect::<PathBuf>();
+    assert_eq!(
+        shim_script(npm),
+        Some(path(&["node_modules", "prettier", "bin", "prettier.cjs"]))
+    );
+    assert_eq!(
+        shim_script(pnpm),
+        Some(path(&[
+            "global",
+            "5",
+            "node_modules",
+            "prettier",
+            "bin",
+            "prettier.cjs"
+        ]))
+    );
+    for other in [
+        "@echo off\r\nprettier.exe %*\r\n",
+        // Two scripts, a script that is not JavaScript, more after it.
+        "\"%dp0%\\a.js\" %*\n\"%dp0%\\b.js\" %*\n",
+        "\"%dp0%\\tool.exe\" %*\n",
+        "\"%dp0%\\a.js\" %* & del x\n",
+        "\"%dp0%\\a%X%.js\" %*\n",
+        "\"%dp0%\\C:\\a.js\" %*\n",
+        "\"%dp0%\\..\\a.js\" %*\n",
+        "",
+    ] {
+        assert_eq!(shim_script(other), None, "{other}");
+    }
+}
+
+#[test]
 fn only_a_batch_file_on_windows_is_one() {
     for (path, windows, is) in [
         ("C:/npm/zls.cmd", true, true),
@@ -191,6 +297,39 @@ mod tests {
 
     fn path_of(dirs: &[&Path]) -> std::ffi::OsString {
         std::env::join_paths(dirs).expect("join")
+    }
+
+    #[test]
+    fn a_shim_runs_as_node_and_its_script_and_any_other_batch_file_not_at_all() {
+        let npm = tempfile::tempdir().expect("tmp");
+        let shim = npm.path().join("prettier.cmd");
+        std::fs::write(
+            &shim,
+            "@ECHO off\r\n\"%_prog%\" \"%dp0%\\lib\\p.cjs\" %*\r\n",
+        )
+        .expect("write");
+        // The script must be there.
+        assert_eq!(direct(shim.clone(), None, true), None);
+        std::fs::create_dir(npm.path().join("lib")).expect("mkdir");
+        let script = npm.path().join("lib/p.cjs");
+        std::fs::write(&script, "").expect("write");
+        // No Node beside it nor on `PATH`.
+        assert_eq!(direct(shim.clone(), None, true), None);
+        let elsewhere = tempfile::tempdir().expect("tmp");
+        let node = file(elsewhere.path(), "node", 0o755);
+        let path = path_of(&[elsewhere.path()]);
+        assert_eq!(
+            direct(shim.clone(), Some(&path), true),
+            Some((node, Some(script.clone())))
+        );
+        let beside = file(npm.path(), "node.exe", 0o755);
+        assert_eq!(
+            direct(shim.clone(), Some(&path), true),
+            Some((beside, Some(script)))
+        );
+        let other = file(npm.path(), "tool.cmd", 0o755);
+        assert_eq!(direct(other, Some(&path), true), None);
+        assert_eq!(direct(shim.clone(), None, false), Some((shim, None)));
     }
 
     #[test]

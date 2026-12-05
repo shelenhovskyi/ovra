@@ -45,17 +45,21 @@ pub(crate) fn line(
             format!("{} is not installed", run.program),
         )
     })?;
-    if known::batch(&program, cfg!(windows)) {
-        return Err(ProtocolError::new(
+    let (program, script) = known::direct(program, path, cfg!(windows)).ok_or_else(|| {
+        ProtocolError::new(
             ErrorCode::BadRequest,
             format!("{} is a batch file, which Ovra does not run", run.program),
-        ));
-    }
+        )
+    })?;
     let cache = crate::cache_dir(caches, &run.project, &run.cache)?;
     let set = |key: &str, value: OsString| (OsString::from(key), Some(value));
     let line = CommandLine {
         program,
-        args: run.args.iter().map(OsString::from).collect(),
+        args: script
+            .map(OsString::from)
+            .into_iter()
+            .chain(run.args.iter().map(OsString::from))
+            .collect(),
         env: vec![
             set("XDG_CACHE_HOME", cache.join("cache").into()),
             set("TMPDIR", cache.join("tmp").into()),

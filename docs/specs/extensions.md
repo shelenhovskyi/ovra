@@ -92,7 +92,9 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
   folder). An absolute path, a path into the extension's folder or a shell
   line is refused: level 2 describes tools the person installed and ships
   no files of its own. On Windows a `.bat` or `.cmd` target is refused
-  (arguments would pass through `cmd.exe`).
+  (arguments would pass through `cmd.exe`), except a shim npm or pnpm
+  made (Prettier's `prettier.cmd`): Ovra reads the script it names and
+  runs Node with that script instead, never `cmd.exe`.
 - `install` is text shown to the person and never run.
 - A formatter's sentence says it can change the text: "Can change the
   text of .ts files when you save" (with format on save, its output is
