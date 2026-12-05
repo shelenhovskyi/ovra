@@ -57,6 +57,12 @@ pub enum ExtRequest {
         path: String,
         text: String,
     },
+    /// The screens (level 4) that extensions on in `project` offer for the
+    /// file at `path`, in the order they were added; none where screens
+    /// are not offered (`ExtRow::screens_off`) or for a file no screen may
+    /// open.
+    #[serde(rename = "ext.viewers")]
+    Viewers { project: ProjectId, path: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,6 +76,26 @@ pub enum ExtResponse {
     Formatted(Option<String>),
     #[serde(rename = "ext.linted")]
     Linted(Vec<ExtDiagnostic>),
+    #[serde(rename = "ext.viewers")]
+    Viewers(Vec<ExtViewer>),
+}
+
+/// A screen an extension offers for a file: the app opens it by `ext` and
+/// `title` names it in the file's "Table | Text" switch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtViewer {
+    pub ext: String,
+    pub title: String,
+}
+
+/// Why an extension's screens open nowhere in this Ovra.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScreensOff {
+    /// Headless mode in a browser: screens work only in the app.
+    App,
+    /// The app, on a system whose webview has not passed Ovra's checks.
+    NotHere,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,6 +124,9 @@ pub struct ExtRow {
     /// Whether it brings what runs only in the sandbox (language servers,
     /// formatters, linters) and there is no sandbox now: none of that runs.
     pub needs_sandbox: bool,
+    /// Why its screens open nowhere here; only for one that brings screens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screens_off: Option<ScreensOff>,
     /// Why the folder cannot be read, for `unreadable`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
@@ -176,6 +205,7 @@ mod tests {
             off_here: false,
             state: ExtState::Ready,
             needs_sandbox: true,
+            screens_off: Some(ScreensOff::App),
             problem: None,
         };
         let broken = ExtRow {
@@ -188,6 +218,7 @@ mod tests {
             off_here: true,
             state: ExtState::Unreadable,
             needs_sandbox: false,
+            screens_off: None,
             problem: Some("view/x is a link".into()),
         };
         let p1 = ProjectId("p1".into());
@@ -202,7 +233,8 @@ mod tests {
                 Request::Ext(ExtRequest::Set { id: "acme.csv-table".into(), on: false }),
                 Request::Ext(ExtRequest::SetHere { id: "acme.csv-table".into(), project: p1.clone(), on: false }),
                 Request::Ext(ExtRequest::Format { project: p1.clone(), path: "src/a.py".into(), text: "x=1\n".into() }),
-                Request::Ext(ExtRequest::Lint { project: p1, path: "src/a.py".into(), text: "import os\n".into() }),
+                Request::Ext(ExtRequest::Lint { project: p1.clone(), path: "src/a.py".into(), text: "import os\n".into() }),
+                Request::Ext(ExtRequest::Viewers { project: p1, path: "data/a.csv".into() }),
             ],
             "responses": [
                 Response::Ext(ExtResponse::List(vec![row, broken])),
@@ -227,6 +259,10 @@ mod tests {
                     message: "`os` imported but unused".into(),
                     source: "Ruff".into(),
                     code: Some("F401".into()),
+                }])),
+                Response::Ext(ExtResponse::Viewers(vec![ExtViewer {
+                    ext: "acme.csv-table".into(),
+                    title: "Table".into(),
                 }])),
             ],
             "events": [Event::from(ExtEvent::Changed)],

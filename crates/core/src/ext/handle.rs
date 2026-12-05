@@ -50,6 +50,8 @@ pub(crate) async fn handle(core: &Core, request: ExtRequest) -> Result<Response,
             let found = super::run::lint(core, &project, &path, &text).await?;
             return Ok(Response::Ext(ExtResponse::Linted(found)));
         }
+        // No screen is offered anywhere yet.
+        ExtRequest::Viewers { .. } => return Ok(Response::Ext(ExtResponse::Viewers(Vec::new()))),
         request => request,
     };
     let removing = match &request {
@@ -171,10 +173,12 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
             })?;
             Ok((ok(), true))
         }
-        ExtRequest::Format { .. } | ExtRequest::Lint { .. } => Err(ProtocolError::new(
-            ErrorCode::Internal,
-            "formatting and linting run on their own",
-        )),
+        ExtRequest::Format { .. } | ExtRequest::Lint { .. } | ExtRequest::Viewers { .. } => {
+            Err(ProtocolError::new(
+                ErrorCode::Internal,
+                "formatting and linting run on their own",
+            ))
+        }
     }
 }
 
@@ -251,6 +255,7 @@ fn list(
                     let m = folder.manifest;
                     ExtRow {
                         needs_sandbox: no_sandbox && sandboxed(&m),
+                        screens_off: None,
                         sentences: sentences(&m),
                         id,
                         name: m.name,
@@ -274,6 +279,7 @@ fn list(
                     off_here,
                     state,
                     needs_sandbox: false,
+                    screens_off: None,
                     problem: Some(problem),
                 },
             }

@@ -109,6 +109,35 @@ pub(crate) fn read(folder: &Path, into: Option<&Path>) -> Result<ExtFolder> {
     })
 }
 
+/// The bytes of the one file `rel` in `folder`: no link on the way or at
+/// the end, a plain file with one name, at most [`MAX_BYTES`].
+pub(crate) fn read_one(folder: &Path, rel: &str) -> Result<Vec<u8>> {
+    let top = fs::symlink_metadata(folder).map_err(|e| io_error(folder, &e))?;
+    if !top.is_dir() {
+        return Err(refuse("its folder is a link"));
+    }
+    let root = Root::open(folder).map_err(|e| io_error(folder, &e))?;
+    let not_found = || ProtocolError::new(ErrorCode::NotFound, format!("{rel} not found"));
+    let file = match root.open_file(rel) {
+        Ok((
+            file,
+            Kind::File {
+                hard_linked: false, ..
+            },
+        )) => file,
+        Ok(_) => return Err(refuse(format!("{rel} is not a plain file"))),
+        Err(_) => return Err(not_found()),
+    };
+    let mut bytes = Vec::new();
+    file.take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| io_error(Path::new(rel), &e))?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(refuse("larger than 50 MiB"));
+    }
+    Ok(bytes)
+}
+
 /// Writes one file of the copy; a name that is already there (two that
 /// differ only in case, on a disk that does not tell them apart) is refused.
 fn copy(into: &Path, rel: &str, bytes: &[u8]) -> Result<()> {

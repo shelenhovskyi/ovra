@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use sha2::{Digest, Sha256};
 
 use crate::ext::{Accepted, MANIFEST_FILE, Manifest};
+use crate::path::RelPath;
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{ExtFolder, ExtListed, Extensions, Result};
 
@@ -20,6 +21,8 @@ pub struct FakeExtensions {
     installed: Mutex<BTreeMap<String, std::result::Result<ExtFolder, String>>>,
     removed: Mutex<BTreeMap<String, std::result::Result<ExtFolder, String>>>,
     accepted: Mutex<Accepted>,
+    /// The files of each added extension, for `read_file`.
+    files: Mutex<BTreeMap<String, Files>>,
 }
 
 impl FakeExtensions {
@@ -78,6 +81,9 @@ impl Extensions for FakeExtensions {
             ));
         }
         lock(&self.installed).insert(read.manifest.id.clone(), Ok(read.clone()));
+        if let Some(files) = lock(&self.folders).get(folder) {
+            lock(&self.files).insert(read.manifest.id.clone(), files.clone());
+        }
         Ok(read)
     }
 
@@ -114,5 +120,13 @@ impl Extensions for FakeExtensions {
     fn set_accepted(&self, accepted: &Accepted) -> Result<()> {
         *lock(&self.accepted) = accepted.clone();
         Ok(())
+    }
+
+    fn read_file(&self, id: &str, path: &RelPath) -> Result<Vec<u8>> {
+        lock(&self.files)
+            .get(id)
+            .and_then(|files| files.get(path.as_str()))
+            .cloned()
+            .ok_or_else(|| not_found(path.as_str()))
     }
 }

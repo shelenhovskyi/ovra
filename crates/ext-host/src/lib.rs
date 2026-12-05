@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use ovra_core::ext::Accepted;
+use ovra_core::path::RelPath;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{ExtFolder, ExtListed, Extensions, Result};
 
@@ -215,6 +216,13 @@ impl Extensions for ExtHost {
             let _ = fs::remove_file(&temp);
             io_error(&path, &e)
         })
+    }
+
+    fn read_file(&self, id: &str, path: &RelPath) -> Result<Vec<u8>> {
+        if path.is_root() {
+            return Err(refuse("not a file"));
+        }
+        tree::read_one(&self.child(id)?, path.as_str())
     }
 }
 

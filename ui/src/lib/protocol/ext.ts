@@ -25,8 +25,13 @@ export type ExtRow = {
   state: ExtState;
   /** It brings language servers, formatters or linters and there is no sandbox now: none of them runs. */
   needs_sandbox: boolean;
+  /** Why its screens open nowhere here: `app`, headless mode; `not_here`, the app on a system not checked yet. Only for one that brings screens. */
+  screens_off?: "app" | "not_here";
   problem?: string;
 };
+
+/** A screen an extension offers for a file; `title` names it in the file's switch. */
+export type ExtViewer = { ext: string; title: string };
 
 /** One finding of a linter in the file it checked. Lines and columns count from 1. */
 export type ExtDiagnostic = {
@@ -76,13 +81,16 @@ export type ExtRequest =
    */
   | { method: "ext.format"; params: { project: ProjectId; path: string; text: string } }
   /** What every linter installed for `path` reports about the shown `text`; none when untrusted or without the sandbox. */
-  | { method: "ext.lint"; params: { project: ProjectId; path: string; text: string } };
+  | { method: "ext.lint"; params: { project: ProjectId; path: string; text: string } }
+  /** The screens extensions on in `project` offer for `path`; none where screens are not offered. */
+  | { method: "ext.viewers"; params: { project: ProjectId; path: string } };
 
 export type ExtResponse =
   | { type: "ext.list"; data: ExtRow[] }
   | { type: "ext.inspected"; data: ExtInspected }
   | { type: "ext.formatted"; data: string | null }
-  | { type: "ext.linted"; data: ExtDiagnostic[] };
+  | { type: "ext.linted"; data: ExtDiagnostic[] }
+  | { type: "ext.viewers"; data: ExtViewer[] };
 
 export type ExtEvent = { type: "ext.changed" };
 
@@ -94,4 +102,6 @@ export type ExtResponseFor<M extends ExtRequest["method"]> = M extends "ext.list
       ? Extract<ExtResponse, { type: "ext.formatted" }>
       : M extends "ext.lint"
         ? Extract<ExtResponse, { type: "ext.linted" }>
-        : { type: "ok" };
+        : M extends "ext.viewers"
+          ? Extract<ExtResponse, { type: "ext.viewers" }>
+          : { type: "ok" };

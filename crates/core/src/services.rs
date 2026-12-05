@@ -322,6 +322,10 @@ pub trait Extensions: Send + Sync + Debug {
     /// The person's choices, kept beside the extensions.
     fn accepted(&self) -> Result<crate::ext::Accepted>;
     fn set_accepted(&self, accepted: &crate::ext::Accepted) -> Result<()>;
+    /// The bytes of the file at `path` in extension `id`'s folder, for its
+    /// screen (level 4). Refused when the file, or a folder on the way to
+    /// it, is a link or anything but a plain file or folder.
+    fn read_file(&self, id: &str, path: &RelPath) -> Result<Vec<u8>>;
 }
 
 /// The iOS Simulator for the side panel (implemented by `ovra-simulator`
@@ -2968,6 +2972,9 @@ impl Extensions for Unavailable {
         Ok(crate::ext::Accepted::default())
     }
     fn set_accepted(&self, _: &crate::ext::Accepted) -> Result<()> {
+        self.err()
+    }
+    fn read_file(&self, _: &str, _: &RelPath) -> Result<Vec<u8>> {
         self.err()
     }
 }

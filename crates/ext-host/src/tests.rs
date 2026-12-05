@@ -342,3 +342,29 @@ fn a_hard_linked_file_is_refused() {
     ok(fs::hard_link(secret.join("key"), folder.join("view/key")));
     assert_eq!(refusal(&t, &folder), "view/key is a hard link");
 }
+
+/// A screen's files are read when served, so a link put in after Add is
+/// refused then too.
+#[cfg(unix)]
+#[test]
+fn a_screens_file_is_served_only_as_a_plain_file_of_its_folder() {
+    use std::os::unix::fs::symlink;
+    let t = Test::new();
+    t.add(&t.csv("csv", "1.0.0"));
+    let rel = |p: &str| ovra_core::path::RelPath::parse(p).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        ok(t.host.read_file(ID, &rel("view/index.html"))),
+        b"<p>table</p>"
+    );
+    let secret = t.data.join("secret");
+    ok(fs::write(&secret, "key"));
+    ok(symlink(&secret, t.ext(&format!("{ID}/view/key"))));
+    ok(symlink(t.data.as_path(), t.ext(&format!("{ID}/up"))));
+    for refused in ["view/key", "up/secret", "view/none.js", "view", ""] {
+        assert!(t.host.read_file(ID, &rel(refused)).is_err(), "{refused}");
+    }
+    assert!(t.host.read_file("../x", &rel("secret")).is_err());
+    ok(fs::rename(t.ext(ID), t.data.join("moved")));
+    ok(symlink(t.data.join("moved"), t.ext(ID)));
+    assert!(t.host.read_file(ID, &rel("view/index.html")).is_err());
+}
