@@ -59,13 +59,13 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
 
 ## The four levels and the background
 
-| Level | Brings | Runs | Where the person sees it |
-| ----- | ------ | ---- | ------------------------ |
-| 1. Agent side | skills, commands, subagents, hooks, MCP servers | through the agent | Claude plugins (`plugins.md`) and the project's MCP servers. Ovra extensions bring none of these. |
-| 2. Languages and tools | `languages` (a language server for file names), `formatters`, `linters` | programs found on `PATH`, never shipped; an extension's only in the sandbox | Side > Files: diagnostics in the editor, "Format file" in the palette, format on save |
-| 3. Inserts | `commands` (palette entries), `settings` (a form Ovra draws) | a program in a new terminal, no shell, its line shown before the press | the palette; Settings > Extras > Extensions > the extension |
-| 4. Own screen | `viewers` bound to file names | the extension's HTML and JavaScript in its own isolated webview | Side > Files, in place of the text editor for that file |
-| Background | `background`: events it wants and hosts it may reach | the extension's own command, only in the sandbox | nowhere on screen; a line in Activity when it fails, and in Access > What leaves this computer |
+| Level                  | Brings                                                                  | Runs                                                                        | Where the person sees it                                                                          |
+| ---------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 1. Agent side          | skills, commands, subagents, hooks, MCP servers                         | through the agent                                                           | Claude plugins (`plugins.md`) and the project's MCP servers. Ovra extensions bring none of these. |
+| 2. Languages and tools | `languages` (a language server for file names), `formatters`, `linters` | programs found on `PATH`, never shipped; an extension's only in the sandbox | Side > Files: diagnostics in the editor, "Format file" in the palette, format on save             |
+| 3. Inserts             | `commands` (palette entries), `settings` (a form Ovra draws)            | a program in a new terminal, no shell, its line shown before the press      | the palette; Settings > Extras > Extensions > the extension                                       |
+| 4. Own screen          | `viewers` bound to file names                                           | the extension's HTML and JavaScript in its own isolated webview             | Side > Files, in place of the text editor for that file                                           |
+| Background             | `background`: events it wants and hosts it may reach                    | the extension's own command, only in the sandbox                            | nowhere on screen; a line in Activity when it fails, and in Access > What leaves this computer    |
 
 ### Level 2: languages and tools
 
@@ -398,14 +398,14 @@ Each step lands on `main` with tests and goes past the reviewer agent
 (security code: manifest checks, screen webview, capability, bridge, CSP, sandbox profiles,
 netproxy).
 
-| Id | What | Done when | Size |
-| -- | ---- | --------- | ---- |
-| E1 | Manifest, list, add, remove, per project | `ext.*` list/add/remove/set; `ovra-ext-host` stub then real; Settings > Extras > Extensions page with sentences; nothing runs | M x2 |
-| E2 | Level 2 | `ovra.languages` built in; extension language servers; formatters and linters as commands through the sandbox; "Format file"; format on save picks LSP or formatter | M x2 |
-| E3a | Per-engine spike | which switch cuts WebRTC and lookups in each child webview; Tauri multi-webview with its own data store and capability on 3 OSes | S |
-| E3 | Level 4 | protocol, served path and policy, child webview and capability, bridge, "Table \| Text"; example `examples/extensions/csv-table`; security tests below on 3 OSes | M x3 |
-| E4 | Level 3 | palette commands into the terminal; settings form | S |
-| E5 | Background | events, sandbox-only runs, per-extension netproxy, Activity line, What leaves this computer | M |
+| Id  | What                                     | Done when                                                                                                                                                           | Size |
+| --- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| E1  | Manifest, list, add, remove, per project | `ext.*` list/add/remove/set; `ovra-ext-host` stub then real; Settings > Extras > Extensions page with sentences; nothing runs                                       | M x2 |
+| E2  | Level 2                                  | `ovra.languages` built in; extension language servers; formatters and linters as commands through the sandbox; "Format file"; format on save picks LSP or formatter | M x2 |
+| E3a | Per-engine spike                         | which switch cuts WebRTC and lookups in each child webview; Tauri multi-webview with its own data store and capability on 3 OSes                                    | S    |
+| E3  | Level 4                                  | protocol, served path and policy, child webview and capability, bridge, "Table \| Text"; example `examples/extensions/csv-table`; security tests below on 3 OSes    | M x3 |
+| E4  | Level 3                                  | palette commands into the terminal; settings form                                                                                                                   | S    |
+| E5  | Background                               | events, sandbox-only runs, per-extension netproxy, Activity line, What leaves this computer                                                                         | M    |
 
 Not in v1, each its own later spec: a debugger (first an agent tool over
 DAP, then a small screen), notebook kernels (a `.ipynb` screen shows and
