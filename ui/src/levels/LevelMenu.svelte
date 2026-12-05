@@ -150,8 +150,8 @@ const contexts: AgentContext[] = ["auto", "long", "compact_early"];
   }
   .seg {
     padding: var(--sp-1) var(--sp-3);
-    border: 0;
-    border-radius: 999px;
+    border: 1px solid transparent;
+    border-radius: var(--r-control);
     background: var(--btn);
     color: var(--text);
     font: var(--t-small);
@@ -160,9 +160,13 @@ const contexts: AgentContext[] = ["auto", "long", "compact_early"];
   .seg:hover:not(:disabled) {
     background: var(--btn-h);
   }
+  /* Chosen: the kit's pressed look (soft accent inside an accent edge), so
+     the only solid accent on screen stays the primary action. */
   .seg[aria-checked="true"] {
-    background: var(--accent);
-    color: var(--accent-ink);
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
   .seg:disabled {
     color: var(--text-3);

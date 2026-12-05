@@ -460,7 +460,7 @@ $effect(() => {
     }}
   >
     <span class="dot" aria-hidden="true"></span>
-    <p title={item.text}>
+    <p title={item.text} class:split={subject}>
       {#if subject}<b class="subject">{subject}</b>{/if}<span class="rest">{item.text.slice(subject.length)}</span>
     </p>
     {#if more > 0}<span class="more" title="{more} more">+{more}</span>{/if}
@@ -556,7 +556,7 @@ $effect(() => {
     padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
     color: var(--text);
     background: var(--s4);
-    border-radius: 10px;
+    border-radius: var(--r-lg);
     box-shadow: var(--card-shadow);
     animation: toast-in var(--dur-3) var(--ease-out);
   }
@@ -631,6 +631,24 @@ $effect(() => {
   }
   .subject {
     font-weight: 600;
+  }
+  /* With a task's name first: the name keeps one line and gives way, so what
+     the task needs stays whole, wrapping to two lines (PHP-6). */
+  p.split {
+    display: flex;
+    flex-direction: column;
+  }
+  .split .subject {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .split .rest {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
   .more {
     flex: none;

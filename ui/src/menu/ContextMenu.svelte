@@ -137,8 +137,10 @@ function shown(keys: string): string {
     max-height: calc(100vh - 8px);
     overflow-y: auto;
     padding: var(--sp-2);
-    background: var(--s4);
-    border-radius: var(--radius-lg);
+    /* The surface and ring of popovers and the palette: one menu look. */
+    background: var(--menu);
+    backdrop-filter: var(--menu-blur);
+    border-radius: var(--r-md);
     box-shadow: var(--card-shadow);
     animation: menu-in var(--dur-2) var(--ease-out);
     transform-origin: top left;

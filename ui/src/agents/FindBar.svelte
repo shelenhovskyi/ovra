@@ -82,10 +82,8 @@ function onkeydown(event: KeyboardEvent): void {
     color: var(--text-2);
     background: var(--s2);
     border-radius: var(--r-control);
-    /* A hairline and a soft lift: it floats over the conversation. */
-    box-shadow:
-      0 0 0 1px var(--s3),
-      0 4px 12px rgba(0, 0, 0, 0.16);
+    /* A hairline and a soft lift: it floats over the conversation, as popovers do. */
+    box-shadow: var(--card-shadow);
   }
   input {
     width: 200px;

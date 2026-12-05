@@ -726,8 +726,8 @@ const LITERAL: ReadonlySet<string> = new Set([
     background: var(--s3);
     border: none;
     border-radius: 50%;
-    /* Lifted off the text it floats over, in both themes. */
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3), 0 0 0 1px var(--s4);
+    /* Lifted off the text it floats over, as popovers are. */
+    box-shadow: var(--card-shadow);
   }
   .jump:hover {
     color: var(--text);

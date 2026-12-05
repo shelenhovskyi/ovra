@@ -26,7 +26,7 @@ it("says what waits in one line, with the task's word", () => {
     "Asks: Sign in as test2.",
   );
   expect(rowText(need({ kind: "failed", what: "setup", message: "exit 1" })).word).toBe("setup-failed");
-  expect(rowText(need({ kind: "failed", what: "failed", message: "exit 1" })).word).toBe("stopped");
+  expect(rowText(need({ kind: "failed", what: "failed", message: "exit 1" })).word).toBe("failed");
   const review = { files: [], check: { state: "failed", command: "just check" } } as unknown as ReviewItem;
   expect(rowText(need({ kind: "failed", what: "check", review }))).toEqual({
     word: "check-failed",

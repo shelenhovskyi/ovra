@@ -350,14 +350,15 @@ function onPaneKeydown(event: KeyboardEvent): void {
     color: var(--text-2);
     font-size: 13px;
   }
-  input,
+  input:not([type="checkbox"]),
   select {
     font: inherit;
     padding: var(--sp-1) var(--sp-3);
     color: var(--text);
     background: var(--s3);
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
+    height: var(--ctl);
   }
   input:disabled {
     cursor: not-allowed;
@@ -387,7 +388,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
   }
   ol > li {
     padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius);
+    border-radius: var(--r-md);
     background: var(--s1);
   }
   .line {
@@ -398,7 +399,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
   }
   .action {
     padding: 1px var(--sp-2);
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-sm);
     font-size: 13px;
     font-weight: 500;
     color: var(--text-2);

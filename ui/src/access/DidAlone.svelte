@@ -160,7 +160,8 @@ function toggle(seq: number): void {
     overflow-wrap: anywhere;
   }
   time {
-    color: var(--text-3);
+    /* --text-2: --text-3 is 3.7:1, under the 4.5:1 small text needs. */
+    color: var(--text-2);
     font: var(--t-small);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;

@@ -211,7 +211,8 @@ function removeHost(entry: AllowedHost): void {
     color: var(--text);
     background: var(--s3);
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
+    height: var(--ctl);
   }
   input:disabled {
     cursor: not-allowed;
@@ -243,7 +244,7 @@ function removeHost(entry: AllowedHost): void {
   }
   p.warn {
     padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius);
+    border-radius: var(--r-md);
     background: var(--warn-soft);
   }
   ul {
@@ -259,7 +260,7 @@ function removeHost(entry: AllowedHost): void {
     align-items: center;
     gap: var(--sp-2);
     padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius);
+    border-radius: var(--r-md);
     background: var(--s1);
   }
   li > .btn:last-child {

@@ -23,7 +23,7 @@ function wordOf(need: Need): Word {
         ? "check-failed"
         : need.what === "setup"
           ? "setup-failed"
-          : "stopped";
+          : "failed";
     case "review":
       return "ready-for-review";
   }

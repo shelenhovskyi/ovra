@@ -450,6 +450,8 @@ describe("Notifications", () => {
     expect(toasts).toHaveLength(1);
     expect(toasts[0]?.querySelector(".subject")?.textContent).toBe("Fix the typo");
     expect(toasts[0]?.querySelector(".rest")?.textContent).toBe(" needs you: Run ls");
+    // The name sits on a line of its own that gives way; what it needs wraps whole under it.
+    expect(toasts[0]?.querySelector("p")?.classList.contains("split")).toBe(true);
     expect(toasts[0]?.querySelector(".more")?.textContent).toBe("+1");
     // Read without its buttons: the stack is no live region, a hidden one says the request.
     expect(target.querySelector("[data-testid=notifications]")?.getAttribute("aria-live")).toBeNull();

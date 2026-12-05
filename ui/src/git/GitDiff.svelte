@@ -319,7 +319,8 @@ const range = (hunk: Hunk) =>
                 <span class="num" aria-hidden="true">{line.old ?? ""}</span>
                 <span class="num" aria-hidden="true">{line.new ?? ""}</span>
                 {#if line.said}<span class="visually-hidden">{line.said}</span>{/if}
-                <span class="text"><span class="sign" aria-hidden="true">{line.sign}</span><Code
+                <span class="sign" aria-hidden="true">{line.sign}</span>
+                <span class="text"><Code
                     text={line.text}
                     segments={painted?.lines === hunkLines && line.kind !== "note" ? painted.segments[i]?.[j] : null}
                   /></span
@@ -478,8 +479,26 @@ const range = (hunk: Hunk) =>
   .num + .num {
     left: 5ch;
   }
-  .text {
-    padding-left: var(--sp-1);
+  /* The bar: solid for added, dashed for removed, so the kind never rests on
+     hue alone. On the sticky first number, so it stays when the code scrolls. */
+  .added .num:first-child::before,
+  .removed .num:first-child::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    border-left: 3px solid var(--ok);
+  }
+  .removed .num:first-child::before {
+    border-left: 3px dashed var(--danger);
+  }
+  /* The sign in a column of its own, as the review diff draws it. */
+  .sign {
+    flex: none;
+    width: 2ch;
+    text-align: center;
+    user-select: none;
   }
   .added {
     --line-bg: var(--ok-soft);

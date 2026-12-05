@@ -178,7 +178,8 @@ async function setLevel(folder: string, select: HTMLSelectElement): Promise<void
     color: var(--text);
     background: var(--s3);
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
+    height: var(--ctl);
   }
   input {
     flex: 1;

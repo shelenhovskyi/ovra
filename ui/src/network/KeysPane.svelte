@@ -346,7 +346,8 @@ async function remove(name: string): Promise<void> {
     color: var(--text);
     background: var(--s3);
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--r-control);
+    height: var(--ctl);
   }
   input:disabled,
   select:disabled {
@@ -370,7 +371,7 @@ async function remove(name: string): Promise<void> {
   p.warn,
   div.warn {
     padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius);
+    border-radius: var(--r-md);
     background: var(--warn-soft);
   }
   div.warn p {
@@ -395,7 +396,7 @@ async function remove(name: string): Promise<void> {
     align-items: center;
     gap: var(--sp-2);
     padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius);
+    border-radius: var(--r-md);
     background: var(--s1);
   }
   .consent {
@@ -411,7 +412,7 @@ async function remove(name: string): Promise<void> {
   .add {
     margin: var(--sp-2) 0;
     padding: var(--sp-3);
-    border-radius: var(--radius);
+    border-radius: var(--r-md);
     background: var(--s1);
   }
   h3 {

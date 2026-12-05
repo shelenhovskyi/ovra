@@ -69,11 +69,11 @@ function decorations(): ISearchOptions["decorations"] {
     return /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
   };
   return {
-    matchBackground: hex("--s4", "#2b3039"),
-    matchOverviewRuler: hex("--text-3", "#6a727e"),
-    activeMatchBackground: hex("--s4", "#2b3039"),
-    activeMatchBorder: hex("--accent", "#5fbfdc"),
-    activeMatchColorOverviewRuler: hex("--accent", "#5fbfdc"),
+    matchBackground: hex("--s4", "#34322f"),
+    matchOverviewRuler: hex("--text-3", "#79756e"),
+    activeMatchBackground: hex("--s4", "#34322f"),
+    activeMatchBorder: hex("--accent", "#8a9cff"),
+    activeMatchColorOverviewRuler: hex("--accent", "#8a9cff"),
   };
 }
 

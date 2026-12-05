@@ -557,8 +557,13 @@ it("shows a diff with hunk staging and reloads it on fs.git_changed", async () =
   expect(workspace.gitDiff).toEqual({ project: "p1", path: "a.ts", staged: false });
   expect(document.activeElement?.id).toBe("git-diff-title");
   expect([...target.querySelectorAll("[data-testid=git-diff] .line .text")].map((l) => l.textContent)).toEqual([
-    "-old",
-    "+new",
+    "old",
+    "new",
+  ]);
+  // The sign has a column of its own, apart from the code.
+  expect([...target.querySelectorAll("[data-testid=git-diff] .line .sign")].map((l) => l.textContent)).toEqual([
+    "-",
+    "+",
   ]);
   // Said in words: a leading sign is often not read out.
   const spoken = (line: Element) => {

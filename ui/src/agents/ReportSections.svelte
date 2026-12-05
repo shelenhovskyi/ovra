@@ -182,7 +182,7 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
     gap: var(--sp-1);
     max-width: 100%;
     padding: 2px var(--sp-3) 2px var(--sp-2);
-    border-radius: 999px;
+    border-radius: var(--r-control);
     background: var(--btn);
     color: var(--text-2);
     font-size: var(--fs-ui-sm);
