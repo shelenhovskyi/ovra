@@ -300,7 +300,7 @@ async fn a_folder_the_sandbox_kept_a_part_out_of_is_asked_of_the_person_once() {
         .collect::<std::path::PathBuf>()
         .display()
         .to_string();
-    assert_eq!(folders_asked(&f.core), [("w".into(), shown, false)]);
+    assert_eq!(folders_asked(&f.core), [("w".into(), shown.clone(), false)]);
     // Asked once; the agent hears the same words.
     assert_eq!(part.after_contained(vec![wanted(sdk, false)]), note);
     assert_eq!(folders_asked(&f.core).len(), 1);
@@ -319,7 +319,7 @@ async fn a_folder_the_sandbox_kept_a_part_out_of_is_asked_of_the_person_once() {
     let grant = json!({"method": "agents.grant", "params": {"session": "s2", "path": sdk}});
     ok(&f.core, grant).await;
     let _ = part.after_contained(vec![wanted(sdk, false)]);
-    assert_eq!(folders_asked(&f.core)[1], ("w".into(), sdk.into(), true));
+    assert_eq!(folders_asked(&f.core)[1], ("w".into(), shown, true));
     // An agent asks for no folder itself.
     let folder = crate::protocol::board::SettingsChange::Folder {
         path: sdk.into(),
