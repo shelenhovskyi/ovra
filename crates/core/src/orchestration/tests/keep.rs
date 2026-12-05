@@ -203,6 +203,25 @@ async fn the_workers_new_work_ends_the_undo_of_its_keep() {
 }
 
 #[tokio::test]
+async fn the_workers_new_work_ends_the_undo_of_its_discard() {
+    let f = fx(say()).await;
+    start_task(&f.core, 3).await;
+    let tree = worker_with(&f, "w", "s2", &[("b.rs", "one\n")]).await;
+    let reject = json!({"method": "review.reject", "params": {"id": "r1"}});
+    ok(&f.core, reject).await;
+    f.wt.put(&tree, "c.rs", "two\n");
+    let undo = json!({"method": "review.undo_reject", "params": {"id": "r1"}});
+    assert_eq!(code(call(&f.core, undo.clone()).await), ErrorCode::Conflict);
+    assert_eq!(f.wt.files(&tree).get("b.rs"), None, "the new work stays");
+    // Listing opens the new work as its own item, which ends the undo.
+    let items = reviews(&f.core).await;
+    assert!(!item_of(&items, "r1").can_undo);
+    assert_eq!(item_of(&items, "r2").state, ReviewState::Open);
+    f.wt.delete(&tree, "c.rs");
+    assert_eq!(code(call(&f.core, undo).await), ErrorCode::Conflict);
+}
+
+#[tokio::test]
 async fn an_ended_task_takes_its_folder_and_branch_along() {
     let f = fx(say()).await;
     let mut rx = f.core.subscribe();

@@ -672,6 +672,8 @@ async fn a_workers_discard_is_undone_from_its_copy() {
     };
     assert_eq!((item.state, item.can_undo), (ReviewState::Rejected, true));
     assert!(!f.wt.files(&worker.worktree).contains_key("new.rs"));
+    // The sandbox's placeholder, there while the worker runs, is not new work.
+    f.wt.put(&worker.worktree, "CLAUDE.md", "");
 
     let undone = ok(
         &f.core,

@@ -2011,12 +2011,7 @@ async fn undo_keep(core: &Core, id: &ReviewId) -> Result<(ReviewItem, Vec<String
         let ws = &entry.workspace;
         let worktrees = core.worktrees();
         // Since the keep, the base is the worker's folder as it was kept.
-        if !gone
-            && !worktrees
-                .changes(ws.dir.clone(), ws.base.clone())
-                .await?
-                .is_empty()
-        {
+        if !gone && worker_changed(core, ws).await? {
             return Err(conflict(
                 "the worker changed files since you kept its changes; review those first",
             ));
@@ -2338,6 +2333,16 @@ async fn undo_reject(core: &Core, id: &ReviewId) -> Result<(ReviewItem, Vec<Stri
     ))
 }
 
+/// Whether a worker's copy differs from its base, beyond the sandbox's
+/// placeholders that come and go with its process.
+async fn worker_changed(core: &Core, ws: &Workspace) -> Result<bool> {
+    let changes = core
+        .worktrees()
+        .changes(ws.dir.clone(), ws.base.clone())
+        .await?;
+    Ok(changes.iter().any(|d| !protected::is_placeholder(d)))
+}
+
 /// Writes a worker's discarded files back into its copy, from the
 /// snapshot taken just before Discard, within [`UNDO_DISCARD_MS`] and while
 /// the copy is there; the item is open again and waits for the person.
@@ -2354,9 +2359,16 @@ async fn undo_reject_worker(
         ));
     }
     let ws = entry.workspace.clone();
+    let worktrees = core.worktrees();
+    // Discard put the copy back on its base: anything there now is the
+    // worker's new work, which the snapshot would write over.
+    if worker_changed(core, &ws).await? {
+        return Err(conflict(
+            "the worker changed files since you discarded its changes; review those first",
+        ));
+    }
     let paths: Vec<String> = entry.decided.iter().map(|f| f.path.clone()).collect();
-    let conflicts = core
-        .worktrees()
+    let conflicts = worktrees
         .apply(unreject.tree, ws.base, ws.dir, rel_paths(&entry.decided)?)
         .await?;
     let entry = update(core, &entry.id, |e| {
@@ -2592,15 +2604,18 @@ fn open_after(core: &Core, decided: &Entry) -> Entry {
         // is new work they asked for: it waits for them too.
         manual: decided.manual || decided.state == ReviewState::Rejected,
         held: None,
+        unreject: None,
         ..decided.clone()
     };
-    // New work ends the undo of the decided item's last replace, and of
-    // its keep: that would hide the new work in the reopened item.
+    // New work ends the undo of the decided item's last replace, of its
+    // keep and of its discard: that would hide the new work in the
+    // reopened item.
     let mut ended_undo = false;
     if let Some(old) = state.reviews.iter_mut().find(|r| r.id == decided.id) {
         ended_undo = old.taken.take().is_some();
         ended_undo |= old.kept.take().is_some();
         ended_undo |= old.kept_from.take().is_some();
+        ended_undo |= old.unreject.take().is_some();
     }
     state.reviews.push(entry.clone());
     orchestration.save(&state);
