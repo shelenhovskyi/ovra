@@ -810,8 +810,8 @@ async fn the_lead_shows_its_plan_as_steps_and_a_worker_cannot() {
     let boss = caller(ToolRole::Coordinator);
     let steps = || {
         json!([
-            "Check the sign-in on the server",
-            "Fix the button",
+            "Check the sign-in on the\u{202e} server",
+            "Fix the\u{200b} button",
             "Test it all"
         ])
     };

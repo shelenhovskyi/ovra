@@ -181,11 +181,15 @@ impl Core {
         }
         let mut plan = Vec::new();
         for (at, text) in steps.iter().enumerate() {
+            // The lead writes them and the person reads them: characters
+            // that reverse or hide text go, as in a part's title.
+            let text: String = text
+                .chars()
+                .filter(|c| c.is_control() || !crate::untrusted::hides_text(*c))
+                .collect();
             let text = text.trim();
             if text.is_empty()
-                || text
-                    .chars()
-                    .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+                || text.chars().any(char::is_control)
                 || text.chars().count() > MAX_STEP
             {
                 return Err(invalid("each step is one line of 1 to 120 characters"));
