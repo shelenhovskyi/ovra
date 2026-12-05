@@ -1,0 +1,147 @@
+{
+  "id": "ovra.languages",
+  "name": "Languages",
+  "version": "1.0.0",
+  "description": "The language servers, formatters and linters Ovra knows.",
+  "languages": [
+    {
+      "language": "rust",
+      "files": ["*.rs"],
+      "server": { "program": "rust-analyzer", "install": "rustup component add rust-analyzer" }
+    },
+    {
+      "language": "typescript",
+      "files": ["*.ts", "*.tsx", "*.mts", "*.cts", "*.js", "*.jsx", "*.mjs", "*.cjs"],
+      "server": {
+        "program": "typescript-language-server",
+        "args": ["--stdio"],
+        "install": "npm install -g typescript-language-server typescript"
+      }
+    },
+    {
+      "language": "python",
+      "files": ["*.py", "*.pyi"],
+      "server": {
+        "program": "basedpyright-langserver",
+        "args": ["--stdio"],
+        "install": "pipx install basedpyright"
+      }
+    },
+    {
+      "language": "python",
+      "files": ["*.py", "*.pyi"],
+      "server": { "program": "pyright-langserver", "args": ["--stdio"], "install": "npm install -g pyright" }
+    },
+    {
+      "language": "json",
+      "files": ["*.json", "*.jsonc"],
+      "server": {
+        "program": "vscode-json-language-server",
+        "args": ["--stdio"],
+        "install": "npm install -g vscode-langservers-extracted"
+      }
+    },
+    {
+      "language": "css",
+      "files": ["*.css", "*.scss", "*.less"],
+      "server": {
+        "program": "vscode-css-language-server",
+        "args": ["--stdio"],
+        "install": "npm install -g vscode-langservers-extracted"
+      }
+    },
+    {
+      "language": "go",
+      "files": ["*.go"],
+      "server": { "program": "gopls", "install": "go install golang.org/x/tools/gopls@latest" }
+    },
+    {
+      "language": "c",
+      "files": ["*.c", "*.h"],
+      "server": { "program": "clangd", "install": "install clangd (LLVM) with your system's package manager" }
+    },
+    {
+      "language": "cpp",
+      "files": ["*.cpp", "*.cc", "*.cxx", "*.hpp", "*.hh", "*.hxx"],
+      "server": { "program": "clangd", "install": "install clangd (LLVM) with your system's package manager" }
+    }
+  ],
+  "formatters": [
+    {
+      "name": "Prettier",
+      "files": [
+        "*.ts",
+        "*.tsx",
+        "*.mts",
+        "*.cts",
+        "*.js",
+        "*.jsx",
+        "*.mjs",
+        "*.cjs",
+        "*.json",
+        "*.css",
+        "*.scss",
+        "*.less",
+        "*.html",
+        "*.vue",
+        "*.md",
+        "*.yaml",
+        "*.yml"
+      ],
+      "program": "prettier",
+      "args": ["--stdin-filepath", "${file}"],
+      "install": "npm install -g prettier"
+    },
+    {
+      "name": "Ruff",
+      "files": ["*.py", "*.pyi"],
+      "program": "ruff",
+      "args": ["format", "--no-cache", "--stdin-filename", "${file}", "-"],
+      "install": "pipx install ruff"
+    },
+    {
+      "name": "Black",
+      "files": ["*.py", "*.pyi"],
+      "program": "black",
+      "args": ["--quiet", "--stdin-filename", "${file}", "-"],
+      "install": "pipx install black"
+    },
+    {
+      "name": "rustfmt",
+      "files": ["*.rs"],
+      "program": "rustfmt",
+      "args": ["--edition", "2021"],
+      "install": "rustup component add rustfmt"
+    },
+    {
+      "name": "gofmt",
+      "files": ["*.go"],
+      "program": "gofmt",
+      "install": "install Go from go.dev"
+    },
+    {
+      "name": "clang-format",
+      "files": ["*.c", "*.h", "*.cpp", "*.cc", "*.cxx", "*.hpp", "*.hh", "*.hxx"],
+      "program": "clang-format",
+      "args": ["--assume-filename", "${file}"],
+      "install": "install clang-format (LLVM) with your system's package manager"
+    },
+    {
+      "name": "shfmt",
+      "files": ["*.sh", "*.bash"],
+      "program": "shfmt",
+      "args": ["--filename", "${file}"],
+      "install": "go install mvdan.cc/sh/v3/cmd/shfmt@latest"
+    }
+  ],
+  "linters": [
+    {
+      "name": "Ruff",
+      "files": ["*.py", "*.pyi"],
+      "program": "ruff",
+      "args": ["check", "--no-cache", "--output-format", "sarif", "--stdin-filename", "${file}", "-"],
+      "output": "sarif",
+      "install": "pipx install ruff"
+    }
+  ]
+}

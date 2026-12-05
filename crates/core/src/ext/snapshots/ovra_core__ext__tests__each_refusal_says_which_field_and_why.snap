@@ -20,6 +20,7 @@ batch file: commands[0].run.program: batch files pass arguments through cmd.exe
 other placeholder: formatters[0].args: the only placeholder is ${file}, in formatters and linters
 file in a command: commands[0].run.args: the only placeholder is ${file}, in formatters and linters
 file in a server: languages[0].server.args: the only placeholder is ${file}, in formatters and linters
+language id with #: languages[0].language: 1 to 32 of a-z, 0-9, - and +
 newline in an argument: commands[0].run.args: control, direction or invisible characters
 deep pattern: linters[0].files: *.<ext> or an exact file name, no / or other *
 bare star: linters[0].files: *.<ext> or an exact file name, no / or other *

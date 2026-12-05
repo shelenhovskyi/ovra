@@ -196,6 +196,10 @@ fn each_refusal_says_which_field_and_why() {
             with(|v| v["languages"][0]["server"]["args"] = json!(["${file}"])),
         ),
         (
+            "language id with #",
+            with(|v| v["languages"][0]["language"] = json!("c#")),
+        ),
+        (
             "newline in an argument",
             with(|v| v["commands"][0]["run"]["args"] = json!(["a\rb"])),
         ),

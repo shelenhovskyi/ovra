@@ -8,6 +8,7 @@ mod accepted;
 pub(crate) mod handle;
 mod manifest;
 mod reach;
+mod tools;
 mod words;
 
 pub use accepted::{Accepted, AcceptedExt};
@@ -17,6 +18,7 @@ pub use manifest::{
     Viewer, folder_path_ok, viewer_may_open,
 };
 pub use reach::adds_reach;
+pub use tools::{BUILTIN, builtin};
 pub use words::sentences;
 
 #[cfg(test)]

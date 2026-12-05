@@ -443,9 +443,9 @@ fn check_language_id(field: &str, id: &str) -> Checked {
         || id.len() > 32
         || !id
             .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-+#".contains(c))
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-+".contains(c))
     {
-        return Err(refuse(field, "1 to 32 of a-z, 0-9, -, + and #"));
+        return Err(refuse(field, "1 to 32 of a-z, 0-9, - and +"));
     }
     Ok(())
 }
