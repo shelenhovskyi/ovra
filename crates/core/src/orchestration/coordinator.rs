@@ -126,7 +126,7 @@ impl Log {
         let count = self
             .entries
             .iter()
-            .filter(|e| e.id > self.read && e.said.is_reply())
+            .filter(|e| e.id > self.read && e.said.is_news())
             .count();
         u32::try_from(count).unwrap_or(u32::MAX)
     }

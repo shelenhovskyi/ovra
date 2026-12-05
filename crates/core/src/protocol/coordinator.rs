@@ -137,6 +137,10 @@ pub struct ReportItem {
     /// project, in Ovra's own record (`decided`), whatever the lead said.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kept: Vec<String>,
+    /// The person decided its changes themselves (Keep, Discard, a pull
+    /// request), not Ovra: a report of only these is no news to them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_you: bool,
 }
 
 /// What a settled task came to.
@@ -166,6 +170,15 @@ impl Said {
     /// The Coordinator's own lines, which count as unread.
     pub(crate) fn is_reply(&self) -> bool {
         !matches!(self, Self::You { .. } | Self::Fresh)
+    }
+
+    /// A line the person has news in: a reply, but not a report of only
+    /// what they decided themselves (ADHD-3).
+    pub(crate) fn is_news(&self) -> bool {
+        match self {
+            Self::Report { items, .. } => !items.iter().all(|i| i.by_you),
+            other => other.is_reply(),
+        }
     }
 
     /// The person's line this one answers.
@@ -366,6 +379,7 @@ mod tests {
                         outcome: Outcome::Review,
                         text: Some("Added the theme switch.".into()),
                         kept: Vec::new(),
+                        by_you: false,
                     },
                     ReportItem {
                         task: TaskId("t2".into()),
@@ -376,6 +390,7 @@ mod tests {
                         },
                         text: None,
                         kept: vec!["docs/adr/0140.md".into()],
+                        by_you: true,
                     },
                 ],
                 working: vec![SessionId("s7".into())],
@@ -490,5 +505,26 @@ mod tests {
                 }),
             ],
         }));
+    }
+
+    #[test]
+    fn a_report_of_only_what_the_person_decided_is_no_news() {
+        let item = |by_you| ReportItem {
+            task: TaskId("t1".into()),
+            session: SessionId("s1".into()),
+            outcome: Outcome::Done {
+                decided: Some(crate::protocol::review::ReviewState::Approved),
+            },
+            text: None,
+            kept: Vec::new(),
+            by_you,
+        };
+        let report = |items| Said::Report {
+            items,
+            working: Vec::new(),
+        };
+        assert!(!report(vec![item(true)]).is_news());
+        assert!(report(vec![item(true), item(false)]).is_news());
+        assert!(!Said::Fresh.is_news());
     }
 }

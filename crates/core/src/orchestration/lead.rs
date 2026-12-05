@@ -264,12 +264,14 @@ async fn look(core: &Core, task: &Followed) {
         }
         _ => Vec::new(),
     };
+    let by_you = matches!(outcome, Outcome::Done { decided: Some(_) }) && !auto_kept(core, task);
     let item = ReportItem {
         task: task.id.clone(),
         session: task.lead.clone(),
         outcome,
         text,
         kept,
+        by_you,
     };
     let new = lead.with(|i| {
         if i.reported.get(&task.id) == Some(&item.outcome) {
@@ -381,6 +383,16 @@ fn decided(core: &Core, task: &Followed) -> Option<ReviewState> {
     ]
     .into_iter()
     .find(|s| newest.contains(s))
+}
+
+/// Whether Ovra kept any of the task's newest review items itself.
+fn auto_kept(core: &Core, task: &Followed) -> bool {
+    let state = core.orchestration_state();
+    let state = state.lock();
+    task.sessions
+        .iter()
+        .filter_map(|s| state.reviews.iter().rfind(|r| &r.session == s))
+        .any(|r| r.auto_kept)
 }
 
 /// The part `worker` asked for review in the turn it is in.

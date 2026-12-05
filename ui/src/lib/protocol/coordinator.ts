@@ -69,6 +69,8 @@ export type ReportItem = {
   text?: string;
   /** For a task whose work the person kept: the files that went into the project, by Ovra's own record. */
   kept?: string[];
+  /** The person decided its changes themselves, not Ovra: a report of only these is no news. */
+  by_you?: boolean;
 };
 
 export type CoordinatorEntry = {

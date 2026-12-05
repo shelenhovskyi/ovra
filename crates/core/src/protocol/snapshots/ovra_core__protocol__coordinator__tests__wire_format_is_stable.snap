@@ -144,6 +144,7 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(C
                 "text": "Added the theme switch."
               },
               {
+                "by_you": true,
                 "kept": [
                   "docs/adr/0140.md"
                 ],
