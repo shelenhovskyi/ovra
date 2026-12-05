@@ -115,9 +115,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build app (UI + Tauri, no installers)
         run: pnpm exec tauri build --no-bundle
-      # nextest applies the per-test kill from .config/nextest.toml.
+      # nextest applies the per-test kill from .config/nextest.toml. The step
+      # also builds the debug tests: on Windows without a cache that alone took
+      # 10-16 min (2026-12-05), and a job that never passes saves no cache.
       - name: Core tests
-        timeout-minutes: 15
+        timeout-minutes: 25
         shell: bash
         run: |
           cargo nextest run --workspace --exclude ovra-app --all-features --no-fail-fast --no-tests=pass
