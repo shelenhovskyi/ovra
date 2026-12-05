@@ -50,9 +50,10 @@ impl Servers {
 }
 
 impl LanguageServers for Servers {
-    fn known(&self, _extra: Vec<ExtServer>) -> BoxFuture<'_, Vec<KnownServer>> {
+    fn known(&self, extra: Vec<ExtServer>) -> BoxFuture<'_, Vec<KnownServer>> {
         Box::pin(async move {
-            let defs = self.defs.clone();
+            let mut defs = self.defs.clone();
+            defs.extend(extra.iter().map(known::ext_def));
             let path = ovra_core::child_path::or_inherited(std::env::var_os("PATH"));
             tokio::task::spawn_blocking(move || known::known(&defs, path.as_deref()))
                 .await
@@ -70,44 +71,13 @@ impl LanguageServers for Servers {
     fn start(&self, spec: ServerSpec, host: ServerHost) -> BoxFuture<'_, Result<StartedServer>> {
         Box::pin(async move {
             let path = ovra_core::child_path::or_inherited(std::env::var_os("PATH"));
-            let (def, program) = known::installed(&self.defs, &spec.language, path.as_deref())
-                .ok_or_else(|| {
-                    ProtocolError::new(
-                        ErrorCode::NotFound,
-                        format!("no language server is installed for {}", spec.language),
-                    )
-                })?;
-            let cache = cache_dir(&self.caches, &spec)?;
-            let line = line(def, program, &spec.root, &cache);
-            let (line, sandbox) = match self.sandbox.status() {
-                SandboxStatus::Available { name, .. } => {
-                    let profile = ServerProfile {
-                        project: spec.root.clone(),
-                        cache_dir: cache,
-                        read: Vec::new(),
-                        network: ProfileNetwork::Blocked,
-                    };
-                    // Never falls back to running it unsandboxed.
-                    let line = self.sandbox.wrap_server(&profile, line).map_err(|e| {
-                        ProtocolError::new(
-                            e.code,
-                            format!("the sandbox cannot run {}: {}", def.name, e.message),
-                        )
-                    })?;
-                    (line, Some(name))
-                }
-                // Without a sandbox, only the names it needs.
-                SandboxStatus::Unavailable { .. } => {
-                    let outer = std::env::vars_os().map(|(name, _)| name);
-                    (env::unsandboxed(line, outer, cfg!(windows)), None)
-                }
-            };
-            let process = process::spawn(&line, &def.name, host)?;
+            let ready = self.ready(&spec, path.as_deref())?;
+            let process = process::spawn(&ready.line, &ready.name, host)?;
             Ok(StartedServer {
                 process: Box::new(process),
-                name: def.name.clone(),
-                sandbox,
-                ext: None,
+                name: ready.name,
+                sandbox: ready.sandbox,
+                ext: ready.ext,
             })
         })
     }
@@ -124,14 +94,120 @@ impl LanguageServers for Servers {
     fn forget(&self, project: &ProjectId) {
         let _ = forget(&self.caches, project);
     }
+
+    fn forget_ext(&self, ext: &str) {
+        let _ = forget_ext(&self.caches, ext);
+    }
 }
 
-/// `<caches>/<project id>/<language>`, created with the folders the
-/// server's environment points at. Any of them that is not a real folder
-/// (a link a server planted, a file) is replaced by one, so a later start
-/// never writes elsewhere.
-fn cache_dir(caches: &Path, spec: &ServerSpec) -> Result<PathBuf> {
-    if !plain(&spec.project.0) || !plain(&spec.language) {
+/// A server's command line, ready to start.
+#[derive(Debug)]
+struct Ready {
+    line: CommandLine,
+    name: String,
+    sandbox: Option<String>,
+    ext: Option<String>,
+}
+
+impl Servers {
+    /// The command line of the server for `spec`, with `path` as `PATH`.
+    fn ready(&self, spec: &ServerSpec, path: Option<&std::ffi::OsStr>) -> Result<Ready> {
+        let (def, program, ext) = pick(&self.defs, spec, path)?;
+        let status = self.sandbox.status();
+        // An extension's server runs only through the sandbox.
+        if ext.is_some() && matches!(status, SandboxStatus::Unavailable { .. }) {
+            return Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                format!(
+                    "{} comes from an extension: it runs only with the sandbox on",
+                    def.name
+                ),
+            ));
+        }
+        let cache = match ext {
+            Some(e) => cache_dir(
+                &self.caches,
+                &spec.project,
+                &format!("{}.server{}", e.ext, e.index),
+            )?,
+            None => cache_dir(&self.caches, &spec.project, &spec.language)?,
+        };
+        let line = line(&def, program, &spec.root, &cache);
+        let (line, sandbox) = match status {
+            SandboxStatus::Available { name, .. } => {
+                let profile = ServerProfile {
+                    project: spec.root.clone(),
+                    cache_dir: cache,
+                    read: Vec::new(),
+                    network: ProfileNetwork::Blocked,
+                };
+                // Never falls back to running it unsandboxed.
+                let line = self.sandbox.wrap_server(&profile, line).map_err(|e| {
+                    ProtocolError::new(
+                        e.code,
+                        format!("the sandbox cannot run {}: {}", def.name, e.message),
+                    )
+                })?;
+                (line, Some(name))
+            }
+            // Without a sandbox, only the names it needs.
+            SandboxStatus::Unavailable { .. } => {
+                let outer = std::env::vars_os().map(|(name, _)| name);
+                (env::unsandboxed(line, outer, cfg!(windows)), None)
+            }
+        };
+        Ok(Ready {
+            line,
+            name: def.name,
+            sandbox,
+            ext: ext.map(|e| e.ext.clone()),
+        })
+    }
+}
+
+/// Ovra's own server for the language when one is installed, else the
+/// first installed one an extension names (never a batch file on
+/// Windows), with the extension.
+fn pick<'a>(
+    defs: &[ServerDef],
+    spec: &'a ServerSpec,
+    path: Option<&std::ffi::OsStr>,
+) -> Result<(ServerDef, PathBuf, Option<&'a ExtServer>)> {
+    if let Some((def, program)) = known::installed(defs, &spec.language, path) {
+        return Ok((def.clone(), program, None));
+    }
+    let found = spec
+        .extra
+        .iter()
+        .filter(|e| e.language == spec.language)
+        .find_map(|e| {
+            let def = known::ext_def(e);
+            known::find(&def.program, path).map(|program| (def, program, Some(e)))
+        });
+    match found {
+        Some((def, program, _)) if known::batch(&program, cfg!(windows)) => {
+            Err(ProtocolError::new(
+                ErrorCode::BadRequest,
+                format!(
+                    "{} is a batch file, which an extension cannot run",
+                    def.name
+                ),
+            ))
+        }
+        Some(found) => Ok(found),
+        None => Err(ProtocolError::new(
+            ErrorCode::NotFound,
+            format!("no language server is installed for {}", spec.language),
+        )),
+    }
+}
+
+/// `<caches>/<project id>/<name>` (a language, or an extension's entry),
+/// created with the folders the server's or tool's environment points at.
+/// Any of them that is not a real folder (a link a server planted, a
+/// file) is replaced by one, so a later start never writes elsewhere.
+fn cache_dir(caches: &Path, project: &ProjectId, name: &str) -> Result<PathBuf> {
+    if !plain(&project.0) || !plain(name) {
         return Err(ProtocolError::new(
             ErrorCode::BadRequest,
             "not a project and language a cache folder can be named after",
@@ -144,8 +220,8 @@ fn cache_dir(caches: &Path, spec: &ServerSpec) -> Result<PathBuf> {
         )
     };
     std::fs::create_dir_all(caches).map_err(failed)?;
-    let project = caches.join(&spec.project.0);
-    let cache = project.join(&spec.language);
+    let project = caches.join(&project.0);
+    let cache = project.join(name);
     real_dir(&project).map_err(failed)?;
     real_dir(&cache).map_err(failed)?;
     for sub in ["target", "cache", "tmp"] {
@@ -186,19 +262,77 @@ fn forget(caches: &Path, project: &ProjectId) -> std::io::Result<()> {
     if !plain(&project.0) {
         return Ok(());
     }
-    let folder = caches.join(&project.0);
-    match std::fs::symlink_metadata(&folder) {
+    put_aside(caches, &caches.join(&project.0), &project.0)?;
+    sweep_later(caches)
+}
+
+/// Deletes extension `ext`'s cache folders in every project,
+/// `<caches>/<project id>/<ext>.<server|formatter|linter><n>`, as
+/// [`forget`] does.
+fn forget_ext(caches: &Path, ext: &str) -> std::io::Result<()> {
+    if !plain(ext) {
+        return Ok(());
+    }
+    let projects = match std::fs::read_dir(caches) {
+        Ok(projects) => projects,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    // One project's folder that cannot be read or moved is skipped, so
+    // the rest are still forgotten.
+    for project in projects.flatten() {
+        let name = project.file_name().to_string_lossy().into_owned();
+        if !plain(&name) || !project.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(project.path()) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let entry = entry.file_name().to_string_lossy().into_owned();
+            if ext_entry(&entry, ext) {
+                let _ = put_aside(
+                    caches,
+                    &project.path().join(&entry),
+                    &format!("{name}-{entry}"),
+                );
+            }
+        }
+    }
+    sweep_later(caches)
+}
+
+/// Whether `name` is the cache folder of one of `ext`'s entries, and not
+/// of another extension whose id starts with `ext.`.
+fn ext_entry(name: &str, ext: &str) -> bool {
+    let Some(rest) = name.strip_prefix(ext).and_then(|r| r.strip_prefix('.')) else {
+        return false;
+    };
+    ["server", "formatter", "linter"]
+        .iter()
+        .find_map(|kind| rest.strip_prefix(kind))
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Moves `folder` aside under `caches` to be deleted, named after `what`;
+/// a file or link there is removed at once.
+fn put_aside(caches: &Path, folder: &Path, what: &str) -> std::io::Result<()> {
+    match std::fs::symlink_metadata(folder) {
         Ok(meta) if meta.is_dir() => {
             let nanos = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_nanos());
-            let aside = caches.join(format!("{FORGOTTEN}{}-{nanos}", project.0));
-            std::fs::rename(&folder, &aside)?;
+            let aside = caches.join(format!("{FORGOTTEN}{what}-{nanos}"));
+            std::fs::rename(folder, &aside)
         }
-        Ok(_) => std::fs::remove_file(&folder)?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e),
+        Ok(_) => std::fs::remove_file(folder),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
     }
+}
+
+/// Deletes what was moved aside, in the background when a runtime runs.
+fn sweep_later(caches: &Path) -> std::io::Result<()> {
     let caches = caches.to_path_buf();
     match tokio::runtime::Handle::try_current() {
         Ok(runtime) => {
@@ -298,6 +432,7 @@ mod tests {
             args: vec!["--stdio".into()],
             install: "install it".into(),
             env: vec![("GOPROXY".into(), "off".into())],
+            files: vec!["*.rs".into()],
         }
     }
 
@@ -384,6 +519,72 @@ mod tests {
         assert!(known[0].path.is_some());
     }
 
+    fn zls(dir: &Path) -> ExtServer {
+        let mut def = installed(dir);
+        def.program = dir.join("zls");
+        std::fs::copy(dir.join("ls"), &def.program).expect("copy");
+        ExtServer {
+            ext: "acme.zig".into(),
+            index: 1,
+            language: "rust".into(),
+            files: vec!["*.zig".into()],
+            server: ovra_core::ext::Server {
+                program: "zls".into(),
+                args: Vec::new(),
+                install: String::new(),
+            },
+        }
+    }
+
+    #[test]
+    fn an_extension_s_server_comes_after_ovra_s_and_only_in_the_sandbox() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let path = std::env::join_paths([dir.path()]).expect("join");
+        let mut with_ext = spec("rust");
+        with_ext.extra = vec![zls(dir.path())];
+        let own = installed(dir.path());
+        let (def, _, ext) = pick(std::slice::from_ref(&own), &with_ext, Some(&path)).expect("own");
+        assert_eq!((def.name.as_str(), ext), ("fake-ls", None));
+        let (def, program, ext) = pick(&[], &with_ext, Some(&path)).expect("extension's");
+        assert_eq!(def.name, "zls");
+        assert_eq!(program, dir.path().join("zls"));
+        assert_eq!(ext.map(|e| e.ext.as_str()), Some("acme.zig"));
+        let mut other = with_ext.clone();
+        other.language = "go".into();
+        assert_eq!(
+            pick(&[], &other, Some(&path)).err().map(|e| e.code),
+            Some(ErrorCode::NotFound)
+        );
+
+        let caches = dir.path().join("lsp");
+        let sandbox = Arc::new(FakeSandbox::available());
+        let servers = Servers::with_known(sandbox.clone(), caches.clone(), vec![]);
+        let ready = servers.ready(&with_ext, Some(&path)).expect("ready");
+        assert_eq!(
+            (ready.sandbox.as_deref(), ready.ext.as_deref()),
+            (Some("fake"), Some("acme.zig"))
+        );
+        let profiles = sandbox.servers.lock().expect("lock").clone();
+        assert_eq!(
+            profiles[0].cache_dir,
+            caches.join("p1").join("acme.zig.server1")
+        );
+
+        let off = Arc::new(FakeSandbox {
+            status: SandboxStatus::Unavailable {
+                reason: "off".into(),
+            },
+            ..FakeSandbox::available()
+        });
+        let servers = Servers::with_known(off.clone(), caches.clone(), vec![]);
+        let code = servers.ready(&with_ext, Some(&path)).err().map(|e| e.code);
+        assert_eq!(code, Some(ErrorCode::Unavailable));
+        // Ovra's own keeps ADR 0007's fallback.
+        let servers = Servers::with_known(off, caches, vec![own]);
+        let ready = servers.ready(&with_ext, Some(&path)).expect("ready");
+        assert_eq!((ready.sandbox, ready.ext), (None, None));
+    }
+
     #[cfg(unix)]
     #[test]
     fn links_planted_in_the_cache_are_replaced_by_folders() {
@@ -399,7 +600,7 @@ mod tests {
         let mut other = spec("rust");
         other.project = ProjectId("p2".into());
         for spec in [spec("rust"), other] {
-            let cache = cache_dir(&caches, &spec).expect("cache");
+            let cache = cache_dir(&caches, &spec.project, &spec.language).expect("cache");
             for path in [cache.clone(), cache.join("target"), cache.join("tmp")] {
                 let meta = std::fs::symlink_metadata(&path).expect("meta");
                 assert!(meta.is_dir(), "{path:?}");
@@ -410,7 +611,7 @@ mod tests {
         // A link in place of the cache folder itself is replaced too.
         std::fs::remove_dir_all(caches.join("p1/rust")).expect("rm");
         symlink(&elsewhere, caches.join("p1/rust")).expect("link");
-        cache_dir(&caches, &spec("rust")).expect("cache");
+        cache_dir(&caches, &ProjectId("p1".into()), "rust").expect("cache");
         assert!(
             !std::fs::symlink_metadata(caches.join("p1/rust"))
                 .expect("meta")
@@ -420,20 +621,56 @@ mod tests {
     }
 
     #[test]
+    fn forgetting_an_extension_deletes_only_its_cache_folders() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let caches = dir.path().join("lsp");
+        let p1 = ProjectId("p1".into());
+        let p2 = ProjectId("p2".into());
+        for (project, name) in [
+            (&p1, "acme.zig.server0"),
+            (&p1, "acme.zig.formatter1"),
+            (&p1, "acme.zig.extra.linter0"),
+            (&p1, "acme.zig.serverx"),
+            (&p1, "rust"),
+            (&p2, "acme.zig.linter12"),
+        ] {
+            cache_dir(&caches, project, name).expect("cache");
+        }
+        // Outside a runtime it deletes at once.
+        forget_ext(&caches, "acme.zig").expect("forget");
+        let left = |folder: &Path| {
+            let mut names: Vec<_> = std::fs::read_dir(folder)
+                .expect("list")
+                .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            names
+        };
+        assert_eq!(left(&caches), ["p1", "p2"]);
+        assert_eq!(
+            left(&caches.join("p1")),
+            ["acme.zig.extra.linter0", "acme.zig.serverx", "rust"]
+        );
+        assert_eq!(left(&caches.join("p2")), Vec::<String>::new());
+        forget_ext(&caches, "..").expect("refused quietly");
+        assert_eq!(left(&caches), ["p1", "p2"]);
+    }
+
+    #[test]
     fn forgetting_a_project_deletes_only_its_cache_folder() {
         let dir = tempfile::tempdir().expect("tmp");
         let caches = dir.path().join("lsp");
         let outside = dir.path().join("project/src/main.rs");
         std::fs::create_dir_all(outside.parent().expect("parent")).expect("mkdir");
         std::fs::write(&outside, "fn main() {}").expect("write");
-        let cache = cache_dir(&caches, &spec("rust")).expect("cache");
+        let cache = cache_dir(&caches, &ProjectId("p1".into()), "rust").expect("cache");
         std::fs::write(cache.join("target/out"), "").expect("write");
         #[cfg(unix)]
         std::os::unix::fs::symlink(dir.path().join("project"), cache.join("cache/link"))
             .expect("link");
         let mut other = spec("rust");
         other.project = ProjectId("p2".into());
-        let kept = cache_dir(&caches, &other).expect("cache");
+        let kept = cache_dir(&caches, &other.project, "rust").expect("cache");
         // Outside a runtime it deletes at once.
         forget(&caches, &ProjectId("p1".into())).expect("forget");
         for bad in ["..", ".", "", "p2/../p2", "/"] {
@@ -455,7 +692,7 @@ mod tests {
         forget(&caches, &ProjectId("p1".into())).expect("forget");
         let mut hidden = spec("rust");
         hidden.project = ProjectId(".forgotten-p2-1".into());
-        assert!(cache_dir(&caches, &hidden).is_err());
+        assert!(cache_dir(&caches, &hidden.project, "rust").is_err());
         let left: Vec<_> = std::fs::read_dir(&caches)
             .expect("list")
             .map(|e| e.expect("entry").file_name())
@@ -469,10 +706,14 @@ mod tests {
         let caches = dir.path().join("lsp");
         let servers =
             Servers::with_known(Arc::new(FakeSandbox::available()), caches.clone(), vec![]);
-        cache_dir(&caches, &spec("rust")).expect("cache");
+        cache_dir(&caches, &ProjectId("p1".into()), "rust").expect("cache");
         servers.forget(&ProjectId("p1".into()));
         assert!(!caches.join("p1").exists());
         // A new start gets a new folder while the old one is deleted.
-        assert!(cache_dir(&caches, &spec("rust")).expect("cache").is_dir());
+        assert!(
+            cache_dir(&caches, &ProjectId("p1".into()), "rust")
+                .expect("cache")
+                .is_dir()
+        );
     }
 }

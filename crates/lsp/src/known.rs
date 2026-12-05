@@ -5,6 +5,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use ovra_core::protocol::lsp::KnownServer;
+use ovra_core::services::ExtServer;
 
 /// One server Ovra can start for a language. Several may serve one
 /// language; the first one found wins.
@@ -21,84 +22,70 @@ pub struct ServerDef {
     pub install: String,
     /// Variables set for this server besides the cache ones.
     pub env: Vec<(String, String)>,
+    /// The file names it serves.
+    pub files: Vec<String>,
 }
 
-fn def(language: &str, name: &str, program: &str, args: &[&str], install: &str) -> ServerDef {
-    ServerDef {
-        language: language.into(),
-        name: name.into(),
-        program: program.into(),
-        args: args.iter().map(|a| (*a).to_owned()).collect(),
-        install: install.into(),
-        env: Vec::new(),
+/// The servers of Ovra's own extension `ovra.languages`, keyed by the
+/// editor's language ids. The UI asks for `typescript` for TypeScript,
+/// TSX and JavaScript files. Every one is under a permissive license.
+pub(crate) fn table() -> Vec<ServerDef> {
+    ovra_core::ext::builtin()
+        .languages
+        .iter()
+        .map(|l| {
+            let program = &l.server.program;
+            ServerDef {
+                language: l.language.clone(),
+                name: program
+                    .strip_suffix("-langserver")
+                    .unwrap_or(program)
+                    .to_owned(),
+                program: program.into(),
+                args: l.server.args.clone(),
+                install: l.server.install.clone(),
+                env: env_of(program),
+                files: l.files.clone(),
+            }
+        })
+        .collect()
+}
+
+/// What Ovra's own servers need that a manifest has no field for. An
+/// extension's servers get none.
+fn env_of(program: &str) -> Vec<(String, String)> {
+    match program {
+        // No module downloads and no toolchain switches: the network is
+        // blocked.
+        "gopls" => vec![
+            ("GOPROXY".into(), "off".into()),
+            ("GOTOOLCHAIN".into(), "local".into()),
+        ],
+        _ => Vec::new(),
     }
 }
 
-/// The servers Ovra knows, keyed by the editor's language ids. The UI asks
-/// for `typescript` for TypeScript, TSX and JavaScript files. Every one is
-/// under a permissive license.
-pub(crate) fn table() -> Vec<ServerDef> {
-    let npm = "npm install -g vscode-langservers-extracted";
-    let clangd = "install clangd (LLVM) with your system's package manager";
-    let mut gopls = def(
-        "go",
-        "gopls",
-        "gopls",
-        &[],
-        "go install golang.org/x/tools/gopls@latest",
-    );
-    // No module downloads and no toolchain switches: the network is blocked.
-    gopls.env = vec![
-        ("GOPROXY".into(), "off".into()),
-        ("GOTOOLCHAIN".into(), "local".into()),
-    ];
-    vec![
-        def(
-            "rust",
-            "rust-analyzer",
-            "rust-analyzer",
-            &[],
-            "rustup component add rust-analyzer",
-        ),
-        def(
-            "typescript",
-            "typescript-language-server",
-            "typescript-language-server",
-            &["--stdio"],
-            "npm install -g typescript-language-server typescript",
-        ),
-        def(
-            "python",
-            "basedpyright",
-            "basedpyright-langserver",
-            &["--stdio"],
-            "pipx install basedpyright",
-        ),
-        def(
-            "python",
-            "pyright",
-            "pyright-langserver",
-            &["--stdio"],
-            "npm install -g pyright",
-        ),
-        def(
-            "json",
-            "vscode-json-language-server",
-            "vscode-json-language-server",
-            &["--stdio"],
-            npm,
-        ),
-        def(
-            "css",
-            "vscode-css-language-server",
-            "vscode-css-language-server",
-            &["--stdio"],
-            npm,
-        ),
-        gopls,
-        def("c", "clangd", "clangd", &[], clangd),
-        def("cpp", "clangd", "clangd", &[], clangd),
-    ]
+/// An extension's server as a definition: its program is its name.
+pub(crate) fn ext_def(e: &ExtServer) -> ServerDef {
+    ServerDef {
+        language: e.language.clone(),
+        name: e.server.program.clone(),
+        program: e.server.program.clone().into(),
+        args: e.server.args.clone(),
+        install: e.server.install.clone(),
+        env: Vec::new(),
+        files: e.files.clone(),
+    }
+}
+
+/// Whether `found` is a batch file, which Windows runs through `cmd.exe`
+/// with its arguments read again: an extension's program never is.
+pub(crate) fn batch(found: &Path, windows: bool) -> bool {
+    windows
+        && found
+            .extension()
+            .and_then(OsStr::to_str)
+            .is_some_and(|e| e.eq_ignore_ascii_case("bat") || e.eq_ignore_ascii_case("cmd"))
 }
 
 /// One entry per language in `defs`: the first server found, or the first
@@ -112,7 +99,7 @@ pub(crate) fn known(defs: &[ServerDef], path: Option<&OsStr>) -> Vec<KnownServer
             name: def.name.clone(),
             path: found.map(|p| p.display().to_string()),
             install: def.install.clone(),
-            files: Vec::new(),
+            files: def.files.clone(),
         };
         match known.iter_mut().find(|k| k.language == def.language) {
             Some(k) if k.path.is_none() && entry.path.is_some() => *k = entry,
@@ -175,6 +162,18 @@ fn executable(path: &Path) -> bool {
 #[cfg(not(unix))]
 fn executable(path: &Path) -> bool {
     path.is_file()
+}
+
+#[test]
+fn only_a_batch_file_on_windows_is_one() {
+    for (path, windows, is) in [
+        ("C:/npm/zls.cmd", true, true),
+        ("C:/npm/zls.BAT", true, true),
+        ("C:/npm/zls.exe", true, false),
+        ("/usr/bin/zls.cmd", false, false),
+    ] {
+        assert_eq!(batch(Path::new(path), windows), is, "{path}");
+    }
 }
 
 #[cfg(all(test, unix))]
@@ -253,6 +252,10 @@ mod tests {
         let rust = &known[0];
         assert_eq!((rust.name.as_str(), &rust.path), ("rust-analyzer", &None));
         assert_eq!(rust.install, "rustup component add rust-analyzer");
+        assert_eq!(rust.files, ["*.rs"]);
+        let gopls = defs.iter().find(|d| d.name == "gopls").expect("gopls");
+        let env: Vec<(&str, &str)> = gopls.env.iter().map(|(k, v)| (&**k, &**v)).collect();
+        assert_eq!(env, [("GOPROXY", "off"), ("GOTOOLCHAIN", "local")]);
         let (def, found) = installed(&defs, "python", Some(&path)).expect("installed");
         assert_eq!((def.name.as_str(), found), ("pyright", pyright));
         assert!(installed(&defs, "rust", Some(&path)).is_none());

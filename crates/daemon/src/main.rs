@@ -792,6 +792,7 @@ fn language_servers(args: &Args) -> Arc<dyn LanguageServers> {
         args: Vec::new(),
         install: "just build-headless".into(),
         env: Vec::new(),
+        files: vec!["*.rs".into()],
     };
     // One that is never installed, so the missing-server hint can be seen.
     let missing = ovra_lsp::ServerDef {
@@ -801,6 +802,7 @@ fn language_servers(args: &Args) -> Arc<dyn LanguageServers> {
         args: Vec::new(),
         install: "(not installed in fake mode)".into(),
         env: Vec::new(),
+        files: vec!["*.ts".into()],
     };
     Arc::new(ovra_lsp::Servers::with_known(
         sandbox,

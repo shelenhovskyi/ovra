@@ -20,6 +20,7 @@ fn servers(sandbox: FakeSandbox, caches: &Path) -> (Servers, Arc<FakeSandbox>) {
         args: vec![],
         install: "build it".into(),
         env: vec![],
+        files: vec!["*.rs".into()],
     };
     let servers = Servers::with_known(sandbox.clone(), caches.into(), vec![def]);
     (servers, sandbox)
