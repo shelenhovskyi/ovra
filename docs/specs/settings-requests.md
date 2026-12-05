@@ -48,6 +48,11 @@ IDE, extension and MCP keys (step C) build on this card later.
    to the person on the task's board, `must_answer`, with the changes in
    its `settings`. It waits in Needs you like any question; Ovra never
    takes a recommendation for it, and no rule of the project answers it.
+   One exception changes nothing (owner, 2026-12-05): a request for sites
+   alone from a session that runs at Bypass outside the sandbox (Claude,
+   not in a terminal or research, not on a remote machine) reaches every
+   site already, so Ovra answers it at once with "Not needed: ..." and no
+   card shows; the network list stays as it was.
 4. **The card.** Where the question shows (the task's conversation, the
    Coordinator's), each change is one line in Settings' words ("Access:
    Edit files → Work alone"). A change that loosens security (a looser

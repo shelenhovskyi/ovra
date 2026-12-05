@@ -1200,12 +1200,26 @@ fn settings_question(
 pub(crate) const SITES_NOT_NEEDED: &str =
     "Not needed: this task runs at Bypass and reaches every site, so Ovra changed nothing.";
 
-/// Whether `session` runs at Bypass, where the network list does not hold
-/// its commands back (owner, 2026-12-05).
+/// Whether `session` runs at Bypass outside the sandbox, where the network
+/// list does not hold its commands back (owner, 2026-12-05): as
+/// `agents::requests` starts it (ADR 0024), only Claude, never in a
+/// terminal or a research session, never on a remote machine. A level
+/// raised to Bypass while it runs still asks, as the run stays in its
+/// sandbox until it starts again; there the person's card is the way out.
 fn reaches_every_site(core: &Core, session: &SessionId) -> bool {
-    core.sessions()
-        .find(session, |s| s.info().access)
-        .is_ok_and(|access| access == Some(crate::protocol::policy::AccessLevel::Bypass))
+    use crate::protocol::agents::{AgentKind, SessionMode};
+    use crate::protocol::policy::AccessLevel;
+    !core.on_remote_machine()
+        && core
+            .sessions()
+            .find(session, |s| {
+                let info = s.info();
+                info.access == Some(AccessLevel::Bypass)
+                    && info.agent == AgentKind::Claude
+                    && !info.terminal
+                    && info.mode != SessionMode::Research
+            })
+            .unwrap_or(false)
 }
 
 /// A sites request Ovra answers itself: the question and its answer go on

@@ -372,6 +372,15 @@ async fn at_bypass_ovra_answers_a_request_for_sites_itself_and_the_person_sees_n
         .core
         .board_request_settings(&part, model, "Faster")
         .unwrap_or_else(|e| panic!("{e}"));
+    // A site asked together with anything else still asks.
+    let mixed = parse(json!([
+        {"key": "site", "site": {"host": "docs.rs"}},
+        {"key": "model", "model": "sonnet"},
+    ]));
+    let both = f
+        .core
+        .board_request_settings(&part, mixed, "Both")
+        .unwrap_or_else(|e| panic!("{e}"));
     let list = ok(
         &f.core,
         json!({"method": "board.list", "params": {"task": "t1"}}),
@@ -385,8 +394,46 @@ async fn at_bypass_ovra_answers_a_request_for_sites_itself_and_the_person_sees_n
     else {
         panic!("unexpected {list:?}");
     };
-    assert_eq!(open_for_person, [other.id]);
+    assert_eq!(open_for_person, [other.id, both.id]);
+    // Nothing reached the project's network list.
+    let hosts = f
+        .core
+        .project_store()
+        .allowlist(&crate::protocol::projects::ProjectId("p1".into()))
+        .map(|a| a.hosts)
+        .unwrap_or_default();
+    assert!(hosts.is_empty(), "{hosts:?}");
     assert!(entries.iter().any(|e| e.author == Author::Ovra
         && matches!(&e.body, EntryBody::Answer { question, text }
             if *question == asked.id && text == crate::orchestration::board::SITES_NOT_NEEDED)));
+}
+
+#[tokio::test]
+async fn below_bypass_a_request_for_sites_still_asks_the_person() {
+    use crate::protocol::board::{BoardResponse, SettingsChange};
+    let f = fx(say()).await;
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "split the work", "access": "full_access"}});
+    ok(&f.core, start).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    assert!(f.core.spawn_agent(&boss, "w", "x", false).await.is_ok());
+    let sites: Vec<SettingsChange> =
+        serde_json::from_value(json!([{"key": "site", "site": {"host": "appleid.apple.com"}}]))
+            .unwrap_or_else(|e| panic!("{e}"));
+    let asked = f
+        .core
+        .board_request_settings(&caller("s2", ToolRole::Worker), sites, "Sign in needs it")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let list = ok(
+        &f.core,
+        json!({"method": "board.list", "params": {"task": "t1"}}),
+    )
+    .await;
+    let Response::Board(BoardResponse::Entries {
+        open_for_person, ..
+    }) = list
+    else {
+        panic!("unexpected {list:?}");
+    };
+    assert_eq!(open_for_person, [asked.id]);
 }
