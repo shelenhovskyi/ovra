@@ -196,7 +196,10 @@ export function notesLabel(notes: Note[], title: Title = (name) => name): string
     const last = runs.at(-1);
     if (what && last?.what && (last.what.you ?? last.what.what) === (what.you ?? what.what)) {
       if (!last.names.includes(what.name)) last.names.push(what.name);
-    } else runs.push({ what, names: what ? [what.name] : [], line });
+    } else if (what || !runs.some((run) => !run.what && run.line === line)) {
+      // The same note again ("New on your task's board") is said once.
+      runs.push({ what, names: what ? [what.name] : [], line });
+    }
   }
   return runs.map((run) => (run.what ? sentence(run.names, run.what, title) : noteLine(run.line, title))).join(" · ");
 }

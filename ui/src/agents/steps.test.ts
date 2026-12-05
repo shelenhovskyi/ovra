@@ -281,6 +281,15 @@ describe("notes", () => {
         ),
       ]),
     ).toBe("Parts tests and lint asked for review · Ovra kept docs");
+    // The same note again is said once in the line; each stays in the list under it.
+    expect(
+      notesLabel([
+        note("New on your task's board"),
+        note("New on your task's board"),
+        note("Worker tests asked for review and ended its turn."),
+        note("New on your task's board"),
+      ]),
+    ).toBe("New on your task's board · Part tests asked for review");
   });
 
   it("names parts in notes by their titles", () => {
