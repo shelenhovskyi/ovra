@@ -81,6 +81,8 @@ test("a task's conversation keeps to the reading column; wide code grows to the 
     // rows and its header (the tint is the text's colour, not a surface's).
     for (const scheme of ["dark", "light"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
+      // The window fades between schemes (shell/scheme-fade.ts): measure once it has settled.
+      await expect(page.locator("html")).not.toHaveAttribute("data-scheme-fade");
       const ratios = await centre.evaluate((el) => {
         const rgba = (c: string) => {
           const v = (c.match(/[\d.]+/g) ?? []).map(Number);
