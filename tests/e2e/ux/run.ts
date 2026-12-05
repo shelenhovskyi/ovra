@@ -4,6 +4,7 @@
 //
 //   --browser webkit renders with WebKit, the engine of the macOS app (needs
 //   `pnpm --filter @ovra/e2e exec playwright install webkit`); default chromium.
+//   --claude real runs the real `claude` on PATH (key from OVRA_TEST_API_KEY, if set).
 //   --claude FIXTURE runs the real claude driver against fake-claude playing
 //   crates/agent-runtime/fixtures/FIXTURE.jsonl (default: the scripted fake agent).
 // The script's default export gets a `Session` (see below) and drives the app
@@ -92,7 +93,15 @@ async function main(): Promise<void> {
 
   let stop: () => void;
   let url: string;
-  if (args.claude) {
+  if (args.claude === "real") {
+    // The real `claude` on PATH. A test key in OVRA_TEST_API_KEY becomes its
+    // ANTHROPIC_API_KEY; the value is never printed. CLAUDE*/CCR_* variables
+    // of a surrounding Claude session are dropped, as they change the CLI's output.
+    const env: NodeJS.ProcessEnv = {};
+    for (const [k, v] of Object.entries(process.env)) if (!k.startsWith("CLAUDE") && !k.startsWith("CCR_")) env[k] = v;
+    if (process.env.OVRA_TEST_API_KEY) env.ANTHROPIC_API_KEY = process.env.OVRA_TEST_API_KEY;
+    ({ url, stop } = await startDaemon([], env));
+  } else if (args.claude) {
     // The real claude driver against fake-claude playing a recorded session.
     const bin = mkdtempSync(join(tmpdir(), "ovra-ux-claude-"));
     copyFileSync(binary("fake-claude"), join(bin, process.platform === "win32" ? "claude.exe" : "claude"));
