@@ -79,7 +79,12 @@ fn scan<'a>(
         }
         let path = file.path.as_str();
         let test = is_test(path);
-        if file.kind == ChangeKind::Deleted && test {
+        // A test renamed to a name no runner picks up is gone as a test.
+        let renamed_out = file
+            .from
+            .as_deref()
+            .is_some_and(|from| is_test(from) && !test);
+        if (file.kind == ChangeKind::Deleted && test) || renamed_out {
             out.push(whole(ReviewWarningKind::TestDeleted, path));
             continue;
         }
@@ -651,6 +656,21 @@ diff --git a/crates/x/tests/it.rs b/crates/x/tests/it.rs
             config,
             vec![whole(ReviewWarningKind::CheckConfig, "tsconfig.json")]
         );
+    }
+
+    #[test]
+    fn a_test_renamed_out_of_its_test_name_is_a_deleted_test() {
+        let moved = |from: &str, to: &str| FileChange {
+            from: Some(from.into()),
+            ..change(to, ChangeKind::Renamed)
+        };
+        let out = moved("src/a.test.ts", "src/a.ts");
+        assert_eq!(
+            scan([(&out, Some("@@ -1 +1 @@\n-x\n+x\n"))]),
+            vec![whole(ReviewWarningKind::TestDeleted, "src/a.ts")]
+        );
+        let kept = moved("src/a.test.ts", "src/b.test.ts");
+        assert_eq!(scan([(&kept, None)]), vec![]);
     }
 
     #[test]
