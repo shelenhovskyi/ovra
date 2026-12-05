@@ -292,6 +292,16 @@ describe("watchAgents", () => {
     // Work starts again: the toast no longer holds.
     core.status("s2", { state: "working" });
     expect(await texts()).toEqual([]);
+    // Its lead waits for the person's answer and goes on after it: nothing to review yet.
+    core.boards.set("t1", [
+      {
+        id: "b1",
+        author: { kind: "coordinator" },
+        body: { kind: "question", to: { kind: "person" }, text: "Dark too?" },
+      },
+    ]);
+    core.status("s2", { state: "idle" });
+    expect(await texts()).toEqual([]);
   });
 
   it("never calls a task done while its workers are prepared or their setup failed", async () => {

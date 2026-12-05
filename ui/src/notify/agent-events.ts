@@ -8,7 +8,7 @@ import { failedLabel } from "../agents/errors";
 import { agentPrefs } from "../agents/prefs.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { describeTool } from "../approvals/describe";
-import type { AgentStatus, PermissionId, PermissionRequest, ProjectId, SessionId, Task } from "../lib/protocol";
+import type { AgentStatus, PermissionId, PermissionRequest, ProjectId, SessionId, Task, TaskId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import type { Notifier } from "./notifier.svelte";
 import { doneSound } from "./sound";
@@ -134,6 +134,10 @@ export function watchAgents(
       return;
     }
     const waiting = sessions.waitingInTask(task.coordinator);
+    // Its lead waits for the person's answer and goes on after it: nothing is ready to review or done yet,
+    // and Needs you says what waits.
+    if (await asksPerson(task.id)) return;
+    if (members.some(unfinished)) return;
     if (waiting > 0) taskToasts.set(`task:${task.id}`, task.coordinator);
     notifier.notify({
       key: `task:${task.id}`,
@@ -152,6 +156,17 @@ export function watchAgents(
         : { text: `${name(task.coordinator)} is done.` }),
     });
     chime();
+  }
+
+  /** Whether `task`'s board holds a question to the person nobody answered yet. */
+  async function asksPerson(task: TaskId): Promise<boolean> {
+    try {
+      const { data } = await transport.call({ method: "board.list", params: { task } });
+      const answered = new Set(data.entries.flatMap((e) => (e.body.kind === "answer" ? [e.body.question] : [])));
+      return data.entries.some((e) => e.body.kind === "question" && e.body.to.kind === "person" && !answered.has(e.id));
+    } catch {
+      return false; // A core without boards.
+    }
   }
 
   /** Requests still waiting, oldest first: one answered while its name loads gets no toast. */
