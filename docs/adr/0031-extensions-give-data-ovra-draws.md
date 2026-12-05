@@ -1,0 +1,64 @@
+# 0031. Extensions give data; Ovra draws it, and their own code runs only isolated
+
+- Status: proposed (model approved by the owner 2026-12-01; this record
+  waits for the owner's yes on `docs/specs/extensions.md`)
+- Date: 2026-12-05
+
+## Context
+
+People want what editor extensions give: more languages, formatters and
+linters, screens for files that are not text, small helpers that react to
+events. VS Code's extensions run as Node.js with the person's full rights
+and may add panels, tabs, status items and notifications anywhere. That
+bypasses the sandbox, the netproxy and the access levels, and it is the
+clutter the redesign removed. Agent-side extensions already exist as
+Claude plugins (`docs/specs/plugins.md`) and project MCP servers.
+
+## Decision
+
+- An extension is a folder with `ovra-extension.json`. What it may do is
+  read from what it brings; there is no separate permission list.
+- **Level 1** (agent side) stays with Claude plugins and MCP servers;
+  Ovra extensions bring none of it.
+- **Level 2** (languages and tools) is data: language servers, formatters
+  and linters are programs found on `PATH`, run as ADR 0007 runs
+  language servers. Extensions never ship them, and those an extension
+  names run only through the sandbox; only the language servers of Ovra's
+  built-in table keep ADR 0007's unsandboxed fallback.
+- **Level 3** (inserts) is data Ovra draws: palette commands that run a
+  program with arguments (no shell) in a new terminal, the line shown
+  before the press and run with the person's rights, and a settings form.
+  No CSS or places of their own.
+- **Level 4** (screens) runs the extension's HTML and JavaScript only in
+  a child webview of its own (a separate web process with a
+  non-persistent data store), never in a frame of Ovra's page. Tauri
+  capabilities are scoped by webview label (not window), and the screens'
+  capability grants only the bridge commands, tied to the one opened
+  file; downloads, new windows and permission requests are refused; its navigation is pinned to the extension's served
+  path, which has a strict CSP; WebRTC and direct lookups are cut per
+  engine, and where they cannot be, screens are not offered. No screens
+  in headless mode, remote windows or the phone in v1. Ovra's own page
+  CSP is unchanged.
+- **Background** extensions run their own command only in the platform
+  sandbox, never without one, with a cleared environment and their own
+  netproxy limited to the hosts the person accepted (443, no secrets).
+- No marketplace, no downloads, no install scripts, no VS Code or Open VSX
+  compatibility. Agents cannot install or change extensions.
+- An extension adds no place, top-bar item, tab, badge or count; what it
+  needs from the person goes through the Needs you list (ADR 0022).
+
+## Consequences
+
+- The gaps of the top-20 research close: formatters, linters, `.csv`,
+  `.ipynb` (without a kernel) and drawing files. A debugger and notebook
+  kernels need their own specs.
+- On a Mac with the sandbox off (the default), an extension's language
+  servers, formatters, linters and background command do not run; its
+  page says so and links to the switch. Palette commands work there;
+  screens work where the security tests pass on that OS's webview.
+- Extension folders are hashed at Add and checked before each use; a
+  folder changed behind Ovra's back stays off.
+- The screen webview, its capability and bridge, the served path's policy, the manifest checks and
+  the background profile are security code and go past the reviewer agent
+  in every step.
+- A new crate `ovra-ext-host` and a new protocol domain `ext.*`.
