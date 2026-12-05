@@ -17,6 +17,8 @@ const OVRA: Record<string, string> = {
   post: "Post a note on the board",
   read_board: "Read the board",
   set_steps: "Update the task's steps",
+  settle_review: "Settle parts' work on your words",
+  run_long: "Start a long run",
   request_settings_change: "Ask to change a setting",
   server_list: "List the dev servers",
   server_start: "Start a dev server",

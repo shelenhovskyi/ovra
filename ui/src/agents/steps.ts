@@ -120,6 +120,9 @@ const BY_PERSON: [RegExp, string][] = [
   [/^had its work approved by the person/, "You kept"],
   [/^had its work rejected by the person/, "You discarded"],
   [/^had its work kept by Ovra/, "Ovra kept"],
+  // The lead settled it on the person's words (ADR 0030): the person's decision.
+  [/^had its work kept by you on the person's words/, "You kept"],
+  [/^had its work discarded by you on the person's words/, "You discarded"],
 ];
 
 type Said = { name: string; what: string; you: string | null };
@@ -418,6 +421,7 @@ const VERB_FORMS: [string, string, string][] = [
   ["Swipe", "Swiped", "Swiping"],
   ["Update", "Updated", "Updating"],
   ["Install", "Installed", "Installing"],
+  ["Settle", "Settled", "Settling"],
 ];
 const PAST = Object.fromEntries(VERB_FORMS.map(([verb, past]) => [verb, past]));
 const NOW = Object.fromEntries(VERB_FORMS.map(([verb, , now]) => [verb, now]));

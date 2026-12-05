@@ -307,6 +307,16 @@ describe("notes", () => {
     expect(noteLine("Worker figma-check had its work approved by the person.", title)).toBe(
       "You kept Check the paywall",
     );
+    // The lead settled it on the person's words: the person's decision.
+    expect(
+      noteLine(
+        "Worker figma-check had its work kept by you on the person's words (the person can undo it). Copied into the project, 1 in all: `a.rs`.",
+        title,
+      ),
+    ).toBe("You kept Check the paywall");
+    expect(noteLine("Worker lint had its work discarded by you on the person's words.", title)).toBe(
+      "You discarded lint",
+    );
   });
 
   it("says once that several parts changed the same file, without the coordinator's part", () => {
