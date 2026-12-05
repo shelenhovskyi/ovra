@@ -4,6 +4,7 @@
 // same place holds a result line (ROUND-3 rule 1): nothing that can be
 // pressed lands where a decision button was.
 
+import { reportSections } from "../agents/sections";
 import type { AgentStatus } from "../lib/protocol";
 import type { BoardEntry } from "../lib/protocol/board";
 import type { PermissionRequest } from "../lib/protocol/permissions";
@@ -16,6 +17,8 @@ export type FooterState = {
   resumable: boolean;
   /** Ovra's quit cut its turn off. */
   interrupted: boolean;
+  /** It had finished its turn when Ovra quit: a reply goes on as to a finished task. */
+  idleAtQuit?: boolean;
   /** The first request of the open session that waits for the person. */
   approval: PermissionRequest | null;
   /** Parts whose requests wait: they are answered on the side's Parts tab (docs/specs/several-projects.md, S3). */
@@ -124,6 +127,8 @@ export function footerBox(state: FooterState): FooterBox {
   if (state.decision) return { kind: "decision", review: state.decision };
   if (state.partsReview.length > 0) return { kind: "parts-review", reviews: state.partsReview };
   const ended = ENDED.has(state.status.state);
+  // A task that had finished when Ovra quit reads as finished, so the reply box is the usual one (sending resumes it).
+  if (ended && state.resumable && state.idleAtQuit && !state.interrupted) return { kind: "composer" };
   if (ended) return state.resumable ? { kind: "resume", interrupted: state.interrupted } : { kind: "ended" };
   const idle = state.status.state === "idle";
   if (state.planReady && idle) return { kind: "plan" };
@@ -132,4 +137,24 @@ export function footerBox(state: FooterState): FooterBox {
     return { kind: "plan-wait", until: state.planWait, retry: state.waitRetry === true };
   if (state.turnFailed && idle) return { kind: "error" };
   return { kind: "composer" };
+}
+
+/** A list item's marker, and runs of white space: what tells two copies of one question apart. */
+const flat = (text: string) =>
+  text
+    .replace(/^\s*(?:[-*+]|\d+[.)])\s+/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/**
+ * Whether the lead's board question `entry` is the Needs you of its last
+ * answer `answer` (the core puts it on the board from there): the
+ * conversation shows it with its own answer boxes, so the footer leaves it
+ * out rather than ask it twice.
+ */
+export function askedInAnswer(entry: BoardEntry, answer: string | null): boolean {
+  if (!answer || entry.author.kind !== "coordinator" || entry.body.kind !== "question") return false;
+  const needs = reportSections(answer)?.sections.find((s) => s.needs);
+  const asked = flat(entry.body.text);
+  return needs !== undefined && asked !== "" && flat(needs.text).includes(asked);
 }

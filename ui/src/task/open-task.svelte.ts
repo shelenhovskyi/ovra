@@ -547,9 +547,9 @@ export class OpenTask {
   });
 
   /** An idle session's last answer: a research report, or numbered items to hand out. */
-  readonly #lastAnswer = $derived(this.current && !isBusy(this.current.status) ? reportOf(this.messages) : null);
+  readonly lastAnswer = $derived(this.current && !isBusy(this.current.status) ? reportOf(this.messages) : null);
   /** An idle research session's answer, for Save as doc and Turn into task. */
-  readonly report = $derived(this.current?.mode === "research" ? this.#lastAnswer : null);
+  readonly report = $derived(this.current?.mode === "research" ? this.lastAnswer : null);
   /** The question the report answers: the person's first message. */
   readonly question = $derived.by(() => {
     const first = this.messages?.find((m) => m.kind === "user_text" && m.from === "person");
@@ -593,7 +593,7 @@ export class OpenTask {
 
   /** The Ready to start items of an idle session's last report, which the person can hand to agents of their own. */
   readonly items = $derived.by(() => {
-    const answer = this.#lastAnswer;
+    const answer = this.lastAnswer;
     if (!answer) return [];
     // Only a report's Ready to start hands out work: any other numbered list
     // is a description (what changed, in what order), not tasks to start.
@@ -601,7 +601,7 @@ export class OpenTask {
   });
 
   /** The reply that answers the last answer's Needs you, or null when it asks nothing. */
-  readonly #scaffold = $derived(this.#lastAnswer ? answerScaffold(this.#lastAnswer) : null);
+  readonly #scaffold = $derived(this.lastAnswer ? answerScaffold(this.lastAnswer) : null);
   readonly canAnswer = $derived(this.#scaffold !== null);
 
   /**
@@ -636,7 +636,7 @@ export class OpenTask {
   readonly #started = $derived.by(() => {
     void this.#startedTick;
     const id = this.current?.id;
-    const from = this.#lastAnswer;
+    const from = this.lastAnswer;
     return id && from ? startedFrom(id, from) : null;
   });
   /** The numbers started from the open session's answer; null while none are (or Undo took them back). */
@@ -646,7 +646,7 @@ export class OpenTask {
   /** The sessions started from the shown answer in this sitting, which Undo stops. */
   #startedIds = $state<{ answer: string; ids: SessionId[] } | null>(null);
   readonly canUndoItems = $derived(
-    this.itemsStarted !== null && this.#startedIds !== null && this.#startedIds.answer === this.#lastAnswer,
+    this.itemsStarted !== null && this.#startedIds !== null && this.#startedIds.answer === this.lastAnswer,
   );
 
   /**
@@ -656,7 +656,7 @@ export class OpenTask {
    */
   startItems(ns: number[], by: ItemStarter, auto = false): Promise<void> {
     const current = this.current;
-    const from = this.#lastAnswer;
+    const from = this.lastAnswer;
     const asked = this.question;
     const picked = this.items.filter((item) => ns.includes(item.n));
     if (!current || !from || picked.length === 0) return Promise.resolve();
@@ -692,7 +692,7 @@ export class OpenTask {
    */
   autoStartReady(by: ItemStarter, now = Date.now()): Promise<void> {
     const current = this.current;
-    const from = this.#lastAnswer;
+    const from = this.lastAnswer;
     if (!current || !from || this.#started || this.busy || current.status.state !== "idle") return Promise.resolve();
     if (now - (current.status_since_ms ?? 0) > FRESH_REPORT_MS) return Promise.resolve();
     const ready = readyItems(from);
@@ -710,7 +710,7 @@ export class OpenTask {
   /** Undo: the items started from the shown answer stop and leave the list; the card offers them again. */
   undoItems(): Promise<void> {
     const current = this.current;
-    const from = this.#lastAnswer;
+    const from = this.lastAnswer;
     const started = this.#startedIds;
     if (!current || !from || !started || started.answer !== from) return Promise.resolve();
     const { sessions } = this.#d;

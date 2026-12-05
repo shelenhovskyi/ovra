@@ -8,7 +8,7 @@ import { stillWorks } from "../agents/status";
 import type { ApprovalQueue } from "../approvals/queue.svelte";
 import type { TaskBoards } from "../board/boards.svelte";
 import type { ReviewInbox } from "../inbox/reviews.svelte";
-import { type FooterBox, footerBox, RESULT_MS } from "./footer";
+import { askedInAnswer, type FooterBox, footerBox, RESULT_MS } from "./footer";
 import type { OpenTask } from "./open-task.svelte";
 
 type Stores = { sessions: AgentSessions; approvals: ApprovalQueue; boards: TaskBoards; inbox: ReviewInbox };
@@ -53,11 +53,15 @@ export class SheetFooter {
     const all = inbox.waiting.filter((i) => i.session !== current.id && own.has(i.session));
     const parts = all.some((i) => stillWorks(sessions.byId.get(i.session))) ? [] : all;
     const answered = this.#answered?.session === current.id ? this.#answered : null;
-    const questions = task.board ? boards.openForPerson(task.board) : [];
+    // The lead's report asks its Needs you in the conversation already, with answer boxes.
+    const questions = (task.board ? boards.openForPerson(task.board) : []).filter(
+      (q) => !askedInAnswer(q, task.lastAnswer),
+    );
     return footerBox({
       status: current.status,
       resumable: current.resumable,
       interrupted: current.interrupted ?? false,
+      idleAtQuit: current.idle_at_quit ?? false,
       approval: approvals.pending.find((r) => r.session === current.id) ?? null,
       // A part's request is answered in its conversation on the side's Parts tab: the task's footer says which wait.
       partsAsk: [
