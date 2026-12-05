@@ -172,3 +172,18 @@ it("has no project switch without a project", async () => {
   expect(t.q("[data-testid=ext-page]")).not.toBeNull();
   expect(t.q("[data-testid=ext-off-here]")).toBeNull();
 });
+
+it("an extension's page says when it waits for the sandbox and links to Access", async () => {
+  const { settings } = await import("../settings/panes.svelte");
+  const t = show({ rows: [{ ...CSV, needs_sandbox: true }] });
+  await settle();
+  await t.click("[data-ext='acme.csv-table'] .open");
+  const note = t.q("[data-testid=ext-needs-sandbox]");
+  expect(note?.textContent?.replace(/\s+/g, " ").trim()).toBe("Runs only with the sandbox on. Access");
+  await t.click("[data-testid=ext-needs-sandbox] button");
+  expect(settings.pane).toBe("access");
+
+  t.setRows([CSV]);
+  await settle();
+  expect(t.q("[data-testid=ext-needs-sandbox]")).toBeNull();
+});

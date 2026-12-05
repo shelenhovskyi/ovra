@@ -7,6 +7,7 @@
 import { untrack } from "svelte";
 import type { ExtInspected, ExtRow } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
+import { openSettings } from "../settings/commands";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import FolderBrowser from "../tree/FolderBrowser.svelte";
@@ -146,6 +147,13 @@ function line(row: ExtRow): string {
   <div class="box" data-testid="ext-page">
     {#if page.state === "ready"}
       {@render brings(page.sentences, page.description)}
+      {#if page.needs_sandbox}
+        <p class="note" data-testid="ext-needs-sandbox">
+          Runs only with the sandbox on. <button type="button" class="link" onclick={() => openSettings("access")}
+            >Access</button
+          >
+        </p>
+      {/if}
     {:else}
       <p class="note">{line(page)}</p>
     {/if}
