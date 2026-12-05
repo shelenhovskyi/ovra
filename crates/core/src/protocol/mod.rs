@@ -12,6 +12,7 @@ pub mod browser;
 pub mod catalog;
 pub mod context;
 pub mod coordinator;
+pub mod ext;
 pub mod fs;
 pub mod git;
 pub mod info;
@@ -76,6 +77,7 @@ pub enum Request {
     Coordinator(coordinator::CoordinatorRequest),
     Stats(stats::StatsRequest),
     Simulator(simulator::SimulatorRequest),
+    Ext(ext::ExtRequest),
 }
 
 /// The core's answer to a [`Request`]. Wire form: `{"type": "<domain>.<name>", "data": ...}`.
@@ -112,6 +114,7 @@ pub enum Response {
     Coordinator(coordinator::CoordinatorResponse),
     Stats(stats::StatsResponse),
     Simulator(simulator::SimulatorResponse),
+    Ext(ext::ExtResponse),
     /// The request succeeded and has nothing to return.
     Ok(OkResponse),
 }
@@ -151,6 +154,7 @@ pub enum Event {
     Ssh(ssh::SshEvent),
     Schedules(schedules::SchedulesEvent),
     Coordinator(coordinator::CoordinatorEvent),
+    Ext(ext::ExtEvent),
 }
 
 /// An error returned instead of a [`Response`].
@@ -323,6 +327,12 @@ impl From<pr::PrEvent> for Event {
 impl From<resources::ResourcesEvent> for Event {
     fn from(e: resources::ResourcesEvent) -> Self {
         Self::Resources(e)
+    }
+}
+
+impl From<ext::ExtEvent> for Event {
+    fn from(e: ext::ExtEvent) -> Self {
+        Self::Ext(e)
     }
 }
 

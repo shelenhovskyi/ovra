@@ -8,6 +8,7 @@ use crate::fakes::{MemoryAudit, MemoryProjects, ScriptedAgent, Step};
 use crate::protocol::agents::{Activity, AgentStatus, AgentsEvent, SessionId, ToolCall, ToolKind};
 use crate::protocol::audit::{AuditEvent, DecidedBy};
 use crate::protocol::board::{Author, BoardEntry, BoardEvent, EntryBody, EntryId};
+use crate::protocol::ext::ExtEvent;
 use crate::protocol::fs::FsEvent;
 use crate::protocol::orchestration::TaskId;
 use crate::protocol::permissions::PermissionsResponse;
@@ -130,6 +131,12 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "simulator.input", "params": {"device": "A1B2C3D4-0000-4000-8000-000000000001",
             "input": {"kind": "home"}}}),
         json!({"method": "simulator.install_axe", "params": {"project": "p1", "size": {"cols": 80, "rows": 24}}}),
+        // Extensions are added, switched and read at the computer (ADR 0031).
+        json!({"method": "ext.list", "params": p}),
+        json!({"method": "ext.inspect", "params": {"folder": "/x"}}),
+        json!({"method": "ext.add", "params": {"folder": "/x", "hash": "h"}}),
+        json!({"method": "ext.set", "params": {"id": "acme.x", "on": true}}),
+        json!({"method": "ext.remove", "params": {"id": "acme.x"}}),
     ];
     for value in refused {
         assert!(
@@ -183,6 +190,7 @@ fn a_phone_gets_status_and_approvals_but_no_files_or_streamed_text() {
     assert!(!shows(&Event::from(FsEvent::GitChanged {
         project: ProjectId("p1".into()),
     })));
+    assert!(!shows(&Event::from(ExtEvent::Changed)));
     // Board entries, so the phone lists the questions that wait.
     assert!(shows(&Event::Board(BoardEvent::Changed {
         project: ProjectId("p1".into()),

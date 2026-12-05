@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 mod browser;
+mod ext;
 mod forge;
 mod git;
 mod lsp;
@@ -33,6 +34,7 @@ macro_rules! test_path {
 }
 
 pub use browser::{FAKE_PNG, FakeBrowser, FakePage};
+pub use ext::FakeExtensions;
 pub use forge::MemoryForge;
 pub use git::MemoryGit;
 pub use lsp::{FakeLanguageServers, FakeServer, HostRecord};

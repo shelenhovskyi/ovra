@@ -1,0 +1,65 @@
+// Mirrors crates/core/src/protocol/ext.rs (ADR 0031, docs/specs/extensions.md).
+
+import type { ProjectId } from "./projects";
+
+/**
+ * `ready`: its files are the ones the person added. `changed`: they changed
+ * since, or Ovra never added it; it stays off until added again.
+ * `unreadable`: its folder cannot be read; `problem` says why.
+ */
+export type ExtState = "ready" | "changed" | "unreadable";
+
+/** One extension in Ovra's extensions folder. */
+export type ExtRow = {
+  id: string;
+  name: string;
+  version: string;
+  /** The extension's own words, shown apart from `sentences`. */
+  description: string;
+  /** What it brings, in Ovra's words built from its manifest. */
+  sentences: string[];
+  /** Whether its switch is on; never for one that is not `ready`. */
+  on: boolean;
+  /** Whether it is off in the project `ext.list` asked for. */
+  off_here: boolean;
+  state: ExtState;
+  problem?: string;
+};
+
+/** A folder the person picked, as `ext.add` would take it. */
+export type ExtInspected = {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  sentences: string[];
+  /** Pass back to `ext.add`. */
+  hash: string;
+  /** The version it replaces, when one with its id was added before. */
+  replaces?: string;
+  /** Whether the person must read the sentences and press Add; when false, add at once. */
+  asks: boolean;
+};
+
+export type ExtRequest =
+  | { method: "ext.list"; params: { project?: ProjectId } }
+  /** Reads the folder (an absolute path) without copying it. */
+  | { method: "ext.inspect"; params: { folder: string } }
+  /** `hash` is the one `ext.inspect` showed; a folder that changed since is refused (`conflict`). */
+  | { method: "ext.add"; params: { folder: string; hash: string } }
+  | { method: "ext.remove"; params: { id: string } }
+  | { method: "ext.undo_remove"; params: { id: string } }
+  /** The row's switch; only for a `ready` one. */
+  | { method: "ext.set"; params: { id: string; on: boolean } }
+  /** "Off in this project", inverted: `on` is whether it is on in `project`. */
+  | { method: "ext.set_here"; params: { id: string; project: ProjectId; on: boolean } };
+
+export type ExtResponse = { type: "ext.list"; data: ExtRow[] } | { type: "ext.inspected"; data: ExtInspected };
+
+export type ExtEvent = { type: "ext.changed" };
+
+export type ExtResponseFor<M extends ExtRequest["method"]> = M extends "ext.list"
+  ? Extract<ExtResponse, { type: "ext.list" }>
+  : M extends "ext.inspect"
+    ? Extract<ExtResponse, { type: "ext.inspected" }>
+    : { type: "ok" };

@@ -283,6 +283,47 @@ pub trait KeepAwake: Send + Sync + Debug {
     fn set_awake(&self, awake: bool) -> Result<()>;
 }
 
+/// An extension's folder as read (ADR 0031): its manifest and a hash of
+/// its files (`files` of them, `bytes` in all).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtFolder {
+    pub manifest: crate::ext::Manifest,
+    /// SHA-256 over every file's path and bytes, in path order.
+    pub hash: String,
+    pub files: usize,
+    pub bytes: u64,
+}
+
+/// One folder in Ovra's extensions folder: what it holds now, or why it
+/// cannot be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtListed {
+    /// The folder's name, which is the id of the extension it holds.
+    pub id: String,
+    pub read: std::result::Result<ExtFolder, String>,
+}
+
+/// Extensions copied into Ovra's data folder (implemented by
+/// `ovra-ext-host`; `docs/specs/extensions.md`). Every read refuses links,
+/// special files and folders over the limits; nothing here runs anything.
+pub trait Extensions: Send + Sync + Debug {
+    /// Reads the manifest and hashes the files of `folder` without copying.
+    fn inspect(&self, folder: &Path) -> Result<ExtFolder>;
+    /// Copies `folder` in through a staging folder and puts it in place in
+    /// one step, replacing the extension with its id. Refused unless the
+    /// copy's hash is `expect`, the hash the person saw.
+    fn add(&self, folder: &Path, expect: &str) -> Result<ExtFolder>;
+    /// What is in Ovra's extensions folder now.
+    fn list(&self) -> Vec<ExtListed>;
+    /// Moves the extension aside until Ovra starts again.
+    fn remove(&self, id: &str) -> Result<()>;
+    /// Puts back an extension [`Extensions::remove`] moved aside.
+    fn undo_remove(&self, id: &str) -> Result<()>;
+    /// The person's choices, kept beside the extensions.
+    fn accepted(&self) -> Result<crate::ext::Accepted>;
+    fn set_accepted(&self, accepted: &crate::ext::Accepted) -> Result<()>;
+}
+
 /// The iOS Simulator for the side panel (implemented by `ovra-simulator`
 /// with the person's `xcrun` and AXe; ADR 0023): the person's Simulator tab
 /// and, through `Core::simulator_*`, workers' `simulator_*` tools.
@@ -2840,6 +2881,30 @@ impl LongRuns for Unavailable {
 impl KeepAwake for Unavailable {
     fn set_awake(&self, awake: bool) -> Result<()> {
         if awake { self.err() } else { Ok(()) }
+    }
+}
+
+impl Extensions for Unavailable {
+    fn inspect(&self, _: &Path) -> Result<ExtFolder> {
+        self.err()
+    }
+    fn add(&self, _: &Path, _: &str) -> Result<ExtFolder> {
+        self.err()
+    }
+    fn list(&self) -> Vec<ExtListed> {
+        Vec::new()
+    }
+    fn remove(&self, _: &str) -> Result<()> {
+        self.err()
+    }
+    fn undo_remove(&self, _: &str) -> Result<()> {
+        self.err()
+    }
+    fn accepted(&self) -> Result<crate::ext::Accepted> {
+        Ok(crate::ext::Accepted::default())
+    }
+    fn set_accepted(&self, _: &crate::ext::Accepted) -> Result<()> {
+        self.err()
     }
 }
 

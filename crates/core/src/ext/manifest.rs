@@ -565,6 +565,13 @@ pub fn viewer_may_open(path: &str) -> bool {
         && !lower.split('/').any(|s| s == ".git" || s == ".mcp.json")
 }
 
+/// Whether `path` (relative, `/`-separated) may name a file or folder in
+/// an extension's folder: only names a manifest could name, so a copy
+/// holds nothing a path check on another system reads otherwise.
+pub fn folder_path_ok(path: &str) -> bool {
+    check_entry("", path).is_ok()
+}
+
 /// A file inside the extension's folder: relative, `/`-separated, no
 /// `..`, no part that starts like an option or ends in a dot, nothing a
 /// path check on any system would read otherwise.

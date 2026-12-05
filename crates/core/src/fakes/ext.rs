@@ -1,0 +1,118 @@
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use sha2::{Digest, Sha256};
+
+use crate::ext::{Accepted, MANIFEST_FILE, Manifest};
+use crate::protocol::{ErrorCode, ProtocolError};
+use crate::services::{ExtFolder, ExtListed, Extensions, Result};
+
+use super::{lock, not_found};
+
+type Files = BTreeMap<String, Vec<u8>>;
+
+/// Extensions in memory: folders the person could pick (`put_folder`),
+/// the copies in Ovra's extensions folder and the accepted choices.
+#[derive(Debug, Default)]
+pub struct FakeExtensions {
+    folders: Mutex<BTreeMap<PathBuf, Files>>,
+    installed: Mutex<BTreeMap<String, std::result::Result<ExtFolder, String>>>,
+    removed: Mutex<BTreeMap<String, std::result::Result<ExtFolder, String>>>,
+    accepted: Mutex<Accepted>,
+}
+
+impl FakeExtensions {
+    /// A folder at `path` holding `files` (relative path, content).
+    pub fn put_folder(&self, path: impl Into<PathBuf>, files: &[(&str, &[u8])]) {
+        let files = files
+            .iter()
+            .map(|(name, bytes)| ((*name).to_owned(), bytes.to_vec()))
+            .collect();
+        lock(&self.folders).insert(path.into(), files);
+    }
+
+    /// Puts `read` in Ovra's extensions folder as `id`, as if its files
+    /// changed or were copied there behind Ovra's back.
+    pub fn put_installed(&self, id: &str, read: std::result::Result<ExtFolder, String>) {
+        lock(&self.installed).insert(id.to_owned(), read);
+    }
+
+    fn read(&self, folder: &Path) -> Result<ExtFolder> {
+        let folders = lock(&self.folders);
+        let files = folders
+            .get(folder)
+            .ok_or_else(|| not_found(folder.display()))?;
+        let manifest = files.get(MANIFEST_FILE).ok_or_else(|| {
+            ProtocolError::new(ErrorCode::BadRequest, format!("no {MANIFEST_FILE}"))
+        })?;
+        let manifest = Manifest::parse(manifest, false)
+            .map_err(|e| ProtocolError::new(ErrorCode::BadRequest, e.0))?;
+        let mut hash = Sha256::new();
+        for (name, bytes) in files {
+            hash.update(name.as_bytes());
+            hash.update([0]);
+            hash.update((bytes.len() as u64).to_le_bytes());
+            hash.update(bytes);
+        }
+        Ok(ExtFolder {
+            manifest,
+            hash: format!("{:x}", hash.finalize()),
+            files: files.len(),
+            bytes: files.values().map(|b| b.len() as u64).sum(),
+        })
+    }
+}
+
+impl Extensions for FakeExtensions {
+    fn inspect(&self, folder: &Path) -> Result<ExtFolder> {
+        self.read(folder)
+    }
+
+    fn add(&self, folder: &Path, expect: &str) -> Result<ExtFolder> {
+        let read = self.read(folder)?;
+        if read.hash != expect {
+            return Err(ProtocolError::new(
+                ErrorCode::Conflict,
+                "the folder changed since you looked at it",
+            ));
+        }
+        lock(&self.installed).insert(read.manifest.id.clone(), Ok(read.clone()));
+        Ok(read)
+    }
+
+    fn list(&self) -> Vec<ExtListed> {
+        lock(&self.installed)
+            .iter()
+            .map(|(id, read)| ExtListed {
+                id: id.clone(),
+                read: read.clone(),
+            })
+            .collect()
+    }
+
+    fn remove(&self, id: &str) -> Result<()> {
+        let read = lock(&self.installed)
+            .remove(id)
+            .ok_or_else(|| not_found(id))?;
+        lock(&self.removed).insert(id.to_owned(), read);
+        Ok(())
+    }
+
+    fn undo_remove(&self, id: &str) -> Result<()> {
+        let read = lock(&self.removed)
+            .remove(id)
+            .ok_or_else(|| not_found(id))?;
+        lock(&self.installed).insert(id.to_owned(), read);
+        Ok(())
+    }
+
+    fn accepted(&self) -> Result<Accepted> {
+        Ok(lock(&self.accepted).clone())
+    }
+
+    fn set_accepted(&self, accepted: &Accepted) -> Result<()> {
+        *lock(&self.accepted) = accepted.clone();
+        Ok(())
+    }
+}

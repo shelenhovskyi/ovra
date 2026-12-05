@@ -187,6 +187,8 @@ pub(crate) fn allows(request: &Request) -> bool {
         | Request::Stats(_) => false,
         // The simulator runs on the computer, for the person there.
         | Request::Simulator(_) => false,
+        // Extensions are added and switched at the computer (ADR 0031).
+        Request::Ext(_) => false,
     }
 }
 
@@ -223,6 +225,7 @@ pub(crate) fn shows(event: &Event) -> bool {
             | AgentsEvent::TextDelta { .. } => false,
         },
         Event::Projects(_)
+        | Event::Ext(_)
         | Event::Resources(_)
         | Event::Fs(_)
         | Event::Terminals(_)

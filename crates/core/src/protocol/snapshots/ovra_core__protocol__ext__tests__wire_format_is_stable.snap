@@ -1,0 +1,108 @@
+---
+source: crates/core/src/protocol/ext.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Ext(ExtRequest::List { project: Some(p1.clone()) }),\n    Request::Ext(ExtRequest::List { project: None }),\n    Request::Ext(ExtRequest::Inspect { folder: \"/home/a/csv\".into() }),\n    Request::Ext(ExtRequest::Add\n    { folder: \"/home/a/csv\".into(), hash: \"ab12\".into() }),\n    Request::Ext(ExtRequest::Remove { id: \"acme.csv-table\".into() }),\n    Request::Ext(ExtRequest::UndoRemove { id: \"acme.csv-table\".into() }),\n    Request::Ext(ExtRequest::Set { id: \"acme.csv-table\".into(), on: false }),\n    Request::Ext(ExtRequest::SetHere\n    { id: \"acme.csv-table\".into(), project: p1, on: false }),], \"responses\":\n    [Response::Ext(ExtResponse::List(vec![row, broken])),\n    Response::Ext(ExtResponse::Inspected(Inspected\n    {\n        id: \"acme.csv-table\".into(), name: \"CSV table\".into(), version:\n        \"1.3.0\".into(), description: \"Shows .csv files as a table.\".into(),\n        sentences: vec![\"Shows .csv files you open as \\\"Table\\\".\".into()],\n        hash: \"ab12\".into(), replaces: Some(\"1.2.0\".into()), asks: false,\n    })),], \"events\": [Event::from(ExtEvent::Changed)],\n})"
+---
+{
+  "events": [
+    {
+      "type": "ext.changed"
+    }
+  ],
+  "requests": [
+    {
+      "method": "ext.list",
+      "params": {
+        "project": "p1"
+      }
+    },
+    {
+      "method": "ext.list",
+      "params": {}
+    },
+    {
+      "method": "ext.inspect",
+      "params": {
+        "folder": "/home/a/csv"
+      }
+    },
+    {
+      "method": "ext.add",
+      "params": {
+        "folder": "/home/a/csv",
+        "hash": "ab12"
+      }
+    },
+    {
+      "method": "ext.remove",
+      "params": {
+        "id": "acme.csv-table"
+      }
+    },
+    {
+      "method": "ext.undo_remove",
+      "params": {
+        "id": "acme.csv-table"
+      }
+    },
+    {
+      "method": "ext.set",
+      "params": {
+        "id": "acme.csv-table",
+        "on": false
+      }
+    },
+    {
+      "method": "ext.set_here",
+      "params": {
+        "id": "acme.csv-table",
+        "on": false,
+        "project": "p1"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": [
+        {
+          "description": "Shows .csv files as a table.",
+          "id": "acme.csv-table",
+          "name": "CSV table",
+          "off_here": false,
+          "on": true,
+          "sentences": [
+            "Shows .csv files you open as \"Table\"."
+          ],
+          "state": "ready",
+          "version": "1.2.0"
+        },
+        {
+          "description": "",
+          "id": "acme.gone",
+          "name": "acme.gone",
+          "off_here": true,
+          "on": false,
+          "problem": "view/x is a link",
+          "sentences": [],
+          "state": "unreadable",
+          "version": ""
+        }
+      ],
+      "type": "ext.list"
+    },
+    {
+      "data": {
+        "asks": false,
+        "description": "Shows .csv files as a table.",
+        "hash": "ab12",
+        "id": "acme.csv-table",
+        "name": "CSV table",
+        "replaces": "1.2.0",
+        "sentences": [
+          "Shows .csv files you open as \"Table\"."
+        ],
+        "version": "1.3.0"
+      },
+      "type": "ext.inspected"
+    }
+  ]
+}

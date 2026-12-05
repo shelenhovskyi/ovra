@@ -1,0 +1,168 @@
+//! `ext.*`: the extensions the person added (ADR 0031,
+//! `docs/specs/extensions.md`). Nothing of an extension runs through these.
+
+use serde::{Deserialize, Serialize};
+
+use super::projects::ProjectId;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "method", content = "params")]
+pub enum ExtRequest {
+    /// Every extension in Ovra's extensions folder; `off_here` is for
+    /// `project`.
+    #[serde(rename = "ext.list")]
+    List {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        project: Option<ProjectId>,
+    },
+    /// Reads the folder the person picked (an absolute path) without
+    /// copying it: what it would bring.
+    #[serde(rename = "ext.inspect")]
+    Inspect { folder: String },
+    /// Copies the folder in. `hash` is the one `ext.inspect` showed; a
+    /// folder that changed since is refused (`conflict`).
+    #[serde(rename = "ext.add")]
+    Add { folder: String, hash: String },
+    /// Turns the extension off and moves it aside until Ovra starts again.
+    #[serde(rename = "ext.remove")]
+    Remove { id: String },
+    #[serde(rename = "ext.undo_remove")]
+    UndoRemove { id: String },
+    /// The switch on the extension's row; only for a `ready` one.
+    #[serde(rename = "ext.set")]
+    Set { id: String, on: bool },
+    /// "Off in this project", inverted: `on` is whether it is on in `project`.
+    #[serde(rename = "ext.set_here")]
+    SetHere {
+        id: String,
+        project: ProjectId,
+        on: bool,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "data")]
+pub enum ExtResponse {
+    #[serde(rename = "ext.list")]
+    List(Vec<ExtRow>),
+    #[serde(rename = "ext.inspected")]
+    Inspected(Inspected),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "data")]
+pub enum ExtEvent {
+    /// An extension was added, removed, put back or switched.
+    #[serde(rename = "ext.changed")]
+    Changed,
+}
+
+/// One extension in Ovra's extensions folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtRow {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    /// The extension's own words, shown apart from `sentences`.
+    pub description: String,
+    /// What it brings, in Ovra's words built from its manifest.
+    pub sentences: Vec<String>,
+    /// Whether its switch is on; never for one that is not `ready`.
+    pub on: bool,
+    /// Whether it is off in the project `ext.list` asked for.
+    pub off_here: bool,
+    pub state: ExtState,
+    /// Why the folder cannot be read, for `unreadable`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExtState {
+    /// Its files are the ones the person added.
+    Ready,
+    /// Its files changed since, or Ovra never added it: it stays off
+    /// until the person adds it again.
+    Changed,
+    /// Its folder cannot be read; `problem` says why.
+    Unreadable,
+}
+
+/// A folder the person picked, as `ext.add` would take it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Inspected {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub description: String,
+    pub sentences: Vec<String>,
+    /// Pass back to `ext.add`.
+    pub hash: String,
+    /// The version it replaces, when one with its id was added before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<String>,
+    /// Whether the person must read the sentences and press Add: a new
+    /// extension, or an update that brings more than they accepted. When
+    /// false, the front end adds it at once.
+    pub asks: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::{Event, Request, Response};
+
+    #[test]
+    fn wire_format_is_stable() {
+        let row = ExtRow {
+            id: "acme.csv-table".into(),
+            name: "CSV table".into(),
+            version: "1.2.0".into(),
+            description: "Shows .csv files as a table.".into(),
+            sentences: vec!["Shows .csv files you open as \"Table\".".into()],
+            on: true,
+            off_here: false,
+            state: ExtState::Ready,
+            problem: None,
+        };
+        let broken = ExtRow {
+            id: "acme.gone".into(),
+            name: "acme.gone".into(),
+            version: String::new(),
+            description: String::new(),
+            sentences: Vec::new(),
+            on: false,
+            off_here: true,
+            state: ExtState::Unreadable,
+            problem: Some("view/x is a link".into()),
+        };
+        let p1 = ProjectId("p1".into());
+        insta::assert_json_snapshot!(serde_json::json!({
+            "requests": [
+                Request::Ext(ExtRequest::List { project: Some(p1.clone()) }),
+                Request::Ext(ExtRequest::List { project: None }),
+                Request::Ext(ExtRequest::Inspect { folder: "/home/a/csv".into() }),
+                Request::Ext(ExtRequest::Add { folder: "/home/a/csv".into(), hash: "ab12".into() }),
+                Request::Ext(ExtRequest::Remove { id: "acme.csv-table".into() }),
+                Request::Ext(ExtRequest::UndoRemove { id: "acme.csv-table".into() }),
+                Request::Ext(ExtRequest::Set { id: "acme.csv-table".into(), on: false }),
+                Request::Ext(ExtRequest::SetHere { id: "acme.csv-table".into(), project: p1, on: false }),
+            ],
+            "responses": [
+                Response::Ext(ExtResponse::List(vec![row, broken])),
+                Response::Ext(ExtResponse::Inspected(Inspected {
+                    id: "acme.csv-table".into(),
+                    name: "CSV table".into(),
+                    version: "1.3.0".into(),
+                    description: "Shows .csv files as a table.".into(),
+                    sentences: vec!["Shows .csv files you open as \"Table\".".into()],
+                    hash: "ab12".into(),
+                    replaces: Some("1.2.0".into()),
+                    asks: false,
+                })),
+            ],
+            "events": [Event::from(ExtEvent::Changed)],
+        }));
+    }
+}

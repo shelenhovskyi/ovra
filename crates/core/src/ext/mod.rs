@@ -4,14 +4,17 @@
 //! brings more than the person accepted. Pure: nothing here reads files or
 //! runs anything.
 
+mod accepted;
+pub(crate) mod handle;
 mod manifest;
 mod reach;
 mod words;
 
+pub use accepted::{Accepted, AcceptedExt};
 pub use manifest::{
     Background, BackgroundRun, Command, Event, Formatter, Language, LintOutput, Linter,
     MANIFEST_FILE, MAX_MANIFEST_BYTES, Manifest, ManifestError, Run, Server, Setting, SettingKind,
-    Viewer, viewer_may_open,
+    Viewer, folder_path_ok, viewer_may_open,
 };
 pub use reach::adds_reach;
 pub use words::sentences;

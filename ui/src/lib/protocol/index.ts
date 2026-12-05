@@ -15,6 +15,7 @@ import type { BrowserEvent, BrowserRequest, BrowserResponse, BrowserResponseFor 
 import type { CatalogRequest, CatalogResponse } from "./catalog";
 import type { ContextRequest, ContextResponse, ContextResponseFor } from "./context";
 import type { CoordinatorEvent, CoordinatorRequest, CoordinatorResponse, CoordinatorResponseFor } from "./coordinator";
+import type { ExtEvent, ExtRequest, ExtResponse, ExtResponseFor } from "./ext";
 import type { FsEvent, FsRequest, FsResponse } from "./fs";
 import type { GitRequest, GitResponse, GitResponseFor } from "./git";
 import type { InfoEvent, InfoRequest, InfoResponse } from "./info";
@@ -48,6 +49,7 @@ export type * from "./browser";
 export type * from "./catalog";
 export type * from "./context";
 export type * from "./coordinator";
+export type * from "./ext";
 export type * from "./fs";
 export type * from "./git";
 // `review.ts` has its own `GitChange` (a review item's changed git file); the
@@ -113,7 +115,8 @@ export type Request =
   | SchedulesRequest
   | ShellRequest
   | StatsRequest
-  | CoordinatorRequest;
+  | CoordinatorRequest
+  | ExtRequest;
 
 export type Response =
   | InfoResponse
@@ -146,6 +149,7 @@ export type Response =
   | ShellResponse
   | StatsResponse
   | CoordinatorResponse
+  | ExtResponse
   | { type: "ok" };
 
 export type CoreEvent =
@@ -168,6 +172,7 @@ export type CoreEvent =
   | PrEvent
   | ResourcesEvent
   | PowerEvent
+  | ExtEvent
   | BoardEvent
   | RemoteEvent
   | SshEvent
@@ -408,4 +413,6 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                                               ? StatsResponseFor<R["method"]>
                                               : R extends SimulatorRequest
                                                 ? SimulatorResponseFor<R["method"]>
-                                                : never;
+                                                : R extends ExtRequest
+                                                  ? ExtResponseFor<R["method"]>
+                                                  : never;
