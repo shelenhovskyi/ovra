@@ -2,7 +2,7 @@
 // client's tests: it answers `initialize`, records what the client sends,
 // and answers requests from `answers`.
 
-import type { JsonRpcMessage, KnownServer, Request, ServerInfo } from "../../lib/protocol";
+import type { ExtDiagnostic, JsonRpcMessage, KnownServer, Request, ServerInfo } from "../../lib/protocol";
 import { CoreError } from "../../lib/transport";
 import { FakeCore } from "../fake-core";
 
@@ -24,6 +24,12 @@ export class FakeLspCore extends FakeCore {
       files: ["*.rs"],
     },
   ];
+  /** What `ext.format` answers: the text, null for no formatter, an error, or never. */
+  formatted: string | null | CoreError | "never" = null;
+  /** What `ext.lint` answers. */
+  linted: ExtDiagnostic[] = [];
+  /** Every `ext.format` and `ext.lint` call, in order. */
+  toolCalls: Request[] = [];
   /** Every `lsp.*` call, in order. */
   lspCalls: Request[] = [];
   /** Messages each server got, by server id. */
@@ -64,6 +70,14 @@ export class FakeLspCore extends FakeCore {
     if (request.method === "open.url") {
       this.opened.push(request.params.url);
       return { type: "ok" };
+    }
+    if (request.method === "ext.format" || request.method === "ext.lint") {
+      this.toolCalls.push(request);
+      if (request.method === "ext.lint") return { type: "ext.linted", data: this.linted };
+      const formatted = this.formatted;
+      if (formatted === "never") return new Promise(() => {});
+      if (formatted instanceof CoreError) throw formatted;
+      return { type: "ext.formatted", data: formatted };
     }
     if (!request.method.startsWith("lsp.")) return super.call(request);
     this.lspCalls.push(request);

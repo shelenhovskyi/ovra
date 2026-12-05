@@ -122,7 +122,7 @@ const LSP_ACTIONS: [LspAction, string, string?][] = [
   ["definition", "Go to definition", "F12"],
   ["references", "Find references", "Shift+F12"],
   ["rename", "Rename symbol", "F2"],
-  ["format", "Format document", "Shift+Alt+F"],
+  ["format", "Format file", "Shift+Alt+F"],
   ["hover", "Show hover at cursor", "Mod+Alt+I"],
   ["quick_fix", "Quick fix…", "Mod+."],
   ["next_problem", "Go to next problem", "F8"],

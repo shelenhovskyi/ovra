@@ -9,7 +9,7 @@ import { findReferences, LSPClient, LSPPlugin, languageServerExtensions } from "
 import { Prec, Text } from "@codemirror/state";
 import { EditorView, keymap, ViewPlugin } from "@codemirror/view";
 import type { JsonRpcMessage, KnownServer, LspStatus, ProjectId, ServerId, ServerInfo } from "../../lib/protocol";
-import type { Transport } from "../../lib/transport";
+import { CoreError, type Transport } from "../../lib/transport";
 import { languageServers } from "../../lsp/servers.svelte";
 import { openContextMenu } from "../../menu/context-menu.svelte";
 import { askOnProblems } from "../agent-context";
@@ -17,6 +17,7 @@ import type { Buffer, Buffers } from "../buffers.svelte";
 import { languageFor } from "../languages";
 import { actionKeys, keyboardHover, type LspAction, runAction } from "./actions";
 import { ServerChannel } from "./channel";
+import { formatterFor, formatWith } from "./format";
 import { problems } from "./problems.svelte";
 import { CODE_ACTION_CAPABILITIES, type CodeAction, quickFix } from "./quick-fix";
 import { renameAcross } from "./rename";
@@ -151,6 +152,11 @@ export class LanguageClients {
   action(action: LspAction): void {
     const view = this.shown?.view;
     const language = this.shown?.buffer.language;
+    // Without a server, the formatters installed for the file format it.
+    if (action === "format" && view && this.shown && !LSPPlugin.get(view)) {
+      void this.formatWithTool(view, this.shown.buffer.path);
+      return;
+    }
     if (
       !view ||
       !runAction(
@@ -167,11 +173,27 @@ export class LanguageClients {
     }
   }
 
+  private async formatWithTool(view: EditorView, path: string): Promise<void> {
+    try {
+      if (!(await formatWith(view, formatterFor(this.options.transport, this.options.project, path))))
+        this.options.note("No formatter is installed for this file.");
+    } catch (err) {
+      const text = err instanceof CoreError ? err.error.message : err instanceof Error ? err.message : String(err);
+      this.options.note(`${text.charAt(0).toUpperCase()}${text.slice(1).replace(/\.?$/, ".")}`);
+    }
+  }
+
   private context(client: () => LSPClient | null) {
     return {
       note: this.options.note,
       references: (view: EditorView) => this.references(view),
       quickFix: (view: EditorView) => this.quickFix(view),
+      formatter: (view: EditorView) => {
+        const uri = LSPPlugin.get(view)?.uri;
+        const path = uri ? pathOf(uri) : null;
+        if (path !== null) void this.formatWithTool(view, path);
+        return path !== null;
+      },
       serverName: () => {
         const mine = client();
         for (const server of this.servers.values()) if (server.client === mine) return server.info.name;
@@ -189,12 +211,21 @@ export class LanguageClients {
   }
 
   private async connect(buffer: Buffer): Promise<void> {
-    const language = buffer.language ? LANGUAGES[buffer.language.id] : undefined;
+    const language = (buffer.language && LANGUAGES[buffer.language.id]) || (await this.byFiles(buffer.path));
     if (!language) return;
     const server = await this.server(language.server);
     if (!server || server.buffers.has(buffer)) return;
     server.buffers.add(buffer);
     buffer.setLanguageServer(server.client.plugin(uriOf(buffer.path), language.languageId));
+  }
+
+  /** The language of a known server whose file names `path` matches: one an extension brings, or one this table lacks. */
+  private async byFiles(path: string): Promise<{ server: string; languageId: string } | undefined> {
+    const status = await this.lspStatus();
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    const matches = (pattern: string) => (pattern.startsWith("*") ? name.endsWith(pattern.slice(1)) : name === pattern);
+    const known = status?.known.find((k) => k.files.some(matches));
+    return known && { server: known.language, languageId: known.language };
   }
 
   private server(language: string): Promise<Server | null> {

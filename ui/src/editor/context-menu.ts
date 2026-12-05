@@ -83,7 +83,7 @@ export function editorMenu(view: EditorView, root: string | null, path: string, 
     canRun(view, "definition") && commandItem("editor.lsp_definition", "Go to definition"),
     canRun(view, "references") && commandItem("editor.lsp_references", "Find references"),
     canRun(view, "rename") && !state.readOnly && commandItem("editor.lsp_rename", "Rename symbol"),
-    canRun(view, "format") && !state.readOnly && commandItem("editor.lsp_format", "Format document"),
+    canRun(view, "format") && !state.readOnly && commandItem("editor.lsp_format", "Format file"),
     "separator",
     ...pathEntries(root, path),
   ];

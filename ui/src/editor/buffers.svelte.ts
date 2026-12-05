@@ -38,7 +38,7 @@ import { drawSelection, EditorView, highlightActiveLine, type KeyBinding, keymap
 import { SvelteMap } from "svelte/reactivity";
 import { isApple, matchesShortcut, parseShortcut } from "../keys/shortcut";
 import { motionReduced } from "../kit/motion";
-import type { FileContent, ProjectId } from "../lib/protocol";
+import type { ExtDiagnostic, FileContent, ProjectId } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 import { agentPartsExtension } from "./agent-parts";
 import type { AutoSaver } from "./autosave";
@@ -55,7 +55,8 @@ import { dedentLines, fileIndentation, indentLines, indentTab, newlineKeepIndent
 import { type EditHost, inlineEditExtension } from "./inline-edit";
 import { commentTokens, type Language, languageFor, languageSource } from "./languages";
 import type { LocalHistory, VersionReason } from "./local-history";
-import { formatBeforeSave } from "./lsp/format";
+import { formatBeforeSave, formatterFor } from "./lsp/format";
+import { diagnosticsIn, hasLinted, linted, setLinted } from "./lsp/lint";
 import { editorPrefs } from "./prefs.svelte";
 import { goToLine, runSearch, searchPhrases } from "./search";
 import { detectIndent, lineEndingOf } from "./status.svelte";
@@ -334,7 +335,8 @@ export class Buffer {
    */
   async save(overwrite = false, automatic = false): Promise<boolean> {
     await this.loaded;
-    if (editorPrefs.formatOnSave && this.view && this.status === "ready") await formatBeforeSave(this.view);
+    if (editorPrefs.formatOnSave && this.view && this.status === "ready")
+      await formatBeforeSave(this.view, formatterFor(this.options.transport, this.options.project, this.path));
     this.applySaveRules(automatic);
     const doc = this.current?.doc;
     if (!doc) return false;
@@ -357,6 +359,7 @@ export class Buffer {
       this.error = null;
       this.changed();
       this.git.changed();
+      void this.lint();
       return true;
     } catch (err) {
       if (err instanceof CoreError && err.code === "conflict") {
@@ -453,6 +456,26 @@ export class Buffer {
     this.unsaved = this.dirty ? this.state.doc.toString() : null;
     if (!this.dirty) this.options.drafts.remove(this.options.project, this.path);
     this.status = "ready";
+    void this.lint();
+  }
+
+  /** Shows what the project's linters find in the text (`ext.lint`), when it opens and after each save. */
+  private async lint(): Promise<void> {
+    const doc = this.current?.doc;
+    if (!doc || this.heavy) return;
+    let found: ExtDiagnostic[];
+    try {
+      const params = { project: this.options.project, path: this.path, text: doc.toString() };
+      found = (await this.options.transport.call({ method: "ext.lint", params })).data;
+    } catch {
+      return; // No linter here: nothing to show.
+    }
+    const state = this.current;
+    // Findings for text the person has changed since would point at the wrong places.
+    if (!state || state.doc !== doc || (found.length === 0 && !hasLinted(state))) return;
+    const spec = setLinted(state, diagnosticsIn(doc, found));
+    if (this.view) this.view.dispatch(spec);
+    else this.state = state.update(spec).state;
   }
 
   /** Replaces the text with a fresh state, so undo cannot bring back text from before. */
@@ -585,7 +608,7 @@ export class Buffer {
       searchPhrases,
       this.highlight ? treeSitterHighlighting(this.highlight, { edits: !mirror }) : [],
       // Language features live in the buffer's own view.
-      mirror ? [] : this.server.of(this.serverExtension),
+      mirror ? [] : [this.server.of(this.serverExtension), linted],
       gitExtension({ file: this.git, dirty: () => this.dirty, saved: () => this.saved }),
       agentPartsExtension(),
       inlineEditExtension(this.askEdit),

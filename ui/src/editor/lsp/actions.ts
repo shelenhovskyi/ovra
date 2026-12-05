@@ -20,6 +20,8 @@ type Context = {
   references: (view: EditorView) => boolean;
   /** Offers the server's fixes at the cursor. */
   quickFix: (view: EditorView) => boolean;
+  /** Formats with the formatters installed for the file, for a server that cannot. */
+  formatter: (view: EditorView) => boolean;
 };
 
 /** What each action needs from the server, and how to say it lacks it. */
@@ -49,8 +51,10 @@ export function runAction(view: EditorView, action: LspAction, context: Context)
   const plugin = LSPPlugin.get(view);
   if (action === "next_problem") return nextDiagnostic(view);
   if (!plugin) return false;
+  const capabilities = plugin.client.serverCapabilities as Record<string, unknown> | null;
+  if (action === "format" && !supports(capabilities, action)) return context.formatter(view);
   const need = NEEDS[action];
-  if (need && !supports(plugin.client.serverCapabilities as Record<string, unknown> | null, action)) {
+  if (need && !supports(capabilities, action)) {
     context.note(`${context.serverName(plugin)} cannot ${need[1]}.`);
     return true;
   }

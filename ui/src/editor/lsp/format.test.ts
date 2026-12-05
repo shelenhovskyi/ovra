@@ -1,13 +1,15 @@
 import { LSPPlugin } from "@codemirror/lsp-client";
+import { Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { CoreError } from "../../lib/transport";
 import { Buffers } from "../buffers.svelte";
 import { Drafts } from "../drafts.svelte";
 import { MemoryStorage } from "../fake-core";
 import { editorPrefs } from "../prefs.svelte";
 import { LanguageClients } from "./clients";
 import { FakeLspCore } from "./fake-server";
-import { FORMAT_ON_SAVE_TIMEOUT_MS } from "./format";
+import { changeTo, FORMAT_ON_SAVE_TIMEOUT_MS } from "./format";
 
 beforeAll(() => {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
@@ -106,4 +108,53 @@ test("a server that does not answer in time does not hold the save", async () =>
   expect(await saved).toBe(true);
   expect(core.got("s1", "textDocument/formatting")).toHaveLength(1);
   expect(disk()).toBe("let  x=1;\n\n");
+});
+
+test("a server that cannot format leaves it to the formatter installed for the file", async () => {
+  editorPrefs.formatOnSave = true;
+  const { core, buffer, disk } = await edited((c) => {
+    c.capabilities = {};
+    c.formatted = "let x = 1;\n";
+  });
+  expect(await buffer.save()).toBe(true);
+  expect(disk()).toBe("let x = 1;\n");
+  expect(core.got("s1", "textDocument/formatting")).toHaveLength(0);
+  expect(core.toolCalls.filter((c) => c.method === "ext.format")).toMatchObject([
+    { params: { project: "p1", path: "a.ts", text: "let  x=1;\n\n" } },
+  ]);
+});
+
+test("a server that formats is used, and the formatters are not asked", async () => {
+  editorPrefs.formatOnSave = true;
+  const { core, buffer } = await edited((c) => {
+    c.formatted = "never this";
+  });
+  expect(await buffer.save()).toBe(true);
+  expect(core.toolCalls.filter((c) => c.method === "ext.format")).toHaveLength(0);
+});
+
+test("a formatter that fails or is slow saves the text as it is", async () => {
+  editorPrefs.formatOnSave = true;
+  const failing = await edited((c) => {
+    c.capabilities = {};
+    c.formatted = new CoreError({ code: "unavailable", message: "formatters run only with the sandbox on" });
+  });
+  expect(await failing.buffer.save()).toBe(true);
+  expect(failing.disk()).toBe("let  x=1;\n\n");
+
+  const slow = await edited((c) => {
+    c.capabilities = {};
+    c.formatted = "never";
+  });
+  vi.useFakeTimers();
+  const saved = slow.buffer.save();
+  await vi.advanceTimersByTimeAsync(FORMAT_ON_SAVE_TIMEOUT_MS);
+  expect(await saved).toBe(true);
+  expect(slow.disk()).toBe("let  x=1;\n\n");
+});
+
+test("a formatter's text lands as one change over the part that differs", () => {
+  expect(changeTo(Text.of(["a  = 1", "b"]), "a = 1\nb")).toEqual({ from: 2, to: 3, insert: "" });
+  expect(changeTo(Text.of(["same"]), "same")).toBeNull();
+  expect(changeTo(Text.of(["aa"]), "aaa")).toEqual({ from: 2, to: 2, insert: "a" });
 });

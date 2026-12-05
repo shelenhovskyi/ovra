@@ -3,6 +3,7 @@ import { jumpToDefinition, LSPPlugin, renameSymbol } from "@codemirror/lsp-clien
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { CoreError } from "../../lib/transport";
 import { languageServers } from "../../lsp/servers.svelte";
 import { closeContextMenu, contextMenu } from "../../menu/context-menu.svelte";
 import { type Buffer, Buffers } from "../buffers.svelte";
@@ -76,7 +77,7 @@ function setup(core = new FakeLspCore()) {
     buffers.close();
     view.destroy();
   });
-  return { core, view, notes, show, buffers, kept };
+  return { core, view, notes, show, buffers, kept, clients };
 }
 
 const until = (check: () => void) => vi.waitFor(check, { interval: 1, timeout: 500 });
@@ -97,7 +98,8 @@ test("starts a server only for a trusted project with the server installed", asy
   core.trusted = true;
   await show("main.rs"); // rust-analyzer is known but not installed
   await settle();
-  expect(methods(core)).toEqual(["lsp.status", "lsp.status"]);
+  // notes.txt asks too: a known server (an extension's) may serve it.
+  expect(methods(core)).toEqual(["lsp.status", "lsp.status", "lsp.status"]);
   await show("src/c.tsx");
   await until(() => expect(core.got("s1", "textDocument/didOpen")).toHaveLength(1));
   expect(core.lspCalls.find((c) => c.method === "lsp.start")?.params).toEqual({
@@ -289,7 +291,9 @@ test("actions the server cannot do say so, and failed requests become a note", a
   const key = (init: KeyboardEventInit) => view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", init));
   await until(() => expect(LSPPlugin.get(view)?.client.serverCapabilities).toBeTruthy());
   key({ key: "f", code: "KeyF", keyCode: 70, shiftKey: true, altKey: true });
-  expect(notes).toEqual(["fake cannot format this file."]);
+  // The server cannot format, so the formatters installed for the file are asked.
+  await until(() => expect(notes).toEqual(["No formatter is installed for this file."]));
+  expect(core.toolCalls.map((c) => c.method)).toEqual(["ext.lint", "ext.format"]);
   expect(core.got("s1", "textDocument/formatting")).toHaveLength(0);
   LSPPlugin.get(view)?.reportError("Rename request failed", new Error("boom"));
   expect(notes.at(-1)).toBe("Rename request failed: boom");
@@ -426,4 +430,64 @@ test("quick fixes at the cursor land as unsaved edits; command-only fixes are no
   core.answers["textDocument/codeAction"] = [];
   fix();
   await until(() => expect(notes.at(-1)).toBe("No quick fixes here."));
+});
+
+test("a file of a language an extension brings gets that extension's server", async () => {
+  const core = new FakeLspCore();
+  core.known.push({ language: "zig", name: "zls", path: "/bin/zls", install: "", files: ["*.zig"] });
+  core.put("src/a.zig", "const x = 1;\n");
+  const { show } = setup(core);
+  await show("src/a.zig");
+  await until(() => expect(core.got("s1", "textDocument/didOpen")).toHaveLength(1));
+  expect(core.lspCalls.find((c) => c.method === "lsp.start")?.params).toEqual({ project: "p1", language: "zig" });
+  expect(core.got("s1", "textDocument/didOpen")[0]?.params).toMatchObject({ textDocument: { languageId: "zig" } });
+});
+
+test("without a server that formats, Format file uses the formatter installed for the file", async () => {
+  const core = new FakeLspCore();
+  const { view, notes, show, clients } = setup(core);
+  const buffer = await show("notes.txt");
+  core.formatted = "hello, world\n";
+  clients.action("format");
+  await until(() => expect(view.state.doc.toString()).toBe("hello, world\n"));
+  expect(core.toolCalls.at(-1)).toMatchObject({ params: { project: "p1", path: "notes.txt", text: "hello\n" } });
+  expect(buffer.dirty).toBe(true);
+
+  core.formatted = new CoreError({ code: "unavailable", message: "formatters run only with the sandbox on" });
+  clients.action("format");
+  await until(() => expect(notes.at(-1)).toBe("Formatters run only with the sandbox on."));
+});
+
+test("a linter's findings show beside the server's diagnostics", async () => {
+  const core = new FakeLspCore();
+  core.linted = [
+    {
+      line: 2,
+      column: 1,
+      end_line: null,
+      end_column: null,
+      severity: "warning",
+      message: "x again",
+      source: "Lint",
+      code: "W1",
+    },
+  ];
+  const { view, show } = setup(core);
+  await show("src/a b.ts");
+  await until(() => expect(core.got("s1", "textDocument/didOpen")).toHaveLength(1));
+  const found = () => {
+    const all: [number, number, string, string | undefined][] = [];
+    forEachDiagnostic(view.state, (d, from, to) => all.push([from, to, d.message, d.source]));
+    return all;
+  };
+  await until(() => expect(found()).toEqual([[13, 15, "x again", "Lint W1"]]));
+  const range = { start: { line: 0, character: 6 }, end: { line: 0, character: 7 } };
+  core.push("s1", {
+    method: "textDocument/publishDiagnostics",
+    params: { uri: A, version: 0, diagnostics: [{ range, severity: 1, message: "x is unused" }] },
+  });
+  expect(found()).toEqual([
+    [6, 7, "x is unused", undefined],
+    [13, 15, "x again", "Lint W1"],
+  ]);
 });
