@@ -292,9 +292,12 @@ function show(tab: SideTab): void {
     {/snippet}
     {#snippet meta()}
       <TaskState said={SAID_BELOW.has(waits.box.kind)} info={stateInfo} />
-      <!-- Ovra kept it itself: Undo stands beside "Kept automatically", not only in More (DYS-1);
-           while the task still works or asks, no word says what it would undo, and More has it. -->
-      {#if stateWord === "kept" && review.undoable.some((i) => i.auto_kept)}<UndoDecision {review} />{/if}
+      <!-- Ovra kept it itself: Undo stands beside "Kept automatically", not only in More (DYS-1),
+           and beside "Discarded", where Discard's own line says it is; while the task still works
+           or asks, no word says what it would undo, and More has it. -->
+      {#if (stateWord === "kept" && review.undoable.some((i) => i.auto_kept)) || (stateWord === "discarded" && review.undoable.length > 0)}<UndoDecision
+          {review}
+        />{/if}
       <!-- Nothing asks at Bypass: said in red where the task is read, and one press away from changing it. -->
       {#if info.access === "bypass"}
         <button type="button" class="bypass" title={BYPASS_MARK} data-testid="task-bypass" onclick={() => (accessOpen = true)}

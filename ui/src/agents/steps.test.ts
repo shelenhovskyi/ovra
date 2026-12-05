@@ -237,6 +237,9 @@ describe("notes", () => {
     expect(noteLine("Worker lint had its work rejected by the person; its changes were discarded.")).toBe(
       "You discarded lint",
     );
+    expect(
+      noteLine("Worker lint had the discard of its work undone by the person; its changes wait for review again."),
+    ).toBe("You brought back lint");
   });
 
   it("says a failed turn and that it goes on, without the agent's wording or wrapper", () => {

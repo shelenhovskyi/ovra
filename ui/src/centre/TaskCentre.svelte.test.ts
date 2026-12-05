@@ -345,3 +345,22 @@ it("leads a part's page back through its task to the Coordinator", async () => {
   document.querySelector<HTMLButtonElement>("[data-testid=crumb-coordinator]")?.click();
   expect(workspace.selected).toBe("coordinator");
 });
+
+it("stands Undo beside Discarded in the header, where Discard's line says it is", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the typo", { state: "idle" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  workspace.openTask("s1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  reviewInbox(core).items = [review("r1", { session: "s1", mode: "isolated", state: "rejected", can_undo: true })];
+  await settle();
+  const header = document.querySelector("[data-testid=centre]");
+  expect(header?.querySelector("[data-testid=task-state]")?.textContent).toContain("Discarded");
+  expect(header?.querySelector("[data-testid=review-undo]")?.textContent).toBe("Undo");
+  // Its day is over: nothing to undo, no button.
+  reviewInbox(core).items = [review("r1", { session: "s1", mode: "isolated", state: "rejected", can_undo: false })];
+  await settle();
+  expect(header?.querySelector("[data-testid=review-undo]")).toBeNull();
+});

@@ -123,6 +123,8 @@ const BY_PERSON: [RegExp, string][] = [
   // The lead settled it on the person's words (ADR 0030): the person's decision.
   [/^had its work kept by you on the person's words/, "You kept"],
   [/^had its work discarded by you on the person's words/, "You discarded"],
+  // Undo of a discard (`review.undo_reject`).
+  [/^had the discard of its work undone by the person/, "You brought back"],
 ];
 
 type Said = { name: string; what: string; you: string | null };
