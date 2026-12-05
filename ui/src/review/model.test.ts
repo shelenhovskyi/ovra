@@ -176,7 +176,7 @@ describe("the decision bar's words", () => {
       "Not kept automatically: 3 files changed in your project too.",
     );
     expect(heldLine([review("a", { held: { kind: "tests" } })])).toBe(
-      "Not kept automatically: it deletes, skips or weakens a test.",
+      "Not kept automatically: it changes an existing test.",
     );
   });
 });

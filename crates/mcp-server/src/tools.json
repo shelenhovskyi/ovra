@@ -101,7 +101,7 @@
   },
   {
     "name": "request_review",
-    "description": "Put work in the person's review inbox. A worker calls it for its own work; the coordinator may call it for a worker with agent_id. The person keeps or discards it; the coordinator may do so with settle_review only when the person's own words ask for it.",
+    "description": "Put work up for the person's review. A worker calls it for its own work; the coordinator may call it for a worker with agent_id. The person keeps or discards it; the coordinator may do so with settle_review only when the person's own words ask for it.",
     "inputSchema": {
       "type": "object",
       "properties": {
