@@ -326,3 +326,58 @@ fn ovra_data_inside_a_folder_a_server_reads_stays_hidden_but_its_cache() {
     );
     assert!(line.is_ok(), "{:?}", line.err());
 }
+
+#[test]
+fn the_projects_secret_files_are_covered_last_where_their_links_lead() {
+    let root = Root::new("server-hide");
+    let project = root.dir("project");
+    let env = root.file("project/.env");
+    let secrets = root.dir("project/config/secrets");
+    let inside = root.file("project/config/secrets/db.key");
+    let key = root.file("project/keys/real.pem");
+    std::os::unix::fs::symlink(&key, project.join("linked.pem")).unwrap();
+    let cache = root.dir("data/lsp/p1/ext.a.formatter0");
+    let setup = root.setup("/usr/bin");
+    let mut profile = server(&project, &cache);
+    profile.hide = vec![
+        env.clone(),
+        inside,
+        secrets.clone(),
+        project.join("linked.pem"),
+        project.join(".env.missing"),
+    ];
+    let plan = Plan::server(&setup, &profile).unwrap();
+    let n = plan.mounts.len();
+    // The folder covers the key in it; the link's target is covered.
+    assert_eq!(
+        plan.mounts[n - 3..],
+        [
+            Mount::Tmpfs(secrets),
+            Mount::Null(env),
+            Mount::Null(key.clone()),
+        ]
+    );
+    let line = plan.line(
+        Path::new("/usr/bin/bwrap"),
+        &setup.helper,
+        Landlock::Try,
+        server_line(Path::new("/bin/sh"), &cache),
+        &outer_env(),
+    );
+    assert!(line.is_ok(), "{:?}", line.err());
+
+    // A secret folder that leads out of the project, or to it, is refused.
+    let outside = root.dir("elsewhere/secrets");
+    for target in [&outside, &project] {
+        let link = project.join("secrets");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(target, &link).unwrap();
+        profile.hide = vec![link];
+        let refused = Plan::server(&setup, &profile).unwrap_err();
+        assert!(
+            refused.message.contains("cannot keep"),
+            "{}",
+            refused.message
+        );
+    }
+}

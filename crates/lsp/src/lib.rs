@@ -9,6 +9,7 @@ mod env;
 mod frame;
 mod known;
 mod process;
+mod secrets;
 mod tool;
 
 use std::ffi::OsString;
@@ -86,7 +87,12 @@ impl LanguageServers for Servers {
     fn run_tool(&self, run: ToolRun) -> BoxFuture<'_, Result<ToolOutput>> {
         Box::pin(async move {
             let path = ovra_core::child_path::or_inherited(std::env::var_os("PATH"));
-            let line = tool::line(self.sandbox.as_ref(), &self.caches, &run, path.as_deref())?;
+            let (sandbox, caches) = (self.sandbox.clone(), self.caches.clone());
+            let (line, run) = tokio::task::spawn_blocking(move || {
+                tool::line(sandbox.as_ref(), &caches, &run, path.as_deref()).map(|line| (line, run))
+            })
+            .await
+            .map_err(|e| ProtocolError::new(ErrorCode::Internal, e.to_string()))??;
             tool::output(&line, run.input, run.timeout, &run.program).await
         })
     }
@@ -139,7 +145,11 @@ impl Servers {
                     project: spec.root.clone(),
                     cache_dir: cache,
                     read: Vec::new(),
-                    hide: Vec::new(),
+                    // An extension's server may format files too.
+                    hide: match ext {
+                        Some(_) => secrets::in_project(&spec.root)?,
+                        None => Vec::new(),
+                    },
                     network: ProfileNetwork::Blocked,
                 };
                 // Never falls back to running it unsandboxed.

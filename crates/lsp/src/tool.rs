@@ -1,7 +1,7 @@
 //! One run of a formatter or linter (`docs/specs/extensions.md`, level 2):
 //! a bare program from the absolute entries of `PATH`, only through the
-//! sandbox with a server's profile, the file's text on stdin, its stdout
-//! up to a cap, cut off at a timeout.
+//! sandbox with a server's profile that hides the project's secrets, the
+//! file's text on stdin, its stdout up to a cap, cut off at a timeout.
 
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
@@ -20,6 +20,7 @@ use crate::known;
 
 /// The sandboxed command line of `run`, with `path` as `PATH`. Nothing
 /// runs without a sandbox, and nothing but a bare name found on `PATH`.
+/// Looks through the project for secrets: call it off the async threads.
 pub(crate) fn line(
     sandbox: &dyn Sandbox,
     caches: &Path,
@@ -70,7 +71,7 @@ pub(crate) fn line(
         project: run.root.clone(),
         cache_dir: cache,
         read: Vec::new(),
-        hide: Vec::new(),
+        hide: crate::secrets::in_project(&run.root)?,
         network: ProfileNetwork::Blocked,
     };
     sandbox.wrap_server(&profile, line).map_err(|e| {

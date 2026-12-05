@@ -94,3 +94,25 @@ async fn output_past_the_cap_is_cut() {
     let (out, cut) = capped(&b"abcd"[..], 4).await.expect("read");
     assert_eq!((out.as_slice(), cut), (&b"abcd"[..], false));
 }
+
+#[test]
+fn a_tool_never_reads_the_projects_secrets() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let path = installed(dir.path());
+    let project = dir.path().join("project");
+    std::fs::create_dir_all(project.join("src")).expect("mkdir");
+    std::fs::write(project.join(".env"), "TOKEN=1").expect("write");
+    std::fs::write(project.join("src/a.ts"), "").expect("write");
+    let sandbox = Arc::new(FakeSandbox::available());
+    let mut tool = run("fmt");
+    tool.root = project.clone();
+    line(
+        sandbox.as_ref(),
+        &dir.path().join("lsp"),
+        &tool,
+        Some(&path),
+    )
+    .expect("line");
+    let profiles = sandbox.servers.lock().expect("lock").clone();
+    assert_eq!(profiles[0].hide, [project.join(".env")]);
+}

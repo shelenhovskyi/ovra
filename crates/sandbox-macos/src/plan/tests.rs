@@ -317,6 +317,23 @@ fn a_language_server() {
         "{shown}"
     );
     assert!(!shown.contains("--env ANTHROPIC_API_KEY"), "{shown}");
+    // The project's secrets are never read, also where a link leads.
+    let key = root.file("projects/app/keys/real.pem");
+    std::os::unix::fs::symlink(&key, root.0.join("projects/app/linked.pem")).unwrap();
+    let mut hiding = profile.clone();
+    let env = root.0.join("projects/app/.env");
+    hiding.hide = vec![env.clone(), root.0.join("projects/app/linked.pem")];
+    let plan = Plan::server(&setup, &hiding, &line).unwrap();
+    for hidden in [
+        env,
+        root.0.join("projects/app/linked.pem"),
+        real(&key).unwrap(),
+    ] {
+        assert!(
+            plan.never.contains(&Pattern::Under(hidden.clone())),
+            "{hidden:?}"
+        );
+    }
     let mut outside = profile.clone();
     outside.cache_dir = root.dir("data/elsewhere");
     assert!(Plan::server(&setup, &outside, &line).is_err());

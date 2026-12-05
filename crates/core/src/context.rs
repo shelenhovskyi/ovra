@@ -488,7 +488,7 @@ fn path_warning(path: &str) -> Option<ContextWarning> {
 
 /// Whether `path` (`/` separators) names a file that usually holds a
 /// secret, or one in a folder of such files: what always asks (ADR 0019).
-pub(crate) fn names_secret(path: &str) -> bool {
+pub fn names_secret(path: &str) -> bool {
     let names: Vec<String> = path.split('/').map(str::to_lowercase).collect();
     let Some((file, folders)) = names.split_last() else {
         return false;

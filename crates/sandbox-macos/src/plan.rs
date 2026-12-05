@@ -569,9 +569,10 @@ impl Plan {
         Ok(plan)
     }
 
-    /// The sandbox of a language server (ADR 0007): the project read-only,
-    /// its cache folder the only writable one, no agent's state, never a
-    /// network or a Unix socket.
+    /// The sandbox of a language server (ADR 0007): the project read-only
+    /// but its secrets (`ServerProfile::hide`) unreadable, its cache folder
+    /// the only writable one, no agent's state, never a network or a Unix
+    /// socket.
     pub(crate) fn server(
         setup: &Setup,
         profile: &ServerProfile,
@@ -609,6 +610,15 @@ impl Plan {
         for read in &profile.read {
             if let Ok(read) = real(read) {
                 plan.read.push(read);
+            }
+        }
+        // The project's secrets, by name and where a link leads.
+        for path in &profile.hide {
+            plan.never.push(Pattern::Under(path.clone()));
+            if let Ok(target) = real(path)
+                && target != *path
+            {
+                plan.never.push(Pattern::Under(target));
             }
         }
         plan.write.push(cache.clone());

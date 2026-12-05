@@ -2,7 +2,7 @@
 //! Built from the agent plan's parts, without the agent's own state: the
 //! project read-only, its cache folder the only writable one besides the
 //! private temporary folders, the user's package caches read-only, and no
-//! network at all.
+//! network at all. The profile's secret files are covered.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -126,7 +126,7 @@ impl Plan {
         // Ovra's hidden folders inside a folder bound above (a project that
         // holds `.ovra-data`) are hidden again, and the cache bound back.
         let before = plan.mounts.len();
-        for hidden in hidden {
+        for hidden in hidden.clone() {
             let covered = plan.mounts[before..]
                 .iter()
                 .any(|m| matches!(m, Mount::Tmpfs(t) if hidden.starts_with(t)));
@@ -143,7 +143,54 @@ impl Plan {
         if cache_hidden {
             plan.mounts.push(Mount::Rw(cache));
         }
+        plan.cover_hidden(&project, &hidden, &profile.hide)?;
         Ok(plan)
+    }
+
+    /// Covers the profile's `hide` last, so nothing bound later shows them
+    /// again: a file by `/dev/null`, a folder by an empty one, each where
+    /// its links lead. What is missing or in Ovra's hidden folders is left
+    /// out. A folder outside the project, or the project itself, is
+    /// refused: covering it would hide what the program needs, or not
+    /// enough.
+    fn cover_hidden(&mut self, project: &Path, hidden: &[PathBuf], hide: &[PathBuf]) -> Result<()> {
+        let mut folders = Vec::new();
+        let mut files = Vec::new();
+        for path in hide {
+            let Ok(meta) = std::fs::metadata(path) else {
+                continue;
+            };
+            let path = real(path)?;
+            if hidden.iter().any(|h| path.starts_with(h)) {
+                continue;
+            }
+            if !meta.is_dir() {
+                files.push(path);
+            } else if path.starts_with(project) && path != project {
+                folders.push(path);
+            } else {
+                return Err(invalid(format!(
+                    "{} leads to {}, which the sandbox cannot keep from a formatter or linter",
+                    "a secret folder of the project",
+                    path.display()
+                )));
+            }
+        }
+        // A folder before what is in it, which it covers anyway.
+        folders.sort();
+        folders.dedup();
+        let mut covered: Vec<PathBuf> = Vec::new();
+        for folder in folders {
+            if !covered.iter().any(|c| folder.starts_with(c)) {
+                covered.push(folder);
+            }
+        }
+        files.sort();
+        files.dedup();
+        files.retain(|f| !covered.iter().any(|c| f.starts_with(c)));
+        self.mounts.extend(covered.into_iter().map(Mount::Tmpfs));
+        self.mounts.extend(files.into_iter().map(Mount::Null));
+        Ok(())
     }
 
     /// The user's own package caches ([`CACHES`]), read-only where they
