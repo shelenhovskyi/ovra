@@ -46,6 +46,8 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         // Questions that wait: read the board, answer as the person.
         json!({"method": "board.list", "params": {"task": "t1"}}),
         json!({"method": "board.answer", "params": {"task": "t1", "question": "b1", "text": "Keep"}}),
+        // Changing an answer Ovra or the person gave, as the desktop words it.
+        json!({"method": "board.post", "params": {"task": "t1", "text": "Changed my answer to b1 (\"Keep?\"): Drop"}}),
     ];
     for value in allowed {
         assert!(allows(&request(value.clone())), "{value} should be allowed");
@@ -115,7 +117,7 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "coordinator.send", "params": {"project": "p1", "text": "x"}}),
         json!({"method": "coordinator.start_over", "params": p}),
         json!({"method": "coordinator.undo_start_over", "params": {"project": "p1", "id": 1}}),
-        // Notes and the 30-minute rule stay on the computer.
+        // Other notes and the 30-minute rule stay on the computer.
         json!({"method": "board.post", "params": {"task": "t1", "text": "x"}}),
         json!({"method": "board.set_take_recommended", "params": {"on": true}}),
         // The week and its look back are read and acted on at the computer.

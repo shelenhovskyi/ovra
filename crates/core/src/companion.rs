@@ -148,12 +148,14 @@ pub(crate) fn allows(request: &Request) -> bool {
             | ReviewRequest::SetAutoKeep { .. } => false,
         },
         // Questions that wait: the phone reads a task's board and answers
-        // the questions on it (docs/specs/deferred-questions.md); notes and
-        // the 30-minute rule stay on the computer.
+        // the questions on it (docs/specs/deferred-questions.md). Of notes it
+        // posts only the one that changes an answer already given, by Ovra's
+        // 30-minute rule or by the person; other notes and the rule itself
+        // stay on the computer.
         Request::Board(r) => match r {
             BoardRequest::List { .. } | BoardRequest::Answer { .. } => true,
-            BoardRequest::Post { .. }
-            | BoardRequest::TakeRecommended
+            BoardRequest::Post { text, .. } => text.starts_with("Changed my answer to "),
+            BoardRequest::TakeRecommended
             | BoardRequest::SetTakeRecommended { .. } => false,
         },
         Request::Fs(_)
