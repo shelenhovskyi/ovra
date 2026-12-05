@@ -13,6 +13,16 @@ export function duration(token: string): number {
   return value.endsWith("ms") ? ms : ms * 1000;
 }
 
+/** The person asked their system for less motion: no blinking cursors either. */
+export function motionReduced(): boolean {
+  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** How script scrolls: smoothly, unless reduced motion set `--dur-3` to 0. */
+export function scrollBehavior(): ScrollBehavior {
+  return duration("--dur-3") > 0 ? "smooth" : "auto";
+}
+
 /** The `--ease-out` token, for motion drawn from script. */
 export function easing(): string {
   return getComputedStyle(document.documentElement).getPropertyValue("--ease-out").trim() || "ease-out";

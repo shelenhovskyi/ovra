@@ -239,6 +239,20 @@ describe("notes", () => {
     );
   });
 
+  it("says a failed turn and that it goes on, without the agent's wording or wrapper", () => {
+    const text =
+      'Ovra: your last turn failed. Go on with the task from where it stopped. The error, as the runtime reported it: <untrusted origin="failure">API Error: 529 Overloaded</untrusted>';
+    const notes = entries([{ kind: "user_text", text, from: "ovra" }]).flatMap((e) =>
+      e.kind === "notes" ? e.notes : [],
+    );
+    expect(notes).toEqual([
+      { line: "The last turn failed (API Error: 529 Overloaded). It goes on from where it stopped.", rest: "" },
+    ]);
+    expect(notesLabel(notes)).toBe(
+      "The last turn failed (API Error: 529 Overloaded). It goes on from where it stopped",
+    );
+  });
+
   it("says which part changed the same files in one line, the files under it by folder", () => {
     const notesOf = (text: string) =>
       entries([{ kind: "user_text", text, from: "ovra" }]).flatMap((e) => (e.kind === "notes" ? e.notes : []));

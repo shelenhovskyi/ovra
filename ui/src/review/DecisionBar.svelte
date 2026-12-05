@@ -205,7 +205,7 @@ const moved = $derived([
 ]);
 let draft = $state("");
 let confirming = $state(false);
-let forGoodButton = $state<HTMLButtonElement>();
+let cancelButton = $state<HTMLButtonElement>();
 /** The failed check an ask to fix was sent for: the button waits until it changes. */
 let fixedFor = $state<string | null>(null);
 let box = $state<HTMLTextAreaElement>();
@@ -254,8 +254,8 @@ const DISCARD_WARNING = "Discard removes the changes from its copy. This cannot 
 
 /**
  * Discard acts at once where Undo can take it back; a copy's asks once, in
- * the middle of the bar. The question is read out and takes the focus, as the
- * pressed Discard is off while it waits.
+ * the middle of the bar. The question is read out and its Cancel takes the
+ * focus, so a bounced Enter never discards for good.
  */
 async function discard(): Promise<void> {
   if (busy || confirming) return;
@@ -266,7 +266,7 @@ async function discard(): Promise<void> {
   confirming = true;
   announce(DISCARD_WARNING);
   await tick();
-  forGoodButton?.focus();
+  cancelButton?.focus();
 }
 
 /** Cancel gives the focus back to Discard. */
@@ -436,10 +436,10 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
         <div class="line">
           {#if confirming}
             <span>{DISCARD_WARNING}</span>
-            <button type="button" class="btn sm danger" bind:this={forGoodButton} onclick={() => void discardForGood()}
+            <button type="button" class="btn sm danger" onclick={() => void discardForGood()}
               >Discard for good</button
             >
-            <button type="button" class="btn sm quiet" onclick={() => void keepIt()}>Cancel</button>
+            <button type="button" class="btn sm quiet" bind:this={cancelButton} onclick={() => void keepIt()}>Cancel</button>
           {:else if review.said}
             <ResultLine text={review.said} />
           {:else if clash && !failed}

@@ -64,12 +64,28 @@ export class Notifier {
       toasts = toasts.filter((t) => t !== oldest);
     }
     this.toasts = toasts;
-    if (toast.level === "info") {
-      this.timers.set(
-        id,
-        setTimeout(() => this.dismiss(id), INFO_MS),
-      );
-    }
+    if (toast.level === "info") this.arm(id);
+  }
+
+  /**
+   * The pointer or the focus is on toast `id`: it stays while there (WCAG 2.2.1),
+   * so a slow hand or a switch can still reach its button.
+   */
+  hold(id: number): void {
+    this.clearTimer(id);
+  }
+
+  /** The pointer and the focus left toast `id`: an info toast gets its whole time again. */
+  release(id: number): void {
+    if (this.toasts.some((t) => t.id === id && t.level === "info")) this.arm(id);
+  }
+
+  private arm(id: number): void {
+    this.clearTimer(id);
+    this.timers.set(
+      id,
+      setTimeout(() => this.dismiss(id), INFO_MS),
+    );
   }
 
   dismiss(id: number): void {

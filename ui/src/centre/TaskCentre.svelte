@@ -437,4 +437,14 @@ function show(tab: SideTab): void {
   .planned > :global(.conversation) {
     flex: 1 1 0;
   }
+  /* A short window (a laptop at 200% zoom): the steps take at most a third
+     of the body and scroll on their own, so the conversation and its cards
+     stay readable under them. */
+  @media (max-height: 520px) {
+    .planned > :global(:first-child:not(.conversation)) {
+      flex: none;
+      max-height: 33%;
+      overflow-y: auto;
+    }
+  }
 </style>

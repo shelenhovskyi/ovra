@@ -530,7 +530,7 @@ function move(e: KeyboardEvent): void {
     display: block;
     height: 100%;
     background: var(--accent);
-    transition: width 0.2s ease-out;
+    transition: width var(--dur-2) ease-out;
   }
   @media (forced-colors: active) {
     .bar {

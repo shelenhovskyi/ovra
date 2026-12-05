@@ -15,6 +15,7 @@
 // again whatever was seen. The heading row stays put while the body scrolls.
 import { tick, untrack } from "svelte";
 import { registerCommand } from "../../keys/commands";
+import { scrollBehavior } from "../../kit/motion";
 import type { ProjectConfigReview } from "../../lib/protocol";
 import { CoreError } from "../../lib/transport";
 import { languageServers } from "../../lsp/servers.svelte";
@@ -190,7 +191,7 @@ async function toggleLists(): Promise<void> {
   lists = !lists;
   if (!lists) return;
   await tick();
-  section?.querySelector("#trust-details")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  section?.querySelector("#trust-details")?.scrollIntoView?.({ block: "start", behavior: scrollBehavior() });
 }
 
 function rearm(): void {

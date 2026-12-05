@@ -193,12 +193,14 @@ const headingId = `centre-title-${++centres}`;
      dock can be taller than the centre: the dock then scrolls, so its answers
      stay within reach instead of being cut off below the island. The body
      keeps what it needs (the log's own minimum), so the dock gives way, not
-     the body: one scroll for the conversation, never a second around it. */
+     the body: one scroll for the conversation, never a second around it.
+     Only then: without an approval there the body scrolls as usual, or a
+     Coordinator page with questions grew past the window and its box was cut. */
   @media (max-height: 520px) {
-    .scroll {
+    .centre:has(.dock :global([data-testid="approval-box"])) .scroll {
       min-height: min-content;
     }
-    .dock {
+    .centre:has(.dock :global([data-testid="approval-box"])) .dock {
       flex-shrink: 1;
       min-height: 0;
       overflow-y: auto;

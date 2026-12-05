@@ -7,6 +7,7 @@ import { type ISearchOptions, SearchAddon } from "@xterm/addon-search";
 import { Terminal } from "@xterm/xterm";
 import { tick, untrack } from "svelte";
 import { inBrowserTab, isApple } from "../keys/shortcut";
+import { motionReduced } from "../kit/motion";
 import { projectFiles } from "../palette/files";
 import { useOvra } from "../shell/context";
 import { copySelection, pasteClipboard } from "./clipboard";
@@ -118,7 +119,7 @@ $effect(() =>
     const t = new Terminal({
       // The search addon highlights and counts matches with decorations, still a proposed API in xterm 6.
       allowProposedApi: true,
-      cursorBlink: true,
+      cursorBlink: !motionReduced(),
       fontFamily:
         getComputedStyle(document.documentElement).getPropertyValue("--mono").trim() ||
         'ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',

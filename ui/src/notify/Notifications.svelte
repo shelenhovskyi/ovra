@@ -444,7 +444,21 @@ $effect(() => {
 
 {#snippet toast(item: Toast, more: number)}
   {@const subject = item.subject && item.text.startsWith(item.subject) ? item.subject : ""}
-  <div class="toast {item.level}" data-testid="toast">
+  <!-- It stays while the pointer or the focus is on it: nothing to press, only a pause. -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="toast {item.level}"
+    data-testid="toast"
+    onpointerenter={() => notifier.hold(item.id)}
+    onpointerleave={(e) => {
+      if (!e.currentTarget.contains(document.activeElement)) notifier.release(item.id);
+    }}
+    onfocusin={() => notifier.hold(item.id)}
+    onfocusout={(e) => {
+      const to = e.relatedTarget;
+      if (!(to instanceof Node && e.currentTarget.contains(to)) && !e.currentTarget.matches(":hover")) notifier.release(item.id);
+    }}
+  >
     <span class="dot" aria-hidden="true"></span>
     <p title={item.text}>
       {#if subject}<b class="subject">{subject}</b>{/if}<span class="rest">{item.text.slice(subject.length)}</span>

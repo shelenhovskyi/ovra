@@ -37,6 +37,10 @@ function contextItems(text: string): string {
     .trim();
 }
 
+/** The core's note that resumes a failed turn; group 1 is the error as reported. */
+const FAILED_NOTE =
+  /^your last turn failed\. Go on with the task from where it stopped\. The error, as the runtime reported it: ([\s\S]*)$/;
+
 /** How the core's note with the person's commands begins. */
 const COMMANDS_HEADER = "The person ran th";
 
@@ -53,6 +57,13 @@ function note(text: string): Note {
     };
   }
   const plain = text.startsWith("Ovra: ") ? text.slice("Ovra: ".length) : text;
+  // The core's note that resumes a failed turn (lead.rs `resume`): the person reads
+  // what failed and that it goes on, not the wording and wrapper meant for the agent.
+  const failed = FAILED_NOTE.exec(plain);
+  if (failed) {
+    const error = (failed[1] ?? "").replace(/<\/?untrusted[^>]*>/g, "").trim();
+    return { line: `The last turn failed${error ? ` (${error})` : ""}. It goes on from where it stopped.`, rest: "" };
+  }
   // Parts that changed the same files (the core's `overlap::tell_changes`): the person
   // reads who and which files; the rest is for the coordinator.
   const both = overlaps(plain);

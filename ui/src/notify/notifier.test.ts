@@ -34,6 +34,20 @@ describe("Notifier", () => {
     expect(notifier.toasts).toEqual([]);
   });
 
+  it("keeps an info toast while it is held, and gives it its whole time again once let go", () => {
+    const notifier = new Notifier(system(false, true).api);
+    notifier.notify({ level: "info", text: "done" });
+    const [toast] = notifier.toasts;
+    notifier.hold(toast?.id ?? 0);
+    vi.advanceTimersByTime(INFO_MS * 3);
+    expect(notifier.toasts).toHaveLength(1);
+    notifier.release(toast?.id ?? 0);
+    vi.advanceTimersByTime(INFO_MS - 1);
+    expect(notifier.toasts).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(notifier.toasts).toEqual([]);
+  });
+
   it("uses system notifications only when allowed and Ovra is in the background", () => {
     const back = system(true, false);
     new Notifier(back.api).notify({ level: "info", text: "done" }, "Agent");

@@ -70,6 +70,9 @@ test("the new window passes axe and keeps the focus along a task, the side and b
         { intervals: [25] },
       )
       .toBe(true);
+    // With something waiting on the Coordinator page, its box stays inside the window: the page scrolls.
+    const fieldAt = await field.boundingBox();
+    expect((fieldAt?.y ?? 999) + (fieldAt?.height ?? 0)).toBeLessThanOrEqual(400);
     await page.setViewportSize({ width: 1280, height: 720 });
     // The task's line under the Coordinator's opens it: the focus lands on the task's title.
     await centre.getByRole("button", { name: "Write the notes", exact: true }).press("Enter");

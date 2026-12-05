@@ -37,6 +37,7 @@ import {
 import { drawSelection, EditorView, highlightActiveLine, type KeyBinding, keymap, lineNumbers } from "@codemirror/view";
 import { SvelteMap } from "svelte/reactivity";
 import { isApple, matchesShortcut, parseShortcut } from "../keys/shortcut";
+import { motionReduced } from "../kit/motion";
 import type { FileContent, ProjectId } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 import { agentPartsExtension } from "./agent-parts";
@@ -565,7 +566,7 @@ export class Buffer {
             ]),
           )
         : history(),
-      drawSelection(),
+      drawSelection({ cursorBlinkRate: motionReduced() ? 0 : 1200 }),
       highlightActiveLine(),
       bracketMarks(),
       smartIndent(this.language?.id ?? null),

@@ -270,9 +270,10 @@ describe("a task's Review tab", () => {
     await discard();
     expect(core.sent("review.reject")).toHaveLength(0);
     expect(text("review-decision")).toContain("This cannot be undone.");
-    // The question is read out and takes the focus; Cancel gives it back to More, where Discard is.
+    // The question is read out and its Cancel takes the focus (a bounced Enter keeps the work);
+    // Cancel gives it back to More, where Discard is.
     expect(announced.text).toContain("This cannot be undone.");
-    expect(document.activeElement).toBe(named("Discard for good"));
+    expect(document.activeElement).toBe(named("Cancel"));
     named("Cancel")?.click();
     await settle();
     expect(document.activeElement).toBe(more());

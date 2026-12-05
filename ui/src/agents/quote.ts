@@ -4,6 +4,8 @@
 // reads exactly what is answered; the sent bubble shows the quote, and a
 // press on it finds the passage again in the conversation.
 
+import { scrollBehavior } from "../kit/motion";
+
 /** A quote longer than this is cut: enough for the agent to know the passage, not a copy of it. */
 export const QUOTE_MAX = 200;
 
@@ -63,7 +65,7 @@ export function showQuoted(el: HTMLElement): void {
     if (at.hidden && at.hasAttribute("data-find-reveal")) at.dispatchEvent(new CustomEvent("findreveal"));
   // The folded section opens on its next render.
   requestAnimationFrame(() => {
-    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    el.scrollIntoView({ block: "center", behavior: scrollBehavior() });
     el.classList.remove("quoted-flash");
     void el.offsetWidth;
     el.classList.add("quoted-flash");

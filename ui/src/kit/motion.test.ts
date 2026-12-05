@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { appear, duration, glide, measure, RISE, reveal, rise } from "./motion";
+import { appear, duration, glide, measure, RISE, reveal, rise, scrollBehavior } from "./motion";
 
 const rect = (left: number, top: number) => ({ left, top }) as DOMRect;
 const place = (left: number, top: number) => ({ left, top, x: left, y: top });
@@ -51,6 +51,13 @@ describe("motion", () => {
     expect(still.animate).not.toHaveBeenCalled();
     expect(fresh.animate.mock.calls[0]?.[0][0]).toMatchObject({ opacity: 0, transform: `translateY(${RISE}px)` });
     expect(measure(now).get("moved")).toEqual(place(300, 40));
+  });
+
+  it("scrolls at once when reduced motion sets the durations to 0", () => {
+    tokens({ "--dur-3": "240ms" });
+    expect(scrollBehavior()).toBe("smooth");
+    tokens({ "--dur-3": "0ms" });
+    expect(scrollBehavior()).toBe("auto");
   });
 
   it("stands still when reduced motion sets the durations to 0", () => {

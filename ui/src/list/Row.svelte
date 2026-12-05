@@ -112,7 +112,7 @@ $effect.pre(() => {
   .steps {
     flex: none;
     margin-inline-start: auto;
-    color: var(--text-3);
+    color: var(--text-2);
     font-variant-numeric: tabular-nums;
   }
   .row:hover {

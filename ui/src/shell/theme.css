@@ -294,13 +294,30 @@
 .seg > :is(button, [role="tab"]):hover {
   color: var(--text);
 }
-.seg > :is([aria-selected="true"], [aria-pressed="true"], [aria-current="true"], [aria-current="page"]) {
+.seg
+  > :is(
+    [aria-selected="true"],
+    [aria-pressed="true"],
+    [aria-checked="true"],
+    [aria-current="true"],
+    [aria-current="page"]
+  ) {
   font-weight: 600;
   color: var(--text);
   background: var(--sel);
 }
 @media (forced-colors: active) {
-  .seg > :is([aria-selected="true"], [aria-pressed="true"], [aria-current="true"], [aria-current="page"]) {
+  .seg
+    > :is(
+      [aria-selected="true"],
+      [aria-pressed="true"],
+      [aria-checked="true"],
+      [aria-current="true"],
+      [aria-current="page"]
+    ) {
+    color: HighlightText;
+    background: Highlight;
+    forced-color-adjust: none;
     outline: 1px solid Highlight;
   }
 }

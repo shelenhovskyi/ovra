@@ -879,9 +879,15 @@ function onListKeydown(event: KeyboardEvent): void {
     border-radius: var(--r-pill);
     box-shadow: inset 0 0 0 1px var(--text-3);
     cursor: default;
-    transition:
-      background-color var(--dur-1) var(--ease-out),
-      background-position var(--dur-1) var(--ease-out);
+    transition: background-color var(--dur-1) var(--ease-out);
+  }
+  /* The knob slides only where motion is welcome; reduced, it jumps. */
+  @media (prefers-reduced-motion: no-preference) {
+    .window .body :global(input[type="checkbox"][role="switch"]) {
+      transition:
+        background-color var(--dur-1) var(--ease-out),
+        background-position var(--dur-1) var(--ease-out);
+    }
   }
   .window .body :global(input[type="checkbox"][role="switch"]:checked) {
     background: var(--accent) radial-gradient(circle at 28px 50%, var(--accent-ink) 7px, transparent 7.5px) no-repeat;
