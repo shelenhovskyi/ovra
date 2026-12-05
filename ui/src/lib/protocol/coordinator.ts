@@ -120,7 +120,9 @@ export type CoordinatorRequest =
   /** How much the Coordinator decides alone in `project`. */
   | { method: "coordinator.set_decides"; params: { project: ProjectId; decides: Decides } }
   /** Starts the task proposed for the person's line `reply_to`; the conversation says `started` or `not_started`. */
-  | { method: "coordinator.start"; params: { project: ProjectId; reply_to: number } };
+  | { method: "coordinator.start"; params: { project: ProjectId; reply_to: number } }
+  /** "Not now" on the proposed task: a `not_started` line; `coordinator.start` still starts it. */
+  | { method: "coordinator.not_now"; params: { project: ProjectId; reply_to: number } };
 
 export type CoordinatorResponse = { type: "coordinator.history"; data: CoordinatorThread };
 

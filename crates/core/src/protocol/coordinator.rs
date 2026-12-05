@@ -271,6 +271,11 @@ pub enum CoordinatorRequest {
     /// says `started` or `not_started`.
     #[serde(rename = "coordinator.start")]
     Start { project: ProjectId, reply_to: u64 },
+    /// "Not now" on the task proposed for the person's line `reply_to`:
+    /// a [`Said::NotStarted`] line, and it waits no more; `coordinator.start`
+    /// still starts it. Answers `ok`.
+    #[serde(rename = "coordinator.not_now")]
+    NotNow { project: ProjectId, reply_to: u64 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -445,6 +450,7 @@ mod tests {
                 Request::Coordinator(CoordinatorRequest::UndoStartOver { project: project.clone(), id: 10 }),
                 Request::Coordinator(CoordinatorRequest::SetDecides { project: project.clone(), decides: Decides::Asks }),
                 Request::Coordinator(CoordinatorRequest::Start { project: project.clone(), reply_to: 8 }),
+                Request::Coordinator(CoordinatorRequest::NotNow { project: project.clone(), reply_to: 8 }),
                 Request::Coordinator(CoordinatorRequest::Send {
                     project: project.clone(),
                     text: "Which branch are we on?".into(),

@@ -248,6 +248,11 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
             start(core, &project, reply_to)?;
             Ok(Response::Ok(OkResponse::Ok))
         }
+        CoordinatorRequest::NotNow { project, reply_to } => {
+            core.project_store().get(&project)?;
+            not_now(core, &project, reply_to)?;
+            Ok(Response::Ok(OkResponse::Ok))
+        }
         CoordinatorRequest::UndoStartOver { project, id } => {
             core.project_store().get(&project)?;
             let orchestration = core.orchestration_state();
@@ -319,9 +324,46 @@ pub(super) fn proposed(core: &Core, project: &ProjectId) -> Option<u64> {
         .iter()
         .rev()
         .find_map(|e| match e.said {
-            Said::Proposed { reply_to } if !started_for(&entries, reply_to) => Some(reply_to),
+            Said::Proposed { reply_to }
+                if !started_for(&entries, reply_to) && !declined_for(&entries, reply_to) =>
+            {
+                Some(reply_to)
+            }
             _ => None,
         })
+}
+
+/// Whether the person said "Not now" to the task proposed for `reply_to`.
+fn declined_for(entries: &[Entry], reply_to: u64) -> bool {
+    entries.iter().any(
+        |e| matches!(&e.said, Said::NotStarted { reply_to: r, message } if *r == reply_to && message == NOT_NOW),
+    )
+}
+
+/// The line "Not now" leaves: the proposed task waits no more, and Start on it still starts it.
+pub(crate) const NOT_NOW: &str = "Not started: you said not now.";
+
+/// The person's "Not now" on the task proposed for their line `reply_to`.
+fn not_now(core: &Core, project: &ProjectId, reply_to: u64) -> Result<()> {
+    let entries = entries(core, project);
+    let proposed = entries
+        .iter()
+        .any(|e| matches!(e.said, Said::Proposed { reply_to: r } if r == reply_to));
+    if !proposed || started_for(&entries, reply_to) || declined_for(&entries, reply_to) {
+        return Err(crate::protocol::ProtocolError::new(
+            ErrorCode::Conflict,
+            "nothing waits to start for that line",
+        ));
+    }
+    say(
+        core,
+        project,
+        Said::NotStarted {
+            reply_to,
+            message: NOT_NOW.into(),
+        },
+    );
+    Ok(())
 }
 
 fn started_for(entries: &[Entry], reply_to: u64) -> bool {

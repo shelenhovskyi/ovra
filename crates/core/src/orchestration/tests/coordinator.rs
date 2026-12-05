@@ -1321,6 +1321,41 @@ async fn set_to_ask_first_the_coordinator_proposes_a_task_and_starts_it_on_the_p
         Said::Started { reply_to: r, .. } if r == reply_to
     ));
 
+    // Not now: it waits no more, once; Start on it still starts it.
+    ok(&core, send("Add a blue theme")).await;
+    next_line(&mut events).await;
+    let (proposed, _) = next_line(&mut events).await;
+    let Said::Proposed { reply_to } = proposed else {
+        panic!("{proposed:?}")
+    };
+    let not_now =
+        json!({"method": "coordinator.not_now", "params": {"project": "p1", "reply_to": reply_to}});
+    ok(&core, not_now.clone()).await;
+    assert_eq!(
+        next_line(&mut events).await.0,
+        Said::NotStarted {
+            reply_to,
+            message: crate::orchestration::coordinator::NOT_NOW.into()
+        }
+    );
+    assert_eq!(code(call(&core, not_now).await), ErrorCode::Conflict);
+    assert_eq!(
+        crate::orchestration::coordinator::proposed(
+            &core,
+            &crate::protocol::projects::ProjectId("p1".into())
+        ),
+        None
+    );
+    ok(
+        &core,
+        json!({"method": "coordinator.start", "params": {"project": "p1", "reply_to": reply_to}}),
+    )
+    .await;
+    assert!(matches!(
+        next_line(&mut events).await.0,
+        Said::Started { reply_to: r, .. } if r == reply_to
+    ));
+
     // Balanced again: the default is not stored.
     ok(
         &core,

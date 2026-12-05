@@ -331,6 +331,11 @@ export class FakeAgentCore implements Transport {
         this.startFor(project, reply_to, asked.text);
         return { type: "ok" };
       }
+      case "coordinator.not_now": {
+        const { project, reply_to } = request.params;
+        this.say(project, { kind: "not_started", reply_to, message: "Not started: you said not now." });
+        return { type: "ok" };
+      }
       case "orchestration.start": {
         const { project, prompt } = request.params;
         const said = request.params.from_coordinator ? this.say(project, { kind: "you", text: prompt }) : null;
