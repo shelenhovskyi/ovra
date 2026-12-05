@@ -106,10 +106,14 @@ export const WORD_GLYPH: Record<Word, { kind: GlyphKind; still?: boolean }> = {
 
 /**
  * The state a session's word goes by: one that is idle because the person
- * stopped its turn reads as stopped, not as a turn that finished.
+ * stopped its turn reads as stopped, not as a turn that finished; one whose
+ * turn had finished when Ovra quit reads as finished, not as stopped.
  */
-export function wordStatus(info: Pick<SessionInfo, "status" | "turn_stopped" | "background">): AgentStatus {
+export function wordStatus(
+  info: Pick<SessionInfo, "status" | "turn_stopped" | "background" | "idle_at_quit">,
+): AgentStatus {
   if (inBackground(info)) return { state: "working" };
+  if (info.idle_at_quit && info.status.state === "stopped") return { state: "idle" };
   return info.turn_stopped && info.status.state === "idle" ? { state: "stopped" } : info.status;
 }
 
@@ -126,7 +130,9 @@ export function inBackground(info: Pick<SessionInfo, "status" | "background">): 
  * sessions is still at work. A task whose part still runs is Working, never
  * Ready for review, even while its lead's turn has ended.
  */
-export function taskStatus(all: readonly Pick<SessionInfo, "status" | "turn_stopped" | "background">[]): AgentStatus {
+export function taskStatus(
+  all: readonly Pick<SessionInfo, "status" | "turn_stopped" | "background" | "idle_at_quit">[],
+): AgentStatus {
   if (all.some((s) => BUSY.includes(s.status.state) || inBackground(s))) return { state: "working" };
   if (all.some((s) => s.status.state === "queued")) return { state: "queued" };
   const [lead] = all;

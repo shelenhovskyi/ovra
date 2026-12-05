@@ -188,6 +188,7 @@ mod tests {
                 grants: Vec::new(),
                 interrupted: false,
                 turn_stopped: false,
+                idle_at_quit: false,
                 terminal: false,
                 stuck: None,
                 plan_wait_ms: None,

@@ -1001,6 +1001,7 @@ async fn sessions_survive_a_restart_and_resume() {
     assert_eq!(before.len(), 1);
     assert_eq!(before[0].status, AgentStatus::Stopped);
     assert!(before[0].resumable);
+    assert!(before[0].interrupted && !before[0].idle_at_quit);
     assert_eq!(before[0].usage.cost_micro_usd, Some(40));
     let said = |t: Vec<AgentMessage>| -> Vec<String> {
         t.into_iter()
@@ -1039,6 +1040,38 @@ async fn sessions_survive_a_restart_and_resume() {
         Response::Agents(AgentsResponse::Session(info)) => assert_eq!(info.id.0, "s2"),
         other => panic!("unexpected {other:?}"),
     }
+}
+
+#[tokio::test]
+async fn a_finished_turn_reads_as_finished_after_a_restart() {
+    let projects = Arc::new(MemoryProjects::default());
+    let kept = Arc::new(MemorySessions::default());
+    let first = restartable(
+        ScriptedAgent::new(vec![vec![Step::Say("one")]]),
+        &projects,
+        &kept,
+    );
+    project(&first).await;
+    let mut rx = first.subscribe();
+    ok(&first, start("done")).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    drop(first);
+
+    let second = restartable(
+        ScriptedAgent::new(vec![vec![Step::Say("two")]]),
+        &projects,
+        &kept,
+    );
+    let done = sessions(&second).await.remove(0);
+    assert_eq!(done.status, AgentStatus::Stopped);
+    assert!(done.idle_at_quit && !done.interrupted, "{done:?}");
+
+    // Once it runs again, it no longer reads as finished.
+    let mut rx = second.subscribe();
+    let resume = json!({"method": "agents.resume", "params": {"session": "s1", "prompt": "again"}});
+    ok(&second, resume).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    assert!(!sessions(&second).await[0].idle_at_quit);
 }
 
 #[tokio::test]

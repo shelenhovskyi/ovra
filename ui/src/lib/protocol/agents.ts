@@ -134,6 +134,8 @@ export type SessionInfo = {
   interrupted?: boolean;
   /** The person stopped its last turn before it finished (an `interrupted` message); a new message clears it (absent when false). */
   turn_stopped?: boolean;
+  /** Its turn had finished when Ovra last quit: Stopped only because Ovra closed (absent when false). */
+  idle_at_quit?: boolean;
   /** It runs in a terminal: the agent asks there, not through Ovra. */
   terminal?: boolean;
   /** Why it may be stuck while it works; absent when it looks fine (`agents.stuck` sends changes). */

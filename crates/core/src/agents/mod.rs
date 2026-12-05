@@ -343,6 +343,10 @@ impl Sessions {
                             | AgentStatus::WaitingForApproval
                     ))
                     && session.agent_session.is_some();
+                // A finished turn stays finished: only Ovra's quit stopped it.
+                session.info.idle_at_quit = session.info.status == AgentStatus::Idle
+                    && !session.info.interrupted
+                    && !session.info.turn_stopped;
                 session.info.status = AgentStatus::Stopped;
                 // It stopped with Ovra: the last sign of it is the nearest.
                 session.info.status_since_ms = session.info.active_ms;
@@ -991,6 +995,7 @@ impl SessionView<'_> {
         self.session.info.active_ms = Some(now_ms());
         self.session.info.status_since_ms = self.session.info.active_ms;
         self.session.info.interrupted = false;
+        self.session.info.idle_at_quit = false;
         self.session.watch.status(&AgentStatus::Starting);
         self.session.doing.status(&AgentStatus::Starting);
         self.session.stopping = false;
@@ -1017,6 +1022,9 @@ impl SessionView<'_> {
         }
         if status != AgentStatus::Idle {
             self.session.idle_deferred = false;
+        }
+        if !status.is_ended() {
+            self.session.info.idle_at_quit = false;
         }
         if status.is_ended() || status == AgentStatus::Idle {
             self.session.stopped_note = None;

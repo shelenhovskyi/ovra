@@ -936,6 +936,7 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         queue: Vec::new(),
         interrupted: false,
         turn_stopped: false,
+        idle_at_quit: false,
         terminal: target.terminal,
         stuck: None,
         plan_wait_ms: None,

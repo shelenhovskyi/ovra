@@ -118,6 +118,13 @@ it("reads a turn the person stopped as stopped, not as finished", () => {
   expect(wordStatus({ status: { state: "working" }, turn_stopped: true })).toEqual({ state: "working" });
 });
 
+it("reads a turn that had finished when Ovra quit as finished, not as stopped", () => {
+  const stopped = { status: { state: "stopped" } as AgentStatus };
+  expect(word(wordStatus({ ...stopped, idle_at_quit: true }), null, null)).toBe("no-changes");
+  expect(word(taskStatus([{ ...stopped, idle_at_quit: true }]), null, null)).toBe("no-changes");
+  expect(word(wordStatus(stopped), null, null)).toBe("stopped");
+});
+
 it("keeps a task Working in background, never Kept or Ready, while work it left runs", () => {
   const job = { id: "b1", description: "Run the tests", kind: "command" as const, started_ms: 0 };
   const lead = { status: { state: "idle" } as AgentStatus, background: [job] };

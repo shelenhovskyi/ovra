@@ -119,6 +119,7 @@ pub(super) async fn take(ctx: &Ctx<'_>, project: &ProjectId, id: &str) -> Result
         queue: Vec::new(),
         interrupted: false,
         turn_stopped: false,
+        idle_at_quit: false,
         terminal: false,
         stuck: None,
         schedule: None,
