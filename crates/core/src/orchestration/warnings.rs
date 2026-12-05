@@ -22,6 +22,16 @@ const PER_FILE: usize = 3;
 /// The longest line text shown, in characters.
 const MAX_TEXT: usize = 160;
 
+/// Whether `warnings` keep Ovra from keeping or settling the work by
+/// itself: a test deleted, skipped or with an assertion gone, a silenced
+/// check or changed check config. An edited test that lost no assertion
+/// (setup moved into a fixture) only shows; owner, 2026-12-05.
+pub(super) fn hold(warnings: &[ReviewWarning]) -> bool {
+    warnings
+        .iter()
+        .any(|w| w.kind != ReviewWarningKind::TestEdited)
+}
+
 /// `review.warnings`: the warnings for `entry`'s item as it is now, or as
 /// it was decided (from the diffs kept with the decision).
 pub(super) async fn of(core: &Core, entry: &Entry) -> Result<Vec<ReviewWarning>, ProtocolError> {

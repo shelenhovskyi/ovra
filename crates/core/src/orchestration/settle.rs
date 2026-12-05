@@ -300,7 +300,7 @@ async fn settles(
             .is_some_and(|c| c.passed_on(tree.as_ref())),
         Err(_) => false,
     };
-    if !passed || !super::warnings::of(core, entry).await?.is_empty() {
+    if !passed || super::warnings::hold(&super::warnings::of(core, entry).await?) {
         return Ok(Err(
             "it has warnings or a check that has not passed; the person decides in Review",
         ));

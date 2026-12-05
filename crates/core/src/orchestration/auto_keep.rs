@@ -4,7 +4,8 @@
 //! passed, as the person's own Keep would (no commit, so Undo works until
 //! a commit takes the files in). Anything that needs a person's eyes stops
 //! it, and the item waits as before: a failed or stale check, protected
-//! files or git config, a file the project changed too, a weakened test, a
+//! files or git config, a file the project changed too, a weakened test or
+//! check (an edited test that lost no assertion does not count), a
 //! question to the person on the task's board, several attempts at one
 //! prompt, a task across repositories, an item the person took in hand.
 
@@ -137,7 +138,7 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<Opti
     if let Ok(main) = core.worktrees().look(root.clone()).await {
         behind::fill(core, entry, &mut item, &root, &main).await;
     }
-    if !super::warnings::of(core, entry).await?.is_empty() {
+    if super::warnings::hold(&super::warnings::of(core, entry).await?) {
         return Ok(Some(Held::Tests));
     }
     let mut fingerprint = fingerprint;

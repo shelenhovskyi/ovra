@@ -49,7 +49,7 @@ const HELD: Record<Exclude<Held["kind"], "clash">, string> = {
   protected: "it changes files that can run code or change agent rules",
   git: "it changes git settings",
   check: "the check has not passed on these changes",
-  tests: "it changes an existing test",
+  tests: "it deletes, skips or weakens a test or a check",
 };
 
 /**

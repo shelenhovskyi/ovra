@@ -25,7 +25,9 @@ when all of these hold:
   no change to git hooks or config (or one that could not be compared);
 - no file clashes with the project, except a part of a split task whose
   files merge cleanly (Keep merges them, as Keep all does);
-- `review.warnings` finds nothing (a deleted, skipped or weakened test);
+- `review.warnings` finds nothing but edited tests that lost no assertion
+  (a deleted or skipped test, a removed assertion, a silenced check or
+  changed check config hold it; owner, 2026-12-05);
 - the task has no open question to the person, is not one of several
   attempts at one prompt, does not span repositories, and was not stopped;
 - the person has not taken the item in hand: asked for changes, discarded

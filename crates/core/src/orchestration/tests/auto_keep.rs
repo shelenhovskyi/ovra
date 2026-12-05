@@ -181,6 +181,30 @@ async fn what_needs_the_persons_eyes_waits_for_them() {
 }
 
 #[tokio::test]
+async fn a_test_edited_without_losing_an_assertion_is_kept() {
+    // Setup moved into a fixture: the test changed, no assertion went.
+    let f = fx(say()).await;
+    f.wt.put(
+        ROOT,
+        "tests/a_test.rs",
+        "fn a() {\n    setup();\n    assert!(ok());\n}\n",
+    );
+    set_auto_keep(&f.core, true).await;
+    worker(
+        &f,
+        &[(
+            "tests/a_test.rs",
+            "fn a(fixture: F) {\n    assert!(ok());\n}\n",
+        )],
+    )
+    .await;
+    ask_for_review(&f).await;
+    auto_keep::run(&f.core, &sid("s2")).await;
+    let item = first(&f.core).await;
+    assert_eq!(item.state, ReviewState::Approved, "{:?}", item.held);
+}
+
+#[tokio::test]
 async fn changes_the_person_asked_for_wait_for_them() {
     let f = fx(say()).await;
     worker(&f, &[("b.rs", "new\n")]).await;
