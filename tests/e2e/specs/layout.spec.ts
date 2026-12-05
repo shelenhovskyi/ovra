@@ -156,3 +156,29 @@ test("in the smallest window the side takes the centre's place and a menu stays 
   await close.click();
   await expect(coordinator).toBeVisible();
 });
+
+test("in a narrow window (400% zoom) the task list is a drawer and the centre keeps the width", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const dir = mkdtempSync(join(tmpdir(), "ovra-layout-drawer-"));
+  writeFileSync(join(dir, "README.md"), "notes\n");
+  await loadProject(page, dir);
+  const centre = page.getByTestId("centre-place");
+  await expect(centre).toBeVisible();
+  // Nothing beside the centre: it spans the window but for the islands' gaps.
+  expect((await at(centre))[2] ?? 0).toBeGreaterThan(360 - 40);
+  const tasks = page.getByTestId("list-drawer-button");
+  await tasks.click();
+  await expect(tasks).toHaveAttribute("aria-expanded", "true");
+  const row = page.locator('#task-list-drawer [data-row^="coordinator"]').first();
+  await expect(row).toBeVisible();
+  await expect(page.locator("#task-list-drawer")).toContainText(/./);
+  // Escape gives the focus back to Tasks; choosing a row closes the drawer too.
+  await page.keyboard.press("Escape");
+  await expect(tasks).toHaveAttribute("aria-expanded", "false");
+  await expect(tasks).toBeFocused();
+  await tasks.click();
+  await row.click();
+  await expect(tasks).toHaveAttribute("aria-expanded", "false");
+  await expect(row).toBeHidden();
+  await expectNoScroll(page);
+});

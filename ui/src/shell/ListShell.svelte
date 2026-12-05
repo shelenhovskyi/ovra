@@ -52,6 +52,7 @@ import { registerStatsCommands } from "../stats/commands";
 import { Connection } from "./connection.svelte";
 import { provideOvra } from "./context";
 import { rememberedProject, rememberProject, restoreProject } from "./last-project";
+import { listDrawer } from "./list-drawer.svelte";
 import { openProjects, showProject } from "./open-projects.svelte";
 import Splitter from "./Splitter.svelte";
 import {
@@ -290,6 +291,25 @@ $effect(() => {
   return () => open?.close();
 });
 let places: HTMLElement | null = null;
+let listEl: HTMLElement | null = $state(null);
+
+$effect(() => listDrawer.watch());
+// The drawer takes the focus when it opens; choosing a task closes it.
+$effect(() => {
+  if (!listDrawer.open) return;
+  void tick().then(() => listEl?.querySelector<HTMLElement>('[aria-current="page"], button, a[href]')?.focus());
+});
+$effect(() => {
+  void workspace.selected;
+  untrack(() => listDrawer.close());
+});
+
+/** Closes the drawer and gives the focus back to its button. */
+function closeDrawer(): void {
+  const back = listEl?.contains(document.activeElement);
+  listDrawer.close();
+  if (back) void tick().then(() => document.querySelector<HTMLElement>('[data-testid="list-drawer-button"]')?.focus());
+}
 
 /**
  * The widths the person dragged (shell/split.ts): the handle between the list
@@ -397,7 +417,25 @@ $effect(() => {
   >
     {#if workspace.project}
       <!-- The list (track L); the Coordinator row's status comes from P once it lands. -->
-      <div class="list island" bind:clientWidth={listWidth}><List {coordinator} rail={split.list === "rail"} /></div>
+      <div
+        class="list island"
+        id="task-list-drawer"
+        class:drawer-open={listDrawer.open}
+        bind:clientWidth={listWidth}
+        bind:this={listEl}
+        onclick={(e) => {
+          // A row chosen, even the one open already: the drawer gives the centre back.
+          if (listDrawer.open && (e.target as Element).closest("[data-row]")) listDrawer.close();
+        }}
+        onkeydown={(e) => {
+          if (e.code === "Escape" && listDrawer.open) {
+            e.stopPropagation();
+            closeDrawer();
+          }
+        }}
+      >
+        <List {coordinator} rail={split.list === "rail" && !listDrawer.narrow} />
+      </div>
       <div class="handle" data-testid="list-handle">
         <Splitter
           label="Resize the task list"
@@ -411,6 +449,7 @@ $effect(() => {
       </div>
       <div
         class="centre"
+        inert={listDrawer.open}
         class:with-side={side.open}
         class:beside={sideBeside}
         class:sized={sideBeside && split.side !== null}
@@ -525,6 +564,29 @@ $effect(() => {
     grid-template-columns: var(--list-w) var(--gap-island) minmax(0, 1fr);
     min-height: 0;
     padding: 0 var(--gap-island) var(--gap-island);
+  }
+  /* A narrow window (DRAWER_BELOW, list-drawer.svelte.ts): the centre takes
+     the whole width; the list lies over it as a drawer while open. */
+  @media (max-width: 760px) {
+    .places {
+      grid-template-columns: 0 0 minmax(0, 1fr);
+    }
+    .places > .list:not(.drawer-open),
+    .places > .handle {
+      display: none;
+    }
+    .places > .list.drawer-open {
+      position: absolute;
+      z-index: 5;
+      top: 0;
+      bottom: var(--gap-island);
+      left: var(--gap-island);
+      width: min(320px, calc(100% - 2 * var(--gap-island)));
+      box-shadow: var(--shadow);
+    }
+    .places > .centre {
+      grid-column: 3;
+    }
   }
   /* The three islands (list, centre, side) look the same: one surface, one
      radius, one ring (a hairline, and in the light theme a breath of shadow),

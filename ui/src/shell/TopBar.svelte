@@ -17,6 +17,7 @@ import { settingsWindow } from "../settings/window.svelte";
 import BranchButton from "./BranchButton.svelte";
 import { useOvra } from "./context";
 import Icon from "./Icon.svelte";
+import { listDrawer } from "./list-drawer.svelte";
 import ProjectSwitcher from "./ProjectSwitcher.svelte";
 import { hush, warmTips } from "./tips";
 
@@ -45,6 +46,17 @@ function search(): void {
 <header class="bar" data-tauri-drag-region data-testid="top-bar" onpointerdown={hush} {@attach warmTips}>
   <div class="lead" data-tauri-drag-region>
     <h1 class="visually-hidden">Ovra</h1>
+    {#if workspace.project}
+      <!-- Only in a narrow window (list-drawer.svelte.ts): the task list lies in a drawer. -->
+      <button
+        type="button"
+        class="btn quiet sm tasks"
+        data-testid="list-drawer-button"
+        aria-expanded={listDrawer.open}
+        aria-controls="task-list-drawer"
+        onclick={() => listDrawer.toggle()}><Icon name="panel-left" small /><span>Tasks</span></button
+      >
+    {/if}
     {#if transport.remote}<RemoteChip remote={transport.remote} />{/if}
     {#if workspace.project}
       <ProjectSwitcher project={workspace.project} />
@@ -111,6 +123,15 @@ function search(): void {
   }
   .lead > :global(*:not(.switcher, .branch)) {
     flex: none;
+  }
+  /* Kept in step with DRAWER_BELOW (list-drawer.svelte.ts). */
+  .tasks {
+    display: none;
+  }
+  @media (max-width: 760px) {
+    .tasks {
+      display: inline-flex;
+    }
   }
   .trail {
     justify-content: flex-end;
