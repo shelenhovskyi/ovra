@@ -120,18 +120,19 @@
   --mono: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
   /* Type roles, for `font:`; letter-spacing -0.01em from 14 px, -0.02em from 17 px.
      14 px is the interface's own text; reading text is 15 on a 24 px line,
-     titles 17, 20 and 28 (Paper, 2026-12-05). */
-  --t-caption: 500 12px / 16px var(--font);
-  --t-small: 400 14px / 20px var(--font);
-  --t-body: 400 15px / 24px var(--font);
-  --t-headline: 600 15px / 22px var(--font);
-  --t-title3: 600 17px / 24px var(--font);
-  --t-title2: 600 20px / 28px var(--font);
-  --t-title1: 650 28px / 34px var(--font);
+     titles 17, 20 and 28 (Paper, 2026-12-05). In rem, at the default 16 px:
+     a larger system or browser font scales all text, the spacing stays. */
+  --t-caption: 500 0.75rem / 1rem var(--font);
+  --t-small: 400 0.875rem / 1.25rem var(--font);
+  --t-body: 400 0.9375rem / 1.5rem var(--font);
+  --t-headline: 600 0.9375rem / 1.375rem var(--font);
+  --t-title3: 600 1.0625rem / 1.5rem var(--font);
+  --t-title2: 600 1.25rem / 1.75rem var(--font);
+  --t-title1: 650 1.75rem / 2.125rem var(--font);
   /* Font sizes for rules that set only a size: the interface text and the
      smaller secondary text. */
-  --fs-ui: 14px;
-  --fs-ui-sm: 13px;
+  --fs-ui: 0.875rem;
+  --fs-ui-sm: 0.8125rem;
   /* Spacing on a 4 px grid; control, row and icon sizes. */
   --sp-1: 4px;
   --sp-2: 8px;
@@ -333,6 +334,15 @@
     forced-color-adjust: none;
     outline: 1px solid Highlight;
   }
+}
+/* The system turned light or dark (shell/scheme-fade.ts): colours fade, nothing moves. */
+html[data-scheme-fade] *,
+html[data-scheme-fade] {
+  transition:
+    background-color 250ms linear,
+    color 250ms linear,
+    border-color 250ms linear,
+    fill 250ms linear !important;
 }
 html,
 body {

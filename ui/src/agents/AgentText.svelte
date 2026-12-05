@@ -131,6 +131,11 @@ function onclick(event: MouseEvent): void {
   .md :global(.md-table) {
     margin: 0 0 var(--sp-3);
   }
+  /* Prose lines stop near 70 characters, easier to follow to their end
+     (dyslexia, tired eyes); code and tables keep the column's width. */
+  .md :global(:is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6)) {
+    max-width: 70ch;
+  }
   /* The frame (viewers/code-copy.ts) keeps the block's distance; the block itself has none. */
   .md :global(pre) {
     margin: 0;

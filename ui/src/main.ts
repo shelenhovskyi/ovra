@@ -2,6 +2,7 @@ import { mount } from "svelte";
 import "./shell/theme.css";
 import { connect } from "./lib/transport";
 import ListShell from "./shell/ListShell.svelte";
+import { fadeSchemeChanges } from "./shell/scheme-fade";
 
 const target = document.getElementById("app");
 if (!target) throw new Error("#app element missing");
@@ -12,4 +13,5 @@ if (transport.remote) {
   document.documentElement.dataset.remote = "";
   document.title = `Ovra on ${transport.remote.machine.name}`;
 }
+fadeSchemeChanges();
 mount(ListShell, { target, props: { transport } });
