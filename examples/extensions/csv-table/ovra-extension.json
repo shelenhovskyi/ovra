@@ -1,0 +1,7 @@
+{
+  "id": "example.csv-table",
+  "name": "CSV table",
+  "version": "1.0.0",
+  "description": "Shows .csv and .tsv files as a table you can edit.",
+  "viewers": [{ "title": "Table", "files": ["*.csv", "*.tsv"], "entry": "view/index.html", "writes": true }]
+}

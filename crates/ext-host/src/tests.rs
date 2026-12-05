@@ -368,3 +368,17 @@ fn a_screens_file_is_served_only_as_a_plain_file_of_its_folder() {
     ok(symlink(t.data.join("moved"), t.ext(ID)));
     assert!(t.host.read_file(ID, &rel("view/index.html")).is_err());
 }
+
+/// The example in `examples/extensions` is one the person can add.
+#[test]
+fn the_csv_table_example_can_be_added() {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/extensions/csv-table");
+    let t = Test::new();
+    let read = ok(t.host.inspect(&example));
+    assert_eq!(
+        ovra_core::ext::sentences(&read.manifest),
+        [
+            "Shows .csv and .tsv files you open as \"Table\". It sees only that file. It can change that file."
+        ]
+    );
+}

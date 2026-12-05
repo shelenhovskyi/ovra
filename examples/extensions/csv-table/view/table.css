@@ -1,0 +1,46 @@
+:root {
+  color-scheme: light dark;
+  font: 14px / 1.4 var(--font, system-ui, sans-serif);
+  color: var(--text, CanvasText);
+  background: var(--s2, Canvas);
+}
+body {
+  margin: 0;
+}
+#state {
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--text-2, GrayText);
+}
+#state:empty {
+  display: none;
+}
+#sheet {
+  overflow: auto;
+  height: 100vh;
+}
+table {
+  border-collapse: collapse;
+  font-family: var(--mono, ui-monospace, monospace);
+}
+th,
+td {
+  padding: 2px 8px;
+  border: 1px solid var(--separator, #8884);
+  white-space: pre;
+  min-width: 2ch;
+}
+th {
+  position: sticky;
+  top: 0;
+  background: var(--s1, Canvas);
+  font-weight: 600;
+  text-align: left;
+}
+td:focus {
+  outline: 2px solid var(--accent, Highlight);
+  outline-offset: -2px;
+}
+a {
+  color: var(--accent, LinkText);
+}
