@@ -32,7 +32,7 @@ async function settle(): Promise<void> {
 }
 
 /** A core with one .csv file, and the app's screens unless `browser`. */
-function show(options: { browser?: boolean } = {}) {
+function show(options: { browser?: boolean; unreadable?: boolean } = {}) {
   const calls: string[] = [];
   const opened: ScreenOpen[] = [];
   const closed: number[] = [];
@@ -58,6 +58,7 @@ function show(options: { browser?: boolean } = {}) {
     call: ((request: Request) => {
       calls.push(request.method);
       if (request.method === "ext.viewers") return Promise.resolve({ type: "ext.viewers", data: offered });
+      if (request.method === "fs.read_file" && options.unreadable) return Promise.reject(new Error("gone"));
       if (request.method === "fs.read_file") {
         const body = { kind: "text", text: "a,b\n1,2\n" };
         return Promise.resolve({ type: "fs.file", data: { path: request.params.path, size: 8, mtime_ms: 1, body } });
@@ -134,4 +135,12 @@ it("shows text and never asks for screens where the app cannot show them", async
   expect(t.calls).not.toContain("ext.viewers");
   expect(t.switchLabels()).toEqual([]);
   expect(t.target.querySelector("[data-testid=text-view]")).not.toBeNull();
+});
+
+it("offers the switch only where a screen can show the file", async () => {
+  const t = show({ unreadable: true });
+  await settle();
+  expect(t.calls).toContain("ext.viewers");
+  expect(t.switchLabels()).toEqual([]);
+  expect(t.opened).toEqual([]);
 });

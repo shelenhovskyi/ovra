@@ -110,10 +110,11 @@ $effect(() => {
     off();
   };
 });
+/** A text file read: the one kind a screen shows, and the switch offers. */
+const textual = $derived(!!loaded && "view" in loaded && ["markdown", "patch", "text"].includes(loaded.view.kind));
 const screen = $derived.by(() => {
   void picked;
   const path = workspace.openPath;
-  const textual = shown && "view" in shown && ["markdown", "patch", "text"].includes(shown.view.kind);
   return path && textual ? chosen(path, viewers) : null;
 });
 
@@ -238,7 +239,7 @@ async function openExternal() {
       <!-- The tab names the file: the path says more only for a file in a folder. -->
       <span class="path" title={workspace.openPath}>{workspace.openPath.includes("/") ? workspace.openPath : ""}</span>
       {#if lspHint}<span class="lsp-hint" data-testid="lsp-edit-hint">{lspHint} in Edit</span>{/if}
-      {#if viewers.length > 0 && editable}
+      {#if viewers.length > 0 && textual}
         <div class="seg" role="radiogroup" aria-label="Show as">
           {#each viewers as viewer (viewer.ext)}
             <button
