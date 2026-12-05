@@ -51,14 +51,14 @@ itself; tasks by their titles; every "done" backed by what shows it. Ovra's
 own lines in the conversation (Started, Report, Passed on) already use
 titles and words.
 
-## 3. How much it decides: Asks you, Balanced, On its own
+## 3. How much it decides: Checks with you, Balanced, On its own
 
 A segmented control "Decides" in the Coordinator page's header, per
 project, saved with the project's settings (`coordinator.decides`, values
 `asks`, `balanced`, `alone`; default `balanced`). Its tooltip says it does
 not change access.
 
-|                                                           | Asks you                     | Balanced                                  | On its own                                                  |
+|                                                           | Checks with you              | Balanced                                  | On its own                                                  |
 | --------------------------------------------------------- | ---------------------------- | ----------------------------------------- | ----------------------------------------------------------- |
 | Start a task                                              | asks first (Start / Not now) | starts                                    | starts                                                      |
 | A part's question the task, rules or earlier words settle | the lead asks the person     | the lead answers, says so                 | the lead answers, says so                                   |

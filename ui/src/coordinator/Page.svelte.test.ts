@@ -584,7 +584,7 @@ it("says how much the Coordinator decides alone, and set to ask first starts a t
     ...target.querySelectorAll<HTMLButtonElement>("[data-testid=coordinator-decides] [role=radio]"),
   ];
   expect(positions().map((b) => [b.textContent, b.getAttribute("aria-checked")])).toEqual([
-    ["Asks you", "false"],
+    ["Checks with you", "false"],
     ["Balanced", "true"],
     ["On its own", "false"],
   ]);

@@ -35,8 +35,9 @@ person's plan limits faster.
   wrote, when the conversation grows past a limit or after a long pause.
   The person sees no break.
 - How much the Coordinator decides alone is a per-project setting with three
-  positions: Asks you, Balanced (the default and today's behaviour), On its
-  own. It changes only whether the Coordinator asks before starting a task,
+  positions: Checks with you (named "Asks you" until 2026-12-05, renamed so it
+  is not read as the task status), Balanced (the default and today's
+  behaviour), On its own. It changes only whether the Coordinator asks before starting a task,
   whether it answers parts' questions itself and whether Ovra keeps finished
   work without the person. It never changes the access level (ADR 0019,
   ADR 0026): what agents may do on the computer stays the access level's

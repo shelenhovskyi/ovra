@@ -403,7 +403,7 @@ async function showQuote(quote: string, sentAt: HTMLElement): Promise<void> {
 const DECIDES: readonly [Decides, string, string][] = [
   [
     "asks",
-    "Asks you",
+    "Checks with you",
     "Asks before it starts a task; you answer the tasks' questions and keep their work. Access does not change.",
   ],
   [
