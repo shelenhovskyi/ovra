@@ -128,7 +128,7 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<Opti
         Ok(true) => {
             // No run yet says nothing: its end looks again.
             match review::find(core, &entry.id)?.check {
-                Some(c) if c.passed_on(tree.as_ref()) => {}
+                Some(c) if c.lets_keep(tree.as_ref()) => {}
                 Some(_) => return Ok(Some(Held::Check)),
                 None => return Ok(None),
             }

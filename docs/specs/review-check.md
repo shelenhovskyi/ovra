@@ -25,7 +25,8 @@ finds out only after Keep.
   A program and its arguments, without a shell; `timeout` in seconds,
   default 600, at most 3600. `.ovra` is protected, so only the person
   changes it, and the file is read from the main checkout, never from the
-  worker's worktree. Without the file nothing runs and nothing shows. A
+  worker's worktree. Without the file Ovra runs the check it finds (below),
+  else nothing runs and nothing shows. A
   broken file shows as a failed check whose log says what is wrong.
 - When a worker asks for review (`request_review`, its own or its
   coordinator's), Ovra runs the check once in the worker's worktree, as
@@ -59,6 +60,19 @@ finds out only after Keep.
 - A finished result is saved with the review item and survives a restart;
   its log stays in memory only and keeps the last 2000 lines (each cut at
   2000 characters).
+
+### A check Ovra finds (owner, 2026-12-05)
+
+Without `.ovra/check.json` Ovra runs the project's own test entry point,
+read from the main checkout, in the same pod: a `test` recipe in a
+justfile or Makefile (`just test`, `make test`), else a real `test`
+script in package.json (`npm test`), else `cargo test` for Cargo.toml,
+`go test ./...` for go.mod, `python3 -m pytest -q` for pytest's config or
+test modules. A failure holds Ovra's keep as the person's check does. A
+runner that is missing or never started here (exit 127, "command not
+found", "No module named pytest", pytest's "no tests ran") is "Not run"
+and holds nothing; a run that timed out failed. The person's file always
+wins; `{"command": ["true"]}` turns the found check off.
 
 ### What the person sees
 

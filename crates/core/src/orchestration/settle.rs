@@ -297,7 +297,7 @@ async fn settles(
         Ok(false) => true,
         Ok(true) => review::find(core, &entry.id)?
             .check
-            .is_some_and(|c| c.passed_on(tree.as_ref())),
+            .is_some_and(|c| c.lets_keep(tree.as_ref())),
         Err(_) => false,
     };
     if !passed || super::warnings::hold(&super::warnings::of(core, entry).await?) {

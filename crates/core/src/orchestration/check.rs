@@ -27,6 +27,8 @@ use crate::protocol::review::{
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{CommandLine, FsService, SetupEnd, SetupSink, SetupStep};
 
+mod found;
+
 /// Where a project defines its check.
 pub(super) const FILE: &str = ".ovra/check.json";
 
@@ -46,6 +48,8 @@ const MAX_LINE: usize = 2000;
 struct Def {
     command: Vec<String>,
     timeout: Duration,
+    /// Ovra found it (`found`), the person defined none.
+    found: bool,
 }
 
 #[derive(Deserialize)]
@@ -62,6 +66,9 @@ pub(super) struct Saved {
     check: ReviewCheck,
     /// The look of the workspace it judged, if it could be read.
     tree: Option<String>,
+    /// A check Ovra found, not the person's (`found`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    found: bool,
 }
 
 impl Saved {
@@ -70,6 +77,12 @@ impl Saved {
         self.check.state == ReviewCheckState::Passed
             && self.tree.is_some()
             && self.tree.as_ref() == tree
+    }
+
+    /// Ovra may keep the work by itself: the check passed on `tree`, or it
+    /// is one Ovra found and its runner could not run here.
+    pub(super) fn lets_keep(&self, tree: Option<&String>) -> bool {
+        self.passed_on(tree) || self.found && self.check.state == ReviewCheckState::NotRun
     }
 }
 
@@ -134,6 +147,8 @@ pub(super) struct Run {
     state: ReviewCheckState,
     detail: Option<String>,
     log: VecDeque<String>,
+    /// Ovra found it (`found`).
+    found: bool,
     /// Asked for during the worker's turn: it runs once the turn ends, so
     /// it judges the files the worker finished with.
     pending: Option<(Def, Entry)>,
@@ -188,10 +203,12 @@ fn parse(text: &str) -> Result<Def, String> {
     Ok(Def {
         command: file.command,
         timeout,
+        found: false,
     })
 }
 
-/// The main checkout's check: `None` without the file.
+/// The main checkout's check: the person's file, else the one Ovra finds;
+/// `None` without either.
 async fn read(fs: &dyn FsService, root: &Path) -> Result<Option<Def>, String> {
     let path = RelPath::parse(FILE).map_err(|e| e.message)?;
     match fs.read_file(root.to_path_buf(), path).await {
@@ -199,13 +216,19 @@ async fn read(fs: &dyn FsService, root: &Path) -> Result<Option<Def>, String> {
             FileBody::Text { text } => parse(&text).map(Some),
             _ => Err(format!("{FILE} is not a text file")),
         },
-        Err(e) if e.code == ErrorCode::NotFound => Ok(None),
+        Err(e) if e.code == ErrorCode::NotFound => {
+            Ok(found::command(fs, root).await.map(|command| Def {
+                command,
+                timeout: DEFAULT_TIMEOUT,
+                found: true,
+            }))
+        }
         Err(e) => Err(format!("{FILE} could not be read: {}", e.message)),
     }
 }
 
-/// Whether the main checkout at `root` defines a check; `Err` for a file
-/// that cannot be used.
+/// Whether the main checkout at `root` has a check (the person's, or one
+/// Ovra found); `Err` for a file that cannot be used.
 pub(super) async fn defined(fs: &dyn FsService, root: &Path) -> Result<bool, String> {
     read(fs, root).await.map(|def| def.is_some())
 }
@@ -239,6 +262,7 @@ pub(super) async fn start(core: &Core, entry: &Entry) {
                     slow: None,
                 },
                 tree: None,
+                found: false,
             }),
             _ => None,
         };
@@ -251,13 +275,14 @@ pub(super) async fn start(core: &Core, entry: &Entry) {
         let mut guard = state.lock();
         guard.checks_made += 1;
         let generation = guard.checks_made;
-        let run = |command: String, state, detail, log, pending| Run {
+        let run = |command: String, state, detail, log, found, pending| Run {
             review: entry.id.clone(),
             generation,
             command,
             state,
             detail,
             log,
+            found,
             pending,
             task: None,
         };
@@ -265,6 +290,7 @@ pub(super) async fn start(core: &Core, entry: &Entry) {
             Ok(None) => (None, None),
             Ok(Some(def)) => {
                 let command = def.command.join(" ");
+                let found = def.found;
                 let (pending, now) = if idle {
                     (None, Some((def, generation)))
                 } else {
@@ -272,7 +298,7 @@ pub(super) async fn start(core: &Core, entry: &Entry) {
                 };
                 let running = ReviewCheckState::Running;
                 (
-                    Some(run(command, running, None, VecDeque::new(), pending)),
+                    Some(run(command, running, None, VecDeque::new(), found, pending)),
                     now,
                 )
             }
@@ -282,6 +308,7 @@ pub(super) async fn start(core: &Core, entry: &Entry) {
                     ReviewCheckState::Failed,
                     Some("the check file is broken".to_owned()),
                     VecDeque::from([why]),
+                    false,
                     None,
                 )),
                 None,
@@ -375,7 +402,34 @@ fn finish(core: &Core, entry: &Entry, generation: u64, ran: Ran, tree: Option<St
         end,
         Ok(SetupEnd::Done | SetupEnd::Failed { code: Some(_), .. })
     );
+    let could_not_run = |code: Option<i32>| {
+        let orchestration = core.orchestration_state();
+        let guard = orchestration.lock();
+        guard
+            .checks
+            .get(&entry.session)
+            .filter(|run| run.generation == generation && run.found)
+            .is_some_and(|run| {
+                let command: Vec<String> = run.command.split(' ').map(str::to_owned).collect();
+                let log: Vec<String> = run.log.iter().cloned().collect();
+                code.is_none_or(|code| found::could_not_run(&command, code, &log))
+            })
+    };
+    // A check Ovra found holds nothing when its runner could not run here
+    // (missing, or it never started): it says so instead of "Failed". A
+    // run that timed out failed: the work may hang.
+    let missing = match &end {
+        Ok(SetupEnd::Failed {
+            code: Some(code), ..
+        }) => could_not_run(Some(*code)),
+        Ok(SetupEnd::Failed { .. }) => could_not_run(None),
+        _ => false,
+    };
     let (state, detail) = match end {
+        _ if missing => (
+            ReviewCheckState::NotRun,
+            Some("its test runner could not run here".to_owned()),
+        ),
         Ok(SetupEnd::Done) => (ReviewCheckState::Passed, None),
         Ok(SetupEnd::Failed {
             code: Some(code), ..
@@ -414,6 +468,7 @@ fn finish(core: &Core, entry: &Entry, generation: u64, ran: Ran, tree: Option<St
         // Finished: nothing left to abort.
         run.task = None;
         let command = run.command.clone();
+        let found = run.found;
         let slow = timed.then(|| timing(&mut guard.check_times, &entry.project, state, took));
         let saved = Saved {
             check: ReviewCheck {
@@ -424,6 +479,7 @@ fn finish(core: &Core, entry: &Entry, generation: u64, ran: Ran, tree: Option<St
                 slow: slow.flatten(),
             },
             tree,
+            found,
         };
         if let Some(e) = guard.reviews.iter_mut().find(|r| r.id == entry.id) {
             e.check = Some(saved);
@@ -431,7 +487,7 @@ fn finish(core: &Core, entry: &Entry, generation: u64, ran: Ran, tree: Option<St
         }
     }
     changed(core, entry);
-    if state == ReviewCheckState::Passed {
+    if state == ReviewCheckState::Passed || missing {
         super::auto_keep::consider(core, &entry.session);
     }
 }
@@ -688,6 +744,7 @@ mod tests {
             def,
             Ok(Def {
                 command: vec!["just".into(), "check".into()],
+                found: false,
                 timeout: Duration::from_secs(900),
             })
         );

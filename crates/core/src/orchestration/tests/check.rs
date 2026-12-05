@@ -672,3 +672,48 @@ async fn ovras_keep_waits_when_the_check_went_unfinished() {
     // No run says nothing yet: a new one's end looks again.
     assert_eq!((item.state, item.held), (ReviewState::Open, None));
 }
+
+/// Without `.ovra/check.json` Ovra runs the project's own tests it finds;
+/// only a real failure holds its keep, a runner that is missing does not.
+#[tokio::test]
+async fn ovra_finds_the_projects_tests_and_only_their_failure_holds_its_keep() {
+    for (log, state, kept) in [
+        (
+            "1 failed, 3 passed in 0.10s",
+            ReviewCheckState::Failed,
+            false,
+        ),
+        (
+            "/usr/bin/python3: No module named pytest",
+            ReviewCheckState::NotRun,
+            true,
+        ),
+    ] {
+        let f = checked(None).await;
+        f.fs.put(
+            std::path::Path::new(ROOT),
+            "test_a.py",
+            "def test_a():\n    assert True\n",
+        );
+        set_auto_keep(&f.core, true).await;
+        let mut rx = f.core.subscribe();
+        let me = worker(&f, &mut rx).await;
+        *f.dev.setup_output.lock().unwrap_or_else(|e| e.into_inner()) = vec![log.into()];
+        *f.dev.setup_end.lock().unwrap_or_else(|e| e.into_inner()) = Some(SetupEnd::Failed {
+            step: 0,
+            code: Some(1),
+            reason: None,
+        });
+        assert!(f.core.request_review(&me, None, "done").await.is_ok());
+        let done = settled(&f.core, &mut rx).await;
+        let done = done.map(|c| (c.state, c.command));
+        assert_eq!(
+            done,
+            Some((state, "python3 -m pytest -q".to_owned())),
+            "{log}"
+        );
+        crate::orchestration::auto_keep::run(&f.core, &sid("s2")).await;
+        let is_kept = f.wt.files(ROOT).get("a.rs").map(String::as_str) == Some("two\n");
+        assert_eq!(is_kept, kept, "{log}");
+    }
+}
