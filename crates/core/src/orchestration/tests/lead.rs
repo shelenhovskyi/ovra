@@ -1031,7 +1031,7 @@ async fn a_lead_s_report_that_needs_the_person_asks_on_the_board_until_they_repl
     let mut rx = core.subscribe();
     let lead = start(&core, "Tidy the flag").await;
     next_report(&mut rx).await;
-    assert_eq!(open_asks(&core), ["- Keep the old flag or drop it?"]);
+    assert_eq!(open_asks(&core), ["Keep the old flag or drop it?"]);
     // The same report settling again asks nothing new.
     crate::orchestration::on_status(&core, &lead, &AgentStatus::Idle);
     assert_eq!(open_asks(&core).len(), 1);

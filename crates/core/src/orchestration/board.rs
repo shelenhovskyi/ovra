@@ -2170,7 +2170,36 @@ fn needs_section(report: &str) -> Option<String> {
         .take_while(|l| !heading(l))
         .collect();
     let text = body.join("\n").trim().to_owned();
+    // One item of a list is one question: its number or bullet is no part
+    // of it (the card's line would read "1.").
+    let items = text.lines().filter(|l| list_item(l).is_some()).count();
+    let text = match (items, text.lines().next().and_then(list_item)) {
+        (1, Some(first)) => {
+            let rest: Vec<&str> = text.lines().skip(1).collect();
+            [first.to_owned(), rest.join("\n")]
+                .join("\n")
+                .trim()
+                .to_owned()
+        }
+        _ => text,
+    };
     (!text.is_empty()).then_some(text)
+}
+
+/// A Markdown list item's text without its number or bullet.
+fn list_item(line: &str) -> Option<&str> {
+    let line = line.trim_start();
+    let digits = line.chars().take_while(char::is_ascii_digit).count();
+    let after = if (1..=3).contains(&digits) {
+        line[digits..]
+            .strip_prefix('.')
+            .or_else(|| line[digits..].strip_prefix(')'))
+    } else {
+        line.strip_prefix(['-', '*', '+'])
+    };
+    after
+        .filter(|rest| rest.starts_with([' ', '\t']))
+        .map(str::trim_start)
 }
 
 /// Questions for the person without an answer yet.
@@ -2236,6 +2265,29 @@ mod tests {
 
     fn meet(a: &str, b: &str) -> bool {
         meets(a, b, &mut MATCH_BUDGET.clone())
+    }
+
+    #[test]
+    fn a_needs_list_of_one_item_is_its_question_without_the_number() {
+        let report =
+            "Kept.\n\n## Needs you\n1. Discard the test part. Say it again.\n   It has no code.\n";
+        assert_eq!(
+            needs_section(report).as_deref(),
+            Some("Discard the test part. Say it again.\n   It has no code.")
+        );
+        let bullet = "## Needs you\n- Pick a name.";
+        assert_eq!(needs_section(bullet).as_deref(), Some("Pick a name."));
+        // Several items stay a list; prose stays as written.
+        let two = "## Needs you\n1. Pick a name.\n2. Pick a colour.";
+        assert_eq!(
+            needs_section(two).as_deref(),
+            Some("1. Pick a name.\n2. Pick a colour.")
+        );
+        let prose = "## Needs you\n2026 is the year to ship.";
+        assert_eq!(
+            needs_section(prose).as_deref(),
+            Some("2026 is the year to ship.")
+        );
     }
 
     #[test]
