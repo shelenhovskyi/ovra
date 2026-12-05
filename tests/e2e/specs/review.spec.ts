@@ -493,10 +493,13 @@ test("go back to a message: its file is gone and the message is back in the box;
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }), { goOn: true });
   await expect.poll(() => readIfThere(join(dir, "two.txt")), { intervals: [25] }).toBe("two.txt from the agent\n");
 
-  // From the keyboard: the quiet action shows on focus, and it asks nothing.
+  // From the keyboard: the quiet action shows on focus, and it asks nothing. The turn ends
+  // first: its last lines would otherwise redraw the transcript under the focused button.
+  await expect(task.getByTestId("transcript")).toContainText("Wrote two.txt.");
   const back = task.getByRole("button", { name: "Go back to here" });
   await expect(back).toHaveCount(2);
   await back.nth(1).focus();
+  await expect(back.nth(1)).toBeFocused();
   await page.keyboard.press("Enter");
   const result = task.getByTestId("task-went-back");
   await expect(result).toContainText("Set back: two.txt.");
