@@ -640,6 +640,12 @@ async fn ovras_keep_waits_for_the_check_and_only_a_pass_keeps() {
         assert_eq!(state, want, "passes: {passes}");
         let kept = f.wt.files(ROOT).get("a.rs").map(String::as_str) == Some("two\n");
         assert_eq!(kept, passes);
+        // The coordinator hears that the check ran on what went in.
+        let told = transcript(&f.core, "s1").await.into_iter().any(|m| {
+            matches!(m, AgentMessage::UserText { text, .. }
+                if text.contains("The project's check `just check` passed on these files."))
+        });
+        assert_eq!(told, passes);
         if !passes {
             let held = reviews(&f.core).await[0].held.clone();
             assert_eq!(held, Some(crate::protocol::review::Held::Check));

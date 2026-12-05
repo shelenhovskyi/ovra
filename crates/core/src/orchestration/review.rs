@@ -17,8 +17,8 @@ use crate::protocol::fs::{FileBody, FileContent};
 use crate::protocol::pr::PullRequest;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::review::{
-    ChangeKind, ChangedBy, FileChange, GitFileChange, Held, ReviewEvent, ReviewId, ReviewItem,
-    ReviewRequest, ReviewResponse, ReviewState,
+    ChangeKind, ChangedBy, FileChange, GitFileChange, Held, ReviewCheckState, ReviewEvent,
+    ReviewId, ReviewItem, ReviewRequest, ReviewResponse, ReviewState,
 };
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::{Delta, Worktrees};
@@ -1370,12 +1370,23 @@ pub(super) async fn keep(
     };
     prune(core, &item.project).await;
     clean_up(core, item.project.clone(), item.session.clone()).await;
-    let copied = files_line(
+    let mut copied = files_line(
         item.files
             .iter()
             .map(|f| f.path.clone())
             .filter(|p| !item.not_copied.contains(p)),
     );
+    // So the coordinator can say the tests ran, not that nobody re-ran them.
+    if let Some(check) = item
+        .check
+        .as_ref()
+        .filter(|c| c.state == ReviewCheckState::Passed && !c.stale)
+    {
+        copied.push_str(&format!(
+            " The project's check `{}` passed on these files.",
+            check.command
+        ));
+    }
     let what = if partly {
         format!(
             "had its work {by}, except files the person had changed too, that wait for the direct session, or protected files the person did not include: those were not copied and wait for the person. {copied}{} Never ask the person to copy or merge files with git: to bring the rest in, start a worker on the project as it is now to redo those changes, or let the person choose a version in the review.",
