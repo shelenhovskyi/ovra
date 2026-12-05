@@ -126,3 +126,14 @@ it("lists a task whose agents asked the person questions under needs you, with h
   ]);
   expect(groupTasks(phoneTasks(src)).needs.map((r) => r.lead)).toEqual(["c"]);
 });
+
+it("counts the lead's plan steps done, and every step once the work is over", () => {
+  const steps = [
+    { text: "a", state: "done" as const },
+    { text: "b", state: "now" as const },
+    { text: "c", state: "next" as const },
+  ];
+  const planned = { ...task("t", "c", []), steps };
+  expect(phoneTasks(source({ sessions: [session("c", "working")], tasks: [planned] }))[0]?.steps).toBe("1/3");
+  expect(phoneTasks(source({ sessions: [session("c", "working")], tasks: [task("t", "c", [])] }))[0]?.steps).toBe("");
+});

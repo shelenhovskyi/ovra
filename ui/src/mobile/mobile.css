@@ -1,10 +1,12 @@
-/* The phone app: Ovra's tokens (shell/theme.css) at phone sizes. Text is 16 px
-   so iOS does not zoom into fields; every target is at least 44 px tall. */
+/* The phone app: Ovra's tokens (shell/theme.css) at phone sizes, in the Paper
+   look: islands and cards are sheets (--s1, edged by --island-ring) on the
+   desk (--s0). Text is 16 px so iOS does not zoom into fields; every target
+   is at least 44 px tall. */
 html,
 body {
   overflow: auto;
-  background: var(--s1);
-  font: 400 16px / 22px var(--font);
+  background: var(--s0);
+  font: 400 16px / 24px var(--font);
   -webkit-text-size-adjust: 100%;
 }
 #app {
@@ -25,33 +27,52 @@ body {
   padding: 0 var(--sp-4);
   font-size: 15px;
 }
+/* A button that holds a sentence or two: an option with what it leads to. */
+:is(.btn, #kit).tall {
+  display: grid;
+  justify-items: start;
+  justify-content: stretch;
+  height: auto;
+  min-height: 44px;
+  padding: var(--sp-2) var(--sp-4);
+  text-align: start;
+  white-space: normal;
+}
 :is(.btn, #kit).icon {
   width: 44px;
   padding: 0;
 }
 
 :where(input[type="text"], input[type="url"], textarea) {
-  font: 400 16px / 22px var(--font);
+  font: 400 16px / 24px var(--font);
   width: 100%;
   padding: var(--sp-3) var(--sp-4);
-  border-radius: var(--r-lg);
+  border-radius: var(--r-control);
   border: 1px solid var(--separator);
   background: var(--s2);
   color: var(--text);
 }
 :where(input[type="text"], input[type="url"]) {
-  border-radius: var(--r-pill);
   min-height: 44px;
 }
 
-/* An island: a rounded group of rows, as in Settings on a phone. */
+/* An island: a rounded group of rows, as in Settings on a phone. A card: one
+   thing that waits or reports, on the same sheet. */
+:where(.island, .card) {
+  background: var(--s1);
+  border-radius: var(--r-lg);
+  box-shadow: var(--island-ring);
+}
 :where(.island) {
   list-style: none;
   margin: 0;
   padding: 0;
-  background: var(--s2);
-  border-radius: var(--r-lg);
   overflow: hidden;
+}
+:where(.card) {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
 }
 :where(.island > * + *) {
   border-top: 1px solid var(--separator);

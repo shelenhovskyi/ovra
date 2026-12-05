@@ -1,7 +1,8 @@
 <script lang="ts">
-// A task, the way the desktop shows it: its status, any request inline with
-// Allow and Deny, what it did (one line per run of steps), its summary when
-// it is ready, its parts, a reply box and Stop. Starting tasks, Always
+// A task, the way the desktop shows it: its status, its lead's plan as steps,
+// any request inline with Allow and Deny, questions and what was answered
+// lately, what it did (one line per run of steps), its summary when it is
+// ready, its parts, a reply box and Stop. Starting tasks, Always
 // allow, Keep and Discard stay on the computer (ADR 0014).
 import { partTitle } from "../agents/part-title";
 import { isBusy, isEnded } from "../agents/status";
@@ -10,6 +11,8 @@ import TaskSummary from "../agents/TaskSummary.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { isStill, statusKind, WORD, WORD_GLYPH } from "../kit/status";
 import Icon from "../shell/Icon.svelte";
+import Steps from "../task/Steps.svelte";
+import Answered from "./Answered.svelte";
 import ApprovalCard from "./ApprovalCard.svelte";
 import { renderPhoneChat } from "./chat";
 import Header from "./Header.svelte";
@@ -38,6 +41,16 @@ const summary = $derived(
 // An ended session runs nothing: a call it never answered is not "still running".
 const live = $derived(session !== undefined && !isEnded(session.status));
 const workers = $derived(task?.task?.coordinator === id ? task.task.workers : []);
+/** The plan shows on its lead's screen only; a part opened from it has none of its own. */
+const plan = $derived(task?.task?.coordinator === id ? (task.task.steps ?? []) : []);
+/** The step at hand turns while one of the task's agents works on it, not while it waits for the person. */
+const planWorks = $derived(
+  (task?.sessions ?? []).some((s) => {
+    const info = phone.session(s);
+    return !!info && isBusy(info.status) && info.status.state !== "waiting_for_approval";
+  }),
+);
+const over = $derived(task?.word === "kept" || task?.word === "discarded" || task?.word === "no-changes");
 let text = $state("");
 let sending = $state(false);
 
@@ -79,6 +92,10 @@ function who(requestSession: string): string | undefined {
     {#if project && phone.projects.length > 1}<span>· {project}</span>{/if}
   </p>
 
+  {#if plan.length > 0}
+    <div class="card plan"><Steps steps={plan} working={planWorks} {over} /></div>
+  {/if}
+
   {#each task.asking as request (request.id)}
     <ApprovalCard {phone} {request} who={who(request.session)} />
   {/each}
@@ -88,6 +105,7 @@ function who(requestSession: string): string | undefined {
     {#each task.questions as entry (entry.id)}
       <QuestionCard {phone} task={board} {entry} />
     {/each}
+    <Answered {phone} task={board} lead={task.lead} />
   {/if}
 
   {#if task.word === "ready-for-review"}
@@ -189,13 +207,12 @@ function who(requestSession: string): string | undefined {
     white-space: nowrap;
   }
   .card {
-    display: grid;
-    gap: var(--sp-3);
-    padding: var(--sp-4);
-    background: var(--s2);
-    border: 1px solid var(--separator);
-    border-radius: var(--r-lg);
     margin-bottom: var(--sp-3);
+  }
+  /* Steps draw their own rows; the card gives them the sheet. */
+  .plan {
+    padding: var(--sp-2) var(--sp-4);
+    font-size: 15px;
   }
   .card h2 {
     font: var(--t-title3);
@@ -246,7 +263,7 @@ function who(requestSession: string): string | undefined {
   .you {
     justify-self: end;
     max-width: 85%;
-    background: var(--s3);
+    background: var(--accent-soft);
     padding: var(--sp-2) var(--sp-4);
     border-radius: var(--r-lg);
     white-space: pre-wrap;
@@ -292,9 +309,17 @@ function who(requestSession: string): string | undefined {
     align-items: flex-end;
     gap: var(--sp-2);
     padding: var(--sp-2);
-    background: var(--s2);
-    border: 1px solid var(--separator);
-    border-radius: var(--r-xl);
+    background: var(--s1);
+    box-shadow: var(--island-ring);
+    border-radius: var(--r-lg);
+  }
+  /* The desk under the box, so the conversation does not show beneath it. */
+  .compose::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    height: max(var(--sp-3), env(safe-area-inset-bottom));
+    background: var(--s0);
   }
   .compose textarea {
     border: 0;
@@ -306,6 +331,6 @@ function who(requestSession: string): string | undefined {
     outline: none;
   }
   .compose:focus-within {
-    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
   }
 </style>

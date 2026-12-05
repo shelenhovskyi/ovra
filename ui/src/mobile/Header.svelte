@@ -71,7 +71,7 @@ const offline = $derived(
     background: var(--warn-soft);
     color: var(--warn);
     padding: var(--sp-2) var(--sp-4);
-    border-radius: var(--r-pill);
+    border-radius: var(--r-control);
     font: var(--t-small);
     margin: 0 0 var(--sp-3);
   }

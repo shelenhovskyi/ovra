@@ -4,6 +4,7 @@
 
 import { SvelteMap } from "svelte/reactivity";
 import { ApprovalQueue } from "../approvals/queue.svelte";
+import { changeNote } from "../coordinator/questions";
 import type {
   AgentCapacity,
   AgentMessage,
@@ -172,6 +173,20 @@ export class Phone {
   answer(task: TaskId, question: string, text: string): Promise<boolean> {
     return this.run(async () => {
       const { data } = await this.transport.call({ method: "board.answer", params: { task, question, text } });
+      this.add(task, data);
+    });
+  }
+
+  /**
+   * Changes the answer to a question Ovra or the person already answered: a note on `task`'s board
+   * that the desktop and the agents read as the new answer (coordinator/questions.ts, `changeNote`).
+   */
+  change(task: TaskId, question: BoardEntry, option: string): Promise<boolean> {
+    return this.run(async () => {
+      const { data } = await this.transport.call({
+        method: "board.post",
+        params: { task, text: changeNote(question, option) },
+      });
       this.add(task, data);
     });
   }

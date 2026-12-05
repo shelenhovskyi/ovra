@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import type { BoardEntry, CoreEvent, PermissionRequest, Request, SessionInfo, Task } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
+import Answered from "./Answered.svelte";
 import App from "./App.svelte";
 import ApprovalCard from "./ApprovalCard.svelte";
 import { memoryStore } from "./identity";
@@ -66,6 +67,8 @@ function fake(
               author: { kind: "person" },
               body: { kind: "answer", question: request.params.question, text: request.params.text },
             };
+          case "board.post":
+            return { id: "b10", author: { kind: "person" }, body: { kind: "note", text: request.params.text } };
           case "agents.transcript":
             return { messages: [{ kind: "user_text", text: "Fix it", from: "person" }], seq: 1 };
           default:
@@ -332,5 +335,73 @@ it("shows an action with its title, the text under it and Done with its fallback
   await vi.waitFor(() =>
     expect(sent.at(-1)).toEqual({ method: "board.answer", params: { task: "t1", question: "b2", text: "Signed in" } }),
   );
+  target.remove();
+});
+
+it("a settings request is answered on the computer only: no options and no answer box", async () => {
+  const question: BoardEntry = {
+    id: "b3",
+    author: { kind: "worker", name: "w" },
+    body: {
+      kind: "question",
+      to: { kind: "person" },
+      text: "Let this task edit files?",
+      settings: [{ key: "task_access", level: "edit_files" }],
+    },
+  };
+  const tasks = [{ id: "t1", project: "p1", coordinator: "c", workers: [] } as unknown as Task];
+  const { transport } = fake([session("c", "idle")], [], tasks, [question]);
+  const phone = new Phone(transport);
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(QuestionCard, { target, props: { phone, task: "t1", entry: question } });
+  flushSync();
+  expect(target.querySelectorAll("button, input")).toHaveLength(0);
+  expect(target.textContent).toContain("Answer it on your computer.");
+  target.remove();
+});
+
+it("shows what Ovra decided after 30 minutes, and Change leaves the note the desktop reads", async () => {
+  const now = Date.now();
+  const board: BoardEntry[] = [
+    {
+      id: "b1",
+      author: { kind: "coordinator" },
+      body: {
+        kind: "question",
+        to: { kind: "person" },
+        text: "Index when?",
+        options: ["On start", "Later"],
+        recommended: 1,
+      },
+      at_ms: now - 40 * 60_000,
+    },
+    {
+      id: "b2",
+      author: { kind: "ovra" },
+      body: { kind: "answer", question: "b1", text: "Later" },
+      at_ms: now - 60_000,
+    },
+  ];
+  const tasks = [{ id: "t1", project: "p1", coordinator: "c", workers: [] } as unknown as Task];
+  const { transport, sent } = fake([session("c", "idle")], [], tasks, board);
+  const phone = new Phone(transport);
+  await vi.waitFor(() => expect(phone.boards.get("t1")).toHaveLength(2));
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(Answered, { target, props: { phone, task: "t1", lead: "c" } });
+  flushSync();
+  expect(target.querySelector("[data-testid=answered]")?.textContent).toContain("Decided for you after 30 minutes");
+  [...target.querySelectorAll("button")].find((b) => b.textContent === "Change")?.click();
+  flushSync();
+  [...target.querySelectorAll("button")].find((b) => b.textContent === "On start")?.click();
+  await vi.waitFor(() =>
+    expect(sent.at(-1)).toEqual({
+      method: "board.post",
+      params: { task: "t1", text: 'Changed my answer to b1 ("Index when?"): On start' },
+    }),
+  );
+  // Changed: the line goes away, as on the desktop.
+  await vi.waitFor(() => expect(target.querySelector("[data-testid=answered]")).toBeNull());
   target.remove();
 });

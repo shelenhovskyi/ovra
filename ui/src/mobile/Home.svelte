@@ -64,6 +64,11 @@ const sections = $derived(
         <span class="title">{task.title}</span>
         <span class="note">{WORD[task.word]}{#if task.note}{" · "}{@render note(task)}{/if}</span>
       </span>
+      {#if task.steps}<span class="steps"
+          ><span aria-hidden="true">{task.steps}</span><span class="visually-hidden"
+            >, {task.steps.replace("/", " of ")} steps done</span
+          ></span
+        >{/if}
     </a>
   </li>
 {/snippet}
@@ -83,7 +88,14 @@ const sections = $derived(
   }
   .text {
     display: grid;
+    flex: 1;
     min-width: 0;
+  }
+  .steps {
+    flex: none;
+    font: var(--t-small);
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
   }
   .title,
   .note {

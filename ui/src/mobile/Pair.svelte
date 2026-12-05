@@ -95,7 +95,8 @@ async function start(event: SubmitEvent): Promise<void> {
   }
   form,
   .first {
-    background: var(--s2);
+    background: var(--s1);
+    box-shadow: var(--island-ring);
     border-radius: var(--r-lg);
     padding: var(--sp-4);
   }

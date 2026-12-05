@@ -83,14 +83,11 @@ function answer(decision: "allow" | "deny"): void {
 </article>
 
 <style>
+  /* The sheet of mobile.css's .card, edged in the colour of what waits. */
   .card {
-    display: grid;
-    gap: var(--sp-3);
-    padding: var(--sp-4);
-    background: var(--s2);
-    border: 1px solid var(--warn);
-    box-shadow: 0 0 0 3px var(--warn-soft);
-    border-radius: var(--r-lg);
+    box-shadow:
+      0 0 0 1px var(--warn),
+      0 0 0 4px var(--warn-soft);
   }
   h2 {
     font: var(--t-title2);

@@ -45,7 +45,10 @@ async function send(event: SubmitEvent): Promise<void> {
   <article class="card" aria-labelledby="q-{task}-{entry.id}" data-testid="question">
     <h2 id="q-{task}-{entry.id}">{lines.title}</h2>
     {#if lines.more}<p class="more">{lines.more}</p>{/if}
-    {#if done.length > 0}
+    {#if body.settings?.length}
+      <!-- Settings change on the computer only: the phone never widens what an agent may do. -->
+      <p class="fine">This asks to change a setting. Answer it on your computer.</p>
+    {:else if done.length > 0}
       <div class="options">
         {#each done as label, i (i)}
           <button
@@ -62,7 +65,7 @@ async function send(event: SubmitEvent): Promise<void> {
         {#each options as option, i (i)}
           <button
             type="button"
-            class="btn"
+            class="btn tall"
             class:primary={body.recommended === i}
             aria-disabled={!armed || sending}
             onclick={() => void pick(option)}
@@ -83,14 +86,6 @@ async function send(event: SubmitEvent): Promise<void> {
 {/if}
 
 <style>
-  .card {
-    display: grid;
-    gap: var(--sp-3);
-    padding: var(--sp-4);
-    background: var(--s2);
-    border: 1px solid var(--separator);
-    border-radius: var(--r-lg);
-  }
   .more {
     margin: 0;
     color: var(--text-2);
@@ -104,16 +99,6 @@ async function send(event: SubmitEvent): Promise<void> {
   .options {
     display: grid;
     gap: var(--sp-2);
-  }
-  .options .btn {
-    display: grid;
-    justify-items: start;
-    height: auto;
-    min-height: var(--ctl-lg);
-    padding: var(--sp-2) var(--sp-4);
-    text-align: start;
-    white-space: normal;
-    border-radius: var(--r-md);
   }
   .c {
     font: var(--t-caption);

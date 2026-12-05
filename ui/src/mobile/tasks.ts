@@ -6,6 +6,7 @@
 // much, comes from the same list the desktop counts (`needs/queue.ts`).
 
 import { describeTool, verbAndObject } from "../approvals/describe";
+import { stepsDone } from "../home/cards";
 import { type Needs, type StatusKind, statusKind, type Word, word, wordStatus } from "../kit/status";
 import type {
   AgentStatus,
@@ -53,6 +54,8 @@ export type PhoneTask = {
   reviews: ReviewItem[];
   /** Questions its agents asked the person on the task's board, oldest first. */
   questions: readonly BoardEntry[];
+  /** "2/4": the steps of its lead's plan done, as the desktop's row says it; empty without a plan. */
+  steps: string;
 };
 
 export type TaskGroups = Record<"needs" | "working" | "finished", PhoneTask[]>;
@@ -166,13 +169,15 @@ function build(source: TaskSource, lead: SessionId, ids: SessionId[], task: Task
   const own = source.reviews.filter((r) => mine.has(r.session));
   const review = own.find((r) => r.state === "open" || r.state === "published") ?? own[0];
   const needs = needsOf(waiting, lead);
+  const shown = status ? word(status, review?.state ?? null, needs) : "stopped";
+  const over = shown === "kept" || shown === "discarded" || shown === "no-changes";
   return {
     lead,
     task,
     sessions: ids,
     title: leadInfo?.title || "Task",
     kind,
-    word: status ? word(status, review?.state ?? null, needs) : "stopped",
+    word: shown,
     needs,
     note: withProject(
       source,
@@ -185,6 +190,7 @@ function build(source: TaskSource, lead: SessionId, ids: SessionId[], task: Task
     asking,
     reviews,
     questions,
+    steps: task?.steps?.length ? stepsDone(task.steps, over) : "",
   };
 }
 
