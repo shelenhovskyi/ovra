@@ -10,6 +10,7 @@
 // Nothing here keeps, discards or sends on its own: every action is one
 // call made for a person's press, through the shared `ReviewInbox`.
 
+import { SvelteMap } from "svelte/reactivity";
 import { plainLog } from "../inbox/describe";
 import { Explainer } from "../inbox/explain.svelte";
 import { commentsAfterDiscard } from "../inbox/hunks";
@@ -39,6 +40,18 @@ const LOG_LINES = 40;
 /** The reviews `openReview` handed out, per inbox and task, with how many places hold each. */
 const shared = new WeakMap<ReviewInbox, Map<SessionId, { review: OpenReview; users: number }>>();
 
+/** How many line comments wait unsent in each session's review, per inbox: a task's bar counts its parts'. */
+const unsent = new WeakMap<ReviewInbox, SvelteMap<SessionId, number>>();
+
+function unsentOf(inbox: ReviewInbox): SvelteMap<SessionId, number> {
+  let map = unsent.get(inbox);
+  if (!map) {
+    map = new SvelteMap();
+    unsent.set(inbox, map);
+  }
+  return map;
+}
+
 /**
  * The one open review of `session`'s changes for every place that shows
  * them at once; each place calls `close()` once when it lets go.
@@ -67,8 +80,15 @@ export function openReview(
 }
 
 export class OpenReview {
+  #comments = $state<Comment[]>([]);
   /** Line comments not sent yet; "Ask for changes" sends them. */
-  comments = $state<Comment[]>([]);
+  get comments(): Comment[] {
+    return this.#comments;
+  }
+  set comments(list: Comment[]) {
+    this.#comments = list;
+    unsentOf(this.inbox).set(this.session, list.length);
+  }
   /** Words for the "Ask for changes" box that something else put there (a second opinion's problem); the bar takes them. */
   toAsk = $state<string | null>(null);
   /** What the last decision did, in words; shown where its buttons were. */
@@ -290,9 +310,25 @@ export class OpenReview {
     return looks.directWaits(item) || (looks.includable(item).length > 0 && !looks.ticked(item));
   }
 
+  /** The reviews of this task's parts, as their own places opened them (each part's side chat). */
+  private partReviews(): OpenReview[] {
+    const held = shared.get(this.inbox);
+    return (this.parts?.() ?? []).flatMap((p) => {
+      const review = p.session === this.session ? undefined : held?.get(p.session)?.review;
+      return review ? [review] : [];
+    });
+  }
+
+  /** Line comments not sent yet, here and on the task's parts: Keep waits for them (owner, 2026-12-05). */
+  get unsent(): number {
+    const each = unsentOf(this.inbox);
+    const parts = (this.parts?.() ?? []).filter((p) => p.session !== this.session);
+    return this.comments.length + parts.reduce((n, p) => n + (each.get(p.session) ?? 0), 0);
+  }
+
   async keep(): Promise<boolean> {
     const keeps = this.keeps;
-    if (keeps.length === 0 || this.busy) return false;
+    if (keeps.length === 0 || this.busy || this.unsent > 0) return false;
     if (this.split) return this.keepParts(keeps);
     const conflicts: string[] = [];
     for (const item of keeps) {
@@ -355,10 +391,12 @@ export class OpenReview {
   /** Sends `text` and the line comments to the agent; the person stays where they are. */
   async ask(text: string): Promise<boolean> {
     const item = this.file?.item ?? this.items[0];
-    if (!item || this.busy || (!text.trim() && this.comments.length === 0)) return false;
+    if (!item || this.busy || (!text.trim() && this.unsent === 0)) return false;
     const lines = this.comments.map(({ item: _, ...c }) => c);
-    if (!(await this.inbox.comment(item.id, text.trim(), lines))) return false;
+    if ((text.trim() || lines.length > 0) && !(await this.inbox.comment(item.id, text.trim(), lines))) return false;
     this.comments = [];
+    // A part's own comments go to that part.
+    for (const part of this.partReviews()) if (part.comments.length > 0 && !(await part.ask(""))) return false;
     this.said = "Sent to the agent.";
     return true;
   }

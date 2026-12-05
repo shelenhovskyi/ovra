@@ -40,6 +40,33 @@ describe("the open task's review", () => {
     again.close();
   });
 
+  it("waits to keep while a part's line comment is unsent, counts it on the task's bar and sends it to that part", async () => {
+    const { core, inbox } = await open([
+      review("r1", { mode: "isolated", files: [change("a.ts")] }),
+      review("r2", { session: "s2", mode: "isolated", files: [change("b.ts")] }),
+    ]);
+    const parts = () => [
+      { session: "s1", name: "api", working: false },
+      { session: "s2", name: "tests", working: false },
+    ];
+    const task = openReview(inbox, "s1", () => [], parts);
+    const part = openReview(inbox, "s2");
+    const item = inbox.items.find((i) => i.id === "r2");
+    if (!item) throw new Error("no part item");
+    part.comment(item, { path: "b.ts", line: 3, text: "Use the helper" });
+    expect(task.unsent).toBe(1);
+    expect(await task.keep()).toBe(false);
+    expect(core.calls.some((c) => c.method === "review.approve")).toBe(false);
+    // Ask for changes sends it to the part it is on; then Keep goes.
+    expect(await task.ask("")).toBe(true);
+    expect(core.calls.filter((c) => c.method === "review.comment").map((c) => c.params)).toEqual([
+      { id: "r2", text: "", lines: [{ path: "b.ts", line: 3, text: "Use the helper" }] },
+    ]);
+    expect(task.unsent).toBe(0);
+    task.close();
+    part.close();
+  });
+
   it("walks from the summary through the files and back, and marks the file in view read", async () => {
     const { task } = await open([review("r1", { files: [change("a.ts"), change("b.ts")] })]);
     expect(task.file).toBeNull();

@@ -106,7 +106,12 @@ const keeps = $derived(review.keeps);
 const working = $derived(open.some((i) => stillWorks(sessions?.byId.get(i.session))));
 const busy = $derived(review.busy);
 const failed = $derived(failedCheck(open));
-const waits = $derived(keeps.map((i) => keepWaits(i, review.looksAt(i).unseen(i))).find((w) => w !== null) ?? null);
+/** Keep would throw away a line comment not sent yet: it waits, as for Show changes (owner, 2026-12-05). */
+const waits = $derived(
+  review.unsent > 0
+    ? "Send or remove your line comment first."
+    : (keeps.map((i) => keepWaits(i, review.looksAt(i).unseen(i))).find((w) => w !== null) ?? null),
+);
 // A split task's parts are kept together without their protected files: a part that has some is opened instead.
 const ticks = $derived(
   (review.split ? [] : open).flatMap((item) => {
@@ -419,9 +424,9 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
       <div class="row">
         <span class="spot"></span>
         <p class="line">
-          {review.comments.length === 1 ? "1 line comment goes with it." : review.comments.length > 1 ? `${review.comments.length} line comments go with it.` : ""}
+          {review.unsent === 1 ? "1 line comment goes with it." : review.unsent > 1 ? `${review.unsent} line comments go with it.` : ""}
         </p>
-        <button type="button" class="btn lg primary" aria-disabled={busy || (!draft.trim() && review.comments.length === 0)} onclick={() => void send()}
+        <button type="button" class="btn lg primary" aria-disabled={busy || (!draft.trim() && review.unsent === 0)} onclick={() => void send()}
           >Send to the agent</button
         >
         <button type="button" class="btn lg quiet" onclick={() => void cancelAsk()}>Cancel</button>
@@ -461,7 +466,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
         {:else if clash && !failed}
           <button type="button" class="btn lg quiet" aria-disabled={busy || waits !== null} onclick={() => void keep()}>Keep anyway</button>
           {#if !compact}<button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}
-              >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
+              >Ask for changes{#if review.unsent > 0}&nbsp;· {review.unsent}{/if}</button
             >{/if}
           <button
             type="button"
@@ -480,7 +485,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
           >
         {:else}
           {#if !compact}<button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}
-              >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
+              >Ask for changes{#if review.unsent > 0}&nbsp;· {review.unsent}{/if}</button
             >{/if}
           {#if showsInPlace}
             <button type="button" class="btn lg primary" data-testid="review-show-changes" data-need={needKey} onclick={showChanges}
