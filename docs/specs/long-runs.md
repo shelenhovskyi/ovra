@@ -1,8 +1,9 @@
 # Long runs that Ovra owns
 
-Status: proposed 2026-12-04. The owner approved the direction (step 2 of
+Status: accepted 2026-12-04. The owner approved the direction (step 2 of
 "background work must not vanish": an Ovra tool that runs long commands
-outside the agent's process); this text waits for their read. ADR 0029.
+outside the agent's process) and the item list it came from; on main
+since 8d9e3bf. ADR 0029.
 
 ## Problem
 

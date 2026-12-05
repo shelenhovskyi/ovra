@@ -1,7 +1,10 @@
 # 0029. Long runs owned by Ovra
 
-- Status: proposed. The owner approved the direction on 2026-12-04, after
-  a test run died with its agent's process at 18:02.
+- Status: accepted. The owner approved the direction on 2026-12-04, after
+  a test run died with its agent's process at 18:02, and took the item
+  list it came from as a whole; it is on main since 8d9e3bf. Whether the
+  real `LongRuns` keeps living in `ovra-pty` or gets a crate of its own is
+  still the owner's (`docs/specs/long-runs.md`, "Service").
 - Date: 2026-12-04
 
 ## Context
