@@ -1,0 +1,107 @@
+//! Which webview calls a command. Capabilities (`capabilities/`) name
+//! webviews, not windows, so a child webview added to a window gets none of
+//! that window's commands; each command checks the calling webview's label
+//! again here, should a capability ever grant it more widely. Tauri's
+//! invoke key is not relied on.
+
+use ovra_core::ssh::HostId;
+
+/// A webview allowed to call any app command, by its label.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Caller {
+    /// Ovra's own window: label `main` (`capabilities/main.json`).
+    Main,
+    /// A remote machine's window: label `ssh-<id>` (`capabilities/remote.json`).
+    Remote(HostId),
+}
+
+/// The caller a webview label names; `None` for every other webview
+/// (previews, extension screens, anything added later).
+pub(crate) fn caller(label: &str) -> Option<Caller> {
+    if label == "main" {
+        return Some(Caller::Main);
+    }
+    ovra_ssh::window::machine(label).map(Caller::Remote)
+}
+
+/// Refuses a command meant for the main window from any other webview.
+pub(crate) fn main_only(webview: &tauri::Webview) -> Result<(), String> {
+    match caller(webview.label()) {
+        Some(Caller::Main) => Ok(()),
+        _ => Err("only the main window may do this".to_owned()),
+    }
+}
+
+/// The machine of the calling remote window; refuses any other webview.
+pub(crate) fn remote_only(webview: &tauri::Webview) -> Result<HostId, String> {
+    match caller(webview.label()) {
+        Some(Caller::Remote(id)) => Ok(id),
+        _ => Err("not a remote window".to_owned()),
+    }
+}
+
+/// Refuses any webview but the main window's and remote windows'.
+pub(crate) fn main_or_remote(webview: &tauri::Webview) -> Result<Caller, String> {
+    caller(webview.label()).ok_or_else(|| "this window may not do this".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_main_and_remote_webviews_are_callers() {
+        assert_eq!(caller("main"), Some(Caller::Main));
+        let id = HostId::parse("devbox").unwrap_or_else(|e| panic!("{}", e.message));
+        assert_eq!(caller("ssh-devbox"), Some(Caller::Remote(id)));
+        for refused in [
+            "",
+            "Main",
+            "main ",
+            "main-2",
+            "mainx",
+            "ssh-",
+            "ssh",
+            "preview-5173",
+            "ext-screen-1",
+            "ext-screen-main",
+            "ssh-../x",
+            "ssh-DevBox",
+            "ssh-d\u{e9}v",
+            "main2",
+            "ssh-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        ] {
+            assert_eq!(caller(refused), None, "{refused:?}");
+        }
+    }
+
+    fn capability(name: &str) -> serde_json::Value {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("capabilities")
+            .join(name);
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{e}"));
+        serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// A `windows` entry grants every webview of the window, child webviews
+    /// too; capabilities name webviews only (their lists are checked in
+    /// `ovra-ssh`, `window.rs`).
+    #[test]
+    fn capabilities_name_webviews_never_windows() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
+        let files = std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("{e}"));
+        let mut checked = 0;
+        for file in files.flatten() {
+            let name = file.file_name().to_string_lossy().into_owned();
+            let json = capability(&name);
+            assert!(json.get("windows").is_none(), "{name} names windows");
+            let webviews = json.get("webviews").and_then(|w| w.as_array());
+            assert!(
+                webviews.is_some_and(|w| !w.is_empty()),
+                "{name} names no webviews"
+            );
+            checked += 1;
+        }
+        assert!(checked >= 2, "no capabilities read from {}", dir.display());
+    }
+}

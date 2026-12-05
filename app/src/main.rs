@@ -3,6 +3,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod caller;
 #[cfg(target_os = "macos")]
 mod drop_promise;
 #[cfg(target_os = "macos")]
@@ -39,20 +40,20 @@ use serde_json::json;
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 
+use crate::caller::{Caller, main_only, main_or_remote, remote_only};
+
 /// Carries one client frame to the core of the calling window and returns
 /// the reply frame: the laptop's for `main`, the machine's for `ssh-<id>`.
 #[tauri::command]
 async fn ovra_call(
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     client: tauri::State<'_, Client>,
     remotes: tauri::State<'_, remote::Remotes>,
     frame: String,
 ) -> Result<String, ()> {
-    if window.label() == "main" {
-        return Ok(ovra_transport::dispatch(&client, &frame).await);
-    }
-    match ovra_ssh::window::machine(window.label()) {
-        Some(id) => Ok(remotes.call(&id, frame).await),
+    match caller::caller(webview.label()) {
+        Some(Caller::Main) => Ok(ovra_transport::dispatch(&client, &frame).await),
+        Some(Caller::Remote(id)) => Ok(remotes.call(&id, frame).await),
         None => Err(()),
     }
 }
@@ -61,13 +62,13 @@ async fn ovra_call(
 /// menu commands, drops and link status (`mailbox`).
 #[tauri::command]
 fn ovra_subscribe(
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     mailboxes: tauri::State<'_, mailbox::Mailboxes>,
     remotes: tauri::State<'_, remote::Remotes>,
     channel: tauri::ipc::Channel<serde_json::Value>,
 ) -> Result<(), ()> {
-    let label = window.label();
-    if label != "main" && ovra_ssh::window::machine(label).is_none() {
+    let label = webview.label();
+    if caller::caller(label).is_none() {
         return Err(());
     }
     mailboxes.set(label, channel);
@@ -75,26 +76,16 @@ fn ovra_subscribe(
     Ok(())
 }
 
-/// Refuses a command meant for the main window from any other, should a
-/// capability ever grant it to one.
-fn main_only(window: &tauri::WebviewWindow) -> Result<(), String> {
-    if window.label() == "main" {
-        Ok(())
-    } else {
-        Err("only the main window may do this".to_owned())
-    }
-}
-
 /// Opens the window of remote machine `id`, or focuses it, and connects.
 /// For the main window only.
 #[tauri::command]
 fn ovra_remote_show(
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     app: tauri::AppHandle,
     remotes: tauri::State<'_, remote::Remotes>,
     id: String,
 ) -> Result<(), String> {
-    main_only(&window)?;
+    main_only(&webview)?;
     let id = ovra_core::ssh::HostId::parse(&id).map_err(|e| e.message)?;
     remotes.show(&app, &id)
 }
@@ -102,32 +93,32 @@ fn ovra_remote_show(
 /// Connects the calling remote window to its machine again.
 #[tauri::command]
 fn ovra_remote_reconnect(
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     remotes: tauri::State<'_, remote::Remotes>,
 ) -> Result<(), String> {
-    let id = ovra_ssh::window::machine(window.label()).ok_or("not a remote window")?;
-    remotes.connect(window.app_handle(), &id);
+    let id = remote_only(&webview)?;
+    remotes.connect(webview.app_handle(), &id);
     Ok(())
 }
 
 /// Ends the calling remote window's link; the window stays.
 #[tauri::command]
 fn ovra_remote_disconnect(
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     remotes: tauri::State<'_, remote::Remotes>,
 ) -> Result<(), String> {
-    let id = ovra_ssh::window::machine(window.label()).ok_or("not a remote window")?;
-    remotes.close(window.app_handle(), &id);
+    let id = remote_only(&webview)?;
+    remotes.close(webview.app_handle(), &id);
     Ok(())
 }
 
 /// Ends the core on the calling remote window's machine; the window stays.
 #[tauri::command]
 async fn ovra_remote_stop(
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     remotes: tauri::State<'_, remote::Remotes>,
 ) -> Result<(), String> {
-    let id = ovra_ssh::window::machine(window.label()).ok_or("not a remote window")?;
+    let id = remote_only(&webview)?;
     remotes.stop(&id).await
 }
 
@@ -135,12 +126,12 @@ async fn ovra_remote_stop(
 /// window. For the main window only: the person confirmed it there.
 #[tauri::command]
 fn ovra_remote_restart(
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     app: tauri::AppHandle,
     remotes: tauri::State<'_, remote::Remotes>,
     id: String,
 ) -> Result<(), String> {
-    main_only(&window)?;
+    main_only(&webview)?;
     let id = ovra_core::ssh::HostId::parse(&id).map_err(|e| e.message)?;
     remotes.restart(&app, &id)
 }
@@ -149,12 +140,12 @@ fn ovra_remote_restart(
 /// window only: the person clicked Install there.
 #[tauri::command]
 async fn ovra_remote_install(
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     app: tauri::AppHandle,
     remotes: tauri::State<'_, remote::Remotes>,
     id: String,
 ) -> Result<(), String> {
-    main_only(&window)?;
+    main_only(&webview)?;
     let id = ovra_core::ssh::HostId::parse(&id).map_err(|e| e.message)?;
     remotes.install(&app, &id).await
 }
@@ -163,18 +154,19 @@ async fn ovra_remote_install(
 /// own (`preview`), or focuses it. For the main window only.
 #[tauri::command]
 fn ovra_preview_open(
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     app: tauri::AppHandle,
     url: String,
 ) -> Result<(), String> {
-    main_only(&window)?;
+    main_only(&webview)?;
     preview::open(&app, &url)
 }
 
 /// Opens a web link from a remote window in the laptop's browser, unless
 /// it points at this computer or its network.
 #[tauri::command]
-fn ovra_open_url(url: String) -> Result<(), String> {
+fn ovra_open_url(webview: tauri::Webview, url: String) -> Result<(), String> {
+    remote_only(&webview)?;
     remote::open_url(&url)
 }
 
@@ -182,12 +174,12 @@ fn ovra_open_url(url: String) -> Result<(), String> {
 /// (when the person turned it on) and the Dock badge show it (`outside`).
 #[tauri::command]
 fn ovra_attention(
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     app: tauri::AppHandle,
     outside: tauri::State<'_, outside::Outside>,
     attention: outside::Attention,
 ) -> Result<(), String> {
-    main_only(&window)?;
+    main_only(&webview)?;
     outside
         .show(&app, &attention)
         .map_err(|err| format!("Ovra could not update its menu-bar icon: {err}"))
@@ -197,10 +189,10 @@ fn ovra_attention(
 /// (`notices`): their permission, and showing or taking back one.
 #[tauri::command]
 async fn ovra_notice(
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     call: notices::NoticeCall,
 ) -> Result<Option<&'static str>, String> {
-    main_only(&window)?;
+    main_only(&webview)?;
     notices::run(call).await
 }
 
@@ -208,11 +200,11 @@ async fn ovra_notice(
 /// Settings; `None` turns them off. For the main window only.
 #[tauri::command]
 fn ovra_global_shortcut(
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     app: tauri::AppHandle,
     keys: Option<String>,
 ) -> Result<(), String> {
-    main_only(&window)?;
+    main_only(&webview)?;
     outside::set_shortcut(&app, keys.as_deref())
 }
 
@@ -222,11 +214,12 @@ const ZOOM: std::ops::RangeInclusive<f64> = 0.9..=2.0;
 /// Draws `window` at `scale` (1 is the default size), as the person set it in
 /// Settings or with Mod+= / Mod+-. Only the calling window changes.
 #[tauri::command]
-fn ovra_zoom(window: tauri::WebviewWindow, scale: f64) -> Result<(), String> {
+fn ovra_zoom(webview: tauri::Webview, scale: f64) -> Result<(), String> {
+    main_or_remote(&webview)?;
     if !ZOOM.contains(&scale) {
         return Err(format!("A window size of {scale} is not offered."));
     }
-    window
+    webview
         .set_zoom(scale)
         .map_err(|err| format!("Ovra could not resize the window's contents: {err}"))
 }
@@ -236,9 +229,9 @@ fn ovra_zoom(window: tauri::WebviewWindow, scale: f64) -> Result<(), String> {
 /// `projects.add`, which validates it like a typed one. Called from Rust, so
 /// the window gets no dialog permission of its own.
 #[tauri::command]
-async fn ovra_pick_folder(window: tauri::WebviewWindow) -> Result<Option<String>, String> {
-    main_only(&window)?;
-    let dialog = window.dialog().file().set_parent(&window);
+async fn ovra_pick_folder(webview: tauri::Webview) -> Result<Option<String>, String> {
+    main_only(&webview)?;
+    let dialog = webview.dialog().file().set_parent(&webview.window());
     let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_folder())
         .await
         .map_err(|err| format!("The folder dialog failed: {err}"))?;
@@ -373,14 +366,14 @@ fn css_point(
 /// the person's answer until it expires; any other outcome uses it up.
 #[tauri::command]
 async fn ovra_import_drop(
-    window: tauri::WebviewWindow,
+    webview: tauri::Webview,
     importer: tauri::State<'_, Importer>,
     drop_id: String,
     project: ProjectId,
     target_dir: String,
     clash: ClashAnswer,
 ) -> Result<ImportReply, String> {
-    main_only(&window)?;
+    main_only(&webview)?;
     let into = RelPath::parse(&target_dir).map_err(|e| e.message)?;
     let root = importer.projects.get(&project).map_err(|e| e.message)?.root;
     let clash = match clash {

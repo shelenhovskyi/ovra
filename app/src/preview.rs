@@ -1,10 +1,11 @@
 //! A dev server's page in a window of its own (docs/specs/servers-and-browser.md,
 //! "Without a sandbox"): only servers on this computer's loopback, which run
 //! without a sandbox (macOS). The window loads the page as an outside site:
-//! no capability names `preview-*`, so it reaches none of Ovra's commands;
-//! the window itself stays on this computer's loopback (frames in the page
-//! load what they like, as in any browser), opens no other windows, saves no
-//! downloads and keeps its cookies and storage apart from Ovra's own window.
+//! no capability names the `preview-*` webviews, so they reach none of
+//! Ovra's commands; the window itself stays on this computer's loopback
+//! (frames in the page load what they like, as in any browser), opens no
+//! other windows, saves no downloads and keeps its cookies and storage apart
+//! from Ovra's own window.
 
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
@@ -106,7 +107,8 @@ mod tests {
         }
     }
 
-    /// The window's whole guard: no capability, now or later, names it.
+    /// The window's whole guard: no capability, now or later, names its
+    /// webview (none names windows: `caller.rs`).
     #[test]
     fn no_capability_names_a_preview_window() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
@@ -116,7 +118,7 @@ mod tests {
             let text = std::fs::read_to_string(file.path()).unwrap_or_else(|e| panic!("{e}"));
             let json: serde_json::Value =
                 serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
-            for pattern in json["windows"].as_array().into_iter().flatten() {
+            for pattern in json["webviews"].as_array().into_iter().flatten() {
                 let pattern = pattern.as_str().unwrap_or_default();
                 let names = match pattern.split_once('*') {
                     None => pattern == "preview-5173",

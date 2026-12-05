@@ -205,7 +205,8 @@ mod tests {
         let file = include_str!("../../../app/capabilities/remote.json");
         let capability: serde_json::Value =
             serde_json::from_str(file).unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(capability["windows"], serde_json::json!(["ssh-*"]));
+        assert_eq!(capability["webviews"], serde_json::json!(["ssh-*"]));
+        assert!(capability.get("windows").is_none());
         assert_eq!(
             capability["permissions"],
             serde_json::json!([
@@ -228,7 +229,8 @@ mod tests {
         let file = include_str!("../../../app/capabilities/main.json");
         let capability: serde_json::Value =
             serde_json::from_str(file).unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(capability["windows"], serde_json::json!(["main"]));
+        assert_eq!(capability["webviews"], serde_json::json!(["main"]));
+        assert!(capability.get("windows").is_none());
         assert_eq!(
             capability["permissions"],
             serde_json::json!([
