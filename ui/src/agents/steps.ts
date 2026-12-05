@@ -190,6 +190,11 @@ export function notesLabel(notes: Note[], title: Title = (name) => name): string
   return runs.map((run) => (run.what ? sentence(run.names, run.what, title) : noteLine(run.line, title))).join(" · ");
 }
 
+/** Ovra's notes to an agent, in a row, as the one quiet line the desktop shows (the phone's too). */
+export function ovraNotesLabel(texts: string[]): string {
+  return notesLabel(texts.map(note));
+}
+
 /** Tools that only look: in a row they fold into one line. */
 const LOOKS: ReadonlySet<ToolKind> = new Set(["read", "search"]);
 const kindOf = (step: Step): ToolKind => step.use?.call?.kind ?? "other";

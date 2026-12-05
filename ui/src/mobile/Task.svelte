@@ -7,14 +7,13 @@ import { partTitle } from "../agents/part-title";
 import { isBusy, isEnded } from "../agents/status";
 import { sessionSummary } from "../agents/summary";
 import TaskSummary from "../agents/TaskSummary.svelte";
-import { describeTool, verbAndObject } from "../approvals/describe";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { isStill, statusKind, WORD, WORD_GLYPH } from "../kit/status";
-import type { AgentMessage } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
 import ApprovalCard from "./ApprovalCard.svelte";
 import { renderPhoneChat } from "./chat";
 import Header from "./Header.svelte";
+import { lines } from "./lines";
 import type { Phone } from "./phone.svelte";
 import QuestionCard from "./QuestionCard.svelte";
 import { href } from "./route";
@@ -24,8 +23,6 @@ let { phone, session: id }: { phone: Phone; session: string } = $props();
 
 /** Only the latest messages; the full log is on the computer. */
 const SHOWN = 60;
-/** A run of steps names this many, then counts the rest. */
-const NAMED_STEPS = 2;
 
 const session = $derived(phone.session(id));
 const task = $derived(taskOf(phone, id));
@@ -38,6 +35,8 @@ const summary = $derived(
     ? sessionSummary(task.reviews.find((r) => r.session === id) ?? task.reviews[0], messages)
     : null,
 );
+// An ended session runs nothing: a call it never answered is not "still running".
+const live = $derived(session !== undefined && !isEnded(session.status));
 const workers = $derived(task?.task?.coordinator === id ? task.task.workers : []);
 let text = $state("");
 let sending = $state(false);
@@ -45,53 +44,6 @@ let sending = $state(false);
 $effect(() => {
   if (phone.status === "open" && !phone.transcripts.has(id)) void phone.loadTranscript(id);
 });
-
-type Step = { verb: string; object: string };
-type Line =
-  | { key: string; kind: "you" | "agent" | "error"; text: string }
-  /** `open`: one of its steps has no result yet (it waits for Allow, or runs). */
-  | { key: string; kind: "steps"; steps: Step[]; more: number; open: boolean };
-
-/** What was said, with each run of steps on one line: "Run ls -la, Edit README.md, 3 more". */
-function lines(list: AgentMessage[]): Line[] {
-  const out: Line[] = [];
-  let steps: Step[] = [];
-  let open = false;
-  const answered = new Set(list.flatMap((m) => (m.kind === "tool_result" ? [m.tool_use_id] : [])));
-  // An ended session runs nothing: a call it never answered is not "still running".
-  const live = session !== undefined && !isEnded(session.status);
-  const flush = (key: string) => {
-    if (steps.length === 0) return;
-    out.push({
-      key: `s${key}`,
-      kind: "steps",
-      steps: steps.slice(0, NAMED_STEPS),
-      more: steps.length - NAMED_STEPS,
-      open,
-    });
-    steps = [];
-    open = false;
-  };
-  list.forEach((m, i) => {
-    const key = String(messages.length - list.length + i);
-    if (m.kind === "tool_use" && !m.parent) {
-      steps.push(verbAndObject(describeTool(m.name, m.input, m.call)));
-      if (live && !answered.has(m.id)) open = true;
-    } else if (m.kind === "interrupted") steps.push({ verb: "Stopped by you", object: "" });
-    else if (m.kind === "user_text") {
-      flush(key);
-      out.push({ key, kind: "you", text: m.text });
-    } else if (m.kind === "assistant_text" && !m.parent) {
-      flush(key);
-      out.push({ key, kind: "agent", text: m.text });
-    } else if (m.kind === "error") {
-      flush(key);
-      out.push({ key, kind: "error", text: m.message });
-    }
-  });
-  flush("end");
-  return out;
-}
 
 async function send(event: SubmitEvent): Promise<void> {
   event.preventDefault();
@@ -184,11 +136,13 @@ function who(requestSession: string): string | undefined {
 
   <ol class="log" aria-label="Conversation">
     {#if messages.length > SHOWN}<li class="steps">Earlier messages are on your computer.</li>{/if}
-    {#each lines(shown) as line (line.key)}
+    {#each lines(shown, live, messages.length - shown.length) as line (line.key)}
       <li class={line.kind}>
         {#if line.kind === "agent"}
           <!-- renderPhoneChat keeps only safe tags and attributes, and no links. -->
           <div class="md">{@html renderPhoneChat(line.text)}</div>
+        {:else if line.kind === "note"}
+          <Icon name="info" small /><span>{line.text}</span>
         {:else if line.kind === "steps"}
           <!-- Commands and paths in mono, so `ls` never reads as "Is". -->
           <!-- A check only once each step has its result: one waiting for Allow is not done. -->
@@ -305,7 +259,8 @@ function who(requestSession: string): string | undefined {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .steps {
+  .steps,
+  .note {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
@@ -315,7 +270,8 @@ function who(requestSession: string): string | undefined {
   .steps code {
     font-family: var(--mono);
   }
-  .steps :global(.icon) {
+  .steps :global(.icon),
+  .note :global(.icon) {
     color: var(--text-3);
     flex: none;
   }
