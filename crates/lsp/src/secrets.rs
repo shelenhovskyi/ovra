@@ -55,8 +55,8 @@ fn unreadable(error: &std::io::Error, path: &Path) -> Result<()> {
 /// Every secret file and folder under `root`, and each link whose name or
 /// target's name is a secret's, without entering them; the task copies
 /// (`.ovra-copies`, the project again) as a whole. Of a git folder at any
-/// depth, its `config` and those of its submodules (remote URLs may hold
-/// tokens).
+/// depth, its config files and its submodules' git folders (remote URLs
+/// may hold tokens).
 pub(crate) fn in_project(root: &Path) -> Result<Vec<PathBuf>> {
     let mut found = Vec::new();
     let copies = root.join(COPIES_DIR);
@@ -109,7 +109,7 @@ pub(crate) fn in_project(root: &Path) -> Result<Vec<PathBuf>> {
             }
             if name == ".git" {
                 if kind.is_dir() {
-                    git_configs(&path, &mut found)?;
+                    git_configs(&path, &mut found);
                 }
             } else if ovra_core::names_secret(&rel) || (kind.is_symlink() && leads_to_secret(&path))
             {
@@ -123,35 +123,15 @@ pub(crate) fn in_project(root: &Path) -> Result<Vec<PathBuf>> {
     Ok(found)
 }
 
-/// The `config` of the git folder `git` and of every submodule kept in
-/// its `modules`.
-fn git_configs(git: &Path, found: &mut Vec<PathBuf>) -> Result<()> {
-    let mut stack = vec![git.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let config = dir.join("config");
-        if fs::symlink_metadata(&config).is_ok() {
-            found.push(config);
-        }
-        let modules = dir.join("modules");
-        let entries = match fs::read_dir(&modules) {
-            Ok(entries) => entries,
-            Err(e) => {
-                unreadable(&e, &modules)?;
-                continue;
-            }
-        };
-        for entry in entries {
-            match entry {
-                // Nested submodules are kept as `modules/a/modules/b`.
-                Ok(entry) if entry.file_type().is_ok_and(|t| t.is_dir()) => {
-                    stack.push(entry.path());
-                }
-                Ok(_) => {}
-                Err(e) => unreadable(&e, &modules)?,
-            }
+/// The git folder `git`'s own config files, and its `modules` (the
+/// submodules' git folders, named by their paths at any depth) as a whole.
+fn git_configs(git: &Path, found: &mut Vec<PathBuf>) {
+    for name in ["config", "config.worktree", "modules"] {
+        let path = git.join(name);
+        if fs::symlink_metadata(&path).is_ok() {
+            found.push(path);
         }
     }
-    Ok(())
 }
 
 /// Whether the link at `path` leads to a file or folder named as a secret.
@@ -188,7 +168,7 @@ mod tests {
             ".git/config",
             ".git/HEAD",
             ".git/modules/lib/config",
-            ".git/modules/lib/modules/deep/config",
+            ".git/modules/vendor/lib/config",
             "vendor/clone/.git/config",
             "rust/Cargo.toml",
             "rust/target/.env",
@@ -207,8 +187,7 @@ mod tests {
             ".env",
             ".env.local",
             ".git/config",
-            ".git/modules/lib/config",
-            ".git/modules/lib/modules/deep/config",
+            ".git/modules",
             ".ovra-copies",
             "app/server.key",
             "deploy/secrets",
