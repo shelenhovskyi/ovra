@@ -114,7 +114,7 @@ function answer(decision: "allow" | "deny"): void {
     text-transform: uppercase;
   }
   pre {
-    font: 400 14px / 20px var(--mono);
+    font: 400 0.875rem / 1.25rem var(--mono);
     background: var(--s3);
     padding: var(--sp-3);
     border-radius: var(--r-sm);
@@ -140,9 +140,6 @@ function answer(decision: "allow" | "deny"): void {
   }
   .more .fine {
     font: var(--t-caption);
-  }
-  .more .btn {
-    margin-inline-start: calc(-1 * var(--sp-4));
   }
   form {
     display: grid;

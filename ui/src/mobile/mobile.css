@@ -1,12 +1,13 @@
 /* The phone app: Ovra's tokens (shell/theme.css) at phone sizes, in the Paper
    look: islands and cards are sheets (--s1, edged by --island-ring) on the
-   desk (--s0). Text is 16 px so iOS does not zoom into fields; every target
-   is at least 44 px tall. */
+   desk (--s0). Text is 1rem (16 px by default, so iOS does not zoom into
+   fields) and grows with a larger system font; every target is at least
+   44 px tall and grows with the text. */
 html,
 body {
   overflow: auto;
   background: var(--s0);
-  font: 400 16px / 24px var(--font);
+  font: 400 1rem / 1.5rem var(--font);
   -webkit-text-size-adjust: 100%;
 }
 #app {
@@ -16,16 +17,25 @@ body {
 
 /* Buttons are the shared kit's (kit/buttons.css, through theme.css); on a
    phone they are 44 px tall so they are easy to tap. Same weight as the
-   kit's rules, and later, so these sizes win. */
+   kit's rules, and later, so these sizes win. Small buttons only have less
+   padding and text: a target on a phone is never smaller. */
 :is(.btn, #kit) {
-  height: 44px;
+  height: auto;
+  min-height: max(44px, 2.75rem);
   padding: 0 var(--sp-5);
-  font-size: 16px;
+  font-size: 1rem;
 }
 :is(.btn, #kit).sm {
-  height: 36px;
+  height: auto;
+  min-height: max(44px, 2.75rem);
   padding: 0 var(--sp-4);
-  font-size: 15px;
+  font-size: 0.9375rem;
+}
+/* On a white card the kit's hairline and fill barely show, and a quiet
+   button has neither: every button but the primary gets an edge at 3:1, so
+   a word that can be tapped looks it (plain text is never a button). */
+:is(.btn, #kit):not(.primary, :disabled, [aria-disabled="true"], [aria-pressed="true"]) {
+  border-color: var(--ctl-edge, rgba(40, 30, 10, 0.42));
 }
 /* A button that holds a sentence or two: an option with what it leads to. */
 :is(.btn, #kit).tall {
@@ -33,18 +43,19 @@ body {
   justify-items: start;
   justify-content: stretch;
   height: auto;
-  min-height: 44px;
+  min-height: max(44px, 2.75rem);
   padding: var(--sp-2) var(--sp-4);
   text-align: start;
   white-space: normal;
 }
 :is(.btn, #kit).icon {
-  width: 44px;
+  width: auto;
+  min-width: max(44px, 2.75rem);
   padding: 0;
 }
 
 :where(input[type="text"], input[type="url"], textarea) {
-  font: 400 16px / 24px var(--font);
+  font: 400 1rem / 1.5rem var(--font);
   width: 100%;
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--r-control);
@@ -53,7 +64,7 @@ body {
   color: var(--text);
 }
 :where(input[type="text"], input[type="url"]) {
-  min-height: 44px;
+  min-height: max(44px, 2.75rem);
 }
 
 /* An island: a rounded group of rows, as in Settings on a phone. A card: one

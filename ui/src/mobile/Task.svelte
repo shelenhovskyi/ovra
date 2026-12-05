@@ -20,6 +20,7 @@ import { lines } from "./lines";
 import type { Phone } from "./phone.svelte";
 import QuestionCard from "./QuestionCard.svelte";
 import { href } from "./route";
+import TaskNote from "./TaskNote.svelte";
 import { files, phrase, taskOf } from "./tasks";
 
 let { phone, session: id }: { phone: Phone; session: string } = $props();
@@ -31,7 +32,6 @@ const session = $derived(phone.session(id));
 const task = $derived(taskOf(phone, id));
 const messages = $derived(phone.transcripts.get(id) ?? []);
 const shown = $derived(messages.slice(-SHOWN));
-const project = $derived(session ? phone.project(session.project)?.name : undefined);
 const changed = $derived(task?.reviews.flatMap((r) => r.files) ?? []);
 const summary = $derived(
   task?.word === "ready-for-review"
@@ -88,8 +88,8 @@ function who(requestSession: string): string | undefined {
 {#if session && task}
   <p class="state" data-testid="agent-state">
     <StatusGlyph {...WORD_GLYPH[task.word]} />
-    <span>{WORD[task.word]}{task.note && task.word !== "ready-for-review" ? ` · ${task.note}` : ""}</span>
-    {#if project && phone.projects.length > 1}<span>· {project}</span>{/if}
+    <!-- The note already ends in the project's name when the phone sees more than one. -->
+    <span>{WORD[task.word]}{#if task.note && task.word !== "ready-for-review"}{" · "}<TaskNote {task} />{/if}</span>
   </p>
 
   {#if plan.length > 0}
@@ -110,7 +110,7 @@ function who(requestSession: string): string | undefined {
 
   {#if task.word === "ready-for-review"}
     <section class="card" aria-labelledby="ready-title" data-testid="ready">
-      <h2 id="ready-title">Ready for review</h2>
+      <h2 id="ready-title">What it did</h2>
       {#if summary}
         <TaskSummary {summary} />
       {:else if task.reviews[0]?.summary}
@@ -193,18 +193,18 @@ function who(requestSession: string): string | undefined {
 {/if}
 
 <style>
+  /* The line wraps rather than cutting the command or the project off. */
   .state {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: var(--sp-2);
     margin: 0 0 var(--sp-4);
     color: var(--text-2);
     min-width: 0;
   }
   .state span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .card {
     margin-bottom: var(--sp-3);
@@ -212,7 +212,7 @@ function who(requestSession: string): string | undefined {
   /* Steps draw their own rows; the card gives them the sheet. */
   .plan {
     padding: var(--sp-2) var(--sp-4);
-    font-size: 15px;
+    font-size: 0.9375rem;
   }
   .card h2 {
     font: var(--t-title3);
@@ -263,7 +263,8 @@ function who(requestSession: string): string | undefined {
   .you {
     justify-self: end;
     max-width: 85%;
-    background: var(--accent-soft);
+    /* Ink over a white sheet, as on the desktop: --accent-soft over the desk reads grey. */
+    background: color-mix(in srgb, var(--accent) 14%, var(--s1));
     padding: var(--sp-2) var(--sp-4);
     border-radius: var(--r-lg);
     white-space: pre-wrap;
@@ -300,7 +301,7 @@ function who(requestSession: string): string | undefined {
   }
   .md :global(pre) {
     white-space: pre-wrap;
-    font: 400 13px / 18px var(--mono);
+    font: 400 0.8125rem / 1.125rem var(--mono);
   }
   .compose {
     position: sticky;
@@ -310,14 +311,16 @@ function who(requestSession: string): string | undefined {
     gap: var(--sp-2);
     padding: var(--sp-2);
     background: var(--s1);
-    box-shadow: var(--island-ring);
+    /* A layer above the conversation and Parts that scroll under it, not their last row. */
+    box-shadow: var(--card-shadow);
     border-radius: var(--r-lg);
   }
-  /* The desk under the box, so the conversation does not show beneath it. */
+  /* The desk under the box, so the conversation does not show beneath it;
+     it starts below the box's 1 px ring so the bottom corners keep their edge. */
   .compose::after {
     content: "";
     position: absolute;
-    inset: 100% 0 auto;
+    inset: calc(100% + 1px) 0 auto;
     height: max(var(--sp-3), env(safe-area-inset-bottom));
     background: var(--s0);
   }
@@ -331,6 +334,8 @@ function who(requestSession: string): string | undefined {
     outline: none;
   }
   .compose:focus-within {
-    box-shadow: 0 0 0 1px var(--accent);
+    box-shadow:
+      0 0 0 1px var(--accent),
+      var(--card-shadow);
   }
 </style>

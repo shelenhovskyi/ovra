@@ -11,6 +11,7 @@ import { Phone } from "./phone.svelte";
 import { pushSupport } from "./push";
 import QuestionCard from "./QuestionCard.svelte";
 import { parseRoute } from "./route";
+import TaskScreen from "./Task.svelte";
 import { groupTasks, phoneTasks } from "./tasks";
 
 const session = (id: string, state: SessionInfo["status"]["state"]): SessionInfo =>
@@ -38,6 +39,7 @@ function fake(
   pending: PermissionRequest[] = [],
   tasks: Task[] = [],
   board: BoardEntry[] = [],
+  projects = [{ id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true }],
 ) {
   const sent: Request[] = [];
   const listeners = new Set<(e: CoreEvent) => void>();
@@ -47,7 +49,7 @@ function fake(
       const data = (() => {
         switch (request.method) {
           case "projects.list":
-            return [{ id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true }];
+            return projects;
           case "power.get":
           case "power.set_mode":
             return { mode: request.method === "power.set_mode" ? request.params.mode : "off", awake: false };
@@ -403,5 +405,24 @@ it("shows what Ovra decided after 30 minutes, and Change leaves the note the des
   );
   // Changed: the line goes away, as on the desktop.
   await vi.waitFor(() => expect(target.querySelector("[data-testid=answered]")).toBeNull());
+  target.remove();
+});
+
+it("says a task's state once: the project named once and the command in mono", async () => {
+  const projects = [
+    { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true },
+    { id: "p2", name: "other", root: "/other", last_opened_ms: null, trusted: true },
+  ];
+  const { transport } = fake([session("a", "waiting_for_approval")], [ask("r1", "a")], [], [], projects);
+  const phone = new Phone(transport);
+  await vi.waitFor(() => expect(phone.approvals.pending).toHaveLength(1));
+  await vi.waitFor(() => expect(phone.projects).toHaveLength(2));
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TaskScreen, { target, props: { phone, session: "a" } });
+  flushSync();
+  const state = target.querySelector("[data-testid=agent-state]");
+  expect(state?.textContent?.replace(/\s+/g, " ").trim()).toBe("Wants approval · Run ls -la · demo");
+  expect(state?.querySelector("code")?.textContent).toBe("ls -la");
   target.remove();
 });

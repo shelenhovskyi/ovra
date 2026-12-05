@@ -10,6 +10,7 @@ import Icon from "../shell/Icon.svelte";
 import Header from "./Header.svelte";
 import type { Phone } from "./phone.svelte";
 import { href } from "./route";
+import TaskNote from "./TaskNote.svelte";
 import { groupTasks, type PhoneTask, phoneNeeds, phoneTasks } from "./tasks";
 
 let { phone }: { phone: Phone } = $props();
@@ -49,20 +50,13 @@ const sections = $derived(
   </section>
 {/each}
 
-<!-- A command or a path in mono, so `ls` never reads as "Is". -->
-{#snippet note(task: PhoneTask)}
-  <!-- After the verb's space: a file named "it" must not match inside "Edit". -->
-  {@const at = task.code ? task.note.indexOf(` ${task.code}`) + 1 : 0}
-  {#if at > 0}{task.note.slice(0, at)}<code>{task.code}</code>{task.note.slice(at + task.code.length)}{:else}{task.note}{/if}
-{/snippet}
-
 {#snippet row(task: PhoneTask)}
   <li>
     <a class="row" href={href({ screen: "task", session: task.lead })}>
       <StatusGlyph {...WORD_GLYPH[task.word]} />
       <span class="text">
         <span class="title">{task.title}</span>
-        <span class="note">{WORD[task.word]}{#if task.note}{" · "}{@render note(task)}{/if}</span>
+        <span class="note">{WORD[task.word]}{#if task.note}{" · "}<TaskNote {task} />{/if}</span>
       </span>
       {#if task.steps}<span class="steps"
           ><span aria-hidden="true">{task.steps}</span><span class="visually-hidden"
@@ -109,9 +103,6 @@ const sections = $derived(
   .note {
     font: var(--t-small);
     color: var(--text-2);
-  }
-  .note code {
-    font-family: var(--mono);
   }
   .empty {
     color: var(--text-2);
