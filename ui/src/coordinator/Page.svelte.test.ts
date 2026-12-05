@@ -364,8 +364,26 @@ it("lists the tasks' questions one row each with the answer to send; a row opens
     { task: "t1", question: "b2", text: "Light only" },
     { task: "t1", question: "b3", text: "Ship it on Friday" },
   ]);
-  // Answered rows leave, and the block with them.
+  // Answered rows leave, and the block with them; what the person decided stays as a line each,
+  // and the focus goes to the box, as nothing else waits.
   expect(target.querySelector('[data-testid="coordinator-questions"]')).toBeNull();
+  await settle();
+  expect([...target.querySelectorAll('[data-testid="coordinator-answered-row"] .a')].map((r) => r.textContent)).toEqual(
+    ["You answered: Redraw", "You answered: Light only", "You answered: Ship it on Friday"],
+  );
+  expect(document.activeElement?.closest("#coordinator-dock, [data-testid=coordinator-dock]")).not.toBeNull();
+  // Change offers the other options; picking one tells the agent with a note, and the line goes.
+  const change = target.querySelectorAll<HTMLButtonElement>('[data-testid="coordinator-answered-row"] button')[0];
+  change?.click();
+  await settle();
+  const other = target.querySelector<HTMLButtonElement>('[data-testid="coordinator-answered-row"] .others button');
+  expect(other?.textContent).toBe("SF Symbols");
+  other?.click();
+  await settle();
+  expect(core.sent("board.post").map((c) => c.params)).toEqual([
+    { task: "t1", text: 'Changed my answer to b1 ("Blurry tab bar icons?"): SF Symbols' },
+  ]);
+  expect(target.querySelectorAll('[data-testid="coordinator-answered-row"]')).toHaveLength(2);
 });
 
 it("shows what Ovra decided after 30 minutes; Change tells the agent with a note, Got it puts it away", async () => {
@@ -625,4 +643,50 @@ it("says how much the Coordinator decides alone, and set to ask first starts a t
   line?.querySelector("button")?.click();
   await settle();
   expect(core.sent("coordinator.start")).toHaveLength(2);
+});
+
+it("says the sites the person allowed, and Undo takes them out of the network list and tells the task", async () => {
+  vi.setSystemTime(10_000_000);
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Sign in with Apple", { state: "working" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  core.sites.set("p1", [{ host: "docs.rs" }, { host: "appleid.apple.com" }]);
+  core.boards.set("t1", [
+    {
+      id: "b1",
+      author: { kind: "worker", name: "apple-server" },
+      body: {
+        kind: "question",
+        to: { kind: "person" },
+        text: "Allow the site?",
+        settings: [{ key: "site", site: { host: "appleid.apple.com" } }],
+      },
+    },
+    {
+      id: "b2",
+      author: { kind: "person" },
+      body: { kind: "answer", question: "b1", text: "Applied: Network: allow appleid.apple.com." },
+      at_ms: Date.now(),
+    },
+  ]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const row = target.querySelector('[data-testid="coordinator-answered-row"]');
+  expect(row?.textContent?.replace(/\s+/g, " ").trim()).toBe("You allowed appleid.apple.com Undo");
+  row?.querySelector<HTMLButtonElement>("button")?.click();
+  await settle();
+  expect(core.sites.get("p1")).toEqual([{ host: "docs.rs" }]);
+  expect(core.sent("board.post").map((c) => c.params.text)).toEqual([
+    "Undid my answer to b1: appleid.apple.com no longer allowed.",
+  ]);
+  expect(target.querySelector('[data-testid="coordinator-answered-row"]')).toBeNull();
 });

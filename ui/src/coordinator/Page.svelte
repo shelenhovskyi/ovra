@@ -38,13 +38,14 @@ import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
+import Answered from "./Answered.svelte";
 import Box from "./Box.svelte";
 import Decided from "./Decided.svelte";
 import { coordinatorBox } from "./dock.svelte";
 import { coordinatorBlocks } from "./export";
 import Proposal from "./Proposal.svelte";
 import Questions from "./Questions.svelte";
-import { decided } from "./questions";
+import { answeredByYou, decided } from "./questions";
 import { keptWords, reportView, shownReports, sinceWords } from "./report";
 import SetupNote from "./SetupNote.svelte";
 import TaskLine from "./TaskLine.svelte";
@@ -152,6 +153,24 @@ const decidedRows = $derived.by(() => {
     if (role.kind === "coordinator" && inProject(session)) tasks.set(role.task, session);
   return decided(boards.entries, tasks, seen, Date.now());
 });
+/** What the person decided here in the last hour (variant 8 A), each with Change or Undo, until Got it. */
+const answeredRows = $derived.by(() => {
+  const tasks = new Map<string, string>();
+  for (const [session, role] of sessions.roles)
+    if (role.kind === "coordinator" && inProject(session)) tasks.set(role.task, session);
+  return answeredByYou(boards.entries, tasks, seen, Date.now());
+});
+
+/** After an answer, the focus goes to the next thing that waits, else to the box. */
+function focusNext(): void {
+  void tick().then(() => {
+    const next = document.querySelector<HTMLElement>(
+      '[data-testid="coordinator-waits"] :is([data-testid="coordinator-proposal"] button, [data-row], .waits button)',
+    );
+    if (next) next.focus();
+    else field?.focus();
+  });
+}
 
 let talk = $state<HTMLElement>();
 let field = $state<Box>();
@@ -439,6 +458,7 @@ async function start(reply_to: number): Promise<void> {
   if (!project) return;
   try {
     await threads.start(project.id, reply_to);
+    focusNext();
   } catch {
     error = "Could not start it. Try again.";
   }
@@ -448,7 +468,7 @@ async function notNow(reply_to: number): Promise<void> {
   if (!project) return;
   try {
     await threads.notNow(project.id, reply_to);
-    field?.focus();
+    focusNext();
   } catch {
     error = "Could not do it. Try again.";
   }
@@ -703,7 +723,7 @@ export function focus(): void {
 
 <!-- What waits for the person now: last, or just above their latest line. -->
 {#snippet waitsNow()}
-  {#if rows.length > 0 || asked.length > 0 || decidedRows.length > 0 || proposals.length > 0 || away}
+  {#if rows.length > 0 || asked.length > 0 || decidedRows.length > 0 || answeredRows.length > 0 || proposals.length > 0 || away}
     <section class="waits-now" aria-label="Waits for you" data-testid="coordinator-waits" in:rise>
       <p>
         {away ? `${away} ` : ""}{waiting.length > 0 || proposals.length > 0
@@ -740,7 +760,10 @@ export function focus(): void {
         <div class="asked"><Decided rows={decidedRows} onseen={(keys) => keys.forEach((k) => seen.add(k))} /></div>
       {/if}
       {#if asked.length > 0}
-        <div class="asked"><Questions list={asked} title={titleOf} project={project?.id ?? ""} /></div>
+        <div class="asked"><Questions list={asked} title={titleOf} project={project?.id ?? ""} onsent={focusNext} /></div>
+      {/if}
+      {#if answeredRows.length > 0 && project}
+        <div class="asked"><Answered rows={answeredRows} project={project.id} onseen={(keys) => keys.forEach((k) => seen.add(k))} /></div>
       {/if}
     </section>
   {/if}

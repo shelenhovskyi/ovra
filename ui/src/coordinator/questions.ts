@@ -4,6 +4,7 @@
 // Needs you list and the answers the person picked.
 
 import type { BoardEntry, Choices, SessionId, TaskId } from "../lib/protocol";
+import type { AllowedHost } from "../lib/protocol/netproxy";
 import type { Need } from "../needs/queue";
 
 /** One question as its row reads it. */
@@ -106,6 +107,68 @@ export function decided(
       if (changed) continue;
       const { text, to: _, kind: __, ...choices } = question.body;
       out.push({ key, lead, task, question, text, choices, taken: choices.recommended ?? 0 });
+    }
+  }
+  return out;
+}
+
+/** An answer the person gave a question of a task, as its trace line reads it ("You answered: …"). */
+export type Answered = {
+  key: string;
+  lead: SessionId;
+  task: TaskId;
+  question: BoardEntry;
+  /** What was sent: an option, the person's words, or "Applied: …". */
+  answer: string;
+  options: string[];
+  /** The sites an Apply allowed, when sites were all it changed: Undo takes them out again. */
+  sites: AllowedHost[] | null;
+};
+
+/** How long the person's own answer stays listed: long enough to change a slip. */
+const ANSWERED_FOR_MS = 60 * 60_000;
+
+/** The person's note that takes back the sites an Apply allowed; its start names the question. */
+export function undoNote(question: BoardEntry, sites: readonly AllowedHost[]): string {
+  const names = sites.map((s) => (s.port === undefined ? s.host : `${s.host}:${s.port}`)).join(", ");
+  return `Undid my answer to ${question.id}: ${names} no longer allowed.`;
+}
+
+/**
+ * The questions of `tasks` (task to lead) the person answered in the last hour and has not changed
+ * or undone since, oldest first; `seen` holds the keys the person put away.
+ */
+export function answeredByYou(
+  boards: ReadonlyMap<TaskId, readonly BoardEntry[]>,
+  tasks: ReadonlyMap<TaskId, SessionId>,
+  seen: ReadonlySet<string>,
+  now: number,
+): Answered[] {
+  const out: Answered[] = [];
+  for (const [task, lead] of tasks) {
+    const entries = boards.get(task) ?? [];
+    for (const entry of entries) {
+      if (entry.author.kind !== "person" || entry.body.kind !== "answer") continue;
+      const key = `answered:${task}:${entry.id}`;
+      if (seen.has(key) || now - (entry.at_ms ?? 0) > ANSWERED_FOR_MS) continue;
+      const asked = entry.body.question;
+      const question = entries.find((e) => e.id === asked);
+      if (question?.body.kind !== "question") continue;
+      const later = entries.some(
+        (e) =>
+          e.author.kind === "person" &&
+          e.body.kind === "note" &&
+          (e.body.text.startsWith(`Changed my answer to ${asked} `) ||
+            e.body.text.startsWith(`Undid my answer to ${asked}:`)),
+      );
+      if (later) continue;
+      const settings = question.body.settings ?? [];
+      const applied = entry.body.text.startsWith("Applied:");
+      const sites =
+        applied && settings.length > 0 && settings.every((c) => c.key === "site")
+          ? settings.flatMap((c) => (c.key === "site" ? [c.site] : []))
+          : null;
+      out.push({ key, lead, task, question, answer: entry.body.text, options: question.body.options ?? [], sites });
     }
   }
   return out;

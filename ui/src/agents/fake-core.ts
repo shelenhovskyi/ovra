@@ -58,6 +58,8 @@ export class FakeAgentCore implements Transport {
   leftovers: Leftover[] = [];
   /** Each task's board; `board.post` and `board.answer` add the person's entries. */
   boards = new Map<string, BoardEntry[]>();
+  /** Each project's own network list (`netproxy.*`). */
+  readonly sites = new Map<ProjectId, { host: string; port?: number }[]>();
   /** `board.set_take_recommended`: Ovra takes an unanswered question's recommendation after 30 minutes. */
   takeRecommended = false;
   /** `review.set_auto_keep`: Ovra keeps a finished task's changes itself (docs/specs/auto-keep.md). */
@@ -403,6 +405,15 @@ export class FakeAgentCore implements Transport {
       case "board.set_take_recommended":
         this.takeRecommended = request.params.on;
         return { type: "board.take_recommended", data: { on: this.takeRecommended } };
+      case "netproxy.get_allowlist":
+      case "netproxy.set_allowlist": {
+        const { project } = request.params;
+        if (request.method === "netproxy.set_allowlist") this.sites.set(project, request.params.allowlist.hosts);
+        return {
+          type: "netproxy.allowlist",
+          data: { base: { hosts: [] }, project: { hosts: this.sites.get(project) ?? [] }, broad: [] },
+        };
+      }
       case "board.post":
       case "board.answer": {
         const entries = this.boards.get(request.params.task) ?? [];
@@ -414,6 +425,7 @@ export class FakeAgentCore implements Transport {
             "question" in params
               ? { kind: "answer", question: params.question, text: params.text }
               : { kind: "note", text: params.text },
+          at_ms: Date.now(),
         };
         this.boards.set(params.task, [...entries, entry]);
         return { type: "board.entry", data: entry };

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { BoardEntry } from "../lib/protocol";
 import type { Need } from "../needs/queue";
-import { changeNote, decided, groups, toSend } from "./questions";
+import { answeredByYou, changeNote, decided, groups, toSend, undoNote } from "./questions";
 
 function question(
   lead: string,
@@ -90,4 +90,57 @@ it("lists what Ovra decided after 30 minutes until the person changes it, puts i
   };
   expect(change.body.kind === "note" && change.body.text).toBe('Changed my answer to b1 ("Dark too?"): Both');
   expect(decided(new Map([["t1", [ask, took, change]]]), tasks, new Set(), 2_000)).toEqual([]);
+});
+
+it("traces the person's own answers for an hour: an Apply of sites alone can be undone, the rest changed", () => {
+  const ask: BoardEntry = {
+    id: "b1",
+    author: { kind: "coordinator" },
+    body: {
+      kind: "question",
+      to: { kind: "person" },
+      text: "Which apps?",
+      options: ["Website", "Website and phone app"],
+    },
+  };
+  const said: BoardEntry = {
+    id: "b2",
+    author: { kind: "person" },
+    body: { kind: "answer", question: "b1", text: "Website and phone app" },
+    at_ms: 1_000,
+  };
+  const site: BoardEntry = {
+    id: "b3",
+    author: { kind: "worker", name: "apple-server" },
+    body: {
+      kind: "question",
+      to: { kind: "person" },
+      text: "Allow the site?",
+      settings: [{ key: "site", site: { host: "appleid.apple.com" } }],
+    },
+  };
+  const applied: BoardEntry = {
+    id: "b4",
+    author: { kind: "person" },
+    body: { kind: "answer", question: "b3", text: "Applied: Network: allow appleid.apple.com." },
+    at_ms: 1_000,
+  };
+  const tasks = new Map([["t1", "s1"]]);
+  const rows = answeredByYou(new Map([["t1", [ask, said, site, applied]]]), tasks, new Set(), 2_000);
+  expect(rows.map((r) => [r.key, r.answer, r.sites])).toEqual([
+    ["answered:t1:b2", "Website and phone app", null],
+    ["answered:t1:b4", "Applied: Network: allow appleid.apple.com.", [{ host: "appleid.apple.com" }]],
+  ]);
+  expect(answeredByYou(new Map([["t1", [ask, said]]]), tasks, new Set(), 1_000 + 61 * 60_000)).toEqual([]);
+  const undone: BoardEntry = {
+    id: "b5",
+    author: { kind: "person" },
+    body: { kind: "note", text: undoNote(site, [{ host: "appleid.apple.com" }]) },
+  };
+  expect(undone.body.kind === "note" && undone.body.text).toBe(
+    "Undid my answer to b3: appleid.apple.com no longer allowed.",
+  );
+  expect(
+    answeredByYou(new Map([["t1", [ask, said, site, applied, undone]]]), tasks, new Set(["answered:t1:b2"]), 2_000),
+  ).toEqual([]);
 });

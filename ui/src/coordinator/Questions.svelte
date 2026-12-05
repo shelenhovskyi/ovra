@@ -22,6 +22,7 @@ let {
   list,
   title,
   project,
+  onsent = () => {},
 }: {
   /** The Needs you list, already limited to the project. */
   list: readonly Need[];
@@ -29,6 +30,8 @@ let {
   title: (lead: string) => string;
   /** The project the questions are of: their files go into it. */
   project: string;
+  /** After answers went out: the page moves the focus to what waits next. */
+  onsent?: () => void;
 } = $props();
 
 const { transport } = useOvra();
@@ -92,6 +95,7 @@ async function send(): Promise<void> {
     }
     open = null;
     openWords = "";
+    onsent();
   } catch {
     failed = true;
   } finally {
@@ -168,6 +172,7 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
                     onanswer={async (text) => {
                       await boards.answer(row.task, row.entry.id, text);
                       open = null;
+                      onsent();
                     }}
                   />
                 {/if}
