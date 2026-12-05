@@ -33,7 +33,9 @@ test("a task's conversation keeps to the reading column; wide code grows to the 
       };
       return {
         title: rect(".head .col .r1"),
-        text: rect(".md > p"),
+        // The column, as the title holds it: prose inside it stops near 70 characters.
+        text: rect(".head .col .r1"),
+        prose: rect(".md > p"),
         dock: rect(".dock .col > *"),
         code: rect(".md > .md-code > pre"),
         table: rect(".md > .md-table"),
@@ -48,6 +50,9 @@ test("a task's conversation keeps to the reading column; wide code grows to the 
       };
     });
     expect(at.text.right - at.text.left).toBe(root.read);
+    // Prose lines stop near 70 characters, from the column's start.
+    expect(at.prose.left).toBe(at.text.left);
+    expect(at.prose.right).toBeLessThanOrEqual(at.text.right);
     expect(at.title).toEqual(at.text);
     expect(at.dock).toEqual(at.text);
     // The code block's lines are longer than the column: it starts with the
@@ -123,7 +128,7 @@ test("a task's conversation keeps to the reading column; wide code grows to the 
     await expect
       .poll(() =>
         centre
-          .locator(".md > p")
+          .locator(".head .col .r1")
           .first()
           .evaluate((p) => Math.round(p.getBoundingClientRect().width)),
       )
