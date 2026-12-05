@@ -42,7 +42,9 @@ adapters do not pass them yet, so a level for them is refused.
   Settings' "Always", fixes the task's level: every session gets it and the
   Coordinator's picks are left out. Otherwise Settings' ceiling (`cap`) holds
   the coordinator itself and every part; without one, the coordinator runs
-  on the account's default.
+  on the account's default, unless that is Haiku: a lead that starts on
+  Haiku goes on on Sonnet, as Haiku leads skip the role's rules (owner,
+  2026-12-05).
 - **The Coordinator** gives each worker `model`, `effort`, `context` and
   `why` with `spawn_agent` (`tools.json`), following the starting rules in
   `agents/roles/coordinator.md`. Without them a worker takes its
