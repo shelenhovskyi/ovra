@@ -1,0 +1,113 @@
+---
+source: crates/core/src/ext/tests.rs
+expression: "parse(&full()).expect(\"good\")"
+---
+{
+  "id": "acme.tools",
+  "name": "Acme tools",
+  "version": "1.2.0",
+  "description": "Zig, Prettier, Ruff, CSV tables and a heartbeat.",
+  "languages": [
+    {
+      "language": "zig",
+      "files": [
+        "*.zig",
+        "*.zon"
+      ],
+      "server": {
+        "program": "zls",
+        "args": [],
+        "install": "brew install zls"
+      }
+    }
+  ],
+  "formatters": [
+    {
+      "name": "Prettier",
+      "files": [
+        "*.ts",
+        "*.css"
+      ],
+      "program": "prettier",
+      "args": [
+        "--stdin-filepath",
+        "${file}"
+      ],
+      "install": "npm install -g prettier"
+    }
+  ],
+  "linters": [
+    {
+      "name": "Ruff",
+      "files": [
+        "*.py"
+      ],
+      "program": "ruff",
+      "args": [
+        "check",
+        "--output-format",
+        "sarif",
+        "--stdin-filename",
+        "${file}",
+        "-"
+      ],
+      "output": "sarif",
+      "install": ""
+    }
+  ],
+  "viewers": [
+    {
+      "title": "Table",
+      "files": [
+        "*.csv",
+        "*.tsv"
+      ],
+      "entry": "view/index.html",
+      "writes": true
+    }
+  ],
+  "commands": [
+    {
+      "title": "Build",
+      "run": {
+        "program": "cmake",
+        "args": [
+          "--build",
+          "build"
+        ]
+      }
+    }
+  ],
+  "settings": [
+    {
+      "key": "tabSize",
+      "title": "Spaces per tab",
+      "type": "number",
+      "default": 2,
+      "choices": []
+    },
+    {
+      "key": "theme",
+      "title": "Look",
+      "type": "choice",
+      "default": "Dark",
+      "choices": [
+        "Light",
+        "Dark"
+      ]
+    }
+  ],
+  "background": {
+    "events": [
+      "file.saved",
+      "task.ended"
+    ],
+    "run": {
+      "entry": "bin/heartbeat.js",
+      "interpreter": "node"
+    },
+    "hosts": [
+      "api.wakatime.com"
+    ]
+  }
+}

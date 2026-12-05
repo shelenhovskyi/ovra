@@ -213,7 +213,7 @@ pub(crate) fn is_protected(path: &str) -> bool {
 
 /// Whether the review marks a change to `path`: a protected path, or one
 /// of [`MARKED_IN_REVIEW`].
-fn is_marked(path: &str) -> bool {
+pub(crate) fn is_marked(path: &str) -> bool {
     is_protected(path) || matches(&MARKED_IN_REVIEW, path)
 }
 

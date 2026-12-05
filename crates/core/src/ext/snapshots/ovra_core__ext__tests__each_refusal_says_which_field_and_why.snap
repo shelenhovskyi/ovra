@@ -1,0 +1,81 @@
+---
+source: crates/core/src/ext/tests.rs
+expression: "report.join(\"\\n\")"
+---
+unknown key: ovra-extension.json: unknown field `permissions`, expected one of `id`, `name`, `version`, `description`, `languages`, `formatters`, `linters`, `viewers`, `commands`, `settings`, `background` at line 1 column 773
+unknown nested key: ovra-extension.json: unknown field `sandbox`, expected one of `title`, `files`, `entry`, `writes` at line 1 column 1026
+no dot in id: id: must be publisher.name
+upper case id: id: each part is 1 to 40 of a-z, 0-9 and -
+reserved id part: id: a part is a name Windows keeps for devices
+ovra publisher: id: the ovra publisher is Ovra's own
+name like Ovra's: name: only Ovra's own extensions start with "Ovra"
+bidi in name: name: control, direction or invisible characters
+control in description: description: control, direction or invisible characters
+odd version: version: 1 to 32 letters, digits, dots, + or -
+program with a path: formatters[0].program: a bare program name on PATH (letters, digits, . _ + -)
+program into the folder: formatters[0].program: a bare program name on PATH (letters, digits, . _ + -)
+program like an option: formatters[0].program: cannot start with - or ., or end with .
+shell line as program: commands[0].run.program: a bare program name on PATH (letters, digits, . _ + -)
+batch file: commands[0].run.program: batch files pass arguments through cmd.exe
+other placeholder: formatters[0].args: the only placeholder is ${file}, in formatters and linters
+file in a command: commands[0].run.args: the only placeholder is ${file}, in formatters and linters
+file in a server: languages[0].server.args: the only placeholder is ${file}, in formatters and linters
+newline in an argument: commands[0].run.args: control, direction or invisible characters
+deep pattern: linters[0].files: *.<ext> or an exact file name, no / or other *
+bare star: linters[0].files: *.<ext> or an exact file name, no / or other *
+double star: viewers[0].files: *.<ext> or an exact file name, no / or other *
+no patterns: viewers[0].files: 1 to 32 patterns
+viewer on .env: viewers[0].files: names files that hold secrets or that tools run
+viewer on keys: viewers[0].files: names files that hold secrets or that tools run
+viewer on .mcp.json: viewers[0].files: names files that hold secrets or that tools run
+viewer on .gitmodules: viewers[0].files: names files that hold secrets or that tools run
+viewer on *.npmrc: viewers[0].files: names files that hold secrets or that tools run
+viewer on *.envrc: viewers[0].files: names files that hold secrets or that tools run
+viewer on *.mcp.json: viewers[0].files: names files that hold secrets or that tools run
+viewer on *.PEM: viewers[0].files: names files that hold secrets or that tools run
+viewer on .ENV: viewers[0].files: names files that hold secrets or that tools run
+viewer on .MCP.JSON: viewers[0].files: names files that hold secrets or that tools run
+viewer on *.claude: viewers[0].files: names files that hold secrets or that tools run
+viewer titled Text: viewers[0].title: "Text" is the editor's own
+viewer title with quotes: viewers[0].title: 1 to 40 of A-Z, a-z, 0-9, space and - _ . + ( )
+viewer entry not html: viewers[0].entry: an .html file
+formatter named Ovra: formatters[0].name: only Ovra's own extensions start with "Ovra"
+formatter name with backtick: formatters[0].name: 1 to 40 of A-Z, a-z, 0-9, space and - _ . + ( )
+linter named 0vra: linters[0].name: only Ovra's own extensions start with "Ovra"
+command titled Ovra: commands[0].title: only Ovra's own extensions start with "Ovra"
+name like Ovra in another script: name: starts with a letter or digit of A-Z, 0-9
+name with fullwidth O: name: starts with a letter or digit of A-Z, 0-9
+name with lookalike r: name: only Ovra's own extensions start with "Ovra"
+name of spaces: name: 1 to 60 characters
+ovra-like publisher: id: the ovra publisher is Ovra's own
+program with trailing dot: commands[0].run.program: cannot start with - or ., or end with .
+entry like an option: background.run.entry: a relative path inside the folder (letters, digits, . _ -)
+entry with trailing dot: viewers[0].entry: a relative path inside the folder (letters, digits, . _ -)
+literal <file> argument: commands[0].run.args: <file> reads as the file's placeholder
+no-break space in an argument: commands[0].run.args: control, direction or invisible characters
+em space in an argument: commands[0].run.args: control, direction or invisible characters
+line separator in install: formatters[0].install: control, direction or invisible characters
+soft hyphen in description: description: control, direction or invisible characters
+tag characters in description: description: control, direction or invisible characters
+variation selector in a choice: settings[1].choices: control, direction or invisible characters
+invisible text default: settings[0].default: does not fit the field's type
+choice named twice: settings[1].choices: named twice
+host with trailing dot: background.hosts: public DNS names only, no wildcards or addresses
+upper case host: background.hosts: public DNS names only, no wildcards or addresses
+single label host: background.hosts: public DNS names only, no wildcards or addresses
+test domain host: background.hosts: public DNS names only, no wildcards or addresses
+entry outside: viewers[0].entry: a relative path inside the folder (letters, digits, . _ -)
+absolute entry: viewers[0].entry: a relative path inside the folder (letters, digits, . _ -)
+backslash entry: viewers[0].entry: a relative path inside the folder (letters, digits, . _ -)
+device name entry: background.run.entry: a relative path inside the folder (letters, digits, . _ -)
+wildcard host: background.hosts: public DNS names only, no wildcards or addresses
+address host: background.hosts: public DNS names only, no wildcards or addresses
+local host: background.hosts: public DNS names only, no wildcards or addresses
+host with port: background.hosts: public DNS names only, no wildcards or addresses
+unknown event: ovra-extension.json: unknown variant `key.pressed`, expected one of `file.saved`, `task.started`, `task.ended` at line 1 column 38
+no events: background.events: at least one
+interpreter path: background.run.interpreter: a bare program name on PATH (letters, digits, . _ + -)
+setting key twice: settings[1].key: used twice
+default of a wrong type: settings[0].default: does not fit the field's type
+choices on a number: settings[0].choices: 1 to 20, and only for a choice
+too many entries: commands: more than 32 entries
