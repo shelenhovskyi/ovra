@@ -464,6 +464,27 @@ pub(super) fn say(core: &Core, project: &ProjectId, said: Said) -> u64 {
     id
 }
 
+/// Ends answering the person's line `id` with no line of its own: the
+/// line that follows says it, as a started task's line does for a short
+/// yes. Ovra's own words would be English in the person's conversation.
+pub(super) fn answered_by_what_follows(core: &Core, project: &ProjectId, id: u64) {
+    let orchestration = core.orchestration_state();
+    let mut state = orchestration.lock();
+    let log = state.coordinator.entry(project.clone()).or_default();
+    log.answering.retain(|a| *a != id);
+    let answering = log.answering.clone();
+    let unread = log.unread();
+    orchestration.save(&state);
+    drop(state);
+    core.emit(CoordinatorEvent::Message {
+        project: project.clone(),
+        entry: None,
+        removed: None,
+        unread,
+        answering,
+    });
+}
+
 /// The Coordinator's answer to the person's line `reply_to`: how starting
 /// its task went. `again`: the stopped task, by its session, it starts again.
 pub(super) fn started(

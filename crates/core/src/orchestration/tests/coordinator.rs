@@ -1282,25 +1282,16 @@ async fn set_to_ask_first_the_coordinator_proposes_a_task_and_starts_it_on_the_p
         (Said::Proposed { reply_to: 1 }, Vec::new())
     );
     assert!(core.orchestration_state().lock().tasks.is_empty());
-    // A short yes starts what waits, once.
+    // A short yes starts what waits, once. The task's line answers it:
+    // no English words of Ovra's in the person's conversation.
     ok(&core, send("yes")).await;
     next_line(&mut events).await;
-    let mut lines = vec![
-        next_line(&mut events).await.0,
-        next_line(&mut events).await.0,
-    ];
-    lines.sort_by_key(|s| matches!(s, Said::Started { .. }));
-    assert_eq!(
-        lines[0],
-        Said::Reply {
-            reply_to: 3,
-            text: "Starting it.".into()
-        }
-    );
+    let (started, answering) = next_line(&mut events).await;
     assert!(
-        matches!(lines[1], Said::Started { reply_to: 1, .. }),
-        "{lines:?}"
+        matches!(started, Said::Started { reply_to: 1, .. }),
+        "{started:?}"
     );
+    assert!(answering.is_empty(), "still answering {answering:?}");
     let again = json!({"method": "coordinator.start", "params": {"project": "p1", "reply_to": 1}});
     assert_eq!(code(call(&core, again).await), ErrorCode::Conflict);
 

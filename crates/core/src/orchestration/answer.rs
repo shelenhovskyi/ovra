@@ -284,17 +284,17 @@ async fn answer(core: &Core, message: Message) {
             let waiting = coordinator::proposed(core, &project);
             match waiting {
                 Some(waiting) if too_short(&text, &context) => {
-                    let said = match coordinator::start(core, &project, waiting) {
-                        Ok(()) => Said::Reply {
-                            reply_to,
-                            text: "Starting it.".into(),
-                        },
-                        Err(error) => Said::NotStarted {
-                            reply_to,
-                            message: error.message,
-                        },
-                    };
-                    coordinator::say(core, &project, said);
+                    match coordinator::start(core, &project, waiting) {
+                        // The task's own line says it started.
+                        Ok(()) => coordinator::answered_by_what_follows(core, &project, reply_to),
+                        Err(error) => {
+                            let said = Said::NotStarted {
+                                reply_to,
+                                message: error.message,
+                            };
+                            coordinator::say(core, &project, said);
+                        }
+                    }
                 }
                 // One word tells a task nothing: ask back, as in Balanced.
                 _ if too_short(&text, &context) => {
