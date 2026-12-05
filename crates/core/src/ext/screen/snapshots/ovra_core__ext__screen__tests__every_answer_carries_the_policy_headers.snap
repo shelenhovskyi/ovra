@@ -1,0 +1,34 @@
+---
+source: crates/core/src/ext/screen/tests.rs
+expression: served.headers
+---
+[
+    (
+        "Content-Security-Policy",
+        "default-src 'none'; script-src ovra-ext://localhost/acme.csv-table/; style-src ovra-ext://localhost/acme.csv-table/ 'unsafe-inline'; img-src ovra-ext://localhost/acme.csv-table/ data: blob:; font-src ovra-ext://localhost/acme.csv-table/; connect-src 'none'; form-action 'none'; frame-src 'none'; frame-ancestors 'none'",
+    ),
+    (
+        "Referrer-Policy",
+        "no-referrer",
+    ),
+    (
+        "X-DNS-Prefetch-Control",
+        "off",
+    ),
+    (
+        "X-Content-Type-Options",
+        "nosniff",
+    ),
+    (
+        "Permissions-Policy",
+        "camera=(), microphone=(), geolocation=(), clipboard-read=(), display-capture=(), usb=(), serial=(), hid=(), midi=()",
+    ),
+    (
+        "Cache-Control",
+        "no-store",
+    ),
+    (
+        "Content-Type",
+        "text/html; charset=utf-8",
+    ),
+]
