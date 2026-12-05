@@ -31,9 +31,12 @@ registerContextKeys(
 // within its strip to reorder, with a line where it would land; Escape
 // cancels the drag.
 import { tick } from "svelte";
+import { listCommands } from "../keys/commands";
+import { runCommand } from "../keys/keybindings";
 import type { ProjectId } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { isMenuKey, openContextMenu } from "../menu/context-menu.svelte";
+import { openSettings } from "../settings/commands";
 import { useOvra } from "../shell/context";
 import FileIcon from "../shell/file-icons/FileIcon.svelte";
 import Icon from "../shell/Icon.svelte";
@@ -178,6 +181,14 @@ function close(path: string): void {
   focusHere();
   requestClose(workspace, path);
   if (!tabs.closing) focusAfterClose(next);
+}
+
+/** The project's trust card where it is shown, else Settings' trust page, which opens it. */
+function reviewTrust(): void {
+  tabs.notice = null;
+  const card = listCommands().find((c) => c.id === "projects.review_trust");
+  if (card) void runCommand(card);
+  else openSettings("trust");
 }
 
 function select(path: string): void {
@@ -442,7 +453,12 @@ function scrollToActive(): void {
 {/if}
 
 <!-- The notice and the close question belong to the focused group, where commands act. -->
-{#if tabs.notice && workspace.focused}<p class="notice" role="alert">{tabs.notice}</p>{/if}
+{#if tabs.notice && workspace.focused}<p class="notice" role="alert">
+    {tabs.notice}
+    {#if tabs.notice === tabs.trustNotice}<button type="button" class="btn sm" onclick={reviewTrust}
+        >Check and trust…</button
+      >{/if}
+  </p>{/if}
 
 {#if tabs.closing && workspace.focused}
   {@const closing = tabs.closing}
@@ -662,6 +678,10 @@ function scrollToActive(): void {
     }
   }
   .notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--btn-gap);
     margin: 0;
     padding: var(--sp-2) var(--sp-4);
     background: var(--accent-soft);

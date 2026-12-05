@@ -63,8 +63,11 @@ type Options = {
   name: string;
   /** Shows a project file in the editor. */
   open: (path: string) => void;
-  /** Tells the person something short, such as why a jump did nothing. */
-  note: (text: string) => void;
+  /**
+   * Tells the person something short, such as why a jump did nothing;
+   * `trust`: it waits for the project's trust, and the note offers it.
+   */
+  note: (text: string, trust?: boolean) => void;
   /** The project's buffers, where a rename changes files the editor does not show. */
   buffers: Buffers;
   /** Adds a tab for a file without showing it. */
@@ -179,7 +182,8 @@ export class LanguageClients {
         this.options.note("No formatter is installed for this file.");
     } catch (err) {
       const text = err instanceof CoreError ? err.error.message : err instanceof Error ? err.message : String(err);
-      this.options.note(`${text.charAt(0).toUpperCase()}${text.slice(1).replace(/\.?$/, ".")}`);
+      const untrusted = err instanceof CoreError && err.code === "forbidden";
+      this.options.note(`${text.charAt(0).toUpperCase()}${text.slice(1).replace(/\.?$/, ".")}`, untrusted);
     }
   }
 
@@ -250,6 +254,7 @@ export class LanguageClients {
       this.toldUntrusted = true;
       this.options.note(
         `${known.name} is off: language servers run the project's code, so they start only once you trust the project.`,
+        true,
       );
     }
     if (!status?.trusted || !known?.path || this.closed) return null;

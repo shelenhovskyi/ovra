@@ -47,6 +47,8 @@ function setup(core = new FakeLspCore()) {
   });
   const view = new EditorView({ parent: document.body.appendChild(document.createElement("div")) });
   const notes: string[] = [];
+  /** The notes that offer the project's trust. */
+  const trusts: string[] = [];
   let current: Buffer | null = null;
   /** Shows `path` as Editor.svelte does: detach, attach, then tell the clients. */
   const show = async (path: string): Promise<Buffer> => {
@@ -68,7 +70,10 @@ function setup(core = new FakeLspCore()) {
     project: "p1",
     name: "p",
     open: (path) => void show(path),
-    note: (text) => notes.push(text),
+    note: (text, trust) => {
+      notes.push(text);
+      if (trust) trusts.push(text);
+    },
     buffers,
     keep: (path) => kept.push(path),
   });
@@ -77,7 +82,7 @@ function setup(core = new FakeLspCore()) {
     buffers.close();
     view.destroy();
   });
-  return { core, view, notes, show, buffers, kept, clients };
+  return { core, view, notes, trusts, show, buffers, kept, clients };
 }
 
 const until = (check: () => void) => vi.waitFor(check, { interval: 1, timeout: 500 });
@@ -445,7 +450,7 @@ test("a file of a language an extension brings gets that extension's server", as
 
 test("without a server that formats, Format file uses the formatter installed for the file", async () => {
   const core = new FakeLspCore();
-  const { view, notes, show, clients } = setup(core);
+  const { view, notes, trusts, show, clients } = setup(core);
   const buffer = await show("notes.txt");
   core.formatted = "hello, world\n";
   clients.action("format");
@@ -456,6 +461,14 @@ test("without a server that formats, Format file uses the formatter installed fo
   core.formatted = new CoreError({ code: "unavailable", message: "formatters run only with the sandbox on" });
   clients.action("format");
   await until(() => expect(notes.at(-1)).toBe("Formatters run only with the sandbox on."));
+  expect(trusts).toEqual([]);
+  // An untrusted project: the note offers the trust card, one press away.
+  core.formatted = new CoreError({
+    code: "forbidden",
+    message: "formatters load the project's own settings: trust the project first",
+  });
+  clients.action("format");
+  await until(() => expect(trusts).toEqual(["Formatters load the project's own settings: trust the project first."]));
 });
 
 test("a linter's findings show beside the server's diagnostics", async () => {

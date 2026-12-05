@@ -358,6 +358,8 @@ class Tabs {
   closing = $state<string | null>(null);
   saving = $state(false);
   notice = $state<string | null>(null);
+  /** The notice that waits for the project's trust: it offers the trust card. */
+  trustNotice = $state<string | null>(null);
   /** The focused group, as the workspace says; `persistOpenFiles` connects it. */
   focused: () => GroupIndex = () => 0;
 
@@ -681,8 +683,9 @@ export function persistOpenFiles(transport: Transport, workspace: Workspace): ()
         project,
         name,
         open: (path) => workspace.openFile(path, "edit"),
-        note: (text) => {
+        note: (text, trust) => {
           tabs.notice = text;
+          tabs.trustNotice = trust ? text : null;
         },
         buffers,
         keep: (path) => (tabs.current ?? files).keep(path),
