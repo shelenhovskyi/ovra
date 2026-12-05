@@ -41,7 +41,8 @@ process restarting:
   `Bash(exact)` and `*` wildcards all match as prefixes wherever a word
   starts in the command, ignoring case, quotes and backslashes: broader
   than Claude, never narrower. A settings file Ovra cannot read or
-  understand refuses the run, and says which.
+  understand refuses the run, and says which. Managed (organization)
+  settings are not read.
 - **In the session's folder**, with its output (stdout and stderr) going
   to a log file in Ovra's data: `long-runs/<session>/<run>.log`.
 - **In the background list.** The run shows on the task's background line

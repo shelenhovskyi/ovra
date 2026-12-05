@@ -27,7 +27,8 @@ Details: `docs/specs/long-runs.md`.
   account's `settings.json` and the project's `.claude/settings.json` and
   `.claude/settings.local.json`, read through the file service. Ovra
   matches them more broadly than Claude, never more narrowly, and a
-  settings file it cannot read refuses the run.
+  settings file it cannot read refuses the run. Managed (organization)
+  settings are not read.
 - A new service trait, `LongRuns`, runs it with its output to a log file
   in Ovra's data; `ovra-pty` implements it. The run joins the session's
   background list, and its end wakes the agent with an Ovra note: exit

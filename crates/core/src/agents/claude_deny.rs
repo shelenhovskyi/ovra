@@ -115,7 +115,11 @@ fn denies(rule: &str, command: &str) -> bool {
         return true;
     };
     let pattern = inner.trim();
-    let pattern = pattern.strip_suffix(":*").unwrap_or(pattern);
+    // `Bash(x:*)` and `Bash(x *)` both mean "x and what follows".
+    let pattern = pattern
+        .strip_suffix(":*")
+        .or_else(|| pattern.strip_suffix(" *"))
+        .unwrap_or(pattern);
     let pattern: Vec<char> = normal(pattern).chars().collect();
     if pattern.is_empty() {
         return true;
@@ -191,6 +195,9 @@ mod tests {
             ("Bash(rm", "make test", true),
             ("Bash(rm:*)", "rm -rf build", true),
             ("Bash(rm:*)", "rm", true),
+            ("Bash(rm *)", "rm", true),
+            ("Bash(git push *)", "git push", true),
+            ("Bash(git push *)", "git push origin main", true),
             ("Bash(rm:*)", "make && rm -rf build", true),
             ("Bash(rm:*)", "/bin/rm -rf build", true),
             ("Bash(rm:*)", "r\\m -rf build", true),
