@@ -129,7 +129,9 @@ async fn applying(core: &Core, project: &ProjectId) -> Vec<Manifest> {
     all
 }
 
-/// `ext.format`: the first formatter installed for the file, or `None`.
+/// `ext.format`: the first formatter installed for the file, or `None`
+/// when none is known for it. `not_found` names the first one known but
+/// not installed and how to install it.
 pub(crate) async fn format(
     core: &Core,
     project: &ProjectId,
@@ -149,6 +151,7 @@ pub(crate) async fn format(
             "formatters run only with the sandbox on",
         ));
     }
+    let mut missing = None;
     for m in applying(core, project).await {
         for (i, f) in m.formatters.iter().enumerate() {
             if !files_match(&f.files, &file.name) {
@@ -162,7 +165,10 @@ pub(crate) async fn format(
                 ))
             };
             return match service.run_tool(run).await {
-                Err(e) if e.code == ErrorCode::NotFound => continue,
+                Err(e) if e.code == ErrorCode::NotFound => {
+                    missing.get_or_insert_with(|| not_installed(&f.name, &f.install));
+                    continue;
+                }
                 Err(e) => failed(&format!("did not run: {}", e.message)),
                 Ok(ToolOutput { cut: true, .. }) => {
                     failed(&format!("wrote more than {} MiB", MAX_TOOL_OUTPUT >> 20))
@@ -179,7 +185,16 @@ pub(crate) async fn format(
             };
         }
     }
-    Ok(None)
+    missing.map_or(Ok(None), Err)
+}
+
+/// Why `name` did not format the file, with the line that installs it.
+fn not_installed(name: &str, install: &str) -> ProtocolError {
+    let how = match install.trim() {
+        "" => String::new(),
+        line => format!(". To install it, run: {line}"),
+    };
+    ProtocolError::new(ErrorCode::NotFound, format!("{name} is not installed{how}"))
 }
 
 /// `ext.lint`: what every linter installed for the file reports about it.

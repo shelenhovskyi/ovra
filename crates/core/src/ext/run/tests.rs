@@ -182,6 +182,22 @@ async fn the_first_installed_formatter_formats_through_the_service() {
 }
 
 #[tokio::test]
+async fn a_known_formatter_that_is_not_installed_says_how_to_install_it() {
+    let t = setup(true, true).await;
+    let missing = t
+        .format("src/app.py")
+        .await
+        .map_err(|e| (e.code, e.message));
+    assert_eq!(
+        missing,
+        Err((
+            ErrorCode::NotFound,
+            "Ruff is not installed. To install it, run: pipx install ruff".into()
+        ))
+    );
+}
+
+#[tokio::test]
 async fn an_extension_s_tools_run_only_while_it_is_on_here() {
     let t = setup(true, true).await;
     t.servers.tool("zig", output("const x = 1;\n", true));

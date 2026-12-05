@@ -179,7 +179,7 @@ export class LanguageClients {
   private async formatWithTool(view: EditorView, path: string): Promise<void> {
     try {
       if (!(await formatWith(view, formatterFor(this.options.transport, this.options.project, path))))
-        this.options.note("No formatter is installed for this file.");
+        this.options.note("No formatter is known for this file.");
     } catch (err) {
       const text = err instanceof CoreError ? err.error.message : err instanceof Error ? err.message : String(err);
       const untrusted = err instanceof CoreError && err.code === "forbidden";

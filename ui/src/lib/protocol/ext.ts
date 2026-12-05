@@ -76,8 +76,9 @@ export type ExtRequest =
   /** "Off in this project", inverted: `on` is whether it is on in `project`. */
   | { method: "ext.set_here"; params: { id: string; project: ProjectId; on: boolean } }
   /**
-   * Formats the shown `text` of `path` with the first formatter installed for it; null when none applies.
-   * `forbidden` for an untrusted project, `unavailable` without the sandbox.
+   * Formats the shown `text` of `path` with the first formatter installed for it; null when none is known for it.
+   * `not_found` names one known but not installed and its install line; `forbidden` for an untrusted project,
+   * `unavailable` without the sandbox.
    */
   | { method: "ext.format"; params: { project: ProjectId; path: string; text: string } }
   /** What every linter installed for `path` reports about the shown `text`; none when untrusted or without the sandbox. */

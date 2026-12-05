@@ -40,8 +40,10 @@ pub enum ExtRequest {
     },
     /// Formats `text`, the shown text of the file at `path`, with the
     /// first formatter installed for it (level 2): the formatted text, or
-    /// `None` when no formatter applies. Only for a trusted project and
-    /// only with the sandbox: `forbidden` or `unavailable` otherwise.
+    /// `None` when no formatter is known for it; `not_found` names one
+    /// known but not installed and its install line. Only for a trusted
+    /// project and only with the sandbox: `forbidden` or `unavailable`
+    /// otherwise.
     #[serde(rename = "ext.format")]
     Format {
         project: ProjectId,

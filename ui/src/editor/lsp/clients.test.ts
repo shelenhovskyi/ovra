@@ -297,7 +297,7 @@ test("actions the server cannot do say so, and failed requests become a note", a
   await until(() => expect(LSPPlugin.get(view)?.client.serverCapabilities).toBeTruthy());
   key({ key: "f", code: "KeyF", keyCode: 70, shiftKey: true, altKey: true });
   // The server cannot format, so the formatters installed for the file are asked.
-  await until(() => expect(notes).toEqual(["No formatter is installed for this file."]));
+  await until(() => expect(notes).toEqual(["No formatter is known for this file."]));
   expect(core.toolCalls.map((c) => c.method)).toEqual(["ext.lint", "ext.format"]);
   expect(core.got("s1", "textDocument/formatting")).toHaveLength(0);
   LSPPlugin.get(view)?.reportError("Rename request failed", new Error("boom"));
@@ -469,6 +469,15 @@ test("without a server that formats, Format file uses the formatter installed fo
   });
   clients.action("format");
   await until(() => expect(trusts).toEqual(["Formatters load the project's own settings: trust the project first."]));
+
+  core.formatted = new CoreError({
+    code: "not_found",
+    message: "Prettier is not installed. To install it, run: npm install -g prettier",
+  });
+  clients.action("format");
+  await until(() =>
+    expect(notes.at(-1)).toBe("Prettier is not installed. To install it, run: npm install -g prettier."),
+  );
 });
 
 test("a linter's findings show beside the server's diagnostics", async () => {
