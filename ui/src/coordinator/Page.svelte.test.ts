@@ -358,20 +358,30 @@ it("lists the tasks' questions one row each with the answer to send; a row opens
 
   const send = block?.querySelector<HTMLButtonElement>(".send button");
   expect(send?.textContent?.trim()).toBe("Send 3 answers");
-  // Enter in the field sends every answer, as Send does.
+  // Enter in the field sends only what the person picked or typed (MOT-2); Send sends the rest.
   words.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
   await settle();
   expect(core.sent("board.answer").map((c) => c.params)).toEqual([
     { task: "t1", question: "b1", text: "Redraw" },
-    { task: "t1", question: "b2", text: "Light only" },
     { task: "t1", question: "b3", text: "Ship it on Friday" },
   ]);
+  expect(rows().map((r) => r.textContent?.replace(/\s+/g, " ").trim())).toEqual(["Dark screenshots too? Light only"]);
+  // Enter in an empty field sends nothing.
+  rows()[0]?.click();
+  await settle();
+  const empty = block?.querySelector<HTMLTextAreaElement>("textarea.field");
+  empty?.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
+  await settle();
+  expect(core.sent("board.answer")).toHaveLength(2);
+  block?.querySelector<HTMLButtonElement>(".send button")?.click();
+  await settle();
+  expect(core.sent("board.answer").map((c) => c.params.question)).toEqual(["b1", "b3", "b2"]);
   // Answered rows leave, and the block with them; what the person decided stays as a line each,
   // and the focus goes to the box, as nothing else waits.
   expect(target.querySelector('[data-testid="coordinator-questions"]')).toBeNull();
   await settle();
   expect([...target.querySelectorAll('[data-testid="coordinator-answered-row"] .a')].map((r) => r.textContent)).toEqual(
-    ["You answered: Redraw", "You answered: Light only", "You answered: Ship it on Friday"],
+    ["You answered: Redraw", "You answered: Ship it on Friday", "You answered: Light only"],
   );
   expect(document.activeElement?.closest("#coordinator-dock, [data-testid=coordinator-dock]")).not.toBeNull();
   // Change offers the other options; picking one tells the agent with a note, and the line goes.

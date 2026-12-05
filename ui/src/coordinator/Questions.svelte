@@ -1,10 +1,18 @@
+<script module lang="ts">
+import { SvelteMap } from "svelte/reactivity";
+
+/** Picks and words by question key, kept while the window lives: a row typed in and left keeps them (ADHD-2). */
+const keptPicks = new SvelteMap<string, number>();
+const keptWords = new SvelteMap<string, string>();
+</script>
+
 <script lang="ts">
 // The open questions for the person, on the Coordinator page
 // (docs/specs/deferred-questions.md): grouped by task, one row each with the
 // answer that will be sent, the options and a field for the person's own
 // words only when a row is opened, one Send. Agents keep working while these
 // wait; nothing is sent before Send.
-import { SvelteMap } from "svelte/reactivity";
+import { tick } from "svelte";
 import { thisComputer } from "../access/here.svelte";
 import ContextInput from "../agents/ContextInput.svelte";
 import { ANSWER_IN_MESSAGE, sendAnswerFiles } from "../agents/context.svelte";
@@ -47,9 +55,10 @@ function rowText(row: Row, lead: string): string {
   return requestTitle(settings, { session, newTasks: null, here: computer.here });
 }
 
-const picked = new SvelteMap<string, number>();
-const words = new SvelteMap<string, string>();
+const picked = keptPicks;
+const words = keptWords;
 let open = $state<string | null>(null);
+
 let busy = $state(false);
 let failed = $state(false);
 let block = $state<HTMLElement>();
@@ -68,6 +77,9 @@ const sending = $derived(toSend(drawn));
 function toggle(row: Row): void {
   open = open === row.key ? null : row.key;
   openWords = open === null ? "" : (words.get(row.key) ?? "");
+  // A settings row's answer is Apply: the focus goes there, not to the field under it (SR-4).
+  if (open !== null && row.choices.settings?.length)
+    void tick().then(() => block?.querySelector<HTMLElement>('[data-testid="settings-apply"]')?.focus());
 }
 
 function pick(row: Row, option: number): void {
@@ -75,12 +87,14 @@ function pick(row: Row, option: number): void {
   words.delete(row.key);
 }
 
-async function send(): Promise<void> {
-  if (busy || sending.length === 0) return;
+/** Sends the answers; `touched`: only rows the person picked an option on or typed in (Enter in a field, MOT-2). */
+async function send(touched = false): Promise<void> {
+  const out = touched ? sending.filter((a) => picked.has(a.key) || words.get(a.key)?.trim()) : sending;
+  if (busy || out.length === 0) return;
   busy = true;
   failed = false;
   // Read before the first answer lands: an answered list may take this block away.
-  const answers = sending.map((answer) => ({
+  const answers = out.map((answer) => ({
     ...answer,
     lead: drawn.find((g) => g.rows.some((r) => r.key === answer.key))?.lead,
   }));
@@ -92,6 +106,7 @@ async function send(): Promise<void> {
         : false;
       await boards.answer(answer.task, answer.question, withFiles ? ANSWER_IN_MESSAGE : answer.text);
       words.delete(answer.key);
+      picked.delete(answer.key);
     }
     open = null;
     openWords = "";
@@ -109,7 +124,9 @@ function keydown(event: KeyboardEvent): void {
   if (typing && openFiles?.keydown(event)) return;
   if (event.code === "Enter" && !event.isComposing && (event.metaKey || event.ctrlKey || typing)) {
     event.preventDefault();
-    void send();
+    const mod = event.metaKey || event.ctrlKey;
+    // Enter in an empty field sends nothing, never another row's preset answer.
+    if (mod || (event.target as HTMLTextAreaElement).value.trim()) void send(!mod);
     return;
   }
   if (typing) return;
@@ -151,13 +168,14 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
               type="button"
               class="row"
               data-row
+              data-need={row.key}
               aria-expanded={open === row.key}
               title={row.text}
               onclick={() => toggle(row)}
             >
               <span class="q">{rowText(row, group.lead)}</span>
               <span class="a" class:still={!typed && row.answer === null}
-                >{typed || (row.answer === null ? (row.choices.settings?.length ? "Apply" : "Reply") : options[row.answer])}</span
+                >{typed || (row.answer === null ? (row.choices.settings?.length ? "Change asked" : "Reply") : options[row.answer])}</span
               >
               <span class="chev" class:down={open === row.key}><Icon name="chevron-right" small /></span>
             </button>
@@ -187,7 +205,7 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
                         onclick={() => pick(row, i)}
                       >
                         <span class="dot"></span>
-                        <span class="l">{option}</span>
+                        <span class="l">{option}{#if row.choices.recommended === i}<span class="c"> Suggested</span>{/if}</span>
                         {#if row.choices.consequences?.[i]}<span class="c">{row.choices.consequences[i]}</span>{/if}
                       </button>
                     {/each}
@@ -201,7 +219,7 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
                   placeholder={options.length > 0 ? "Or answer in your words" : "Answer in your words"}
                   bind:this={openField}
                   bind:value={openWords}
-                  use:focusWhenAlone={options.length === 0}
+                  use:focusWhenAlone={options.length === 0 && !row.choices.settings?.length}
                   oninput={() => openFiles?.refresh()}
                   onclick={() => openFiles?.refresh()}
                 ></textarea>
@@ -299,9 +317,7 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
   .q {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
   .a {
     flex: none;

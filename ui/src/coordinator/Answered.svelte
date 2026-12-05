@@ -111,10 +111,8 @@ function changeRow(row: Answered): void {
   .a {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
+    overflow-wrap: anywhere;
     color: var(--text-2);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .others {
     display: flex;

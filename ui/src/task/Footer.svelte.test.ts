@@ -359,7 +359,8 @@ it("numbers each question for the person, answers one by a button or in words, a
   ]);
   const options = [...(cards[1]?.querySelectorAll(".options button") ?? [])];
   expect(options.map((b) => [b.textContent, b.classList.contains("primary")])).toEqual([
-    ["Xcode", true],
+    // The suggested one says so in words too (SR-3).
+    ["Xcode, suggested", true],
     ["Command line", false],
     ["Other", false],
   ]);

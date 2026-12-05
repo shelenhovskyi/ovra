@@ -91,9 +91,7 @@ async function change(row: Decided, option: string): Promise<void> {
   .q {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
   .a {
     flex: none;

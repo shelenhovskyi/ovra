@@ -29,7 +29,7 @@ import { liveNeeds } from "../needs/live.svelte";
 import { needsOf } from "../needs/queue";
 import { openReview } from "../review/open-review.svelte";
 import { splitParts } from "../review/parts";
-import { undoDecision } from "../review/UndoDecision.svelte";
+import UndoDecision, { undoDecision } from "../review/UndoDecision.svelte";
 import { ProjectServers } from "../servers/servers.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
@@ -290,6 +290,8 @@ function show(tab: SideTab): void {
           needs: needsOf(needs.list, session),
         }}
       />
+      <!-- Ovra kept it itself: Undo stands beside "Kept automatically", not only in More (DYS-1). -->
+      {#if review.undoable.some((i) => i.auto_kept)}<UndoDecision {review} />{/if}
       <!-- Nothing asks at Bypass: said in red where the task is read, and one press away from changing it. -->
       {#if info.access === "bypass"}
         <button type="button" class="bypass" title={BYPASS_MARK} data-testid="task-bypass" onclick={() => (accessOpen = true)}

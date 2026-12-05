@@ -187,6 +187,14 @@ async function reply(entry: BoardEntry, text: string): Promise<void> {
     // A part's question says whose it was: the line stays under the lead's conversation, where the part is not.
     const to = entry.author.kind === "worker" ? ` ${entry.author.name}` : "";
     resultLine(withFiles ? `Answered${to}` : `Answered${to}: ${body}`);
+    // The answered card went: the focus goes to the next one that asks, else where `land` puts it (SR-2).
+    void tick().then(() => {
+      const now = document.activeElement;
+      if (now && now !== document.body && now.isConnected) return;
+      const next = boxEl?.querySelector<HTMLElement>(".ask-card");
+      if (next) next.focus();
+      else land();
+    });
   }
 }
 
@@ -208,7 +216,13 @@ function copy(value: string): void {
         {#each box.entries as entry, i (entry.id)}
           {@const body = entry.body.kind === "question" ? entry.body : null}
           {@const lines = askLines(body ?? { text: "" })}
-          <div class="ask-card" role="listitem" data-testid="task-ask">
+          <div
+            class="ask-card"
+            role="listitem"
+            tabindex="-1"
+            data-testid="task-ask"
+            data-need={task.board ? `question:${task.board}:${entry.id}` : undefined}
+          >
             <span class="num" aria-hidden="true">{i + 1}</span>
             <div class="ask-main">
               <div class="ask-head">
@@ -238,7 +252,8 @@ function copy(value: string): void {
                     class:primary={body?.recommended === o}
                     title={body?.recommended === o ? body.reason : undefined}
                     disabled={task.busy}
-                    onclick={() => void reply(entry, option)}>{option}</button
+                    onclick={() => void reply(entry, option)}
+                    >{option}{#if body?.recommended === o}<span class="visually-hidden">, suggested</span>{/if}</button
                   >
                 {/each}
                 {#if body?.done}
@@ -290,7 +305,10 @@ function copy(value: string): void {
                     onkeydown={(event) => {
                       if (answerFiles?.keydown(event)) return;
                       if (event.code === "Escape") {
+                        const card = event.currentTarget.closest<HTMLElement>(".ask-card");
                         wording = null;
+                        // Back to "Other", never the page (SR-2).
+                        void tick().then(() => card?.querySelector<HTMLElement>("[data-testid=task-ask-words]")?.focus());
                         return;
                       }
                       if (event.code === "Enter" && !event.shiftKey && !event.isComposing) {
