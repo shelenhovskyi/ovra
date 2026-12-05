@@ -3,8 +3,9 @@
 // bar's counts read. A server's `publishDiagnostics` replaces what it said
 // about that file before; a server that stops or is dropped takes its
 // problems with it. Hints are left out, as the editor's gutter shows them.
+// The project's linters (`ext.lint`) count as one more server.
 
-import type { ProjectId, ServerId } from "../../lib/protocol";
+import type { ExtDiagnostic, ProjectId, ServerId } from "../../lib/protocol";
 import type { TextSpot } from "../../shell/workspace.svelte";
 
 export type Severity = "error" | "warning" | "info";
@@ -66,6 +67,28 @@ export function toProblems(diagnostics: unknown): Problem[] {
   return problems.sort((a, b) => RANK[a.severity] - RANK[b.severity] || a.line - b.line || a.column - b.column);
 }
 
+/** What the linters found (`ext.lint`) as problems, in the order of [`toProblems`]. */
+export function fromLinted(found: readonly ExtDiagnostic[]): Problem[] {
+  return found
+    .map((d) => {
+      const from = d.column === null ? 0 : Math.max(0, d.column - 1);
+      const sameLine = d.end_line === null || d.end_line === d.line;
+      const to = sameLine && d.end_column !== null ? Math.max(from, d.end_column - 1) : from;
+      return {
+        severity: d.severity,
+        message: d.message.replace(/\s+/g, " ").trim(),
+        source: d.code ? `${d.source} ${d.code}` : d.source,
+        line: d.line,
+        column: from + 1,
+        spot: { line: d.line, from, to },
+      };
+    })
+    .sort((a, b) => RANK[a.severity] - RANK[b.severity] || a.line - b.line || a.column - b.column);
+}
+
+/** The key the linters' problems are kept under; no server's id has a dot. */
+const LINTERS = "ext.lint";
+
 /** Problems by server, then file, grouped by file: files with errors first, then warnings, then info; then by path. */
 export function groupByFile(byServer: Record<ServerId, Record<string, Problem[]>>): FileProblems[] {
   const files = new Map<string, Problem[]>();
@@ -101,12 +124,20 @@ class ProblemStore {
 
   /** Server `server` said `diagnostics` about `path`: they replace what it said before. */
   publish(project: ProjectId, server: ServerId, path: string, diagnostics: unknown): void {
+    this.keep(project, server, path, toProblems(diagnostics));
+  }
+
+  private keep(project: ProjectId, server: ServerId, path: string, problems: Problem[]): void {
     const servers = this.published[project] ?? {};
     const files = { ...servers[server] };
-    const problems = toProblems(diagnostics);
     if (problems.length > 0) files[path] = problems;
     else delete files[path];
     this.published = { ...this.published, [project]: { ...servers, [server]: files } };
+  }
+
+  /** The linters found `found` in `path`: they replace what they found there before. */
+  lint(project: ProjectId, path: string, found: readonly ExtDiagnostic[]): void {
+    this.keep(project, LINTERS, path, fromLinted(found));
   }
 
   /** Server `server` is gone: its problems go too. */

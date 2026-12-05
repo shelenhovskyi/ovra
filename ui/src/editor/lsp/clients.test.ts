@@ -494,6 +494,10 @@ test("a linter's findings show beside the server's diagnostics", async () => {
     return all;
   };
   await until(() => expect(found()).toEqual([[13, 15, "x again", "Lint W1"]]));
+  // The Problems list has them too.
+  expect(problems.files("p1").map((f) => [f.path, f.problems.map((p) => [p.message, p.source, p.line])])).toEqual([
+    ["src/a b.ts", [["x again", "Lint W1", 2]]],
+  ]);
   const range = { start: { line: 0, character: 6 }, end: { line: 0, character: 7 } };
   core.push("s1", {
     method: "textDocument/publishDiagnostics",

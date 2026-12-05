@@ -57,6 +57,7 @@ import { commentTokens, type Language, languageFor, languageSource } from "./lan
 import type { LocalHistory, VersionReason } from "./local-history";
 import { formatBeforeSave, formatterFor } from "./lsp/format";
 import { diagnosticsIn, hasLinted, linted, setLinted } from "./lsp/lint";
+import { problems } from "./lsp/problems.svelte";
 import { editorPrefs } from "./prefs.svelte";
 import { goToLine, runSearch, searchPhrases } from "./search";
 import { detectIndent, lineEndingOf } from "./status.svelte";
@@ -472,7 +473,9 @@ export class Buffer {
     }
     const state = this.current;
     // Findings for text the person has changed since would point at the wrong places.
-    if (!state || state.doc !== doc || (found.length === 0 && !hasLinted(state))) return;
+    if (!state || state.doc !== doc) return;
+    problems.lint(this.options.project, this.path, found);
+    if (found.length === 0 && !hasLinted(state)) return;
     const spec = setLinted(state, diagnosticsIn(doc, found));
     if (this.view) this.view.dispatch(spec);
     else this.state = state.update(spec).state;

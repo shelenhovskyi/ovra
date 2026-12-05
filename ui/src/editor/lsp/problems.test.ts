@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { countProblems, countsLabel, groupByFile, problems, toProblems } from "./problems.svelte";
+import { countProblems, countsLabel, fromLinted, groupByFile, problems, toProblems } from "./problems.svelte";
 
 const at = (line: number, character: number, endLine = line, endCharacter = character + 1) => ({
   start: { line, character },
@@ -62,4 +62,30 @@ test("a new list for a file replaces the old one; an empty list or a gone server
   expect(problems.files("p9")).toEqual([]);
   expect(problems.files("p8")).toHaveLength(1);
   expect(problems.files(null)).toEqual([]);
+});
+
+test("linters' findings become problems and replace what the linters found in that file before", () => {
+  const finding = (line: number, column: number | null, severity: "error" | "warning", message: string) => ({
+    line,
+    column,
+    end_line: line,
+    end_column: column === null ? null : column + 3,
+    severity,
+    message,
+    source: "Ruff",
+    code: column === null ? null : "E1",
+  });
+  const list = fromLinted([finding(4, null, "warning", "whole\n line"), finding(2, 5, "error", "bad")]);
+  expect(list.map((p) => [p.severity, p.message, p.source, `${p.line}:${p.column}`, p.spot])).toEqual([
+    ["error", "bad", "Ruff E1", "2:5", { line: 2, from: 4, to: 7 }],
+    ["warning", "whole line", "Ruff", "4:1", { line: 4, from: 0, to: 0 }],
+  ]);
+  problems.lint("lint-p", "a.py", [finding(1, 1, "error", "first")]);
+  problems.publish("lint-p", "l1", "a.py", [
+    { range: { start: { line: 0, character: 0 } }, severity: 2, message: "srv" },
+  ]);
+  problems.lint("lint-p", "a.py", [finding(3, 1, "warning", "second")]);
+  expect(problems.files("lint-p")[0]?.problems.map((p) => p.message)).toEqual(["srv", "second"]);
+  problems.lint("lint-p", "a.py", []);
+  expect(problems.files("lint-p")[0]?.problems.map((p) => p.message)).toEqual(["srv"]);
 });
