@@ -35,6 +35,8 @@ const BROWSER_SAFE: Record<string, string> = {
   "Mod+N": "Alt+N",
   // Ctrl+J opens the browser's downloads.
   "Mod+J": "Alt+J",
+  // So Alt+J (next part) moves aside for it.
+  "Alt+J": "Alt+Shift+J",
   "Mod+Shift+T": "Alt+Shift+T",
   // Ctrl+H is the browser's history; Replace in file keeps its other key.
   "Mod+H": "Mod+Alt+F",

@@ -63,6 +63,12 @@ describe("the open task's review", () => {
       { id: "r2", text: "", lines: [{ path: "b.ts", line: 3, text: "Use the helper" }] },
     ]);
     expect(task.unsent).toBe(0);
+    // The ask form names whom it writes to: the part whose file is on screen, else the task.
+    expect(task.askTo).toBe("To the task");
+    task.step(1);
+    task.step(1);
+    expect(task.file?.file.path).toBe("b.ts");
+    expect(task.askTo).toBe("To part tests");
     task.close();
     part.close();
   });

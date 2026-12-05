@@ -156,6 +156,12 @@ $effect(() =>
     if (!(await walk.go(workspace))) announce("Nothing else needs you.");
   }),
 );
+$effect(() =>
+  registerBoardCommand("needs.next_part", async () => {
+    if (opened) close();
+    if (!(await walk.goPart(workspace))) announce("Nothing else in this task needs you.");
+  }),
+);
 </script>
 
 <!-- Shown only when something waits (or its list is open): a zero says nothing to act on. -->

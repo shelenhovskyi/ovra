@@ -219,6 +219,28 @@ export function next(list: readonly Need[], seen: ReadonlySet<string>): Need | n
   return list.find((n) => !seen.has(n.key)) ?? null;
 }
 
+/**
+ * `Mod+J` goes task to task (owner, 2026-12-05): the first entry not seen
+ * of another task than `from` (the task on screen), else of any.
+ */
+export function nextTask(list: readonly Need[], seen: ReadonlySet<string>, from: SessionId | null): Need | null {
+  return list.find((n) => !seen.has(n.key) && n.lead !== from) ?? next(list, seen);
+}
+
+/**
+ * `Alt+J` goes part to part inside the task led by `lead`: the first entry
+ * of the part after `at` (the part on screen), round to the first; null
+ * when nothing else of the task waits.
+ */
+export function nextPart(list: readonly Need[], lead: SessionId, at: SessionId): Need | null {
+  const mine = list.filter((n) => n.lead === lead);
+  const parts = [...new Set(mine.map((n) => n.session))];
+  if (parts.length === 0 || (parts.length === 1 && parts[0] === at)) return null;
+  const here = parts.indexOf(at);
+  const part = parts[(here + 1) % parts.length];
+  return mine.find((n) => n.session === part) ?? null;
+}
+
 /** A row of the open Needs you list: an entry, and whether it was answered since the list opened. */
 export type Row = { need: Need; settled: boolean };
 

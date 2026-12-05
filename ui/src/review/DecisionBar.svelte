@@ -423,8 +423,8 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
       ></textarea>
       <div class="row">
         <span class="spot"></span>
-        <p class="line">
-          {review.unsent === 1 ? "1 line comment goes with it." : review.unsent > 1 ? `${review.unsent} line comments go with it.` : ""}
+        <p class="line" data-testid="ask-to">
+          {review.askTo}.{review.unsent === 1 ? " 1 line comment goes with it." : review.unsent > 1 ? ` ${review.unsent} line comments go with it.` : ""}
         </p>
         <button type="button" class="btn lg primary" aria-disabled={busy || (!draft.trim() && review.unsent === 0)} onclick={() => void send()}
           >Send to the agent</button

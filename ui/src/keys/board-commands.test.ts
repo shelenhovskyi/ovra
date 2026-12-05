@@ -23,6 +23,7 @@ it("binds the board's commands by physical key, with stand-ins in a browser tab"
     ["side.expand", "Mod+Shift+Enter"],
     ["review.keep", "Mod+Shift+K"],
     ["review.next_file", "Alt+ArrowDown"],
+    ["needs.next_part", "Alt+J"],
     ["needs.next", "Mod+J"],
     ["review.prev_file", "Alt+ArrowUp"],
     ["review.show_changes", "Mod+Shift+D"],
@@ -32,6 +33,7 @@ it("binds the board's commands by physical key, with stand-ins in a browser tab"
   // The desktop window on a Mac, Ukrainian layout: the letters are not Latin.
   const uninstall = installKeybindings(window, true, false);
   keydown({ key: "\u043e", code: "KeyJ", metaKey: true });
+  keydown({ key: "\u2206", code: "KeyJ", altKey: true });
   keydown({ key: "\u041b", code: "KeyK", metaKey: true, shiftKey: true });
   keydown({ key: "\u0412", code: "KeyD", metaKey: true, shiftKey: true });
   keydown({ key: "ArrowDown", code: "ArrowDown", altKey: true });
@@ -41,6 +43,7 @@ it("binds the board's commands by physical key, with stand-ins in a browser tab"
   keydown({ key: "k", code: "KeyK", metaKey: true });
   expect(ran.mock.calls.flat()).toEqual([
     "needs.next",
+    "needs.next_part",
     "review.keep",
     "review.show_changes",
     "review.next_file",
@@ -55,7 +58,8 @@ it("binds the board's commands by physical key, with stand-ins in a browser tab"
   keydown({ key: "j", code: "KeyJ", metaKey: true });
   keydown({ key: "\u2206", code: "KeyJ", altKey: true });
   keydown({ key: "Dead", code: "KeyN", altKey: true });
-  expect(ran.mock.calls.flat()).toEqual(["needs.next", "new"]);
+  keydown({ key: "J", code: "KeyJ", altKey: true, shiftKey: true });
+  expect(ran.mock.calls.flat()).toEqual(["needs.next", "new", "needs.next_part"]);
 });
 
 it("Esc closes the Coordinator box first, then a widened side, then the side", () => {

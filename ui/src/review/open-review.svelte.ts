@@ -319,6 +319,13 @@ export class OpenReview {
     });
   }
 
+  /** Whom Ask for changes writes to, as its form says it: a part of a split task, or the task. */
+  get askTo(): string {
+    const item = this.file?.item ?? this.items[0];
+    const part = item && item.session !== this.session ? this.parts?.().find((p) => p.session === item.session) : null;
+    return part ? `To part ${part.name}` : "To the task";
+  }
+
   /** Line comments not sent yet, here and on the task's parts: Keep waits for them (owner, 2026-12-05). */
   get unsent(): number {
     const each = unsentOf(this.inbox);

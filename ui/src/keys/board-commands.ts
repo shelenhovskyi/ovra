@@ -12,7 +12,8 @@ import type { Workspace } from "../shell/workspace.svelte";
 import { type Command, registerCommand } from "./commands";
 
 export const BOARD_COMMANDS = {
-  "needs.next": { title: "Next thing that needs you", keys: "Mod+J", category: "Go" },
+  "needs.next": { title: "Next task that needs you", keys: "Mod+J", category: "Go" },
+  "needs.next_part": { title: "Next part of this task that needs you", keys: "Alt+J", category: "Go" },
   "review.keep": { title: "Keep changes", keys: "Mod+Shift+K", where: "Review", category: "Review" },
   "review.show_changes": { title: "Show changes", keys: "Mod+Shift+D", where: "Review", category: "Review" },
   "review.ask": { title: "Ask for changes", where: "Review", category: "Review" },

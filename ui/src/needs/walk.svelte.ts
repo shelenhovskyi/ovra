@@ -13,7 +13,7 @@ import type { Transport } from "../lib/transport";
 import type { TaskTab, Workspace } from "../shell/workspace.svelte";
 import { type LiveNeeds, liveNeeds } from "./live.svelte";
 import { intoProject, projectOfNeed } from "./project";
-import { type Need, next } from "./queue";
+import { type Need, nextPart, nextTask } from "./queue";
 
 /** The sheet tab an entry is shown in. */
 export function tabFor(need: Need): TaskTab {
@@ -60,7 +60,19 @@ export class NeedsWalk {
   async go(workspace: Workspace): Promise<boolean> {
     const keys = new Set(this.#live.list.map((n) => n.key));
     for (const key of this.#seen) if (!keys.has(key)) this.#seen.delete(key);
-    const need = next(this.#live.list, this.#seen);
+    const sheet = workspace.place.sheet;
+    const need = nextTask(this.#live.list, this.#seen, sheet?.kind === "task" ? sheet.session : null);
+    if (!need) return false;
+    this.#seen.add(need.key);
+    await showNeed(this.#transport, workspace, need);
+    return true;
+  }
+
+  /** Goes to what waits in the next part of the task on screen; false when nothing else of it waits. */
+  async goPart(workspace: Workspace): Promise<boolean> {
+    const sheet = workspace.place.sheet;
+    if (sheet?.kind !== "task") return false;
+    const need = nextPart(this.#live.list, sheet.session, sheet.part ?? sheet.session);
     if (!need) return false;
     this.#seen.add(need.key);
     await showNeed(this.#transport, workspace, need);

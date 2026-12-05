@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { BoardEntry, PermissionRequest, ReviewItem, SessionInfo, Task } from "../lib/protocol";
-import { frozen, type Need, type NeedsSource, needs, needsOf, next, perTask, waitingTasks } from "./queue";
+import {
+  frozen,
+  type Need,
+  type NeedsSource,
+  needs,
+  needsOf,
+  next,
+  nextPart,
+  nextTask,
+  perTask,
+  waitingTasks,
+} from "./queue";
 
 type State = SessionInfo["status"]["state"];
 
@@ -220,6 +231,20 @@ describe("next", () => {
     // The first was answered and a new one came.
     list = needs({ ...src, approvals: [ask("b", 2), ask("c", 3)] });
     expect([visit(list), visit(list), visit(list)]).toEqual(["tool:q-b", "tool:q-c", null]);
+  });
+
+  it("goes task to task with Mod+J, and part to part inside a task with Alt+J", () => {
+    const lead = (key: string, l: string, s: string) => ({ key, lead: l, session: s }) as Need;
+    const list = [lead("1", "t1", "t1"), lead("2", "t1", "p1"), lead("3", "t1", "p2"), lead("4", "t2", "t2")];
+    // From task t1 on screen, the next task's entry, not t1's other parts.
+    expect(nextTask(list, new Set(["1"]), "t1")?.key).toBe("4");
+    // Nothing else: back to any entry not seen.
+    expect(nextTask(list, new Set(["1", "4"]), "t1")?.key).toBe("2");
+    expect(nextTask(list, new Set(), null)?.key).toBe("1");
+    // Alt+J: the part after the one on screen, round to the first.
+    expect(nextPart(list, "t1", "t1")?.key).toBe("2");
+    expect(nextPart(list, "t1", "p2")?.key).toBe("1");
+    expect(nextPart(list, "t2", "t2")).toBeNull();
   });
 });
 
