@@ -817,6 +817,7 @@ export function focus(): void {
   .chips > :global(:is(.btn, #kit)[aria-checked="true"]) {
     background: var(--sel);
     color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--ctl-edge);
   }
   .more {
     position: relative;

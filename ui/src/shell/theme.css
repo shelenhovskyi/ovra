@@ -53,6 +53,10 @@
   --sel-focus: rgba(138, 156, 255, 0.16);
   /* Control edges and the hairlines between areas (stronger in increased contrast). */
   --separator: rgba(255, 245, 230, 0.09);
+  /* An edge that marks a control on its own (WCAG 1.4.11, 3:1 on every
+     surface): the chosen segment's ring, the phone's buttons, every field and
+     button in increased contrast. */
+  --ctl-edge: rgba(255, 245, 230, 0.4);
   /* Menus, palette and tooltips, over --menu-blur. */
   --menu: rgba(44, 42, 39, 0.9);
   --selection-text: rgba(138, 156, 255, 0.3);
@@ -96,6 +100,7 @@
     --sel: #efece7;
     --sel-focus: rgba(47, 69, 197, 0.1);
     --separator: rgba(40, 30, 10, 0.11);
+    --ctl-edge: rgba(40, 30, 10, 0.5);
     --menu: rgba(255, 255, 255, 0.92);
     --selection-text: rgba(47, 69, 197, 0.18);
     --shadow: 0 24px 60px -24px rgba(50, 40, 20, 0.3), 0 0 0 1px rgba(40, 30, 10, 0.08);
@@ -241,6 +246,11 @@
     --text-2: #d2cdc5;
     --text-3: #aaa59e;
     --separator: rgba(255, 245, 230, 0.4);
+    --ctl-edge: rgba(255, 245, 230, 0.6);
+    --sel: #3a3834;
+    --island-ring: 0 0 0 1px rgba(255, 245, 230, 0.4);
+    --card-shadow: 0 16px 40px -16px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 245, 230, 0.4);
+    --shadow: 0 24px 64px -20px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 245, 230, 0.4);
   }
 }
 @media (prefers-contrast: more) and (prefers-color-scheme: light) {
@@ -248,6 +258,20 @@
     --text-2: #3b3833;
     --text-3: #5b5751;
     --separator: rgba(40, 30, 10, 0.5);
+    --ctl-edge: rgba(40, 30, 10, 0.62);
+    --sel: #e2ded6;
+    --island-ring: 0 1px 3px rgba(40, 30, 10, 0.07), 0 0 0 1px rgba(40, 30, 10, 0.5);
+    --card-shadow: 0 16px 40px -18px rgba(50, 40, 20, 0.28), 0 0 0 1px rgba(40, 30, 10, 0.5);
+    --shadow: 0 24px 60px -24px rgba(50, 40, 20, 0.3), 0 0 0 1px rgba(40, 30, 10, 0.5);
+  }
+}
+/* Increased contrast: every field and button shows its own edge, not only a fill. */
+@media (prefers-contrast: more) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"]),
+  textarea,
+  select,
+  :is(.btn, #kit):not(.primary, :disabled, [aria-disabled="true"]) {
+    box-shadow: inset 0 0 0 1px var(--ctl-edge);
   }
 }
 /* Menus are opaque without blur when transparency is reduced or colours forced. */
@@ -319,6 +343,8 @@
   font-weight: 600;
   color: var(--text);
   background: var(--sel);
+  /* The fill alone is about 1.03:1 on the track: the ring says which one is chosen. */
+  box-shadow: inset 0 0 0 1px var(--ctl-edge);
 }
 @media (forced-colors: active) {
   .seg
@@ -344,6 +370,11 @@ html[data-scheme-fade] {
     border-color 250ms linear,
     fill 250ms linear !important;
 }
+/* The root keeps the browser's 16 px (or the person's own size), so every
+   rem token means what docs/design/tokens.md says; body text is --t-body. */
+html {
+  font-size: 100%;
+}
 html,
 body {
   margin: 0;
@@ -352,8 +383,10 @@ body {
   overflow: hidden;
   background: var(--s0);
   color: var(--text);
-  font: var(--t-body);
   -webkit-font-smoothing: antialiased;
+}
+body {
+  font: var(--t-body);
 }
 #app {
   height: 100%;

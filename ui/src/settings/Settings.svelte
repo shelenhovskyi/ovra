@@ -758,6 +758,8 @@ function onListKeydown(event: KeyboardEvent): void {
   .window nav button[aria-current="page"] {
     font-weight: 400;
     background: var(--s3);
+    /* The fill alone is about 1.15:1: the ring says which page is open. */
+    box-shadow: inset 0 0 0 1px var(--ctl-edge);
   }
   .window nav button[aria-current="page"] .tile {
     color: var(--text);

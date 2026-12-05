@@ -752,6 +752,9 @@ $effect(() => {
   .seg :global(:is(.btn, #kit)[aria-pressed="true"]) {
     background: var(--sel);
     color: var(--text);
+    /* The fill alone is about 1.03:1 on the track (tokens: --ctl-edge). */
+    border-color: transparent;
+    box-shadow: inset 0 0 0 1px var(--ctl-edge);
   }
   /* Each tab is its icon alone, the open one filled, all one width so none moves when another opens
      (its name is read out and shows on hover; owner, 2026-12-04, design-leads 4A). */

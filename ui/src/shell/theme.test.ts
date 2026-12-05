@@ -122,6 +122,20 @@ describe.each([
     expect(low).toEqual([]);
   });
 
+  it("draws a control's own edge at 3:1 on every surface, in increased contrast too", () => {
+    for (const [mode, t] of [
+      ["", theme],
+      ["more ", more],
+    ] as const) {
+      const edge = parse(t["ctl-edge"]);
+      for (const s of [...SURFACES, "sel"]) {
+        const under = parse(t[s]);
+        check(`${mode}ctl-edge on ${s}`, ratio(over(edge, under), under), 3);
+      }
+    }
+    expect(low).toEqual([]);
+  });
+
   it("keeps text readable on selections and menus", () => {
     for (const text of ["text", "text-2"]) {
       check(`${text} on sel`, ratio(c(text), c("sel")), 4.5);
@@ -211,5 +225,14 @@ describe("the board's areas", () => {
         .map((file) => `${area}/${file}`),
     );
     expect(found).toEqual([]);
+  });
+});
+
+describe("type", () => {
+  it("leaves the root at the person's own size, so rem tokens mean 16 px steps", () => {
+    // A rem font on html makes every other rem relative to it (15 px, not 16).
+    const html = css.match(/\nhtml \{([^}]*)\}/)?.[1] ?? "";
+    expect(html).toMatch(/font-size:\s*100%/);
+    expect(css.match(/\nhtml,\nbody \{([^}]*)\}/)?.[1] ?? "").not.toMatch(/font:/);
   });
 });
