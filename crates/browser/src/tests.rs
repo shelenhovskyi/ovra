@@ -783,9 +783,11 @@ async fn routes_answer_the_main_frames_fetch_and_xhr_on_their_origin_only() {
 
 /// A sandbox switched off for agents that can hold the browser once the
 /// flag is set. Its `wrap` runs any line as it is.
+#[cfg(unix)]
 #[derive(Debug, Default)]
 struct Switched(AtomicBool);
 
+#[cfg(unix)]
 impl Sandbox for Switched {
     fn status(&self) -> SandboxStatus {
         SandboxStatus::Unavailable {

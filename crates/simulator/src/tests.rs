@@ -1,4 +1,3 @@
-use ovra_core::protocol::ErrorCode;
 use ovra_core::protocol::simulator::{DeviceId, SimInput, SimKey};
 use ovra_core::services::Simulators as _;
 
@@ -285,7 +284,7 @@ fn installs_only_a_folder_inside_the_work_dir_with_no_link_on_the_way() {
         let tried = super::inside(&work, std::path::Path::new(refused));
         assert_eq!(
             tried.map_err(|e| e.code),
-            Err(ErrorCode::Forbidden),
+            Err(ovra_core::protocol::ErrorCode::Forbidden),
             "{refused}"
         );
     }

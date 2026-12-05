@@ -151,7 +151,7 @@ const DEVELOPER: &str = r#"(allow mach-lookup
 "#;
 
 /// The base rules, for tests that check what a profile drops of them.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) fn base_for_tests() -> &'static str {
     BASE
 }
