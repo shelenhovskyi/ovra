@@ -9,6 +9,7 @@ mod env;
 mod frame;
 mod known;
 mod process;
+mod tool;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -84,10 +85,9 @@ impl LanguageServers for Servers {
 
     fn run_tool(&self, run: ToolRun) -> BoxFuture<'_, Result<ToolOutput>> {
         Box::pin(async move {
-            Err(ProtocolError::new(
-                ErrorCode::Unavailable,
-                format!("{} cannot run: no formatters or linters yet", run.program),
-            ))
+            let path = ovra_core::child_path::or_inherited(std::env::var_os("PATH"));
+            let line = tool::line(self.sandbox.as_ref(), &self.caches, &run, path.as_deref())?;
+            tool::output(&line, run.input, run.timeout, &run.program).await
         })
     }
 

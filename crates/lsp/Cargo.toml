@@ -8,7 +8,8 @@ rust-version.workspace = true
 publish = false
 
 [features]
-# `fake-server`: a stand-in language server on stdio, for tests and e2e.
+# `fake-server`: a stand-in language server on stdio, for tests and e2e,
+# and a stand-in formatter or linter for tests.
 fake-server = []
 
 [[bin]]
@@ -17,8 +18,18 @@ path = "src/bin/fake-lsp.rs"
 required-features = ["fake-server"]
 test = false
 
+[[bin]]
+name = "fake-tool"
+path = "src/bin/fake-tool.rs"
+required-features = ["fake-server"]
+test = false
+
 [[test]]
 name = "fake_server"
+required-features = ["fake-server"]
+
+[[test]]
+name = "tool_run"
 required-features = ["fake-server"]
 
 [dependencies]
