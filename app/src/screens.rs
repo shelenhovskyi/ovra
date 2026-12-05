@@ -128,8 +128,11 @@ impl Screens {
 
 /// Tells the main window what screen `n` did.
 fn tell(app: &AppHandle, n: u64, what: &str, value: Value) {
+    let message = json!({ "screen": { "n": n, what: value } });
+    #[cfg(feature = "security-test")]
+    crate::security_test::heard(app, &message);
     if let Some(mailboxes) = app.try_state::<crate::mailbox::Mailboxes>() {
-        mailboxes.send("main", json!({ "screen": { "n": n, what: value } }));
+        mailboxes.send("main", message);
     }
 }
 
@@ -149,29 +152,55 @@ pub(crate) async fn ovra_screen_open(
     at: Bounds,
 ) -> Result<u64, String> {
     main_only(&webview)?;
-    if !at.sane() {
-        return Err("not a place on the window".to_owned());
+    let file = ScreenFile {
+        project,
+        path,
+        ext,
+        text,
+        theme,
+    };
+    screens.open(webview.app_handle(), file, at).await
+}
+
+/// What a screen opens with.
+pub(crate) struct ScreenFile {
+    pub(crate) project: ProjectId,
+    pub(crate) path: String,
+    pub(crate) ext: String,
+    pub(crate) text: Option<String>,
+    pub(crate) theme: BTreeMap<String, String>,
+}
+
+impl Screens {
+    pub(crate) async fn open(
+        &self,
+        app: &AppHandle,
+        file: ScreenFile,
+        at: Bounds,
+    ) -> Result<u64, String> {
+        if !at.sane() {
+            return Err("not a place on the window".to_owned());
+        }
+        let opened = self
+            .core
+            .open_screen(&file.project, &file.path, &file.ext, file.text, file.theme)
+            .await
+            .map_err(|e| e.message)?;
+        let n = opened.n;
+        self.lock().insert(
+            n,
+            Open {
+                at: Some(at),
+                ..Open::default()
+            },
+        );
+        let dir = self.dir.join(n.to_string());
+        if let Err(e) = engine::open(app, &label(n), &opened, dir, at).await {
+            self.close(app, n);
+            return Err(e);
+        }
+        Ok(n)
     }
-    let opened = screens
-        .core
-        .open_screen(&project, &path, &ext, text, theme)
-        .await
-        .map_err(|e| e.message)?;
-    let n = opened.n;
-    screens.lock().insert(
-        n,
-        Open {
-            at: Some(at),
-            ..Open::default()
-        },
-    );
-    let app = webview.app_handle();
-    let dir = screens.dir.join(n.to_string());
-    if let Err(e) = engine::open(app, &label(n), &opened, dir, at).await {
-        screens.close(app, n);
-        return Err(e);
-    }
-    Ok(n)
 }
 
 /// Moves screen `n` to `at`, or hides it (`None`) while something of the

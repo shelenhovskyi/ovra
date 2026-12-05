@@ -237,6 +237,49 @@ CONTEXT [ext-screen-1] ctx=0x...c5f0 same_as_main=false ephemeral=true base_data
    focus), a lingering network process per screen, `Permissions-Policy`,
    behaviour under Wayland (the spike ran on X11 through Xvfb).
 
+## Linux E3 results (2026-12-05)
+
+What step E3 built on the answers above, checked in the same container
+(Xvfb, WebKitGTK 2.52.6, Tauri 2.12.7).
+
+- **Placement.** `app/src/screens/linux.rs` moves the main webview into a
+  `GtkOverlay` when the first screen opens and lays each screen on it
+  with margins and a size request; a screenshot of the CSV table example
+  opened at (20, 60, 600x400) showed the table exactly there and the main
+  page whole around it. Hiding (`set_visible(false)`) is what the main
+  window asks while anything of its page lies over the place.
+- **Start-time checks.** Screens are offered only on WebKitGTK 2.52 or
+  later and after a probe: a webview built as every screen is (own data
+  folder, ephemeral, refusing proxy) loads a page of its own without
+  Ovra's limits that fetches a listener of Ovra's on loopback. With the
+  proxy the fetch failed and the listener heard nothing (screens on);
+  with the proxy left out as a control, the listener heard the fetch and
+  screens stayed off. `enable-webrtc` and `enable-media-stream` are set
+  and read back for every screen; a screen whose read-back fails closes.
+- **Order.** A screen is created on its extension's folder URL (an empty
+  404 under the CSP), hardened in `with_webview`, then sent to its entry.
+  In the runs the folder URL was never requested: the entry was the
+  first load the protocol handler saw.
+- **Security tests** (`tests/security/screens/run.py`, 51 checks): all
+  held. Every other command, including `ovra_call` with a valid frame
+  and `ovra_subscribe`, plugin commands and a forged
+  `__TAURI_INTERNALS__` label, was refused by the ACL for webview
+  `ext-screen-1`; a message forged to the IPC handler got no answer;
+  `ext_ready` answered once, `ext_changed` on a viewer that does not
+  write and links that are not plain https were refused; fetch (also to
+  the screen's own path, `connect-src 'none'`), WebSocket, images,
+  frames, prefetch links and `<a ping>` failed; navigation to loopback,
+  another extension's path and `data:` stayed on the page; `window.open`
+  returned null, `<a download>` wrote nothing; geolocation, camera,
+  microphone, notifications and clipboard reads were denied;
+  `document.referrer` was empty; the TCP and UDP listeners heard nothing.
+  The screen's own script and image loaded.
+- **Not covered.** DNS: `strace -f` around the app made the screen's
+  web process stop reporting in this container, so lookups were not
+  re-checked beyond the spike (c). Wayland: not run. Keyboard: a screen
+  with focus keeps Ovra's shortcuts; Ctrl+S is forwarded to the main
+  window as Save (read in the layout's first group), nothing else is.
+
 ## Checklist for macOS (WKWebView)
 
 - [ ] `add_child` places and resizes the child (`build_as_child`, bounds

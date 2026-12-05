@@ -7,6 +7,11 @@ license.workspace = true
 rust-version.workspace = true
 publish = false
 
+[features]
+# Test builds only: opens the hostile extension screen of
+# `tests/security/screens/` and prints what it reports (`src/security_test.rs`).
+security-test = []
+
 [[bin]]
 name = "ovra"
 path = "src/main.rs"

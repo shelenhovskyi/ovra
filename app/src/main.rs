@@ -16,6 +16,8 @@ mod outside;
 mod preview;
 mod remote;
 mod screens;
+#[cfg(feature = "security-test")]
+mod security_test;
 mod window_state;
 
 use std::sync::Arc;
@@ -533,6 +535,8 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let mut events = core.subscribe();
     // One window, one client.
     app.manage(core.connect());
+    #[cfg(feature = "security-test")]
+    security_test::start(app.handle());
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         // A lagging window gets `info.resync` and keeps receiving.

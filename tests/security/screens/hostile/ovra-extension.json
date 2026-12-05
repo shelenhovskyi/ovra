@@ -1,0 +1,7 @@
+{
+  "id": "test.hostile",
+  "name": "Hostile screen",
+  "version": "1.0.0",
+  "description": "Tries to get out of its screen.",
+  "viewers": [{ "title": "Attack", "files": ["*.csv"], "entry": "view/index.html" }]
+}
