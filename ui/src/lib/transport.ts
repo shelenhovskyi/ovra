@@ -74,6 +74,38 @@ export interface Transport {
   onAnswerNeed?(listener: (key: string, allow: boolean) => void): () => void;
   /** How far an install's upload is, in bytes. Laptop's app window only. */
   onInstallProgress?(listener: (id: string, sent: number, total: number) => void): () => void;
+  /** Extensions' screens, each a webview of its own laid over a place of this page (`app/src/screens.rs`). Laptop's app window only. */
+  screens?: AppScreens;
+}
+
+/** A place on the page, in the window's pixels (CSS pixels times the window's zoom). */
+export type ScreenPlace = { x: number; y: number; width: number; height: number };
+
+/** What a screen opens with: its file, the editor's unsaved text of it (or null), Ovra's colour and type tokens, and its place. */
+export type ScreenOpen = {
+  project: ProjectId;
+  path: string;
+  ext: string;
+  text: string | null;
+  theme: Record<string, string>;
+  at: ScreenPlace;
+};
+
+/** What screen `n` did: its file's new text, a link it asks to open (the person presses it), or it was closed by the app. */
+export type ScreenMessage = {
+  n: number;
+  changed?: string;
+  link?: { url: string; host: string };
+  closed?: true;
+};
+
+export interface AppScreens {
+  /** Opens a screen and resolves to its number; rejects with the app's words. */
+  open(screen: ScreenOpen): Promise<number>;
+  /** Moves screen `n`, or hides it (null) while something is drawn over its place. */
+  place(n: number, at: ScreenPlace | null): Promise<void>;
+  close(n: number): Promise<void>;
+  onMessage(listener: (message: ScreenMessage) => void): () => void;
 }
 
 /** What the menu-bar icon and the Dock badge show; the app draws it as it is. */
@@ -271,7 +303,8 @@ type AppMessage =
   | { drop: WindowDrop }
   | { dragOver: Point | null }
   | { sshStatus: RemoteLink & { id: string } }
-  | { sshInstall: { id: string; sent: number; total: number } };
+  | { sshInstall: { id: string; sent: number; total: number } }
+  | { screen: ScreenMessage };
 
 /** The machine the app said this window shows (`app/src/remote.rs`). */
 function appRemote(): RemoteMachine | null {
@@ -312,6 +345,7 @@ export function connectTauri(): Transport {
   const needListeners = new Set<(key: string) => void>();
   const answerListeners = new Set<(key: string, allow: boolean) => void>();
   const noticeListeners = new Set<(pressed: NoticePressed) => void>();
+  const screenListeners = new Set<(message: ScreenMessage) => void>();
   // Everything the app tells this window comes on the window's own channel:
   // app events would reach every window, a remote machine's too.
   const ready = import("@tauri-apps/api/core").then(async (core) => {
@@ -323,6 +357,7 @@ export function connectTauri(): Transport {
         for (const listener of answerListeners) listener(message.answer.key, message.answer.allow === true);
       else if ("notice" in message && !machine) for (const listener of noticeListeners) listener(message.notice);
       else if ("drop" in message) for (const listener of dropListeners) listener(message.drop);
+      else if ("screen" in message && !machine) for (const listener of screenListeners) listener(message.screen);
       // The app follows the drag too, so its position is in CSS pixels on every platform.
       else if ("dragOver" in message) for (const listener of overListeners) listener(message.dragOver);
       else if ("sshStatus" in message) {
@@ -428,7 +463,30 @@ export function connectTauri(): Transport {
       return () => answerListeners.delete(listener);
     },
     notices: appNotices(ready, noticeListeners),
+    screens: appScreens(ready, screenListeners),
   });
+}
+
+/** Extensions' screens through `ovra_screen_*`; a refusal is an `Error` with the app's words. */
+function appScreens(
+  ready: Promise<<T>(command: string, args?: Record<string, unknown>) => Promise<T>>,
+  listeners: Set<(message: ScreenMessage) => void>,
+): AppScreens {
+  const call = <T>(command: string, args: Record<string, unknown>) =>
+    ready
+      .then((invoke) => invoke<T>(command, args))
+      .catch((err: unknown) => {
+        throw err instanceof Error ? err : new Error(String(err));
+      });
+  return {
+    open: (screen) => call<number>("ovra_screen_open", screen),
+    place: (n, at) => call<void>("ovra_screen_place", { n, at }),
+    close: (n) => call<void>("ovra_screen_close", { n }),
+    onMessage: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
 }
 
 /** The app's notifications through `ovra_notice`; a refusal is an `Error` with the app's words. */

@@ -187,3 +187,16 @@ it("an extension's page says when it waits for the sandbox and links to Access",
   await settle();
   expect(t.q("[data-testid=ext-needs-sandbox]")).toBeNull();
 });
+
+it("an extension's page says where its screens work", async () => {
+  const t = show({ rows: [{ ...CSV, screens_off: "app" }] });
+  await settle();
+  await t.click("[data-ext='acme.csv-table'] .open");
+  expect(t.q("[data-testid=ext-screens-off]")?.textContent?.trim()).toBe("Screens work in the Ovra app.");
+  t.setRows([{ ...CSV, screens_off: "not_here" }]);
+  await settle();
+  expect(t.q("[data-testid=ext-screens-off]")?.textContent?.trim()).toBe("Screens are not ready on this system yet.");
+  t.setRows([CSV]);
+  await settle();
+  expect(t.q("[data-testid=ext-screens-off]")).toBeNull();
+});

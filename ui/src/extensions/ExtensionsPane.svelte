@@ -154,6 +154,11 @@ function line(row: ExtRow): string {
           >
         </p>
       {/if}
+      {#if page.screens_off}
+        <p class="note" data-testid="ext-screens-off">
+          {page.screens_off === "app" ? "Screens work in the Ovra app." : "Screens are not ready on this system yet."}
+        </p>
+      {/if}
     {:else}
       <p class="note">{line(page)}</p>
     {/if}

@@ -136,6 +136,28 @@ describe("the Tauri transport", () => {
   });
 });
 
+describe("extension screens", () => {
+  it("opens, places and closes them through the window's own commands and hears what they did", async () => {
+    tauri.state.channel = null;
+    const transport = connectTauri();
+    const heard: unknown[] = [];
+    const off = transport.screens?.onMessage((message) => heard.push(message));
+    await vi.waitFor(() => expect(tauri.state.channel).not.toBeNull());
+    const at = { x: 1, y: 2, width: 3, height: 4 };
+    const open = { project: "p1", path: "a.csv", ext: "acme.csv-table", text: null, theme: {}, at };
+    await transport.screens?.open(open);
+    await transport.screens?.place(1, null);
+    await transport.screens?.close(1);
+    expect(tauri.invoke).toHaveBeenCalledWith("ovra_screen_open", open);
+    expect(tauri.invoke).toHaveBeenCalledWith("ovra_screen_place", { n: 1, at: null });
+    expect(tauri.invoke).toHaveBeenCalledWith("ovra_screen_close", { n: 1 });
+    send({ screen: { n: 1, changed: "x" } });
+    off?.();
+    send({ screen: { n: 1, changed: "y" } });
+    expect(heard).toEqual([{ n: 1, changed: "x" }]);
+  });
+});
+
 describe("Ovra outside its window", () => {
   it("tells the app what waits, the person's shortcut and the window's size, and passes on refusals", async () => {
     tauri.state.channel = null;
@@ -248,6 +270,7 @@ describe("a remote machine's Tauri window", () => {
     expect(transport.onOpenNeed).toBeUndefined();
     expect(transport.onAnswerNeed).toBeUndefined();
     expect(transport.notices).toBeUndefined();
+    expect(transport.screens).toBeUndefined();
   });
 
   it("follows its own machine's link only", async () => {

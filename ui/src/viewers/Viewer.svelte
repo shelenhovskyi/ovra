@@ -8,10 +8,13 @@ import Code from "../editor/highlight/Code.svelte";
 import { highlightLines, type Segment } from "../editor/highlight/static";
 import { languageFor } from "../editor/languages";
 import { serverFor } from "../editor/lsp/clients";
-import { unsavedText } from "../editor/open-files.svelte";
+import { tabs, unsavedText } from "../editor/open-files.svelte";
 import { editorPrefs } from "../editor/prefs.svelte";
 import { clearFacts, detectIndent, lineEndingOf, publishFacts } from "../editor/status.svelte";
+import ExtScreen from "../extensions/ExtScreen.svelte";
+import { choose, chosen, TEXT } from "../extensions/screen-choice";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
+import type { ExtViewer } from "../lib/protocol/ext";
 import { CoreError } from "../lib/transport";
 import { languageServers } from "../lsp/servers.svelte";
 import { commandItem, isMenuKey, openContextMenu } from "../menu/context-menu.svelte";
@@ -78,6 +81,58 @@ $effect(() => {
   return () => clearFacts(facts);
 });
 let notice = $state("");
+
+/** Extensions' screens for the open file; only where the app can show them. */
+let viewers = $state<ExtViewer[]>([]);
+/** Bumped when the person picks in the switch, so `screen` reads the choice again. */
+let picked = $state(0);
+$effect(() => {
+  const project = workspace.project?.id;
+  const path = workspace.openPath;
+  viewers = [];
+  if (!transport.screens || !project || !path) return;
+  let live = true;
+  const load = () =>
+    void transport
+      .call({ method: "ext.viewers", params: { project, path } })
+      .then((reply) => {
+        if (live) viewers = reply.data;
+      })
+      .catch(() => {
+        if (live) viewers = [];
+      });
+  load();
+  const off = transport.onEvent((event) => {
+    if (event.type === "ext.changed") load();
+  });
+  return () => {
+    live = false;
+    off();
+  };
+});
+const screen = $derived.by(() => {
+  void picked;
+  const path = workspace.openPath;
+  const textual = shown && "view" in shown && ["markdown", "patch", "text"].includes(shown.view.kind);
+  return path && textual ? chosen(path, viewers) : null;
+});
+
+function pick(choice: string): void {
+  if (workspace.openPath) choose(workspace.openPath, choice);
+  picked++;
+}
+
+/** The screen's new text of its file: an edit of the file's buffer the person can undo and saves as any edit. */
+async function screenChanged(project: string, path: string, text: string): Promise<void> {
+  const current = tabs.current;
+  if (current?.project !== project) return;
+  const buffer = current.buffers.open(path);
+  await buffer.loaded;
+  const doc = buffer.doc;
+  if (!doc || doc.toString() === text) return;
+  buffer.edit({ changes: { from: 0, to: doc.length, insert: text }, userEvent: "input.screen" });
+}
+
 let root = $state<HTMLElement | null>(null);
 let content = $state<HTMLElement | null>(null);
 // Whether keyboard focus was in the viewer, so it can follow to the next file
@@ -183,6 +238,19 @@ async function openExternal() {
       <!-- The tab names the file: the path says more only for a file in a folder. -->
       <span class="path" title={workspace.openPath}>{workspace.openPath.includes("/") ? workspace.openPath : ""}</span>
       {#if lspHint}<span class="lsp-hint" data-testid="lsp-edit-hint">{lspHint} in Edit</span>{/if}
+      {#if viewers.length > 0 && editable}
+        <div class="seg" role="radiogroup" aria-label="Show as">
+          {#each viewers as viewer (viewer.ext)}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={screen?.ext === viewer.ext}
+              onclick={() => pick(viewer.ext)}>{viewer.title}</button
+            >
+          {/each}
+          <button type="button" role="radio" aria-checked={!screen} onclick={() => pick(TEXT)}>Text</button>
+        </div>
+      {/if}
       {#if editable}
         <button
           type="button"
@@ -215,7 +283,18 @@ async function openExternal() {
       {#if unsaved !== null}
         <p class="note unsaved" data-testid="unsaved-preview">Showing unsaved changes from the editor.</p>
       {/if}
-      {#if !shown}
+      {#if screen && workspace.project && workspace.openPath}
+        {@const project = workspace.project.id}
+        {@const path = workspace.openPath}
+        <ExtScreen
+          {project}
+          {path}
+          ext={screen.ext}
+          unsaved={() => unsavedText(project, path)}
+          onchanged={(text) => void screenChanged(project, path, text)}
+          onclosed={() => (viewers = viewers.filter((v) => v.ext !== screen?.ext))}
+        />
+      {:else if !shown}
         <p class="note">Loading {workspace.openPath}…</p>
       {:else if "error" in shown}
         <p class="note error">{shown.error}</p>
