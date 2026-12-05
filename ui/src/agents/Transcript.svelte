@@ -21,6 +21,7 @@ import { compactedText } from "./passport";
 import { findQuoted, quotedAnswers, showQuoted } from "./quote";
 import ReplyPoint from "./ReplyPoint.svelte";
 import SentText from "./SentText.svelte";
+import { SpokenQueue } from "./spoken-queue.svelte";
 import { isBusy } from "./status";
 import {
   type Burst,
@@ -305,6 +306,14 @@ const spoken = $derived.by(() => {
   return `${agent}: ${text.length > MAX_SPOKEN ? `${text.slice(0, MAX_SPOKEN)}…` : text}`;
 });
 
+/** The live line: the agent's lines, read one at a time, never cutting each other short. */
+const voice = new SpokenQueue(untrack(() => spoken));
+$effect(() => {
+  const line = spoken;
+  untrack(() => voice.say(line));
+});
+$effect(() => () => voice.stop());
+
 /** Scrolled further than this from the end, new messages no longer pull the view down. */
 const FOLLOW_PX = 60;
 /** The person scrolled up to read: "Jump to latest" brings the view back. */
@@ -495,7 +504,7 @@ const LITERAL: ReadonlySet<string> = new Set([
   </li>
 {/snippet}
 
-<p class="spoken" aria-live="polite">{spoken}</p>
+<p class="spoken" aria-live="polite">{voice.text}</p>
 <div class="frame">
 <!-- Focusable so arrow keys and Page Up/Down scroll it. A log, but not a
      live one: the line above speaks Claude's text, not every tool output.

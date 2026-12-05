@@ -4,6 +4,8 @@
 // More > Details). The minute count moves on by itself, on the same clock as the cards.
 // While the footer acts on what waits (an approval, a question, the decision bar), the
 // word is said there: the header keeps it for screen readers only, unless it waited an hour.
+import { untrack } from "svelte";
+import { announce } from "../kit/announce.svelte";
 import { clock, tickClock } from "../kit/clock.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD_GLYPH } from "../kit/status";
@@ -17,6 +19,17 @@ const glyph = $derived(WORD_GLYPH[shown.word]);
 /** The word stays whole; how long it waits gives way in a narrow sheet. */
 const word = $derived(shown.line.split(" · ")[0] ?? shown.line);
 const time = $derived(shown.line.slice(word.length));
+/**
+ * The open task turning Ready for review or Failed is news the person waits
+ * for: said once, as it happens (a toast steps aside for the open task).
+ */
+let was = untrack(() => shown.word);
+$effect(() => {
+  const now = shown.word;
+  if (now === was) return;
+  was = now;
+  if (now === "ready-for-review" || now === "failed") untrack(() => announce(`${word}.`));
+});
 </script>
 
 <span class="state" class:visually-hidden={said && !time} data-testid="task-state" title={shown.line}>
@@ -51,7 +64,13 @@ const time = $derived(shown.line.slice(word.length));
     }
   }
   /* Warm only while the task waits for the person (P0-3 rule). */
-  .word:is([data-word="wants-approval"], [data-word="asks-you"], [data-word="check-failed"], [data-word="setup-failed"]) {
+  .word:is(
+      [data-word="wants-approval"],
+      [data-word="asks-you"],
+      [data-word="check-failed"],
+      [data-word="setup-failed"],
+      [data-word="failed"]
+    ) {
     color: var(--waits);
   }
   /* Ready is good news: the accent, as its glyph in the list. */
