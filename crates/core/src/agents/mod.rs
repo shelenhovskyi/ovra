@@ -40,11 +40,11 @@ use crate::orchestration::direct::Direct;
 use crate::policy::offer::Offer;
 use crate::protocol::agents::SandboxReport;
 use crate::protocol::agents::{
-    AgentKind, AgentMessage, AgentStatus, AgentsEvent, BackgroundJob, Billing, MessageFrom,
-    SessionId, SessionInfo, SessionMode, ToolCall, ToolKind,
+    AgentKind, AgentMessage, AgentModel, AgentStatus, AgentsEvent, BackgroundJob, Billing,
+    MessageFrom, SessionId, SessionInfo, SessionMode, ToolCall, ToolKind,
 };
 use crate::protocol::audit::{AuditEvent, DecidedBy};
-use crate::protocol::levels::{Level, LevelPick};
+use crate::protocol::levels::{Level, LevelBy, LevelPick};
 use crate::protocol::permissions::{
     Decision, PermissionAnswer, PermissionId, PermissionReason, PermissionRequest, PermissionsEvent,
 };
@@ -1620,6 +1620,14 @@ impl AgentHost {
         let passing = matches!(&message, AgentMessage::Error { message }
             if plan_wait::passing_failure(message.lines().next().unwrap_or("")));
         self.turn_error(&message);
+        if let AgentMessage::Started { passport } = &message
+            && passport
+                .model
+                .as_deref()
+                .is_some_and(|m| m.to_ascii_lowercase().contains("haiku"))
+        {
+            self.lead_on_sonnet();
+        }
         if let AgentMessage::ToolResult { tool_use_id, .. } = &message {
             self.sessions.direct.tool_ended(&self.session, tool_use_id);
         }
@@ -1665,6 +1673,40 @@ impl AgentHost {
         }
         if passing {
             self.retry_later();
+        }
+    }
+
+    /// A task's lead that the account's default started on Haiku goes on
+    /// on Sonnet: Haiku leads skip the role's rules (owner, 2026-12-05).
+    /// A model the person, Settings or its ceiling chose stays.
+    fn lead_on_sonnet(&self) {
+        let Some(core) = self.sessions.core() else {
+            return;
+        };
+        if !crate::orchestration::leads_a_task(&core, &self.session) {
+            return;
+        }
+        let set = self.sessions.find(&self.session, |s| {
+            let info = s.info();
+            if info.agent != AgentKind::Claude || info.model.is_some() {
+                return None;
+            }
+            let level = Level {
+                model: Some(AgentModel::Sonnet),
+                ..level_of(&info)
+            };
+            let pick = LevelPick {
+                by: LevelBy::Coordinator,
+                why: Some("A task's lead runs on Sonnet at least.".to_owned()),
+            };
+            s.set_level(level, Some(pick))
+                .map(|told| (told, level, s.process()))
+        });
+        if let Ok(Some((told, level, process))) = set {
+            self.sink.emit(told);
+            if let Some(process) = process {
+                let _ = process.set_level(level);
+            }
         }
     }
 

@@ -211,6 +211,11 @@ pub(crate) async fn pull_request(
     publish::handle(core, request).await
 }
 
+/// Whether `session` leads a task.
+pub(crate) fn leads_a_task(core: &Core, session: &SessionId) -> bool {
+    tasks::of_coordinator(core, session).is_ok()
+}
+
 /// Runs `f` on the sessions of the task `session` belongs to, the
 /// coordinator first, then its parts (`session` alone outside a task),
 /// with the task list held: no part joins meanwhile. A part that joins

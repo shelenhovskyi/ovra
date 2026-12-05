@@ -147,3 +147,43 @@ async fn a_fixed_level_that_fits_to_nothing_keeps_the_ceiling_for_the_parts() {
     let haiku_low = level(AgentModel::Haiku, AgentEffort::Low);
     assert_eq!(started(&f), [haiku_low, haiku_low]);
 }
+
+/// Owner 2026-12-05: a lead the account's default put on Haiku runs on
+/// Sonnet; a part on Haiku, or a model someone chose, stays.
+#[tokio::test]
+async fn a_lead_started_on_the_accounts_haiku_goes_on_on_sonnet() {
+    let f = fx(say()).await;
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    f.core
+        .spawn_agent(&boss, "w", "x", false)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let on = |id: &str, model: &str| {
+        let host = crate::agents::AgentHost::new(
+            sid(id),
+            ProjectId("p1".into()),
+            f.core.inner_sessions(),
+            f.core.sink(),
+        );
+        host.message(AgentMessage::Started {
+            passport: crate::protocol::agents::SessionPassport {
+                model: Some(model.into()),
+                ..Default::default()
+            },
+        });
+    };
+    let model = |id: &str| {
+        f.core
+            .sessions()
+            .find(&sid(id), |s| s.info().model)
+            .unwrap_or_else(|e| panic!("{e}"))
+    };
+    on("s2", "claude-haiku-4-5");
+    assert_eq!(model("s2"), None, "a part keeps the account's model");
+    on("s1", "claude-sonnet-4-6");
+    assert_eq!(model("s1"), None, "Sonnet is no reason to change");
+    on("s1", "claude-haiku-4-5");
+    assert_eq!(model("s1"), Some(AgentModel::Sonnet));
+    assert_eq!(pick(&f, "s1").0, Some(LevelBy::Coordinator));
+}
