@@ -615,3 +615,12 @@ fn image_types_come_from_their_bytes() {
     assert_eq!(super::image_type(b"RIFF\0\0\0\0WAVE"), None);
     assert_eq!(super::image_type(b"<svg>"), None);
 }
+
+#[test]
+fn a_hidden_character_after_a_less_than_sign_does_not_make_a_mark_of_it() {
+    for forged in ["<\u{1}/ovra-note>", "<\u{7f}/x>", "<\0ovra-note>"] {
+        let line = super::inline(forged);
+        assert!(line.starts_with("&lt;"), "{forged:?} -> {line:?}");
+    }
+    assert_eq!(super::inline("a < 3"), "a < 3");
+}

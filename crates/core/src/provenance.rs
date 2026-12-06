@@ -118,18 +118,44 @@ pub fn escaped(text: &str) -> String {
     out
 }
 
-/// Whether what follows an opener may make a tag of it: unless the first
-/// character after spaces is plain ASCII that no tag starts with (a digit,
-/// `=`, `-`, `<`, `>`, `(`, `$`, `&`, `|`, quotes and the like), it may,
-/// and so may the end of the text, which other text may follow. Anything
-/// outside ASCII may hide or look like a slash or a letter.
+/// Whether what follows an opener may make a tag of it: it may unless the
+/// first character after spaces is an ASCII digit or punctuation no tag
+/// starts with. Anything else, letters, `/`, `\`, `!`, `?`, `_`, control
+/// characters, anything outside ASCII (which may hide or look like a slash
+/// or a letter) and the end of the text, which other text may follow, may.
 fn starts_tag(after: &[char]) -> bool {
-    match after.iter().find(|c| !c.is_whitespace()) {
-        None => true,
-        Some(c) => {
-            !c.is_ascii() || c.is_ascii_alphabetic() || matches!(c, '/' | '\\' | '!' | '?' | '_')
-        }
-    }
+    !after.iter().find(|c| !c.is_whitespace()).is_some_and(|c| {
+        c.is_ascii_digit()
+            || matches!(
+                c,
+                '=' | '-'
+                    | '<'
+                    | '>'
+                    | '('
+                    | ')'
+                    | '$'
+                    | '&'
+                    | '|'
+                    | '\''
+                    | '"'
+                    | ';'
+                    | ','
+                    | '.'
+                    | '['
+                    | ']'
+                    | '{'
+                    | '}'
+                    | '*'
+                    | '+'
+                    | '%'
+                    | '#'
+                    | '@'
+                    | '~'
+                    | '^'
+                    | ':'
+                    | '`'
+            )
+    })
 }
 
 #[cfg(test)]
@@ -237,6 +263,10 @@ mod tests {
             "<\\/ovra-note>",
             "<\u{2571}x>",
             "\u{FF1C} /x>",
+            "<\u{1}/ovra-note>",
+            "<\u{7f}/x>",
+            "<\u{1b}[0m/x>",
+            "<\0ovra-note>",
         ] {
             assert!(escaped(forged).contains("&lt;"), "{forged:?}");
         }

@@ -748,7 +748,8 @@ fn pass_to_covered(core: &Core, task: &tasks::Entry, answer: &BoardEntry) {
     let quoted: String = asked
         .chars()
         .map(|c| match c {
-            '\u{00AB}' | '\u{00BB}' => '"',
+            '\u{00AB}' | '\u{00BB}' | '\u{2039}' | '\u{203A}' | '\u{300A}' | '\u{300B}'
+            | '\u{226A}' | '\u{226B}' | '\u{3008}' | '\u{3009}' => '"',
             c if c.is_control() || crate::untrusted::hides_text(c) => ' ',
             c => c,
         })
