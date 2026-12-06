@@ -90,22 +90,30 @@ $effect(() => {
   untrack(() => {
     chosen = wanted.session;
     activePage = wanted.page;
+    choseAt = Date.now();
     browsers.wanted = null;
   });
 });
 
 // Follow: the page an agent acts on comes on screen. Another session's
 // step takes the pane only once the shown one has been quiet a while, so
-// two agents at work do not toss it back and forth.
+// two agents at work do not toss it back and forth, and no step moves it
+// for a while after the person chose a page themselves. Steps from before
+// the pane showed are old news.
 const QUIET_MS = 5000;
 let lastShown = 0;
+let choseAt = 0;
+let seen = untrack(() => browsers.latest?.n ?? 0);
 $effect(() => {
   const step = browsers.latest;
   if (!step) return;
   untrack(() => {
+    if (step.n <= seen) return;
+    seen = step.n;
     if (!browsers.follow || (browsers.held && browsers.held !== step.page)) return;
     if (!list.some((s) => s.id === step.session)) return;
     const now = Date.now();
+    if (now - choseAt < QUIET_MS) return;
     if (step.session !== session?.id && now - lastShown < QUIET_MS) return;
     lastShown = now;
     chosen = step.session;
@@ -145,6 +153,7 @@ function open(): Promise<void> {
   return run(async () => {
     const opened = await browsers.open(target.id, withScheme(url));
     if (opened) activePage = opened.id;
+    choseAt = Date.now();
   });
 }
 
@@ -167,6 +176,7 @@ async function answer(ask: NavigationAsk, allow: boolean): Promise<void> {
 
 async function select(target: PageInfo): Promise<void> {
   activePage = target.id;
+  choseAt = Date.now();
   await tick();
   tabButtons[target.id]?.focus();
 }
@@ -212,6 +222,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
             onchange={(event) => {
               chosen = event.currentTarget.value;
               activePage = null;
+              choseAt = Date.now();
             }}
             data-testid="browser-session"
           >

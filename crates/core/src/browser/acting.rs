@@ -24,8 +24,11 @@ pub(super) async fn announce(core: &Core, caller: &ToolCaller, page: &PageId, ac
         .sessions
         .get(&caller.session)
         .is_some_and(|p| p.watched.contains(page));
+    // Steps whose own act scrolls the element into view may scroll it
+    // first; typing and choosing do not, so locating them must not either.
+    let scroll = !matches!(action, PageAction::Type { .. } | PageAction::Select { .. });
     let found = match target {
-        Some(target) if watched => state.browser.locate(page, target).await.ok(),
+        Some(target) if watched => state.browser.locate(page, target, scroll).await.ok(),
         _ => None,
     };
     core.emit(BrowserEvent::Acting {
@@ -82,11 +85,17 @@ fn caption(verb: &str, action: &PageAction, found: Option<&Located>) -> String {
     }
 }
 
-/// `host/path` of an address, without its scheme, query or fragment.
+/// `host/path` of an address, without its scheme, credentials, query or
+/// fragment.
 fn short_url(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
     let end = rest.find(['?', '#']).unwrap_or(rest.len());
-    rest[..end].trim_end_matches('/')
+    let rest = &rest[..end];
+    let host_end = rest.find('/').unwrap_or(rest.len());
+    let rest = rest[..host_end]
+        .rfind('@')
+        .map_or(rest, |at| &rest[at + 1..]);
+    rest.trim_end_matches('/')
 }
 
 fn one_line(text: &str) -> String {
@@ -152,6 +161,10 @@ mod tests {
             url: "http://localhost:5173/login/?next=%2F#top".into(),
         };
         assert_eq!(said(open, None), "Opens localhost:5173/login");
+        let secret = PageAction::Navigate {
+            url: "https://user:token@example.com/a@b".into(),
+        };
+        assert_eq!(said(secret, None), "Opens example.com/a@b");
         assert_eq!(
             said(
                 PageAction::Press {

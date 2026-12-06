@@ -307,10 +307,10 @@ impl Browser for ChromiumBrowser {
         Box::pin(async move { page?.act(action).await })
     }
 
-    fn locate(&self, page: &PageId, target: &str) -> BoxFuture<'_, Result<Located>> {
+    fn locate(&self, page: &PageId, target: &str, scroll: bool) -> BoxFuture<'_, Result<Located>> {
         let page = self.page(page);
         let target = target.to_owned();
-        Box::pin(async move { page?.locate(&target).await })
+        Box::pin(async move { page?.locate(&target, scroll).await })
     }
 
     fn console(&self, page: &PageId, since: u64, limit: usize) -> Result<Vec<ConsoleEntry>> {

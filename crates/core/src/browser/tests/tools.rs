@@ -619,4 +619,17 @@ async fn the_person_watching_sees_what_the_agent_does_and_where() {
         next(&mut rx, acting).await,
         ("Clicks Sign in".into(), Some((40, 12)))
     );
+
+    // An element it cannot find: the caption alone, and the step still runs.
+    let gone = PageAction::Hover {
+        target: "e9".into(),
+    };
+    assert!(f.core.browser_act(&me, &page, gone.clone()).await.is_ok());
+    assert_eq!(next(&mut rx, acting).await, ("Points at".into(), None));
+    assert_eq!(
+        f.browser
+            .page(&page)
+            .and_then(|p| p.actions.last().cloned()),
+        Some(gone)
+    );
 }

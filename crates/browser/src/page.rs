@@ -487,11 +487,16 @@ impl Page {
         lock(&self.state).refs.resolve(target)
     }
 
-    /// Where `target` is, scrolled into view, and what it is called.
-    pub(crate) async fn locate(&self, target: &str) -> Result<Located> {
+    /// Where `target` is, scrolled into view first when `scroll`, and
+    /// what it is called.
+    pub(crate) async fn locate(&self, target: &str, scroll: bool) -> Result<Located> {
         let backend = self.node(target)?;
         let name = lock(&self.state).refs.name(target).to_owned();
-        let (x, y) = self.center(backend).await?;
+        let (x, y) = if scroll {
+            self.center(backend).await?
+        } else {
+            self.middle(backend).await?
+        };
         Ok(Located { x, y, name })
     }
 

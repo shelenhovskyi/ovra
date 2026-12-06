@@ -283,10 +283,65 @@ describe("the agent browser", () => {
     expect($("[role=tab][aria-selected=true]")?.textContent).toBe("Login");
     expect($(".ripple")).toBeNull();
 
+    // A step shows for three seconds, and not again on coming back.
+    await vi.advanceTimersByTimeAsync(3000);
+    await settle();
+    expect($("[data-testid=browser-acting]")).toBeNull();
+    button("Home")?.click();
+    await settle();
+    expect($("[data-testid=browser-acting]")).toBeNull();
+
+    // The person's own choice holds a while; then Follow goes on.
+    acting("pg2", "Clicks Next");
+    await settle();
+    expect($("[role=tab][aria-selected=true]")?.textContent).toBe("Home");
+    await vi.advanceTimersByTimeAsync(5000);
+    acting("pg2", "Clicks Next");
+    await settle();
+    expect($("[role=tab][aria-selected=true]")?.textContent).toBe("Login");
+
     button("Follow")?.click();
     acting("pg1", "Clicks Save");
     await settle();
     expect($("[role=tab][aria-selected=true]")?.textContent).toBe("Login");
+  });
+
+  it("follows another session only after the shown one was quiet, never off a page taken over or a Try it", async () => {
+    const core = new FakeBrowserCore();
+    const [first] = core.sessions;
+    if (first) core.sessions = [first, { ...first, id: "w1", title: "Worker" }];
+    await setup(core);
+    const browsers = sessionBrowsers(core);
+    core.pages("w1", [{ ...PAGE, id: "pgw", session: "w1", title: "Worker's page" }]);
+    core.pages("s1", [PAGE, { ...PAGE, id: "pg2", title: "Login" }]);
+    await settle();
+    const acting = (session: string, page: string) =>
+      core.emit({ type: "browser.acting", data: { page, session, caption: "Clicks" } });
+    const shown = () => $("[role=tab][aria-selected=true]")?.textContent;
+    acting("s1", "pg1");
+    await settle();
+    expect(shown()).toBe("Home");
+    acting("w1", "pgw");
+    await settle();
+    expect(shown()).toBe("Home");
+    await vi.advanceTimersByTimeAsync(5000);
+    acting("w1", "pgw");
+    await settle();
+    expect(shown()).toBe("Worker's page");
+
+    // Try it wins over the steps before it, even once the pane shows again.
+    browsers.shown = false;
+    await settle();
+    browsers.reveal("s1", "pg2");
+    await settle();
+    expect(shown()).toBe("Login");
+
+    await vi.advanceTimersByTimeAsync(5000);
+    button("Take over")?.click();
+    await settle();
+    acting("s1", "pg1");
+    await settle();
+    expect(shown()).toBe("Login");
   });
 
   it("survives its page closing with the session and shows the next one", async () => {

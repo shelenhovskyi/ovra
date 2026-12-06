@@ -96,3 +96,28 @@ async fn a_script_answers_json_and_one_that_never_ends_is_stopped() {
     // The busy script is ended, not left running in the page.
     s.until("Runtime.terminateExecution").await;
 }
+
+#[tokio::test]
+async fn locate_says_where_a_ref_is_and_its_name_scrolling_only_when_asked() {
+    let s = setup();
+    let page = s
+        .open("s1", "http://localhost:5173/")
+        .await
+        .expect("open")
+        .id;
+    s.browser
+        .snapshot(&page, None, None)
+        .await
+        .expect("snapshot");
+    s.sent(&[]);
+    let here = s.browser.locate(&page, "e6", false).await.expect("locate");
+    assert_eq!((here.x, here.y, here.name.as_str()), (50, 32, "Help"));
+    assert_eq!(s.sent(&["DOM."]).len(), 1, "only the box, no scroll");
+    s.browser.locate(&page, "e6", true).await.expect("locate");
+    let sent = s.sent(&["DOM."]);
+    assert!(
+        sent[0].starts_with("DOM.scrollIntoViewIfNeeded"),
+        "{sent:?}"
+    );
+    assert!(s.browser.locate(&page, "e99", true).await.is_err());
+}

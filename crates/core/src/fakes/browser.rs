@@ -312,7 +312,7 @@ impl Browser for FakeBrowser {
         })
     }
 
-    fn locate(&self, page: &PageId, target: &str) -> BoxFuture<'_, Result<Located>> {
+    fn locate(&self, page: &PageId, target: &str, _: bool) -> BoxFuture<'_, Result<Located>> {
         let found = self
             .page(page)
             .and_then(|p| p.located.get(target).cloned())

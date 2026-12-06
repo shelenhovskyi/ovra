@@ -11,6 +11,9 @@ import type { Refusal } from "./refusal";
 /** A page wants an origin that is not one of the session's servers. */
 export type NavigationAsk = { page: PageId; session: SessionId; origin: string; script?: boolean };
 
+/** How long an agent's step shows on its page, as the caption's fade in PageView. */
+export const STEP_SHOWN_MS = 3000;
+
 export class SessionBrowsers {
   /** Open pages by session, in the order the core lists them. */
   readonly pages = new SvelteMap<SessionId, PageInfo[]>();
@@ -24,7 +27,7 @@ export class SessionBrowsers {
   shown = $state(false);
   /** A page someone asked the pane to show (Try it), until the pane takes it. */
   wanted = $state<{ session: SessionId; page: PageId } | null>(null);
-  /** The agent's latest step on each page, numbered so the same step twice still shows. */
+  /** The agent's latest step on each page while it shows, numbered so the same step twice still shows. */
   readonly acting = new SvelteMap<PageId, Acting & { n: number }>();
   /** The latest step of any agent, for Follow. */
   latest = $state<(Acting & { n: number }) | null>(null);
@@ -110,6 +113,8 @@ export class SessionBrowsers {
     if (event.type === "browser.pages") {
       const { session, pages } = event.data;
       this.pages.set(session, pages);
+      for (const [page, step] of this.acting)
+        if (step.session === session && !pages.some((p) => p.id === page)) this.acting.delete(page);
       // A closed page asks nothing any more.
       this.asks = this.asks.filter((a) => a.session !== session || pages.some((p) => p.id === a.page));
     } else if (event.type === "browser.acting") {
@@ -117,6 +122,9 @@ export class SessionBrowsers {
       const step = { ...event.data, n: this.steps };
       this.acting.set(step.page, step);
       this.latest = step;
+      setTimeout(() => {
+        if (this.acting.get(step.page)?.n === step.n) this.acting.delete(step.page);
+      }, STEP_SHOWN_MS);
     } else if (event.type === "browser.navigation_asked") {
       const ask = event.data;
       const same = (a: NavigationAsk) => a.page === ask.page && a.origin === ask.origin && !a.script === !ask.script;

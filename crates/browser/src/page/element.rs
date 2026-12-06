@@ -20,12 +20,27 @@ impl Page {
         ))
     }
 
+    /// The middle of the element where it is now, without scrolling.
+    pub(super) async fn middle(&self, backend: i64) -> Result<(i32, i32)> {
+        let (x, y, width, height) = self.quad(backend).await?;
+        Ok((
+            (x + width / 2.0).round() as i32,
+            (y + height / 2.0).round() as i32,
+        ))
+    }
+
     /// The element's box (x, y, width, height) after scrolling it into view.
     async fn rect(&self, backend: i64) -> Result<(f64, f64, f64, f64)> {
         let node = json!({ "backendNodeId": backend });
-        self.call("DOM.scrollIntoViewIfNeeded", node.clone())
+        self.call("DOM.scrollIntoViewIfNeeded", node)
             .await
             .map_err(stale)?;
+        self.quad(backend).await
+    }
+
+    /// The element's box (x, y, width, height) where it is now.
+    async fn quad(&self, backend: i64) -> Result<(f64, f64, f64, f64)> {
+        let node = json!({ "backendNodeId": backend });
         let quads = self
             .call("DOM.getContentQuads", node)
             .await

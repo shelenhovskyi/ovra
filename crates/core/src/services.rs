@@ -2044,10 +2044,12 @@ pub trait Browser: Send + Sync + Debug {
         depth: Option<u32>,
     ) -> BoxFuture<'_, Result<String>>;
     fn act(&self, page: &PageId, action: PageAction) -> BoxFuture<'_, Result<()>>;
-    /// Where `target` (a ref of the latest snapshot) is now, scrolled into
-    /// view, and its name. Services that cannot tell refuse.
-    fn locate(&self, page: &PageId, target: &str) -> BoxFuture<'_, Result<Located>> {
-        let _ = (page, target);
+    /// Where `target` (a ref of the latest snapshot) is now, and its name;
+    /// scrolled into view first only when `scroll`, for a step that scrolls
+    /// it anyway, so watching never changes what the page sees. Services
+    /// that cannot tell refuse.
+    fn locate(&self, page: &PageId, target: &str, scroll: bool) -> BoxFuture<'_, Result<Located>> {
+        let _ = (page, target, scroll);
         Box::pin(async {
             Err(ProtocolError::new(
                 ErrorCode::Unavailable,

@@ -17,7 +17,7 @@ import { formatShortcut, isApple } from "../keys/shortcut";
 import type { FrameMetadata, InputEvent, MouseButton, PageInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import { sessionBrowsers } from "./browser.svelte";
-import { fitFrame, modifiers, toPage } from "./geometry";
+import { fitFrame, modifiers, toCanvas, toPage } from "./geometry";
 import ConsoleStrip from "./ConsoleStrip.svelte";
 import PickList from "./PickList.svelte";
 import PickOverlay from "./PickOverlay.svelte";
@@ -53,7 +53,7 @@ const frame = $derived(meta ? fitFrame(box, meta) : null);
 /** The agent's latest step here, while its caption shows. */
 const step = $derived(browsers.acting.get(id) ?? null);
 /** Where that step lands on the canvas. */
-const spot = $derived(step?.at && frame ? { x: frame.x + step.at.x * frame.scale, y: frame.y + step.at.y * frame.scale } : null);
+const spot = $derived(step?.at && frame ? toCanvas({ ...step.at, width: 0, height: 0 }, frame) : null);
 const controlling = $derived(control && focused);
 const alt = $derived(`${page.title || "Untitled page"}, ${page.url}`);
 const pickKeys = formatShortcut(PICK_KEYS, isApple());
@@ -494,7 +494,6 @@ $effect(() => {
     position: absolute;
     width: 28px;
     height: 28px;
-    margin: -14px 0 0 -14px;
     border: 2px solid var(--accent);
     border-radius: 50%;
     pointer-events: none;
@@ -518,11 +517,11 @@ $effect(() => {
   }
   @keyframes ripple {
     from {
-      transform: scale(0.4);
+      transform: translate(-50%, -50%) scale(0.4);
       opacity: 1;
     }
     to {
-      transform: scale(1.6);
+      transform: translate(-50%, -50%) scale(1.6);
       opacity: 0;
     }
   }
@@ -537,6 +536,7 @@ $effect(() => {
   }
   @media (prefers-reduced-motion: reduce) {
     .ripple {
+      transform: translate(-50%, -50%);
       animation: caption 1.5s ease-in forwards;
     }
   }
