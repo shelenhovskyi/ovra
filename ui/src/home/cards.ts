@@ -34,6 +34,7 @@ import type {
   SessionInfo,
   Step,
   TaskId,
+  TaskKind,
 } from "../lib/protocol";
 import { askLines } from "../needs/ask";
 import { type Need, needsOf } from "../needs/queue";
@@ -72,6 +73,8 @@ export type Card = {
   after: string | null;
   /** How far its lead's plan is, "2/4"; absent without one. */
   steps?: string;
+  /** What kind of work it is, for its icon in the list; absent until the agent that names it says. */
+  kind?: TaskKind;
 };
 
 /** What the cards are read from; `AgentSessions` and its neighbours give it (`factsOf`). */
@@ -247,6 +250,7 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
     follows: role?.kind === "worker" ? (role.after?.first ?? null) : null,
     after: afterWords(facts, head),
     ...(role?.kind === "coordinator" && role.steps?.length ? { steps: stepsDone(role.steps, settled(shown)) } : {}),
+    ...(head.kind ? { kind: head.kind } : {}),
   };
 }
 

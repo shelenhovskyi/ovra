@@ -15,7 +15,7 @@ import { listCommands } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import { announce } from "../kit/announce.svelte";
 import { clock, tickClock } from "../kit/clock.svelte";
-import type { Project, ProjectId, SessionId } from "../lib/protocol";
+import type { Project, ProjectId, SessionId, TaskKind } from "../lib/protocol";
 import { type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { intoProject, intoProjectOf } from "../needs/project";
@@ -26,6 +26,7 @@ import Icon from "../shell/Icon.svelte";
 import { openAnotherFolder } from "../shell/open-folder";
 import { openProjects } from "../shell/open-projects.svelte";
 import { keepSame } from "./groups";
+import KindPicker from "./KindPicker.svelte";
 import ProjectBlock from "./ProjectBlock.svelte";
 
 let {
@@ -147,6 +148,27 @@ async function open(id: SessionId): Promise<void> {
 }
 
 /** A row's menu: open it, stop it while it works, take back its keep until that is committed, or put it in Earlier tasks. */
+/** The task whose icon the person is choosing, and where under its row the icons open. */
+let picking = $state<{ id: SessionId; top: number; left: number } | null>(null);
+
+/** Opens the icons under the task's row, kept within the window. */
+function pickKind(id: SessionId): void {
+  const row = document.querySelector(`[data-row="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+  const height = 320;
+  const below = row ? row.bottom + 4 : 80;
+  const top = below + height > window.innerHeight ? Math.max(8, window.innerHeight - height - 8) : below;
+  picking = { id, top, left: row ? row.left + 8 : 80 };
+}
+
+async function setKind(id: SessionId, kind: TaskKind): Promise<void> {
+  picking = null;
+  try {
+    await transport.call({ method: "agents.set_kind", params: { session: id, kind } });
+  } catch (err) {
+    announce(err instanceof Error ? err.message : String(err));
+  }
+}
+
 function menu(at: MenuAnchor, id: SessionId): void {
   const info = sessions.byId.get(id);
   const title = byId.get(id)?.title ?? "task";
@@ -154,6 +176,7 @@ function menu(at: MenuAnchor, id: SessionId): void {
   const kept = sessions.reviews.get(id);
   openContextMenu(at, [
     { label: "Open", run: () => void open(id) },
+    { label: "Change icon…", run: () => pickKind(id) },
     busy && { label: "Stop", run: () => sessions.stop(id) },
     kept?.state === "approved" &&
       kept.can_undo_keep && {
@@ -315,6 +338,16 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     </button>
   </div>
 </nav>
+{#if picking}
+  {@const { id } = picking}
+  <KindPicker
+    top={picking.top}
+    left={picking.left}
+    current={sessions.byId.get(id)?.kind}
+    onpick={(kind) => void setKind(id, kind)}
+    onclose={() => (picking = null)}
+  />
+{/if}
 
 <style>
   .list {

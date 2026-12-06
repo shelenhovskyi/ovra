@@ -109,18 +109,33 @@ it("gives each row a menu and lists the tasks in Search or run", async () => {
     target.querySelector(`[data-row="${row}"]`)?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     return contextMenu.open?.entries.map((e) => (e === "separator" ? e : e.label));
   };
+  const pick = async (row: string, label: string) => {
+    labels(row);
+    const entry = contextMenu.open?.entries.find((e) => e !== "separator" && e.label === label);
+    if (entry && entry !== "separator") await entry.run();
+  };
   // Finished tasks are under the "N done" row.
   target.querySelector<HTMLElement>('[data-row="done:p1"]')?.click();
   await settle();
   // A working task can be stopped, a finished one archived.
-  expect(labels("s1")).toEqual(["Open", "Stop"]);
-  expect(labels("s2")).toEqual(["Open", "Archive"]);
+  expect(labels("s1")).toEqual(["Open", "Change icon…", "Stop"]);
+  expect(labels("s2")).toEqual(["Open", "Change icon…", "Archive"]);
   // A keep stays undoable from its row until it is committed.
-  expect(labels("s3")).toEqual(["Open", "Undo keep", "Archive"]);
+  expect(labels("s3")).toEqual(["Open", "Change icon…", "Undo keep", "Archive"]);
   const undo = contextMenu.open?.entries.find((e) => e !== "separator" && e.label === "Undo keep");
   if (undo && undo !== "separator") await undo.run();
   expect(core.sent("review.undo_keep")[0]?.params).toEqual({ id: "r3" });
   contextMenu.open = null;
+
+  // Change icon: the icons open under the row, and a press sets the task's kind for good.
+  await pick("s1", "Change icon…");
+  contextMenu.open = null;
+  await settle();
+  target.querySelector<HTMLElement>('[role=dialog][aria-label="Change icon"] button[aria-label="Tests"]')?.click();
+  await settle();
+  expect(core.sent("agents.set_kind")[0]?.params).toEqual({ session: "s1", kind: "tests" });
+  expect(target.querySelector('[aria-label="Change icon"]')).toBeNull();
+  expect(target.querySelector('[data-row="s1"] [data-kind]')?.getAttribute("data-kind")).toBe("tests");
 
   const extras = searchExtras();
   expect(extras?.entries().map((e) => e.label)).toEqual(["Fix the login form", "Write the notes", "Kept the fix"]);

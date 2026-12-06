@@ -107,3 +107,19 @@ it("says how far the task's plan is, and nothing without one", () => {
   expect(steps?.textContent).toBe("2/4");
   expect(steps?.getAttribute("title")).toBe("2 of 4 steps done");
 });
+
+it("draws the task's kind in its state's colour, with a mark for the state, once it has one", () => {
+  const shown = show({ card: card("working", null) });
+  expect(target.querySelector(".row.task .glyph")).not.toBeNull();
+  shown.card = { ...card("asks-you", null), kind: "bug" };
+  flushSync();
+  const icon = target.querySelector(".row.task [data-kind]");
+  expect(target.querySelector(".row.task .glyph")).toBeNull();
+  expect([icon?.getAttribute("data-kind"), icon?.getAttribute("data-status")]).toEqual(["bug", "asks"]);
+  expect(icon?.querySelector(".mark")).not.toBeNull();
+  expect(target.querySelector(".row.task")?.getAttribute("title")).toBe("Fix it · Bug · Asks you");
+  // Done: grey and no mark.
+  shown.card = { ...card("kept", null), kind: "bug" };
+  flushSync();
+  expect(target.querySelector(".row.task [data-kind] .mark")).toBeNull();
+});

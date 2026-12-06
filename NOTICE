@@ -11,7 +11,7 @@ copyright exists. See AI_POLICY.md.
 Third-party material
 --------------------
 
-ui/src/shell/icons.ts contains icon paths copied from Lucide
+ui/src/shell/icons.ts and ui/src/list/kinds.ts contain icon paths copied from Lucide
 (https://lucide.dev), under the ISC License:
 
   ISC License

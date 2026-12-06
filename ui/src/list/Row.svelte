@@ -14,6 +14,8 @@ import { WORD, WORD_GLYPH } from "../kit/status";
 import type { SessionId } from "../lib/protocol";
 import { isMenuKey } from "../menu/context-menu.svelte";
 import { waits } from "./groups";
+import KindIcon from "./KindIcon.svelte";
+import { KINDS } from "./kinds";
 
 let {
   card,
@@ -39,6 +41,7 @@ let {
 const glyph = $derived(WORD_GLYPH[card.word]);
 const time = $derived(sinceText(card, now));
 const line = $derived(card.after ?? `${WORD[card.word]}${time ? ` · ${time}` : ""}`);
+const kindName = $derived(card.kind ? `${KINDS[card.kind].name} · ` : "");
 const warm = $derived(waits(card));
 /**
  * The glyph pops in when the task became ready or done a moment ago: while
@@ -68,14 +71,18 @@ $effect.pre(() => {
   data-need-lead={card.needs ? card.id : undefined}
   aria-current={selected === card.id ? "page" : undefined}
   tabindex={stop === card.id ? 0 : -1}
-  title="{card.title} · {line}"
+  title="{card.title} · {kindName}{line}"
   onclick={() => onopen(card.id)}
   oncontextmenu={(event) => onmenu?.(event, card.id)}
   onkeydown={(event) => {
     if (isMenuKey(event)) onmenu?.(event, card.id);
   }}
 >
-  <StatusGlyph kind={glyph.kind} still={glyph.still} {enter} />
+  {#if card.kind}<KindIcon kind={card.kind} state={glyph.kind} still={glyph.still} {enter} />{:else}<StatusGlyph
+      kind={glyph.kind}
+      still={glyph.still}
+      {enter}
+    />{/if}
   <span class="text">
     <span class="title">{card.title}</span>
     <span class="state" class:visually-hidden={selected !== card.id || card.after === null}
@@ -118,6 +125,7 @@ $effect.pre(() => {
     font-variant-numeric: tabular-nums;
   }
   .row:hover {
+    --mark-ground: var(--s2);
     background: var(--s2);
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -128,6 +136,7 @@ $effect.pre(() => {
   /* The open row: a fill, the same under the pointer (List.svelte slides it to the next one opened). */
   .row[aria-current="page"],
   .row[aria-current="page"]:hover {
+    --mark-ground: var(--sel);
     background: var(--sel);
   }
   .text {

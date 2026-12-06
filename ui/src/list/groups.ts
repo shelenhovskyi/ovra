@@ -96,6 +96,8 @@ function same(a: Card, b: Card): boolean {
     a.follows === b.follows &&
     a.after === b.after &&
     a.title === b.title &&
+    a.kind === b.kind &&
+    a.steps === b.steps &&
     a.word === b.word &&
     a.needs === b.needs &&
     a.line === b.line &&
