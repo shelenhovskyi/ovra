@@ -1,7 +1,9 @@
 name: CI
 
-# Every push to main gets a complete run on all jobs; only PR runs cancel
-# each other.
+# A run that started on main finishes on all jobs; only PR runs cancel each
+# other. Pushes to main come faster than a run takes (2026-12-06: six runs
+# queued behind five running), so main keeps one run going and one waiting:
+# a newer push replaces the waiting one, and its run tests everything before.
 on:
   pull_request:
   push:
@@ -9,7 +11,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || format('ci-{0}', github.run_id) }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
