@@ -1,6 +1,8 @@
 //! Runs sessions of agents that speak ACP (Agent Client Protocol) v1 over
 //! stdio: one generic adapter, with each agent described by data (ADR 0011,
-//! `docs/specs/acp-adapter.md`). Every agent runs inside the sandbox.
+//! `docs/specs/acp-adapter.md`). Every agent runs inside the sandbox where
+//! there is one; without one, only in its own copy or reading, in its own
+//! asking mode (`docs/specs/auto-level.md`, defaults 5 and 6).
 //! Contract: `ovra_core::services::AgentRuntime`; fake:
 //! `ovra_core::fakes::ScriptedAgent`.
 
@@ -170,10 +172,6 @@ impl AgentRuntime for AcpAgents {
     ) -> BoxFuture<'_, AgentSetup> {
         let described = self.agent(agent).cloned();
         let signed_out = lock(&self.signed_out).contains(&agent);
-        let unsandboxed = match self.sandbox.status() {
-            SandboxStatus::Unavailable { reason } => Some(reason),
-            SandboxStatus::Available { .. } => None,
-        };
         Box::pin(async move {
             let shown = path.as_ref().map(|p| p.to_string_lossy().into_owned());
             let Some(agent) = described else {
@@ -226,15 +224,7 @@ impl AgentRuntime for AcpAgents {
                 ),
                 Ok(Ok(out)) => {
                     let version = version(&String::from_utf8_lossy(&out.stdout));
-                    // Installed, but it runs only inside the sandbox.
-                    let state = if let Some(reason) = unsandboxed {
-                        SetupState::Broken {
-                            message: format!(
-                                "{} runs only inside the sandbox, which is not available here: {reason}",
-                                agent.info.name
-                            ),
-                        }
-                    } else if signed_out {
+                    let state = if signed_out {
                         SetupState::SignedOut
                     } else {
                         SetupState::Ready
@@ -252,7 +242,8 @@ impl AgentRuntime for AcpAgents {
                 format!("no agent {:?} speaks ACP here", spec.agent),
             ));
         };
-        if let Some(what) = unsupported(&agent, &spec) {
+        let sandboxed = matches!(self.sandbox.status(), SandboxStatus::Available { .. });
+        if let Some(what) = unsupported(&agent, &spec, sandboxed) {
             return Err(ProtocolError::new(
                 ErrorCode::Unavailable,
                 format!("{} over ACP cannot {what} yet", agent.info.name),
@@ -428,11 +419,18 @@ fn version(out: &str) -> Option<String> {
 /// What `spec` asks for that an ACP session cannot do, if anything: it is
 /// refused rather than run without it (docs/specs/acp-adapter.md, not goals
 /// for v1).
-fn unsupported(agent: &AcpAgent, spec: &AgentSpec) -> Option<&'static str> {
+fn unsupported(agent: &AcpAgent, spec: &AgentSpec, sandboxed: bool) -> Option<&'static str> {
     if spec.mode == SessionMode::Research && research(agent, spec).is_none() {
         Some("run research sessions")
-    } else if spec.tools.is_some() && !cfg!(target_os = "linux") {
+    } else if !sandboxed && spec.mode == SessionMode::Direct {
+        // Without a sandbox nothing holds it to Ovra's answers: only its
+        // own copy, or reading.
+        Some("work in the project's folder without a sandbox; it works on its own copy")
+    } else if spec.tools.is_some() && !cfg!(unix) {
         Some("use Ovra's IDE tools here")
+    } else if spec.tools.is_some() && sandboxed && !cfg!(target_os = "linux") {
+        // The bridge reaches its socket from no sandbox but Linux's yet.
+        Some("use Ovra's IDE tools in this sandbox")
     } else if spec.resume.is_some() {
         Some("resume a session")
     } else if spec.config_dir.is_some() {
@@ -531,29 +529,12 @@ async fn session(
         env: session_env(&agent, &spec),
         cwd: spec.cwd.clone(),
     };
-    // An agent whose policy Ovra cannot enforce never runs unsandboxed.
-    let line = match sandbox.status() {
-        SandboxStatus::Available {
-            name: sandbox_name,
-            gaps,
-        } => match sandbox.wrap(&profile(&agent, &spec, tools_dir), line) {
-            Ok(line) => {
-                host.sandboxed(Some(SandboxReport {
-                    name: sandbox_name,
-                    network: network(&spec.sandbox.network),
-                    gaps,
-                }));
-                line
-            }
-            Err(e) => {
-                return failed(format!("the sandbox could not wrap {name}: {}", e.message));
-            }
-        },
-        SandboxStatus::Unavailable { reason } => {
-            return failed(format!(
-                "{name} runs only inside the sandbox, which is not available here: {reason}"
-            ));
+    let line = match contained(sandbox, &agent, &spec, line, tools_dir) {
+        Ok((line, report)) => {
+            host.sandboxed(report);
+            line
         }
+        Err(message) => return failed(message),
     };
     let mut process = Process::new(&line.program);
     process.args(&line.args).current_dir(&line.cwd);
@@ -626,6 +607,55 @@ async fn session(
         }
     }
 }
+
+/// `line` wrapped by the sandbox, with the report the session shows.
+/// Without a sandbox it runs as the person's own terminal would, only in
+/// its own copy or reading ([`unsupported`] refuses the rest), with the
+/// person's environment but Claude's login (ADR 0006). An available
+/// sandbox that cannot wrap it fails: it never runs unsandboxed instead.
+fn contained(
+    sandbox: &dyn Sandbox,
+    agent: &AcpAgent,
+    spec: &AgentSpec,
+    line: CommandLine,
+    tools_dir: Option<&Path>,
+) -> std::result::Result<(CommandLine, Option<SandboxReport>), String> {
+    match sandbox.status() {
+        SandboxStatus::Available { name, gaps } => sandbox
+            .wrap(&profile(agent, spec, tools_dir), line)
+            .map(|line| {
+                let report = SandboxReport {
+                    name,
+                    network: network(&spec.sandbox.network),
+                    gaps,
+                };
+                (line, Some(report))
+            })
+            .map_err(|e| {
+                format!(
+                    "the sandbox could not wrap {}: {}",
+                    agent.info.name, e.message
+                )
+            }),
+        SandboxStatus::Unavailable { .. } => {
+            let mut env: Vec<(OsString, Option<OsString>)> = CLAUDE_LOGIN
+                .iter()
+                .map(|name| (OsString::from(name), None))
+                .collect();
+            env.extend(line.env);
+            Ok((CommandLine { env, ..line }, None))
+        }
+    }
+}
+
+/// Claude's login, which no other agent gets (ADR 0006).
+const CLAUDE_LOGIN: [&str; 5] = [
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CONFIG_DIR",
+];
 
 fn network(network: &ProfileNetwork) -> SandboxNetwork {
     match network {

@@ -26,10 +26,6 @@ describe("provider texts", () => {
       line: "Codex could not be checked.",
       detail: "exit 2",
     });
-    const sandbox = "Codex runs only inside the sandbox, which is not available here: none here";
-    expect(providerState("codex", "Codex", setup({ state: "broken", message: sandbox }))).toEqual({
-      line: "Codex needs the sandbox, which is not available here yet.",
-    });
     expect(programOf("codex")).toBe("codex-acp");
   });
 
