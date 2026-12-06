@@ -50,6 +50,18 @@ describe("a theme of one's own", () => {
   });
 });
 
+describe("fonts", () => {
+  it("quotes each family itself and drops names with other characters", () => {
+    expect(themeCss({ id: "own-f", name: "F", dark: {}, light: {}, font: "Inter, Noto Sans" })).toContain(
+      '--font: "Inter", "Noto Sans", system-ui, sans-serif;',
+    );
+    for (const font of ['Inter"', "In\nter", "a{b}"])
+      expect(themeCss({ id: "own-f", name: "F", dark: {}, light: {}, font })).not.toContain("--font");
+    // A word that names an object's own property is just a font name.
+    expect(themeCss({ id: "own-f", name: "F", dark: {}, light: {}, font: "constructor" })).toContain('"constructor"');
+  });
+});
+
 describe("theme files", () => {
   it("round-trips a theme", () => {
     const theme: Theme = {
@@ -75,6 +87,8 @@ describe("theme files", () => {
         name: "Odd",
         dark: { accent: "#123456", text: "red; } body { display: none", script: "#000000", "--s1": "#111111" },
         font: "x; } * { color: red",
+        code_font: 'Inter"',
+        light: { s1: "rgb(0x10, 1e3, -5)", s2: "rgb(,,)", s3: "rgba(1, 2, 3, 0.5)" },
         radius: 900,
       }),
     );
@@ -82,7 +96,7 @@ describe("theme files", () => {
       id: "",
       name: "Odd",
       dark: { accent: "#123456", s1: "#111111" },
-      light: {},
+      light: { s3: "rgba(1, 2, 3, 0.5)" },
       radius: 20,
     });
   });

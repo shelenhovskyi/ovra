@@ -106,6 +106,14 @@ class Look {
     this.#save();
   }
 
+  /** Takes what another window saved. */
+  reload(): void {
+    const saved = load();
+    this.appearance = saved.appearance;
+    this.themes = saved.themes;
+    this.themeId = saved.theme;
+  }
+
   #save(): void {
     try {
       const saved: Saved = { appearance: this.appearance, theme: this.themeId, themes: this.themes };
@@ -144,6 +152,9 @@ export function startLook(root: HTMLElement = document.documentElement): () => v
   const query = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: light)") : null;
   const follow = () => (look.system = query?.matches ? "light" : "dark");
   query?.addEventListener("change", follow);
+  // Another window of Ovra changed the look: this one follows.
+  const other = (e: StorageEvent) => e.key === KEY && look.reload();
+  globalThis.addEventListener?.("storage", other);
   let drawn: string | null = null;
   const draw = () => {
     const scheme = look.scheme;
@@ -176,6 +187,7 @@ export function startLook(root: HTMLElement = document.documentElement): () => v
   });
   return () => {
     query?.removeEventListener("change", follow);
+    globalThis.removeEventListener?.("storage", other);
     stop();
   };
 }

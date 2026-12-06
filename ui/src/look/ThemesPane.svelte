@@ -44,6 +44,8 @@ function mine(): Theme {
 }
 
 function change(patch: Partial<Theme>): void {
+  // Editing shows the theme being edited, not an agent's draft.
+  look.preview = null;
   removed = null;
   note = null;
   look.keep({ ...mine(), ...patch });
@@ -93,6 +95,18 @@ function exportFile(): void {
   a.download = themeFileName(theme);
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+let copied = $state(false);
+/** The theme file's text on the clipboard: where a download cannot be saved, it can be pasted into a file. */
+async function copy(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(writeTheme(theme));
+    copied = true;
+    setTimeout(() => (copied = false), 1500);
+  } catch {
+    note = "The clipboard refused the theme.";
+  }
 }
 
 const hex = (value: string | undefined) => {
@@ -230,6 +244,7 @@ const DENSITIES: [Density, string][] = [
   <div class="actions">
     <button type="button" class="btn sm" onclick={() => picker?.click()} data-testid="import-theme">Import…</button>
     <button type="button" class="btn sm" onclick={exportFile} data-testid="export-theme">Export</button>
+    <button type="button" class="btn sm" onclick={() => void copy()} data-testid="copy-theme">{copied ? "Copied" : "Copy"}</button>
     {#if own}
       <button type="button" class="btn sm" onclick={remove} data-testid="delete-theme">Delete</button>
     {/if}

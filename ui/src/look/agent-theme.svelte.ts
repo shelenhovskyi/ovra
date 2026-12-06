@@ -33,6 +33,8 @@ export class ThemeAgent {
   private session: SessionId | null = null;
   private answer = "";
   private asked = false;
+  /** The answer the agent was asked to fix, shown (fixed by Ovra) if its fix holds no theme. */
+  private first: { theme: Theme; words: string } | null = null;
   private early: CoreEvent[] | null = null;
   private readonly off: () => void;
 
@@ -68,6 +70,7 @@ export class ThemeAgent {
     }
     this.answer = "";
     this.asked = false;
+    this.first = null;
     if (this.session) {
       try {
         await this.transport.call({ method: "agents.send", params: { session: this.session, text: words, context } });
@@ -105,9 +108,14 @@ export class ThemeAgent {
     for (const event of early) this.apply(event);
   }
 
+  /** Whether the draft is still the theme on the window (choosing or editing another ends it). */
+  get shown(): boolean {
+    return this.phase === "ready" && this.draft !== null && look.preview?.id === "draft";
+  }
+
   /** Makes the draft the chosen theme, one of the person's own. */
   keep(): Theme | null {
-    if (!this.draft) return null;
+    if (!this.draft || !this.shown) return null;
     const own = look.keep({ ...this.draft, id: newId() });
     look.choose(own.id);
     this.draft = null;
@@ -161,6 +169,12 @@ export class ThemeAgent {
 
   private finish(answer: string): void {
     const read = readAnswer(answer);
+    const first = this.first;
+    this.first = null;
+    if (!read.theme && first) {
+      this.show(first.theme, first.words);
+      return;
+    }
     if (!read.theme) {
       if (read.words) this.lines = [...this.lines, { who: "agent", text: read.words }];
       this.fail(read.why ?? "The agent's answer held no theme.");
@@ -171,13 +185,17 @@ export class ThemeAgent {
       // The agent fixes its own theme first, once; the person sees only the result.
       this.asked = true;
       this.answer = "";
+      this.first = { theme: read.theme, words: read.words };
       const session = this.session;
       void this.transport
         .call({
           method: "agents.send",
           params: { session, text: fixPrompt(problems.map((p) => `${p.scheme}: ${p.what} (${p.how})`)) },
         })
-        .catch(() => this.show(read.theme as Theme, read.words));
+        .catch(() => {
+          this.first = null;
+          this.show(read.theme as Theme, read.words);
+        });
       return;
     }
     this.show(read.theme, read.words);

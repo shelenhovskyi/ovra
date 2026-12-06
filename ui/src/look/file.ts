@@ -27,7 +27,7 @@ const inRange = (v: unknown, [lo, hi]: readonly [number, number]) =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : undefined;
 
 const fontName = (v: unknown) =>
-  typeof v === "string" && v.length <= 200 && /^[\w\s,"'.-]+$/.test(v) ? v.trim() : undefined;
+  typeof v === "string" && v.length <= 200 && /^[\w ,.-]+$/.test(v) ? v.trim() : undefined;
 
 /** The theme in `text`, or why it is not one. */
 export function readTheme(text: string): Read {

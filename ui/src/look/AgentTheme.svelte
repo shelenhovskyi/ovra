@@ -46,7 +46,7 @@ function send(event: SubmitEvent): void {
     </ol>
   {/if}
   {#if agent.error}<p class="error" role="alert">{agent.error}</p>{/if}
-  {#if agent.phase === "ready" && agent.draft}
+  {#if agent.shown && agent.draft}
     <div class="draft" data-testid="theme-draft">
       <span
         ><strong>{agent.draft.name}</strong> is on the window now.{#if agent.fixed}

@@ -149,6 +149,15 @@ describe("a remote machine's accent", () => {
   });
 });
 
+describe("before the look is drawn", () => {
+  it("takes the light tokens from the system, the same as data-scheme light", () => {
+    const at = css.indexOf("  :root:not([data-scheme]) {");
+    expect(tokens(css.slice(at, css.indexOf("\n  }", at)))).toEqual(
+      tokens(css.slice(lightAt, css.indexOf("\n}", lightAt))),
+    );
+  });
+});
+
 describe("Paper in look/themes.ts", () => {
   it.each([
     ["dark", dark],

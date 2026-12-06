@@ -10,13 +10,11 @@ export function parseColour(value: string | undefined): Rgba | null {
   if (!v) return null;
   if (/^#[0-9a-f]{3}$/.test(v)) return [1, 2, 3].map((i) => parseInt(`${v[i]}${v[i]}`, 16)).concat(1) as Rgba;
   if (/^#[0-9a-f]{6}$/.test(v)) return [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)).concat(1) as Rgba;
-  const parts = v
-    .match(/^rgba?\(([^)]+)\)$/)?.[1]
-    ?.split(",")
-    .map((p) => Number(p.trim()));
-  if (!parts || (parts.length !== 3 && parts.length !== 4) || parts.some((p) => !Number.isFinite(p))) return null;
-  const [r = 0, g = 0, b = 0, a = 1] = parts;
-  return [r, g, b, a];
+  const m = v.match(/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*(0|1|0?\.\d+|1\.0+)\s*)?\)$/);
+  if (!m) return null;
+  const [r, g, b] = [m[1], m[2], m[3]].map(Number) as [number, number, number];
+  if (r > 255 || g > 255 || b > 255) return null;
+  return [r, g, b, m[4] === undefined ? 1 : Number(m[4])];
 }
 
 /** Like `parseColour`, but throws on what is not a colour. */

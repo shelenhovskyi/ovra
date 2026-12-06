@@ -499,11 +499,11 @@ const FONTS: Record<string, string> = {
   mono: 'ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace',
 };
 
-/** A font family from a person or a file: letters, digits, spaces, commas, quotes and dashes only. */
+/** Font families from a person or a file, comma separated: letters, digits, spaces, dots and dashes only, each quoted here. */
 function family(name: string): string | null {
-  const clean = name.trim();
-  if (!clean || clean.length > 200 || !/^[\w\s,"'.-]+$/.test(clean)) return null;
-  return /[,"']/.test(clean) ? clean : `"${clean}"`;
+  const names = name.split(",").map((n) => n.trim());
+  if (name.length > 200 || !names.every((n) => /^[\w .-]{1,60}$/.test(n))) return null;
+  return names.map((n) => `"${n}"`).join(", ");
 }
 
 /** The shared (scheme-free) tokens a theme sets. */
@@ -522,8 +522,9 @@ function sharedTokens(theme: Theme): Colours {
   }
   if (theme.density && theme.density !== "regular") Object.assign(out, DENSITY[theme.density]);
   if (theme.font && theme.font !== "system") {
-    const f = FONTS[theme.font] ?? family(theme.font);
-    if (f) out.font = FONTS[theme.font] ? f : `${f}, system-ui, sans-serif`;
+    const named = Object.hasOwn(FONTS, theme.font) ? FONTS[theme.font] : undefined;
+    const f = named ?? family(theme.font);
+    if (f) out.font = named ? f : `${f}, system-ui, sans-serif`;
   }
   if (theme.codeFont && theme.codeFont !== "system") {
     const f = family(theme.codeFont);
@@ -604,6 +605,8 @@ function more(c: Colours): Colours {
     separator: withAlpha(text, Math.min(1, alpha)),
     "ctl-edge": edge,
     "island-ring": `0 0 0 1px ${withAlpha(text, Math.min(1, alpha))}`,
+    "card-shadow": `0 16px 40px -16px rgba(0, 0, 0, 0.5), 0 0 0 1px ${withAlpha(text, Math.min(1, alpha))}`,
+    shadow: `0 24px 64px -20px rgba(0, 0, 0, 0.5), 0 0 0 1px ${withAlpha(text, Math.min(1, alpha))}`,
   };
 }
 

@@ -247,8 +247,11 @@ fonts and text size (`ui/src/look/themes.ts`). `look/look.svelte.ts` sets
 Settings > General) and lays the chosen theme over theme.css in one
 `<style id="ovra-theme">`; its rules carry `[data-theme]` and so outrank
 theme.css. Tints, menu fill, edges and shadows follow the colours a theme
-sets unless it sets them itself. Code that copies tokens (terminal, editor,
-diagrams) listens with `onLookChange`, never to the system's media query.
+sets unless it sets them itself. Code that copies tokens (the terminal, the
+fields' pill layer) listens with `onLookChange`; code that asks light or dark
+reads `look.scheme`, never the system's media query (an open editor and a
+drawn diagram take a new scheme when next opened). Before the module runs,
+theme.css takes light tokens from the media query, so no dark frame flashes.
 
 A theme file (`*.ovra-theme.json`, `look/file.ts`) keeps only known colour
 tokens with colour values and font names of plain characters, so a file or
