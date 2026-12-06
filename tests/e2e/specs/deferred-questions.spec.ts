@@ -32,14 +32,15 @@ test("an agent's questions wait on the Coordinator page, one row each, and Send 
   await expect(questions.getByRole("radio", { name: /Redraw at @3x/ })).toContainText("needs the designer's files");
   await questions.getByRole("radio", { name: /Redraw at @3x/ }).click();
   await expect(rows.first()).toContainText("Redraw at @3x");
-  // In a short window the open question scrolls inside the pinned list, but Send stays whole in sight.
+  // The questions are the conversation's last message: in a short window the open one scrolls with the talk, but Send stays whole in sight.
   await page.setViewportSize({ width: 1100, height: 560 });
   const send = questions.getByRole("button", { name: "Send 2 answers" });
+  await expect(coordinator.locator(".dock [data-testid=coordinator-waits]")).toHaveCount(0);
   const cut = await send.evaluate((button) => {
-    const list = button.closest<HTMLElement>("[data-testid=coordinator-waits]");
-    if (!list) return "no list";
-    const [b, l] = [button.getBoundingClientRect(), list.getBoundingClientRect()];
-    return list.scrollHeight > list.clientHeight && (b.top < l.top || b.bottom > l.bottom) ? "cut" : "whole";
+    const body = button.closest<HTMLElement>("[data-testid=centre-body]");
+    if (!body) return "no body";
+    const [b, l] = [button.getBoundingClientRect(), body.getBoundingClientRect()];
+    return b.top < l.top || b.bottom > l.bottom ? "cut" : "whole";
   });
   expect(cut).toBe("whole");
   await send.click();

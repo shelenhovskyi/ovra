@@ -320,6 +320,12 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
     min-width: 0;
     overflow-wrap: anywhere;
   }
+  /* Closed, a question is one line (its whole text in the tooltip); Reply opens it in full (owner, 2026-12-06). */
+  .row[aria-expanded="false"] .q {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
   .a {
     flex: none;
     max-width: 45%;
@@ -398,7 +404,7 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
     font: var(--t-caption) !important;
     font-weight: 400 !important;
   }
-  /* Send stays in sight at the bottom of the pinned list while its questions scroll (owner 2026-12-06). */
+  /* Send stays in sight at the bottom of the conversation while its questions scroll (owner 2026-12-06). */
   .send {
     position: sticky;
     bottom: 0;

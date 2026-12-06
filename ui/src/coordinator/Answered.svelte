@@ -4,9 +4,14 @@
 // Change right after it (another option, or the task to say it there), and
 // "You allowed …" with Undo, which takes the sites out of the project's
 // network list again and tells the task on its board. No "Got it": the rows
-// go by themselves (owner, 2026-12-06: two stacked buttons said nothing).
+// go by themselves (owner, 2026-12-06: two stacked buttons said nothing),
+// SHOWN_MS after they show, not while the pointer or focus is on them
+// (owner, 2026-12-06, variant A: they took room under the questions). The
+// sites stay in Settings > Access and the task's access chip after that.
+import { onDestroy } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { taskBoards } from "../board/boards.svelte";
+import { duration } from "../kit/motion";
 import type { ProjectId } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import { type Answered, changeNote, undoNote } from "./questions";
@@ -18,6 +23,46 @@ const { transport, workspace } = useOvra();
 const boards = taskBoards(transport);
 const open = new SvelteSet<string>();
 let failed = $state<string | null>(null);
+
+/** How long a line stays before it fades. */
+const SHOWN_MS = 10_000;
+/** Lines fading out now. */
+const going = new SvelteSet<string>();
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+let held = $state(false);
+
+function leave(key: string): void {
+  going.add(key);
+  timers.set(
+    key,
+    setTimeout(() => {
+      timers.delete(key);
+      going.delete(key);
+      onseen([key]);
+    }, duration("--dur-3")),
+  );
+}
+
+// Each line's own clock starts when it shows; hovering or focusing the block stops every clock, leaving restarts them.
+$effect(() => {
+  const keys = new Set(rows.map((r) => r.key));
+  for (const [key, timer] of timers)
+    if (!keys.has(key) || held) {
+      clearTimeout(timer);
+      timers.delete(key);
+      going.delete(key);
+    }
+  if (held) return;
+  for (const key of keys)
+    if (!timers.has(key))
+      timers.set(
+        key,
+        setTimeout(() => leave(key), SHOWN_MS),
+      );
+});
+onDestroy(() => {
+  for (const timer of timers.values()) clearTimeout(timer);
+});
 
 function said(row: Answered): string {
   if (row.sites)
@@ -63,10 +108,18 @@ function changeRow(row: Answered): void {
 </script>
 
 {#if rows.length > 0}
-  <section class="answered" aria-label="You decided" data-testid="coordinator-answered">
+  <section
+    class="answered"
+    aria-label="You decided"
+    data-testid="coordinator-answered"
+    onpointerenter={() => (held = true)}
+    onpointerleave={() => (held = false)}
+    onfocusin={() => (held = true)}
+    onfocusout={(e) => (held = e.currentTarget.contains(e.relatedTarget as Node | null))}
+  >
     <ul class="box">
       {#each rows as row (row.key)}
-        <li data-testid="coordinator-answered-row">
+        <li data-testid="coordinator-answered-row" class:going={going.has(row.key)}>
           <div class="row">
             <span class="a" title={row.question.body.kind === "question" ? row.question.body.text : undefined}>{said(row)}</span>
             {#if row.sites}
@@ -99,6 +152,12 @@ function changeRow(row: Answered): void {
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  li {
+    transition: opacity var(--dur-3) var(--ease-out);
+  }
+  li.going {
+    opacity: 0;
   }
   .row {
     display: flex;

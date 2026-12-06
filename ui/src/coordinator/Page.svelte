@@ -158,7 +158,7 @@ const decidedRows = $derived.by(() => {
     if (role.kind === "coordinator" && inProject(session)) tasks.set(role.task, session);
   return decided(boards.entries, tasks, seen, Date.now());
 });
-/** What the person decided here in the last hour (variant 8 A), each with Change or Undo, until Got it. */
+/** What the person decided here a moment ago (variant 8 A), each with Change or Undo, until its line fades. */
 const answeredRows = $derived.by(() => {
   const tasks = new Map<string, string>();
   for (const [session, role] of sessions.roles)
@@ -693,10 +693,12 @@ export function focus(): void {
             </li>
           {/if}
         </ol>
+        <!-- What waits is the conversation's last message, not pinned over it: new lines push it to the end again until it is answered (owner, 2026-12-06). -->
+        {@render waitsNow()}
       </div>
     {/snippet}
     <!-- No announce on a start: the conversation is a log and reads its Started line itself (A11Y-3). -->
-    {#snippet dock()}{@render waitsNow()}<Box bind:this={field} {project} id="coordinator-dock" />{/snippet}
+    {#snippet dock()}<Box bind:this={field} {project} id="coordinator-dock" />{/snippet}
   </Centre>
   <ReplyPoint root={talk} onreply={replyTo} />
 {/if}
@@ -706,7 +708,7 @@ export function focus(): void {
     >{titleOf(session)}</button
   >{/snippet}
 
-<!-- What waits for the person now: last, or just above their latest line. -->
+<!-- What waits for the person now: always the conversation's last message. -->
 {#snippet waitsNow()}
   {#if rows.length > 0 || asked.length > 0 || decidedRows.length > 0 || answeredRows.length > 0 || proposals.length > 0 || away}
     <section class="waits-now" aria-label="Waits for you" data-testid="coordinator-waits" in:rise>
@@ -758,18 +760,15 @@ export function focus(): void {
 {/snippet}
 
 <style>
-  /* What waits, pinned above the box: out of the conversation's order, and it scrolls on its own when long.
-     A hairline above it: the conversation's last line, cut where it scrolls under, reads as an edge. */
+  /* What waits, the conversation's last message: a hairline sets it off from the talk above. */
   .waits-now {
-    /* The answer fields' pill layers (ContextInput) are placed in it, so they scroll and clip with it. */
+    /* The answer fields' pill layers (ContextInput) are placed in it, so they scroll with it. */
     position: relative;
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    max-height: 40vh;
-    margin-bottom: var(--sp-2);
+    margin-top: var(--sp-4);
     padding-top: var(--sp-3);
-    overflow-y: auto;
     border-top: 1px solid var(--separator);
   }
   .waits-now > p {

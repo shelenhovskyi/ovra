@@ -578,7 +578,7 @@ it("offers another Claude account on this computer when this project's is signed
   expect(core.sent("agents.set_default_account")[0]?.params).toEqual({ account: "account-1" });
 });
 
-it("pins what waits above the box, out of the conversation, which keeps its own order", async () => {
+it("keeps what waits as the conversation's last message, after every new line", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Broken build", { state: "failed", message: "exit 1" });
   const workspace = new Workspace();
@@ -590,15 +590,19 @@ it("pins what waits above the box, out of the conversation, which keeps its own 
       .slice(1)
       .map((li) => (li.classList.contains("you") ? "you" : "said"));
   const waits = () => target.querySelector("[data-testid=coordinator-waits]");
-  // What waits sits right above the box, never in the conversation.
-  expect(waits()?.closest(".dock")?.querySelector("#coordinator-dock")).not.toBeNull();
+  const last = () =>
+    waits()?.previousElementSibling?.classList.contains("talk") && waits()?.nextElementSibling === null;
+  // What waits is the conversation's last message: not pinned over it, not among its lines.
+  expect(waits()?.closest(".dock")).toBeNull();
   expect(target.querySelector(".talk [data-testid=coordinator-waits]")).toBeNull();
+  expect(last()).toBe(true);
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Fix the build");
   await settle();
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "these");
   await settle();
-  // The conversation only grows at its end.
+  // The conversation only grows at its end, and what waits moves after the new lines.
   expect(talk()).toEqual(["you", "said", "you", "said"]);
+  expect(last()).toBe(true);
 });
 
 it("says how much the Coordinator decides alone, and set to ask first starts a task on the person's Start", async () => {
@@ -712,6 +716,59 @@ it("says the sites the person allowed, and Undo takes them out of the network li
     "Undid my answer to b1: appleid.apple.com no longer allowed.",
   ]);
   expect(target.querySelector('[data-testid="coordinator-answered-row"]')).toBeNull();
+});
+
+it("lets a line of what the person decided fade after 10 s, but not while the pointer is on it", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    const core = new FakeAgentCore();
+    const lead = core.addSession("p1", "Sign in with Apple", { state: "working" });
+    core.tasks.push({
+      id: "t1",
+      project: "p1",
+      coordinator: lead.id,
+      workers: [],
+      limits: { max_workers: 3, budget_micro_usd: null },
+      spent_micro_usd: 0,
+    });
+    core.boards.set("t1", [
+      {
+        id: "b1",
+        author: { kind: "worker", name: "apple-server" },
+        body: { kind: "question", to: { kind: "person" }, text: "Which one?", options: ["Web", "Phone"] },
+      },
+      {
+        id: "b2",
+        author: { kind: "person" },
+        body: { kind: "answer", question: "b1", text: "Web" },
+        at_ms: Date.now(),
+      },
+    ]);
+    const workspace = new Workspace();
+    workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+    app = mount(TestHost, { target, props: { transport: core, workspace } });
+    await settle();
+    const row = () => target.querySelector('[data-testid="coordinator-answered-row"]');
+    const block = target.querySelector<HTMLElement>('[data-testid="coordinator-answered"]');
+    expect(row()?.textContent).toContain("You answered: Web");
+    block?.dispatchEvent(new PointerEvent("pointerenter"));
+    await settle();
+    vi.advanceTimersByTime(30_000);
+    await settle();
+    expect(row()).not.toBeNull();
+    block?.dispatchEvent(new PointerEvent("pointerleave"));
+    await settle();
+    vi.advanceTimersByTime(9_000);
+    await settle();
+    expect(row()).not.toBeNull();
+    vi.advanceTimersByTime(1_000);
+    await settle();
+    vi.advanceTimersByTime(1_000);
+    await settle();
+    expect(row()).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("says when it kept a task's work itself, its check passed, with Undo", async () => {
