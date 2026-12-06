@@ -4,8 +4,10 @@
 // folder…". Picking a folder shows what it brings; pressing Add is the
 // consent. An update that brings nothing more is added at once. What an
 // extension says is shown as plain text, never as HTML. Without a sandbox,
-// an extension's programs run only with its "Run without the sandbox".
+// an extension's programs run only with its "Run without the sandbox"; so does
+// a background command where the sandbox cannot hold one (macOS, Windows).
 import { tick, untrack } from "svelte";
+import { thisComputer } from "../access/here.svelte";
 import type { ExtInspected, ExtRow } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { openSettings } from "../settings/commands";
@@ -17,6 +19,8 @@ import { FolderInspector } from "./folder-inspector.svelte";
 import { parts, sentence } from "./said";
 
 const { transport, workspace } = useOvra();
+/** With the sandbox on, only a background command can need the choice: that sandbox cannot hold it. */
+const computer = thisComputer(transport);
 
 let rows = $state<ExtRow[] | null>(null);
 /** The extension whose page is shown. */
@@ -190,10 +194,13 @@ function line(row: ExtRow): string {
     />
   </div>
   <p class="note" data-testid="ext-needs-sandbox">
+    {#if computer.here.sandbox}The sandbox can't hold background commands on this system yet.{/if}
     {wide
       ? "Its program runs with your rights: it can read and change your files, .env included, and reach any site."
       : "Its programs run with your rights: they can read and change your files, .env included, and use the network."}
-    Or turn on the sandbox in <button type="button" class="link" onclick={() => openSettings("access")}>Access</button>.
+    {#if !computer.here.sandbox}
+      Or turn on the sandbox in <button type="button" class="link" onclick={() => openSettings("access")}>Access</button>.
+    {/if}
   </p>
 {/snippet}
 

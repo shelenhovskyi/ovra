@@ -302,7 +302,11 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
   can read and change your files, .env included, and reach any site." Without a sandbox
   the profile below, the cleared home and the `hosts` limit cannot be
   enforced; the cleared environment, the events and the cut-off still
-  apply. Without the choice, nothing runs.
+  apply. Without the choice, nothing runs. Where the sandbox is on but
+  cannot hold a background run (macOS, Windows for now), the person's
+  per-extension choice applies as where there is none, and the page says
+  why instead of pointing to the sandbox switch. Everywhere the sandbox
+  can hold it, it is always used, whatever the choice.
 - Profile: readable are the extension's folder, the interpreter's
   install folders (bound back where they sit in a hidden folder) and the
   system read-only, without homes, `/root`, `/srv`, `/opt`, mail, spool,
@@ -430,8 +434,8 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
   file rule and its process handling. Its data folder is
   `<data>/ext-data/<id>/`. Only the Linux sandbox holds a background run
   so far (`Sandbox::wraps_ext`); on macOS and Windows a background
-  command runs only by "Run without the sandbox" until their sandboxes
-  gain the profile.
+  command runs only by "Run without the sandbox", with their sandbox on
+  or off, until their sandboxes gain the profile.
 - UI: `ui/src/extensions/` (the page, and the placeholder that tells the
   app where to lay a screen's webview);
   `viewers/kind.ts` asks the registry before its own table; palette

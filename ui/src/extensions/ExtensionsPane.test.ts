@@ -56,6 +56,8 @@ function show(
     project?: boolean;
     refuse?: string;
     refuseSetting?: string;
+    /** This computer has a sandbox. */
+    sandbox?: boolean;
   } = {},
 ) {
   const calls: Request[] = [];
@@ -74,6 +76,10 @@ function show(
           if (opts.refuseSetting)
             return Promise.reject(new CoreError({ code: "bad_request", message: opts.refuseSetting }));
           return Promise.resolve({ type: "ok" });
+        case "setup.check": {
+          const sandbox = opts.sandbox ? { state: "available", quiet: true } : { state: "unavailable", reason: "off" };
+          return Promise.resolve({ type: "setup.report", data: { sandbox, sandbox_switch: true } });
+        }
         case "projects.folders":
           return Promise.resolve({ type: "projects.folders", data: { path: "/home/a", parent: "/home", folders: [] } });
         default:
@@ -243,6 +249,16 @@ it("a background command's risk is wider: it can reach any site", async () => {
   await settle();
   await add.click("[data-testid=ext-add-folder]");
   expect(said(add)).toBe(wide);
+  cleanup?.();
+  // With the sandbox on where it cannot hold a background command, it does
+  // not send the person to turn it on.
+  const held = show({ rows: [{ ...CSV, needs_sandbox: true, background }], sandbox: true });
+  await settle();
+  await held.click("[data-ext='acme.csv-table'] .open");
+  expect(said(held)).toBe(
+    "The sandbox can't hold background commands on this system yet. Its program runs with your rights: it can read and change your files, .env included, and reach any site.",
+  );
+  expect(held.q("[data-testid=ext-needs-sandbox] button")).toBeNull();
 });
 
 it("an extension's page is titled by Settings, one way back, and keeps the focus", async () => {

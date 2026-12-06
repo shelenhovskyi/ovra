@@ -78,8 +78,10 @@ like ADR 0007 servers.
   formatters, linters and background command run only when the person
   turned on "Run without the sandbox" for it, on its page or at Add,
   with the risk said at that moment. It is off by default and cleared by
-  an update that adds reach. Where there is a sandbox, it is always
-  used, whatever the choice.
+  an update that adds reach. Where the sandbox is on but cannot hold a
+  background run (macOS, Windows for now), the choice applies to the
+  background command as where there is none. Everywhere the sandbox can
+  hold a program, it is always used, whatever the choice.
 - The formatters and linters of the built-in `ovra.languages` run
   unsandboxed where there is no sandbox, as its language servers do.
 - An unsandboxed run keeps every other rule (trusted project, bare name
