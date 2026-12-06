@@ -339,15 +339,6 @@ async fn storage(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<V
     ))
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn epoch_milliseconds_become_iso_times() {
-        assert_eq!(super::iso(1_765_044_000_123), "2025-12-06T18:00:00.123Z");
-        assert_eq!(super::iso(0), "1970-01-01T00:00:00.000Z");
-    }
-}
-
 async fn profile(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
     let args: ProfileArgs = parse(arguments)?;
     let seconds = args.seconds.unwrap_or(DEFAULT_SECONDS);
@@ -388,4 +379,13 @@ async fn profile(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<V
         answer["heap"] = json!({"used_bytes": used, "total_bytes": total});
     }
     Ok(content(&answer))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn epoch_milliseconds_become_iso_times() {
+        assert_eq!(super::iso(1_765_044_000_123), "2025-12-06T18:00:00.123Z");
+        assert_eq!(super::iso(0), "1970-01-01T00:00:00.000Z");
+    }
 }

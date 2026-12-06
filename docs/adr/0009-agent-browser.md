@@ -92,3 +92,12 @@ itself (`Network.loadNetworkResource`, without credentials), so through the
 session's network rules, at most 16 MiB each; a page keeps about 128 MiB of
 read maps and 64 MiB of map URLs (inline maps included), so a session's
 cost grows with its pages, and maps one stack at a time, with 16 waiting.
+
+## Amendment (2026-12-06): profiles
+
+`browser_profile` runs V8's sampling CPU profiler (1 ms) or its sampling
+heap profiler (32 KiB, then a collection, so what it lists is still alive)
+for 1 to 30 seconds and answers the 15 functions with the largest own share,
+mapped to the original sources as stacks are, plus the heap size. It reads
+only what the page's own scripts are, gives the agent no way to run code,
+and turns the profiler off again whether it succeeded or not.

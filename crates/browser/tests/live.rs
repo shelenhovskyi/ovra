@@ -15,8 +15,8 @@ use ovra_browser::ChromiumBrowser;
 use ovra_core::protocol::agents::SessionId;
 use ovra_core::protocol::browser::{FrameMetadata, MouseButton, PageId, PageInfo};
 use ovra_core::services::{
-    BoxFuture, Browser, BrowserSink, CommandLine, ElementRef, PageAction, ProfileNetwork, Result,
-    Sandbox, SandboxProfile, SandboxStatus,
+    BoxFuture, Browser, BrowserSink, CommandLine, ElementRef, PageAction, ProfileNetwork,
+    Profiling, Result, Sandbox, SandboxProfile, SandboxStatus,
 };
 
 const PAGE: &str = r#"<!doctype html><title>Live</title>
@@ -744,5 +744,71 @@ async fn the_real_chromium_maps_an_errors_stack_to_the_source() {
     assert_eq!((top.function.as_str(), top.line), ("add", 2), "{top:?}");
     let source = top.source.as_ref().expect("source");
     assert_eq!((source.path.as_str(), source.line), ("src/cart.ts", 41));
+    browser.end(&session);
+}
+
+/// A page that keeps one function busy and keeps what it makes.
+const BUSY: &str = r#"<!doctype html><title>Busy</title><script>
+window.kept = [];
+function spin() {
+  const end = performance.now() + 40;
+  let x = 0;
+  while (performance.now() < end) { x += Math.sqrt(x + 1); }
+  window.kept.push(new Array(20000).fill(x));
+  setTimeout(spin, 5);
+}
+spin();
+</script>"#;
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "runs the real Chromium: just browser-live"]
+async fn the_real_chromium_profiles_where_time_and_memory_go() {
+    let chromium = std::env::var_os("OVRA_BROWSER_LIVE").filter(|p| !p.is_empty());
+    let browser = ChromiumBrowser::new(Arc::new(PassThrough), chromium.map(Into::into));
+    let profile = SandboxProfile {
+        more_work_dirs: Vec::new(),
+        kind: ovra_core::services::ProfileKind::Browser,
+        agent_state: None,
+        project: None,
+        work_env: None,
+        grants: Vec::new(),
+        work_dir: std::env::temp_dir(),
+        work_dir_read_only: false,
+        read: Vec::new(),
+        write: Vec::new(),
+        expose: Vec::new(),
+        forward: Vec::new(),
+        network: ProfileNetwork::Blocked,
+    };
+    let (port, _) = serve(|_| BUSY.to_owned());
+    let sink: Arc<dyn BrowserSink> = Arc::new(Sink::default());
+    let session = SessionId("profile".into());
+    let page = browser
+        .open(
+            session.clone(),
+            profile,
+            format!("http://127.0.0.1:{port}/"),
+            None,
+            sink,
+        )
+        .await
+        .expect("open")
+        .id;
+    let cpu = browser
+        .profile(&page, Profiling::Cpu, 1)
+        .await
+        .expect("cpu");
+    let spin = cpu.top.iter().find(|l| l.function == "spin");
+    assert!(spin.is_some_and(|l| l.own >= 300), "{cpu:?}");
+    let heap = browser
+        .profile(&page, Profiling::Heap, 1)
+        .await
+        .expect("heap");
+    let (used, total) = heap.heap.expect("heap size");
+    assert!(used > 0 && total >= used, "{heap:?}");
+    assert!(
+        heap.top.iter().any(|l| l.function == "spin" && l.own > 0),
+        "{heap:?}"
+    );
     browser.end(&session);
 }
