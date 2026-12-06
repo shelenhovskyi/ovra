@@ -320,6 +320,12 @@ async fn a_coordinator_is_refused_any_tool_but_reading_and_ovras_own() {
         host.before_tool(None, &read).await,
         crate::agents::BeforeTool::Proceed
     );
+    // Tool search loads the schemas of Ovra's tools it has.
+    let search = crate::fakes::tool("ToolSearch", json!({"query": "board answer"}));
+    assert_eq!(
+        host.before_tool(None, &search).await,
+        crate::agents::BeforeTool::Proceed
+    );
     // Ovra's own tools keep their role rules, not this one.
     let spawn = crate::fakes::tool("mcp__ovra__spawn_agent", json!({}));
     assert!(!matches!(

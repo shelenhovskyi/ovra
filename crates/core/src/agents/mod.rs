@@ -2270,8 +2270,9 @@ impl AgentHost {
 pub(crate) const RESEARCH_TOOLS: [&str; 4] = ["Read", "Grep", "Glob", WEB_SEARCH];
 const WEB_SEARCH: &str = "WebSearch";
 /// What a coordinator may call besides Ovra's own tools: the runtime's
-/// `--tools` for it (`agent-runtime`, `launch.rs`).
-const COORDINATOR_TOOLS: [&str; 3] = ["Read", "Grep", "Glob"];
+/// `--tools` for it (`agent-runtime`, `launch.rs`). `ToolSearch` loads the
+/// schemas of Ovra tools it already has (`docs/specs/tool-groups.md`).
+const COORDINATOR_TOOLS: [&str; 4] = ["Read", "Grep", "Glob", "ToolSearch"];
 /// What an ACP agent may ask to do in a research session, by kind (its
 /// calls are named `acp:<kind>`): read, search and think, never run, edit,
 /// fetch or call an MCP server's tool (`acp:other`), with or without
