@@ -441,7 +441,7 @@ fn a_sign_in_adds_only_a_loopback_listener() {
         root.profile_text(&plan).replace(&key, "SIGN-IN-KEY")
     );
     // What it writes: its empty folder, the login file with its sibling and
-    // lock, and nothing of the person's projects.
+    // locks, and nothing of the person's projects.
     assert!(plan.write.contains(&work_dir));
     assert!(plan.write_files.contains(&config.join(".credentials.json")));
     assert_eq!(
