@@ -1,7 +1,9 @@
 <script lang="ts">
 // Asks the person, wherever they are in Ovra, whether the phone that used the
 // pairing code may connect; and, while phone access is on, says so in the
-// footer. Deny has the focus: allowing takes a deliberate choice.
+// footer. Deny has the focus: allowing takes a deliberate choice. A scrim
+// dims the window under it (over Settings too, where pairing starts) and
+// takes no answer: only Deny or Allow does.
 import { tick, untrack } from "svelte";
 import { openSettings } from "../settings/commands";
 import { useOvra } from "../shell/context";
@@ -13,6 +15,14 @@ const phone = new PhoneAccess(transport);
 $effect(() => untrack(() => phone.follow()));
 
 let deny = $state<HTMLButtonElement>();
+let allow = $state<HTMLButtonElement>();
+
+/** Tab stays on the two answers: the window under the scrim waits. */
+function onkeydown(event: KeyboardEvent): void {
+  if (event.code !== "Tab") return;
+  event.preventDefault();
+  (document.activeElement === deny ? allow : deny)?.focus();
+}
 $effect(() => {
   if (!phone.request) return;
   void tick().then(() => deny?.focus());
@@ -27,7 +37,12 @@ const connected = $derived(phone.status?.connected ?? 0);
   >
 {/if}
 {#if phone.request}
-  <div class="prompt" role="alertdialog" aria-labelledby="pair-title" aria-describedby="pair-line pair-warn" data-testid="pairing-prompt">
+  <div class="scrim" data-testid="pairing-scrim"></div>
+  <div class="prompt" role="alertdialog" aria-modal="true" aria-labelledby="pair-title" aria-describedby="pair-line pair-warn"
+    data-testid="pairing-prompt"
+    tabindex="-1"
+    {onkeydown}
+  >
     <h2 id="pair-title">Let “{phone.request.name}” connect?</h2>
     <p id="pair-line">Your phone should show the same code:</p>
     <p class="code" data-testid="pairing-code">{phone.request.code}</p>
@@ -35,7 +50,7 @@ const connected = $derived(phone.status?.connected ?? 0);
     <p class="hint">It will see your agents, answer their requests, send them messages and stop them.</p>
     <div class="actions">
       <button class="btn" type="button" bind:this={deny} onclick={() => void phone.answer(false)}>Deny</button>
-      <button type="button" class="btn primary" onclick={() => void phone.answer(true)}>Allow</button>
+      <button type="button" class="btn primary" bind:this={allow} onclick={() => void phone.answer(true)}>Allow</button>
     </div>
   </div>
 {/if}
@@ -53,11 +68,24 @@ const connected = $derived(phone.status?.connected ?? 0);
   .indicator:hover {
     color: var(--text);
   }
+  /* The scrim and the prompt sit above Settings (90, 91), where pairing
+     usually starts, and under the approvals banner (1000). */
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 119;
+    background: var(--scrim);
+    animation: fade var(--dur-2) var(--ease-out);
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
   .prompt {
     position: fixed;
     top: 20%;
     left: 50%;
-    /* Above Settings (90, 91), where pairing usually starts. */
     z-index: 120;
     width: min(360px, calc(100vw - 32px));
     padding: var(--sp-4);

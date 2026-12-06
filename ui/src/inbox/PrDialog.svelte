@@ -255,7 +255,7 @@ function onkeydown(event: KeyboardEvent): void {
     font-size: 14px;
   }
   dialog::backdrop {
-    background: color-mix(in srgb, var(--s0) 55%, transparent);
+    background: var(--scrim);
   }
   dialog > * + * {
     margin-top: var(--sp-3);
