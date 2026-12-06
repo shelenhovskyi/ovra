@@ -953,3 +953,30 @@ async fn a_new_run_decides_as_full_access_until_it_says_it_runs_in_auto_mode() {
         Decision::Allow
     );
 }
+
+#[tokio::test]
+async fn launched_in_auto_mode_the_hook_asks_about_files_before_the_agent_says_so() {
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(ScriptedAgent::default()))
+        .build();
+    project(&core).await;
+    let mut rx = core.subscribe();
+    let mut begin = start("x");
+    begin["params"]["access"] = json!("auto");
+    ok(&core, begin).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    // No first line named the mode: the classifier may still decide what
+    // the hook lets through, so Ovra's path checks answer through the ask.
+    let key = crate::fakes::tool("Read", json!({"file_path": "/home/me/.ssh/id_rsa"}));
+    assert!(matches!(
+        host(&core).before_tool(None, &key).await,
+        crate::agents::BeforeTool::Ask(_)
+    ));
+    // Nor when it names another mode: the hook still asks.
+    host(&core).auto_mode(false);
+    assert!(matches!(
+        host(&core).before_tool(None, &key).await,
+        crate::agents::BeforeTool::Ask(_)
+    ));
+}

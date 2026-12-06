@@ -38,8 +38,9 @@ an organization that turned it off), the `system/init` line reports
 another permission mode. The session then runs with Full access's
 rules (`policy/full.rs`), as do agents without auto mode (the fake
 agent, ACP agents); the task's access chip is to say "Auto is not
-available for this model" once (step 4). In auto mode the hook lets
-through only the commands and other tools the classifier decides; file
+available for this model" once (step 4). For any run launched in auto mode the hook lets
+through only the commands and other tools the classifier decides (the
+first line decides only whether it decides any); file
 tools and everything a rule of Ovra's decides are asked through the
 hook, so Ovra's own checks answer them (keys, Ovra's data, a level the
 person lowered while the agent runs).

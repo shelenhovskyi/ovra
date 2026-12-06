@@ -1576,9 +1576,13 @@ impl AgentHost {
         };
         let mut contained = None;
         if !name.starts_with(crate::orchestration::IDE_TOOL_PREFIX) {
+            // Launched in auto mode, whether or not its first line said so:
+            // the classifier would decide what the hook lets through.
             let auto_mode = self
                 .sessions
-                .find(&self.session, |s| s.auto_mode())
+                .find(&self.session, |s| {
+                    s.auto_mode() || s.spec().is_some_and(|spec| spec.auto_mode)
+                })
                 .unwrap_or(false);
             let decided = self.policy_and_why(tool, true).map(|(d, _)| d);
             // In Claude's auto mode a call the hook lets through is decided

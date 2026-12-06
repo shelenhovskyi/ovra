@@ -1599,8 +1599,15 @@ async fn run(
     // which only directs workers.
     let tasks = mode != SessionMode::Research && launch.tools != Some(ToolRole::Coordinator);
     let person_env = person_env(ctx, core.as_ref(), &project, agent, unsandboxed && tasks).await;
-    // Auto: Claude's own auto mode decides its calls (ADR 0032).
-    let auto_mode = outside_sandbox && access == Some(AccessLevel::Auto);
+    // Auto: Claude's own auto mode decides its calls (ADR 0032); the
+    // runtime launches only a Claude task this way, never a research
+    // session, a coordinator or a terminal session (`launch::with_mode`).
+    let auto_mode = outside_sandbox
+        && access == Some(AccessLevel::Auto)
+        && agent == AgentKind::Claude
+        && !target.terminal
+        && mode != SessionMode::Research
+        && launch.tools != Some(ToolRole::Coordinator);
     let spec = AgentSpec {
         session: id.clone(),
         agent,

@@ -18,6 +18,8 @@ const OUTSIDE: AccessLevel[] = ["auto", "full_access", "bypass"];
 const ORDER: AccessLevel[] = ["ask_first", "edit_files", "work_alone", "auto", "full_access", "bypass"];
 
 function looser(level: AccessLevel, than: AccessLevel | null | undefined): boolean {
+  // Auto drops Full access's "Always asks" list for commands: either way is a loosening.
+  if ((level === "auto" && than === "full_access") || (level === "full_access" && than === "auto")) return true;
   return ORDER.indexOf(level) > ORDER.indexOf(than ?? "ask_first");
 }
 
