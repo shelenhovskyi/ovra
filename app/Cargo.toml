@@ -17,12 +17,12 @@ name = "ovra"
 path = "src/main.rs"
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
-sha2 = "0.10"
+tauri-build = { version = "=2.7.6", features = [] }
+sha2 = "=0.10.9"
 
 [dev-dependencies]
 insta.workspace = true
-tempfile = "3"
+tempfile = "=3.27.0"
 
 [dependencies]
 ovra-core.workspace = true
@@ -52,33 +52,33 @@ serde.workspace = true
 serde_json.workspace = true
 # `unstable`: child webviews for extension screens (`src/screens.rs`,
 # `Window::add_child`); covered by the screens' security re-test on upgrade.
-tauri = { version = "2", features = ["tray-icon", "image-png", "unstable"] }
-tauri-plugin-dialog = "2"
+tauri = { version = "=2.12.7", features = ["tray-icon", "image-png", "unstable"] }
+tauri-plugin-dialog = "=2.8.4"
 # The shortcut that brings Ovra up from any app (`src/outside.rs`).
-tauri-plugin-global-shortcut = "2"
-tauri-plugin-notification = "2"
+tauri-plugin-global-shortcut = "=2.4.1"
+tauri-plugin-notification = "=2.8.1"
 # A second launch brings the running Ovra up and quits (`src/main.rs`).
-tauri-plugin-single-instance = "2"
+tauri-plugin-single-instance = "=2.5.5"
 # Remembers each window's size, place and maximized state between runs.
-tauri-plugin-window-state = "2"
+tauri-plugin-window-state = "=2.5.0"
 tokio = { workspace = true, features = ["sync", "time"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Extension screens on WebKitGTK (`src/screens/linux.rs`): their settings,
 # permission requests and place over the main webview. The versions Tauri
 # uses.
-gtk = "0.18"
-webkit2gtk = { version = "2.0", features = ["v2_40"] }
+gtk = "=0.18.2"
+webkit2gtk = { version = "=2.0.2", features = ["v2_40"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Turns WebKit's 60 fps cap off on ProMotion displays (`src/frame_rate.rs`).
-objc2 = "0.6"
+objc2 = "=0.6.5"
 # System notifications with Allow once / Deny (`src/notices/mac.rs`) and the
 # file promise a dropped screenshot hands only to Ovra (`src/drop_promise.rs`).
-block2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSFilePromiseReceiver", "NSPasteboard"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSError", "NSOperation", "NSSet", "NSString", "NSURL"] }
-objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "bitflags", "UNNotification", "UNNotificationAction", "UNNotificationCategory", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
+block2 = "=0.6.2"
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "block2", "NSFilePromiseReceiver", "NSPasteboard"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSError", "NSOperation", "NSSet", "NSString", "NSURL"] }
+objc2-user-notifications = { version = "=0.3.2", default-features = false, features = ["std", "block2", "bitflags", "UNNotification", "UNNotificationAction", "UNNotificationCategory", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 
 # The workspace forbids `unsafe`; only `src/frame_rate.rs`, `src/notices/mac.rs`
 # and `src/drop_promise.rs` (macOS APIs) and `version` in
