@@ -3,7 +3,6 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { SimulatorStatus } from "../lib/protocol/simulator";
 import { CoreError, type Transport } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
-import { handleShowTerminal } from "../terminal/open-in";
 import TestHost from "./TestHost.svelte";
 
 // jsdom has no ResizeObserver, which `bind:clientWidth` uses.
@@ -82,50 +81,29 @@ it("says in the stage why the screen does not show, without the error code", asy
   expect(document.querySelector('[role="alert"]')).toBeNull();
 });
 
-it("installs AXe in the project's terminal and shows it there", async () => {
+it("installs AXe in the tab and says when taps work", async () => {
   vi.useFakeTimers();
-  const calls: { method: string; params?: unknown }[] = [];
+  let done: (() => void) | null = null;
   const transport: Transport = {
-    call: ((request: { method: string; params?: unknown }) => {
-      calls.push(request);
-      if (request.method === "simulator.install_axe")
-        return Promise.resolve({
-          type: "terminals.opened",
-          data: { id: "t1" },
-        });
-      return Promise.resolve({
-        type: "simulator.screen",
-        data: { png: PNG, width: 9, height: 19 },
-      });
+    call: ((request: { method: string }) => {
+      if (request.method === "simulator.install_axe") return new Promise((ok) => (done = () => ok({ type: "ok" })));
+      return Promise.resolve({ type: "simulator.screen", data: { png: PNG, width: 9, height: 19 } });
     }) as unknown as Transport["call"],
     onEvent: () => () => {},
   };
-  const shown: string[] = [];
-  const stop = handleShowTerminal((id, title) => {
-    shown.push(`${id} ${title}`);
-    return true;
-  });
-  const workspace = new Workspace();
-  app = mount(TestHost, {
-    target: document.body,
-    props: { transport, workspace, status: { ...running(), touch: false } },
-  });
+  const props = $state({ transport, workspace: new Workspace(), status: { ...running(), touch: false } });
+  app = mount(TestHost, { target: document.body, props });
   await vi.advanceTimersByTimeAsync(0);
   flushSync();
-  const install = [...document.querySelectorAll("button")].find((b) => b.textContent === "Install AXe");
-  install?.click();
+  const line = () => document.querySelector('[data-testid="simulator-axe"]')?.textContent?.trim();
+  [...document.querySelectorAll("button")].find((b) => b.textContent === "Install AXe")?.click();
+  flushSync();
+  expect(line()).toBe("Installing AXe with Homebrew…");
+  (done as (() => void) | null)?.();
   await vi.advanceTimersByTimeAsync(0);
-  stop();
-  expect(calls.find((c) => c.method === "simulator.install_axe")?.params).toEqual({
-    project: "p1",
-    size: { cols: 100, rows: 30 },
-  });
-  expect(shown).toEqual(["t1 Install AXe"]);
-  expect(workspace.side).toMatchObject({
-    open: true,
-    tab: "terminal",
-    scope: "project",
-  });
+  props.status = running();
+  flushSync();
+  expect(line()).toBe("AXe is installed: click to tap, type to enter text.");
 });
 
 it("passes Backspace on as a key after the text typed before it", async () => {

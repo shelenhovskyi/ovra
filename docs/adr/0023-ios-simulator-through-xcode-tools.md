@@ -32,8 +32,9 @@ the app running in Apple's iOS Simulator beside the conversation. Options
   Ovra never bundles or downloads either; other systems answer "not
   available". Amended 2026-12-04 (owner's choice): the tab's Install AXe
   button runs the person's own Homebrew (`brew install
-  cameroncooke/axe/axe`, fixed arguments) in a terminal of the project the
-  person sees, so AXe comes from Homebrew, not from Ovra. An `axe` on
+  cameroncooke/axe/axe`, fixed arguments) in the background and the tab
+  says the result (2026-12-06: the owner found a terminal of brew output
+  confusing), so AXe comes from Homebrew, not from Ovra. An `axe` on
   `PATH` counts only when `axe --version` succeeds, so a version manager's
   shim with no version set (mise) does not hide a working one.
 - The tools run as the person, outside the sandbox, like `gh` in

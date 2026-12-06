@@ -1,7 +1,5 @@
 // Mirrors crates/core/src/protocol/simulator.rs.
 
-import type { TerminalId, TermSize } from "./terminals";
-
 /** A simulator's UDID. */
 export type DeviceId = string;
 
@@ -67,8 +65,8 @@ export type SimulatorRequest =
   | { method: "simulator.screen"; params: { device: DeviceId } }
   /** Shows it in Xcode's Simulator window too. */
   | { method: "simulator.window"; params: { device: DeviceId } }
-  /** Installs AXe with the person's Homebrew in a new terminal of `project`; answers `terminals.opened`. */
-  | { method: "simulator.install_axe"; params: { project: string; size: TermSize } }
+  /** Installs AXe with the person's Homebrew; answers ok once it works. */
+  | { method: "simulator.install_axe"; params: Record<string, never> }
   | { method: "simulator.input"; params: { device: DeviceId; input: SimInput } };
 
 export type SimulatorResponse =
@@ -79,6 +77,4 @@ export type SimulatorResponseFor<M extends SimulatorRequest["method"]> = M exten
   ? Extract<SimulatorResponse, { type: "simulator.status" }>
   : M extends "simulator.screen"
     ? Extract<SimulatorResponse, { type: "simulator.screen" }>
-    : M extends "simulator.install_axe"
-      ? { type: "terminals.opened"; data: { id: TerminalId } }
-      : { type: "ok" };
+    : { type: "ok" };

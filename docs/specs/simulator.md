@@ -18,12 +18,14 @@ version.
   the screen. Until the first screenshot comes the screen's place says
   so, and why when it fails.
 - Open in Simulator shows the device in Xcode's Simulator window too (the
-  Simulator.app of `xcode-select -p`, else of `/Applications/Xcode*.app`),
+  Simulator.app of `xcode-select -p`, else of `/Applications/Xcode*.app`;
+  from Xcode 27, which has none, its Device Hub),
   for signing in and typing.
 - Without AXe: the screen still shows; one line says taps and typing need
   AXe, with an Install AXe button that runs `brew install
-  cameroncooke/axe/axe` in the project's terminal and shows it (ADR 0023,
-  amended 2026-12-04). Backspace, Delete, Escape, the arrows and
+  cameroncooke/axe/axe` in the background; the line says "Installing AXe
+  with Homebrew…", then that taps work or why it failed (ADR 0023,
+  amended 2026-12-04, 2026-12-06). Backspace, Delete, Escape, the arrows and
   Command-A go in as keys; Tab leaves the screen.
 - Same in the task's and the project's scope: there is one simulator.
 
@@ -36,8 +38,8 @@ version.
 - `simulator.screen {device}` -> `simulator.screen {png, width, height}`
   (`png` base64; pixels).
 - `simulator.window {device}` -> ok: the running device in Simulator.app.
-- `simulator.install_axe {project, size}` -> `terminals.opened {id}`: the
-  person's Homebrew installs AXe in a new terminal of the project.
+- `simulator.install_axe {}` -> ok once AXe installed by the person's
+  Homebrew starts; an error saying why otherwise.
 - `simulator.input {device, input}` -> ok; `input` is `tap {x, y}`,
   `swipe {from_x, from_y, to_x, to_y}`, `text {text}`, `key {key, times}`
   (`return`, `backspace`, `delete`, `tab`, `escape`, arrows, `select_all`;

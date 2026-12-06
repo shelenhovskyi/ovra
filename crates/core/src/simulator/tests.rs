@@ -4,9 +4,7 @@ use std::sync::Arc;
 use serde_json::json;
 
 use crate::AgentInput;
-use crate::fakes::{
-    EchoTerminals, FakeSimulators, MemoryFs, MemoryProjects, MemorySecrets, ScriptedAgent, Step,
-};
+use crate::fakes::{FakeSimulators, MemoryFs, MemoryProjects, MemorySecrets, ScriptedAgent, Step};
 use crate::protocol::agents::{SandboxNetwork, SandboxReport, SessionId};
 use crate::protocol::permissions::PermissionsEvent;
 use crate::protocol::projects::{ProjectId, ProjectsRequest, ProjectsResponse};
@@ -22,14 +20,6 @@ const OTHER: &str = test_path!("/work/other");
 const IPHONE: &str = "A1B2C3D4-0000-4000-8000-000000000001";
 
 async fn fixture(files: &[&str], sims: FakeSimulators) -> (Core, ProjectId, Arc<FakeSimulators>) {
-    let (core, project, sims, _) = fixture_with_terminals(files, sims).await;
-    (core, project, sims)
-}
-
-async fn fixture_with_terminals(
-    files: &[&str],
-    sims: FakeSimulators,
-) -> (Core, ProjectId, Arc<FakeSimulators>, Arc<EchoTerminals>) {
     built(files, sims, None).await
 }
 
@@ -38,8 +28,7 @@ async fn built(
     files: &[&str],
     sims: FakeSimulators,
     network: Option<SandboxNetwork>,
-) -> (Core, ProjectId, Arc<FakeSimulators>, Arc<EchoTerminals>) {
-    let terminals = Arc::new(EchoTerminals::default());
+) -> (Core, ProjectId, Arc<FakeSimulators>) {
     let fs = Arc::new(MemoryFs::default());
     for path in files {
         fs.put(Path::new(ROOT), path, "");
@@ -61,7 +50,6 @@ async fn built(
         })
         .simulators(sims.clone())
         .secrets(Arc::new(MemorySecrets::default()))
-        .terminals(terminals.clone())
         .build();
     let added = core
         .handle(Request::Projects(ProjectsRequest::Add {
@@ -76,7 +64,7 @@ async fn built(
     let Ok(Response::Projects(ProjectsResponse::Project(project))) = added else {
         panic!("{added:?}");
     };
-    (core, project.id, sims, terminals)
+    (core, project.id, sims)
 }
 
 async fn call(core: &Core, value: serde_json::Value) -> Result<Response, ErrorCode> {
@@ -397,30 +385,22 @@ async fn a_planning_session_cannot_act() {
     );
 }
 
-/// The tab's Install AXe runs the person's Homebrew in a terminal they see.
+/// Install AXe answers once AXe works: the next status says taps work.
 #[tokio::test]
-async fn install_axe_runs_brew_in_a_terminal_of_the_project() {
-    let (core, project, _, terminals) = fixture_with_terminals(&[], FakeSimulators::mac()).await;
-    let size = json!({"cols": 80, "rows": 24});
-    let opened = call(
+async fn install_axe_answers_when_taps_work() {
+    let sims = FakeSimulators::mac();
+    if let Ok(mut found) = sims.found.lock() {
+        found.touch = false;
+    }
+    let (core, project, _) = fixture(&[], sims).await;
+    assert!(!status(&core, &project).await.found.touch);
+    let installed = call(
         &core,
-        json!({"method": "simulator.install_axe", "params": {"project": project, "size": size}}),
+        json!({"method": "simulator.install_axe", "params": {}}),
     )
     .await;
-    assert!(matches!(opened, Ok(Response::Terminals(_))), "{opened:?}");
-    let commands = terminals
-        .commands
-        .lock()
-        .map(|c| c.clone())
-        .unwrap_or_default();
-    let [(_, command)] = commands.as_slice() else {
-        panic!("{commands:?}");
-    };
-    assert_eq!(command.args, ["install", "cameroncooke/axe/axe"]);
-    assert_eq!(command.cwd, Path::new(ROOT));
-    let unknown =
-        json!({"method": "simulator.install_axe", "params": {"project": "nope", "size": size}});
-    assert_eq!(call(&core, unknown).await.err(), Some(ErrorCode::NotFound));
+    assert_eq!(installed, Ok(Response::Ok(OkResponse::Ok)));
+    assert!(status(&core, &project).await.found.touch);
 }
 
 #[tokio::test]
@@ -587,8 +567,7 @@ async fn ovra_types_a_kept_password_only_into_a_password_field_once_allowed() {
 #[tokio::test]
 async fn a_sandboxed_agent_runs_its_build_only_once_the_person_allows_it() {
     let files = ["App.xcodeproj/x", "build/App.app/Info.plist"];
-    let (core, _, sims, _) =
-        built(&files, FakeSimulators::mac(), Some(SandboxNetwork::Proxy)).await;
+    let (core, _, sims) = built(&files, FakeSimulators::mac(), Some(SandboxNetwork::Proxy)).await;
     let me = agent(&core, false).await;
     core.simulator_boot(&me, &iphone())
         .await
@@ -632,7 +611,7 @@ async fn a_sandboxed_agent_runs_its_build_only_once_the_person_allows_it() {
 #[tokio::test]
 async fn a_sandbox_with_an_open_network_asks_too_and_launch_asks_first() {
     let files = ["App.xcodeproj/x"];
-    let (core, _, _, _) = built(&files, FakeSimulators::mac(), Some(SandboxNetwork::Open)).await;
+    let (core, _, _) = built(&files, FakeSimulators::mac(), Some(SandboxNetwork::Open)).await;
     let me = agent(&core, false).await;
     core.simulator_boot(&me, &iphone())
         .await
@@ -689,8 +668,7 @@ async fn answer_runs(
 #[tokio::test]
 async fn two_first_launches_at_once_ask_once() {
     let files = ["App.xcodeproj/x"];
-    let (core, _, sims, _) =
-        built(&files, FakeSimulators::mac(), Some(SandboxNetwork::Proxy)).await;
+    let (core, _, sims) = built(&files, FakeSimulators::mac(), Some(SandboxNetwork::Proxy)).await;
     let me = agent(&core, false).await;
     core.simulator_boot(&me, &iphone())
         .await

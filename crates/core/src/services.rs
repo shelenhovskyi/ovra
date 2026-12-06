@@ -345,9 +345,9 @@ pub trait Simulators: Send + Sync + Debug {
     fn window<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<()>>;
     /// A checked [`SimInput`] (`SimInput::check`); fails when AXe is missing.
     fn input<'a>(&'a self, device: &'a DeviceId, input: &'a SimInput) -> BoxFuture<'a, Result<()>>;
-    /// The command that installs AXe with the person's Homebrew, to run in
-    /// `cwd` in a terminal the person sees; fails without Homebrew.
-    fn install_axe(&self, cwd: PathBuf) -> Result<CommandLine>;
+    /// Installs AXe with the person's Homebrew and checks that it starts;
+    /// fails without Homebrew, saying why.
+    fn install_axe(&self) -> BoxFuture<'_, Result<()>>;
     /// Installs the app bundle `app` (a `.app` folder, relative to `root`)
     /// on the running simulator: only when, right then, it lies inside
     /// `root` with no symbolic link on the way, so a link swapped in after
@@ -3180,8 +3180,8 @@ impl Simulators for Unavailable {
     fn input<'a>(&'a self, _: &'a DeviceId, _: &'a SimInput) -> BoxFuture<'a, Result<()>> {
         self.later()
     }
-    fn install_axe(&self, _: PathBuf) -> Result<CommandLine> {
-        self.err()
+    fn install_axe(&self) -> BoxFuture<'_, Result<()>> {
+        self.later()
     }
     fn install<'a>(
         &'a self,

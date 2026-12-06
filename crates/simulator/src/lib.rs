@@ -18,7 +18,7 @@ use base64::Engine as _;
 use ovra_core::protocol::secrets::SecretValue;
 use ovra_core::protocol::simulator::{DeviceId, SimFound, SimInput, SimScreen};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{BoxFuture, CommandLine, Result, Simulators};
+use ovra_core::services::{BoxFuture, Result, Simulators};
 use tokio::io::AsyncWriteExt as _;
 use tokio::process::Command;
 
@@ -35,6 +35,8 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 /// How long whether AXe works is believed: the tab asks every 3 s, and an
 /// AXe installed meanwhile is found within this.
 const AXE_RECHECK: Duration = Duration::from_secs(30);
+/// Homebrew may update itself and build first.
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// The real [`Simulators`].
 #[derive(Debug, Default)]
@@ -45,6 +47,8 @@ pub struct XcodeSimulators {
     axe: Mutex<Option<(Instant, Option<PathBuf>)>>,
     /// Held while AXe is looked for, so calls at once look once.
     probing: tokio::sync::Mutex<()>,
+    /// Held while Homebrew installs AXe, so a second press waits for it.
+    installing: tokio::sync::Mutex<()>,
 }
 
 impl XcodeSimulators {
@@ -213,22 +217,43 @@ impl Simulators for XcodeSimulators {
         })
     }
 
-    fn install_axe(&self, cwd: PathBuf) -> Result<CommandLine> {
-        let brew = BREWS
-            .iter()
-            .map(PathBuf::from)
-            .find(|b| b.is_file())
-            .ok_or_else(|| {
+    fn install_axe(&self) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move {
+            let _one = self.installing.lock().await;
+            if self.working_axe().await.is_some() {
+                return Ok(());
+            }
+            let brew = BREWS
+                .iter()
+                .map(PathBuf::from)
+                .find(|b| b.is_file())
+                .ok_or_else(|| {
+                    ProtocolError::new(
+                        ErrorCode::Unavailable,
+                        "installing AXe needs Homebrew (brew.sh)",
+                    )
+                })?;
+            run(
+                &brew,
+                vec!["install".into(), AXE_FORMULA.into()],
+                INSTALL_TIMEOUT,
+            )
+            .await
+            .map_err(|e| {
                 ProtocolError::new(
-                    ErrorCode::Unavailable,
-                    "installing AXe needs Homebrew (brew.sh)",
+                    e.code,
+                    format!("Homebrew could not install AXe: {}", e.message),
                 )
             })?;
-        Ok(CommandLine {
-            program: brew,
-            args: vec!["install".into(), AXE_FORMULA.into()],
-            env: Vec::new(),
-            cwd,
+            // Look again now, not after the cached answer runs out.
+            *self.axe.lock().unwrap_or_else(PoisonError::into_inner) = None;
+            match self.working_axe().await {
+                Some(_) => Ok(()),
+                None => Err(ProtocolError::new(
+                    ErrorCode::Internal,
+                    "AXe was installed but does not start",
+                )),
+            }
         })
     }
 

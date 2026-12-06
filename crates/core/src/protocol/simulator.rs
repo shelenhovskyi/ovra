@@ -29,14 +29,10 @@ pub enum SimulatorRequest {
     /// Shuts a simulator down. Answers `ok`.
     #[serde(rename = "simulator.shutdown")]
     Shutdown { device: DeviceId },
-    /// Installs AXe (taps and typing) with the person's Homebrew in a new
-    /// terminal of `project`, which the person watches. Answers
-    /// `terminals.opened`.
+    /// Installs AXe (taps and typing) with the person's Homebrew and
+    /// answers `ok` once it works, or an error saying why not.
     #[serde(rename = "simulator.install_axe")]
-    InstallAxe {
-        project: ProjectId,
-        size: super::terminals::TermSize,
-    },
+    InstallAxe {},
     /// The running simulator's screen now. Answers `simulator.screen`.
     #[serde(rename = "simulator.screen")]
     Screen { device: DeviceId },
@@ -238,7 +234,7 @@ mod tests {
                 Request::Simulator(SimulatorRequest::Shutdown { device: device() }),
                 Request::Simulator(SimulatorRequest::Screen { device: device() }),
                 Request::Simulator(SimulatorRequest::Window { device: device() }),
-                Request::Simulator(SimulatorRequest::InstallAxe { project: ProjectId("p".into()), size: crate::protocol::terminals::TermSize { cols: 80, rows: 24 } }),
+                Request::Simulator(SimulatorRequest::InstallAxe {}),
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Tap { x: 5000, y: 10_000 } }),
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Swipe { from_x: 1, from_y: 2, to_x: 3, to_y: 4 } }),
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Text { text: "hi".into() } }),

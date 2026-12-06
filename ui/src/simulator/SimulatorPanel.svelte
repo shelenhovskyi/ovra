@@ -6,13 +6,12 @@
 import type { DeviceId, SimInput, SimScreen, SimulatorStatus } from "../lib/protocol/simulator";
 import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
-import { showTerminal } from "../terminal/open-in";
 import { gesture, pressed, shownDevice, TEXT_FLUSH, typed } from "./model";
 
 let { status, project, onchanged }: { status: SimulatorStatus; project: string | null; onchanged: () => void } =
   $props();
 
-const { transport, workspace } = useOvra();
+const { transport } = useOvra();
 const device = $derived(shownDevice(status));
 /** The shown simulator's id: a string, so a new status saying the same keeps the screen and its refresh. */
 const deviceId = $derived(device?.id ?? null);
@@ -107,6 +106,7 @@ function send(input: SimInput): Promise<void> {
 
 async function sendNow(input: SimInput): Promise<void> {
   if (!device || !status.touch) return;
+  installed = false;
   try {
     await transport.call({ method: "simulator.input", params: { device: device.id, input } });
   } catch (err) {
@@ -114,23 +114,18 @@ async function sendNow(input: SimInput): Promise<void> {
   }
 }
 
-/** Installs AXe with the person's Homebrew in the project's terminal, where they watch it. */
+/** Installs AXe with the person's Homebrew, here: the tab says when it works or why not. */
 let installing = $state(false);
+/** Said once after an install, until the first tap or key. */
+let installed = $state(false);
 async function installAxe(): Promise<void> {
-  if (!project || installing) return;
+  if (installing) return;
   installing = true;
   error = null;
   try {
-    const { data } = await transport.call({
-      method: "simulator.install_axe",
-      params: { project, size: { cols: 100, rows: 30 } },
-    });
-    if (showTerminal(data.id, "Install AXe", project)) {
-      workspace.setSide({ open: true, tab: "terminal", scope: "project" });
-      return;
-    }
-    await transport.call({ method: "terminals.close", params: { id: data.id } }).catch(() => {});
-    error = "Open this project to install AXe in its terminal.";
+    await transport.call({ method: "simulator.install_axe", params: {} });
+    installed = true;
+    onchanged();
   } catch (err) {
     error = message(err);
   } finally {
@@ -245,16 +240,15 @@ $effect(() => () => clearTimeout(flush));
       >
       <button type="button" class="btn quiet sm" onclick={() => void stop(device.id)}>Stop</button>
     </div>
-    {#if !status.touch}<p class="line">
-        Taps and typing need AXe.
-        {#if project}<button
+    {#if !status.touch}<p class="line" data-testid="simulator-axe">
+        {#if installing}Installing AXe with Homebrew…{:else}Taps and typing need AXe.
+          <button
             type="button"
             class="btn quiet sm"
-            title="Runs brew install cameroncooke/axe/axe in this project's terminal"
-            disabled={installing}
+            title="Installs AXe with Homebrew (brew install cameroncooke/axe/axe)"
             onclick={() => void installAxe()}>Install AXe</button
-          >{:else}<code>brew install cameroncooke/axe/axe</code>{/if}
-      </p>{/if}
+          >{/if}
+      </p>{:else if installed}<p class="line" data-testid="simulator-axe">AXe is installed: click to tap, type to enter text.</p>{/if}
   {:else if status.devices.length === 0}
     <p class="line">No iOS simulators. Add one in Xcode, Window, Devices and Simulators.</p>
   {:else}

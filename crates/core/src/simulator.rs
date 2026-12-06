@@ -20,7 +20,6 @@ use crate::protocol::simulator::{
     DeviceId, SCREEN_SPAN, SimFound, SimInput, SimKey, SimScreen, SimulatorRequest,
     SimulatorResponse, SimulatorStatus,
 };
-use crate::protocol::terminals::TerminalsResponse;
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::ToolCaller;
 
@@ -161,13 +160,9 @@ pub(crate) async fn handle(
             service.window(&device).await?;
             Ok(Response::Ok(OkResponse::Ok))
         }
-        SimulatorRequest::InstallAxe { project, size } => {
-            let root = core.root(&project)?;
-            let command = service.install_axe(root)?;
-            let id = core
-                .terminal_service()
-                .open_command(command, size, core.sink())?;
-            Ok(Response::Terminals(TerminalsResponse::Opened { id }))
+        SimulatorRequest::InstallAxe {} => {
+            service.install_axe().await?;
+            Ok(Response::Ok(OkResponse::Ok))
         }
         SimulatorRequest::Input { device, input } => {
             input.check()?;
