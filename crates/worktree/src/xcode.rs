@@ -25,31 +25,74 @@ pub(crate) fn drop_derived(dir: &Path, derived: &Path) -> Vec<String> {
     let Ok(entries) = fs::read_dir(derived) else {
         return Vec::new();
     };
-    // Xcode records the path it was given, the link or the real one.
+    let tops = tops(dir);
+    let mut removed = Vec::new();
+    for entry in entries.flatten() {
+        let folder = entry.path();
+        if made_for(&folder, &tops) && fs::remove_dir_all(&folder).is_ok() {
+            removed.push(entry.file_name().to_string_lossy().into_owned());
+        }
+    }
+    removed
+}
+
+/// Xcode's build folders inside `folder`, an ignored folder of the worktree
+/// at `dir`, that a build of a project in `dir` made there
+/// (`xcodebuild -derivedDataPath build/DerivedData`): `folder` itself or
+/// one at most [`DEPTH`] folders down, never through a link.
+pub(crate) fn derived_in(dir: &Path, folder: &Path) -> Vec<PathBuf> {
+    let tops = tops(dir);
+    let mut found = Vec::new();
+    let mut level = vec![folder.to_path_buf()];
+    for _ in 0..=DEPTH {
+        let mut next = Vec::new();
+        for at in level {
+            if made_for(&at, &tops) {
+                found.push(at);
+                continue;
+            }
+            let Ok(entries) = fs::read_dir(&at) else {
+                continue;
+            };
+            next.extend(
+                entries
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| fs::symlink_metadata(p).is_ok_and(|m| m.is_dir())),
+            );
+        }
+        level = next;
+    }
+    found
+}
+
+/// How deep under an ignored folder Xcode's build folders are looked for.
+const DEPTH: usize = 2;
+
+/// `dir` as given and as it really is: Xcode records the path it was
+/// given, the link or the real one.
+fn tops(dir: &Path) -> Vec<PathBuf> {
     let mut tops = vec![dir.to_path_buf()];
     if let Ok(real) = dir.canonicalize()
         && real != dir
     {
         tops.push(real);
     }
-    let mut removed = Vec::new();
-    for entry in entries.flatten() {
-        let folder = entry.path();
-        if !fs::symlink_metadata(&folder).is_ok_and(|m| m.is_dir()) {
-            continue;
-        }
-        let Some(project) = workspace_path(&folder.join("info.plist")) else {
-            continue;
-        };
-        let project = Path::new(&project);
-        let ours = tops
-            .iter()
-            .any(|top| project.starts_with(top) && project != top.as_path());
-        if ours && fs::remove_dir_all(&folder).is_ok() {
-            removed.push(entry.file_name().to_string_lossy().into_owned());
-        }
+    tops
+}
+
+/// Whether `folder`, a real folder, is Xcode's build folder of a project
+/// under one of `tops`, as its `info.plist` says.
+fn made_for(folder: &Path, tops: &[PathBuf]) -> bool {
+    if !fs::symlink_metadata(folder).is_ok_and(|m| m.is_dir()) {
+        return false;
     }
-    removed
+    let Some(project) = workspace_path(&folder.join("info.plist")) else {
+        return false;
+    };
+    let project = Path::new(&project);
+    tops.iter()
+        .any(|top| project.starts_with(top) && project != top.as_path())
 }
 
 /// `WorkspacePath` of an XML `info.plist`, unescaped; `None` for any other
@@ -88,7 +131,7 @@ fn workspace_path(plist: &Path) -> Option<String> {
 // Xcode records absolute Unix paths, which a Windows temp folder is not.
 #[cfg(all(test, unix))]
 mod tests {
-    use super::drop_derived;
+    use super::{derived_in, drop_derived};
     use crate::tests::put;
 
     fn plist(path: &str) -> String {
@@ -123,5 +166,29 @@ mod tests {
         for kept in ["App-main", "App-near", "Other", "ModuleCache.noindex"] {
             assert!(derived.join(kept).exists(), "{kept}");
         }
+    }
+
+    #[test]
+    fn build_folders_a_build_put_in_the_copy_are_found_and_others_are_not() {
+        let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let copy = tmp.path().join("copy");
+        let project = copy.join("App/App.xcodeproj").display().to_string();
+        put(&copy, "build/DerivedData/info.plist", &plist(&project));
+        put(&copy, "build/DerivedData/Build/x.o", "obj");
+        put(&copy, "build/device/dd/info.plist", &plist(&project));
+        put(&copy, "build/renders/shot.png", "png");
+        put(&copy, "build/a/b/c/info.plist", &plist(&project));
+        put(
+            &copy,
+            "build/other/info.plist",
+            &plist("/elsewhere/App.xcodeproj"),
+        );
+
+        let mut found = derived_in(&copy, &copy.join("build"));
+        found.sort();
+        assert_eq!(
+            found,
+            vec![copy.join("build/DerivedData"), copy.join("build/device/dd")]
+        );
     }
 }

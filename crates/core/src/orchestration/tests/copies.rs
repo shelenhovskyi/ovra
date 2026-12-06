@@ -80,6 +80,8 @@ async fn clean_up_keeps_a_copy_whose_work_waits_and_a_task_that_runs() {
     let after = copies(&f.core, "orchestration.clean_up").await;
     assert!(removed(&f).is_empty());
     assert_eq!(after.stopped, 1, "the stopped one still has its copy");
+    // Its build output goes all the same; the running task keeps its own.
+    assert_eq!(dropped(&f), vec![PathBuf::from(&waits.worktree)]);
 }
 
 fn dropped(f: &Fx) -> Vec<PathBuf> {

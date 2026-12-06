@@ -6,7 +6,7 @@ import type { CoreEvent, SessionInfo } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
 import { sideTabs } from "./model";
-import { busiest, computerText, diskText, row } from "./monitor";
+import { busiest, cleanedText, computerText, diskText, row } from "./monitor";
 import TestHost from "./TestHost.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -54,7 +54,8 @@ it("shows Monitor only with Resource usage on: each task's memory, CPU and copy,
     call: ((request: { method: string }) => {
       if (!request.method.startsWith("orchestration.")) return new Promise(() => {});
       calls.push(request.method);
-      return Promise.resolve({ type: "orchestration.copies", data: { ...copies, stopped: calls.length > 1 ? 0 : 1 } });
+      const after = { ...copies, disk: { bytes: 100 * MB, complete: true }, stopped: 0 };
+      return Promise.resolve({ type: "orchestration.copies", data: calls.length > 1 ? after : copies });
     }) as unknown as Transport["call"],
     onEvent: (fn: (event: CoreEvent) => void) => {
       listeners.push(fn);
@@ -110,4 +111,17 @@ it("shows Monitor only with Resource usage on: each task's memory, CPU and copy,
   flushSync();
   expect(calls).toEqual(["orchestration.copies", "orchestration.clean_up"]);
   expect(target.querySelector("[data-testid=monitor-copies] button")).toBeNull();
+  expect(text("monitor-cleaned")).toBe("Freed 800 MB.");
+});
+
+it("says what Clean up freed, or why nothing went", () => {
+  const copies = (mb: number, stopped: number) => ({ disk: { bytes: mb * MB, complete: true }, stopped });
+  expect(cleanedText(copies(6900, 1), copies(300, 1))).toBe(
+    "Freed 6.4 GB. 1 stopped task keeps its copy until you keep or discard its work.",
+  );
+  expect(cleanedText(copies(300, 2), copies(300, 2))).toBe(
+    "Nothing to free: 2 stopped tasks keep their copies until you keep or discard their work.",
+  );
+  expect(cleanedText(copies(300, 1), copies(0, 0))).toBe("Freed 300 MB.");
+  expect(cleanedText(null, copies(0, 0))).toBe("Nothing to free.");
 });

@@ -52,7 +52,7 @@ async function cleanUp(): Promise<void> {
         type="button"
         class="btn sm"
         disabled={busy}
-        title="Removes the copies of stopped tasks. A copy whose work waits for you stays."
+        title="Removes the copies of stopped tasks and their build output. A copy whose work waits for you stays."
         onclick={() => void cleanUp()}>Clean up</button
       >
     {/if}

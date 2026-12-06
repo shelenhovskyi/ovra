@@ -203,13 +203,21 @@ Added:
   copy made ahead take on disk (`orchestration.copies`, at most 3 s of
   walking). Clean up (`orchestration.clean_up`) ends every task whose agents
   all stopped and removes the copies that are settled; a copy whose work
-  waits for the person stays. No confirmation: nothing undecided is removed.
+  waits for the person stays, without its build output (below): a build
+  makes that again and it is never the work (2026-12-06: one paused copy
+  held a 6.5 GB Xcode build). No confirmation: nothing undecided is
+  removed. The side's Monitor then says what went ("Freed 6.4 GB") or why
+  nothing did.
 - Once the person keeps or discards a copy's latest work and nothing runs
   in it, its build output goes in the background (`Worktrees::drop_built`):
   ignored folders named `.build`, `target`, `DerivedData`, `.next`,
   `.nuxt`, `.svelte-kit`, `.turbo`, `.gradle` or `.parcel-cache`, never
   ones a `.worktreeinclude` copied in (the warm clones made without one
-  go like any build output) and never through a link.
+  go like any build output) and never through a link. Inside other ignored
+  folders (`build/` with an agent's screenshots), Xcode's build folders go
+  too, up to two folders down, found by their `info.plist` naming a project
+  in the copy (`xcodebuild -derivedDataPath build/DerivedData`); the rest
+  of the folder stays.
 - Xcode builds a copy's project into a folder of its own under
   `~/Library/Developer/Xcode/DerivedData`, named after the copy's path.
   When build output goes and when the copy is removed, Ovra removes the

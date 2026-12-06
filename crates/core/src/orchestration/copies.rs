@@ -116,7 +116,10 @@ async fn count(core: &Core, dirs: Vec<PathBuf>) -> DiskUsage {
 }
 
 /// Ends the project's tasks whose agents all stopped, as the person's stop
-/// of each would, and removes the copies nothing waits in.
+/// of each would, and removes the copies nothing waits in. A copy whose
+/// work still waits stays, without its build output: a build makes that
+/// again, and it is never the work (an Xcode build of an app takes
+/// gigabytes).
 pub(super) async fn clean_up(core: &Core, project: &ProjectId) -> Result<Copies> {
     core.project_store().get(project)?;
     let (stopped, _) = find(core, project);
@@ -124,7 +127,42 @@ pub(super) async fn clean_up(core: &Core, project: &ProjectId) -> Result<Copies>
         tasks::set_ended(core, coordinator, true);
     }
     tasks::clean_up(core, project).await;
+    let (left, _) = find(core, project);
+    for (session, dir, included) in built_in(core, &left) {
+        if crate::servers::worktree_idle(core, &session).await {
+            let _ = core.worktrees().drop_built(dir, included).await;
+        }
+    }
     view(core, project).await
+}
+
+/// The copies of the tasks led by `coordinators` (all their agents stopped)
+/// that are still on disk, with what setup copied into each.
+fn built_in(
+    core: &Core,
+    coordinators: &[SessionId],
+) -> Vec<(SessionId, PathBuf, Vec<crate::services::IncludedFile>)> {
+    let state = core.orchestration_state();
+    let guard = state.lock();
+    guard
+        .tasks
+        .iter()
+        .filter(|t| coordinators.contains(&t.coordinator))
+        .flat_map(|t| {
+            t.workers
+                .iter()
+                .filter(|w| !t.cleaned.contains(&w.session))
+                .map(|w| {
+                    let included = t
+                        .prep
+                        .iter()
+                        .find(|p| p.session == w.session)
+                        .map(|p| p.included.clone())
+                        .unwrap_or_default();
+                    (w.session.clone(), PathBuf::from(&w.worktree), included)
+                })
+        })
+        .collect()
 }
 
 /// Removes the build output in `session`'s copy once the person kept or

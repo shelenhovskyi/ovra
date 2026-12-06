@@ -10,7 +10,7 @@ import { agentSessions } from "../agents/sessions.svelte";
 import Cut from "../kit/Cut.svelte";
 import type { Copies, DiskUsage, ProjectId, SessionId, SessionInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
-import { busiest, computerText, cpuText, diskText, type MonitorRow, memoryText, row } from "./monitor";
+import { busiest, cleanedText, computerText, cpuText, diskText, type MonitorRow, memoryText, row } from "./monitor";
 
 const { info, project }: { info: SessionInfo | null; project: ProjectId | null } = $props();
 
@@ -43,16 +43,25 @@ const rows = $derived.by((): MonitorRow[] => {
 /** What all the project's copies take and the history they share; asked when the tab opens and each minute. */
 let copies = $state<Copies | null>(null);
 let busy = $state(false);
+/** What the last Clean up did, until the stopped tasks change. */
+let cleaned = $state<string | null>(null);
 const COPIES_EVERY_MS = 60_000;
 $effect(() => {
   const asked = project;
   copies = null;
+  cleaned = null;
   if (!asked) return;
+  /** Stopped tasks at the last count: a change brings Clean up back. */
+  let seen: number | null = null;
   const read = () =>
     transport
       .call({ method: "orchestration.copies", params: { project: asked } })
       .then(({ data }) => {
-        if (asked === project) copies = data;
+        const now: Copies = data;
+        if (asked !== project) return;
+        if (seen !== null && now.stopped !== seen) cleaned = null;
+        seen = now.stopped;
+        copies = now;
       })
       // A front end without tasks has no copies.
       .catch(() => undefined);
@@ -66,7 +75,10 @@ async function cleanUp(): Promise<void> {
   if (!of) return;
   busy = true;
   try {
+    const before = copies;
     const { data } = await transport.call({ method: "orchestration.clean_up", params: { project: of } });
+    if (of !== project) return;
+    cleaned = cleanedText(before, data);
     copies = data;
   } catch {
     // The line shows what the core last said.
@@ -127,14 +139,17 @@ const DISK_TIP =
     <div class="totals">
       <p class="line" data-testid="monitor-copies">
         <span class="label">All task copies</span>
-        {#if copies.stopped > 0}<button
+        {#if copies.stopped > 0 && cleaned === null}<button
             type="button"
             class="btn sm"
             disabled={busy}
-            title="Removes the copies of stopped tasks. A copy whose work waits for you stays."
+            title="Removes the copies of stopped tasks and their build output. A copy whose work waits for you stays."
             onclick={() => void cleanUp()}>Clean up</button
           >{/if}<span class="num" title={DISK_TIP}>{diskText(copies.disk)}</span>
       </p>
+      {#if cleaned}
+        <p class="note" role="status" data-testid="monitor-cleaned">{cleaned}</p>
+      {/if}
       {#if copies.history}
         <p class="line" data-testid="monitor-history">
           <span class="label" title="Git keeps the project's history once; every copy reads it from there."
@@ -171,6 +186,10 @@ const DISK_TIP =
     color: var(--text);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  .note {
+    color: var(--text-2);
+    font: var(--t-small);
   }
   .totals {
     display: flex;

@@ -1,7 +1,8 @@
 //! Build output in a worktree whose work the person decided
 //! (`docs/specs/worktree-setup.md`, "Disk use"): ignored folders that a
 //! build makes again, such as `target` or SwiftPM's `.build`, go at once,
-//! while the copy itself stays until its task ends.
+//! while the copy itself stays until its task ends. Xcode's build folders
+//! go wherever a build put them inside the copy.
 
 use std::fs;
 use std::path::Path;
@@ -26,8 +27,9 @@ const BUILT: &[&str] = &[
 ];
 
 /// Removes the ignored folders under `dir` named in [`BUILT`], except those
-/// `.worktreeinclude` put there, and Xcode's build folders of projects in
-/// `dir`; never through a symbolic link. Answers the folders removed,
+/// `.worktreeinclude` put there, Xcode's build folders inside its other
+/// ignored folders, and those of projects in `dir` in Xcode's own place;
+/// never through a symbolic link. Answers the folders removed,
 /// relative to `dir`, then Xcode's by name.
 pub(crate) fn drop_built(dir: &Path, included: &[IncludedFile]) -> Result<Vec<String>> {
     let out = Git::new(dir, "status")
@@ -48,12 +50,25 @@ pub(crate) fn drop_built(dir: &Path, included: &[IncludedFile]) -> Result<Vec<St
             let copied = c.path.trim_end_matches('/');
             copied == folder || folder.starts_with(&format!("{copied}/"))
         });
-        if !built || copied || !real_folders(dir, folder) {
+        if copied || !real_folders(dir, folder) {
             continue;
         }
         // `remove_dir_all` removes a link inside it, not what it points to.
-        if fs::remove_dir_all(dir.join(folder)).is_ok() {
-            removed.push(folder.to_owned());
+        if built {
+            if fs::remove_dir_all(dir.join(folder)).is_ok() {
+                removed.push(folder.to_owned());
+            }
+            continue;
+        }
+        // An ignored folder of other things (`build/` with screenshots) can
+        // hold Xcode's build folders too: they go, the rest stays.
+        for derived in crate::xcode::derived_in(dir, &dir.join(folder)) {
+            let name = derived.strip_prefix(dir).map(|p| p.display().to_string());
+            if let Ok(name) = name
+                && fs::remove_dir_all(&derived).is_ok()
+            {
+                removed.push(name);
+            }
         }
     }
     if let Some(derived) = crate::xcode::derived_data() {
@@ -85,7 +100,7 @@ mod tests {
         let repo = Repo::new(&[
             (
                 ".gitignore",
-                "target/\n.build/\nnode_modules/\nout/\nlinked/\n",
+                "target/\n.build/\nnode_modules/\nout/\nlinked/\nbuild/\n",
             ),
             ("src/a.rs", "a\n"),
         ]);
@@ -95,6 +110,12 @@ mod tests {
         put(dir, "node_modules/x/index.js", "dep");
         put(dir, "out/report.txt", "kept");
         put(dir, "cloned/target/keep", "from the main checkout");
+        // `xcodebuild -derivedDataPath build/dd` beside the agent's screenshots.
+        let project = dir.join("App.xcodeproj").display().to_string();
+        let plist = format!("<key>WorkspacePath</key><string>{project}</string>");
+        put(dir, "build/dd/info.plist", &plist);
+        put(dir, "build/dd/Build/app.o", "obj");
+        put(dir, "build/shots/a.png", "png");
         let outside = repo.tmp.path().join("outside");
         put(&outside, ".build/precious", "not in the copy");
         #[cfg(unix)]
@@ -107,7 +128,8 @@ mod tests {
 
         let mut removed = drop_built(dir, &included).unwrap_or_else(|e| panic!("{e:?}"));
         removed.sort();
-        assert_eq!(removed, vec!["app/.build", "target"]);
+        assert_eq!(removed, vec!["app/.build", "build/dd", "target"]);
+        assert!(dir.join("build/shots/a.png").exists());
         assert!(!dir.join("target").exists());
         assert!(dir.join("node_modules/x/index.js").exists());
         assert!(dir.join("out/report.txt").exists());
