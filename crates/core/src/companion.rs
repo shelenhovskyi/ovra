@@ -219,6 +219,8 @@ pub(crate) fn allows(request: &Request) -> bool {
         | Request::Stats(_) => false,
         // The simulator runs on the computer, for the person there.
         | Request::Simulator(_) => false,
+        // Databases are read and changed at the computer.
+        Request::Db(_) => false,
         // Extensions are added and switched at the computer (ADR 0031).
         Request::Ext(_) => false,
         // The Coordinator is set up at the computer (ADR 0033).
@@ -264,6 +266,7 @@ pub(crate) fn shows(event: &Event) -> bool {
         Event::Projects(_)
         | Event::Ext(_)
         | Event::Team(_)
+        | Event::Db(_)
         | Event::Resources(_)
         | Event::Fs(_)
         | Event::Terminals(_)

@@ -102,6 +102,18 @@ const SIMULATOR_TOOLS: [&str; 20] = [
     "simulator_profile",
 ];
 
+/// The work dir's databases (`docs/specs/databases.md`): workers only, like
+/// the simulator's. `Core::db_*` checks each statement and asks the person
+/// before remote work.
+const DB_TOOLS: [&str; 6] = [
+    "db_list",
+    "db_schema",
+    "db_query",
+    "db_exec",
+    "db_snapshot",
+    "db_restore",
+];
+
 /// Other tools only a worker may call: a coordinator runs no commands,
 /// long ones (`docs/specs/long-runs.md`) and ones in a terminal neither.
 const WORKER_TOOLS: [&str; 7] = [
@@ -143,7 +155,8 @@ fn decide_for(
         return Err("this session has no Ovra tools".to_owned());
     };
     let coordinator_only = COORDINATOR_TOOLS.contains(&name);
-    let worker_only = SIMULATOR_TOOLS.contains(&name) || WORKER_TOOLS.contains(&name);
+    let worker_only =
+        SIMULATOR_TOOLS.contains(&name) || DB_TOOLS.contains(&name) || WORKER_TOOLS.contains(&name);
     if !coordinator_only && !worker_only && !SHARED_TOOLS.contains(&name) {
         return Err(format!("Ovra has no tool named {name}"));
     }
@@ -216,6 +229,7 @@ mod tests {
                 COORDINATOR_TOOLS.contains(&name)
                     || SHARED_TOOLS.contains(&name)
                     || SIMULATOR_TOOLS.contains(&name)
+                    || DB_TOOLS.contains(&name)
                     || WORKER_TOOLS.contains(&name),
                 "{name}"
             );

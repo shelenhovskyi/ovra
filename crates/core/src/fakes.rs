@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 mod browser;
+mod db;
 mod ext;
 mod forge;
 mod git;
@@ -34,6 +35,7 @@ macro_rules! test_path {
 }
 
 pub use browser::{FAKE_PNG, FakeBrowser, FakePage};
+pub use db::FakeDatabases;
 pub use ext::FakeExtensions;
 pub use forge::MemoryForge;
 pub use git::MemoryGit;

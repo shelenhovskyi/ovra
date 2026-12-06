@@ -15,6 +15,7 @@ import type { BrowserEvent, BrowserRequest, BrowserResponse, BrowserResponseFor 
 import type { CatalogRequest, CatalogResponse } from "./catalog";
 import type { ContextRequest, ContextResponse, ContextResponseFor } from "./context";
 import type { CoordinatorEvent, CoordinatorRequest, CoordinatorResponse, CoordinatorResponseFor } from "./coordinator";
+import type { DbEvent, DbRequest, DbResponse, DbResponseFor } from "./db";
 import type { ExtEvent, ExtRequest, ExtResponse, ExtResponseFor } from "./ext";
 import type { FsEvent, FsRequest, FsResponse } from "./fs";
 import type { GitRequest, GitResponse, GitResponseFor } from "./git";
@@ -51,6 +52,7 @@ export type * from "./browser";
 export type * from "./catalog";
 export type * from "./context";
 export type * from "./coordinator";
+export type * from "./db";
 export type * from "./ext";
 export type * from "./fs";
 export type * from "./git";
@@ -122,7 +124,8 @@ export type Request =
   | StatsRequest
   | CoordinatorRequest
   | ExtRequest
-  | TeamRequest;
+  | TeamRequest
+  | DbRequest;
 
 export type Response =
   | InfoResponse
@@ -158,6 +161,7 @@ export type Response =
   | CoordinatorResponse
   | ExtResponse
   | TeamResponse
+  | DbResponse
   | { type: "ok" };
 
 export type CoreEvent =
@@ -187,7 +191,8 @@ export type CoreEvent =
   | SchedulesEvent
   | ShellEvent
   | CoordinatorEvent
-  | TeamEvent;
+  | TeamEvent
+  | DbEvent;
 
 export type ErrorCode = "bad_request" | "not_found" | "conflict" | "forbidden" | "unavailable" | "internal";
 
@@ -440,4 +445,6 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                                                     ? TeamResponseFor<R["method"]>
                                                     : R extends LogsRequest
                                                       ? LogsResponseFor<R["method"]>
-                                                      : never;
+                                                      : R extends DbRequest
+                                                        ? DbResponseFor<R["method"]>
+                                                        : never;

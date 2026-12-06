@@ -42,5 +42,10 @@
     "name": "app",
     "prefix": "app_",
     "about": "Flutter or React Native app in your terminal: hot reload, restart, DevTools links."
+  },
+  {
+    "name": "database",
+    "prefix": "db_",
+    "about": "The work dir's databases (Postgres, MySQL, SQLite): tables, read rows, change local data, snapshots."
   }
 ]

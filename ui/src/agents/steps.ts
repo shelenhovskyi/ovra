@@ -549,6 +549,8 @@ const VERB_FORMS: [string, string, string][] = [
   ["Update", "Updated", "Updating"],
   ["Install", "Installed", "Installing"],
   ["Settle", "Settled", "Settling"],
+  ["Change", "Changed", "Changing"],
+  ["Restore", "Restored", "Restoring"],
 ];
 const PAST = Object.fromEntries(VERB_FORMS.map(([verb, past]) => [verb, past]));
 const NOW = Object.fromEntries(VERB_FORMS.map(([verb, , now]) => [verb, now]));

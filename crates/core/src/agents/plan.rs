@@ -27,9 +27,9 @@ pub(super) const ASKS: &str =
     "Plan first: the agent wants to run this before you approved its plan.";
 
 /// Ovra's IDE tools that run the project's commands, in a pod that can
-/// write its folder, or act in the person's simulator: refused while a
-/// session plans.
-const RUNS_COMMANDS: [&str; 17] = [
+/// write its folder, act in the person's simulator or change a database:
+/// refused while a session plans.
+const RUNS_COMMANDS: [&str; 19] = [
     "server_start",
     "server_restart",
     "simulator_boot",
@@ -47,6 +47,8 @@ const RUNS_COMMANDS: [&str; 17] = [
     "simulator_push",
     "simulator_open_url",
     "simulator_profile",
+    "db_exec",
+    "db_restore",
 ];
 
 /// What plan first does to one tool call.

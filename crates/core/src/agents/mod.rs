@@ -1628,7 +1628,7 @@ impl AgentHost {
     /// without one; Ask first where levels do not count (no trusted sandbox
     /// and no yes to levels without one); full access only for a task that
     /// has it. `None` when the session or the policy cannot be read.
-    fn task_level(&self, core: &Core) -> Option<AccessLevel> {
+    pub(crate) fn task_level(&self, core: &Core) -> Option<AccessLevel> {
         let (access, sandbox) = self
             .sessions
             .find(&self.session, |s| (s.info().access, s.info().sandbox))

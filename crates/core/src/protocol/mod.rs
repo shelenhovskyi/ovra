@@ -12,6 +12,7 @@ pub mod browser;
 pub mod catalog;
 pub mod context;
 pub mod coordinator;
+pub mod db;
 pub mod ext;
 pub mod fs;
 pub mod git;
@@ -79,6 +80,7 @@ pub enum Request {
     Coordinator(coordinator::CoordinatorRequest),
     Stats(stats::StatsRequest),
     Simulator(simulator::SimulatorRequest),
+    Db(db::DbRequest),
     Ext(ext::ExtRequest),
     Team(team::TeamRequest),
     Logs(logs::LogsRequest),
@@ -118,6 +120,7 @@ pub enum Response {
     Coordinator(coordinator::CoordinatorResponse),
     Stats(stats::StatsResponse),
     Simulator(simulator::SimulatorResponse),
+    Db(db::DbResponse),
     Ext(ext::ExtResponse),
     Team(team::TeamResponse),
     Logs(logs::LogsResponse),
@@ -162,6 +165,7 @@ pub enum Event {
     Coordinator(coordinator::CoordinatorEvent),
     Ext(ext::ExtEvent),
     Team(team::TeamEvent),
+    Db(db::DbEvent),
 }
 
 /// An error returned instead of a [`Response`].
@@ -250,6 +254,12 @@ impl From<review::ReviewEvent> for Event {
 impl From<board::BoardEvent> for Event {
     fn from(e: board::BoardEvent) -> Self {
         Self::Board(e)
+    }
+}
+
+impl From<db::DbEvent> for Event {
+    fn from(e: db::DbEvent) -> Self {
+        Self::Db(e)
     }
 }
 

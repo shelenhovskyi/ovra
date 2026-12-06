@@ -83,6 +83,12 @@ const OVRA: Record<string, string> = {
   term_close: "Close a terminal",
   app_reload: "Reload the app",
   app_devtools: "Find the app's DevTools link",
+  db_list: "List the databases",
+  db_schema: "Read a database's tables",
+  db_query: "Read a database",
+  db_exec: "Change a database",
+  db_snapshot: "Take a database snapshot",
+  db_restore: "Restore a database",
 };
 
 function str(input: unknown, key: string): string | undefined {

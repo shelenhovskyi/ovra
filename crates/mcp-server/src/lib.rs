@@ -12,6 +12,7 @@ mod board;
 mod browser;
 mod browser_data;
 mod calls;
+mod db;
 mod diff;
 mod logs;
 mod servers;
@@ -91,8 +92,8 @@ const SHARED_TOOLS: [&str; 47] = [
 
 /// Tools only a worker may call: a coordinator has no changes of its own
 /// to push, runs no commands (in a terminal neither), and hands simulator
-/// work to a worker (ADR 0023).
-const WORKER_TOOLS: [&str; 28] = [
+/// (ADR 0023) and database work (`docs/specs/databases.md`) to a worker.
+const WORKER_TOOLS: [&str; 34] = [
     "push",
     "run_long",
     "simulator_list",
@@ -121,6 +122,12 @@ const WORKER_TOOLS: [&str; 28] = [
     "term_close",
     "app_reload",
     "app_devtools",
+    "db_list",
+    "db_schema",
+    "db_query",
+    "db_exec",
+    "db_snapshot",
+    "db_restore",
 ];
 
 /// The IDE tools server.
@@ -223,6 +230,9 @@ impl IdeServer {
                     answer.map(|text| vec![json!({"type": "text", "text": text})])
                 } else if let Some(answer) =
                     logs::call(&core, caller, name, arguments.clone()).await
+                {
+                    answer.map(|text| vec![json!({"type": "text", "text": text})])
+                } else if let Some(answer) = db::call(&core, caller, name, arguments.clone()).await
                 {
                     answer.map(|text| vec![json!({"type": "text", "text": text})])
                 } else {
