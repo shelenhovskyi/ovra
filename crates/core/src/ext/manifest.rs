@@ -174,7 +174,8 @@ pub enum SettingKind {
 }
 
 /// The background command: the only level that runs the extension's own
-/// code as a process, and only in the sandbox.
+/// code as a process, in the sandbox, or without one only by the person's
+/// "Run without the sandbox".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Background {

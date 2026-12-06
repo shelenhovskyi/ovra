@@ -57,8 +57,9 @@ fn a_full_manifest_reads_and_says_what_it_does() {
     "Ruff" checks .py files. It runs `ruff check --output-format sarif --stdin-filename <file> -`.
     Shows .csv and .tsv files you open as "Table". It sees only that file. It can change that file.
     Adds "Acme tools: Build" to the command palette. When you press it, it runs `cmake --build build` with your full rights.
-    Runs `node bin/heartbeat.js` in the sandbox when you save a file or when a task ends.
-    It may send the project's name, the saved file's path, the task's title and how the task ended to api.wakatime.com.
+    Runs `node bin/heartbeat.js` when you save a file or when a task ends.
+    Sends the project's name and the saved file's path to api.wakatime.com when you save a file.
+    Sends the project's name, the task's title and how it ended to api.wakatime.com when a task ends.
     "#);
 }
 
@@ -74,11 +75,11 @@ fn the_smallest_manifest_reads_and_says_nothing() {
 }
 
 #[test]
-fn a_background_without_hosts_says_it_stays_offline() {
+fn a_background_without_hosts_says_the_sandbox_keeps_it_offline() {
     let m = parse(&with(|v| v["background"]["hosts"] = json!([]))).expect("good");
     assert_eq!(
         sentences(&m).last().map(String::as_str),
-        Some("It cannot reach the internet.")
+        Some("In the sandbox it reaches no site.")
     );
 }
 

@@ -71,6 +71,7 @@ async fn setup(trusted: bool, sandbox: bool) -> Test {
     let mut servers = FakeLanguageServers::default();
     if !sandbox {
         servers.sandbox = None;
+        servers.background_sandbox = None;
     }
     let servers = Arc::new(servers);
     let ext = Arc::new(FakeExtensions::default());
@@ -485,11 +486,46 @@ async fn run_without_the_sandbox_is_the_person_s_choice_and_asked_again_with_mor
     let add = json!({"folder": v3, "hash": seen.hash, "unsandboxed": true});
     t.must("ext.add", add).await;
     assert!(t.unsandboxed().await);
-    // A background run is not offered until it is built (E5).
+    // A background command too, said with what it gets and where it goes.
     let only = test_path!("/picked/beat");
     put_background(&t.ext, only);
-    assert!(!t.inspect(only).await.needs_sandbox);
+    let seen = t.inspect(only).await;
+    assert!(seen.needs_sandbox);
+    let events = seen.background.map(|b| b.events);
+    assert_eq!(events, Some(vec![crate::ext::Event::FileSaved]));
     // With a sandbox there is nothing to ask at Add.
     let t = setup(true, true).await;
     assert!(!t.inspect(ZIG).await.needs_sandbox);
+    put_background(&t.ext, only);
+    assert!(!t.inspect(only).await.needs_sandbox);
+}
+
+#[tokio::test]
+async fn a_sandbox_that_cannot_hold_a_background_command_asks_only_for_it() {
+    let store = Arc::new(MemoryProjects::default());
+    let mut servers = FakeLanguageServers::default();
+    servers.background_sandbox = None;
+    let ext = Arc::new(FakeExtensions::default());
+    put_zig(&ext, ZIG, "1.0.0", &["*.zig"]);
+    let only = test_path!("/picked/beat");
+    put_background(&ext, only);
+    let core = Core::builder("test")
+        .projects(store)
+        .lsp(Arc::new(servers))
+        .extensions(ext)
+        .build();
+    let inspect = |folder: &'static str| {
+        let core = core.clone();
+        async move {
+            let request = json!({"method": "ext.inspect", "params": {"folder": folder}});
+            let request: Request =
+                serde_json::from_value(request).unwrap_or_else(|e| panic!("{e}"));
+            match core.handle(request).await {
+                Ok(Response::Ext(ExtResponse::Inspected(i))) => i.needs_sandbox,
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+    };
+    assert!(!inspect(ZIG).await);
+    assert!(inspect(only).await);
 }

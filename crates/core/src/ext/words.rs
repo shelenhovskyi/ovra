@@ -53,14 +53,21 @@ pub fn sentences(m: &Manifest) -> Vec<String> {
         ));
     }
     if let Some(b) = &m.background {
-        let when = list(&b.events.iter().map(|e| when(*e)).collect::<Vec<_>>(), "or");
+        let when_all = list(&b.events.iter().map(|e| when(*e)).collect::<Vec<_>>(), "or");
         let run = line(&b.run.interpreter, std::slice::from_ref(&b.run.entry));
-        out.push(format!("Runs `{run}` in the sandbox {when}."));
+        out.push(format!("Runs `{run}` {when_all}."));
+        // What a sandbox holds it to; without one, the switch that lets it
+        // run says it can reach any site.
         if b.hosts.is_empty() {
-            out.push("It cannot reach the internet.".into());
-        } else {
-            let what = list(&sent(&b.events), "and");
-            out.push(format!("It may send {what} to {}.", list(&b.hosts, "and")));
+            out.push("In the sandbox it reaches no site.".into());
+        }
+        for event in b.events.iter().filter(|_| !b.hosts.is_empty()) {
+            out.push(format!(
+                "Sends {} to {} {}.",
+                list(sent(*event), "and"),
+                list(&b.hosts, "and"),
+                when(*event)
+            ));
         }
     }
     out
@@ -116,22 +123,13 @@ fn when(event: Event) -> &'static str {
     }
 }
 
-/// What the events tell the command, so the person knows what may leave.
-fn sent(events: &[Event]) -> Vec<String> {
-    let mut what = vec!["the project's name".to_owned()];
-    if events.contains(&Event::FileSaved) {
-        what.push("the saved file's path".into());
+/// What an event tells the command, so the person knows what may leave.
+fn sent(event: Event) -> &'static [&'static str] {
+    match event {
+        Event::FileSaved => &["the project's name", "the saved file's path"],
+        Event::TaskStarted => &["the project's name", "the task's title"],
+        Event::TaskEnded => &["the project's name", "the task's title", "how it ended"],
     }
-    if events
-        .iter()
-        .any(|e| matches!(e, Event::TaskStarted | Event::TaskEnded))
-    {
-        what.push("the task's title".into());
-    }
-    if events.contains(&Event::TaskEnded) {
-        what.push("how the task ended".into());
-    }
-    what
 }
 
 /// "a", "a and b", "a, b and c".
