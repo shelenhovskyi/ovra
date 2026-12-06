@@ -15,12 +15,12 @@ import { HiddenTabs, hiddenTabs } from "./hidden-tabs.svelte";
 import {
   changeCount,
   changedSessions,
-  firstPart,
   foldParts,
   loadSide,
+  railItems,
+  railShown,
   saveSide,
   shownTabs,
-  sideTabs,
   tabChoices,
 } from "./model";
 import { sidePick } from "./pick.svelte";
@@ -34,13 +34,40 @@ afterEach(() => {
   sidePick.part = null;
 });
 
-it("counts a task's changed files, hides Activity on the Coordinator page and keeps the window's side", () => {
+const railIds = (selected: string, has = {}) => {
+  const { task, project } = railItems(selected, has);
+  return { task: task.map((t) => t.id), project: project.map((t) => t.id) };
+};
+
+it("splits the rail into the task's buttons and the project's; the Coordinator page has only the project's", () => {
+  expect(railIds("t")).toEqual({
+    task: ["changes", "commands", "preview", "activity"],
+    project: ["files", "git", "terminal"],
+  });
+  expect(railIds("t", { parts: true, simulator: true, monitor: true, logs: true })).toEqual({
+    task: ["parts", "changes", "commands", "preview", "logs", "activity", "monitor"],
+    project: ["files", "git", "terminal", "simulator"],
+  });
+  // No task: no Activity, no Parts; Preview, Logs and Monitor are the project's.
+  expect(railIds("coordinator", { parts: true, simulator: true, monitor: true, logs: true })).toEqual({
+    task: [],
+    project: ["files", "git", "terminal", "preview", "simulator", "logs", "monitor"],
+  });
+  // The button of what the side shows: its tab and whose, else its tab.
+  const { task, project } = railItems("t");
+  const all = [...task, ...project];
+  expect(railShown(all, "terminal", "task")?.id).toBe("commands");
+  expect(railShown(all, "terminal", "project")?.id).toBe("terminal");
+  expect(railShown(all, "changes", "project")?.id).toBe("git");
+  expect(railShown(all, "preview", "project")?.id).toBe("preview");
+  expect(railShown(all, "parts", "task")).toBeNull();
+});
+
+it("counts a task's changed files and keeps the window's side", () => {
   const items = [review("r1", { session: "t", files: [change("a.ts"), change("b.ts")] })];
   expect(changeCount(["t"], items)).toBe(2);
   expect(changedSessions(["p", "t", "u"], items)).toEqual(["t"]);
   expect(changeCount(["other"], items)).toBe(0);
-  expect(sideTabs("coordinator").map((t) => t.id)).not.toContain("activity");
-  expect(sideTabs("t").map((t) => t.id)).toContain("activity");
 
   const side = { open: true, tab: "files", scope: "task", width: "full" } as const;
   expect(loadSide()).toBeNull();
@@ -81,16 +108,37 @@ it("stays closed until toggled, shows a task's changes with their count, and lay
   flushSync();
   const changes = target.querySelector("[data-testid=side-tab-changes]");
   expect(changes?.getAttribute("aria-selected")).toBe("true");
-  expect(changes?.textContent).toBe("Changes2");
+  expect(changes?.textContent).toBe("Changes");
   expect(target.querySelector("[data-testid=review-tab]")).not.toBeNull();
-  const scopes = () =>
-    [...target.querySelectorAll("[aria-label='Show files of'] [role=radio]")].map((b) => b.getAttribute("aria-label"));
-  expect(scopes()).toEqual(["Task's copy", "Your project"]);
-  // A task in the person's own folder has no copy to speak of.
-  const t1 = agentSessions(transport).byId.get("t1") as SessionInfo;
-  agentSessions(transport).byId.set("t1", { ...t1, mode: "direct" });
+  // One line over it: the open button's name, expand and close; no Task | Project switch.
+  expect(target.querySelector("[data-testid=side] .head h2")?.textContent).toBe("Changes");
+  expect(target.querySelector("[role=radiogroup]")).toBeNull();
+  // The rail says whose: the task's buttons, then the project's.
+  const rail = target.querySelector("[data-testid=side-rail]");
+  expect(rail?.getAttribute("aria-orientation")).toBe("vertical");
+  expect([...(rail?.querySelectorAll("[role=tab]") ?? [])].map((b) => b.textContent)).toEqual([
+    "Changes",
+    "Commands",
+    "Preview",
+    "Activity",
+    "Files",
+    "Git",
+    "Terminal",
+  ]);
+  // The project's terminal and the task's commands are one tab of two owners.
+  target.querySelector<HTMLButtonElement>("[data-testid=side-tab-terminal]")?.click();
   flushSync();
-  expect(scopes()).toEqual(["This task", "Your project"]);
+  expect(workspace.side).toMatchObject({ open: true, tab: "terminal", scope: "project" });
+  target.querySelector<HTMLButtonElement>("[data-testid=side-tab-commands]")?.click();
+  flushSync();
+  expect(workspace.side).toMatchObject({ open: true, tab: "terminal", scope: "task" });
+  // The open one's button closes the side; another one opens it again.
+  target.querySelector<HTMLButtonElement>("[data-testid=side-tab-commands]")?.click();
+  flushSync();
+  expect(target.querySelector("[data-testid=side]")).toBeNull();
+  expect(target.querySelector("[data-testid=side-rail]")).not.toBeNull();
+  target.querySelector<HTMLButtonElement>("[data-testid=side-tab-changes]")?.click();
+  flushSync();
 
   target.querySelector<HTMLButtonElement>("[data-testid=side-expand]")?.click();
   flushSync();
@@ -117,8 +165,8 @@ it("stays closed until toggled, shows a task's changes with their count, and lay
   workspace.openCoordinator();
   flushSync();
   expect(target.querySelector("[data-testid=side]")).not.toBeNull();
-  expect(target.querySelector("[data-testid=side-tab-changes]")?.getAttribute("aria-selected")).toBe("true");
-  expect(target.querySelector("[aria-label='Show files of']")).toBeNull();
+  expect(target.querySelector("[data-testid=side-tab-activity]")).toBeNull();
+  expect(target.querySelector("[data-testid=side-tab-files]")?.getAttribute("aria-selected")).toBe("true");
   target.remove();
 });
 
@@ -352,20 +400,16 @@ it("lists the commands of the part picked on Parts or Changes on the Terminal ta
   target.remove();
 });
 
-it("puts a task's finished parts last and opens on a part that waits or works", () => {
+it("puts a task's finished parts last", () => {
   const words = { a: "no-changes", b: "working", c: "kept", d: "wants-approval" } as const;
   const wordOf = (id: string) => words[id as keyof typeof words];
   const parts = ["a", "b", "c", "d"];
   expect(foldParts(parts, wordOf, "d")).toEqual({ live: ["b", "d"], done: ["a", "c"] });
   // The part being shown stays in front, even once it is finished.
   expect(foldParts(parts, wordOf, "a")).toEqual({ live: ["a", "b", "d"], done: ["c"] });
-  expect(firstPart(parts, wordOf, (id) => id === "d")).toBe("d");
-  expect(firstPart(parts, wordOf, () => false)).toBe("b");
-  expect(firstPart(["a", "c"], wordOf, () => false)).toBe("a");
-  expect(firstPart([], wordOf, () => false)).toBeNull();
 });
 
-it("puts a task's parts first on the Parts tab, on the part that waits, with a warm dot while one does", () => {
+it("lists a task's parts on the Parts tab, the one that waits first, and opens one's conversation beside the task", () => {
   const transport: Transport = {
     call: (() => new Promise(() => {})) as unknown as Transport["call"],
     onEvent: () => () => {},
@@ -400,22 +444,29 @@ it("puts a task's parts first on the Parts tab, on the part that waits, with a w
   const tabs = [...target.querySelectorAll("[role=tab]")].map((t) => t.getAttribute("data-testid"));
   expect(tabs[0]).toBe("side-tab-parts");
   expect(target.querySelector("[data-testid=side-tab-parts] .warm-dot")).not.toBeNull();
-  const pick = () => target.querySelector<HTMLButtonElement>("[aria-label=Parts] [data-testid=part-pick]");
-  const items = () => [...target.querySelectorAll<HTMLButtonElement>("[aria-label=Parts] [role=menuitemradio]")];
-  // The part that waits for the person is the one shown first, with its glyph.
-  expect(pick()?.textContent).toBe("tests");
-  expect(pick()?.querySelector("[data-status]")).not.toBeNull();
+  const rows = () => [...target.querySelectorAll<HTMLButtonElement>("[data-testid=part-row]")];
+  const names = () => rows().map((b) => b.querySelector(".part-name")?.textContent);
+  // A list, no conversation yet: the part that waits for the person first, each with its glyph and word.
+  expect(target.querySelector("[data-testid=part-chat]")).toBeNull();
+  expect(names()).toEqual(["tests", "lexer"]);
+  expect(rows()[0]?.querySelector("[data-status]")).not.toBeNull();
+  // The finished one folds under "1 done".
+  const fold = target.querySelector<HTMLButtonElement>("[aria-expanded]");
+  expect(fold?.textContent).toBe("1 done");
+  fold?.click();
+  flushSync();
+  expect(names()).toEqual(["tests", "lexer", "reader"]);
+  // A row opens that part's conversation here; the task stays in the centre. All parts goes back.
+  rows()[1]?.click();
+  flushSync();
   expect(target.querySelector("[data-testid=part-chat]")).not.toBeNull();
-  // In the menu the finished part comes last.
-  pick()?.click();
+  expect(target.querySelector(".back-line .part-name")?.textContent).toBe("lexer");
+  expect(workspace.selected).toBe("t1");
+  target.querySelector<HTMLButtonElement>("[data-testid=parts-back]")?.click();
   flushSync();
-  expect(items().map((b) => b.textContent)).toEqual(["lexer", "tests", "reader"]);
-  expect(items().map((b) => b.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
-  items()[0]?.click();
-  flushSync();
-  expect(pick()?.textContent).toBe("lexer");
+  expect(target.querySelector("[data-testid=part-chat]")).toBeNull();
   // The Coordinator page has no parts of its own.
-  expect(sideTabs("coordinator", false, true).map((t) => t.id)).not.toContain("parts");
+  expect(railItems("coordinator", { parts: true }).project.map((t) => t.id)).not.toContain("parts");
   target.remove();
 });
 
@@ -804,24 +855,23 @@ it("shows a terminal the task's agent types into before its commands, and its co
   target.remove();
 });
 
-it("hides the tabs the person unchecks, never the last one, and still shows a hidden tab something opens", () => {
-  const all = sideTabs("t", false, false, false, true);
+it("hides the rail buttons the person unchecks, never the last one, and still shows a hidden one something opens", () => {
+  const { task, project } = railItems("t", { logs: true });
+  const all = [...task, ...project];
   const ids = (tabs: { id: string }[]) => tabs.map((t) => t.id);
-  expect(ids(shownTabs(all, ["files", "logs"], "changes"))).toEqual(["changes", "terminal", "preview", "activity"]);
+  expect(ids(shownTabs(all, ["files", "logs", "git"], "changes"))).toEqual([
+    "changes",
+    "commands",
+    "preview",
+    "activity",
+    "terminal",
+  ]);
   // An agent opened Preview: it shows while open.
   expect(ids(shownTabs(all, ["preview"], "preview"))).toContain("preview");
-  // Everything of this place hidden elsewhere: Changes stays.
+  // Everything of this place hidden: the open one stays, else the first.
   expect(ids(shownTabs(all, ids(all) as never, "files"))).toEqual(["files"]);
-  expect(
-    ids(
-      shownTabs(
-        all.filter((t) => t.id !== "files"),
-        ids(all) as never,
-        "files",
-      ),
-    ),
-  ).toEqual(["changes"]);
-  const choices = tabChoices(all, ["changes", "files", "terminal", "preview", "activity"]);
+  expect(ids(shownTabs(all, ids(all) as never, null))).toEqual(["changes"]);
+  const choices = tabChoices(all, ["changes", "commands", "preview", "activity", "files", "git", "terminal"]);
   expect(choices.find((c) => c.id === "logs")).toMatchObject({
     shown: true,
     locked: true,
@@ -843,7 +893,7 @@ it("hides the tabs the person unchecks, never the last one, and still shows a hi
   expect(new HiddenTabs(storage).ids).toEqual([]);
 });
 
-it("chooses its tabs from a right-click on the strip", () => {
+it("chooses its buttons from a right-click on the rail", () => {
   const transport: Transport = {
     call: (() => new Promise(() => {})) as unknown as Transport["call"],
     onEvent: () => () => {},
@@ -862,11 +912,11 @@ it("chooses its tabs from a right-click on the strip", () => {
   app = mount(TestHost, { target, props: { transport, workspace } });
   flushSync();
   const strip = () =>
-    [...target.querySelectorAll("[role=tablist][aria-label=Side] [role=tab]")].map((t) =>
+    [...target.querySelectorAll("[data-testid=side-rail] [role=tab]")].map((t) =>
       t.getAttribute("data-testid")?.replace("side-tab-", ""),
     );
 
-  target.querySelector("[role=tablist][aria-label=Side]")?.dispatchEvent(
+  target.querySelector("[data-testid=side-rail]")?.dispatchEvent(
     new MouseEvent("contextmenu", {
       bubbles: true,
       cancelable: true,
@@ -877,10 +927,12 @@ it("chooses its tabs from a right-click on the strip", () => {
   const entries = () => (contextMenu.open?.entries ?? []).filter((e) => e !== "separator");
   expect(entries().map((e) => `${e.label}${e.checked ? " ✓" : ""}`)).toEqual([
     "Changes ✓",
-    "Files ✓",
-    "Terminal ✓",
+    "Commands ✓",
     "Preview ✓",
     "Activity ✓",
+    "Files ✓",
+    "Git ✓",
+    "Terminal ✓",
   ]);
   void entries()
     .find((e) => e.label === "Preview")

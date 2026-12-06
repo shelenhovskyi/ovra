@@ -1,8 +1,8 @@
-// The side's tabs the person chose not to see (a right-click on the tab strip,
+// The side's rail buttons the person chose not to see (a right-click on the rail,
 // or "Choose side tabs" in the palette), kept in the page's storage across
 // reloads. A hidden tab still opens when something asks for it: see `shownTabs`.
 
-import type { SideTab } from "../shell/workspace.svelte";
+import type { RailId } from "./model";
 
 const KEY = "ovra.side.hidden";
 
@@ -17,27 +17,27 @@ function store(): Store | null {
 }
 
 export class HiddenTabs {
-  #ids = $state<SideTab[]>([]);
+  #ids = $state<RailId[]>([]);
 
   constructor(private readonly storage: Store | null) {
     try {
       const raw: unknown = JSON.parse(storage?.getItem(KEY) ?? "null");
-      if (Array.isArray(raw)) this.#ids = raw.filter((id): id is SideTab => typeof id === "string");
+      if (Array.isArray(raw)) this.#ids = raw.filter((id): id is RailId => typeof id === "string");
     } catch {
       // Nothing kept, or unreadable: every tab shows.
     }
   }
 
-  get ids(): readonly SideTab[] {
+  get ids(): readonly RailId[] {
     return this.#ids;
   }
 
-  has(id: SideTab): boolean {
+  has(id: RailId): boolean {
     return this.#ids.includes(id);
   }
 
   /** Hides `id` or shows it again. */
-  toggle(id: SideTab): void {
+  toggle(id: RailId): void {
     this.#ids = this.has(id) ? this.#ids.filter((each) => each !== id) : [...this.#ids, id];
     try {
       this.storage?.setItem(KEY, JSON.stringify(this.#ids));

@@ -264,9 +264,10 @@ function resizeGroups(width: number): void {
       border-bottom: 1px solid var(--separator);
     }
   }
+  /* The side's expand and close sit at the end of the first bar (side/Side.svelte, --corner-room). */
   .side-head {
     flex: none;
-    padding: var(--sp-2) var(--sp-2) var(--sp-1);
+    padding: var(--sp-2) calc(var(--sp-2) + var(--corner-room, 0px)) var(--sp-1) var(--sp-2);
   }
   .pane {
     flex: 1;
@@ -287,6 +288,7 @@ function resizeGroups(width: number): void {
     flex: none;
     align-items: flex-end;
     min-width: 0;
+    padding-inline-end: var(--corner-room, 0px);
     background: var(--s1);
   }
   .tab-strip {

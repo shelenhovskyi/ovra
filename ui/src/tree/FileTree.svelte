@@ -1012,7 +1012,8 @@ function onkeydown(e: KeyboardEvent): void {
     gap: 2px;
     box-sizing: border-box;
     height: 44px;
-    padding: 0 var(--sp-2) 0 var(--pad-panel);
+    /* In the side, its expand and close sit at the bar's end (side/Side.svelte, --corner-room). */
+    padding: 0 calc(var(--sp-2) + var(--corner-room, 0px)) 0 var(--pad-panel);
   }
 
   .title {

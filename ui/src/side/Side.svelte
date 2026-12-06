@@ -32,6 +32,7 @@ import { registerBoardCommand } from "../keys/board-commands";
 import { formatShortcut, isApple } from "../keys/shortcut";
 import { focusWhenDrawn } from "../kit/drawn";
 import { appear, type Box, reveal } from "../kit/motion";
+import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { inBackground, WORD, WORD_GLYPH, type Word, word, wordStatus } from "../kit/status";
 import type { SessionId } from "../lib/protocol";
 import type { SimulatorStatus } from "../lib/protocol/simulator";
@@ -53,7 +54,7 @@ import { ownServers } from "../task/tabs";
 import AgentTerminalPane from "../terminal/AgentTerminalPane.svelte";
 import { agentTerminals } from "../terminal/agent-terminals.svelte";
 import AgentCommands from "./AgentCommands.svelte";
-import { keepChangesWidth } from "./changes-width";
+import { changesSide, keepChangesWidth } from "./changes-width";
 import Data from "./Data.svelte";
 import { hiddenTabs } from "./hidden-tabs.svelte";
 import Logs from "./Logs.svelte";
@@ -61,13 +62,15 @@ import Monitor from "./Monitor.svelte";
 import {
   changeCount,
   changedSessions,
-  firstPart,
   foldParts,
   loadSide,
+  type RailId,
+  type RailItem,
+  railItems,
+  railShown,
   saveSide,
   shownTabs,
   showsTerminal,
-  sideTabs,
   tabChoices,
 } from "./model";
 import PartChat from "./PartChat.svelte";
@@ -94,13 +97,13 @@ $effect(() =>
   registerBoardCommand("side.tabs", () => {
     if (!side.open) set({ open: true });
     void tick().then(() => {
-      const box = (over ?? slot)?.querySelector('[role="tablist"][aria-label="Side"]')?.getBoundingClientRect();
-      if (box) chooseTabs({ x: box.left, y: box.bottom + 4, returnFocus: tabButtons[tab] ?? null });
+      const box = rail?.getBoundingClientRect();
+      if (box) chooseTabs({ x: box.left, y: box.top, returnFocus: (current && tabButtons[current.id]) ?? null });
     });
   }),
 );
 
-/** The strip's own menu (right-click, Shift+F10 or "Choose side tabs"): which tabs it shows. */
+/** The rail's own menu (right-click, Shift+F10 or "Choose side tabs"): which buttons it shows. */
 function chooseTabs(at: MenuAnchor): void {
   openContextMenu(at, () =>
     tabChoices(available, hiddenTabs.ids).map((choice) => ({
@@ -117,7 +120,7 @@ const side = $derived(workspace.side);
 const selected = $derived(workspace.selected);
 const info = $derived(selected === "coordinator" ? null : (sessions.byId.get(selected) ?? null));
 const project = $derived(info?.project ?? workspace.project?.id ?? null);
-/** The simulators on this computer, asked when the side opens and for each project (docs/specs/simulator.md). */
+/** The simulators on this computer, asked for each project: the rail shows its button (docs/specs/simulator.md). */
 let simulator = $state<SimulatorStatus | null>(null);
 /** Cleared when the side goes: an answer that comes after reads nothing of it. */
 let mounted = true;
@@ -135,7 +138,6 @@ async function findSimulators(of: string | null): Promise<void> {
 }
 $effect(() => {
   const of = project;
-  if (!side.open) return;
   untrack(() => void findSimulators(of));
 });
 // On its tab, what runs is asked again now and then: an agent may have started one.
@@ -162,13 +164,12 @@ async function findLogs(of: string | null, task: SessionId | null): Promise<void
 }
 $effect(() => {
   const [of, task] = [project, info?.id ?? null];
-  if (!side.open) return;
   untrack(() => void findLogs(of, task));
 });
 // A server that starts, or a run an agent leaves, may be the first source.
 $effect(() =>
   transport.onEvent((event) => {
-    if (logs || !workspace.side.open) return;
+    if (logs) return;
     if (event.type === "servers.status" || event.type === "agents.background") {
       void findLogs(project, info?.id ?? null);
     }
@@ -189,31 +190,52 @@ async function findData(of: string | null, task: SessionId | null): Promise<void
 }
 $effect(() => {
   const [of, task] = [project, info?.id ?? null];
-  if (!side.open) return;
   untrack(() => void findData(of, task));
 });
 /** The task's parts, for its Parts tab: each one's conversation beside the task (docs/specs/several-projects.md, S3). */
 const parts = $derived(info ? sessions.workers(info.id) : []);
-/** The tabs this place has; the strip shows those the person did not hide (`hiddenTabs`) and the open one. */
-const available = $derived(
-  sideTabs(selected, showsTab(simulator), parts.length > 0, agentPrefs.showResources, logs, data),
+/** The rail's buttons this place has: the task's group, then the project's. */
+const groups = $derived(
+  railItems(selected, {
+    simulator: showsTab(simulator),
+    parts: parts.length > 0,
+    monitor: agentPrefs.showResources,
+    logs,
+    data,
+  }),
 );
-const tabs = $derived(
-  shownTabs(available, hiddenTabs.ids, available.some((t) => t.id === side.tab) ? side.tab : "changes"),
+const available = $derived([...groups.task, ...groups.project]);
+/**
+ * Whose the side shows. A task's own files are its changes, so Files (and the simulator) are always the
+ * project's; the Coordinator page has no task.
+ */
+const asked = $derived<"task" | "project">(
+  info && side.tab !== "files" && side.tab !== "simulator" ? side.scope : "project",
 );
-const tab = $derived<SideTab>(tabs.some((t) => t.id === side.tab) ? side.tab : (tabs[0]?.id ?? "changes"));
-/** The part the Parts tab shows: the one picked, else the first that waits for the person, else one at work. */
-const talking = $derived.by(() => {
-  const picked = sidePick.part;
-  if (picked && parts.includes(picked)) return picked;
-  return firstPart(parts, partWord, (p) => needsOf(needs.list, p) !== null);
+/** The rail button of what the side shows; none when this place lacks it (Parts after leaving a split task). */
+const opened = $derived(railShown(available, side.tab, asked));
+/** The buttons the rail shows: those the person did not hide (`hiddenTabs`) and the open one. */
+const tabs = $derived(shownTabs(available, hiddenTabs.ids, opened?.id ?? null));
+const shownIds = $derived(new Set(tabs.map((t) => t.id)));
+const current = $derived<RailItem | null>(opened ?? tabs[0] ?? null);
+const tab = $derived<SideTab>(current?.tab ?? "changes");
+/**
+ * The part whose conversation the Parts tab shows: the one picked (here, by Open Parts, by a part's link),
+ * else none and the tab lists the parts. The parts stay out of the way: the task's own conversation already
+ * says what they did (owner, 2026-12-06, variant 3).
+ */
+const talking = $derived(sidePick.part && parts.includes(sidePick.part) ? sidePick.part : null);
+/** The list: the parts that wait for the person first, then those at work; the finished ones fold. */
+const folded = $derived.by(() => {
+  const { live, done } = foldParts(parts, partWord, null);
+  const waits = (p: SessionId) => needsOf(needs.list, p) !== null;
+  return { live: [...live.filter(waits), ...live.filter((p) => !waits(p))], done };
 });
-/** In the Parts menu the finished parts come last; the one shown stays where it is. */
-const folded = $derived(foldParts(parts, partWord, talking));
+let doneOpen = $state(false);
 const talkingInfo = $derived(talking ? (sessions.byId.get(talking) ?? null) : null);
 /** A part waits for the person: the Parts tab carries a warm dot. */
 const partWaits = $derived(parts.some((p) => needsOf(needs.list, p) !== null));
-const scope = $derived(info ? side.scope : "project");
+const scope = $derived<"task" | "project">(opened ? asked : (current?.scope ?? "project"));
 /** The task and its parts; a split task's changes are its parts'. */
 const task = $derived(info ? [info.id, ...sessions.workers(info.id)] : []);
 const count = $derived(changeCount(task, inbox.items));
@@ -354,28 +376,36 @@ $effect(() => {
   });
 });
 
-/** A tab picked on the Coordinator page shows the project, also once a task is opened (its terminal stays). */
-function pick(tab: SideTab): Partial<Side> {
-  return info ? { tab } : { tab, scope: "project" };
+/**
+ * A rail button: shows its tab, of its task or project; the button of what the open side shows closes it.
+ * A task's changes open as wide as from Show changes (changes-width.ts).
+ */
+let closedByRail = false;
+function pick(item: RailItem): void {
+  closedByRail = side.open && current?.id === item.id;
+  if (closedByRail) set({ open: false, width: "side" });
+  else if (item.id === "changes" && !side.open) set({ ...changesSide(), scope: "task" });
+  else set({ open: true, tab: item.tab, scope: item.scope });
 }
 
-const tabButtons: Partial<Record<SideTab, HTMLButtonElement>> = {};
+const tabButtons: Partial<Record<RailId, HTMLButtonElement>> = {};
+let rail = $state<HTMLElement>();
 
-/** Left and Right (Home, End) move along the tabs and show each, as a tab list does. */
+/** Up and Down (Home, End) move along the rail and show each, as a vertical tab list does. */
 function tabKey(event: KeyboardEvent, index: number): void {
   const last = tabs.length - 1;
   const steps: Record<string, number> = {
-    ArrowRight: index === last ? 0 : index + 1,
-    ArrowLeft: index === 0 ? last : index - 1,
+    ArrowDown: index === last ? 0 : index + 1,
+    ArrowUp: index === 0 ? last : index - 1,
     Home: 0,
     End: last,
   };
   const to = steps[event.code];
-  const next = to === undefined ? undefined : tabs[to]?.id;
+  const next = to === undefined ? undefined : tabs[to];
   if (!next) return;
   event.preventDefault();
-  set(pick(next));
-  tabButtons[next]?.focus();
+  set({ open: true, tab: next.tab, scope: next.scope });
+  tabButtons[next.id]?.focus();
 }
 
 /** Where the overlay lies, in window coordinates; measured, so nothing under it is laid out again. */
@@ -391,9 +421,11 @@ $effect(() => {
   const measure = (): void => {
     const cover = document.querySelector("[data-side-full]");
     const r = cover?.getBoundingClientRect() ?? own.getBoundingClientRect();
+    // The rail stays beside it, in reach.
+    const by = rail?.getBoundingClientRect();
     place = {
       top: r.top,
-      right: window.innerWidth - r.right,
+      right: window.innerWidth - (by ? Math.min(r.right, by.left - GAP) : r.right),
       bottom: window.innerHeight - r.bottom,
       left: cover ? r.left : 0,
     };
@@ -404,6 +436,8 @@ $effect(() => {
 });
 
 const ids = $derived(`side-${selected}`);
+/** Between the overlay and the rail: the islands' gap. */
+const GAP = 8;
 
 /**
  * The focus follows the side the person opens, widens or closes, never one
@@ -426,19 +460,22 @@ function drawnAgain(gone: HTMLElement | null): HTMLElement | null {
   return id ? document.querySelector<HTMLElement>(`[data-testid="${CSS.escape(id)}"]`) : null;
 }
 
-let was = untrack(() => ({ selected, open: side.open, width: side.width, tab }));
+let was = untrack(() => ({ selected, open: side.open, width: side.width, tab, item: current?.id ?? null }));
 $effect.pre(() => {
-  const now = { selected, open: side.open, width: side.width, tab };
+  const now = { selected, open: side.open, width: side.width, tab, item: current?.id ?? null };
   const before = was;
   was = now;
   if (now.selected !== before.selected) return;
   const focus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  const inside = !!focus && (!!slot?.contains(focus) || !!over?.contains(focus));
+  // The rail is the side's too; a rail button that closed it keeps the focus.
+  const inside = !!focus && (!!slot?.contains(focus) || !!over?.contains(focus) || !!rail?.contains(focus));
+  const byRail = closedByRail;
+  closedByRail = false;
   // The open side turned to another tab from outside it (Show changes beside Parts): the focus goes with it.
   if (now.open && before.open && now.tab !== before.tab && now.width === before.width) {
     if (inside || !focus || focus === document.body) return;
     opener = focus;
-    void tick().then(() => tabButtons[now.tab]?.focus());
+    void tick().then(() => now.item && tabButtons[now.item]?.focus());
     return;
   }
   if (now.open === before.open && now.width === before.width) return;
@@ -453,8 +490,8 @@ $effect.pre(() => {
     // Something the side shows took the focus itself (the terminal Ctrl+` opened): it keeps it.
     const taken = !!active && !lost && (!!slot?.contains(active) || !!over?.contains(active));
     if (now.open && !before.open) {
-      if (!taken) tabButtons[tab]?.focus();
-    } else if (!now.open && (inside || lost)) {
+      if (!taken && now.item) tabButtons[now.item]?.focus();
+    } else if (!now.open && !byRail && (inside || lost)) {
       const gone = opener;
       opener = null;
       if (gone?.isConnected) gone.focus();
@@ -506,7 +543,7 @@ $effect(() => {
   const covered: Element[] = [];
   for (let inside: Element = node; inside !== cover && inside.parentElement; inside = inside.parentElement) {
     for (const beside of inside.parentElement.children)
-      if (beside !== inside && !beside.hasAttribute("inert")) {
+      if (beside !== inside && beside !== rail && !beside.hasAttribute("inert")) {
         beside.toggleAttribute("inert", true);
         covered.push(beside);
       }
@@ -518,60 +555,48 @@ $effect(() => {
 });
 </script>
 
-{#snippet tabList()}
+<!-- The rail on the window's right edge: the task's buttons, then the project's under a line (variant C). -->
+{#snippet railButton(each: RailItem, index: number)}
+  {@const on = side.open && each.id === current?.id}
+  <button
+    type="button"
+    role="tab"
+    id="{ids}-{each.id}"
+    aria-selected={on}
+    aria-controls={on ? `${ids}-panel` : undefined}
+    tabindex={each.id === current?.id ? 0 : -1}
+    data-testid="side-tab-{each.id}"
+    bind:this={tabButtons[each.id]}
+    onkeydown={(event) => tabKey(event, index)}
+    title={on ? `${each.label}: hide` : each.label}
+    onclick={() => pick(each)}
+    ><Icon name={each.icon} /><span class="visually-hidden">{each.label}</span
+    >{#if each.id === "parts" && partWaits}<span class="warm-dot"></span
+      ><span class="visually-hidden">, a part waits for you</span>{/if}</button
+  >
+{/snippet}
+
+{#snippet railBar()}
+  {@const task = groups.task.filter((each) => shownIds.has(each.id))}
+  {@const project = groups.project.filter((each) => shownIds.has(each.id))}
   <div
-    class="seg"
+    class="rail"
     role="tablist"
     tabindex="-1"
     aria-label="Side"
+    aria-orientation="vertical"
+    data-testid="side-rail"
+    bind:this={rail}
     oncontextmenu={chooseTabs}
     onkeydown={(event) => isMenuKey(event) && chooseTabs(event)}
   >
-    {#each tabs as each, index (each.id)}
-      <button
-        type="button"
-        role="tab"
-        id="{ids}-{each.id}"
-        aria-selected={each.id === tab}
-        aria-controls="{ids}-panel"
-        tabindex={each.id === tab ? 0 : -1}
-        data-testid="side-tab-{each.id}"
-        bind:this={tabButtons[each.id]}
-        onkeydown={(event) => tabKey(event, index)}
-        title={each.label}
-        onclick={() => set(pick(each.id))}
-        ><Icon name={each.icon} small /><span class="visually-hidden">{each.label}</span
-        >{#if each.id === "parts" && partWaits}<span class="warm-dot"></span
-          ><span class="visually-hidden">, a part waits for you</span>{/if}{#if each.id === "changes" && scope === "task" && count > 0}<span class="n">{count}</span>{/if}</button
-      >
-    {/each}
+    {#if task.length > 0}
+      <span class="cap" aria-hidden="true">Task</span>
+      {#each task as each (each.id)}{@render railButton(each, tabs.indexOf(each))}{/each}
+      {#if project.length > 0}<span class="cap line" aria-hidden="true">Project</span>{/if}
+    {/if}
+    {#each project as each (each.id)}{@render railButton(each, tabs.indexOf(each))}{/each}
   </div>
-{/snippet}
-
-{#snippet scopeSeg()}
-  {#if info}
-    <div class="seg" role="radiogroup" aria-label="Show files of">
-      <!-- A task in the person's own folder has no copy: its half says "This task". -->
-      {#each [["task", "Task", info.mode === "direct" ? "This task" : "Task's copy"], ["project", "Project", "Your project"]] as const as [id, name, full] (id)}
-        <button
-          type="button"
-          role="radio"
-          aria-checked={scope === id}
-          aria-label={full}
-          title={full}
-          onclick={() => set({ scope: id })}>{name}</button
-        >
-      {/each}
-    </div>
-  {/if}
-{/snippet}
-
-<!-- What the open tab shows, in words, and whose files: the tabs above are icons alone. -->
-{#snippet titleLine()}
-  <!-- The tabs are icons alone, named on hover: no title repeats the name. -->
-  {#if info}
-    <div class="row named"><span class="spacer"></span>{@render scopeSeg()}</div>
-  {/if}
 {/snippet}
 
 {#snippet widthToggle()}
@@ -598,17 +623,39 @@ $effect(() => {
   >
 {/snippet}
 
-{#snippet partChips()}
-  <div class="parts">
-    <PartPicker
-      label="Parts"
-      parts={[...folded.live, ...folded.done]}
-      shown={talking}
-      name={partName}
-      hover={(each) => `${partHover(each)} · ${WORD[partWord(each)]}`}
-      glyph={(each) => WORD_GLYPH[partWord(each)]}
-      onpick={(each) => (sidePick.part = each)}
-    />
+{#snippet partRow(each: SessionId)}
+  {@const glyph = WORD_GLYPH[partWord(each)]}
+  <li>
+    <button type="button" class="part-row" data-testid="part-row" title={partHover(each)} onclick={() => (sidePick.part = each)}
+      ><StatusGlyph kind={glyph.kind} still={glyph.still} /><span class="part-name">{partName(each)}</span><span
+        class="part-word">{WORD[partWord(each)]}</span
+      ></button
+    >
+  </li>
+{/snippet}
+
+<!-- The task's parts, one line each; a press opens that part's conversation here, the task's stays in the centre. -->
+{#snippet partList()}
+  <div class="pad">
+    <ul class="part-list" aria-label="Parts">
+      {#each folded.live as each (each)}{@render partRow(each)}{/each}
+    </ul>
+    {#if folded.done.length > 0}
+      <button type="button" class="btn quiet sm fold" aria-expanded={doneOpen} onclick={() => (doneOpen = !doneOpen)}
+        ><Icon name={doneOpen ? "chevron" : "chevron-right"} small />{folded.done.length} done</button
+      >
+      {#if doneOpen}<ul class="part-list" aria-label="Done parts">
+          {#each folded.done as each (each)}{@render partRow(each)}{/each}
+        </ul>{/if}
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet partBack()}
+  <div class="parts back-line">
+    <button type="button" class="btn quiet sm" data-testid="parts-back" onclick={() => (sidePick.part = null)}
+      ><Icon name="chevron-left" small />All parts</button
+    >{#if talking}<span class="part-name" title={partHover(talking)}>{partName(talking)}</span>{/if}
   </div>
 {/snippet}
 
@@ -646,8 +693,10 @@ $effect(() => {
 {#snippet body()}
   <div class="body" role="tabpanel" id="{ids}-panel" aria-labelledby="{ids}-{tab}" data-testid="side-body" data-scroll-fallback>
     {#if tab === "parts" && talkingInfo}
-      {@render partChips()}
+      {@render partBack()}
       {#key talkingInfo.id}<PartChat session={talkingInfo} />{/key}
+    {:else if tab === "parts"}
+      {@render partList()}
     {:else if tab === "changes"}
       {#if scope === "task" && review}{@render changesOf()}<div class="fill"><ReviewTab {review} /></div>{:else}<div
           class="fill"
@@ -715,11 +764,12 @@ $effect(() => {
 
 {#if side.open}
   <aside class="side" aria-label={label} bind:this={slot} data-testid="side">
-    <div class="head">
+    <!-- One line over what the open button shows: its name (the rail's buttons are icons alone), expand, close.
+         The project's files have a bar of their own that names them: there expand and close sit at its end. -->
+    <div class="head" class:corner={tab === "files" && scope === "project"}>
       <div class="row">
-        {@render tabList()}{@render widthToggle()}{@render closeButton()}
+        {#if !(tab === "files" && scope === "project")}<h2 class="title name">{current?.label}</h2>{/if}{@render widthToggle()}{@render closeButton()}
       </div>
-      {@render titleLine()}
     </div>
     {#if side.width === "side"}
       {@render body()}
@@ -731,7 +781,7 @@ $effect(() => {
     <div
       class="over"
       role="dialog"
-      aria-label="{info?.title ?? 'Your project'}: {tabs.find((t) => t.id === tab)?.label}"
+      aria-label="{info?.title ?? 'Your project'}: {current?.label}"
       data-testid="side-over"
       bind:this={over}
       style:top="{place.top}px"
@@ -744,17 +794,17 @@ $effect(() => {
           <button type="button" class="btn quiet sm back" aria-keyshortcuts="Escape" title="Esc" onclick={() => workspace.stepBackSide()}
             >{info ? "Back to the task" : "Back to the Coordinator"}</button
           >
-          {@render tabList()}
           <h2 class="title" title={info?.title ?? "Your project"}>{info?.title ?? "Your project"}</h2>
           {@render widthToggle()}{@render closeButton()}
         </div>
-        {@render titleLine()}
       </div>
       {@render body()}
       {#if dock && info && tab === "changes" && scope === "task"}<div class="dock">{@render dock()}</div>{/if}
     </div>
   {/if}
 {/if}
+
+{@render railBar()}
 
 <style>
   .side,
@@ -767,6 +817,7 @@ $effect(() => {
   }
   /* An island like the list and the centre (its look is set where it is placed, ListShell). */
   .side {
+    position: relative;
     flex: 1;
     height: 100%;
     animation: side-in var(--dur-3) var(--ease-out);
@@ -824,22 +875,79 @@ $effect(() => {
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .seg {
-    flex: 0 1 auto;
-    min-width: 0;
+  /* Over the files' own bar, at its end; the bar leaves it room (--corner-room). */
+  .head.corner {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 1;
+    padding: var(--sp-2) var(--sp-2) 0 0;
+    border-bottom: 0;
+    /* Sized by its buttons: a size container would have no width of its own. */
+    container-type: normal;
   }
-  /* Each tab is its icon alone, the open one filled, all one width so none moves when another opens
-     (its name is read out and shows on hover; owner, 2026-12-04, design-leads 4A). */
-  .seg > [role="tab"] {
-    min-width: calc(var(--ctl-sm) - 4px);
-    padding-inline: var(--sp-1);
+  .side:has(> .head.corner) {
+    --corner-room: calc(2 * var(--ctl-sm) + var(--gap-ctl));
   }
-  /* With its count beside the icon, the filled tab keeps --sp-2 at both ends (tests/e2e/insets.ts). */
-  .seg > [role="tab"]:has(.n) {
-    padding-inline: var(--sp-2);
+  /* The open button's name heads the side, at the size of the panel titles. */
+  .name {
+    font: var(--t-headline);
   }
-  .seg > [role="radio"] {
-    padding-inline: var(--sp-2);
+  /* The rail: a column of icon buttons on the window's right edge, outside the islands, kept while the
+     side is closed and while it lies over the window. */
+  .rail {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-1);
+    width: 40px;
+    min-height: 0;
+    padding-block: var(--sp-1);
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .rail:focus {
+    outline: none;
+  }
+  .cap {
+    margin-top: var(--sp-1);
+    color: var(--text-2);
+    font: 500 0.625rem / 0.875rem var(--font);
+  }
+  .cap.line {
+    width: 100%;
+    margin-top: var(--sp-2);
+    padding-top: var(--sp-2);
+    text-align: center;
+    border-top: 1px solid var(--separator);
+  }
+  .rail > [role="tab"] {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    color: var(--text-2);
+    background: none;
+    border: 0;
+    border-radius: var(--r-control);
+  }
+  .rail > [role="tab"]:hover {
+    color: var(--text);
+    background: var(--btn-h);
+  }
+  .rail > [role="tab"][aria-selected="true"] {
+    color: var(--text);
+    background: var(--s1);
+    box-shadow: var(--island-ring);
+  }
+  .rail > [role="tab"] > .warm-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
   }
   /* The part picker's place (PartPicker): one line, --pad-panel from the side's edges. */
   .parts {
@@ -850,6 +958,53 @@ $effect(() => {
   .pad > .parts {
     padding: 0 0 var(--sp-3);
   }
+  .part-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .part-row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    width: 100%;
+    min-height: var(--ctl);
+    padding: var(--sp-1) var(--sp-2);
+    color: var(--text);
+    font: inherit;
+    text-align: start;
+    background: none;
+    border: 0;
+    border-radius: var(--r-control);
+  }
+  .part-row:hover {
+    background: var(--btn-h);
+  }
+  .part-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .part-word {
+    flex: none;
+    color: var(--text-2);
+    font: var(--t-caption);
+  }
+  .back-line {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    font-weight: 600;
+  }
+  .fold {
+    align-self: flex-start;
+    margin-top: var(--sp-2);
+  }
   /* Something of a part waits for the person: a warm dot on the Parts tab, its word read out beside it. */
   .warm-dot {
     flex: none;
@@ -857,12 +1012,6 @@ $effect(() => {
     height: 7px;
     background: var(--warn);
     border-radius: var(--r-pill);
-  }
-  .n {
-    flex: none;
-    color: var(--text-2);
-    font: var(--t-caption);
-    font-variant-numeric: tabular-nums;
   }
   .body {
     display: flex;

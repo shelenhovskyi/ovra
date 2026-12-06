@@ -8,65 +8,123 @@ import { taskItems, taskReview } from "../review/model";
 import type { IconName } from "../shell/icons";
 import type { Selected, Side, SideTab } from "../shell/workspace.svelte";
 
-/** The side's tabs: an icon each; the open one also shows its name. */
-export const TABS: { id: SideTab; label: string; icon: IconName }[] = [
-  { id: "parts", label: "Parts", icon: "agent" },
-  { id: "changes", label: "Changes", icon: "changes" },
-  { id: "files", label: "Files", icon: "files" },
-  { id: "terminal", label: "Terminal", icon: "terminal" },
-  { id: "preview", label: "Preview", icon: "monitor" },
-  { id: "simulator", label: "Simulator", icon: "phone" },
-  { id: "logs", label: "Logs", icon: "text" },
-  { id: "data", label: "Data", icon: "database" },
-  { id: "activity", label: "Activity", icon: "activity" },
-  { id: "monitor", label: "Monitor", icon: "gauge" },
+/** Every tab the side has, for reading a kept side back. */
+const TABS: readonly SideTab[] = [
+  "parts",
+  "changes",
+  "files",
+  "terminal",
+  "preview",
+  "simulator",
+  "logs",
+  "data",
+  "activity",
+  "monitor",
 ];
 
 /**
- * The Coordinator page has no task of its own: its side shows the project, without Activity. Parts only for a
- * task that has parts (docs/specs/several-projects.md, S3); Simulator only where `simulator` says
- * (simulator/model.ts, `showsTab`). Monitor only with Resource usage on (`monitor`): the owner wants usage on request.
- * Logs only once something writes them (`logs`, docs/specs/logs.md). Data only where the work dir has a
- * database (`data`, docs/specs/databases.md).
+ * One button on the side's rail: which tab it opens and whose (`scope`). The
+ * rail says whose by where a button sits, so the side needs no Task | Project
+ * switch (owner's variant C, 2026-12-06): the task's group first, then the
+ * project's under a line. The task's own files are its Changes, and its
+ * terminal is its agents' Commands, so Files and Terminal are the project's.
  */
-export function sideTabs(
+export type RailItem = {
+  id: RailId;
+  label: string;
+  icon: IconName;
+  tab: SideTab;
+  scope: "task" | "project";
+};
+export type RailId =
+  | "parts"
+  | "changes"
+  | "commands"
+  | "preview"
+  | "logs"
+  | "data"
+  | "activity"
+  | "monitor"
+  | "files"
+  | "git"
+  | "terminal"
+  | "simulator";
+
+const ITEM: Record<RailId, Omit<RailItem, "id" | "scope">> = {
+  parts: { label: "Parts", icon: "agent", tab: "parts" },
+  changes: { label: "Changes", icon: "changes", tab: "changes" },
+  commands: { label: "Commands", icon: "terminal", tab: "terminal" },
+  preview: { label: "Preview", icon: "monitor", tab: "preview" },
+  logs: { label: "Logs", icon: "text", tab: "logs" },
+  data: { label: "Data", icon: "database", tab: "data" },
+  activity: { label: "Activity", icon: "activity", tab: "activity" },
+  monitor: { label: "Monitor", icon: "gauge", tab: "monitor" },
+  files: { label: "Files", icon: "files", tab: "files" },
+  git: { label: "Git", icon: "branch", tab: "changes" },
+  terminal: { label: "Terminal", icon: "terminal", tab: "terminal" },
+  simulator: { label: "Simulator", icon: "phone", tab: "simulator" },
+};
+
+const item = (id: RailId, scope: "task" | "project"): RailItem => ({ id, scope, ...ITEM[id] });
+
+/**
+ * The rail's two groups. A task's group holds what follows the task (its
+ * parts, changes, commands, preview, logs, what it did, what it uses); the
+ * project's group what is the project's whatever is open. On the Coordinator
+ * page there is no task: Preview, Logs and Monitor show the project's, in its
+ * group. Parts only for a task that has parts (docs/specs/several-projects.md,
+ * S3); Simulator only where `simulator` says (simulator/model.ts, `showsTab`);
+ * Monitor only with Resource usage on (`monitor`): the owner wants usage on
+ * request; Logs only once something writes them (`logs`, docs/specs/logs.md);
+ * Data only where the work dir has a database (`data`, docs/specs/databases.md).
+ */
+export function railItems(
   selected: Selected,
-  simulator = false,
-  parts = false,
-  monitor = false,
-  logs = false,
-  data = false,
-): typeof TABS {
-  return TABS.filter(
-    (t) =>
-      (t.id !== "activity" || selected !== "coordinator") &&
-      (t.id !== "monitor" || monitor) &&
-      (t.id !== "logs" || logs) &&
-      (t.id !== "data" || data) &&
-      (t.id !== "simulator" || simulator) &&
-      (t.id !== "parts" || (parts && selected !== "coordinator")),
-  );
+  { simulator = false, parts = false, monitor = false, logs = false, data = false } = {},
+): { task: RailItem[]; project: RailItem[] } {
+  const shown = (id: RailId): boolean =>
+    (id !== "parts" || parts) &&
+    (id !== "simulator" || simulator) &&
+    (id !== "monitor" || monitor) &&
+    (id !== "logs" || logs) &&
+    (id !== "data" || data);
+  const follows: RailId[] = ["preview", "logs", "data", "monitor"];
+  if (selected === "coordinator") {
+    const project: RailId[] = ["files", "git", "terminal", ...follows.slice(0, 1), "simulator", ...follows.slice(1)];
+    return { task: [], project: project.filter(shown).map((id) => item(id, "project")) };
+  }
+  const task: RailId[] = ["parts", "changes", "commands", "preview", "logs", "data", "activity", "monitor"];
+  const project: RailId[] = ["files", "git", "terminal", "simulator"];
+  return {
+    task: task.filter(shown).map((id) => item(id, "task")),
+    project: project.filter(shown).map((id) => item(id, "project")),
+  };
+}
+
+/** The rail button the side shows: the one for its tab and scope, else the one for its tab. */
+export function railShown(items: readonly RailItem[], tab: SideTab, scope: "task" | "project"): RailItem | null {
+  return items.find((i) => i.tab === tab && i.scope === scope) ?? items.find((i) => i.tab === tab) ?? null;
 }
 
 /**
- * The tabs the strip shows: those of `available` the person did not hide, plus the open one even when
- * hidden (an agent opened Preview, a command opened Terminal). Never none: hiding every tab of this
- * place leaves Changes, which every place has.
+ * The rail's buttons that show: those of `available` the person did not hide, plus the open one even when
+ * hidden (an agent opened Preview, a command opened Terminal). Never none: hiding every one of this
+ * place leaves the first.
  */
-export function shownTabs<T extends { id: SideTab }>(
+export function shownTabs<T extends { id: RailId }>(
   available: readonly T[],
-  hidden: readonly SideTab[],
-  open: SideTab,
+  hidden: readonly RailId[],
+  open: RailId | null,
 ): T[] {
   const shown = available.filter((t) => t.id === open || !hidden.includes(t.id));
-  return shown.length > 0 ? shown : available.filter((t) => t.id === "changes");
+  return shown.length > 0 ? shown : available.slice(0, 1);
 }
 
-/** The strip's menu: each tab of this place, checked when shown. The last shown one cannot be unchecked. */
+/** The rail's menu: each button of this place, checked when shown. The last shown one cannot be unchecked. */
 export function tabChoices(
-  available: readonly { id: SideTab; label: string }[],
-  hidden: readonly SideTab[],
-): { id: SideTab; label: string; shown: boolean; locked: boolean }[] {
+  available: readonly { id: RailId; label: string }[],
+  hidden: readonly RailId[],
+): { id: RailId; label: string; shown: boolean; locked: boolean }[] {
   const shown = available.filter((t) => !hidden.includes(t.id)).length;
   return available.map((t) => {
     const on = !hidden.includes(t.id);
@@ -107,7 +165,7 @@ function isSide(value: unknown): value is Omit<Side, "width"> & { width: string 
   const s = value as Record<string, unknown>;
   return (
     typeof s.open === "boolean" &&
-    TABS.some((t) => t.id === s.tab) &&
+    TABS.includes(s.tab as SideTab) &&
     SCOPES.includes(s.scope as string) &&
     WIDTHS.includes(s.width as string)
   );
@@ -151,13 +209,4 @@ export function foldParts(
   const done: SessionId[] = [];
   for (const id of parts) (id !== talking && DONE.has(wordOf(id)) ? done : live).push(id);
   return { live, done };
-}
-
-/** The part the Parts tab opens on: the first that waits for the person, else the first still at work. */
-export function firstPart(
-  parts: readonly SessionId[],
-  wordOf: (id: SessionId) => Word,
-  waits: (id: SessionId) => boolean,
-): SessionId | null {
-  return parts.find(waits) ?? parts.find((id) => !DONE.has(wordOf(id))) ?? parts[0] ?? null;
 }

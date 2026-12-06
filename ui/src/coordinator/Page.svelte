@@ -6,7 +6,7 @@
 // it started and its reports on them (docs/specs/coordinator-lead.md), and
 // and the new-task box as the dock, with what waits for the person now
 // pinned just above it, out of the conversation's order (owner, 2026-12-05).
-// It never opens the side by itself (its Files button in the corner does,
+// It never opens the side by itself (the rail on the window's edge does,
 // on the project) and never shows a commit form. Lines that arrive while it
 // is on screen are read. Mod+F finds words in the conversation; More copies
 // or saves it as Markdown, and opens "Set up the Coordinator" (setup/) in
@@ -571,17 +571,6 @@ export function focus(): void {
         {#if error}<span class="more-note error" role="alert">{error}</span>
         {:else if done}<span class="more-note" role="status" data-testid="coordinator-more-done">{done}</span>{/if}
       </span>
-    {/snippet}
-    {#snippet corner()}
-      {@const shown = workspace.side.open && workspace.side.tab === "files"}
-      <button
-        type="button"
-        class="btn"
-        aria-pressed={shown}
-        data-testid="centre-side"
-        title={shown ? "Hide the side" : "The project's files, changes and terminal"}
-        onclick={() => workspace.toggleSide("files")}><Icon name="files" small />Files</button
-      >
     {/snippet}
     {#snippet body()}
       {#if find.open}<div class="find-place"><div class="find-bar"><FindBar {find} /></div></div>{/if}

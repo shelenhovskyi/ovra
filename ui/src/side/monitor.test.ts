@@ -5,7 +5,7 @@ import { agentSessions } from "../agents/sessions.svelte";
 import type { CoreEvent, SessionInfo } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
-import { sideTabs } from "./model";
+import { railItems } from "./model";
 import { busiest, cleanedText, computerText, diskText, row } from "./monitor";
 import TestHost from "./TestHost.svelte";
 
@@ -44,7 +44,7 @@ it("sums a task with its parts, puts the heaviest first and says sizes in few wo
 });
 
 it("shows Monitor only with Resource usage on: each task's memory, CPU and copy, all copies and the shared history", async () => {
-  expect(sideTabs("t").map((t) => t.id)).not.toContain("monitor");
+  expect(railItems("t").task.map((t) => t.id)).not.toContain("monitor");
   const listeners: ((event: CoreEvent) => void)[] = [];
   const calls: string[] = [];
   let finish = () => {};

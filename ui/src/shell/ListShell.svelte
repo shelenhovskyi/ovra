@@ -172,7 +172,7 @@ $effect(() => {
 // take the centre until a task or the Coordinator is picked.
 const SIDE_TAB: Partial<Record<TaskTab, { tab: SideTab; scope?: "task" }>> = {
   review: { tab: "changes" },
-  code: { tab: "files", scope: "task" },
+  code: { tab: "changes", scope: "task" },
   preview: { tab: "preview" },
   terminal: { tab: "terminal" },
 };
