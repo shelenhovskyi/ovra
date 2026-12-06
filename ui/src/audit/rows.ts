@@ -15,7 +15,7 @@ export type Row = {
   lead: string;
   /** A command, path or URL, in mono. */
   code: string | null;
-  /** Someone's words (a question, a review summary), in quotes. */
+  /** Someone's words (a question, a review summary), in quotes, cut to one short line. */
   quote: string | null;
   /** How it stands out: refused, needs a look (no sandbox), a person's decision, or plain. */
   tone: "refused" | "warn" | "person" | "plain";
@@ -48,6 +48,19 @@ function fields(event: Extract<AuditEvent, { kind: "tool_decided" }>): Record<st
 }
 
 const str = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" ? value : null);
+
+/** Longest quote a row shows; the whole text is one press away. */
+const QUOTE = 56;
+
+/** Someone's words as one short line: the first line, cut at a word. */
+export function short(text: string | null | undefined): string | null {
+  const line = text?.trim().split("\n")[0]?.replace(/\s+/g, " ").trim();
+  if (!line) return null;
+  if (line.length <= QUOTE) return line;
+  const cut = line.slice(0, QUOTE);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > QUOTE / 2 ? cut.slice(0, space) : cut).replace(/[\s,.;:]+$/, "")}…`;
+}
 
 function gist(input: Record<string, unknown>): string | null {
   for (const key of GIST) {
@@ -89,6 +102,17 @@ function ovraTool(name: string, input: Record<string, unknown>): Said | null {
       return { icon: "agent", lead: "Stopped an agent" };
     case "request_review":
       return { icon: "review", lead: "Asked for review", quote: str(input.summary) };
+    case "start_task":
+      return { icon: "agent", lead: "Started a task", quote: str(input.task) };
+    case "run_long":
+      return { icon: "terminal", lead: "", code: str(input.command) };
+    // What these change shows elsewhere (the steps, a settings question, the review's own entry).
+    case "set_steps":
+      return { icon: "checked", lead: "Updated its steps", quiet: true };
+    case "request_settings_change":
+      return { icon: "rules", lead: "Asked to change a setting", quiet: true };
+    case "settle_review":
+      return { icon: "review", lead: "Settled a review", quiet: true };
     case "push":
       return { icon: "branch", lead: "Pushed", code: str(input.branch) };
     case "open_in_ui":
@@ -125,6 +149,7 @@ function ovraTool(name: string, input: Record<string, unknown>): Said | null {
     case "browser_navigate":
       return { icon: "globe", lead: "Opened", code: str(input.url), quiet: !str(input.url) };
   }
+  if (name.startsWith("simulator_")) return { icon: "globe", lead: "Used the simulator", quiet: true };
   return name.startsWith("browser_") ? { icon: "globe", lead: "Used the browser", quiet: true } : null;
 }
 
@@ -154,7 +179,7 @@ function toolRow(event: Extract<AuditEvent, { kind: "tool_decided" }>): Row {
     icon: said.icon,
     lead: said.lead,
     code: said.code === undefined ? gist(input) : said.code,
-    quote: said.quote ?? null,
+    quote: short(said.quote),
     // A step someone said yes to is never routine.
     tone: person ? "person" : "plain",
     quiet: !person && (said.quiet ?? false),
@@ -204,7 +229,7 @@ export function rowOf(entry: AuditEntry): Row {
       const count = (event.files?.length ?? 0) + (event.more_files ?? 0);
       const files = count === 0 ? "" : ` · ${count === 1 ? "1 file" : `${count} files`}`;
       return row(event.action === "auto_kept" ? "check" : "person", `${REVIEW[event.action]}${files}`, {
-        quote: event.note ?? null,
+        quote: short(event.note),
         tone: event.action === "auto_kept" ? "plain" : "person",
       });
     }
@@ -214,22 +239,22 @@ export function rowOf(entry: AuditEntry): Row {
       switch (event.what) {
         case "question":
           return row(person ? "person" : "agent", `${who} asked`, {
-            quote: event.text,
+            quote: short(event.text),
             tone: person ? "person" : "plain",
           });
         case "answer":
           return row(person ? "person" : "agent", `${who} answered`, {
-            quote: event.text,
+            quote: short(event.text),
             tone: person ? "person" : "plain",
           });
         case "note":
-          return row(person ? "person" : "agent", `${who} wrote a note`, { quote: event.text, quiet: !person });
+          return row(person ? "person" : "agent", `${who} wrote a note`, { quote: short(event.text), quiet: !person });
         case "claim":
           return row("files", `${who} took files`, { code: event.text, quiet: true });
         case "release":
           return row("files", `${who} gave files back`, { code: event.text, quiet: true });
         case "ovra":
-          return row("agent", "Ovra noted", { quote: event.text, quiet: true });
+          return row("agent", "Ovra noted", { quote: short(event.text), quiet: true });
       }
       break;
     }
@@ -271,19 +296,21 @@ export function rowOf(entry: AuditEntry): Row {
   return row("info", describe(entry).title);
 }
 
-/** A row as the log shows it: `time` and `agent` are empty where the row before says them. */
+/** A row as the log shows it: `agent` is empty where the row before says it. */
 export type Shown = Row & {
   entry: AuditEntry;
   described: ReturnType<typeof describe>;
   agent: string | null;
+  /** Every row says its time; the day only where it changes. */
   time: string;
 };
-/** A row, or a run of routine steps folded under its first (`row`, whose words count them). */
+/** A row, or several folded under one line (`row`, whose words count them). */
 type Item = { fold: Shown[] | null; row: Shown };
-export type Group = { key: string; title: string; items: Item[] };
+/** `agents`: the task has several agents, so rows say which one. */
+export type Group = { key: string; title: string; agents: boolean; items: Item[] };
 
 type Gathering = {
-  /** Fold runs of routine steps (under All; a filter shows what it keeps). */
+  /** Fold routine steps away (under All; a filter shows what it keeps). */
   fold: boolean;
   /** The task, session or "project" an entry belongs to. */
   groupOf: (entry: AuditEntry) => string;
@@ -292,10 +319,33 @@ type Gathering = {
   agentOf: (entry: AuditEntry) => string | null;
 };
 
+/** Writes of files one after another by one agent read as one line: "Edited 3 files". */
+function together(a: Shown, b: Shown | undefined): boolean {
+  return (
+    b !== undefined &&
+    a.icon === "file" &&
+    b.icon === "file" &&
+    a.tone === "plain" &&
+    b.tone === "plain" &&
+    a.lead !== "" &&
+    a.lead === b.lead &&
+    a.agent === b.agent
+  );
+}
+
+function bundle(run: Shown[]): Shown {
+  const head = run[0] as Shown;
+  const files = new Set(run.map((r) => r.code)).size;
+  return files === 1
+    ? { ...head, lead: `${head.lead} ${run.length} times`, quote: null }
+    : { ...head, lead: `${head.lead} ${files} files`, code: null, quote: null };
+}
+
 /**
  * Entries (newest first) gathered by task, each task named once in the order
- * of its latest step; in each, runs of routine steps fold into one line, and
- * the time and agent show only where they change.
+ * of its latest step. In each, every row says its time; the agent shows only
+ * where it changes; file writes one after another read as one line; and
+ * routine steps fold into one line at the task's end.
  */
 export function gather(entries: readonly AuditEntry[], how: Gathering): Group[] {
   const byKey = new Map<string, { key: string; title: string; rows: Shown[] }>();
@@ -317,23 +367,34 @@ export function gather(entries: readonly AuditEntry[], how: Gathering): Group[] 
     });
   }
   return [...byKey.values()].map(({ rows, ...group }) => {
-    const several = new Set(rows.map((r) => r.agent).filter((a) => a !== null)).size > 1;
-    let lastTime = "";
+    const agents = new Set(rows.map((r) => r.agent).filter((a) => a !== null)).size > 1;
+    let lastDay = "";
+    const timed = rows.map((row) => {
+      const day = new Date(row.entry.at_ms).toDateString();
+      // "Dec 3 21:43" once, then "21:40" for the rest of that day.
+      const time = day === lastDay ? row.time.slice(-5) : row.time;
+      lastDay = day;
+      return { ...row, time };
+    });
+    const shown = timed.filter((r) => !r.quiet);
+    const routine = timed.filter((r) => r.quiet);
     let lastAgent: string | null = null;
     const items: Item[] = [];
-    for (let i = 0; i < rows.length; ) {
-      const row = rows[i] as Shown;
+    for (let i = 0; i < shown.length; ) {
+      const row = shown[i] as Shown;
       let end = i + 1;
-      if (row.quiet) while (rows[end]?.quiet) end++;
-      // One routine step alone reads as itself.
-      const run = end - i > 1 ? rows.slice(i, end) : null;
-      const agent = run === null && several && row.agent !== lastAgent ? row.agent : null;
-      if (run === null && row.agent !== null) lastAgent = row.agent;
-      const head = run ? { ...row, lead: `${run.length} routine steps`, code: null, quote: null } : row;
-      items.push({ fold: run, row: { ...head, agent, time: row.time === lastTime ? "" : row.time } });
-      lastTime = row.time;
+      while (together(row, shown[end])) end++;
+      const run = end - i > 1 ? shown.slice(i, end) : null;
+      const agent = agents && row.agent !== lastAgent ? row.agent : null;
+      if (row.agent !== null) lastAgent = row.agent;
+      items.push({ fold: run, row: { ...(run ? bundle(run) : row), agent } });
       i = end;
     }
-    return { ...group, items };
+    const first = routine[0];
+    if (first) {
+      const lead = routine.length === 1 ? "1 routine step" : `${routine.length} routine steps`;
+      items.push({ fold: routine, row: { ...first, lead, code: null, quote: null, agent: null, time: "" } });
+    }
+    return { ...group, agents, items };
   });
 }

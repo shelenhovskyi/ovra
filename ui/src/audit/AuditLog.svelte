@@ -118,12 +118,12 @@ async function saveAs(): Promise<void> {
 }
 </script>
 
-{#snippet stamp(row: Shown)}
-  {#if row.agent}<span class="agent">{row.agent}</span>{:else}<span></span>{/if}
+{#snippet stamp(row: Shown, agents: boolean)}
+  {#if agents}<span class="agent" title={row.agent ?? undefined}>{row.agent ?? ""}</span>{/if}
   <time datetime={new Date(row.entry.at_ms).toISOString()} title={when(row.entry.at_ms)}>{row.time}</time>
 {/snippet}
 
-{#snippet entryRow(row: Shown, folded: boolean)}
+{#snippet entryRow(row: Shown, folded: boolean, agents: boolean)}
   {@const whole = open.includes(row.entry.seq)}
   {@const slash = row.icon === "file" && row.code ? row.code.lastIndexOf("/") + 1 : 0}
   <li class="entry {row.tone}" class:folded data-testid="audit-entry">
@@ -136,7 +136,7 @@ async function saveAs(): Promise<void> {
           >{/if}
         {#if row.quote}<q class="quote">{row.quote}</q>{/if}
       </span>
-      {@render stamp(row)}
+      {@render stamp(row, agents)}
     </button>
     {#if whole}
       <div class="open">
@@ -218,7 +218,7 @@ async function saveAs(): Promise<void> {
     {:else}
       <div class="entries" aria-label="Audit entries, newest first" role="group">
         {#each groups as group (group.key)}
-          <section class="group" data-testid="audit-group">
+          <section class="group" class:agents={group.agents} data-testid="audit-group">
             <h3 title={group.title}>{group.title}</h3>
             <ol>
               {#each group.items as item (item.row.entry.seq)}
@@ -228,14 +228,14 @@ async function saveAs(): Promise<void> {
                     <button type="button" class="row" aria-expanded={opened} onclick={() => toggleFold(item.row.entry.seq)}>
                       <span class="glyph" class:turned={opened}><Icon name="chevron-right" small /></span>
                       <span class="text"><span class="lead">{item.row.lead}</span></span>
-                      {@render stamp(item.row)}
+                      {@render stamp(item.row, group.agents)}
                     </button>
                   </li>
                   {#if opened}
-                    {#each item.fold as row (row.entry.seq)}{@render entryRow(row, true)}{/each}
+                    {#each item.fold as row (row.entry.seq)}{@render entryRow(row, true, group.agents)}{/each}
                   {/if}
                 {:else}
-                  {@render entryRow(item.row, false)}
+                  {@render entryRow(item.row, false, group.agents)}
                 {/if}
               {/each}
             </ol>
@@ -286,8 +286,9 @@ async function saveAs(): Promise<void> {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    flex: 1;
     gap: var(--sp-1);
-    width: 100%;
+    min-width: 0;
   }
   .chips > :global(:is(.btn, #kit)) {
     padding-inline: var(--sp-2);
@@ -340,11 +341,11 @@ async function saveAs(): Promise<void> {
   .entry {
     margin: 0 calc(-1 * var(--sp-2));
   }
-  /* One line: the kind's icon, what happened, the agent when it changes, the time when it changes. */
+  /* One line: the kind's icon, what happened, the agent when it changes, the time. */
   .row {
     display: grid;
-    /* The time column keeps its width when a row leaves its time out, so agents line up. */
-    grid-template-columns: 16px minmax(0, 1fr) auto minmax(2.75em, auto);
+    /* Fixed agent and time columns, so every row of a task lines up. */
+    grid-template-columns: 16px minmax(0, 1fr) minmax(2.75em, auto);
     gap: var(--sp-2);
     align-items: center;
     width: 100%;
@@ -356,6 +357,9 @@ async function saveAs(): Promise<void> {
     background: none;
     border: 0;
     border-radius: var(--r-sm);
+  }
+  .agents .row {
+    grid-template-columns: 16px minmax(0, 1fr) 8.5em minmax(2.75em, auto);
   }
   .row:hover {
     background: var(--s2);
@@ -395,7 +399,9 @@ async function saveAs(): Promise<void> {
     color: var(--text-2);
     font: var(--t-caption);
     font-weight: 400;
+    overflow: hidden;
     white-space: nowrap;
+    text-overflow: ellipsis;
   }
   time {
     text-align: right;

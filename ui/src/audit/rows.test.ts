@@ -1,7 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AuditEntry, AuditEvent } from "../lib/protocol";
 import { bash, entry } from "./fake-audit";
-import { gather, rowOf } from "./rows";
+import { gather, rowOf, short } from "./rows";
 
 const call = (tool: string, input: unknown, by: "person" | "role" = "role"): AuditEvent => ({
   kind: "tool_decided",
@@ -85,6 +85,21 @@ describe("rowOf", () => {
   });
 });
 
+describe("short", () => {
+  it("keeps one short line of someone's words, cut at a word", () => {
+    expect(short("Done: wrote SIGN_IN.md\nChecked: Not checked\nLeft: Nothing")).toBe("Done: wrote SIGN_IN.md");
+    expect(short("The sign-in check calls Apple's server. Only the person answers what to do next.")).toBe(
+      "The sign-in check calls Apple's server. Only the person…",
+    );
+    expect(short("  ")).toBeNull();
+  });
+
+  it("folds Ovra's bookkeeping calls away", () => {
+    expect(said(call("mcp__ovra__set_steps", { steps: [] }))[3]).toBe(true);
+    expect(said(call("mcp__ovra__request_settings_change", { changes: [] }))[3]).toBe(true);
+  });
+});
+
 describe("gather", () => {
   const at = (seq: number, minute: number, event: AuditEvent, session: string | null): AuditEntry =>
     entry(seq, event, { session, at_ms: new Date(2026, 11, 3, 21, minute).getTime() });
@@ -104,7 +119,7 @@ describe("gather", () => {
     agentOf: (e: AuditEntry) => (e.session === "w" ? "cart-rename" : e.session === "c" ? "Coordinator" : null),
   });
 
-  it("names each task once, folds routine runs and says time and agent only where they change", () => {
+  it("names each task once, says the time on every row, the agent where it changes, and folds routine steps at the end", () => {
     // Times of today show without their date: the test runs on the entries' day.
     vi.useFakeTimers({ now: new Date(2026, 11, 3, 22, 0) });
     onTestFinished(() => {
@@ -115,10 +130,37 @@ describe("gather", () => {
     const rows = groups[0]?.items.map((i) => [i.row.lead || i.row.code, i.row.agent, i.row.time, i.fold?.length ?? 0]);
     expect(rows).toEqual([
       ["You kept the changes", "cart-rename", "21:45", 0],
-      ["2 routine steps", null, "", 2],
       ["perl -pi", null, "21:43", 0],
-      ["Started agent w", "Coordinator", "", 0],
+      ["Started agent w", "Coordinator", "21:43", 0],
+      ["2 routine steps", null, "", 2],
     ]);
+    expect(groups[0]?.agents).toBe(true);
+    expect(groups[1]?.agents).toBe(false);
+  });
+
+  it("says the day once, then only the time", () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 6, 12, 0) });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const items = gather(entries, how(false))[0]?.items ?? [];
+    const [day, ...times] = items.map((i) => i.row.time);
+    // The day's words follow the machine's locale.
+    expect(day).toMatch(/3.+21:45$/);
+    expect(times).toEqual(["21:45", "21:43", "21:43", "21:43"]);
+  });
+
+  it("reads file writes one after another by one agent as one line", () => {
+    const write = (seq: number, path: string, session = "w") =>
+      at(seq, 40, call("Write", { file_path: path }), session);
+    const items = gather([write(4, "c.md"), write(3, "b.md"), write(2, "a.md"), write(1, "a.md", "c")], how(true))[0]
+      ?.items;
+    expect(items?.map((i) => [i.row.lead, i.row.code, i.fold?.length ?? 0])).toEqual([
+      ["Wrote 3 files", null, 3],
+      ["Wrote", "a.md", 0],
+    ]);
+    const again = gather([write(2, "a.md"), write(1, "a.md")], how(true))[0]?.items;
+    expect(again?.map((i) => [i.row.lead, i.row.code])).toEqual([["Wrote 2 times", "a.md"]]);
   });
 
   it("folds nothing under a filter", () => {
