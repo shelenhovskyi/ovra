@@ -12,6 +12,7 @@
 mod foreground;
 mod long_runs;
 mod output;
+mod program;
 mod scrollback;
 mod utf8;
 
@@ -261,19 +262,27 @@ impl TerminalService for Pty {
     /// Runs `command` itself, with only the absolute folders of the login
     /// shell's `PATH`: it runs as the person in a folder an agent may have
     /// written, so `.` must not find its helpers there. Nothing of it
-    /// passes through a shell.
+    /// passes through a shell, nor on Windows through `cmd.exe`: a bare
+    /// name found as a batch file there is refused.
     fn open_command(
         &self,
         command: CommandLine,
         size: TermSize,
         sink: EventSink,
     ) -> Result<TerminalId> {
-        let mut cmd = CommandBuilder::new(&command.program);
+        let path = ovra_core::child_path::absolute(std::env::var_os("PATH"));
+        let program = if cfg!(windows) {
+            program::on_windows(
+                &command.program,
+                &path,
+                std::env::var_os("PATHEXT").as_deref(),
+            )?
+        } else {
+            command.program
+        };
+        let mut cmd = CommandBuilder::new(&program);
         cmd.args(&command.args);
-        cmd.env(
-            "PATH",
-            ovra_core::child_path::absolute(std::env::var_os("PATH")),
-        );
+        cmd.env("PATH", path);
         for (name, value) in &command.env {
             match value {
                 Some(value) => cmd.env(name, value),
