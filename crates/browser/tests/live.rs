@@ -890,3 +890,89 @@ async fn the_real_chromium_reads_react_vue_and_svelte_components() {
     );
     browser.end(&session);
 }
+
+/// A page made to break the component reader: a primitive `return`, a
+/// line number that is a Symbol, a Vue 2 root with 30,000 descendants and a
+/// React chain 60 components deep.
+const HOSTILE_PARTS: &str = r#"<!doctype html><title>Hostile</title>
+<i id="a"></i><b id="vue2"></b><u id="deep"></u>
+<script>
+function Lone() {}
+document.getElementById("a")["__reactFiber$x"] = { type: Lone, return: 1, _debugSource: { fileName: "a.tsx", lineNumber: Symbol("n") } };
+const kids = [];
+for (let g = 0; g < 30; g++) {
+  const items = [];
+  for (let i = 0; i < 1000; i++) items.push({ $options: { name: "Item" }, $props: { i }, $children: [] });
+  kids.push({ $options: { name: "Group" }, $children: items });
+}
+document.getElementById("vue2").__vue__ = { $options: { name: "List" }, $children: kids };
+const head = { tag: 3 };
+let at = head;
+for (let i = 0; i < 60; i++) {
+  const next = { type: { displayName: `Layer${i}` }, return: at };
+  at.child = next;
+  at = next;
+}
+const leaf = { type: { displayName: "Needle" }, return: at, memoizedProps: { x: 1 } };
+at.child = leaf;
+document.getElementById("deep")["__reactFiber$y"] = leaf;
+</script>"#;
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "runs the real Chromium: just browser-live"]
+async fn the_real_chromium_component_reader_holds_against_a_hostile_page() {
+    let chromium = std::env::var_os("OVRA_BROWSER_LIVE").filter(|p| !p.is_empty());
+    let browser = ChromiumBrowser::new(Arc::new(PassThrough), chromium.map(Into::into));
+    let profile = SandboxProfile {
+        more_work_dirs: Vec::new(),
+        kind: ovra_core::services::ProfileKind::Browser,
+        agent_state: None,
+        project: None,
+        work_env: None,
+        grants: Vec::new(),
+        work_dir: std::env::temp_dir(),
+        work_dir_read_only: false,
+        read: Vec::new(),
+        write: Vec::new(),
+        expose: Vec::new(),
+        forward: Vec::new(),
+        network: ProfileNetwork::Blocked,
+    };
+    let (port, _) = serve(|_| HOSTILE_PARTS.to_owned());
+    let sink: Arc<dyn BrowserSink> = Arc::new(Sink::default());
+    let session = SessionId("hostile".into());
+    let page = browser
+        .open(
+            session.clone(),
+            profile,
+            format!("http://127.0.0.1:{port}/"),
+            None,
+            sink,
+        )
+        .await
+        .expect("open")
+        .id;
+    let script = include_str!("../../core/src/browser/components.js");
+    let read =
+        |query: &str, depth: u32| format!("{script}\nreturn components({query:?}, {depth});");
+    let all = browser.eval(&page, read("", 100)).await.expect("all");
+    let all: String = serde_json::from_str(&all).expect("whole JSON");
+    assert!(all.starts_with("react, vue\nLone (a.tsx:)"), "{all}");
+    assert!(
+        all.ends_with("\n(cut: too many components)"),
+        "{}",
+        all.chars().rev().take(200).collect::<String>()
+    );
+    assert!(all.len() < 41_000);
+    let needle = browser
+        .eval(&page, read("needle", 100))
+        .await
+        .expect("needle");
+    let needle: String = serde_json::from_str(&needle).expect("whole JSON");
+    let line = needle.lines().nth(1).unwrap_or_default();
+    assert!(
+        line.starts_with("...") && line.ends_with("Layer59 > Needle {x: 1}"),
+        "{line}"
+    );
+    browser.end(&session);
+}
