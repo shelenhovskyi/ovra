@@ -25,7 +25,7 @@ import { quickBox } from "../coordinator/quick.svelte";
 import { coordinatorThread } from "../coordinator/thread.svelte";
 import { persistOpenFiles } from "../editor/open-files.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
-import { escapeInnermost } from "../keys/board-commands";
+import { escapeInnermost, registerBoardCommand } from "../keys/board-commands";
 import { registerCommand } from "../keys/commands";
 import Keybindings from "../keys/Keybindings.svelte";
 import Announcer from "../kit/Announcer.svelte";
@@ -54,9 +54,12 @@ import { registerStatsCommands } from "../stats/commands";
 import { Connection } from "./connection.svelte";
 import { provideOvra } from "./context";
 import { registerGoBack } from "./go-back.svelte";
+import Icon from "./Icon.svelte";
 import { rememberedProject, rememberProject, restoreProject } from "./last-project";
+import { layout, shown, togglePart } from "./layout.svelte";
 import { listDrawer } from "./list-drawer.svelte";
 import { openProjects, showProject } from "./open-projects.svelte";
+import { clampPanel, loadPanelSize, PANEL_EDGE, PANEL_GAP, PANEL_LEAD, savePanelSize } from "./row-panel";
 import Splitter from "./Splitter.svelte";
 import SwipeHint from "./SwipeHint.svelte";
 import {
@@ -278,6 +281,96 @@ const whole = $derived(
 );
 
 const side = $derived(workspace.side);
+/** Which of the list, the conversation and the side show (layout.svelte.ts, the top bar's three buttons). */
+const parts = $derived(shown(workspace));
+$effect(() => registerBoardCommand("layout.list", () => togglePart(workspace, "list")));
+$effect(() => registerBoardCommand("layout.centre", () => togglePart(workspace, "centre")));
+// The side closed however it was (its own button, Esc): the conversation comes back with it.
+$effect(() => {
+  if (side.open || layout.centre) return;
+  layout.centre = true;
+  layout.save();
+});
+
+/**
+ * While the conversation is hidden beside the list, a row opens its task's
+ * conversation in a panel next to that row (owner, 2026-12-06): the side
+ * stays as it was, the window behind dims a little, another row moves the
+ * panel there, Esc or a press elsewhere closes it, and its corner and edges
+ * resize it, remembered (row-panel.ts). `top` is the panel's top and `mid`
+ * the row's middle, both in the places' box.
+ */
+let rowPanel = $state<{ top: number; left: number; mid: number } | null>(null);
+let panelSize = $state(loadPanelSize());
+let panelEl: HTMLElement | null = $state(null);
+let placesHeight = $state(0);
+$effect(() => {
+  if (!parts.list || parts.centre) rowPanel = null;
+});
+
+function openRowPanel(event: MouseEvent): void {
+  if (parts.centre || !places || !listEl) return;
+  const row = (event.target as Element).closest<HTMLElement>("[data-row]");
+  if (!row || row.dataset.row?.startsWith("done:")) return;
+  const box = places.getBoundingClientRect();
+  const r = row.getBoundingClientRect();
+  const mid = r.top - box.top + r.height / 2;
+  const height = Math.min(panelSize.h, box.height - PANEL_EDGE);
+  rowPanel = {
+    top: Math.max(0, Math.min(mid - PANEL_LEAD, box.height - height - PANEL_EDGE)),
+    left: listEl.getBoundingClientRect().right - box.left + PANEL_GAP,
+    mid,
+  };
+  void tick().then(() => panelEl?.querySelector<HTMLElement>("textarea, [contenteditable], button")?.focus());
+}
+
+function closeRowPanel(): boolean {
+  if (!rowPanel) return false;
+  rowPanel = null;
+  return true;
+}
+
+// A press anywhere but the panel or a list row closes it; a row moves it (openRowPanel).
+$effect(() => {
+  if (!rowPanel) return;
+  const away = (event: PointerEvent) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target || panelEl?.contains(target) || listEl?.contains(target)) return;
+    if (target.closest("[role=menu], [role=dialog], .popover")) return;
+    rowPanel = null;
+  };
+  document.addEventListener("pointerdown", away, true);
+  return () => document.removeEventListener("pointerdown", away, true);
+});
+
+/** Drags the panel's corner or an edge; the size is kept for the next time. */
+function resizePanel(event: PointerEvent, axis: "x" | "y" | "xy"): void {
+  if (!panelEl || !places) return;
+  event.preventDefault();
+  const handle = event.currentTarget as HTMLElement;
+  handle.setPointerCapture(event.pointerId);
+  const start = { x: event.clientX, y: event.clientY, w: panelEl.offsetWidth, h: panelEl.offsetHeight };
+  const room = {
+    w: places.clientWidth - panelEl.offsetLeft - PANEL_EDGE,
+    h: places.clientHeight - panelEl.offsetTop - PANEL_EDGE,
+  };
+  const move = (e: PointerEvent) => {
+    panelSize = clampPanel(
+      {
+        w: axis === "y" ? start.w : start.w + e.clientX - start.x,
+        h: axis === "x" ? start.h : start.h + e.clientY - start.y,
+      },
+      room,
+    );
+  };
+  const up = () => {
+    handle.removeEventListener("pointermove", move);
+    handle.removeEventListener("pointerup", up);
+    savePanelSize(panelSize);
+  };
+  handle.addEventListener("pointermove", move);
+  handle.addEventListener("pointerup", up);
+}
 // svelte-ignore state_referenced_locally
 const sessions = agentSessions(transport);
 // svelte-ignore state_referenced_locally
@@ -392,7 +485,7 @@ function onEscape(event: KeyboardEvent): void {
   if (event.code !== "Escape" || event.defaultPrevented) return;
   if (settingsWindow.open || workspace.paletteOpen || !places || places.closest("[inert]")) return;
   if (document.querySelector("dialog:modal")) return;
-  if (escapeInnermost(workspace, () => quickBox.close())) event.preventDefault();
+  if (escapeInnermost(workspace, () => quickBox.close() || closeRowPanel())) event.preventDefault();
 }
 
 $effect(() => {
@@ -439,6 +532,9 @@ $effect(() => {
     inert={!!whole}
     data-side-full
     class:folding
+    class:no-list={!parts.list}
+    class:quiet-pick={!parts.centre && !rowPanel}
+    bind:clientHeight={placesHeight}
     bind:this={places}
     style:--list-w={split.list === null
       ? undefined
@@ -457,6 +553,7 @@ $effect(() => {
         onclick={(e) => {
           // A row chosen, even the one open already: the drawer gives the centre back.
           if (listDrawer.open && (e.target as Element).closest("[data-row]")) listDrawer.close();
+          else openRowPanel(e);
         }}
         onkeydown={(e) => {
           if (e.code === "Escape" && listDrawer.open) {
@@ -483,6 +580,7 @@ $effect(() => {
         class="centre"
         inert={listDrawer.open}
         class:with-side={side.open}
+        class:no-main={!parts.centre && sideBeside}
         class:beside={sideBeside}
         class:sized={sideBeside && split.side !== null}
         style:--side-share={split.side ?? undefined}
@@ -495,7 +593,7 @@ $effect(() => {
           data-testid="centre-place"
           bind:this={centreMain}
         >
-          {#if tasksPanel.open}
+          {#if tasksPanel.open || rowPanel}
             <!-- The panel draws the open task's page over the side; under the side it would be a second one. -->
           {:else if browsers.shown}
             <BrowserPane />
@@ -532,6 +630,47 @@ $effect(() => {
               />{/if}
           {/snippet}
         </Side>
+      </div>
+    {/if}
+    {#if rowPanel}
+      <div class="dim" aria-hidden="true"></div>
+      <div
+        class="row-panel"
+        role="dialog"
+        aria-label="Conversation"
+        data-testid="row-panel"
+        bind:this={panelEl}
+        style:top="{rowPanel.top}px"
+        style:left="{rowPanel.left}px"
+        style:width="{panelSize.w}px"
+        style:height="{Math.min(panelSize.h, placesHeight - PANEL_EDGE)}px"
+      >
+        <span class="tip" aria-hidden="true" style:top="{rowPanel.mid - rowPanel.top - 6}px"></span>
+        <div class="talk-head">
+          <button
+            type="button"
+            class="btn quiet sm"
+            data-testid="row-panel-show"
+            onclick={() => {
+              rowPanel = null;
+              togglePart(workspace, "centre");
+            }}><Icon name="conversation" small /><span>Show in the centre</span></button
+          >
+          <button type="button" class="btn quiet sm icon" aria-label="Close" title="Close (Esc)" onclick={() => (rowPanel = null)}
+            ><Icon name="close" small /></button
+          >
+        </div>
+        {#key workspace.selected}
+          <div class="talk">
+            {#if workspace.selected === "coordinator"}<Page />{:else}<TaskCentre session={workspace.selected} />{/if}
+          </div>
+        {/key}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="grow-x" onpointerdown={(e) => resizePanel(e, "x")}></div>
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="grow-y" onpointerdown={(e) => resizePanel(e, "y")}></div>
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="grow" title="Drag to resize" onpointerdown={(e) => resizePanel(e, "xy")}></div>
       </div>
     {/if}
   </div>
@@ -598,6 +737,126 @@ $effect(() => {
     grid-template-columns: var(--list-w) var(--gap-island) minmax(0, 1fr);
     min-height: 0;
     padding: 0 var(--gap-island) var(--gap-island);
+  }
+  /* The list hidden (the top bar's list button, Mod+B): the centre takes its room. */
+  .places.no-list {
+    grid-template-columns: 0 0 minmax(0, 1fr);
+  }
+  .places.no-list > .list,
+  .places.no-list > .handle {
+    display: none;
+  }
+  /* The conversation hidden beside the list: the side takes the centre's room. */
+  .centre.no-main > .centre-main,
+  .centre.no-main > .handle {
+    display: none;
+  }
+  .centre.no-main > :global(.side) {
+    flex: 1 1 auto;
+  }
+  /* A row's conversation while the centre is hidden: above the side, raised, pointing at its row. */
+  .dim {
+    position: fixed;
+    z-index: 29;
+    inset: 0;
+    background: color-mix(in srgb, var(--scrim) 45%, transparent);
+    pointer-events: none;
+    animation: dim-in var(--dur-2) var(--ease-out);
+  }
+  @keyframes dim-in {
+    from {
+      opacity: 0;
+    }
+  }
+  .row-panel {
+    position: absolute;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: var(--menu);
+    border-radius: var(--r-lg);
+    box-shadow:
+      var(--shadow),
+      inset 0 0 0 1px var(--separator);
+    transition: top var(--dur-3) var(--ease-out);
+    animation: panel-in var(--dur-2) var(--ease-out);
+  }
+  @keyframes panel-in {
+    from {
+      opacity: 0;
+      transform: translateX(-6px);
+    }
+  }
+  .tip {
+    position: absolute;
+    left: -6px;
+    width: 12px;
+    height: 12px;
+    background: var(--menu);
+    transform: rotate(45deg);
+    box-shadow: -1px 1px 0 var(--separator);
+    transition: top var(--dur-3) var(--ease-out);
+  }
+  .talk-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--sp-2);
+    border-bottom: 1px solid var(--separator);
+  }
+  .talk {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: 0 0 var(--r-lg) var(--r-lg);
+    animation: talk-in var(--dur-2) var(--ease-out);
+  }
+  @keyframes talk-in {
+    from {
+      opacity: 0;
+    }
+  }
+  /* The side is beside it already: the page's own side toggle would only fold it away under the panel. */
+  .talk :global([data-testid="centre-side"]) {
+    display: none;
+  }
+  .grow-x,
+  .grow-y,
+  .grow {
+    position: absolute;
+    touch-action: none;
+  }
+  .grow-x {
+    top: var(--sp-12);
+    right: -3px;
+    bottom: 18px;
+    width: 7px;
+    cursor: ew-resize;
+  }
+  .grow-y {
+    right: 18px;
+    bottom: -3px;
+    left: 0;
+    height: 7px;
+    cursor: ns-resize;
+  }
+  .grow {
+    right: 0;
+    bottom: 0;
+    width: 18px;
+    height: 18px;
+    cursor: nwse-resize;
+  }
+  /* While the conversation is hidden, a row looks chosen only while its panel is open. */
+  .places.quiet-pick .list :global([data-row][aria-current="page"]:not(:hover)) {
+    background: transparent;
+  }
+  .places.quiet-pick .list :global(.ghost) {
+    display: none;
   }
   .places.folding {
     transition: grid-template-columns var(--dur-3) var(--ease-out);

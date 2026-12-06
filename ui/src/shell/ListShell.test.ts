@@ -7,6 +7,7 @@ import { listCommands } from "../keys/commands";
 import type { Request } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import ListShell from "./ListShell.svelte";
+import { layout } from "./layout.svelte";
 import { Workspace } from "./workspace.svelte";
 
 /** A transport that answers info.get and nothing else. */
@@ -295,5 +296,47 @@ describe("ListShell", () => {
     expect(listCommands().find((c) => c.id === "review.keep")).toBe(keep);
     unmount(app);
     target.remove();
+  });
+
+  it("hides the conversation from the top bar, and a list row then opens it beside the row until Esc", async () => {
+    localStorage.removeItem("ovra.side");
+    const target = document.createElement("div");
+    document.body.append(target);
+    const workspace = new Workspace();
+    const app = mount(ListShell, { target, props: { transport: fakeTransport(), workspace } });
+    workspace.project = { id: "p1", name: "demo", root: "/demo" } as Workspace["project"];
+    flushSync();
+    await new Promise((resolve) => setTimeout(resolve));
+    const button = (part: string) => target.querySelector<HTMLButtonElement>(`[data-testid=layout-${part}]`);
+    expect([button("list"), button("centre"), button("side")].map((b) => b?.getAttribute("aria-pressed"))).toEqual([
+      "true",
+      "true",
+      "false",
+    ]);
+    button("centre")?.click();
+    flushSync();
+    // The side opens beside the list and takes the conversation's room; the row looks chosen only with its panel.
+    expect(workspace.side).toMatchObject({ open: true, width: "side" });
+    expect(target.querySelector(".centre")?.classList.contains("no-main")).toBe(true);
+    expect(target.querySelector(".places")?.classList.contains("quiet-pick")).toBe(true);
+    target.querySelector<HTMLElement>('nav[aria-label=Tasks] [data-row="coordinator"]')?.click();
+    flushSync();
+    const panel = target.querySelector("[data-testid=row-panel]");
+    expect(panel?.getAttribute("role")).toBe("dialog");
+    expect(target.querySelector(".places")?.classList.contains("quiet-pick")).toBe(false);
+    // One page: drawn in the panel, not under the side too.
+    expect(target.querySelector("main[data-testid=centre-place]")?.childElementCount).toBe(0);
+    expect(pressEscape().defaultPrevented).toBe(true);
+    expect(target.querySelector("[data-testid=row-panel]")).toBeNull();
+    // Mod+B hides the list; the side then lies over the whole window.
+    listCommands()
+      .find((c) => c.id === "layout.list")
+      ?.run();
+    flushSync();
+    expect(target.querySelector(".places")?.classList.contains("no-list")).toBe(true);
+    expect(workspace.side.width).toBe("full");
+    unmount(app);
+    target.remove();
+    layout.reset();
   });
 });

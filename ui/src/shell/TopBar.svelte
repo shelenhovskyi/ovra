@@ -17,6 +17,7 @@ import { settingsWindow } from "../settings/window.svelte";
 import BranchButton from "./BranchButton.svelte";
 import { useOvra } from "./context";
 import Icon from "./Icon.svelte";
+import LayoutButtons from "./LayoutButtons.svelte";
 import { listDrawer } from "./list-drawer.svelte";
 import ProjectSwitcher from "./ProjectSwitcher.svelte";
 import { hush, warmTips } from "./tips";
@@ -77,6 +78,7 @@ function search(): void {
   {/if}
   <div class="trail" data-tauri-drag-region>
     <PairingPrompt />
+    {#if workspace.project}<LayoutButtons />{/if}
     <button
       type="button"
       class="btn quiet sm"

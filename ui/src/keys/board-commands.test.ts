@@ -30,7 +30,9 @@ it("binds the board's commands by physical key, with stand-ins in a browser tab"
     ["needs.next", "Mod+J"],
     ["review.prev_file", "Alt+ArrowUp"],
     ["review.show_changes", "Mod+Shift+D"],
-    ["side.toggle", undefined],
+    ["layout.centre", "Mod+Shift+C"],
+    ["side.toggle", "Alt+Mod+B"],
+    ["layout.list", "Mod+B"],
   ]);
 
   // The desktop window on a Mac, Ukrainian layout: the letters are not Latin.
@@ -42,6 +44,7 @@ it("binds the board's commands by physical key, with stand-ins in a browser tab"
   keydown({ key: "ArrowDown", code: "ArrowDown", altKey: true });
   keydown({ key: "ArrowUp", code: "ArrowUp", altKey: true });
   keydown({ key: "\u0445", code: "BracketLeft", metaKey: true });
+  keydown({ key: "\u0438", code: "KeyB", metaKey: true });
   // Not Keep: no bare letters, and Mod+K is the palette's.
   keydown({ key: "k", code: "KeyK" });
   keydown({ key: "k", code: "KeyK", metaKey: true });
@@ -53,6 +56,7 @@ it("binds the board's commands by physical key, with stand-ins in a browser tab"
     "review.next_file",
     "review.prev_file",
     "go.back",
+    "layout.list",
   ]);
   uninstall();
 

@@ -3,7 +3,7 @@
 // areas that run them agree with each other and with Settings > Keyboard. The
 // area that owns a command registers it with `registerBoardCommand`:
 // `needs.next` in needs/, the `review.*` ones in review/, the `sheet.*` ones
-// in sheet/, `side.toggle` and `side.expand` in side/, `go.*` in shell/go-back.svelte.ts.
+// in sheet/, `side.toggle` and `side.expand` in side/, `layout.*` in shell/ListShell.svelte, `go.*` in shell/go-back.svelte.ts.
 // Keys that stay with the commands they have: Mod+N `agents.new_session` (in
 // the list layout, the "Tell the Coordinator" box), Mod+K `palette.search`,
 // Mod+, `settings.open`. Esc is not a command: `escapeInnermost` below.
@@ -24,7 +24,9 @@ export const BOARD_COMMANDS = {
   "review.next_file": { title: "Next file", keys: "Alt+ArrowDown", where: "Review", category: "Review" },
   "review.prev_file": { title: "Previous file", keys: "Alt+ArrowUp", where: "Review", category: "Review" },
   "sheet.close": { title: "Close task or view", category: "View" },
-  "side.toggle": { title: "Show or hide the side", category: "View" },
+  "side.toggle": { title: "Show or hide the side", keys: "Alt+Mod+B", category: "View" },
+  "layout.list": { title: "Show or hide the task list", keys: "Mod+B", category: "View" },
+  "layout.centre": { title: "Show or hide the conversation", keys: "Mod+Shift+C", category: "View" },
   "side.expand": { title: "Expand or collapse the side", keys: "Mod+Shift+Enter", category: "View" },
   "side.tabs": { title: "Choose side tabs", category: "View" },
 } as const satisfies Record<string, Omit<Command, "id" | "run">>;
