@@ -13,6 +13,7 @@ import type { Suggestion } from "../agents/context.svelte";
 import { latestPassport } from "../agents/passport";
 import QueuedMessages from "../agents/QueuedMessages.svelte";
 import QuoteChip from "../agents/QuoteChip.svelte";
+import SeesToggle from "../agents/SeesToggle.svelte";
 import SideAnswers from "../agents/SideAnswers.svelte";
 import SlashMenu from "../agents/SlashMenu.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
@@ -150,6 +151,7 @@ function onkeydown(event: KeyboardEvent): void {
     <div class="row">
       {#if task.queueLine && !command}<span class="line">{task.queueLine}</span>{/if}
       {#if !command}
+        <SeesToggle session={session.id} />
         <LevelChip {session} up />
         <button
           type="button"

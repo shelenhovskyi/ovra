@@ -14,6 +14,7 @@ import { type Providers, providers } from "../agents/providers.svelte";
 import { clipQuote, splitQuote, withQuote } from "../agents/quote";
 import { REPORT_DIR, reportFile, reportOf, reportPath } from "../agents/report";
 import { answerScaffold, readyItems } from "../agents/sections";
+import { viewItems } from "../agents/sees.svelte";
 import { type AgentSessions, agentSessions } from "../agents/sessions.svelte";
 import { type Accounts, claudeAccounts, DEFAULT_ACCOUNT } from "../agents/setup/claude-accounts.svelte";
 import { asideQuestion } from "../agents/slash";
@@ -257,9 +258,10 @@ export class OpenTask {
 
   /** A side question, a reply now, or a reply after this step, by the agent's state. */
   send(): Promise<void> {
-    const id = this.current?.id;
+    const current = this.current;
+    const id = current?.id;
     const body = this.reply.trim();
-    if (!id || !body) return Promise.resolve();
+    if (!current || !id || !body) return Promise.resolve();
     if (this.sideQuestion) {
       const question = asideQuestion(body) ?? "";
       // One at a time; @-context does not go with it.
@@ -294,14 +296,18 @@ export class OpenTask {
     }
     return this.run(async () => {
       const text = this.#quoted(body);
+      // What the person has open, when they share it and it changed since the last message.
+      const open = await viewItems(this.#d.transport, current.project, id, id);
+      const items = [...drafts.items(id), ...open.items];
       if (queue) {
         // It waits for the turn to end; picks go with the next message sent.
-        await sessions.queue(id, text, drafts.items(id));
+        await sessions.queue(id, text, items);
       } else {
         // The session's next message carries the picks.
         await picks.attach(id);
-        await sessions.send(id, text, drafts.items(id));
+        await sessions.send(id, text, items);
       }
+      open.sent();
       this.#replies.delete(id);
       if (text !== body) this.#unquote(id);
       drafts.clear(id);

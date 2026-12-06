@@ -13,6 +13,7 @@ import ContextInput from "../agents/ContextInput.svelte";
 import LinkedRepos from "../agents/LinkedRepos.svelte";
 import { providers } from "../agents/providers.svelte";
 import QuoteChip from "../agents/QuoteChip.svelte";
+import SeesToggle from "../agents/SeesToggle.svelte";
 import SlashMenu from "../agents/SlashMenu.svelte";
 import type { How } from "../home/new-task.svelte";
 import Popover from "../kit/Popover.svelte";
@@ -349,6 +350,7 @@ export function focus(): void {
         >
       {/if}
     </div>
+    <SeesToggle />
     {#if composer.agent === "claude"}<RunSettings {composer} />{/if}
     <button type="submit" class="btn primary" disabled={!composer.canStart}>Start</button>
   </div>

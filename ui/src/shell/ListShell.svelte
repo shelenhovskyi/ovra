@@ -18,6 +18,7 @@ import { sessionBrowsers } from "../browser/browser.svelte";
 import TaskCentre from "../centre/TaskCentre.svelte";
 import CodeSheet from "../code/CodeSheet.svelte";
 import { codeHost } from "../code/host.svelte";
+import { registerOpenView } from "../code/open-view";
 import Page from "../coordinator/Page.svelte";
 import QuickBox from "../coordinator/QuickBox.svelte";
 import { quickBox } from "../coordinator/quick.svelte";
@@ -402,6 +403,7 @@ $effect(() => {
     registerSettingsCommands(),
     registerMachineCommands(),
     registerViewSheets(workspace),
+    registerOpenView(workspace),
     registerStatsCommands(workspace),
     registerZoomCommands(!!transport.setZoom),
     registerGoBack(workspace, {

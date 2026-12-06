@@ -41,6 +41,7 @@ it("asks one question per chip, and a picked answer closes its menu and names it
   expect(target.textContent).not.toContain("Turn on in Settings");
   expect(chips().map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([
     "How it runs: Coordinator",
+    "Agent sees what you have open",
     "Run settings",
     "Start",
   ]);

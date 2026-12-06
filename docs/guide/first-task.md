@@ -39,7 +39,9 @@ colleague:
 Press Cmd+Enter (Ctrl+Enter). From anywhere in the app, Cmd+N (Ctrl+N)
 opens a small box to tell the Coordinator something without leaving what
 you look at. Type **@** to point at a file, **/** for commands and
-templates.
+templates. The eye by the box lets the agent see what you have open: the
+side panel's tab, the file, the lines on screen and what you selected. It
+stays on until you press it again, and each message says only what changed.
 
 The Coordinator answers quick questions itself. For work, it starts a task:
 the task shows up in the list, and the conversation says it started. A

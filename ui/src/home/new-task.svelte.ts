@@ -6,6 +6,7 @@
 import type { ContextDrafts } from "../agents/context.svelte";
 import type { AgentPrefs } from "../agents/prefs.svelte";
 import { clipQuote, withQuote } from "../agents/quote";
+import { viewItems } from "../agents/sees.svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
 import type { Accounts } from "../agents/setup/claude-accounts.svelte";
 import { leadingCommand } from "../agents/slash";
@@ -284,7 +285,9 @@ export class Composer {
       // chosen one becomes the project's first, unless it is known to be already.
       if (this.agent === "claude" && this.account && !this.accounts.isProjects(project, this.account))
         await this.accounts.setProject(project, this.account);
-      const id = await this.begin(project, body, context, level, task);
+      // What the person has open, when they share it (docs/specs/sees.md).
+      const open = await viewItems(this.drafts.transport, project, this.target, null);
+      const id = await this.begin(project, body, [...context, ...open.items], level, task);
       this.quote = null;
       this.started = id ? { id, title: body.split("\n")[0] ?? body } : null;
       // Working in the person's own folder (or reading only) is chosen for one task: the next goes to a copy again.

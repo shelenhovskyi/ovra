@@ -469,3 +469,27 @@ test("a reply to one item of an earlier answer quotes it, and the quote finds th
   await expect(item).toBeVisible();
   await expect(item).toHaveClass(/quoted-flash/);
 });
+
+test("with the eye on, the agent gets the open file, its lines on screen and the selection, once", async ({ page }) => {
+  const dir = await openProject(page, "ovra-tasks-sees-");
+  writeFileSync(join(dir, "notes.txt"), "alpha\nbeta\ngamma\n");
+  const side = await openSide(page, { tab: "files", width: "side" });
+  await side.getByRole("treeitem", { name: /notes\.txt/ }).click();
+  await side.locator('.text-line[data-line="2"]').dblclick();
+  const eye = page.getByRole("button", { name: "Agent sees what you have open" });
+  await eye.click();
+  await expect(eye).toHaveAttribute("aria-pressed", "true");
+  await expect(eye).toHaveText("notes.txt · selected line 2");
+  await startInFolder(page, "Explain this");
+  const task = page.getByRole("main", { name: "Task" });
+  const sent = task.locator("details", { hasText: "Context sent" }).first();
+  await sent.locator("summary").click();
+  await expect(sent).toContainText("Side panel tab: files");
+  await expect(sent).toContainText(/File: `notes.txt`, lines 1-\d on screen/);
+  await expect(sent).toContainText("Selected, line 2:");
+  // The switch stays on for every box, and the press turns it off.
+  const taskEye = task.getByRole("button", { name: "Agent sees what you have open" });
+  await expect(taskEye).toHaveAttribute("aria-pressed", "true");
+  await taskEye.click();
+  await expect(taskEye).toHaveAttribute("aria-pressed", "false");
+});
