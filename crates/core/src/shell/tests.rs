@@ -157,14 +157,8 @@ async fn a_command_runs_in_the_sessions_pod_and_goes_with_the_next_message() {
     assert_eq!(setups.len(), 1);
     let (pod, steps) = &setups[0];
     assert_eq!(pod.work_dir, PathBuf::from(ROOT));
-    assert_eq!(steps[0].line.program, Path::new("/bin/sh"));
-    let args: Vec<_> = steps[0]
-        .line
-        .args
-        .iter()
-        .map(|a| a.to_string_lossy().into_owned())
-        .collect();
-    assert_eq!(args, ["-c", "pnpm test auth"]);
+    let line = super::shell_line("pnpm test auth", PathBuf::from(ROOT), cfg!(windows));
+    assert_eq!(steps[0].line, line);
 
     send(&f.core, "still fails").await;
     send(&f.core, "and now?").await;
@@ -522,5 +516,37 @@ fn a_long_command_is_cut_in_the_agents_note() {
     assert!(
         note.contains(&format!("$ {}…\n", "x".repeat(200))),
         "{note}"
+    );
+}
+
+#[test]
+fn a_command_runs_as_the_terminal_of_this_system_reads_it() {
+    let words = |windows| {
+        let line = super::shell_line("pnpm test \"a b\"", PathBuf::from(ROOT), windows);
+        let args: Vec<_> = line
+            .args
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        (line.program, args)
+    };
+    assert_eq!(
+        words(false),
+        (
+            PathBuf::from("/bin/sh"),
+            vec!["-c".into(), "pnpm test \"a b\"".into()]
+        )
+    );
+    assert_eq!(
+        words(true),
+        (
+            PathBuf::from("cmd.exe"),
+            vec![
+                "/d".into(),
+                "/s".into(),
+                "/c".into(),
+                "pnpm test \"a b\"".into()
+            ]
+        )
     );
 }

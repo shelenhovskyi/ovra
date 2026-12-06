@@ -411,9 +411,22 @@ fn spawn(line: &CommandLine) -> std::io::Result<Child> {
         .find(|(name, _)| name.eq_ignore_ascii_case("PATH"))
         .and_then(|(_, value)| value.clone());
     let program = resolve(line, path.as_deref(), &extensions())?;
-    let mut command = Command::new(program);
+    let mut command = Command::new(&program);
+    match as_written(&program, &line.args) {
+        #[cfg(windows)]
+        Some(rest) => {
+            // `/s` takes what is between the outer quotes as written.
+            command.args(&line.args[..3]);
+            let mut quoted = OsString::from("\"");
+            quoted.push(rest);
+            quoted.push("\"");
+            command.raw_arg(quoted);
+        }
+        _ => {
+            command.args(&line.args);
+        }
+    }
     command
-        .args(&line.args)
         .current_dir(&line.cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -428,6 +441,19 @@ fn spawn(line: &CommandLine) -> std::io::Result<Child> {
     #[cfg(unix)]
     command.process_group(0);
     command.spawn()
+}
+
+/// The command line `cmd.exe /d /s /c <rest>` (the person's `!` command on
+/// Windows) passes on as written: `cmd` reads its own command line, not
+/// arguments quoted for other programs.
+fn as_written<'a>(program: &Path, args: &'a [OsString]) -> Option<&'a std::ffi::OsStr> {
+    let cmd = program
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("cmd.exe"));
+    match args {
+        [d, s, c, rest] if cmd && d == "/d" && s == "/s" && c == "/c" => Some(rest),
+        _ => None,
+    }
 }
 
 /// What a bare program name may end in: `PATHEXT` on Windows (`pnpm` is
@@ -646,6 +672,44 @@ mod windows_tests {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         let _ = std::fs::remove_file(dir.join(&image));
+    }
+
+    #[derive(Debug, Default)]
+    struct Lines(Mutex<Vec<String>>);
+
+    impl SetupSink for Lines {
+        fn step(&self, _: usize) {}
+        fn output(&self, _: usize, lines: Vec<String>) {
+            lock(&self.0).extend(lines);
+        }
+    }
+
+    #[tokio::test]
+    async fn the_persons_command_reaches_cmd_as_written() {
+        let dir = std::env::temp_dir();
+        let line = CommandLine {
+            program: "cmd.exe".into(),
+            args: ["/d", "/s", "/c", "echo \"a  b\" & echo c"]
+                .iter()
+                .map(OsString::from)
+                .collect(),
+            env: Vec::new(),
+            cwd: dir.clone(),
+        };
+        let steps = vec![SetupStep {
+            line,
+            timeout: Duration::from_secs(2),
+        }];
+        let lines = Arc::new(Lines::default());
+        let end = Direct::default()
+            .setup(pod(&dir), steps, lines.clone())
+            .await;
+        assert_eq!(end.expect("ran"), SetupEnd::Done);
+        let seen: Vec<String> = lock(&lines.0)
+            .iter()
+            .map(|l| l.trim_end().to_owned())
+            .collect();
+        assert_eq!(seen, ["\"a  b\"", "c"]);
     }
 
     #[tokio::test]
@@ -998,6 +1062,20 @@ mod tests {
         let zombie =
             stat.is_ok_and(|s| s.rsplit_once(") ").is_some_and(|(_, r)| r.starts_with('Z')));
         zombie || rustix::process::test_kill_process(pid).is_err()
+    }
+
+    #[test]
+    fn only_cmds_own_command_line_passes_as_written() {
+        let args = |list: &[&str]| list.iter().map(OsString::from).collect::<Vec<_>>();
+        let cmd = Path::new("C:/Windows/System32/CMD.EXE");
+        let line = args(&["/d", "/s", "/c", "echo \"a b\""]);
+        assert_eq!(
+            as_written(cmd, &line),
+            Some(std::ffi::OsStr::new("echo \"a b\""))
+        );
+        assert_eq!(as_written(Path::new("node.exe"), &line), None);
+        assert_eq!(as_written(cmd, &args(&["/c", "echo"])), None);
+        assert_eq!(as_written(cmd, &args(&["/d", "/s", "/c", "a", "b"])), None);
     }
 
     #[test]

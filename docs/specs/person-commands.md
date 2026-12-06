@@ -46,8 +46,9 @@ with `@`. Checking "does the test pass now?" takes four steps.
 - A research session and a task's coordinator change nothing, so they
   refuse commands: in their folder a command would reach further than
   their agent.
-- The command line is `/bin/sh -c <text>`. The text is
-  at most 4 KiB.
+- The command line is `/bin/sh -c <text>`; on Windows `cmd.exe /d /s /c
+  <text>`, as the terminal's `%ComSpec%` reads it, the text passed on as
+  written (2026-12-06). The text is at most 4 KiB.
 - What the command printed reaches the agent inside
   `<untrusted origin="command">`, without terminal escapes and characters
   that hide text, as Ovra's note, never as the person's words.

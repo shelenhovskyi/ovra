@@ -180,12 +180,7 @@ fn run(core: &Core, session: SessionId, command: String) -> Result<RunInfo> {
     );
     runtime.spawn(audit);
     let step = SetupStep {
-        line: CommandLine {
-            program: PathBuf::from("/bin/sh"),
-            args: vec!["-c".into(), command.into()],
-            env: Vec::new(),
-            cwd: place.dir.clone(),
-        },
+        line: shell_line(&command, place.dir.clone(), cfg!(windows)),
         timeout: TIMEOUT,
     };
     let sink: Arc<dyn SetupSink> = Arc::new(Sink {
@@ -515,6 +510,26 @@ fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// The person's command line as their own terminal would read it: `sh -c`,
+/// or on Windows `cmd.exe /d /s /c` (the terminal's `%ComSpec%`), whose
+/// `/s` takes the rest as written; `ovra-servers` passes that rest without
+/// quoting it again.
+fn shell_line(command: &str, cwd: PathBuf, windows: bool) -> CommandLine {
+    let (program, args): (&str, &[&str]) = if windows {
+        ("cmd.exe", &["/d", "/s", "/c"])
+    } else {
+        ("/bin/sh", &["-c"])
+    };
+    let mut args: Vec<std::ffi::OsString> = args.iter().map(Into::into).collect();
+    args.push(command.into());
+    CommandLine {
+        program: PathBuf::from(program),
+        args,
+        env: Vec::new(),
+        cwd,
+    }
 }
 
 #[cfg(test)]
