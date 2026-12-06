@@ -56,6 +56,24 @@ struct Terminal {
     output: Arc<Mutex<Scrollback>>,
     /// What its shell runs in the foreground now (`foreground.rs`).
     command: Option<CommandNow>,
+    /// The ended shell's input, closed with the terminal. On Unix closing
+    /// it types a newline and end-of-file into the terminal, which echoes
+    /// the newline back: closed at the exit, that came out as a blank line
+    /// after the last output whenever it beat the reader to the end.
+    #[cfg(unix)]
+    ended_input: Option<EndedInput>,
+}
+
+#[cfg(unix)]
+struct EndedInput(
+    #[allow(dead_code, reason = "held only to be closed later")] Box<dyn Write + Send>,
+);
+
+#[cfg(unix)]
+impl std::fmt::Debug for EndedInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("EndedInput")
+    }
 }
 
 struct Session {
@@ -218,6 +236,8 @@ impl Pty {
                 }),
                 output: Arc::clone(&output),
                 command: None,
+                #[cfg(unix)]
+                ended_input: None,
             },
         );
         #[cfg(unix)]
@@ -241,7 +261,14 @@ impl Pty {
             // scrollback stays until the terminal is closed.
             let session = lock(&terminals).get_mut(&id).and_then(|t| {
                 t.command = None;
-                t.session.take()
+                let session = t.session.take()?;
+                #[cfg(unix)]
+                {
+                    t.ended_input = Some(EndedInput(session.writer));
+                    Some((session.master, session.killer))
+                }
+                #[cfg(not(unix))]
+                Some(session)
             });
             drop(session);
             let code = match status {
