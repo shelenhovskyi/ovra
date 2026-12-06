@@ -149,6 +149,11 @@ fn install_folder(program: &Path, home: &Path, avoid: &[PathBuf]) -> Result<Path
             folder.display()
         )))
     };
+    // The program's path is real, so the folders it is held against are made
+    // real too (macOS's /var is /private/var, Windows adds \\?\).
+    let made_real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let home = &made_real(home);
+    let avoid: Vec<PathBuf> = avoid.iter().map(|a| made_real(a)).collect();
     let meets = |a: &Path, b: &Path| a.starts_with(b) || b.starts_with(a);
     if folder.parent().is_none() || home.starts_with(&folder) {
         return refuse("holds the home folder");

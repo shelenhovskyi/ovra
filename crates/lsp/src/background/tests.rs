@@ -111,7 +111,10 @@ fn in_the_sandbox_it_reads_its_interpreters_folder_and_reaches_only_its_proxy() 
         }]
     );
     assert!(job.data_dir.join("tmp").is_dir());
-    assert_eq!(line.args, [job.folder.join("bin/beat.js").into_os_string()]);
+    assert_eq!(
+        line.args,
+        [job.folder.join("bin").join("beat.js").into_os_string()]
+    );
     assert_eq!(line.cwd, job.data_dir);
     // The sandbox clears the rest; the line sets only its own folders.
     let set: Vec<String> = names(&line.env).into_iter().map(|(k, _)| k).collect();
@@ -183,6 +186,18 @@ fn an_interpreter_must_be_a_bare_name_installed_outside_what_it_must_not_read() 
         assert!(err.message.contains(why), "{at}: {}", err.message);
     }
     assert!(sandbox.exts.lock().expect("lock").is_empty());
+}
+
+/// A project named through a link is still the project the real program is in.
+#[cfg(unix)]
+#[test]
+fn a_project_named_through_a_link_still_refuses_its_interpreter() {
+    let here = Here::new();
+    let program = here.program("work/app/bin/beat", "");
+    let link = here.path("linked-app");
+    std::os::unix::fs::symlink(here.path("work/app"), &link).expect("link");
+    let err = install_folder(&program, &here.path("home"), &[link]).expect_err("linked");
+    assert!(err.message.contains("a project's"), "{}", err.message);
 }
 
 #[cfg(unix)]
