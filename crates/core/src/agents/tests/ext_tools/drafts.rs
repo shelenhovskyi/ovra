@@ -444,3 +444,103 @@ async fn another_draft_taking_the_id_does_not_read_the_earlier_runs() {
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(logs, "Nothing of this draft ran yet.");
 }
+
+async fn set_here_off(fx: &Fx) -> Response {
+    ok(
+        &fx.core,
+        json!({"method": "ext.set_here",
+            "params": {"id": "acme.hello", "project": "p1", "on": false}}),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn the_person_turns_a_draft_off_whatever_the_agent_changed() {
+    let fx = fx(true).await;
+    put(&fx, "acme.hello", greet(false));
+    assert!(try_it(&fx, None, "allow").await.0.is_ok());
+    // A change that brings nothing new, not yet taken by any read.
+    fx.ext.put_folder(
+        draft_folder(),
+        &[
+            ("ovra-extension.json", &hello("acme.hello", greet(false))),
+            ("README.md", b"more"),
+        ],
+    );
+    set_here_off(&fx).await;
+    assert!(!draft_on(&fx));
+    // One that brings more: the record keeps the old files, still off.
+    assert!(try_it(&fx, None, "allow").await.0.is_ok());
+    put(&fx, "acme.hello", greet(true));
+    set_here_off(&fx).await;
+    put(&fx, "acme.hello", greet(false));
+    assert!(!draft_on(&fx), "reverting the files never turns it on");
+    ok(
+        &fx.core,
+        json!({"method": "ext.set", "params": {"id": "acme.hello", "on": false}}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn the_person_s_add_over_a_draft_starts_afresh() {
+    let fx = fx(true).await;
+    put(&fx, "acme.hello", greet(false));
+    assert!(try_it(&fx, None, "allow").await.0.is_ok());
+    ok(
+        &fx.core,
+        json!({"method": "ext.set_unsandboxed", "params": {"id": "acme.hello", "on": true}}),
+    )
+    .await;
+    ok(
+        &fx.core,
+        json!({"method": "ext.set_here",
+            "params": {"id": "acme.hello", "project": "p2", "on": false}}),
+    )
+    .await;
+    let folder = draft_folder();
+    let inspected = match ok(
+        &fx.core,
+        json!({"method": "ext.inspect", "params": {"folder": folder}}),
+    )
+    .await
+    {
+        Response::Ext(ExtResponse::Inspected(i)) => i,
+        other => panic!("unexpected {other:?}"),
+    };
+    assert!(inspected.asks, "a draft's Allow was for one project");
+    ok(
+        &fx.core,
+        json!({"method": "ext.add", "params": {"folder": folder, "hash": inspected.hash}}),
+    )
+    .await;
+    let accepted = fx.ext.accepted().unwrap_or_else(|e| panic!("{e}"));
+    let record = &accepted.extensions["acme.hello"];
+    assert!(record.draft.is_none() && record.on);
+    assert!(record.off_in.is_empty() && !record.unsandboxed);
+}
+
+#[tokio::test]
+async fn ext_list_tells_of_a_draft_change_it_took_once() {
+    let fx = fx(true).await;
+    put(&fx, "acme.hello", greet(false));
+    assert!(try_it(&fx, None, "allow").await.0.is_ok());
+    fx.ext.put_folder(
+        draft_folder(),
+        &[
+            ("ovra-extension.json", &hello("acme.hello", greet(false))),
+            ("README.md", b"more"),
+        ],
+    );
+    let changes = |rx: &mut broadcast::Receiver<Event>| {
+        std::iter::from_fn(|| rx.try_recv().ok())
+            .filter(|e| matches!(e, Event::Ext(crate::protocol::ext::ExtEvent::Changed)))
+            .count()
+    };
+    let list = json!({"method": "ext.list", "params": {"project": "p1"}});
+    let mut rx = fx.core.subscribe();
+    ok(&fx.core, list.clone()).await;
+    assert_eq!(changes(&mut rx), 1);
+    ok(&fx.core, list).await;
+    assert_eq!(changes(&mut rx), 0);
+}

@@ -239,7 +239,7 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
             Ok((ok(), true))
         }
         ExtRequest::Set { id, on } => {
-            change(service, &id, |ext| {
+            change(service, &id, !on, |ext| {
                 ext.on = on;
                 ext.failures = 0;
                 Ok(())
@@ -247,14 +247,14 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
             Ok((ok(), true))
         }
         ExtRequest::SetUnsandboxed { id, on } => {
-            change(service, &id, |ext| {
+            change(service, &id, false, |ext| {
                 ext.unsandboxed = on;
                 Ok(())
             })?;
             Ok((ok(), true))
         }
         ExtRequest::SetHere { id, project, on } => {
-            change(service, &id, |ext| {
+            change(service, &id, !on, |ext| {
                 if on {
                     ext.off_in.remove(&project);
                 } else {
@@ -265,7 +265,7 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
             Ok((ok(), true))
         }
         ExtRequest::SetSetting { id, key, value } => {
-            change(service, &id, |ext| {
+            change(service, &id, false, |ext| {
                 super::settings::set(&ext.manifest, &mut ext.values, &key, value)
             })?;
             Ok((ok(), true))
@@ -293,21 +293,27 @@ fn absolute(folder: &str) -> Result<&Path, ProtocolError> {
     }
 }
 
-/// Changes the person's choices for a `ready` extension.
+/// Changes the person's choices for a `ready` extension, a live draft's
+/// change taken first. `turning_off` a draft needs no fresh files: the
+/// person can always turn one off.
 fn change(
     service: &dyn Extensions,
     id: &str,
+    turning_off: bool,
     edit: impl FnOnce(&mut AcceptedExt) -> Result<(), ProtocolError>,
 ) -> Result<(), ProtocolError> {
-    let mut accepted = service.accepted()?;
-    let listed = listing(service, &accepted).into_iter().find(|l| l.id == id);
+    let (mut accepted, listed, _) = fresh(service).ok_or_else(|| {
+        ProtocolError::new(ErrorCode::Unavailable, "Ovra cannot read its extensions")
+    })?;
+    let listed = listed.into_iter().find(|l| l.id == id);
     let Some(ext) = accepted.extensions.get_mut(id) else {
         return Err(ProtocolError::new(
             ErrorCode::NotFound,
             format!("{id} was not added"),
         ));
     };
-    if state_of(listed.as_ref().map(|l| &l.read), Some(ext)) != ExtState::Ready {
+    let off_anyway = turning_off && ext.draft.is_some();
+    if !off_anyway && state_of(listed.as_ref().map(|l| &l.read), Some(ext)) != ExtState::Ready {
         return Err(ProtocolError::new(
             ErrorCode::Conflict,
             "its files changed since it was added; add it again first",
