@@ -4,7 +4,6 @@
 // and commit; upload and open a pull request (the existing dialog);
 // Explain and Second opinion, read-only agents whose answers show in the
 // Summary; and, once one attempt of several is kept, discarding the others.
-import { agentPrefs } from "../agents/prefs.svelte";
 import { providerName, providers } from "../agents/providers.svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
 import { isEnded } from "../agents/status";
@@ -45,9 +44,7 @@ const one = $derived(review.open.length === 1 && review.shown ? (review.open[0] 
 const prItem = $derived(review.items.find((i) => canOpenPr(i) || canOpenKeptPr(i)) ?? null);
 const first = $derived(review.items[0] ?? null);
 const offered = $derived(
-  agentPrefs.secondOpinion && first
-    ? reviewers(sessions?.byId.get(review.session)?.agent ?? null, names.startable, first.mode === "isolated")
-    : [],
+  first ? reviewers(sessions?.byId.get(review.session)?.agent ?? null, names.startable, first.mode === "isolated") : [],
 );
 const attempts = $derived(
   first && sessions

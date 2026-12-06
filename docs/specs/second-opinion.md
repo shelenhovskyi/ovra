@@ -13,14 +13,13 @@ would have to start that agent by hand and paste the diff.
 
 ## What the person sees
 
-- Off by default. Settings > Agents: **Second opinion in Reviews** -
-  "Another agent reads the changes and lists problems. It changes nothing."
-  (`agentPrefs.secondOpinion`, like "Offer several attempts").
-- When it is on, an open review item with files shows **Second opinion**
-  next to Explain. It asks another vendor's ready agent first (Gemini,
-  then Codex, never the one that wrote the change), else a fresh Claude
-  session, which reads without the author's context; a small menu picks
-  another one.
+- Asked from the review's More menu, **Second opinion from Gemini** (one
+  row per agent that can read). There is no switch for it since the
+  project's "Checks before Keep" step (`coordinator-setup.md`, ADR 0033)
+  runs a checker by itself; More keeps the one-off ask out of the way.
+  It asks another vendor's ready agent first (Gemini, then Codex, never
+  the one that wrote the change), else a fresh Claude session, which
+  reads without the author's context.
 - The answer is a quiet card under the summary: "Second opinion · Gemini",
   then one line per problem (`high`, `medium` or `low`, the file, the
   line) or "No problems found". A press on a file opens its diff. When

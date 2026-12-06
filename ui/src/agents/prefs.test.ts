@@ -55,16 +55,6 @@ describe("AgentPrefs", () => {
     expect([again.attempts, again.showResources]).toEqual([true, true]);
   });
 
-  it("offers a second opinion in Reviews only once the person turns it on, and keeps the other choices", () => {
-    const store = memory();
-    const prefs = new AgentPrefs(store);
-    expect(prefs.secondOpinion).toBe(false);
-    prefs.attempts = true;
-    prefs.secondOpinion = true;
-    const again = new AgentPrefs(store);
-    expect([again.secondOpinion, again.attempts]).toEqual([true, true]);
-  });
-
   it("offers Plan first only once the person turns it on, and keeps the other choices", () => {
     const store = memory();
     const prefs = new AgentPrefs(store);

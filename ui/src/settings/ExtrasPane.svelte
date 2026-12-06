@@ -16,27 +16,17 @@ import PassportField from "./PassportField.svelte";
 import PlanFirstField from "./PlanFirstField.svelte";
 import PlanLimitsField from "./PlanLimitsField.svelte";
 import ResourcesField from "./ResourcesField.svelte";
-import SecondOpinionField from "./SecondOpinionField.svelte";
 import TakeRecommendedField from "./TakeRecommendedField.svelte";
 import TemplatesField from "./TemplatesField.svelte";
 import TerminalStartField from "./TerminalStartField.svelte";
 
-type Pref =
-  | "planFirst"
-  | "attempts"
-  | "multiRepo"
-  | "secondOpinion"
-  | "showResources"
-  | "contextMeter"
-  | "planLimits"
-  | "showPassport";
+type Pref = "planFirst" | "attempts" | "multiRepo" | "showResources" | "contextMeter" | "planLimits" | "showPassport";
 type Row = { pref: Pref; field: Component; group: "tasks" | "review" };
 
 const ROWS: Row[] = [
   { pref: "planFirst", field: PlanFirstField, group: "tasks" },
   { pref: "attempts", field: AttemptsField, group: "tasks" },
   { pref: "multiRepo", field: MultiRepoField, group: "tasks" },
-  { pref: "secondOpinion", field: SecondOpinionField, group: "review" },
   { pref: "showResources", field: ResourcesField, group: "review" },
   { pref: "contextMeter", field: ContextMeterField, group: "review" },
   { pref: "planLimits", field: PlanLimitsField, group: "review" },

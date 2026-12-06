@@ -254,8 +254,6 @@ test("a split task's parts are kept together from the task's own dock, after eac
 });
 
 test("one agent's copy is explained, gets a second opinion and is kept from the keyboard", async ({ page }) => {
-  // The second opinion is turned on in Settings > Extras; here before the page loads.
-  await page.addInitScript(() => localStorage.setItem("ovra.agents.prefs", JSON.stringify({ secondOpinion: true })));
   const dir = await openGitProject(page, "ovra-review-own-");
   await start(page, "Write the notes", "One agent");
   await allowWrites(page, 1, /Wants approval/);

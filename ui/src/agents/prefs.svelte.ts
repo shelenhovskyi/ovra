@@ -50,7 +50,6 @@ export class AgentPrefs {
   #multiRepo = $state(false);
   #showPassport = $state(false);
   #doneSound = $state(false);
-  #secondOpinion = $state(false);
   #archiveAfterHours = $state(24);
   #finishedKeep = $state(20);
 
@@ -69,7 +68,6 @@ export class AgentPrefs {
         if ("multiRepo" in stored) this.#multiRepo = stored.multiRepo === true;
         if ("showPassport" in stored) this.#showPassport = stored.showPassport === true;
         if ("doneSound" in stored) this.#doneSound = stored.doneSound === true;
-        if ("secondOpinion" in stored) this.#secondOpinion = stored.secondOpinion === true;
         if ("archiveAfterHours" in stored)
           this.#archiveAfterHours = choice(stored.archiveAfterHours, ARCHIVE_AFTER_HOURS, 24);
         if ("finishedKeep" in stored) this.#finishedKeep = choice(stored.finishedKeep, FINISHED_KEEP, 20);
@@ -214,19 +212,6 @@ export class AgentPrefs {
   }
 
   /**
-   * Whether Reviews offers a second opinion: another agent reads the
-   * changes and lists problems (`docs/specs/second-opinion.md`). Off by default.
-   */
-  get secondOpinion(): boolean {
-    return this.#secondOpinion;
-  }
-
-  set secondOpinion(on: boolean) {
-    this.#secondOpinion = on;
-    this.save();
-  }
-
-  /**
    * After how many hours a finished task goes to Earlier tasks on its own;
    * 0 never. A day by default: the board shows what ended today.
    */
@@ -264,7 +249,6 @@ export class AgentPrefs {
           multiRepo: this.#multiRepo,
           showPassport: this.#showPassport,
           doneSound: this.#doneSound,
-          secondOpinion: this.#secondOpinion,
           archiveAfterHours: this.#archiveAfterHours,
           finishedKeep: this.#finishedKeep,
         }),

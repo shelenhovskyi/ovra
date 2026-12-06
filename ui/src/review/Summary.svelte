@@ -122,8 +122,6 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus" | "warnin
         reading={review.readers.opinion}
         {item}
         {task}
-        author={null}
-        startable={[]}
         onselect={(path) => review.show(fileKey(item.project, path))}
         onask={(text) => (review.toAsk = text)}
       />

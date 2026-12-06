@@ -564,14 +564,14 @@ it("on the board fills each group page and opens Skills and tools as a sheet", a
 });
 
 it("lists the extras that were on first, and a switch flipped now stays in its row", async () => {
-  agentPrefs.secondOpinion = true;
+  agentPrefs.showPassport = true;
   const target = document.createElement("div");
   document.body.append(target);
   const app = mount(TestHost, { target, props: { transport, workspace: new Workspace() } });
   cleanup.push(() => {
     unmount(app);
     target.remove();
-    agentPrefs.secondOpinion = false;
+    agentPrefs.showPassport = false;
     agentPrefs.planFirst = false;
   });
   openSettings("extras");
@@ -582,7 +582,7 @@ it("lists the extras that were on first, and a switch flipped now stays in its r
       rows: [...s.querySelectorAll("input[role=switch]")].map((i) => i.getAttribute("data-testid")),
     }));
   expect(groups().slice(0, 2)).toEqual([
-    { name: "On", rows: ["offer-second-opinion"] },
+    { name: "On", rows: ["show-passport"] },
     { name: "Starting tasks", rows: ["offer-plan-first", "offer-attempts", "offer-multi-repo"] },
   ]);
   // Each switch is named by its short label, with its one line as the description.
@@ -591,7 +591,7 @@ it("lists the extras that were on first, and a switch flipped now stays in its r
   plan?.click();
   await settle();
   expect(agentPrefs.planFirst).toBe(true);
-  expect(groups()[0]?.rows).toEqual(["offer-second-opinion"]);
+  expect(groups()[0]?.rows).toEqual(["show-passport"]);
 });
 
 it("takes the recommended answer after 30 minutes only once the person turns it on", async () => {
