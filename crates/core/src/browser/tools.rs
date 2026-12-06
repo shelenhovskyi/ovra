@@ -529,9 +529,10 @@ impl Core {
 /// The longest caption of a picture an agent shows.
 const MAX_CAPTION: usize = 120;
 
-/// Whether `bytes` start as a PNG or a JPEG does.
+/// Whether `bytes` start as a PNG does: screenshots are kept and served
+/// as PNGs.
 fn is_picture(bytes: &[u8]) -> bool {
-    bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(&[0xFF, 0xD8, 0xFF])
+    bytes.starts_with(b"\x89PNG\r\n\x1a\n")
 }
 
 impl Core {
@@ -543,7 +544,7 @@ impl Core {
             .keep_shot(&caller.session, title.to_owned(), png)
     }
 
-    /// `show_image`: a PNG or JPEG the agent made (a screenshot of a
+    /// `show_image`: a PNG the agent made (a screenshot of a
     /// simulator or a window, a chart), read from its own work dir and kept
     /// as its screenshots are, so the person sees it in the agent's
     /// conversation and in Reviews. Its id.
@@ -568,10 +569,10 @@ impl Core {
                 .decode(base64)
                 .map_err(|_| bad("the file could not be read"))?,
             FileBody::TooLarge => return Err(bad("the picture is too large to show")),
-            FileBody::Text { .. } => return Err(bad("show a PNG or JPEG file")),
+            FileBody::Text { .. } => return Err(bad("show a PNG file")),
         };
         if !is_picture(&bytes) {
-            return Err(bad("show a PNG or JPEG file"));
+            return Err(bad("show a PNG file"));
         }
         self.browser_state()
             .keep_shot(&caller.session, caption.to_owned(), &bytes)

@@ -102,8 +102,8 @@ $effect(() => {
         {@const src = images[shown.id]}
         {#if src && src !== "failed"}
           <figure data-testid="inbox-shot-large">
-            <img {src} alt={`What the agent saw on ${shotCaption(shown)}`} />
-            <figcaption>{shown.url}</figcaption>
+            <img {src} alt={shown.url ? `What the agent saw on ${shotCaption(shown)}` : shotCaption(shown)} />
+            {#if shown.url}<figcaption>{shown.url}</figcaption>{/if}
           </figure>
         {/if}
       {/if}

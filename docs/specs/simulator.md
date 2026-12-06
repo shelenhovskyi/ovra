@@ -70,7 +70,9 @@ account's password from Settings, Keys, typed by Ovra through `axe type
 --stdin` only into a secure text field; `docs/specs/secrets.md`), for
 workers (ADR 0023
 for the limits). Taps are in pixels of the agent's latest screenshot of the
-device. Agents reach the simulators started or shared for their project:
+device. Each `simulator_screenshot` is also kept for the person, as a
+browser screenshot is (its answer carries the `shot` id): they see it in the
+agent's conversation and in Reviews. Agents reach the simulators started or shared for their project:
 the tab's Start shares one, "Let agents use it" shares one that runs
 already, and an agent's own `simulator_boot` starts one while others run.
 For a running simulator that is not the project's (the person's, started

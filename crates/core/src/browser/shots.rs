@@ -1,7 +1,8 @@
-//! The screenshots agents take with `browser_screenshot`,
-//! `browser_sizes` and `simulator_screenshot`, and the pictures they show
-//! with `show_image`, kept so the person sees in Reviews what the agent saw. In memory only, the last few
-//! of each session, and a bound on them all: the oldest go first.
+//! The screenshots agents take with `browser_screenshot`, `browser_sizes`
+//! and `simulator_screenshot`, and the pictures they show with
+//! `show_image`, kept so the person sees in Reviews what the agent saw. In
+//! memory only, the last few of each session, and a bound on them all: the
+//! oldest go first.
 
 use std::collections::VecDeque;
 

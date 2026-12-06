@@ -511,8 +511,10 @@ async fn a_picture_the_agent_made_is_kept_for_the_person_like_its_screenshots() 
     assert_eq!(listed["data"][0]["title"], "Calendar opens");
     assert_eq!(listed["data"][0]["url"], "");
     assert_eq!(listed["data"][1]["title"], "Simulator screen");
-    // Only a PNG or JPEG of its own work dir, with a one-line caption.
+    f.fs.put_bytes(root, "shots/photo.jpg", &[0xFF, 0xD8, 0xFF, 0xE0]);
+    // Only a PNG of its own work dir, with a one-line caption.
     for (path, caption) in [
+        ("shots/photo.jpg", "x"),
         ("shots/key.bin", "x"),
         (".env", "x"),
         ("shots/none.png", "x"),
