@@ -500,6 +500,15 @@ agent builds and tests the extension; it works without restarting Ovra.
   extensions folder stays out of every agent's reach, and an accepted
   extension's files never change under it. This is the one loosening of
   "agents cannot change extensions": an agent changes its own draft.
+  `.ovra` stays read-only in every sandbox except
+  `.ovra/extensions/` in a worker's own task copy (owner, 2026-12-06):
+  bubblewrap mounts it writable over the read-only `.ovra`, Seatbelt
+  allows writes under it, the Windows sandbox grants Modify on it. Names
+  protected anywhere (`CLAUDE.md`, `.claude`, `.git`, ...) stay
+  read-only inside it. Without the sandbox, Full access and Auto change
+  the same files there unasked; the rest of `.ovra` still asks. The
+  project's own folder, a direct session and a research session get no
+  such folder; a missing one is made, one that is a link is refused.
 - `ext_check {folder}` runs the manifest checks of Add and answers the
   sentences the person will read. Nothing runs.
 - `ext_try {folder, tool?, command?, input?}` first makes the draft live:
