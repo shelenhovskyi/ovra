@@ -27,6 +27,7 @@ import type { SidebarView } from "../shell/workspace.svelte";
 import Terminals from "../terminal/Terminals.svelte";
 import Tree from "../tree/Tree.svelte";
 import { codeHost } from "./host.svelte";
+import { panes, setStacked, setWide, wideWidth } from "./panes-split.svelte";
 import { showCode } from "./show";
 import { addAsk, askInto } from "./task-asks.svelte";
 
@@ -100,14 +101,71 @@ function resizeDrawer(height: number | null): void {
   drawer = height === null ? null : Math.round(Math.min(drawerMax, Math.max(MIN_DOCK, height)));
 }
 
+/**
+ * The line between the files and the editor: the person drags it (panes-split.svelte.ts). Narrow, the files
+ * sit above the editor (the container rule below), so it moves up and down there.
+ */
+let codeWidth = $state(0);
+let codeHeight = $state(0);
+let filesWidth = $state(0);
+let filesHeight = $state(0);
+const stacked = $derived(codeWidth > 0 && codeWidth <= 640);
+const splits = $derived(!bare && !terminalView && codeWidth > 0);
+const columns = $derived(
+  splits && !stacked && panes.wide !== null ? `${wideWidth(panes.wide, codeWidth)}px minmax(0, 1fr)` : undefined,
+);
+const rows = $derived(
+  splits && stacked && panes.stacked !== null
+    ? `minmax(0, ${panes.stacked}fr) minmax(0, ${1 - panes.stacked}fr)`
+    : undefined,
+);
+
 function resizeGroups(width: number): void {
   if (groupsRoom <= 0) return;
   groups = Math.min(Math.max(width, MIN_WIDTH), groupsRoom - MIN_WIDTH) / groupsRoom;
 }
 </script>
 
-<div class="code" class:terminal-view={terminalView} class:bare data-testid="code-sheet">
-  <section class="side" aria-label="Project files, search and git">
+<div
+  class="code"
+  class:terminal-view={terminalView}
+  class:bare
+  data-testid="code-sheet"
+  style:grid-template-columns={columns}
+  style:grid-template-rows={rows}
+  bind:clientWidth={codeWidth}
+  bind:clientHeight={codeHeight}
+>
+  {#if splits}
+    <div
+      class="panes-handle"
+      class:stacked
+      style:left={stacked ? undefined : `${filesWidth - 4}px`}
+      style:top={stacked ? `${filesHeight - 4}px` : undefined}
+    >
+      {#if stacked}
+        <Splitter
+          label="Resize the files and the editor"
+          width={codeHeight - filesHeight}
+          min={MIN_DOCK}
+          max={Math.max(MIN_DOCK, codeHeight - MIN_DOCK)}
+          edge="bottom"
+          onresize={(height) => setStacked(height, codeHeight)}
+          onreset={() => setStacked(null, codeHeight)}
+        />
+      {:else}
+        <Splitter
+          label="Resize the files and the editor"
+          width={filesWidth}
+          max={Math.max(MIN_WIDTH, codeWidth - 240)}
+          edge="left"
+          onresize={(width) => setWide(width, codeWidth)}
+          onreset={() => setWide(null, codeWidth)}
+        />
+      {/if}
+    </div>
+  {/if}
+  <section class="side" aria-label="Project files, search and git" bind:clientWidth={filesWidth} bind:clientHeight={filesHeight}>
     <!-- Search's way back to the files; the files' own bar has the Search button. -->
     {#if workspace.sidebar === "search"}
       <div class="side-head">
@@ -238,6 +296,7 @@ function resizeGroups(width: number): void {
     border: 0;
   }
   .code {
+    position: relative;
     flex: 1;
     display: grid;
     grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
@@ -334,6 +393,22 @@ function resizeGroups(width: number): void {
     display: none;
   }
   /* Centred on the drawer's top hairline. */
+  /* On the line between the files and the editor, out of the grid's flow. */
+  .panes-handle {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    bottom: 0;
+    width: var(--sp-2);
+  }
+  .panes-handle.stacked {
+    top: auto;
+    bottom: auto;
+    left: 0;
+    right: 0;
+    width: auto;
+    height: var(--sp-2);
+  }
   .drawer-handle {
     position: absolute;
     inset: calc(-1 * var(--sp-1)) 0 auto;

@@ -184,3 +184,25 @@ test("in a narrow window (400% zoom) the task list is a drawer and the centre ke
   await expect(row).toBeHidden();
   await expectNoScroll(page);
 });
+
+test("the line between the side's files and the open file is dragged, and stays after a reload", async ({ page }) => {
+  const dir = mkdtempSync(join(tmpdir(), "ovra-layout-panes-"));
+  writeFileSync(join(dir, "README.md"), "notes\n");
+  await loadProject(page, dir);
+  const side = await openSide(page, { tab: "files", width: "side" });
+  await side.getByRole("treeitem", { name: /README\.md/ }).dblclick();
+  const files = side.getByRole("region", { name: "Project files, search and git" });
+  const line = side.getByRole("separator", { name: "Resize the files and the editor" });
+  await expect(line).toBeVisible();
+  const before = (await files.boundingBox())?.height ?? 0;
+  const box = (await line.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 80, { steps: 4 });
+  await page.mouse.up();
+  const after = (await files.boundingBox())?.height ?? 0;
+  expect(after).toBeGreaterThan(before + 60);
+  await page.reload();
+  await expect(files).toBeVisible();
+  expect(Math.abs(((await files.boundingBox())?.height ?? 0) - after)).toBeLessThan(4);
+});
