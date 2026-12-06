@@ -455,3 +455,38 @@ async fn files_changed_behind_its_back_skip_the_next_run() {
     gate.add_permits(2);
     assert_eq!(t.ran(1).await.len(), 1);
 }
+
+#[tokio::test]
+async fn turning_one_project_off_runs_again_with_only_the_others_events() {
+    let t = setup(&["file.saved"], true).await;
+    t.trust();
+    t.call(json!({"method": "projects.add", "params": {"root": test_path!("/work/web")}}))
+        .await;
+    let p2 = ProjectId("p2".into());
+    let config = ProjectAgentConfig {
+        fingerprint: "f".into(),
+        items: Vec::new(),
+    };
+    assert!(t.store.set_trusted(&p2, Some(config)).is_ok());
+    let gate = t.servers.hold_jobs();
+    t.save("a").await;
+    while t.servers.jobs().is_empty() {
+        tokio::task::yield_now().await;
+    }
+    if let Some(handed) = happened(&t.core, &p2, saved("b")) {
+        handed.await.unwrap_or_else(|e| panic!("{e}"));
+    }
+    let off = json!({"method": "ext.set_here", "params": {"id": "acme.beat", "project": "p1", "on": false}});
+    t.call(off).await;
+    // The held run was cut off: the next starts without it ending.
+    while t.servers.jobs().len() < 2 {
+        tokio::task::yield_now().await;
+    }
+    gate.add_permits(2);
+    let jobs = t.ran(2).await;
+    assert_eq!(jobs.len(), 2);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&jobs[1].input).unwrap_or_default(),
+        json!([{"event": "file.saved", "project": "web", "path": "b"}])
+    );
+}
