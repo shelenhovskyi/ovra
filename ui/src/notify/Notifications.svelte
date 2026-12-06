@@ -539,25 +539,24 @@ $effect(() => {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    height: var(--ctl-lg);
-    padding: 0 var(--sp-2) 0 var(--sp-4);
-    color: var(--text);
-    background: var(--s4);
-    border-radius: var(--r-control);
-    box-shadow: var(--card-shadow);
+    padding: var(--sp-2) var(--sp-1) var(--sp-2) var(--sp-3);
   }
   .banner .dot {
     background: var(--warn);
   }
-  .toast {
-    pointer-events: auto;
-    align-items: center;
-    gap: var(--sp-2);
-    padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+  /* One look for every notice that floats over the window: toasts and the
+     approvals banner share the surface, the corners, the insets and the dot. */
+  .toast,
+  .banner {
     color: var(--text);
     background: var(--s4);
     border-radius: var(--r-lg);
     box-shadow: var(--card-shadow);
+  }
+  .toast {
+    pointer-events: auto;
+    align-items: start;
+    padding: var(--sp-2) var(--sp-1) var(--sp-2) var(--sp-3);
     animation: toast-in var(--dur-3) var(--ease-out);
   }
   @keyframes toast-in {
@@ -567,11 +566,16 @@ $effect(() => {
     }
   }
   .dot {
+    --dot: 7px;
     flex: none;
-    width: 7px;
-    height: 7px;
+    width: var(--dot);
+    height: var(--dot);
     border-radius: 50%;
     background: var(--accent);
+  }
+  /* On the first line of the words, wherever they wrap to. */
+  .toast .dot {
+    margin-top: calc((1lh - var(--dot)) / 2);
   }
   .attention .dot {
     background: var(--warn);
@@ -586,7 +590,7 @@ $effect(() => {
   }
   .toast {
     display: grid;
-    column-gap: var(--sp-2);
+    gap: var(--sp-1) var(--sp-2);
     grid-template-areas: "dot text more act close";
     grid-template-columns: auto minmax(0, 1fr) auto auto auto;
   }
@@ -639,9 +643,15 @@ $effect(() => {
     flex-direction: column;
   }
   .split .subject {
+    display: -webkit-box;
     overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  /* On a line of its own, what follows the name starts as a sentence does. */
+  .split .rest::first-letter {
+    text-transform: uppercase;
   }
   .split .rest {
     display: -webkit-box;
@@ -658,9 +668,10 @@ $effect(() => {
   button {
     display: grid;
     place-items: center;
-    min-width: var(--ctl);
+    min-width: var(--ctl-sm);
+    height: var(--ctl-sm);
     font: inherit;
-    padding: var(--sp-1) var(--sp-2);
+    padding: 0 var(--sp-2);
     color: var(--text-2);
     background: transparent;
     border: 0;
@@ -674,6 +685,14 @@ $effect(() => {
   button.act {
     color: var(--accent);
     font-weight: 500;
+  }
+  /* Beside the first line, not in the middle of the words. */
+  .toast button,
+  .banner button {
+    margin-block: calc((1lh - var(--ctl-sm)) / 2);
+  }
+  .close {
+    padding: 0;
   }
   .notifications > .visually-hidden {
     position: absolute;

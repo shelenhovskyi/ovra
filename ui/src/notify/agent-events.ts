@@ -8,6 +8,7 @@ import { failedLabel } from "../agents/errors";
 import { agentPrefs } from "../agents/prefs.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { describeTool } from "../approvals/describe";
+import { plainError } from "../kit/plain-error";
 import type { AgentStatus, PermissionId, PermissionRequest, ProjectId, SessionId, Task, TaskId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import type { Notifier } from "./notifier.svelte";
@@ -84,7 +85,7 @@ export function watchAgents(
             key: `session:${session}`,
             level: "error",
             ...of(session),
-            text: `${name(session)} stopped${error?.kind === "error" ? `: ${error.message}` : "."}`,
+            text: `${name(session)} failed.${error?.kind === "error" ? ` ${plainError(error.message)}` : ""}`,
           },
           "Agent stopped",
         );
@@ -260,7 +261,7 @@ export function watchAgents(
               key: `session:${session}`,
               level: "error",
               ...of(session),
-              text: `${name(session)} failed: ${status.message}`,
+              text: `${name(session)} failed. ${plainError(status.message)}`,
             },
             "Agent failed",
           );

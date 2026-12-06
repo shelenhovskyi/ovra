@@ -4,6 +4,7 @@
 import { boxText } from "../approvals/box";
 import { describeTool } from "../approvals/describe";
 import { LONG_WAIT } from "../home/cards";
+import { plainError } from "../kit/plain-error";
 import type { Word } from "../kit/status";
 import { span } from "../kit/time";
 import type { PermissionRequest } from "../lib/protocol";
@@ -42,7 +43,7 @@ function lineOf(need: Need): string {
     case "signed-out":
       return "Its account is signed out";
     case "failed":
-      return `Failed: ${need.message}`;
+      return `Failed: ${plainError(need.message)}`;
     case "setup":
       return `Could not set up its copy: ${need.message}`;
     case "check":

@@ -157,9 +157,12 @@ function name(need: Need): string {
               onclick={() => onopen(need)}
             >
               {@render badge(need, text.word)}
-              <span class="what" id={about}
-                ><span class="name"><Cut text={name(need)} /></span>{" "}<span class="line"><Cut text={ask.line} /></span
-                >{@render marks(need)}{#if since}<span class="since">{since}</span>{/if}</span
+              <span class="what two" id={about}
+                ><span class="top"
+                  ><span class="name"><Cut text={name(need)} /></span>{@render marks(need)}{#if since}<span class="since"
+                      >{since}</span
+                    >{/if}</span
+                >{" "}<span class="line ask"><Cut text={ask.line} /></span></span
               >
             </button>
             {@render answers(need, about)}
@@ -190,10 +193,16 @@ function name(need: Need): string {
                 {@const about = idOf(each)}
                 <li class="row" data-testid="needs-ask">
                   <button type="button" class="open" title={ask.whole || undefined} onclick={() => onopen(each)}>
-                    <span class="what" id={about}
-                      >{#if each.session !== each.lead}<span class="part"><Cut text={title(each.session)} /></span
-                        >{" "}{/if}<span class="line ask"><Cut text={ask.line} /></span>{@render marks(each)}</span
-                    >
+                    {#if each.session !== each.lead}
+                      <span class="what two" id={about}
+                        ><span class="top"><span class="part"><Cut text={title(each.session)} /></span>{@render marks(each)}</span
+                        >{" "}<span class="line ask"><Cut text={ask.line} /></span></span
+                      >
+                    {:else}
+                      <span class="what" id={about}
+                        ><span class="line ask"><Cut text={ask.line} /></span>{@render marks(each)}</span
+                      >
+                    {/if}
                   </button>
                   {@render answers(each, about)}
                 </li>
@@ -251,10 +260,12 @@ function name(need: Need): string {
   .row:hover {
     background: var(--s3);
   }
-  /* A task's requests sit under its name, lined up with it. */
+  /* A task's requests sit under its name, lined up with it, their buttons
+     apart as buttons in a row are. */
   .asks {
     display: flex;
     flex-direction: column;
+    gap: var(--btn-gap);
     margin: 0;
     padding: 0 0 0 calc(var(--lead-w) + var(--sp-2));
     list-style: none;
@@ -293,6 +304,21 @@ function name(need: Need): string {
     align-items: baseline;
     min-width: 0;
     white-space: nowrap;
+  }
+  /* Who asks on the first line, what it asks under it: neither cuts the other. */
+  .what.two {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .top {
+    display: flex;
+    gap: var(--sp-2);
+    align-items: baseline;
+    min-width: 0;
+  }
+  .two .part {
+    max-width: none;
   }
   /* Name and line share a short row by their lengths: neither is cut while there is room. */
   .name,

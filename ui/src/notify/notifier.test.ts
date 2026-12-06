@@ -104,7 +104,7 @@ describe("watchAgents", () => {
     core.status("s1", { state: "idle" });
     core.status("s1", { state: "failed", message: "crashed" });
     await vi.advanceTimersByTimeAsync(0);
-    expect(notifier.toasts.map((t) => [t.level, t.text])).toEqual([["error", "Fix the typo failed: crashed"]]);
+    expect(notifier.toasts.map((t) => [t.level, t.text])).toEqual([["error", "Fix the typo failed. Crashed."]]);
   });
 
   it("takes back a done toast when the session works again, and never calls a failed turn done", async () => {
@@ -128,7 +128,7 @@ describe("watchAgents", () => {
     // The turn ends with an error, as claude ends any turn.
     core.message("s1", { kind: "error", message: "Reached the turn limit." });
     core.status("s1", { state: "idle" });
-    expect(await toasts()).toEqual([["error", "Fix the typo stopped: Reached the turn limit."]]);
+    expect(await toasts()).toEqual([["error", "Fix the typo failed. Reached the turn limit."]]);
     core.status("s1", { state: "working" });
     expect(await toasts()).toEqual([]);
   });

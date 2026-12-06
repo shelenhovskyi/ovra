@@ -173,14 +173,24 @@ it("marks each row with its project while several are open, and not with one", a
   const shop = { id: "p1", name: "shop", root: "/shop", last_opened_ms: null, trusted: false };
   const ios = { id: "p2", name: "spark-ios", root: "/ios", last_opened_ms: null, trusted: false };
   core.addSession("p1", "Fix the typo", { state: "waiting_for_approval" });
-  core.addSession("p2", "Add share sheet", { state: "waiting_for_approval" });
+  core.addSession("p2", "Add share sheet", { state: "waiting_for_approval" }).mode = "isolated";
   for (const [id, session, project] of [
     ["q1", "s1", "p1"],
     ["q2", "s2", "p2"],
   ] as const)
-    core.pending.push({ id, session, project, tool: "Bash", input: { command: "ls" }, title: null });
+    core.pending.push({
+      id,
+      session,
+      project,
+      tool: "Bash",
+      input: { command: "ls" },
+      title: null,
+      cwd: `/${project}`,
+    });
   openProjects().join(shop);
-  app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+  const workspace = new Workspace();
+  workspace.project = shop;
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
   void agentSessions(core).show("p1");
   void agentSessions(core).show("p2");
   await settle();
@@ -196,6 +206,8 @@ it("marks each row with its project while several are open, and not with one", a
     "SH",
     "SI",
   ]);
+  // The other project's row has its mark: it does not also say "its copy of …" for a command that stays home.
+  expect(target.querySelectorAll("[data-testid=needs-away]")).toHaveLength(0);
 });
 
 it("rolls the count and warms the button once something new waits, never while the project loads", async () => {

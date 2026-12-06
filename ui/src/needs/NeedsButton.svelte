@@ -120,8 +120,10 @@ function mark(session: SessionId): string | null {
   return info ? taskMark(info) : null;
 }
 
+/** Only a command that leaves its folder: another project's rows carry that project's mark already. */
 function away(request: PermissionRequest): string {
-  return runsAway(request, sessions.byId.get(request.session)?.mode, workspace.project);
+  const own = openProjects().list.find((p) => p.id === request.project) ?? workspace.project;
+  return runsAway(request, sessions.byId.get(request.session)?.mode, own);
 }
 
 /** A row's project, while more than one is open: each row then says which. */
@@ -248,7 +250,7 @@ $effect(() =>
     z-index: 10;
     top: calc(100% + var(--sp-1));
     left: 0;
-    width: calc(var(--sp-12) * 9 + var(--sp-4));
+    width: calc(var(--sp-12) * 11);
     max-width: calc(100vw - 2 * var(--sp-4));
   }
   .list {
