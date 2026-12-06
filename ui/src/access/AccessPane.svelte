@@ -10,7 +10,7 @@
 // (docs/specs/sandbox-switch.md); it is this computer's, not the project's.
 import { untrack } from "svelte";
 import { announce } from "../kit/announce.svelte";
-import ResultLine from "../kit/ResultLine.svelte";
+import UndoLine from "../kit/UndoLine.svelte";
 import type { AccessLevel, ExtRow, PersonEnvSwitches } from "../lib/protocol";
 import { foldersOf } from "../policy/folders";
 import { ProjectPolicy, reason } from "../policy/policy.svelte";
@@ -359,10 +359,7 @@ function log(): void {
           </div>
         {/each}
         {#if removed}
-          <span class="row">
-            <ResultLine text={removed.text} />
-            <button type="button" class="btn quiet sm" disabled={busy} onclick={() => void undo()}>Undo</button>
-          </span>
+          <UndoLine text={removed.text} busy={busy} onundo={() => void undo()} />
         {/if}
       </div>
       {#if saved.length > 0}<p class="line after">{onlyYou(here)}</p>{/if}

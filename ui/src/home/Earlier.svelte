@@ -13,10 +13,12 @@ import { byDay, dayLabel, timeLabel } from "../history/days";
 import ResultLine from "../kit/ResultLine.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH, word, wordStatus } from "../kit/status";
+import UndoLine from "../kit/UndoLine.svelte";
 import type { HistoryEntry, ProjectId, SessionInfo, TerminalConversation } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
 import Sheet from "../sheet/Sheet.svelte";
 import { useOvra } from "../shell/context";
+import EmptyState from "../shell/EmptyState.svelte";
 import Icon from "../shell/Icon.svelte";
 import { cards, factsOf } from "./cards";
 import { FromTerminal } from "./from-terminal.svelte";
@@ -109,17 +111,23 @@ function undo(): void {
   undone = `"${archived.title}" is back on the board.`;
   archived = null;
 }
+/** No task of the project at all and nothing from the terminal: nothing to search either. */
+const nothing = $derived(
+  !past.loading && !past.error && !past.query.trim() && past.entries.length === 0 && fromTerminal.length === 0,
+);
 </script>
 
 <Sheet label="Earlier tasks">
   {#snippet tabs()}
-    <input type="search" placeholder="Search earlier tasks" aria-label="Search earlier tasks" bind:value={past.query} />
+    <!-- Nothing to search: no field, only the calm line below. -->
+    {#if !nothing}
+      <input type="search" placeholder="Search earlier tasks" aria-label="Search earlier tasks" bind:value={past.query} />
+    {/if}
   {/snippet}
   {#snippet body()}
   {#if archived}
     <div class="done">
-      <ResultLine text={`Archived "${archived.title}".`} />
-      <button type="button" class="btn sm" onclick={undo}>Undo</button>
+      <UndoLine text={`Archived "${archived.title}".`} onundo={undo} />
     </div>
   {:else if undone}
     <div class="done"><ResultLine text={undone} /></div>
@@ -148,7 +156,11 @@ function undo(): void {
     {#if past.error}
       <p class="quiet" role="alert">{past.error}</p>
     {:else if !past.loading && tasks.length === 0 && fromTerminal.length === 0}
-      <p class="quiet">{past.query.trim() ? "No task has these words." : "No earlier tasks in this project."}</p>
+      {#if nothing}
+        <EmptyState centred testid="earlier-empty" headline="No earlier tasks" line="Finished tasks come here once they are archived." />
+      {:else}
+        <p class="quiet">{past.query.trim() ? "No task has these words." : "No earlier tasks in this project."}</p>
+      {/if}
     {/if}
     {#each groups as group (group.label)}
       <h3>{group.label}</h3>
@@ -180,16 +192,27 @@ function undo(): void {
 </Sheet>
 
 <style>
-  input {
+  /* The field, the list and the result line keep to one reading column in
+     the middle of the sheet, as a conversation does, not the sheet's width. */
+  input,
+  .done,
+  .list {
     box-sizing: border-box;
     width: 100%;
+    max-width: var(--read-w);
+    margin-inline: auto;
+  }
+  /* The sheet pads the field already: its column is the list's less those pads. */
+  input {
+    max-width: calc(var(--read-w) - 2 * var(--pad-panel));
+    display: block;
     margin-bottom: var(--sp-2);
     height: var(--ctl);
-    padding: 0 var(--sp-4);
+    padding: 0 var(--sp-3);
     color: var(--text);
     font: var(--t-small);
     background: var(--s3);
-    border: 1px solid var(--separator);
+    border: 0;
     border-radius: var(--r-control);
   }
   .done {

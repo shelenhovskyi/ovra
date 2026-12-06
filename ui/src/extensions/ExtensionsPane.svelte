@@ -8,6 +8,7 @@
 // a background command where the sandbox cannot hold one (macOS, Windows).
 import { tick, untrack } from "svelte";
 import { thisComputer } from "../access/here.svelte";
+import UndoLine from "../kit/UndoLine.svelte";
 import type { ExtInspected, ExtRow } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { openSettings } from "../settings/commands";
@@ -263,11 +264,9 @@ function line(row: ExtRow): string {
   {/if}
   {#if replaced}<p class="note" role="status" data-testid="ext-replaced">{replaced}</p>{/if}
   {#if removed}
-    <p class="note" role="status" data-testid="ext-removed">
-      {removed.name} removed · <button type="button" class="link" onclick={() => void undo()} {@attach (el) => el.focus()}
-        >Undo</button
-      >
-    </p>
+    <div class="note" data-testid="ext-removed">
+      <UndoLine text="{removed.name} removed." onundo={() => void undo()} />
+    </div>
   {/if}
   {#if rows && rows.length > 0}
     <div class="box" data-testid="ext-rows" bind:this={list}>

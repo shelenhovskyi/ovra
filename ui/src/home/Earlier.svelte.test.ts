@@ -58,6 +58,18 @@ async function searchFor(words: string) {
   await settle();
 }
 
+it("offers no search in a project without any task, only a calm empty state", async () => {
+  const core = new HistoryCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p9", name: "empty", root: "/empty", last_opened_ms: null, trusted: false };
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await agentSessions(core).load("p9");
+  app = mount(TestHost, { target, props: { transport: core, workspace, view: "earlier" } });
+  await settle();
+  expect(target.querySelector('input[type="search"]')).toBeNull();
+  expect(target.querySelector("[data-testid=earlier-empty] h2")?.textContent).toBe("No earlier tasks");
+});
+
 it("lists tasks no longer in the list, finds any task, opens one, and archives one at once with Undo", async () => {
   const core = new HistoryCore();
   core.addSession("p1", "Fix sync", { state: "idle" });

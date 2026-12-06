@@ -7,6 +7,7 @@
 // the list after an action.
 import { tick } from "svelte";
 import { listCommands } from "../keys/commands";
+import UndoLine from "../kit/UndoLine.svelte";
 import type { GitOperation, ProjectId } from "../lib/protocol";
 import { openContextMenu } from "../menu/context-menu.svelte";
 import { useOvra } from "../shell/context";
@@ -298,8 +299,12 @@ async function dismissGot(): Promise<void> {
     {/if}
     {#if model.discarded}
       <div class="undo" role="group" aria-label="Undo discard">
-        <p>Discarded the changes to {describePaths(model.discarded.paths)}.</p>
-        <button class="btn sm" type="button" data-testid="git-undo-discard" aria-disabled={model.busy} onclick={undo}>Undo</button>
+        <UndoLine
+          text="Discarded the changes to {describePaths(model.discarded.paths)}."
+          busy={model.busy}
+          testid="git-undo-discard"
+          onundo={undo}
+        />
       </div>
     {/if}
     {#if model.error?.scope === "files"}
@@ -521,18 +526,7 @@ async function dismissGot(): Promise<void> {
     border-radius: var(--radius);
   }
   .undo {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-1);
-    align-items: center;
-    padding: var(--sp-2) var(--sp-3);
-    font-size: var(--fs-ui);
-    background: var(--s3);
-    border-radius: var(--radius);
-  }
-  .undo p {
-    flex: 1 1 8em;
-    min-width: 0;
+    padding: var(--sp-1) var(--sp-3);
   }
   .log .toggle {
     display: inline-flex;

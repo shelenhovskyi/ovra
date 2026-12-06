@@ -185,7 +185,7 @@ it("an extension's page turns it off here and removes it with an Undo", async ()
   await t.click("[data-testid=ext-remove]");
   expect(t.sent("ext.remove")).toEqual([{ id: CSV.id }]);
   expect(t.q("[data-testid=ext-page]")).toBeNull();
-  expect(t.q("[data-testid=ext-removed]")?.textContent?.trim()).toBe("CSV table removed · Undo");
+  expect(t.q("[data-testid=ext-removed]")?.textContent?.trim()).toBe("CSV table removed. Undo");
   await t.click("[data-testid=ext-removed] button");
   expect(t.sent("ext.undo_remove")).toEqual([{ id: CSV.id }]);
   expect(t.q("[data-testid=ext-removed]")).toBeNull();
