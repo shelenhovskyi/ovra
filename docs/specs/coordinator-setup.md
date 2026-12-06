@@ -1,0 +1,218 @@
+# Setting up the Coordinator: who does what, agent templates, pace
+
+Status: the owner picked variant A of the research page on 2026-12-06
+(research page `/mnt/project-files/ovra/coordinator-setup/`).
+The other questions on that page took their recommendations. ADR 0033.
+Builds on ADR 0011 (providers), ADR 0027 (parts ask the lead), ADR 0028
+(Decides), `more-agents.md`, `second-opinion.md`, `model-effort.md` and
+`agent-resources.md`.
+
+## Goal
+
+The person sets up how the project's Coordinator works in one place and
+changes it later in a few presses or in words: how much it decides alone,
+how much it spends, how much of the computer it uses, and which agents do
+which kind of work. A typical setup: "Claude plans, Codex writes the code,
+Gemini checks it before Keep". Until the person sets anything up, nothing
+changes: Claude plans and does every part, as today.
+
+## 1. Where it lives
+
+- The Coordinator page's More menu starts with **Set up the Coordinator…**.
+  It opens a page in place of the conversation (`‹ Coordinator` and Esc go
+  back). The palette finds it as "Set up the Coordinator".
+- The header loses the three Decides buttons. It shows one quiet word
+  (Checks with you, On its own) only when Decides is not Balanced; the
+  word opens the page.
+- "Access for new tasks…" moves from More onto the page.
+- The page, top to bottom: **Decides**, **Pace**, **Computer**, **Who does
+  what**, **Agents**, and one folded row **More settings** that names only
+  what differs from the default ("Leave 20% of plan for me · Check in after
+  2 h"). Empty, the page shows Decides, Pace, Computer, two "Who does what"
+  rows reading Claude and an "Add agent…" button.
+- Settings > Agents keeps what is about the whole app (Claude's program and
+  accounts, other agents' cards, Keep changes, Archive). "Agents at once"
+  leaves it for the page's Computer row.
+
+## 2. Agent templates
+
+A template says who does one kind of work and how.
+
+| Field            | Values                                                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| name             | `^[a-z0-9][a-z0-9-]{0,39}$`, the file's name                                                                   |
+| agent            | `claude`, `gemini`, `codex` (`AgentKind`); the page offers ready providers only                                |
+| model, effort    | Claude only, as `spawn_agent` takes them; others use their own setting ("Its own setting")                     |
+| does             | `plans` (the task's lead), `builds` (a part), `checks` (reads a part's work before Keep), `researches` (a part that only reads) |
+| access           | `same` (the task's level, the default) or a lower level; never above the task's                                |
+| when             | one sentence, at most 200 characters: when the lead picks it                                                   |
+| instructions     | Markdown, at most 20 000 characters, given to the agent after its role                                         |
+| skills           | names from the project's catalog; listed in the instructions as skills to use                                 |
+| fallback         | another template's name, or `claude`; used when the agent is not ready                                         |
+
+Places:
+
+- **Project**: `.ovra/agents/<name>.md` in the repository, frontmatter plus
+  instructions as the body, so a team can commit and share them. `.ovra/`
+  is already protected (`protected.rs`): agents do not write it, and a
+  Keep that touches it waits for the person. Project templates load only
+  in a trusted project; the trust fingerprint covers `.ovra/agents/`.
+- **Personal**: kept by Ovra with the person's settings
+  (`AgentSettings.templates`), for every project.
+- A project template wins over a personal one of the same name. The page
+  shows the place in the template's sheet ("This project" / "All my
+  projects").
+- "Use from .claude/agents" makes Claude templates (`does: builds`) from
+  the project's Claude subagents, with their description as `when` and their
+  body as instructions. The subagent files stay as they are.
+
+The frontmatter is read by the catalog's parser (`catalog/frontmatter.rs`).
+A file that cannot be read shows on the page with its problem and is not
+used.
+
+## 3. Who does what
+
+Three steps, per project, kept with the person's settings
+(`AgentSettings.team`, by project):
+
+- **Plans and splits**: the lead's template (`does: plans`). Claude only
+  for now (the lead needs Ovra's tools and the read-only coordinator role;
+  ADR 0011 refuses a coordinator on a provider without them). Its model,
+  effort and instructions apply to the lead.
+- **Does the parts**: a default template (`builds` or `researches`) and up
+  to 8 exceptions, each a short "when" (for example "UI work") and a
+  template. Unset, parts run on Claude as today.
+- **Checks before Keep**: Off (default) or a template with `does: checks`.
+
+The lead's role text gets the project's team as data: each template's
+name, agent, does and when, and the steps. `spawn_agent` gains an optional
+`template` (a name). The lead passes the exception's template when an
+exception fits and the default one otherwise; a call without `template`
+gets the default step's template from the core, so the person's rule holds
+even when the lead forgets it.
+
+How a part starts from a template:
+
+- The provider comes from the template. Its readiness is checked as for a
+  solo task; a provider that is not ready (not installed, signed out, out
+  of plan) uses the template's fallback, and the part's row says so once
+  ("Builder ran on Claude: Codex is not signed in").
+- Claude's model and effort come from the template as the level the lead
+  asked for, held under the task's cap (`part_level`); the lead's own
+  `model`/`effort` on the call win over the template's.
+- The access level is the lower of the template's and the task's.
+- The template's instructions and skills go into the part's first prompt
+  after the lead's task text, in `<template>` marks.
+- `researches` parts run read-only, as research sessions do (ADR 0013).
+- The part's row shows the agent only when it is not Claude ("Codex").
+
+The check before Keep: when a part is ready for review and the step is
+set, Ovra runs the checker on it as a second opinion
+(`second-opinion.md`, read-only, the part's worktree). Its findings go to
+the task's lead as a message (ADR 0030); Keep, also auto-keep, waits until
+the check finished. The Extras switch "Second opinion" goes; Reviews keeps
+the Second opinion button when a checker template exists.
+
+Billing: the template's sheet says once which plan a non-Claude agent
+uses ("Codex uses your ChatGPT plan").
+
+## 4. Pace: Economy, Standard, Max
+
+Per project, kept with the person's settings (`AgentSettings.pace`).
+Standard is today's behaviour and the default.
+
+|                         | Economy                                   | Standard | Max                                                     |
+| ----------------------- | ----------------------------------------- | -------- | ------------------------------------------------------- |
+| Parts at once, per task | at most 2                                 | as now   | up to Computer's limit                                  |
+| Parts' model            | capped at Sonnet, effort at most medium   | as now   | the lead is told to use Opus and high effort on hard parts |
+| Context                 | `compact_early` unless the lead asks else | as now   | as now                                                  |
+| Check before Keep       | skipped                                   | as set   | runs with the default checker (Claude, read-only) when none is set |
+| The lead is told        | split little, prefer one part             | as now   | split into parallel parts where files allow             |
+
+The caps are enforced in the core (`part_level` with a pace cap, the
+task's working parts in `slots`); the rest is role text. The page says
+under Max once: "Uses your plan about 3× faster". No numbers of tokens or
+money (owner, 2026-11-25).
+
+## 5. Computer: Light, Balanced, Most of it
+
+One setting for the computer, not per project (`AgentSettings.computer`).
+
+|                       | Light | Balanced (default) | Most of it |
+| --------------------- | ----- | ------------------ | ---------- |
+| Agents at once        | 2     | 3                  | 6          |
+| Waits below free RAM  | 25 %  | 10 % (ends 15 %)   | 7 % (ends 10 %) |
+| Waits at CPU (30 s)   | 60 %  | 90 % (ends 75 %)   | 95 % (ends 85 %) |
+
+The 1 GiB floor of `agent-resources.md` stays. A person who set another
+"Agents at once" number sees **Custom** with the number; More settings has
+the number field. The thresholds become a parameter of `resources::judge`.
+
+## 6. More settings (later steps, each its own commit)
+
+- **Leave for me**: Off, 10 %, 20 %, 30 % of the plan's five-hour window. No
+  new part starts while the latest known use is above the rest; running
+  ones go on. Uses `agents.plan_usage` from running Claude sessions.
+- **When Claude hits its limit**: Wait (today) or Switch to a template:
+  new parts of waiting tasks start on it.
+- **Check in after**: Off, 1 h, 2 h, 4 h. A task running longer gets one
+  Coordinator line "Still on X after 2 hours. Keep going?" with Stop; the
+  task does not stop by itself.
+- **Done means** (lines the lead must meet, given in its role text and to
+  the checker) and **After Keep**: Nothing, Commit, Commit and push, Open a
+  pull request (through the existing push and PR flows and their asks).
+- **Reports**: each step, when a task ends (default), once a day. **Quiet
+  hours**: questions wait and are gathered; the phone gets only
+  must-answer ones.
+- **What it remembers**: the Coordinator's journal (ADR 0028), each line
+  with Forget.
+- **Its own model**: the Coordinator's answers on Sonnet (default) or Opus.
+
+## 7. In words
+
+`request_settings_change` gains keys `pace`, `team_step` and `template`.
+The Coordinator shows the change as the usual card; Apply writes it. A
+template proposed in words shows its instructions in full on the card.
+Never by words: a template whose access is above the task's level (there
+is none), or anything the card's rules already refuse.
+
+## Protocol
+
+New domain `team` (`crates/core/src/protocol/team.rs`,
+`ui/src/lib/protocol/team.ts`):
+
+- `team.get {project}` -> `team.setup {templates, steps, pace, computer}`;
+  each template carries `place` and `problem`.
+- `team.save_template {project, place, template}`, `team.remove_template
+  {project, place, name}`: Ovra writes `.ovra/agents/<name>.md` through
+  `FsService` (create, or replace when the file is as the page read it).
+- `team.set_steps {project, steps}`, `team.set_pace {project, pace}`,
+  `team.set_computer {computer}`.
+- Event `team.changed {project}`.
+
+`spawn_agent` in `tools.json` gains `template` (security code: reviewer).
+
+## Steps
+
+1. Spec and ADR 0033 (this).
+2. Protocol `team` (core + UI types), lands first.
+3. Page (`ui/src/coordinator/setup/`): Decides, Access for new tasks,
+   Pace, Computer, Who does what, Agents with the sheet; header word.
+4. Core: templates (personal + `.ovra/agents`, trust), steps, `team.*`.
+5. Core: `spawn_agent` `template`, provider per part, fallback, prompt,
+   read-only researchers; lead role text. Reviewer.
+6. Core: Pace caps, Computer levels in `slots` and `resources`.
+7. Check before Keep.
+8. More settings, one item per commit; words (`request_settings_change`).
+
+Steps 3, 4 and 6 can run in parallel once 2 is on `main`.
+
+## Tests
+
+Core: template parsing and problems, project over personal, untrusted
+project ignores `.ovra/agents`, `spawn_agent` with and without `template`
+(fake runtimes per provider), fallback when a provider is not ready, access
+never above the task, Pace caps, Computer thresholds (`judge`), check
+before Keep holds auto-keep. UI: page states (empty, set up), sheet
+validation, header word only off Balanced. e2e: More > Set up the
+Coordinator, change Pace, add a template, back.

@@ -34,3 +34,5 @@ layout of `docs/specs/redesign-board.md`):
   Ovra draws it, and their own code runs only isolated (accepted).
 - [0032](0032-auto-level.md) Auto: Claude's auto mode decides, switches
   widen it (accepted).
+- [0033](0033-agent-templates-and-who-does-what.md) Agent templates and
+  who does what (accepted).
