@@ -12,6 +12,8 @@ export const LIST_MIN = 200;
 export const LIST_MAX = 480;
 /** The folded list: its glyphs alone (List's `rail`): a control plus the row's and the island's padding. */
 export const RAIL_W = 58;
+/** How long folding to the glyphs and back glides: --dur-3 (shell/theme.css). */
+export const FOLD_MS = 240;
 /** Dragged narrower than this, the list folds to its glyphs; halfway between the two. */
 export const RAIL_SNAP = Math.round((RAIL_W + LIST_MIN) / 2);
 /** The conversation keeps this much room whatever is dragged. */

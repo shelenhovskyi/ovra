@@ -480,7 +480,8 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
   .rail .grow,
   .rail :global(.row .text),
   .rail :global(.row .name),
-  .rail :global(.row .word) {
+  .rail :global(.row .word),
+  .rail :global(.row .steps) {
     position: absolute;
     width: 1px;
     height: 1px;

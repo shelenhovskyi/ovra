@@ -61,6 +61,7 @@ import SwipeHint from "./SwipeHint.svelte";
 import {
   CENTRE_MIN,
   dragList,
+  FOLD_MS,
   HANDLE,
   LIST_MIN,
   listMax,
@@ -327,6 +328,23 @@ let mainWidth = $state(0);
 const listRoom = $derived(listWidth + HANDLE + centreWidth);
 const sideWidth = $derived(Math.max(0, centreWidth - mainWidth - HANDLE));
 const sideBeside = $derived(side.open && side.width === "side");
+// Folding to the glyphs and back glides (owner, 2026-12-06): the list's
+// column eases between its widths for one beat each time it crosses the
+// snap; plain dragging keeps following the pointer.
+const railed = $derived(split.list === "rail");
+let folding = $state(false);
+let wasRailed: boolean | null = null;
+$effect(() => {
+  const now = railed;
+  if (wasRailed === null || wasRailed === now) {
+    wasRailed = now;
+    return;
+  }
+  wasRailed = now;
+  folding = true;
+  const done = setTimeout(() => (folding = false), FOLD_MS);
+  return () => clearTimeout(done);
+});
 
 // svelte-ignore state_referenced_locally
 const browsers = sessionBrowsers(transport);
@@ -418,6 +436,7 @@ $effect(() => {
     class="places"
     inert={!!whole}
     data-side-full
+    class:folding
     bind:this={places}
     style:--list-w={split.list === null
       ? undefined
@@ -577,6 +596,9 @@ $effect(() => {
     grid-template-columns: var(--list-w) var(--gap-island) minmax(0, 1fr);
     min-height: 0;
     padding: 0 var(--gap-island) var(--gap-island);
+  }
+  .places.folding {
+    transition: grid-template-columns var(--dur-3) var(--ease-out);
   }
   /* A narrow window (DRAWER_BELOW, list-drawer.svelte.ts): the centre takes
      the whole width; the list lies over it as a drawer while open. */

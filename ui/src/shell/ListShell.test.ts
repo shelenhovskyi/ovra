@@ -103,6 +103,8 @@ describe("ListShell", () => {
     expect(JSON.parse(localStorage.getItem("ovra.split") ?? "{}")).toEqual({ list: "rail", side: null });
     expect(target.querySelector<HTMLElement>(".places")?.style.getPropertyValue("--list-w")).toBe("58px");
     expect(target.querySelector("nav.list")?.classList.contains("rail")).toBe(true);
+    // Folding glides: the column eases for one beat (FOLD_MS), not while the pointer just drags.
+    expect(target.querySelector(".places")?.classList.contains("folding")).toBe(true);
     // End drags it out to its widest the room allows (its least here): the names come back.
     key(handle("list-handle"), "End");
     expect(JSON.parse(localStorage.getItem("ovra.split") ?? "{}")).toEqual({ list: 200, side: null });
