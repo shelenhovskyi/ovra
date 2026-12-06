@@ -99,6 +99,7 @@ async fn count(core: &Core, dirs: Vec<PathBuf>) -> DiskUsage {
     let mut total = DiskUsage {
         bytes: 0,
         complete: true,
+        exact: true,
     };
     for dir in dirs {
         let left = BUDGET.saturating_sub(started.elapsed());
@@ -110,6 +111,7 @@ async fn count(core: &Core, dirs: Vec<PathBuf>) -> DiskUsage {
         if let Ok(usage) = core.worktrees().usage(dir, left).await {
             total.bytes += usage.bytes;
             total.complete &= usage.complete;
+            total.exact &= usage.exact;
         }
     }
     total

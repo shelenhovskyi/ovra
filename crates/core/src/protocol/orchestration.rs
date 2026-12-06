@@ -104,6 +104,11 @@ pub struct DiskUsage {
     /// the size is an upper bound ("up to"). `false`: counting stopped at its
     /// time limit, so the size is a lower bound ("more than").
     pub complete: bool,
+    /// The volume told each file's own bytes, so cloned blocks shared with
+    /// the project count for nothing: a complete count is what removing the
+    /// folder frees, no bound.
+    #[serde(default)]
+    pub exact: bool,
 }
 
 /// A folder under Ovra's worktrees folder for a project that no task knows
@@ -476,6 +481,7 @@ mod tests {
         let disk = DiskUsage {
             bytes: 4096,
             complete: false,
+            exact: false,
         };
         assert_eq!(worker.waiting, None);
         let worker = Worker {

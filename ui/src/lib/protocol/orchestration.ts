@@ -97,6 +97,8 @@ export type DiskUsage = {
   bytes: number;
   /** true: all counted, an upper bound ("up to"); false: counting stopped early ("more than"). */
   complete: boolean;
+  /** Each file's own bytes were known, so blocks shared with the project count for nothing: no bound. */
+  exact?: boolean;
 };
 
 /** A folder under Ovra's worktrees folder that no task knows; kept until the person removes it. */

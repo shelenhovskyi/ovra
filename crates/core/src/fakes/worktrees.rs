@@ -664,6 +664,7 @@ impl Worktrees for MemoryWorktrees {
             Ok(DiskUsage {
                 bytes,
                 complete: true,
+                exact: false,
             })
         })
     }
