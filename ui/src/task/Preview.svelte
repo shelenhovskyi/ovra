@@ -12,6 +12,7 @@ import type { ServerInfo } from "../lib/protocol/servers";
 import { useOvra } from "../shell/context";
 import HostFrame from "./HostFrame.svelte";
 import { previewWish, takeWish } from "./preview-wish.svelte";
+import { PublicLinks } from "./public-links.svelte";
 
 let {
   session,
@@ -24,7 +25,11 @@ let {
   onsetup?: () => void;
 } = $props();
 
-const browsers = sessionBrowsers(useOvra().transport);
+const { transport } = useOvra();
+const browsers = sessionBrowsers(transport);
+// svelte-ignore state_referenced_locally
+const links = new PublicLinks(transport, session.project);
+$effect(() => links.follow(transport));
 let chosen = $state<PageId | null>(null);
 /** The server shown in a frame: one that runs on the host, without a sandbox (`host_url`). */
 let framed = $state<string | null>(null);
@@ -75,6 +80,11 @@ async function show(server: ServerInfo): Promise<void> {
           <button type="button" class="btn quiet sm" disabled={server.status.state !== "ready"} onclick={() => void show(server)}
             >Show</button
           >
+          {#if links.of(server.id)}
+            {@const link = links.of(server.id)}
+            <span class="public" title="Anyone with the link can reach this server">Public: {link?.url}</span>
+            <button type="button" class="btn quiet sm" onclick={() => link && void links.stop(link)}>Stop</button>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -96,7 +106,7 @@ async function show(server: ServerInfo): Promise<void> {
       {/each}
     </div>
   {/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error ?? links.error}<p class="error" role="alert">{error ?? links.error}</p>{/if}
   {#if frame?.host_url}
     {#key frame.id}<HostFrame server={frame} url={frame.host_url} />{/key}
   {:else if page}
@@ -131,6 +141,10 @@ async function show(server: ServerInfo): Promise<void> {
     display: inline-flex;
     align-items: center;
     gap: var(--sp-2);
+  }
+  .public {
+    user-select: text;
+    overflow-wrap: anywhere;
   }
   .pages {
     display: flex;
