@@ -264,7 +264,11 @@ async fn launch(
         project: entry.project.clone(),
         agent: part.agent,
         mode: SessionMode::Research,
-        prompt: prompt(entry.summary.as_deref(), &files),
+        prompt: prompt(
+            entry.summary.as_deref(),
+            &files,
+            crate::team::parts::done_lines(core, &entry.project).as_deref(),
+        ),
         context: (!part.note.is_empty()).then(|| crate::context::Context {
             text: part.note.clone(),
             images: Vec::new(),
@@ -627,12 +631,21 @@ fn tell_lead(core: &Core, part: &SessionId, text: &str) {
 
 /// What the checker is asked: problems only, in the second opinion's
 /// shape, or that there are none.
-fn prompt(summary: Option<&str>, files: &[&str]) -> String {
+fn prompt(summary: Option<&str>, files: &[&str], done: Option<&str>) -> String {
     let summary = summary
         .map(|s| {
             format!(
                 "\n\nThe agent's own summary:\n{}",
                 crate::untrusted::untrusted("agent summary", s)
+            )
+        })
+        .unwrap_or_default();
+    // The person's own lines: a line the changes do not meet is a problem.
+    let done = done
+        .map(|d| {
+            format!(
+                "\n\nThe person's lines of what done means for every task; a line these \
+                 changes do not meet is a problem:\n{d}"
             )
         })
         .unwrap_or_default();
@@ -643,7 +656,7 @@ fn prompt(summary: Option<&str>, files: &[&str]) -> String {
          files: do not edit files or run commands.\n\nList at most 12 problems, most serious \
          first, one per line, exactly like this:\n- [high] path/to/file.ts:42 - what is wrong \
          and why it matters\nUse high, medium or low. If you find no real problem, answer only: \
-         {NONE}.\n\nChanged files:\n{}{summary}",
+         {NONE}.\n\nChanged files:\n{}{summary}{done}",
         crate::untrusted::untrusted("changed files", &files.join("\n"))
     )
 }

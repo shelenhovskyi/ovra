@@ -35,7 +35,9 @@ export type Said =
   /** The Coordinator keeps note `note` for later conversations (ADR 0034); `text` as written then. */
   | { kind: "remembered"; note: number; text: string }
   /** The Coordinator changed the project's plan (ADR 0034): what changed, in the person's words. */
-  | { kind: "planned"; text: string };
+  | { kind: "planned"; text: string }
+  /** A task it started still works after `hours` (More settings, "Check in after"): it asks once whether to go on. */
+  | { kind: "check_in"; task: TaskId; session: SessionId; hours: number };
 
 /** A project's plan, kept in `.ovra/plan.md` while the person keeps one (ADR 0034). */
 export type Plan = {

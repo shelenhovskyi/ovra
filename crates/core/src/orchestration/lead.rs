@@ -116,6 +116,43 @@ pub(super) fn changed(core: &Core, task: &TaskId) {
     });
 }
 
+/// With "Check in after" set (More settings), asks once in the
+/// conversation whether `task` goes on if it still works that many hours
+/// after it started. The hours are read when it starts.
+pub(super) fn check_in_later(core: &Core, task: &TaskId) {
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    let Some(project) = followed(core, task).map(|t| t.project) else {
+        return;
+    };
+    let hours = core
+        .project_store()
+        .agent_settings()
+        .ok()
+        .and_then(|s| s.more.get(&project).and_then(|m| m.check_in_after));
+    let Some(hours) = hours else { return };
+    let (core, task) = (core.downgrade(), task.clone());
+    runtime.spawn(async move {
+        tokio::time::sleep(Duration::from_secs(u64::from(hours) * 60 * 60)).await;
+        let Some(core) = core.upgrade() else { return };
+        let Some(followed) = followed(&core, &task) else {
+            return;
+        };
+        if working(&core, &followed) {
+            coordinator::say(
+                &core,
+                &followed.project,
+                Said::CheckIn {
+                    task: followed.id,
+                    session: followed.lead,
+                    hours,
+                },
+            );
+        }
+    });
+}
+
 /// `task`, if the Coordinator started it.
 fn followed(core: &Core, task: &TaskId) -> Option<Followed> {
     let state = core.orchestration_state();

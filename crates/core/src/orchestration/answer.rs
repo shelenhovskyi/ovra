@@ -11,7 +11,7 @@ use crate::protocol::agents::{AgentKind, AgentStatus, MessageFrom, SessionId};
 use crate::protocol::audit::AuditEvent;
 use crate::protocol::context::ContextItem;
 use crate::protocol::coordinator::{Decides, Entry, MemoryKind, QuestionAnswer, Said};
-use crate::protocol::levels::TaskLevels;
+use crate::protocol::levels::{Level, TaskLevels};
 use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
 use crate::provenance::escaped;
@@ -800,7 +800,7 @@ async fn conversed(
 ) -> std::result::Result<Option<(String, Labels)>, String> {
     let ctx = core.agents_ctx();
     let account = how.account.as_deref();
-    let level = how.levels.first().0;
+    let level = own_level(core, project, how.levels.first().0);
     let resets = coordinator::resets(core, project);
     let kept = coordinator::kept(core, project).filter(|k| k.account.as_deref() == account);
     let mut handoff = None;
@@ -857,6 +857,19 @@ async fn conversed(
         }),
     );
     Ok(Some((answered.text, labels)))
+}
+
+/// The level of the Coordinator's own answers: the message's effort on the
+/// model its More settings name, Sonnet unless the person chose Opus
+/// (`docs/specs/coordinator-setup.md` section 6).
+fn own_level(core: &Core, project: &ProjectId, mut level: Level) -> Level {
+    let chosen = core
+        .project_store()
+        .agent_settings()
+        .ok()
+        .and_then(|s| s.more.get(project).and_then(|m| m.model));
+    level.model = Some(chosen.unwrap_or(crate::protocol::agents::AgentModel::Sonnet));
+    level
 }
 
 /// The old conversation's handoff to a new one, at most [`HANDOFF`] lines;
@@ -1351,6 +1364,13 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
         ),
         // What changed in the plan, as Ovra wrote it from the labels.
         Said::Planned { text } => format!("Coordinator: plan: {text}"),
+        Said::CheckIn { session, hours, .. } => {
+            let title = core
+                .sessions()
+                .find(session, |s| s.info().title)
+                .unwrap_or_default();
+            format!("Coordinator: asked whether \"{title}\" goes on after {hours} hours")
+        }
         // Notes go to a new conversation in `<notes>`, as they are now.
         Said::Fresh | Said::Remembered { .. } => return None,
     };

@@ -1401,6 +1401,9 @@ pub(super) async fn keep(
             "the commit message is empty",
         ));
     }
+    // "After Keep: Commit" in the Coordinator's More settings commits what
+    // a Keep without a message of its own takes in.
+    let commit = commit.or_else(|| after_keep_commit(core, &entry));
     let reviewed = super::behind::merge_for_keep(core, id, fingerprint, include_protected).await?;
     let choice = Approval {
         commit,
@@ -1497,6 +1500,35 @@ impl Drop for Claim<'_> {
             .keeping
             .remove(&self.id);
     }
+}
+
+/// The longest commit message line Ovra writes for "After Keep".
+const AFTER_KEEP_TITLE: usize = 72;
+
+/// The commit message of a Keep when the project's More settings say
+/// "After Keep: Commit": the summary's `Done:` line, else its first line.
+fn after_keep_commit(core: &Core, entry: &Entry) -> Option<String> {
+    use crate::protocol::team::AfterKeep;
+    let settings = core.project_store().agent_settings().ok()?;
+    let after = settings.more.get(&entry.project).map(|m| m.after_keep)?;
+    if after != AfterKeep::Commit {
+        return None;
+    }
+    let summary = entry.summary.as_deref().unwrap_or("");
+    let lines = || summary.lines().map(str::trim).filter(|l| !l.is_empty());
+    let line = lines()
+        .find_map(|l| l.strip_prefix("Done:").map(str::trim))
+        .filter(|l| !l.is_empty())
+        .or_else(|| lines().next())
+        .unwrap_or("Keep the agent's changes");
+    let line: String = line
+        .chars()
+        .filter(|c| !c.is_control() && !crate::untrusted::hides_text(*c))
+        .take(AFTER_KEEP_TITLE)
+        .collect();
+    let mut chars = line.chars();
+    let first = chars.next()?.to_uppercase();
+    Some(format!("{first}{}", chars.as_str()))
 }
 
 /// What the person chose in `review.approve`.

@@ -147,6 +147,56 @@ pub struct Setup {
     /// Parts may run in Claude's cloud (ADR 0035).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cloud: bool,
+    /// More settings; left out when all are the default.
+    #[serde(default, skip_serializing_if = "More::is_default")]
+    pub more: More,
+}
+
+/// What the Coordinator does with a task's changes once they are kept.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AfterKeep {
+    /// Today's behaviour: the changes wait in the project.
+    #[default]
+    Nothing,
+    /// Commits what the Keep took in, with the summary's `Done:` line.
+    Commit,
+}
+
+/// The Coordinator's More settings for one project
+/// (`docs/specs/coordinator-setup.md` section 6); the default is today's
+/// behaviour.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct More {
+    /// Percent of the plan's five-hour window left for the person: 10, 20
+    /// or 30. No new part starts while the latest known use is above the
+    /// rest. `None` is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leave_for_me: Option<u8>,
+    /// Hours after which a running task gets one check-in line: 1, 2 or 4;
+    /// `None` is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub check_in_after: Option<u8>,
+    /// What done means: lines the lead must meet, given in its role text
+    /// and to the checker. At most 8 lines of at most 200 characters.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub done_means: Vec<String>,
+    #[serde(skip_serializing_if = "is_default")]
+    pub after_keep: AfterKeep,
+    /// The model of the Coordinator's own answers; `None` is Sonnet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<AgentModel>,
+}
+
+impl More {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -181,6 +231,9 @@ pub enum TeamRequest {
     /// `ok`.
     #[serde(rename = "team.set_cloud")]
     SetCloud { project: ProjectId, on: bool },
+    /// Replaces `project`'s More settings. Answers `ok`.
+    #[serde(rename = "team.set_more")]
+    SetMore { project: ProjectId, more: More },
     /// For every project. Answers `ok`.
     #[serde(rename = "team.set_computer")]
     SetComputer { computer: Computer },
@@ -246,6 +299,13 @@ mod tests {
             }],
             checks: None,
         };
+        let more = More {
+            leave_for_me: Some(20),
+            check_in_after: Some(2),
+            done_means: vec!["The tests pass".into()],
+            after_keep: AfterKeep::Commit,
+            model: Some(AgentModel::Opus),
+        };
         insta::assert_json_snapshot!(serde_json::json!({
             "requests": [
                 Request::Team(TeamRequest::Get { project: project.clone() }),
@@ -262,6 +322,7 @@ mod tests {
                 Request::Team(TeamRequest::SetSteps { project: project.clone(), steps: steps.clone() }),
                 Request::Team(TeamRequest::SetPace { project: project.clone(), pace: Pace::Max }),
                 Request::Team(TeamRequest::SetCloud { project: project.clone(), on: true }),
+                Request::Team(TeamRequest::SetMore { project: project.clone(), more: more.clone() }),
                 Request::Team(TeamRequest::SetComputer { computer: Computer::Light }),
             ],
             "responses": [Response::Team(TeamResponse::Setup(Setup {
@@ -278,6 +339,7 @@ mod tests {
                 computer: Computer::Most,
                 agents_at_once: Some(4),
                 cloud: true,
+                more,
             }))],
             "events": [
                 Event::from(TeamEvent::Changed { project: Some(project) }),

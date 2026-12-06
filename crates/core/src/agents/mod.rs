@@ -69,6 +69,7 @@ pub(crate) use requests::{
     start_queued, stop, stop_project, trust,
 };
 pub(crate) use transcript::MAX_TEXT_BYTES;
+pub(crate) use usage::plan as plan_usage;
 
 /// `agents.queue` from Ovra on the person's behalf: `parts` wait for the
 /// running turn, or go now to an idle session. Refused for a session in a

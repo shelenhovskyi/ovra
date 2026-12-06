@@ -42,6 +42,7 @@ mod review;
 mod saved;
 mod settle;
 mod setup;
+mod share;
 mod slots;
 mod step;
 mod tasks;

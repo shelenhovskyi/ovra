@@ -11,11 +11,11 @@ use std::path::PathBuf;
 
 use crate::Core;
 use crate::path::RelPath;
-use crate::protocol::agents::{AgentKind, AgentSettings, ProjectAgentConfig};
+use crate::protocol::agents::{AgentKind, AgentModel, AgentSettings, ProjectAgentConfig};
 use crate::protocol::fs::FileBody;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::team::{
-    Does, Listed, Place, Setup, Steps, TeamEvent, TeamRequest, TeamResponse, Template,
+    Does, Listed, More, Place, Setup, Steps, TeamEvent, TeamRequest, TeamResponse, Template,
 };
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 
@@ -31,6 +31,9 @@ const MAX_EXCEPTIONS: usize = 8;
 const MAX_TEMPLATES: usize = 50;
 /// Bigger template files are listed with a problem, not read.
 const MAX_FILE_BYTES: u64 = 64 << 10;
+/// The most "Done means" lines, and the longest.
+const MAX_DONE: usize = 8;
+const MAX_DONE_LINE: usize = 200;
 
 type Result<T> = std::result::Result<T, ProtocolError>;
 
@@ -135,6 +138,20 @@ pub(crate) async fn handle(core: &Core, request: TeamRequest) -> Result<Response
             changed(core, Some(project));
             Ok(ok())
         }
+        TeamRequest::SetMore { project, more } => {
+            let more = checked_more(more)?;
+            core.project_store().get(&project)?;
+            crate::agents::change_settings(core.project_store(), |s| {
+                if more.is_default() {
+                    s.more.remove(&project);
+                } else {
+                    s.more.insert(project.clone(), more);
+                }
+                Ok(())
+            })?;
+            changed(core, Some(project));
+            Ok(ok())
+        }
         TeamRequest::SetComputer { computer } => {
             crate::orchestration::set_computer(core, computer)?;
             changed(core, None);
@@ -207,6 +224,7 @@ pub(crate) async fn setup(core: &Core, project: &ProjectId) -> Result<Setup> {
         computer: settings.computer,
         agents_at_once: settings.max_working,
         cloud: settings.cloud.contains(project),
+        more: settings.more.get(project).cloned().unwrap_or_default(),
     })
 }
 
@@ -430,4 +448,35 @@ fn checked_steps(mut steps: Steps) -> Result<Steps> {
         check_name(&exception.template)?;
     }
     Ok(steps)
+}
+
+/// `more` as Ovra keeps it: lines trimmed, empty ones and Sonnet dropped.
+fn checked_more(mut more: More) -> Result<More> {
+    if more
+        .leave_for_me
+        .is_some_and(|p| ![10, 20, 30].contains(&p))
+    {
+        return Err(bad("leave 10, 20 or 30 percent of the plan"));
+    }
+    if more.check_in_after.is_some_and(|h| ![1, 2, 4].contains(&h)) {
+        return Err(bad("check in after 1, 2 or 4 hours"));
+    }
+    if more.done_means.len() > MAX_DONE {
+        return Err(bad(format!("at most {MAX_DONE} lines of what done means")));
+    }
+    let mut lines = Vec::new();
+    for line in &more.done_means {
+        let line = clean(line, true, MAX_DONE_LINE, "a line of what done means")?;
+        if !line.is_empty() {
+            lines.push(line);
+        }
+    }
+    more.done_means = lines;
+    match more.model {
+        Some(AgentModel::Haiku) => return Err(bad("the Coordinator answers on Sonnet or Opus")),
+        // Sonnet is the default: kept as none.
+        Some(AgentModel::Sonnet) => more.model = None,
+        _ => {}
+    }
+    Ok(more)
 }

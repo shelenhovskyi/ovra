@@ -1430,6 +1430,9 @@ pub struct ScriptedAgent {
     pub context_tokens: Mutex<Option<u64>>,
     /// Set, `converse` fails with it when it goes on with a conversation.
     pub resume_error: Mutex<Option<String>>,
+    /// How much of the plan's five-hour window running sessions say is
+    /// used (`plan_usage`); 42 when unset.
+    pub plan_used: Arc<Mutex<Option<u32>>>,
     /// The images sent with messages after a start, in order.
     pub images: Arc<Mutex<Vec<AgentImage>>>,
     /// Every level a running session was asked for, in order.
@@ -1686,6 +1689,7 @@ impl AgentRuntime for ScriptedAgent {
             screen,
             host: host.clone(),
             background,
+            plan_used: self.plan_used.clone(),
         };
         tokio::spawn(async move {
             let mut turns = turns.into_iter();
@@ -2206,6 +2210,7 @@ struct ScriptedProcess {
     screen: Option<AgentHost>,
     host: AgentHost,
     background: Background,
+    plan_used: Arc<Mutex<Option<u32>>>,
 }
 
 impl RunningAgent for ScriptedProcess {
@@ -2283,7 +2288,8 @@ impl RunningAgent for ScriptedProcess {
             used_percent,
             resets_at_ms: Some(1_795_000_000_000),
         };
-        Box::pin(async move { Ok(vec![window("5 hours", 42), window("Week", 63)]) })
+        let used = lock(&self.plan_used).unwrap_or(42);
+        Box::pin(async move { Ok(vec![window("5 hours", used), window("Week", 63)]) })
     }
 
     fn screen_input(&self, data: &str) -> Result<()> {

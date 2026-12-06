@@ -958,6 +958,8 @@ pub struct AgentSettings {
     /// Projects whose parts may run in Claude's cloud (ADR 0035); off for
     /// every other.
     pub cloud: std::collections::BTreeSet<ProjectId>,
+    /// Each project's More settings; a project not listed has the defaults.
+    pub more: std::collections::BTreeMap<ProjectId, super::team::More>,
     /// What of the person's own environment agents without a sandbox get
     /// (`docs/specs/person-env.md`).
     #[serde(flatten)]

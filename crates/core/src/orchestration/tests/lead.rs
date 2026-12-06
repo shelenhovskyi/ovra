@@ -1036,3 +1036,37 @@ async fn a_lead_s_report_that_needs_the_person_asks_on_the_board_until_they_repl
     next_report(&mut rx).await;
     assert!(open_asks(&core).is_empty());
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_task_still_working_after_the_check_in_hours_is_asked_about_once() {
+    let (core, _) = core_with(vec![(
+        vec!["Slow"],
+        vec![vec![Step::Partial("Reading the code")]],
+    )])
+    .await;
+    ok(
+        &core,
+        json!({"method": "team.set_more", "params": {"project": "p1",
+            "more": {"check_in_after": 1}}}),
+    )
+    .await;
+    let mut rx = core.subscribe();
+    let slow = start(&core, "Slow refactor").await;
+    until(&mut rx, &slow.0, AgentStatus::Working).await;
+    let quick = start(&core, "fix the login").await;
+    until(&mut rx, &quick.0, AgentStatus::Idle).await;
+    let check_ins = |core: &Core| {
+        crate::orchestration::coordinator::entries(core, &ProjectId("p1".into()))
+            .into_iter()
+            .filter_map(|e| match e.said {
+                Said::CheckIn { session, hours, .. } => Some((session, hours)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    tokio::time::sleep(std::time::Duration::from_secs(59 * 60)).await;
+    assert!(check_ins(&core).is_empty());
+    tokio::time::sleep(std::time::Duration::from_secs(2 * 60)).await;
+    // Only the task that still works; the one that settled is not asked about.
+    assert_eq!(check_ins(&core), [(slow, 1)]);
+}

@@ -426,3 +426,47 @@ async fn a_cloud_template_runs_here_while_the_projects_switch_is_off() {
         ["far runs on Claude: Claude in the cloud is off for this project"]
     );
 }
+
+#[tokio::test]
+async fn the_lead_and_the_checker_read_what_done_means() {
+    let f = team_fx().await;
+    ok(
+        &f.core,
+        json!({"method": "team.set_more", "params": {"project": "p1",
+            "more": {"done_means": ["The tests pass", "Docs say <why>"]}}}),
+    )
+    .await;
+    start_task(&f.core, 3).await;
+    let lead = &started(&f)[0];
+    assert!(lead.prompt.contains(
+        "every task in this project. Meet each before you ask for review; where one cannot be \
+         met, say which and why.\n- The tests pass\n- Docs say &lt;why>\n</done-means>"
+    ));
+}
+
+#[tokio::test]
+async fn no_new_part_starts_while_the_plan_leaves_less_than_the_person_keeps() {
+    let f = team_fx().await;
+    let leave = |percent: u8| {
+        json!({"method": "team.set_more", "params": {"project": "p1",
+            "more": {"leave_for_me": percent}}})
+    };
+    ok(&f.core, leave(30)).await;
+    start_task(&f.core, 3).await;
+    if let Ok(mut used) = f.agent.plan_used.lock() {
+        *used = Some(80);
+    }
+    let boss = caller("s1", ToolRole::Coordinator);
+    let refused = f.core.spawn_agent(&boss, "w", "x", false).await;
+    let error = refused.err().unwrap_or_else(|| panic!("a part started"));
+    assert_eq!(error.code, ErrorCode::Conflict);
+    assert!(
+        error
+            .message
+            .contains("keeps 30% of their plan's five-hour window")
+    );
+    // Keeping 20% leaves room at 80% used.
+    ok(&f.core, leave(20)).await;
+    let started = f.core.spawn_agent(&boss, "w", "x", false).await;
+    assert!(started.is_ok(), "{started:?}");
+}

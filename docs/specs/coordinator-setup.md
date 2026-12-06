@@ -200,6 +200,23 @@ Picking a level clears the person's own number, so the level applies.
   with Forget.
 - **Its own model**: the Coordinator's answers on Sonnet (default) or Opus.
 
+Built so far (`team.set_more {project, more}`, `Setup.more`, kept per
+project with the person's settings; the default is not kept):
+
+- Leave for me: the lead's `spawn_agent` is refused while a running
+  Claude session says the five-hour window is used past the rest; a use
+  Ovra cannot learn lets the part start.
+- Check in after: the hours are read when the Coordinator starts the
+  task; the line is `Said::CheckIn` with Stop while the task works.
+- Done means: up to 8 lines of 200 characters, in a task's first message
+  (`<done-means>`, lead or one agent) and in the checker's prompt.
+- After Keep: Nothing or Commit (a Keep without a message commits with
+  the summary's `Done:` line; such a Keep cannot be undone). Push and
+  pull request come later, through the push and PR flows.
+- What it remembers is the memory page of ADR 0034.
+- Its own model: Sonnet unless set to Opus; the message's effort stays.
+- Not yet: When Claude hits its limit, Reports and Quiet hours.
+
 ## 7. In words
 
 `request_settings_change` gains keys `pace`, `team_step` and `template`.

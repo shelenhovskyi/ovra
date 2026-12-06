@@ -122,6 +122,7 @@ impl Core {
         pick: Pick<'_>,
     ) -> Result<Worker> {
         coordinator(caller)?;
+        super::share::leaves_room(self, &caller.session).await?;
         tasks::spawn(
             self,
             &caller.session,

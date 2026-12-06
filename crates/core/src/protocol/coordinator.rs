@@ -114,6 +114,14 @@ pub enum Said {
     /// The Coordinator changed the project's plan (`PLAN`, `DROP`, ADR
     /// 0034): what changed, in the person's words.
     Planned { text: String },
+    /// A task the Coordinator started still works after `hours` (More
+    /// settings, "Check in after"): it asks once whether to go on; the
+    /// task goes on unless the person stops it.
+    CheckIn {
+        task: TaskId,
+        session: SessionId,
+        hours: u8,
+    },
 }
 
 /// A project's plan (ADR 0034, `docs/specs/plan-and-memory.md`): kept in
@@ -283,7 +291,8 @@ impl Said {
             | Self::Decided { .. }
             | Self::Fresh
             | Self::Remembered { .. }
-            | Self::Planned { .. } => None,
+            | Self::Planned { .. }
+            | Self::CheckIn { .. } => None,
             Self::Reply { reply_to, .. }
             | Self::Started { reply_to, .. }
             | Self::NotStarted { reply_to, .. }

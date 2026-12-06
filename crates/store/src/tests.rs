@@ -168,6 +168,14 @@ fn contract(store: &dyn ProjectStore, folders: &Folders) {
         pace: [(a.id.clone(), ovra_core::protocol::team::Pace::Max)].into(),
         computer: ovra_core::protocol::team::Computer::Light,
         cloud: [ovra_core::protocol::projects::ProjectId("p1".into())].into(),
+        more: [(
+            a.id.clone(),
+            ovra_core::protocol::team::More {
+                done_means: vec!["The tests pass".into()],
+                ..Default::default()
+            },
+        )]
+        .into(),
         person_env: ovra_core::protocol::agents::PersonEnvSwitches {
             hide_env: true,
             keys_proxy_only: true,

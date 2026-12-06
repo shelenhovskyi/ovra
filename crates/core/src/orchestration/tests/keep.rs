@@ -340,3 +340,23 @@ async fn a_direct_keep_is_not_undone_once_the_agent_changed_files_again() {
     .await;
     assert_eq!(code(undo), ErrorCode::Conflict);
 }
+
+#[tokio::test]
+async fn after_keep_commit_commits_what_a_keep_takes_in() {
+    let f = fx(say()).await;
+    ok(
+        &f.core,
+        json!({"method": "team.set_more", "params": {"project": "p1",
+            "more": {"after_keep": "commit"}}}),
+    )
+    .await;
+    start_task(&f.core, 3).await;
+    worker_with(&f, "w", "s2", &[("b.rs", "new\n")]).await;
+    ok(&f.core, approval(&f.core, "r1", json!(null)).await).await;
+    let committed = f.wt.committed.lock().map(|c| c.clone()).unwrap_or_default();
+    assert_eq!(committed.len(), 1);
+    assert_eq!(committed[0].1, ["b.rs"]);
+    assert_eq!(committed[0].2, "Keep the agent's changes");
+    // A commit is not undone.
+    assert!(!item_of(&reviews(&f.core).await, "r1").can_undo_keep);
+}

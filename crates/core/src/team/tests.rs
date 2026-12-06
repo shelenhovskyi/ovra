@@ -547,3 +547,52 @@ fn a_cloud_template_only_builds() {
         assert!(super::checked(cloud(does)).is_err(), "{does:?}");
     }
 }
+
+#[tokio::test]
+async fn more_settings_are_kept_per_project_and_checked() {
+    use crate::protocol::team::{AfterKeep, More};
+    let (core, project, _) = fixture(&[]).await;
+    let more = More {
+        leave_for_me: Some(20),
+        check_in_after: Some(2),
+        done_means: vec!["  The tests pass ".into(), String::new()],
+        after_keep: AfterKeep::Commit,
+        model: Some(AgentModel::Opus),
+    };
+    let set = |more: More| TeamRequest::SetMore {
+        project: project.clone(),
+        more,
+    };
+    assert_eq!(send(&core, set(more.clone())).await, Ok(()));
+    let kept = get(&core, &project).await.more;
+    // Lines are trimmed and empty ones dropped.
+    assert_eq!(kept.done_means, vec!["The tests pass".to_owned()]);
+    assert_eq!(kept.after_keep, AfterKeep::Commit);
+    assert_eq!(kept.model, Some(AgentModel::Opus));
+
+    for wrong in [
+        More {
+            leave_for_me: Some(50),
+            ..More::default()
+        },
+        More {
+            check_in_after: Some(3),
+            ..More::default()
+        },
+        More {
+            done_means: vec!["a\nb".into()],
+            ..More::default()
+        },
+        More {
+            model: Some(AgentModel::Haiku),
+            ..More::default()
+        },
+    ] {
+        assert_eq!(send(&core, set(wrong)).await, Err(ErrorCode::BadRequest));
+    }
+    // The defaults are not kept at all.
+    assert_eq!(send(&core, set(More::default())).await, Ok(()));
+    assert!(get(&core, &project).await.more.is_default());
+    let settings = core.project_store().agent_settings().expect("settings");
+    assert!(settings.more.is_empty());
+}

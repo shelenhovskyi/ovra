@@ -223,6 +223,30 @@ pub(crate) async fn for_lead(core: &Core, project: &ProjectId) -> Option<Lead> {
     Some(Lead { level, text })
 }
 
+/// The person's lines of what done means for every task of `project`
+/// (More settings), as a task's first agent reads them; `None` without any.
+pub(crate) fn done_means(core: &Core, project: &ProjectId) -> Option<String> {
+    let lines = done_lines(core, project)?;
+    Some(format!(
+        "<done-means>\nThe person's lines of what done means for every task in this project. \
+         Meet each before you ask for review; where one cannot be met, say which and why.\n\
+         {lines}\n</done-means>"
+    ))
+}
+
+/// The lines of what done means, one `- ` line each, `<` escaped.
+pub(crate) fn done_lines(core: &Core, project: &ProjectId) -> Option<String> {
+    let settings = core.project_store().agent_settings().ok()?;
+    let lines = &settings.more.get(project)?.done_means;
+    (!lines.is_empty()).then(|| {
+        lines
+            .iter()
+            .map(|l| format!("- {}", inside(l)))
+            .collect::<Vec<_>>()
+            .join("\n")
+    })
+}
+
 /// The lower of two access levels.
 pub(crate) fn lower(a: AccessLevel, b: AccessLevel) -> AccessLevel {
     if rank(a) <= rank(b) { a } else { b }

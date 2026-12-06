@@ -813,6 +813,7 @@ pub(super) fn started(
     // It may have settled already, before this line made it followed.
     if let Some(task) = task {
         super::lead::changed(core, &task);
+        super::lead::check_in_later(core, &task);
     }
 }
 

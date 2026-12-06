@@ -216,6 +216,11 @@ async fn the_coordinator_answers_a_quick_ask_itself_and_starts_a_task_for_work()
     assert_eq!(asked.len(), 1);
     let spec = &asked[0];
     assert!(spec.tools.is_none() && spec.resume.is_none() && !spec.trusted);
+    // Its own answers run on Sonnet unless More settings say Opus.
+    assert_eq!(
+        spec.level.model,
+        Some(crate::protocol::agents::AgentModel::Sonnet)
+    );
     assert!(spec.sandbox.work_dir_read_only && spec.sandbox.write.is_empty());
     assert!(!spec.outside_sandbox && spec.servers.is_empty());
     assert!(spec.prompt.contains("<ovra-facts>\nProject: "));
@@ -229,7 +234,12 @@ async fn the_coordinator_answers_a_quick_ask_itself_and_starts_a_task_for_work()
     assert!(spec.prompt.contains("no code,\n  file paths, branch names"));
 
     // Real work becomes a task that splits into parts; the earlier lines
-    // go with the next question.
+    // go with the next question. The person chose Opus for its answers.
+    ok(
+        &core,
+        json!({"method": "team.set_more", "params": {"project": "p1", "more": {"model": "opus"}}}),
+    )
+    .await;
     ok(
         &core,
         json!({"method": "coordinator.send", "params": {
@@ -253,6 +263,10 @@ async fn the_coordinator_answers_a_quick_ask_itself_and_starts_a_task_for_work()
         .unwrap_or_default();
     // The same conversation goes on (ADR 0028): it reads only what is new.
     assert_eq!(asked[1].resume.as_deref(), Some("conv-1"));
+    assert_eq!(
+        asked[1].level.model,
+        Some(crate::protocol::agents::AgentModel::Opus)
+    );
     assert!(!asked[1].prompt.contains("plain words"));
     assert!(
         asked[1].prompt.contains(

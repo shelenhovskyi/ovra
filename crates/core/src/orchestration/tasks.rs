@@ -404,6 +404,7 @@ async fn start(
     needs_git(core, &project, "Split into parts").await?;
     let pace = super::pace::of(core, &project);
     let context = with_pace(pace, context);
+    let context = with_note(crate::team::parts::done_means(core, &project), context);
     let (mut level, mut pick) = with.levels.first();
     // The project's team as data for the lead, and its template's level
     // when no one set the task's (ADR 0033).
@@ -499,7 +500,15 @@ fn with_pace(
     pace: crate::protocol::team::Pace,
     context: Option<crate::context::Context>,
 ) -> Option<crate::context::Context> {
-    let Some(note) = super::pace::note(pace) else {
+    with_note(super::pace::note(pace).map(str::to_owned), context)
+}
+
+/// `context` with `note` after it, as data for the task's first agent.
+fn with_note(
+    note: Option<String>,
+    context: Option<crate::context::Context>,
+) -> Option<crate::context::Context> {
+    let Some(note) = note else {
         return context;
     };
     Some(match context {
@@ -508,7 +517,7 @@ fn with_pace(
             c
         }
         None => crate::context::Context {
-            text: note.to_owned(),
+            text: note,
             images: Vec::new(),
         },
     })
@@ -645,6 +654,7 @@ pub(crate) async fn start_solo(
         base = on_top;
         context = Some(after::with_note(context));
     }
+    let context = with_note(crate::team::parts::done_means(core, &project), context);
     // It waits for the keep of the task it follows, without a copy yet.
     let waits = after
         .as_ref()

@@ -1,6 +1,6 @@
 ---
 source: crates/core/src/protocol/team.rs
-expression: "serde_json::json!({\n    \"requests\":\n    [Request::Team(TeamRequest::Get { project: project.clone() }),\n    Request::Team(TeamRequest::SaveTemplate\n    {\n        project: project.clone(), place: Place::Project, template:\n        builder.clone(),\n    }),\n    Request::Team(TeamRequest::RemoveTemplate\n    {\n        project: project.clone(), place: Place::Personal, name: \"old\".into(),\n    }),\n    Request::Team(TeamRequest::SetSteps\n    { project: project.clone(), steps: steps.clone() }),\n    Request::Team(TeamRequest::SetPace\n    { project: project.clone(), pace: Pace::Max }),\n    Request::Team(TeamRequest::SetCloud\n    { project: project.clone(), on: true }),\n    Request::Team(TeamRequest::SetComputer { computer: Computer::Light }),],\n    \"responses\":\n    [Response::Team(TeamResponse::Setup(Setup\n    {\n        templates:\n        vec![Listed\n        { place: Place::Project, template: builder, problem: None }, Listed\n        {\n            place: Place::Personal, template: planner, problem:\n            Some(\"Gemini is not installed\".into()),\n        },], steps, pace: Pace::Economy, computer: Computer::Most,\n        agents_at_once: Some(4), cloud: true,\n    }))], \"events\":\n    [Event::from(TeamEvent::Changed { project: Some(project) }),\n    Event::from(TeamEvent::Changed { project: None }),],\n})"
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Team(TeamRequest::Get { project: project.clone() }),\n    Request::Team(TeamRequest::SaveTemplate\n    {\n        project: project.clone(), place: Place::Project, template:\n        builder.clone(),\n    }),\n    Request::Team(TeamRequest::RemoveTemplate\n    {\n        project: project.clone(), place: Place::Personal, name: \"old\".into(),\n    }),\n    Request::Team(TeamRequest::SetSteps\n    { project: project.clone(), steps: steps.clone() }),\n    Request::Team(TeamRequest::SetPace\n    { project: project.clone(), pace: Pace::Max }),\n    Request::Team(TeamRequest::SetCloud\n    { project: project.clone(), on: true }),\n    Request::Team(TeamRequest::SetMore\n    { project: project.clone(), more: more.clone() }),\n    Request::Team(TeamRequest::SetComputer { computer: Computer::Light }),],\n    \"responses\":\n    [Response::Team(TeamResponse::Setup(Setup\n    {\n        templates:\n        vec![Listed\n        { place: Place::Project, template: builder, problem: None }, Listed\n        {\n            place: Place::Personal, template: planner, problem:\n            Some(\"Gemini is not installed\".into()),\n        },], steps, pace: Pace::Economy, computer: Computer::Most,\n        agents_at_once: Some(4), cloud: true, more,\n    }))], \"events\":\n    [Event::from(TeamEvent::Changed { project: Some(project) }),\n    Event::from(TeamEvent::Changed { project: None }),],\n})"
 ---
 {
   "events": [
@@ -76,6 +76,21 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Team(TeamRequ
       }
     },
     {
+      "method": "team.set_more",
+      "params": {
+        "more": {
+          "after_keep": "commit",
+          "check_in_after": 2,
+          "done_means": [
+            "The tests pass"
+          ],
+          "leave_for_me": 20,
+          "model": "opus"
+        },
+        "project": "p1"
+      }
+    },
+    {
       "method": "team.set_computer",
       "params": {
         "computer": "light"
@@ -88,6 +103,15 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Team(TeamRequ
         "agents_at_once": 4,
         "cloud": true,
         "computer": "most",
+        "more": {
+          "after_keep": "commit",
+          "check_in_after": 2,
+          "done_means": [
+            "The tests pass"
+          ],
+          "leave_for_me": 20,
+          "model": "opus"
+        },
         "pace": "economy",
         "steps": {
           "exceptions": [

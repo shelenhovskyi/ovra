@@ -64,6 +64,24 @@ export type Setup = {
   agents_at_once?: number;
   /** Parts may run in Claude's cloud (ADR 0035); left out when off. */
   cloud?: boolean;
+  /** More settings; left out when all are the default. */
+  more?: More;
+};
+
+/** What the Coordinator does with a task's changes once kept; "nothing" is today's. */
+export type AfterKeep = "nothing" | "commit";
+
+/** The Coordinator's More settings for one project (spec section 6); each left out is the default. */
+export type More = {
+  /** 10, 20 or 30 percent of the plan's five-hour window. */
+  leave_for_me?: number;
+  /** 1, 2 or 4 hours. */
+  check_in_after?: number;
+  /** At most 8 lines of at most 200 characters. */
+  done_means?: string[];
+  after_keep?: AfterKeep;
+  /** The Coordinator's own answers; left out is Sonnet. */
+  model?: AgentModel;
 };
 
 export type TeamRequest =
@@ -74,6 +92,7 @@ export type TeamRequest =
   | { method: "team.set_pace"; params: { project: ProjectId; pace: Pace } }
   /** Refused unless the project's origin is on github.com. */
   | { method: "team.set_cloud"; params: { project: ProjectId; on: boolean } }
+  | { method: "team.set_more"; params: { project: ProjectId; more: More } }
   | { method: "team.set_computer"; params: { computer: Computer } };
 
 export type TeamResponse = { type: "team.setup"; data: Setup };

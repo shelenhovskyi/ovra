@@ -342,6 +342,12 @@ async fn a_part_is_kept_once_its_check_before_keep_found_nothing() {
     let f = fx(vec![vec![Step::Say("No problems found.")]]).await;
     set_auto_keep(&f.core, true).await;
     set_checker(&f).await;
+    ok(
+        &f.core,
+        json!({"method": "team.set_more", "params": {"project": "p1",
+            "more": {"done_means": ["The tests pass"]}}}),
+    )
+    .await;
     let copy = worker(&f, &[("b.rs", "new\n")]).await;
     let mut rx = f.core.subscribe();
     ask_for_review(&f).await;
@@ -364,6 +370,12 @@ async fn a_part_is_kept_once_its_check_before_keep_found_nothing() {
     assert_eq!(check.cwd, PathBuf::from(&copy));
     assert!(check.prompt.contains("b.rs"));
     assert!(check.prompt.contains("Look at the tests."));
+    // The person's lines of what done means are checked too.
+    assert!(
+        check
+            .prompt
+            .contains("do not meet is a problem:\n- The tests pass")
+    );
 }
 
 #[tokio::test]
