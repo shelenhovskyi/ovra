@@ -38,17 +38,17 @@ changes: Claude plans and does every part, as today.
 
 A template says who does one kind of work and how.
 
-| Field            | Values                                                                                                         |
-| ---------------- | -------------------------------------------------------------------------------------------------------------- |
-| name             | `^[a-z0-9][a-z0-9-]{0,39}$`, the file's name                                                                   |
-| agent            | `claude`, `gemini`, `codex` (`AgentKind`); the page offers ready providers only                                |
-| model, effort    | Claude only, as `spawn_agent` takes them; others use their own setting ("Its own setting")                     |
-| does             | `plans` (the task's lead), `builds` (a part), `checks` (reads a part's work before Keep), `researches` (a part that only reads) |
-| access           | `same` (the task's level, the default) or a lower level; never above the task's                                |
-| when             | one sentence, at most 200 characters: when the lead picks it                                                   |
-| instructions     | Markdown, at most 20 000 characters, given to the agent after its role                                         |
-| skills           | names from the project's catalog; listed in the instructions as skills to use                                 |
-| fallback         | another template's name, or `claude`; used when the agent is not ready                                         |
+| Field         | Values                                                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| name          | `^[a-z0-9][a-z0-9-]{0,39}$`, the file's name                                                                                    |
+| agent         | `claude`, `gemini`, `codex` (`AgentKind`); the page offers ready providers only                                                 |
+| model, effort | Claude only, as `spawn_agent` takes them; others use their own setting ("Its own setting")                                      |
+| does          | `plans` (the task's lead), `builds` (a part), `checks` (reads a part's work before Keep), `researches` (a part that only reads) |
+| access        | `same` (the task's level, the default) or a lower level; never above the task's                                                 |
+| when          | one sentence, at most 200 characters: when the lead picks it                                                                    |
+| instructions  | Markdown, at most 20 000 characters, given to the agent after its role                                                          |
+| skills        | names from the project's catalog; listed in the instructions as skills to use                                                   |
+| fallback      | another template's name, or `claude`; used when the agent is not ready                                                          |
 
 Places:
 
@@ -121,13 +121,13 @@ uses ("Codex uses your ChatGPT plan").
 Per project, kept with the person's settings (`AgentSettings.pace`).
 Standard is today's behaviour and the default.
 
-|                         | Economy                                   | Standard | Max                                                     |
-| ----------------------- | ----------------------------------------- | -------- | ------------------------------------------------------- |
-| Parts at once, per task | at most 2                                 | as now   | up to Computer's limit                                  |
-| Parts' model            | capped at Sonnet, effort at most medium   | as now   | the lead is told to use Opus and high effort on hard parts |
-| Context                 | `compact_early` unless the lead asks else | as now   | as now                                                  |
+|                         | Economy                                   | Standard | Max                                                                |
+| ----------------------- | ----------------------------------------- | -------- | ------------------------------------------------------------------ |
+| Parts at once, per task | at most 2                                 | as now   | up to Computer's limit                                             |
+| Parts' model            | capped at Sonnet, effort at most medium   | as now   | the lead is told to use Opus and high effort on hard parts         |
+| Context                 | `compact_early` unless the lead asks else | as now   | as now                                                             |
 | Check before Keep       | skipped                                   | as set   | runs with the default checker (Claude, read-only) when none is set |
-| The lead is told        | split little, prefer one part             | as now   | split into parallel parts where files allow             |
+| The lead is told        | split little, prefer one part             | as now   | split into parallel parts where files allow                        |
 
 The caps are enforced in the core (`part_level` with a pace cap, the
 task's working parts in `slots`); the rest is role text. The page says
@@ -138,11 +138,11 @@ money (owner, 2026-11-25).
 
 One setting for the computer, not per project (`AgentSettings.computer`).
 
-|                       | Light | Balanced (default) | Most of it |
-| --------------------- | ----- | ------------------ | ---------- |
-| Agents at once        | 2     | 3                  | 6          |
-| Waits below free RAM  | 25 %  | 10 % (ends 15 %)   | 7 % (ends 10 %) |
-| Waits at CPU (30 s)   | 60 %  | 90 % (ends 75 %)   | 95 % (ends 85 %) |
+|                      | Light | Balanced (default) | Most of it       |
+| -------------------- | ----- | ------------------ | ---------------- |
+| Agents at once       | 2     | 3                  | 6                |
+| Waits below free RAM | 25 %  | 10 % (ends 15 %)   | 7 % (ends 10 %)  |
+| Waits at CPU (30 s)  | 60 %  | 90 % (ends 75 %)   | 95 % (ends 85 %) |
 
 The 1 GiB floor of `agent-resources.md` stays. A person who set another
 "Agents at once" number sees **Custom** with the number; More settings has
