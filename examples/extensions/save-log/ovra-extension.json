@@ -1,0 +1,10 @@
+{
+  "id": "example.save-log",
+  "name": "Save log",
+  "version": "1.0.0",
+  "description": "Keeps a log of the files you save and the tasks that end, in its own folder.",
+  "background": {
+    "events": ["file.saved", "task.ended"],
+    "run": { "entry": "log.js", "interpreter": "node" }
+  }
+}

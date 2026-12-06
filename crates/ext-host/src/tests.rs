@@ -385,3 +385,18 @@ fn the_csv_table_example_can_be_added() {
         ]
     );
 }
+
+/// The background example is one the person can add, and says what it does.
+#[test]
+fn the_save_log_example_can_be_added() {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/extensions/save-log");
+    let t = Test::new();
+    let read = ok(t.host.inspect(&example));
+    assert_eq!(
+        ovra_core::ext::sentences(&read.manifest),
+        [
+            "Runs `node log.js` when you save a file or when a task ends.",
+            "In the sandbox it reaches no site.",
+        ]
+    );
+}

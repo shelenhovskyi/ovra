@@ -417,9 +417,19 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
   `scripts/crate-graph.json` (architecture: the owner approves it with
   this spec and ADR 0031).
 - `services.rs` gains a netproxy start with no base list (port 443 only,
-  CONNECT only, no secrets) and a `Sandbox` profile for background runs
-  (no project). They land first as their own hot-spot task (security
+  CONNECT only, no secrets: `NetProxy::start_hosts`) and a `Sandbox`
+  profile for background runs (no project: `Sandbox::wrap_ext` with
+  `ExtProfile`). They land first as their own hot-spot task (security
   code), before E5.
+- Background runs (E5): the core keeps the events, the fold and the
+  failure count (`crates/core/src/ext/background.rs`), starts each run's
+  netproxy and writes the Activity line; `LanguageServers::run_background`
+  in `crates/lsp` runs the command, reusing its `PATH` search, its batch
+  file rule and its process handling. Its data folder is
+  `<data>/ext-data/<id>/`. Only the Linux sandbox holds a background run
+  so far (`Sandbox::wraps_ext`); on macOS and Windows a background
+  command runs only by "Run without the sandbox" until their sandboxes
+  gain the profile.
 - UI: `ui/src/extensions/` (the page, and the placeholder that tells the
   app where to lay a screen's webview);
   `viewers/kind.ts` asks the registry before its own table; palette
