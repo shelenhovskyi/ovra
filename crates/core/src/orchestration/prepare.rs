@@ -474,7 +474,6 @@ async fn run_setup(
         dir.to_owned(),
         lines,
         sink.clone(),
-        false,
     )
     .await;
     let why = match end {

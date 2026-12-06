@@ -716,7 +716,6 @@ async fn steps_run_once_in_the_work_dirs_pod_and_its_proxy_ends_after() {
         dir.clone(),
         vec![step],
         Arc::new(Quiet),
-        false,
     )
     .await;
     assert_eq!(end.ok(), Some(crate::services::SetupEnd::Done));
@@ -768,7 +767,6 @@ async fn a_dropped_run_of_steps_ends_its_pods_proxy_too() {
             dir,
             vec![step],
             Arc::new(Quiet),
-            false,
         )
         .await
     });

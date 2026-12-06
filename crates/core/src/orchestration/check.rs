@@ -400,7 +400,6 @@ fn launch(core: &Core, entry: &Entry, def: Def, generation: u64) {
             entry2.workspace.dir.clone(),
             vec![step],
             sink,
-            true,
         )
         .await;
         let ran = Ran {

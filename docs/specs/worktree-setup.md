@@ -25,11 +25,12 @@ but nobody sees how much disk they use.
   one is removed.
 
 Not goals: setup for the main checkout (the person already set it up),
-run scripts (servers are `.ovra/servers.json`), Windows and macOS until
-their sandbox exists, moving a session between the main checkout and a
-worktree. Where no sandbox exists, setup fails closed: it does not run,
-and the worker's setup says why (an earlier draft ran it unsandboxed;
-the implementation chose the safer way).
+run scripts (servers are `.ovra/servers.json`), moving a session between
+the main checkout and a worktree. Where no sandbox exists (a Mac with its
+sandbox off, Windows), setup runs without one, as the person's own
+terminal would, like their `!` commands (owner's choice 2026-12-06,
+`docs/specs/auto-level.md`); never on a remote machine, where it fails
+closed and the worker's setup says why.
 
 ## Copying ignored files: `.worktreeinclude`
 
@@ -106,7 +107,8 @@ The same file Claude Code and Codex read, so one file serves all three.
   `node_modules` is links into one store instead of a copy per task.
   pnpm marks it experimental; a person who finds a tool that breaks
   removes the switch from the file.
-- **Where it runs.** In a server pod of the worktree (the agent's sandbox
+- **Where it runs.** Without a sandbox, as above. Otherwise in a server
+  pod of the worktree (the agent's sandbox
   without the agent's state: `docs/specs/servers-and-browser.md`), with
   the project's package caches, through a netproxy with the project's
   allowlist. The steps run the project's own code (`postinstall`,

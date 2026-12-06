@@ -258,9 +258,20 @@ async fn a_failed_step_keeps_the_worker_from_starting_until_it_is_skipped() {
 /// Setup steps never run without a sandbox, even where pods may: unlike
 /// the person's `!` commands and the check, the owner has not said so.
 #[tokio::test]
-async fn without_a_sandbox_setup_steps_do_not_run() {
+async fn without_a_sandbox_setup_runs_where_pods_may_and_nowhere_else() {
     let mut dev = FakeDevServers::default();
     dev.no_sandbox = true;
+    let f = fx_with(dev).await;
+    setup_file(&f, "w", SETUP);
+    let started = f.core.spawn_agent(&boss(), "w", "do it", false).await;
+    assert!(started.is_ok(), "{started:?}");
+    let pods = f.dev.setups.lock().map(|s| s.clone()).unwrap_or_default();
+    assert_eq!(pods.len(), 1);
+    assert!(pods[0].0.unsandboxed);
+
+    let mut dev = FakeDevServers::default();
+    dev.no_sandbox = true;
+    dev.no_bare_pods = true;
     let f = fx_with(dev).await;
     setup_file(&f, "w", SETUP);
     let refused = f.core.spawn_agent(&boss(), "w", "do it", false).await;
