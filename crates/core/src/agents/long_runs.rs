@@ -16,6 +16,7 @@ use crate::protocol::agents::{
     SessionId, ToolCall, ToolKind,
 };
 use crate::protocol::permissions::{Decision, PermissionReason};
+use crate::protocol::policy::AccessLevel;
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{CommandLine, SandboxProfile, ToolCaller, ToolRole};
 
@@ -28,6 +29,9 @@ const MAX_DESCRIPTION: usize = 200;
 const TAIL_BYTES: usize = 8_000;
 /// The shell a run's command goes through, as the agent's own Bash.
 const SHELL: &str = "/bin/sh";
+/// What the person is told when asked about such a command.
+const TYPES_UNASKED: &str =
+    "It runs in a terminal the agent types into: what it types there is not asked about.";
 
 /// The runs that have not ended, by id.
 #[derive(Debug, Default)]
@@ -80,87 +84,11 @@ impl Core {
         description: &str,
     ) -> Result<String> {
         let (command, description) = (command.trim(), description.trim());
-        if command.is_empty() || command.len() > MAX_COMMAND {
-            return Err(bad("the command is empty or too long"));
-        }
-        if description.is_empty() || description.len() > MAX_DESCRIPTION {
-            return Err(bad("the description is empty or too long"));
-        }
-        // The person reads it as one line: none may fake or hide a part.
-        if description
-            .chars()
-            .any(|c| c == '\n' || crate::untrusted::hides_text(c))
-        {
-            return Err(bad(
-                "the description has line breaks, control or text-direction characters",
-            ));
-        }
-        if caller.role != ToolRole::Worker {
-            return Err(forbidden("a coordinator runs no commands; a worker does"));
-        }
+        let (line, host) = self
+            .agent_command(caller, command, description, false)
+            .await?;
         let session = &caller.session;
         let sessions = self.sessions();
-        let (cwd, reported, spec) = sessions
-            .find(session, |s| {
-                let live = !s.stopping() && !s.status().is_ended();
-                live.then(|| (s.launch().map(|l| l.cwd), s.info().sandbox, s.spec()))
-            })?
-            .ok_or_else(|| conflict("the session is not running"))?;
-        let cwd = cwd.ok_or_else(|| conflict("the session's folder is not known"))?;
-        let host = AgentHost::new(
-            session.clone(),
-            caller.project.clone(),
-            sessions.clone(),
-            self.sink(),
-        );
-        // Outside the sandbox, nothing the person's own Claude settings deny.
-        let unwrapped = if reported.is_some() {
-            None
-        } else {
-            match &spec {
-                Some(spec) if spec.agent != AgentKind::Claude => None,
-                Some(spec) => {
-                    let mut folders = vec![spec.cwd.clone()];
-                    if let Ok(project) = self.project_store().get(&caller.project) {
-                        folders.push(PathBuf::from(project.root));
-                    }
-                    let account = self.agent_runtime().account_dir(spec.config_dir.clone());
-                    super::claude_deny::refusal(self, account, &folders, command).await
-                }
-                None => Some(conflict("the session's settings are not known")),
-            }
-        };
-        let contained = decide(&host, command, description, unwrapped).await?;
-        let line = CommandLine {
-            program: PathBuf::from(SHELL),
-            args: vec!["-c".into(), command.into()],
-            env: Vec::new(),
-            cwd,
-        };
-        // Where the session's commands run in the sandbox, so does this:
-        // the agent itself runs in it, or each of its commands is put there.
-        let line = if reported.is_some() || contained.is_some() {
-            // A contained command gets the task's grants, as the session's
-            // own contained shell call does.
-            let profile = spec
-                .map(|spec| SandboxProfile {
-                    grants: contained.unwrap_or(spec.sandbox.grants.clone()),
-                    agent_state: None,
-                    ..spec.sandbox
-                })
-                .ok_or_else(|| conflict("the session's sandbox is not known"))?;
-            let sandbox = self
-                .sandbox()
-                .ok_or_else(|| unavailable("this computer has no sandbox for the command"))?;
-            sandbox.wrap(&profile, line).map_err(|e| {
-                unavailable(&format!(
-                    "Ovra could not run this command in the sandbox: {}",
-                    e.message
-                ))
-            })?
-        } else {
-            line
-        };
         let data = self
             .data_dir()
             .ok_or_else(|| unavailable("Ovra keeps no data here for a log"))?;
@@ -236,6 +164,119 @@ impl Core {
             log.display()
         ))
     }
+
+    /// Decides `command` for the caller's session as its own shell call
+    /// would be decided (refused, asked or allowed by the same rules) and
+    /// puts it where that call would run: in the session's folder, in the
+    /// sandbox when its commands run there. `interactive`: it runs in a
+    /// terminal the agent types into (`term_open`).
+    pub(crate) async fn agent_command(
+        &self,
+        caller: &ToolCaller,
+        command: &str,
+        description: &str,
+        interactive: bool,
+    ) -> Result<(CommandLine, AgentHost)> {
+        let (command, description) = (command.trim(), description.trim());
+        if command.is_empty() || command.len() > MAX_COMMAND {
+            return Err(bad("the command is empty or too long"));
+        }
+        if description.is_empty() || description.len() > MAX_DESCRIPTION {
+            return Err(bad("the description is empty or too long"));
+        }
+        // The person reads it as one line: none may fake or hide a part.
+        if description
+            .chars()
+            .any(|c| c == '\n' || crate::untrusted::hides_text(c))
+        {
+            return Err(bad(
+                "the description has line breaks, control or text-direction characters",
+            ));
+        }
+        if caller.role != ToolRole::Worker {
+            return Err(forbidden("a coordinator runs no commands; a worker does"));
+        }
+        let session = &caller.session;
+        let sessions = self.sessions();
+        let (cwd, reported, spec, access) = sessions
+            .find(session, |s| {
+                let live = !s.stopping() && !s.status().is_ended();
+                live.then(|| {
+                    let info = s.info();
+                    (
+                        s.launch().map(|l| l.cwd),
+                        info.sandbox,
+                        s.spec(),
+                        info.access,
+                    )
+                })
+            })?
+            .ok_or_else(|| conflict("the session is not running"))?;
+        let cwd = cwd.ok_or_else(|| conflict("the session's folder is not known"))?;
+        let host = AgentHost::new(
+            session.clone(),
+            caller.project.clone(),
+            sessions.clone(),
+            self.sink(),
+        );
+        // Outside the sandbox, nothing the person's own Claude settings deny.
+        let unwrapped = if reported.is_some() {
+            None
+        } else {
+            match &spec {
+                Some(spec) if spec.agent != AgentKind::Claude => None,
+                Some(spec) => {
+                    let mut folders = vec![spec.cwd.clone()];
+                    if let Ok(project) = self.project_store().get(&caller.project) {
+                        folders.push(PathBuf::from(project.root));
+                    }
+                    let account = self.agent_runtime().account_dir(spec.config_dir.clone());
+                    super::claude_deny::refusal(self, account, &folders, command).await
+                }
+                None => Some(conflict("the session's settings are not known")),
+            }
+        };
+        let typed = match (interactive, reported.is_some()) {
+            (false, _) => Typed::No,
+            (true, true) => Typed::InSandbox,
+            // Nothing asks at Bypass, on this computer (ADR 0024).
+            (true, false) => Typed::Unboxed {
+                bypass: access == Some(AccessLevel::Bypass) && !self.on_remote_machine(),
+            },
+        };
+        let contained = decide(&host, command, description, unwrapped, typed).await?;
+        let line = CommandLine {
+            program: PathBuf::from(SHELL),
+            args: vec!["-c".into(), command.into()],
+            env: Vec::new(),
+            cwd,
+        };
+        // Where the session's commands run in the sandbox, so does this:
+        // the agent itself runs in it, or each of its commands is put there.
+        let line = if reported.is_some() || contained.is_some() {
+            // A contained command gets the task's grants, as the session's
+            // own contained shell call does.
+            let profile = spec
+                .map(|spec| SandboxProfile {
+                    grants: contained.unwrap_or(spec.sandbox.grants.clone()),
+                    agent_state: None,
+                    ..spec.sandbox
+                })
+                .ok_or_else(|| conflict("the session's sandbox is not known"))?;
+            let sandbox = self
+                .sandbox()
+                .ok_or_else(|| unavailable("this computer has no sandbox for the command"))?;
+            sandbox.wrap(&profile, line).map_err(|e| {
+                unavailable(&format!(
+                    "Ovra could not run this command in the sandbox: {}",
+                    e.message
+                ))
+            })?
+        } else {
+            line
+        };
+        Ok((line, host))
+    }
 }
 
 /// Decides the command as the session's own shell call: refused, asked or
@@ -247,6 +288,7 @@ async fn decide(
     command: &str,
     description: &str,
     unwrapped: Option<ProtocolError>,
+    typed: Typed,
 ) -> Result<Option<Vec<BoundaryGrant>>> {
     let tool = ToolRequest {
         name: "Bash".to_owned(),
@@ -258,18 +300,39 @@ async fn decide(
         },
         written: None,
     };
-    let reason = match host.before_tool(None, &tool).await {
+    let reason = match host.before_tool_as(None, &tool, typed != Typed::No).await {
         BeforeTool::Deny(why) => return Err(forbidden(&why)),
         BeforeTool::Contain(grants) => return Ok(Some(grants)),
-        BeforeTool::Ask(text) => Some(PermissionReason { text, kind: None }),
+        BeforeTool::Ask(text) => Some(text),
         BeforeTool::Proceed => None,
     };
     if let Some(refused) = unwrapped {
         return Err(refused);
     }
-    // Where the agent's own settings might let a command run unasked, this
-    // follows only Ovra's rules: never less asked than the agent's call.
-    let answer = host.ask(tool, None, reason).await;
+    let answer = match typed {
+        // Where the agent's own settings might let a command run unasked,
+        // this follows only Ovra's rules: never less asked than the
+        // agent's call.
+        Typed::No => {
+            let reason = reason.map(|text| PermissionReason { text, kind: None });
+            host.ask(tool, None, reason).await
+        }
+        // What it types stays in the sandbox, as its Bash calls do. At
+        // Bypass nothing asks, as for Bash (unless plan first holds).
+        Typed::InSandbox | Typed::Unboxed { bypass: true } => {
+            let text = reason.map_or(TYPES_UNASKED.to_owned(), |r| format!("{r} {TYPES_UNASKED}"));
+            let reason = Some(PermissionReason { text, kind: None });
+            host.ask(tool, None, reason).await
+        }
+        // No rule saw what it will type: the person decides each time, and
+        // is offered no rule that would open it unasked later.
+        Typed::Unboxed { bypass: false } => {
+            let text = reason.map_or(TYPES_UNASKED.to_owned(), |r| format!("{r} {TYPES_UNASKED}"));
+            let reason = Some(PermissionReason { text, kind: None });
+            let never = |_: Option<&std::path::Path>, _: Option<&_>| None.into();
+            host.ask_person(&tool, None, reason, never).await
+        }
+    };
     match answer.decision {
         Decision::Allow => Ok(None),
         Decision::Deny => {
@@ -278,6 +341,19 @@ async fn decide(
             })))
         }
     }
+}
+
+/// How a command's later input is decided.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Typed {
+    /// It gets none (`run_long`).
+    No,
+    /// The agent types into it, inside the sandbox that holds its Bash
+    /// calls too.
+    InSandbox,
+    /// The agent types into it outside any sandbox, unless the command
+    /// turns out contained: no check sees what it types.
+    Unboxed { bypass: bool },
 }
 
 /// The run `id` ended with `code`: it leaves the list, and its agent hears

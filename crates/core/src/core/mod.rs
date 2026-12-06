@@ -266,6 +266,7 @@ impl CoreBuilder {
                 sandbox: self.sandbox,
                 long_runs: self.long_runs,
                 long_run: crate::agents::long_runs::State::default(),
+                term_tools: crate::agents::term_tools::State::default(),
                 schedules: crate::schedules::State::default(),
                 shell: crate::shell::State::default(),
             }),
@@ -331,6 +332,7 @@ struct Inner {
     sandbox: Option<Arc<dyn Sandbox>>,
     long_runs: Arc<dyn LongRuns>,
     long_run: crate::agents::long_runs::State,
+    term_tools: crate::agents::term_tools::State,
     schedules: crate::schedules::State,
     shell: crate::shell::State,
 }
@@ -702,6 +704,10 @@ impl Core {
         &self.inner.long_run
     }
 
+    pub(crate) fn term_state(&self) -> &crate::agents::term_tools::State {
+        &self.inner.term_tools
+    }
+
     pub(crate) fn sandbox(&self) -> Option<&Arc<dyn Sandbox>> {
         self.inner.sandbox.as_ref()
     }
@@ -819,7 +825,10 @@ impl Core {
             }
             TerminalsRequest::Input { id, data } => terminals.input(&id, &data)?,
             TerminalsRequest::Resize { id, size } => terminals.resize(&id, size)?,
-            TerminalsRequest::Close { id } => terminals.close(&id)?,
+            TerminalsRequest::Close { id } => {
+                self.terminal_closed(&id);
+                terminals.close(&id)?;
+            }
             TerminalsRequest::Scrollback { id } => {
                 let (data, seq) = terminals.scrollback(&id)?;
                 return Ok(Response::Terminals(TerminalsResponse::Scrollback {
@@ -832,6 +841,12 @@ impl Core {
                     commands: terminals.commands(),
                 }));
             }
+            TerminalsRequest::Agents => {
+                return Ok(Response::Terminals(TerminalsResponse::Agents {
+                    terminals: self.agent_terminals(),
+                }));
+            }
+            TerminalsRequest::Take { id, taken } => self.take_terminal(&id, taken)?,
         }
         Ok(Response::Ok(OkResponse::Ok))
     }

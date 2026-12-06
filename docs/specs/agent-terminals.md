@@ -1,0 +1,70 @@
+# Terminals agents type into
+
+Status: accepted 2026-12-06. The owner took item 4 of the agent tools page
+(https://claude.ai/artifact/7rvBEDXnWXNK6VpxdJuqag) with the rest of the
+list. Item 19 (Flutter and React Native reload) builds on it.
+
+## Problem
+
+An agent's commands have no terminal: a REPL, `psql`, a full-screen
+program, an interactive wizard or `flutter run` (keys `r` and `R`) either
+wait for ever or are turned back (`docs/specs/stuck-commands.md`). The
+agent cannot drive them, and the person cannot see what it tried.
+
+## What changes
+
+Workers get four Ovra tools (coordinators run no commands):
+
+- `term_open {command, description}` starts the command in a
+  pseudo-terminal of its own (120x40 cells) and answers with its id and
+  first screen. At most 4 per session.
+- `term_send {id, keys, literal?, wait_ms?}` types text and named keys
+  (`Enter`, `Tab`, `Escape`, arrows, `C-c`, `M-x`, F-keys) in order, then
+  answers with the screen once output stops for 300 ms (2 s at most by
+  default, 30 s at most).
+- `term_screen {id, history?, wait_ms?}` reads the screen as text with the
+  cursor's place, and up to 1000 rows that scrolled off.
+- `term_close {id}` stops it.
+
+The screen comes from a vt100 parser in `ovra-pty` and reaches the agent
+as `<untrusted origin="terminal">`.
+
+## Rules
+
+The command is decided as the session's own Bash call would be
+(`Core::agent_command`, shared with `run_long`), with only a long run's
+environment, in the session's folder:
+
+- In a sandbox (the agent runs in one, or the call is contained), it is
+  decided and wrapped as Bash; what the agent types stays in that sandbox.
+- Outside a sandbox, no rule sees what the agent types later, so the
+  person is asked each time, whatever rule, quiet mode or Full access
+  would allow; the question says so and offers no "Always allow". At
+  Bypass (ADR 0024) nothing asks, as for Bash: unless plan first holds,
+  and never on a remote machine.
+- The stuck-commands check does not apply: these programs are meant to
+  wait for keys.
+
+Stopping, ending or settling the session closes its terminals.
+
+## What the person sees
+
+The task's Terminal tab shows its agents' terminals live, newest first
+picked, before the commands its agents ran ("Commands" switches). Typing
+in one takes it over; "Take over" does the same. While taken, the agent's
+keys are refused (it may still read the screen) until "Give back".
+Closing it stops the command. Protocol: `terminals.agents` (request and
+event) and `terminals.take`.
+
+## Output as a log source
+
+A terminal's output stays in the core as its scrollback
+(`terminals.scrollback`), listed by `terminals.agents`. The task's Logs tab
+(being built) is to read it from there.
+
+## Not chosen
+
+- Checking each line typed into a shell as a Bash call: the reader cannot
+  tell a shell's prompt from a program's.
+- Refusing shells and REPLs outside a sandbox: the owner's principle is to
+  ask, not refuse.

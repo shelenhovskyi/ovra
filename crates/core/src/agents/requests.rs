@@ -1993,6 +1993,7 @@ pub(crate) fn stop(ctx: &Ctx<'_>, session: SessionId) -> Result<()> {
     let sessions = ctx.sessions;
     if let Some(core) = sessions.core() {
         super::long_runs::session_stopped(&core, &session);
+        super::term_tools::session_stopped(&core, &session);
     }
     let (process, project, denied) = sessions.find(&session, |s| {
         let denied = if s.status().is_ended() {
@@ -2017,6 +2018,7 @@ pub(crate) fn stop_project(ctx: &Ctx<'_>, project: &ProjectId) {
     if let Some(core) = ctx.sessions.core() {
         for info in ctx.sessions.list(project) {
             super::long_runs::session_stopped(&core, &info.id);
+            super::term_tools::session_stopped(&core, &info.id);
         }
     }
     for session in ctx.sessions.running(project) {

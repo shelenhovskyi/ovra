@@ -15,6 +15,7 @@ mod calls;
 mod diff;
 mod servers;
 mod simulator;
+mod terminals;
 
 use ovra_core::Core;
 use ovra_core::services::{BoxFuture, IdeTools, ToolCaller, ToolRole};
@@ -87,9 +88,9 @@ const SHARED_TOOLS: [&str; 46] = [
 ];
 
 /// Tools only a worker may call: a coordinator has no changes of its own
-/// to push, runs no commands, and hands simulator work to a worker
-/// (ADR 0023).
-const WORKER_TOOLS: [&str; 21] = [
+/// to push, runs no commands (in a terminal neither), and hands simulator
+/// work to a worker (ADR 0023).
+const WORKER_TOOLS: [&str; 25] = [
     "push",
     "run_long",
     "simulator_list",
@@ -111,6 +112,10 @@ const WORKER_TOOLS: [&str; 21] = [
     "simulator_privacy",
     "simulator_push",
     "simulator_open_url",
+    "term_open",
+    "term_send",
+    "term_screen",
+    "term_close",
 ];
 
 /// The IDE tools server.
@@ -207,6 +212,10 @@ impl IdeServer {
                     simulator::call(&core, caller, name, arguments.clone()).await
                 {
                     answer
+                } else if let Some(answer) =
+                    terminals::call(&core, caller, name, arguments.clone()).await
+                {
+                    answer.map(|text| vec![json!({"type": "text", "text": text})])
                 } else {
                     calls::call(&core, caller, name, arguments)
                         .await

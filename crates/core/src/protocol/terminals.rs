@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::agents::SessionId;
 use super::projects::ProjectId;
 
 /// Assigned by the terminal service when a terminal opens.
@@ -46,6 +47,30 @@ pub enum TerminalsRequest {
     /// `terminals.command` tells of each change after it.
     #[serde(rename = "terminals.commands")]
     Commands,
+    /// The terminals agents opened (`term_open`) and still have.
+    /// `terminals.agents` tells of each change after it.
+    #[serde(rename = "terminals.agents")]
+    Agents,
+    /// The person takes an agent's terminal over (`taken`), or gives it
+    /// back: while taken, the agent's keys are refused. Answers `ok`.
+    #[serde(rename = "terminals.take")]
+    Take { id: TerminalId, taken: bool },
+}
+
+/// A terminal an agent opened for an interactive command (a REPL, a
+/// full-screen program) and drives with keys. The person can watch it and
+/// take it over.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentTerminal {
+    pub id: TerminalId,
+    pub session: SessionId,
+    pub project: ProjectId,
+    /// What it is for, in the agent's few words.
+    pub description: String,
+    /// The command it runs, as the agent gave it.
+    pub command: String,
+    /// The person took it over: the agent's keys are refused.
+    pub taken: bool,
 }
 
 /// A command a terminal's shell runs in the foreground: what was typed
@@ -76,6 +101,8 @@ pub enum TerminalsResponse {
     Scrollback { data: String, seq: u64 },
     #[serde(rename = "terminals.commands")]
     Commands { commands: Vec<TerminalCommand> },
+    #[serde(rename = "terminals.agents")]
+    Agents { terminals: Vec<AgentTerminal> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,4 +127,7 @@ pub enum TerminalsEvent {
         id: TerminalId,
         command: Option<CommandNow>,
     },
+    /// Agents' terminals changed: all of them now.
+    #[serde(rename = "terminals.agents")]
+    Agents { terminals: Vec<AgentTerminal> },
 }

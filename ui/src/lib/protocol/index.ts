@@ -228,8 +228,15 @@ export type ResponseFor<R extends Request> = R extends { method: "info.get" }
                       ? Extract<Response, { type: "terminals.opened" }>
                       : R extends { method: "terminals.scrollback" }
                         ? Extract<Response, { type: "terminals.scrollback" }>
-                        : R extends { method: "terminals.commands" }
-                          ? Extract<Response, { type: "terminals.commands" }>
+                        : R extends { method: "terminals.commands" | "terminals.agents" }
+                          ? Extract<
+                              Response,
+                              {
+                                type: R extends { method: "terminals.agents" }
+                                  ? "terminals.agents"
+                                  : "terminals.commands";
+                              }
+                            >
                           : R extends { method: "agents.list" }
                             ? Extract<Response, { type: "agents.list" }>
                             : R extends { method: "agents.history" }
@@ -273,6 +280,7 @@ export type ResponseFor<R extends Request> = R extends { method: "info.get" }
                                                                 | "terminals.input"
                                                                 | "terminals.resize"
                                                                 | "terminals.close"
+                                                                | "terminals.take"
                                                                 | "agents.send"
                                                                 | "agents.screen_input"
                                                                 | "agents.screen_resize"

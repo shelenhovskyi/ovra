@@ -28,6 +28,7 @@ mod requests;
 mod screen;
 mod state;
 mod stuck;
+pub(crate) mod term_tools;
 mod terminal;
 mod transcript;
 mod usage;
@@ -1671,12 +1672,23 @@ impl AgentHost {
     const OVRA_DECIDES: &'static str = "Ovra decides this call (ADR 0032).";
 
     pub async fn before_tool(&self, id: Option<&str>, tool: &ToolRequest) -> BeforeTool {
+        self.before_tool_as(id, tool, false).await
+    }
+
+    /// [`Self::before_tool`]; `typed`: Ovra runs the command in a terminal
+    /// the agent types into (`term_open`), meant to wait for keys.
+    pub(crate) async fn before_tool_as(
+        &self,
+        id: Option<&str>,
+        tool: &ToolRequest,
+        typed: bool,
+    ) -> BeforeTool {
         let name = tool.name.as_str();
         if let Some(why) = self
             .outside_research(tool)
             .or_else(|| self.outside_coordinator(tool))
             .or_else(|| self.claimed_by_other(tool))
-            .or_else(|| prompts::waits_for_input(&tool.call))
+            .or_else(|| (!typed).then(|| prompts::waits_for_input(&tool.call))?)
         {
             self.audit_tool(tool, false, DecidedBy::Role).await;
             return BeforeTool::Deny(why);
@@ -2024,6 +2036,8 @@ impl AgentHost {
                 if status.is_ended() {
                     crate::servers::session_ended(&core, &self.session, run);
                     crate::browser::session_ended(&core, &self.session);
+                    // An ended agent drives its terminals no more.
+                    term_tools::session_stopped(&core, &self.session);
                 }
                 if stopped {
                     long_runs::session_stopped(&core, &self.session);

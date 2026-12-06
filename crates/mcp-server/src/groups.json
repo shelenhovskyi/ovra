@@ -27,5 +27,10 @@
     "name": "simulator",
     "prefix": "simulator_",
     "about": "iOS simulator: boot, install and launch apps, tap, swipe, type, screenshots."
+  },
+  {
+    "name": "terminal",
+    "prefix": "term_",
+    "about": "Your own terminals for REPLs and full-screen programs: open, type keys, read the screen, close."
   }
 ]

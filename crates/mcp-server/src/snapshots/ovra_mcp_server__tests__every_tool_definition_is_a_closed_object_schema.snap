@@ -2516,5 +2516,126 @@ expression: tools
       "type": "object"
     },
     "name": "simulator_open_url"
+  },
+  {
+    "description": "Start an interactive command (a REPL, psql, a full-screen program, flutter run) in a terminal you type into with term_send; same rules and sandbox as Bash, and the person can watch and take it over.",
+    "group": "terminal",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "description": "The shell command, as you would give it to Bash.",
+          "maxLength": 20000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "description": {
+          "description": "What it is for in a few words; the person sees it on the terminal.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "description"
+      ],
+      "type": "object"
+    },
+    "name": "term_open"
+  },
+  {
+    "description": "Type into your terminal, then read its screen once output stops.",
+    "group": "terminal",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "From term_open.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "keys": {
+          "description": "Text and named keys in order: Enter, Tab, Escape, Backspace, Up, Down, Left, Right, Home, End, PageUp, PageDown, Delete, F1-F12, C-c (Ctrl), M-x (Alt).",
+          "items": {
+            "maxLength": 16000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "type": "array"
+        },
+        "literal": {
+          "description": "Type every item as text, named keys too.",
+          "type": "boolean"
+        },
+        "wait_ms": {
+          "description": "How long to wait for output to stop, in ms (default 2000).",
+          "maximum": 30000,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "keys"
+      ],
+      "type": "object"
+    },
+    "name": "term_send"
+  },
+  {
+    "description": "Read what your terminal shows now, as text, with where the cursor is.",
+    "group": "terminal",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "history": {
+          "description": "Rows that scrolled off above the screen to add.",
+          "maximum": 1000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "description": "From term_open.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "wait_ms": {
+          "description": "First wait up to this long for output to stop, in ms.",
+          "maximum": 30000,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "term_screen"
+  },
+  {
+    "description": "Close your terminal and stop what runs in it.",
+    "group": "terminal",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "From term_open.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "term_close"
   }
 ]

@@ -58,6 +58,9 @@ Input from a pipe, a batch editor (`vim -es`, `emacs --batch`) and an
 editor variable set in the command itself run as usual; so does anything
 the reader does not follow (`$(...)`, here documents, subshells). The
 variables above are the backstop for what the reader misses.
+The refusal points to `term_open` (`docs/specs/agent-terminals.md`): a
+program meant to wait for keys runs there, in a terminal the agent types
+into, and this check does not apply to it.
 
 ## Stopped while they wait (variant C, done)
 

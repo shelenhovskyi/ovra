@@ -33,7 +33,8 @@ pub(crate) fn waits_for_input(call: &ToolCall) -> Option<String> {
         .map(|why| {
             format!(
                 "Ovra did not run this: {why}. Commands here have no terminal, so nobody \
-                 could answer and it would wait for ever."
+                 could answer and it would wait for ever. To type into a program, start it \
+                 with the term_open tool."
             )
         })
 }
