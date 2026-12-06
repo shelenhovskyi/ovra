@@ -4802,6 +4802,7 @@ mod interrupted;
 mod repos;
 mod second_opinion;
 mod solo;
+mod team;
 
 /// Reviews reuse a running worker's look until its watch reports a change
 /// ([`super::looks`]); Keep reads anew, so the reused one decides nothing.

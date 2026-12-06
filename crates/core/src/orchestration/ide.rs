@@ -23,6 +23,14 @@ const MAX_STEPS: usize = 8;
 /// The longest step, in characters.
 const MAX_STEP: usize = 120;
 
+/// What a lead picked for a new part: its level and why, and the
+/// project's template it names (ADR 0033).
+#[derive(Debug, Clone, Default)]
+pub struct Pick<'a> {
+    pub asked: Option<(Level, String)>,
+    pub template: Option<&'a str>,
+}
+
 /// A worker as `list_agents` reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkerState {
@@ -53,14 +61,15 @@ impl Core {
         task: &str,
         skip_setup: bool,
     ) -> Result<Worker> {
-        self.spawn_agent_at(caller, name, None, task, skip_setup, None)
+        self.spawn_agent_at(caller, name, None, task, skip_setup, Pick::default())
             .await
     }
 
     /// [`Core::spawn_agent`] with the level the coordinator `asked` for
     /// and why, unless the person or Settings fixed the task's
-    /// (`docs/specs/model-effort.md`), and with the `title` the person
-    /// reads instead of `name`, which stays the agents' id for it.
+    /// (`docs/specs/model-effort.md`), with the `title` the person
+    /// reads instead of `name`, which stays the agents' id for it, and
+    /// with the project's `template` it names (ADR 0033).
     pub async fn spawn_agent_at(
         &self,
         caller: &ToolCaller,
@@ -68,7 +77,7 @@ impl Core {
         title: Option<&str>,
         task: &str,
         skip_setup: bool,
-        asked: Option<(Level, String)>,
+        pick: Pick<'_>,
     ) -> Result<Worker> {
         coordinator(caller)?;
         tasks::spawn(
@@ -78,7 +87,7 @@ impl Core {
             title.map(str::to_owned),
             task.to_owned(),
             skip_setup,
-            asked,
+            pick,
         )
         .await
     }

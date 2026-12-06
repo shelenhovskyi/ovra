@@ -3,6 +3,7 @@
 //! project's, who does what, pace and the computer's share.
 
 mod file;
+pub(crate) mod parts;
 #[cfg(test)]
 mod tests;
 

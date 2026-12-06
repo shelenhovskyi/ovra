@@ -1,6 +1,7 @@
 //! A task's model, effort and context (`docs/specs/model-effort.md`).
 
 use super::*;
+use crate::Pick;
 use crate::protocol::levels::{AgentContext, AgentEffort, Level, LevelBy};
 
 fn level(model: AgentModel, effort: AgentEffort) -> Level {
@@ -50,7 +51,17 @@ async fn the_coordinator_picks_a_parts_level_and_why_under_the_ceiling() {
     );
     for (name, asked) in [("careful", opus), ("quick", haiku)] {
         f.core
-            .spawn_agent_at(&boss, name, None, "x", false, Some(asked))
+            .spawn_agent_at(
+                &boss,
+                name,
+                None,
+                "x",
+                false,
+                Pick {
+                    asked: Some(asked),
+                    template: None,
+                },
+            )
             .await
             .unwrap_or_else(|e| panic!("{e}"));
     }
@@ -89,7 +100,17 @@ async fn the_persons_level_holds_for_every_part_and_reaches_running_ones() {
     let boss = caller("s1", ToolRole::Coordinator);
     let opus = level(AgentModel::Opus, AgentEffort::Max);
     f.core
-        .spawn_agent_at(&boss, "one", None, "x", false, Some((opus, "hard".into())))
+        .spawn_agent_at(
+            &boss,
+            "one",
+            None,
+            "x",
+            false,
+            Pick {
+                asked: Some((opus, "hard".into())),
+                template: None,
+            },
+        )
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     let haiku = Level {
@@ -141,7 +162,17 @@ async fn a_fixed_level_that_fits_to_nothing_keeps_the_ceiling_for_the_parts() {
     let boss = caller("s1", ToolRole::Coordinator);
     let opus = (level(AgentModel::Opus, AgentEffort::Max), "hard".to_owned());
     f.core
-        .spawn_agent_at(&boss, "one", None, "x", false, Some(opus))
+        .spawn_agent_at(
+            &boss,
+            "one",
+            None,
+            "x",
+            false,
+            Pick {
+                asked: Some(opus),
+                template: None,
+            },
+        )
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     let haiku_low = level(AgentModel::Haiku, AgentEffort::Low);

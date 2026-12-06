@@ -43,6 +43,9 @@ struct Spawn {
     context: AgentContext,
     #[serde(default)]
     why: String,
+    /// The project's template the worker starts from (ADR 0033).
+    #[serde(default)]
+    template: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -155,6 +158,7 @@ pub(crate) async fn call(
                 effort,
                 context,
                 why,
+                template,
             } = parse(arguments)?;
             let level = Level {
                 model,
@@ -163,7 +167,17 @@ pub(crate) async fn call(
             };
             let asked = (!level.is_default()).then_some((level, why));
             let worker = core
-                .spawn_agent_at(caller, &name, title.as_deref(), &task, skip_setup, asked)
+                .spawn_agent_at(
+                    caller,
+                    &name,
+                    title.as_deref(),
+                    &task,
+                    skip_setup,
+                    ovra_core::Pick {
+                        asked,
+                        template: template.as_deref(),
+                    },
+                )
                 .await
                 .map_err(failed)?;
             let mut answer = worker_json(&worker);

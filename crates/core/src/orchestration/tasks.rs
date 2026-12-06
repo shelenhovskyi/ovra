@@ -380,7 +380,28 @@ async fn start(
     // coordinator's first spawn fails out of sight.
     needs_git(core, &project, "Split into parts").await?;
     let context = with_pace(super::pace::of(core, &project), context);
-    let (level, pick) = with.levels.first();
+    let (mut level, mut pick) = with.levels.first();
+    // The project's team as data for the lead, and its template's level
+    // when no one set the task's (ADR 0033).
+    let mut context = context;
+    if let Some((lead_level, team)) = crate::team::parts::for_lead(core, &project).await {
+        if let Some(lead_level) = lead_level.filter(|_| pick.is_none()) {
+            level = lead_level;
+            pick = Some(crate::protocol::levels::LevelPick {
+                by: crate::protocol::levels::LevelBy::Coordinator,
+                why: Some("From the project's template for plans".into()),
+            });
+        }
+        match &mut context {
+            Some(context) => context.text = format!("{}\n\n{team}", context.text),
+            None => {
+                context = Some(crate::context::Context {
+                    text: team,
+                    images: Vec::new(),
+                });
+            }
+        }
+    }
     let new = NewSession {
         no_web: false,
         level,
@@ -1070,8 +1091,9 @@ pub(super) async fn spawn(
     title: Option<String>,
     prompt: String,
     skip_setup: bool,
-    asked: Option<(Level, String)>,
+    pick: super::ide::Pick<'_>,
 ) -> Result<Worker> {
+    let super::ide::Pick { asked, template } = pick;
     if !valid_name(&name) {
         return Err(ProtocolError::new(
             ErrorCode::BadRequest,
@@ -1089,6 +1111,10 @@ pub(super) async fn spawn(
             "workers need a worktrees folder, which this front end does not set",
         ));
     };
+    // Which agent, level, access and instructions the project's team gives
+    // it (ADR 0033); `None` is a Claude part as before.
+    let project = of_coordinator(core, coordinator)?.project;
+    let part = crate::team::parts::for_part(core, &project, template).await?;
     let limit = slots::limit(core);
     // Read before the lock below: both take it.
     let (pace, max) = match of_coordinator(core, coordinator) {
@@ -1161,23 +1187,41 @@ pub(super) async fn spawn(
             )
         })
         .unwrap_or_default();
-    let asked_context = asked.as_ref().map(|(level, _)| level.context);
-    let (level, pick) = super::pace::part(
-        pace,
-        crate::protocol::levels::part_level(
-            coordinator_level,
-            coordinator_pick.as_ref(),
-            asked,
-            entry.cap,
-        ),
-        asked_context,
-    );
+    let agent = part.as_ref().map_or(AgentKind::Claude, |p| p.agent);
+    // The lead's own pick wins over its template's.
+    let asked = asked.or_else(|| {
+        let part = part.as_ref()?;
+        Some((part.level?, format!("From the template {}", part.template)))
+    });
+    let (level, pick) = if agent == AgentKind::Claude {
+        let asked_context = asked.as_ref().map(|(level, _)| level.context);
+        super::pace::part(
+            pace,
+            crate::protocol::levels::part_level(
+                coordinator_level,
+                coordinator_pick.as_ref(),
+                asked,
+                entry.cap,
+            ),
+            asked_context,
+        )
+    } else {
+        // Another agent runs on its own setting (`agents::check_model`).
+        (Level::default(), None)
+    };
+    let context = part.as_ref().map(|p| crate::context::Context {
+        text: p.note.clone(),
+        images: Vec::new(),
+    });
+    if let Some(why) = part.as_ref().and_then(|p| p.fell_back.clone()) {
+        super::board::record(core, &entry.id, why);
+    }
     let new = NewWorker {
         name: &name,
         title,
         prompt,
-        context: None,
-        agent: AgentKind::Claude,
+        context,
+        agent,
         level,
         pick,
         access,
@@ -1207,7 +1251,11 @@ pub(super) async fn spawn(
                     // `agents.set_access` takes: one changed while it was
                     // set up holds for it too.
                     let sessions = &core.agents_ctx().sessions;
+                    // Never above the task's, held lower by its template.
+                    let most = part.as_ref().and_then(|p| p.access);
                     if let Ok(Some(level)) = sessions.find(coordinator, |s| s.info().access) {
+                        let level =
+                            most.map_or(level, |most| crate::team::parts::lower(level, most));
                         let _ = sessions.find(&worker.session, |s| s.set_access(level));
                     }
                     // And its grants.

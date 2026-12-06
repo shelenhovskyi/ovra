@@ -54,7 +54,17 @@ async fn economy_runs_two_parts_at_sonnet_medium_and_tells_the_lead() {
     let boss = caller("s1", ToolRole::Coordinator);
     for name in ["one", "two"] {
         f.core
-            .spawn_agent_at(&boss, name, None, "x", false, Some(opus_high()))
+            .spawn_agent_at(
+                &boss,
+                name,
+                None,
+                "x",
+                false,
+                crate::Pick {
+                    asked: Some(opus_high()),
+                    template: None,
+                },
+            )
             .await
             .unwrap_or_else(|e| panic!("{e}"));
     }

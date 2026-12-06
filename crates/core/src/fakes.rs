@@ -1376,6 +1376,11 @@ pub struct ScriptedAgent {
     pub account: Mutex<Option<PathBuf>>,
     /// The provider it stands in for; `None`: Claude, able to do everything.
     provider: Option<crate::protocol::agents::ProviderInfo>,
+    /// Providers it also stands in for, after the first.
+    also: Vec<crate::protocol::agents::ProviderInfo>,
+    /// What `setup` says of a provider; one not listed is ready.
+    pub setups:
+        Mutex<BTreeMap<crate::protocol::agents::AgentKind, crate::protocol::agents::SetupState>>,
 }
 
 /// Writes a file for an allowed `Write` step: the absolute path and text.
@@ -1405,6 +1410,13 @@ impl ScriptedAgent {
     #[must_use]
     pub fn as_provider(mut self, provider: crate::protocol::agents::ProviderInfo) -> Self {
         self.provider = Some(provider);
+        self
+    }
+
+    /// Stands in for `provider` too, such as Codex for a team's parts.
+    #[must_use]
+    pub fn also_provider(mut self, provider: crate::protocol::agents::ProviderInfo) -> Self {
+        self.also.push(provider);
         self
     }
 
@@ -1489,7 +1501,9 @@ impl AgentRuntime for ScriptedAgent {
     fn providers(&self) -> Vec<crate::protocol::agents::ProviderInfo> {
         use crate::protocol::agents::{AgentKind, Capabilities, ProviderInfo};
         if let Some(provider) = &self.provider {
-            return vec![provider.clone()];
+            let mut all = vec![provider.clone()];
+            all.extend(self.also.iter().cloned());
+            return all;
         }
         let all = Capabilities {
             approvals: true,
@@ -1507,12 +1521,37 @@ impl AgentRuntime for ScriptedAgent {
             accounts: true,
             images: true,
         };
-        vec![ProviderInfo {
+        let mut providers = vec![ProviderInfo {
             id: AgentKind::Claude,
             name: "Claude".to_owned(),
             capabilities: all,
             terminal: None,
-        }]
+        }];
+        providers.extend(self.also.iter().cloned());
+        providers
+    }
+
+    fn setup(
+        &self,
+        agent: crate::protocol::agents::AgentKind,
+        path: Option<PathBuf>,
+        _: Option<PathBuf>,
+    ) -> BoxFuture<'_, crate::protocol::agents::AgentSetup> {
+        let state = lock(&self.setups)
+            .get(&agent)
+            .cloned()
+            .unwrap_or(crate::protocol::agents::SetupState::Ready);
+        Box::pin(async move {
+            crate::protocol::agents::AgentSetup {
+                path: path.map(|p| p.to_string_lossy().into_owned()),
+                executable: None,
+                version: None,
+                state,
+                billing: None,
+                api_key_in_env: false,
+                install: None,
+            }
+        })
     }
 
     fn start(&self, spec: AgentSpec, host: AgentHost) -> Result<Box<dyn RunningAgent>> {

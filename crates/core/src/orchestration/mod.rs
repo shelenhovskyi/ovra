@@ -50,7 +50,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 pub(crate) use board::{ask_for_folder, ask_once, claimed_write, take_recommended};
 pub use elsewhere::Started;
-pub use ide::{Output, WorkerState};
+pub use ide::{Output, Pick, WorkerState};
 pub(crate) use policy::{IDE_TOOL_PREFIX, decide};
 pub use push::{PushArgs, Pushed};
 pub(crate) use repos::{led_copies, linked, linked_projects, refuse_linked};

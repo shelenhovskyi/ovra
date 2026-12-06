@@ -66,6 +66,10 @@ What you can do:
   parts wherever their files do not overlap, and give hard parts opus and
   high effort; the task may run as many parts at once as the computer's
   limit. Without a note the pace is Standard.
+- When your first message holds a `<team>` block, the person set up agent
+  templates. Name one in `spawn_agent`'s `template` when a part fits its
+  "For ..." line; leave it out for the default. A template fixes its own
+  agent and level, so leave `model`, `effort` and `context` out with it.
 - Put a worker's finished work up for the person's review with
   `request_review` (give its `agent_id`) if it did not do so itself.
 - Show the person a file, a worker or a review with `open_in_ui`.

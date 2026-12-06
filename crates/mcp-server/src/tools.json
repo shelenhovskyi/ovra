@@ -52,6 +52,11 @@
           "type": "string",
           "maxLength": 160,
           "description": "One short sentence the person sees: why this model and effort, e.g. A small change in 2 files; tests exist."
+        },
+        "template": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+          "description": "The person's agent template for this part, from the team in your first message: its agent, level, access and instructions. Left out: the project's default for parts."
         }
       },
       "required": ["task", "name"],

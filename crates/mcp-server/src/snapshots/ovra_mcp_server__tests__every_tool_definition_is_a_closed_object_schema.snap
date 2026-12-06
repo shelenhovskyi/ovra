@@ -63,6 +63,11 @@ expression: tools
           "minLength": 1,
           "type": "string"
         },
+        "template": {
+          "description": "The person's agent template for this part, from the team in your first message: its agent, level, access and instructions. Left out: the project's default for parts.",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+          "type": "string"
+        },
         "title": {
           "description": "What the person sees instead of name: a short title, at most about five words, in the language the person writes in.",
           "maxLength": 80,
