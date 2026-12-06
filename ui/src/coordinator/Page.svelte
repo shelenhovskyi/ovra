@@ -914,11 +914,9 @@ export function focus(): void {
     padding-block: var(--sp-5);
     list-style: none;
   }
-  /* Lines out of sight skip layout and paint: a long conversation was laid out whole at each streamed word. */
-  .talk > li[data-entry] {
-    content-visibility: auto;
-    contain-intrinsic-block-size: auto 80px;
-  }
+  /* No content-visibility on the lines: a line skipped out of sight stands at a guessed height and
+     grows as it scrolls in, so the text jumps (WebKit has no scroll anchoring), and WebKit repaints
+     more while lines come in and out of skipping (docs/design/scrolling.md). */
   .talk p {
     margin: 0;
     font: var(--t-body);

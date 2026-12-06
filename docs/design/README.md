@@ -21,6 +21,8 @@ project's shared files (`research/apple-design/`).
   empty states.
 - [patterns.md](patterns.md): where a feature lives, first run, states and
   copy, keyboard.
+- [scrolling.md](scrolling.md): measuring scroll smoothness, in headless
+  mode and in the app on a Mac, and what made it jerk.
 
 ## Principles
 

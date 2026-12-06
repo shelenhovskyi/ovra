@@ -532,7 +532,7 @@ const LITERAL: ReadonlySet<string> = new Set([
 {/snippet}
 
 <p class="spoken" aria-live="polite">{voice.text}</p>
-<div class="frame">
+<div class="frame" class:faded>
 <!-- Focusable so arrow keys and Page Up/Down scroll it. A log, but not a
      live one: the line above speaks Claude's text, not every tool output.
      The log holds a list rather than being one, so the entries keep their
@@ -540,7 +540,6 @@ const LITERAL: ReadonlySet<string> = new Set([
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
   class="transcript"
-  class:faded
   role="log"
   aria-live="off"
   aria-label="Transcript"
@@ -891,8 +890,22 @@ const LITERAL: ReadonlySet<string> = new Set([
   .earlier {
     align-self: center;
   }
-  .transcript.faded {
-    mask-image: linear-gradient(to bottom, transparent, currentColor 20px);
+  /* The top line fades out under what sits above: a band of the island's colour over the log.
+     Not a mask on the log: a mask on the box that scrolls makes WebKit repaint all of it at each
+     scrolled pixel (a long task scrolled at 25 ms a frame, 17 ms with the band). */
+  .frame.faded::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 1;
+    height: 20px;
+    background: linear-gradient(var(--s1), transparent);
+    pointer-events: none;
+  }
+  @media (forced-colors: active) {
+    .frame.faded::before {
+      display: none;
+    }
   }
   .transcript:focus-visible {
     outline-offset: -2px;

@@ -14,7 +14,7 @@ afterEach(() => {
 it("starts unfaded at the top", () => {
   app = mount(Transcript, { target: document.body, props: { messages: [] } });
   flushSync();
-  expect(document.querySelector("[role=log]")?.classList.contains("faded")).toBe(false);
+  expect(document.querySelector("[role=log]")?.parentElement?.classList.contains("faded")).toBe(false);
 });
 
 it("stops following once scrolled up, offers Jump to latest, and Retry on a turn's error", () => {
@@ -41,8 +41,8 @@ it("stops following once scrolled up, offers Jump to latest, and Retry on a turn
   flushSync();
   const jump = () => document.querySelector<HTMLButtonElement>("[data-testid=jump-to-latest]");
   expect(jump()).toBeNull();
-  // Scrolled: its top line fades out instead of being cut through its letters.
-  expect(log.classList.contains("faded")).toBe(true);
+  // Scrolled: its top line fades out instead of being cut through its letters (a band over the log's frame).
+  expect(log.parentElement?.classList.contains("faded")).toBe(true);
   log.scrollTop = 600;
   log.dispatchEvent(new Event("scroll"));
   flushSync();
