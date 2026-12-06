@@ -21,8 +21,28 @@ use crate::include::{Clone, unix};
 
 const PROBE: &str = ".ovra-clone-probe";
 
-/// Makes the empty folder `dir` and answers whether `clone` works in it and
-/// it is on the same volume as the main checkout at `root`.
+/// Whether git has `git hook run` (2.36 and later), which runs the
+/// person's `post-checkout` after a checkout of Ovra's own; asked once.
+fn runs_hooks() -> bool {
+    static KNOWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *KNOWN.get_or_init(|| {
+        git::installed_version()
+            .ok()
+            .flatten()
+            .is_some_and(|v| has_hook_command(&v))
+    })
+}
+
+/// Whether git `version` (`2.39.3`) has `git hook run`.
+fn has_hook_command(version: &str) -> bool {
+    let mut parts = version.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
+    let (major, minor) = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
+    (major, minor) >= (2, 36)
+}
+
+/// Makes the empty folder `dir` and answers whether its tracked files can
+/// be cloned: `clone` works in it, it is on the same volume as the main
+/// checkout at `root`, and git can run the person's hook after.
 pub(crate) fn prepare(root: &Path, dir: &Path, clone: Clone) -> Result<bool> {
     let made = |what: &str, e: std::io::Error| {
         git::internal(format!("cannot make {}: {what}: {e}", dir.display()))
@@ -31,6 +51,9 @@ pub(crate) fn prepare(root: &Path, dir: &Path, clone: Clone) -> Result<bool> {
         std::fs::create_dir_all(parent).map_err(|e| made("its folder", e))?;
     }
     std::fs::create_dir(dir).map_err(|e| made("it", e))?;
+    if !runs_hooks() {
+        return Ok(false);
+    }
     let device = |path: &Path| rustix::fs::stat(path).map(|s| s.st_dev).ok();
     if device(root).is_none() || device(root) != device(dir) {
         return Ok(false);
@@ -86,7 +109,7 @@ pub(crate) fn fill(root: &Path, dir: &Path, base: &str, clone: Clone) -> Result<
 /// with the arguments `git worktree add` gives it (no earlier commit).
 pub(crate) fn post_checkout(dir: &Path, base: &str) -> Result<()> {
     let none = "0".repeat(base.len());
-    Git::new(dir, "hook")
+    Git::with_hooks(dir, "hook")
         .args(["run", "--ignore-missing", "post-checkout", "--"])
         .args([none.as_str(), base, "1"])
         .run()
@@ -290,6 +313,17 @@ mod tests {
         assert!(!dir.join("file.txt").exists());
         assert!(!dir.join("sub/secret.txt").exists());
         assert_eq!(read(&dir, "top.txt").as_deref(), Some("top\n"));
+    }
+
+    #[test]
+    fn git_before_2_36_checks_out_as_before() {
+        assert!(super::has_hook_command("2.36.0"));
+        assert!(super::has_hook_command("2.39.3"));
+        assert!(super::has_hook_command("2.45.2.windows.1"));
+        assert!(super::has_hook_command("3.0"));
+        assert!(!super::has_hook_command("2.34.1"));
+        assert!(!super::has_hook_command("2.30"));
+        assert!(!super::has_hook_command("odd"));
     }
 
     /// The person's `post-checkout` runs once, as after `git worktree add`;
