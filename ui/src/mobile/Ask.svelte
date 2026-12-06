@@ -5,6 +5,7 @@
 import ApprovalCard from "./ApprovalCard.svelte";
 import Header from "./Header.svelte";
 import Mark from "./Mark.svelte";
+import { replaceWith } from "./nav";
 import type { Phone } from "./phone.svelte";
 import { href } from "./route";
 import Screen from "./Screen.svelte";
@@ -21,7 +22,7 @@ const project = $derived(task?.project ? phone.project(task.project) : undefined
 $effect(() => {
   if (!phone.loaded || request) return;
   const [next] = pending;
-  location.replace(next ? href({ screen: "ask", request: next.id }) : href({ screen: "home" }));
+  replaceWith(next ? href({ screen: "ask", request: next.id }) : href({ screen: "home" }));
 });
 </script>
 

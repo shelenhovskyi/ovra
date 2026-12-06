@@ -7,6 +7,7 @@
 import type { Snippet } from "svelte";
 import type { ConnectionStatus } from "../lib/transport";
 import Icon from "../shell/Icon.svelte";
+import { goBack } from "./nav";
 
 let {
   title,
@@ -39,7 +40,7 @@ const offline = $derived(
 <header class:pushed={!!back}>
   {#if back}
     <div class="line">
-      <a class="back" href={back}><Icon name="chevron" /><span class="sr">Back{" "}</span>{#if backLabel}{@render backLabel()}{/if}</a>
+      <a class="back" href={back} onclick={(e) => goBack(history) && e.preventDefault()}><Icon name="chevron" /><span class="sr">Back{" "}</span>{#if backLabel}{@render backLabel()}{/if}</a>
       {#if end}<div class="end">{@render end()}</div>{/if}
     </div>
     <h1>{title}</h1>

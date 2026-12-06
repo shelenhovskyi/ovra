@@ -9,6 +9,7 @@ import Computer from "./Computer.svelte";
 import Coordinator from "./Coordinator.svelte";
 import Home from "./Home.svelte";
 import type { Identity, IdentityStore } from "./identity";
+import { arrive } from "./nav";
 import Pair from "./Pair.svelte";
 import { pairLink, pairSecret } from "./pair";
 import { Phone } from "./phone.svelte";
@@ -49,7 +50,11 @@ function pairFromLink(event: SubmitEvent): void {
 }
 
 let hash = $state(location.hash);
-const onHash = () => (hash = location.hash);
+let depth: number | null = null;
+const onHash = () => {
+  hash = location.hash;
+  depth = arrive(history, depth);
+};
 window.addEventListener("hashchange", onHash);
 onDestroy(() => window.removeEventListener("hashchange", onHash));
 
@@ -61,6 +66,7 @@ let phone = $state<Phone | null>(null);
 const found = pairSecret(location.hash);
 let secret = $state(found);
 if (found) history.replaceState(null, "", `${location.pathname}#/`);
+depth = arrive(history, depth);
 
 // The store does not change while the app runs.
 // svelte-ignore state_referenced_locally
