@@ -115,6 +115,45 @@ it("sets the project's pace and the computer's share; a number of the person's o
   expect(core.sent("team.set_computer")[0]?.params).toEqual({ computer: "light" });
 });
 
+it("sends parts to the cloud only once turned on, and says why it stays off", async () => {
+  const core = new FakeAgentCore();
+  core.failNext.set(
+    "team.set_cloud",
+    new CoreError({
+      code: "conflict",
+      message: "parts run in the cloud only for a project whose origin is on github.com",
+    }),
+  );
+  await show(core);
+  setupPage.open = true;
+  await settle();
+  const toggle = () => target.querySelector<HTMLInputElement>("[data-testid=setup-cloud]");
+  const offered = () =>
+    [...(target.querySelector<HTMLSelectElement>("[data-testid=template-sheet] select")?.options ?? [])].map(
+      (o) => o.value,
+    );
+  expect(toggle()?.checked).toBe(false);
+  expect(page()?.textContent).not.toContain("Anthropic's cloud");
+  toggle()?.click();
+  await settle();
+  expect(toggle()?.checked).toBe(false);
+  expect(page()?.querySelector("[role=alert]")?.textContent).toContain("github.com");
+  target.querySelector<HTMLButtonElement>("[data-testid=setup-add-agent]")?.click();
+  await settle();
+  expect(offered()).not.toContain("claude_cloud");
+  target.querySelector<HTMLButtonElement>("[data-testid=template-sheet] [aria-label=Close]")?.click();
+  await settle();
+
+  toggle()?.click();
+  await settle();
+  expect(core.sent("team.set_cloud").at(-1)?.params).toEqual({ project: "p1", on: true });
+  expect(toggle()?.checked).toBe(true);
+  expect(page()?.textContent).toContain("take this project's code to GitHub and to Anthropic's cloud");
+  target.querySelector<HTMLButtonElement>("[data-testid=setup-add-agent]")?.click();
+  await settle();
+  expect(offered()).toContain("claude_cloud");
+});
+
 it("adds an agent in the sheet, gives it a step and an exception, and removes it", async () => {
   const { core } = await show();
   setupPage.open = true;

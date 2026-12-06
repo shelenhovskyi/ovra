@@ -82,6 +82,16 @@ export class Team {
     );
   }
 
+  /** Refused (and kept off) unless the project's origin is on github.com. */
+  setCloud(project: ProjectId, on: boolean): Promise<void> {
+    return this.#change(project, { cloud: on }, () =>
+      this.transport.call({
+        method: "team.set_cloud",
+        params: { project, on },
+      }),
+    );
+  }
+
   setSteps(project: ProjectId, steps: Steps): Promise<void> {
     return this.#change(project, { steps }, () =>
       this.transport.call({

@@ -52,8 +52,8 @@ GitHub, reading the cloud session's own conversation.
   project with the team (`Setup.cloud: bool`).
 - On only when the project's `origin` is on github.com; otherwise the row
   says why and stays off.
-- The setting is listed in Settings > Access "What leaves this computer"
-  while any project has it on.
+- Settings > Access "What leaves this computer" names it under "Only when
+  you turn it on or ask".
 
 ## 2. A template that runs in the cloud
 

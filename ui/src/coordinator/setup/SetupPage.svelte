@@ -76,12 +76,12 @@ function reason(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-async function run(change: Promise<void>): Promise<void> {
+async function run(change: Promise<void>, why = false): Promise<void> {
   error = null;
   try {
     await change;
-  } catch {
-    error = "Could not change it. Try again.";
+  } catch (err) {
+    error = why ? reason(err) : "Could not change it. Try again.";
   }
 }
 
@@ -153,6 +153,23 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
               steps={setup.steps}
               onchange={(steps) => void run(teams.setSteps(project.id, steps))}
             />
+            <div class="cloud">
+              <span class="text">
+                <label for="setup-cloud">Parts in the cloud</label>
+                {#if setup.cloud}<span class="hint" id="setup-cloud-why"
+                    >Parts you send to the cloud take this project's code to GitHub and to Anthropic's cloud.</span
+                  >{/if}
+              </span>
+              <input
+                id="setup-cloud"
+                type="checkbox"
+                role="switch"
+                checked={setup.cloud ?? false}
+                aria-describedby={setup.cloud ? "setup-cloud-why" : undefined}
+                data-testid="setup-cloud"
+                onchange={(e) => void run(teams.setCloud(project.id, e.currentTarget.checked), true)}
+              />
+            </div>
           </section>
           <section aria-labelledby="setup-agents">
             <div class="heading">
@@ -195,6 +212,7 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
       <TemplateSheet
         listed={sheet === "new" ? null : sheet}
         {taken}
+        cloud={setup.cloud ?? false}
         onsave={(place: Place, template: Template) => teams.saveTemplate(project.id, place, template)}
         onremove={(place: Place, name: string) => teams.removeTemplate(project.id, place, name)}
         onclose={() => (sheet = null)}
@@ -288,6 +306,21 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
   }
   .more-body {
     margin-top: var(--sp-2);
+  }
+  .cloud {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 var(--sp-4);
+    margin-top: var(--sp-2);
+  }
+  .cloud .text {
+    display: flex;
+    flex-direction: column;
+  }
+  .hint {
+    font: var(--t-caption);
+    color: var(--text-2);
   }
   .error {
     margin: 0;

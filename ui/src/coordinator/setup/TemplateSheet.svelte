@@ -23,6 +23,7 @@ import { DOES } from "./words";
 const {
   listed,
   taken,
+  cloud = false,
   onsave,
   onremove,
   onclose,
@@ -31,6 +32,8 @@ const {
   listed: Listed | null;
   /** The names other templates have. */
   taken: readonly string[];
+  /** The project's "Parts in the cloud": then Claude in the cloud is offered. */
+  cloud?: boolean;
   onsave: (place: Place, template: Template) => Promise<void>;
   onremove: (place: Place, name: string) => Promise<void>;
   onclose: () => void;
@@ -56,9 +59,22 @@ let saving = $state(false);
 let error = $state<string | null>(null);
 
 /** Ready agents, and the template's own even when it is not ready now. */
-const agents = $derived([...new Set<AgentKind>([...names.startable, agent])]);
+const agents = $derived([
+  ...new Set<AgentKind>([
+    ...names.startable,
+    ...(cloud && names.startable.includes("claude") ? (["claude_cloud"] as const) : []),
+    agent,
+  ]),
+]);
 const claude = $derived(agent === "claude");
-const doesChoices = $derived(claude ? DOES : DOES.filter(([d]) => d !== "plans"));
+const inCloud = $derived(agent === "claude_cloud");
+// A part in the cloud only builds (ADR 0034).
+const doesChoices = $derived(
+  claude ? DOES : inCloud ? DOES.filter(([d]) => d === "builds") : DOES.filter(([d]) => d !== "plans"),
+);
+$effect(() => {
+  if (inCloud && does !== "builds") does = "builds";
+});
 
 const template = $derived.by((): Template => {
   const t: Template = { name: name.trim(), agent, does };
@@ -207,7 +223,7 @@ function focusFirst(node: HTMLElement): void {
       {#each taken.filter((n) => n !== template.name) as other (other)}<option value={other}>{other}</option>{/each}
     </select></label
   >
-  {#if !claude}<p class="note">{providerName(agent)} bills its own account, not Claude's.</p>{/if}
+  {#if !claude && !inCloud}<p class="note">{providerName(agent)} bills its own account, not Claude's.</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <div class="buttons">
     {#if listed}<button type="button" class="btn quiet sm" onclick={() => void remove()}>Remove</button>{/if}
