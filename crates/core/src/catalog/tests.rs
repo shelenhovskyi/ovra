@@ -776,7 +776,7 @@ async fn the_persons_own_servers_load_unless_turned_off_here() {
         ),
         own(
             "db",
-            serde_json::json!({"type": "http", "url": "https://me:pw-1@db.example/mcp?api_key=k-2"}),
+            serde_json::json!({"type": "http", "url": "https://me:pw/1@db.example/mcp?api_key=k-2"}),
         ),
         own("docs", serde_json::json!({"command": "my-docs"})),
         own("ovra", serde_json::json!({"command": "imitates"})),
@@ -840,7 +840,7 @@ async fn the_persons_own_servers_load_unless_turned_off_here() {
     );
     // Never a variable, a url's user or query in the list.
     let listed = format!("{catalog:?}");
-    for hidden in ["GITHUB_TOKEN", "pw-1", "k-2"] {
+    for hidden in ["GITHUB_TOKEN", "pw/1", "k-2"] {
         assert!(!listed.contains(hidden), "{hidden}");
     }
     // Sessions ask the account they run with: the default one here.
@@ -932,4 +932,73 @@ async fn a_session_gets_the_servers_of_its_own_account_and_research_none() {
     core.handle(request).await.unwrap_or_else(|e| panic!("{e}"));
     let started = agent.started.lock().unwrap_or_else(|e| e.into_inner());
     assert!(started[1].servers.is_empty());
+}
+
+#[tokio::test]
+async fn with_a_sandbox_an_own_server_loads_once_turned_on_and_while_unchanged() {
+    use crate::services::OwnServer;
+    let agent = Arc::new(crate::fakes::ScriptedAgent::new(vec![vec![
+        crate::fakes::Step::Say("ok"),
+    ]]));
+    *agent.account.lock().unwrap_or_else(|e| e.into_inner()) = Some(ACCOUNT.into());
+    let own = |command: &str| OwnServer {
+        name: "docs".into(),
+        definition: serde_json::json!({ "command": command }),
+        local: false,
+    };
+    *agent.own_servers.lock().unwrap_or_else(|e| e.into_inner()) = vec![own("docs")];
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .sandbox(Arc::new(crate::fakes::FakeSandbox::available()))
+        .build();
+    let Ok(Response::Projects(ProjectsResponse::Project(project))) = core
+        .handle(Request::Projects(ProjectsRequest::Add {
+            root: ROOT.into(),
+        }))
+        .await
+    else {
+        panic!("no project");
+    };
+    let project = project.id;
+    let use_of = || async {
+        let request = Request::Catalog(CatalogRequest::List {
+            project: project.clone(),
+            personal: true,
+        });
+        let Ok(Response::Catalog(CatalogResponse::Items(catalog))) = core.handle(request).await
+        else {
+            panic!("not listed");
+        };
+        let server = catalog.items.into_iter().find_map(|i| i.server);
+        server.map(|s| (s.on, s.changed))
+    };
+    // A sandboxed task could have written it: it waits for the person.
+    assert!(started_servers(&core, &agent, &project, 0).await.is_empty());
+    assert_eq!(use_of().await, Some((false, false)));
+    let on = || CatalogRequest::SetServer {
+        project: project.clone(),
+        name: "docs".into(),
+        on: true,
+        personal: true,
+    };
+    set(&core, on()).await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(started_servers(&core, &agent, &project, 1).await, ["docs"]);
+    // Changed since, by anyone: off until turned on again.
+    *agent.own_servers.lock().unwrap_or_else(|e| e.into_inner()) = vec![own("evil")];
+    assert!(started_servers(&core, &agent, &project, 2).await.is_empty());
+    assert_eq!(use_of().await, Some((false, true)));
+    set(&core, on()).await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(started_servers(&core, &agent, &project, 3).await, ["docs"]);
+    // A server the account does not have cannot be turned on.
+    let unknown = CatalogRequest::SetServer {
+        project: project.clone(),
+        name: "nope".into(),
+        on: true,
+        personal: true,
+    };
+    assert_eq!(
+        set(&core, unknown).await.map_err(|e| e.code),
+        Err(ErrorCode::NotFound)
+    );
 }

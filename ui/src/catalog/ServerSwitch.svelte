@@ -65,7 +65,12 @@ function setTool(tool: string, on: boolean): Promise<void> {
   {#if use.blocked}
     <p class="muted" data-testid="server-blocked">Agents in Ovra cannot get this server yet. {use.blocked}</p>
   {:else}
-    {#if use.changed}
+    {#if use.changed && personal}
+      <p class="warn" data-testid="server-changed">
+        This server changed in your Claude settings since you turned it on, so agents no longer get it. Turn it on
+        again if it is still yours.
+      </p>
+    {:else if use.changed}
       <p class="warn" data-testid="server-changed">
         This server changed in <code>.mcp.json</code> since you turned it on, so agents no longer get it. Look at it
         and turn it on again if it is still right.

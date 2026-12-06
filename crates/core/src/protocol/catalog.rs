@@ -293,6 +293,11 @@ pub struct ServerPins {
     /// project; the others are on (`docs/specs/person-env.md`).
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub own_off: std::collections::BTreeSet<String>,
+    /// The person's own servers turned on here, with their definition then
+    /// as compact JSON: where the computer has a working sandbox, only
+    /// these load, and only while unchanged.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub own_on: BTreeMap<String, String>,
 }
 
 fn is_default(choices: &PluginChoices) -> bool {

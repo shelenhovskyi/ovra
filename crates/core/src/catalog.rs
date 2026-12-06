@@ -75,7 +75,7 @@ pub(crate) async fn handle(
             personal: true,
         } => {
             core.project_store().get(&project)?;
-            servers::set_own(core, &project, &name, on)?;
+            servers::set_own(core, &project, &name, on).await?;
             return Ok(Response::Ok(OkResponse::Ok));
         }
         CatalogRequest::SetServer {

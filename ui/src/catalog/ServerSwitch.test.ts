@@ -103,3 +103,13 @@ it("turns one of the person's own servers off and on at once, without a tool lis
     { project: "p1", name: "db", on: true, personal: true },
   ]);
 });
+
+it("says one of the person's own servers changed since it was turned on, and turns it on with one press", async () => {
+  const held = show({ ...OFF, changed: true }, true);
+  expect(held.$("server-changed")?.textContent).toContain("changed in your Claude settings since you turned it on");
+  held.$<HTMLInputElement>("server-switch")?.click();
+  await settle();
+  expect(held.calls.map((c) => ("params" in c ? c.params : null))).toEqual([
+    { project: "p1", name: "db", on: true, personal: true },
+  ]);
+});

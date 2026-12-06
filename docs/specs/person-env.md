@@ -94,10 +94,18 @@ the project's do, so a literal key written in a definition is visible to
 other processes of the same user on this computer, as the file itself
 is.
 
-Accepted, as in Claude Code: a session whose sandbox gives `claude` its
-state file to write (Linux) can add a server there that later tasks load
-without asking. Before, `--strict-mcp-config` kept it out of Ovra's tasks.
-The list in Personal shows every such server, and turning it off holds.
+Where this computer has a working sandbox, the person's own servers wait
+for one press per project: a sandboxed session may write Claude's state
+file (Linux), and a server it wrote there must not load in later tasks,
+which may run outside the sandbox. "On" keeps the server's definition as
+it is then; a server that changes afterwards, by anyone, is off again and
+marked in Personal ("This server changed in your Claude settings since
+you turned it on..."), on again with one press. Without a working
+sandbox, agents already run as the person, and own servers load as in
+Claude Code.
+
+Accepted: the person's own `claude` sessions outside Ovra load whatever a
+sandboxed task writes into the state file, as they do today.
 
 ## Tests
 

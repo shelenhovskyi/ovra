@@ -256,31 +256,29 @@ pub(crate) async fn for_session(core: &Core, project: &ProjectId) -> Vec<Project
 }
 
 /// The servers of the person's own Claude account a session of `project`
-/// gets (`docs/specs/person-env.md`): all Ovra can pass but those turned
-/// off here and those named like one of `taken` (the project's, which
-/// win).
-/// `config_dir` is the folder of the account the session runs with.
+/// gets (`docs/specs/person-env.md`): those Ovra can pass, but not those
+/// turned off here or named like one of `taken` (the project's, which
+/// win). Where this computer has a working sandbox, only those the person
+/// turned on here, as they were then ([`own_on`]). `config_dir` is the
+/// folder of the account the session runs with.
 pub(crate) async fn own_for_session(
     core: &Core,
     project: &ProjectId,
     config_dir: Option<PathBuf>,
     taken: &[ProjectServer],
 ) -> Vec<ProjectServer> {
-    let off = core
-        .project_store()
-        .servers(project)
-        .map(|p| p.own_off)
-        .unwrap_or_default();
+    let pins = core.project_store().servers(project).unwrap_or_default();
     let Ok(root) = core.root(project) else {
         return Vec::new();
     };
+    let pinned = pinned_here(core);
     core.agents_ctx()
         .runtime
         .own_servers(config_dir, root)
         .await
         .into_iter()
         .filter(|s| {
-            !off.contains(&s.name)
+            own_on(&pins, &s.name, &s.definition, pinned)
                 && !taken.iter().any(|t| t.name == s.name)
                 && blocked_with(&s.name, &s.definition, true).is_none()
         })
@@ -290,6 +288,22 @@ pub(crate) async fn own_for_session(
             tools_off: Vec::new(),
         })
         .collect()
+}
+
+/// Whether own servers wait for the person's press here: this computer has
+/// a working sandbox, whose sessions may write Claude's state file
+/// (Linux), so a server a sandboxed task wrote there must not load in later
+/// tasks, which may run outside it. Without one, agents already run as the
+/// person and own servers load as in Claude Code.
+fn pinned_here(core: &Core) -> bool {
+    core.sandbox()
+        .is_some_and(|s| matches!(s.status(), crate::services::SandboxStatus::Available { .. }))
+}
+
+/// Whether one of the person's own servers is on in a project: not turned
+/// off, and where `pinned`, turned on as it is now.
+fn own_on(pins: &ServerPins, name: &str, definition: &Value, pinned: bool) -> bool {
+    !pins.own_off.contains(name) && (!pinned || pins.own_on.get(name) == Some(&compact(definition)))
 }
 
 /// The person's own servers for sessions of `project`, from the account
@@ -318,11 +332,8 @@ pub(crate) async fn own_items(
 ) -> Vec<crate::protocol::catalog::CatalogItem> {
     use crate::protocol::agents::AgentKind;
     use crate::protocol::catalog::{CatalogField, CatalogKind, Loads};
-    let off = core
-        .project_store()
-        .servers(project)
-        .map(|p| p.own_off)
-        .unwrap_or_default();
+    let pins = core.project_store().servers(project).unwrap_or_default();
+    let pinned = pinned_here(core);
     own(core, project)
         .await
         .into_iter()
@@ -342,8 +353,11 @@ pub(crate) async fn own_items(
                     value: "this project".into(),
                 });
             }
+            let on = own_on(&pins, &s.name, &s.definition, pinned);
             item.server = Some(ServerUse {
-                on: blocked.is_none() && !off.contains(&s.name),
+                on: blocked.is_none() && on,
+                // Turned on as it was then; it changed since.
+                changed: pinned && !on && pins.own_on.contains_key(&s.name),
                 blocked,
                 ..ServerUse::default()
             });
@@ -359,12 +373,13 @@ fn describe(definition: &Value) -> Option<String> {
     let text = |key: &str| definition.get(key).and_then(Value::as_str);
     if let Some(url) = text("url") {
         let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
+        // A user part may hold `/`, `?` or `#` unescaped: cut it first.
+        let rest = rest.rsplit_once('@').map_or(rest, |(_, after)| after);
         let rest = rest.split(['?', '#']).next().unwrap_or_default();
-        let (authority, path) = match rest.find('/') {
+        let (host, path) = match rest.find('/') {
             Some(at) => rest.split_at(at),
             None => (rest, ""),
         };
-        let host = authority.rsplit('@').next().unwrap_or_default();
         return Some(if scheme.is_empty() {
             format!("{host}{path}")
         } else {
@@ -375,20 +390,38 @@ fn describe(definition: &Value) -> Option<String> {
 }
 
 /// Turns one of the person's own servers on or off for sessions of
-/// `project`: they are on unless turned off here.
-pub(crate) fn set_own(
+/// `project`. On keeps its definition as it is now (see [`own_on`]);
+/// `not_found` when the account has no such server.
+pub(crate) async fn set_own(
     core: &Core,
     project: &ProjectId,
     name: &str,
     on: bool,
 ) -> Result<(), ProtocolError> {
+    let definition = if on {
+        let found = own(core, project).await;
+        let Some(server) = found.into_iter().find(|s| s.name == name) else {
+            return Err(ProtocolError::new(
+                ErrorCode::NotFound,
+                "your Claude account has no such server",
+            ));
+        };
+        Some(compact(&server.definition))
+    } else {
+        None
+    };
     let _held = pins_held();
     let store = core.project_store();
     let mut pins = store.servers(project)?;
-    if on {
-        pins.own_off.remove(name);
-    } else {
-        pins.own_off.insert(name.to_owned());
+    match definition {
+        Some(definition) => {
+            pins.own_off.remove(name);
+            pins.own_on.insert(name.to_owned(), definition);
+        }
+        None => {
+            pins.own_on.remove(name);
+            pins.own_off.insert(name.to_owned());
+        }
     }
     store.set_servers(project, &pins)
 }
