@@ -15,6 +15,7 @@ mod cloning;
 mod companion;
 mod context;
 mod core;
+mod db;
 pub mod ext;
 #[cfg(any(test, feature = "fakes"))]
 pub mod fakes;

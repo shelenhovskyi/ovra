@@ -21,10 +21,10 @@ use crate::protocol::{ErrorCode, Event, OkResponse, ProtocolError, Request, Resp
 use crate::search::{self, Searches};
 use crate::servers::DevServerState;
 use crate::services::{
-    AgentRuntime, AuditLog, Browser, DevServers, EventSink, Extensions, Forge, FsService,
-    GitService, IdeTools, KeepAwake, LanguageServers, LongRuns, NetProxy, Opener, ProjectStore,
-    RemoteAccess, RemoteHosts, ResourceMonitor, Sandbox, SandboxStatus, Secrets, SessionStore,
-    Simulators, TerminalService, Unavailable, Worktrees,
+    AgentRuntime, AuditLog, Browser, Databases, DevServers, EventSink, Extensions, Forge,
+    FsService, GitService, IdeTools, KeepAwake, LanguageServers, LongRuns, NetProxy, Opener,
+    ProjectStore, RemoteAccess, RemoteHosts, ResourceMonitor, Sandbox, SandboxStatus, Secrets,
+    SessionStore, Simulators, TerminalService, Unavailable, Worktrees,
 };
 
 const EVENT_CAPACITY: usize = 1024;
@@ -55,6 +55,7 @@ pub struct CoreBuilder {
     keep_awake: Arc<dyn KeepAwake>,
     extensions: Arc<dyn Extensions>,
     simulators: Arc<dyn Simulators>,
+    databases: Arc<dyn Databases>,
     remote: Arc<dyn RemoteAccess>,
     ssh: Arc<dyn RemoteHosts>,
     sandbox: Option<Arc<dyn Sandbox>>,
@@ -194,6 +195,12 @@ impl CoreBuilder {
         self
     }
 
+    /// The work dir's databases (`docs/specs/databases.md`).
+    pub fn databases(mut self, databases: Arc<dyn Databases>) -> Self {
+        self.databases = databases;
+        self
+    }
+
     /// Agents' long runs (`docs/specs/long-runs.md`).
     pub fn long_runs(mut self, long_runs: Arc<dyn LongRuns>) -> Self {
         self.long_runs = long_runs;
@@ -261,6 +268,8 @@ impl CoreBuilder {
                 ext: crate::ext::handle::State::new(self.extensions, netproxy),
                 simulators: self.simulators,
                 simulator: crate::simulator::State::default(),
+                databases: self.databases,
+                db: crate::db::State::default(),
                 remote: self.remote,
                 ssh: self.ssh,
                 sandbox: self.sandbox,
@@ -328,6 +337,8 @@ struct Inner {
     ext: crate::ext::handle::State,
     simulators: Arc<dyn Simulators>,
     simulator: crate::simulator::State,
+    databases: Arc<dyn Databases>,
+    db: crate::db::State,
     remote: Arc<dyn RemoteAccess>,
     ssh: Arc<dyn RemoteHosts>,
     sandbox: Option<Arc<dyn Sandbox>>,
@@ -445,6 +456,7 @@ impl Core {
             keep_awake: Arc::new(Unavailable("keeping the computer awake")),
             extensions: Arc::new(Unavailable("extensions")),
             simulators: Arc::new(Unavailable("the iOS Simulator")),
+            databases: Arc::new(Unavailable("databases")),
             remote: Arc::new(Unavailable("phone access")),
             ssh: Arc::new(Unavailable("remote machines")),
             sandbox: None,
@@ -590,6 +602,7 @@ impl Core {
             }
             Request::Stats(r) => Box::pin(crate::stats::handle(self, r)).await,
             Request::Simulator(r) => Box::pin(crate::simulator::handle(self, r)).await,
+            Request::Db(r) => Box::pin(crate::db::handle(self, r)).await,
             Request::Ext(r) => Box::pin(crate::ext::handle::handle(self, r)).await,
             Request::Logs(r) => crate::logs::handle(self, r),
         }
@@ -760,6 +773,14 @@ impl Core {
 
     pub(crate) fn simulators(&self) -> &dyn Simulators {
         self.inner.simulators.as_ref()
+    }
+
+    pub(crate) fn databases(&self) -> &dyn Databases {
+        self.inner.databases.as_ref()
+    }
+
+    pub(crate) fn db_state(&self) -> &crate::db::State {
+        &self.inner.db
     }
 
     pub(crate) fn simulator_state(&self) -> &crate::simulator::State {
