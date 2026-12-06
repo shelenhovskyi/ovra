@@ -1,0 +1,20 @@
+[package]
+name = "ovra-tunnel"
+description = "Public links to dev servers through the person's own cloudflared or ngrok (implements ovra_core::services::Tunnels; docs/specs/tunnels.md)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+ovra-core.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["io-util", "process", "rt", "sync", "time"] }
+
+[dev-dependencies]
+tempfile = "=3.27.0"
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+[lints]
+workspace = true

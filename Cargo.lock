@@ -3628,6 +3628,7 @@ dependencies = [
  "ovra-ssh",
  "ovra-store",
  "ovra-transport",
+ "ovra-tunnel",
  "ovra-worktree",
  "serde",
  "serde_json",
@@ -3705,6 +3706,7 @@ dependencies = [
  "ovra-ssh",
  "ovra-store",
  "ovra-transport",
+ "ovra-tunnel",
  "ovra-worktree",
  "rand 0.9.5",
  "rustix",
@@ -4023,6 +4025,16 @@ dependencies = [
  "tokio",
  "tokio-tungstenite 0.27.0",
  "tracing",
+]
+
+[[package]]
+name = "ovra-tunnel"
+version = "0.1.0"
+dependencies = [
+ "ovra-core",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
