@@ -96,10 +96,8 @@ struct State {
     routes_origin: Option<String>,
     /// What the agent made the page believe, as the person's marks.
     conditions: Vec<String>,
-    /// Scripts that name a source map: id to the script's URL and the map's.
-    scripts: std::collections::HashMap<String, (String, String)>,
-    /// Source maps read, by URL; `None` where one could not be read.
-    maps: std::collections::HashMap<String, Option<Arc<crate::sourcemap::SourceMap>>>,
+    /// Scripts' source maps, for errors' stacks.
+    maps: stack::Maps,
 }
 
 #[derive(Debug)]
@@ -187,9 +185,12 @@ impl Page {
     /// Enables what the page reports, sizes its viewport and holds every
     /// document request, its frames' too, until the sink allows its origin.
     pub(crate) async fn prepare(&self, size: (u32, u32)) -> Result<()> {
-        for domain in ["Page", "Runtime", "Log", "Network", "DOM", "Debugger"] {
+        for domain in ["Page", "Runtime", "Log", "Network", "DOM"] {
             self.call(&format!("{domain}.enable"), json!({})).await?;
         }
+        // No sources of collected scripts kept: only their map URLs matter.
+        self.call("Debugger.enable", json!({"maxScriptsCacheSize": 0}))
+            .await?;
         // The debugger is on for scripts' source maps only: the page's
         // `debugger` statements and breakpoints never stop it.
         self.call("Debugger.setSkipAllPauses", json!({"skip": true}))
@@ -226,7 +227,11 @@ impl Page {
             "Page.navigatedWithinDocument" if params["frameId"] == json!(self.target) => {
                 self.loaded()
             }
-            "Runtime.executionContextsCleared" => lock(&self.state).world = None,
+            "Runtime.executionContextsCleared" => {
+                let mut state = lock(&self.state);
+                state.world = None;
+                state.maps.clear();
+            }
             "Runtime.executionContextDestroyed" => {
                 let mut state = lock(&self.state);
                 if state.world.is_some() && state.world == params["executionContextId"].as_i64() {
@@ -237,8 +242,7 @@ impl Page {
             method => {
                 let unmapped = lock(&self.state).logs.event(method, params);
                 if let Some(unmapped) = unmapped {
-                    let page = self.clone();
-                    tokio::spawn(async move { page.map_stack(unmapped).await });
+                    self.map_later(unmapped);
                 }
             }
         }

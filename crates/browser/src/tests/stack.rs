@@ -1,0 +1,131 @@
+//! Errors' stacks mapped through the page's source maps.
+
+use base64::Engine as _;
+use ovra_core::protocol::browser::PageId;
+use ovra_core::services::Browser;
+use serde_json::{Value, json};
+
+use super::{Setup, setup};
+
+/// `app.js` line 1 column 1 comes from `src/cart.ts` line 41 column 5.
+pub(super) const MAP: &str =
+    r#"{"version":3,"sources":["webpack://app/./src/cart.ts"],"mappings":"AAwCI"}"#;
+
+fn event(method: &str, params: Value) -> Value {
+    json!({"method": method, "params": params, "sessionId": "S1"})
+}
+
+fn script(id: &str, map: &str) -> Value {
+    event(
+        "Debugger.scriptParsed",
+        json!({"scriptId": id, "url": "http://localhost:5173/app.js", "sourceMapURL": map}),
+    )
+}
+
+/// An error thrown in each of `scripts`, line 1 column 1.
+fn thrown(scripts: &[&str]) -> Value {
+    let frames: Vec<Value> = scripts
+        .iter()
+        .map(|id| json!({"functionName": "add", "scriptId": id, "url": "http://localhost:5173/app.js", "lineNumber": 0, "columnNumber": 0}))
+        .collect();
+    event(
+        "Runtime.exceptionThrown",
+        json!({"exceptionDetails": {"text": "Uncaught", "stackTrace": {"callFrames": frames}}}),
+    )
+}
+
+async fn open(s: &Setup) -> PageId {
+    s.open("s1", "http://localhost:5173/")
+        .await
+        .expect("open")
+        .id
+}
+
+/// Where each frame of error `n` went, once mapping is done.
+async fn places(s: &Setup, page: &PageId, n: u64) -> Vec<Option<String>> {
+    loop {
+        let entries = s.browser.console(page, n - 1, 1).expect("console");
+        let busy = s.browser.page(page).expect("page").mapping();
+        if let (Some(entry), false) = (entries.first(), busy) {
+            return entry
+                .stack
+                .iter()
+                .map(|f| {
+                    let p = f.source.as_ref()?;
+                    Some(format!("{}:{}:{}", p.path, p.line, p.column))
+                })
+                .collect();
+        }
+        tokio::task::yield_now().await;
+    }
+}
+
+#[tokio::test]
+async fn the_debugger_never_pauses_the_page_nor_keeps_sources() {
+    let s = setup();
+    open(&s).await;
+    assert_eq!(
+        s.sent(&["Debugger"]),
+        [
+            r#"Debugger.enable {"maxScriptsCacheSize":0}"#,
+            r#"Debugger.setSkipAllPauses {"skip":true}"#
+        ]
+    );
+}
+
+#[tokio::test]
+async fn stacks_map_through_maps_read_once_without_credentials() {
+    let s = setup();
+    let page = open(&s).await;
+    let data = format!(
+        "data:application/json;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(MAP.replace("cart", "data"))
+    );
+    for e in [
+        script("1", "app.js.map"),
+        script("2", "file:///etc/m.map"),
+        script("3", &data),
+        script("4", "gone.map"),
+        script("5", "big.map"),
+        thrown(&["1", "1", "2", "3", "4", "5", "6"]),
+    ] {
+        let _ = s.inject.send(e);
+    }
+    let mapped = places(&s, &page, 1).await;
+    assert_eq!(
+        mapped,
+        [
+            Some("src/cart.ts:41:5".into()),
+            Some("src/cart.ts:41:5".into()),
+            None,
+            Some("src/data.ts:41:5".into()),
+            None,
+            None,
+            None
+        ]
+    );
+    let _ = s.inject.send(thrown(&["1"]));
+    assert_eq!(
+        places(&s, &page, 2).await,
+        [Some("src/cart.ts:41:5".into())]
+    );
+    insta::assert_debug_snapshot!(s.sent(&["Network.load", "IO."]));
+}
+
+#[tokio::test]
+async fn a_new_document_or_script_forgets_old_maps() {
+    let s = setup();
+    let page = open(&s).await;
+    for e in [script("1", "app.js.map"), script("1", ""), thrown(&["1"])] {
+        let _ = s.inject.send(e);
+    }
+    assert_eq!(places(&s, &page, 1).await, [None]);
+    for e in [
+        script("1", "app.js.map"),
+        event("Runtime.executionContextsCleared", json!({})),
+        thrown(&["1"]),
+    ] {
+        let _ = s.inject.send(e);
+    }
+    assert_eq!(places(&s, &page, 2).await, [None]);
+}

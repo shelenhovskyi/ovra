@@ -52,11 +52,20 @@ $effect(() => {
   };
 });
 
-/** The innermost call in a file of the project: relative, inside it, not a dependency's. */
+/** The innermost call in a file of the project: a path the core takes (as `RelPath`), not a dependency's. */
 function place(line: ConsoleLine) {
-  return line.stack
-    ?.map((frame) => frame.source)
-    .find((s) => s && !s.path.startsWith("/") && !s.path.includes("..") && !s.path.includes("node_modules"));
+  return line.stack?.map((frame) => frame.source).find((s) => s && inProject(s.path));
+}
+
+function inProject(path: string): boolean {
+  const parts = path.split("/");
+  return (
+    path !== "" &&
+    !path.startsWith("/") &&
+    !path.includes("\\") &&
+    !parts[0]?.includes(":") &&
+    !parts.some((p) => p === ".." || p === "node_modules")
+  );
 }
 
 function clear(): void {

@@ -2,6 +2,7 @@
 //! scripts' source maps are read through the browser itself (so through
 //! the session's network rules), once per map, and kept for the page.
 
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -11,31 +12,111 @@ use super::{Page, lock};
 use crate::logs::Unmapped;
 use crate::sourcemap::{MAP_LIMIT, SourceMap, data_url, resolve};
 
-/// Scripts with source maps a page remembers, and maps it keeps.
+/// Scripts with source maps a page remembers, and the bytes of their
+/// map URLs (an inline `data:` map is all in its URL).
 const SCRIPTS_KEPT: usize = 5000;
-const MAPS_KEPT: usize = 32;
+const SCRIPT_BYTES: usize = 64 * 1024 * 1024;
+/// The longest map URL kept, other than a `data:` one.
+const URL_LIMIT: usize = 2048;
+/// About how many bytes of read maps a page keeps.
+const MAPS_COST: usize = 128 * 1024 * 1024;
+/// Stacks waiting to be mapped; more are left as they are.
+const WAITING_KEPT: usize = 16;
 /// Bytes asked for at once while reading a map.
 const CHUNK: usize = 1024 * 1024;
+
+/// What a page knows of its scripts' source maps.
+#[derive(Debug, Default)]
+pub(super) struct Maps {
+    /// Scripts that name a source map: id to the map's URL.
+    scripts: HashMap<String, String>,
+    script_bytes: usize,
+    /// Maps read, by URL; `None` where one could not be read.
+    read: HashMap<String, Option<Arc<SourceMap>>>,
+    cost: usize,
+    /// Stacks waiting, and whether a task maps them now.
+    waiting: VecDeque<Unmapped>,
+    busy: bool,
+}
+
+impl Maps {
+    /// The page went to another document: its scripts are gone.
+    pub(super) fn clear(&mut self) {
+        *self = Self {
+            busy: self.busy,
+            ..Self::default()
+        };
+    }
+}
 
 impl Page {
     /// A script the page parsed: remembered if it names a source map.
     pub(super) fn script(&self, params: &Value) {
-        let map = params["sourceMapURL"].as_str().unwrap_or_default();
-        let (Some(id), false) = (params["scriptId"].as_str(), map.is_empty()) else {
+        let Some(id) = params["scriptId"].as_str() else {
             return;
         };
         let url = params["url"].as_str().unwrap_or_default();
+        let map = params["sourceMapURL"].as_str().unwrap_or_default();
+        let fits = if map.starts_with("data:") {
+            map.len() <= MAP_LIMIT / 3 * 4 + 1024
+        } else {
+            map.len() <= URL_LIMIT
+        };
         let mut state = lock(&self.state);
-        if state.scripts.len() >= SCRIPTS_KEPT {
-            state.scripts.clear();
+        let maps = &mut state.maps;
+        if let Some(old) = maps.scripts.remove(id) {
+            maps.script_bytes -= old.len();
+        }
+        if map.is_empty() || !fits {
+            return;
         }
         let map = resolve(url, map);
-        state.scripts.insert(id.to_owned(), (url.to_owned(), map));
+        if maps.scripts.len() >= SCRIPTS_KEPT || maps.script_bytes + map.len() > SCRIPT_BYTES {
+            maps.scripts.clear();
+            maps.script_bytes = 0;
+        }
+        maps.script_bytes += map.len();
+        maps.scripts.insert(id.to_owned(), map);
+    }
+
+    /// A logged message's stack to map: one task per page maps them in
+    /// turn, so a page that throws in a loop costs one map read at a time.
+    pub(super) fn map_later(self: &Arc<Self>, unmapped: Unmapped) {
+        let mut state = lock(&self.state);
+        let maps = &mut state.maps;
+        if maps.waiting.len() >= WAITING_KEPT {
+            return;
+        }
+        maps.waiting.push_back(unmapped);
+        if maps.busy {
+            return;
+        }
+        maps.busy = true;
+        let page = self.clone();
+        tokio::spawn(async move {
+            loop {
+                let next = {
+                    let mut state = lock(&page.state);
+                    let next = state.maps.waiting.pop_front();
+                    state.maps.busy = next.is_some();
+                    next
+                };
+                let Some(unmapped) = next else { return };
+                page.map_stack(unmapped).await;
+            }
+        });
+    }
+
+    /// Whether stacks wait or are being mapped.
+    #[cfg(test)]
+    pub(crate) fn mapping(&self) -> bool {
+        let state = lock(&self.state);
+        state.maps.busy || !state.maps.waiting.is_empty()
     }
 
     /// Looks the calls of a logged message up in their scripts' source
     /// maps and sets what it found.
-    pub(super) async fn map_stack(&self, unmapped: Unmapped) {
+    async fn map_stack(&self, unmapped: Unmapped) {
         let mut places = Vec::with_capacity(unmapped.calls.len());
         for (script, line, column) in &unmapped.calls {
             let map = self.source_map(script).await;
@@ -48,23 +129,38 @@ impl Page {
 
     /// The source map of `script`, read once.
     async fn source_map(&self, script: &str) -> Option<Arc<SourceMap>> {
-        let url = lock(&self.state).scripts.get(script)?.1.clone();
-        if let Some(known) = lock(&self.state).maps.get(&url) {
-            return known.clone();
-        }
+        let url = {
+            let state = lock(&self.state);
+            let url = state.maps.scripts.get(script)?;
+            if let Some(known) = state.maps.read.get(url) {
+                return known.clone();
+            }
+            url.clone()
+        };
         let read = match data_url(&url) {
             Some(bytes) => Some(bytes),
             None => self.load(&url).await,
         };
-        let map = read
-            .filter(|b| b.len() <= MAP_LIMIT)
-            .and_then(|b| SourceMap::parse(&b, &url))
-            .map(Arc::new);
+        let map = match read.filter(|b| b.len() <= MAP_LIMIT) {
+            Some(bytes) => {
+                let at = url.clone();
+                tokio::task::spawn_blocking(move || SourceMap::parse(&bytes, &at))
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(Arc::new)
+            }
+            None => None,
+        };
+        let cost = map.as_ref().map_or(0, |m| m.cost()) + url.len();
         let mut state = lock(&self.state);
-        if state.maps.len() >= MAPS_KEPT {
-            state.maps.clear();
+        let maps = &mut state.maps;
+        if maps.cost + cost > MAPS_COST {
+            maps.read.clear();
+            maps.cost = 0;
         }
-        state.maps.insert(url, map.clone());
+        maps.cost += cost;
+        maps.read.insert(url, map.clone());
         map
     }
 
@@ -79,9 +175,19 @@ impl Page {
         let loaded = self.call("Network.loadNetworkResource", ask).await.ok()?;
         let resource = &loaded["resource"];
         let stream = resource["stream"].as_str()?.to_owned();
+        let bytes = if resource["success"] == true {
+            self.read_stream(&stream).await
+        } else {
+            None
+        };
+        self.send("IO.close", json!({ "handle": stream }));
+        bytes
+    }
+
+    /// All of a stream, if it ends within `MAP_LIMIT` bytes.
+    async fn read_stream(&self, stream: &str) -> Option<Vec<u8>> {
         let mut bytes = Vec::new();
-        let mut ok = resource["success"] == true;
-        while ok {
+        loop {
             let chunk = self
                 .call("IO.read", json!({"handle": stream, "size": CHUNK}))
                 .await
@@ -97,12 +203,11 @@ impl Page {
                 bytes.extend_from_slice(data.as_bytes());
             }
             if bytes.len() > MAP_LIMIT {
-                ok = false;
-            } else if chunk["eof"] == true {
-                break;
+                return None;
+            }
+            if chunk["eof"] == true {
+                return Some(bytes);
             }
         }
-        self.send("IO.close", json!({ "handle": stream }));
-        ok.then_some(bytes)
     }
 }

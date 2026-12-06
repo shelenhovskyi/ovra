@@ -225,6 +225,17 @@ async fn chrome(mut peer: Peer, script: Script) {
             "IndexedDB.requestData" => json!({ "objectStoreDataEntries": [
                 {"primaryKey": {"type": "number", "value": 1}, "value": {"type": "object", "description": "Object"}},
             ], "hasMore": false }),
+            // Source maps: `app.js.map` reads in one go, `big.map` never
+            // ends, any other fails.
+            "Network.loadNetworkResource" => {
+                let url = m.params["url"].as_str().unwrap_or_default();
+                let stream = url.rsplit('/').next().unwrap_or_default();
+                json!({"resource": {"success": stream != "gone.map", "stream": stream}})
+            }
+            "IO.read" if m.params["handle"] == "app.js.map" => {
+                json!({"data": stack::MAP, "eof": true, "base64Encoded": false})
+            }
+            "IO.read" => json!({"data": "x".repeat(4 * 1024 * 1024), "eof": false}),
             "Page.captureScreenshot" => {
                 json!({ "data": base64::engine::general_purpose::STANDARD.encode("png!") })
             }
@@ -756,6 +767,7 @@ fn profile_folders_get_random_private_names() {
 
 mod data;
 mod more;
+mod stack;
 
 #[tokio::test]
 async fn routes_answer_the_main_frames_fetch_and_xhr_on_their_origin_only() {

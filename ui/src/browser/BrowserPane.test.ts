@@ -471,14 +471,20 @@ describe("the agent browser", () => {
         text: "Error: no cart",
         stack: [frame("node_modules/x/a.js", 9), frame("src/cart.ts", 41)],
       },
-      { n: 2, level: "error", text: "Error: far", stack: [frame("/abs/b.ts", 3)] },
+      {
+        n: 2,
+        level: "error",
+        text: "Error: far",
+        stack: ["/abs/b.ts", "C:\\x.ts", "file:///x.ts", "webpack://app/../x.ts", "a/../b.ts"].map((p) => frame(p, 3)),
+      },
+      { n: 3, level: "error", text: "Error: dots", stack: [frame("src/a..b.ts", 7)] },
     ]);
     await vi.advanceTimersByTimeAsync(3000);
     await settle();
-    button("2 errors")?.click();
+    button("3 errors")?.click();
     await settle();
     const links = [...target.querySelectorAll<HTMLButtonElement>("[data-testid=browser-console] .place")];
-    expect(links.map((b) => b.textContent)).toEqual(["src/cart.ts:41"]);
+    expect(links.map((b) => b.textContent)).toEqual(["src/cart.ts:41", "src/a..b.ts:7"]);
     links[0]?.click();
     expect([shell.openPath, shell.mode, shell.reveal]).toEqual([
       "src/cart.ts",

@@ -53,8 +53,8 @@ fn stack(trace: &Value) -> (Vec<StackFrame>, Vec<(String, u32, u32)>) {
             let frame = StackFrame {
                 function: cut(&c["functionName"]),
                 url: cut(&c["url"]),
-                line: line + 1,
-                column: column + 1,
+                line: line.saturating_add(1),
+                column: column.saturating_add(1),
                 source: None,
             };
             (frame, (cut(&c["scriptId"]), line, column))

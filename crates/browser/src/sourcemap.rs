@@ -3,10 +3,18 @@
 //! Index maps (`sections`) are not read.
 
 use base64::Engine as _;
+use ovra_core::path::RelPath;
 use ovra_core::protocol::browser::SourcePlace;
 
 /// The largest source map read.
 pub(crate) const MAP_LIMIT: usize = 16 * 1024 * 1024;
+/// What one map may hold once read: a page's map is its own input, so its
+/// size in memory is bounded too, not only its bytes.
+const LINES_KEPT: usize = 1_000_000;
+const SEGMENTS_KEPT: usize = 4_000_000;
+const SOURCES_KEPT: usize = 10_000;
+/// A source path longer than this is not kept: no project file has one.
+const PATH_LIMIT: usize = 500;
 
 /// One mapped place: from a column of the generated line to a source,
 /// line and column, all from 0.
@@ -26,11 +34,21 @@ pub(crate) struct SourceMap {
     lines: Vec<Vec<Segment>>,
 }
 
+/// Base64 digits by byte, 255 for a byte that is none.
+const DIGITS: [u8; 256] = {
+    let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut table = [255u8; 256];
+    let mut i = 0;
+    while i < alphabet.len() {
+        table[alphabet[i] as usize] = i as u8;
+        i += 1;
+    }
+    table
+};
+
 fn digit(c: u8) -> Option<i64> {
-    let at = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-        .iter()
-        .position(|&d| d == c)?;
-    i64::try_from(at).ok()
+    let d = DIGITS[usize::from(c)];
+    (d != 255).then_some(i64::from(d))
 }
 
 /// The base64 VLQ numbers of one segment.
@@ -46,7 +64,8 @@ fn numbers(segment: &str) -> Option<Vec<i64>> {
             (value, shift) = (0, 0);
         } else {
             shift += 5;
-            if shift > 60 {
+            // Every place fits in 32 bits.
+            if shift > 30 {
                 return None;
             }
         }
@@ -65,10 +84,17 @@ impl SourceMap {
         let sources = raw["sources"]
             .as_array()
             .map(Vec::as_slice)
-            .unwrap_or_default()
+            .unwrap_or_default();
+        if sources.len() > SOURCES_KEPT {
+            return None;
+        }
+        let sources = sources
             .iter()
             .map(|s| {
                 let s = s.as_str().unwrap_or_default();
+                if s.len() > PATH_LIMIT {
+                    return String::new();
+                }
                 let joined = if root.is_empty() || s.contains("://") || s.starts_with('/') {
                     s.to_owned()
                 } else {
@@ -78,20 +104,28 @@ impl SourceMap {
             })
             .collect();
         let mut lines = Vec::new();
+        let mut kept = 0;
         // Source, line and column carry over from segment to segment.
         let (mut source, mut line, mut source_column) = (0i64, 0i64, 0i64);
         for text in raw["mappings"].as_str().unwrap_or_default().split(';') {
+            if lines.len() >= LINES_KEPT {
+                return None;
+            }
             let mut column = 0i64;
             let mut segments = Vec::new();
             for segment in text.split(',').filter(|s| !s.is_empty()) {
                 let n = numbers(segment)?;
-                column += n[0];
+                column = column.checked_add(*n.first()?)?;
                 if n.len() < 4 {
                     continue;
                 }
-                source += n[1];
-                line += n[2];
-                source_column += n[3];
+                source = source.checked_add(n[1])?;
+                line = line.checked_add(n[2])?;
+                source_column = source_column.checked_add(n[3])?;
+                kept += 1;
+                if kept > SEGMENTS_KEPT {
+                    return None;
+                }
                 let whole = |v: i64| u32::try_from(v).ok();
                 if let (Some(column), Some(source), Some(line), Some(source_column)) = (
                     whole(column),
@@ -113,6 +147,14 @@ impl SourceMap {
         Some(Self { sources, lines })
     }
 
+    /// About how many bytes the map takes.
+    pub(crate) fn cost(&self) -> usize {
+        let segments: usize = self.lines.iter().map(Vec::len).sum();
+        self.lines.len() * size_of::<Vec<Segment>>()
+            + segments * size_of::<Segment>()
+            + self.sources.iter().map(|s| s.len() + 24).sum::<usize>()
+    }
+
     /// Where `line` and `column` (from 0) of the generated script came
     /// from, lines and columns from 1.
     pub(crate) fn find(&self, line: u32, column: u32) -> Option<SourcePlace> {
@@ -122,9 +164,10 @@ impl SourceMap {
         let path = self.sources.get(usize::try_from(segment.source).ok()?)?;
         Some(SourcePlace {
             path: path.clone(),
-            line: segment.line + 1,
-            column: segment.source_column + 1,
+            line: segment.line.saturating_add(1),
+            column: segment.source_column.saturating_add(1),
         })
+        .filter(|place| !place.path.is_empty())
     }
 }
 
@@ -159,14 +202,23 @@ pub(crate) fn resolve(base: &str, reference: &str) -> String {
 
 /// A source as a path: bundlers' `webpack://name/./src/a.ts` and a dev
 /// server's `http://localhost:5173/src/a.ts` become `src/a.ts`; anything
-/// else stays as the map names it.
+/// else, or a path the project would refuse, stays as the map names it.
 fn project_path(source: &str, map_url: &str) -> String {
+    let path = relative(source, map_url);
+    match path.as_deref().map(RelPath::parse) {
+        Some(Ok(rel)) if !rel.as_str().is_empty() => rel.as_str().to_owned(),
+        _ => source.to_owned(),
+    }
+}
+
+fn relative(source: &str, map_url: &str) -> Option<String> {
     if let Some(rest) = source.strip_prefix("webpack://") {
         let rest = rest.split_once('/').map_or(rest, |(_, path)| path);
-        return rest
-            .trim_start_matches("./")
-            .trim_start_matches('/')
-            .to_owned();
+        return Some(
+            rest.trim_start_matches("./")
+                .trim_start_matches('/')
+                .to_owned(),
+        );
     }
     let resolved = resolve(map_url, source);
     let same = |u: &str| {
@@ -179,9 +231,9 @@ fn project_path(source: &str, map_url: &str) -> String {
     {
         let path = &resolved[same(&resolved).len()..];
         let path = path.split(['?', '#']).next().unwrap_or_default();
-        return path.trim_start_matches('/').to_owned();
+        return Some(path.trim_start_matches('/').to_owned());
     }
-    source.to_owned()
+    None
 }
 
 /// The bytes of a `data:` URL; `None` for any other.
@@ -254,5 +306,45 @@ mod tests {
         );
         assert!(SourceMap::parse(br#"{"version":2}"#, "http://h/").is_none());
         assert!(SourceMap::parse(br#"{"version":3,"mappings":"!!"}"#, "http://h/").is_none());
+    }
+
+    #[test]
+    fn a_hostile_map_is_refused_or_kept_small() {
+        let parse = |json: String| SourceMap::parse(json.as_bytes(), "http://h/a.js.map");
+        // Numbers past 35 bits.
+        let huge = r#"{"version":3,"sources":["a.ts"],"mappings":"////////////f,////////////f"}"#;
+        assert!(parse(huge.into()).is_none());
+        // A line past 32 bits is no place.
+        let far = r#"{"version":3,"sources":["a.ts"],"mappings":"AA//////fA"}"#;
+        assert!(parse(far.into()).is_some_and(|m| m.find(0, 0).is_none()));
+        // Too many lines or sources.
+        let lines = ";".repeat(LINES_KEPT + 1);
+        assert!(parse(format!(r#"{{"version":3,"mappings":"{lines}"}}"#)).is_none());
+        let sources = vec![r#""""#; SOURCES_KEPT + 1].join(",");
+        assert!(
+            parse(format!(
+                r#"{{"version":3,"sources":[{sources}],"mappings":""}}"#
+            ))
+            .is_none()
+        );
+        // A long source name is not kept, nor shown.
+        let long = "a".repeat(PATH_LIMIT + 1);
+        let map = parse(format!(
+            r#"{{"version":3,"sources":["{long}"],"mappings":"AAAA"}}"#
+        ))
+        .expect("a map");
+        assert_eq!(map.find(0, 0), None);
+        assert!(map.cost() < 1024);
+    }
+
+    #[test]
+    fn only_paths_the_project_takes_become_project_paths() {
+        let path = |s| project_path(s, "http://h/assets/a.js.map");
+        assert_eq!(path("webpack://app/./src/a.ts"), "src/a.ts");
+        assert_eq!(path("webpack://app/../x.ts"), "webpack://app/../x.ts");
+        assert_eq!(path("/src/a.ts"), "src/a.ts");
+        assert_eq!(path("file:///etc/x"), "file:///etc/x");
+        assert_eq!(path("http://other/x.ts"), "http://other/x.ts");
+        assert_eq!(path(r"webpack://app/C:\x.ts"), r"webpack://app/C:\x.ts");
     }
 }
