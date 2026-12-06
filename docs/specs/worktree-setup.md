@@ -178,14 +178,16 @@ The same file Claude Code and Codex read, so one file serves all three.
   a link), so it takes no space until one side changes it. Then
   `git update-index --refresh` hashes the clones and `git checkout -f`
   writes only what is missing or differs, so git, not the clone, decides
-  what the copy holds. Elsewhere (ext4, Windows) git checks out every file
-  as before.
+  what the copy holds; `post-checkout` then runs as after a plain
+  `git worktree add`. Elsewhere (ext4, Windows, a project on another
+  volume) git checks out every file as before.
 - Each worktree reports its size on disk, counted in the background after
   setup and after each turn, at most once a minute, in at most 2 s of
   walking (past that it says "more than N"). Where the volume tells a
   file's own bytes (APFS `ATTR_CMNEXT_PRIVATESIZE`, Linux `FIEMAP` extents
   not marked shared), only those count, so a fresh clone counts nothing
-  and the number is what removing the copy frees (`DiskUsage.exact`).
+  and the number is what removing the copy frees (`DiskUsage.exact`); a
+  hard-linked file (pnpm) or a compressed extent makes it an upper bound.
   Elsewhere cloned blocks count in full, so the number is an upper bound;
   the UI says "up to".
 - The Agents panel shows it on each worker, and the project's total next

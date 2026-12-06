@@ -85,7 +85,7 @@ pub(crate) fn private_bytes(path: &Path) -> Option<u64> {
 #[cfg(target_os = "linux")]
 pub(crate) fn private_bytes(path: &Path) -> Option<u64> {
     use rustix::fs::{FileType, Mode, OFlags, fstat, open};
-    use rustix::ioctl::{Opcode, Updater, ioctl};
+    use rustix::ioctl::{Opcode, Updater, ioctl, opcode};
 
     /// `struct fiemap_extent` (`<linux/fiemap.h>`).
     #[repr(C)]
@@ -99,6 +99,19 @@ pub(crate) fn private_bytes(path: &Path) -> Option<u64> {
         reserved: [u32; 3],
     }
     const EXTENTS: usize = 64;
+    /// At most this many asks of one file: an agent can make a sparse file
+    /// of millions of extents cheaply.
+    const ROUNDS: usize = 64;
+    /// `struct fiemap` itself, which the ioctl's number is made from.
+    #[repr(C)]
+    struct Header {
+        start: u64,
+        length: u64,
+        flags: u32,
+        mapped: u32,
+        count: u32,
+        reserved: u32,
+    }
     /// `struct fiemap` with room for [`EXTENTS`] extents.
     #[repr(C)]
     struct Map {
@@ -111,8 +124,10 @@ pub(crate) fn private_bytes(path: &Path) -> Option<u64> {
         extents: [Extent; EXTENTS],
     }
     /// `_IOWR('f', 11, struct fiemap)`.
-    const FS_IOC_FIEMAP: Opcode = 0xC020_660B;
+    const FS_IOC_FIEMAP: Opcode = opcode::read_write::<Header>(b'f', 11);
     const LAST: u32 = 0x0000_0001;
+    /// Compressed or otherwise encoded: its length is not what it takes.
+    const ENCODED: u32 = 0x0000_0008;
     const SHARED: u32 = 0x0000_2000;
 
     let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
@@ -122,7 +137,7 @@ pub(crate) fn private_bytes(path: &Path) -> Option<u64> {
     }
     let mut private = 0;
     let mut start = 0;
-    loop {
+    for _ in 0..ROUNDS {
         let mut map = Map {
             start,
             length: u64::MAX,
@@ -140,15 +155,23 @@ pub(crate) fn private_bytes(path: &Path) -> Option<u64> {
             return Some(private);
         }
         for extent in &map.extents[..mapped] {
+            if extent.flags & ENCODED != 0 {
+                return None;
+            }
             if extent.flags & SHARED == 0 {
                 private += extent.length;
             }
             if extent.flags & LAST != 0 {
                 return Some(private);
             }
-            start = extent.logical.saturating_add(extent.length);
+            let next = extent.logical.saturating_add(extent.length);
+            if next <= start {
+                return None;
+            }
+            start = next;
         }
     }
+    None
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]

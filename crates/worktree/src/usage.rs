@@ -35,8 +35,9 @@ pub(crate) fn usage(dir: &Path, budget: Duration) -> DiskUsage {
             let Ok(meta) = entry.metadata() else {
                 continue;
             };
-            let private = meta
-                .is_file()
+            // A hard link's blocks stay while another name holds them
+            // (pnpm's `node_modules`), so they are not the folder's own.
+            let private = (meta.is_file() && links(&meta) == 1)
                 .then(|| crate::private::private_bytes(&entry.path()))
                 .flatten();
             usage.exact &= private.is_some() || !meta.is_file();
@@ -71,6 +72,17 @@ fn on_disk(meta: &Metadata) -> u64 {
     meta.len()
 }
 
+#[cfg(unix)]
+fn links(meta: &Metadata) -> u64 {
+    use std::os::unix::fs::MetadataExt as _;
+    meta.nlink()
+}
+
+#[cfg(not(unix))]
+fn links(_: &Metadata) -> u64 {
+    1
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -96,6 +108,21 @@ mod tests {
         let cut = usage(dir, Duration::ZERO);
         assert!(!cut.complete);
         assert!(cut.bytes < full.bytes);
+    }
+
+    /// Exact where the volume tells each file's own bytes; a hard link's
+    /// blocks are shared with its other name, so never.
+    #[cfg(unix)]
+    #[test]
+    fn the_size_is_exact_only_when_every_files_own_bytes_are_known() {
+        let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let dir = tmp.path();
+        put(dir, "a.bin", &"a".repeat(10_000));
+        let known = crate::private::private_bytes(&dir.join("a.bin")).is_some();
+        assert_eq!(usage(dir, Duration::from_secs(2)).exact, known);
+
+        std::fs::hard_link(dir.join("a.bin"), dir.join("b.bin")).unwrap_or_else(|e| panic!("{e}"));
+        assert!(!usage(dir, Duration::from_secs(2)).exact);
     }
 
     #[cfg(unix)]

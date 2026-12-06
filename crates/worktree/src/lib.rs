@@ -185,7 +185,7 @@ fn create_with(
     }
     // Where the volume clones, tracked files come from the main checkout.
     #[cfg(unix)]
-    let cloning = tracked::prepare(dir, clone)?;
+    let cloning = tracked::prepare(root, dir, clone)?;
     #[cfg(not(unix))]
     let cloning = false;
     // Locked for its whole life, so `git worktree prune` (also run by
@@ -203,10 +203,14 @@ fn create_with(
         return Err(e);
     }
     #[cfg(unix)]
-    if cloning && let Err(e) = tracked::fill(root, dir, &base, clone) {
-        let _ = remove(root, dir, &[]);
-        let _ = Git::new(root, "branch").args(["-D", "--", branch]).output();
-        return Err(e);
+    if cloning {
+        if let Err(e) = tracked::fill(root, dir, &base, clone) {
+            let _ = remove(root, dir, &[]);
+            let _ = Git::new(root, "branch").args(["-D", "--", branch]).output();
+            return Err(e);
+        }
+        // A failing hook keeps the worktree, as `git worktree add` does.
+        tracked::post_checkout(dir, &base)?;
     }
     Ok(WorktreeInfo {
         path: dir.to_path_buf(),

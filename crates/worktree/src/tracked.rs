@@ -21,8 +21,9 @@ use crate::include::{Clone, unix};
 
 const PROBE: &str = ".ovra-clone-probe";
 
-/// Makes the empty folder `dir` and answers whether `clone` works in it.
-pub(crate) fn prepare(dir: &Path, clone: Clone) -> Result<bool> {
+/// Makes the empty folder `dir` and answers whether `clone` works in it and
+/// it is on the same volume as the main checkout at `root`.
+pub(crate) fn prepare(root: &Path, dir: &Path, clone: Clone) -> Result<bool> {
     let made = |what: &str, e: std::io::Error| {
         git::internal(format!("cannot make {}: {what}: {e}", dir.display()))
     };
@@ -30,6 +31,10 @@ pub(crate) fn prepare(dir: &Path, clone: Clone) -> Result<bool> {
         std::fs::create_dir_all(parent).map_err(|e| made("its folder", e))?;
     }
     std::fs::create_dir(dir).map_err(|e| made("it", e))?;
+    let device = |path: &Path| rustix::fs::stat(path).map(|s| s.st_dev).ok();
+    if device(root).is_none() || device(root) != device(dir) {
+        return Ok(false);
+    }
     let probe = dir.join(PROBE);
     let works = (|| {
         let mut file = File::create_new(&probe)?;
@@ -54,21 +59,38 @@ pub(crate) fn prepare(dir: &Path, clone: Clone) -> Result<bool> {
 }
 
 /// Fills the worktree `dir`, made with `git worktree add --no-checkout` at
-/// `base`, from the main checkout at `root`: clones first, then
-/// `git checkout -f`, which writes what is missing or not the base's and
-/// runs the person's `post-checkout` hook as `git worktree add` would.
+/// `base`, from the main checkout at `root`: clones first (only a help: a
+/// failure leaves every file to git), then `git checkout -f`, which writes
+/// what is missing or not the base's. No hook runs: [`post_checkout`] runs
+/// the person's as `git worktree add` would.
 pub(crate) fn fill(root: &Path, dir: &Path, base: &str, clone: Clone) -> Result<()> {
-    let cloned = clone_same(root, dir, base, clone)?;
-    Git::new(dir, "read-tree").arg("HEAD").run()?;
+    let cloned = clone_same(root, dir, base, clone).unwrap_or(0);
+    // Every entry's stat is checked, whatever the person's config says.
+    let git = |sub: &str| {
+        Git::without_hooks(dir, sub)
+            .env("GIT_CONFIG_COUNT", "1")
+            .env("GIT_CONFIG_KEY_0", "core.ignoreStat")
+            .env("GIT_CONFIG_VALUE_0", "false")
+    };
+    git("read-tree").arg("HEAD").run()?;
     if cloned > 0 {
         // Hashes each clone once and records its stat, so the checkout
         // leaves the ones that match alone; exits 1 when some do not.
-        Git::new(dir, "update-index")
-            .args(["-q", "--refresh"])
-            .output()?;
+        git("update-index").args(["-q", "--refresh"]).output()?;
     }
-    Git::new(dir, "checkout").args(["-f", "-q"]).run()?;
+    git("checkout").args(["-f", "-q"]).run()?;
     Ok(())
+}
+
+/// The person's `post-checkout` hook in the new worktree `dir` at `base`,
+/// with the arguments `git worktree add` gives it (no earlier commit).
+pub(crate) fn post_checkout(dir: &Path, base: &str) -> Result<()> {
+    let none = "0".repeat(base.len());
+    Git::new(dir, "hook")
+        .args(["run", "--ignore-missing", "post-checkout", "--"])
+        .args([none.as_str(), base, "1"])
+        .run()
+        .map(drop)
 }
 
 /// Clones each regular tracked file of `base` that the main checkout still
@@ -111,7 +133,7 @@ fn clone_same(root: &Path, dir: &Path, base: &str, clone: Clone) -> Result<usize
             Some("100755") => 0o755,
             _ => continue,
         };
-        if changed.contains(path) || path.split('/').any(|p| p.eq_ignore_ascii_case(".git")) {
+        if changed.contains(path) {
             continue;
         }
         if one(&from, &to, path, Mode::from_raw_mode(mode), clone).is_ok() {
@@ -124,6 +146,11 @@ fn clone_same(root: &Path, dir: &Path, base: &str, clone: Clone) -> Result<usize
 /// Clones the file at `path` below `from` to the same place below `to`,
 /// never through a link on either side, and only a regular file.
 fn one(from: &OwnedFd, to: &OwnedFd, path: &str, mode: Mode, clone: Clone) -> std::io::Result<()> {
+    // Only plain names: a tree an agent wrote may hold `..`.
+    let odd = |p: &str| p.is_empty() || p == "." || p == ".." || p.eq_ignore_ascii_case(".git");
+    if path.split('/').any(odd) {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
     let (from, name) = unix::parent(from, path, false)?;
     let (to, _) = unix::parent(to, path, true)?;
     let source = openat(&from, name, unix::SOURCE, Mode::empty())?;
@@ -244,17 +271,65 @@ mod tests {
 
         assert!(super::one(&from, &to, "sub/secret.txt", mode, fake_clone).is_err());
         assert!(super::one(&from, &to, "file.txt", mode, fake_clone).is_err());
+        put(tmp.path(), "above.txt", "above\n");
+        for odd in [
+            "../above.txt",
+            "./top.txt",
+            "a//top.txt",
+            ".git/config",
+            "sub/../top.txt",
+        ] {
+            assert!(
+                super::one(&from, &to, odd, mode, fake_clone).is_err(),
+                "{odd}"
+            );
+        }
+        assert_eq!(read(tmp.path(), "above.txt").as_deref(), Some("above\n"));
+        assert_eq!(fs::read_dir(&dir).map(Iterator::count).ok(), Some(0));
         assert!(super::one(&from, &to, "top.txt", mode, fake_clone).is_ok());
         assert!(!dir.join("file.txt").exists());
         assert!(!dir.join("sub/secret.txt").exists());
         assert_eq!(read(&dir, "top.txt").as_deref(), Some("top\n"));
     }
 
+    /// The person's `post-checkout` runs once, as after `git worktree add`;
+    /// when it fails the worktree stays, as git leaves it.
+    #[test]
+    fn the_post_checkout_hook_runs_as_after_a_plain_add() {
+        let repo = Repo::new(&[("a.txt", "a\n")]);
+        let hooks = repo.tmp.path().join("hooks");
+        let log = repo.tmp.path().join("hook.log");
+        let script = format!("#!/bin/sh\necho \"$@\" >> '{}'\nexit 1\n", log.display());
+        put(&hooks, "post-checkout", &script);
+        fs::set_permissions(
+            hooks.join("post-checkout"),
+            fs::Permissions::from_mode(0o755),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        git(
+            &repo.root,
+            &["config", "core.hooksPath", &hooks.to_string_lossy()],
+        );
+        let dir = repo.worktree_dir();
+
+        let made = crate::create_with(&repo.root, &dir, "ovra/t1", "HEAD", fake_clone);
+
+        assert!(made.is_err());
+        let head = git(&repo.root, &["rev-parse", "HEAD"]);
+        let zero = "0".repeat(head.trim().len());
+        assert_eq!(
+            fs::read_to_string(&log).ok(),
+            Some(format!("{zero} {} 1\n", head.trim()))
+        );
+        assert_eq!(read(&dir, "a.txt").as_deref(), Some("a\n"));
+        assert!(untouched(&dir, "a.txt"));
+    }
+
     #[test]
     fn without_cloning_the_worktree_is_checked_out_as_before() {
         let repo = Repo::new(&[("a.txt", "a\n")]);
         let dir = repo.worktree_dir();
-        assert!(super::prepare(&dir, never).is_ok_and(|works| !works));
+        assert!(super::prepare(&repo.root, &dir, never).is_ok_and(|works| !works));
         fs::remove_dir(&dir).unwrap_or_else(|e| panic!("{e}"));
 
         crate::create_with(&repo.root, &dir, "ovra/t1", "HEAD", never)
