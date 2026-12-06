@@ -666,7 +666,7 @@ mod windows_tests {
             args: vec![
                 "/c".into(),
                 format!(
-                    "{} /d /c waitfor /t 30 ovra-never-{id:016x}",
+                    "{} /d /c waitfor /t 30 ovranever{id:016x}",
                     dir.join(&image).display()
                 )
                 .into(),
