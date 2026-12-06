@@ -611,15 +611,6 @@ mod windows_tests {
 
     use super::*;
 
-    /// Whether a program named `image` runs on this computer.
-    fn runs(image: &str) -> bool {
-        let out = std::process::Command::new(system32("tasklist.exe"))
-            .args(["/FI", &format!("IMAGENAME eq {image}"), "/NH"])
-            .output()
-            .expect("tasklist");
-        String::from_utf8_lossy(&out.stdout).contains(image)
-    }
-
     fn pod(dir: &Path) -> PodSpec {
         PodSpec {
             project: ovra_core::protocol::projects::ProjectId("p".into()),
@@ -643,7 +634,7 @@ mod windows_tests {
         }
     }
 
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_slow_steps_whole_tree_ends_at_its_timeout() {
         let dir = std::env::temp_dir();
         // A cmd.exe under a name no other program has, started by cmd.exe by
@@ -652,8 +643,10 @@ mod windows_tests {
         let id = rand::random::<u64>();
         let image = format!("ovra-wait-{id:016x}.exe");
         std::fs::copy(system32("cmd.exe"), dir.join(&image)).expect("test setup");
-        // Its messages live beside it, one folder per language: a copy without them exits at once.
-        for entry in std::fs::read_dir(system32("")).expect("system32").flatten() {
+        let began = Instant::now();
+        // Its messages live beside it, one folder per language (`en-US`): a copy without them exits at once.
+        let languages = std::fs::read_dir(system32("")).expect("system32").flatten();
+        for entry in languages.filter(|e| e.file_name().to_string_lossy().contains('-')) {
             let mui = entry.path().join("cmd.exe.mui");
             if mui.is_file() {
                 let lang = dir.join(entry.file_name());
@@ -678,34 +671,38 @@ mod windows_tests {
             line,
             timeout: Duration::from_millis(500),
         }];
+        eprintln!("ready after {:?}", began.elapsed());
         let lines = Arc::new(Lines::default());
         // Within the test's 3 s: a step that ends late says so rather than being killed.
-        let end = tokio::time::timeout(
-            Duration::from_millis(1500),
-            Direct::default().setup(pod(&dir), steps, lines.clone()),
-        )
-        .await
-        .unwrap_or_else(|_| {
-            panic!(
-                "setup went on after its step's timeout: {:?}",
-                lock(&lines.0)
-            )
-        });
+        // On a task of its own, so a setup that blocks its thread cannot hold the timeout too.
+        let pod = pod(&dir);
+        let sink = lines.clone();
+        let run = tokio::spawn(async move { Direct::default().setup(pod, steps, sink).await });
+        let end = tokio::time::timeout(Duration::from_millis(1500), run)
+            .await
+            .map(|joined| joined.expect("setup panicked"))
+            .unwrap_or_else(|_| {
+                panic!(
+                    "setup went on after its step's timeout: {:?}",
+                    lock(&lines.0)
+                )
+            });
         assert_eq!(
             end.expect("ran"),
             SetupEnd::TimedOut { step: 0 },
             "{:?}",
             lock(&lines.0)
         );
+        eprintln!("setup ended after {:?}", began.elapsed());
+        // A running program's file cannot be removed on Windows: gone, no copy runs.
         let start = Instant::now();
-        while runs(&image) {
+        while std::fs::remove_file(dir.join(&image)).is_err() {
             assert!(
                 start.elapsed() < Duration::from_secs(1),
                 "it outlived its step"
             );
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        let _ = std::fs::remove_file(dir.join(&image));
     }
 
     #[derive(Debug, Default)]
