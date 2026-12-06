@@ -1315,7 +1315,7 @@
   },
   {
     "name": "simulator_list",
-    "description": "The iOS simulators on the person's Mac, running ones first; only in a project that is a mobile app. can_tap is false until the person installs AXe.",
+    "description": "The iOS simulators on the person's Mac, running ones first; only in a project that is a mobile app. owner says whose each is: free (not running: simulator_boot starts it for you), this_project (use it), this_projects_agents (started by this project's agents: use it, simulator_shutdown when done), someone_else (running for the person or another project: using it asks the person first; prefer starting a free one). can_tap is false until the person installs AXe.",
     "inputSchema": {
       "type": "object",
       "properties": {},
@@ -1325,7 +1325,19 @@
   },
   {
     "name": "simulator_boot",
-    "description": "Starts a simulator without a window and waits until it is up. The person sees it in Ovra's Simulator tab.",
+    "description": "Starts a simulator without a window and waits until it is up, while others run too. The person sees it in Ovra's Simulator tab. For one running already, asks the person whether you may use it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "device_id": { "type": "string", "description": "From simulator_list." }
+      },
+      "required": ["device_id"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "simulator_shutdown",
+    "description": "Stops a simulator this project's agents started (owner this_projects_agents), once you no longer need it. The person's and other projects' simulators run on.",
     "inputSchema": {
       "type": "object",
       "properties": {

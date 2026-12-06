@@ -51,4 +51,4 @@ pub mod untrusted;
 pub use crate::context::names_secret;
 pub use crate::core::{Client, Core, CoreBuilder};
 pub use crate::orchestration::{Output, Pick, PushArgs, Pushed, Settle, Started, WorkerState};
-pub use crate::simulator::AgentInput;
+pub use crate::simulator::{AgentInput, AgentSimulators, SimOwner};

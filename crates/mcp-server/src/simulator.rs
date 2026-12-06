@@ -87,6 +87,7 @@ pub(crate) async fn call(
     let answer = match name {
         "simulator_list" => list(core, caller, arguments).await,
         "simulator_boot" => boot(core, caller, arguments).await,
+        "simulator_shutdown" => shutdown(core, caller, arguments).await,
         "simulator_screenshot" => screenshot(core, caller, arguments).await,
         "simulator_install" => install(core, caller, arguments).await,
         "simulator_launch" => launch(core, caller, arguments).await,
@@ -112,7 +113,7 @@ async fn list(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<
     let devices: Vec<Value> = found
         .devices
         .iter()
-        .map(|d| json!({"device_id": d.id, "name": d.name, "runtime": d.runtime, "running": d.booted}))
+        .map(|(d, owner)| json!({"device_id": d.id, "name": d.name, "runtime": d.runtime, "running": d.booted, "owner": owner.as_str()}))
         .collect();
     Ok(said(&json!({"devices": devices, "can_tap": found.touch})))
 }
@@ -123,6 +124,18 @@ async fn boot(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<
         .await
         .map_err(failed)?;
     Ok(said(&json!({"device_id": device_id, "running": true})))
+}
+
+async fn shutdown(
+    core: &Core,
+    caller: &ToolCaller,
+    arguments: Value,
+) -> Result<Vec<Value>, String> {
+    let Device { device_id } = parse(arguments)?;
+    core.simulator_shutdown(caller, &device(&device_id)?)
+        .await
+        .map_err(failed)?;
+    Ok(said(&json!({"device_id": device_id, "running": false})))
 }
 
 async fn install(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {

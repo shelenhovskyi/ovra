@@ -53,6 +53,7 @@ const OVRA: Record<string, string> = {
   browser_eval: "Evaluate a script in the page",
   simulator_list: "List the simulators",
   simulator_boot: "Start a simulator",
+  simulator_shutdown: "Stop a simulator",
   simulator_screenshot: "Take a simulator screenshot",
   simulator_tap: "Tap on the simulator",
   simulator_swipe: "Swipe on the simulator",

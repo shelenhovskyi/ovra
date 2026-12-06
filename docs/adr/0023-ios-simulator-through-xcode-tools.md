@@ -53,8 +53,13 @@ the app running in Apple's iOS Simulator beside the conversation. Options
     mobile app, checked on every call;
   - only simulators started or shared for its project: in the project's
     Simulator tab (Start, or "Let agents use it" for one already running)
-    or by its own agents; one at a time per project; a simulator someone
-    else runs is never reached;
+    or by its own agents, several at once; a simulator someone else runs
+    (the person, or another project) is reached only once the person
+    answers Allow on the agent's question for it (amended 2026-12-06, the
+    owner asked that agents ask instead of the person guessing), and a
+    session refused is not asked again;
+  - `simulator_shutdown` stops only a simulator the project's agents
+    booted, never the person's;
   - a research session only lists and looks; a planning session cannot
     boot, tap or type;
   - taps and swipes are in pixels of the agent's own latest screenshot and

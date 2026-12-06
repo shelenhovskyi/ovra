@@ -1,8 +1,9 @@
 //! The iOS Simulator in the side panel (`simulator.*`, ADR 0023): the
 //! service finds and drives simulators; the core adds whether a project
 //! looks like a mobile app, which simulators a project's agents may use
-//! (those started or shared in its Simulator tab, or booted by its agents),
-//! and checks every input.
+//! (those started or shared in its Simulator tab, booted by its agents, or
+//! running ones the person let them use when they asked), and checks every
+//! input.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -17,7 +18,7 @@ use crate::protocol::permissions::Decision;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::secrets::SecretInfo;
 use crate::protocol::simulator::{
-    DeviceId, SCREEN_SPAN, SimFound, SimInput, SimKey, SimScreen, SimulatorRequest,
+    DeviceId, SCREEN_SPAN, SimDevice, SimFound, SimInput, SimKey, SimScreen, SimulatorRequest,
     SimulatorResponse, SimulatorStatus,
 };
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
@@ -25,6 +26,9 @@ use crate::services::ToolCaller;
 
 /// The question a sandboxed session asks before its build runs.
 pub(crate) const RUN_BUILD: &str = "RunBuild";
+/// The question an agent asks before it uses a running simulator that is
+/// not its project's.
+pub(crate) const USE_SIMULATOR: &str = "UseSimulator";
 
 #[derive(Debug, Default)]
 pub(crate) struct State {
@@ -46,6 +50,15 @@ pub(crate) struct State {
     may_run: Mutex<HashSet<SessionId>>,
     /// Held while a session's question about running its build waits.
     run_gates: Mutex<HashMap<SessionId, Arc<tokio::sync::Mutex<()>>>>,
+    /// The simulators each project's agents booted: only they may shut
+    /// them down.
+    agents_booted: Mutex<HashMap<DeviceId, ProjectId>>,
+    /// Held while the person is asked about a running simulator, so two
+    /// agents wanting it ask once.
+    use_gates: Mutex<HashMap<DeviceId, Arc<tokio::sync::Mutex<()>>>>,
+    /// Running simulators the person did not let a session use: it is not
+    /// asked again.
+    refused: Mutex<HashSet<(SessionId, DeviceId)>>,
 }
 
 impl State {
@@ -67,13 +80,12 @@ impl State {
         self.shots.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Gives `device` to `project`'s agents, in place of any other it had,
-    /// or with `None` to nobody's.
+    /// Gives `device` to `project`'s agents, besides the others it has, or
+    /// with `None` to nobody's.
     fn share(&self, device: &DeviceId, project: Option<&ProjectId>) {
         let mut shared = self.shared();
         match project {
             Some(project) => {
-                shared.retain(|_, p| p != project);
                 shared.insert(device.clone(), project.clone());
             }
             None => {
@@ -82,12 +94,23 @@ impl State {
         }
     }
 
+    fn agents_booted(&self) -> MutexGuard<'_, HashMap<DeviceId, ProjectId>> {
+        self.agents_booted
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn refused(&self) -> MutexGuard<'_, HashSet<(SessionId, DeviceId)>> {
+        self.refused.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Forgets every shared simulator that no longer runs: one shut down
     /// elsewhere and started again (from Xcode, for another project) is
     /// nobody's.
     fn forget_stopped(&self, found: &SimFound) {
-        self.shared()
-            .retain(|device, _| found.devices.iter().any(|d| &d.id == device && d.booted));
+        let running = |device: &DeviceId| found.devices.iter().any(|d| &d.id == device && d.booted);
+        self.shared().retain(|device, _| running(device));
+        self.agents_booted().retain(|device, _| running(device));
     }
 
     fn shared_with(&self, project: &ProjectId) -> Vec<DeviceId> {
@@ -150,6 +173,7 @@ pub(crate) async fn handle(
         SimulatorRequest::Shutdown { device } => {
             service.shutdown(&device).await?;
             core.simulator_state().share(&device, None);
+            core.simulator_state().agents_booted().remove(&device);
             Ok(Response::Ok(OkResponse::Ok))
         }
         SimulatorRequest::Screen { device } => service
@@ -236,46 +260,131 @@ pub(crate) fn looks_mobile(entries: &[DirEntry]) -> bool {
     })
 }
 
+/// Whose a simulator is, as an agent's `simulator_list` says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SimOwner {
+    /// Not running: `simulator_boot` starts it for the caller's project.
+    Free,
+    /// Started or shared in the caller's project's Simulator tab, or let
+    /// use by the person.
+    ThisProject,
+    /// Booted by the caller's project's agents: `simulator_shutdown` stops it.
+    ThisProjectsAgents,
+    /// Running for the person or another project: using it asks the person.
+    SomeoneElse,
+}
+
+impl SimOwner {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Free => "free",
+            Self::ThisProject => "this_project",
+            Self::ThisProjectsAgents => "this_projects_agents",
+            Self::SomeoneElse => "someone_else",
+        }
+    }
+}
+
+/// What `simulator_list` shows an agent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentSimulators {
+    pub devices: Vec<(SimDevice, SimOwner)>,
+    /// Whether taps and typing work (AXe installed).
+    pub touch: bool,
+}
+
 /// The `simulator_*` IDE tools (ADR 0023): a worker of a project that looks
-/// like a mobile app sees and drives the simulators its project started or
-/// shared, one booted at a time. A research session only looks.
+/// like a mobile app boots simulators of its own, uses those its project
+/// started or shared, and asks the person before it uses another running
+/// one. A research session only looks.
 impl Core {
-    /// `simulator_list`.
-    pub async fn simulator_list(&self, caller: &ToolCaller) -> Result<SimFound, ProtocolError> {
-        agent_may(self, caller, false).await
+    /// `simulator_list`, with whose each simulator is.
+    pub async fn simulator_list(
+        &self,
+        caller: &ToolCaller,
+    ) -> Result<AgentSimulators, ProtocolError> {
+        let found = agent_may(self, caller, false).await?;
+        let state = self.simulator_state();
+        let ours = state.shared_with(&caller.project);
+        let booted = state.agents_booted().clone();
+        let devices = found
+            .devices
+            .into_iter()
+            .map(|d| {
+                let owner = if !d.booted {
+                    SimOwner::Free
+                } else if !ours.contains(&d.id) {
+                    SimOwner::SomeoneElse
+                } else if booted.get(&d.id) == Some(&caller.project) {
+                    SimOwner::ThisProjectsAgents
+                } else {
+                    SimOwner::ThisProject
+                };
+                (d, owner)
+            })
+            .collect();
+        Ok(AgentSimulators {
+            devices,
+            touch: found.touch,
+        })
     }
 
-    /// `simulator_boot`: the project's agents may use the simulator after.
-    /// Refused while another of the project's simulators runs, and for one
-    /// running that is not the project's.
+    /// `simulator_boot`: starts a simulator for the project's agents, while
+    /// others run too. One running already is the project's if the person
+    /// lets the caller use it.
     pub async fn simulator_boot(
         &self,
         caller: &ToolCaller,
         device: &DeviceId,
     ) -> Result<(), ProtocolError> {
-        let _one = self.simulator_state().booting.lock().await;
         let found = agent_may(self, caller, true).await?;
-        let ours = self.simulator_state().shared_with(&caller.project);
-        let other = found
-            .devices
-            .iter()
-            .find(|d| d.booted && &d.id != device && ours.contains(&d.id));
-        if let Some(other) = other {
+        let listed = listed(&found, device)?;
+        if listed.booted {
+            return self.ask_to_use(caller, listed).await;
+        }
+        let state = self.simulator_state();
+        // Two workers starting one at once start it once.
+        let one = state.booting.lock().await;
+        let found = self.simulators().find().await?;
+        if listed_running(&found, device) {
+            drop(one);
+            return self.ask_to_use(caller, listed).await;
+        }
+        self.simulators().boot(device).await?;
+        state.share(device, Some(&caller.project));
+        state
+            .agents_booted()
+            .insert(device.clone(), caller.project.clone());
+        Ok(())
+    }
+
+    /// `simulator_shutdown`: stops a simulator the project's agents booted;
+    /// the person's and other projects' run on.
+    pub async fn simulator_shutdown(
+        &self,
+        caller: &ToolCaller,
+        device: &DeviceId,
+    ) -> Result<(), ProtocolError> {
+        let found = agent_may(self, caller, true).await?;
+        let listed = listed(&found, device)?;
+        if !listed.booted {
+            return Ok(());
+        }
+        let state = self.simulator_state();
+        if state.agents_booted().get(device) != Some(&caller.project) {
             return Err(ProtocolError::new(
-                ErrorCode::Conflict,
+                ErrorCode::Forbidden,
                 format!(
-                    "one simulator at a time: {} ({}) runs already",
-                    other.name,
-                    other.id.as_str()
+                    "{} was not started by this project's agents: leave it running, the person stops it",
+                    listed.name
                 ),
             ));
         }
-        let running = found.devices.iter().any(|d| &d.id == device && d.booted);
-        if running && !ours.contains(device) {
-            return Err(not_shared());
-        }
-        self.simulators().boot(device).await?;
-        self.simulator_state().share(device, Some(&caller.project));
+        let acting = state.acting(device);
+        let _acting = acting.lock().await;
+        self.simulators().shutdown(device).await?;
+        state.share(device, None);
+        state.agents_booted().remove(device);
         Ok(())
     }
 
@@ -285,8 +394,8 @@ impl Core {
         caller: &ToolCaller,
         device: &DeviceId,
     ) -> Result<SimScreen, ProtocolError> {
-        agent_may(self, caller, false).await?;
-        self.shared_with_caller(caller, device)?;
+        let found = agent_may(self, caller, false).await?;
+        self.may_use(caller, &found, device).await?;
         let screen = self.simulators().screen(device).await?;
         self.simulator_state().shots().insert(
             (caller.session.clone(), device.clone()),
@@ -303,8 +412,8 @@ impl Core {
         device: &DeviceId,
         input: AgentInput,
     ) -> Result<(), ProtocolError> {
-        agent_may(self, caller, true).await?;
-        self.shared_with_caller(caller, device)?;
+        let found = agent_may(self, caller, true).await?;
+        self.may_use(caller, &found, device).await?;
         let input = match input {
             AgentInput::Text(text) => SimInput::Text { text },
             AgentInput::Key { key, times } => SimInput::Key { key, times },
@@ -339,8 +448,8 @@ impl Core {
         device: &DeviceId,
         app: &str,
     ) -> Result<(), ProtocolError> {
-        agent_may(self, caller, true).await?;
-        self.shared_with_caller(caller, device)?;
+        let found = agent_may(self, caller, true).await?;
+        self.may_use(caller, &found, device).await?;
         let rel = RelPath::parse(app)?;
         if !app.ends_with(".app") {
             return Err(ProtocolError::new(
@@ -372,8 +481,8 @@ impl Core {
         device: &DeviceId,
         bundle: &str,
     ) -> Result<(), ProtocolError> {
-        agent_may(self, caller, true).await?;
-        self.shared_with_caller(caller, device)?;
+        let found = agent_may(self, caller, true).await?;
+        self.may_use(caller, &found, device).await?;
         if !bundle_id(bundle) {
             return Err(ProtocolError::new(
                 ErrorCode::BadRequest,
@@ -397,8 +506,8 @@ impl Core {
         name: Option<&str>,
         at: (u32, u32),
     ) -> Result<(), ProtocolError> {
-        agent_may(self, caller, true).await?;
-        self.shared_with_caller(caller, device)?;
+        let found = agent_may(self, caller, true).await?;
+        self.may_use(caller, &found, device).await?;
         let at = self.on_screen(caller, device, at)?;
         let (store, project) = (self.secrets_store(), caller.project.clone());
         let passwords: Vec<SecretInfo> = crate::secrets::blocking(move || store.list(&project))
@@ -506,21 +615,84 @@ impl Core {
         Ok(())
     }
 
-    /// Refuses a simulator not started or shared for the caller's project.
-    fn shared_with_caller(
+    /// Lets the caller use `device` if it runs and is its project's, or once
+    /// the person lets it.
+    async fn may_use(
         &self,
         caller: &ToolCaller,
+        found: &SimFound,
         device: &DeviceId,
     ) -> Result<(), ProtocolError> {
-        if self
-            .simulator_state()
-            .shared_with(&caller.project)
-            .contains(device)
-        {
-            Ok(())
-        } else {
-            Err(not_shared())
+        let listed = listed(found, device)?;
+        if !listed.booted {
+            return Err(ProtocolError::new(
+                ErrorCode::Conflict,
+                format!(
+                    "{} is not running: start it with simulator_boot",
+                    listed.name
+                ),
+            ));
         }
+        self.ask_to_use(caller, listed).await
+    }
+
+    /// A running simulator not the caller's project's: asks the person once
+    /// whether the caller may use it, and shares it with the project if so.
+    async fn ask_to_use(
+        &self,
+        caller: &ToolCaller,
+        device: &SimDevice,
+    ) -> Result<(), ProtocolError> {
+        let state = self.simulator_state();
+        let ours = |state: &State| state.shared_with(&caller.project).contains(&device.id);
+        if ours(state) {
+            return Ok(());
+        }
+        let gate = state
+            .use_gates
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(device.id.clone())
+            .or_default()
+            .clone();
+        let _gate = gate.lock().await;
+        if ours(state) {
+            return Ok(());
+        }
+        let key = (caller.session.clone(), device.id.clone());
+        let refused = || {
+            ProtocolError::new(
+                ErrorCode::Forbidden,
+                format!(
+                    "the person did not let you use {}: start one that is not running with simulator_boot",
+                    device.name
+                ),
+            )
+        };
+        if state.refused().contains(&key) {
+            return Err(refused());
+        }
+        let host = AgentHost::new(
+            caller.session.clone(),
+            caller.project.clone(),
+            self.sessions().clone(),
+            self.sink(),
+        );
+        let tool = ToolRequest {
+            name: USE_SIMULATOR.to_owned(),
+            input: serde_json::json!({"device": device.name, "device_id": device.id}),
+            call: ToolCall::default(),
+            written: None,
+        };
+        let title = format!("Use the {} simulator that is running", device.name);
+        let never = |_: Option<&Path>, _: Option<&_>| None.into();
+        let answer = host.ask_person(&tool, Some(title), None, never).await;
+        if answer.decision != Decision::Allow {
+            state.refused().insert(key);
+            return Err(refused());
+        }
+        state.share(&device.id, Some(&caller.project));
+        Ok(())
     }
 
     /// A pixel of the caller's latest screenshot of `device` in
@@ -553,11 +725,22 @@ impl Core {
     }
 }
 
-fn not_shared() -> ProtocolError {
-    ProtocolError::new(
-        ErrorCode::Forbidden,
-        "this simulator is not this project's: start one with simulator_boot, or ask the person to share it in the Simulator tab",
-    )
+/// The simulator `device` of `found`.
+fn listed<'a>(found: &'a SimFound, device: &DeviceId) -> Result<&'a SimDevice, ProtocolError> {
+    found
+        .devices
+        .iter()
+        .find(|d| &d.id == device)
+        .ok_or_else(|| {
+            ProtocolError::new(
+                ErrorCode::NotFound,
+                "no simulator has this device_id: take one from simulator_list",
+            )
+        })
+}
+
+fn listed_running(found: &SimFound, device: &DeviceId) -> bool {
+    found.devices.iter().any(|d| &d.id == device && d.booted)
 }
 
 /// A bundle id as Info.plist has it: 1 to 255 letters, digits, dots and

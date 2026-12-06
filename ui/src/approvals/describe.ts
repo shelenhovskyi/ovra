@@ -108,6 +108,26 @@ export function describeTool(
       };
     }
   }
+  if (tool === USE_SIMULATOR_TOOL) {
+    const device = str(input, "device") ?? "a";
+    return {
+      action: `Use the ${device} simulator that is running`,
+      object: "",
+      details: [
+        {
+          label: "what happens",
+          text: "The agent sees its screen, taps and types in it while it runs. You or another project started it.",
+        },
+      ],
+    };
+  }
+  if (tool === RUN_BUILD_TOOL) {
+    return {
+      action: "Run this task's build in the simulator",
+      object: "",
+      details: [{ label: "what happens", text: "The app runs as you, outside the sandbox." }],
+    };
+  }
   const ide = isIdeTool(tool) ? describeIdeTool(tool.slice(IDE_PREFIX.length), input, part) : null;
   if (ide) return { action: ide, object: "", details: pick("task", "text", "summary", "path") };
   if (kind === "execute" && call?.command !== undefined) {
@@ -155,6 +175,12 @@ export const KEY_TOOL = "UseKey";
  * input is `{ project, root, from, prompt }`.
  */
 export const START_TASK_TOOL = "StartTask";
+
+/** The tool name of a running simulator an agent asks to use (ADR 0023); its input is `{ device, device_id }`. */
+export const USE_SIMULATOR_TOOL = "UseSimulator";
+
+/** The tool name of a sandboxed task's build run in the simulator, outside the sandbox (ADR 0023). */
+export const RUN_BUILD_TOOL = "RunBuild";
 
 const KIND_LETTER: Record<string, string> = { added: "A", modified: "M", deleted: "D", renamed: "R" };
 

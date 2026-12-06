@@ -274,7 +274,7 @@ async fn a_research_session_only_looks() {
 }
 
 #[tokio::test]
-async fn agents_reach_only_their_projects_simulator_one_at_a_time() {
+async fn agents_start_their_own_and_ask_before_using_a_running_one() {
     let (core, _, sims) = fixture(&["App.xcodeproj/x"], FakeSimulators::mac()).await;
     let ipad =
         DeviceId::parse("A1B2C3D4-0000-4000-8000-000000000002").unwrap_or_else(|e| panic!("{e}"));
@@ -284,7 +284,7 @@ async fn agents_reach_only_their_projects_simulator_one_at_a_time() {
         second.name = "iPad".into();
         found.devices.push(second);
     }
-    // The person starts the iPhone in p1's tab: p1's agents get it, p2's do not.
+    // The person starts the iPhone in p1's tab: p1's agents get it.
     let boot = json!({"method": "simulator.boot", "params": {"device": IPHONE, "project": "p1"}});
     assert_eq!(call(&core, boot).await, Ok(Response::Ok(OkResponse::Ok)));
     let (mine, theirs) = (
@@ -292,24 +292,63 @@ async fn agents_reach_only_their_projects_simulator_one_at_a_time() {
         agent_in(&core, false, "p2").await,
     );
     assert!(core.simulator_screenshot(&mine, &iphone()).await.is_ok());
-
-    assert_eq!(
-        code(core.simulator_screenshot(&theirs, &iphone()).await),
-        Err(ErrorCode::Forbidden)
+    // p2's agent asks the person for the running iPhone; refused, it is not
+    // asked again.
+    let phone = iphone();
+    let mut rx = core.subscribe();
+    let (shot, asked) = tokio::join!(
+        core.simulator_screenshot(&theirs, &phone),
+        answer(&core, &mut rx, "UseSimulator", "deny", 1),
     );
+    assert_eq!((code(shot), asked), (Err(ErrorCode::Forbidden), 1));
     assert_eq!(
         code(core.simulator_boot(&theirs, &iphone()).await),
         Err(ErrorCode::Forbidden)
     );
-    // p1 runs one simulator at a time; p2 may start its own.
+    // While the iPhone runs, p1's agent starts the iPad of its own.
+    assert_eq!(code(core.simulator_boot(&mine, &ipad).await), Ok(()));
+    let owners = |caller| {
+        let core = core.clone();
+        async move {
+            let list = core.simulator_list(&caller).await;
+            list.map(|l| {
+                l.devices
+                    .iter()
+                    .map(|(_, o)| o.as_str())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_else(|e| panic!("{e}"))
+        }
+    };
     assert_eq!(
-        code(core.simulator_boot(&mine, &ipad).await),
-        Err(ErrorCode::Conflict)
+        owners(mine.clone()).await,
+        ["this_project", "this_projects_agents"]
     );
-    assert_eq!(code(core.simulator_boot(&theirs, &ipad).await), Ok(()));
     assert_eq!(
-        code(core.simulator_screenshot(&mine, &ipad).await),
+        owners(theirs.clone()).await,
+        ["someone_else", "someone_else"]
+    );
+    // p2 asks for the iPad, allowed: it is p2's now, and p1's agent asks
+    // before it uses it again.
+    let (shot, asked) = tokio::join!(
+        core.simulator_screenshot(&theirs, &ipad),
+        answer(&core, &mut rx, "UseSimulator", "allow", 1),
+    );
+    assert_eq!((code(shot), asked), (Ok(()), 1));
+    // Only the agents' project that booted one shuts it down, and never the
+    // person's.
+    assert_eq!(
+        code(core.simulator_shutdown(&theirs, &ipad).await),
         Err(ErrorCode::Forbidden)
+    );
+    assert_eq!(
+        code(core.simulator_shutdown(&mine, &iphone()).await),
+        Err(ErrorCode::Forbidden)
+    );
+    assert_eq!(code(core.simulator_shutdown(&mine, &ipad).await), Ok(()));
+    assert_eq!(
+        code(core.simulator_screenshot(&theirs, &ipad).await),
+        Err(ErrorCode::Conflict)
     );
     // Each agent taps in its own screenshot's pixels.
     let other = ToolCaller {
@@ -326,6 +365,32 @@ async fn agents_reach_only_their_projects_simulator_one_at_a_time() {
     assert_eq!(call(&core, down).await, Ok(Response::Ok(OkResponse::Ok)));
     assert_eq!(
         code(core.simulator_screenshot(&mine, &iphone()).await),
+        Err(ErrorCode::Conflict)
+    );
+}
+
+#[tokio::test]
+async fn two_calls_wanting_one_running_simulator_ask_once() {
+    let (core, _, sims) = fixture(&["App.xcodeproj/x"], FakeSimulators::mac()).await;
+    if let Ok(mut found) = sims.found.lock() {
+        found.devices[0].booted = true;
+    }
+    let a = agent(&core, false).await;
+    let phone = iphone();
+    let mut rx = core.subscribe();
+    let (one, two, asked) = tokio::join!(
+        core.simulator_boot(&a, &phone),
+        core.simulator_screenshot(&a, &phone),
+        answer(&core, &mut rx, "UseSimulator", "allow", 1),
+    );
+    assert_eq!((code(one), code(two), asked), (Ok(()), Ok(()), 1));
+    let more = std::iter::from_fn(|| rx.try_recv().ok())
+        .filter(|e| matches!(e, Event::Permissions(PermissionsEvent::Requested(_))))
+        .count();
+    assert_eq!(more, 0);
+    // Let use, not booted by agents: none of them shuts it down.
+    assert_eq!(
+        code(core.simulator_shutdown(&a, &iphone()).await),
         Err(ErrorCode::Forbidden)
     );
 }
@@ -353,13 +418,16 @@ async fn a_simulator_stopped_elsewhere_and_started_again_is_nobodys() {
     flip(false);
     assert_eq!(
         code(core.simulator_screenshot(&me, &iphone()).await),
-        Err(ErrorCode::Forbidden)
+        Err(ErrorCode::Conflict)
     );
     flip(true);
-    assert_eq!(
-        code(core.simulator_screenshot(&me, &iphone()).await),
-        Err(ErrorCode::Forbidden)
+    let phone = iphone();
+    let mut rx = core.subscribe();
+    let (shot, asked) = tokio::join!(
+        core.simulator_screenshot(&me, &phone),
+        answer(&core, &mut rx, "UseSimulator", "deny", 1),
     );
+    assert_eq!((code(shot), asked), (Err(ErrorCode::Forbidden), 1));
 }
 
 #[tokio::test]
@@ -412,7 +480,7 @@ async fn an_agent_installs_and_launches_only_a_build_from_its_own_work_dir() {
     let early = core
         .simulator_install(&me, &iphone(), "build/App.app")
         .await;
-    assert_eq!(code(early), Err(ErrorCode::Forbidden));
+    assert_eq!(code(early), Err(ErrorCode::Conflict));
     core.simulator_boot(&me, &iphone())
         .await
         .unwrap_or_else(|e| panic!("{e}"));
@@ -647,12 +715,23 @@ async fn answer_runs(
     decision: &str,
     until: usize,
 ) -> usize {
+    answer(core, rx, "RunBuild", decision, until).await
+}
+
+/// Answers every `tool` question with `decision`; how many came.
+async fn answer(
+    core: &Core,
+    rx: &mut tokio::sync::broadcast::Receiver<Event>,
+    tool: &str,
+    decision: &str,
+    until: usize,
+) -> usize {
     let mut asked = 0;
     while asked < until {
         let Ok(Event::Permissions(PermissionsEvent::Requested(r))) = rx.recv().await else {
             continue;
         };
-        assert_eq!(r.tool, "RunBuild");
+        assert_eq!(r.tool, tool);
         asked += 1;
         let answered = call(
             core,

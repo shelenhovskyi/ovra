@@ -7,7 +7,15 @@ import type { NavigationAsk } from "../browser/browser.svelte";
 import type { AlwaysRefused, Decision, PermissionRequest, PolicyRule, SessionInfo } from "../lib/protocol";
 import { READ_FOLDER } from "../policy/folders";
 import { cardBody, type Part } from "./body";
-import { describeTool, KEY_TOOL, PUSH_TOOL, pushScope, START_TASK_TOOL } from "./describe";
+import {
+  describeTool,
+  KEY_TOOL,
+  PUSH_TOOL,
+  pushScope,
+  RUN_BUILD_TOOL,
+  START_TASK_TOOL,
+  USE_SIMULATOR_TOOL,
+} from "./describe";
 import { pathScopes } from "./scope";
 
 /** What a box asks about: a permission request, or a site the agent's browser wants to open. */
@@ -32,6 +40,9 @@ function heads(request: PermissionRequest): [string, string] {
   if (request.tool === KEY_TOOL) return ["Wants to use one of your keys", "Wanted to use one of your keys"];
   if (request.tool === START_TASK_TOOL)
     return ["Wants to start a task in another project", "Wanted to start a task in another project"];
+  if (request.tool === USE_SIMULATOR_TOOL) return ["Wants to use your simulator", "Wanted to use your simulator"];
+  if (request.tool === RUN_BUILD_TOOL)
+    return ["Wants to run its build in the simulator", "Wanted to run its build in the simulator"];
   switch (kind) {
     case "execute":
       return ["Wants to run a command", "Wanted to run a command"];
@@ -91,7 +102,9 @@ function requestText(request: PermissionRequest): BoxText {
 
 /** What Allow says: a key, once allowed, holds for the task (`docs/specs/secrets-consent.md`). */
 export function allowLabel(asked: Asked): string {
-  if (asked.kind === "site" || asked.request.tool === START_TASK_TOOL) return "Allow";
+  if (asked.kind === "site" || asked.request.tool === START_TASK_TOOL || asked.request.tool === USE_SIMULATOR_TOOL)
+    return "Allow";
+  if (asked.request.tool === RUN_BUILD_TOOL) return "Allow for this task";
   return asked.request.tool === KEY_TOOL ? "Allow for this task" : "Allow once";
 }
 
@@ -106,6 +119,8 @@ export function resultText(decision: Decision, asked: Asked, explained = false):
   if (asked.kind === "site") return `Allowed: the agent may open ${asked.ask.origin}.`;
   if (asked.request.tool === KEY_TOOL) return "Allowed for this task.";
   if (asked.request.tool === START_TASK_TOOL) return "Allowed. The task works in its own copy of that project.";
+  if (asked.request.tool === USE_SIMULATOR_TOOL) return "Allowed: this project's agents use it while it runs.";
+  if (asked.request.tool === RUN_BUILD_TOOL) return "Allowed for this task.";
   return asked.request.call?.kind === "execute"
     ? "Allowed once. A command that ran cannot be undone."
     : "Allowed once.";

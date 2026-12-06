@@ -50,7 +50,7 @@ Not for the phone companion.
 
 ## Agent tools
 
-`simulator_list`, `simulator_boot`, `simulator_screenshot`, `simulator_tap`,
+`simulator_list`, `simulator_boot`, `simulator_shutdown`, `simulator_screenshot`, `simulator_tap`,
 `simulator_swipe`, `simulator_type`, `simulator_key`, `simulator_home`,
 `simulator_install` (a `.app` folder in the agent's own work dir, through
 `simctl install`) and `simulator_launch` (a bundle id, through `simctl
@@ -59,10 +59,17 @@ account's password from Settings, Keys, typed by Ovra through `axe type
 --stdin` only into a secure text field; `docs/specs/secrets.md`), for
 workers (ADR 0023
 for the limits). Taps are in pixels of the agent's latest screenshot of the
-device. Agents reach only the simulators started or shared for their
-project: the tab's Start shares one, and "Let agents use it" shares one
-that runs already. The tab asks every 3 s what runs, so a simulator an
-agent starts shows up.
+device. Agents reach the simulators started or shared for their project:
+the tab's Start shares one, "Let agents use it" shares one that runs
+already, and an agent's own `simulator_boot` starts one while others run.
+For a running simulator that is not the project's (the person's, started
+outside Ovra, or another project's), the agent's first use asks the
+person ("Wants to use your simulator", Allow / Deny); Allow shares it
+with the project, Deny is final for that session. `simulator_list` says
+whose each is (`free`, `this_project`, `this_projects_agents`,
+`someone_else`); `simulator_shutdown` stops only one the project's agents
+booted. The tab asks every 3 s what runs, so a simulator an agent starts
+shows up.
 
 ## Later
 

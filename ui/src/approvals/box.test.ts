@@ -16,7 +16,7 @@ import {
   uncontainedLine,
 } from "./box";
 import { claudeCall } from "./claude-calls";
-import { KEY_TOOL, START_TASK_TOOL } from "./describe";
+import { KEY_TOOL, RUN_BUILD_TOOL, START_TASK_TOOL, USE_SIMULATOR_TOOL } from "./describe";
 
 const tool = (name: string, input: unknown, extra: Partial<PermissionRequest> = {}) => ({
   kind: "tool" as const,
@@ -172,4 +172,17 @@ it("shows a task for another project whole, and offers Always allow for that pro
     "Allowed. The task works in its own copy of that project.",
   ]);
   expect(alwaysOffer(asked.request, "equip")?.label).toBe("Always allow tasks in product-docs");
+});
+
+it("names the running simulator an agent asks to use, and the build it asks to run there", () => {
+  const use = tool(USE_SIMULATOR_TOOL, { device: "iPhone 16", device_id: "A1" }, { call: undefined });
+  expect(boxText(use).head).toBe("Wants to use your simulator");
+  expect(boxText(use).code.split("\n")[0]).toBe("Use the iPhone 16 simulator that is running");
+  expect([allowLabel(use), resultText("allow", use)]).toEqual([
+    "Allow",
+    "Allowed: this project's agents use it while it runs.",
+  ]);
+  const run = tool(RUN_BUILD_TOOL, {}, { call: undefined });
+  expect(boxText(run).head).toBe("Wants to run its build in the simulator");
+  expect(allowLabel(run)).toBe("Allow for this task");
 });

@@ -41,9 +41,15 @@ async fn an_agent_boots_looks_and_taps() {
     let (listed, error) = tool(&core, me(), "simulator_list", json!({})).await;
     assert!(!error, "{listed}");
     assert_eq!(parsed(&listed)["devices"][0]["device_id"], IPHONE);
+    assert_eq!(parsed(&listed)["devices"][0]["owner"], "free");
     let device = json!({"device_id": IPHONE});
     let (_, error) = tool(&core, me(), "simulator_boot", device.clone()).await;
     assert!(!error);
+    let (listed, _) = tool(&core, me(), "simulator_list", json!({})).await;
+    assert_eq!(
+        parsed(&listed)["devices"][0]["owner"],
+        "this_projects_agents"
+    );
 
     let message = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
         "params": {"name": "simulator_screenshot", "arguments": device}});
@@ -90,6 +96,9 @@ async fn an_agent_boots_looks_and_taps() {
             },
         ]
     );
+    let (said, error) = tool(&core, me(), "simulator_shutdown", device).await;
+    assert!(!error, "{said}");
+    assert!(sims.found.lock().is_ok_and(|f| !f.devices[0].booted));
 }
 
 #[tokio::test]
