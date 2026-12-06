@@ -252,12 +252,10 @@ fn state_of(read: Option<&Result<ExtFolder, String>>, accepted: Option<&Accepted
 }
 
 /// Whether `m` brings programs, which run without a sandbox only by the
-/// person's choice.
+/// person's choice. A background run is left out until it is built (E5),
+/// which asks with its own, wider sentence.
 fn sandboxed(m: &Manifest) -> bool {
-    !m.languages.is_empty()
-        || !m.formatters.is_empty()
-        || !m.linters.is_empty()
-        || m.background.is_some()
+    !m.languages.is_empty() || !m.formatters.is_empty() || !m.linters.is_empty()
 }
 
 fn list(

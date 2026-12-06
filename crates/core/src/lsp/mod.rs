@@ -262,6 +262,7 @@ async fn start(
     if let Some(entry) = core.lsp_servers().lock().servers.get_mut(&id) {
         // Noted before the check below: a later turn-off stops it.
         entry.ext.clone_from(&started.ext);
+        entry.info.sandbox.clone_from(&started.sandbox);
     }
     // Its extension may have been turned off, or its "Run without the
     // sandbox", while the service started it.

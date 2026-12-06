@@ -251,6 +251,14 @@ it("shows command lines in sentences as code, never as HTML", async () => {
   expect(t.target.querySelector("b")).toBeNull();
 });
 
+it("shows an extension's own description as plain text, never as code", async () => {
+  const t = show({ rows: [{ ...CSV, sentences: [], description: "Uses `x` here." }] });
+  await settle();
+  const hint = t.q("[data-ext='acme.csv-table'] .hint");
+  expect(hint?.querySelector("code")).toBeNull();
+  expect(hint?.textContent).toBe("Uses `x` here.");
+});
+
 it("says a refusal as a sentence", async () => {
   const t = show({ rows: [], refuse: "the folder has no ovra-extension.json" });
   await settle();

@@ -35,6 +35,22 @@ fn put_zig(ext: &FakeExtensions, folder: &str, version: &str, files: &[&str]) {
     );
 }
 
+fn put_background(ext: &FakeExtensions, folder: &str) {
+    let manifest = json!({
+        "id": "acme.beat",
+        "name": "Beat",
+        "version": "1.0.0",
+        "background": { "events": ["file.saved"], "run": { "entry": "bin/beat.js", "interpreter": "node" } }
+    });
+    ext.put_folder(
+        folder,
+        &[
+            ("ovra-extension.json", manifest.to_string().as_bytes()),
+            ("bin/beat.js", b"".as_slice()),
+        ],
+    );
+}
+
 struct Test {
     core: Core,
     store: Arc<MemoryProjects>,
@@ -469,6 +485,10 @@ async fn run_without_the_sandbox_is_the_person_s_choice_and_asked_again_with_mor
     let add = json!({"folder": v3, "hash": seen.hash, "unsandboxed": true});
     t.must("ext.add", add).await;
     assert!(t.unsandboxed().await);
+    // A background run is not offered until it is built (E5).
+    let only = test_path!("/picked/beat");
+    put_background(&t.ext, only);
+    assert!(!t.inspect(only).await.needs_sandbox);
     // With a sandbox there is nothing to ask at Add.
     let t = setup(true, true).await;
     assert!(!t.inspect(ZIG).await.needs_sandbox);

@@ -263,7 +263,9 @@ function line(row: ExtRow): string {
       {#each rows as row (row.id)}
         <div class="xrow" data-ext={row.id}>
           <button type="button" class="text open" onclick={() => open(row)}
-            ><span class="name">{row.name}</span><span class="hint">{@render said(line(row))}</span></button
+            ><span class="name">{row.name}</span><span class="hint"
+              >{#if row.state === "ready" && !row.sentences[0]}{row.description}{:else}{@render said(line(row))}{/if}</span
+            ></button
           >
           <input
             type="checkbox"
