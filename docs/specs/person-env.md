@@ -94,6 +94,11 @@ the project's do, so a literal key written in a definition is visible to
 other processes of the same user on this computer, as the file itself
 is.
 
+Accepted, as in Claude Code: a session whose sandbox gives `claude` its
+state file to write (Linux) can add a server there that later tasks load
+without asking. Before, `--strict-mcp-config` kept it out of Ovra's tasks.
+The list in Personal shows every such server, and turning it off holds.
+
 ## Tests
 
 Runtime: the environment kept by default, hidden, on Windows; keys set

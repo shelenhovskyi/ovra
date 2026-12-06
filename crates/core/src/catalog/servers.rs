@@ -259,9 +259,11 @@ pub(crate) async fn for_session(core: &Core, project: &ProjectId) -> Vec<Project
 /// gets (`docs/specs/person-env.md`): all Ovra can pass but those turned
 /// off here and those named like one of `taken` (the project's, which
 /// win).
+/// `config_dir` is the folder of the account the session runs with.
 pub(crate) async fn own_for_session(
     core: &Core,
     project: &ProjectId,
+    config_dir: Option<PathBuf>,
     taken: &[ProjectServer],
 ) -> Vec<ProjectServer> {
     let off = core
@@ -269,7 +271,12 @@ pub(crate) async fn own_for_session(
         .servers(project)
         .map(|p| p.own_off)
         .unwrap_or_default();
-    own(core, project)
+    let Ok(root) = core.root(project) else {
+        return Vec::new();
+    };
+    core.agents_ctx()
+        .runtime
+        .own_servers(config_dir, root)
         .await
         .into_iter()
         .filter(|s| {
@@ -345,25 +352,26 @@ pub(crate) async fn own_items(
         .collect()
 }
 
-/// The command and arguments, or the url, without the rest of the
-/// definition (its variables may hold keys).
+/// The command, or the url's scheme, host, port and path, without the rest
+/// of the definition: its arguments, variables, headers, the url's user
+/// and query may hold keys.
 fn describe(definition: &Value) -> Option<String> {
     let text = |key: &str| definition.get(key).and_then(Value::as_str);
     if let Some(url) = text("url") {
-        return Some(url.to_owned());
+        let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
+        let rest = rest.split(['?', '#']).next().unwrap_or_default();
+        let (authority, path) = match rest.find('/') {
+            Some(at) => rest.split_at(at),
+            None => (rest, ""),
+        };
+        let host = authority.rsplit('@').next().unwrap_or_default();
+        return Some(if scheme.is_empty() {
+            format!("{host}{path}")
+        } else {
+            format!("{scheme}://{host}{path}")
+        });
     }
-    let command = text("command")?;
-    let args: Vec<&str> = definition
-        .get("args")
-        .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
-    Some(
-        std::iter::once(command)
-            .chain(args)
-            .collect::<Vec<_>>()
-            .join(" "),
-    )
+    text("command").map(str::to_owned)
 }
 
 /// Turns one of the person's own servers on or off for sessions of

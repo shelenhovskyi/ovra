@@ -1325,6 +1325,8 @@ pub struct ScriptedAgent {
     pub plugins: Mutex<Vec<Plugin>>,
     /// The person's own MCP servers it finds, for every account and project.
     pub own_servers: Mutex<Vec<crate::services::OwnServer>>,
+    /// The account folder each `own_servers` call named, in order.
+    pub own_servers_asked: Mutex<Vec<Option<PathBuf>>>,
     /// What its marketplaces offer (`AgentRuntime::market`).
     pub market: Mutex<crate::services::MarketListing>,
     /// Every plugin installed and marketplace added, in order:
@@ -1567,9 +1569,10 @@ impl AgentRuntime for ScriptedAgent {
 
     fn own_servers(
         &self,
-        _: Option<PathBuf>,
+        config_dir: Option<PathBuf>,
         _: PathBuf,
     ) -> BoxFuture<'_, Vec<crate::services::OwnServer>> {
+        lock(&self.own_servers_asked).push(config_dir);
         Box::pin(async move { lock(&self.own_servers).clone() })
     }
 

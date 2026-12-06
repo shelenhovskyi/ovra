@@ -1550,7 +1550,13 @@ async fn run(
             // The person's own, as in their own sessions
             // (`docs/specs/person-env.md`).
             if agent == AgentKind::Claude {
-                let own = crate::catalog::servers::own_for_session(core, &project, &servers).await;
+                let own = crate::catalog::servers::own_for_session(
+                    core,
+                    &project,
+                    config_dir.clone(),
+                    &servers,
+                )
+                .await;
                 servers.extend(own);
             }
             servers

@@ -66,7 +66,9 @@ fn this_project(mut projects: Map<String, Value>, root: &Path) -> Option<Map<Str
         .into_iter()
         .flatten()
         .filter_map(Path::to_str)
-        .find_map(|name| match projects.remove(name) {
+        // Claude writes Windows paths with `/`.
+        .flat_map(|name| [name.to_owned(), name.replace('\\', "/")])
+        .find_map(|name| match projects.remove(&name) {
             Some(Value::Object(project)) => Some(project),
             _ => None,
         })
@@ -106,6 +108,27 @@ mod tests {
         assert_eq!(found[1].definition, json!({"command": "local-db"}));
         assert!(read("not json", Path::new("/work/a")).is_empty());
         assert!(read("{}", Path::new("/work/a")).is_empty());
+    }
+
+    #[test]
+    fn a_root_reached_through_a_link_or_written_with_slashes_finds_its_entry() {
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let real = std::fs::canonicalize(dir.path()).unwrap_or_else(|e| panic!("{e}"));
+        let project = real.join("p");
+        std::fs::create_dir(&project).unwrap_or_else(|e| panic!("{e}"));
+        let state = json!({"projects": {
+            project.to_string_lossy(): {"mcpServers": {"db": {"command": "db"}}}}});
+        #[cfg(unix)]
+        {
+            let link = real.join("link");
+            std::os::unix::fs::symlink(&project, &link).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(read(&state.to_string(), &link).len(), 1);
+        }
+        let windows = json!({"projects": {"C:/w/a": {"mcpServers": {"db": {"command": "db"}}}}});
+        assert_eq!(read(&windows.to_string(), Path::new("C:\\w\\a")).len(), 1);
+        // A `projects` that is not an object gives nothing.
+        let odd = json!({"projects": ["/w/a"], "mcpServers": {"x": {"command": "x"}}});
+        assert_eq!(read(&odd.to_string(), Path::new("/w/a")).len(), 1);
     }
 
     #[test]

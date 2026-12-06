@@ -356,3 +356,23 @@ it("shows and makes the account's own files under Personal, never the project's"
   });
   expect(calls.some((c) => c.method === "fs.write_file" || c.method === "fs.create")).toBe(false);
 });
+
+it("shows the person's own server under Personal with its switch, never an Edit of Claude's state file", async () => {
+  const SERVER: CatalogItem = {
+    ...RULES,
+    kind: "mcp_server",
+    name: "github",
+    description: "gh-mcp",
+    path: ".claude.json",
+    agents: ["claude"],
+    loads: "always",
+    server: { on: true, changed: false, blocked: null, host: null, tools: [] },
+  };
+  const { target, answer } = setup([RULES]);
+  await settle();
+  answer([SERVER]);
+  target.querySelector<HTMLButtonElement>("[data-testid=catalog-scope-personal]")?.click();
+  await settle();
+  expect(target.querySelector("[data-testid=server-switch]")).not.toBeNull();
+  expect(target.querySelector("[data-testid=catalog-edit-open]")).toBeNull();
+});

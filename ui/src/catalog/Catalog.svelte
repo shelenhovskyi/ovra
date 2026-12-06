@@ -478,7 +478,8 @@ function onListKeydown(event: KeyboardEvent): void {
           {/if}
           <p class="where">
             <code>{item.path}</code>
-            {#if editing !== item.path}
+            <!-- A server of the person's own account lives in Claude's state file, which Ovra never opens. -->
+            {#if editing !== item.path && !(scope === "personal" && item.server)}
               <button class="btn sm" type="button" onclick={() => (editing = item.path)} data-testid="catalog-edit-open"
                 >Edit</button
               >

@@ -776,7 +776,7 @@ async fn the_persons_own_servers_load_unless_turned_off_here() {
         ),
         own(
             "db",
-            serde_json::json!({"type": "http", "url": "https://db.example/mcp"}),
+            serde_json::json!({"type": "http", "url": "https://me:pw-1@db.example/mcp?api_key=k-2"}),
         ),
         own("docs", serde_json::json!({"command": "my-docs"})),
         own("ovra", serde_json::json!({"command": "imitates"})),
@@ -838,8 +838,20 @@ async fn the_persons_own_servers_load_unless_turned_off_here() {
             ("a__b", "x", false),
         ]
     );
-    // Never a variable's value or name in the list.
-    assert!(!format!("{catalog:?}").contains("GITHUB_TOKEN"));
+    // Never a variable, a url's user or query in the list.
+    let listed = format!("{catalog:?}");
+    for hidden in ["GITHUB_TOKEN", "pw-1", "k-2"] {
+        assert!(!listed.contains(hidden), "{hidden}");
+    }
+    // Sessions ask the account they run with: the default one here.
+    assert!(
+        agent
+            .own_servers_asked
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .all(Option::is_none)
+    );
 
     let off = CatalogRequest::SetServer {
         project: project.clone(),
@@ -863,4 +875,61 @@ async fn the_persons_own_servers_load_unless_turned_off_here() {
         started_servers(&core, &agent, &project, 2).await,
         ["docs", "github", "db"]
     );
+}
+
+#[tokio::test]
+async fn a_session_gets_the_servers_of_its_own_account_and_research_none() {
+    use crate::protocol::agents::Account;
+    let agent = Arc::new(crate::fakes::ScriptedAgent::new(vec![vec![
+        crate::fakes::Step::Say("ok"),
+    ]]));
+    *agent.own_servers.lock().unwrap_or_else(|e| e.into_inner()) =
+        vec![crate::services::OwnServer {
+            name: "github".into(),
+            definition: serde_json::json!({"command": "gh-mcp"}),
+            local: false,
+        }];
+    let projects = Arc::new(MemoryProjects::default());
+    let core = Core::builder("test")
+        .projects(projects.clone())
+        .agents(agent.clone())
+        .build();
+    let Ok(Response::Projects(ProjectsResponse::Project(project))) = core
+        .handle(Request::Projects(ProjectsRequest::Add {
+            root: ROOT.into(),
+        }))
+        .await
+    else {
+        panic!("no project");
+    };
+    let work = test_path!("/home/me/.claude-work");
+    crate::agents::change_settings(&*projects, |s| {
+        s.accounts.push(Account {
+            provider: AgentKind::Claude,
+            id: "account-1".into(),
+            name: "Work".into(),
+            config_dir: Some(work.into()),
+        });
+        s.project_accounts
+            .insert(project.id.clone(), "account-1".into());
+        Ok(())
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        started_servers(&core, &agent, &project.id, 0).await,
+        ["github"]
+    );
+    let asked = agent
+        .own_servers_asked
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    assert_eq!(asked, [Some(std::path::PathBuf::from(work))]);
+
+    let research = serde_json::json!({"method": "agents.start", "params": {
+        "project": project.id.0, "agent": "claude", "mode": "research", "prompt": "look"}});
+    let request: Request = serde_json::from_value(research).unwrap_or_else(|e| panic!("{e}"));
+    core.handle(request).await.unwrap_or_else(|e| panic!("{e}"));
+    let started = agent.started.lock().unwrap_or_else(|e| e.into_inner());
+    assert!(started[1].servers.is_empty());
 }
