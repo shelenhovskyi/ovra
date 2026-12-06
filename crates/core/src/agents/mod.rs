@@ -1437,7 +1437,7 @@ impl AgentHost {
                 // asks" list says (keys every time, saved rule or not); one
                 // that only reads, by its name, runs as in Claude's auto
                 // mode.
-                Some(why) if unknown_tool(&why, &tool) => {
+                Some(why) if unknown_tool(&why, tool) => {
                     match crate::policy::full::mcp_input_asks(&guard, &tool.input, &cwd) {
                         Some(input) => Some(input),
                         None if crate::policy::full::mcp_name_reads(&tool.name) => None,
@@ -1452,7 +1452,7 @@ impl AgentHost {
             // outside any sandbox. Never before the "Always asks" list.
             let saved = why
                 .as_ref()
-                .filter(|why| unknown_tool(why, &tool))
+                .filter(|why| unknown_tool(why, tool))
                 .and_then(|_| {
                     let mut policy = policy.clone();
                     policy.saved_answers = Some(true);
