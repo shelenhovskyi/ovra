@@ -114,10 +114,15 @@ async function allowParts(page: Page, count: number): Promise<void> {
 /** The side's Parts tab on the part `name`: its conversation and its own dock. */
 async function openPart(page: Page, name: string): Promise<Locator> {
   const side = page.getByTestId("side");
-  if (!(await side.isVisible())) await page.getByTestId("centre-side").click();
-  await side.getByRole("tab", { name: /^Parts/ }).click();
-  await side.getByRole("group", { name: "Parts" }).getByTestId("part-pick").click();
-  await side.getByRole("menuitemradio", { name, exact: true }).click();
+  const parts = page.getByTestId("side-tab-parts");
+  if (!(await side.isVisible()) || (await parts.getAttribute("aria-selected")) !== "true") await parts.click();
+  // The tab lists the parts; one's conversation opens from its row, All parts goes back to the list.
+  const back = side.getByTestId("parts-back");
+  if (await back.isVisible()) await back.click();
+  await side
+    .getByTestId("part-row")
+    .filter({ has: page.getByText(name, { exact: true }) })
+    .click();
   return side.getByTestId("part-chat");
 }
 
@@ -148,7 +153,7 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   let dock = await openPart(page, "docs");
   await expect(dock).toContainText("Write the docs notes.");
   await showChanges(page, dock);
-  await expect(side.getByRole("tab", { name: /^Changes/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("side-tab-changes")).toHaveAttribute("aria-selected", "true");
   const review = side.getByTestId("review-tab");
   // A small change in the side reads as one stream: the summary, then each file's diff.
   await expect(review).toContainText("Wrote NOTES.md.");
@@ -162,7 +167,7 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   await expect(side.getByTestId("side-dock").getByTestId("review-decision")).toBeVisible();
   // There the changes open over the window on their first file, with the decision and More in one row.
   await side.getByRole("button", { name: "Hide the side" }).click();
-  await page.getByTestId("centre-side").click();
+  await page.getByTestId("side-tab-changes").click();
   const over = page.getByTestId("side-over");
   await expect(over.getByRole("region", { name: "NOTES.md" })).toBeVisible();
   const bar = over.getByTestId("review-decision");
@@ -241,12 +246,12 @@ test("a split task's parts are kept together from the task's own dock, after eac
   }
   // On Terminal the part picker lines up with the text under it, with room between (owner, 2026-12-06).
   const side = page.getByTestId("side");
-  await side.getByTestId("side-tab-terminal").click();
+  await page.getByTestId("side-tab-commands").click();
   const picker = (await side.getByRole("group", { name: "Commands of" }).boundingBox())!;
   const text = (await side.getByText("No commands yet.").boundingBox())!;
   expect(Math.abs(picker.x - text.x)).toBeLessThan(1);
   expect(text.y - (picker.y + picker.height)).toBeGreaterThanOrEqual(8);
-  await side.getByTestId("side-tab-changes").click();
+  await page.getByTestId("side-tab-changes").click();
   // The three parts wrote the same lines: each Keep merges with the one before it.
   await dock.getByRole("button", { name: "Keep all 3" }).click();
   await expect(page.getByRole("main", { name: "Task" }).getByText("Kept all 3 parts.")).toBeVisible();
@@ -535,7 +540,6 @@ test("a folder task's part is undone in the editor, from the line above it", asy
   await expect(page.getByTestId("review-decision")).toBeVisible();
 
   const code = await openSide(page, { tab: "files", width: "full" });
-  await code.getByRole("radio", { name: "Your project" }).check();
   await code.getByRole("treeitem", { name: /one\.txt/ }).dblclick();
   await page.keyboard.press("ControlOrMeta+Alt+E");
   const part = code.getByTestId("agent-part");

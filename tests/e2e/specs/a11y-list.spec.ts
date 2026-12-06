@@ -115,7 +115,7 @@ test("the new window passes axe and keeps the focus along a task, the side and b
     await page.clock.fastForward(600);
     await page.keyboard.press("Enter");
     const side = page.getByRole("complementary", { name: "What this task touches" });
-    await expect(side.getByRole("tab", { name: /^Changes/ })).toBeFocused();
+    await expect(page.getByTestId("side-tab-changes")).toBeFocused();
     await expectAccessible(page, "with the side open on a task's changes");
 
     // Expanded, the side lies over the window: the focus goes with it, nothing under it is reached; Esc steps back.

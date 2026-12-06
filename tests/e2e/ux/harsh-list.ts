@@ -299,13 +299,9 @@ export default async function harshList(session: Session): Promise<void> {
         };
         await stepBack("review-full");
         // The project's files and the activity log, over the whole window.
-        for (const [label, name] of [
-          ["files", /^Files/],
-          ["activity", /^Activity/],
-        ] as const) {
+        for (const label of ["files", "activity"] as const) {
           await side.getByRole("button", { name: "Expand the side" }).click();
-          await over.getByRole("tab", { name }).click();
-          await over.getByRole("radio", { name: "Your project" }).click();
+          await page.getByTestId(`side-tab-${label}`).click();
           await page.waitForTimeout(300);
           await screen(label);
           await stepBack(label);

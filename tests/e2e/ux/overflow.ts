@@ -172,17 +172,14 @@ export default async function overflow(session: Session): Promise<void> {
         await page.getByTestId("centre-side").click();
         const side = page.getByTestId("side");
         await side.waitFor();
-        for (const scope of ["Task's copy", "Your project"]) {
-          await side.getByRole("radio", { name: scope }).click();
-          for (const tab of await side.getByRole("tab").all()) {
-            const name = ((await tab.textContent()) ?? "tab").trim().split(/\s/)[0]?.toLowerCase();
-            await tab.click();
-            await screen(`side-${scope.startsWith("Task") ? "task" : "project"}-${name}`);
-          }
+        for (const tab of await page.getByTestId("side-rail").getByRole("tab").all()) {
+          const id = ((await tab.getAttribute("data-testid")) ?? "side-tab").replace("side-tab-", "");
+          // A press on the open button hides the side.
+          if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
+          await screen(`side-${id}`);
         }
         // The project's git diff of a new file with long lines, scrolled sideways: the line numbers stay.
-        await side.getByRole("radio", { name: "Your project" }).click();
-        await side.getByRole("tab", { name: /^Changes/ }).click();
+        await page.getByTestId("side-tab-git").click();
         await press("git-diff", async () => {
           await page.locator('[data-path$="LongName.swift"]:visible').first().click();
           await page

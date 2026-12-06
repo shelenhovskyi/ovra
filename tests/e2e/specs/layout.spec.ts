@@ -51,7 +51,7 @@ test("the window never scrolls, the list holds still as the side opens and widen
   // Closed and opened again, the tree comes back where it was, its rows drawn (it used to come back empty).
   await page.getByRole("button", { name: "Hide the side" }).click();
   await expect(side).toBeHidden();
-  await page.getByTestId("centre-side").click();
+  await page.getByTestId("side-tab-files").click();
   await expect(side.getByRole("treeitem", { name: /file-079\.txt/ })).toBeInViewport();
 
   // The handle beside the side: dragged, the side widens and stays so after a reload; a double click resets it.
@@ -121,7 +121,7 @@ test("the window never scrolls, the list holds still as the side opens and widen
   // A reload brings back the side on its tab and the open file.
   await page.reload();
   const again = page.getByTestId("side");
-  await expect(again.getByRole("tab", { name: "Files", exact: true }).first()).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("side-tab-files")).toHaveAttribute("aria-selected", "true");
   await expect(again.getByRole("tab", { name: /file-079\.txt/ })).toBeVisible();
   expect(await at(list)).toEqual(listAt);
 });
@@ -148,12 +148,11 @@ test("in the smallest window the side takes the centre's place and a menu stays 
   await page.keyboard.press("Escape");
   await page.getByTestId("setup-back").click();
 
-  // The side cannot sit beside a usable conversation here: it takes the centre's place, its close on its tabs' line.
+  // The side cannot sit beside a usable conversation here: it takes the centre's place, its close on its first line.
   const side = await openSide(page, { tab: "files", width: "side" });
   await expect(coordinator).toBeHidden();
   const close = side.getByRole("button", { name: "Hide the side" });
-  const tabs = side.getByRole("tablist", { name: "Side" });
-  expect(Math.abs(((await close.boundingBox())?.y ?? 0) - ((await tabs.boundingBox())?.y ?? 99))).toBeLessThan(8);
+  expect(((await close.boundingBox())?.y ?? 99) - ((await side.boundingBox())?.y ?? 0)).toBeLessThan(16);
   await close.click();
   await expect(coordinator).toBeVisible();
 });
@@ -165,8 +164,10 @@ test("in a narrow window (400% zoom) the task list is a drawer and the centre ke
   await loadProject(page, dir);
   const centre = page.getByTestId("centre-place");
   await expect(centre).toBeVisible();
-  // Nothing beside the centre: it spans the window but for the islands' gaps.
-  expect((await at(centre))[2] ?? 0).toBeGreaterThan(360 - 40);
+  // Nothing beside the centre but the side's rail: it spans the window but for the rail and the islands' gaps.
+  const rail = (await at(page.getByTestId("side-rail")))[2] ?? 0;
+  expect(rail).toBeLessThanOrEqual(40);
+  expect((await at(centre))[2] ?? 0).toBeGreaterThan(360 - 40 - rail);
   const tasks = page.getByTestId("list-drawer-button");
   await tasks.click();
   await expect(tasks).toHaveAttribute("aria-expanded", "true");

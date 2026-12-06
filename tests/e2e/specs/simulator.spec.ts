@@ -13,9 +13,8 @@ test("a mobile project gets a Simulator tab that starts, shows and stops the iPh
   mkdirSync(join(dir, "App.xcodeproj"));
   writeFileSync(join(dir, "App.xcodeproj/project.pbxproj"), "// fake\n");
   await loadProject(page, dir, url);
-  await page.getByTestId("centre-side").click();
   const side = page.getByTestId("side");
-  await side.getByTestId("side-tab-simulator").click();
+  await page.getByTestId("side-tab-simulator").click();
   const sim = side.getByTestId("simulator");
   await sim.getByRole("listitem").filter({ hasText: "iPhone 16" }).getByRole("button", { name: "Start" }).click();
 
@@ -34,7 +33,7 @@ test("a project that is no mobile app has no Simulator tab", async ({ page }) =>
   const dir = mkdtempSync(join(tmpdir(), "ovra-nosim-"));
   writeFileSync(join(dir, "README.md"), "readme\n");
   await loadProject(page, dir, url);
-  await page.getByTestId("centre-side").click();
+  await page.getByTestId("side-tab-files").click();
   await expect(page.getByTestId("side-tab-preview")).toBeVisible();
   await expect(page.getByTestId("side-tab-simulator")).toHaveCount(0);
 });

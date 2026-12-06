@@ -232,31 +232,24 @@ export async function loadProject(
 
 /** Where the new window's side shows: its tab and its width (Side beside the centre; Full over the window). */
 export type SideAt = {
-  tab: "changes" | "files" | "terminal" | "preview" | "logs" | "activity";
+  tab: "changes" | "files" | "git" | "terminal" | "commands" | "preview" | "logs" | "activity";
   width: "side" | "full";
 };
 
 /**
- * The new window's side, opened on `tab` at `width` if it is not there yet:
- * the way to the project's files, editor, git, terminals and servers.
- * Resolves with the element that holds the side's tabs and body.
+ * The new window's side, opened on `tab` (its button on the rail) at `width`
+ * if it is not there yet: the way to the project's files, editor, git,
+ * terminals and servers. Resolves with the element that holds the side's body.
  */
 export async function openSide(page: Page, { tab, width }: SideAt): Promise<Locator> {
   const slot = page.getByTestId("side");
-  if (!(await slot.isVisible())) {
-    await page.keyboard.press("ControlOrMeta+Shift+P");
-    await page.getByRole("combobox", { name: "Type a command" }).fill("Show or hide the side");
-    await page.keyboard.press("Enter");
-  }
+  const button = page.getByTestId(`side-tab-${tab}`);
+  // The open one's button would close the side.
+  if (!(await slot.isVisible()) || (await button.getAttribute("aria-selected")) !== "true") await button.click();
   if (width === "full") await slot.getByRole("button", { name: "Expand the side" }).click();
   else if (await page.getByTestId("side-over").isVisible())
     await page.getByTestId("side-over").getByRole("button", { name: "Collapse the side" }).click();
-  const at = width === "side" ? slot : page.getByTestId("side-over");
-  await at
-    .getByRole("tablist", { name: "Side" })
-    .getByRole("tab", { name: new RegExp(`^${tab}`, "i") })
-    .click();
-  return at;
+  return width === "side" ? slot : page.getByTestId("side-over");
 }
 
 /**

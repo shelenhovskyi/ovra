@@ -179,7 +179,7 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   await page.keyboard.press("Alt+J");
   await expect(write).toBeFocused();
   await expect(write).toContainText("NOTES.md");
-  await expect(side.getByRole("tab", { name: /^Parts/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("side-tab-parts")).toHaveAttribute("aria-selected", "true");
   // The task's dock and the part's end on one line, whatever stands above them.
   const bottom = async (dock: Locator) => {
     const b = await dock.getByTestId("task-footer").boundingBox();
@@ -205,16 +205,15 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
       .first(),
   ).toBeVisible();
   // A part then waits for review: its own dock on Parts holds its decision bar.
-  const pick = side.getByRole("group", { name: "Parts" }).getByTestId("part-pick");
-  await pick.click();
-  await side.getByRole("menuitemradio", { name: "lint" }).click();
+  const row = (name: string) => side.getByTestId("part-row").filter({ has: page.getByText(name, { exact: true }) });
+  const back = side.getByTestId("parts-back");
+  if (await back.isVisible()) await back.click();
+  await row("lint").click();
   await expect(side.getByTestId("part-chat").getByRole("button", { name: /^Keep changes/ })).toBeVisible();
-  // Each part now waits for review instead, in words on its menu row; the title counts their task once.
+  // Each part now waits for review instead, in words on its row; the title counts their task once.
   await expect(page).toHaveTitle("(1) Ovra");
-  await pick.click();
-  for (const part of ["docs", "tests", "lint"])
-    await expect(side.getByRole("menuitemradio", { name: part })).toHaveAttribute("title", /Ready for review$/);
-  await page.keyboard.press("Escape");
+  await back.click();
+  for (const part of ["docs", "tests", "lint"]) await expect(row(part)).toContainText("Ready for review");
 });
 
 test("a working agent's text streams under a live line; a reply waits for its step and a side question does not", async ({
@@ -302,8 +301,8 @@ test("reply to an agent, allow with the mouse, read who decided in the activity 
   // The task's activity, then the project's log: what was decided and by whom, newest first.
   await task.getByRole("button", { name: "Activity" }).click();
   const side = page.getByTestId("side");
-  await expect(side.getByRole("tab", { name: "Activity" })).toHaveAttribute("aria-selected", "true");
-  await side.getByRole("radio", { name: "Your project" }).click();
+  await expect(page.getByTestId("side-tab-activity")).toHaveAttribute("aria-selected", "true");
+  await side.getByRole("button", { name: "Open the activity log" }).click();
   const entries = side.getByTestId("audit-entry");
   await expect(entries.first()).toBeVisible();
   // Each row is one line; opened, it says who allowed it.

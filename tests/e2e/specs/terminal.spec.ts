@@ -156,14 +156,14 @@ test("a path in the output opens on Ctrl+click, and Ctrl+Shift+F finds in the ou
   await expect(page.getByRole("tab", { name: "main.rs" })).toHaveAttribute("aria-selected", "true");
   // The side goes from its Terminal tab to Files, where the cursor is at line 2, column 5: typing lands before `let`.
   const side = page.getByTestId("side");
-  await expect(side.getByTestId("side-tab-files")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("side-tab-files")).toHaveAttribute("aria-selected", "true");
   const text = side.locator(".cm-content");
   await expect(text).toBeFocused();
   await page.keyboard.type("Z");
   await expect(text).toContainText("Zlet x = 1;");
 
   // Back on the Terminal tab, the same shell and its output, as wide as the side (less its padding).
-  await side.getByTestId("side-tab-terminal").click();
+  await page.getByTestId("side-tab-terminal").click();
   await expect(rows).toContainText("at src/main.rs:2:5 found-2");
   const body = await side.getByTestId("side-body").boundingBox();
   await expect
@@ -179,9 +179,9 @@ test("a path in the output opens on Ctrl+click, and Ctrl+Shift+F finds in the ou
   await expect(find).toBeHidden();
   await expect(panel.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
 
-  // A right-click on the side's tabs chooses which of them show; the open one cannot go while it is open.
-  await side.getByRole("tablist", { name: "Side" }).click({ button: "right" });
+  // A right-click on the side's rail chooses which of its buttons show; the open one cannot go while it is open.
+  await page.getByTestId("side-rail").click({ button: "right" });
   await page.getByRole("menuitemcheckbox", { name: "Files" }).click();
-  await expect(side.getByTestId("side-tab-files")).toBeHidden();
-  await expect(side.getByTestId("side-tab-terminal")).toBeVisible();
+  await expect(page.getByTestId("side-tab-files")).toBeHidden();
+  await expect(page.getByTestId("side-tab-terminal")).toBeVisible();
 });
