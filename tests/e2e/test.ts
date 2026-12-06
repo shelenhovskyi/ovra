@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename } from "node:path";
-import { test as base, expect, type Locator, type Page } from "@playwright/test";
+import { test as base, type ConsoleMessage, expect, type Locator, type Page } from "@playwright/test";
 import type { AxeResults, RunOptions } from "axe-core";
 import { controlsOutOfBox } from "./boxed";
 import { startSharedDaemon } from "./daemon";
@@ -28,27 +28,49 @@ export const test = base.extend<object, { daemon: string }>({
     },
     { scope: "worker", auto: true },
   ],
+  // The worker's tests share one context and page (`reuseContext` in
+  // playwright.config.ts): Playwright resets storage, init scripts, routes,
+  // the clock and emulation between tests; what it leaves is reset here.
   context: async ({ context }, use) => {
     await context.addInitScript(() => Object.freeze(Object.prototype));
     await use(context);
+    await context.clearPermissions();
   },
   page: async ({ page }, use) => {
-    // Turning light or dark fades the colours for a moment (ui/src/shell/scheme-fade.ts):
-    // a test measures them once they settled.
-    const emulate = page.emulateMedia.bind(page);
+    // Turning light or dark fades the colours for 0.3 s (ui/src/shell/scheme-fade.ts):
+    // a test measures them once they settled. The page takes the new media
+    // within a frame or two; the fade's transitions are then finished at once.
+    const original = page.emulateMedia;
+    const emulate = original.bind(page);
     page.emulateMedia = async (options) => {
       await emulate(options);
-      await page.waitForFunction(() => !document.documentElement.hasAttribute("data-scheme-fade"));
+      await page.waitForFunction(() => {
+        const root = document.documentElement;
+        const frames = window as unknown as { e2eFadeFrames?: number };
+        frames.e2eFadeFrames = (frames.e2eFadeFrames ?? 0) + 1;
+        if (!root.hasAttribute("data-scheme-fade") && frames.e2eFadeFrames < 3) return false;
+        delete frames.e2eFadeFrames;
+        for (const fade of document.getAnimations()) if (fade instanceof CSSTransition) fade.finish();
+        root.removeAttribute("data-scheme-fade");
+        return true;
+      });
     };
     const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
+    const pageError = (error: Error) => errors.push(error.message);
+    page.on("pageerror", pageError);
     // Svelte's runtime warnings (a derived read after its owner was destroyed, state changed
     // inside a derived, ...) point at bugs that show only as stale or wrong state.
     const svelte: string[] = [];
-    page.on("console", (message) => {
+    const consoleMessage = (message: ConsoleMessage) => {
       if (message.text().includes("svelte.dev/e/")) svelte.push(message.text());
-    });
+    };
+    page.on("console", consoleMessage);
     await use(page);
+    page.emulateMedia = original;
+    page.off("pageerror", pageError);
+    page.off("console", consoleMessage);
+    // The tab keeps its session storage across tests.
+    if (!page.isClosed()) await page.evaluate(() => sessionStorage.clear()).catch(() => {});
     expect(errors, "uncaught errors in the page").toEqual([]);
     expect(svelte, "Svelte runtime warnings in the page").toEqual([]);
   },

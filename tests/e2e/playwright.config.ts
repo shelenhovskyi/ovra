@@ -22,6 +22,11 @@ export default defineConfig({
   reporter: [process.env.CI ? ["github"] : ["list"], ["json", { outputFile: "test-results/report.json" }]],
   use: {
     trace: "off",
+    // A worker's tests share one browser context and page, reset between
+    // tests (test.ts says what else is reset): the page's renderer keeps
+    // the UI's compiled code, so a page start takes ~0.16 s instead of
+    // ~0.25 s, a tenth of the suite on one worker.
+    reuseContext: true,
     // Every action waits for the element to hold still over two animation
     // frames. Headless Chromium draws at most 60 frames a second, so that
     // wait alone was 20-30 ms of each click; without the cap a frame comes
