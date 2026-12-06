@@ -87,8 +87,7 @@ Rules (owner, 2026-12-01: "not symmetric, extra space in many places"):
 ## Reading width
 
 ```css
---read-w: 768px;       /* a conversation's text, its header and its dock */
---read-w-wide: 1024px; /* code blocks, tables and tool output in it */
+--read-w: 768px; /* a conversation's text, its header, its dock, and the code and tables in it */
 ```
 
 Owner, 2026-12-02: on a wide window the task and Coordinator conversations
@@ -100,12 +99,10 @@ same width: 768 px (48rem), about 110 characters of 15 px text a line.
   the side padding that holds the body to that column; the header's and
   dock's `.col` use the same width, so the title, the text and the reply box
   start and end on one line.
-- `--centre-reach` is how far wide content may grow past the text's right
-  edge: up to `--read-w-wide - --read-w`, never more than the room beside the
-  column. Markdown code blocks, tables and a step's output start on the
-  text's line (a step's output keeps its indent), stay the text's width when
-  their lines are short, and grow to the right only as far as their lines
-  need; past the reach they scroll.
+- Code blocks, tables and a step's output keep to the same column. Owner,
+  2026-12-06: a code block reaching past the text's right edge read as text
+  that slipped out of the column. A longer line scrolls inside its own box,
+  and a shadow at the box's edge says more is there.
 - With the side open, `ListShell`'s `--col-w` is the centre's column:
   `--read-w` on windows over 1600 px, 640 px up to 1600 and 520 px up to
   1360, so the side keeps room; the centre gives way first.

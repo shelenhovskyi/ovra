@@ -201,6 +201,9 @@ it("says what a saved rule reaches beside Always allow, has no access chip of it
   expect(box?.querySelector(".slot")?.textContent?.trim()).toBe(
     "No sandbox. With Always allow, this runs as you without asking.",
   );
+  // Always allow takes the left of the buttons' row: the risk goes on its own line just above them.
+  expect(box?.querySelector(".acts > .slot")).toBeNull();
+  expect(box?.querySelector(".slot + .acts [data-testid=approval-always]")).not.toBeNull();
 
   const explain = () => box?.querySelector<HTMLButtonElement>("[data-testid=approval-explain]")?.click();
   explain();
@@ -407,4 +410,7 @@ it("says why Full access asks before why Always allow is not offered", async () 
     "Why it asks: Full access still asks when a command leaves the task's folder first.",
   );
   expect(full?.textContent).not.toContain("Always allow is not offered");
+  // Without Always allow the reason sits in the buttons' row, beside Deny and Allow: no line of its own.
+  expect(plain?.querySelector(".acts > [data-testid=approval-slot]")).not.toBeNull();
+  expect(plain?.querySelectorAll("[data-testid=approval-slot]")).toHaveLength(1);
 });

@@ -204,10 +204,20 @@ function onclick(event: MouseEvent): void {
     border-radius: 4px;
   }
   /* --s1: comments in code keep 4.5:1 on it, as in the Markdown viewer. */
+  /* A line longer than the column scrolls inside the box: a shadow at the
+     edge with more beyond it says so (the covers scroll with the code and
+     hide the shadow at the start and the end). */
   .md :global(pre) {
+    --cover: var(--s1);
+    --shade: color-mix(in srgb, var(--text) 22%, transparent);
     max-height: 360px;
     overflow: auto;
-    background: var(--s1);
+    background:
+      linear-gradient(to right, var(--cover) 50%, transparent) left / var(--sp-8) 100% no-repeat local,
+      linear-gradient(to left, var(--cover) 50%, transparent) right / var(--sp-8) 100% no-repeat local,
+      linear-gradient(to right, var(--shade), transparent) left / var(--sp-4) 100% no-repeat scroll,
+      linear-gradient(to left, var(--shade), transparent) right / var(--sp-4) 100% no-repeat scroll,
+      var(--s1);
     /* A hairline: on a surface of the same tone (the task sheet) the block still has an edge. */
     box-shadow: inset 0 0 0 1px var(--s3);
     padding: var(--sp-3) var(--sp-3);

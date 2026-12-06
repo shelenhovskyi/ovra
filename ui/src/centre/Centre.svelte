@@ -82,13 +82,6 @@ const headingId = `centre-title-${++centres}`;
     /* The body's side padding: its text starts and ends where the header's
        and the dock's do, and keeps --pad-panel from the frame's edge. */
     --centre-inset: max(var(--pad-panel), calc((100% - var(--centre-col)) / 2));
-    /* How far code and tool output may reach past the text's right edge: up
-       to --read-w-wide in all, never into the frame's own padding. 100cqi is
-       the frame's width wherever this is used inside it. */
-    --centre-reach: min(
-      calc(var(--read-w-wide) - var(--read-w)),
-      max(0px, calc((100cqi - var(--centre-col)) / 2 - var(--pad-panel)))
-    );
     position: relative;
     display: flex;
     flex-direction: column;

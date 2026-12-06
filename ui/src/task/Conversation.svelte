@@ -160,7 +160,8 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
 <style>
   /* The log runs the sheet's whole width, so its scroll bar sits at the sheet's
      edge and nothing scrolls inside the reading column; the text keeps to
-     --read-w in the middle, as the composer does; code may reach further. */
+     --read-w in the middle, as the composer does. Code, tool output and
+     tables keep to it too: a longer line scrolls inside its own box (AgentText). */
   .conversation {
     --column: var(--centre-inset, calc(max(0px, (100% - var(--read-w)) / 2) + var(--sp-4)));
     display: flex;
@@ -173,17 +174,6 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
   }
   .conversation :global(.transcript) {
     padding-inline: var(--column);
-  }
-  /* Code and tool output start on the text's line and, when their lines are
-     longer, grow to the right by up to --centre-reach (Centre; 0 elsewhere)
-     before they scroll. Short ones stay the text's width. Tables keep to the
-     text's width: their cells wrap, and only a table that still does not fit
-     scrolls inside its box (AgentText). */
-  .conversation :global(.md > .md-code),
-  .conversation :global(.step pre) {
-    width: max-content;
-    min-width: 100%;
-    max-width: calc(100% + var(--centre-reach, 0px));
   }
   .find-place {
     position: absolute;

@@ -6,9 +6,9 @@ import { expect, loadProject, stopAgents, test } from "../test";
 
 // The new window's centre keeps a task's conversation to one reading column
 // (docs/design/tokens.md, "Reading width"): the title, the text and the dock
-// start and end on one line, a wide code block grows to the right only, and a
-// wide table wraps inside the column. A code block's Copy button copies it whole.
-test("a task's conversation keeps to the reading column; wide code grows to the right", async ({ page }) => {
+// start and end on one line, a wide code block scrolls inside the column, and
+// a wide table wraps inside it. A code block's Copy button copies it whole.
+test("a task's conversation keeps to the reading column; wide code scrolls inside it", async ({ page }) => {
   const dir = mkdtempSync(join(tmpdir(), "ovra-reading-"));
   writeFileSync(join(dir, "README.md"), "teh readme\n");
   const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
@@ -39,14 +39,12 @@ test("a task's conversation keeps to the reading column; wide code grows to the 
         dock: rect(".dock .col > *"),
         code: rect(".md > .md-code > pre"),
         table: rect(".md > .md-table"),
-        frame: rect(":scope > .scroll"),
       };
     });
     const root = await page.evaluate(() => {
       const css = getComputedStyle(document.documentElement);
       return {
         read: Number.parseFloat(css.getPropertyValue("--read-w")),
-        wide: Number.parseFloat(css.getPropertyValue("--read-w-wide")),
       };
     });
     expect(at.text.right - at.text.left).toBe(root.read);
@@ -55,12 +53,15 @@ test("a task's conversation keeps to the reading column; wide code grows to the 
     expect(at.prose.right).toBeLessThanOrEqual(at.text.right);
     expect(at.title).toEqual(at.text);
     expect(at.dock).toEqual(at.text);
-    // The code block's lines are longer than the column: it starts with the
-    // text, ends past it, never past --read-w-wide or the frame's padding.
-    expect(at.code.left).toBe(at.text.left);
-    expect(at.code.right).toBeGreaterThan(at.text.right);
-    expect(at.code.right - at.code.left).toBeLessThanOrEqual(root.wide);
-    expect(at.code.right).toBeLessThan(at.frame.right);
+    // The code block's lines are longer than the column: it keeps to the
+    // column all the same (owner, 2026-12-06) and scrolls inside itself.
+    expect({ left: at.code.left, right: at.code.right }).toEqual(at.text);
+    expect(
+      await centre
+        .locator(".md > .md-code > pre")
+        .first()
+        .evaluate((pre) => pre.scrollWidth > pre.clientWidth),
+    ).toBe(true);
     // A table never leaves the text's column: its cells wrap instead.
     expect(at.table).toEqual(at.text);
 

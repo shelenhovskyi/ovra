@@ -139,6 +139,8 @@ const slot = $derived.by(() => {
   if (offer?.note) return offer.note;
   return text.why ? `Why it asks: ${text.why}` : (refused ?? "");
 });
+/** The reason sits beside Deny and Allow, unless Always allow or the opt-in's buttons take that room. */
+const inlineSlot = $derived(offer === null && confirming === null);
 /** The rule an "Always allow" saved: `prefix` for the prefix rule. */
 let saved = $state<{ prefix: boolean } | null>(null);
 let undone = $state(false);
@@ -177,7 +179,7 @@ let explaining = $state(false);
 let note = $state("");
 let noteField = $state<HTMLInputElement>();
 let box = $state<HTMLElement>();
-/** The request's text: four lines high, and cut (`cut`) when it holds more, until shown whole (SEC-8), at most half the window. */
+/** The request's text: two lines high, and cut (`cut`) when it holds more, until shown whole (SEC-8), at most half the window. */
 let code = $state<HTMLPreElement>();
 let cut = $state(false);
 /** Scrolled to its end: nothing below is faded any more. */
@@ -393,17 +395,25 @@ function pageKeydown(event: KeyboardEvent): void {
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <pre class="code" class:cut={cut && !whole && !atEnd} class:whole tabindex="0" aria-label="What it wants to do" onscroll={measure} bind:this={code}>{text.code}</pre>
-  <!-- Its end is where a second command or host would be: a cut request says so, and shows the rest in place. -->
-  {#if cut}
-    <button type="button" class="btn quiet sm more" data-testid="approval-whole" aria-expanded={whole} onclick={() => (wholeFor = whole ? null : text.code)}
-      >{whole ? "Show less" : "Show all"}</button
-    >
+  <!-- The agent's words and Show all share one line under the request. -->
+  {#if text.says || cut}
+    <div class="under">
+      {#if text.says}
+        <p class="line" class:wrap={compact}>{#if compact}The agent says: {text.says}{:else}<Cut text="The agent says: {text.says}" />{/if}</p>
+      {/if}
+      <!-- Its end is where a second command or host would be: a cut request says so, and shows the rest in place. -->
+      {#if cut}
+        <button type="button" class="btn quiet sm more" data-testid="approval-whole" aria-expanded={whole} onclick={() => (wholeFor = whole ? null : text.code)}
+          >{whole ? "Show less" : "Show all"}</button
+        >
+      {/if}
+    </div>
   {/if}
-  {#if text.says}
-    <p class="line" class:wrap={compact}>{#if compact}The agent says: {text.says}{:else}<Cut text="The agent says: {text.says}" />{/if}</p>
+  <!-- Read whole, never cut: the reason it asks is what the person decides on, and the opt-in's risk is a project-wide loosening (SEC-9).
+       Beside the buttons when nothing else sits there; its own line above them with Always allow or the opt-in's long buttons. -->
+  {#if !inlineSlot || (explaining && failed)}
+    <p class="line slot wrap" class:error={failed !== null} data-testid="approval-slot" id={slotId}>{failed ?? slot}</p>
   {/if}
-  <!-- Read whole, never cut: the reason it asks is what the person decides on, and the opt-in's risk is a project-wide loosening (SEC-9). -->
-  <p class="line slot wrap" class:error={failed !== null} data-testid="approval-slot" id={slotId}>{failed ?? slot}</p>
   <div class="acts" class:wrap={confirming !== null}>
     {#if answered}
       <ResultLine text={result} />
@@ -445,7 +455,11 @@ function pageKeydown(event: KeyboardEvent): void {
           >Cancel</button
         >
       {/if}
-      <span class="grow"></span>
+      {#if inlineSlot}
+        <p class="line slot wrap grow" class:error={failed !== null} data-testid="approval-slot" id={slotId}>{failed ?? slot}</p>
+      {:else}
+        <span class="grow"></span>
+      {/if}
       <button
         type="button"
         class="btn"
@@ -522,9 +536,9 @@ function pageKeydown(event: KeyboardEvent): void {
   .box {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-3);
+    gap: var(--sp-2);
     min-width: 0;
-    padding: var(--pad-panel);
+    padding: var(--sp-3) var(--pad-panel);
     border-radius: var(--r-sm);
     background: var(--s2);
     box-shadow: inset 0 0 0 1px var(--separator);
@@ -565,10 +579,9 @@ function pageKeydown(event: KeyboardEvent): void {
     outline: 0;
     box-shadow: inset 0 0 0 2px var(--accent);
   }
-  /* On a narrow centre the buttons go to a line of their own, never over the words. */
+  /* One line: on a narrow centre the place is cut first, never run under the button. */
   .top {
     display: flex;
-    flex-wrap: wrap;
     align-items: baseline;
     gap: var(--sp-2);
     min-width: 0;
@@ -595,8 +608,8 @@ function pageKeydown(event: KeyboardEvent): void {
   .code {
     margin: 0;
     padding: var(--sp-2) var(--sp-3);
-    /* Four lines, then it scrolls inside itself: the box keeps its height. */
-    max-height: calc(4lh + 2 * var(--sp-2));
+    /* Two lines, then it is cut until shown whole: the box keeps its height. */
+    max-height: calc(2lh + 2 * var(--sp-2));
     overflow: auto;
     border-radius: var(--r-sm);
     background: var(--s0);
@@ -607,14 +620,24 @@ function pageKeydown(event: KeyboardEvent): void {
   }
   /* Fades out at its foot while more follows below. */
   .code.cut {
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5lh), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 1lh), transparent);
   }
   /* Whole, it still scrolls inside itself past half the window: the buttons stay on screen. */
   .code.whole {
     max-height: 50vh;
   }
+  .under {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
+  .under > .line {
+    flex: 1;
+  }
   .more {
-    align-self: flex-start;
+    flex: none;
+    margin-left: auto;
   }
   .line {
     display: flex;
