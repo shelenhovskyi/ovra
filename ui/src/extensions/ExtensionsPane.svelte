@@ -194,11 +194,11 @@ function line(row: ExtRow): string {
     />
   </div>
   <p class="note" data-testid="ext-needs-sandbox">
-    {#if computer.here.sandbox}The sandbox can't hold background commands on this system yet.{/if}
+    {#if computer.known && computer.here.sandbox}The sandbox can't hold background commands on this system yet.{/if}
     {wide
       ? "Its program runs with your rights: it can read and change your files, .env included, and reach any site."
       : "Its programs run with your rights: they can read and change your files, .env included, and use the network."}
-    {#if !computer.here.sandbox}
+    {#if computer.known && !computer.here.sandbox}
       Or turn on the sandbox in <button type="button" class="link" onclick={() => openSettings("access")}>Access</button>.
     {/if}
   </p>

@@ -58,6 +58,8 @@ function show(
     refuseSetting?: string;
     /** This computer has a sandbox. */
     sandbox?: boolean;
+    /** The setup check never answers. */
+    unchecked?: boolean;
   } = {},
 ) {
   const calls: Request[] = [];
@@ -77,6 +79,7 @@ function show(
             return Promise.reject(new CoreError({ code: "bad_request", message: opts.refuseSetting }));
           return Promise.resolve({ type: "ok" });
         case "setup.check": {
+          if (opts.unchecked) return new Promise(() => {});
           const sandbox = opts.sandbox ? { state: "available", quiet: true } : { state: "unavailable", reason: "off" };
           return Promise.resolve({ type: "setup.report", data: { sandbox, sandbox_switch: true } });
         }
@@ -376,4 +379,14 @@ it("says why a value was not kept and shows the kept one again", async () => {
   await settle();
   expect(t.q("[data-setting='sep'] [role=alert]")?.textContent).toBe('"Separator" does not take that value.');
   expect(sep.value).toBe(",");
+});
+
+it("before the setup check answers, the risk says neither where the sandbox stands nor to turn it on", async () => {
+  const background = { events: ["file.saved" as const], hosts: ["api.wakatime.com"] };
+  const t = show({ rows: [{ ...CSV, needs_sandbox: true, background }], unchecked: true });
+  await settle();
+  await t.click("[data-ext='acme.csv-table'] .open");
+  expect(t.q("[data-testid=ext-needs-sandbox]")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+    "Its program runs with your rights: it can read and change your files, .env included, and reach any site.",
+  );
 });
