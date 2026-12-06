@@ -34,7 +34,8 @@ import { isApple } from "../keys/shortcut";
 import { rise } from "../kit/motion";
 import Pulse from "../kit/Pulse.svelte";
 import { type Word, word, wordStatus } from "../kit/status";
-import type { CoordinatorEntry, Project, ReviewItem } from "../lib/protocol";
+import UndoLine from "../kit/UndoLine.svelte";
+import type { CoordinatorEntry, Note, Project, ReviewItem } from "../lib/protocol";
 import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
@@ -44,6 +45,8 @@ import Box from "./Box.svelte";
 import Decided from "./Decided.svelte";
 import { coordinatorBox } from "./dock.svelte";
 import { coordinatorBlocks } from "./export";
+import MemoryPage from "./memory/MemoryPage.svelte";
+import { coordinatorNotes, memoryPage } from "./memory/notes.svelte";
 import Proposal from "./Proposal.svelte";
 import Questions from "./Questions.svelte";
 import { answeredByYou, decided } from "./questions";
@@ -63,11 +66,21 @@ const box = coordinatorBox(transport);
 const sessions = agentSessions(transport);
 const needs = liveNeeds(transport);
 const reviews = reviewInbox(transport);
+const notes = coordinatorNotes(transport);
 
 const project = $derived(workspace.project);
 const all = $derived(project ? threads.entries(project.id) : []);
 /** The person started over: the lines before stay, folded, until they ask for them. */
 const fresh = $derived(sinceFresh(all));
+/** What it remembers now: a "Remembered" line keeps its Forget while its note is there. */
+const keptNotes = $derived(project ? notes.notes(project.id) : []);
+/** The note just forgotten from its line, for Undo there. */
+let forgotten = $state<Note | null>(null);
+const hasRemembered = $derived(all.some((e) => e.kind === "remembered"));
+$effect(() => {
+  const id = project?.id;
+  if (id && hasRemembered) untrack(() => void notes.load(id).catch(() => {}));
+});
 let earlier = $state(false);
 /** The last line when the person started over in this window: Undo takes back the start over after it, until they write again. */
 let undoable = $state<number | null>(null);
@@ -303,6 +316,23 @@ function visibility(): void {
   }
 }
 
+/**
+ * The same line when the person comes back to Ovra itself after a break (ADR 0034, "Since you left"): from when they
+ * last read the conversation, once per project while this page is open.
+ */
+const greeted = new Set<string>();
+$effect(() => {
+  const id = project?.id;
+  const readAt = id ? threads.readAt(id) : null;
+  if (!id || readAt === null || greeted.has(id)) return;
+  greeted.add(id);
+  untrack(() => {
+    const words = awayWords(Date.now() - readAt);
+    const since = words ? sinceWords(all, readAt) : null;
+    if (words && since) away = `${words.replace(/\.$/, "")}: ${since}.`;
+  });
+});
+
 /** A link in an answer: a web page in the browser, a project file in the editor. */
 function openLink(href: string): void {
   const link = chatLink(href, project?.root ?? null, project?.root ?? null);
@@ -333,7 +363,10 @@ $effect(() => {
 let moreButton = $state<HTMLButtonElement>();
 let saving = $state(false);
 // The setup page shows in place of the conversation until the person goes back or leaves the page.
-$effect(() => () => (setupPage.open = false));
+$effect(() => () => {
+  setupPage.open = false;
+  memoryPage.open = false;
+});
 let done = $state<string | null>(null);
 let error = $state<string | null>(null);
 let doneTimer: ReturnType<typeof setTimeout> | undefined;
@@ -392,6 +425,25 @@ async function undo(): Promise<void> {
   });
 }
 
+async function forget(id: number): Promise<void> {
+  const note = keptNotes.find((n) => n.id === id);
+  if (!project || !note) return;
+  forgotten = note;
+  await notes.forget(project.id, note).catch(() => {
+    forgotten = null;
+    error = "Could not forget it. Try again.";
+  });
+}
+
+async function unforget(): Promise<void> {
+  const note = forgotten;
+  forgotten = null;
+  if (project && note)
+    await notes.unforget(project.id, note).catch(() => {
+      error = "Could not bring it back. Try again.";
+    });
+}
+
 function more(): void {
   const box = moreButton?.getBoundingClientRect();
   openContextMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0, returnFocus: moreButton ?? null }, [
@@ -399,6 +451,12 @@ function more(): void {
       label: "Set up the Coordinator…",
       run: () => {
         setupPage.open = true;
+      },
+    },
+    {
+      label: "What it remembers",
+      run: () => {
+        memoryPage.open = true;
       },
     },
     { label: "New conversation", disabled: fresh.now.length === 0, run: () => void startOver() },
@@ -461,6 +519,8 @@ export function focus(): void {
 
 {#if project && setupPage.open}
   <SetupPage {project} />
+{:else if project && memoryPage.open}
+  <MemoryPage {project} />
 {:else if project}
   {@const decides = threads.decides(project.id)}
   <Centre label="Coordinator" heard place="coordinator">
@@ -540,6 +600,19 @@ export function focus(): void {
             {#if entry.kind === "fresh"}
               <li class="divider" data-entry={entry.id} tabindex="-1" data-testid="coordinator-divider">
                 <p>New conversation</p>
+              </li>
+            {:else if entry.kind === "remembered"}
+              {@const kept = keptNotes.some((n) => n.id === entry.note)}
+              {@const known = notes.loaded(project.id)}
+              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-remembered" in:rise>
+                {#if forgotten?.id === entry.note}
+                  <UndoLine text="Forgot “{entry.text}”." onundo={() => void unforget()} />
+                {:else}
+                  <p class="said-text remembered" class:gone={known && !kept}>
+                    Remembered: “{entry.text}”
+                    {#if kept}<button type="button" class="name" onclick={() => void forget(entry.note)}>Forget</button>{/if}
+                  </p>
+                {/if}
               </li>
             {:else if entry.kind === "you"}
               <li class="you" data-entry={entry.id} tabindex="-1" in:rise>
@@ -928,6 +1001,9 @@ export function focus(): void {
   }
   .name:hover {
     text-decoration: underline;
+  }
+  .remembered.gone {
+    text-decoration: line-through;
   }
   .said-text {
     margin-top: var(--sp-2) !important;

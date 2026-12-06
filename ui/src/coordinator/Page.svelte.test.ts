@@ -811,3 +811,28 @@ it("says when it kept a task's work itself, its check passed, with Undo", async 
   await settle();
   expect(core.sent("review.undo_keep").map((c) => c.params)).toEqual([{ id: "r1" }]);
 });
+
+it("says what came while the person was away from Ovra itself, from when they last read the conversation", async () => {
+  const core = new FakeAgentCore();
+  const now = Date.now();
+  core.readAt.set("p1", now - 9 * 3_600_000);
+  core.coordinator.set("p1", {
+    read: 0,
+    entries: [
+      { id: 1, at_ms: now - 10 * 3_600_000, kind: "you", text: "Fix the login" },
+      {
+        id: 2,
+        at_ms: now - 3_600_000,
+        kind: "report",
+        items: [{ task: "t9", session: "gone", outcome: { state: "done", decided: "approved" } }],
+      },
+    ],
+  });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  expect(target.querySelector("[data-testid=coordinator-waits]")?.textContent).toContain(
+    "While you were away (9 hours): 1 done.",
+  );
+});

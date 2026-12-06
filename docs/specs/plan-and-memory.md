@@ -52,12 +52,13 @@ something to show.
 
 ## 2. Since you left
 
-- When the person opens the Coordinator after 8 hours or more since they
-  last read it, the conversation starts with one card built by the UI from
-  what came since (no agent, no tokens): tasks that settled and how,
-  what waits for the person's hands (questions, approvals, reviews), and
-  the next stop of the plan when there is one. **Open plan** (only with a
-  plan) and **Got it**. The card is not saved; it goes when read.
+- When the person opens the Coordinator after a break since they last
+  read it, the conversation says what came meanwhile in the line the
+  window already shows after a break ("While you were away (9 hours):
+  2 done, 1 stopped."), above what waits for them. Built by the UI from
+  the reports since then (no agent, no tokens); with a plan, the next
+  stop is named too. One line rather than a second card: the screen says
+  it once, and what waits is listed right under it.
 - `Thread` gains `read_at_ms`: when the person last read the conversation.
 
 ## 3. Goal and stops (opt-in)

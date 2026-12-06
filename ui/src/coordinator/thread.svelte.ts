@@ -11,7 +11,7 @@ import type { CoordinatorEntry, CoreEvent, Decides, ProjectId, SessionId } from 
 import type { Transport } from "../lib/transport";
 import type { Workspace } from "../shell/workspace.svelte";
 
-type Log = { entries: CoordinatorEntry[]; unread: number; answering: number[]; decides: Decides };
+type Log = { entries: CoordinatorEntry[]; unread: number; answering: number[]; decides: Decides; readAt?: number };
 
 /** The row's quiet line: `fresh` while replies wait unread, drawn in the accent. */
 export type RowStatus = { text: string; fresh: boolean };
@@ -190,6 +190,11 @@ export class CoordinatorThreads {
     });
   }
 
+  /** When the person last read `project`'s conversation, as loaded; null before the first time or before it loads. */
+  readAt(project: ProjectId): number | null {
+    return this.#logs.get(project)?.readAt ?? null;
+  }
+
   /** How much `project`'s Coordinator decides alone. */
   decides(project: ProjectId): Decides {
     return this.#logs.get(project)?.decides ?? "balanced";
@@ -247,6 +252,7 @@ export class CoordinatorThreads {
         unread: data.unread,
         answering: data.answering ?? [],
         decides: data.decides ?? "balanced",
+        ...(data.read_at_ms ? { readAt: data.read_at_ms } : {}),
       });
     } catch {
       // A core without the conversation: the page shows only its greeting.
@@ -285,7 +291,7 @@ export class CoordinatorThreads {
     const log = this.#logs.get(project) ?? { entries: [], unread: 0, answering: [], decides: "balanced" as const };
     let entries = entry ? added(log.entries, entry) : log.entries;
     if (removed !== undefined) entries = entries.filter((e) => e.id !== removed);
-    this.#logs.set(project, { entries, unread, answering, decides: log.decides });
+    this.#logs.set(project, { ...log, entries, unread, answering });
     // The line that answers ends what streamed for it.
     const answered = entry && "reply_to" in entry ? entry.reply_to : undefined;
     if (answered !== undefined && this.#partials.get(project)?.reply_to === answered) this.#partials.delete(project);

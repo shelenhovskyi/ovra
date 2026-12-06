@@ -16,6 +16,7 @@ import Popover from "../kit/Popover.svelte";
 import { useOvra } from "../shell/context";
 import Box from "./Box.svelte";
 import { coordinatorBox } from "./dock.svelte";
+import { memoryPage } from "./memory/notes.svelte";
 import { quickBox } from "./quick.svelte";
 import { setupPage } from "./setup/team.svelte";
 import { coordinatorThread } from "./thread.svelte";
@@ -89,6 +90,20 @@ $effect(() =>
       if (!project) return;
       workspace.openCoordinator();
       setupPage.open = true;
+    },
+  }),
+);
+$effect(() =>
+  registerCommand({
+    id: "coordinator.memory",
+    title: "What the Coordinator remembers",
+    category: "Coordinator",
+    keywords: ["memory", "notes", "forget"],
+    run: () => {
+      if (!project) return;
+      setupPage.open = false;
+      workspace.openCoordinator();
+      memoryPage.open = true;
     },
   }),
 );
