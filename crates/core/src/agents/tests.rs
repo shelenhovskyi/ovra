@@ -2270,6 +2270,7 @@ mod activity;
 mod aside;
 mod background;
 mod edit;
+mod ext_tools;
 mod from_terminal;
 mod grants;
 mod long_runs;

@@ -63,8 +63,20 @@ fn internal(message: String) -> ProtocolError {
     ProtocolError::new(ErrorCode::Internal, message)
 }
 
-fn command(line: &CommandLine) -> CommandBuilder {
-    let mut cmd = CommandBuilder::new(&line.program);
+/// The run's command. On Windows a bare program name (an extension's
+/// agent tool) is looked up as `open_command` does, and a batch file
+/// found is refused: `cmd.exe` would read its arguments again.
+fn command(line: &CommandLine) -> Result<CommandBuilder> {
+    let path = match ovra_core::child_path::login() {
+        Some(path) => path.to_owned(),
+        None => ovra_core::child_path::absolute(std::env::var_os("PATH")),
+    };
+    let program = if cfg!(windows) {
+        crate::program::on_windows(&line.program, &path, std::env::var_os("PATHEXT").as_deref())?
+    } else {
+        line.program.clone()
+    };
+    let mut cmd = CommandBuilder::new(&program);
     cmd.args(&line.args);
     cmd.cwd(&line.cwd);
     cmd.env_clear();
@@ -73,13 +85,7 @@ fn command(line: &CommandLine) -> CommandBuilder {
             cmd.env(name, value);
         }
     }
-    match ovra_core::child_path::login() {
-        Some(path) => cmd.env("PATH", path),
-        None => cmd.env(
-            "PATH",
-            ovra_core::child_path::absolute(std::env::var_os("PATH")),
-        ),
-    }
+    cmd.env("PATH", path);
     cmd.env("TERM", "dumb");
     for (name, value) in &line.env {
         match value {
@@ -87,7 +93,7 @@ fn command(line: &CommandLine) -> CommandBuilder {
             None => cmd.env_remove(name),
         }
     }
-    cmd
+    Ok(cmd)
 }
 
 impl LongRuns for LongRunner {
@@ -114,7 +120,7 @@ impl LongRuns for LongRunner {
             .map_err(|e| internal(format!("cannot open a terminal: {e}")))?;
         let mut child = pair
             .slave
-            .spawn_command(command(&line))
+            .spawn_command(command(&line)?)
             .map_err(|e| internal(format!("cannot start the command: {e}")))?;
         drop(pair.slave);
         let mut reader = match pair.master.try_clone_reader() {

@@ -1279,7 +1279,7 @@ impl IdeTools for WhoCalls {
 }
 
 #[tokio::test]
-async fn messages_for_the_ovra_mcp_server_reach_the_ide_tools() {
+async fn messages_for_the_ovra_and_extension_servers_reach_the_core() {
     let mcp = |id: &str, server: &str, message: Value| {
         json!({"cli": {"type": "control_request", "request_id": id,
             "request": {"subtype": "mcp_message", "server_name": server, "message": message}}})
@@ -1309,6 +1309,17 @@ async fn messages_for_the_ovra_mcp_server_reach_the_ide_tools() {
             json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
         ),
         answer("m2", json!({"jsonrpc": "2.0", "id": 0, "result": {}})),
+        // An extension's server: the core answers it, here with no tools
+        // as no extension is on.
+        mcp(
+            "m4",
+            "ext_acme_x",
+            json!({"jsonrpc": "2.0", "id": 6, "method": "tools/list"}),
+        ),
+        answer(
+            "m4",
+            json!({"jsonrpc": "2.0", "id": 6, "result": {"tools": []}}),
+        ),
         mcp(
             "m3",
             "github",

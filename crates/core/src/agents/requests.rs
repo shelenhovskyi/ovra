@@ -1573,6 +1573,12 @@ async fn run(
                 .await;
                 servers.extend(own);
             }
+            // Extensions' tools and servers (ADR 0031, amendment
+            // 2026-12-06), after the project's: a name both use is the
+            // project's, which may not start with `ext_`.
+            if crate::ext::agent_side::gets_tools(agent, mode, launch.tools) {
+                servers.extend(crate::ext::agent_side::for_session(core, &project).await);
+            }
             servers
         }
         _ => Vec::new(),

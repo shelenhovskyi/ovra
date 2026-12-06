@@ -24,6 +24,8 @@ pub(crate) struct State {
     pub(super) screens: Mutex<super::screens::Screens>,
     /// Background runs and the events waiting for them.
     pub(super) background: super::background::State,
+    /// Runs of agent tools so far, for their log names.
+    pub(super) runs: std::sync::atomic::AtomicU64,
 }
 
 /// What `ext.remove` dropped in this run, for `ext.undo_remove`: the
@@ -37,6 +39,7 @@ impl State {
             changing: Mutex::new(BTreeMap::new()),
             screens: Mutex::default(),
             background: super::background::State::new(netproxy),
+            runs: std::sync::atomic::AtomicU64::new(0),
         }
     }
 

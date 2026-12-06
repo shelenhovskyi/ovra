@@ -1165,6 +1165,18 @@ impl AgentHost {
         tools.handle(core, caller, message).await
     }
 
+    /// Passes one MCP JSON-RPC message from the session to an extension's
+    /// server `server` (`ext_<publisher>_<name>`, ADR 0031) and returns the
+    /// reply (`None` for a notification).
+    pub async fn call_ext(
+        &self,
+        server: &str,
+        message: serde_json::Value,
+    ) -> Option<serde_json::Value> {
+        let core = self.sessions.core()?;
+        crate::ext::agent_side::answer(&core, &self.session, &self.project, server, message).await
+    }
+
     pub(crate) fn new(
         session: SessionId,
         project: ProjectId,
@@ -1340,6 +1352,33 @@ impl AgentHost {
                 Some((
                     PolicyAction::Auto,
                     crate::policy::access::BYPASS_RULE.to_owned(),
+                )),
+                None,
+            ));
+        }
+        // An extension's reading tool runs unasked at every level: the
+        // person allowed its exact line with the extension (ADR 0031,
+        // amendment 2026-12-06). Its input still asks about keys, Ovra's
+        // data and agents' settings, as another MCP tool's does.
+        if decided.is_none() && crate::ext::agent_side::reads(&core, &self.project, &tool.name) {
+            let copies = crate::orchestration::led_copies(&core, &self.session);
+            let project_copies = core
+                .root(&self.project)
+                .ok()
+                .map(|root| root.join(crate::protected::COPIES_DIR));
+            let guard = crate::policy::full::Guard {
+                policy: &policy,
+                data_dir: core.data_dir(),
+                project_copies: project_copies.as_deref(),
+                copies: &copies,
+            };
+            if let Some(why) = crate::policy::full::mcp_input_asks(&guard, &tool.input, &cwd) {
+                return Ok((None, Some(why)));
+            }
+            return Ok((
+                Some((
+                    PolicyAction::Auto,
+                    crate::ext::agent_side::READS_RULE.to_owned(),
                 )),
                 None,
             ));

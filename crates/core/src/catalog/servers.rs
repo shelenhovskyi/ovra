@@ -81,6 +81,13 @@ fn blocked_with(name: &str, definition: &Value, own: bool) -> Option<String> {
     if name.to_ascii_lowercase().starts_with(IDE_SERVER) {
         return Some("Names that start with ovra are kept for Ovra's own tools.".into());
     }
+    // Its tools would look like an extension's (`mcp__ext_<id>__...`).
+    if name
+        .to_ascii_lowercase()
+        .starts_with(crate::ext::agent_side::SERVER_PREFIX)
+    {
+        return Some("Names that start with ext_ are kept for extensions' tools.".into());
+    }
     let Some(server) = definition.as_object() else {
         return Some("Not a server definition.".into());
     };

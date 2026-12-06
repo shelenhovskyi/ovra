@@ -402,6 +402,19 @@ impl Driver {
     /// A tool call can wait on the core (starting a worker), so it runs on
     /// its own while the conversation goes on.
     fn mcp(&mut self, request_id: String, server: &str, message: Value) {
+        // An extension's tools (ADR 0031): the core checks that the
+        // session got that server.
+        if server.starts_with(ovra_core::ext::EXT_SERVER_PREFIX) {
+            let Some(out) = self.out.clone() else {
+                return;
+            };
+            let (host, server) = (self.host.clone(), server.to_owned());
+            tokio::spawn(async move {
+                let reply = host.call_ext(&server, message).await;
+                let _ = out.send(wire::success(&request_id, wire::mcp_response(reply)));
+            });
+            return;
+        }
         let Some(role) = self.ide.filter(|_| server == wire::IDE_SERVER) else {
             self.write(wire::error(
                 &request_id,

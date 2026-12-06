@@ -5,6 +5,7 @@
 //! linters. Only `handle` and `run` call services; the rest is pure.
 
 mod accepted;
+pub(crate) mod agent_side;
 pub(crate) mod background;
 mod commands;
 pub(crate) mod handle;
@@ -18,6 +19,7 @@ mod tools;
 mod words;
 
 pub use accepted::{Accepted, AcceptedExt};
+pub use agent_side::SERVER_PREFIX as EXT_SERVER_PREFIX;
 pub use manifest::{
     AgentTool, Background, BackgroundRun, Command, EXT_PLACEHOLDER, Event, Formatter, InputKind,
     Language, LintOutput, Linter, LogSource, MANIFEST_FILE, MAX_MANIFEST_BYTES, Manifest,
