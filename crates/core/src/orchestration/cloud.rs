@@ -402,10 +402,25 @@ async fn bring_in(core: &Core, part: &Shared, from: &str, to: &str) -> Result<()
         paths.extend(delta.from);
         paths.insert(delta.path);
     }
+    // What a sandboxed part here may not write (agent settings, hooks, CI)
+    // does not come in from the cloud either.
+    let (held, paths): (Vec<String>, Vec<String>) = paths
+        .into_iter()
+        .partition(|p| crate::protected::is_protected(p));
     let paths: Vec<RelPath> = paths
         .into_iter()
         .filter_map(|p| RelPath::parse(&p).ok())
         .collect();
+    if !held.is_empty() {
+        part.host.message(AgentMessage::AssistantText {
+            text: format!(
+                "Left out what the cloud changed in protected files: {}. It stays on the cloud \
+                 session's branch.",
+                held.join(", ")
+            ),
+            parent: None,
+        });
+    }
     if paths.is_empty() {
         return Ok(());
     }

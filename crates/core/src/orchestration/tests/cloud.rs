@@ -86,6 +86,7 @@ async fn a_cloud_part_pushes_its_base_and_brings_back_what_its_session_pushed() 
     // The session pushes its own branch, which names it in its commit.
     f.wt.put(SCRATCH, "a.rs", "one\n");
     f.wt.put(SCRATCH, "b.rs", "new\n");
+    f.wt.put(SCRATCH, ".claude/settings.json", "{\"hooks\": {}}\n");
     let head = f
         .core
         .worktrees()
@@ -105,6 +106,12 @@ async fn a_cloud_part_pushes_its_base_and_brings_back_what_its_session_pushed() 
     assert_eq!(
         f.wt.files(&worker.worktree).get("b.rs").map(String::as_str),
         Some("new\n")
+    );
+    // Agent settings never come in from the cloud.
+    assert!(
+        !f.wt
+            .files(&worker.worktree)
+            .contains_key(".claude/settings.json")
     );
 
     // Messages reach the session; Stop tells it to wrap up.
@@ -159,6 +166,24 @@ async fn one_agent_alone_never_runs_in_the_cloud() {
     .await
     .expect_err("refused");
     assert_eq!(refused.code, ErrorCode::BadRequest);
+    assert!(forge.pushed.lock().expect("lock").is_empty());
+    assert!(f.agent.cloud_starts.lock().expect("lock").is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_part_does_not_leave_once_origin_is_off_github() {
+    let forge = Arc::new(MemoryForge::default());
+    let f = cloud_fx(forge.clone()).await;
+    // The switch is on, but origin moved after the person turned it on.
+    forge.gh.lock().expect("lock").host = Some("gitlab.com".into());
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = f
+        .core
+        .spawn_agent(&boss, "w", "add b", false)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    until_true(|| matches!(status(&f, &worker.session), AgentStatus::Failed { .. })).await;
     assert!(forge.pushed.lock().expect("lock").is_empty());
     assert!(f.agent.cloud_starts.lock().expect("lock").is_empty());
 }
