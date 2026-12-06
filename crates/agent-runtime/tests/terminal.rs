@@ -42,6 +42,7 @@ fn core_running(root: &std::path::Path, worktrees: &std::path::Path, claude: Pat
         fails: false,
         wrapped: Default::default(),
         servers: Default::default(),
+        exts: Default::default(),
     });
     core_in(root, worktrees, claude, sandbox)
 }

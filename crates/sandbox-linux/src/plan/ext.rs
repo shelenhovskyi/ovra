@@ -116,6 +116,10 @@ impl Plan {
         plan.mounts.extend(read.into_iter().map(Mount::Ro));
         plan.mounts.push(Mount::Ro(folder));
         plan.rw(own);
+        // The socket of its own netproxy, which the helper bridges.
+        if let ProfileNetwork::Proxy { address, .. } = &profile.network {
+            plan.mounts.push(Mount::Ro(real(Path::new(address))?));
+        }
         Ok(plan)
     }
 }

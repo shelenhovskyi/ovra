@@ -24,6 +24,7 @@ expression: root.show(&line)
 --ro-bind ROOT/home/.nvm/versions/node/v22
 --ro-bind ROOT/data/extensions/acme.time
 --bind ROOT/data/ext-data/acme.time
+--ro-bind ROOT/tmp/net/p.sock
 --ro-bind ROOT/bin/ovra
 --ro-bind ROOT/home/.nvm/versions/node/v22/bin/node
 --chdir ROOT/data/ext-data/acme.time

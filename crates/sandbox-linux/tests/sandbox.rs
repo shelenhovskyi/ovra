@@ -1001,3 +1001,123 @@ fn node_from_nvm_volta_and_bun_runs_from_the_login_shells_path() {
     change node: no
     ");
 }
+
+#[test]
+fn a_background_run_writes_only_its_data_and_reaches_only_its_proxy() {
+    let root = Dir::new("ext");
+    let home = root.0.join("home");
+    let data = root.0.join("ovra-data");
+    let project = root.0.join("srv/app");
+    root.file("home/.ssh/id_rsa", "key");
+    root.file("srv/app/.env", "secret");
+    root.file("ovra-data/extensions/acme.other/x.js", "");
+    root.file("ovra-data/extensions/.accepted.json", "{}");
+    let folder = root
+        .file("ovra-data/extensions/acme.beat/beat.sh", "")
+        .with_file_name("");
+    let own = data.join("ext-data/acme.beat");
+    fs::create_dir_all(&own).unwrap();
+    let Some(sandbox) = sandbox(&home, vec![data.clone()]) else {
+        return;
+    };
+    let socket = root.0.join("proxy.sock");
+    let proxy = UnixListener::bind(&socket).unwrap();
+    let echo = std::thread::spawn(move || {
+        let (mut stream, _) = proxy.accept().unwrap();
+        let mut buf = [0; 5];
+        stream.read_exact(&mut buf).unwrap();
+        stream.write_all(&buf).unwrap();
+    });
+    let checks = script(&format!(
+        "read its folder: test -f {folder}/beat.sh
+         write its data: touch {own}/made
+         read the home folder: cat {home}/.ssh/id_rsa
+         read a project: cat {project}/.env
+         write its folder: touch {folder}/made
+         read other extensions: cat {data}/extensions/acme.other/x.js
+         read the accepted list: cat {data}/extensions/.accepted.json",
+        folder = folder.display(),
+        own = own.display(),
+        home = home.display(),
+        project = project.display(),
+        data = data.display(),
+    ));
+    let line = CommandLine {
+        program: "/bin/bash".into(),
+        args: vec![
+            "-c".into(),
+            format!(
+                "{checks}env | cut -d= -f1 | sort | tr '\\n' ' '; echo\nexec 3<>/dev/tcp/127.0.0.1/3128; printf 'ping\\n' >&3; head -c 5 <&3"
+            )
+            .into(),
+        ],
+        env: vec![("HOME".into(), Some(own.clone().into()))],
+        cwd: own.clone(),
+    };
+    let profile = ovra_core::services::ExtProfile {
+        folder: folder.clone(),
+        read: Vec::new(),
+        data_dir: own.clone(),
+        hide: vec![project.clone()],
+        network: ProfileNetwork::Proxy {
+            address: socket.display().to_string(),
+            ca_bundle: None,
+            variables: Vec::new(),
+        },
+    };
+    assert!(sandbox.wraps_ext());
+    let line = sandbox.wrap_ext(&profile, line).unwrap();
+    let mut command = Command::new(&line.program);
+    command.args(&line.args).current_dir(&line.cwd);
+    for (name, value) in &line.env {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
+    let out = command
+        .env("GH_TOKEN", "t")
+        .env("ANTHROPIC_API_KEY", "t")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    echo.join().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let out = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        out.starts_with(
+            "read its folder: yes\nwrite its data: yes\nread the home folder: no\n\
+             read a project: no\nwrite its folder: no\nread other extensions: no\n\
+             read the accepted list: no\n"
+        ),
+        "{out}"
+    );
+    let env = out.lines().nth(7).unwrap_or_default();
+    for name in env.split_whitespace() {
+        assert!(
+            [
+                "HOME",
+                "LANG",
+                "PATH",
+                "TMPDIR",
+                "HTTP_PROXY",
+                "HTTPS_PROXY",
+                "http_proxy",
+                "https_proxy",
+                "NODE_USE_ENV_PROXY",
+                // Set by bash itself.
+                "PWD",
+                "SHLVL",
+                "_",
+                "OLDPWD",
+            ]
+            .contains(&name),
+            "{name} reached the run: {env}"
+        );
+    }
+    assert!(out.ends_with("ping\n"), "{out}");
+}

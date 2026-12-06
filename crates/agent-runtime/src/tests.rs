@@ -275,6 +275,7 @@ fn a_saved_claude_tool_call_gets_its_terms() {
         fails: false,
         wrapped: Default::default(),
         servers: Default::default(),
+        exts: Default::default(),
     };
     let runtime = ClaudeCli::new(None, Arc::new(sandbox));
     let call = runtime.tool_call(AgentKind::Claude, "Bash", &json!({"command": "ls"}));
@@ -945,6 +946,7 @@ echo '{"type":"result","subtype":"success","usage":{"input_tokens":1,"output_tok
             fails: false,
             wrapped: Default::default(),
             servers: Default::default(),
+            exts: Default::default(),
         })
     }
 
