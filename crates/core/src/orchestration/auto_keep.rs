@@ -120,28 +120,13 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<Opti
     if item.files.iter().any(|f| f.protected || f.blocked) {
         return Ok(Some(Held::Protected));
     }
-    // The check before Keep, when the project sets one, found nothing
-    // since the part last worked (ADR 0033). None yet (Ovra restarted):
-    // it starts, and its end looks again.
-    let checked = {
-        let state = core.orchestration_state();
-        let guard = state.lock();
-        super::checker::found(&guard, &entry.id)
-    };
-    match checked {
-        Some(super::checker::Found::Problems) => return Ok(Some(Held::Checker)),
-        Some(super::checker::Found::Nothing) => {}
-        None => {
-            super::checker::start(core, entry).await;
-            let state = core.orchestration_state();
-            let guard = state.lock();
-            if super::checker::running(&guard, &entry.id) {
-                return Ok(None);
-            }
-            if super::checker::found(&guard, &entry.id) == Some(super::checker::Found::Problems) {
-                return Ok(Some(Held::Checker));
-            }
-        }
+    // The check before Keep, when the project sets one, found nothing in
+    // these very files (ADR 0033); one that runs or waits looks again
+    // when it ends.
+    match super::checker::gate(core, entry, fingerprint.as_ref()).await {
+        super::checker::Gate::NotSet | super::checker::Gate::Passed => {}
+        super::checker::Gate::Waits => return Ok(None),
+        super::checker::Gate::Held => return Ok(Some(Held::Checker)),
     }
     // The project's check, when it has one, passed on these very files. A
     // run that went (the agent worked again, Ovra restarted) passed nothing.

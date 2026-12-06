@@ -115,16 +115,18 @@ How a part starts from a template:
   `<` escaped, so it cannot close or pose as Ovra's marks.
 - The part's row shows the agent only when it is not Claude ("Codex").
 
-The check before Keep: when a part of a split task asks for review and
-the step is set, Ovra runs the checker on it as a second opinion
-(`second-opinion.md`, read-only, no web, the part's worktree; a checker
-whose agent is not ready runs on Claude, and the board says so). Auto-keep
-waits until the check finished. "No problems found" lets it go on; any
-other answer, or a check that could not start or finish, goes to the
-task's lead as an Ovra message (the answer as untrusted data) and holds
-the item for the person ("the check before Keep found problems"). A part
-that works again is checked anew; after a restart the check runs again. The Extras switch "Second opinion" goes; Reviews keeps
-the Second opinion button when a checker template exists.
+The check before Keep: when a task's part asks for review and the step
+is set, Ovra runs the checker on it as a second opinion
+(`second-opinion.md`, read-only, no web, the part's worktree, a research
+place; a checker whose agent is not ready runs on Claude, and the board
+says so). Keep, also auto-keep, waits until the check finished on these
+very files: a part that changes them is checked anew, a check that waits
+for a research place starts when one frees, and after a restart the next
+look starts it again. "No problems found" lets auto-keep go on; any other
+answer, or a check that could not run (its template gone, research agents
+off), goes to the task's lead as an Ovra message (the answer as untrusted
+data) and holds the item for the person ("the check before Keep did not
+pass").
 
 Billing: the template's sheet says once which plan a non-Claude agent
 uses ("Codex uses your ChatGPT plan").

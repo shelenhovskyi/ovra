@@ -199,6 +199,8 @@ pub(crate) fn set_research_limit(core: &Core, limit: u32) -> Result<AgentLimit, 
     }
     let view = research_view_of(limit);
     core.emit(AgentsEvent::ResearchLimitChanged(view));
+    // Checks before Keep that waited for a place may start.
+    super::checker::start_waiting(core);
     Ok(view)
 }
 

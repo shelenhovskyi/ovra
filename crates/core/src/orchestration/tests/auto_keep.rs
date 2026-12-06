@@ -342,7 +342,7 @@ async fn a_part_is_kept_once_its_check_before_keep_found_nothing() {
     let f = fx(vec![vec![Step::Say("No problems found.")]]).await;
     set_auto_keep(&f.core, true).await;
     set_checker(&f).await;
-    worker(&f, &[("b.rs", "new\n")]).await;
+    let copy = worker(&f, &[("b.rs", "new\n")]).await;
     let mut rx = f.core.subscribe();
     ask_for_review(&f).await;
     assert_eq!(decided(&f.core, &mut rx).await.state, ReviewState::Approved);
@@ -360,6 +360,8 @@ async fn a_part_is_kept_once_its_check_before_keep_found_nothing() {
         })
         .unwrap_or_else(|| panic!("no check started"));
     assert_eq!(check.mode, SessionMode::Research);
+    // It reads the part's own copy, as a second opinion does.
+    assert_eq!(check.cwd, PathBuf::from(&copy));
     assert!(check.prompt.contains("b.rs"));
     assert!(check.prompt.contains("Look at the tests."));
 }
@@ -399,7 +401,134 @@ async fn a_check_before_keep_that_cannot_run_leaves_the_part_to_the_person() {
     held(&f.core, &mut rx, Held::Checker).await;
     let told = transcript(&f.core, "s1").await.into_iter().any(|m| {
         matches!(m, AgentMessage::UserText { text, .. }
-            if text.contains("could not start: research agents are turned off in Settings"))
+            if text.contains("could not run: research agents are turned off in Settings"))
     });
     assert!(told);
+}
+
+/// Waits until a check before Keep of the first item ended.
+async fn checked(core: &Core, rx: &mut broadcast::Receiver<Event>) {
+    loop {
+        let done = {
+            let state = core.orchestration_state();
+            let guard = state.lock();
+            !guard.checked.is_empty() && guard.checkers.is_empty()
+        };
+        if done {
+            return;
+        }
+        if Core::next_event(rx).await.is_none() {
+            panic!("core closed");
+        }
+    }
+}
+
+fn checks_started(f: &Fx) -> usize {
+    f.agent
+        .started
+        .lock()
+        .map(|s| {
+            s.iter()
+                .filter(|s| {
+                    s.prompt
+                        .contains("Check these changes before they are kept")
+                })
+                .count()
+        })
+        .unwrap_or_default()
+}
+
+#[tokio::test]
+async fn a_check_before_keep_waits_for_a_research_place() {
+    let f = fx(vec![vec![Step::Say("No problems found.")]]).await;
+    set_auto_keep(&f.core, true).await;
+    set_checker(&f).await;
+    ok(
+        &f.core,
+        json!({"method": "agents.set_research_limit", "params": {"limit": 1}}),
+    )
+    .await;
+    worker(&f, &[("b.rs", "new\n")]).await;
+    // Another research agent holds the one place.
+    let project = crate::protocol::projects::ProjectId("p1".into());
+    f.core
+        .orchestration_state()
+        .lock()
+        .reserved_research
+        .insert(project.clone(), 1);
+    ask_for_review(&f).await;
+    auto_keep::run(&f.core, &sid("s2")).await;
+    assert_eq!(first(&f.core).await.state, ReviewState::Open);
+    assert_eq!(checks_started(&f), 0);
+    // The place frees: the check runs, and then Ovra keeps.
+    f.core
+        .orchestration_state()
+        .lock()
+        .reserved_research
+        .remove(&project);
+    let mut rx = f.core.subscribe();
+    ok(
+        &f.core,
+        json!({"method": "agents.set_research_limit", "params": {"limit": 1}}),
+    )
+    .await;
+    assert_eq!(decided(&f.core, &mut rx).await.state, ReviewState::Approved);
+    assert_eq!(checks_started(&f), 1);
+}
+
+#[tokio::test]
+async fn a_set_check_whose_template_is_gone_holds_the_part() {
+    let f = fx(say()).await;
+    set_auto_keep(&f.core, true).await;
+    ok(
+        &f.core,
+        json!({"method": "team.set_steps", "params": {"project": "p1", "steps": {"checks": "gone"}}}),
+    )
+    .await;
+    worker(&f, &[("b.rs", "new\n")]).await;
+    let mut rx = f.core.subscribe();
+    ask_for_review(&f).await;
+    held(&f.core, &mut rx, Held::Checker).await;
+    assert_eq!(f.wt.files(ROOT).get("b.rs"), None);
+    let told = transcript(&f.core, "s1").await.into_iter().any(|m| {
+        matches!(m, AgentMessage::UserText { text, .. }
+            if text.contains("could not run: its template gone is missing"))
+    });
+    assert!(told);
+}
+
+#[tokio::test]
+async fn a_clean_check_counts_only_for_the_files_it_read() {
+    use crate::orchestration::{checker, review};
+    let f = fx(vec![vec![Step::Say("No problems found.")]]).await;
+    set_checker(&f).await;
+    let copy = worker(&f, &[("b.rs", "new\n")]).await;
+    let mut rx = f.core.subscribe();
+    ask_for_review(&f).await;
+    checked(&f.core, &mut rx).await;
+    let entry = review::of_session(&f.core, &sid("s2")).unwrap_or_else(|| panic!("no item"));
+    let (_, files, _) = review::listed(&f.core, &entry, None)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        checker::gate(&f.core, &entry, files.as_ref()).await,
+        checker::Gate::Passed
+    );
+    // The part changed a file since: the check reads it again.
+    f.wt.put(&copy, "b.rs", "newer\n");
+    let (_, files, _) = review::listed(&f.core, &entry, None)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        checker::gate(&f.core, &entry, files.as_ref()).await,
+        checker::Gate::Waits
+    );
+    assert_eq!(checks_started(&f), 2);
+    // The person's Keep waits for it too.
+    let refused = call(
+        &f.core,
+        json!({"method": "review.approve", "params": {"id": entry.id.0, "commit": null}}),
+    )
+    .await;
+    assert_eq!(code(refused), ErrorCode::Conflict);
 }

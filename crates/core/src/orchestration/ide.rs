@@ -334,7 +334,7 @@ impl Core {
         let entry = review::request(self, &session, summary.to_owned())?;
         if entry.mode == SessionMode::Isolated {
             super::check::start(self, &entry).await;
-            super::checker::start(self, &entry).await;
+            super::checker::begin(self, &entry).await;
         }
         // A worker asked for while idle has no turn end to come.
         super::auto_keep::consider(self, &session);

@@ -115,13 +115,18 @@ pub(crate) async fn for_part(
     }))
 }
 
-/// The project's checker, when its "Checks before Keep" step names a
-/// usable `checks` template: its agent, or Claude when that one is not
-/// ready, its level and its instructions (`docs/specs/coordinator-setup.md`).
-pub(crate) async fn for_check(core: &Core, project: &ProjectId) -> Option<Part> {
-    let setup = super::setup(core, project).await.ok()?;
-    let name = setup.steps.checks.as_deref()?;
-    let first = usable(&setup, name).filter(|t| t.does == Does::Checks)?;
+/// The project's checker, when its "Checks before Keep" step names one:
+/// its agent, or Claude when that one is not ready, its level and its
+/// instructions (`docs/specs/coordinator-setup.md`). `Ok(None)`: the step
+/// is not set; an error says why the set one cannot run.
+pub(crate) async fn for_check(core: &Core, project: &ProjectId) -> Result<Option<Part>, String> {
+    let setup = super::setup(core, project).await.map_err(|e| e.message)?;
+    let Some(name) = setup.steps.checks.as_deref() else {
+        return Ok(None);
+    };
+    let first = usable(&setup, name)
+        .filter(|t| t.does == Does::Checks)
+        .ok_or_else(|| format!("its template {name} is missing or cannot be used"))?;
     let mut runs = first.clone();
     let mut fell_back = None;
     if runs.agent != AgentKind::Claude
@@ -134,14 +139,14 @@ pub(crate) async fn for_check(core: &Core, project: &ProjectId) -> Option<Part> 
         ));
         runs = claude_as(first);
     }
-    Some(Part {
+    Ok(Some(Part {
         template: runs.name.clone(),
         agent: runs.agent,
         level: level_of(&runs),
         access: None,
         note: note(&runs),
         fell_back,
-    })
+    }))
 }
 
 /// What the lead starts with from the project's team.

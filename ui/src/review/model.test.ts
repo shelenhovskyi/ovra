@@ -179,7 +179,7 @@ describe("the decision bar's words", () => {
       "Not kept automatically: it deletes, skips or weakens a test or a check.",
     );
     expect(heldLine([review("a", { held: { kind: "checker" } })])).toBe(
-      "Not kept automatically: the check before Keep found problems.",
+      "Not kept automatically: the check before Keep did not pass.",
     );
   });
 });

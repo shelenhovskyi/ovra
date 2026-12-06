@@ -163,7 +163,7 @@ struct State {
     checkers: BTreeMap<crate::protocol::review::ReviewId, checker::Running>,
     /// How each item's latest check before Keep ended ([`checker`]); not
     /// saved: after a restart the check runs again.
-    checked: BTreeMap<crate::protocol::review::ReviewId, checker::Found>,
+    checked: BTreeMap<crate::protocol::review::ReviewId, checker::Checked>,
     /// The person's latest words each task's lead heard ([`settle`]); not
     /// saved.
     heard: BTreeMap<SessionId, settle::Heard>,

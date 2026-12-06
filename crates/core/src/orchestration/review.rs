@@ -1385,6 +1385,12 @@ pub(super) async fn keep(
     // now, only once Keep's own checks that write nothing passed.
     check_open(&entry)?;
     super::after::may_keep(core, &entry.session)?;
+    // The check before Keep reads these changes (ADR 0033).
+    if super::checker::running(&core.orchestration_state().lock(), id) {
+        return Err(conflict(
+            "the check before Keep is still reading these changes; Keep them when it ends",
+        ));
+    }
     if commit.as_deref().is_some_and(|m| m.trim().is_empty()) {
         return Err(ProtocolError::new(
             ErrorCode::BadRequest,
