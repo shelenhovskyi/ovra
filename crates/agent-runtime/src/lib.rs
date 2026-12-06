@@ -14,6 +14,7 @@ mod driver;
 mod env;
 mod launch;
 mod market;
+mod own_servers;
 mod plugins;
 mod policy;
 mod project;
@@ -385,6 +386,21 @@ impl AgentRuntime for ClaudeCli {
             args,
             partial,
         ))
+    }
+
+    fn own_servers(
+        &self,
+        config_dir: Option<PathBuf>,
+        root: PathBuf,
+    ) -> BoxFuture<'_, Vec<ovra_core::services::OwnServer>> {
+        Box::pin(async move {
+            let home = detect::Env::current().home;
+            tokio::task::spawn_blocking(move || {
+                own_servers::of(config_dir.as_deref(), home.as_deref(), &root)
+            })
+            .await
+            .unwrap_or_default()
+        })
     }
 
     fn plugins(&self, config_dir: Option<PathBuf>) -> BoxFuture<'_, Vec<Plugin>> {

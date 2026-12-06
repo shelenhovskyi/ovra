@@ -130,6 +130,20 @@ impl AgentRuntime for AgentRuntimes {
         })
     }
 
+    /// Claude's runtime's: only Claude has them.
+    fn own_servers(
+        &self,
+        config_dir: Option<PathBuf>,
+        root: PathBuf,
+    ) -> BoxFuture<'_, Vec<crate::services::OwnServer>> {
+        Box::pin(async move {
+            match self.of(AgentKind::Claude) {
+                Some(runtime) => runtime.own_servers(config_dir, root).await,
+                None => Vec::new(),
+            }
+        })
+    }
+
     fn market(
         &self,
         agent: AgentKind,

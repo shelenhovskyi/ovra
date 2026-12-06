@@ -31,7 +31,7 @@ async function settle(): Promise<void> {
   }
 }
 
-function show(use: ServerUse) {
+function show(use: ServerUse, personal = false) {
   const calls: Request[] = [];
   let reloads = 0;
   const transport: Transport = {
@@ -45,7 +45,7 @@ function show(use: ServerUse) {
   document.body.append(target);
   const app = mount(ServerSwitch, {
     target,
-    props: { transport, project: "p1", item: ITEM, use, changed: () => reloads++ },
+    props: { transport, project: "p1", item: ITEM, use, changed: () => reloads++, personal },
   });
   cleanup.push(() => {
     void unmount(app);
@@ -87,4 +87,19 @@ it("says why a server cannot be used, and when the file changed it", () => {
   changed.$<HTMLInputElement>("server-switch")?.click();
   flushSync();
   expect(changed.$("server-confirm")).not.toBeNull();
+});
+
+it("turns one of the person's own servers off and on at once, without a tool list", async () => {
+  const mine = show({ ...OFF, on: true, tools: [{ name: "drop", on: true }] }, true);
+  expect(mine.target.querySelector(".tools")).toBeNull();
+  mine.$<HTMLInputElement>("server-switch")?.click();
+  await settle();
+  const again = show(OFF, true);
+  again.$<HTMLInputElement>("server-switch")?.click();
+  await settle();
+  expect(again.$("server-confirm")).toBeNull();
+  expect([...mine.calls, ...again.calls].map((c) => ("params" in c ? c.params : null))).toEqual([
+    { project: "p1", name: "db", on: false, personal: true },
+    { project: "p1", name: "db", on: true, personal: true },
+  ]);
 });

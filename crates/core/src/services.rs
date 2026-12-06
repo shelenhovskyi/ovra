@@ -515,6 +515,17 @@ pub struct PersonEnv {
     pub keys: Vec<(String, crate::protocol::secrets::SecretValue)>,
 }
 
+/// One MCP server of the person's own Claude account
+/// ([`AgentRuntime::own_servers`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnServer {
+    pub name: String,
+    /// Its definition as the account's state file writes it.
+    pub definition: serde_json::Value,
+    /// Only for this project (`projects["<root>"].mcpServers`).
+    pub local: bool,
+}
+
 /// One server of the project's `.mcp.json` a session gets.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectServer {
@@ -1836,6 +1847,19 @@ pub trait AgentRuntime: Send + Sync + Debug {
     /// plugins find none.
     fn plugins(&self, config_dir: Option<PathBuf>) -> BoxFuture<'_, Vec<Plugin>> {
         let _ = config_dir;
+        Box::pin(async { Vec::new() })
+    }
+    /// The MCP servers Claude Code loads in every session of the account at
+    /// `config_dir` (`None`: the default one): its state file's user
+    /// servers and the local ones of the project at `root`, a local one
+    /// winning by name (`docs/specs/person-env.md`). Nothing else of that
+    /// file is read. Runtimes without such servers find none.
+    fn own_servers(
+        &self,
+        config_dir: Option<PathBuf>,
+        root: PathBuf,
+    ) -> BoxFuture<'_, Vec<OwnServer>> {
+        let _ = (config_dir, root);
         Box::pin(async { Vec::new() })
     }
     /// Every plugin of the marketplaces `agent`'s account knows, as its own

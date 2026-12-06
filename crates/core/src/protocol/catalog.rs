@@ -51,11 +51,15 @@ pub enum CatalogRequest {
     /// agents. On pins its definition as written now; a server that needs
     /// what Ovra does not pass ([`ServerUse::blocked`]) is refused. Answers
     /// `ok`.
+    /// With `personal`, a server of the person's own account
+    /// (`~/.claude.json`) instead, which is on until turned off here.
     #[serde(rename = "catalog.set_server")]
     SetServer {
         project: ProjectId,
         name: String,
         on: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        personal: bool,
     },
     /// Turns one tool of a server that is on off or on again. Answers `ok`.
     #[serde(rename = "catalog.set_tool")]
@@ -285,6 +289,10 @@ pub struct ServerPins {
     pub servers: BTreeMap<String, ServerPin>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub plugins: PluginChoices,
+    /// The person's own servers (`~/.claude.json`) turned off in this
+    /// project; the others are on (`docs/specs/person-env.md`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub own_off: std::collections::BTreeSet<String>,
 }
 
 fn is_default(choices: &PluginChoices) -> bool {
@@ -426,6 +434,7 @@ mod tests {
                     project: ProjectId("p1".into()),
                     name: "docs".into(),
                     on: true,
+                    personal: false,
                 }),
                 "set_tool": Request::Catalog(CatalogRequest::SetTool {
                     project: ProjectId("p1".into()),

@@ -159,6 +159,7 @@ fn server(name: &str, on: bool, project: &ProjectId) -> CatalogRequest {
         project: project.clone(),
         name: name.into(),
         on,
+        personal: false,
     }
 }
 
@@ -716,5 +717,150 @@ async fn a_personal_write_without_a_time_never_writes_over_a_file() {
     assert_eq!(
         code(core.handle(write(Some(999))).await),
         Some(ErrorCode::Conflict)
+    );
+}
+
+/// Starts a Claude task in `project` and answers the names of the servers
+/// it got.
+async fn started_servers(
+    core: &Core,
+    agent: &crate::fakes::ScriptedAgent,
+    project: &ProjectId,
+    n: usize,
+) -> Vec<String> {
+    let start = serde_json::json!({"method": "agents.start", "params": {
+        "project": project.0, "agent": "claude", "mode": "direct", "prompt": "go"}});
+    let request: Request = serde_json::from_value(start).unwrap_or_else(|e| panic!("{e}"));
+    core.handle(request).await.unwrap_or_else(|e| panic!("{e}"));
+    let spec = agent.started.lock().unwrap_or_else(|e| e.into_inner())[n].clone();
+    // One task at a time works in the main checkout.
+    let stop = serde_json::json!({"method": "agents.stop", "params": {"session": spec.session.0}});
+    let request: Request = serde_json::from_value(stop).unwrap_or_else(|e| panic!("{e}"));
+    core.handle(request).await.unwrap_or_else(|e| panic!("{e}"));
+    for _ in 0..1000 {
+        let ended = core
+            .sessions()
+            .find(&spec.session, |s| s.info().status.is_ended())
+            .unwrap_or(true);
+        if ended {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    spec.servers.iter().map(|s| s.name.clone()).collect()
+}
+
+#[tokio::test]
+async fn the_persons_own_servers_load_unless_turned_off_here() {
+    use crate::services::OwnServer;
+    let fs = Arc::new(MemoryFs::default());
+    // The project's own `docs` wins over the person's of that name.
+    fs.put(
+        Path::new(ROOT),
+        ".mcp.json",
+        r#"{"mcpServers": {"docs": {"command": "project-docs"}}}"#,
+    );
+    let agent = Arc::new(crate::fakes::ScriptedAgent::new(vec![vec![
+        crate::fakes::Step::Say("ok"),
+    ]]));
+    *agent.account.lock().unwrap_or_else(|e| e.into_inner()) = Some(ACCOUNT.into());
+    let own = |name: &str, definition: serde_json::Value| OwnServer {
+        name: name.into(),
+        definition,
+        local: name == "db",
+    };
+    *agent.own_servers.lock().unwrap_or_else(|e| e.into_inner()) = vec![
+        own(
+            "github",
+            serde_json::json!({"command": "gh-mcp", "env": {"T": "${GITHUB_TOKEN}"}}),
+        ),
+        own(
+            "db",
+            serde_json::json!({"type": "http", "url": "https://db.example/mcp"}),
+        ),
+        own("docs", serde_json::json!({"command": "my-docs"})),
+        own("ovra", serde_json::json!({"command": "imitates"})),
+        own("a__b", serde_json::json!({"command": "x"})),
+    ];
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .fs(fs)
+        .agents(agent.clone())
+        .build();
+    let Ok(Response::Projects(ProjectsResponse::Project(project))) = core
+        .handle(Request::Projects(ProjectsRequest::Add {
+            root: ROOT.into(),
+        }))
+        .await
+    else {
+        panic!("no project");
+    };
+    let project = project.id;
+    set(&core, server("docs", true, &project))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        started_servers(&core, &agent, &project, 0).await,
+        ["docs", "github", "db"]
+    );
+    let docs = agent.started.lock().unwrap_or_else(|e| e.into_inner())[0].servers[0]
+        .definition
+        .clone();
+    assert_eq!(docs, serde_json::json!({"command": "project-docs"}));
+
+    // Personal lists them, with what sessions here get.
+    let request = Request::Catalog(CatalogRequest::List {
+        project: project.clone(),
+        personal: true,
+    });
+    let Ok(Response::Catalog(CatalogResponse::Items(catalog))) = core.handle(request).await else {
+        panic!("not listed");
+    };
+    let shown: Vec<_> = catalog
+        .items
+        .iter()
+        .filter(|i| i.kind == CatalogKind::McpServer)
+        .map(|i| {
+            (
+                i.name.as_str(),
+                i.description.as_deref().unwrap_or_default(),
+                i.server.as_ref().is_some_and(|s| s.on),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("github", "gh-mcp", true),
+            ("db", "https://db.example/mcp", true),
+            ("docs", "my-docs", true),
+            ("ovra", "imitates", false),
+            ("a__b", "x", false),
+        ]
+    );
+    // Never a variable's value or name in the list.
+    assert!(!format!("{catalog:?}").contains("GITHUB_TOKEN"));
+
+    let off = CatalogRequest::SetServer {
+        project: project.clone(),
+        name: "github".into(),
+        on: false,
+        personal: true,
+    };
+    set(&core, off).await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        started_servers(&core, &agent, &project, 1).await,
+        ["docs", "db"]
+    );
+    let on = CatalogRequest::SetServer {
+        project: project.clone(),
+        name: "github".into(),
+        on: true,
+        personal: true,
+    };
+    set(&core, on).await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        started_servers(&core, &agent, &project, 2).await,
+        ["docs", "github", "db"]
     );
 }

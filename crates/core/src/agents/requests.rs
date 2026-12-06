@@ -1546,7 +1546,14 @@ async fn run(
         Some(core)
             if mode != SessionMode::Research && launch.tools != Some(ToolRole::Coordinator) =>
         {
-            crate::catalog::servers::for_session(core, &project).await
+            let mut servers = crate::catalog::servers::for_session(core, &project).await;
+            // The person's own, as in their own sessions
+            // (`docs/specs/person-env.md`).
+            if agent == AgentKind::Claude {
+                let own = crate::catalog::servers::own_for_session(core, &project, &servers).await;
+                servers.extend(own);
+            }
+            servers
         }
         _ => Vec::new(),
     };

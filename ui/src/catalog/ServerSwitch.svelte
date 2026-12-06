@@ -3,7 +3,9 @@
 // (docs/specs/project-mcp.md). Off until the person turns it on, after a
 // confirmation that says what it runs or reaches; a change to the file
 // turns it off until they turn it on again. Once a session had it, its
-// tools are listed with a switch each.
+// tools are listed with a switch each. A server of the person's own
+// account (`personal`, docs/specs/person-env.md) is on until turned off
+// here, with no confirmation and no tool list: it is theirs already.
 import type { CatalogItem, ProjectId, ServerUse } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 
@@ -13,6 +15,7 @@ let {
   item,
   use,
   changed,
+  personal = false,
 }: {
   transport: Transport;
   project: ProjectId;
@@ -20,6 +23,8 @@ let {
   use: ServerUse;
   /** Something was turned on or off: the list is read again. */
   changed: () => void;
+  /** One of the person's own servers (`~/.claude.json`). */
+  personal?: boolean;
 } = $props();
 
 let asking = $state(false);
@@ -42,7 +47,12 @@ async function call(run: () => Promise<unknown>): Promise<void> {
 }
 
 function setServer(on: boolean): Promise<void> {
-  return call(() => transport.call({ method: "catalog.set_server", params: { project, name: item.name, on } }));
+  return call(() =>
+    transport.call({
+      method: "catalog.set_server",
+      params: personal ? { project, name: item.name, on, personal } : { project, name: item.name, on },
+    }),
+  );
 }
 
 function setTool(tool: string, on: boolean): Promise<void> {
@@ -70,7 +80,7 @@ function setTool(tool: string, on: boolean): Promise<void> {
         data-testid="server-switch"
         onclick={(e) => {
           e.preventDefault();
-          if (use.on) void setServer(false);
+          if (use.on || personal) void setServer(!use.on);
           else asking = true;
         }}
       />
@@ -96,7 +106,7 @@ function setTool(tool: string, on: boolean): Promise<void> {
         </div>
       </div>
     {/if}
-    {#if use.on}
+    {#if use.on && !personal}
       {#if use.tools.length > 0}
         <ul class="tools" aria-label="Its tools">
           {#each use.tools as tool (tool.name)}

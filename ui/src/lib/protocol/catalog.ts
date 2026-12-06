@@ -18,7 +18,8 @@ export type CatalogRequest =
       params: { project: string; path: string; text: string; expected_mtime_ms: number | null; create?: boolean };
     }
   /** Turns a server of `.mcp.json` on or off for Ovra's agents; on pins it as written now. */
-  | { method: "catalog.set_server"; params: { project: string; name: string; on: boolean } }
+  /** With `personal`, a server of the person's own account (`~/.claude.json`), on until turned off here. */
+  | { method: "catalog.set_server"; params: { project: string; name: string; on: boolean; personal?: boolean } }
   /** Turns one tool of a server that is on off or on again. */
   | { method: "catalog.set_tool"; params: { project: string; server: string; tool: string; on: boolean } }
   /** Turns an installed Claude plugin on or off for Ovra's agents here (docs/specs/plugins.md). */

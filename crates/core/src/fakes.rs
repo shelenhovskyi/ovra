@@ -1323,6 +1323,8 @@ pub struct ScriptedAgent {
     pub resume_commands: Mutex<Vec<ResumeCommand>>,
     /// The plugins it finds installed, for every account.
     pub plugins: Mutex<Vec<Plugin>>,
+    /// The person's own MCP servers it finds, for every account and project.
+    pub own_servers: Mutex<Vec<crate::services::OwnServer>>,
     /// What its marketplaces offer (`AgentRuntime::market`).
     pub market: Mutex<crate::services::MarketListing>,
     /// Every plugin installed and marketplace added, in order:
@@ -1561,6 +1563,14 @@ impl AgentRuntime for ScriptedAgent {
 
     fn plugins(&self, _: Option<PathBuf>) -> BoxFuture<'_, Vec<Plugin>> {
         Box::pin(async move { lock(&self.plugins).clone() })
+    }
+
+    fn own_servers(
+        &self,
+        _: Option<PathBuf>,
+        _: PathBuf,
+    ) -> BoxFuture<'_, Vec<crate::services::OwnServer>> {
+        Box::pin(async move { lock(&self.own_servers).clone() })
     }
 
     fn market(

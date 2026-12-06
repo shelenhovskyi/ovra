@@ -47,7 +47,9 @@ pub(crate) async fn handle(
             project,
             personal: true,
         } => {
-            let items = personal::list(core, &project).await?;
+            let mut items = personal::list(core, &project).await?;
+            // The account's own MCP servers (`docs/specs/person-env.md`).
+            items.extend(servers::own_items(core, &project).await);
             // Plugins are switched per project: they show in its list.
             return Ok(Response::Catalog(CatalogResponse::Items(Catalog {
                 items,
@@ -66,7 +68,22 @@ pub(crate) async fn handle(
         } => {
             return personal::write(core, &project, &path, text, expected_mtime_ms, create).await;
         }
-        CatalogRequest::SetServer { project, name, on } => {
+        CatalogRequest::SetServer {
+            project,
+            name,
+            on,
+            personal: true,
+        } => {
+            core.project_store().get(&project)?;
+            servers::set_own(core, &project, &name, on)?;
+            return Ok(Response::Ok(OkResponse::Ok));
+        }
+        CatalogRequest::SetServer {
+            project,
+            name,
+            on,
+            personal: false,
+        } => {
             servers::set_server(core, &project, &name, on).await?;
             return Ok(Response::Ok(OkResponse::Ok));
         }

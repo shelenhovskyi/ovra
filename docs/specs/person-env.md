@@ -83,7 +83,16 @@ project's servers the person turned on. A project server with the same
 name wins. Each can be turned off per project in Skills and instructions,
 Personal. Ovra reads only `mcpServers` of that file, never its login.
 In a sandbox an HTTP server reaches only hosts on the project's
-allowlist.
+allowlist. Unlike a project server, one of the person's own may name
+variables of their environment (`${GITHUB_TOKEN}`): Claude fills them in
+from the session's, as in their own sessions, so with "Hide my
+environment from agents" such a server may not start. The list shows a
+server's command or url only, never its variables or headers.
+
+Limit: the definitions reach `claude` in its `--mcp-config` argument, as
+the project's do, so a literal key written in a definition is visible to
+other processes of the same user on this computer, as the file itself
+is.
 
 ## Tests
 

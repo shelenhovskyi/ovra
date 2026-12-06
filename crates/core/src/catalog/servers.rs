@@ -64,6 +64,13 @@ fn compact(definition: &Value) -> String {
 
 /// Why Ovra does not give this server to agents, in words; `None` if it can.
 pub(crate) fn blocked(name: &str, definition: &Value) -> Option<String> {
+    blocked_with(name, definition, false)
+}
+
+/// [`blocked`], where `own` (a server of the person's own account,
+/// `docs/specs/person-env.md`) may name variables of their environment:
+/// Claude fills them in from the session's, as in their own sessions.
+fn blocked_with(name: &str, definition: &Value, own: bool) -> Option<String> {
     // `__` separates the server from the tool in `mcp__<server>__<tool>`.
     if !plain(name) || name.len() > MAX_NAME || name.contains("__") {
         return Some(
@@ -83,7 +90,7 @@ pub(crate) fn blocked(name: &str, definition: &Value) -> Option<String> {
         return Some("Turned off in this file.".into());
     }
     let names = variables(&compact(definition));
-    if !names.is_empty() {
+    if !own && !names.is_empty() {
         return Some(format!(
             "Needs {} from your environment, which Ovra does not give agents yet.",
             names.join(", ")
@@ -92,6 +99,7 @@ pub(crate) fn blocked(name: &str, definition: &Value) -> Option<String> {
     let text = |key: &str| server.get(key).and_then(Value::as_str);
     match kind(definition) {
         Some(Kind::Stdio) if text("command").is_some_and(|c| !c.trim().is_empty()) => None,
+        Some(Kind::Remote) if own && text("url").is_some() => None,
         Some(Kind::Remote) => match text("url").map(host) {
             Some(Ok(_)) => None,
             Some(Err(why)) => Some(why.into()),
@@ -245,6 +253,136 @@ pub(crate) async fn for_session(core: &Core, project: &ProjectId) -> Vec<Project
             )
         })
         .collect()
+}
+
+/// The servers of the person's own Claude account a session of `project`
+/// gets (`docs/specs/person-env.md`): all Ovra can pass but those turned
+/// off here and those named like one of `taken` (the project's, which
+/// win).
+pub(crate) async fn own_for_session(
+    core: &Core,
+    project: &ProjectId,
+    taken: &[ProjectServer],
+) -> Vec<ProjectServer> {
+    let off = core
+        .project_store()
+        .servers(project)
+        .map(|p| p.own_off)
+        .unwrap_or_default();
+    own(core, project)
+        .await
+        .into_iter()
+        .filter(|s| {
+            !off.contains(&s.name)
+                && !taken.iter().any(|t| t.name == s.name)
+                && blocked_with(&s.name, &s.definition, true).is_none()
+        })
+        .map(|s| ProjectServer {
+            name: s.name,
+            definition: s.definition,
+            tools_off: Vec::new(),
+        })
+        .collect()
+}
+
+/// The person's own servers for sessions of `project`, from the account
+/// they run with; none when it cannot be told.
+async fn own(core: &Core, project: &ProjectId) -> Vec<crate::services::OwnServer> {
+    let Ok(root) = core.root(project) else {
+        return Vec::new();
+    };
+    let Ok(settings) = core.project_store().agent_settings() else {
+        return Vec::new();
+    };
+    let Ok(chosen) = crate::agents::accounts::choose(&settings, project, None) else {
+        return Vec::new();
+    };
+    core.agents_ctx()
+        .runtime
+        .own_servers(chosen.config_dir.map(PathBuf::from), root)
+        .await
+}
+
+/// What Skills and instructions, Personal, lists of the person's own
+/// servers: each with whether sessions here get it.
+pub(crate) async fn own_items(
+    core: &Core,
+    project: &ProjectId,
+) -> Vec<crate::protocol::catalog::CatalogItem> {
+    use crate::protocol::agents::AgentKind;
+    use crate::protocol::catalog::{CatalogField, CatalogKind, Loads};
+    let off = core
+        .project_store()
+        .servers(project)
+        .map(|p| p.own_off)
+        .unwrap_or_default();
+    own(core, project)
+        .await
+        .into_iter()
+        .map(|s| {
+            let blocked = blocked_with(&s.name, &s.definition, true);
+            let mut item = super::item(
+                CatalogKind::McpServer,
+                s.name.clone(),
+                ".claude.json",
+                vec![AgentKind::Claude],
+                Loads::Always,
+            );
+            item.description = describe(&s.definition);
+            if s.local {
+                item.fields.push(CatalogField {
+                    name: "scope".into(),
+                    value: "this project".into(),
+                });
+            }
+            item.server = Some(ServerUse {
+                on: blocked.is_none() && !off.contains(&s.name),
+                blocked,
+                ..ServerUse::default()
+            });
+            item
+        })
+        .collect()
+}
+
+/// The command and arguments, or the url, without the rest of the
+/// definition (its variables may hold keys).
+fn describe(definition: &Value) -> Option<String> {
+    let text = |key: &str| definition.get(key).and_then(Value::as_str);
+    if let Some(url) = text("url") {
+        return Some(url.to_owned());
+    }
+    let command = text("command")?;
+    let args: Vec<&str> = definition
+        .get("args")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    Some(
+        std::iter::once(command)
+            .chain(args)
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
+}
+
+/// Turns one of the person's own servers on or off for sessions of
+/// `project`: they are on unless turned off here.
+pub(crate) fn set_own(
+    core: &Core,
+    project: &ProjectId,
+    name: &str,
+    on: bool,
+) -> Result<(), ProtocolError> {
+    let _held = pins_held();
+    let store = core.project_store();
+    let mut pins = store.servers(project)?;
+    if on {
+        pins.own_off.remove(name);
+    } else {
+        pins.own_off.insert(name.to_owned());
+    }
+    store.set_servers(project, &pins)
 }
 
 /// Turns the server `name` on or off. On pins its definition and puts its

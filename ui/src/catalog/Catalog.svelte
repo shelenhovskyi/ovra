@@ -452,7 +452,14 @@ function onListKeydown(event: KeyboardEvent): void {
           {/if}
           {#if item.server && project}
             {#key item.name}
-              <ServerSwitch {transport} project={project.id} {item} use={item.server} changed={() => void load(project.id)} />
+              <ServerSwitch
+                {transport}
+                project={project.id}
+                {item}
+                use={item.server}
+                personal={scope === "personal"}
+                changed={() => void load(project.id)}
+              />
             {/key}
           {/if}
           {#if item.files.length > 0}
