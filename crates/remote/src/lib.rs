@@ -567,6 +567,7 @@ impl Shared {
                     paired_at_ms: now_ms(),
                     seen_at_ms: None,
                     push: None,
+                    quiet: None,
                 })
                 .and_then(|device| {
                     let gone = state.devices.add(device.clone()).ok()?;

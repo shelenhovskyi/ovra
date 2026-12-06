@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-pub(crate) use crate::push::Subscription;
+pub(crate) use crate::push::{Quiet, Subscription};
 
 pub(crate) const MAX_DEVICES: usize = 5;
 pub(crate) const FORGET_AFTER_MS: u64 = 30 * 24 * 60 * 60 * 1000;
@@ -23,6 +23,9 @@ pub(crate) struct Stored {
     /// Where Web Push reaches this phone, if it asked for notifications.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) push: Option<Subscription>,
+    /// When this phone wants no pushes, if it set quiet hours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) quiet: Option<Quiet>,
 }
 
 #[derive(Debug)]
@@ -92,6 +95,16 @@ impl Devices {
         self.save().map(|()| true)
     }
 
+    /// Sets or clears `id`'s quiet hours; `false` when there is no such
+    /// phone.
+    pub(crate) fn set_quiet(&mut self, id: &str, quiet: Option<Quiet>) -> Result<bool, String> {
+        let Some(d) = self.list.iter_mut().find(|d| d.id == id) else {
+            return Ok(false);
+        };
+        d.quiet = quiet;
+        self.save().map(|()| true)
+    }
+
     pub(crate) fn seen(&mut self, id: &str, now_ms: u64) {
         if let Some(d) = self.list.iter_mut().find(|d| d.id == id) {
             d.seen_at_ms = Some(now_ms);
@@ -129,6 +142,7 @@ mod tests {
             paired_at_ms: at,
             seen_at_ms: None,
             push: None,
+            quiet: None,
         }
     }
 

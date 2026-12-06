@@ -5,6 +5,7 @@
 
 mod crypto;
 mod http;
+mod quiet;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -27,6 +28,7 @@ use tokio_util::sync::CancellationToken;
 
 pub(crate) use crypto::Vapid;
 pub(crate) use http::HttpPush;
+pub(crate) use quiet::Quiet;
 
 use crate::Shared;
 
@@ -38,6 +40,8 @@ const SEND_TIMEOUT: Duration = Duration::from_secs(10);
 const TTL_SECONDS: u64 = 60 * 60;
 const TOKEN_LIFE_SECONDS: u64 = 12 * 60 * 60;
 const MAX_ENDPOINT: usize = 1024;
+/// How often held pushes are looked at once quiet hours end.
+const QUIET_CHECK: Duration = Duration::from_secs(60);
 /// Push services a subscription may name. The daemon runs outside the
 /// sandbox, so an endpoint elsewhere would let a phone make it call any
 /// address.
@@ -215,7 +219,17 @@ fn message(vapid: &Vapid, sub: &Subscription, kind: Kind) -> Result<Push, String
     })
 }
 
-/// Pushes to phones until `stop`.
+/// What quiet hours held back from one phone: the push it would have had
+/// first, and when, so one push after the quiet says something waits.
+#[derive(Debug, Clone, Copy)]
+struct Held {
+    kind: Kind,
+    at_ms: u64,
+}
+
+/// Pushes to phones until `stop`. A phone in its quiet hours gets nothing;
+/// once they end, one push tells it something came, unless it opened Ovra
+/// meanwhile.
 pub(crate) async fn run(
     shared: Arc<Shared>,
     mut events: broadcast::Receiver<Event>,
@@ -223,9 +237,19 @@ pub(crate) async fn run(
     stop: CancellationToken,
 ) {
     let mut throttle = Throttle::default();
+    let mut held: HashMap<String, Held> = HashMap::new();
+    let mut check = tokio::time::interval(QUIET_CHECK);
+    check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         let event = tokio::select! {
             () = stop.cancelled() => return,
+            _ = check.tick() => {
+                let due = after_quiet(&shared, &mut held, &mut throttle);
+                for (device, sub, kind) in due {
+                    tokio::spawn(deliver(shared.clone(), vapid.clone(), device, sub, kind));
+                }
+                continue;
+            }
             event = Core::next_event(&mut events) => match event {
                 Some(event) => event,
                 None => return,
@@ -234,7 +258,7 @@ pub(crate) async fn run(
         let Some(kind) = kind_of(&event) else {
             continue;
         };
-        let now = Instant::now();
+        let (now, now_ms) = (Instant::now(), crate::now_ms());
         let due: Vec<(String, Subscription)> = {
             let state = shared.lock();
             state
@@ -242,7 +266,18 @@ pub(crate) async fn run(
                 .list()
                 .iter()
                 .filter(|d| !state.connected.contains(&d.id))
-                .filter_map(|d| Some((d.id.clone(), d.push.clone()?)))
+                .filter_map(|d| Some((d, d.push.clone()?)))
+                .filter(|(d, _)| {
+                    let quiet = d.quiet.is_some_and(|q| q.covers(now_ms));
+                    if quiet {
+                        held.entry(d.id.clone()).or_insert(Held {
+                            kind,
+                            at_ms: now_ms,
+                        });
+                    }
+                    !quiet
+                })
+                .map(|(d, sub)| (d.id.clone(), sub))
                 .filter(|(id, _)| throttle.take(id, kind, now))
                 .collect()
         };
@@ -250,6 +285,37 @@ pub(crate) async fn run(
             tokio::spawn(deliver(shared.clone(), vapid.clone(), device, sub, kind));
         }
     }
+}
+
+/// The pushes owed to phones whose quiet hours ended: one each, for what
+/// was held first, unless the phone was opened since or is open now.
+fn after_quiet(
+    shared: &Shared,
+    held: &mut HashMap<String, Held>,
+    throttle: &mut Throttle,
+) -> Vec<(String, Subscription, Kind)> {
+    if held.is_empty() {
+        return Vec::new();
+    }
+    let (now, now_ms) = (Instant::now(), crate::now_ms());
+    let state = shared.lock();
+    let mut due = Vec::new();
+    held.retain(|id, h| {
+        let Some(d) = state.devices.get(id) else {
+            return false;
+        };
+        if d.quiet.is_some_and(|q| q.covers(now_ms)) {
+            return true;
+        }
+        let opened = state.connected.contains(id) || d.seen_at_ms.is_some_and(|s| s >= h.at_ms);
+        if let Some(sub) = d.push.clone().filter(|_| !opened)
+            && throttle.take(id, h.kind, now)
+        {
+            due.push((id.clone(), sub, h.kind));
+        }
+        false
+    });
+    due
 }
 
 async fn deliver(

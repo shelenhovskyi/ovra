@@ -491,6 +491,63 @@ async fn a_phone_subscribes_to_pushes_for_itself_only() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_phone_keeps_its_own_quiet_hours() {
+    let s = setup();
+    let (mut ws, device) = signed_in(&s).await;
+    let read = json!({"id": 1, "method": "phone.quiet"});
+    assert_eq!(
+        ask(&mut ws, read.clone()).await,
+        json!({"id": 1, "result": {"quiet": null}})
+    );
+    let set = |id: u64, quiet: Value| json!({"id": id, "method": "phone.quiet", "params": {"quiet": quiet}});
+    for (id, bad) in [
+        (2, json!({"from": 1380, "to": 1380, "offset": 0})),
+        (3, json!({"from": 1440, "to": 480, "offset": 0})),
+        (4, json!({"from": 1380, "to": 480, "offset": 900})),
+        (
+            5,
+            json!({"from": 1380, "to": 480, "offset": 0, "device": "other"}),
+        ),
+        (6, json!("23:00")),
+    ] {
+        let reply = ask(&mut ws, set(id, bad)).await;
+        assert_eq!(reply["error"]["code"], "bad_request", "{reply}");
+    }
+    let night = json!({"from": 1380, "to": 480, "offset": 120});
+    assert_eq!(
+        ask(&mut ws, set(7, night.clone())).await,
+        json!({"id": 7, "result": null})
+    );
+    let kept = s
+        .server
+        .shared
+        .lock()
+        .devices
+        .get(&device)
+        .and_then(|d| d.quiet);
+    assert_eq!(
+        kept.map(|q| (q.from, q.to, q.offset)),
+        Some((1380, 480, 120))
+    );
+    assert_eq!(
+        ask(&mut ws, read).await,
+        json!({"id": 1, "result": {"quiet": night}})
+    );
+    assert_eq!(
+        ask(&mut ws, set(8, Value::Null)).await,
+        json!({"id": 8, "result": null})
+    );
+    let kept = s
+        .server
+        .shared
+        .lock()
+        .devices
+        .get(&device)
+        .and_then(|d| d.quiet);
+    assert!(kept.is_none());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_phone_forgets_itself_and_its_session_closes() {
     let s = setup();
     let (mut ws, device) = signed_in(&s).await;

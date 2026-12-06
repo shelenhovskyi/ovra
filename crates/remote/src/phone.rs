@@ -6,13 +6,16 @@
 //! - `phone.push_key`: `{"key"}`, the VAPID public key for `subscribe()`.
 //! - `phone.push_subscribe {subscription}`: keeps the browser's
 //!   `PushSubscription` (or with `null` drops it).
+//! - `phone.quiet {quiet}`: keeps this phone's quiet hours (`{from, to,
+//!   offset}`, or `null` for none); without `quiet`, answers `{"quiet"}`,
+//!   the hours kept now.
 
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_transport::ServerFrame;
 use serde_json::{Value, json};
 
 use crate::Shared;
-use crate::push::Subscription;
+use crate::push::{Quiet, Subscription};
 
 /// A reply to send, and whether the session ends after it.
 #[derive(Debug, PartialEq, Eq)]
@@ -70,6 +73,7 @@ pub(crate) fn handle(shared: &Shared, device: &str, text: &str) -> Option<Reply>
             }
         }
         "phone.push_subscribe" => subscribe(shared, device, id, &frame),
+        "phone.quiet" => quiet(shared, device, id, &frame),
         other => error(
             Some(id),
             ErrorCode::BadRequest,
@@ -103,6 +107,32 @@ fn subscribe(shared: &Shared, device: &str, id: u64, frame: &Value) -> Reply {
             tracing::info!(device, on, "phone notifications changed");
             result(id, Value::Null)
         }
+        Ok(false) => error(Some(id), ErrorCode::NotFound, "this phone is not paired"),
+        Err(e) => error(Some(id), ErrorCode::Internal, e),
+    }
+}
+
+fn quiet(shared: &Shared, device: &str, id: u64, frame: &Value) -> Reply {
+    let Some(given) = frame.pointer("/params/quiet") else {
+        let kept = shared.lock().devices.get(device).map(|d| d.quiet);
+        return match kept {
+            Some(quiet) => result(id, json!({"quiet": quiet})),
+            None => error(Some(id), ErrorCode::NotFound, "this phone is not paired"),
+        };
+    };
+    let quiet = if given.is_null() {
+        None
+    } else {
+        let parsed = serde_json::from_value::<Quiet>(given.clone())
+            .map_err(|e| e.to_string())
+            .and_then(|q| q.check().map(|()| q).map_err(str::to_owned));
+        match parsed {
+            Ok(q) => Some(q),
+            Err(e) => return error(Some(id), ErrorCode::BadRequest, e),
+        }
+    };
+    match shared.lock().devices.set_quiet(device, quiet) {
+        Ok(true) => result(id, Value::Null),
         Ok(false) => error(Some(id), ErrorCode::NotFound, "this phone is not paired"),
         Err(e) => error(Some(id), ErrorCode::Internal, e),
     }

@@ -119,6 +119,7 @@ fn setup(away: &Phone, here: &Phone) -> Setup {
             paired_at_ms: crate::now_ms(),
             seen_at_ms: None,
             push: Some(phone.subscription(&endpoint)),
+            quiet: None,
         };
         shared.lock().devices.add(device).expect("add");
     }
@@ -244,6 +245,79 @@ async fn a_gone_subscription_is_dropped() {
             .and_then(|d| d.push.clone())
             .is_some()
     );
+    s.stop.cancel();
+}
+
+/// Quiet hours around this minute, in UTC.
+fn quiet_now() -> Quiet {
+    let minute = (crate::now_ms() / 60_000 % (24 * 60)) as u16;
+    Quiet {
+        from: (minute + 24 * 60 - 1) % (24 * 60),
+        to: (minute + 2) % (24 * 60),
+        offset: 0,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn quiet_hours_hold_pushes_and_one_comes_after() {
+    let (away, here) = (Phone::new(), Phone::new());
+    let s = setup(&away, &here);
+    let set_quiet = |quiet| {
+        s.shared
+            .lock()
+            .devices
+            .set_quiet("away", quiet)
+            .expect("quiet");
+    };
+    set_quiet(Some(quiet_now()));
+    s.core.emit(permission_requested());
+    s.core.emit(failed());
+    tokio::time::advance(QUIET_CHECK).await;
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    assert!(s.recorder.sent().is_empty(), "nothing in quiet hours");
+
+    set_quiet(None);
+    tokio::time::advance(QUIET_CHECK).await;
+    let sent = s.recorder.wait_for(1).await;
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        away.read(&sent[0].body)["kind"],
+        "approval",
+        "the first held"
+    );
+    tokio::time::advance(QUIET_CHECK * 3).await;
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(s.recorder.sent().len(), 1, "one push for the whole night");
+    s.stop.cancel();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_phone_opened_during_quiet_hours_gets_no_push_after() {
+    let (away, here) = (Phone::new(), Phone::new());
+    let s = setup(&away, &here);
+    s.shared
+        .lock()
+        .devices
+        .set_quiet("away", Some(quiet_now()))
+        .expect("quiet");
+    s.core.emit(permission_requested());
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    {
+        let mut state = s.shared.lock();
+        state.devices.seen("away", crate::now_ms() + 1);
+        state.devices.set_quiet("away", None).expect("quiet");
+    }
+    tokio::time::advance(QUIET_CHECK * 2).await;
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    assert!(s.recorder.sent().is_empty());
     s.stop.cancel();
 }
 
