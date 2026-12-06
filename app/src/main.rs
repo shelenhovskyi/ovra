@@ -5,6 +5,8 @@
 
 mod caller;
 #[cfg(target_os = "macos")]
+mod command_keys;
+#[cfg(target_os = "macos")]
 mod drop_promise;
 mod files_out;
 #[cfg(target_os = "macos")]
@@ -533,6 +535,10 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(remote::Remotes::new(ssh));
     app.manage(mailbox::Mailboxes::default());
     notices::setup(app.handle());
+    files_out::setup(app.handle());
+    // Command keys reach the page before the menu bar (`command_keys.rs`).
+    #[cfg(target_os = "macos")]
+    command_keys::install(app.handle().clone());
     app.manage(outside::Outside::default());
     app.manage(Importer {
         fs: fs.clone(),

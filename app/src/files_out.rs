@@ -31,6 +31,68 @@ pub(crate) fn plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .build()
 }
 
+/// How far the pointer moves with the button down before it is a drag, in
+/// points (AppKit's own drag threshold is about this).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+const SLOP: f64 = 4.0;
+
+/// A left mouse button event, as the drag watcher sees it.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mouse {
+    Down,
+    Dragged,
+    Up,
+}
+
+/// The button and the pointer, followed event by event: when a drag the
+/// page armed starts.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[derive(Debug, Default)]
+struct Gesture {
+    /// Where the button went down and in which window.
+    down: Option<((f64, f64), isize)>,
+    armed: bool,
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+impl Gesture {
+    /// Follows one event at `at` in window `window`; true when an armed
+    /// drag starts now (once the pointer moved `SLOP` in the same window).
+    fn follow(&mut self, kind: Mouse, at: (f64, f64), window: isize) -> bool {
+        match kind {
+            Mouse::Down => {
+                self.down = Some((at, window));
+                self.armed = false;
+                false
+            }
+            Mouse::Up => {
+                self.down = None;
+                self.armed = false;
+                false
+            }
+            Mouse::Dragged => {
+                let Some((from, in_window)) = self.down else {
+                    return false;
+                };
+                let go = self.armed
+                    && in_window == window
+                    && (at.0 - from.0).hypot(at.1 - from.1) >= SLOP;
+                if go {
+                    self.armed = false;
+                }
+                go
+            }
+        }
+    }
+
+    /// Arms a drag for the button down now; false when it is not down.
+    fn arm(&mut self) -> bool {
+        self.armed = self.down.is_some();
+        self.armed
+    }
+}
+
 /// The files at `paths` in the project folder `root`: project paths that
 /// name something on disk inside the project, never the folder itself. A
 /// link that leads out of the project (or nowhere) is refused: other apps
@@ -73,9 +135,27 @@ fn files_of(
     project_files(Path::new(&root), paths)
 }
 
-/// Starts dragging the files at `paths` of `project` from where the
-/// pointer is, as files other apps take. When the drag is over the window
-/// hears `dragOutEnd`; a drop onto Ovra itself comes as any drop does.
+/// Watches for drags out of the window (macOS), logging to the app's cache
+/// folder. Call once from the app's setup, on the main thread.
+pub(crate) fn setup(app: &tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    {
+        let log = app
+            .path()
+            .app_cache_dir()
+            .ok()
+            .filter(|cache| std::fs::create_dir_all(cache).is_ok());
+        mac::install(log.map(|cache| cache.join("files-out.log")));
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+}
+
+/// Arms a drag of the files at `paths` of `project`, as files other apps
+/// take, for the mouse button held down now: it starts when the pointer
+/// moves. The window hears `dragOutStart` when it starts, `dragOutEnd`
+/// when it is over and `dragOutFailed` (with the reason) if it could not
+/// start; a drop onto Ovra itself comes as any drop does.
 #[tauri::command]
 pub(crate) fn ovra_drag_out(
     webview: tauri::Webview,
@@ -85,22 +165,21 @@ pub(crate) fn ovra_drag_out(
     let files = files_of(&webview, &project, &paths)?;
     #[cfg(target_os = "macos")]
     {
-        let window = webview.window();
-        let view = window.ns_view().map_err(|e| e.to_string())? as usize;
         let app = webview.app_handle().clone();
         let (tx, rx) = std::sync::mpsc::channel();
         app.clone()
             .run_on_main_thread(move || {
-                let ended = Box::new(move || {
+                let tell = move |drag: mac::Drag| {
+                    let message = match drag {
+                        mac::Drag::Started => serde_json::json!({ "dragOutStart": true }),
+                        mac::Drag::Ended => serde_json::json!({ "dragOutEnd": true }),
+                        mac::Drag::Failed(reason) => serde_json::json!({ "dragOutFailed": reason }),
+                    };
                     if let Some(mailboxes) = app.try_state::<crate::mailbox::Mailboxes>() {
-                        mailboxes.send("main", serde_json::json!({ "dragOutEnd": true }));
+                        mailboxes.send("main", message);
                     }
-                });
-                let _ = tx.send(mac::start_drag(
-                    view as *mut std::ffi::c_void,
-                    &files,
-                    ended,
-                ));
+                };
+                let _ = tx.send(mac::arm(files, Box::new(tell)));
             })
             .map_err(|e| e.to_string())?;
         rx.recv().map_err(|e| e.to_string())?
@@ -142,6 +221,27 @@ pub(crate) fn ovra_copy_files(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_armed_drag_starts_once_the_pointer_moves_in_the_same_window() {
+        let mut g = Gesture::default();
+        // Armed with the button up: nothing.
+        assert!(!g.arm());
+        g.follow(Mouse::Down, (10.0, 10.0), 1);
+        assert!(!g.follow(Mouse::Dragged, (20.0, 10.0), 1), "not armed yet");
+        assert!(g.arm());
+        assert!(!g.follow(Mouse::Dragged, (12.0, 11.0), 1), "under the slop");
+        assert!(!g.follow(Mouse::Dragged, (30.0, 10.0), 2), "another window");
+        assert!(g.follow(Mouse::Dragged, (14.0, 10.0), 1));
+        assert!(!g.follow(Mouse::Dragged, (40.0, 10.0), 1), "starts once");
+
+        // Button up before a drag disarms it; a new press needs a new arm.
+        g.follow(Mouse::Down, (0.0, 0.0), 1);
+        g.arm();
+        g.follow(Mouse::Up, (0.0, 0.0), 1);
+        g.follow(Mouse::Down, (0.0, 0.0), 1);
+        assert!(!g.follow(Mouse::Dragged, (50.0, 0.0), 1));
+    }
 
     #[test]
     fn project_files_are_inside_the_project_and_on_disk() {

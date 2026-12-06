@@ -76,14 +76,16 @@ webkit2gtk = { version = "=2.0.2", features = ["v2_40"] }
 objc2 = "=0.6.5"
 # System notifications with Allow once / Deny (`src/notices/mac.rs`) and the
 # file promise a dropped screenshot hands only to Ovra (`src/drop_promise.rs`),
-# and files dragged or copied out to other apps (`src/files_out/mac.rs`).
+# files dragged or copied out to other apps (`src/files_out/mac.rs`), and
+# Command keys handed to the page first (`src/command_keys.rs`).
 block2 = "=0.6.2"
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "block2", "NSApplication", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSEvent", "NSFilePromiseReceiver", "NSGraphicsContext", "NSImage", "NSPasteboard", "NSResponder", "NSView", "NSWindow", "NSWorkspace"] }
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSError", "NSGeometry", "NSOperation", "NSSet", "NSString", "NSURL"] }
 objc2-user-notifications = { version = "=0.3.2", default-features = false, features = ["std", "block2", "bitflags", "UNNotification", "UNNotificationAction", "UNNotificationCategory", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 
 # The workspace forbids `unsafe`; only `src/frame_rate.rs`, `src/notices/mac.rs`,
-# `src/drop_promise.rs` and `src/files_out/mac.rs` (macOS APIs) and `version` in
+# `src/drop_promise.rs`, `src/files_out/mac.rs` and `src/command_keys.rs` (macOS
+# APIs) and `version` in
 # `src/screens/linux.rs` (WebKitGTK's version) allow it.
 [lints.rust]
 unreachable_pub = "warn"
