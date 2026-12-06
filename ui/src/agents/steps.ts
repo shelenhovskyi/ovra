@@ -19,7 +19,7 @@ export type Step = { use: ToolUse | null; result: ToolResult | null };
 export type Note = { line: string; rest: string; files?: true };
 
 /** The person's answer to a question on the task's board, as the agent got it, with the question it answers. */
-export type BoardAnswer = {
+type BoardAnswer = {
   kind: "answer";
   text: string;
   /** The question in words, when the conversation holds it (the agent's own ask, or a board delivery). */
@@ -61,10 +61,10 @@ const COMMANDS_HEADER = "The person ran th";
 const BOARD_HEADER = "New on your task's board.";
 
 /** One entry of the task's board as an agent reads it (the core's `board::marked`). */
-export type BoardEntry = { id: string; author: string; kind: string; to: string; question: string; body: string };
+type BoardEntry = { id: string; author: string; kind: string; to: string; question: string; body: string };
 
 /** The board entries in a delivery's text, their bodies unescaped (`provenance::escaped` writes `<` as `&lt;`). */
-export function boardEntries(text: string): BoardEntry[] {
+function boardEntries(text: string): BoardEntry[] {
   return [...text.matchAll(/<board-entry ([^>]*)>\n([\s\S]*?)\n<\/board-entry>/g)].map((m) => {
     const attrs = new Map([...(m[1] ?? "").matchAll(/(\w+)="([^"]*)"/g)].map((a) => [a[1] ?? "", a[2] ?? ""]));
     return {

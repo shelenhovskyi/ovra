@@ -438,8 +438,7 @@ test("a reply to one item of an earlier answer quotes it, and the quote finds th
   await startInFolder(page, "Find bugs");
   const task = page.getByRole("main", { name: "Task" });
   await expect(page.getByTestId("agent-items-line")).toContainText("Started items 1 and 2");
-  // Ready to start is folded: open it, and reply to its first item from the arrow at the item's end.
-  await task.getByRole("button", { name: /^Ready to start/ }).click();
+  // Ready to start opens by itself: reply to its first item from the arrow at the item's end.
   const item = task.getByTestId("agent-text").locator("li", { hasText: "Race in watch.rs" });
   await item.hover();
   await page.getByTestId("reply-item").click();
