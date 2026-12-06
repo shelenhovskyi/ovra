@@ -48,7 +48,7 @@ pub(crate) async fn refusal(
             Err(why) => {
                 return Some(forbidden(format!(
                     "Ovra could not read the deny rules of your Claude settings in {}: {why}. \
-                     It runs no long command outside the sandbox until it can.",
+                     It runs no such command outside the sandbox until it can.",
                     shown.display()
                 )));
             }

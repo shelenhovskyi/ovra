@@ -30,6 +30,7 @@ fn manifest(program: &str) -> serde_json::Value {
 
 struct Fx {
     core: Core,
+    fs: Arc<MemoryFs>,
     runs: Arc<FakeLongRuns>,
     agent: Arc<ScriptedAgent>,
     ext: Arc<FakeExtensions>,
@@ -56,6 +57,7 @@ async fn fx_with(trusted: bool, sandboxed: bool) -> Fx {
     }
     let agent = Arc::new(agent);
     let store = Arc::new(MemoryProjects::default());
+    let fs = Arc::new(MemoryFs::default());
     let ext = Arc::new(FakeExtensions::default());
     ext.put_folder(
         PICKED,
@@ -66,7 +68,7 @@ async fn fx_with(trusted: bool, sandboxed: bool) -> Fx {
     );
     let core = Core::builder("test")
         .projects(store.clone())
-        .fs(Arc::new(MemoryFs::default()))
+        .fs(fs.clone())
         .agents(agent.clone())
         .long_runs(runs.clone())
         .extensions(ext.clone())
@@ -91,6 +93,7 @@ async fn fx_with(trusted: bool, sandboxed: bool) -> Fx {
     until(&mut rx, AgentStatus::Idle).await;
     Fx {
         core,
+        fs,
         runs,
         agent,
         ext,
@@ -142,7 +145,7 @@ async fn tool(fx: &Fx, name: &str, arguments: serde_json::Value) -> (String, boo
         tokio::spawn(async move { rpc(&core, "tools/call", params).await })
     };
     let before = fx.runs.started.lock().map(|s| s.len()).unwrap_or(0);
-    for _ in 0..200 {
+    loop {
         if call.is_finished() {
             break;
         }
@@ -476,4 +479,27 @@ fn coordinators_research_and_other_agents_get_no_extension_tools() {
     ));
     assert!(!gets_tools(AgentKind::Claude, SessionMode::Research, None));
     assert!(!gets_tools(AgentKind::Gemini, SessionMode::Direct, None));
+}
+
+#[tokio::test]
+async fn outside_the_sandbox_a_tool_the_person_s_claude_settings_deny_never_runs() {
+    let fx = fx(true).await;
+    let root = std::path::Path::new(crate::test_path!("/work/a"));
+    fx.fs.put(
+        root,
+        ".claude/settings.json",
+        r#"{"permissions": {"deny": ["Bash(firebase deploy:*)"]}}"#,
+    );
+    let (text, error) = tool(&fx, "deploy", json!({"target": "staging"})).await;
+    assert!(error && text.contains("firebase deploy"), "{text}");
+    fx.fs.put(root, ".claude/settings.json", "{not json");
+    let (text, error) = tool(&fx, "emulator_logs", json!({})).await;
+    assert!(error && text.contains("could not read"), "{text}");
+    assert!(
+        fx.runs
+            .started
+            .lock()
+            .map(|s| s.is_empty())
+            .unwrap_or(false)
+    );
 }

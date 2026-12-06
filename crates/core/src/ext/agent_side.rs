@@ -296,11 +296,12 @@ fn inputs(tool: &AgentTool, arguments: &Value) -> Result<BTreeMap<String, String
                 .clone()
                 .ok_or_else(|| format!("{} is required", input.name))?,
         };
-        if !input_fits(input.kind, &value) {
+        if !input_fits(input.kind, &value) || switch_like(&value, cfg!(windows)) {
             return Err(format!(
                 "{} does not fit: at most 1,000 bytes, no control or invisible characters, \
-                 not starting with -{}",
+                 not starting with -{}{}",
                 input.name,
+                if cfg!(windows) { " or /" } else { "" },
                 if input.kind == InputKind::Number {
                     ", digits only"
                 } else {
@@ -311,6 +312,12 @@ fn inputs(tool: &AgentTool, arguments: &Value) -> Result<BTreeMap<String, String
         values.insert(input.name.clone(), value);
     }
     Ok(values)
+}
+
+/// Whether `value` reads as a switch where it runs: on Windows many
+/// programs take `/x` as one.
+fn switch_like(value: &str, windows: bool) -> bool {
+    windows && value.starts_with('/')
 }
 
 /// The tool's arguments with each `${input}` and `${ext}` filled in.
@@ -376,8 +383,9 @@ pub(crate) async fn run(
              it runs only where the task's commands run outside the sandbox",
         ));
     }
-    if !wrap {
-        // Outside the sandbox, nothing the person's own Claude settings deny.
+    if reported.is_none() {
+        // Where the agent itself runs outside the sandbox, nothing the
+        // person's own Claude settings deny, as `run_long`.
         let mut folders = vec![spec.cwd.clone()];
         if let Ok(root) = core.root(&spec_project(core, session)?) {
             folders.push(root);
@@ -450,4 +458,14 @@ pub(crate) async fn run(
     };
     let (output, cut) = core.long_runs().tail(&log, TOOL_OUTPUT).unwrap_or_default();
     Ok((code, output, cut))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_leading_slash_reads_as_a_switch_only_on_windows() {
+        assert!(super::switch_like("/s", true));
+        assert!(!super::switch_like("/s", false));
+        assert!(!super::switch_like("a/s", true));
+    }
 }
