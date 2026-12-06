@@ -224,6 +224,7 @@ async fn serve() -> anyhow::Result<()> {
     let (dev_servers, _servers_dir) = dev_servers(&args)?;
     let (remote, restore) = phone_access(&args);
     let tunnels = Arc::new(ovra_tunnel::PersonTunnels::default());
+    let closing = Arc::clone(&tunnels);
     let core = services(&args, Core::builder("headless"), dev_servers)?
         .opener(Arc::new(SystemOpener::new()))
         .keep_awake(keep_awake(&args))
@@ -263,9 +264,11 @@ async fn serve() -> anyhow::Result<()> {
     axum::serve(listener, app)
         .with_graceful_shutdown(async move {
             quit_signal().await;
-            tunnels.close_all();
+            closing.close_all();
         })
         .await?;
+    // A link opened while requests drained.
+    tunnels.close_all();
     Ok(())
 }
 
