@@ -620,14 +620,6 @@ mod windows_tests {
         String::from_utf8_lossy(&out.stdout).contains(image)
     }
 
-    #[derive(Debug)]
-    struct Quiet;
-
-    impl SetupSink for Quiet {
-        fn step(&self, _: usize) {}
-        fn output(&self, _: usize, _: Vec<String>) {}
-    }
-
     fn pod(dir: &Path) -> PodSpec {
         PodSpec {
             project: ovra_core::protocol::projects::ProjectId("p".into()),
@@ -660,6 +652,15 @@ mod windows_tests {
         let id = rand::random::<u64>();
         let image = format!("ovra-wait-{id:016x}.exe");
         std::fs::copy(system32("cmd.exe"), dir.join(&image)).expect("test setup");
+        // Its messages live beside it, one folder per language: a copy without them exits at once.
+        for entry in std::fs::read_dir(system32("")).expect("system32").flatten() {
+            let mui = entry.path().join("cmd.exe.mui");
+            if mui.is_file() {
+                let lang = dir.join(entry.file_name());
+                std::fs::create_dir_all(&lang).expect("test setup");
+                std::fs::copy(&mui, lang.join(format!("{image}.mui"))).expect("test setup");
+            }
+        }
         let line = CommandLine {
             program: system32("cmd.exe"),
             args: vec![
@@ -677,10 +678,16 @@ mod windows_tests {
             line,
             timeout: Duration::from_millis(500),
         }];
+        let lines = Arc::new(Lines::default());
         let end = Direct::default()
-            .setup(pod(&dir), steps, Arc::new(Quiet))
+            .setup(pod(&dir), steps, lines.clone())
             .await;
-        assert_eq!(end.expect("ran"), SetupEnd::TimedOut { step: 0 });
+        assert_eq!(
+            end.expect("ran"),
+            SetupEnd::TimedOut { step: 0 },
+            "{:?}",
+            lock(&lines.0)
+        );
         let start = Instant::now();
         while runs(&image) {
             assert!(
