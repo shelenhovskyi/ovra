@@ -66,6 +66,10 @@ pub struct Worker {
     /// person picked them (`docs/specs/multi-repo.md`); empty for one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub repos: Vec<LinkedCopy>,
+    /// The most access its template allows (ADR 0033): it never runs
+    /// above it, even when the person raises the task's level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access_cap: Option<AccessLevel>,
 }
 
 /// A worker's copy of one linked repository (`docs/specs/multi-repo.md`).

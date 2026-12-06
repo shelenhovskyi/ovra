@@ -30,12 +30,12 @@ pub(super) fn set(
         .ok_or_else(|| ProtocolError::new(ErrorCode::Unavailable, "Ovra is shutting down"))?;
     // With the task list held, so a part set up meanwhile either is listed
     // here or takes the new level when it joins.
-    let changed = crate::orchestration::with_task_sessions(&core, session, |task| {
+    let changed = crate::orchestration::with_task_caps(&core, session, |task| {
         let pending = sessions.permissions.pending();
         for id in run_waiting {
             let waits = pending
                 .iter()
-                .any(|r| &r.id == id && task.contains(&r.session));
+                .any(|r| &r.id == id && task.iter().any(|(s, _)| s == &r.session));
             if !waits {
                 return Err(bad(format!(
                     "permission request {} is not waiting in this task; nothing changed",
@@ -44,17 +44,19 @@ pub(super) fn set(
             }
         }
         let mut changed = Vec::new();
-        for id in task {
+        for (id, cap) in task {
+            // A part made from a template never goes above its most.
+            let level = cap.map_or(level, |cap| crate::team::parts::lower(level, cap));
             // A part that is gone has nothing left to decide.
             let set = sessions.find(id, |s| {
                 s.set_access(level)
-                    .map(|from| (id.clone(), from, s.told(s.status().clone())))
+                    .map(|from| (id.clone(), from, level, s.told(s.status().clone())))
             });
             changed.extend(set.ok().flatten());
         }
         Ok(changed)
     })?;
-    for (id, from, told) in changed {
+    for (id, from, level, told) in changed {
         ctx.sink.emit(told);
         let event = AuditEvent::AccessChanged { from, level };
         crate::audit::record(&core, &project, Some(&id), event);

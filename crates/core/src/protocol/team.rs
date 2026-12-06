@@ -19,7 +19,8 @@ pub enum Does {
     Builds,
     /// Reads a ready part's work before Keep, as a second opinion.
     Checks,
-    /// A part that only reads.
+    /// A part that only reads; starts no parts until a read-only part
+    /// session exists (`docs/specs/coordinator-setup.md`).
     Researches,
 }
 

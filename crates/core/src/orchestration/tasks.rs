@@ -384,8 +384,9 @@ async fn start(
     // The project's team as data for the lead, and its template's level
     // when no one set the task's (ADR 0033).
     let mut context = context;
-    if let Some((lead_level, team)) = crate::team::parts::for_lead(core, &project).await {
-        if let Some(lead_level) = lead_level.filter(|_| pick.is_none()) {
+    if let Some(lead) = crate::team::parts::for_lead(core, &project).await {
+        let team = lead.text;
+        if let Some(lead_level) = lead.level.filter(|_| pick.is_none()) {
             level = lead_level;
             pick = Some(crate::protocol::levels::LevelPick {
                 by: crate::protocol::levels::LevelBy::Coordinator,
@@ -1216,6 +1217,13 @@ pub(super) async fn spawn(
     if let Some(why) = part.as_ref().and_then(|p| p.fell_back.clone()) {
         super::board::record(core, &entry.id, why);
     }
+    // Its template's most, from the start: the session never exists
+    // above it.
+    let most = part.as_ref().and_then(|p| p.access);
+    let access = match (access, most) {
+        (Some(level), Some(most)) => Some(crate::team::parts::lower(level, most)),
+        (access, _) => access,
+    };
     let new = NewWorker {
         name: &name,
         title,
@@ -1245,14 +1253,16 @@ pub(super) async fn spawn(
             task.failed.retain(|f| f.name != name);
             match &result {
                 Ok((worker, _, prep, _)) => {
-                    task.workers.push(worker.clone());
+                    task.workers.push(Worker {
+                        access_cap: most,
+                        ..worker.clone()
+                    });
                     task.prep.push(prep.clone());
                     // The task's level as it is now, under the lock
                     // `agents.set_access` takes: one changed while it was
                     // set up holds for it too.
                     let sessions = &core.agents_ctx().sessions;
                     // Never above the task's, held lower by its template.
-                    let most = part.as_ref().and_then(|p| p.access);
                     if let Ok(Some(level)) = sessions.find(coordinator, |s| s.info().access) {
                         let level =
                             most.map_or(level, |most| crate::team::parts::lower(level, most));
@@ -1550,6 +1560,7 @@ async fn create_worker(
         waiting: low,
         included: prepare::shown(&prep.included),
         repos: linked.iter().map(|l| l.copy.clone()).collect(),
+        access_cap: None,
     };
     let workspace = Workspace {
         dir: path,

@@ -231,6 +231,19 @@ pub(crate) fn with_task_sessions<T>(
     session: &SessionId,
     f: impl FnOnce(&[SessionId]) -> T,
 ) -> T {
+    with_task_caps(core, session, |task| {
+        let ids: Vec<SessionId> = task.iter().map(|(id, _)| id.clone()).collect();
+        f(&ids)
+    })
+}
+
+/// [`with_task_sessions`] with each part's most access from its template
+/// (ADR 0033); `None` for the lead and parts without one.
+pub(crate) fn with_task_caps<T>(
+    core: &Core,
+    session: &SessionId,
+    f: impl FnOnce(&[(SessionId, Option<crate::protocol::policy::AccessLevel>)]) -> T,
+) -> T {
     let state = core.orchestration_state();
     let guard = state.lock();
     let task = guard
@@ -239,15 +252,15 @@ pub(crate) fn with_task_sessions<T>(
         .find(|t| &t.coordinator == session || t.workers.iter().any(|w| &w.session == session));
     let sessions = match task {
         Some(task) => {
-            let mut sessions = vec![task.coordinator.clone()];
+            let mut sessions = vec![(task.coordinator.clone(), None)];
             for worker in &task.workers {
-                if !sessions.contains(&worker.session) {
-                    sessions.push(worker.session.clone());
+                if !sessions.iter().any(|(id, _)| id == &worker.session) {
+                    sessions.push((worker.session.clone(), worker.access_cap));
                 }
             }
             sessions
         }
-        None => vec![session.clone()],
+        None => vec![(session.clone(), None)],
     };
     f(&sessions)
 }

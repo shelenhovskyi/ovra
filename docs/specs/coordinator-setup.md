@@ -56,7 +56,10 @@ Places:
   instructions as the body, so a team can commit and share them. `.ovra/`
   is already protected (`protected.rs`): agents do not write it, and a
   Keep that touches it waits for the person. Project templates load only
-  in a trusted project; the trust fingerprint covers `.ovra/agents/`.
+  in a trusted project; the trust fingerprint covers `.ovra/agents/`, so a
+  template changed by a pull waits until the person trusts the project's
+  settings again. A template the person saves or removes on the page
+  keeps the trust it had.
 - **Personal**: kept by Ovra with the person's settings
   (`AgentSettings.templates`), for every project.
 - A project template wins over a personal one of the same name. The page
@@ -79,7 +82,7 @@ Three steps, per project, kept with the person's settings
   for now (the lead needs Ovra's tools and the read-only coordinator role;
   ADR 0011 refuses a coordinator on a provider without them). Its model,
   effort and instructions apply to the lead.
-- **Does the parts**: a default template (`builds` or `researches`) and up
+- **Does the parts**: a default template (`builds`) and up
   to 8 exceptions, each a short "when" (for example "UI work") and a
   template. Unset, parts run on Claude as today.
 - **Checks before Keep**: Off (default) or a template with `does: checks`.
@@ -100,10 +103,16 @@ How a part starts from a template:
 - Claude's model and effort come from the template as the level the lead
   asked for, held under the task's cap (`part_level`); the lead's own
   `model`/`effort` on the call win over the template's.
-- The access level is the lower of the template's and the task's.
+- The access level is the lower of the template's and the task's, also
+  after the person changes the task's level (`Worker.access_cap`). A
+  `plans` template has no access of its own: the lead runs at the task's.
 - The template's instructions and skills go into the part's first prompt
   after the lead's task text, in `<template>` marks.
-- `researches` parts run read-only, as research sessions do (ADR 0013).
+- `researches` templates start no parts yet: a read-only part needs its
+  own kind of session (ADR 0013), a later step. Until then a lead naming
+  one is refused, and the lead's list shows only `builds` templates.
+- The person's text (when, exceptions, instructions) goes in with every
+  `<` escaped, so it cannot close or pose as Ovra's marks.
 - The part's row shows the agent only when it is not Claude ("Codex").
 
 The check before Keep: when a part is ready for review and the step is

@@ -1,8 +1,8 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::fakes::{MemoryFs, MemoryProjects};
-use crate::protocol::agents::{AgentKind, AgentModel, ProjectAgentConfig};
+use crate::fakes::{MemoryFs, MemoryProjects, ScriptedAgent};
+use crate::protocol::agents::{AgentKind, AgentModel, ConfigItem, ConfigKind, ProjectAgentConfig};
 use crate::protocol::levels::AgentEffort;
 use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::{ProjectId, ProjectsRequest, ProjectsResponse};
@@ -17,6 +17,14 @@ use super::file;
 const ROOT: &str = test_path!("/work/a");
 
 async fn fixture(files: &[(&str, &str)]) -> (Core, ProjectId, Arc<MemoryFs>) {
+    fixture_with(files, Arc::new(ScriptedAgent::new(Vec::new()))).await
+}
+
+/// With `agent` answering what the project's settings are now.
+async fn fixture_with(
+    files: &[(&str, &str)],
+    agent: Arc<ScriptedAgent>,
+) -> (Core, ProjectId, Arc<MemoryFs>) {
     let fs = Arc::new(MemoryFs::default());
     for (path, text) in files {
         fs.put(Path::new(ROOT), path, text);
@@ -24,6 +32,7 @@ async fn fixture(files: &[(&str, &str)]) -> (Core, ProjectId, Arc<MemoryFs>) {
     let core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
         .fs(fs.clone())
+        .agents(agent)
         .build();
     let added = core
         .handle(Request::Projects(ProjectsRequest::Add {
@@ -381,4 +390,78 @@ async fn steps_pace_and_computer_are_kept() {
         .await,
         Err(ErrorCode::NotFound)
     );
+}
+
+#[tokio::test]
+async fn a_template_changed_since_the_person_trusted_the_project_is_not_used() {
+    let agent = Arc::new(ScriptedAgent::new(Vec::new()));
+    let (core, project, _) =
+        fixture_with(&[(".ovra/agents/builder.md", BUILDER)], agent.clone()).await;
+    trust(&core, &project);
+    assert!(
+        find(&core, &project, "builder")
+            .await
+            .expect("ok")
+            .is_some()
+    );
+    // A pulled commit changes the folder: its settings no longer match.
+    agent.config.lock().expect("ok").fingerprint = "changed".into();
+    let setup = get(&core, &project).await;
+    let builder = &setup.templates[0];
+    assert_eq!(builder.template.name, "builder");
+    assert!(builder.problem.as_deref().expect("ok").contains("changed"));
+    assert!(
+        find(&core, &project, "builder")
+            .await
+            .expect("ok")
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn the_persons_own_template_edit_keeps_the_project_trusted() {
+    let (core, project, _) = fixture(&[]).await;
+    // Trusted as the runtime sees it now (same fingerprint); the item
+    // marks the record the person made then.
+    let then = ProjectAgentConfig {
+        items: vec![ConfigItem {
+            path: ".ovra/agents".into(),
+            kind: ConfigKind::Agents,
+            entries: Vec::new(),
+        }],
+        ..ProjectAgentConfig::default()
+    };
+    core.project_store()
+        .set_trusted(&project, Some(then))
+        .expect("ok");
+    send(
+        &core,
+        TeamRequest::SaveTemplate {
+            project: project.clone(),
+            place: Place::Project,
+            template: template("builder"),
+        },
+    )
+    .await
+    .expect("ok");
+    // Trust now records what the folder holds after the person's edit.
+    let trusted = core.project_store().trusted_config(&project).expect("ok");
+    assert_eq!(trusted, Some(ProjectAgentConfig::default()));
+    assert!(
+        find(&core, &project, "builder")
+            .await
+            .expect("ok")
+            .is_some()
+    );
+}
+
+#[test]
+fn a_template_that_plans_has_no_access_of_its_own() {
+    let planner = Template {
+        does: Does::Plans,
+        access: Some(AccessLevel::EditFiles),
+        ..template("planner")
+    };
+    let err = super::checked(planner).expect_err("refused");
+    assert!(err.message.contains("access"), "{}", err.message);
 }

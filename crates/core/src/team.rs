@@ -55,7 +55,9 @@ pub(crate) async fn handle(core: &Core, request: TeamRequest) -> Result<Response
                 }
                 Place::Project => {
                     let root = core.root(&project)?;
-                    write_project(core, root, &template).await?;
+                    let held = trust_holds(core, &project, &root).await;
+                    write_project(core, root.clone(), &template).await?;
+                    keep_trust(core, &project, root, held).await?;
                     changed(core, Some(project));
                 }
             }
@@ -79,10 +81,12 @@ pub(crate) async fn handle(core: &Core, request: TeamRequest) -> Result<Response
                     check_name(&name)?;
                     let root = core.root(&project)?;
                     let rel = rel_of(&name)?;
-                    match core.fs_service().trash(root, vec![rel]).await {
+                    let held = trust_holds(core, &project, &root).await;
+                    match core.fs_service().trash(root.clone(), vec![rel]).await {
                         Err(e) if e.code != ErrorCode::NotFound => return Err(e),
                         _ => {}
                     }
+                    keep_trust(core, &project, root, held).await?;
                     changed(core, Some(project));
                 }
             }
@@ -137,12 +141,16 @@ pub(crate) async fn setup(core: &Core, project: &ProjectId) -> Result<Setup> {
     let root = core.root(project)?;
     let settings = core.project_store().agent_settings()?;
     let trusted = core.project_store().trusted_config(project)?.is_some();
+    let held = trust_holds(core, project, &root).await;
     let mut templates = project_templates(core, root).await;
-    if !trusted {
+    if !held {
+        let why = if trusted {
+            "Used once you trust this project's changed settings."
+        } else {
+            "Used once you trust this project."
+        };
         for listed in &mut templates {
-            listed
-                .problem
-                .get_or_insert_with(|| "Used once you trust this project.".into());
+            listed.problem.get_or_insert_with(|| why.into());
         }
     }
     let own: Vec<String> = templates
@@ -166,6 +174,31 @@ pub(crate) async fn setup(core: &Core, project: &ProjectId) -> Result<Setup> {
         computer: settings.computer,
         agents_at_once: settings.max_working,
     })
+}
+
+/// Whether the person trusts `project` and its settings, `.ovra/agents`
+/// included, are still exactly what they trusted: a pulled commit can
+/// change a template after the person trusted the project.
+async fn trust_holds(core: &Core, project: &ProjectId, root: &std::path::Path) -> bool {
+    let Ok(Some(trusted)) = core.project_store().trusted_config(project) else {
+        return false;
+    };
+    let current = core
+        .agents_ctx()
+        .runtime
+        .project_config(root.to_path_buf())
+        .await;
+    current.is_ok_and(|c| c.fingerprint == trusted.fingerprint)
+}
+
+/// The person changed a template of a project whose trust `held` before:
+/// what they wrote themselves stays trusted.
+async fn keep_trust(core: &Core, project: &ProjectId, root: PathBuf, held: bool) -> Result<()> {
+    if held {
+        let current = core.agents_ctx().runtime.project_config(root).await?;
+        core.project_store().set_trusted(project, Some(current))?;
+    }
+    Ok(())
 }
 
 async fn project_templates(core: &Core, root: PathBuf) -> Vec<Listed> {
@@ -313,6 +346,9 @@ pub(crate) fn checked(mut template: Template) -> Result<Template> {
     }
     if template.does == Does::Plans && template.agent != AgentKind::Claude {
         return Err(bad("only Claude plans tasks for now"));
+    }
+    if template.does == Does::Plans && template.access.is_some() {
+        return Err(bad("a template that plans runs at its task's access"));
     }
     if let Some(fallback) = &template.fallback {
         if fallback == &template.name {

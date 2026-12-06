@@ -46,7 +46,7 @@ pub(crate) async fn for_part(
             None => return Ok(None),
         },
     };
-    let Some(first) = usable(&setup, &name) else {
+    let Some(first) = usable(&setup, &name).filter(|t| asked.is_some() || builds(t)) else {
         if asked.is_none() {
             // The person's default is gone or broken: the part runs as
             // before, and the setup page shows the problem.
@@ -57,14 +57,19 @@ pub(crate) async fn for_part(
             ErrorCode::BadRequest,
             format!(
                 "there is no usable template {name}; this project's are: {}",
-                names(&setup, |d| matches!(d, Does::Builds | Does::Researches)),
+                names(&setup),
             ),
         ));
     };
-    if matches!(first.does, Does::Plans | Does::Checks) {
+    if !builds(first) {
+        // Research parts would need a read-only session (ADR 0013); until
+        // then a part only builds.
         return Err(ProtocolError::new(
             ErrorCode::BadRequest,
-            format!("{name} does not do parts; give a part a template that builds or researches"),
+            format!(
+                "{name} does not build; give a part one of: {}",
+                names(&setup)
+            ),
         ));
     }
     let mut runs = first.clone();
@@ -79,9 +84,7 @@ pub(crate) async fn for_part(
         why.get_or_insert(problem);
         match runs.fallback.as_deref() {
             Some(next) if next != "claude" => match usable(&setup, next) {
-                Some(next) if !matches!(next.does, Does::Plans | Does::Checks) => {
-                    runs = next.clone();
-                }
+                Some(next) if builds(next) => runs = next.clone(),
                 _ => runs = claude_as(first),
             },
             _ => runs = claude_as(first),
@@ -108,9 +111,17 @@ pub(crate) async fn for_part(
     }))
 }
 
-/// The lead's template, when the project names one: its level when no one
-/// set the task's, and the team as data for its first message.
-pub(crate) async fn for_lead(core: &Core, project: &ProjectId) -> Option<(Option<Level>, String)> {
+/// What the lead starts with from the project's team.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Lead {
+    /// Its template's level, for when no one set the task's.
+    pub(crate) level: Option<Level>,
+    /// The team as data for its first message.
+    pub(crate) text: String,
+}
+
+/// The lead's start, when the project has a team.
+pub(crate) async fn for_lead(core: &Core, project: &ProjectId) -> Option<Lead> {
     let setup = super::setup(core, project).await.ok()?;
     let usable: Vec<&Template> = setup
         .templates
@@ -123,10 +134,7 @@ pub(crate) async fn for_lead(core: &Core, project: &ProjectId) -> Option<(Option
             .iter()
             .find(|t| t.name == name && t.does == Does::Plans)
     });
-    let parts: Vec<&&Template> = usable
-        .iter()
-        .filter(|t| matches!(t.does, Does::Builds | Does::Researches))
-        .collect();
+    let parts: Vec<&&Template> = usable.iter().filter(|t| builds(t)).collect();
     if lead.is_none() && parts.is_empty() {
         return None;
     }
@@ -137,14 +145,13 @@ pub(crate) async fn for_lead(core: &Core, project: &ProjectId) -> Option<(Option
     );
     for template in &parts {
         text.push_str(&format!(
-            "- {}: {}, {}{}\n",
+            "- {}: {}{}\n",
             template.name,
             agent_name(template.agent),
-            does_words(template.does),
             if template.when.is_empty() {
                 String::new()
             } else {
-                format!("; when: {}", template.when)
+                format!("; when: {}", inside(&template.when))
             }
         ));
     }
@@ -154,7 +161,8 @@ pub(crate) async fn for_lead(core: &Core, project: &ProjectId) -> Option<(Option
     for exception in &setup.steps.exceptions {
         text.push_str(&format!(
             "For {}: {}.\n",
-            exception.when, exception.template
+            inside(&exception.when),
+            exception.template
         ));
     }
     text.push_str("</team>");
@@ -169,7 +177,7 @@ pub(crate) async fn for_lead(core: &Core, project: &ProjectId) -> Option<(Option
             ));
         }
     }
-    Some((level, text))
+    Some(Lead { level, text })
 }
 
 /// The lower of two access levels.
@@ -196,11 +204,16 @@ fn usable<'a>(setup: &'a Setup, name: &str) -> Option<&'a Template> {
         .map(|t| &t.template)
 }
 
-fn names(setup: &Setup, does: impl Fn(Does) -> bool) -> String {
+fn builds(template: &Template) -> bool {
+    template.does == Does::Builds
+}
+
+/// The templates a part can start from.
+fn names(setup: &Setup) -> String {
     let names: Vec<&str> = setup
         .templates
         .iter()
-        .filter(|t| t.problem.is_none() && does(t.template.does))
+        .filter(|t| t.problem.is_none() && builds(&t.template))
         .map(|t| t.template.name.as_str())
         .collect();
     if names.is_empty() {
@@ -249,9 +262,6 @@ fn level_of(template: &Template) -> Option<Level> {
 /// Ovra's message to a part made from `template`.
 fn note(template: &Template) -> String {
     let mut text = format!("<template name=\"{}\">\n", template.name);
-    if template.does == Does::Researches {
-        text.push_str("Only read and report what you found; change no files.\n");
-    }
     if !template.skills.is_empty() {
         text.push_str(&format!(
             "Use these skills: {}.\n",
@@ -274,16 +284,8 @@ fn agent_name(agent: AgentKind) -> &'static str {
     }
 }
 
-fn does_words(does: Does) -> &'static str {
-    match does {
-        Does::Plans => "plans",
-        Does::Builds => "changes files",
-        Does::Checks => "checks",
-        Does::Researches => "only reads",
-    }
-}
-
-/// `text` as it can stand inside `<template>` marks without closing them.
+/// The person's `text` as it can stand inside Ovra's `<team>` and
+/// `<template>` marks: no mark of any case can close them or pose as one.
 fn inside(text: &str) -> String {
-    text.replace("</template", "&lt;/template")
+    text.replace('<', "&lt;")
 }

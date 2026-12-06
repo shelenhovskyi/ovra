@@ -33,6 +33,9 @@ const MAX_HASHED_FILES: usize = 10_000;
 const MAX_DEPTH: usize = 8;
 /// Entries listed per item; the rest are counted.
 const MAX_ENTRIES: usize = 50;
+/// The project's agent templates (ADR 0033): they steer the task's parts,
+/// so they are trusted with the rest.
+const OVRA_AGENTS: &str = ".ovra/agents";
 
 pub(crate) fn inspect(root: &Path) -> ProjectAgentConfig {
     ProjectAgentConfig {
@@ -66,12 +69,15 @@ fn items(root: &Path) -> Vec<ConfigItem> {
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
     push(&mut items, ".claude/skills", ConfigKind::Skills, skills);
+    let mut templates = Vec::new();
+    markdown(&root.join(OVRA_AGENTS), "", &mut templates);
+    push(&mut items, OVRA_AGENTS, ConfigKind::Agents, templates);
     items
 }
 
 /// SHA-256 over the path and bytes of every file that would load: the
 /// settings files and everything under the agent, command and skill
-/// folders (skills can carry scripts). Symlinked folders are not followed.
+/// folders (skills can carry scripts), and the project's agent templates. Symlinked folders are not followed.
 fn fingerprint(root: &Path) -> String {
     let mut files = Vec::new();
     for path in SETTINGS {
@@ -81,6 +87,7 @@ fn fingerprint(root: &Path) -> String {
         let prefix = format!(".claude/{dir}");
         walk(&root.join(&prefix), &prefix, 0, &mut files);
     }
+    walk(&root.join(OVRA_AGENTS), OVRA_AGENTS, 0, &mut files);
     files.sort();
     files.truncate(MAX_HASHED_FILES);
     let mut hash = Sha256::new();
@@ -723,6 +730,13 @@ mod tests {
         let unchanged = inspect(dir.path()).fingerprint;
         std::fs::remove_file(dir.path().join("CLAUDE.md")).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(inspect(dir.path()).fingerprint, unchanged);
+        // The project's agent templates are trusted with the rest.
+        std::fs::create_dir_all(dir.path().join(".ovra/agents")).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(dir.path().join(".ovra/agents/builder.md"), "x")
+            .unwrap_or_else(|e| panic!("{e}"));
+        let template = inspect(dir.path());
+        assert_ne!(template.fingerprint, unchanged);
+        assert!(template.items.iter().any(|i| i.path == ".ovra/agents"));
     }
 
     #[test]

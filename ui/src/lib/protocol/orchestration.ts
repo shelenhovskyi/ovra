@@ -67,6 +67,8 @@ export type Worker = {
   included?: string[];
   /** Its copies of the task's linked repositories (`docs/specs/multi-repo.md`); absent for one. */
   repos?: LinkedCopy[];
+  /** The most access its template allows (ADR 0033); absent without one. */
+  access_cap?: AccessLevel;
 };
 
 /** A worker's copy of one linked repository. */
