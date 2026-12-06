@@ -7,7 +7,6 @@
 // close it, next / previous tab go to the file tabs, and closing puts focus
 // back on the panel row it was opened from.
 import { tick, untrack } from "svelte";
-import Code from "../editor/highlight/Code.svelte";
 import { highlightLines, type Segment } from "../editor/highlight/static";
 import { languageFor } from "../editor/languages";
 import { focusMain, show, tabs } from "../editor/open-files.svelte";
@@ -16,6 +15,7 @@ import { inBrowserTab, isApple, liveKeys, matchesShortcut, parseShortcut } from 
 import type { FileDiff, Hunk } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import type { GitDiffTarget } from "../shell/workspace.svelte";
+import { columns, drawnLines, type Span, WINDOW_FROM, windowSpans } from "./diff-window";
 import { focusDiffRow } from "./focus";
 import { gitModel, message, showsStaging } from "./model.svelte";
 
@@ -92,6 +92,173 @@ $effect(() => {
     live = false;
   };
 });
+
+// Windowing (diff-window.ts): a long diff draws only the lines near the screen.
+let scroller = $state<HTMLElement>();
+let viewHeight = $state(0);
+/** The scroll position the drawn lines were picked for; it moves in steps of a few lines. */
+let pickedAt = $state(0);
+/** Where each hunk's lines start in the scroller's content, once laid out. */
+let tops = $state.raw<number[] | null>(null);
+/** One line's height: null before layout, 0 where nothing lays out. */
+let rowPx = $state<number | null>(null);
+/** The ends of a selection in the diff, kept drawn so the selection holds while it scrolls. */
+let pinned = $state.raw<{ hunk: number; line: number }[]>([]);
+const counts = $derived(hunkLines.map((lines) => lines.length));
+/** Where each hunk's lines start in the diff as a whole. */
+const starts = $derived.by(() => {
+  let at = 0;
+  return counts.map((n) => {
+    const start = at;
+    at += n;
+    return start;
+  });
+});
+const windowed = $derived(counts.reduce((sum, n) => sum + n, 0) > WINDOW_FROM);
+const spans = $derived(windowSpans(counts, tops, rowPx, pickedAt, viewHeight));
+const drawn = $derived(
+  spans.map((span: Span, i) =>
+    drawnLines(
+      span,
+      pinned.filter((p) => p.hunk === i).map((p) => p.line),
+    ),
+  ),
+);
+/** The widest line in columns: drawn lines are placed, so they do not stretch the diff themselves. */
+const widest = $derived(
+  windowed ? hunkLines.reduce((most, lines) => lines.reduce((m, line) => Math.max(m, columns(line.text)), most), 0) : 0,
+);
+
+/** A span of `cls` holding `text` (set as text, never as HTML). */
+function span(cls: string, text: string, hidden = true): HTMLSpanElement {
+  const el = document.createElement("span");
+  el.className = cls;
+  el.textContent = text;
+  if (hidden) el.setAttribute("aria-hidden", "true");
+  return el;
+}
+
+/**
+ * Fills one diff line: its two numbers, what a screen reader says first, its
+ * sign and its code, coloured once highlighted. Built with the DOM rather
+ * than a component per part: a long diff draws lines every few scrolled
+ * frames, and this is several times cheaper.
+ */
+function drawLine(line: Line, segments: readonly Segment[] | null | undefined) {
+  return (node: HTMLElement): void => {
+    const code = span("text", "", false);
+    if (segments) code.replaceChildren(...segments.map(({ text, cls }) => (cls ? span(cls, text, false) : text)));
+    else code.textContent = line.text;
+    node.replaceChildren(
+      span("num", String(line.old ?? "")),
+      span("num", String(line.new ?? "")),
+      ...(line.said ? [span("visually-hidden said", line.said, false)] : []),
+      span("sign", line.sign),
+      code,
+    );
+  };
+}
+
+/** Notes where the hunks' lines are, once laid out. */
+function measure(): void {
+  const el = scroller;
+  if (!el || !windowed) return;
+  const boxes = [...el.querySelectorAll<HTMLElement>(".lines")];
+  const k = counts.findIndex((n) => n > 0);
+  const box = boxes[k];
+  if (!box || boxes.length !== counts.length) return;
+  const height = box.getBoundingClientRect().height;
+  if (height === 0) {
+    rowPx = 0;
+    return;
+  }
+  const base = el.getBoundingClientRect().top - el.scrollTop;
+  tops = boxes.map((b) => b.getBoundingClientRect().top - base);
+  rowPx = height / (counts[k] ?? 1);
+  viewHeight = el.clientHeight;
+  pickedAt = el.scrollTop;
+}
+$effect(() => {
+  void [hunkLines, windowed];
+  void tick().then(measure);
+});
+// The pane changes size with the window and the side's width.
+$effect(() => {
+  const el = scroller;
+  if (!el || typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(() => measure());
+  observer.observe(el);
+  return () => observer.disconnect();
+});
+
+function onscroll(): void {
+  const el = scroller;
+  if (!el || !rowPx) return;
+  if (Math.abs(el.scrollTop - pickedAt) >= rowPx * 3) pickedAt = el.scrollTop;
+}
+
+/** The diff line `node` is in, or null. */
+function rowOf(node: Node | null): HTMLElement | null {
+  const el = node instanceof Element ? node : (node?.parentElement ?? null);
+  const row = el?.closest<HTMLElement>("[data-at]") ?? null;
+  return row && scroller?.contains(row) ? row : null;
+}
+const place = (row: HTMLElement) => ({ hunk: Number(row.dataset.hunk), line: Number(row.dataset.line) });
+
+$effect(() => {
+  if (!windowed) return;
+  const onchange = (): void => {
+    const selection = document.getSelection();
+    const ends =
+      selection && !selection.isCollapsed
+        ? [selection.anchorNode, selection.focusNode]
+            .map(rowOf)
+            .filter((r) => r !== null)
+            .map(place)
+        : [];
+    const same =
+      ends.length === pinned.length && ends.every((e, k) => e.hunk === pinned[k]?.hunk && e.line === pinned[k]?.line);
+    if (!same) pinned = ends;
+  };
+  document.addEventListener("selectionchange", onchange);
+  return () => document.removeEventListener("selectionchange", onchange);
+});
+
+/** How many characters of `row`'s code come before `node`/`offset`, or null when that is outside its code. */
+function codeOffset(row: HTMLElement, node: Node, offset: number): number | null {
+  const code = row.querySelector(".text");
+  if (!code?.contains(node)) return null;
+  const before = document.createRange();
+  before.setStart(code, 0);
+  before.setEnd(node, offset);
+  return before.toString().length;
+}
+
+/** A selection over lines not drawn: copy them from the diff itself, code only. */
+function oncopy(event: ClipboardEvent): void {
+  const selection = document.getSelection();
+  if (!windowed || !scroller || !selection || selection.rangeCount === 0 || selection.isCollapsed) return;
+  const range = selection.getRangeAt(0);
+  const [first, last] = [rowOf(range.startContainer), rowOf(range.endContainer)];
+  if (!first || !last) return;
+  const [from, to] = [Number(first.dataset.at), Number(last.dataset.at)];
+  const shown = [...scroller.querySelectorAll<HTMLElement>("[data-at]")].filter((row) => {
+    const at = Number(row.dataset.at);
+    return at >= from && at <= to;
+  });
+  if (shown.length === to - from + 1) return;
+  const texts = hunkLines
+    .flat()
+    .slice(from, to + 1)
+    .map((line) => line.text);
+  const end = codeOffset(last, range.endContainer, range.endOffset);
+  if (end !== null) texts[texts.length - 1] = (texts.at(-1) ?? "").slice(0, end);
+  const start = codeOffset(first, range.startContainer, range.startOffset);
+  if (start !== null) texts[0] = (texts[0] ?? "").slice(start);
+  event.preventDefault();
+  event.clipboardData?.setData("text/plain", texts.join("\n"));
+}
+
 const hiddenLines = $derived(hunks.slice(visible.length).reduce((sum, h) => sum + h.lines.length, 0));
 
 $effect(() => {
@@ -294,7 +461,7 @@ const range = (hunk: Hunk) =>
     {#if shown.data?.truncated}
       <p class="hint">Showing the first 20,000 lines.</p>
     {/if}
-    <div class="hunks">
+    <div class="hunks" bind:this={scroller} {onscroll} {oncopy}>
       {#each visible as hunk, i (i)}
         <!-- A group, not a section: a region landmark per hunk would crowd the landmark list. -->
         <div class="hunk" role="group" aria-label={`Hunk ${i + 1} of ${hunks.length}, ${range(hunk)}`}>
@@ -313,19 +480,25 @@ const range = (hunk: Hunk) =>
               >
             {/if}
           </div>
-          <div class="lines">
-            {#each hunkLines[i] ?? [] as line, j (j)}
-              <div class="line {line.kind}">
-                <span class="num" aria-hidden="true">{line.old ?? ""}</span>
-                <span class="num" aria-hidden="true">{line.new ?? ""}</span>
-                {#if line.said}<span class="visually-hidden">{line.said}</span>{/if}
-                <span class="sign" aria-hidden="true">{line.sign}</span>
-                <span class="text"><Code
-                    text={line.text}
-                    segments={painted?.lines === hunkLines && line.kind !== "note" ? painted.segments[i]?.[j] : null}
-                  /></span
-                >
-              </div>
+          <div
+            class="lines"
+            class:windowed
+            style:height={windowed ? `calc(${counts[i] ?? 0} * var(--row))` : null}
+            style:min-width={windowed ? `calc(12ch + 2 * var(--sp-2) + ${widest}ch)` : null}
+          >
+            {#each drawn[i] ?? [] as j (j)}
+              {@const line = hunkLines[i]?.[j] as Line}
+              <div
+                class="line {line.kind}"
+                data-hunk={i}
+                data-line={j}
+                data-at={(starts[i] ?? 0) + j}
+                style:top={windowed ? `calc(${j} * var(--row))` : null}
+                {@attach drawLine(
+                  line,
+                  painted?.lines === hunkLines && line.kind !== "note" ? painted.segments[i]?.[j] : null,
+                )}
+              ></div>
             {/each}
           </div>
         </div>
@@ -414,6 +587,8 @@ const range = (hunk: Hunk) =>
     overflow: auto;
     padding: 0 0 var(--sp-3);
     container-type: inline-size;
+    /* Lines drawn as it scrolls lay out the diff only, not the window around it. */
+    contain: strict;
   }
   .hunk-head {
     position: sticky;
@@ -453,9 +628,25 @@ const range = (hunk: Hunk) =>
     min-width: 100%;
   }
   .lines {
+    --row: calc(var(--fs-ui) * 1.6);
     font-family: var(--mono);
     font-size: var(--fs-ui);
-    line-height: 1.6;
+    line-height: var(--row);
+  }
+  /* A long diff draws only the lines near the screen, each at its own place. */
+  .lines.windowed {
+    position: relative;
+  }
+  .windowed .line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: var(--row);
+  }
+  /* Copying takes the code, not the numbers or what is said to a screen reader. */
+  .line :global(.num),
+  .line :global(.said) {
+    user-select: none;
   }
   .line {
     --line-bg: transparent;
@@ -463,7 +654,7 @@ const range = (hunk: Hunk) =>
     white-space: pre;
     background: var(--line-bg);
   }
-  .num {
+  .line :global(.num) {
     position: sticky;
     left: 0;
     z-index: 1;
@@ -476,13 +667,13 @@ const range = (hunk: Hunk) =>
     /* 6.5:1 on the background, about 5.4:1 on a removed line. */
     color: var(--text-2);
   }
-  .num + .num {
+  .line :global(.num + .num) {
     left: 5ch;
   }
   /* The bar: solid for added, dashed for removed, so the kind never rests on
      hue alone. On the sticky first number, so it stays when the code scrolls. */
-  .added .num:first-child::before,
-  .removed .num:first-child::before {
+  .added :global(.num:first-child)::before,
+  .removed :global(.num:first-child)::before {
     content: "";
     position: absolute;
     top: 0;
@@ -490,11 +681,11 @@ const range = (hunk: Hunk) =>
     left: 0;
     border-left: 3px solid var(--ok);
   }
-  .removed .num:first-child::before {
+  .removed :global(.num:first-child)::before {
     border-left: 3px dashed var(--danger);
   }
   /* The sign in a column of its own, as the review diff draws it. */
-  .sign {
+  .line :global(.sign) {
     flex: none;
     width: 2ch;
     text-align: center;
@@ -512,7 +703,8 @@ const range = (hunk: Hunk) =>
   .more {
     margin: var(--sp-2) var(--sp-4);
   }
-  .visually-hidden {
+  .visually-hidden,
+  .line :global(.visually-hidden) {
     position: absolute;
     width: 1px;
     height: 1px;

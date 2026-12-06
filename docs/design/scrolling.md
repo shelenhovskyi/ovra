@@ -72,7 +72,16 @@ unlocked WebKit's 60 fps cap, and about 60 if the cap is back.
 - **A mask on the box that scrolls.** `mask-image` on a scroller makes WebKit
   repaint all of it at every scrolled pixel. Fade edges with a band of the
   background colour over the scroller instead (`agents/Transcript.svelte`).
-- **Thousands of elements in view of one scroller.** A git diff draws up to
-  2,000 lines at once, each with sticky line numbers; WebKit takes about 60 ms
-  a frame to scroll it. Long lists draw only the rows on screen
-  (`viewers/Lines.svelte`).
+- **Thousands of elements in view of one scroller.** A git diff that drew
+  2,000 lines at once, each with sticky line numbers, took WebKit about 60 ms
+  a frame to scroll. Long lists draw only the rows near the screen
+  (`viewers/Lines.svelte`, and `git/diff-window.ts` for the git diff: p95
+  96 ms to about 22 ms in WebKit in the cloud container, where an idle
+  scroll is 17 ms). What a windowed list keeps working: a selection's ends
+  stay drawn while it scrolls, and copying a selection over lines that are
+  not drawn takes them from the data.
+- **What makes drawing rows on scroll cheap.** `contain: strict` on the box
+  that scrolls, so new rows lay out the list and not the window around it;
+  and rows filled with plain DOM (`textContent`) instead of a component per
+  coloured part, which cost several milliseconds a step. Paint containment
+  or `will-change` on rows made WebKit slower.

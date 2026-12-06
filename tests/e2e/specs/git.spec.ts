@@ -232,3 +232,45 @@ test("This week counts the project's commits and opens from the project menu", a
   await expect(sheet.getByTestId("look-start")).toBeVisible();
   await expectAccessible(page);
 });
+
+test("a long diff draws the lines near the screen and copies a selection over all of them", async ({ page }) => {
+  const dir = repo();
+  const lines = Array.from({ length: 1500 }, (_, i) => `row ${i + 1} ${"x".repeat(i % 7)}`);
+  writeFileSync(join(dir, "big.txt"), `${lines.join("\n")}\n`);
+  await open(page, dir);
+
+  await page.keyboard.press("Alt+Shift+G");
+  await page.getByTestId("git-changes").locator('[data-row][data-path="big.txt"]').click();
+  const diff = page.getByRole("tabpanel", { name: "Diff of big.txt" }).getByTestId("git-diff");
+  const rows = diff.locator(".line");
+  await expect(rows.first()).toContainText("row 1");
+  // Only a window of the 1,500 lines is in the page.
+  await expect.poll(() => rows.count(), { intervals: [25] }).toBeLessThan(200);
+
+  // A selection from line 3 holds while the diff scrolls to its end, and copies every line in between.
+  const copied = await diff.evaluate(async (view) => {
+    const scroller = view.querySelector<HTMLElement>(".hunks") as HTMLElement;
+    const code = (at: number) => {
+      const text = scroller.querySelector(`[data-at="${at}"] .text`) as Node;
+      return document.createTreeWalker(text, NodeFilter.SHOW_TEXT).nextNode() as Node;
+    };
+    const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const selection = document.getSelection() as Selection;
+    selection.setBaseAndExtent(code(2), 2, code(5), 3);
+    await frame();
+    scroller.scrollTop = scroller.scrollHeight;
+    await frame();
+    await frame();
+    selection.extend(code(1499), 5);
+    await frame();
+    const data = new DataTransfer();
+    code(1499).parentElement?.dispatchEvent(new ClipboardEvent("copy", { clipboardData: data, bubbles: true }));
+    return { text: data.getData("text/plain"), drawn: scroller.querySelectorAll(".line").length };
+  });
+  expect(copied.drawn).toBeLessThan(200);
+  const want = lines.slice(2, 1500);
+  want[0] = (want[0] ?? "").slice(2);
+  want[want.length - 1] = (want.at(-1) ?? "").slice(0, 5);
+  expect(copied.text).toBe(want.join("\n"));
+  await expect(diff.getByText("row 1500", { exact: false })).toBeInViewport();
+});
