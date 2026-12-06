@@ -46,6 +46,10 @@ const offline = $derived(
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* A screen's own name is short and always whole. */
+  h1:not(.sub) {
+    flex: none;
+  }
   /* A task's title can be long: smaller, on up to two lines. */
   h1.sub {
     font: var(--t-title2);

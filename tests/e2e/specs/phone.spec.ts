@@ -40,6 +40,7 @@ async function fakePhoneAccess(page: Page): Promise<void> {
               url: `${on.url}/#pair=secret`,
               qr_svg: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>',
               certificate_url: "http://192.168.1.20:52044/ca.crt",
+              certificate_qr_svg: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>',
               certificate_fingerprint: "AB12 CD34",
               expires_in: 300,
             },
@@ -72,8 +73,11 @@ test("phone access is turned on in Settings, shows a pairing code and says so in
   await expect(page.getByTestId("phone-indicator")).toHaveText("Phone access on");
   await pane.getByTestId("phone-pair").click();
   const pairing = pane.getByTestId("phone-pairing");
+  // No phone paired yet: the certificate comes first, then the pairing code.
+  await expect(pairing.getByRole("img", { name: "QR code for Ovra's certificate" })).toBeVisible();
+  await expect(pairing).toContainText("Certificate Trust");
+  await pairing.getByTestId("phone-certificate-done").click();
   await expect(pairing.getByRole("img", { name: "QR code for pairing a phone" })).toBeVisible();
-  await expect(pairing).toContainText("http://192.168.1.20:52044/ca.crt");
   await expect(pane.getByTestId("phone-pairing-left")).toContainText(/4:5\d|5:00/);
 
   await enabled.uncheck();

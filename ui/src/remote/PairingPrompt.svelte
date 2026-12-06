@@ -57,7 +57,8 @@ const connected = $derived(phone.status?.connected ?? 0);
     position: fixed;
     top: 20%;
     left: 50%;
-    z-index: 50;
+    /* Above Settings (90, 91), where pairing usually starts. */
+    z-index: 120;
     width: min(360px, calc(100vw - 32px));
     padding: var(--sp-4);
     transform: translateX(-50%);

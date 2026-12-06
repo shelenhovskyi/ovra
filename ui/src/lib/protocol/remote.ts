@@ -18,6 +18,8 @@ export type Pairing = {
   qr_svg: string;
   /** Where the phone gets Ovra's certificate first, over plain HTTP. */
   certificate_url: string;
+  /** `certificate_url` as a QR code. */
+  certificate_qr_svg: string;
   certificate_fingerprint: string;
   expires_in: number;
 };
@@ -50,6 +52,8 @@ export type RemoteEvent =
   | { type: "remote.changed"; data: RemoteStatus }
   | { type: "remote.pairing_request"; data: PairingRequest }
   | { type: "remote.pairing_closed" }
+  /** A phone downloaded Ovra's certificate during the pairing window. */
+  | { type: "remote.certificate_taken" }
   | { type: "remote.devices_changed" };
 
 type RemoteMethod = RemoteRequest["method"];

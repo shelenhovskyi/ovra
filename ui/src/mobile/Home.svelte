@@ -28,7 +28,8 @@ const sections = $derived(
 </script>
 
 {#snippet computer()}
-  <a class="btn" href={href({ screen: "coordinator" })}><Icon name="plus" />New task</a>
+  <!-- Icon alone: with both named, "Tasks" was cut to "Tas…" on an iPhone. -->
+  <a class="btn icon" href={href({ screen: "coordinator" })} aria-label="New task" title="New task"><Icon name="plus" /></a>
   <!-- Named, not an icon alone: notifications and Forget this phone are behind it (Paper round, item 7). -->
   <a class="btn" href={href({ screen: "computer" })}><Icon name="monitor" />Computer</a>
 {/snippet}

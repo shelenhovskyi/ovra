@@ -156,6 +156,24 @@ it("loads every project and sorts its tasks into needs you, working and finished
   ]);
 });
 
+it("a project that cannot load hides only itself", async () => {
+  const projects = [
+    { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true },
+    { id: "gone", name: "moved", root: "/moved", last_opened_ms: null, trusted: true },
+  ];
+  const { transport } = fake([session("a", "working")], [], [], [], projects);
+  const call = transport.call as (request: Request) => Promise<unknown>;
+  const failing = (request: Request) =>
+    request.method === "review.list" && request.params.project === "gone"
+      ? Promise.reject(new Error("cannot run git: No such file or directory (os error 2)"))
+      : call(request);
+  transport.call = failing as unknown as Transport["call"];
+  const phone = new Phone(transport);
+  await vi.waitFor(() => expect(phone.loaded).toBe(true));
+  expect(phone.error).toBeNull();
+  expect(phoneTasks(phone).map((t) => t.lead)).toEqual(["a"]);
+});
+
 it("arms Allow only after 500 ms and never sends Always allow", async () => {
   vi.useFakeTimers();
   const { transport, sent } = fake([session("a", "waiting_for_approval")], [ask("r1", "a")]);

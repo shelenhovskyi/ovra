@@ -92,7 +92,12 @@ export class Phone {
       ]);
       this.projects = projects;
       this.power = power;
-      const lists = await Promise.all(projects.map((p) => this.loadProject(p.id)));
+      // One project that cannot load (its folder moved, git missing) hides
+      // only itself; the error shows when none loads.
+      const settled = await Promise.allSettled(projects.map((p) => this.loadProject(p.id)));
+      const lists = settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+      const failed = settled.find((r) => r.status === "rejected");
+      if (lists.length === 0 && failed) throw failed.reason;
       this.sessions = lists.flatMap((l) => l.sessions);
       this.tasks = lists.flatMap((l) => l.tasks);
       this.reviews = lists.flatMap((l) => l.reviews);

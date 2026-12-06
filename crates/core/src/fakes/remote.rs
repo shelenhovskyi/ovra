@@ -61,6 +61,7 @@ impl RemoteAccess for FakeRemote {
             url: format!("{url}/pair#fake-secret"),
             qr_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".into(),
             certificate_url: url.replace("https://", "http://") + "/ca.crt",
+            certificate_qr_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".into(),
             certificate_fingerprint: "AB12 CD34".into(),
             expires_in: crate::protocol::remote::PAIRING_SECONDS,
         })

@@ -35,6 +35,7 @@ function fake() {
               url: `${ON.url}/#pair=s`,
               qr_svg: "<svg/>",
               certificate_url: "http://192.168.1.20:52044/ca.crt",
+              certificate_qr_svg: "<svg/>",
               certificate_fingerprint: "AB12 CD34",
               expires_in: 300,
             },
@@ -77,6 +78,9 @@ it("turns on, pairs a phone the person allows and forgets it", async () => {
   await phone.startPairing();
   expect(phone.error).toBeNull();
   expect(phone.pairing?.certificate_fingerprint).toBe("AB12 CD34");
+  expect(phone.certificateTaken).toBe(false);
+  core.emit({ type: "remote.certificate_taken" });
+  expect(phone.certificateTaken).toBe(true);
 
   core.emit({ type: "remote.pairing_request", data: { id: "q1", name: "Pixel", code: "4821" } });
   expect(phone.request?.code).toBe("4821");
@@ -85,6 +89,7 @@ it("turns on, pairs a phone the person allows and forgets it", async () => {
   expect(phone.request).toBeNull();
   core.emit({ type: "remote.pairing_closed" });
   expect(phone.pairing).toBeNull();
+  expect(phone.certificateTaken).toBe(false);
 
   await phone.forget("d1");
   expect(phone.devices).toEqual([]);

@@ -60,6 +60,10 @@ pub enum RemoteEvent {
     /// The pairing window closed: used, answered, or out of time.
     #[serde(rename = "remote.pairing_closed")]
     PairingClosed,
+    /// A phone downloaded Ovra's certificate during the pairing window; it
+    /// can scan the pairing code once it trusts the certificate.
+    #[serde(rename = "remote.certificate_taken")]
+    CertificateTaken,
     #[serde(rename = "remote.devices_changed")]
     DevicesChanged,
 }
@@ -89,6 +93,8 @@ pub struct Pairing {
     pub qr_svg: String,
     /// Where the phone gets Ovra's certificate first, over plain HTTP.
     pub certificate_url: String,
+    /// `certificate_url` as a QR code, an SVG image.
+    pub certificate_qr_svg: String,
     /// SHA-256 of the certificate, in groups, to compare on the phone.
     pub certificate_fingerprint: String,
     /// Seconds until the code stops working.
@@ -145,6 +151,7 @@ mod tests {
                     url: "https://192.168.1.20:52044/pair#secret".into(),
                     qr_svg: "<svg/>".into(),
                     certificate_url: "http://192.168.1.20:52044/ca.crt".into(),
+                    certificate_qr_svg: "<svg/>".into(),
                     certificate_fingerprint: "AB12 CD34".into(),
                     expires_in: 300,
                 })),
@@ -164,6 +171,7 @@ mod tests {
                     code: "4821".into(),
                 })),
                 Event::from(RemoteEvent::PairingClosed),
+                Event::from(RemoteEvent::CertificateTaken),
                 Event::from(RemoteEvent::DevicesChanged),
             ],
         }));

@@ -10,6 +10,8 @@ export class PhoneAccess {
   devices = $state<Device[]>([]);
   /** The pairing code shown, while its window is open. */
   pairing = $state<Pairing | null>(null);
+  /** A phone downloaded Ovra's certificate while this code was open. */
+  certificateTaken = $state(false);
   /** A phone used the code and waits for Allow or Deny. */
   request = $state<PairingRequest | null>(null);
   error = $state<string | null>(null);
@@ -30,6 +32,9 @@ export class PhoneAccess {
         case "remote.pairing_closed":
           this.closePairing();
           break;
+        case "remote.certificate_taken":
+          if (this.pairing) this.certificateTaken = true;
+          break;
         case "remote.devices_changed":
           void this.loadDevices();
           break;
@@ -49,6 +54,7 @@ export class PhoneAccess {
 
   private closePairing(): void {
     this.pairing = null;
+    this.certificateTaken = false;
     this.request = null;
   }
 
@@ -81,6 +87,7 @@ export class PhoneAccess {
 
   startPairing(): Promise<void> {
     return this.attempt(async () => {
+      this.certificateTaken = false;
       this.pairing = (await this.transport.call({ method: "remote.start_pairing" })).data;
     });
   }

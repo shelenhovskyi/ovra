@@ -356,10 +356,24 @@ async fn plain_http_hands_out_the_certificate_only_while_pairing() {
     assert_eq!(status, 308);
     assert_eq!(location, Some(format!("{}/ca.crt", s.origin)));
 
-    s.server.start_pairing().expect("pairing");
+    let pairing = s.server.start_pairing().expect("pairing");
+    assert!(pairing.certificate_qr_svg.starts_with("<?xml"));
+    let mut events = s.core.subscribe();
     let (status, _, body) = http(plain().await, &get, "", "x").await;
     assert_eq!(status, 200);
     assert_eq!(body, s.ca);
+    // Settings moves on to the pairing code once the phone has it: said
+    // once per window, however often it is fetched.
+    let (status, _, _) = http(plain().await, &get, "", "x").await;
+    assert_eq!(status, 200);
+    let mut taken = 0;
+    while let Ok(event) = events.try_recv() {
+        taken += usize::from(matches!(
+            event,
+            Event::Remote(RemoteEvent::CertificateTaken)
+        ));
+    }
+    assert_eq!(taken, 1);
 
     let status = s.server.disable().expect("disable");
     assert!(!status.enabled && status.url.is_none());

@@ -28,8 +28,23 @@ $effect(() => {
   return () => clearInterval(timer);
 });
 
+/**
+ * A phone new to Ovra scans the certificate first: Safari refuses the
+ * pairing page until it trusts it. A phone that downloaded it, or a
+ * person who says it is installed, moves on to the pairing code.
+ */
+let step = $state<"certificate" | "pair">("pair");
+$effect(() => {
+  if (phone.pairing) step = untrack(() => (phone.devices.length === 0 ? "certificate" : "pair"));
+});
+$effect(() => {
+  if (phone.certificateTaken) step = "pair";
+});
+
+const fingerprintEnd = $derived(phone.pairing?.certificate_fingerprint.split(" ").slice(-2).join(" ") ?? "");
+const svg = (text: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`;
 const qr = $derived(
-  phone.pairing ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(phone.pairing.qr_svg)}` : "",
+  phone.pairing ? svg(step === "certificate" ? phone.pairing.certificate_qr_svg : phone.pairing.qr_svg) : "",
 );
 </script>
 
@@ -63,16 +78,38 @@ const qr = $derived(
     {#if on && phone.status.url}
       {#if phone.pairing}
         <section class="pairing" aria-label="Pair a phone" data-testid="phone-pairing">
-          <img src={qr} alt="QR code for pairing a phone" width="220" height="220" />
-          <ol>
-            <li>
-              The first time, open <strong class="mono">{phone.pairing.certificate_url}</strong> on the phone and install
-              Ovra's certificate. Its fingerprint ends in
-              <strong class="mono">{phone.pairing.certificate_fingerprint.split(" ").slice(-2).join(" ")}</strong>.
-            </li>
-            <li>Scan the code with the phone's camera.</li>
-            <li>Allow the phone here when it shows the same four digits.</li>
-          </ol>
+          {#if step === "certificate"}
+            <img src={qr} alt="QR code for Ovra's certificate" width="220" height="220" />
+            <ol>
+              <li>Scan the code with the phone's camera and allow the download.</li>
+              <li>
+                On an iPhone: Settings > Profile Downloaded > Install, then General > About > Certificate Trust
+                Settings > turn on Ovra phone access.
+              </li>
+            </ol>
+            <p class="hint" title={phone.pairing.certificate_url}>
+              Its fingerprint ends in
+              <span class="mono">{fingerprintEnd}</span>.
+            </p>
+            <button class="btn" type="button" onclick={() => (step = "pair")} data-testid="phone-certificate-done"
+              >Already installed</button
+            >
+          {:else}
+            <img src={qr} alt="QR code for pairing a phone" width="220" height="220" />
+            <ol>
+              {#if phone.certificateTaken}
+                <li>
+                  On an iPhone, first turn on Ovra phone access in Settings > General > About > Certificate Trust
+                  Settings. Its fingerprint ends in <span class="mono">{fingerprintEnd}</span>.
+                </li>
+              {/if}
+              <li>Scan the code with the phone's camera.</li>
+              <li>Allow the phone when it shows the same four digits.</li>
+            </ol>
+            <button class="link" type="button" onclick={() => (step = "certificate")} data-testid="phone-certificate"
+              >New phone? Install Ovra's certificate first</button
+            >
+          {/if}
           <p class="hint" data-testid="phone-pairing-left">The code works for {timeLeft(left)}, for one phone.</p>
           <button class="btn" type="button" onclick={() => (phone.pairing = null)}>Done</button>
         </section>
@@ -187,5 +224,13 @@ const qr = $derived(
   }
   .primary {
     align-self: flex-start;
+  }
+  .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: var(--t-small);
+    cursor: pointer;
   }
 </style>

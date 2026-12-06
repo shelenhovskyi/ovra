@@ -23,6 +23,7 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
 use ovra_core::Core;
 use ovra_core::protocol::info::InfoEvent;
+use ovra_core::protocol::remote::RemoteEvent;
 use serde::Deserialize;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
@@ -366,24 +367,36 @@ async fn guard(
     request: Request,
     next: Next,
 ) -> Response {
-    let (origin, host, pairing, ca) = {
-        let state = shared.lock();
+    let certificate = !peer.tls && request.uri().path() == "/ca.crt";
+    let (origin, host, pairing, ca, first_take) = {
+        let mut state = shared.lock();
         let Some(running) = &state.running else {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
-        let pairing = state
-            .pairing
-            .as_ref()
-            .is_some_and(|w| w.until > Instant::now());
-        (
+        let (origin, host, ca, core) = (
             running.origin(),
             running.host(),
-            pairing,
             running.ca.clone(),
-        )
+            running.core.clone(),
+        );
+        let window = state.pairing.as_mut().filter(|w| w.until > Instant::now());
+        let pairing = window.is_some();
+        // Settings moves on to the pairing code, saying how to trust it:
+        // once per window, whoever fetches it how often.
+        let first_take = match window {
+            Some(w) if certificate && !w.certificate_taken => {
+                w.certificate_taken = true;
+                Some(core)
+            }
+            _ => None,
+        };
+        (origin, host, pairing, ca, first_take)
     };
+    if let Some(core) = first_take {
+        core.emit(RemoteEvent::CertificateTaken);
+    }
     if !peer.tls {
-        if request.uri().path() == "/ca.crt" && pairing {
+        if certificate && pairing {
             return (
                 [
                     (header::CONTENT_TYPE, "application/x-x509-ca-cert"),

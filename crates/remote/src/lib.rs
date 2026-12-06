@@ -127,6 +127,9 @@ pub(crate) struct Window {
     pub(crate) secret: String,
     pub(crate) until: Instant,
     pub(crate) waiting: Option<Waiting>,
+    /// The certificate went out over plain HTTP: said once per window, so
+    /// a client fetching it in a loop cannot flood the core's events.
+    pub(crate) certificate_taken: bool,
 }
 
 pub(crate) struct Waiting {
@@ -144,6 +147,15 @@ pub(crate) fn now_ms() -> u64 {
 
 fn lock(m: &Mutex<State>) -> std::sync::MutexGuard<'_, State> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// `text` as a QR code, an SVG image the size Settings shows.
+fn qr(text: &str) -> Result<String> {
+    Ok(qrcode::QrCode::new(text.as_bytes())
+        .map_err(|e| err(ErrorCode::Internal, e.to_string()))?
+        .render::<qrcode::render::svg::Color<'_>>()
+        .min_dimensions(220, 220)
+        .build())
 }
 
 fn err(code: ErrorCode, message: impl Into<String>) -> ProtocolError {
@@ -401,20 +413,19 @@ impl RemoteAccess for RemoteServer {
         let url = format!("{origin}/#pair={secret}");
         let certificate_url = format!("{}/ca.crt", origin.replacen("https://", "http://", 1));
         let fingerprint = running.ca.fingerprint();
-        let qr_svg = qrcode::QrCode::new(url.as_bytes())
-            .map_err(|e| err(ErrorCode::Internal, e.to_string()))?
-            .render::<qrcode::render::svg::Color<'_>>()
-            .min_dimensions(220, 220)
-            .build();
+        let qr_svg = qr(&url)?;
+        let certificate_qr_svg = qr(&certificate_url)?;
         state.pairing = Some(Window {
             secret,
             until: Instant::now() + Duration::from_secs(PAIRING_SECONDS),
             waiting: None,
+            certificate_taken: false,
         });
         Ok(Pairing {
             url,
             qr_svg,
             certificate_url,
+            certificate_qr_svg,
             certificate_fingerprint: fingerprint,
             expires_in: PAIRING_SECONDS,
         })
