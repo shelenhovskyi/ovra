@@ -33,7 +33,29 @@ export type Said =
   /** The person started the conversation over: earlier lines stay, shown only when asked; the Coordinator no longer reads them. */
   | { kind: "fresh" }
   /** The Coordinator keeps note `note` for later conversations (ADR 0034); `text` as written then. */
-  | { kind: "remembered"; note: number; text: string };
+  | { kind: "remembered"; note: number; text: string }
+  /** The Coordinator changed the project's plan (ADR 0034): what changed, in the person's words. */
+  | { kind: "planned"; text: string };
+
+/** A project's plan, kept in `.ovra/plan.md` while the person keeps one (ADR 0034). */
+export type Plan = {
+  /** "Keep a plan". */
+  on: boolean;
+  goal?: string;
+  done_means?: string;
+  /** In order. */
+  stops?: Stop[];
+  /** Ideas not taken before any stop was set. */
+  not_taken?: NotTaken[];
+};
+
+export type StopState = "done" | "now" | "next";
+
+export type Stop = { title: string; state: StopState; not_taken?: NotTaken[]; tasks?: PlanTask[] };
+
+export type NotTaken = { what: string; why: string };
+
+export type PlanTask = { task: TaskId; title: string };
 
 /** What a note is about. */
 export type MemoryKind = "preference" | "decision" | "fact";
@@ -153,17 +175,24 @@ export type CoordinatorRequest =
   /** Forgets note `id`; the next message starts a new conversation without it. */
   | { method: "coordinator.forget"; params: { project: ProjectId; id: number } }
   /** Undo of a forget: `note` comes back as it was. */
-  | { method: "coordinator.unforget"; params: { project: ProjectId; note: Note } };
+  | { method: "coordinator.unforget"; params: { project: ProjectId; note: Note } }
+  /** The project's plan, as its file says now. */
+  | { method: "coordinator.plan"; params: { project: ProjectId } }
+  /** "Keep a plan": off, the Coordinator no longer reads or changes it; the file stays. */
+  | { method: "coordinator.set_plan"; params: { project: ProjectId; on: boolean } };
 
 export type CoordinatorResponse =
   | { type: "coordinator.history"; data: CoordinatorThread }
-  | { type: "coordinator.notes"; data: { notes: Note[] } };
+  | { type: "coordinator.notes"; data: { notes: Note[] } }
+  | { type: "coordinator.plan"; data: Plan };
 
 export type CoordinatorResponseFor<M extends CoordinatorRequest["method"]> = M extends "coordinator.history"
   ? Extract<CoordinatorResponse, { type: "coordinator.history" }>
   : M extends "coordinator.notes"
     ? Extract<CoordinatorResponse, { type: "coordinator.notes" }>
-    : { type: "ok" };
+    : M extends "coordinator.plan"
+      ? Extract<CoordinatorResponse, { type: "coordinator.plan" }>
+      : { type: "ok" };
 
 /** A line was added, the line `removed` went (an undone start over), or (both absent) the person read it elsewhere. */
 export type CoordinatorEvent =
@@ -174,4 +203,6 @@ export type CoordinatorEvent =
   /** The answer to the person's line `reply_to` so far, as it is written; its `coordinator.message` ends it. */
   | { type: "coordinator.partial"; data: { project: ProjectId; reply_to: number; text: string } }
   /** The notes changed; newest first. */
-  | { type: "coordinator.notes"; data: { project: ProjectId; notes: Note[] } };
+  | { type: "coordinator.notes"; data: { project: ProjectId; notes: Note[] } }
+  /** The project's plan changed, or "Keep a plan" did. */
+  | { type: "coordinator.plan"; data: { project: ProjectId; plan: Plan } };

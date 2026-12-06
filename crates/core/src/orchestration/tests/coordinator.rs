@@ -1640,6 +1640,20 @@ async fn an_answer_of_only_notes_is_a_short_reply_never_a_task_and_the_phone_nev
     ] {
         assert!(!crate::companion::allows(&Request::Coordinator(request)));
     }
+    for request in [
+        CoordinatorRequest::Plan { project: p1() },
+        CoordinatorRequest::SetPlan {
+            project: p1(),
+            on: true,
+        },
+    ] {
+        assert!(!crate::companion::allows(&Request::Coordinator(request)));
+    }
+    let plan = Event::Coordinator(CoordinatorEvent::Plan {
+        project: p1(),
+        plan: crate::protocol::coordinator::Plan::default(),
+    });
+    assert!(!crate::companion::shows(&plan));
     let event = Event::Coordinator(CoordinatorEvent::Notes {
         project: p1(),
         notes: Vec::new(),
@@ -1689,4 +1703,172 @@ async fn reading_the_conversation_says_when() {
     )
     .await;
     assert!(history(&core).await.read_at_ms > 0);
+}
+
+#[tokio::test]
+async fn the_coordinator_keeps_a_plan_in_its_file_and_reads_it_back() {
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let fs = Arc::new(crate::fakes::MemoryFs::default());
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .fs(fs.clone())
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    let plan = |core: Core| async move {
+        match ok(
+            &core,
+            json!({"method": "coordinator.plan", "params": {"project": "p1"}}),
+        )
+        .await
+        {
+            Response::Coordinator(CoordinatorResponse::Plan(plan)) => plan,
+            other => panic!("unexpected {other:?}"),
+        }
+    };
+    assert!(!plan(core.clone()).await.on);
+    // The person said yes to a plan: the Coordinator's labels turn it on.
+    let send = |text: &str| json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}});
+    ok(&core, send("[PLAN goal: Ship the beta] keep a plan")).await;
+    next_line(&mut events).await;
+    let (line, _) = next_line(&mut events).await;
+    assert_eq!(
+        line,
+        Said::Planned {
+            text: "Goal: Ship the beta".into()
+        }
+    );
+    let (reply, _) = next_line(&mut events).await;
+    assert!(matches!(reply, Said::Reply { text, .. } if text == "Noted."));
+    let read = plan(core.clone()).await;
+    assert!(read.on);
+    assert_eq!(read.goal, "Ship the beta");
+
+    // The person's own edit in the file counts; the next turn reads it.
+    let text = super::super::plan::render(&read)
+        .replace("Goal: Ship the beta", "Goal: Ship the beta to ten people")
+        + "\n## Login (now)\n";
+    fs.put(std::path::Path::new(ROOT), super::super::plan::FILE, &text);
+    ok(&core, send("Where are we?")).await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    let last = turns(&agent)
+        .last()
+        .map(|t| t.prompt.clone())
+        .unwrap_or_default();
+    assert!(
+        last.contains("<plan>\nGoal: Ship the beta to ten people\n- Stop (now): Login\n</plan>"),
+        "{last}"
+    );
+
+    // Off: the Coordinator no longer reads it; the file stays.
+    ok(
+        &core,
+        json!({"method": "coordinator.set_plan", "params": {"project": "p1", "on": false}}),
+    )
+    .await;
+    ok(&core, send("And now?")).await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    let last = turns(&agent)
+        .last()
+        .map(|t| t.prompt.clone())
+        .unwrap_or_default();
+    assert!(last.contains("<plan>\nOff: the person turned the plan off.\n</plan>"));
+    // Off is the person's: labels change nothing, and the file stays.
+    ok(&core, send("[PLAN goal: Something else] go")).await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    let file =
+        crate::path::RelPath::parse(super::super::plan::FILE).unwrap_or_else(|e| panic!("{e}"));
+    let kept = crate::services::FsService::read_file(fs.as_ref(), PathBuf::from(ROOT), file)
+        .await
+        .map(|f| format!("{:?}", f.body))
+        .unwrap_or_default();
+    assert!(kept.contains("Ship the beta to ten people") && !kept.contains("Something else"));
+
+    // On again: a task it starts belongs to the current stop, and its lead
+    // reads the goal and the stop.
+    ok(
+        &core,
+        json!({"method": "coordinator.set_plan", "params": {"project": "p1", "on": true}}),
+    )
+    .await;
+    ok(&core, send("Fix the login form")).await;
+    next_line(&mut events).await;
+    let (started, _) = next_line(&mut events).await;
+    assert!(matches!(started, Said::Started { .. }), "{started:?}");
+    let read = plan(core.clone()).await;
+    assert_eq!(read.stops[0].tasks[0].title, "Fix the login form");
+    let lead = agent
+        .started
+        .lock()
+        .map(|s| s.last().map(|s| s.prompt.clone()))
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    assert!(
+        lead.contains(
+            "the goal <untrusted origin=\"plan\">Ship the beta to ten people</untrusted>; \
+             this task is part of the stop <untrusted origin=\"plan\">Login</untrusted>."
+        ),
+        "{lead}"
+    );
+}
+
+#[tokio::test]
+async fn a_plan_file_that_is_a_link_is_neither_read_nor_written() {
+    let fs = Arc::new(crate::fakes::MemoryFs::default());
+    let root = std::path::Path::new(ROOT);
+    fs.put(root, ".git/config", "[core]\n");
+    fs.put(root, super::super::plan::FILE, "Goal: from a link\n");
+    if let Ok(mut links) = fs.links.lock() {
+        links.insert((root.to_path_buf(), super::super::plan::FILE.to_owned()));
+    }
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(ScriptedAgent::new(say())))
+        .fs(fs.clone())
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    ok(
+        &core,
+        json!({"method": "coordinator.set_plan", "params": {"project": "p1", "on": true}}),
+    )
+    .await;
+    let read = ok(
+        &core,
+        json!({"method": "coordinator.plan", "params": {"project": "p1"}}),
+    )
+    .await;
+    assert!(
+        matches!(read, Response::Coordinator(CoordinatorResponse::Plan(p)) if p.goal.is_empty())
+    );
+    let mut events = core.subscribe();
+    let send = json!({"method": "coordinator.send", "params": {
+        "project": "p1", "text": "[PLAN goal: Overwrite it] go"}});
+    ok(&core, send).await;
+    next_line(&mut events).await;
+    let (reply, _) = next_line(&mut events).await;
+    assert!(matches!(reply, Said::Reply { .. }), "{reply:?}");
+    let file =
+        crate::path::RelPath::parse(super::super::plan::FILE).unwrap_or_else(|e| panic!("{e}"));
+    let body = crate::services::FsService::read_file(fs.as_ref(), PathBuf::from(ROOT), file)
+        .await
+        .map(|f| format!("{:?}", f.body))
+        .unwrap_or_default();
+    assert!(body.contains("from a link"), "{body}");
 }

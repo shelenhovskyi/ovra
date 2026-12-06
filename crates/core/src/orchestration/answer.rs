@@ -409,8 +409,9 @@ async fn answered(
         .ok_or_else(|| "an item added with @ could not be read".to_owned())?;
     let (answer, labels) = answer;
     let (answer, notes) = remembered(&answer);
-    // Only notes, nothing to say: a short reply, never a task.
-    let answer = if !notes.is_empty() && answer.trim().is_empty() {
+    let (answer, changes) = super::plan::planned(&answer);
+    // Only notes or plan changes, nothing to say: a short reply, never a task.
+    let answer = if (!notes.is_empty() || !changes.is_empty()) && answer.trim().is_empty() {
         NOTED.to_owned()
     } else {
         answer
@@ -418,6 +419,7 @@ async fn answered(
     for (kind, note) in notes {
         coordinator::remember(core, project, kind, &note, reply_to);
     }
+    super::plan::apply(core, project, changes).await;
     if let Some(asked) = resume_labels(&answer) {
         if !context.is_empty() {
             return Err("a message with @ items starts a task of its own".into());
@@ -519,13 +521,17 @@ fn shown_partial(text: &str) -> Option<String> {
     if !known || control {
         return None;
     }
-    // Notes the answer keeps never show: the text stops before the first
-    // `REMEMBER` line, and before a last line that could still become one.
+    // Notes and plan changes never show: the text stops before the first
+    // `REMEMBER`, `PLAN` or `DROP` line, and before a last line that could
+    // still become one.
     let mut shown = 0;
     for line in text.split_inclusive('\n') {
         let bare = line.trim().trim_matches('`');
-        let open = !line.ends_with('\n') && !bare.is_empty() && REMEMBER.starts_with(bare);
-        if bare.starts_with(REMEMBER) || open {
+        let last = !line.ends_with('\n') && !bare.is_empty();
+        let kept = [REMEMBER, "PLAN ", "DROP "]
+            .iter()
+            .any(|w| bare.starts_with(w) || (last && w.starts_with(bare)));
+        if kept {
             break;
         }
         shown += line.len();
@@ -893,11 +899,16 @@ async fn prompt(
         format!("<attached>\n{}\n</attached>\n\n", escaped(&message.text))
     };
     let (facts, labels) = facts(core, project).await;
+    // The plan, as its file says now, while the person keeps one (ADR 0034).
+    let plan = super::plan::facts(core, project)
+        .await
+        .map(|plan| format!("\n<plan>\n{plan}</plan>\n"))
+        .unwrap_or_default();
     let start = match turn {
         Turn::Kept { seen } => {
             let since = lines_between(core, project, seen, reply_to);
             format!(
-                "{KEPT_NOTE}\n<ovra-facts>\n{facts}</ovra-facts>\n\n<conversation>\n{since}</conversation>\n"
+                "{KEPT_NOTE}\n<ovra-facts>\n{facts}</ovra-facts>\n{plan}\n<conversation>\n{since}</conversation>\n"
             )
         }
         Turn::New { handoff } => {
@@ -916,7 +927,7 @@ async fn prompt(
             }
             let conversation = conversation(core, project, reply_to);
             format!(
-                "{start}\n<ovra-facts>\n{facts}</ovra-facts>\n\n<conversation>\n{conversation}</conversation>\n"
+                "{start}\n<ovra-facts>\n{facts}</ovra-facts>\n{plan}\n<conversation>\n{conversation}</conversation>\n"
             )
         }
     };
@@ -1306,6 +1317,8 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
             untrusted("agent", question),
             untrusted("agent", answer),
         ),
+        // What changed in the plan, as Ovra wrote it from the labels.
+        Said::Planned { text } => format!("Coordinator: plan: {text}"),
         // Notes go to a new conversation in `<notes>`, as they are now.
         Said::Fresh | Said::Remembered { .. } => return None,
     };
@@ -1434,6 +1447,10 @@ mod tests {
         assert_eq!(
             shown_partial("Noted.\n`REMEMBER fact: x`\nMore").as_deref(),
             Some("Noted.")
+        );
+        assert_eq!(
+            shown_partial("Sure.\nPLAN stop: Login\n").as_deref(),
+            Some("Sure.")
         );
     }
 

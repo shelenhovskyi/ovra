@@ -67,14 +67,24 @@ something to show.
   More settings), or says yes when the Coordinator offers it once, the
   first time they describe a goal bigger than one task.
 - The plan lives in `.ovra/plan.md` in the project, Markdown a person can
-  read and edit: `# Goal`, a `Done means:` line, one `## Stop` heading per
+  read and edit: a `Goal:` line, a `Done means:` line, one `## Stop (state)` heading per
   stop with its state and, under it, lines for what was not taken and why.
   Agents never write the file; Ovra writes it from the Coordinator's labels
   and the person's edits, and reads it again when it changes on disk.
 - Labels: `PLAN goal: <text>`, `PLAN stop: <title>` (add), `PLAN done:
-  <title>`, `PLAN next: <title>`, `DROP <title>: <why>` (an idea or stop
-  not taken). Each becomes a `Decided` line with **Change**; at "Checks
-  with you" the Coordinator proposes and the person presses Yes.
+  <title>`, `PLAN now: <title>` (`next:` reads the same), `DROP <idea>:
+  <why>` (an idea or stop not taken), at most six per answer. Each becomes
+  a "Plan: ..." line with **Change**, which opens the file until the Plan
+  page exists. Changes apply at once, at every Decides level, with Change
+  (owner rule 2026-12-01: no confirmation for reversible steps; the
+  person's yes to the plan came first).
+- A `PLAN goal:` line starts a plan only when the person never set "Keep a
+  plan" (they said yes to the offer); once they turned it off, labels
+  change nothing and the Coordinator is told not to offer again.
+- Ovra reads and writes only a plain `.ovra/plan.md` in a plain `.ovra`
+  folder, never through a link, one change at a time, and again from the
+  file when the person saved it meanwhile. A task's lead gets the goal and
+  stop marked as data from the project.
 - A task the Coordinator starts belongs to the current stop; the facts
   list the open stops and dropped ideas, so when a new ask matches one
   dropped, the Coordinator says so in one line, with the reason, before

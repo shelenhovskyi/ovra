@@ -111,6 +111,64 @@ pub enum Said {
     /// The Coordinator wrote a note it keeps for later conversations
     /// (`REMEMBER`, ADR 0034): note `note` with its `text` as written then.
     Remembered { note: u64, text: String },
+    /// The Coordinator changed the project's plan (`PLAN`, `DROP`, ADR
+    /// 0034): what changed, in the person's words.
+    Planned { text: String },
+}
+
+/// A project's plan (ADR 0034, `docs/specs/plan-and-memory.md`): kept in
+/// `.ovra/plan.md` while the person keeps one.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Plan {
+    /// Whether the person keeps a plan in this project ("Keep a plan").
+    pub on: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub goal: String,
+    /// What done looks like, one line.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub done_means: String,
+    /// In order: the stops on the way to the goal.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stops: Vec<Stop>,
+    /// Ideas not taken before any stop was set.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_taken: Vec<NotTaken>,
+}
+
+/// One stop of a [`Plan`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stop {
+    pub title: String,
+    pub state: StopState,
+    /// Ideas not taken while this stop was the current one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_taken: Vec<NotTaken>,
+    /// The tasks the Coordinator started for it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tasks: Vec<PlanTask>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StopState {
+    Done,
+    /// Where the work is now; at most one.
+    Now,
+    Next,
+}
+
+/// An idea or a stop not taken, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NotTaken {
+    pub what: String,
+    pub why: String,
+}
+
+/// A task of a [`Stop`], as the plan file names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanTask {
+    pub task: TaskId,
+    pub title: String,
 }
 
 /// One line the Coordinator keeps for every later conversation of a
@@ -212,7 +270,7 @@ impl Said {
         match self {
             Self::Report { items, .. } => !items.iter().all(|i| i.by_you),
             // Said beside the reply that brings the news.
-            Self::Remembered { .. } => false,
+            Self::Remembered { .. } | Self::Planned { .. } => false,
             other => other.is_reply(),
         }
     }
@@ -224,7 +282,8 @@ impl Said {
             | Self::Report { .. }
             | Self::Decided { .. }
             | Self::Fresh
-            | Self::Remembered { .. } => None,
+            | Self::Remembered { .. }
+            | Self::Planned { .. } => None,
             Self::Reply { reply_to, .. }
             | Self::Started { reply_to, .. }
             | Self::NotStarted { reply_to, .. }
@@ -356,6 +415,13 @@ pub enum CoordinatorRequest {
     /// Undo of `forget`: `note` comes back as it was. Answers `ok`.
     #[serde(rename = "coordinator.unforget")]
     Unforget { project: ProjectId, note: Note },
+    /// The project's plan, read from `.ovra/plan.md`.
+    #[serde(rename = "coordinator.plan")]
+    Plan { project: ProjectId },
+    /// "Keep a plan": on, the Coordinator keeps one in `.ovra/plan.md`;
+    /// off, it no longer reads or changes it (the file stays). Answers `ok`.
+    #[serde(rename = "coordinator.set_plan")]
+    SetPlan { project: ProjectId, on: bool },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -365,6 +431,8 @@ pub enum CoordinatorResponse {
     History(Thread),
     #[serde(rename = "coordinator.notes")]
     Notes { notes: Vec<Note> },
+    #[serde(rename = "coordinator.plan")]
+    Plan(Plan),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -400,6 +468,9 @@ pub enum CoordinatorEvent {
         project: ProjectId,
         notes: Vec<Note>,
     },
+    /// The project's plan changed, or "Keep a plan" did.
+    #[serde(rename = "coordinator.plan")]
+    Plan { project: ProjectId, plan: Plan },
 }
 
 #[cfg(test)]
@@ -581,6 +652,41 @@ mod tests {
                     text: "You are on".into(),
                 }),
             ],
+        }));
+    }
+
+    #[test]
+    fn plan_wire_format_is_stable() {
+        let project = ProjectId("p1".into());
+        let plan = Plan {
+            on: true,
+            goal: "Ship the beta".into(),
+            done_means: "Ten people use it".into(),
+            stops: vec![Stop {
+                title: "Login".into(),
+                state: StopState::Now,
+                not_taken: vec![NotTaken {
+                    what: "OAuth".into(),
+                    why: "email is enough".into(),
+                }],
+                tasks: vec![PlanTask {
+                    task: TaskId("t3".into()),
+                    title: "Add the login form".into(),
+                }],
+            }],
+            not_taken: Vec::new(),
+        };
+        insta::assert_json_snapshot!(serde_json::json!({
+            "requests": [
+                Request::Coordinator(CoordinatorRequest::Plan { project: project.clone() }),
+                Request::Coordinator(CoordinatorRequest::SetPlan { project: project.clone(), on: true }),
+            ],
+            "responses": [
+                Response::Coordinator(CoordinatorResponse::Plan(plan.clone())),
+                Response::Coordinator(CoordinatorResponse::Plan(Plan::default())),
+            ],
+            "events": [Event::from(CoordinatorEvent::Plan { project, plan })],
+            "line": Said::Planned { text: "Goal: Ship the beta".into() },
         }));
     }
 

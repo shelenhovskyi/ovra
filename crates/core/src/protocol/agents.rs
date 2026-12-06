@@ -938,6 +938,11 @@ pub struct AgentSettings {
     /// How much each project's Coordinator decides alone (ADR 0028); a
     /// project not listed is [`super::coordinator::Decides::Balanced`].
     pub decides: std::collections::BTreeMap<ProjectId, super::coordinator::Decides>,
+    /// "Keep a plan" per project (ADR 0034): `true` on, `false` turned
+    /// off by the person; a project not listed never had one, and the
+    /// Coordinator may start one when the person says yes to its offer.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub plans: std::collections::BTreeMap<ProjectId, bool>,
     /// The person's own agent templates, for every project (ADR 0033).
     /// One that cannot be read is dropped.
     #[serde(deserialize_with = "readable")]

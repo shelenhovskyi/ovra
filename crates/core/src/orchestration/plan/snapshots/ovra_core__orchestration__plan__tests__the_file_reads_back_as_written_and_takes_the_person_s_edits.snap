@@ -1,0 +1,18 @@
+---
+source: crates/core/src/orchestration/plan/tests.rs
+expression: text
+---
+# Plan
+
+<!-- Kept by Ovra from what the Coordinator and you decide. Edit the goal, Done means, stops (done, now, next) and Not taken lines here; Ovra reads them back. -->
+
+Goal: Ship the beta
+Done means: ten people use it
+- Not taken: Big rewrite — too slow
+
+## Login (now)
+- Task: Add the login form (fast) (t3)
+- Not taken: OAuth — email — enough
+- Not taken: Magic - links — later
+
+## Billing (next)

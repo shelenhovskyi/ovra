@@ -144,6 +144,7 @@ fn contract(store: &dyn ProjectStore, folders: &Folders) {
             ovra_core::protocol::coordinator::Decides::Alone,
         )]
         .into(),
+        plans: [(a.id.clone(), false)].into(),
         templates: vec![ovra_core::protocol::team::Template {
             name: "builder".into(),
             agent: ovra_core::protocol::agents::AgentKind::Codex,

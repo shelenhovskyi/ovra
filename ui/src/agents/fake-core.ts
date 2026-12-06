@@ -24,6 +24,7 @@ import type {
   Leftover,
   Note,
   PermissionRequest,
+  Plan,
   Project,
   ProjectAgentConfig,
   ProjectId,
@@ -75,6 +76,8 @@ export class FakeAgentCore implements Transport {
   /** Each project's Coordinator notes, oldest first; "Remember ..." sent to the Coordinator adds one. */
   readonly notes = new Map<ProjectId, Note[]>();
   private notesMade = 0;
+  /** Each project's plan; `coordinator.set_plan` turns it on and off. */
+  readonly plans = new Map<ProjectId, Plan>();
   /** What `coordinator.history` says of when the person last read each project's conversation. */
   readonly readAt = new Map<ProjectId, number>();
   /** What `review.list` answers, newest first. */
@@ -355,6 +358,15 @@ export class FakeAgentCore implements Transport {
           this.say(project, { kind: "reply", reply_to: said.id, text: `Answer: ${text}` });
         else if (this.decides.get(project) === "asks") this.say(project, { kind: "proposed", reply_to: said.id });
         else this.startFor(project, said.id, text);
+        return { type: "ok" };
+      }
+      case "coordinator.plan":
+        return { type: "coordinator.plan", data: this.plans.get(request.params.project) ?? { on: false } };
+      case "coordinator.set_plan": {
+        const { project, on } = request.params;
+        const plan = { ...(this.plans.get(project) ?? {}), on };
+        this.plans.set(project, plan);
+        this.emit({ type: "coordinator.plan", data: { project, plan } });
         return { type: "ok" };
       }
       case "coordinator.notes":

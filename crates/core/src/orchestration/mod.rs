@@ -29,6 +29,7 @@ pub(crate) mod lists;
 pub(crate) mod looks;
 mod overlap;
 mod pace;
+mod plan;
 mod policy;
 mod prepare;
 mod publish;
@@ -207,12 +208,27 @@ impl Orchestration {
     }
 }
 
-pub(crate) fn coordinator(
+pub(crate) async fn coordinator(
     core: &Core,
     request: crate::protocol::coordinator::CoordinatorRequest,
     by: &crate::protocol::audit::DecidedBy,
 ) -> Result<Response> {
-    coordinator::handle(core, request, by)
+    use crate::protocol::coordinator::{CoordinatorRequest, CoordinatorResponse};
+    match request {
+        CoordinatorRequest::Plan { project } => {
+            core.project_store().get(&project)?;
+            Ok(Response::Coordinator(CoordinatorResponse::Plan(
+                plan::read(core, &project).await,
+            )))
+        }
+        CoordinatorRequest::SetPlan { project, on } => {
+            core.project_store().get(&project)?;
+            plan::set_on(core, &project, on)?;
+            plan::changed(core, &project).await;
+            Ok(Response::Ok(crate::protocol::OkResponse::Ok))
+        }
+        request => coordinator::handle(core, request, by),
+    }
 }
 
 pub(crate) async fn review(core: &Core, request: ReviewRequest) -> Result<Response> {

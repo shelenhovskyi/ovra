@@ -357,7 +357,30 @@ pub(super) async fn start_split(
         access,
         account,
     };
-    start(core, project, prompt, context, TaskLimits::default(), with).await
+    // The plan's goal and current stop, as data for the lead (ADR 0034).
+    let context = match (super::plan::for_lead(core, &project).await, context) {
+        (None, context) => context,
+        (Some(plan), Some(mut context)) => {
+            context.text = format!("{}\n\n{plan}", context.text);
+            Some(context)
+        }
+        (Some(plan), None) => Some(crate::context::Context {
+            text: plan,
+            images: Vec::new(),
+        }),
+    };
+    let title = prompt.lines().next().unwrap_or("").to_owned();
+    let task = start(
+        core,
+        project.clone(),
+        prompt,
+        context,
+        TaskLimits::default(),
+        with,
+    )
+    .await?;
+    super::plan::started(core, &project, task.id.clone(), &title).await;
+    Ok(task)
 }
 
 /// Starts a coordinator in the main checkout. It reads only, so it may run

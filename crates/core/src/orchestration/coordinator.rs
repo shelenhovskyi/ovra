@@ -392,6 +392,13 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             });
             Ok(Response::Ok(OkResponse::Ok))
         }
+        // Read and written by `super::coordinator`, which knows the plan.
+        CoordinatorRequest::Plan { .. } | CoordinatorRequest::SetPlan { .. } => {
+            Err(crate::protocol::ProtocolError::new(
+                ErrorCode::Internal,
+                "the plan is answered elsewhere",
+            ))
+        }
         CoordinatorRequest::UndoStartOver { project, id } => {
             core.project_store().get(&project)?;
             let orchestration = core.orchestration_state();

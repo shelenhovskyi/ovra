@@ -188,7 +188,9 @@ pub(crate) fn allows(request: &Request) -> bool {
             | CoordinatorRequest::Notes { .. }
             | CoordinatorRequest::NoteEdit { .. }
             | CoordinatorRequest::Forget { .. }
-            | CoordinatorRequest::Unforget { .. } => false,
+            | CoordinatorRequest::Unforget { .. }
+            | CoordinatorRequest::Plan { .. }
+            | CoordinatorRequest::SetPlan { .. } => false,
         },
         Request::Fs(_)
         | Request::Open(_)
@@ -278,7 +280,7 @@ pub(crate) fn shows(event: &Event) -> bool {
         | Event::Schedules(_) => false,
         Event::Coordinator(e) => match e {
             CoordinatorEvent::Message { .. } | CoordinatorEvent::Partial { .. } => true,
-            CoordinatorEvent::Notes { .. } => false,
+            CoordinatorEvent::Notes { .. } | CoordinatorEvent::Plan { .. } => false,
         },
     }
 }
