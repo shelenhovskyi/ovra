@@ -20,6 +20,9 @@ pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The largest message read: a full-page screenshot in base64 fits.
 const MESSAGE_LIMIT: u64 = 256 << 20;
+/// The deepest nesting read. V8 sends heap profiles as trees up to its
+/// stack depth, deeper than serde_json's default limit of 128.
+const DEPTH_LIMIT: usize = 1000;
 
 /// A message Chromium sent on its own, for the page of `session` or (when
 /// `None`) for the browser.
@@ -81,7 +84,17 @@ impl Cdp {
                 if !matches!(read, Ok(n) if n > 0) || message.pop() != Some(0) {
                     break;
                 }
-                let Ok(value) = serde_json::from_slice::<Value>(&message) else {
+                let Some(value) = parse(&message) else {
+                    // An answer that cannot be read fails its call at once.
+                    if let Some(answer) =
+                        answered(&message).and_then(|id| lock(&answers).remove(&id))
+                    {
+                        let unread = ProtocolError::new(
+                            ErrorCode::Internal,
+                            "an answer of the browser could not be read",
+                        );
+                        let _ = answer.send(Err(unread));
+                    }
                     continue;
                 };
                 if let Some(id) = value.get("id").and_then(Value::as_u64) {
@@ -176,6 +189,39 @@ impl Cdp {
             }
         }
     }
+}
+
+/// A message, if it is JSON nested at most `DEPTH_LIMIT` deep.
+fn parse(message: &[u8]) -> Option<Value> {
+    let (mut depth, mut deepest, mut text, mut escaped) = (0usize, 0usize, false, false);
+    for &b in message {
+        match (text, escaped, b) {
+            (true, true, _) => escaped = false,
+            (true, false, b'\\') => escaped = true,
+            (true, false, b'"') => text = false,
+            (true, false, _) => {}
+            (false, _, b'"') => text = true,
+            (false, _, b'{' | b'[') => {
+                depth += 1;
+                deepest = deepest.max(depth);
+            }
+            (false, _, b'}' | b']') => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    if deepest > DEPTH_LIMIT {
+        return None;
+    }
+    let mut reader = serde_json::Deserializer::from_slice(message);
+    reader.disable_recursion_limit();
+    reader.into_iter::<Value>().next()?.ok()
+}
+
+/// The id of an answer, from its start as Chromium writes it: `{"id":7,`.
+fn answered(message: &[u8]) -> Option<u64> {
+    let rest = message.strip_prefix(br#"{"id":"#)?;
+    let end = rest.iter().position(|b| !b.is_ascii_digit())?;
+    std::str::from_utf8(&rest[..end]).ok()?.parse().ok()
 }
 
 fn outcome(mut value: Value) -> Result<Value> {
@@ -337,5 +383,16 @@ mod tests {
             error.as_deref(),
             Some("the browser did not answer Page.reload")
         );
+    }
+
+    #[test]
+    fn deep_messages_read_up_to_the_limit_and_unread_answers_keep_their_id() {
+        let nested =
+            |n: usize| format!(r#"{{"id":7,"result":{}0{}}}"#, "[".repeat(n), "]".repeat(n));
+        assert!(parse(nested(300).as_bytes()).is_some());
+        assert!(parse(nested(DEPTH_LIMIT + 1).as_bytes()).is_none());
+        assert!(parse(br#"{"a":"[[[[\"]]"}"#).is_some());
+        assert_eq!(answered(nested(DEPTH_LIMIT + 1).as_bytes()), Some(7));
+        assert_eq!(answered(br#"{"method":"x"}"#), None);
     }
 }

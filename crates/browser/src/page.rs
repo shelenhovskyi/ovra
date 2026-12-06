@@ -99,6 +99,8 @@ struct State {
     conditions: Vec<String>,
     /// Scripts' source maps, for errors' stacks.
     maps: stack::Maps,
+    /// Whether a profile runs: one at a time.
+    profiling: bool,
 }
 
 #[derive(Debug)]

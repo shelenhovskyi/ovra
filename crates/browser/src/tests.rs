@@ -241,10 +241,14 @@ async fn chrome(mut peer: Peer, script: Script) {
                 ],
                 "samples": [2, 2], "startTime": 0, "endTime": 2000,
             }}),
-            "HeapProfiler.stopSampling" => json!({"profile": {"head": {
-                "callFrame": {"functionName": "(root)", "url": ""}, "selfSize": 0,
-                "children": [{"callFrame": {"functionName": "grow", "scriptId": "9", "url": "http://localhost:5173/app.js"}, "selfSize": 64, "children": []}],
-            }}}),
+            // `grow` 80 calls deep: deeper than serde_json reads by default.
+            "HeapProfiler.stopSampling" => {
+                let mut node = json!({"callFrame": {"functionName": "grow", "scriptId": "9", "url": "http://localhost:5173/app.js"}, "selfSize": 64, "children": []});
+                for _ in 0..80 {
+                    node = json!({"callFrame": {"functionName": "deep", "url": ""}, "selfSize": 0, "children": [node]});
+                }
+                json!({"profile": {"head": node}})
+            }
             "Runtime.getHeapUsage" => json!({"usedSize": 1000.0, "totalSize": 4000.0}),
             // Source maps: `app.js.map` reads in one go, `big.map` never
             // ends, any other fails.

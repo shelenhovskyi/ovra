@@ -346,6 +346,8 @@ async fn profile(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<V
         return Err(format!("seconds is 1 to {MAX_SECONDS}"));
     }
     let page = PageId(args.page_id);
+    // The page's origin as it was profiled, should it move on meanwhile.
+    let info = core.browser_page(caller, &page).map_err(failed)?;
     let found = core
         .browser_profile(caller, &page, args.kind, seconds)
         .await
@@ -370,7 +372,6 @@ async fn profile(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<V
             line.own, line.total
         ));
     }
-    let info = core.browser_page(caller, &page).map_err(failed)?;
     let mut answer = json!({
         "took_ms": found.took_ms,
         "functions": untrusted(&origin(&info.url), &lines.join("\n")),

@@ -36,3 +36,31 @@ async fn a_profile_samples_for_its_seconds_and_turns_the_profiler_off() {
     s.until("HeapProfiler.disable").await;
     insta::assert_debug_snapshot!(s.sent(&["Profiler", "HeapProfiler", "Runtime.getHeapUsage"]));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_dropped_profile_turns_the_profiler_off_and_one_runs_at_a_time() {
+    let s = setup();
+    let page = s
+        .open("s1", "http://localhost:5173/")
+        .await
+        .expect("open")
+        .id;
+    let (first, second) = tokio::join!(
+        s.browser.profile(&page, Profiling::Cpu, 1),
+        s.browser.profile(&page, Profiling::Heap, 1)
+    );
+    let refused = second.expect_err("one at a time");
+    assert!(
+        first.is_ok() && refused.message.contains("running already"),
+        "{refused:?}"
+    );
+    let _ = s.sent(&[]);
+    let dropped = tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        s.browser.profile(&page, Profiling::Cpu, 5),
+    )
+    .await;
+    assert!(dropped.is_err());
+    s.until("Profiler.disable").await;
+    assert!(s.browser.profile(&page, Profiling::Heap, 1).await.is_ok());
+}

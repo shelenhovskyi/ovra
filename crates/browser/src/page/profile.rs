@@ -8,7 +8,9 @@ use ovra_core::services::{Profile, ProfileLine, Profiling, Result};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
-use super::Page;
+use ovra_core::protocol::{ErrorCode, ProtocolError};
+
+use super::{Page, lock};
 
 /// Functions a profile lists.
 const TOP: usize = 15;
@@ -167,15 +169,44 @@ fn heap_sums(head: &Value) -> Vec<(Key, u64, u64)> {
     sums.top()
 }
 
+/// Turns a profiler off however its profile ends: done, failed or dropped
+/// with the agent's call.
+struct Running<'a> {
+    page: &'a Page,
+    off: &'static str,
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        self.page.send(self.off, json!({}));
+        lock(&self.page.state).profiling = false;
+    }
+}
+
 impl Page {
     /// Profiles the page for `seconds`.
     pub(crate) async fn profile(&self, kind: Profiling, seconds: u32) -> Result<Profile> {
+        {
+            let mut state = lock(&self.state);
+            if state.profiling {
+                return Err(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    "a profile of this page is running already",
+                ));
+            }
+            state.profiling = true;
+        }
+        let off = match kind {
+            Profiling::Cpu => "Profiler.disable",
+            Profiling::Heap => "HeapProfiler.disable",
+        };
+        let running = Running { page: self, off };
         let started = Instant::now();
         let wait = Duration::from_secs(u64::from(seconds));
         let (sums, heap) = match kind {
             Profiling::Cpu => {
-                self.call("Profiler.enable", json!({})).await?;
                 let ran = async {
+                    self.call("Profiler.enable", json!({})).await?;
                     self.call(
                         "Profiler.setSamplingInterval",
                         json!({"interval": CPU_INTERVAL_US}),
@@ -186,12 +217,11 @@ impl Page {
                     self.call("Profiler.stop", json!({})).await
                 }
                 .await;
-                self.send("Profiler.disable", json!({}));
                 (cpu_sums(&ran?["profile"]), None)
             }
             Profiling::Heap => {
-                self.call("HeapProfiler.enable", json!({})).await?;
                 let ran = async {
+                    self.call("HeapProfiler.enable", json!({})).await?;
                     let interval = json!({"samplingInterval": HEAP_INTERVAL});
                     self.call("HeapProfiler.startSampling", interval).await?;
                     tokio::time::sleep(wait).await;
@@ -199,16 +229,16 @@ impl Page {
                     self.call("HeapProfiler.collectGarbage", json!({})).await?;
                     let profile = self.call("HeapProfiler.stopSampling", json!({})).await?;
                     let usage = self.call("Runtime.getHeapUsage", json!({})).await?;
-                    Ok::<_, ovra_core::protocol::ProtocolError>((profile, usage))
+                    Ok::<_, ProtocolError>((profile, usage))
                 }
                 .await;
-                self.send("HeapProfiler.disable", json!({}));
                 let (profile, usage) = ran?;
                 let bytes = |v: &Value| v.as_f64().unwrap_or_default() as u64;
                 let heap = (bytes(&usage["usedSize"]), bytes(&usage["totalSize"]));
                 (heap_sums(&profile["profile"]["head"]), Some(heap))
             }
         };
+        drop(running);
         let mut top = Vec::with_capacity(sums.len());
         for ((function, script, url, line, column), own, total) in sums {
             let source = self.original(&script, line, column).await;
@@ -259,6 +289,19 @@ mod tests {
             .map(|(k, own, total)| (k.0, own, total))
             .collect();
         assert_eq!(sums, [("add".into(), 4, 6), ("sum".into(), 2, 2)]);
+    }
+
+    #[test]
+    fn a_cycle_in_a_broken_profile_ends() {
+        let profile = json!({
+            "nodes": [
+                {"id": 1, "callFrame": frame("a"), "children": [2]},
+                {"id": 2, "callFrame": frame("b"), "children": [1]},
+            ],
+            "samples": [2], "startTime": 0, "endTime": 1000,
+        });
+        let names: Vec<_> = cpu_sums(&profile).into_iter().map(|(k, ..)| k.0).collect();
+        assert_eq!(names, ["b"]);
     }
 
     #[test]
