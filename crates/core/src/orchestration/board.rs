@@ -2495,7 +2495,7 @@ mod tests {
             body: EntryBody::Note { text },
             at_ms: None,
         };
-        let text = delivery(&[note("b1", "<".repeat(2000)), note("b2", "ok".into())]);
+        let text = delivery(&[note("b1", "<a".repeat(1000)), note("b2", "ok".into())]);
         assert!(text.contains("id=\"b1\""));
         assert!(text.contains("[cut; read_board shows all]"));
         assert!(text.len() <= DELIVER_BYTES + 100);

@@ -101,18 +101,35 @@ pub(crate) fn language_note(
 }
 
 /// Agent-written `text` that cannot open or close any tag: every `<`, and
-/// every character a model may read as one, is written as `&lt;`. Code
-/// stays readable (`Vec&lt;String>`).
+/// every character a model may read as one, that could start a tag is
+/// written as `&lt;` (`Vec&lt;String>`). One that cannot, before a digit,
+/// `=`, `-`, another `<` or the like (`a < 3`, `<= 2`, `<-`), stays,
+/// so that commands and code the agent passes on arrive as written.
 pub fn escaped(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        if OPENERS.contains(&c) {
+    for (at, c) in chars.iter().enumerate() {
+        if OPENERS.contains(c) && starts_tag(&chars[at + 1..]) {
             out.push_str("&lt;");
         } else {
-            out.push(c);
+            out.push(*c);
         }
     }
     out
+}
+
+/// Whether what follows an opener may make a tag of it: unless the first
+/// character after spaces is plain ASCII that no tag starts with (a digit,
+/// `=`, `-`, `<`, `>`, `(`, `$`, `&`, `|`, quotes and the like), it may,
+/// and so may the end of the text, which other text may follow. Anything
+/// outside ASCII may hide or look like a slash or a letter.
+fn starts_tag(after: &[char]) -> bool {
+    match after.iter().find(|c| !c.is_whitespace()) {
+        None => true,
+        Some(c) => {
+            !c.is_ascii() || c.is_ascii_alphabetic() || matches!(c, '/' | '\\' | '!' | '?' | '_')
+        }
+    }
 }
 
 #[cfg(test)]
@@ -201,5 +218,28 @@ mod tests {
             assert!(!out.chars().any(|c| OPENERS.contains(&c)), "{out:?}");
         }
         assert_eq!(escaped("a && b > c"), "a && b > c");
+        // A `<` that cannot start a tag arrives as written.
+        assert_eq!(
+            escaped("if a < 3 && b <= 2; x <- y; <-> <1>; i<<2"),
+            "if a < 3 && b <= 2; x <- y; <-> <1>; i<<2"
+        );
+        for forged in [
+            "<!-- x -->",
+            "<?xml",
+            "< _x>",
+            "<",
+            "x <\n\n/ovra-note>",
+            "<\u{2060}ovra-note>",
+            "<\u{034F}/ovra-note>",
+            "<\u{FE0F}/x>",
+            "<\u{0338}/x>",
+            "<\u{E0020}/x>",
+            "<\\/ovra-note>",
+            "<\u{2571}x>",
+            "\u{FF1C} /x>",
+        ] {
+            assert!(escaped(forged).contains("&lt;"), "{forged:?}");
+        }
+        assert_eq!(escaped("wc -l < <udid>.log"), "wc -l < &lt;udid>.log");
     }
 }
