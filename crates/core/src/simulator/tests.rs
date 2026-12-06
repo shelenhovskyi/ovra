@@ -714,6 +714,35 @@ async fn a_sandbox_with_an_open_network_asks_too_and_launch_asks_first() {
     assert_eq!(code(launched), Err(ErrorCode::Forbidden));
 }
 
+#[tokio::test]
+async fn an_agreed_launch_runs_without_asking_and_install_still_asks() {
+    let files = ["App.xcodeproj/x", "build/App.app/Info.plist"];
+    let (core, _, _) = built(&files, FakeSimulators::mac(), Some(SandboxNetwork::Proxy)).await;
+    let me = agent(&core, false).await;
+    core.simulator_boot(&me, &iphone())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let agree = call(
+        &core,
+        json!({"method": "agents.agree", "params": {"session": me.session.0,
+            "item": {"key": "ovra_tool", "name": "simulator_launch"}}}),
+    )
+    .await;
+    assert!(agree.is_ok(), "{agree:?}");
+    let phone = iphone();
+    assert_eq!(
+        code(core.simulator_launch(&me, &phone, "com.example.app").await),
+        Ok(())
+    );
+    // Only the tool agreed on: installing still asks.
+    let mut rx = core.subscribe();
+    let (installed, asked) = tokio::join!(
+        core.simulator_install(&me, &phone, "build/App.app"),
+        answer_runs(&core, &mut rx, "deny", 1)
+    );
+    assert_eq!((code(installed), asked), (Err(ErrorCode::Forbidden), 1));
+}
+
 /// Answers every `RunBuild` question with `decision`; how many came.
 async fn answer_runs(
     core: &Core,

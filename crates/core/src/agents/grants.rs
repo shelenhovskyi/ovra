@@ -9,7 +9,7 @@ use std::path::{Component, Path, PathBuf};
 
 use super::requests::Ctx;
 use crate::protected::{AGENT_STATE_IN_HOME, COPIES_DIR, KEYS_IN_HOME, RUNS_AS_PERSON_IN_HOME};
-use crate::protocol::agents::{BoundaryGrant, SessionId};
+use crate::protocol::agents::{Agreed, BoundaryGrant, SessionId};
 use crate::protocol::audit::AuditEvent;
 use crate::protocol::{ErrorCode, ProtocolError};
 
@@ -89,9 +89,43 @@ pub(super) fn change(
     Ok(())
 }
 
+/// Adds `item` of an agreement the person accepted to `session`'s task,
+/// on every session of it, as [`change`] adds a grant.
+pub(super) fn agree(ctx: &Ctx<'_>, session: &SessionId, item: Agreed) -> Result<(), ProtocolError> {
+    let sessions = ctx.sessions;
+    let core = sessions
+        .core()
+        .ok_or_else(|| ProtocolError::new(ErrorCode::Unavailable, "Ovra is shutting down"))?;
+    let project = sessions.find(session, |s| s.info().project)?;
+    let told = crate::orchestration::with_task_sessions(&core, session, |task| {
+        let mut agreed = sessions.find(session, |s| s.info().agreed)?;
+        if !agreed.contains(&item) {
+            agreed.push(item);
+        }
+        Ok(task
+            .iter()
+            .filter_map(|id| {
+                sessions
+                    .find(id, |s| {
+                        s.set_agreed(&agreed).then(|| s.told(s.status().clone()))
+                    })
+                    .ok()
+                    .flatten()
+            })
+            .collect::<Vec<_>>())
+    })?;
+    if !told.is_empty() {
+        crate::audit::record(&core, &project, Some(session), AuditEvent::Agreed { item });
+    }
+    for event in told {
+        ctx.sink.emit(event);
+    }
+    Ok(())
+}
+
 /// `path` without `.`, a doubled or last separator; refused when not
 /// absolute, with `..`, or the whole disk.
-pub(super) fn clean(path: &str) -> Result<PathBuf, ProtocolError> {
+pub(crate) fn clean(path: &str) -> Result<PathBuf, ProtocolError> {
     let given = Path::new(path);
     if !given.is_absolute() || given.components().any(|c| c == Component::ParentDir) {
         return Err(bad(format!("{path} is not an absolute path")));
@@ -106,7 +140,7 @@ pub(super) fn clean(path: &str) -> Result<PathBuf, ProtocolError> {
 /// Refuses what the path alone shows a grant must not reach: keys and
 /// logins anywhere, a repository's git folder, Ovra's data `data`, and,
 /// to write, what runs as the person, task copies, and the project `root`.
-pub(super) fn checked(
+pub(crate) fn checked(
     path: &Path,
     write: bool,
     data: Option<&Path>,

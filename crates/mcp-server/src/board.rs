@@ -58,6 +58,13 @@ struct RequestSettings {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ProposeAgreement {
+    items: Vec<SettingsChange>,
+    reason: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Answer {
     question_id: String,
     text: String,
@@ -114,6 +121,7 @@ pub(crate) fn call(
                 done: a.done,
                 fallback: a.fallback,
                 settings: Vec::new(),
+                agreement: false,
                 covers: a.covers.into_iter().map(EntryId).collect(),
             };
             let (entry, later) = core
@@ -129,6 +137,16 @@ pub(crate) fn call(
                 "request_id": entry.id,
                 "note": "The person decides on a card. Their answer comes as a board entry; \
                          only an answer that starts with \"Applied:\" means the change was made."
+            }))
+        }),
+        "propose_agreement" => parse(arguments).and_then(|a: ProposeAgreement| {
+            let entry = core
+                .board_propose_agreement(caller, a.items, &a.reason)
+                .map_err(failed)?;
+            Ok(json!({
+                "request_id": entry.id,
+                "note": "The person decides on a card. Their answer comes as a board entry; \
+                         only an answer that starts with \"Applied:\" means the agreement holds."
             }))
         }),
         "answer" => parse(arguments).and_then(|a: Answer| {

@@ -9,7 +9,7 @@
   },
   {
     "name": "ovra",
-    "about": "Ask the person to change settings, show them a file or server, start a task in another project."
+    "about": "Agree with the person on what a task may use, ask for settings, show a file or server, start a task elsewhere."
   },
   { "name": "git", "about": "Push your changes to a branch on a remote." },
   { "name": "shell", "about": "Run a command that takes longer than a minute outside your session." },

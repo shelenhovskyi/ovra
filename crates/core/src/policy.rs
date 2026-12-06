@@ -1257,6 +1257,10 @@ fn push_pattern(pattern: &str) -> Option<(&str, &str, bool)> {
     }
 }
 
+/// How the activity log names what an accepted agreement let run
+/// (`docs/specs/agreements.md`).
+pub(crate) const AGREED_RULE: &str = "Agreed in this task";
+
 /// What `policy` says about an agent's push to `target`, as [`decide`]
 /// does for tool calls: `deny` wins, then `ask`, then `auto`, which counts
 /// only in a sandboxed session with a limited network. A protected branch

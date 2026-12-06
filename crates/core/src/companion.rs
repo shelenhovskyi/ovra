@@ -69,6 +69,7 @@ pub(crate) fn allows(request: &Request) -> bool {
             | AgentsRequest::SetAccess { .. }
             | AgentsRequest::Grant { .. }
             | AgentsRequest::Revoke { .. }
+            | AgentsRequest::Agree { .. }
             | AgentsRequest::SetLevel { .. }
             // The phone shows tasks and answers them; names are made on
             // the computer.

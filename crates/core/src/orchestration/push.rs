@@ -9,7 +9,7 @@ use super::{Result, conflict, forbidden, publish, review};
 use crate::Core;
 use crate::agents::{AgentHost, ToolRequest};
 use crate::policy::{self, PUSH_TOOL};
-use crate::protocol::agents::{SessionMode, ToolCall};
+use crate::protocol::agents::{Agreed, SandboxNetwork, SessionMode, ToolCall};
 use crate::protocol::audit::{AuditEvent, DecidedBy};
 use crate::protocol::orchestration::{PushPlan, PushedFile};
 use crate::protocol::permissions::Decision;
@@ -350,9 +350,12 @@ async fn approved(core: &Core, caller: &ToolCaller, plan: &PushPlan) -> Result<(
         call: ToolCall::default(),
         written: None,
     };
-    let (sandbox, access) = core
+    let (sandbox, access, agreed) = core
         .sessions()
-        .find(&caller.session, |s| (s.info().sandbox, s.info().access))
+        .find(&caller.session, |s| {
+            let info = s.info();
+            (info.sandbox, info.access, info.agreed)
+        })
         .map_err(|_| conflict("the session ended"))?;
     let target = plan.target();
     // An unreadable policy decides nothing: the person is asked.
@@ -361,6 +364,7 @@ async fn approved(core: &Core, caller: &ToolCaller, plan: &PushPlan) -> Result<(
         .as_ref()
         .ok()
         .and_then(|p| policy::decide_push(p, &target, sandbox.as_ref()));
+    let ask_rule = matches!(decided, Some((PolicyAction::Ask, _)));
     let record = |allowed: bool, by: DecidedBy| {
         crate::audit::tool_decided(
             core,
@@ -384,6 +388,23 @@ async fn approved(core: &Core, caller: &ToolCaller, plan: &PushPlan) -> Result<(
             return Ok(());
         }
         _ => {}
+    }
+    // The person agreed this task pushes its parts' own branches
+    // (`docs/specs/agreements.md`); a deny or ask rule still holds, and
+    // a shared branch or a pull request's asks as before.
+    // As an `auto` push rule, only where the sandbox holds the network.
+    let contained = sandbox
+        .as_ref()
+        .is_some_and(|s| s.network != SandboxNetwork::Open);
+    if read.is_ok()
+        && contained
+        && !ask_rule
+        && !target.protected
+        && agreed.contains(&Agreed::PushBranch)
+    {
+        let rule = crate::policy::AGREED_RULE.to_owned();
+        let _ = record(true, DecidedBy::Policy { rule }).await;
+        return Ok(());
     }
     // Bypass (ADR 0024): nothing asks, a push neither; but only once the
     // person's deny rules could be read.

@@ -1330,9 +1330,12 @@ pub(super) async fn spawn(
                             most.map_or(level, |most| crate::team::parts::lower(level, most));
                         let _ = sessions.find(&worker.session, |s| s.set_access(level));
                     }
-                    // And its grants.
+                    // And its grants and agreement.
                     if let Ok(grants) = sessions.find(coordinator, |s| s.info().grants) {
                         let _ = sessions.find(&worker.session, |s| s.set_grants(&grants));
+                    }
+                    if let Ok(agreed) = sessions.find(coordinator, |s| s.info().agreed) {
+                        let _ = sessions.find(&worker.session, |s| s.set_agreed(&agreed));
                     }
                 }
                 // The person sees it with the task, not only the coordinator.

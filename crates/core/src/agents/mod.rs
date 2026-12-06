@@ -13,7 +13,7 @@ pub(crate) mod claude_deny;
 mod crossing;
 pub(crate) mod edit;
 mod from_terminal;
-mod grants;
+pub(crate) mod grants;
 mod history;
 mod keys;
 mod level;
@@ -971,6 +971,16 @@ impl SessionView<'_> {
             return false;
         }
         self.session.info.grants = grants.to_vec();
+        self.save();
+        true
+    }
+    /// Sets what the task's agreement lets run (`agents.agree`); true if
+    /// that changed.
+    pub(crate) fn set_agreed(&mut self, agreed: &[crate::protocol::agents::Agreed]) -> bool {
+        if self.session.info.agreed == agreed {
+            return false;
+        }
+        self.session.info.agreed = agreed.to_vec();
         self.save();
         true
     }

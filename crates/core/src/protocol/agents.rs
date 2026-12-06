@@ -379,6 +379,34 @@ pub struct SessionInfo {
     /// task's sessions as the access level is.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub grants: Vec<BoundaryGrant>,
+    /// What else the person agreed its task does without asking, in an
+    /// accepted agreement (`agents.agree`, `docs/specs/agreements.md`),
+    /// shared by the task's sessions as its grants are.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agreed: Vec<Agreed>,
+}
+
+/// An item of an accepted agreement that is not a folder or a site: those
+/// are grants and the browser's sites (`SessionInfo::agreed`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "key", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Agreed {
+    /// One of Ovra's tools that otherwise asks the person first.
+    OvraTool { name: AgreedTool },
+    /// Pushes to the part's own branch (`ovra/<task>/<name>`) through
+    /// Ovra's `push`.
+    PushBranch,
+}
+
+/// Ovra's tools that ask the person before they act, which an agreement
+/// may let run unasked: a closed list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgreedTool {
+    /// Installs the part's own build in the simulator, outside the sandbox.
+    SimulatorInstall,
+    /// Launches the part's own build in the simulator, outside the sandbox.
+    SimulatorLaunch,
 }
 
 /// A folder or file the person let a task read, or write, beyond its
@@ -1339,6 +1367,12 @@ pub enum AgentsRequest {
     /// Answers `ok`, also when the task did not have it.
     #[serde(rename = "agents.revoke")]
     Revoke { session: SessionId, path: String },
+    /// Adds `item` of an agreement the person accepted to `session`'s task
+    /// (its coordinator and every part, or the session alone outside a
+    /// task): from now on it runs without asking (`SessionInfo::agreed`).
+    /// Only the person, on the computer. Answers `ok`.
+    #[serde(rename = "agents.agree")]
+    Agree { session: SessionId, item: Agreed },
     /// Sets the model, effort and context of `session`'s task: its
     /// coordinator and every part, or the session alone outside a task;
     /// the person's pick, which the coordinator no longer changes. A

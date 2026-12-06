@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use crate::Core;
 use crate::agents::{AgentHost, ToolRequest};
 use crate::path::RelPath;
-use crate::protocol::agents::{SessionId, SessionMode, ToolCall};
+use crate::protocol::agents::{Agreed, AgreedTool, SessionId, SessionMode, ToolCall};
 use crate::protocol::fs::{DirEntry, EntryKind};
 use crate::protocol::permissions::Decision;
 use crate::protocol::projects::ProjectId;
@@ -496,7 +496,8 @@ impl Core {
         // refuses a path that leaves it); the service checks again, with
         // no link on the way, right before it installs.
         self.fs_service().list_dir(cwd.clone(), rel.clone()).await?;
-        self.may_run_build(caller).await?;
+        self.may_run_build(caller, AgreedTool::SimulatorInstall)
+            .await?;
         let acting = self.simulator_state().acting(device);
         let _acting = acting.lock().await;
         self.simulators()
@@ -520,7 +521,8 @@ impl Core {
                 "a bundle id is letters, digits, dots and dashes, such as com.example.app",
             ));
         }
-        self.may_run_build(caller).await?;
+        self.may_run_build(caller, AgreedTool::SimulatorLaunch)
+            .await?;
         let acting = self.simulator_state().acting(device);
         let _acting = acting.lock().await;
         self.simulators().launch(device, bundle).await
@@ -590,13 +592,39 @@ impl Core {
     /// An app in the simulator runs as the person, outside the sandbox:
     /// a sandboxed session asks the person once before it installs or
     /// launches one (ADR 0023). An unsandboxed one runs as the person
-    /// already.
-    async fn may_run_build(&self, caller: &ToolCaller) -> Result<(), ProtocolError> {
+    /// already, and one whose task's agreement names `tool` was let.
+    async fn may_run_build(
+        &self,
+        caller: &ToolCaller,
+        tool: AgreedTool,
+    ) -> Result<(), ProtocolError> {
         // Any sandbox, an open network too; and one not reported yet.
-        let sandboxed = self.sessions().find(&caller.session, |s| {
+        let (sandboxed, agreed) = self.sessions().find(&caller.session, |s| {
             let info = s.info();
-            info.sandbox.is_some() || !info.sandbox_reported
+            let sandboxed = info.sandbox.is_some() || !info.sandbox_reported;
+            let agreed = info.agreed.contains(&Agreed::OvraTool { name: tool });
+            (sandboxed, agreed)
         })?;
+        if sandboxed && agreed {
+            let request = ToolRequest {
+                name: RUN_BUILD.to_owned(),
+                input: serde_json::json!({}),
+                call: ToolCall::default(),
+                written: None,
+            };
+            let rule = crate::policy::AGREED_RULE.to_owned();
+            let _ = crate::audit::tool_decided(
+                self,
+                &caller.project,
+                Some(&caller.session),
+                &request,
+                true,
+                crate::protocol::audit::DecidedBy::Policy { rule },
+                crate::audit::Detail::default(),
+            )
+            .await;
+            return Ok(());
+        }
         let state = self.simulator_state();
         // Two first calls at once ask once.
         let gate = state

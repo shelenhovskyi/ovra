@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::agents::AgentModel;
+use super::agents::{AgentModel, AgreedTool};
 use super::levels::AgentEffort;
 use super::netproxy::AllowedHost;
 use super::orchestration::TaskId;
@@ -113,6 +113,10 @@ pub struct Choices {
     /// applies, as the person, on one press. Always `must_answer`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settings: Vec<SettingsChange>,
+    /// The `settings` are an agreement (`propose_agreement`,
+    /// `docs/specs/agreements.md`): what the task may use without asking.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agreement: bool,
     /// Questions of the task's agents, asked of the asker, that this one
     /// puts to the person: the person's answer reaches each of them too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -156,6 +160,12 @@ pub enum SettingsChange {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         write: bool,
     },
+    /// One of Ovra's tools the asking task then uses without asking
+    /// (`agents.agree`); only in an agreement.
+    OvraTool { name: AgreedTool },
+    /// Pushes to each part's own branch without asking (`agents.agree`);
+    /// only in an agreement.
+    PushBranch,
     /// One call Claude's auto mode stopped, run once (ADR 0032): the
     /// person's approval of that exact `action`, which Claude stopped for
     /// `reason`. Only Ovra asks for one; applying it changes no setting.
@@ -289,6 +299,7 @@ mod tests {
                 done: None,
                 fallback: None,
                 settings: Vec::new(),
+                agreement: false,
                 covers: vec![EntryId("b2".into())],
             }),
         };

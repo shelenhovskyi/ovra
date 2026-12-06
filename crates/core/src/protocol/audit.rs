@@ -69,6 +69,11 @@ pub enum AuditEvent {
     Revoked {
         path: String,
     },
+    /// The person accepted `item` of an agreement for the entry's task
+    /// (`agents.agree`).
+    Agreed {
+        item: super::agents::Agreed,
+    },
     /// `by` added `rule` to the policy from an approval ("Always allow");
     /// the entry's session is the one that asked.
     RuleAdded {

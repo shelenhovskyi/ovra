@@ -92,6 +92,8 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         // So are a task's folders beyond its boundary, taking one back too.
         json!({"method": "agents.grant", "params": {"session": "s1", "path": "/d"}}),
         json!({"method": "agents.revoke", "params": {"session": "s1", "path": "/d"}}),
+        // And what a task agreed to: only the person's Agree on the computer.
+        json!({"method": "agents.agree", "params": {"session": "s1", "item": {"key": "push_branch"}}}),
         json!({"method": "agents.set_limit", "params": {"limit": 8}}),
         json!({"method": "projects.add", "params": {"root": "/"}}),
         json!({"method": "projects.create", "params": {"parent": "/", "name": "x"}}),

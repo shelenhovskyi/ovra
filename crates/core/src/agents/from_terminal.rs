@@ -129,6 +129,7 @@ pub(super) async fn take(ctx: &Ctx<'_>, project: &ProjectId, id: &str) -> Result
         access: Some(access),
         background: Vec::new(),
         grants: Vec::new(),
+        agreed: Vec::new(),
         plan_wait_ms: None,
         wait_retry: false,
     };

@@ -507,3 +507,46 @@ async fn at_bypass_a_push_goes_unasked_unless_a_deny_rule_names_it() {
     assert!(pushed.is_ok(), "{pushed:?}");
     assert_eq!(lock(&f.forge.pushed).len(), 1);
 }
+
+#[tokio::test]
+async fn an_agreed_push_to_the_part_s_own_branch_asks_no_one() {
+    let f = fx_on(SandboxNetwork::Proxy).await;
+    let agree = json!({"method": "agents.agree", "params": {
+        "session": "s2", "item": {"key": "push_branch"}}});
+    ok(&f.core, agree).await;
+    let pushed = f
+        .core
+        .push_work(&caller(ToolRole::Worker), args(None))
+        .await;
+    assert!(pushed.is_ok(), "{pushed:?}");
+    assert_eq!(lock(&f.forge.pushed)[0].2, "ovra/t1/w");
+    let range = crate::protocol::audit::AuditRange::default();
+    let events = f.audit.list(&ProjectId("p1".into()), range, 100);
+    assert!(events.unwrap_or_default().iter().any(|e| matches!(
+        &e.event,
+        AuditEvent::ToolDecided { tool, allowed: true, by: crate::protocol::audit::DecidedBy::Policy { rule }, .. }
+            if tool == "Push" && rule == crate::policy::AGREED_RULE
+    )));
+    // A shared branch still asks.
+    let (request, shared) = answered(&f, Some("main"), "deny").await;
+    assert_eq!(request.tool, "Push");
+    assert!(shared.is_err());
+    // And a project's ask rule wins over the agreement.
+    let ask = json!({"method": "policy.set", "params": {"project": "p1",
+        "policy": {"rules": [{"tool": "Push", "match": "origin ovra/*", "action": "ask"}]}}});
+    ok(&f.core, ask).await;
+    f.wt.put(dir(), "c.rs", "three\n");
+    let (request, _) = answered(&f, None, "deny").await;
+    assert_eq!(request.title.as_deref(), Some("Push to origin/ovra/t1/w"));
+}
+
+#[tokio::test]
+async fn an_agreed_push_from_an_open_network_still_asks() {
+    let f = fx_on(SandboxNetwork::Open).await;
+    let agree = json!({"method": "agents.agree", "params": {
+        "session": "s2", "item": {"key": "push_branch"}}});
+    ok(&f.core, agree).await;
+    let (request, pushed) = answered(&f, None, "deny").await;
+    assert_eq!(request.tool, "Push");
+    assert!(pushed.is_err());
+}

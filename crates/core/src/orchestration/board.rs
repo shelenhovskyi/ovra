@@ -265,6 +265,36 @@ impl Core {
         settings_question(self, &seat, changes, reason)
     }
 
+    /// `propose_agreement`: what the caller's task would use without
+    /// asking, put to the person on one card (`docs/specs/agreements.md`).
+    /// Nothing changes until they agree; their UI then grants each item.
+    pub fn board_propose_agreement(
+        &self,
+        caller: &ToolCaller,
+        items: Vec<SettingsChange>,
+        reason: &str,
+    ) -> Result<BoardEntry> {
+        let seat = seat(self, caller)?;
+        check_text(reason, false)?;
+        check_agreement(self, &caller.project, &items)?;
+        let choices = Choices {
+            must_answer: true,
+            settings: items,
+            agreement: true,
+            ..Choices::default()
+        };
+        add(
+            self,
+            &seat,
+            EntryBody::Question {
+                to: Recipient::Person,
+                text: reason.to_owned(),
+                choices: Box::new(choices),
+            },
+            true,
+        )
+    }
+
     /// `answer`: answers a question asked of the caller.
     pub fn board_answer(
         &self,
@@ -1636,6 +1666,11 @@ fn check_settings(changes: &[SettingsChange]) -> Result<()> {
                     "Ovra asks the person itself when Claude's check stops a call",
                 ));
             }
+            SettingsChange::OvraTool { .. } | SettingsChange::PushBranch => {
+                return Err(bad(
+                    "Ovra tools and pushes are agreed with propose_agreement",
+                ));
+            }
             SettingsChange::AgentLimit { limit: n } if !limit.contains(n) => {
                 return Err(bad(format!(
                     "the agent limit is from {} to {}",
@@ -1647,6 +1682,72 @@ fn check_settings(changes: &[SettingsChange]) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Refuses an agreement that holds anything but folders, sites for the
+/// task's browser, Ovra's tools and pushes to the parts' own branches, or
+/// an item the core would refuse when the person agrees: a folder
+/// `agents.grant` refuses (keys, Ovra's data, a git folder, the project
+/// itself to write), a site a settings request may not name.
+fn check_agreement(core: &Core, project: &ProjectId, items: &[SettingsChange]) -> Result<()> {
+    if items.is_empty() || items.len() > MAX_SETTINGS {
+        return Err(bad(format!("give 1 to {MAX_SETTINGS} items")));
+    }
+    for item in items {
+        match item {
+            SettingsChange::Folder { path, write } => {
+                if !core.sandbox_contains_commands() {
+                    return Err(bad(
+                        "folders are agreed only where commands run in the sandbox",
+                    ));
+                }
+                if path
+                    .chars()
+                    .any(|c| c.is_control() || crate::untrusted::hides_text(c))
+                {
+                    return Err(bad("a folder is plain text"));
+                }
+                let path = crate::agents::grants::clean(path)?;
+                if holds_a_home(&path) {
+                    return Err(bad("a home folder is never agreed; name the folder in it"));
+                }
+                let root = core.root(project)?;
+                crate::agents::grants::checked(&path, *write, core.data_dir(), &root)?;
+            }
+            SettingsChange::Site { commands: true, .. } => {
+                return Err(bad(
+                    "an agreement's sites are for your browser; ask for one your commands need with request_settings_change",
+                ));
+            }
+            SettingsChange::Site { .. } => check_settings(std::slice::from_ref(item))?,
+            SettingsChange::OvraTool { .. } | SettingsChange::PushBranch => {}
+            _ => {
+                return Err(bad(
+                    "an agreement holds folders, sites, Ovra tools and pushes to your own branch; ask for other settings with request_settings_change",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether `path` is or holds a person's home folder (`/home/me`,
+/// `/Users/me`, `C:\Users\me`, `/root`): the sandbox refuses such a grant,
+/// so every command of the task would fail with it.
+fn holds_a_home(path: &std::path::Path) -> bool {
+    let names: Vec<String> = path
+        .components()
+        .filter_map(|c| match c {
+            std::path::Component::Normal(n) => Some(n.to_string_lossy().to_lowercase()),
+            _ => None,
+        })
+        .collect();
+    match names.as_slice() {
+        [] => true,
+        [first] => ["home", "users", "root", "var"].contains(&first.as_str()),
+        [first, _] => ["home", "users"].contains(&first.as_str()) || names == ["var", "root"],
+        _ => false,
+    }
 }
 
 /// 2 to 4 different options of one short line each, without spaces at
@@ -1677,6 +1778,7 @@ fn check_choices(choices: &Choices) -> Result<()> {
         done,
         fallback,
         settings,
+        agreement: _,
         // Checked against the board in `ask` (`check_covers`).
         covers: _,
     } = choices;
@@ -2232,7 +2334,9 @@ fn settings_twins(core: &Core, task: &TaskId, question: &EntryId) -> Vec<EntryId
                 .iter()
                 .any(|s| matches!(s, SettingsChange::Once { .. })) =>
         {
-            Some(choices.settings.clone())
+            // An agreement applies its sites otherwise: never a twin of a
+            // settings request.
+            Some((choices.agreement, choices.settings.clone()))
         }
         _ => None,
     };

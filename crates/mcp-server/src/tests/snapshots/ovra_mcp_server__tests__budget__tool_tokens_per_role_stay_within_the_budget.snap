@@ -2,17 +2,17 @@
 source: crates/mcp-server/src/tests/budget.rs
 expression: table
 ---
-lead: instructions 243
+lead: instructions 248
   lead: tools 7, at start 1625, on search 416
   board: tools 7, at start 252, on search 1925
-  ovra: tools 4, at start 37, on search 2078
+  ovra: tools 5, at start 47, on search 2618
   servers: tools 5, at start 42, on search 748
   browser: tools 31, at start 292, on search 6373
   logs: tools 1, at start 8, on search 319
-  total at start 2499, all 13922
-worker: instructions 451
+  total at start 2514, all 14467
+worker: instructions 456
   board: tools 7, at start 252, on search 1925
-  ovra: tools 4, at start 37, on search 2078
+  ovra: tools 5, at start 47, on search 2618
   git: tools 1, at start 6, on search 399
   shell: tools 1, at start 7, on search 273
   servers: tools 5, at start 42, on search 748
@@ -24,4 +24,4 @@ worker: instructions 451
   database: tools 6, at start 45, on search 766
   extensions: tools 3, at start 22, on search 477
   profiler: tools 1, at start 8, on search 193
-  total at start 1427, all 18952
+  total at start 1442, all 19497

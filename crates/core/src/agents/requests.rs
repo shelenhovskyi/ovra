@@ -487,6 +487,10 @@ pub(crate) async fn agents(
             super::grants::change(ctx, &session, &path, None)?;
             Ok(OK)
         }
+        AgentsRequest::Agree { session, item } => {
+            super::grants::agree(ctx, &session, item)?;
+            Ok(OK)
+        }
         AgentsRequest::SetLevel { session, level } => {
             super::level::set(ctx, &session, level)?;
             Ok(OK)
@@ -992,6 +996,7 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         access: Some(access),
         background: Vec::new(),
         grants: Vec::new(),
+        agreed: Vec::new(),
     };
     // With its folder and role from the start, so that it counts in its
     // role, and its first message if it waits.

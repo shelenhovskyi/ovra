@@ -1411,6 +1411,47 @@ async fn one_apply_answers_every_part_that_asked_for_the_same_settings() {
 }
 
 #[tokio::test]
+async fn an_agreement_and_a_settings_request_for_one_site_answer_only_themselves() {
+    use crate::protocol::board::SettingsChange;
+    let (f, _rx) = board_fx().await;
+    let site: Vec<SettingsChange> =
+        serde_json::from_value(json!([{"key": "site", "site": {"host": "docs.rs"}}]))
+            .unwrap_or_else(|e| panic!("{e}"));
+    let agreed = f
+        .core
+        .board_propose_agreement(&caller("s2", ToolRole::Worker), site.clone(), "x")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let asked = f
+        .core
+        .board_request_settings(&caller("s3", ToolRole::Worker), site, "x")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let open = |question: &crate::protocol::board::EntryId| {
+        let core = f.core.clone();
+        let question = question.clone();
+        async move {
+            let answer = json!({"method": "board.answer", "params": {"task": "t1",
+                "question": question, "text": "Applied: Network: allow docs.rs."}});
+            ok(&core, answer).await;
+            let list = ok(
+                &core,
+                json!({"method": "board.list", "params": {"task": "t1"}}),
+            )
+            .await;
+            let Response::Board(crate::protocol::board::BoardResponse::Entries {
+                open_for_person,
+                ..
+            }) = list
+            else {
+                panic!("unexpected {list:?}");
+            };
+            open_for_person
+        }
+    };
+    assert_eq!(open(&asked.id).await, std::slice::from_ref(&agreed.id));
+    assert!(open(&agreed.id).await.is_empty());
+}
+
+#[tokio::test]
 async fn a_phone_starts_tasks_through_the_coordinator_but_never_at_bypass() {
     let wt = Arc::new(MemoryWorktrees::default());
     wt.put(ROOT, "a.rs", "one\n");

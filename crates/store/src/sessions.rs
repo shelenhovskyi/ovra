@@ -188,6 +188,7 @@ mod tests {
                 access: None,
                 background: Vec::new(),
                 grants: Vec::new(),
+                agreed: Vec::new(),
                 interrupted: false,
                 turn_stopped: false,
                 idle_at_quit: false,
