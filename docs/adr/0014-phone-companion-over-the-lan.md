@@ -37,7 +37,10 @@ has none and keeps code on the person's computer.
   allowlist of the methods and events it may use and refuses everything
   else. Allowed: reading projects, agents, tasks and approvals; Allow or
   Deny one request; reply; interrupt and stop; the keep-awake mode;
-  forgetting itself. Never: Always allow, Keep/Discard, starting agents,
+  forgetting itself. Since ADR 0032 (owner, 2026-12-05) also: writing the
+  Coordinator, which starts tasks for it never at Bypass; Keep without a
+  commit or protected files, and its Undo; Approve plan. Never: Always
+  allow, Discard, access levels, starting agents any other way,
   terminals, files, policies, network, secrets, settings, pairing.
 - **Push** (later step) goes through the browser vendor's push service,
   outbound only, with no content in the message.

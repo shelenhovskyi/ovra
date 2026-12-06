@@ -49,6 +49,16 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "board.answer", "params": {"task": "t1", "question": "b1", "text": "Keep"}}),
         // Changing an answer Ovra or the person gave, as the desktop words it.
         json!({"method": "board.post", "params": {"task": "t1", "text": "Changed my answer to b1 (\"Keep?\"): Drop"}}),
+        // Keep, its Undo and a plan's approval (ADR 0032, item 20).
+        json!({"method": "review.approve", "params": {"id": "v1", "commit": null, "fingerprint": "f"}}),
+        json!({"method": "review.undo_keep", "params": {"id": "v1"}}),
+        json!({"method": "agents.approve_plan", "params": s}),
+        // The Coordinator's conversation, which starts tasks (item 19).
+        json!({"method": "coordinator.history", "params": p}),
+        json!({"method": "coordinator.read", "params": p}),
+        json!({"method": "coordinator.send", "params": {"project": "p1", "text": "x"}}),
+        json!({"method": "coordinator.start", "params": {"project": "p1", "reply_to": 1}}),
+        json!({"method": "coordinator.not_now", "params": {"project": "p1", "reply_to": 1}}),
     ];
     for value in allowed {
         assert!(allows(&request(value.clone())), "{value} should be allowed");
@@ -77,8 +87,6 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
             "context": [{"kind": "file", "path": ".env", "confirmed": true}]}}),
         json!({"method": "agents.queue", "params": {"session": "s1", "text": "then",
             "context": [{"kind": "file", "path": ".env", "confirmed": true}]}}),
-        // It lets the agent change files, like Keep.
-        json!({"method": "agents.approve_plan", "params": s}),
         // Access changes on the computer only (ADR 0019), lowering too.
         json!({"method": "agents.set_access", "params": {"session": "s1", "level": "ask_first"}}),
         // So are a task's folders beyond its boundary, taking one back too.
@@ -95,7 +103,11 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "netproxy.get_allowlist", "params": p}),
         json!({"method": "review.diff", "params": {"id": "v1", "path": "a"}}),
         json!({"method": "review.file", "params": {"id": "v1", "path": "a"}}),
+        // Discard, a commit and protected files stay on the computer.
         json!({"method": "review.reject", "params": {"id": "v1"}}),
+        json!({"method": "review.approve", "params": {"id": "v1", "commit": "msg"}}),
+        json!({"method": "review.approve", "params": {
+            "id": "v1", "commit": null, "include_protected": true}}),
         json!({"method": "review.run_check", "params": {"id": "v1"}}),
         json!({"method": "review.warnings", "params": {"id": "v1"}}),
         json!({"method": "review.update", "params": {"id": "v1"}}),
@@ -110,12 +122,13 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "shell.list", "params": {"session": "s1"}}),
         json!({"method": "schedules.run_now", "params": {"id": "sc1"}}),
         json!({"method": "schedules.set_enabled", "params": {"enabled": true}}),
-        // The phone starts no tasks, so it has no Coordinator conversation.
+        // Tasks start through the Coordinator, with plain text only; how
+        // much it decides is set at the computer.
         json!({"method": "orchestration.start", "params": {"project": "p1", "prompt": "x",
             "from_coordinator": true}}),
-        json!({"method": "coordinator.history", "params": p}),
-        json!({"method": "coordinator.read", "params": p}),
-        json!({"method": "coordinator.send", "params": {"project": "p1", "text": "x"}}),
+        json!({"method": "coordinator.send", "params": {"project": "p1", "text": "x",
+            "context": [{"kind": "file", "path": ".env", "confirmed": true}]}}),
+        json!({"method": "coordinator.set_decides", "params": {"project": "p1", "decides": "alone"}}),
         json!({"method": "coordinator.start_over", "params": p}),
         json!({"method": "coordinator.undo_start_over", "params": {"project": "p1", "id": 1}}),
         // Other notes and the 30-minute rule stay on the computer.
@@ -157,7 +170,8 @@ fn a_phone_gets_status_and_approvals_but_no_files_or_streamed_text() {
         access: None,
     });
     assert!(shows(&status));
-    assert!(!shows(&Event::from(
+    // The Coordinator's conversation, which the phone writes.
+    assert!(shows(&Event::from(
         crate::protocol::coordinator::CoordinatorEvent::Message {
             project: ProjectId("p1".into()),
             entry: None,

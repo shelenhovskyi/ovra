@@ -271,7 +271,7 @@ async fn answer(core: &Core, message: Message) {
             let waiting = coordinator::proposed(core, &project);
             match waiting {
                 Some(waiting) if too_short(&text, &context) => {
-                    match coordinator::start(core, &project, waiting) {
+                    match coordinator::start(core, &project, waiting, access) {
                         // The task's own line says it started.
                         Ok(()) => coordinator::answered_by_what_follows(core, &project, reply_to),
                         Err(error) => {

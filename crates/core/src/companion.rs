@@ -5,9 +5,11 @@
 
 use crate::protocol::agents::{AgentsEvent, AgentsRequest};
 use crate::protocol::board::{BoardEvent, BoardRequest};
+use crate::protocol::coordinator::{CoordinatorEvent, CoordinatorRequest};
 use crate::protocol::info::{InfoEvent, InfoRequest};
 use crate::protocol::orchestration::{OrchestrationEvent, OrchestrationRequest};
 use crate::protocol::permissions::{PermissionsEvent, PermissionsRequest};
+use crate::protocol::policy::AccessLevel;
 use crate::protocol::power::{PowerEvent, PowerRequest};
 use crate::protocol::projects::ProjectsRequest;
 use crate::protocol::review::{ReviewEvent, ReviewRequest};
@@ -40,6 +42,9 @@ pub(crate) fn allows(request: &Request) -> bool {
                 context.is_empty()
             }
             AgentsRequest::List { .. }
+            // Approving a plan lets the agent change files in its own
+            // copy, which Keep still decides on (ADR 0032, item 20).
+            | AgentsRequest::ApprovePlan { .. }
             | AgentsRequest::Unqueue { .. }
             | AgentsRequest::CancelPlanWait { .. }
             | AgentsRequest::Interrupt { .. }
@@ -65,9 +70,6 @@ pub(crate) fn allows(request: &Request) -> bool {
             | AgentsRequest::Grant { .. }
             | AgentsRequest::Revoke { .. }
             | AgentsRequest::SetLevel { .. }
-            // Approving a plan lets the agent change files: like Keep, on
-            // the computer only.
-            | AgentsRequest::ApprovePlan { .. }
             // The phone shows tasks and answers them; names are made on
             // the computer.
             | AgentsRequest::Rename { .. }
@@ -125,20 +127,27 @@ pub(crate) fn allows(request: &Request) -> bool {
             | OrchestrationRequest::Unlink { .. } => false,
         },
         Request::Review(r) => match r {
-            ReviewRequest::List { .. } => true,
+            // Keep, and its Undo, from the phone (ADR 0032, item 20): without
+            // a commit message, and without the protected files a keep
+            // copies only on the person's own choice at the computer.
+            // Discard stays on the computer.
+            ReviewRequest::Approve {
+                commit,
+                include_protected,
+                ..
+            } => commit.is_none() && !include_protected,
+            ReviewRequest::List { .. } | ReviewRequest::UndoKeep { .. } => true,
             ReviewRequest::Diff { .. }
             | ReviewRequest::LastStep { .. }
             | ReviewRequest::File { .. }
             | ReviewRequest::CheckLog { .. }
             | ReviewRequest::RunCheck { .. }
             | ReviewRequest::Warnings { .. }
-            | ReviewRequest::Approve { .. }
             | ReviewRequest::Reject { .. }
             | ReviewRequest::UndoReject { .. }
             | ReviewRequest::Resolve { .. }
             | ReviewRequest::Take { .. }
             | ReviewRequest::UndoTake { .. }
-            | ReviewRequest::UndoKeep { .. }
             | ReviewRequest::DiscardHunk { .. }
             | ReviewRequest::UndoDiscard { .. }
             | ReviewRequest::Comment { .. }
@@ -157,6 +166,19 @@ pub(crate) fn allows(request: &Request) -> bool {
             BoardRequest::Post { text, .. } => text.starts_with("Changed my answer to "),
             BoardRequest::TakeRecommended
             | BoardRequest::SetTakeRecommended { .. } => false,
+        },
+        // The phone writes the Coordinator, which starts tasks for it below
+        // Bypass (ADR 0032, item 19; [`capped`]). Plain text only, as for
+        // agents; how much it decides alone is set at the computer.
+        Request::Coordinator(r) => match r {
+            CoordinatorRequest::Send { context, .. } => context.is_empty(),
+            CoordinatorRequest::History { .. }
+            | CoordinatorRequest::Read { .. }
+            | CoordinatorRequest::Start { .. }
+            | CoordinatorRequest::NotNow { .. } => true,
+            CoordinatorRequest::StartOver { .. }
+            | CoordinatorRequest::UndoStartOver { .. }
+            | CoordinatorRequest::SetDecides { .. } => false,
         },
         Request::Fs(_)
         | Request::Open(_)
@@ -181,8 +203,6 @@ pub(crate) fn allows(request: &Request) -> bool {
         | Request::Ssh(_)
         // Only the person at the computer makes or runs schedules (ADR 0017).
         | Request::Schedules(_)
-        // The phone starts no tasks, so it has no Coordinator conversation.
-        | Request::Coordinator(_)
         // The week and its look back are read and acted on at the computer.
         | Request::Stats(_) => false,
         // The simulator runs on the computer, for the person there.
@@ -241,8 +261,21 @@ pub(crate) fn shows(event: &Event) -> bool {
         | Event::Pr(_)
         | Event::Remote(_)
         | Event::Ssh(_)
-        | Event::Schedules(_)
-        | Event::Coordinator(_) => false,
+        | Event::Schedules(_) => false,
+        Event::Coordinator(e) => match e {
+            CoordinatorEvent::Message { .. } | CoordinatorEvent::Partial { .. } => true,
+        },
+    }
+}
+
+/// The access level a task the phone starts gets, from the one it would
+/// get at the computer: never Bypass (ADR 0032, item 19), and never a
+/// level outside the sandbox on a machine that does not give one.
+pub(crate) fn capped(level: AccessLevel, remote: bool) -> AccessLevel {
+    match level {
+        AccessLevel::Bypass | AccessLevel::FullAccess if remote => AccessLevel::WorkAlone,
+        AccessLevel::Bypass => AccessLevel::FullAccess,
+        other => other,
     }
 }
 

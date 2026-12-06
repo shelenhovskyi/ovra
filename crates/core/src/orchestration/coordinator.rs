@@ -7,11 +7,13 @@ use super::Result;
 use crate::Core;
 use crate::agents::now_ms;
 use crate::protocol::agents::SessionId;
+use crate::protocol::audit::DecidedBy;
 use crate::protocol::context::ContextItem;
 use crate::protocol::coordinator::{
     CoordinatorEvent, CoordinatorRequest, CoordinatorResponse, Decides, Entry, Said, Thread,
 };
 use crate::protocol::orchestration::{Task, TaskId};
+use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::{ErrorCode, OkResponse, Response};
 
@@ -146,7 +148,7 @@ impl Log {
     }
 }
 
-pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Response> {
+pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -> Result<Response> {
     match request {
         CoordinatorRequest::History { project } => {
             core.project_store().get(&project)?;
@@ -195,6 +197,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
         } => {
             core.project_store().get(&project)?;
             crate::agents::check_text(&text)?;
+            let access = phone_access(core, &project, access, by);
             let said = Said::You {
                 text: text.clone(),
                 context: context.clone(),
@@ -245,7 +248,8 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
         }
         CoordinatorRequest::Start { project, reply_to } => {
             core.project_store().get(&project)?;
-            start(core, &project, reply_to)?;
+            let access = phone_access(core, &project, None, by);
+            start(core, &project, reply_to, access)?;
             Ok(Response::Ok(OkResponse::Ok))
         }
         CoordinatorRequest::NotNow { project, reply_to } => {
@@ -281,6 +285,28 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
             Ok(Response::Ok(OkResponse::Ok))
         }
     }
+}
+
+/// The level of a task started by a request `by`: `access` as asked (the
+/// project's with `None`) from the computer; from a phone, never Bypass
+/// (ADR 0032, item 19).
+fn phone_access(
+    core: &Core,
+    project: &ProjectId,
+    access: Option<AccessLevel>,
+    by: &DecidedBy,
+) -> Option<AccessLevel> {
+    if !matches!(by, DecidedBy::Phone { .. }) {
+        return access;
+    }
+    let level = access.unwrap_or_else(|| {
+        core.project_store()
+            .policy(project)
+            .map(|p| crate::policy::access::level(&p))
+            // In doubt, the level that asks.
+            .unwrap_or(AccessLevel::AskFirst)
+    });
+    Some(crate::companion::capped(level, core.on_remote_machine()))
 }
 
 /// The tasks started in `entries`, oldest first.
@@ -374,7 +400,12 @@ fn started_for(entries: &[Entry], reply_to: u64) -> bool {
 
 /// Starts, in the background, the task proposed for the person's line
 /// `reply_to`: once, and only one that was proposed.
-pub(super) fn start(core: &Core, project: &ProjectId, reply_to: u64) -> Result<()> {
+pub(super) fn start(
+    core: &Core,
+    project: &ProjectId,
+    reply_to: u64,
+    access: Option<AccessLevel>,
+) -> Result<()> {
     let entries = entries(core, project);
     let proposed = entries
         .iter()
@@ -394,11 +425,12 @@ pub(super) fn start(core: &Core, project: &ProjectId, reply_to: u64) -> Result<(
     tokio::spawn(async move {
         let Some(core) = core.upgrade() else { return };
         // Assumption: the box's choices of that message are not kept; the
-        // task starts with the project's defaults.
+        // task starts with the project's defaults, below Bypass from a
+        // phone.
         let with = super::tasks::Split {
             agent: Default::default(),
             levels: Default::default(),
-            access: None,
+            access,
             account: None,
         };
         let task = super::tasks::start_split(&core, project.clone(), text, &context, with).await;

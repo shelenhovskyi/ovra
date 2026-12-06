@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::protocol::coordinator::{CoordinatorEvent, CoordinatorResponse, Said, Thread};
+use crate::protocol::policy::AccessLevel;
 
 async fn history(core: &Core) -> Thread {
     match ok(
@@ -1391,4 +1392,66 @@ async fn one_apply_answers_every_part_that_asked_for_the_same_settings() {
         panic!("unexpected {list:?}");
     };
     assert_eq!(open_for_person, [other.id]);
+}
+
+#[tokio::test]
+async fn a_phone_starts_tasks_through_the_coordinator_but_never_at_bypass() {
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(ScriptedAgent::new(say())))
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let p1 = ProjectId("p1".into());
+    let mut policy = core.project_store().policy(&p1).unwrap_or_default();
+    (policy.full_access, policy.bypass) = (true, true);
+    core.project_store()
+        .set_policy(&p1, &policy)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let phone = core.connect_phone("Pixel");
+    let mut events = core.subscribe();
+    let send = |text: &str, access: Option<&str>| {
+        let mut send =
+            json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}});
+        if let Some(access) = access {
+            send["params"]["access"] = json!(access);
+        }
+        let request: Request = serde_json::from_value(send).unwrap_or_else(|e| panic!("{e}"));
+        request
+    };
+    let level_of = |said: &Said| match said {
+        Said::Started { session, .. } => core
+            .sessions()
+            .find(session, |s| s.info().access)
+            .ok()
+            .flatten(),
+        other => panic!("{other:?}"),
+    };
+    // The project's Bypass, and Bypass asked for, both become Full access
+    // (Auto once it lands) from the phone; the computer keeps Bypass.
+    for (text, access) in [
+        ("Add a dark theme", None),
+        ("Add a light theme", Some("bypass")),
+    ] {
+        phone
+            .handle(send(text, access))
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        next_line(&mut events).await;
+        let (started, _) = next_line(&mut events).await;
+        assert_eq!(level_of(&started), Some(AccessLevel::FullAccess), "{text}");
+    }
+    core.handle(send("Add a blue theme", None))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    next_line(&mut events).await;
+    let (started, _) = next_line(&mut events).await;
+    assert_eq!(level_of(&started), Some(AccessLevel::Bypass));
 }

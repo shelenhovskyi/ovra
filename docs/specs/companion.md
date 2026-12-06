@@ -114,8 +114,11 @@ worker, reusing `lib/transport.ts`, `lib/protocol/` and Focus's view model
 (`ui/src/focus/model.ts`, `away.svelte.ts`; `docs/specs/focus-mode.md`). Screens: Home
 (Needs you, Ready for review, Working, keep-awake switch), Approval (Allow, Deny with
 reasons, armed after 500 ms), Agent (compact transcript, reply, Stop),
-Task (workers, review items read-only), Computer (keep awake, agents
-against the cap, Forget this phone). e2e on a phone viewport against
+Task (workers, Keep and its Undo, Approve plan), Coordinator (the
+project's conversation, a box to tell it something, Start or Not now on a
+task it proposed; a task it starts from the phone runs at the project's
+level, but never at Bypass: Full access then, Auto once it lands; ADR
+0032), Computer (keep awake, agents against the cap, Forget this phone). e2e on a phone viewport against
 headless mode with a fake device key.
 
 Done (2026-11-26): `mobile.html` and `ui/src/mobile`, `ui/public/sw.js`
@@ -143,7 +146,7 @@ a session that failed, `question` from a board question to the person,
 and `review` from `review.requested`, which the core emits once per
 `request_review` (never from `review.changed`, which comes for every file
 change, Keep and Discard too). Home lists that work
-under Ready for review, read-only.
+under Ready for review; its task screen has Keep.
 
 Home Screen: on an iPhone, push works only in the Home Screen app, and
 that app keeps its own storage, apart from Safari's, so a pairing made in
@@ -155,5 +158,7 @@ installed app.
 
 ## Not in this spec
 
-Always allow, Keep/Discard, starting or resuming agents from the phone,
+Always allow, Discard, access levels, starting agents other than through
+the Coordinator, the Coordinator's settings, Keep with a commit or
+protected files,
 use away from home other than through the person's own Tailscale.

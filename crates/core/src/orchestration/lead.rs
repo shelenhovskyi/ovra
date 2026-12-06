@@ -862,9 +862,9 @@ pub(super) async fn resume_asked(
         };
         // A level this core never gives (outside the sandbox on a remote
         // machine) stays with the person.
-        crate::policy::access::check(Some(core), level)
-            .err()
-            .map(|_| "this machine no longer gives its access level; open it to continue it yourself")
+        crate::policy::access::check(Some(core), level).err().map(
+            |_| "this machine no longer gives its access level; open it to continue it yourself",
+        )
     };
     let mut seen = BTreeSet::new();
     for session in gone {

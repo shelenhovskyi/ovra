@@ -579,7 +579,7 @@ impl Core {
             Request::Ssh(r) => Box::pin(crate::ssh::handle(self, r)).await,
             Request::Schedules(r) => Box::pin(crate::schedules::handle(self, r)).await,
             Request::Shell(r) => Box::pin(crate::shell::handle(self, r)).await,
-            Request::Coordinator(r) => crate::orchestration::coordinator(self, r),
+            Request::Coordinator(r) => crate::orchestration::coordinator(self, r, &by),
             Request::Stats(r) => Box::pin(crate::stats::handle(self, r)).await,
             Request::Simulator(r) => Box::pin(crate::simulator::handle(self, r)).await,
             Request::Ext(r) => Box::pin(crate::ext::handle::handle(self, r)).await,

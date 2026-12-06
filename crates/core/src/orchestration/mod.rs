@@ -196,8 +196,9 @@ impl Orchestration {
 pub(crate) fn coordinator(
     core: &Core,
     request: crate::protocol::coordinator::CoordinatorRequest,
+    by: &crate::protocol::audit::DecidedBy,
 ) -> Result<Response> {
-    coordinator::handle(core, request)
+    coordinator::handle(core, request, by)
 }
 
 pub(crate) async fn review(core: &Core, request: ReviewRequest) -> Result<Response> {
