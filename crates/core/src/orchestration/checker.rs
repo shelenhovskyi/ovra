@@ -12,7 +12,8 @@ use super::{auto_keep, board, results, review};
 use crate::Core;
 use crate::agents::NewSession;
 use crate::protocol::agents::{AgentStatus, MessageFrom, SessionId, SessionMode};
-use crate::protocol::review::{ReviewId, ReviewState};
+use crate::protocol::projects::ProjectId;
+use crate::protocol::review::{ReviewEvent, ReviewId, ReviewState};
 use crate::protocol::{ErrorCode, ProtocolError};
 
 /// The longest answer the lead gets, in characters.
@@ -32,8 +33,9 @@ pub(super) struct Running {
     claim: u64,
     /// The checker's session; `None` while it starts.
     session: Option<SessionId>,
-    /// The part it reads.
+    /// The part it reads, and its project.
     part: SessionId,
+    project: ProjectId,
     template: String,
     /// The item's files as the check read them ([`review::listed`]).
     files: Option<String>,
@@ -164,6 +166,7 @@ async fn start(
                 claim,
                 session: None,
                 part: entry.session.clone(),
+                project: entry.project.clone(),
                 template: part.template.clone(),
                 files: files.clone(),
                 finishing: false,
@@ -171,6 +174,7 @@ async fn start(
         );
         (task, name, claim)
     };
+    shown(core, &entry.project, &entry.id);
     // Whether it removed this start's own claim.
     let unclaim = || {
         let state = core.orchestration_state();
@@ -181,6 +185,8 @@ async fn start(
             .is_some_and(|r| r.claim == claim);
         if mine {
             guard.checkers.remove(&entry.id);
+            drop(guard);
+            shown(core, &entry.project, &entry.id);
         }
         mine
     };
@@ -447,6 +453,8 @@ fn finish(core: &Core, session: &SessionId, status: &AgentStatus, id: ReviewId, 
             .is_some_and(|r| r.claim == run.claim)
         {
             guard.checkers.remove(&id);
+            drop(guard);
+            shown(core, &run.project, &id);
         }
         return;
     };
@@ -473,6 +481,8 @@ fn finish(core: &Core, session: &SessionId, status: &AgentStatus, id: ReviewId, 
                         guard.checked.insert(id.clone(), record);
                     }
                 }
+                drop(guard);
+                shown(&core, &run.project, &id);
             }
         };
         let open = review::find(&core, &id)
@@ -525,7 +535,7 @@ fn finish(core: &Core, session: &SessionId, status: &AgentStatus, id: ReviewId, 
 
 /// Drops what is known of `part`'s checks: it changes its files again.
 fn forget(core: &Core, part: &SessionId) {
-    let stale: Vec<SessionId> = {
+    let (stale, gone): (Vec<SessionId>, Vec<(ProjectId, ReviewId)>) = {
         let state = core.orchestration_state();
         let mut guard = state.lock();
         let items: Vec<ReviewId> = guard
@@ -535,17 +545,30 @@ fn forget(core: &Core, part: &SessionId) {
             .map(|r| r.id.clone())
             .collect();
         let mut stale = Vec::new();
+        let mut gone = Vec::new();
         for id in items {
             guard.checked.remove(&id);
             if let Some(run) = guard.checkers.remove(&id) {
                 stale.extend(run.session);
+                gone.push((run.project, id));
             }
         }
-        stale
+        (stale, gone)
     };
     for session in stale {
         let _ = crate::agents::stop(&core.agents_ctx(), session);
     }
+    for (project, id) in gone {
+        shown(core, &project, &id);
+    }
+}
+
+/// Tells clients that whether `id` is being checked changed.
+fn shown(core: &Core, project: &ProjectId, id: &ReviewId) {
+    core.emit(ReviewEvent::Changed {
+        project: project.clone(),
+        id: id.clone(),
+    });
 }
 
 /// Its last paragraph says it found nothing, and it lists no problem

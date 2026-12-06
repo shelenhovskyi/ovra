@@ -978,7 +978,10 @@ async fn current(core: &Core, entry: &Entry) -> Result<(ReviewItem, Option<Strin
         fingerprint =
             protected_fingerprint(core.worktrees(), &ws.dir, &ws.base, &files, tree).await;
     }
+    let checking = entry.state == ReviewState::Open
+        && super::checker::running(&core.orchestration_state().lock(), &entry.id);
     let item = ReviewItem {
+        checking,
         task_repos: super::repos::task_repos(core, &entry.session).into(),
         id: entry.id.clone(),
         project: entry.project.clone(),

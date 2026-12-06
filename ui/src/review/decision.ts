@@ -19,10 +19,12 @@ export function keepLine(items: readonly ReviewItem[], branch: string | null): s
 /**
  * Why Keep cannot act yet, else null: a task in the person's folder keeps
  * its protected files only once each was on screen (they are already
- * there, and the core refuses Keep without them).
+ * there, and the core refuses Keep without them); the project's check
+ * before Keep still reads these changes (ADR 0033).
  */
 export function keepWaits(item: ReviewItem, unseen: readonly FileChange[]): string | null {
-  if (item.mode !== "direct" || unseen.length === 0) return null;
+  if (item.mode !== "direct" || unseen.length === 0)
+    return item.checking ? "Checking these changes before Keep…" : null;
   const files = unseen.length === 1 ? "1 file" : `${unseen.length} files`;
   return `Look at ${files} first: ${unseen.length === 1 ? "it can" : "they can"} run code or change agent rules.`;
 }

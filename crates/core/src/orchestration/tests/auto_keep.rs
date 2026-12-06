@@ -561,6 +561,8 @@ async fn a_clean_check_counts_only_for_the_files_it_read() {
     let mut rx = f.core.subscribe();
     ask_for_review(&f).await;
     checked(&f.core, &mut rx).await;
+    // The review bar no longer says a check runs.
+    assert!(!first(&f.core).await.checking);
     let entry = review::of_session(&f.core, &sid("s2")).unwrap_or_else(|| panic!("no item"));
     let (_, files, _) = review::listed(&f.core, &entry, None)
         .await
@@ -579,7 +581,8 @@ async fn a_clean_check_counts_only_for_the_files_it_read() {
         checker::Gate::Waits
     );
     assert_eq!(checks_started(&f), 2);
-    // The person's Keep waits for it too.
+    // The review bar says it runs, and the person's Keep waits for it too.
+    assert!(first(&f.core).await.checking);
     let refused = call(&f.core, approval(&f.core, &entry.id.0, json!(null)).await).await;
     assert_eq!(code(refused), ErrorCode::Conflict);
 }

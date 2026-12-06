@@ -164,6 +164,10 @@ pub struct ReviewItem {
     /// or nothing held it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held: Option<Held>,
+    /// The project's check before Keep reads this open item now (ADR
+    /// 0033): Keep waits until it ends.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub checking: bool,
 }
 
 /// Why Ovra did not keep an item by itself.

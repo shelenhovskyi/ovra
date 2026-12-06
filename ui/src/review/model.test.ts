@@ -149,6 +149,10 @@ describe("the decision bar's words", () => {
     const guarded = change(".mcp.json", { protected: true });
     expect(keepWaits(review("r1"), [guarded])).toBe("Look at 1 file first: it can run code or change agent rules.");
     expect(keepWaits(review("r1", { mode: "isolated" }), [guarded])).toBeNull();
+    // The check before Keep still reads them (ADR 0033).
+    expect(keepWaits(review("r1", { mode: "isolated", checking: true }), [])).toBe(
+      "Checking these changes before Keep…",
+    );
     expect(protectedTick([guarded], [guarded])).toEqual({
       label: "Also keep 1 file that can run code or change agent rules",
       waits: "Look at them first.",

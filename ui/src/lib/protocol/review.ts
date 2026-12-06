@@ -98,6 +98,8 @@ export type ReviewItem = {
   auto_kept?: boolean;
   /** With "Keep changes: Automatically", why Ovra left this open item for the person. */
   held?: Held;
+  /** The project's check before Keep reads this open item now (ADR 0033): Keep waits until it ends. */
+  checking?: boolean;
 };
 
 /** Why Ovra did not keep an item by itself (docs/specs/auto-keep.md). */
