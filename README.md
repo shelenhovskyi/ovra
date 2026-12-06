@@ -47,7 +47,8 @@ think.
 - **Agent tools.** Agents get their own sandboxed browser (console with
   source-mapped stacks, network, storage), terminals whose screen they
   read, the project's dev servers, one log per task, and the iOS
-  simulator on a Mac with Xcode.
+  simulator on a Mac with Xcode (tap and type, logs, crash reports,
+  device settings, Instruments profiles, and Xcode's own tools).
 - **A light IDE beside it.** The side panel holds Changes, Files with an
   editor and language servers, Terminal, Preview, Logs and Activity. Search,
   a git panel and the command palette are a shortcut away.
