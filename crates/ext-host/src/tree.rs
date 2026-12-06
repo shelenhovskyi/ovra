@@ -269,11 +269,11 @@ mod tests {
 
     #[test]
     fn a_pipe_is_opened_without_waiting_and_is_not_a_file() {
-        use rustix::fs::{CWD, FileType, Mode, mknodat};
         let temp = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
         let pipe = temp.path().join("pipe");
-        mknodat(CWD, &pipe, FileType::Fifo, Mode::RUSR | Mode::WUSR, 0)
-            .unwrap_or_else(|e| panic!("{e}"));
+        // `mkfifo`, not rustix's mknodat: rustix has no mknodat on macOS.
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        assert!(made.as_ref().is_ok_and(|s| s.success()), "{made:?}");
         let opened = Root::open(temp.path()).unwrap_or_else(|e| panic!("{e}"));
         let kind = opened.open_file("pipe").map(|(_, kind)| kind);
         assert!(matches!(kind, Ok(Kind::Other)), "{kind:?}");

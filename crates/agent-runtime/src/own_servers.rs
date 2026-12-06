@@ -119,10 +119,10 @@ mod tests {
         let real = std::fs::canonicalize(dir.path()).unwrap_or_else(|e| panic!("{e}"));
         let project = real.join("p");
         std::fs::create_dir(&project).unwrap_or_else(|e| panic!("{e}"));
-        let state = json!({"projects": {
-            project.to_string_lossy(): {"mcpServers": {"db": {"command": "db"}}}}});
         #[cfg(unix)]
         {
+            let state = json!({"projects": {
+                project.to_string_lossy(): {"mcpServers": {"db": {"command": "db"}}}}});
             let link = real.join("link");
             std::os::unix::fs::symlink(&project, &link).unwrap_or_else(|e| panic!("{e}"));
             assert_eq!(read(&state.to_string(), &link).len(), 1);
