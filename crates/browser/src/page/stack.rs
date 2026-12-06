@@ -37,6 +37,8 @@ pub(super) struct Maps {
     /// Stacks waiting, and whether a task maps them now.
     waiting: VecDeque<Unmapped>,
     busy: bool,
+    /// Counts documents: a map read for an older one is not kept.
+    document: u64,
 }
 
 impl Maps {
@@ -44,6 +46,7 @@ impl Maps {
     pub(super) fn clear(&mut self) {
         *self = Self {
             busy: self.busy,
+            document: self.document + 1,
             ..Self::default()
         };
     }
@@ -57,20 +60,24 @@ impl Page {
         };
         let url = params["url"].as_str().unwrap_or_default();
         let map = params["sourceMapURL"].as_str().unwrap_or_default();
-        let fits = if map.starts_with("data:") {
-            map.len() <= MAP_LIMIT / 3 * 4 + 1024
+        let map = if map.is_empty() {
+            None
         } else {
-            map.len() <= URL_LIMIT
+            Some(resolve(url, map)).filter(|map| {
+                let limit = if map.starts_with("data:") {
+                    MAP_LIMIT / 3 * 4 + 1024
+                } else {
+                    URL_LIMIT
+                };
+                map.len() <= limit
+            })
         };
         let mut state = lock(&self.state);
         let maps = &mut state.maps;
         if let Some(old) = maps.scripts.remove(id) {
             maps.script_bytes -= old.len();
         }
-        if map.is_empty() || !fits {
-            return;
-        }
-        let map = resolve(url, map);
+        let Some(map) = map else { return };
         if maps.scripts.len() >= SCRIPTS_KEPT || maps.script_bytes + map.len() > SCRIPT_BYTES {
             maps.scripts.clear();
             maps.script_bytes = 0;
@@ -129,13 +136,13 @@ impl Page {
 
     /// The source map of `script`, read once.
     async fn source_map(&self, script: &str) -> Option<Arc<SourceMap>> {
-        let url = {
+        let (url, document) = {
             let state = lock(&self.state);
             let url = state.maps.scripts.get(script)?;
             if let Some(known) = state.maps.read.get(url) {
                 return known.clone();
             }
-            url.clone()
+            (url.clone(), state.maps.document)
         };
         let read = match data_url(&url) {
             Some(bytes) => Some(bytes),
@@ -155,6 +162,9 @@ impl Page {
         let cost = map.as_ref().map_or(0, |m| m.cost()) + url.len();
         let mut state = lock(&self.state);
         let maps = &mut state.maps;
+        if maps.document != document {
+            return map;
+        }
         if maps.cost + cost > MAPS_COST {
             maps.read.clear();
             maps.cost = 0;
@@ -172,6 +182,8 @@ impl Page {
         }
         let ask = json!({"frameId": self.target, "url": url,
             "options": {"disableCache": false, "includeCredentials": false}});
+        // A stream Chromium opens after this call timed out stays open
+        // until the page closes: at most one per map URL.
         let loaded = self.call("Network.loadNetworkResource", ask).await.ok()?;
         let resource = &loaded["resource"];
         let stream = resource["stream"].as_str()?.to_owned();

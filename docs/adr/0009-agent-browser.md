@@ -89,4 +89,6 @@ opens that file in the editor. For this the page's `Debugger` domain is on,
 with every pause skipped (`Debugger.setSkipAllPauses`), so a page's
 `debugger` statement never stops it. Maps are read through the browser
 itself (`Network.loadNetworkResource`, without credentials), so through the
-session's network rules, at most 16 MiB each and 32 per page.
+session's network rules, at most 16 MiB each; a page keeps about 128 MiB of
+read maps and 64 MiB of map URLs (inline maps included), so a session's
+cost grows with its pages, and maps one stack at a time, with 16 waiting.

@@ -58,11 +58,12 @@ function place(line: ConsoleLine) {
 }
 
 function inProject(path: string): boolean {
-  const parts = path.split("/");
+  const parts = path.split("/").filter((p) => p !== "" && p !== ".");
   return (
-    path !== "" &&
+    parts.length > 0 &&
     !path.startsWith("/") &&
     !path.includes("\\") &&
+    !path.includes("\0") &&
     !parts[0]?.includes(":") &&
     !parts.some((p) => p === ".." || p === "node_modules")
   );

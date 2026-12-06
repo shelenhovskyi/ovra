@@ -92,14 +92,16 @@ impl SourceMap {
             .iter()
             .map(|s| {
                 let s = s.as_str().unwrap_or_default();
-                if s.len() > PATH_LIMIT {
-                    return String::new();
-                }
                 let joined = if root.is_empty() || s.contains("://") || s.starts_with('/') {
                     s.to_owned()
-                } else {
+                } else if root.len() + s.len() < PATH_LIMIT {
                     format!("{}/{s}", root.trim_end_matches('/'))
+                } else {
+                    return String::new();
                 };
+                if joined.len() > PATH_LIMIT {
+                    return String::new();
+                }
                 project_path(&joined, map_url)
             })
             .collect();
@@ -335,6 +337,14 @@ mod tests {
         .expect("a map");
         assert_eq!(map.find(0, 0), None);
         assert!(map.cost() < 1024);
+        // Nor one a long root makes long.
+        let sources = vec![r#""a""#; 100].join(",");
+        let map = parse(format!(
+            r#"{{"version":3,"sourceRoot":"{long}","sources":[{sources}],"mappings":"AAAA"}}"#
+        ))
+        .expect("a map");
+        assert_eq!(map.find(0, 0), None);
+        assert!(map.cost() < 100 * 64);
     }
 
     #[test]

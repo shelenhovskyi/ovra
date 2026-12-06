@@ -63,6 +63,8 @@ struct Script {
     inject: Arc<Mutex<Option<Inject>>>,
     /// The proxy password the launch hands over.
     token: Arc<Mutex<Option<String>>>,
+    /// Answers the reads of `slow.map`, held until then.
+    release: Arc<tokio::sync::Notify>,
 }
 
 impl Launch for Script {
@@ -87,6 +89,7 @@ async fn chrome(mut peer: Peer, script: Script) {
     } = &script;
     let mut inject = lock(&script.inject).take();
     let mut navigation: Option<(u64, String)> = None;
+    let mut held = Vec::new();
     let (mut targets, mut looks) = (0, 0);
     loop {
         let injected = async {
@@ -98,6 +101,12 @@ async fn chrome(mut peer: Peer, script: Script) {
         let message = tokio::select! {
             m = peer.next() => m,
             () = crash.notified() => None,
+            () = script.release.notified(), if !held.is_empty() => {
+                for id in std::mem::take(&mut held) {
+                    peer.answer(id, json!({"data": stack::MAP, "eof": true})).await;
+                }
+                continue;
+            }
             Some(v) = injected => {
                 peer.write(v).await;
                 continue;
@@ -235,6 +244,10 @@ async fn chrome(mut peer: Peer, script: Script) {
             "IO.read" if m.params["handle"] == "app.js.map" => {
                 json!({"data": stack::MAP, "eof": true, "base64Encoded": false})
             }
+            "IO.read" if m.params["handle"] == "slow.map" => {
+                held.push(m.id);
+                continue;
+            }
             "IO.read" => json!({"data": "x".repeat(4 * 1024 * 1024), "eof": false}),
             "Page.captureScreenshot" => {
                 json!({ "data": base64::engine::general_purpose::STANDARD.encode("png!") })
@@ -280,10 +293,12 @@ struct Setup {
     popup: Arc<AtomicBool>,
     inject: tokio::sync::mpsc::UnboundedSender<Value>,
     token: Arc<Mutex<Option<String>>>,
+    release: Arc<tokio::sync::Notify>,
 }
 
 fn setup() -> Setup {
     let script = Script::default();
+    let release = script.release.clone();
     let (inject, injected) = tokio::sync::mpsc::unbounded_channel();
     *lock(&script.inject) = Some(injected);
     let (sent, crash, popup, token) = (
@@ -304,6 +319,7 @@ fn setup() -> Setup {
         popup,
         inject,
         token,
+        release,
     }
 }
 

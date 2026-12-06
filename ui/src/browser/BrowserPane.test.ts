@@ -475,7 +475,9 @@ describe("the agent browser", () => {
         n: 2,
         level: "error",
         text: "Error: far",
-        stack: ["/abs/b.ts", "C:\\x.ts", "file:///x.ts", "webpack://app/../x.ts", "a/../b.ts"].map((p) => frame(p, 3)),
+        stack: ["/abs/b.ts", "C:\\x.ts", "file:///x.ts", "webpack://app/../x.ts", "a/../b.ts", "./a:b.ts"].map((p) =>
+          frame(p, 3),
+        ),
       },
       { n: 3, level: "error", text: "Error: dots", stack: [frame("src/a..b.ts", 7)] },
     ]);

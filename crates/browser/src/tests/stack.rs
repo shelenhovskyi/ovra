@@ -129,3 +129,54 @@ async fn a_new_document_or_script_forgets_old_maps() {
     }
     assert_eq!(places(&s, &page, 2).await, [None]);
 }
+
+#[tokio::test]
+async fn one_map_read_at_a_time_and_sixteen_stacks_wait() {
+    let s = setup();
+    let page = open(&s).await;
+    let _ = s.inject.send(script("1", "slow.map"));
+    let _ = s.inject.send(thrown(&["1"]));
+    s.until("IO.read").await;
+    for _ in 0..19 {
+        let _ = s.inject.send(thrown(&["1"]));
+    }
+    while s.browser.console(&page, 0, 100).expect("console").len() < 20 {
+        tokio::task::yield_now().await;
+    }
+    s.release.notify_one();
+    let mut mapped = Vec::new();
+    for n in 1..=20 {
+        mapped.push(places(&s, &page, n).await[0].is_some());
+    }
+    // The first in flight, sixteen waiting, the rest left as they were.
+    assert_eq!(mapped, [[true; 17].as_slice(), &[false; 3]].concat());
+    assert_eq!(s.sent(&["Network.load"]).len(), 1);
+}
+
+#[tokio::test]
+async fn a_map_read_for_the_last_document_is_not_kept() {
+    let s = setup();
+    let page = open(&s).await;
+    let _ = s.inject.send(script("1", "slow.map"));
+    let _ = s.inject.send(thrown(&["1"]));
+    s.until("IO.read").await;
+    for e in [
+        event("Runtime.executionContextsCleared", json!({})),
+        script("1", "slow.map"),
+    ] {
+        let _ = s.inject.send(e);
+    }
+    s.release.notify_one();
+    assert_eq!(
+        places(&s, &page, 1).await,
+        [Some("src/cart.ts:41:5".into())]
+    );
+    // Read again for the new document, not taken from the old one.
+    let _ = s.inject.send(thrown(&["1"]));
+    s.release.notify_one();
+    assert_eq!(
+        places(&s, &page, 2).await,
+        [Some("src/cart.ts:41:5".into())]
+    );
+    assert_eq!(s.sent(&["Network.load"]).len(), 2);
+}
