@@ -5,6 +5,7 @@
 //! installs either. Only macOS has them: elsewhere nothing is available.
 
 mod args;
+mod look;
 mod parse;
 mod serve;
 
@@ -17,7 +18,9 @@ use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use ovra_core::protocol::secrets::SecretValue;
-use ovra_core::protocol::simulator::{DeviceId, SimFound, SimInput, SimScreen};
+use ovra_core::protocol::simulator::{
+    DeviceId, SimCrash, SimFound, SimInput, SimLogQuery, SimLogs, SimScreen, SimSetting, SimTree,
+};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{BoxFuture, Result, Simulators};
 use tokio::io::AsyncWriteExt as _;
@@ -38,6 +41,20 @@ const SERVE_TIMEOUT: Duration = Duration::from_secs(3);
 /// How long whether AXe works is believed: the tab asks every 3 s, and an
 /// AXe installed meanwhile is found within this.
 const AXE_RECHECK: Duration = Duration::from_secs(30);
+/// `log show` over a long look back reads a lot.
+const LOG_TIMEOUT: Duration = Duration::from_secs(60);
+/// The most log lines kept while reading, the latest.
+const LOG_KEEP: usize = 2000;
+/// Crash reports read at most, the newest first.
+const MAX_REPORTS: usize = 500;
+/// Crash reports of the device answered at most; reading stops there.
+const MAX_FOUND: usize = 5;
+/// A longer output line is cut.
+const MAX_LINE: usize = 16 << 10;
+/// What a failing program says is kept up to this, its end.
+const MAX_SAID: usize = 4 << 10;
+/// A bigger crash report is skipped.
+const MAX_REPORT_BYTES: u64 = 4 << 20;
 /// Homebrew may update itself and build first.
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(600);
 
@@ -349,6 +366,91 @@ impl Simulators for XcodeSimulators {
             .map_err(|_| ProtocolError::new(ErrorCode::Internal, "AXe could not type the password"))
         })
     }
+
+    fn logs<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        query: &'a SimLogQuery,
+    ) -> BoxFuture<'a, Result<SimLogs>> {
+        Box::pin(async move {
+            let app = match &query.bundle {
+                Some(bundle) => {
+                    let out = self.simctl(look::app_container(device, bundle)).await?;
+                    let path = String::from_utf8_lossy(&out).trim().to_owned();
+                    if !path.starts_with('/') || path.contains(['"', '\\', '\n']) {
+                        return Err(ProtocolError::new(
+                            ErrorCode::NotFound,
+                            format!("{bundle} is not installed on this simulator"),
+                        ));
+                    }
+                    Some(path)
+                }
+                None => None,
+            };
+            let predicate = look::predicate(query, app.as_deref());
+            let (lines, dropped) = run_lines(
+                Path::new(XCRUN),
+                look::log_show(device, query, predicate),
+                LOG_TIMEOUT,
+                LOG_KEEP,
+            )
+            .await?;
+            Ok(SimLogs {
+                lines: lines.iter().filter_map(|l| look::log_line(l)).collect(),
+                dropped: u32::try_from(dropped).unwrap_or(u32::MAX),
+            })
+        })
+    }
+
+    fn crashes<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        seconds: u32,
+    ) -> BoxFuture<'a, Result<Vec<SimCrash>>> {
+        Box::pin(async move {
+            let Some(home) = std::env::var_os("HOME") else {
+                return Ok(Vec::new());
+            };
+            let dir = look::reports_dir(Path::new(&home));
+            let device = device.clone();
+            let read = tokio::task::spawn_blocking(move || {
+                crashes_in(&dir, &device, Duration::from_secs(u64::from(seconds)))
+            });
+            tokio::time::timeout(TIMEOUT, read)
+                .await
+                .map_err(|_| {
+                    ProtocolError::new(ErrorCode::Internal, "reading crash reports took too long")
+                })?
+                .map_err(|e| ProtocolError::new(ErrorCode::Internal, e.to_string()))
+        })
+    }
+
+    fn tree<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<SimTree>> {
+        Box::pin(async move {
+            let out = self.axe(args::describe(device)).await?;
+            look::tree(&out).ok_or_else(|| {
+                ProtocolError::new(ErrorCode::Internal, "AXe did not describe the screen")
+            })
+        })
+    }
+
+    fn set<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        setting: &'a SimSetting,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            setting.check()?;
+            let args = look::setting(device, setting);
+            let input = match setting {
+                SimSetting::Push { payload, .. } => Some(payload.as_bytes()),
+                _ => None,
+            };
+            run_with(Path::new(XCRUN), args, TIMEOUT, input)
+                .await
+                .map(drop)
+        })
+    }
 }
 
 /// The app that shows simulators inside the Xcode in use (`selected`, its
@@ -468,6 +570,182 @@ fn no_axe() -> ProtocolError {
         ErrorCode::Unavailable,
         "taps and typing need AXe, and it is not installed or does not start: brew install cameroncooke/axe/axe",
     )
+}
+
+/// The crash reports in `dir` of apps on `device`, written in the last
+/// `within`, newest first. A folder that does not read has none.
+fn crashes_in(dir: &Path, device: &DeviceId, within: Duration) -> Vec<SimCrash> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let now = std::time::SystemTime::now();
+    let mut reports: Vec<(std::time::SystemTime, PathBuf, String)> = entries
+        .filter_map(|e| e.ok())
+        .filter_map(|e| {
+            let name = e.file_name().to_str()?.to_owned();
+            // Only plain files: a link could point anywhere.
+            let meta = e.metadata().ok().filter(|m| m.is_file())?;
+            let when = meta.modified().ok()?;
+            let fresh = now.duration_since(when).map_or(true, |age| age <= within);
+            (name.ends_with(".ips") && fresh && meta.len() <= MAX_REPORT_BYTES)
+                .then(|| (when, e.path(), name))
+        })
+        .collect();
+    reports.sort_by_key(|r| std::cmp::Reverse(r.0));
+    reports
+        .into_iter()
+        .take(MAX_REPORTS)
+        .filter_map(|(_, path, name)| {
+            let ips = read_report(&path)?;
+            look::crash(&name, &ips, device)
+        })
+        .take(MAX_FOUND)
+        .collect()
+}
+
+/// The report at `path`: only a plain file, the same one that was listed
+/// (a link swapped in meanwhile is refused), at most [`MAX_REPORT_BYTES`].
+fn read_report(path: &Path) -> Option<Vec<u8>> {
+    use std::io::Read as _;
+    let listed = std::fs::symlink_metadata(path).ok()?;
+    if !listed.is_file() {
+        return None;
+    }
+    let mut open = std::fs::OpenOptions::new();
+    open.read(true);
+    // Not a link swapped in meanwhile, and never waiting on a pipe.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        open.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = open.open(path).ok()?;
+    let opened = file.metadata().ok()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        if (listed.dev(), listed.ino()) != (opened.dev(), opened.ino()) {
+            return None;
+        }
+    }
+    if !opened.is_file() {
+        return None;
+    }
+    let mut ips = Vec::new();
+    file.take(MAX_REPORT_BYTES + 1).read_to_end(&mut ips).ok()?;
+    (ips.len() as u64 <= MAX_REPORT_BYTES).then_some(ips)
+}
+
+/// Runs `program` like [`run`], keeping only the last `keep` lines of its
+/// output as they come, so a long log does not fill memory.
+async fn run_lines(
+    program: &Path,
+    args: Vec<String>,
+    timeout: Duration,
+    keep: usize,
+) -> Result<(std::collections::VecDeque<Vec<u8>>, usize)> {
+    let path: OsString = ovra_core::child_path::absolute(std::env::var_os("PATH"));
+    let mut command = Command::new(program);
+    command
+        .args(&args)
+        .env("PATH", path)
+        .current_dir(std::env::temp_dir())
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+    let read = async {
+        let mut child = command.spawn()?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| std::io::Error::other("no output"))?;
+        let stderr = child.stderr.take();
+        let errors = async {
+            use tokio::io::AsyncReadExt as _;
+            let mut said = Vec::new();
+            if let Some(stderr) = stderr {
+                // Read to its end, so the program never waits on a full
+                // pipe, keeping only the end.
+                let mut stderr = stderr;
+                let mut chunk = [0u8; 4096];
+                while let Ok(n) = stderr.read(&mut chunk).await {
+                    if n == 0 {
+                        break;
+                    }
+                    said.extend_from_slice(&chunk[..n]);
+                    let over = said.len().saturating_sub(MAX_SAID);
+                    said.drain(..over);
+                }
+            }
+            said
+        };
+        let output = async {
+            let mut lines = std::collections::VecDeque::with_capacity(keep.min(256));
+            let mut dropped = 0;
+            let mut reader = tokio::io::BufReader::new(stdout);
+            let mut line = Vec::new();
+            while capped_line(&mut reader, &mut line).await? > 0 {
+                if lines.len() == keep {
+                    lines.pop_front();
+                    dropped += 1;
+                }
+                lines.push_back(std::mem::take(&mut line));
+            }
+            Ok::<_, std::io::Error>((lines, dropped))
+        };
+        let (lines, said) = tokio::join!(output, errors);
+        let lines = lines?;
+        let status = child.wait().await?;
+        Ok::<_, std::io::Error>((status, lines, said))
+    };
+    let (status, lines, said) = tokio::time::timeout(timeout, read)
+        .await
+        .map_err(|_| {
+            ProtocolError::new(ErrorCode::Internal, "the simulator did not answer in time")
+        })?
+        .map_err(|e| {
+            ProtocolError::new(
+                ErrorCode::Unavailable,
+                format!("could not start {}: {e}", program.display()),
+            )
+        })?;
+    if status.success() {
+        return Ok(lines);
+    }
+    let said = String::from_utf8_lossy(&said);
+    let said = said.trim().lines().last().unwrap_or("it failed");
+    Err(ProtocolError::new(
+        ErrorCode::Internal,
+        said.chars().take(300).collect::<String>(),
+    ))
+}
+
+/// Reads one line into `line`, keeping at most [`MAX_LINE`] bytes of it,
+/// so one endless line cannot fill memory; 0 at the end.
+async fn capped_line<R>(reader: &mut R, line: &mut Vec<u8>) -> std::io::Result<usize>
+where
+    R: tokio::io::AsyncBufRead + Unpin,
+{
+    use tokio::io::AsyncBufReadExt as _;
+    let mut total = 0;
+    loop {
+        let buf = reader.fill_buf().await?;
+        if buf.is_empty() {
+            return Ok(total);
+        }
+        let (n, ended) = match buf.iter().position(|&b| b == b'\n') {
+            Some(at) => (at + 1, true),
+            None => (buf.len(), false),
+        };
+        let room = MAX_LINE.saturating_sub(line.len());
+        line.extend_from_slice(&buf[..n.min(room)]);
+        reader.consume(n);
+        total += n;
+        if ended {
+            return Ok(total);
+        }
+    }
 }
 
 /// Runs `program` without a shell and with only absolute `PATH` entries;

@@ -53,4 +53,5 @@ pub use crate::core::{Client, Core, CoreBuilder};
 pub use crate::orchestration::{
     OUTPUT_CHARS, Output, OutputQuery, Pick, PushArgs, Pushed, Settle, Started, WorkerState,
 };
+pub use crate::simulator::look::{AgentElement, AgentTree, Finding};
 pub use crate::simulator::{AgentInput, AgentSimulators, SimOwner};

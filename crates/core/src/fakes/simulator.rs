@@ -2,7 +2,10 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use crate::protocol::secrets::SecretValue;
-use crate::protocol::simulator::{DeviceId, SimDevice, SimFound, SimInput, SimScreen};
+use crate::protocol::simulator::{
+    DeviceId, SimCrash, SimDevice, SimElement, SimFound, SimInput, SimLogLine, SimLogQuery,
+    SimLogs, SimScreen, SimSetting, SimTree,
+};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{BoxFuture, Result, Simulators};
 
@@ -27,6 +30,13 @@ pub struct FakeSimulators {
     /// everywhere unless `no_password_field`.
     pub passwords: Mutex<Vec<Typed>>,
     pub no_password_field: Mutex<bool>,
+    /// What `logs` answers, and the queries it was asked.
+    pub logs: Mutex<Vec<SimLogLine>>,
+    pub log_queries: Mutex<Vec<SimLogQuery>>,
+    /// What `crashes` answers.
+    pub crashes: Mutex<Vec<SimCrash>>,
+    /// Settings changed, in order.
+    pub settings: Mutex<Vec<(DeviceId, SimSetting)>>,
 }
 
 impl FakeSimulators {
@@ -50,6 +60,15 @@ impl FakeSimulators {
             apps: Mutex::default(),
             passwords: Mutex::default(),
             no_password_field: Mutex::default(),
+            logs: Mutex::new(vec![SimLogLine {
+                time: "18:00:01.123".into(),
+                level: "error".into(),
+                process: "Demo".into(),
+                message: "Login failed: 401".into(),
+            }]),
+            log_queries: Mutex::default(),
+            crashes: Mutex::default(),
+            settings: Mutex::default(),
         }
     }
 
@@ -158,6 +177,67 @@ impl Simulators for FakeSimulators {
             lock(&self.passwords).push(typed);
             Ok(())
         });
+        Box::pin(async move { result })
+    }
+
+    fn logs<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        query: &'a SimLogQuery,
+    ) -> BoxFuture<'a, Result<SimLogs>> {
+        let result = self.booted(device).map(|()| {
+            lock(&self.log_queries).push(query.clone());
+            SimLogs {
+                lines: lock(&self.logs).clone(),
+                dropped: 0,
+            }
+        });
+        Box::pin(async move { result })
+    }
+
+    fn crashes<'a>(&'a self, _: &'a DeviceId, _: u32) -> BoxFuture<'a, Result<Vec<SimCrash>>> {
+        let crashes = lock(&self.crashes).clone();
+        Box::pin(async move { Ok(crashes) })
+    }
+
+    /// A 300 by 600 point screen with a labelled button, a small unlabelled
+    /// one and a cut-off text.
+    fn tree<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<SimTree>> {
+        let element = |kind: &str, label: &str, frame, depth| SimElement {
+            kind: kind.into(),
+            label: label.into(),
+            value: String::new(),
+            id: String::new(),
+            frame,
+            enabled: true,
+            depth,
+        };
+        let result = self.booted(device).map(|()| SimTree {
+            points: (300.0, 600.0),
+            elements: vec![
+                element("Application", "Demo", (0.0, 0.0, 300.0, 600.0), 0),
+                element("Button", "Sign in", (100.0, 500.0, 100.0, 50.0), 1),
+                element("Button", "", (10.0, 10.0, 20.0, 20.0), 1),
+                element(
+                    "StaticText",
+                    "Welcome back to the…",
+                    (10.0, 100.0, 280.0, 20.0),
+                    1,
+                ),
+            ],
+        });
+        Box::pin(async move { result })
+    }
+
+    fn set<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        setting: &'a SimSetting,
+    ) -> BoxFuture<'a, Result<()>> {
+        let result = self
+            .booted(device)
+            .and_then(|()| setting.check())
+            .map(|()| lock(&self.settings).push((device.clone(), setting.clone())));
         Box::pin(async move { result })
     }
 }

@@ -43,6 +43,14 @@ pub enum SimulatorRequest {
     /// A tap, swipe, text or button press. Answers `ok`.
     #[serde(rename = "simulator.input")]
     Input { device: DeviceId, input: SimInput },
+    /// Crash reports of the simulator's apps from the last `seconds`.
+    /// Answers `simulator.crashes`.
+    #[serde(rename = "simulator.crashes")]
+    Crashes {
+        device: DeviceId,
+        #[serde(default = "crash_window")]
+        seconds: u32,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,6 +60,8 @@ pub enum SimulatorResponse {
     Status(SimulatorStatus),
     #[serde(rename = "simulator.screen")]
     Screen(SimScreen),
+    #[serde(rename = "simulator.crashes")]
+    Crashes(SimCrashes),
 }
 
 /// A simulator's UDID, as `simctl` prints it; only that shape is taken, so
@@ -217,6 +227,302 @@ impl SimInput {
     }
 }
 
+/// The most seconds logs and crashes look back: a week.
+pub const MAX_LOOK_BACK: u32 = 7 * 24 * 3600;
+
+fn crash_window() -> u32 {
+    3600
+}
+
+fn log_window() -> u32 {
+    300
+}
+
+/// Which log lines to read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SimLogQuery {
+    /// How far back, 1 to [`MAX_LOOK_BACK`].
+    #[serde(default = "log_window")]
+    pub seconds: u32,
+    #[serde(default)]
+    pub level: SimLogLevel,
+    /// Only lines whose message holds this, case ignored; at most 200 bytes.
+    #[serde(default)]
+    pub grep: Option<String>,
+    /// Only this app's lines (its bundle id); else every installed app's.
+    #[serde(default)]
+    pub bundle: Option<String>,
+    /// Every process of the simulator, the system's too.
+    #[serde(default)]
+    pub all_processes: bool,
+}
+
+impl Default for SimLogQuery {
+    fn default() -> Self {
+        Self {
+            seconds: log_window(),
+            level: SimLogLevel::default(),
+            grep: None,
+            bundle: None,
+            all_processes: false,
+        }
+    }
+}
+
+impl SimLogQuery {
+    /// Refuses a look back of 0 or over a week and an overlong `grep`.
+    pub fn check(&self) -> Result<(), ProtocolError> {
+        let ok = (1..=MAX_LOOK_BACK).contains(&self.seconds)
+            && self.grep.as_ref().is_none_or(|g| g.len() <= 200);
+        if ok {
+            Ok(())
+        } else {
+            Err(ProtocolError::new(
+                ErrorCode::BadRequest,
+                "seconds is 1 to 604800 and grep at most 200 bytes",
+            ))
+        }
+    }
+}
+
+/// The least level a log line has to have.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SimLogLevel {
+    /// Errors and faults only.
+    Error,
+    /// What `log show` shows by default: default, error and fault.
+    #[default]
+    Default,
+    Info,
+    Debug,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SimLogs {
+    /// Oldest first; only the latest when there were more.
+    pub lines: Vec<SimLogLine>,
+    /// Lines left out at the start.
+    #[serde(default)]
+    pub dropped: u32,
+}
+
+/// One log line. Everything but `time` and `level` is the app's: data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SimLogLine {
+    /// "18:00:01.123", the Mac's local time.
+    pub time: String,
+    /// "error", "fault", "default", "info" or "debug".
+    pub level: String,
+    /// The process's name.
+    pub process: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SimCrashes {
+    /// Newest first.
+    pub crashes: Vec<SimCrash>,
+}
+
+/// One crash report of an app on the simulator, cut down. All text but
+/// `id` is from the app or its report: data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SimCrash {
+    /// The report's file name.
+    pub id: String,
+    /// When it crashed, as the report says ("2026-12-06 18:00:01.00 +0000").
+    pub time: String,
+    pub app: String,
+    #[serde(default)]
+    pub bundle: Option<String>,
+    /// "EXC_BAD_ACCESS (SIGSEGV)".
+    pub exception: String,
+    #[serde(default)]
+    pub reason: Option<String>,
+    /// The crashed thread's frames, the app's own first-class: "App
+    /// ContentView.body.getter + 120".
+    pub frames: Vec<String>,
+}
+
+// Below, like `SimLogQuery`, `SimLogs` and `SimLogLine` above: what the
+// `Simulators` service and the agent tools pass, not sent to the UI (no
+// TypeScript twin).
+
+/// One element of the screen's accessibility tree, with its frame in
+/// points. Text fields are the app's: data.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SimElement {
+    /// "Button", "StaticText", "TextField".
+    pub kind: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub value: String,
+    /// The accessibility identifier.
+    #[serde(default)]
+    pub id: String,
+    /// x, y, width, height in points.
+    pub frame: (f64, f64, f64, f64),
+    pub enabled: bool,
+    /// How deep in the tree, 0 at the top.
+    pub depth: u16,
+}
+
+/// The screen's accessibility tree: the screen's size in points and its
+/// elements, parents before children.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SimTree {
+    pub points: (f64, f64),
+    pub elements: Vec<SimElement>,
+}
+
+/// A setting of the device, changed through `simctl`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SimSetting {
+    Location {
+        latitude: f64,
+        longitude: f64,
+    },
+    ClearLocation,
+    Appearance {
+        dark: bool,
+    },
+    TextSize {
+        size: SimTextSize,
+    },
+    /// A clean status bar for screenshots (9:41, full bars and battery), or
+    /// the real one back.
+    StatusBar {
+        clean: bool,
+    },
+    Privacy {
+        action: SimPrivacyAction,
+        service: SimPrivacyService,
+        bundle: String,
+    },
+    OpenUrl {
+        url: String,
+    },
+    /// `payload` is a JSON object, at most 4096 bytes.
+    Push {
+        bundle: String,
+        payload: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SimTextSize {
+    ExtraSmall,
+    Small,
+    Medium,
+    Large,
+    ExtraLarge,
+    ExtraExtraLarge,
+    ExtraExtraExtraLarge,
+    AccessibilityMedium,
+    AccessibilityLarge,
+    AccessibilityExtraLarge,
+    AccessibilityExtraExtraLarge,
+    AccessibilityExtraExtraExtraLarge,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SimPrivacyAction {
+    Grant,
+    Revoke,
+    Reset,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SimPrivacyService {
+    All,
+    Calendar,
+    Contacts,
+    ContactsLimited,
+    Location,
+    LocationAlways,
+    Photos,
+    PhotosAdd,
+    MediaLibrary,
+    Microphone,
+    Motion,
+    Reminders,
+    Siri,
+}
+
+/// A bundle id as Info.plist has it: 1 to 255 letters, digits, dots and
+/// dashes, starting with a letter or digit, so it never reads as an option.
+pub fn bundle_id(id: &str) -> bool {
+    id.len() <= 255
+        && id.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+}
+
+impl SimSetting {
+    /// Refuses a place off the globe, a bad bundle id, a URL that could
+    /// read as an option or open a file, and a payload that is not a small
+    /// JSON object.
+    pub fn check(&self) -> Result<(), ProtocolError> {
+        let bad = |why: &str| Err(ProtocolError::new(ErrorCode::BadRequest, why.to_owned()));
+        match self {
+            Self::Location {
+                latitude,
+                longitude,
+            } => {
+                if !((-90.0..=90.0).contains(latitude) && (-180.0..=180.0).contains(longitude)) {
+                    return bad("latitude is -90 to 90 and longitude -180 to 180");
+                }
+            }
+            Self::Privacy { bundle, .. } | Self::Push { bundle, .. } if !bundle_id(bundle) => {
+                return bad(
+                    "a bundle id is letters, digits, dots and dashes, such as com.example.app",
+                );
+            }
+            Self::OpenUrl { url } if !open_url(url) => {
+                return bad(
+                    "give a URL with a scheme, such as https://example.com or myapp://item/1, at most 2048 bytes; not file:",
+                );
+            }
+            Self::Push { payload, .. } => {
+                let object =
+                    serde_json::from_str::<serde_json::Value>(payload).is_ok_and(|v| v.is_object());
+                if payload.len() > 4096 || !object {
+                    return bad(
+                        "the payload is a JSON object of at most 4096 bytes, such as {\"aps\":{\"alert\":\"Hi\"}}",
+                    );
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+/// A URL `simctl openurl` may take: a scheme first (so never an option),
+/// no spaces or control characters, not a file.
+fn open_url(url: &str) -> bool {
+    let Some((scheme, _)) = url.split_once(':') else {
+        return false;
+    };
+    url.len() <= 2048
+        && scheme
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
+        && !scheme.eq_ignore_ascii_case("file")
+        && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,6 +546,7 @@ mod tests {
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Text { text: "hi".into() } }),
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Key { key: SimKey::SelectAll, times: 1 } }),
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Home }),
+                Request::Simulator(SimulatorRequest::Crashes { device: device(), seconds: 3600 }),
             ],
             "responses": [
                 Response::Simulator(SimulatorResponse::Status(SimulatorStatus {
@@ -251,8 +558,82 @@ mod tests {
                     mobile: true, shared: vec![device()],
                 })),
                 Response::Simulator(SimulatorResponse::Screen(SimScreen { png: "iVBO".into(), width: 1179, height: 2556 })),
+                Response::Simulator(SimulatorResponse::Crashes(SimCrashes { crashes: vec![SimCrash { id: "App-2026-12-06-180001.ips".into(), time: "2026-12-06 18:00:01.00 +0000".into(), app: "App".into(), bundle: Some("com.example.app".into()), exception: "EXC_BREAKPOINT (SIGTRAP)".into(), reason: None, frames: vec!["App ContentView.body.getter + 120".into()] }] })),
             ],
         }));
+    }
+
+    #[test]
+    fn logs_query_defaults_and_limits() {
+        let query: SimLogQuery = serde_json::from_str("{}").unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(query, SimLogQuery::default());
+        assert_eq!((query.seconds, query.level), (300, SimLogLevel::Default));
+        assert!(query.check().is_ok());
+        let wide = SimLogQuery {
+            seconds: MAX_LOOK_BACK + 1,
+            ..SimLogQuery::default()
+        };
+        assert!(wide.check().is_err());
+        let zero = SimLogQuery {
+            seconds: 0,
+            ..SimLogQuery::default()
+        };
+        assert!(zero.check().is_err());
+        let long = SimLogQuery {
+            grep: Some("a".repeat(201)),
+            ..SimLogQuery::default()
+        };
+        assert!(long.check().is_err());
+    }
+
+    #[test]
+    fn settings_refuse_what_could_escape() {
+        let url = |u: &str| SimSetting::OpenUrl { url: u.into() }.check().is_ok();
+        assert!(url("https://example.com/a?b=c") && url("myapp://item/1") && url("tel:123"));
+        for bad in [
+            "-a",
+            "file:///etc/passwd",
+            "FILE:/x",
+            "no scheme",
+            "1http://x",
+            "https://a b",
+            "x:\u{7}",
+        ] {
+            assert!(!url(bad), "{bad}");
+        }
+        let at = |latitude, longitude| {
+            SimSetting::Location {
+                latitude,
+                longitude,
+            }
+            .check()
+            .is_ok()
+        };
+        assert!(at(50.45, 30.52) && !at(91.0, 0.0) && !at(0.0, -181.0) && !at(f64::NAN, 0.0));
+        let push = |bundle: &str, payload: &str| {
+            SimSetting::Push {
+                bundle: bundle.into(),
+                payload: payload.into(),
+            }
+            .check()
+            .is_ok()
+        };
+        assert!(push("com.example.app", r#"{"aps":{"alert":"Hi"}}"#));
+        assert!(!push("-com", "{}") && !push("com.example.app", "[1]"));
+        assert!(!push(
+            "com.example.app",
+            &format!("{{\"a\":\"{}\"}}", "x".repeat(4096))
+        ));
+        let privacy = |bundle: &str| {
+            SimSetting::Privacy {
+                action: SimPrivacyAction::Grant,
+                service: SimPrivacyService::Photos,
+                bundle: bundle.into(),
+            }
+            .check()
+            .is_ok()
+        };
+        assert!(privacy("com.example.app") && !privacy("--all"));
     }
 
     #[test]

@@ -19,7 +19,7 @@ use crate::protocol::projects::ProjectId;
 use crate::protocol::secrets::SecretInfo;
 use crate::protocol::simulator::{
     DeviceId, SCREEN_SPAN, SimDevice, SimFound, SimInput, SimKey, SimScreen, SimulatorRequest,
-    SimulatorResponse, SimulatorStatus,
+    SimulatorResponse, SimulatorStatus, bundle_id,
 };
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::ToolCaller;
@@ -198,6 +198,9 @@ pub(crate) async fn handle(
             service.input(&device, &input).await?;
             Ok(Response::Ok(OkResponse::Ok))
         }
+        SimulatorRequest::Crashes { device, seconds } => look::crashes(core, &device, seconds)
+            .await
+            .map(|crashes| Response::Simulator(SimulatorResponse::Crashes(crashes))),
     }
 }
 
@@ -750,16 +753,6 @@ fn listed_running(found: &SimFound, device: &DeviceId) -> bool {
     found.devices.iter().any(|d| &d.id == device && d.booted)
 }
 
-/// A bundle id as Info.plist has it: 1 to 255 letters, digits, dots and
-/// dashes, starting with a letter or digit, so it never reads as an option.
-fn bundle_id(id: &str) -> bool {
-    id.len() <= 255
-        && id.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
-}
-
 /// What the agent may find: only in a project that looks like a mobile
 /// app, on a computer with simulators; `acts` (boot, input) not in a
 /// research session.
@@ -802,6 +795,8 @@ async fn agent_may(
     }
     Ok(found)
 }
+
+pub(crate) mod look;
 
 #[cfg(test)]
 mod tests;

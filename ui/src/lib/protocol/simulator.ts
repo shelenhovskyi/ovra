@@ -67,14 +67,31 @@ export type SimulatorRequest =
   | { method: "simulator.window"; params: { device: DeviceId } }
   /** Installs AXe with the person's Homebrew; answers ok once it works. */
   | { method: "simulator.install_axe"; params: Record<string, never> }
-  | { method: "simulator.input"; params: { device: DeviceId; input: SimInput } };
+  | { method: "simulator.input"; params: { device: DeviceId; input: SimInput } }
+  /** `seconds` back, 3600 when left out. */
+  | { method: "simulator.crashes"; params: { device: DeviceId; seconds?: number } };
+
+/** A crash report of an app on the simulator, cut down. */
+export type SimCrash = {
+  /** The report's file name. */
+  id: string;
+  time: string;
+  app: string;
+  bundle?: string | null;
+  exception: string;
+  reason?: string | null;
+  frames: string[];
+};
 
 export type SimulatorResponse =
   | { type: "simulator.status"; data: SimulatorStatus }
-  | { type: "simulator.screen"; data: SimScreen };
+  | { type: "simulator.screen"; data: SimScreen }
+  | { type: "simulator.crashes"; data: { crashes: SimCrash[] } };
 
 export type SimulatorResponseFor<M extends SimulatorRequest["method"]> = M extends "simulator.status"
   ? Extract<SimulatorResponse, { type: "simulator.status" }>
   : M extends "simulator.screen"
     ? Extract<SimulatorResponse, { type: "simulator.screen" }>
-    : { type: "ok" };
+    : M extends "simulator.crashes"
+      ? Extract<SimulatorResponse, { type: "simulator.crashes" }>
+      : { type: "ok" };

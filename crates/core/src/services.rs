@@ -49,7 +49,9 @@ use crate::protocol::review::ChangeKind;
 use crate::protocol::search::{SearchId, SearchQuery};
 use crate::protocol::secrets::{SecretInfo, SecretStoreStatus, SecretValue};
 use crate::protocol::servers::{ServerId, ServerReady, ServerStatus};
-use crate::protocol::simulator::{DeviceId, SimFound, SimInput, SimScreen};
+use crate::protocol::simulator::{
+    DeviceId, SimCrash, SimFound, SimInput, SimLogQuery, SimLogs, SimScreen, SimSetting, SimTree,
+};
 use crate::protocol::terminals::{TermSize, TerminalCommand, TerminalId};
 use crate::protocol::{ErrorCode, Event, ProtocolError};
 
@@ -370,6 +372,29 @@ pub trait Simulators: Send + Sync + Debug {
         device: &'a DeviceId,
         at: (u16, u16),
         value: &'a SecretValue,
+    ) -> BoxFuture<'a, Result<()>>;
+    /// Log lines of the running simulator's apps, as `query` asks, oldest
+    /// first, with how many earlier ones were left out. The core applies
+    /// `grep` and its own limits again.
+    fn logs<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        query: &'a SimLogQuery,
+    ) -> BoxFuture<'a, Result<SimLogs>>;
+    /// Crash reports of apps on `device` (not of the system's processes)
+    /// written in the last `seconds`, newest first.
+    fn crashes<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        seconds: u32,
+    ) -> BoxFuture<'a, Result<Vec<SimCrash>>>;
+    /// The running simulator's accessibility tree.
+    fn tree<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<SimTree>>;
+    /// A checked [`SimSetting`] (`SimSetting::check`) on the running simulator.
+    fn set<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        setting: &'a SimSetting,
     ) -> BoxFuture<'a, Result<()>>;
 }
 
@@ -3200,6 +3225,18 @@ impl Simulators for Unavailable {
         _: (u16, u16),
         _: &'a SecretValue,
     ) -> BoxFuture<'a, Result<()>> {
+        self.later()
+    }
+    fn logs<'a>(&'a self, _: &'a DeviceId, _: &'a SimLogQuery) -> BoxFuture<'a, Result<SimLogs>> {
+        self.later()
+    }
+    fn crashes<'a>(&'a self, _: &'a DeviceId, _: u32) -> BoxFuture<'a, Result<Vec<SimCrash>>> {
+        self.later()
+    }
+    fn tree<'a>(&'a self, _: &'a DeviceId) -> BoxFuture<'a, Result<SimTree>> {
+        self.later()
+    }
+    fn set<'a>(&'a self, _: &'a DeviceId, _: &'a SimSetting) -> BoxFuture<'a, Result<()>> {
         self.later()
     }
 }

@@ -792,3 +792,5 @@ async fn a_session_whose_sandbox_is_not_reported_yet_asks() {
     );
     assert_eq!((code(launched), asked), (Err(ErrorCode::Forbidden), 1));
 }
+
+mod look;

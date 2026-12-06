@@ -473,3 +473,254 @@ async fn a_serve_that_does_not_start_waits_before_the_next_try() {
     let started = std::fs::read_to_string(&count).unwrap_or_default();
     assert_eq!(started.lines().count(), 1);
 }
+
+mod look {
+    use ovra_core::protocol::simulator::{
+        SimLogLevel, SimLogQuery, SimPrivacyAction, SimPrivacyService, SimSetting, SimTextSize,
+    };
+
+    use super::id;
+    use crate::look;
+
+    #[test]
+    fn log_predicates_quote_what_they_are_given() {
+        let query = SimLogQuery {
+            level: SimLogLevel::Error,
+            grep: Some(r#"say "hi" \ now"#.into()),
+            ..SimLogQuery::default()
+        };
+        assert_eq!(
+            look::predicate(&query, None).as_deref(),
+            Some(
+                r#"processImagePath CONTAINS "/Containers/Bundle/Application/" AND (messageType == error OR messageType == fault) AND eventMessage CONTAINS[c] "say \"hi\" \\ now""#
+            )
+        );
+        let all = SimLogQuery {
+            all_processes: true,
+            ..SimLogQuery::default()
+        };
+        assert_eq!(look::predicate(&all, None), None);
+        assert_eq!(
+            look::predicate(&all, Some("/x/Demo.app")).as_deref(),
+            Some(r#"processImagePath BEGINSWITH "/x/Demo.app""#)
+        );
+        let debug = SimLogQuery {
+            level: SimLogLevel::Debug,
+            seconds: 60,
+            ..all
+        };
+        assert_eq!(
+            look::log_show(&id(), &debug, None),
+            [
+                "simctl",
+                "spawn",
+                super::ID,
+                "log",
+                "show",
+                "--style",
+                "ndjson",
+                "--last",
+                "60s",
+                "--info",
+                "--debug"
+            ]
+        );
+    }
+
+    #[test]
+    fn reads_ndjson_log_lines() {
+        let line = br#"{"timestamp":"2026-12-06 18:00:01.123456+0200","messageType":"Error","processImagePath":"/x/Demo.app/Demo","eventMessage":"Login failed"}"#;
+        let read = look::log_line(line).unwrap_or_else(|| panic!("a line"));
+        assert_eq!(
+            (
+                read.time.as_str(),
+                read.level.as_str(),
+                read.process.as_str(),
+                read.message.as_str()
+            ),
+            ("18:00:01.123", "error", "Demo", "Login failed")
+        );
+        assert!(look::log_line(b"{\"count\": 3}").is_none());
+        assert!(look::log_line(b"Filtering the log data").is_none());
+    }
+
+    const IPS_BODY: &str = r#"{
+      "procPath": "/Users/me/Library/Developer/CoreSimulator/Devices/A1B2C3D4-0000-4000-8000-000000000001/data/Containers/Bundle/Application/X/Demo.app/Demo",
+      "exception": {"type": "EXC_BREAKPOINT", "signal": "SIGTRAP"},
+      "termination": {"indicator": "Trace/BPT trap: 5"},
+      "asi": {"libswiftCore.dylib": ["Demo/List.swift:12: Fatal error: Index out of range"]},
+      "faultingThread": 0,
+      "threads": [{"frames": [
+        {"imageIndex": 1, "symbol": "_assertionFailure", "symbolLocation": 40, "imageOffset": 1},
+        {"imageIndex": 0, "symbol": "ListView.body.getter", "symbolLocation": 120, "imageOffset": 2},
+        {"imageIndex": 1, "symbol": "swift_task", "symbolLocation": 8, "imageOffset": 3},
+        {"imageIndex": 0, "imageOffset": 4096}
+      ]}],
+      "usedImages": [
+        {"name": "Demo", "path": "/Users/me/Library/Developer/CoreSimulator/Devices/A1B2C3D4-0000-4000-8000-000000000001/data/Containers/Bundle/Application/X/Demo.app/Demo"},
+        {"name": "libswiftCore.dylib", "path": "/Library/Developer/CoreSimulator/Volumes/iOS/usr/lib/swift/libswiftCore.dylib"}
+      ]
+    }"#;
+
+    #[test]
+    fn reads_a_crash_of_an_app_on_the_device_only() {
+        let header = r#"{"app_name":"Demo","timestamp":"2026-12-06 18:00:01.00 +0000","bundleID":"com.example.demo","bug_type":"309"}"#;
+        let ips = format!("{header}\n{}", IPS_BODY.replace('\n', " "));
+        let crash =
+            look::crash("Demo-1.ips", ips.as_bytes(), &id()).unwrap_or_else(|| panic!("a crash"));
+        assert_eq!(crash.app, "Demo");
+        assert_eq!(crash.bundle.as_deref(), Some("com.example.demo"));
+        assert_eq!(crash.exception, "EXC_BREAKPOINT (SIGTRAP)");
+        assert_eq!(
+            crash.reason.as_deref(),
+            Some("Trace/BPT trap: 5; Demo/List.swift:12: Fatal error: Index out of range")
+        );
+        assert_eq!(
+            crash.frames,
+            [
+                "libswiftCore.dylib _assertionFailure + 40",
+                "Demo ListView.body.getter + 120",
+                "Demo +0x1000"
+            ]
+        );
+        // Another device's app, or a system process, is not this one's.
+        let other = ips.replace(
+            "A1B2C3D4-0000-4000-8000-000000000001/data",
+            "A1B2C3D4-0000-4000-8000-000000000009/data",
+        );
+        assert!(look::crash("x.ips", other.as_bytes(), &id()).is_none());
+        let system = format!(
+            "{header}\n{{\"procPath\": \"/Devices/{}/x/SpringBoard\"}}",
+            super::ID
+        );
+        assert!(look::crash("x.ips", system.as_bytes(), &id()).is_none());
+        assert!(look::crash("x.ips", b"not json", &id()).is_none());
+    }
+
+    #[test]
+    fn reads_the_tree_with_depths() {
+        let json = br#"[{"type": "Application", "AXLabel": "Demo", "frame": {"x": 0, "y": 0, "width": 402, "height": 874},
+          "children": [
+            {"type": "Button", "AXLabel": "Sign in", "AXUniqueId": "signIn", "enabled": false, "frame": {"x": 20, "y": 700, "width": 362, "height": 50}, "children": []},
+            {"role": "AXGroup", "frame": {"x": 0, "y": 0, "width": 10, "height": 10}, "children": [
+              {"type": "StaticText", "AXLabel": "Hi", "AXValue": "v", "frame": {"x": 1, "y": 2, "width": 3, "height": 4}}
+            ]}
+          ]}]"#;
+        let tree = look::tree(json).unwrap_or_else(|| panic!("a tree"));
+        assert_eq!(tree.points, (402.0, 874.0));
+        let shown: Vec<String> = tree
+            .elements
+            .iter()
+            .map(|e| format!("{} {} {} {} {}", e.depth, e.kind, e.label, e.id, e.enabled))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                "0 Application Demo  true",
+                "1 Button Sign in signIn false",
+                "1 AXGroup   true",
+                "2 StaticText Hi  true"
+            ]
+        );
+        assert!(look::tree(b"[]").is_none());
+    }
+
+    #[test]
+    fn settings_command_lines() {
+        let line = |s: SimSetting| look::setting(&id(), &s).join(" ");
+        let udid = super::ID;
+        assert_eq!(
+            line(SimSetting::Location {
+                latitude: 50.45,
+                longitude: -30.5
+            }),
+            format!("simctl location {udid} set 50.45,-30.5")
+        );
+        assert_eq!(
+            line(SimSetting::ClearLocation),
+            format!("simctl location {udid} clear")
+        );
+        assert_eq!(
+            line(SimSetting::Appearance { dark: true }),
+            format!("simctl ui {udid} appearance dark")
+        );
+        assert_eq!(
+            line(SimSetting::TextSize {
+                size: SimTextSize::AccessibilityExtraLarge
+            }),
+            format!("simctl ui {udid} content_size accessibility-extra-large")
+        );
+        assert!(line(SimSetting::StatusBar { clean: true }).contains("override --time 9:41"));
+        assert_eq!(
+            line(SimSetting::StatusBar { clean: false }),
+            format!("simctl status_bar {udid} clear")
+        );
+        assert_eq!(
+            line(SimSetting::Privacy {
+                action: SimPrivacyAction::Grant,
+                service: SimPrivacyService::LocationAlways,
+                bundle: "com.example.demo".into()
+            }),
+            format!("simctl privacy {udid} grant location-always com.example.demo")
+        );
+        assert_eq!(
+            line(SimSetting::OpenUrl {
+                url: "demo://item/1".into()
+            }),
+            format!("simctl openurl {udid} demo://item/1")
+        );
+        assert_eq!(
+            line(SimSetting::Push {
+                bundle: "com.example.demo".into(),
+                payload: "{}".into()
+            }),
+            format!("simctl push {udid} com.example.demo -")
+        );
+    }
+
+    #[tokio::test]
+    async fn an_endless_line_is_cut_and_the_next_still_reads() {
+        let long = vec![b'x'; crate::MAX_LINE * 3];
+        let input = [long.as_slice(), b"\nnext\n"].concat();
+        let mut reader = tokio::io::BufReader::with_capacity(1024, input.as_slice());
+        let mut line = Vec::new();
+        let read = crate::capped_line(&mut reader, &mut line)
+            .await
+            .unwrap_or_default();
+        assert_eq!(
+            (read, line.len()),
+            (crate::MAX_LINE * 3 + 1, crate::MAX_LINE)
+        );
+        line.clear();
+        crate::capped_line(&mut reader, &mut line)
+            .await
+            .unwrap_or_default();
+        assert_eq!(line, b"next\n");
+        line.clear();
+        assert_eq!(
+            crate::capped_line(&mut reader, &mut line).await.ok(),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn reads_only_recent_plain_report_files() {
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let header = r#"{"app_name":"Demo","timestamp":"t","bundleID":"com.example.demo"}"#;
+        let ips = format!("{header}\n{}", IPS_BODY.replace('\n', " "));
+        std::fs::write(dir.path().join("Demo-1.ips"), &ips).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(dir.path().join("Demo-1.txt"), &ips).unwrap_or_else(|e| panic!("{e}"));
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(dir.path().join("Demo-1.ips"), dir.path().join("Link.ips"))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let found = crate::crashes_in(dir.path(), &id(), std::time::Duration::from_secs(60));
+        let ids: Vec<&str> = found.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["Demo-1.ips"]);
+        let none = crate::crashes_in(
+            &dir.path().join("missing"),
+            &id(),
+            std::time::Duration::from_secs(60),
+        );
+        assert!(none.is_empty());
+    }
+}

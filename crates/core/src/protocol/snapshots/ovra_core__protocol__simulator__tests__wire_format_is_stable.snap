@@ -1,6 +1,6 @@
 ---
 source: crates/core/src/protocol/simulator.rs
-expression: "serde_json::json!({\n    \"requests\":\n    [Request::Simulator(SimulatorRequest::Status\n    { project: Some(ProjectId(\"p\".into())) }),\n    Request::Simulator(SimulatorRequest::Boot\n    { device: device(), project: Some(ProjectId(\"p\".into())) }),\n    Request::Simulator(SimulatorRequest::Shutdown { device: device() }),\n    Request::Simulator(SimulatorRequest::Screen { device: device() }),\n    Request::Simulator(SimulatorRequest::Window { device: device() }),\n    Request::Simulator(SimulatorRequest::InstallAxe {}),\n    Request::Simulator(SimulatorRequest::Input\n    { device: device(), input: SimInput::Tap { x: 5000, y: 10_000 } }),\n    Request::Simulator(SimulatorRequest::Input\n    {\n        device: device(), input: SimInput::Swipe\n        { from_x: 1, from_y: 2, to_x: 3, to_y: 4 }\n    }),\n    Request::Simulator(SimulatorRequest::Input\n    { device: device(), input: SimInput::Text { text: \"hi\".into() } }),\n    Request::Simulator(SimulatorRequest::Input\n    {\n        device: device(), input: SimInput::Key\n        { key: SimKey::SelectAll, times: 1 }\n    }),\n    Request::Simulator(SimulatorRequest::Input\n    { device: device(), input: SimInput::Home }),], \"responses\":\n    [Response::Simulator(SimulatorResponse::Status(SimulatorStatus\n    {\n        found: SimFound\n        {\n            available: true, touch: false, devices:\n            vec![SimDevice\n            {\n                id: device(), name: \"iPhone 16\".into(), runtime:\n                \"iOS 18.2\".into(), booted: true\n            }],\n        }, mobile: true, shared: vec![device()],\n    })),\n    Response::Simulator(SimulatorResponse::Screen(SimScreen\n    { png: \"iVBO\".into(), width: 1179, height: 2556 })),],\n})"
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Simulator(SimulatorRequest::Status\n    { project: Some(ProjectId(\"p\".into())) }),\n    Request::Simulator(SimulatorRequest::Boot\n    { device: device(), project: Some(ProjectId(\"p\".into())) }),\n    Request::Simulator(SimulatorRequest::Shutdown { device: device() }),\n    Request::Simulator(SimulatorRequest::Screen { device: device() }),\n    Request::Simulator(SimulatorRequest::Window { device: device() }),\n    Request::Simulator(SimulatorRequest::InstallAxe {}),\n    Request::Simulator(SimulatorRequest::Input\n    { device: device(), input: SimInput::Tap { x: 5000, y: 10_000 } }),\n    Request::Simulator(SimulatorRequest::Input\n    {\n        device: device(), input: SimInput::Swipe\n        { from_x: 1, from_y: 2, to_x: 3, to_y: 4 }\n    }),\n    Request::Simulator(SimulatorRequest::Input\n    { device: device(), input: SimInput::Text { text: \"hi\".into() } }),\n    Request::Simulator(SimulatorRequest::Input\n    {\n        device: device(), input: SimInput::Key\n        { key: SimKey::SelectAll, times: 1 }\n    }),\n    Request::Simulator(SimulatorRequest::Input\n    { device: device(), input: SimInput::Home }),\n    Request::Simulator(SimulatorRequest::Crashes\n    { device: device(), seconds: 3600 }),], \"responses\":\n    [Response::Simulator(SimulatorResponse::Status(SimulatorStatus\n    {\n        found: SimFound\n        {\n            available: true, touch: false, devices:\n            vec![SimDevice\n            {\n                id: device(), name: \"iPhone 16\".into(), runtime:\n                \"iOS 18.2\".into(), booted: true\n            }],\n        }, mobile: true, shared: vec![device()],\n    })),\n    Response::Simulator(SimulatorResponse::Screen(SimScreen\n    { png: \"iVBO\".into(), width: 1179, height: 2556 })),\n    Response::Simulator(SimulatorResponse::Crashes(SimCrashes\n    {\n        crashes:\n        vec![SimCrash\n        {\n            id: \"App-2026-12-06-180001.ips\".into(), time:\n            \"2026-12-06 18:00:01.00 +0000\".into(), app: \"App\".into(), bundle:\n            Some(\"com.example.app\".into()), exception:\n            \"EXC_BREAKPOINT (SIGTRAP)\".into(), reason: None, frames:\n            vec![\"App ContentView.body.getter + 120\".into()]\n        }]\n    })),],\n})"
 ---
 {
   "requests": [
@@ -92,6 +92,13 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Simulator(Sim
           "kind": "home"
         }
       }
+    },
+    {
+      "method": "simulator.crashes",
+      "params": {
+        "device": "0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0",
+        "seconds": 3600
+      }
     }
   ],
   "responses": [
@@ -121,6 +128,24 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Simulator(Sim
         "width": 1179
       },
       "type": "simulator.screen"
+    },
+    {
+      "data": {
+        "crashes": [
+          {
+            "app": "App",
+            "bundle": "com.example.app",
+            "exception": "EXC_BREAKPOINT (SIGTRAP)",
+            "frames": [
+              "App ContentView.body.getter + 120"
+            ],
+            "id": "App-2026-12-06-180001.ips",
+            "reason": null,
+            "time": "2026-12-06 18:00:01.00 +0000"
+          }
+        ]
+      },
+      "type": "simulator.crashes"
     }
   ]
 }
