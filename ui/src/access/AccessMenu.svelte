@@ -46,6 +46,7 @@ let {
   reach = null,
   commandsReach = null,
   onsandbox = null,
+  sandboxBelow = false,
   onchoose,
   children,
 }: {
@@ -84,6 +85,8 @@ let {
   onchoose: (level: AccessLevel, how: Choice) => Promise<void>;
   /** Turns the sandbox on, offered in Full access's box where it is off and can be (docs/specs/sandbox-switch.md). */
   onsandbox?: (() => Promise<void>) | null;
+  /** The Sandbox switch shows under the menu and says the sandbox line itself. */
+  sandboxBelow?: boolean;
   children?: Snippet;
 } = $props();
 
@@ -104,6 +107,8 @@ let group = $state<HTMLDivElement>();
 const ladder = $derived(levels.filter((level) => !outside(level)));
 const apart = $derived(levels.filter(outside));
 const box = $derived(pending ? boxLines(pending) : []);
+/** The grey sandbox line, unless the level or the Sandbox switch below already says it. */
+const sandboxLineText = $derived(sandboxBelow ? null : sandboxSentence(here, pending ?? current));
 const headingId = $props.id();
 /** The radio Tab reaches: the level in force, or the first one when it is not offered. */
 const tabStop = $derived(levels.includes(current) ? current : levels[0]);
@@ -307,9 +312,9 @@ function focusBox(node: HTMLElement): void {
       {stayLine(stay)}
     </p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  <!-- Said once: Work alone's box opens with this same sentence. -->
-  {#if !box.includes(sandboxSentence(here))}<p class="quiet sandbox" data-testid="access-sandbox">
-      {sandboxSentence(here)}
+  <!-- Said once: Work alone's box opens with this same sentence, and the Sandbox switch says it under the menu. -->
+  {#if sandboxLineText && !box.includes(sandboxLineText)}<p class="quiet sandbox" data-testid="access-sandbox">
+      {sandboxLineText}
     </p>{/if}
   {@render children?.()}
 </div>

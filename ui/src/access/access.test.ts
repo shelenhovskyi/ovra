@@ -109,8 +109,13 @@ describe("levels", () => {
 
 describe("words", () => {
   it("say both variants of the sandbox line and the defaults", () => {
-    expect(sandboxSentence(LINUX)).toMatch(/^Agents here run in a sandbox/);
-    expect(sandboxSentence(MAC)).toBe("This Mac has no sandbox. Ovra cannot limit what a command does once it runs.");
+    expect(sandboxSentence(LINUX, "work_alone")).toMatch(/^Agents here run in a sandbox/);
+    // Their own line says they run outside it.
+    expect(sandboxSentence(LINUX, "full_access")).toBeNull();
+    expect(sandboxSentence(LINUX, "bypass")).toBeNull();
+    expect(sandboxSentence(MAC, "full_access")).toBe(
+      "This Mac has no sandbox. Ovra cannot limit what a command does once it runs.",
+    );
     expect(suggested(MAC)).toBe("Suggested on this Mac");
     expect(levelLine("ask_first", MAC, true)).toBe("Reads freely. Asks before changes.");
     expect(levelLine("ask_first", MAC, false)).toBe("Asks before every change.");

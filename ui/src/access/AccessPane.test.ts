@@ -30,7 +30,8 @@ it("on a Mac without a sandbox: says so, asks for the yes to levels apart from s
   core.rules.set("p1", [saved]);
   core.suggested.add("p1");
   const sandbox = { state: "unavailable", reason: "The macOS sandbox has not been tested yet." };
-  const report = { agents: [], git: { state: "skipped" }, gh: { state: "skipped" }, sandbox };
+  // No Sandbox switch here, so the grey line under the levels says it.
+  const report = { agents: [], git: { state: "skipped" }, gh: { state: "skipped" }, sandbox, sandbox_switch: null };
   const time = {
     id: "acme.time",
     name: "Time",
@@ -166,6 +167,8 @@ it("turns this computer's sandbox on and off where it has a switch, and offers i
   const toggle = $<HTMLInputElement>("access-sandbox-switch");
   expect(toggle?.checked).toBe(false);
   expect(document.getElementById("access-sandbox-line")?.textContent).toBe("Agents' commands run as you.");
+  // The switch says it, so the grey line under the levels does not.
+  expect($("access-sandbox")).toBeNull();
   $("access-level-full_access")?.click();
   await settle();
   expect($("access-sandbox-offer")).not.toBeNull();

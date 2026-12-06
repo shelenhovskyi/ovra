@@ -226,6 +226,7 @@ function log(): void {
           {stay}
           onchoose={choose}
           onsandbox={computer.switch === false ? () => computer.setSandbox(true) : null}
+          sandboxBelow={computer.switch !== null}
         />
       </div>
     </section>

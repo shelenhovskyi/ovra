@@ -47,11 +47,16 @@ export function levelLine(level: AccessLevel, here: Here, counts: boolean, comma
   }
 }
 
-/** The one grey line under the levels that never goes away (ROUND-2 rule 1). */
-export function sandboxSentence(here: Here): string {
-  return here.sandbox
-    ? "Agents here run in a sandbox, kept to their folders and allowed sites."
-    : `${capital(here.computer)} has no sandbox. Ovra cannot limit what a command does once it runs.`;
+/**
+ * The grey line under the levels (ROUND-2 rule 1), or null where it would
+ * contradict the level: Full access and Bypass run outside the sandbox, and
+ * their own line says so.
+ */
+export function sandboxSentence(here: Here, level: AccessLevel): string | null {
+  if (!here.sandbox)
+    return `${capital(here.computer)} has no sandbox. Ovra cannot limit what a command does once it runs.`;
+  if (level === "full_access" || level === "bypass") return null;
+  return "Agents here run in a sandbox, kept to their folders and allowed sites.";
 }
 
 /** The mark beside the level a new project starts with. */
@@ -74,7 +79,7 @@ export function riskSentence(level: AccessLevel, here: Here, levelsCount: boolea
         ? null
         : `On ${here.computer}, levels work only after you say yes. Then the agent edits a copy without asking.`;
     case "work_alone":
-      return here.sandbox ? null : sandboxSentence(here);
+      return here.sandbox ? null : sandboxSentence(here, level);
     case "auto":
       return `${AUTO_RISK}${direct ? " There is no copy to discard." : ""}${here.sandbox ? " A task leaves the sandbox from its next start." : ""}`;
     case "full_access":
