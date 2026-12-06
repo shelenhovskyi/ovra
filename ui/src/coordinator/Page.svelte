@@ -19,7 +19,7 @@ import FindBar from "../agents/FindBar.svelte";
 import { ConversationFind, findHere, listenForFind } from "../agents/find.svelte";
 import { chatLink } from "../agents/links";
 import { plainChat } from "../agents/markdown";
-import { findQuoted, showQuoted } from "../agents/quote";
+import { findQuoted, outOfContext, showQuoted } from "../agents/quote";
 import ReplyPoint from "../agents/ReplyPoint.svelte";
 import SaveMarkdown from "../agents/SaveMarkdown.svelte";
 import SentText from "../agents/SentText.svelte";
@@ -475,9 +475,13 @@ function more(): void {
   ]);
 }
 
-/** The next message answers `quote` (agents/quote.ts): it shows above the box, which takes the focus. */
-function replyTo(quote: string): void {
-  box.composer.quote = quote;
+/**
+ * The next message answers `quote` (agents/quote.ts): it shows above the box, which takes the focus. A
+ * passage above a New conversation line goes in full (a whole answer in its own Markdown): the Coordinator
+ * no longer has it.
+ */
+function replyTo(quote: string, whole = quote): void {
+  box.composer.replyTo(quote, talk && outOfContext(talk, quote) ? whole : null);
   field?.focus();
 }
 
@@ -602,7 +606,7 @@ export function focus(): void {
           </li>
           {#each entries as entry (entry.id)}
             {#if entry.kind === "fresh"}
-              <li class="divider" data-entry={entry.id} tabindex="-1" data-testid="coordinator-divider">
+              <li class="divider" data-entry={entry.id} tabindex="-1" data-testid="coordinator-divider" data-forgets>
                 <p>New conversation</p>
               </li>
             {:else if entry.kind === "planned"}
@@ -640,7 +644,7 @@ export function focus(): void {
                   data-find-skip
                   data-testid="reply-message"
                   title="Reply to this message"
-                  onclick={() => replyTo(plainChat(entry.text))}><Icon name="reply" small />Reply</button
+                  onclick={() => replyTo(plainChat(entry.text), entry.text)}><Icon name="reply" small />Reply</button
                 >
               </li>
             {:else if entry.kind === "started"}

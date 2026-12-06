@@ -545,6 +545,39 @@ it("starts the conversation over from More at once: Undo or Show earlier brings 
   expect(target.querySelector("[data-testid=coordinator-divider]")?.textContent?.trim()).toBe("New conversation");
 });
 
+it("answers a line above New conversation with the whole passage, as the Coordinator no longer has it", async () => {
+  const core = new FakeAgentCore();
+  const old = `The export fix is on main.\n\n- ${"tests pass ".repeat(30).trim()}`;
+  core.coordinator.set("p1", {
+    entries: [
+      { id: 1, at_ms: 1, kind: "you", text: "Which branch?" },
+      { id: 2, at_ms: 2, kind: "reply", reply_to: 1, text: old },
+      { id: 3, at_ms: 3, kind: "fresh" },
+      { id: 4, at_ms: 4, kind: "you", text: "And now?" },
+      { id: 5, at_ms: 5, kind: "reply", reply_to: 4, text: "Still on main." },
+    ],
+    read: 5,
+  });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  [...target.querySelectorAll<HTMLButtonElement>("[data-testid=coordinator-fresh] button")]
+    .find((b) => b.textContent === "Show earlier conversation")
+    ?.click();
+  flushSync();
+  const replies = () => target.querySelectorAll<HTMLButtonElement>("[data-testid=reply-message]");
+  replies()[0]?.click();
+  type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Merge it");
+  await settle();
+  replies()[1]?.click();
+  type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Good");
+  await settle();
+  const sent = core.sent("coordinator.send").map((c) => String(c.params.text));
+  expect(sent[0]).toBe(`> The export fix is on main.\n>\n> - ${"tests pass ".repeat(30).trim()}\n\nMerge it`);
+  expect(sent[1]).toBe("> Still on main.\n\nGood");
+});
+
 it("offers another Claude account on this computer when this project's is signed out", async () => {
   localStorage.clear();
   const core = new FakeAgentCore();

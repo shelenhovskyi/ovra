@@ -18,7 +18,7 @@ import { isAuthFailure, isInterrupt, withoutEchoes } from "./errors";
 import LiveActivity from "./LiveActivity.svelte";
 import { plainChat } from "./markdown";
 import { compactedText } from "./passport";
-import { findQuoted, quotedAnswers, showQuoted } from "./quote";
+import { findQuoted, outOfContext, quotedAnswers, showQuoted } from "./quote";
 import ReplyPoint from "./ReplyPoint.svelte";
 import SentText from "./SentText.svelte";
 import { SpokenQueue } from "./spoken-queue.svelte";
@@ -70,6 +70,8 @@ import { ideResult, shotIds } from "./tool-results";
  * `shot`: a screenshot the agent took, by its id, as a `data:` URL; given, each one shows under its step.
  * `onreply`: the person replies to a passage of what the agent said (quote.ts): Reply on each
  *   answer, on a list item under the pointer and over selected words; left out, none of them shows.
+ *   `fuller`: the passage in full (a whole answer in its own Markdown) when a compacted or new-conversation
+ *   line follows it, so the agent may no longer have it; else null.
  */
 let {
   messages,
@@ -122,7 +124,7 @@ let {
   bursts?: boolean;
   live?: boolean;
   shot?: (id: number) => Promise<string>;
-  onreply?: (quote: string) => void;
+  onreply?: (quote: string, fuller: string | null) => void;
   /** What the agent asked on Ovra's own cards, which its answers' Needs you does not repeat. */
   asks?: readonly string[];
 } = $props();
@@ -391,6 +393,11 @@ const lastAnswer = $derived.by(() => {
 });
 
 /** Every passage the person's messages quoted, with what they said to it: Needs you cards show these as answered. */
+/** A reply to `quote`; `whole` (the answer's own Markdown) goes too when the agent may no longer have it. */
+function replyTo(quote: string, whole = quote): void {
+  onreply?.(quote, box && outOfContext(box, quote) ? whole : null);
+}
+
 const answered = $derived(messages.flatMap((m) => (m.kind === "user_text" ? quotedAnswers(m.text) : [])));
 
 /** The error that ended the last turn: it gets Retry (the turn's end after it is not shown). */
@@ -669,7 +676,7 @@ const LITERAL: ReadonlySet<string> = new Set([
             {answered}
             asks={sub ? [] : asks}
             onsend={sub ? undefined : onsendanswers}
-            onreply={sub ? undefined : onreply}
+            onreply={sub || !onreply ? undefined : replyTo}
           />
           {#if onreply && !sub}
             <!-- After the answer, so it reads in order; drawn at the answer's top right, shown on hover or focus. -->
@@ -679,14 +686,18 @@ const LITERAL: ReadonlySet<string> = new Set([
               data-find-skip
               data-testid="reply-message"
               title="Reply to this message"
-              onclick={() => onreply(plainChat(message.text))}><Icon name="reply" small />Reply</button
+              onclick={() => replyTo(plainChat(message.text), message.text)}><Icon name="reply" small />Reply</button
             >
           {/if}
         {:else if message.kind === "compacted"}
           {@const text = compactedText(message, agent)}
-          <span class="divider" title={text.title} data-testid="context-compacted">{text.line}</span>
+          <span class="divider" title={text.title} data-testid="context-compacted" data-forgets>{text.line}</span>
         {:else if message.kind === "cleared"}
-          <span class="divider" title="{agent} remembers nothing from above this line" data-testid="conversation-cleared"
+          <span
+            class="divider"
+            title="{agent} remembers nothing from above this line"
+            data-testid="conversation-cleared"
+            data-forgets
             >New conversation</span
           >
         {:else if message.kind === "command_stopped"}
@@ -717,7 +728,7 @@ const LITERAL: ReadonlySet<string> = new Set([
   {#if tail}<li class="tail">{@render tail()}</li>{/if}
 </ol>
 </div>
-{#if onreply}<ReplyPoint root={box} {onreply} />{/if}
+{#if onreply}<ReplyPoint root={box} onreply={replyTo} />{/if}
 {#if detached}
   <!-- A small round button floating over the log's corner, with no strip
        behind it: the text stays in sight around it. After the log in the DOM,

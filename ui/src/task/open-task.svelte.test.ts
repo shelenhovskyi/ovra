@@ -3,6 +3,7 @@ import { asides } from "../agents/asides.svelte";
 import { contextDrafts } from "../agents/context.svelte";
 import { FakeAgentCore } from "../agents/fake-core";
 import { providers } from "../agents/providers.svelte";
+import { clipQuote, withQuote } from "../agents/quote";
 import { agentSessions } from "../agents/sessions.svelte";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { taskBoards } from "../board/boards.svelte";
@@ -690,4 +691,28 @@ it("sends a reply to an earlier passage with the passage quoted first, and keeps
   await task.editQueued(task.current?.queue?.[0] ?? { id: 0, text: "" });
   expect(task.quote).toBe("Add the string");
   expect(task.reply).toBe("done");
+});
+
+it("sends the whole passage when the agent may no longer have it, and keeps it when a queued reply is edited", async () => {
+  const core = session({ state: "idle" });
+  const { task } = await openTask(core);
+  const passage = `Plan:\n- move the store\n- ${"add the test ".repeat(30).trim()}`;
+  await task.replyTo(passage, passage);
+  expect(task.quote).toBe(clipQuote(passage));
+  task.reply = "the first";
+  await task.send();
+  await settle();
+  expect(core.sent("agents.send").map((c) => c.params.text)).toEqual([withQuote(null, "the first", passage)]);
+
+  // Queued, then edited back into the box: it still goes in full.
+  core.status("s1", { state: "working" });
+  await task.replyTo(passage, passage);
+  task.reply = "the second";
+  await task.send();
+  await settle();
+  await task.editQueued(task.current?.queue?.[0] ?? { id: 0, text: "" });
+  expect(task.quote).toBe(clipQuote(passage));
+  await task.send();
+  await settle();
+  expect(core.sent("agents.queue").at(-1)?.params.text).toBe(withQuote(null, "the second", passage));
 });

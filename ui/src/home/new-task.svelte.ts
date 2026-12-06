@@ -45,6 +45,14 @@ export class Composer {
   }
   set quote(text: string | null) {
     this.#quote = text === null ? null : clipQuote(text);
+    this.#fuller = null;
+  }
+  /** The passage in full, when the Coordinator may no longer have it (`outOfContext` in quote.ts). */
+  #fuller: string | null = null;
+  /** The next message answers `text`; `fuller`: the passage in full, as the Coordinator may no longer have it. */
+  replyTo(text: string, fuller: string | null = null): void {
+    this.quote = text;
+    this.#fuller = fuller;
   }
   /** Open upward from the field, with its options. */
   open = $state(false);
@@ -314,7 +322,7 @@ export class Composer {
           return this.sessions
             .tellCoordinator(
               project,
-              body.startsWith("/") ? body : withQuote(this.quote, body),
+              body.startsWith("/") ? body : withQuote(this.quote, body, this.#fuller),
               context,
               this.agent,
               level,

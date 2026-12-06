@@ -313,6 +313,29 @@ it("marks where the agent compacted its context, and leaves the passport out of 
   expect(document.body.textContent).not.toContain("2.1.331");
 });
 
+it("says a reply's passage goes in full when the context was compacted or started over below it", () => {
+  const onreply = vi.fn();
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      onreply,
+      messages: [
+        { kind: "assistant_text", text: "Old **plan**" },
+        { kind: "compacted", trigger: "auto" },
+        { kind: "assistant_text", text: "New plan" },
+      ],
+    },
+  });
+  flushSync();
+  const [old, now] = document.querySelectorAll<HTMLElement>("[data-testid=reply-message]");
+  old?.click();
+  now?.click();
+  expect(onreply.mock.calls).toEqual([
+    ["Old plan", "Old **plan**"],
+    ["New plan", null],
+  ]);
+});
+
 it("opens a long conversation at its last 60 entries and draws older ones on request, in the same conversation", () => {
   const said = (n: number): AgentMessage[] =>
     Array.from({ length: n }, (_, i) => ({ kind: "user_text", text: `Message ${i}`, from: "person" }) as AgentMessage);

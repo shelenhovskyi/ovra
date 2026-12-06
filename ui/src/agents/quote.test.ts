@@ -1,5 +1,17 @@
 import { expect, it } from "vitest";
-import { clipQuote, findQuoted, QUOTE_MAX, quotedAnswers, quotes, splitQuote, withQuote, withQuotes } from "./quote";
+import {
+  clipQuote,
+  FULLER_MAX,
+  findQuoted,
+  fullerQuote,
+  outOfContext,
+  QUOTE_MAX,
+  quotedAnswers,
+  quotes,
+  splitQuote,
+  withQuote,
+  withQuotes,
+} from "./quote";
 
 it("quotes a passage on one line, cut to its limit, and reads it back from the sent text", () => {
   expect(clipQuote("  one\n  two  ")).toBe("one two");
@@ -9,10 +21,10 @@ it("quotes a passage on one line, cut to its limit, and reads it back from the s
 
   const sent = withQuote("Run it?", "yes\n\nand then stop");
   expect(sent).toBe("> Run it?\n\nyes\n\nand then stop");
-  expect(splitQuote(sent)).toEqual({ quote: "Run it?", rest: "yes\n\nand then stop" });
+  expect(splitQuote(sent)).toEqual({ quote: "Run it?", full: "Run it?", rest: "yes\n\nand then stop" });
   expect(withQuote(null, "yes")).toBe("yes");
   // A message that only starts like a quote, with nothing after it, stays as it is.
-  expect(splitQuote("> just a quote")).toEqual({ quote: null, rest: "> just a quote" });
+  expect(splitQuote("> just a quote")).toEqual({ quote: null, full: null, rest: "> just a quote" });
 });
 
 it("finds the smallest block that holds the quote, the latest before the reply", () => {
@@ -41,4 +53,34 @@ it("reads every quoted passage of a message with its answer, and writes them bac
   expect(quotedAnswers("no quote here")).toEqual([]);
   expect(quotes("Sign in on the…", "Sign in on the simulator.")).toBe(true);
   expect(quotes("Other", "Sign in")).toBe(false);
+});
+
+it("quotes a passage the agent may no longer have in full, line by line, while the bubble shows one line", () => {
+  const passage = `Plan:\n\n\n- move the store  \n- add the test\n\n${"word ".repeat(30)}`;
+  const sent = withQuote(passage, "the second one", passage);
+  expect(sent).toBe(
+    `> Plan:\n>\n> - move the store\n> - add the test\n>\n> ${"word ".repeat(30).trim()}\n\nthe second one`,
+  );
+  const split = splitQuote(sent);
+  expect(split.rest).toBe("the second one");
+  expect(split.full).toBe(fullerQuote(passage));
+  expect(split.quote).toBe(clipQuote(passage));
+  expect(split.quote?.length).toBeLessThanOrEqual(QUOTE_MAX);
+  // A Needs you card answered with a fuller quote still reads as one pair.
+  expect(quotedAnswers(sent)).toEqual([{ quote: fullerQuote(passage), answer: "the second one" }]);
+
+  const long = fullerQuote("word ".repeat(1000));
+  expect(long.length).toBeLessThanOrEqual(FULLER_MAX);
+  expect(long.endsWith("…")).toBe(true);
+});
+
+it("tells a passage above a compacted or new-conversation line from one below it", () => {
+  document.body.innerHTML = `
+    <div data-testid="agent-text"><p>Old plan: move the store</p></div>
+    <span data-forgets>Context compacted</span>
+    <div data-testid="agent-text"><p>New plan: keep the store</p></div>`;
+  expect(outOfContext(document.body, "Old plan: move the store")).toBe(true);
+  expect(outOfContext(document.body, "New plan: keep the store")).toBe(false);
+  // Not found: the short quote is enough.
+  expect(outOfContext(document.body, "Nothing like it")).toBe(false);
 });

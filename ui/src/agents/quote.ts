@@ -2,7 +2,9 @@
 // picks a message, one list item of it or selected words, and the reply
 // goes to the agent with that passage first as a Markdown quote. The agent
 // reads exactly what is answered; the sent bubble shows the quote, and a
-// press on it finds the passage again in the conversation.
+// press on it finds the passage again in the conversation. A passage the
+// agent may no longer have (its context was compacted or started over below
+// it) goes fuller, so the agent can read it again; the bubble stays short.
 
 import { scrollBehavior } from "../kit/motion";
 
@@ -15,15 +17,62 @@ export function clipQuote(text: string): string {
   return line.length > QUOTE_MAX ? `${line.slice(0, QUOTE_MAX - 1).trimEnd()}…` : line;
 }
 
-/** What the agent gets: the quote as a Markdown quote, a blank line, then the reply. */
-export function withQuote(quote: string | null, body: string): string {
+/**
+ * A passage the agent may no longer have is cut to this: about 300–500 tokens, the passage itself
+ * for nearly every list item, selection or message, without making each reply a copy of the talk.
+ */
+export const FULLER_MAX = 1500;
+
+/** `text` with its lines kept (blank runs as one), cut to `FULLER_MAX` with an ellipsis. */
+export function fullerQuote(text: string): string {
+  const lines = text
+    .replace(/\r/g, "")
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return lines.length > FULLER_MAX ? `${lines.slice(0, FULLER_MAX - 1).trimEnd()}…` : lines;
+}
+
+/**
+ * What the agent gets: the quote as a Markdown quote, a blank line, then the reply. With `fuller`
+ * (the passage, for an agent that may no longer have it) the quote is that passage, line by line.
+ */
+export function withQuote(quote: string | null, body: string, fuller: string | null = null): string {
+  const passage = fuller ? fullerQuote(fuller) : "";
+  if (passage)
+    return `${passage
+      .split("\n")
+      .map((line) => (line ? `> ${line}` : ">"))
+      .join("\n")}\n\n${body}`;
   return quote ? `> ${clipQuote(quote)}\n\n${body}` : body;
 }
 
-/** A sent message split back into its quote and the reply; `quote` is null when it starts with none. */
-export function splitQuote(text: string): { quote: string | null; rest: string } {
-  const found = /^> ([^\n]+)\n\n([\s\S]*\S[\s\S]*)$/.exec(text);
-  return found ? { quote: found[1] ?? "", rest: found[2] ?? "" } : { quote: null, rest: text };
+/**
+ * A sent message split back into its quote and the reply; `quote` is null when it starts with none.
+ * `quote` is the short line a bubble shows; `full` is all the quote said, several lines for a fuller one.
+ */
+export function splitQuote(text: string): { quote: string | null; full: string | null; rest: string } {
+  const found = /^(> [^\n]+(?:\n>(?: [^\n]*)?)*)\n\n([\s\S]*\S[\s\S]*)$/.exec(text);
+  if (!found) return { quote: null, full: null, rest: text };
+  const full = (found[1] ?? "")
+    .split("\n")
+    .map((line) => line.replace(/^> ?/, ""))
+    .join("\n");
+  return { quote: clipQuote(full), full, rest: found[2] ?? "" };
+}
+
+/**
+ * Whether the agent may no longer have the passage `quote` of `root`: a line that says its context
+ * was compacted or started over (`data-forgets`) comes after the passage. False when it is not found.
+ */
+export function outOfContext(root: ParentNode, quote: string): boolean {
+  const at = findQuoted(root, clipQuote(quote));
+  if (!at) return false;
+  return [...root.querySelectorAll("[data-forgets]")].some(
+    (line) => at.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING,
+  );
 }
 
 /** Words to compare by: spaces collapsed. */
@@ -84,15 +133,20 @@ export type QuotedAnswer = { quote: string; answer: string };
 export function quotedAnswers(text: string): QuotedAnswer[] {
   const out: QuotedAnswer[] = [];
   let current: QuotedAnswer | null = null;
+  // The line before was a quote's: a next `>` line goes on with it (a fuller quote has several).
+  let quoting = false;
   for (const line of text.split("\n")) {
     const quote = /^> (.+)$/.exec(line)?.[1];
-    if (quote !== undefined) {
+    const more: RegExpExecArray | null = quoting && current ? /^>(?: (.*))?$/.exec(line) : null;
+    if (more && current) current.quote += `\n${more[1] ?? ""}`;
+    else if (quote !== undefined) {
       if (current) out.push(current);
       current = { quote: quote.trim(), answer: "" };
     } else if (current) current.answer += `${line}\n`;
+    quoting = quote !== undefined || more !== null;
   }
   if (current) out.push(current);
-  return out.map((pair) => ({ quote: pair.quote, answer: pair.answer.trim() }));
+  return out.map((pair) => ({ quote: pair.quote.trim(), answer: pair.answer.trim() }));
 }
 
 /** The pairs as one message: each passage quoted, its answer under it. */

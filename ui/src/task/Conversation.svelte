@@ -118,7 +118,7 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     bursts
     live={false}
     {shot}
-    onreply={(quote) => void task.replyTo(quote)}
+    onreply={(quote, fuller) => void task.replyTo(quote, fuller)}
     asks={task.asks}
   />
   {#snippet after()}
