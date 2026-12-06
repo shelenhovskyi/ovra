@@ -270,12 +270,21 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
   .off .name {
     color: var(--text-2);
   }
+  /* The whole line opens it; the shared chevron (theme.css) says it does. */
   .more summary {
     display: flex;
     gap: var(--sp-3);
-    align-items: baseline;
+    align-items: center;
+    margin-inline: calc(-1 * var(--sp-2));
+    padding: var(--sp-1) var(--sp-2);
     font: var(--t-headline);
-    cursor: pointer;
+    border-radius: var(--r-control);
+  }
+  .more summary:hover {
+    background: var(--sel);
+  }
+  .more summary::before {
+    margin-right: calc(var(--sp-1) - var(--sp-3));
   }
   .more-body {
     margin-top: var(--sp-2);

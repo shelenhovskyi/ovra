@@ -410,8 +410,9 @@ function log(): void {
     border-radius: var(--r-md);
     cursor: default;
   }
-  summary::-webkit-details-marker {
-    display: none;
+  /* Its own chevron stands at the row's right end, as on the other Settings rows. */
+  summary::before {
+    content: none;
   }
   summary::after {
     content: "";

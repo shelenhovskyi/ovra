@@ -103,11 +103,10 @@ function toggle(): void {
     {#if open && shown}
       <div id="inbox-recording">
         {#if recordings.length > 1}
-          <div class="which">
+          <div class="seg" role="group" aria-label="Recordings">
             {#each recordings as r (r.id)}
               <button
                 type="button"
-                class="btn quiet sm"
                 aria-pressed={r.id === shown.id}
                 onclick={() => (chosen = r.id)}>{recordingCaption(r)}</button
               >
@@ -151,14 +150,6 @@ function toggle(): void {
   }
   .recordings > .btn {
     margin-left: calc(-1 * var(--sp-2));
-  }
-  .which {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--btn-gap);
-  }
-  .which .btn[aria-pressed="true"] {
-    color: var(--text);
   }
   p {
     margin: var(--sp-1) 0 0;

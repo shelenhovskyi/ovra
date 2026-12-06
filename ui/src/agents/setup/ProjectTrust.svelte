@@ -390,7 +390,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
           <!-- Open or folded, the toggle stays here, where the eye left it. -->
           <button
             type="button"
-            class="link toggle"
+            class="link toggle disclose"
             aria-expanded={!settled}
             aria-controls="trust-body"
             onclick={() => (details = !details)}
@@ -402,7 +402,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
           <!-- Opened from its line: Hide folds it back; the decision still waits there. -->
           <button
             type="button"
-            class="link toggle"
+            class="link toggle disclose"
             aria-expanded="true"
             aria-controls="trust-body"
             onclick={() => {

@@ -158,18 +158,17 @@ async function saveAs(): Promise<void> {
   {#snippet tools()}
     {#if trail.entries.length > 0 || trail.loading}
       <!-- Nothing to filter in an empty log. -->
-      <div class="chips" role="radiogroup" aria-label="Show">
+      <div class="filters"><div class="seg" role="radiogroup" aria-label="Show">
         {#each Object.entries(FILTERS) as [value, { label }] (value)}
           <button
             type="button"
             role="radio"
-            class="btn quiet sm"
             aria-checked={filter === value}
             data-testid="audit-filter-{value}"
             onclick={() => (filter = value as Filter)}>{label}</button
           >
         {/each}
-      </div>
+      </div></div>
       <span class="save">
         <button
           type="button"
@@ -282,20 +281,13 @@ async function saveAs(): Promise<void> {
     width: min(360px, 80vw);
     margin-top: var(--sp-1);
   }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+  /* The filters take the bar's room; Save as… keeps to the end. */
+  .filters {
     flex: 1;
-    gap: var(--sp-1);
     min-width: 0;
   }
-  .chips > :global(:is(.btn, #kit)) {
+  .seg > button {
     padding-inline: var(--sp-2);
-  }
-  .chips > :global(:is(.btn, #kit)[aria-checked="true"]) {
-    background: var(--sel);
-    color: var(--text);
   }
   button[aria-busy="true"] {
     cursor: progress;
@@ -449,10 +441,5 @@ async function saveAs(): Promise<void> {
     background: var(--s2);
     padding: var(--sp-2);
     border-radius: var(--r-sm);
-  }
-  @media (forced-colors: active) {
-    .chips [aria-checked="true"] {
-      outline: 1px solid Highlight;
-    }
   }
 </style>

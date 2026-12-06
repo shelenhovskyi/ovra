@@ -90,13 +90,13 @@ function manage(): void {
       <Popover label="Run settings" onclose={close}>
         <div class="panel">
           <PlanMeters />
-          <div class="group" role="radiogroup" aria-label="Model">
-            <span class="label">Model</span>
+          <div class="group">
+            <span class="label" aria-hidden="true">Model</span>
+            <div class="seg" role="radiogroup" aria-label="Model">
             {#each models as m (m.name)}
               <button
                 type="button"
                 role="radio"
-                class="seg"
                 aria-checked={composer.model === m.id}
                 onclick={() => {
                   composer.model = m.id;
@@ -104,18 +104,20 @@ function manage(): void {
                 }}>{m.name}</button
               >
             {/each}
+            </div>
           </div>
-          <div class="group" role="radiogroup" aria-label="Effort">
-            <span class="label">Effort</span>
+          <div class="group">
+            <span class="label" aria-hidden="true">Effort</span>
+            <div class="seg" role="radiogroup" aria-label="Effort">
             {#each efforts as e (e.name)}
               <button
                 type="button"
                 role="radio"
-                class="seg"
                 aria-checked={composer.effort === e.id}
                 onclick={() => (composer.effort = e.id)}>{e.name}</button
               >
             {/each}
+            </div>
           </div>
           {#if several}
             <div class="accounts">
@@ -207,21 +209,6 @@ function manage(): void {
     color: var(--text-2);
     font: var(--t-caption);
   }
-  .seg {
-    padding: var(--sp-1) var(--sp-3);
-    color: var(--text);
-    font: var(--t-small);
-    background: var(--btn);
-    border: 0;
-    border-radius: var(--r-control);
-  }
-  .seg:hover {
-    background: var(--btn-h);
-  }
-  .seg[aria-checked="true"] {
-    color: var(--accent-ink);
-    background: var(--accent);
-  }
   .accounts {
     display: flex;
     flex-direction: column;
@@ -269,13 +256,8 @@ function manage(): void {
     min-width: 0;
   }
   @media (forced-colors: active) {
-    .chip,
-    .seg {
+    .chip {
       border: 1px solid ButtonText;
-    }
-    .seg[aria-checked="true"] {
-      color: HighlightText;
-      background: Highlight;
     }
   }
 </style>

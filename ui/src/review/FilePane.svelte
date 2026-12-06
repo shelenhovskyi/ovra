@@ -125,9 +125,9 @@ const shape = $derived(deciding && !lastStep ? shapeOf(file.file.path, file.file
     <div class="about">
       {#if why}<p class:guarded={file.file.protected}>{why}</p>{/if}
       {#if item.last_step}
-        <div class="segmented" role="group" aria-label="Changes shown">
-          <button type="button" class="btn sm" aria-pressed={!lastStep} onclick={() => (lastStep = false)}>All changes</button>
-          <button type="button" class="btn sm" aria-pressed={lastStep} onclick={() => (lastStep = true)}>Last step</button>
+        <div class="seg" role="group" aria-label="Changes shown">
+          <button type="button" aria-pressed={!lastStep} onclick={() => (lastStep = false)}>All changes</button>
+          <button type="button" aria-pressed={lastStep} onclick={() => (lastStep = true)}>Last step</button>
         </div>
       {/if}
     </div>
@@ -247,10 +247,6 @@ const shape = $derived(deciding && !lastStep ? shapeOf(file.file.path, file.file
   }
   .about p.guarded {
     color: var(--text);
-  }
-  .segmented {
-    display: flex;
-    gap: var(--sp-1);
   }
   .diff {
     min-width: 0;

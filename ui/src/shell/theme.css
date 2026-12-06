@@ -59,6 +59,10 @@
      surface): the chosen segment's ring, the phone's buttons, every field and
      button in increased contrast. */
   --ctl-edge: rgba(255, 245, 230, 0.4);
+  /* Segmented switchers (.seg): a sunken track, the chosen segment a raised
+     thumb on it, as in macOS. */
+  --seg-track: rgba(255, 245, 230, 0.07);
+  --seg-thumb: var(--s4);
   /* Menus, palette and tooltips, over --menu-blur. */
   --menu: rgba(44, 42, 39, 0.9);
   --selection-text: rgba(138, 156, 255, 0.3);
@@ -103,6 +107,8 @@
     --sel-focus: rgba(47, 69, 197, 0.1);
     --separator: rgba(40, 30, 10, 0.11);
     --ctl-edge: rgba(40, 30, 10, 0.5);
+    --seg-track: rgba(40, 30, 10, 0.07);
+    --seg-thumb: #ffffff;
     --menu: rgba(255, 255, 255, 0.92);
     --selection-text: rgba(47, 69, 197, 0.18);
     --shadow: 0 24px 60px -24px rgba(50, 40, 20, 0.3), 0 0 0 1px rgba(40, 30, 10, 0.08);
@@ -229,6 +235,7 @@
   /* Control heights: quiet and inline buttons, primary buttons and inputs. */
   --control-h-sm: var(--ctl);
   --control-h: var(--ctl-lg);
+  --chevron-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 3 7.5 6 4.5 9'/%3E%3C/svg%3E");
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
   color-scheme: dark;
   accent-color: var(--accent);
@@ -311,25 +318,34 @@ select:not(:where(.bare, .bare *)) {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-/* Tabs and segments of the new window (docs/specs/redesign-list.md, W): one
-   track, the chosen one a quiet filled segment. Never an underline: the owner
-   found the 2px accent line loud. */
+/* Every switcher between a few choices (tabs of a panel, a radio group of
+   words) is one segmented control, as in macOS: the choices sit on one sunken
+   track, so they read as belonging together and as pickable; the chosen one is
+   a raised thumb with its own edge. Never an underline: the owner found the
+   2px accent line loud. Buttons inside are plain <button>s, not .btn. */
 .seg {
   display: inline-flex;
   flex: none;
-  gap: var(--sp-1);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  /* As wide as its choices, also in a column that stretches its children. */
+  width: fit-content;
+  max-width: 100%;
   padding: 2px;
-  background: var(--s0);
+  background: var(--seg-track);
   border-radius: calc(var(--r-control) + 2px);
   box-shadow: inset 0 0 0 1px var(--separator);
 }
 .seg > :is(button, [role="tab"]) {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--sp-1);
   height: calc(var(--ctl-sm) - 4px);
   padding: 0 var(--sp-3);
   font: inherit;
+  font-size: var(--fs-ui);
   font-weight: 500;
   white-space: nowrap;
   color: var(--text-2);
@@ -337,8 +353,12 @@ select:not(:where(.bare, .bare *)) {
   border: 0;
   border-radius: var(--r-control);
 }
-.seg > :is(button, [role="tab"]):hover {
+.seg > :is(button, [role="tab"]):hover:not(:disabled) {
   color: var(--text);
+  background: var(--seg-track);
+}
+.seg > :is(button, [role="tab"]):disabled {
+  color: var(--text-3);
 }
 .seg
   > :is(
@@ -347,14 +367,26 @@ select:not(:where(.bare, .bare *)) {
     [aria-checked="true"],
     [aria-current="true"],
     [aria-current="page"]
-  ) {
-  font-weight: 600;
+  ),
+.seg
+  > :is(
+    [aria-selected="true"],
+    [aria-pressed="true"],
+    [aria-checked="true"],
+    [aria-current="true"],
+    [aria-current="page"]
+  ):hover {
   color: var(--text);
-  background: var(--sel);
-  /* The fill alone is about 1.03:1 on the track: the ring says which one is chosen. */
-  box-shadow: inset 0 0 0 1px var(--ctl-edge);
+  background: var(--seg-thumb);
+  /* The thumb's own edge says which one is chosen (fill alone is too faint). */
+  box-shadow:
+    inset 0 0 0 1px var(--ctl-edge),
+    0 1px 2px rgba(0, 0, 0, 0.18);
 }
 @media (forced-colors: active) {
+  .seg {
+    outline: 1px solid ButtonText;
+  }
   .seg
     > :is(
       [aria-selected="true"],
@@ -367,6 +399,44 @@ select:not(:where(.bare, .bare *)) {
     background: Highlight;
     forced-color-adjust: none;
     outline: 1px solid Highlight;
+  }
+}
+/* Every fold says it opens: a chevron before its words that turns down when
+   open (macOS disclosure), and the whole summary is the press target. A summary
+   that draws its own mark (a .chevron or .turn span, a direct icon) keeps it.
+   A button that folds a section open (aria-expanded) takes .disclose. */
+summary {
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary:not(:has(> .chevron, > .turn, > .icon))::before,
+.disclose::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-right: var(--sp-1);
+  vertical-align: -1px;
+  background: currentColor;
+  opacity: 0.75;
+  mask: var(--chevron-right) center / 12px 12px no-repeat;
+  transition: transform var(--dur-2) var(--ease-out);
+}
+details[open] > summary:not(:has(> .chevron, > .turn, > .icon))::before,
+.disclose[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+}
+/* A kit button already keeps --sp-2 between its parts. */
+:is(.btn, #kit).disclose::before {
+  margin-right: 0;
+}
+@media (forced-colors: active) {
+  summary:not(:has(> .chevron, > .turn, > .icon))::before,
+  .disclose::before {
+    background: CanvasText;
   }
 }
 /* The system turned light or dark (shell/scheme-fade.ts): colours fade, nothing moves. */

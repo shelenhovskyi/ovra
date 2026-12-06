@@ -74,12 +74,11 @@ const shade = (cell: Cell | null) => (cell ? `l${cell.level}` : "out");
 
 <ViewFrame testid="week">
   {#snippet tools()}
-    <div class="chips" role="radiogroup" aria-label="Range">
+    <div class="seg" role="radiogroup" aria-label="Range">
       {#each [[7, "Week"], [30, "Month"]] as const as [value, label] (value)}
         <button
           type="button"
           role="radio"
-          class="btn quiet sm"
           aria-checked={days === value}
           data-testid="week-range-{value}"
           onclick={() => (days = value)}>{label}</button
@@ -195,14 +194,6 @@ const shade = (cell: Cell | null) => (cell ? `l${cell.level}` : "out");
     width: 100%;
     max-width: var(--read-w);
     padding: var(--sp-1) var(--pad-panel) var(--sp-6);
-  }
-  .chips {
-    display: flex;
-    gap: var(--sp-1);
-  }
-  .chips > :global(:is(.btn, #kit)[aria-checked="true"]) {
-    background: var(--sel);
-    color: var(--text);
   }
   .headline {
     display: flex;

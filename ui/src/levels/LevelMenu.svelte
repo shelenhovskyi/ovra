@@ -57,43 +57,46 @@ const contexts: AgentContext[] = ["auto", "long", "compact_early"];
       {/each}
     </ul>
   {/if}
-  <div class="group" role="radiogroup" aria-label="Model">
-    <span class="label">Model</span>
+  <div class="group">
+    <span class="label" aria-hidden="true">Model</span>
+    <div class="seg" role="radiogroup" aria-label="Model">
     {#each models as m (m.name)}
       <button
         type="button"
         role="radio"
-        class="seg"
         aria-checked={!auto && level.model === m.id}
         onclick={() => choose({ model: m.id })}>{m.name}</button
       >
     {/each}
+    </div>
   </div>
-  <div class="group" role="radiogroup" aria-label="Effort">
-    <span class="label">Effort</span>
+  <div class="group">
+    <span class="label" aria-hidden="true">Effort</span>
+    <div class="seg" role="radiogroup" aria-label="Effort">
     {#each efforts as e (e.name)}
       <button
         type="button"
         role="radio"
-        class="seg"
         aria-checked={!auto && level.effort === e.id}
         onclick={() => choose({ effort: e.id })}>{e.name}</button
       >
     {/each}
+    </div>
   </div>
-  <div class="group" role="radiogroup" aria-label="Context">
-    <span class="label">Context</span>
+  <div class="group">
+    <span class="label" aria-hidden="true">Context</span>
+    <div class="seg" role="radiogroup" aria-label="Context">
     {#each contexts as c (c)}
       <button
         type="button"
         role="radio"
-        class="seg"
         aria-checked={!auto && (level.context ?? "auto") === c}
         disabled={c === "long" && !longOk}
         title={c === "long" && !longOk ? "Needs Opus or Sonnet" : undefined}
         onclick={() => choose({ context: c })}>{CONTEXT_NAMES[c]}</button
       >
     {/each}
+    </div>
   </div>
   <p class="foot">A change starts with the next message and stays for this task.</p>
 </div>
@@ -147,29 +150,5 @@ const contexts: AgentContext[] = ["auto", "long", "compact_early"];
     width: 100%;
     color: var(--text-2);
     font: var(--t-caption);
-  }
-  .seg {
-    padding: var(--sp-1) var(--sp-3);
-    border: 1px solid transparent;
-    border-radius: var(--r-control);
-    background: var(--btn);
-    color: var(--text);
-    font: var(--t-small);
-    cursor: pointer;
-  }
-  .seg:hover:not(:disabled) {
-    background: var(--btn-h);
-  }
-  /* Chosen: the kit's pressed look (soft accent inside an accent edge), so
-     the only solid accent on screen stays the primary action. */
-  .seg[aria-checked="true"] {
-    background: var(--accent-soft);
-    color: var(--accent);
-    border-color: var(--accent);
-    box-shadow: inset 0 0 0 1px var(--accent);
-  }
-  .seg:disabled {
-    color: var(--text-3);
-    cursor: default;
   }
 </style>

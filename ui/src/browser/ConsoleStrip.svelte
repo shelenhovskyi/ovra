@@ -67,7 +67,7 @@ function ask(): void {
   <section class="console" data-testid="browser-console">
     <button
       type="button"
-      class="btn quiet sm"
+      class="btn quiet sm disclose"
       class:error={errors > 0}
       aria-expanded={open}
       onclick={() => (open = !open)}>{label}</button

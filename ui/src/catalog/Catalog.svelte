@@ -282,11 +282,10 @@ function onListKeydown(event: KeyboardEvent): void {
 <ViewFrame testid="catalog">
   {#snippet tools()}
     {#if project && !teaching && !making}
-      <div class="scope" role="group" aria-label="Whose files">
+      <div class="seg" role="group" aria-label="Whose files">
         {#each [["project", "This project"], ["personal", "Personal"]] as const as [value, label] (value)}
           <button
             type="button"
-            class="btn"
             aria-pressed={scope === value}
             title={value === "personal" ? "Yours, in every project: your Claude account's own folder" : undefined}
             onclick={() => (scope = value)}
@@ -673,14 +672,6 @@ function onListKeydown(event: KeyboardEvent): void {
     margin-top: var(--sp-3);
     padding-top: var(--sp-3);
     border-top: 1px solid var(--separator);
-  }
-  .scope {
-    display: flex;
-    gap: 2px;
-  }
-  .scope .btn[aria-pressed="false"] {
-    color: var(--text-2);
-    background: transparent;
   }
   input[type="search"] {
     width: 220px;

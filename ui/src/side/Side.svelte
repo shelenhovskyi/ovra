@@ -436,7 +436,6 @@ $effect(() => {
       <button
         type="button"
         role="tab"
-        class="btn quiet sm"
         id="{ids}-{each.id}"
         aria-selected={each.id === tab}
         aria-controls="{ids}-panel"
@@ -462,7 +461,6 @@ $effect(() => {
         <button
           type="button"
           role="radio"
-          class="btn quiet sm"
           aria-checked={scope === id}
           aria-label={full}
           title={full}
@@ -721,35 +719,20 @@ $effect(() => {
     text-overflow: ellipsis;
   }
   .seg {
-    display: flex;
     flex: 0 1 auto;
-    flex-wrap: wrap;
-    gap: var(--sp-1);
     min-width: 0;
-  }
-  /* The chosen tab or segment is filled; no line under it (owner's fix 7). */
-  .seg :global(:is(.btn, #kit)[aria-selected="true"]),
-  .seg :global(:is(.btn, #kit)[aria-checked="true"]),
-  .seg :global(:is(.btn, #kit)[aria-pressed="true"]) {
-    background: var(--sel);
-    color: var(--text);
-    /* The fill alone is about 1.03:1 on the track (tokens: --ctl-edge). */
-    border-color: transparent;
-    box-shadow: inset 0 0 0 1px var(--ctl-edge);
   }
   /* Each tab is its icon alone, the open one filled, all one width so none moves when another opens
      (its name is read out and shows on hover; owner, 2026-12-04, design-leads 4A). */
-  .seg > :global(:is(.btn, #kit)[role="tab"]) {
-    justify-content: center;
-    gap: var(--sp-1);
-    min-width: var(--ctl-sm);
+  .seg > [role="tab"] {
+    min-width: calc(var(--ctl-sm) - 4px);
     padding-inline: var(--sp-1);
   }
   /* With its count beside the icon, the filled tab keeps --sp-2 at both ends (tests/e2e/insets.ts). */
-  .seg > :global(:is(.btn, #kit)[role="tab"]:has(.n)) {
+  .seg > [role="tab"]:has(.n) {
     padding-inline: var(--sp-2);
   }
-  .seg > :global(:is(.btn, #kit)[role="radio"]) {
+  .seg > [role="radio"] {
     padding-inline: var(--sp-2);
   }
   /* The part picker's place (PartPicker): one line, --pad-panel from the side's edges. */
@@ -825,13 +808,6 @@ $effect(() => {
   @container centre-room (max-width: 687px) {
     .dock.in-place {
       display: block;
-    }
-  }
-  @media (forced-colors: active) {
-    .seg :global(.btn[aria-selected="true"]),
-    .seg :global(.btn[aria-checked="true"]),
-    .seg :global(.btn[aria-pressed="true"]) {
-      outline: 1px solid Highlight;
     }
   }
 </style>
