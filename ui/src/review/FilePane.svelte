@@ -101,7 +101,7 @@ const shape = $derived(deciding && !lastStep ? shapeOf(file.file.path, file.file
 </script>
 
 <article class="file" data-testid="review-file" aria-labelledby={headingId}>
-  <header>
+  <header class:flat={stream}>
     <div class="title">
       <h3 id={headingId}><Cut text={file.name} middle /></h3>
       {#if where}<span class="where"><Cut text={where} middle /></span>{/if}
@@ -116,7 +116,7 @@ const shape = $derived(deciding && !lastStep ? shapeOf(file.file.path, file.file
     {/if}
     {#if !onlyMoved(file.file)}
       <!-- A file that only moved counts as read by itself: nothing to mark. -->
-      <button type="button" class="btn mark" aria-pressed={read} data-testid="review-mark-read" onclick={() => review.toggleRead(file)}>
+      <button type="button" class="btn mark" class:sm={stream} aria-pressed={read} data-testid="review-mark-read" onclick={() => review.toggleRead(file)}>
         <span class:shown={!read}>Mark as read</span><span class:shown={read}><Icon name="check" small />Read</span>
       </button>
     {/if}
@@ -188,6 +188,13 @@ const shape = $derived(deciding && !lastStep ? shapeOf(file.file.path, file.file
     background: var(--s2);
     border-bottom: 1px solid var(--separator);
   }
+  /* In a stream the files follow one another on the side's own sheet: a line between them, no band (owner, 2026-12-06). */
+  header.flat {
+    padding-bottom: 0;
+    background: var(--s1);
+    border-top: 1px solid var(--separator);
+    border-bottom: 0;
+  }
   /* In a narrow side the buttons go to a line of their own before the name is cut short. */
   .title {
     display: flex;
@@ -248,6 +255,10 @@ const shape = $derived(deciding && !lastStep ? shapeOf(file.file.path, file.file
   .diff {
     min-width: 0;
     padding: var(--sp-3) var(--pad-panel) var(--pad-panel);
+  }
+  /* The diff's cards stand on the same line as the file's name, --pad-panel from the edge. */
+  .diff > :global([data-testid="hunk-diff"]) {
+    padding-inline: 0;
   }
   .empty,
   .error {

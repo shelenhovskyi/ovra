@@ -32,7 +32,6 @@ import { registerBoardCommand } from "../keys/board-commands";
 import { formatShortcut, isApple } from "../keys/shortcut";
 import { focusWhenDrawn } from "../kit/drawn";
 import { appear, type Box, reveal } from "../kit/motion";
-import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { inBackground, WORD, WORD_GLYPH, type Word, word, wordStatus } from "../kit/status";
 import type { SessionId } from "../lib/protocol";
 import type { SimulatorStatus } from "../lib/protocol/simulator";
@@ -64,6 +63,7 @@ import {
   sideTabs,
 } from "./model";
 import PartChat from "./PartChat.svelte";
+import PartPicker from "./PartPicker.svelte";
 import { sidePick } from "./pick.svelte";
 
 let { dock }: { dock?: Snippet } = $props();
@@ -128,9 +128,8 @@ const talking = $derived.by(() => {
   if (picked && parts.includes(picked)) return picked;
   return firstPart(parts, partWord, (p) => needsOf(needs.list, p) !== null);
 });
-/** Finished parts fold into one "N done" chip, so the ones at work and those that wait keep the row. */
+/** In the Parts menu the finished parts come last; the one shown stays where it is. */
 const folded = $derived(foldParts(parts, partWord, talking));
-let doneOpen = $state(false);
 const talkingInfo = $derived(talking ? (sessions.byId.get(talking) ?? null) : null);
 /** A part waits for the person: the Parts tab carries a warm dot. */
 const partWaits = $derived(parts.some((p) => needsOf(needs.list, p) !== null));
@@ -507,69 +506,47 @@ $effect(() => {
 {/snippet}
 
 {#snippet partChips()}
-  <div class="parts" role="group" aria-label="Parts">
-    {#each folded.live as each (each)}{@render partChip(each)}{/each}
-    {#if folded.done.length > 0}
-      <button
-        type="button"
-        class="btn sm part"
-        aria-expanded={doneOpen}
-        title={doneOpen ? "Hide the finished parts" : "Show the finished parts"}
-        data-testid="parts-done"
-        onclick={() => (doneOpen = !doneOpen)}
-        ><StatusGlyph kind="done" /><span class="name">{folded.done.length} done</span><Icon
-          name={doneOpen ? "chevron-left" : "chevron-right"}
-          small
-        /></button
-      >
-      {#if doneOpen}{#each folded.done as each (each)}{@render partChip(each)}{/each}{/if}
-    {/if}
+  <div class="parts">
+    <PartPicker
+      label="Parts"
+      parts={[...folded.live, ...folded.done]}
+      shown={talking}
+      name={partName}
+      hover={(each) => `${partHover(each)} · ${WORD[partWord(each)]}`}
+      glyph={(each) => WORD_GLYPH[partWord(each)]}
+      onpick={(each) => (sidePick.part = each)}
+    />
   </div>
-{/snippet}
-
-{#snippet partChip(each: SessionId)}
-  {@const word = partWord(each)}
-  {@const g = WORD_GLYPH[word]}
-  <button
-    type="button"
-    class="btn sm part"
-    aria-pressed={each === talking}
-    title="{partHover(each)} · {WORD[word]}"
-    onclick={() => (sidePick.part = each)}
-    ><StatusGlyph kind={g.kind} still={g.still} /><span class="name">{partName(each)}</span></button
-  >
 {/snippet}
 
 {#snippet changesOf()}
   {#if changed.length > 1}
-    <div class="parts" role="group" aria-label="Changes of">
-      {#each changed as each (each)}
-        {@const files = changeCount([each], inbox.items)}
-        <button
-          type="button"
-          class="btn sm part"
-          aria-pressed={each === shown}
-          title={partHover(each)}
-          onclick={() => (sidePick.part = each)}
-          ><span class="name">{partName(each)}</span>{#if files > 0}<span class="n">{files}</span>{/if}</button
-        >
-      {/each}
+    <div class="parts">
+      <PartPicker
+        label="Changes of"
+        parts={changed}
+        {shown}
+        name={partName}
+        hover={partHover}
+        count={(each) => changeCount([each], inbox.items)}
+        onpick={(each) => (sidePick.part = each)}
+      />
     </div>
   {/if}
 {/snippet}
 
 {#snippet partsOf(shownPart: SessionId | null)}
-  <!-- One part's commands, or the whole task's: pressing the shown part again shows them all. -->
-  <div class="parts" role="group" aria-label="Commands of">
-    {#each parts as each (each)}
-      <button
-        type="button"
-        class="btn sm part"
-        aria-pressed={each === shownPart}
-        title={partHover(each)}
-        onclick={() => (sidePick.part = each === shownPart ? null : each)}><span class="name">{partName(each)}</span></button
-      >
-    {/each}
+  <!-- One part's commands, or the whole task's ("All parts"). -->
+  <div class="parts">
+    <PartPicker
+      label="Commands of"
+      {parts}
+      shown={shownPart}
+      all="All parts"
+      name={partName}
+      hover={partHover}
+      onpick={(each) => (sidePick.part = each)}
+    />
   </div>
 {/snippet}
 
@@ -775,27 +752,14 @@ $effect(() => {
   .seg > :global(:is(.btn, #kit)[role="radio"]) {
     padding-inline: var(--sp-2);
   }
-  /* The parts are a row of capsules that wraps, on the side's own background: no track around them. */
+  /* The part picker's place (PartPicker): one line, --pad-panel from the side's edges. */
   .parts {
-    display: flex;
     flex: none;
-    flex-wrap: wrap;
-    gap: var(--sp-1);
     padding: var(--sp-2) var(--pad-panel) 0;
   }
-  /* The kit's look (a secondary capsule; the picked one is a toggle that is on); a long name is cut, never the row. */
-  .part {
-    max-width: 100%;
-    min-width: 0;
-    /* A part on Parts starts with its glyph: the row is laid from the start, not centred on its name. */
-    justify-content: flex-start;
-    text-align: start;
-  }
-  .name {
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+  /* Inside .pad (Terminal) the line already stands --pad-panel from the edge: it lines up with the text under it, --sp-3 above it. */
+  .pad > .parts {
+    padding: 0 0 var(--sp-3);
   }
   /* Something of a part waits for the person: a warm dot on the Parts tab, its word read out beside it. */
   .warm-dot {

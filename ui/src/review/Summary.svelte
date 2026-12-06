@@ -23,7 +23,16 @@ import { fileKey } from "./model";
 import type { OpenReview } from "./open-review.svelte";
 import type { CheckResult } from "./summary";
 
-let { review, task = "this task" }: { review: OpenReview; task?: string } = $props();
+let {
+  review,
+  task = "this task",
+  flat = false,
+}: {
+  review: OpenReview;
+  task?: string;
+  /** In a stream (a narrow side) what the agent did is plain text on the side's sheet, not a card in it. */
+  flat?: boolean;
+} = $props();
 
 const summary = $derived(review.summary);
 // The project moved on: a banner on top (concept B), its button in the decision bar when files clash.
@@ -49,7 +58,7 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus" | "warnin
 };
 </script>
 
-<div class="summary" data-testid="review-summary">
+<div class="summary" class:flat data-testid="review-summary">
   {#each behind as item (item.id)}
     <div class="moved" role="note">
       <h3><Icon name="warning" small />Your project changed</h3>
@@ -145,6 +154,15 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus" | "warnin
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
+  }
+  /* Flat: the text starts --pad-panel from the side's edge, like the part picker above it and the file under it. */
+  .flat {
+    padding: var(--sp-3) var(--pad-panel);
+  }
+  .flat .said {
+    gap: var(--sp-1);
+    padding: 0;
+    background: none;
   }
   .said :global(.md) {
     margin-top: 0;

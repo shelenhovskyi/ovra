@@ -116,7 +116,8 @@ async function openPart(page: Page, name: string): Promise<Locator> {
   const side = page.getByTestId("side");
   if (!(await side.isVisible())) await page.getByTestId("centre-side").click();
   await side.getByRole("tab", { name: /^Parts/ }).click();
-  await side.getByRole("group", { name: "Parts" }).getByRole("button", { name, exact: true }).click();
+  await side.getByRole("group", { name: "Parts" }).getByTestId("part-pick").click();
+  await side.getByRole("menuitemradio", { name, exact: true }).click();
   return side.getByTestId("part-chat");
 }
 
@@ -234,13 +235,18 @@ test("a split task's parts are kept together from the task's own dock, after eac
     ["lint", 3],
   ] as const) {
     await showChanges(page, dock);
-    await expect(page.getByRole("group", { name: "Changes of" }).getByRole("button", { name: part })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(page.getByRole("group", { name: "Changes of" }).getByTestId("part-pick")).toHaveText(part);
     await expect(review).toContainText("Notes from a worker.");
     if (seen < 3) await expect(dock.getByTestId("review-show-changes")).toBeVisible();
   }
+  // On Terminal the part picker lines up with the text under it, with room between (owner, 2026-12-06).
+  const side = page.getByTestId("side");
+  await side.getByTestId("side-tab-terminal").click();
+  const picker = (await side.getByRole("group", { name: "Commands of" }).boundingBox())!;
+  const text = (await side.getByText("No commands yet.").boundingBox())!;
+  expect(Math.abs(picker.x - text.x)).toBeLessThan(1);
+  expect(text.y - (picker.y + picker.height)).toBeGreaterThanOrEqual(8);
+  await side.getByTestId("side-tab-changes").click();
   // The three parts wrote the same lines: each Keep merges with the one before it.
   await dock.getByRole("button", { name: "Keep all 3" }).click();
   await expect(page.getByRole("main", { name: "Task" }).getByText("Kept all 3 parts.")).toBeVisible();

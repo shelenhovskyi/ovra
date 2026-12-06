@@ -120,7 +120,7 @@ $effect(() => {
         bind:this={pane}
         onscroll={(e) => review.scrolled(e.currentTarget.scrollTop)}
       >
-        <Summary {review} />
+        <Summary {review} flat />
         {#each streamed as entry (entry.key)}
           <FilePane {review} file={entry} stream />
         {/each}

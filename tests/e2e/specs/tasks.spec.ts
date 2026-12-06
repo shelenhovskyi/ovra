@@ -177,13 +177,16 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
       .first(),
   ).toBeVisible();
   // A part then waits for review: its own dock on Parts holds its decision bar.
-  const chips = side.getByRole("group", { name: "Parts" });
-  await chips.getByRole("button", { name: "lint" }).click();
+  const pick = side.getByRole("group", { name: "Parts" }).getByTestId("part-pick");
+  await pick.click();
+  await side.getByRole("menuitemradio", { name: "lint" }).click();
   await expect(side.getByTestId("part-chat").getByRole("button", { name: /^Keep changes/ })).toBeVisible();
-  // Each part now waits for review instead, in words on its chip; the title counts their task once.
+  // Each part now waits for review instead, in words on its menu row; the title counts their task once.
   await expect(page).toHaveTitle("(1) Ovra");
+  await pick.click();
   for (const part of ["docs", "tests", "lint"])
-    await expect(chips.getByRole("button", { name: part })).toHaveAttribute("title", /Ready for review$/);
+    await expect(side.getByRole("menuitemradio", { name: part })).toHaveAttribute("title", /Ready for review$/);
+  await page.keyboard.press("Escape");
 });
 
 test("a working agent's text streams under a live line; a reply waits for its step and a side question does not", async ({

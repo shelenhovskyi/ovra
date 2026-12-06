@@ -258,19 +258,31 @@ it("shows a split task's parts by their own names, without a count of nothing, a
   app = mount(TestHost, { target, props: { transport, workspace } });
   flushSync();
 
-  const parts = () => [...target.querySelectorAll<HTMLButtonElement>("[aria-label='Changes of'] button")];
-  // Each part by its own name; the task's title is on hover only, and no "0" stands beside a part.
-  expect(parts().map((b) => b.textContent)).toEqual(["Sort the feedback2", "top-bar-ios27"]);
-  expect(parts().map((b) => b.title)).toEqual([
+  const group = "[role=group][aria-label='Changes of']";
+  const pick = () => target.querySelector<HTMLButtonElement>(`${group} [data-testid=part-pick]`);
+  const items = () => [...target.querySelectorAll<HTMLButtonElement>(`${group} [role=menuitemradio]`)];
+  // One line: the part shown by its own name (the task's title on hover only), where it stands, the arrows.
+  expect(pick()?.textContent).toBe("Sort the feedback");
+  expect(pick()?.title).toBe("Sort the feedback · Take in all the feedback (feedback-triage)");
+  expect(target.querySelector(group)?.textContent).toContain("1 of 2");
+  // The name opens every part, with its count of changed files and no "0" beside a part with none.
+  pick()?.click();
+  flushSync();
+  expect(items().map((b) => b.textContent)).toEqual(["Sort the feedback2", "top-bar-ios27"]);
+  expect(items().map((b) => b.title)).toEqual([
     "Sort the feedback · Take in all the feedback (feedback-triage)",
     "top-bar-ios27 · Take in all the feedback",
   ]);
-  // No track around them: they are the kit's capsules, the picked one pressed.
-  expect(target.querySelector("[aria-label='Changes of']")?.classList.contains("seg")).toBe(false);
-  expect(parts().map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
-  parts()[1]?.click();
+  expect(items().map((b) => b.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+  items()[1]?.click();
   flushSync();
-  expect(parts().map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+  expect([pick()?.textContent, items().length]).toEqual(["top-bar-ios27", 0]);
+  // The arrows step through the parts in order; none goes past either end.
+  const arrow = (name: string) => target.querySelector<HTMLButtonElement>(`${group} [aria-label='${name}']`);
+  expect([arrow("Previous part")?.disabled, arrow("Next part")?.disabled]).toEqual([false, true]);
+  arrow("Previous part")?.click();
+  flushSync();
+  expect(pick()?.textContent).toBe("Sort the feedback");
   target.remove();
 });
 
@@ -303,21 +315,32 @@ it("lists the commands of the part picked on Parts or Changes on the Terminal ta
   flushSync();
 
   const listed = () => target.querySelector("[data-testid=agent-commands]")?.textContent ?? "";
-  const chips = () => [...target.querySelectorAll<HTMLButtonElement>("[aria-label='Commands of'] button")];
+  const pick = () => target.querySelector<HTMLButtonElement>("[aria-label='Commands of'] [data-testid=part-pick]");
+  const items = () => [
+    ...target.querySelectorAll<HTMLButtonElement>("[aria-label='Commands of'] [role=menuitemradio]"),
+  ];
   expect([listed().includes("cargo test"), listed().includes("pnpm build")]).toEqual([true, true]);
+  expect(pick()?.textContent).toBe("All parts");
   // The part picked elsewhere (Parts, Changes) is the one the Terminal shows.
   sidePick.part = "w2";
   flushSync();
   expect([listed().includes("cargo test"), listed().includes("pnpm build")]).toEqual([false, true]);
-  expect(chips().map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
-  // Pressing it again shows the whole task's commands.
-  chips()[1]?.click();
+  expect(pick()?.textContent).toBe("w2");
+  // "All parts", first in the menu, shows the whole task's commands.
+  pick()?.click();
+  flushSync();
+  expect(items().map((b) => [b.textContent, b.getAttribute("aria-checked")])).toEqual([
+    ["All parts", "false"],
+    ["w1", "false"],
+    ["w2", "true"],
+  ]);
+  items()[0]?.click();
   flushSync();
   expect([sidePick.part, listed().includes("cargo test")]).toEqual([null, true]);
   target.remove();
 });
 
-it("folds a task's finished parts behind one chip and opens on a part that waits or works", () => {
+it("puts a task's finished parts last and opens on a part that waits or works", () => {
   const words = { a: "no-changes", b: "working", c: "kept", d: "wants-approval" } as const;
   const wordOf = (id: string) => words[id as keyof typeof words];
   const parts = ["a", "b", "c", "d"];
@@ -365,20 +388,20 @@ it("puts a task's parts first on the Parts tab, on the part that waits, with a w
   const tabs = [...target.querySelectorAll("[role=tab]")].map((t) => t.getAttribute("data-testid"));
   expect(tabs[0]).toBe("side-tab-parts");
   expect(target.querySelector("[data-testid=side-tab-parts] .warm-dot")).not.toBeNull();
-  const chips = () => [...target.querySelectorAll<HTMLButtonElement>("[aria-label=Parts] button")];
-  // The finished part folds behind one chip; the part that waits for the person is the one shown first.
-  expect(chips().map((b) => b.textContent)).toEqual(["lexer", "tests", "1 done"]);
-  expect(chips().map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true", null]);
+  const pick = () => target.querySelector<HTMLButtonElement>("[aria-label=Parts] [data-testid=part-pick]");
+  const items = () => [...target.querySelectorAll<HTMLButtonElement>("[aria-label=Parts] [role=menuitemradio]")];
+  // The part that waits for the person is the one shown first, with its glyph.
+  expect(pick()?.textContent).toBe("tests");
+  expect(pick()?.querySelector("[data-status]")).not.toBeNull();
   expect(target.querySelector("[data-testid=part-chat]")).not.toBeNull();
-  chips()[0]?.click();
+  // In the menu the finished part comes last.
+  pick()?.click();
   flushSync();
-  expect(chips().map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false", null]);
-  const done = target.querySelector<HTMLButtonElement>("[data-testid=parts-done]");
-  expect(done?.getAttribute("aria-expanded")).toBe("false");
-  done?.click();
+  expect(items().map((b) => b.textContent)).toEqual(["lexer", "tests", "reader"]);
+  expect(items().map((b) => b.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
+  items()[0]?.click();
   flushSync();
-  expect(done?.getAttribute("aria-expanded")).toBe("true");
-  expect(chips().map((b) => b.textContent)).toEqual(["lexer", "tests", "1 done", "reader"]);
+  expect(pick()?.textContent).toBe("lexer");
   // The Coordinator page has no parts of its own.
   expect(sideTabs("coordinator", false, true).map((t) => t.id)).not.toContain("parts");
   target.remove();
