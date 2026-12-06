@@ -6,9 +6,12 @@ import { fileURLToPath } from "node:url";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
-/** A built binary in `target/debug`. */
+/** Cargo's target dir: CARGO_TARGET_DIR when set (cloud sessions share one), else `target`. */
+const targetDir = resolve(root, process.env.CARGO_TARGET_DIR ?? "target");
+
+/** A built binary in the target dir's `debug`. */
 export function binary(name: string): string {
-  const path = resolve(root, "target/debug", process.platform === "win32" ? `${name}.exe` : name);
+  const path = resolve(targetDir, "debug", process.platform === "win32" ? `${name}.exe` : name);
   if (!existsSync(path)) throw new Error(`${path} not found; run \`just build-headless\` first`);
   return path;
 }

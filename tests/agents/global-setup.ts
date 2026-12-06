@@ -41,7 +41,7 @@ function userEnv(): NodeJS.ProcessEnv {
  */
 export default async function globalSetup(): Promise<() => void> {
   if (process.platform === "win32") throw new Error("the live agent suite runs on Linux and macOS");
-  const bin = resolve(root, "target/debug/ovra-daemon");
+  const bin = resolve(root, process.env.CARGO_TARGET_DIR ?? "target", "debug/ovra-daemon");
   if (!existsSync(bin)) throw new Error(`${bin} not found; run \`just build-headless\` first`);
 
   const live = mkdtempSync(join(tmpdir(), "ovra-live-"));

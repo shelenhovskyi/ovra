@@ -46,6 +46,16 @@ automatically by `rustup`), Node.js 22, pnpm, [`just`](https://just.systems)
 and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for
 your OS. On Ubuntu, `scripts/cloud-setup.sh` installs everything.
 
+Claude Code cloud sessions set themselves up: the SessionStart hook
+(`scripts/session-start.sh`, registered in `.claude/settings.json`) installs
+pinned `just`, `cargo-nextest`, `cargo-deny` and `cargo-machete`, the Tauri
+system packages, the pnpm packages and the crates. A fresh container takes
+about 45 s; a repeat start under a second, as each step runs only when what
+it installs is missing or its lockfile changed. It also sets
+`CARGO_INCREMENTAL=0` and one `CARGO_TARGET_DIR` for the checkout and its git
+worktrees, and runs `cargo clean` once that dir reaches 40 GB. On your own
+computer the hook does nothing.
+
 ```sh
 pnpm install
 just dev-headless   # core + UI in your browser: open the printed OVRA_URL
