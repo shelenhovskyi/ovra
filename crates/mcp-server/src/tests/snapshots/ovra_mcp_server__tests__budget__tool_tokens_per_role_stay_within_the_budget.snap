@@ -18,6 +18,6 @@ worker: instructions 318
   servers: tools 5, at start 42, on search 748
   browser: tools 30, at start 282, on search 6256
   logs: tools 1, at start 8, on search 319
-  simulator: tools 19, at start 187, on search 3543
+  simulator: tools 20, at start 197, on search 3527
   terminal: tools 4, at start 32, on search 777
-  total at start 1171, all 16848
+  total at start 1181, all 16832

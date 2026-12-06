@@ -59,6 +59,8 @@ pub(crate) struct State {
     /// Running simulators the person did not let a session use: it is not
     /// asked again.
     refused: Mutex<HashSet<(SessionId, DeviceId)>>,
+    /// Devices Instruments records now: one recording at a time.
+    profiling: Mutex<HashSet<DeviceId>>,
 }
 
 impl State {
@@ -803,6 +805,7 @@ async fn agent_may(
 }
 
 pub(crate) mod look;
+mod profile;
 mod xcode;
 
 #[cfg(test)]

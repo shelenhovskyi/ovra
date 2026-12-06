@@ -87,7 +87,7 @@ pub(super) async fn crashes(
 }
 
 /// Cuts `text` to `most` characters, with an ellipsis.
-fn cut(text: &mut String, most: usize) {
+pub(super) fn cut(text: &mut String, most: usize) {
     if let Some((at, _)) = text.char_indices().nth(most) {
         text.truncate(at);
         text.push('…');

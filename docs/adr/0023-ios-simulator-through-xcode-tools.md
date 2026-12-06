@@ -91,6 +91,12 @@ the app running in Apple's iOS Simulator beside the conversation. Options
     on the direct network, the reach already accepted under Consequences,
     now in one call instead of taps. No clipboard tool: the simulator
     shares the Mac's.
+  - 2026-12-06, owner took item 12: `simulator_profile` records the project's running
+    app (found by its bundle id in the simulator's `launchctl list`) with
+    the person's `xcrun xctrace`, at most 60 s and one recording a device
+    at a time, and answers a summary read from the export; the recording
+    is deleted afterwards. It attaches to the app only, never to a
+    process of the Mac, and a planning or research session cannot call it.
 
 ## Consequences
 

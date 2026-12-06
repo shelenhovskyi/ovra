@@ -794,4 +794,5 @@ async fn a_session_whose_sandbox_is_not_reported_yet_asks() {
 }
 
 mod look;
+mod profile;
 mod xcode;

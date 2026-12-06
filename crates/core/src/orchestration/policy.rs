@@ -79,7 +79,7 @@ const SHARED_TOOLS: [&str; 48] = [
 
 /// The iOS Simulator's tools (ADR 0023): workers only, a coordinator hands
 /// such work out. `Core::simulator_*` checks the project and device.
-const SIMULATOR_TOOLS: [&str; 19] = [
+const SIMULATOR_TOOLS: [&str; 20] = [
     "simulator_list",
     "simulator_boot",
     "simulator_shutdown",
@@ -99,6 +99,7 @@ const SIMULATOR_TOOLS: [&str; 19] = [
     "simulator_privacy",
     "simulator_push",
     "simulator_open_url",
+    "simulator_profile",
 ];
 
 /// Other tools only a worker may call: a coordinator runs no commands,

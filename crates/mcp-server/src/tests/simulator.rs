@@ -180,6 +180,50 @@ async fn logs_crashes_and_elements_reach_the_agent_as_untrusted() {
 }
 
 #[tokio::test]
+async fn a_profile_answers_the_heaviest_functions_as_untrusted() {
+    let (core, sims) = mobile().await;
+    let me = || caller(ToolRole::Worker);
+    assert!(
+        !tool(&core, me(), "simulator_boot", json!({"device_id": IPHONE}))
+            .await
+            .1
+    );
+    sims.apps.lock().unwrap_or_else(|e| e.into_inner()).push((
+        ovra_core::protocol::simulator::DeviceId::parse(IPHONE).unwrap_or_else(|e| panic!("{e}")),
+        "launch com.example.demo".into(),
+    ));
+    let args = json!({"device_id": IPHONE, "bundle_id": "com.example.demo", "seconds": 3});
+    let (said, error) = tool(&core, me(), "simulator_profile", args).await;
+    assert!(!error, "{said}");
+    let functions = parsed(&said)["functions"].as_str().unwrap_or("").to_owned();
+    assert!(
+        functions.starts_with("<untrusted origin=\"simulator:"),
+        "{functions}"
+    );
+    assert!(
+        functions.contains("self 420 ms, total 610 ms  -[LoginView layout] (Demo)"),
+        "{functions}"
+    );
+    let leaks = json!({"device_id": IPHONE, "bundle_id": "com.example.demo", "kind": "leaks"});
+    let (said, error) = tool(&core, me(), "simulator_profile", leaks).await;
+    assert!(!error, "{said}");
+    assert!(
+        parsed(&said)["tables"]
+            .as_str()
+            .is_some_and(|t| t.contains("leaks: 1 rows")),
+        "{said}"
+    );
+    let long = json!({"device_id": IPHONE, "bundle_id": "com.example.demo", "seconds": 600});
+    assert!(tool(&core, me(), "simulator_profile", long).await.1);
+    let recorded = sims
+        .profiles
+        .lock()
+        .map(|p| p.iter().map(|(_, q)| q.seconds).collect::<Vec<_>>())
+        .unwrap_or_default();
+    assert_eq!(recorded, [3, 10], "ten seconds unless asked");
+}
+
+#[tokio::test]
 async fn settings_are_checked_before_any_changes() {
     let (core, sims) = mobile().await;
     let me = || caller(ToolRole::Worker);

@@ -5,8 +5,8 @@
 
 use base64::Engine as _;
 use ovra_core::protocol::simulator::{
-    DeviceId, SimKey, SimLogLevel, SimLogQuery, SimPrivacyAction, SimPrivacyService, SimSetting,
-    SimTextSize,
+    DeviceId, SimKey, SimLogLevel, SimLogQuery, SimPrivacyAction, SimPrivacyService,
+    SimProfileKind, SimProfileQuery, SimSetting, SimTextSize,
 };
 use ovra_core::services::ToolCaller;
 use ovra_core::untrusted::untrusted;
@@ -107,6 +107,25 @@ struct Crashes {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Profile {
+    device_id: String,
+    bundle_id: String,
+    #[serde(default = "time")]
+    kind: SimProfileKind,
+    #[serde(default = "ten")]
+    seconds: u32,
+}
+
+fn time() -> SimProfileKind {
+    SimProfileKind::Time
+}
+
+fn ten() -> u32 {
+    10
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Ui {
     device_id: String,
     #[serde(default)]
@@ -185,6 +204,7 @@ pub(crate) async fn call(
         "simulator_logs" => logs(core, caller, arguments).await,
         "simulator_crashes" => crashes(core, caller, arguments).await,
         "simulator_ui" => ui(core, caller, arguments).await,
+        "simulator_profile" => profile(core, caller, arguments).await,
         "simulator_set" | "simulator_privacy" | "simulator_push" | "simulator_open_url" => {
             set(core, caller, name, arguments).await
         }
@@ -412,6 +432,52 @@ async fn crashes(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<V
     Ok(said(&json!({
         "crashes": found.crashes.len(),
         "reports": untrusted(&from(&device_id), &text.join("\n\n")),
+    })))
+}
+
+async fn profile(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
+    let Profile {
+        device_id,
+        bundle_id,
+        kind,
+        seconds,
+    } = parse(arguments)?;
+    let query = SimProfileQuery {
+        kind,
+        seconds,
+        bundle: bundle_id,
+    };
+    let found = core
+        .simulator_profile(caller, &device(&device_id)?, &query)
+        .await
+        .map_err(failed)?;
+    if kind == SimProfileKind::Time {
+        let lines: Vec<String> = found
+            .hot
+            .iter()
+            .map(|h| {
+                format!(
+                    "self {:.0} ms, total {:.0} ms  {} ({})",
+                    h.self_ms, h.total_ms, h.name, h.binary
+                )
+            })
+            .collect();
+        return Ok(said(&json!({
+            "sampled_ms": found.total_ms.round(),
+            "functions": untrusted(&from(&device_id), &lines.join("\n")),
+        })));
+    }
+    let text: Vec<String> = found
+        .tables
+        .iter()
+        .map(|t| {
+            let mut lines = vec![format!("{}: {} rows", t.schema, t.rows)];
+            lines.extend(t.first.iter().map(|r| format!("  {r}")));
+            lines.join("\n")
+        })
+        .collect();
+    Ok(said(&json!({
+        "tables": untrusted(&from(&device_id), &text.join("\n\n")),
     })))
 }
 

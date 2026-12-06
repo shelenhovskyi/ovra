@@ -71,6 +71,7 @@ const OVRA: Record<string, string> = {
   simulator_type_password: "Type a password in the simulator",
   simulator_logs: "Read the simulator's logs",
   simulator_crashes: "Read the simulator's crash reports",
+  simulator_profile: "Profile the app in the simulator",
   simulator_ui: "Inspect the simulator's screen",
   simulator_set: "Update the simulator's settings",
   simulator_privacy: "Update an app's permissions on the simulator",

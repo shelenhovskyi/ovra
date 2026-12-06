@@ -110,6 +110,25 @@ on standard input) and `simulator_open_url {url}` (a scheme first, never
 `file:`). Their text (log lines, crash reasons, labels) reaches the agent
 inside `<untrusted>`.
 
+`simulator_profile {device_id, bundle_id, kind?, seconds?}` (not while
+planning nor in research) records the running app with Instruments: the
+app's pid from `simctl spawn <udid> launchctl list` (label
+`UIKitApplication:<bundle>[`, and `/bin/ps -o comm=` must show a program
+inside the app's folder from `simctl get_app_container <udid> <bundle>
+app`; its start time from `ps -o lstart=` must be the same after the
+recording), then `xcrun xctrace record --template
+<Time Profiler|Allocations|Leaks|Animation Hitches> --device <udid>
+--attach <pid> --time-limit <s>s --no-prompt` into a fresh temporary
+folder, `xctrace export --toc` and one `--xpath` export per table of the
+first run (names of `[a-z0-9-]` only). Kind `time` (default, 10 s, at most
+60) answers the 15 functions with most time of their own, with their time
+including what they called; the other kinds answer each table (at most 8)
+with its row count and first 5 rows. An export over 64 MiB is not read;
+values are kept to 300 characters and stacks to 512 frames; the whole call ends 240 s after the
+recording's own seconds, and reading an export stops at 120 s.
+The folder and the recording are removed when the answer is read; one
+recording a device at a time. Names reach the agent inside `<untrusted>`.
+
 ## Xcode's tools
 
 On a Mac whose Xcode has its MCP server for agents (`xcrun --find
@@ -184,3 +203,9 @@ The crate's real paths run only on macOS and are not covered by CI.
     on adds `xcode` to `.mcp.json`; a new worker lists `mcp__xcode__*`
     tools and Xcode asks once to allow it. With the macOS sandbox on, note
     whether `xcrun mcpbridge` reaches Xcode from inside it.
+13. `simulator_profile` of a launched app: `time` names the app's own
+    busy functions (if the order looks inside out, the export lists a
+    stack outermost first; if `sampled_ms` is far above the functions'
+    totals, the stacks come in a shape the reader misses); `leaks` on an
+    app that leaks lists a `leaks` table with rows. Note the xctrace version and any template that
+    fails on a simulator (Animation Hitches may need a real device).
