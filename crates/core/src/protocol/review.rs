@@ -180,6 +180,8 @@ pub enum Held {
     Tests,
     /// These files changed in the project too and do not merge cleanly.
     Clash { files: Vec<String> },
+    /// The check before Keep found problems or could not finish (ADR 0033).
+    Checker,
 }
 
 /// How far the project moved on since a worker's base.

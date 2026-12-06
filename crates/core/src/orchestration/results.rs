@@ -66,7 +66,7 @@ pub(super) fn said(core: &Core, agents: &[(usize, SessionId)]) -> String {
 
 /// Everything the agent wrote to the person in its latest turn, in order,
 /// without tool calls or what its subagents wrote.
-fn turn_words(core: &Core, session: &SessionId) -> Option<String> {
+pub(super) fn turn_words(core: &Core, session: &SessionId) -> Option<String> {
     let transcript = core.sessions().find(session, |s| s.transcript()).ok()?;
     let mut texts: Vec<&str> = transcript
         .iter()

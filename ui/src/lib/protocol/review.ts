@@ -106,7 +106,8 @@ export type Held =
   | { kind: "git" }
   | { kind: "check" }
   | { kind: "tests" }
-  | { kind: "clash"; files: string[] };
+  | { kind: "clash"; files: string[] }
+  | { kind: "checker" };
 
 /** How far the project moved on since a worker's base. */
 export type Behind = {

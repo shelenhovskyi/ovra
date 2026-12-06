@@ -120,6 +120,29 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<Opti
     if item.files.iter().any(|f| f.protected || f.blocked) {
         return Ok(Some(Held::Protected));
     }
+    // The check before Keep, when the project sets one, found nothing
+    // since the part last worked (ADR 0033). None yet (Ovra restarted):
+    // it starts, and its end looks again.
+    let checked = {
+        let state = core.orchestration_state();
+        let guard = state.lock();
+        super::checker::found(&guard, &entry.id)
+    };
+    match checked {
+        Some(super::checker::Found::Problems) => return Ok(Some(Held::Checker)),
+        Some(super::checker::Found::Nothing) => {}
+        None => {
+            super::checker::start(core, entry).await;
+            let state = core.orchestration_state();
+            let guard = state.lock();
+            if super::checker::running(&guard, &entry.id) {
+                return Ok(None);
+            }
+            if super::checker::found(&guard, &entry.id) == Some(super::checker::Found::Problems) {
+                return Ok(Some(Held::Checker));
+            }
+        }
+    }
     // The project's check, when it has one, passed on these very files. A
     // run that went (the agent worked again, Ovra restarted) passed nothing.
     let root = core.root(&entry.project)?;
@@ -177,6 +200,7 @@ pub(super) fn waits_for_nobody(state: &State, entry: &review::Entry) -> bool {
         || !entry.requested
         || entry.manual
         || running(state, &entry.session, &entry.id)
+        || super::checker::running(state, &entry.id)
     {
         return false;
     }

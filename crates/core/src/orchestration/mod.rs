@@ -15,6 +15,7 @@ mod behind;
 mod board;
 mod by_rules;
 mod check;
+mod checker;
 mod coordinator;
 mod copies;
 pub(crate) mod direct;
@@ -158,6 +159,11 @@ struct State {
     ready: BTreeMap<ProjectId, ready::Ready>,
     /// Items Ovra is keeping for the person now ([`auto_keep`]); not saved.
     keeping: BTreeSet<crate::protocol::review::ReviewId>,
+    /// Checks before Keep that run, by item ([`checker`]); not saved.
+    checkers: BTreeMap<crate::protocol::review::ReviewId, checker::Running>,
+    /// How each item's latest check before Keep ended ([`checker`]); not
+    /// saved: after a restart the check runs again.
+    checked: BTreeMap<crate::protocol::review::ReviewId, checker::Found>,
     /// The person's latest words each task's lead heard ([`settle`]); not
     /// saved.
     heard: BTreeMap<SessionId, settle::Heard>,
@@ -305,6 +311,7 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
         return;
     };
     check::on_status(core, session, status);
+    checker::on_status(core, session, status);
     lead::on_status(core, session);
     if status.is_ended() {
         lead::take_asked(core, session);

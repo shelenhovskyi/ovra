@@ -308,3 +308,98 @@ async fn a_part_that_never_asked_is_asked_for_once_its_lead_ends_its_turn() {
     assert_eq!(item.state, ReviewState::Approved);
     assert!(item.auto_kept, "{item:?}");
 }
+
+/// The project's "Checks before Keep" step names a Claude template.
+async fn set_checker(f: &Fx) {
+    ok(
+        &f.core,
+        json!({"method": "team.save_template", "params": {"project": "p1", "place": "personal",
+            "template": {"name": "checker", "does": "checks", "instructions": "Look at the tests."}}}),
+    )
+    .await;
+    ok(
+        &f.core,
+        json!({"method": "team.set_steps", "params": {"project": "p1", "steps": {"checks": "checker"}}}),
+    )
+    .await;
+}
+
+/// Waits until the first item is held for `why`.
+async fn held(core: &Core, rx: &mut broadcast::Receiver<Event>, why: Held) -> ReviewItem {
+    loop {
+        let item = first(core).await;
+        if item.held.as_ref() == Some(&why) {
+            return item;
+        }
+        if Core::next_event(rx).await.is_none() {
+            panic!("core closed");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_part_is_kept_once_its_check_before_keep_found_nothing() {
+    let f = fx(vec![vec![Step::Say("No problems found.")]]).await;
+    set_auto_keep(&f.core, true).await;
+    set_checker(&f).await;
+    worker(&f, &[("b.rs", "new\n")]).await;
+    let mut rx = f.core.subscribe();
+    ask_for_review(&f).await;
+    assert_eq!(decided(&f.core, &mut rx).await.state, ReviewState::Approved);
+    let started = f
+        .agent
+        .started
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_default();
+    let check = started
+        .iter()
+        .find(|s| {
+            s.prompt
+                .contains("Check these changes before they are kept")
+        })
+        .unwrap_or_else(|| panic!("no check started"));
+    assert_eq!(check.mode, SessionMode::Research);
+    assert!(check.prompt.contains("b.rs"));
+    assert!(check.prompt.contains("Look at the tests."));
+}
+
+#[tokio::test]
+async fn problems_the_check_before_keep_found_go_to_the_lead_and_hold_the_keep() {
+    let f = fx(say()).await;
+    set_auto_keep(&f.core, true).await;
+    set_checker(&f).await;
+    worker(&f, &[("b.rs", "new\n")]).await;
+    let mut rx = f.core.subscribe();
+    ask_for_review(&f).await;
+    let item = held(&f.core, &mut rx, Held::Checker).await;
+    assert_eq!(item.state, ReviewState::Open);
+    assert_eq!(f.wt.files(ROOT).get("b.rs"), None);
+    let told = transcript(&f.core, "s1").await.into_iter().any(|m| {
+        matches!(m, AgentMessage::UserText { text, .. }
+            if text.starts_with("Ovra: The check before Keep of worker w by checker found problems")
+            && text.contains("<untrusted origin=\"check before keep\">on it</untrusted>"))
+    });
+    assert!(told, "the lead hears what the check found");
+}
+
+#[tokio::test]
+async fn a_check_before_keep_that_cannot_run_leaves_the_part_to_the_person() {
+    let f = fx(say()).await;
+    set_auto_keep(&f.core, true).await;
+    set_checker(&f).await;
+    ok(
+        &f.core,
+        json!({"method": "agents.set_research_limit", "params": {"limit": 0}}),
+    )
+    .await;
+    worker(&f, &[("b.rs", "new\n")]).await;
+    let mut rx = f.core.subscribe();
+    ask_for_review(&f).await;
+    held(&f.core, &mut rx, Held::Checker).await;
+    let told = transcript(&f.core, "s1").await.into_iter().any(|m| {
+        matches!(m, AgentMessage::UserText { text, .. }
+            if text.contains("could not start: research agents are turned off in Settings"))
+    });
+    assert!(told);
+}

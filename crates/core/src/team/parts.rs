@@ -115,6 +115,35 @@ pub(crate) async fn for_part(
     }))
 }
 
+/// The project's checker, when its "Checks before Keep" step names a
+/// usable `checks` template: its agent, or Claude when that one is not
+/// ready, its level and its instructions (`docs/specs/coordinator-setup.md`).
+pub(crate) async fn for_check(core: &Core, project: &ProjectId) -> Option<Part> {
+    let setup = super::setup(core, project).await.ok()?;
+    let name = setup.steps.checks.as_deref()?;
+    let first = usable(&setup, name).filter(|t| t.does == Does::Checks)?;
+    let mut runs = first.clone();
+    let mut fell_back = None;
+    if runs.agent != AgentKind::Claude
+        && let Some(why) = not_ready(core, runs.agent).await
+    {
+        fell_back = Some(format!(
+            "{} runs on Claude: {} {why}",
+            first.name,
+            agent_name(first.agent)
+        ));
+        runs = claude_as(first);
+    }
+    Some(Part {
+        template: runs.name.clone(),
+        agent: runs.agent,
+        level: level_of(&runs),
+        access: None,
+        note: note(&runs),
+        fell_back,
+    })
+}
+
 /// What the lead starts with from the project's team.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Lead {
@@ -296,5 +325,5 @@ fn agent_name(agent: AgentKind) -> &'static str {
 /// The person's `text` as it can stand inside Ovra's `<team>` and
 /// `<template>` marks: no mark of any case can close them or pose as one.
 fn inside(text: &str) -> String {
-    text.replace('<', "&lt;")
+    crate::provenance::escaped(text)
 }
