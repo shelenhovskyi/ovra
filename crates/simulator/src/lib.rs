@@ -21,8 +21,8 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use ovra_core::protocol::secrets::SecretValue;
 use ovra_core::protocol::simulator::{
-    DeviceId, SimCrash, SimFound, SimInput, SimLogQuery, SimLogs, SimProfile, SimProfileKind,
-    SimProfileQuery, SimScreen, SimSetting, SimTree,
+    DeviceId, SimCrash, SimFound, SimInput, SimLogLine, SimLogQuery, SimLogs, SimProfile,
+    SimProfileKind, SimProfileQuery, SimScreen, SimSetting, SimTree,
 };
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{BoxFuture, Result, Simulators};
@@ -68,6 +68,8 @@ const INSTALL_TIMEOUT: Duration = Duration::from_secs(600);
 const RECORD_GRACE: Duration = Duration::from_secs(60);
 /// How long one export of a recording may take.
 const EXPORT_TIMEOUT: Duration = Duration::from_secs(120);
+/// Followed lines waiting for the core; `log stream` waits when it is full.
+const FOLLOW_BUFFER: usize = 256;
 /// A bigger export is not read: a shorter recording is.
 const MAX_EXPORT: u64 = 64 << 20;
 /// How long a whole profile may take besides the recording itself: start,
@@ -509,6 +511,17 @@ impl Simulators for XcodeSimulators {
         })
     }
 
+    fn follow<'a>(
+        &'a self,
+        device: &'a DeviceId,
+    ) -> BoxFuture<'a, Result<tokio::sync::mpsc::Receiver<SimLogLine>>> {
+        Box::pin(async move {
+            let (send, receive) = tokio::sync::mpsc::channel(FOLLOW_BUFFER);
+            Self::stream(device, send)?;
+            Ok(receive)
+        })
+    }
+
     fn profile<'a>(
         &'a self,
         device: &'a DeviceId,
@@ -527,6 +540,55 @@ impl Simulators for XcodeSimulators {
 }
 
 impl XcodeSimulators {
+    /// [`Simulators::follow`]: `log stream` until `send` is closed or it
+    /// ends (the simulator stopped).
+    fn stream(
+        device: &DeviceId,
+        send: tokio::sync::mpsc::Sender<SimLogLine>,
+    ) -> Result<tokio::task::JoinHandle<()>> {
+        let path: OsString = ovra_core::child_path::absolute(std::env::var_os("PATH"));
+        let mut command = Command::new(XCRUN);
+        command
+            .args(look::log_stream(device))
+            .env("PATH", path)
+            .current_dir(std::env::temp_dir())
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true);
+        let mut child = command.spawn().map_err(|e| {
+            ProtocolError::new(
+                ErrorCode::Unavailable,
+                format!("could not start xcrun: {e}"),
+            )
+        })?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| ProtocolError::new(ErrorCode::Internal, "log stream has no output"))?;
+        Ok(tokio::spawn(async move {
+            // Dropped at the end, which stops `log stream`.
+            let _child = child;
+            let mut reader = tokio::io::BufReader::new(stdout);
+            let mut line = Vec::new();
+            loop {
+                line.clear();
+                tokio::select! {
+                    () = send.closed() => return,
+                    read = capped_line(&mut reader, &mut line) => match read {
+                        Ok(0) | Err(_) => return,
+                        Ok(_) => {}
+                    },
+                }
+                if let Some(parsed) = look::log_line(&line)
+                    && send.send(parsed).await.is_err()
+                {
+                    return;
+                }
+            }
+        }))
+    }
+
     /// [`Simulators::profile`], without its overall time limit.
     async fn record(&self, device: &DeviceId, query: &SimProfileQuery) -> Result<SimProfile> {
         let listed = self.simctl(profile::services(device)).await?;

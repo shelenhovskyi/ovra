@@ -501,6 +501,32 @@ mod look {
     use crate::look;
 
     #[test]
+    fn a_followed_log_streams_the_installed_apps_lines() {
+        let args = look::log_stream(&id());
+        assert_eq!(
+            args[..9],
+            [
+                "simctl",
+                "spawn",
+                id().as_str(),
+                "log",
+                "stream",
+                "--style",
+                "ndjson",
+                "--level",
+                "default"
+            ]
+        );
+        assert_eq!(
+            args[9..],
+            [
+                "--predicate",
+                "processImagePath CONTAINS \"/Containers/Bundle/Application/\""
+            ]
+        );
+    }
+
+    #[test]
     fn log_predicates_quote_what_they_are_given() {
         let query = SimLogQuery {
             level: SimLogLevel::Error,

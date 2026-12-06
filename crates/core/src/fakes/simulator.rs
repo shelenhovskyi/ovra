@@ -40,6 +40,8 @@ pub struct FakeSimulators {
     pub settings: Mutex<Vec<(DeviceId, SimSetting)>>,
     /// Recordings made, in order.
     pub profiles: Mutex<Vec<(DeviceId, SimProfileQuery)>>,
+    /// Where followed lines go in: a test sends them.
+    pub follows: Mutex<Vec<(DeviceId, tokio::sync::mpsc::Sender<SimLogLine>)>>,
 }
 
 impl FakeSimulators {
@@ -74,6 +76,7 @@ impl FakeSimulators {
             crashes: Mutex::default(),
             settings: Mutex::default(),
             profiles: Mutex::default(),
+            follows: Mutex::default(),
         }
     }
 
@@ -291,6 +294,18 @@ impl Simulators for FakeSimulators {
                     },
                 })
             });
+        Box::pin(async move { result })
+    }
+
+    fn follow<'a>(
+        &'a self,
+        device: &'a DeviceId,
+    ) -> BoxFuture<'a, Result<tokio::sync::mpsc::Receiver<SimLogLine>>> {
+        let result = self.booted(device).map(|()| {
+            let (send, receive) = tokio::sync::mpsc::channel(64);
+            lock(&self.follows).push((device.clone(), send));
+            receive
+        });
         Box::pin(async move { result })
     }
 }

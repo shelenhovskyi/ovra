@@ -51,8 +51,8 @@ use crate::protocol::search::{SearchId, SearchQuery};
 use crate::protocol::secrets::{SecretInfo, SecretStoreStatus, SecretValue};
 use crate::protocol::servers::{ServerId, ServerReady, ServerStatus};
 use crate::protocol::simulator::{
-    DeviceId, SimCrash, SimFound, SimInput, SimLogQuery, SimLogs, SimProfile, SimProfileQuery,
-    SimScreen, SimSetting, SimTree,
+    DeviceId, SimCrash, SimFound, SimInput, SimLogLine, SimLogQuery, SimLogs, SimProfile,
+    SimProfileQuery, SimScreen, SimSetting, SimTree,
 };
 use crate::protocol::terminals::{TermSize, TerminalCommand, TerminalId};
 use crate::protocol::{ErrorCode, Event, ProtocolError};
@@ -406,6 +406,12 @@ pub trait Simulators: Send + Sync + Debug {
         device: &'a DeviceId,
         query: &'a SimProfileQuery,
     ) -> BoxFuture<'a, Result<SimProfile>>;
+    /// Log lines of the running simulator's installed apps as they are
+    /// written, until the receiver is dropped or the simulator stops.
+    fn follow<'a>(
+        &'a self,
+        device: &'a DeviceId,
+    ) -> BoxFuture<'a, Result<tokio::sync::mpsc::Receiver<SimLogLine>>>;
 }
 
 /// A database found in a work dir, with how to reach it. The connection
@@ -3662,6 +3668,12 @@ impl Simulators for Unavailable {
         _: &'a DeviceId,
         _: &'a SimProfileQuery,
     ) -> BoxFuture<'a, Result<SimProfile>> {
+        self.later()
+    }
+    fn follow<'a>(
+        &'a self,
+        _: &'a DeviceId,
+    ) -> BoxFuture<'a, Result<tokio::sync::mpsc::Receiver<SimLogLine>>> {
         self.later()
     }
 }

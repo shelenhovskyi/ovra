@@ -89,6 +89,26 @@ pub(crate) fn log_show(
     args
 }
 
+/// `log stream` inside the simulator: its installed apps' lines as they
+/// are written, one JSON object a line.
+pub(crate) fn log_stream(device: &DeviceId) -> Vec<String> {
+    let mut args = strings(&[
+        "simctl",
+        "spawn",
+        device.as_str(),
+        "log",
+        "stream",
+        "--style",
+        "ndjson",
+        "--level",
+        "default",
+    ]);
+    if let Some(predicate) = predicate(&SimLogQuery::default(), None) {
+        args.extend(["--predicate".to_owned(), predicate]);
+    }
+    args
+}
+
 /// One `log show --style ndjson` line; `None` for anything else (its
 /// closing summary).
 pub(crate) fn log_line(line: &[u8]) -> Option<SimLogLine> {
