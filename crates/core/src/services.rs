@@ -925,6 +925,9 @@ pub struct ExtProfile {
     /// temporary files. Outside the extension's folder, so what it writes
     /// never changes the hash Ovra checks.
     pub data_dir: PathBuf,
+    /// Every project's root: made empty where the system's folders would
+    /// show one.
+    pub hide: Vec<PathBuf>,
     /// `Blocked`, or `Proxy` to its own netproxy, which adds no secrets:
     /// no CA bundle and no variables.
     pub network: ProfileNetwork,

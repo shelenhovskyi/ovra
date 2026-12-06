@@ -812,6 +812,7 @@ fn ports_a_sandbox_cannot_keep_to_itself_are_refused() {
     assert!(refused(&proxy).contains("both exposed and forwarded"));
 }
 
+mod ext;
 mod server;
 
 #[test]

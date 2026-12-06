@@ -17,7 +17,8 @@ use crate::{Setup, invalid};
 /// nor hold, besides the agent plan's [`NEVER_BOUND`] folders and every
 /// agent's state ([`AGENT_STATE_IN_HOME`]): the files that keep
 /// credentials for tools.
-const NEVER_READ: [&str; 5] = [".netrc", ".git-credentials", ".npmrc", ".pypirc", ".pgpass"];
+pub(super) const NEVER_READ: [&str; 5] =
+    [".netrc", ".git-credentials", ".npmrc", ".pypirc", ".pgpass"];
 
 impl Plan {
     /// The sandbox of one language server. Refuses a profile with any

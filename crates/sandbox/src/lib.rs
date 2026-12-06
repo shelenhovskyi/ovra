@@ -9,8 +9,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use ovra_core::services::{
-    AgentState, CommandLine, ProfileKind, ProfileNetwork, Result, Sandbox, SandboxProfile,
-    SandboxStatus, ServerProfile,
+    AgentState, CommandLine, ExtProfile, ProfileKind, ProfileNetwork, Result, Sandbox,
+    SandboxProfile, SandboxStatus, ServerProfile,
 };
 
 #[cfg(unix)]
@@ -142,6 +142,17 @@ impl Sandbox for Required {
             SandboxStatus::Unavailable { reason } => Err(Self::refused(&reason)),
             SandboxStatus::Available { .. } => self.0.wrap_server(profile, line),
         }
+    }
+
+    fn wrap_ext(&self, profile: &ExtProfile, line: CommandLine) -> Result<CommandLine> {
+        match self.0.status() {
+            SandboxStatus::Unavailable { reason } => Err(Self::refused(&reason)),
+            SandboxStatus::Available { .. } => self.0.wrap_ext(profile, line),
+        }
+    }
+
+    fn wraps_ext(&self) -> bool {
+        self.0.wraps_ext()
     }
 
     fn login_in_file(&self) -> bool {

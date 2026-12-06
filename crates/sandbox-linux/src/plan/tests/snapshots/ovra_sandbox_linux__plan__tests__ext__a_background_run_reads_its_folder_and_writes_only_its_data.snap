@@ -1,0 +1,79 @@
+---
+source: crates/sandbox-linux/src/plan/tests/ext.rs
+assertion_line: 60
+expression: root.show(&line)
+---
+--unshare-user
+--unshare-pid
+--unshare-ipc
+--unshare-uts
+--unshare-cgroup-try
+--die-with-parent
+--new-session
+--cap-drop ALL
+--unshare-net
+--ro-bind /
+--dev /dev
+--proc /proc
+--tmpfs /tmp
+--tmpfs /var/tmp
+--tmpfs /run
+--tmpfs /mnt
+--tmpfs /media
+--tmpfs ROOT/home
+--ro-bind ROOT/home/.nvm/versions/node/v22
+--ro-bind ROOT/data/extensions/acme.time
+--bind ROOT/data/ext-data/acme.time
+--ro-bind ROOT/bin/ovra
+--ro-bind ROOT/home/.nvm/versions/node/v22/bin/node
+--chdir ROOT/data/ext-data/acme.time
+--
+ROOT/bin/ovra
+--ovra-sandbox-helper
+--landlock require
+--rw /tmp
+--rw /dev
+--rw ROOT/data/ext-data/acme.time
+--bridge
+ROOT/tmp/net/p.sock
+3128
+--env
+LANG
+--env
+HTTP_PROXY
+--env
+HTTPS_PROXY
+--env
+http_proxy
+--env
+https_proxy
+--env
+NODE_USE_ENV_PROXY
+--env
+PATH
+--env
+TMPDIR
+--env
+HOME
+--
+ROOT/home/.nvm/versions/node/v22/bin/node
+bin/beat.js
+env HTTP_PROXY = Some("http://127.0.0.1:3128")
+env HTTPS_PROXY = Some("http://127.0.0.1:3128")
+env http_proxy = Some("http://127.0.0.1:3128")
+env https_proxy = Some("http://127.0.0.1:3128")
+env NO_PROXY = None
+env no_proxy = None
+env ALL_PROXY = None
+env all_proxy = None
+env NODE_USE_ENV_PROXY = Some("1")
+env PATH = Some("ROOT/home/.nvm/versions/node/v22/bin:/usr/bin")
+env TMPDIR = Some("/tmp")
+env HOME = Some("ROOT/data/ext-data/acme.time")
+env TMPDIR = Some("ROOT/data/ext-data/acme.time/tmp")
+env GITHUB_TOKEN = None
+env SSH_AUTH_SOCK = None
+env CLAUDE_CODE_OAUTH_TOKEN = None
+env CLAUDECODE = None
+env ANTHROPIC_API_KEY = None
+env GH_TOKEN = None

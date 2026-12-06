@@ -18,6 +18,11 @@
 //! folder besides private temporary ones, the user's package caches
 //! read-only where they are, and a shorter environment allowlist without
 //! the Claude and cloud-provider names.
+//!
+//! [`Bubblewrap::wrap_ext`](Sandbox::wrap_ext) holds an extension's
+//! background run: its folder and its interpreter's install folders
+//! read-only, its own data folder writable, no home folder and no project,
+//! and the network only through its own netproxy.
 
 #![cfg(target_os = "linux")]
 
@@ -28,8 +33,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
-    AgentState, CommandLine, ProviderLists, Result, Sandbox, SandboxProfile, SandboxStatus,
-    ServerProfile,
+    AgentState, CommandLine, ExtProfile, ProviderLists, Result, Sandbox, SandboxProfile,
+    SandboxStatus, ServerProfile,
 };
 
 mod helper;
@@ -310,6 +315,15 @@ impl Sandbox for Bubblewrap {
     fn wrap_server(&self, profile: &ServerProfile, line: CommandLine) -> Result<CommandLine> {
         self.available()?;
         self.line(&plan::Plan::server(&self.setup, profile)?, line)
+    }
+
+    fn wrap_ext(&self, profile: &ExtProfile, line: CommandLine) -> Result<CommandLine> {
+        self.available()?;
+        self.line(&plan::Plan::ext(&self.setup, profile)?, line)
+    }
+
+    fn wraps_ext(&self) -> bool {
+        self.available().is_ok()
     }
 }
 

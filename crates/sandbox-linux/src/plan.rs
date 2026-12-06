@@ -21,6 +21,7 @@ use crate::helper::Landlock;
 use crate::helper::OUTER_FLAG;
 use crate::{HELPER_FLAG, Setup, invalid, os};
 
+mod ext;
 mod server;
 
 /// The protected paths of `ovra-sandbox`, handed over by it (it depends on
@@ -262,6 +263,10 @@ enum Kind {
     /// A language server: the variables a pod keeps, the line's own
     /// variables over the plan's, and the project as its working folder.
     Server { project: PathBuf },
+    /// An extension's background run: `LANG` alone of Ovra's variables,
+    /// the line's own over the plan's, and its data folder as its working
+    /// folder.
+    Ext { data: PathBuf },
 }
 
 impl Plan {
@@ -798,6 +803,7 @@ impl Plan {
         let cwd = match &self.kind {
             Kind::Agent | Kind::Pod | Kind::Browser => real(&line.cwd)?,
             Kind::Server { project } => project.clone(),
+            Kind::Ext { data } => data.clone(),
         };
         let mut args: Vec<OsString> = [
             "--unshare-user",
@@ -853,14 +859,17 @@ impl Plan {
         for path in &self.writable {
             args.extend([os("--rw"), os(path)]);
         }
-        if matches!(self.kind, Kind::Server { .. }) {
+        let blocked = matches!(self.network, ProfileNetwork::Blocked);
+        if matches!(self.kind, Kind::Server { .. })
+            || (matches!(self.kind, Kind::Ext { .. }) && blocked)
+        {
             args.push(os("--no-unix-sockets"));
         }
         // A server's line points its caches and temporary files into its
         // cache folder: its variables come last, so they win.
         let (mut env, last) = match self.kind {
             Kind::Agent | Kind::Pod | Kind::Browser => (line.env, Vec::new()),
-            Kind::Server { .. } => (Vec::new(), line.env),
+            Kind::Server { .. } | Kind::Ext { .. } => (Vec::new(), line.env),
         };
         if let ProfileNetwork::Proxy {
             address,
@@ -952,6 +961,9 @@ impl Plan {
     /// The variables this sandbox keeps from Ovra's environment: an
     /// agent's own among everyone's, the rest only everyone's.
     fn env_kept(&self) -> Vec<&'static str> {
+        if matches!(self.kind, Kind::Ext { .. }) {
+            return vec!["LANG"];
+        }
         let own = self.agent_state.as_ref().map(|state| state.lists);
         ENV_PERSON
             .iter()
