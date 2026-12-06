@@ -16,6 +16,7 @@ mod board;
 mod by_rules;
 mod check;
 mod checker;
+mod cloud;
 mod coordinator;
 mod copies;
 pub(crate) mod direct;
@@ -64,6 +65,7 @@ use crate::protocol::review::{ReviewEvent, ReviewRequest};
 use crate::protocol::{ErrorCode, ProtocolError, Response};
 use crate::services::SessionStore;
 
+pub(crate) use cloud::start as start_cloud;
 pub(crate) use prepare::work_env;
 pub(crate) use ready::forget_project as forget_ready_copy;
 pub(crate) use review::{end_committed_keeps, review_folder, waits_for_review};

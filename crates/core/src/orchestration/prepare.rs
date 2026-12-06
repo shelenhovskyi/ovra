@@ -82,6 +82,11 @@ pub(super) struct Prep {
 }
 
 impl Prep {
+    /// The snapshot its worktree starts from.
+    pub(super) fn base(&self) -> &str {
+        &self.base
+    }
+
     pub(super) fn new(session: SessionId, port: u16, base: String) -> Self {
         Self {
             session,

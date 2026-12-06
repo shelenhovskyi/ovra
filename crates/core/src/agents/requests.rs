@@ -744,6 +744,28 @@ fn alive(
 /// only with its own default sign-in.
 /// `terminal`: whether the session starts in a terminal.
 fn check_can(ctx: &Ctx<'_>, asked: Asked<'_>, terminal: bool) -> Result<()> {
+    // Claude in the cloud is not a provider of its own: the core runs a
+    // worker part through the person's `claude --cloud` (ADR 0034).
+    if asked.agent == AgentKind::ClaudeCloud {
+        let part = asked.mode == SessionMode::Isolated
+            && asked.tools == Some(ToolRole::Worker)
+            && !terminal;
+        return if part {
+            check_can(
+                ctx,
+                Asked {
+                    agent: AgentKind::Claude,
+                    ..asked
+                },
+                false,
+            )
+        } else {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "Claude in the cloud only does a part of a task in its own copy",
+            ))
+        };
+    }
     let Some(provider) = super::terminal::providers_as(ctx.runtime, terminal)
         .into_iter()
         .find(|p| p.id == asked.agent)
@@ -1688,7 +1710,15 @@ async fn run(
         ..spec.clone()
     };
     sessions.find(id, |s| s.set_spec(base))?;
-    match ctx.runtime.start(spec, host.clone()) {
+    // A cloud part runs on Anthropic's machines; the core drives it
+    // (ADR 0034).
+    let started = match (spec.agent, sessions.core()) {
+        (AgentKind::ClaudeCloud, Some(core)) => {
+            crate::orchestration::start_cloud(&core, spec, host.clone())
+        }
+        _ => ctx.runtime.start(spec, host.clone()),
+    };
+    match started {
         Ok(process) => {
             delivered(ctx, id, board);
             sessions.find(id, |s| s.set_process(Arc::from(process)))?;

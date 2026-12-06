@@ -52,13 +52,13 @@ async fn fx_with_git(turns: Vec<Vec<Step>>, git: Option<Arc<crate::fakes::Memory
 
 /// [`fx`] with `agent`.
 async fn fx_of(agent: ScriptedAgent, git: Option<Arc<crate::fakes::MemoryGit>>) -> Fx {
-    fx_built(agent, git, None).await
+    fx_built(agent, git, None, None).await
 }
 
 /// [`fx`], with commands run in a sandbox that holds them.
 async fn fx_in_sandbox(turns: Vec<Vec<Step>>) -> Fx {
     let sandbox = Arc::new(crate::fakes::FakeSandbox::available());
-    fx_built(ScriptedAgent::new(turns), None, Some(sandbox)).await
+    fx_built(ScriptedAgent::new(turns), None, Some(sandbox), None).await
 }
 
 /// [`fx_of`], with `sandbox` when given.
@@ -66,6 +66,7 @@ async fn fx_built(
     agent: ScriptedAgent,
     git: Option<Arc<crate::fakes::MemoryGit>>,
     sandbox: Option<Arc<crate::fakes::FakeSandbox>>,
+    forge: Option<Arc<crate::fakes::MemoryForge>>,
 ) -> Fx {
     let agent = Arc::new(agent);
     let wt = Arc::new(MemoryWorktrees::default());
@@ -84,6 +85,9 @@ async fn fx_built(
     }
     if let Some(sandbox) = sandbox {
         builder = builder.sandbox(sandbox);
+    }
+    if let Some(forge) = forge {
+        builder = builder.forge(forge);
     }
     let core = builder
         .audit(audit.clone())
@@ -4913,6 +4917,7 @@ async fn a_discarded_hunk_of_a_direct_agent_keeps_the_file_the_agents() {
         ErrorCode::Conflict
     );
 }
+mod cloud;
 mod copies;
 mod interrupted;
 mod repos;

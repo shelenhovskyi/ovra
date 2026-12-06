@@ -65,8 +65,7 @@ GitHub, reading the cloud session's own conversation.
   effort do not apply ("Its own setting"). The template sheet offers it only
   while the project's switch is on.
 - A part whose template says `claude_cloud` in a project with the switch
-  off, or a task whose access is Read only, falls back as ADR 0033 says
-  (the template's fallback, else Claude here) and the board says why.
+  off falls back as ADR 0033 says (the template's fallback, else Claude here) and the board says why.
 - Never a lead, a checker, a solo task or a direct session.
 
 ## 3. How a cloud part runs
@@ -95,7 +94,8 @@ GitHub, reading the cloud session's own conversation.
 6. Messages to the part (the lead's answers, `send_message`, the person's
    words) go with `claude -p … --cloud <id>`; the watcher speeds up again.
 7. Stop sends "Stop now: commit and push what you have with
-   `Ovra-Part: done`" and stops watching after one more fetch. The session
+   `Ovra-Part: done`" and stops watching; what the session pushes later
+   stays on its branch, a link away. The session
    itself ends on Anthropic's side (archive on claude.ai).
 
 ## 4. What the person sees
