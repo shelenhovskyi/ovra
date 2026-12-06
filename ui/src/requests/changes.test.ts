@@ -54,6 +54,7 @@ group("a settings request", () => {
     );
     expect(bare.risk).toContain("no sandbox");
     expect(describe({ key: "task_access", level: "bypass" }, now).risk).toContain("Nothing asks");
+    expect(describe({ key: "task_access", level: "auto" }, now).risk).toContain("Claude's check");
     expect(appliedAnswer(lines.slice(6, 8))).toBe("Applied: This task's model: Sonnet; This task's effort: Low.");
   });
 

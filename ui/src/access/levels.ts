@@ -12,9 +12,9 @@ import type { Here } from "./words";
  */
 export const LADDER: AccessLevel[] = ["ask_first", "edit_files", "work_alone"];
 
-/** Full access and Bypass: the task runs outside the sandbox, as the person, drawn apart from the ladder. */
+/** Auto, Full access and Bypass: the task runs outside the sandbox, as the person, drawn apart from the ladder. */
 export function outside(level: AccessLevel): boolean {
-  return level === "full_access" || level === "bypass";
+  return level === "auto" || level === "full_access" || level === "bypass";
 }
 
 /** The level today's two switches make (`Policy.new_tasks` from an older core). */
@@ -38,7 +38,7 @@ export type Choice = { runWaiting: boolean; optIn: boolean; commands: boolean };
 /** The level new tasks of the project start with. */
 export function newTasksLevel(policy: Policy): AccessLevel {
   if (policy.new_tasks) return policy.new_tasks;
-  if (policy.full_access) return policy.bypass ? "bypass" : "full_access";
+  if (policy.full_access) return policy.bypass ? "bypass" : policy.auto ? "auto" : "full_access";
   return levelOfSwitches(policy.quiet === true, policy.ask_commands === true);
 }
 

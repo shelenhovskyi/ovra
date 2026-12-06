@@ -22,7 +22,9 @@ sandbox.
   Claude session starts with `--permission-mode auto`. Claude's own
   classifier decides each call; Ovra adds only its switches (below).
   Stored as `AccessLevel::Auto`. Edit files, Work alone and Full access,
-  stored on a project or task, read as Auto. Within bounds (ADR 0026) is
+  stored on a project or task, are to read as Auto once Auto's switches
+  cover them (step 5); until then they stay levels of their own, and
+  Auto is the level new projects suggest. Within bounds (ADR 0026) is
   Auto with the sandbox on: commands are also run inside the task
   boundary, and a crossing shows the same request card.
 - **Bypass**: unchanged (ADR 0024); no longer the default.
@@ -33,9 +35,14 @@ copy; their questions come to the same card, decided by today's rules
 
 Where auto mode is not available (a model older than auto mode supports,
 an organization that turned it off), the `system/init` line reports
-another permission mode. The session then runs with today's Work alone
-rules, and the task's access chip says "Auto is not available for this
-model" once.
+another permission mode. The session then runs with Full access's
+rules (`policy/full.rs`), as do agents without auto mode (the fake
+agent, ACP agents); the task's access chip is to say "Auto is not
+available for this model" once (step 4). In auto mode the hook lets
+through only the commands and other tools the classifier decides; file
+tools and everything a rule of Ovra's decides are asked through the
+hook, so Ovra's own checks answer them (keys, Ovra's data, a level the
+person lowered while the agent runs).
 
 ## How a call is decided at Auto
 

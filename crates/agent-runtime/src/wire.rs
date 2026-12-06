@@ -38,6 +38,9 @@ pub(crate) enum Incoming {
         passport: SessionPassport,
         /// The Claude session it works in; after `/clear` a new one.
         session: Option<String>,
+        /// The permission mode it runs in (`permissionMode`), such as
+        /// `default` or `auto`.
+        permission_mode: Option<String>,
     },
     /// `conversation_reset`: a new conversation started in the process
     /// (`/clear`, a fresh context after plan mode), whose session id the
@@ -216,6 +219,7 @@ pub(crate) fn parse(line: &str) -> Incoming {
                 tools: server_tools(&v),
                 passport: passport(&v),
                 session: str_field(&v, "session_id").filter(|id| !id.is_empty()),
+                permission_mode: str_field(&v, "permissionMode"),
             },
             Some("compact_boundary") => {
                 let meta = v.get("compact_metadata").unwrap_or(&Value::Null);
@@ -957,6 +961,14 @@ mod tests {
         };
         assert_eq!(passport.commands, ["clear", "compact", "my:cmd"]);
         assert_eq!(session.as_deref(), Some("s2"));
+        let auto = r#"{"type":"system","subtype":"init","permissionMode":"auto"}"#;
+        let Incoming::Started {
+            permission_mode, ..
+        } = parse(auto)
+        else {
+            panic!("not started");
+        };
+        assert_eq!(permission_mode.as_deref(), Some("auto"));
         assert_eq!(
             parse(r#"{"type":"conversation_reset","new_conversation_id":"x"}"#),
             Incoming::Cleared

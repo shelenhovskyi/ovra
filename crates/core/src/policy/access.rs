@@ -11,11 +11,15 @@ use crate::services::SandboxStatus;
 
 /// The rule name bypass decides by, in the activity log.
 pub(crate) const BYPASS_RULE: &str = "bypass";
+/// The rule of a call Claude's auto mode classifier decides (ADR 0032).
+pub(crate) const CLASSIFIER_RULE: &str = "auto mode";
 
 /// The level of the project's new tasks.
 pub(crate) fn level(policy: &Policy) -> AccessLevel {
     if policy.full_access && policy.bypass {
         AccessLevel::Bypass
+    } else if policy.full_access && policy.auto {
+        AccessLevel::Auto
     } else if policy.full_access {
         AccessLevel::FullAccess
     } else {
@@ -30,7 +34,7 @@ pub(crate) fn check(core: Option<&crate::Core>, level: AccessLevel) -> Result<()
     if level.outside_sandbox() && remote {
         return Err(ProtocolError::new(
             ErrorCode::BadRequest,
-            "full access and bypass are never given on a remote machine",
+            "auto, full access and bypass are never given on a remote machine",
         ));
     }
     Ok(())
@@ -47,15 +51,17 @@ pub(crate) fn for_task(mut policy: Policy, level: Option<AccessLevel>) -> Policy
         (policy.quiet, policy.ask_commands) = level.switches().unwrap_or((true, false));
         policy.full_access = level.outside_sandbox();
         policy.bypass = level == AccessLevel::Bypass;
+        policy.auto = level == AccessLevel::Auto;
     }
     policy
 }
 
 /// The levels a task may be given, from the strictest.
-const LEVELS: [AccessLevel; 5] = [
+const LEVELS: [AccessLevel; 6] = [
     AccessLevel::AskFirst,
     AccessLevel::EditFiles,
     AccessLevel::WorkAlone,
+    AccessLevel::Auto,
     AccessLevel::FullAccess,
     AccessLevel::Bypass,
 ];
@@ -79,15 +85,15 @@ pub(super) fn plain(mut policy: Policy) -> Policy {
     policy
 }
 
-/// The policy of a project added now: with `bypass` (the person's own app,
-/// ADR 0024) Bypass, else Work alone where a sandbox quiet mode trusts is
+/// The policy of a project added now: with `auto` (the person's own app,
+/// ADR 0032) Auto, else Work alone where a sandbox quiet mode trusts is
 /// on and Edit files where none is (ADR 0019, D1); the level opt-in on and
 /// saved answers off without a trusted sandbox. Marked as suggested.
-pub(crate) fn suggested(sandbox: Option<&SandboxStatus>, bypass: bool) -> Policy {
+pub(crate) fn suggested(sandbox: Option<&SandboxStatus>, auto: bool) -> Policy {
     let trusted = matches!(sandbox, Some(SandboxStatus::Available { name, .. })
         if super::quiet::trusts_sandbox(name));
-    let level = if bypass {
-        AccessLevel::Bypass
+    let level = if auto {
+        AccessLevel::Auto
     } else if trusted {
         AccessLevel::WorkAlone
     } else {
@@ -100,7 +106,7 @@ pub(crate) fn suggested(sandbox: Option<&SandboxStatus>, bypass: bool) -> Policy
         unsandboxed: !trusted,
         saved_answers: (!trusted).then_some(false),
         full_access: level.outside_sandbox(),
-        bypass: level == AccessLevel::Bypass,
+        auto: level == AccessLevel::Auto,
         suggested: true,
         ..Policy::default()
     }
@@ -133,12 +139,14 @@ pub(super) fn kept(asked: Policy, stored: &Policy) -> Result<Policy, ProtocolErr
     // itself.
     policy.full_access = stored.full_access && !switched;
     policy.bypass = stored.bypass && policy.full_access;
+    policy.auto = stored.auto && policy.full_access;
     let Some(wanted) = asked.new_tasks else {
         return Ok(policy);
     };
     if wanted == level(stored) {
         policy.full_access = stored.full_access;
         policy.bypass = stored.bypass;
+        policy.auto = stored.auto;
         return Ok(policy);
     }
     if switched && AccessLevel::from_switches(policy.quiet, policy.ask_commands) != wanted {
@@ -147,6 +155,7 @@ pub(super) fn kept(asked: Policy, stored: &Policy) -> Result<Policy, ProtocolErr
     (policy.quiet, policy.ask_commands) = wanted.switches().unwrap_or((true, false));
     policy.full_access = wanted.outside_sandbox();
     policy.bypass = wanted == AccessLevel::Bypass;
+    policy.auto = wanted == AccessLevel::Auto;
     Ok(policy)
 }
 

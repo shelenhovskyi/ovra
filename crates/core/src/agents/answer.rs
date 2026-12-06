@@ -122,6 +122,7 @@ pub(super) async fn once_spec(
         sandbox,
         outside_sandbox: false,
         contain_commands: false,
+        auto_mode: false,
         no_web: true,
         level,
         images: Vec::new(),

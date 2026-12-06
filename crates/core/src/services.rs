@@ -468,6 +468,11 @@ pub struct AgentSpec {
     /// session's profile and no agent state. A runtime that cannot wrap a
     /// command refuses it. Read only with `outside_sandbox`.
     pub contain_commands: bool,
+    /// Auto (ADR 0032): the agent runs in Claude's own auto mode, whose
+    /// classifier decides what Ovra's rules leave open. Read only with
+    /// `outside_sandbox`; a runtime without such a mode ignores it, and
+    /// Ovra then decides as at Full access.
+    pub auto_mode: bool,
     /// A research session without `WebSearch` ([`SessionInfo::no_web`]).
     pub no_web: bool,
     /// The model, effort and context to ask for ([`SessionInfo::model`],

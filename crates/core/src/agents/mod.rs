@@ -198,6 +198,9 @@ struct Session {
     cut: background::Cut,
     /// Ovra's long runs for it that have not ended (`long_runs`).
     long_runs: Vec<BackgroundJob>,
+    /// The runtime said Claude's auto mode decides this run's calls
+    /// (ADR 0032); until it does, Auto decides as Full access.
+    auto_mode: bool,
 }
 
 /// A session that has not ended, as the resource monitor sees it.
@@ -312,6 +315,7 @@ impl Sessions {
                 turn_error: false,
                 cut: background::Cut::default(),
                 long_runs: Vec::new(),
+                auto_mode: false,
                 spec: None,
                 aside: None,
                 asked_name: false,
@@ -424,6 +428,7 @@ impl Sessions {
             turn_error: false,
             cut: background::Cut::default(),
             long_runs: Vec::new(),
+            auto_mode: false,
             spec: None,
             aside: None,
             asked_name: false,
@@ -854,6 +859,15 @@ impl SessionView<'_> {
     }
     pub(crate) fn set_spec(&mut self, spec: AgentSpec) {
         self.session.spec = Some(spec);
+        // A new run reports its permission mode again.
+        self.session.auto_mode = false;
+    }
+    /// Whether Claude's auto mode decides this run's calls.
+    pub(crate) fn auto_mode(&self) -> bool {
+        self.session.auto_mode
+    }
+    pub(crate) fn set_auto_mode(&mut self, on: bool) {
+        self.session.auto_mode = on;
     }
     /// Marks a side question as being answered and returns what a stop
     /// wakes; `None` if one already is.
@@ -1251,7 +1265,7 @@ impl AgentHost {
         in_hook: bool,
     ) -> Result<(Decided, Option<String>), ()> {
         let core = self.sessions.core().ok_or(())?;
-        let (cwd, sandbox, mode, access) = self
+        let (cwd, sandbox, mode, access, auto_mode) = self
             .sessions
             .find(&self.session, |s| {
                 let info = s.info();
@@ -1260,6 +1274,7 @@ impl AgentHost {
                     info.sandbox,
                     info.mode,
                     info.access,
+                    s.auto_mode(),
                 )
             })
             .map_err(|_| ())?;
@@ -1306,8 +1321,13 @@ impl AgentHost {
         // hook, whose answer wraps it; not across repositories, whose
         // copies not every sandbox protects; and only while the sandbox
         // still works, else full access's own checks ask.
+        // Auto (ADR 0032): Claude's classifier decides what no rule of the
+        // person does, once the runtime said it runs in auto mode; until
+        // then, and for agents without it, Auto decides as Full access.
+        let full_like = matches!(access, Some(AccessLevel::FullAccess | AccessLevel::Auto));
+        let classifier = access == Some(AccessLevel::Auto) && auto_mode;
         let contained = in_hook
-            && access == Some(AccessLevel::FullAccess)
+            && full_like
             && tool.call.kind == ToolKind::Execute
             && !across
             && core.sandbox_contains_commands()
@@ -1324,6 +1344,24 @@ impl AgentHost {
                 Some((
                     PolicyAction::Auto,
                     crate::policy::full::CONTAINED_RULE.to_owned(),
+                )),
+                None,
+            ));
+        }
+        // In Claude's auto mode its classifier decides the commands and
+        // other tools no rule of the person's decides, before quiet mode
+        // or full access's checks would; file tools keep the exact path
+        // checks (keys, Ovra's data, agents' settings).
+        if classifier
+            && decided.is_none()
+            && !across
+            && !core.on_remote_machine()
+            && matches!(tool.call.kind, ToolKind::Execute | ToolKind::Other)
+        {
+            return Ok((
+                Some((
+                    PolicyAction::Auto,
+                    crate::policy::access::CLASSIFIER_RULE.to_owned(),
                 )),
                 None,
             ));
@@ -1353,10 +1391,7 @@ impl AgentHost {
         }
         // Full access runs what no rule decided, but the "Always asks" list
         // (ADR 0019, AC5); never across repositories, as quiet mode.
-        let full = decided.is_none()
-            && !across
-            && access == Some(crate::protocol::policy::AccessLevel::FullAccess)
-            && !core.on_remote_machine();
+        let full = decided.is_none() && !across && full_like && !core.on_remote_machine();
         if full {
             let copies = crate::orchestration::led_copies(&core, &self.session);
             let project_copies = core
@@ -1383,6 +1418,13 @@ impl AgentHost {
             );
         }
         Ok((decided, None))
+    }
+
+    /// The runtime started the agent in Claude's auto mode (`on`) or in
+    /// another permission mode, as the agent's first line says. Only then
+    /// does Auto leave a call to Claude's classifier (ADR 0032).
+    pub fn auto_mode(&self, on: bool) {
+        let _ = self.sessions.find(&self.session, |s| s.set_auto_mode(on));
     }
 
     /// The runtime ran the session as `report` says (`None`: without a
@@ -1507,6 +1549,9 @@ impl AgentHost {
     /// Returns what the project's policy says about the call: the hook also
     /// sees calls the user's own settings allow without asking, which never
     /// reach [`Self::ask`] unless the hook tells the CLI to ask.
+    /// Why the hook asks in auto mode about a call Ovra decides itself.
+    const OVRA_DECIDES: &'static str = "Ovra decides this call (ADR 0032).";
+
     pub async fn before_tool(&self, id: Option<&str>, tool: &ToolRequest) -> BeforeTool {
         let name = tool.name.as_str();
         if let Some(why) = self
@@ -1531,7 +1576,26 @@ impl AgentHost {
         };
         let mut contained = None;
         if !name.starts_with(crate::orchestration::IDE_TOOL_PREFIX) {
-            let refused = match self.policy_and_why(tool, true).map(|(d, _)| d) {
+            let auto_mode = self
+                .sessions
+                .find(&self.session, |s| s.auto_mode())
+                .unwrap_or(false);
+            let decided = self.policy_and_why(tool, true).map(|(d, _)| d);
+            // In Claude's auto mode a call the hook lets through is decided
+            // by the classifier alone, never by `Self::ask`: only what the
+            // classifier should decide goes on. Everything else is asked,
+            // so `Self::ask` decides it as without auto mode (its path
+            // checks, a lowered level, quiet mode's link check).
+            if auto_mode && matches!(verdict, BeforeTool::Proceed) {
+                match &decided {
+                    Ok(Some((PolicyAction::Auto, rule)))
+                        if rule == crate::policy::access::CLASSIFIER_RULE
+                            || rule == crate::policy::full::CONTAINED_RULE => {}
+                    Ok(Some((PolicyAction::Deny, _))) | Err(()) => {}
+                    _ => verdict = BeforeTool::Ask(Self::OVRA_DECIDES.to_owned()),
+                }
+            }
+            let refused = match decided {
                 Ok(Some((PolicyAction::Deny, rule))) => Some((
                     format!(
                         "The project's policy refuses this ({rule}). Ask the person if it is needed."
@@ -1895,6 +1959,13 @@ impl AgentHost {
             };
         }
         let (mut decided, full_asks) = match self.policy_and_why(&tool, false) {
+            // The CLI asks about a call its classifier should decide only
+            // when it would not run it: the person decides (ADR 0032).
+            Ok((Some((PolicyAction::Auto, rule)), _))
+                if rule == crate::policy::access::CLASSIFIER_RULE =>
+            {
+                (Ok(None), None)
+            }
             Ok((decided, why)) => (Ok(decided), why),
             Err(()) => (Err(()), None),
         };

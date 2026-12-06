@@ -795,3 +795,161 @@ async fn a_deny_rule_still_refuses_a_command_that_would_be_contained() {
         crate::agents::BeforeTool::Ask(_)
     ));
 }
+
+#[tokio::test]
+async fn auto_decides_as_full_access_until_the_agent_says_it_runs_in_auto_mode() {
+    let rules = json!({"rules": [
+        {"tool": "Bash", "match": "git push", "action": "deny"},
+        {"tool": "Edit", "match": "src/a.rs", "action": "ask"},
+    ]});
+    let lines = decided(Some("auto"), rules).await;
+    insta::assert_snapshot!(lines.join("\n"), @r#"
+    Read {"file_path":"src/a.rs"}: runs
+    Read {"file_path":"/etc/passwd"}: runs
+    Edit {"file_path":"src/a.rs"}: asks
+    Bash {"command":"git status"}: runs
+    Bash {"command":"npm test"}: runs
+    Bash {"command":"git push"}: refused
+    WebFetch {"url":"https://docs.rs/serde"}: runs
+    "#);
+}
+
+#[tokio::test]
+async fn in_auto_mode_claudes_check_decides_commands_and_ovra_keeps_its_rules() {
+    let (core, _audit) = running("auto").await;
+    let rules = json!({"method": "policy.set", "params": {"project": "p1", "policy": {
+        "rules": [{"tool": "Bash", "match": "rm -rf", "action": "deny"}]}}});
+    ok(&core, rules).await;
+    // A stricter project lowered the task; the person raises it again.
+    ok(&core, set_access("auto", &[])).await;
+    let host = host(&core);
+    host.auto_mode(true);
+    let before = |tool: &str, input: serde_json::Value| {
+        let host = host.clone();
+        let request = crate::fakes::tool(tool, input);
+        async move { host.before_tool(None, &request).await }
+    };
+    // Commands Full access would ask about go to Claude's own check: the
+    // hook neither allows nor asks.
+    for command in ["git push origin main", "gh pr list", "cd .. && ls"] {
+        assert!(
+            matches!(
+                before("Bash", json!({ "command": command })).await,
+                crate::agents::BeforeTool::Proceed
+            ),
+            "{command}"
+        );
+    }
+    // The person's deny rules still refuse.
+    assert!(matches!(
+        before("Bash", json!({"command": "rm -rf build"})).await,
+        crate::agents::BeforeTool::Deny(_)
+    ));
+    // If Claude asks Ovra anyway, nothing runs unasked: the person decides.
+    let mut rx = core.subscribe();
+    let asking = host.clone();
+    let request = crate::fakes::tool("Bash", json!({"command": "gh pr list"}));
+    let answer = tokio::spawn(async move { asking.ask(request, None, None).await });
+    loop {
+        if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+            Core::next_event(&mut rx).await
+        {
+            let deny = json!({"method": "permissions.answer",
+                "params": {"id": r.id.0, "decision": "deny"}});
+            ok(&core, deny).await;
+            break;
+        }
+    }
+    let answer = answer.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(answer.decision, Decision::Deny);
+    // File tools never go to the classifier: Ovra decides them, keeping
+    // the path checks (a key asks the person, an edit here runs).
+    let key = crate::fakes::tool("Read", json!({"file_path": "/home/me/.ssh/id_rsa"}));
+    assert!(matches!(
+        before("Read", json!({"file_path": "/home/me/.ssh/id_rsa"})).await,
+        crate::agents::BeforeTool::Ask(_)
+    ));
+    let asking = host.clone();
+    let answer = tokio::spawn(async move { asking.ask(key, None, None).await });
+    loop {
+        if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+            Core::next_event(&mut rx).await
+        {
+            let deny = json!({"method": "permissions.answer",
+                "params": {"id": r.id.0, "decision": "deny"}});
+            ok(&core, deny).await;
+            break;
+        }
+    }
+    let answer = answer.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(answer.decision, Decision::Deny);
+    let edit = json!({"file_path": "src/main.rs", "old_string": "a", "new_string": "b"});
+    assert!(matches!(
+        before("Edit", edit.clone()).await,
+        crate::agents::BeforeTool::Ask(_)
+    ));
+    let edit = crate::fakes::tool("Edit", edit);
+    assert_eq!(host.ask(edit, None, None).await.decision, Decision::Allow);
+    // Another permission mode reported: Auto decides as Full access again.
+    host.auto_mode(false);
+    let request = crate::fakes::tool("Bash", json!({"command": "npm test"}));
+    assert_eq!(
+        host.ask(request, None, None).await.decision,
+        Decision::Allow
+    );
+    // The person lowers the running task while Claude still runs in auto
+    // mode: its classifier no longer decides, Ovra asks.
+    host.auto_mode(true);
+    ok(&core, set_access("edit_files", &[])).await;
+    assert!(matches!(
+        before("Bash", json!({"command": "gh pr list"})).await,
+        crate::agents::BeforeTool::Ask(_)
+    ));
+}
+
+#[tokio::test]
+async fn only_auto_sessions_start_in_claudes_auto_mode() {
+    let mut auto = Vec::new();
+    for level in ["work_alone", "auto", "full_access", "bypass"] {
+        let agent = Arc::new(ScriptedAgent::default());
+        let core = Core::builder("test")
+            .projects(Arc::new(MemoryProjects::default()))
+            .agents(agent.clone())
+            .build();
+        project(&core).await;
+        let mut begin = start("x");
+        begin["params"]["access"] = json!(level);
+        ok(&core, begin).await;
+        let spec = super::lock_started(&agent, 0);
+        auto.push((spec.outside_sandbox, spec.auto_mode));
+    }
+    assert_eq!(
+        auto,
+        [(false, false), (true, true), (true, false), (true, false)]
+    );
+}
+
+#[tokio::test]
+async fn a_new_run_decides_as_full_access_until_it_says_it_runs_in_auto_mode() {
+    let (core, _audit) = running("auto").await;
+    let mut rx = core.subscribe();
+    host(&core).auto_mode(true);
+    ok(
+        &core,
+        json!({"method": "agents.stop", "params": {"session": "s1"}}),
+    )
+    .await;
+    until(&mut rx, AgentStatus::Stopped).await;
+    ok(
+        &core,
+        json!({"method": "agents.resume", "params": {"session": "s1", "prompt": "go on"}}),
+    )
+    .await;
+    until(&mut rx, AgentStatus::Idle).await;
+    // Still in auto mode, Ovra would put this to the person.
+    let request = crate::fakes::tool("Bash", json!({"command": "npm test"}));
+    assert_eq!(
+        host(&core).ask(request, None, None).await.decision,
+        Decision::Allow
+    );
+}

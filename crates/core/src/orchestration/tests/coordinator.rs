@@ -1434,8 +1434,8 @@ async fn a_phone_starts_tasks_through_the_coordinator_but_never_at_bypass() {
             .flatten(),
         other => panic!("{other:?}"),
     };
-    // The project's Bypass, and Bypass asked for, both become Full access
-    // (Auto once it lands) from the phone; the computer keeps Bypass.
+    // The project's Bypass, and Bypass asked for, both become Auto from
+    // the phone; the computer keeps Bypass.
     for (text, access) in [
         ("Add a dark theme", None),
         ("Add a light theme", Some("bypass")),
@@ -1446,7 +1446,7 @@ async fn a_phone_starts_tasks_through_the_coordinator_but_never_at_bypass() {
             .unwrap_or_else(|e| panic!("{e}"));
         next_line(&mut events).await;
         let (started, _) = next_line(&mut events).await;
-        assert_eq!(level_of(&started), Some(AccessLevel::FullAccess), "{text}");
+        assert_eq!(level_of(&started), Some(AccessLevel::Auto), "{text}");
     }
     core.handle(send("Add a blue theme", None))
         .await
@@ -1492,5 +1492,5 @@ async fn a_phone_starts_tasks_through_the_coordinator_but_never_at_bypass() {
     .unwrap_or_else(|e| panic!("{e}"));
     phone.handle(start).await.unwrap_or_else(|e| panic!("{e}"));
     let (started, _) = next_line(&mut events).await;
-    assert_eq!(level_of(&started), Some(AccessLevel::FullAccess));
+    assert_eq!(level_of(&started), Some(AccessLevel::Auto));
 }

@@ -485,13 +485,16 @@ async fn session(
     let line = launch::line(
         &executable,
         launch::with_servers(
-            launch::args(
-                &conversation,
-                spec.trusted,
-                spec.tools,
-                spec.mode == ovra_core::protocol::agents::SessionMode::Research,
-                !spec.no_web,
-                spec.level,
+            launch::with_mode(
+                launch::args(
+                    &conversation,
+                    spec.trusted,
+                    spec.tools,
+                    spec.mode == ovra_core::protocol::agents::SessionMode::Research,
+                    !spec.no_web,
+                    spec.level,
+                ),
+                &spec,
             ),
             &spec,
         )

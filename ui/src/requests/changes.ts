@@ -14,8 +14,8 @@ import { addServer } from "../servers/config";
 /** One change as the card shows it; `risk` is said in red under a change that loosens security. */
 export type ChangeLine = { text: string; risk: string | null };
 
-const OUTSIDE: AccessLevel[] = ["full_access", "bypass"];
-const ORDER: AccessLevel[] = ["ask_first", "edit_files", "work_alone", "full_access", "bypass"];
+const OUTSIDE: AccessLevel[] = ["auto", "full_access", "bypass"];
+const ORDER: AccessLevel[] = ["ask_first", "edit_files", "work_alone", "auto", "full_access", "bypass"];
 
 function looser(level: AccessLevel, than: AccessLevel | null | undefined): boolean {
   return ORDER.indexOf(level) > ORDER.indexOf(than ?? "ask_first");
@@ -122,7 +122,8 @@ async function applyOne(
       await transport.call({ method: "agents.set_access", params: { session: session.id, level: change.level } });
       return;
     case "new_tasks_access":
-      if (OUTSIDE.includes(change.level)) throw new Error("Full access and Bypass for new tasks are set in Settings.");
+      if (OUTSIDE.includes(change.level))
+        throw new Error("Auto, Full access and Bypass for new tasks are set in Settings.");
       await (await projectPolicy()).setNewTasks(change.level);
       return;
     case "rule": {

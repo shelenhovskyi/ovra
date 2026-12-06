@@ -300,7 +300,7 @@ async fn the_core_shows_the_level_and_keeps_only_the_switches() {
 }
 
 #[test]
-fn a_new_project_gets_bypass_in_the_app_and_elsewhere_works_alone_only_in_a_trusted_sandbox() {
+fn a_new_project_gets_auto_in_the_app_and_elsewhere_works_alone_only_in_a_trusted_sandbox() {
     use crate::services::SandboxStatus;
     let sandbox = |name: &str| SandboxStatus::Available {
         name: name.into(),
@@ -337,10 +337,10 @@ fn a_new_project_gets_bypass_in_the_app_and_elsewhere_works_alone_only_in_a_trus
     Some("unavailable"): EditFiles unsandboxed=true saved_answers=Some(false) suggested=true
     None: EditFiles unsandboxed=true saved_answers=Some(false) suggested=true
     "#);
-    // In the person's app, whatever the sandbox: bypass (owner, 2026-12-04).
+    // In the person's app, whatever the sandbox: Auto (ADR 0032).
     for sandbox in [Some(sandbox("bubblewrap, seccomp")), None] {
         let p = super::suggested(sandbox.as_ref(), true);
-        assert_eq!(super::level(&p), AccessLevel::Bypass);
+        assert_eq!(super::level(&p), AccessLevel::Auto);
         assert!(p.suggested);
     }
 }
@@ -373,11 +373,42 @@ fn bypass_is_set_and_ended_only_by_naming_a_level() {
     assert!(task.full_access && task.bypass && task.quiet && !task.ask_commands);
 }
 
+#[test]
+fn auto_is_set_and_ended_only_by_naming_a_level() {
+    let stored = super::kept(
+        switched((false, false), Some(AccessLevel::Auto)),
+        &Policy::default(),
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(super::level(&stored), AccessLevel::Auto);
+    assert!(stored.full_access && stored.auto && !stored.bypass);
+    // A client that does not know the field and sends back what it read keeps it.
+    let mut read = super::plain(stored.clone());
+    read.auto = false;
+    let kept = super::kept(read, &stored).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(super::level(&kept), AccessLevel::Auto);
+    // Bypass named ends it; changed switches end both.
+    let bypass = super::kept(switched((true, false), Some(AccessLevel::Bypass)), &stored)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(super::level(&bypass), AccessLevel::Bypass);
+    assert!(!bypass.auto);
+    let ask =
+        super::kept(switched((false, false), None), &stored).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(super::level(&ask), AccessLevel::AskFirst);
+    // A task at Auto runs as the person, on full access's switches and its own mark.
+    let task = super::for_task(Policy::default(), Some(AccessLevel::Auto));
+    assert!(task.full_access && task.auto && !task.bypass && task.quiet && !task.ask_commands);
+    assert!(AccessLevel::Auto.outside_sandbox());
+    assert!(
+        AccessLevel::WorkAlone < AccessLevel::Auto && AccessLevel::Auto < AccessLevel::FullAccess
+    );
+}
+
 #[tokio::test]
-async fn a_project_added_in_the_persons_app_starts_at_bypass() {
+async fn a_project_added_in_the_persons_app_starts_at_auto() {
     for (mode, level) in [
-        ("headless", AccessLevel::Bypass),
-        ("tauri", AccessLevel::Bypass),
+        ("headless", AccessLevel::Auto),
+        ("tauri", AccessLevel::Auto),
         ("remote", AccessLevel::EditFiles),
     ] {
         let core = Core::builder(mode)
@@ -419,7 +450,7 @@ async fn the_suggestion_holds_until_the_person_changes_the_level_or_opt_in() {
     let get = json!({"method": "policy.get", "params": {"project": "p1"}});
     let shown_now = call(get.clone()).await;
     assert!(shown_now.suggested);
-    assert_eq!(shown_now.levels.len(), 5);
+    assert_eq!(shown_now.levels.len(), 6);
     // Sending back what it read, with a rule, keeps the suggestion; the
     // levels a client sends are not stored.
     let mut with_rule = shown_now.clone();

@@ -91,6 +91,7 @@ const ICON: Record<AccessLevel, IconName> = {
   ask_first: "shield",
   edit_files: "text",
   work_alone: "shield-check",
+  auto: "shield-check",
   full_access: "shield-alert",
   bypass: "shield-alert",
 };

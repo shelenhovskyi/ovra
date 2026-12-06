@@ -698,6 +698,7 @@ fn spec() -> AgentSpec {
         person_env: Default::default(),
         outside_sandbox: false,
         contain_commands: false,
+        auto_mode: false,
         sandbox: SandboxProfile {
             more_work_dirs: Vec::new(),
             work_dir: ROOT.into(),

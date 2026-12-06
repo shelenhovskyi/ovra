@@ -296,6 +296,24 @@ pub(crate) fn session_args(
         .collect()
 }
 
+/// `args` with `--permission-mode auto` for a session at Auto (ADR 0032):
+/// Claude's own classifier then decides what Ovra's hook leaves open. Only
+/// a task's agent that runs as the person; research and coordinator
+/// sessions keep `default`, as their tool lists already hold them.
+pub(crate) fn with_mode(mut args: Vec<OsString>, spec: &AgentSpec) -> Vec<OsString> {
+    let auto = spec.auto_mode
+        && spec.outside_sandbox
+        && spec.mode != ovra_core::protocol::agents::SessionMode::Research
+        && spec.tools != Some(ToolRole::Coordinator);
+    if auto
+        && let Some(at) = args.iter().position(|a| a == "--permission-mode")
+        && let Some(mode) = args.get_mut(at + 1)
+    {
+        *mode = "auto".into();
+    }
+    args
+}
+
 /// `--model`, `--effort` and `--autocompact` for `level`; nothing for what
 /// it leaves to the account (`docs/specs/model-effort.md`).
 pub(crate) fn level_args(level: Level) -> Vec<OsString> {
@@ -739,6 +757,53 @@ pub(crate) mod tests {
         assert!(trusted.contains("--permission-prompt-tool stdio --permission-mode default"));
     }
 
+    #[test]
+    fn only_a_task_at_auto_runs_in_claudes_auto_mode() {
+        let mode = |spec: &AgentSpec| {
+            let args = with_mode(
+                args(
+                    &Conversation::New("id".into()),
+                    false,
+                    spec.tools,
+                    false,
+                    true,
+                    Level::default(),
+                ),
+                spec,
+            );
+            let at = args.iter().position(|a| a == "--permission-mode");
+            at.and_then(|at| args.get(at + 1))
+                .map(|m| m.to_string_lossy().into_owned())
+        };
+        let auto = AgentSpec {
+            outside_sandbox: true,
+            auto_mode: true,
+            ..spec()
+        };
+        assert_eq!(mode(&auto).as_deref(), Some("auto"));
+        // Not without running as the person, nor for coordinators and research.
+        for other in [
+            AgentSpec {
+                outside_sandbox: false,
+                ..auto.clone()
+            },
+            AgentSpec {
+                auto_mode: false,
+                ..auto.clone()
+            },
+            AgentSpec {
+                tools: Some(ToolRole::Coordinator),
+                ..auto.clone()
+            },
+            AgentSpec {
+                mode: SessionMode::Research,
+                ..auto.clone()
+            },
+        ] {
+            assert_eq!(mode(&other).as_deref(), Some("default"));
+        }
+    }
+
     pub(crate) fn spec() -> AgentSpec {
         AgentSpec {
             add_dirs: Vec::new(),
@@ -762,6 +827,7 @@ pub(crate) mod tests {
             person_env: Default::default(),
             outside_sandbox: false,
             contain_commands: false,
+            auto_mode: false,
             sandbox: ovra_core::services::SandboxProfile {
                 more_work_dirs: Vec::new(),
                 kind: ovra_core::services::ProfileKind::Agent,

@@ -1581,8 +1581,9 @@ async fn run(
     // Full access where a sandbox works: each command runs inside it, so
     // its text need not be read (`docs/specs/task-boundary.md`). Bypass
     // keeps nothing.
+    let access = sessions.find(id, |s| s.info().access)?;
     let contain_commands = outside_sandbox
-        && sessions.find(id, |s| s.info().access)? == Some(AccessLevel::FullAccess)
+        && matches!(access, Some(AccessLevel::FullAccess | AccessLevel::Auto))
         && core
             .as_ref()
             .is_some_and(crate::Core::sandbox_contains_commands);
@@ -1598,6 +1599,8 @@ async fn run(
     // which only directs workers.
     let tasks = mode != SessionMode::Research && launch.tools != Some(ToolRole::Coordinator);
     let person_env = person_env(ctx, core.as_ref(), &project, agent, unsandboxed && tasks).await;
+    // Auto: Claude's own auto mode decides its calls (ADR 0032).
+    let auto_mode = outside_sandbox && access == Some(AccessLevel::Auto);
     let spec = AgentSpec {
         session: id.clone(),
         agent,
@@ -1620,6 +1623,7 @@ async fn run(
         sandbox,
         outside_sandbox,
         contain_commands,
+        auto_mode,
         no_web,
         level,
         images,

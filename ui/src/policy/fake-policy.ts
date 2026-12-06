@@ -23,6 +23,8 @@ export class FakePolicyCore implements Transport {
   fullAccess = new Set<string>();
   /** Projects whose new tasks get bypass (`bypass`, with `full_access`). */
   bypass = new Set<string>();
+  /** Projects whose new tasks get Auto (`auto`, with `full_access`). */
+  auto = new Set<string>();
   /** Projects whose level of new tasks the core suggested (`Policy.suggested`). */
   suggested = new Set<string>();
   /** A `policy.set` with a rule whose tool is named here is refused with the message. */
@@ -79,6 +81,7 @@ export class FakePolicyCore implements Transport {
           unsandboxed_commands: this.unsandboxedCommands.has(project),
           full_access: this.fullAccess.has(project),
           bypass: this.bypass.has(project),
+          auto: this.auto.has(project),
         });
         if (this.suggested.has(project)) Object.assign(rules.data, { suggested: true });
         return () => rules as ResponseFor<R>;
@@ -99,39 +102,51 @@ export class FakePolicyCore implements Transport {
           expected?.saved_answers !== this.savedAnswers.get(project) ||
           (expected?.unsandboxed_commands === true) !== this.unsandboxedCommands.has(project) ||
           (expected?.full_access === true) !== this.fullAccess.has(project) ||
-          (expected?.bypass === true) !== this.bypass.has(project);
+          (expected?.bypass === true) !== this.bypass.has(project) ||
+          (expected?.auto === true) !== this.auto.has(project);
         if (expected && (changed || switches)) {
           return fail({ code: "conflict", message: "the policy changed since this change was built" });
         }
         // As the core (`access::kept`): a `full_access` sent is ignored; only a named level sets it.
         const was = this.fullAccess.has(project);
         const wasBypass = was && this.bypass.has(project);
+        const wasAuto = was && !wasBypass && this.auto.has(project);
         const before = wasBypass
           ? "bypass"
-          : was
-            ? "full_access"
-            : levelOfSwitches(this.quiet.has(project), this.askCommands.has(project));
+          : wasAuto
+            ? "auto"
+            : was
+              ? "full_access"
+              : levelOfSwitches(this.quiet.has(project), this.askCommands.has(project));
         const sent = levelOfSwitches(policy.quiet === true, policy.ask_commands === true);
         const switched =
           (policy.quiet === true) !== this.quiet.has(project) ||
           (policy.ask_commands === true) !== this.askCommands.has(project);
         let full = was && !switched;
         let bypass = wasBypass && full;
+        let auto = wasAuto && full;
         const wanted = policy.new_tasks;
         if (wanted === before) {
           full = was;
           bypass = wasBypass;
+          auto = wasAuto;
         } else if (wanted !== undefined) {
           if (switched && sent !== wanted) {
             return fail({ code: "bad_request", message: "new_tasks and the switches name different levels" });
           }
-          const apart = wanted === "full_access" || wanted === "bypass";
+          const apart = wanted === "full_access" || wanted === "bypass" || wanted === "auto";
           const { quiet, askCommands } = switchesOf(apart ? "work_alone" : wanted);
           policy = { ...policy, quiet: quiet ? true : undefined, ask_commands: askCommands ? true : undefined };
           full = apart;
           bypass = wanted === "bypass";
+          auto = wanted === "auto";
         }
-        policy = { ...policy, full_access: full ? true : undefined, bypass: bypass ? true : undefined };
+        policy = {
+          ...policy,
+          full_access: full ? true : undefined,
+          bypass: bypass ? true : undefined,
+          auto: auto ? true : undefined,
+        };
         this.rules.set(project, policy.rules);
         if (policy.quiet) this.quiet.add(project);
         else this.quiet.delete(project);
@@ -147,6 +162,8 @@ export class FakePolicyCore implements Transport {
         else this.fullAccess.delete(project);
         if (bypass) this.bypass.add(project);
         else this.bypass.delete(project);
+        if (auto) this.auto.add(project);
+        else this.auto.delete(project);
         this.emit({ type: "policy.changed", data: { project } });
         return () => this.reply(policy.rules, policy) as ResponseFor<R>;
       }
@@ -165,6 +182,7 @@ export class FakePolicyCore implements Transport {
       unsandboxed_commands?: boolean;
       full_access?: boolean;
       bypass?: boolean;
+      auto?: boolean;
     },
   ) {
     return {
@@ -178,6 +196,7 @@ export class FakePolicyCore implements Transport {
         ...(on.unsandboxed_commands ? { unsandboxed_commands: true } : {}),
         ...(on.full_access ? { full_access: true } : {}),
         ...(on.bypass ? { bypass: true } : {}),
+        ...(on.auto ? { auto: true } : {}),
       },
     };
   }

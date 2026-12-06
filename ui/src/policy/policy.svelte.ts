@@ -1,7 +1,7 @@
 // The open project's policy, kept current from `policy.changed`. Only the
 // person changes it, through `save`; the core checks every rule.
 
-import { LADDER, newTasksLevel, switchesOf } from "../access/levels";
+import { LADDER, newTasksLevel, outside, switchesOf } from "../access/levels";
 import type { AccessLevel, CoreEvent, Policy, PolicyRule, ProjectId } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 import { type Level, levelOf, switchesFor } from "./levels";
@@ -24,6 +24,8 @@ export class ProjectPolicy {
   fullAccess = $state(false);
   /** New tasks get bypass (`Policy.bypass`, on full access); set only by naming the level. */
   bypass = $state(false);
+  /** New tasks get Auto (`Policy.auto`, on full access); set only by naming the level. */
+  auto = $state(false);
   /** Whether saved answers and `auto` rules count without a sandbox: absent, as `unsandboxed`. */
   savedAnswersOn = $derived(this.savedAnswers ?? this.unsandboxed);
   /** The levels a task of the project may be given here, as the core says. */
@@ -67,6 +69,7 @@ export class ProjectPolicy {
       this.unsandboxedCommands = false;
       this.fullAccess = false;
       this.bypass = false;
+      this.auto = false;
       this.newTasks = "ask_first";
     }
     this.project = project;
@@ -128,7 +131,7 @@ export class ProjectPolicy {
     const now = this.switches();
     // Saved answers keep what they mean now: absent, they follow `unsandboxed` (ADR 0019).
     const savedAnswers = now.savedAnswers ?? now.unsandboxed;
-    const full = level === "full_access" || level === "bypass";
+    const full = outside(level);
     const switches = full ? {} : switchesOf(level);
     const next = policy(rules, {
       ...now,
@@ -138,6 +141,7 @@ export class ProjectPolicy {
       commands: unsandboxed && commands,
       fullAccess: full,
       bypass: level === "bypass",
+      auto: level === "auto",
     });
     await this.replace({ ...next, new_tasks: level }, policy(rules, now));
   }
@@ -195,6 +199,7 @@ export class ProjectPolicy {
       commands: this.unsandboxedCommands,
       fullAccess: this.fullAccess,
       bypass: this.bypass,
+      auto: this.auto,
     };
   }
 
@@ -225,6 +230,7 @@ export class ProjectPolicy {
     this.unsandboxedCommands = data.unsandboxed_commands === true;
     this.fullAccess = data.full_access === true;
     this.bypass = data.bypass === true;
+    this.auto = data.auto === true;
     this.newTasks = newTasksLevel(data);
     this.levels = data.levels ?? LADDER;
     this.suggested = data.suggested === true;
@@ -251,6 +257,8 @@ type Switches = {
   fullAccess: boolean;
   /** `Policy.bypass`, sent as stored as `fullAccess` is. */
   bypass: boolean;
+  /** `Policy.auto`, sent as stored as `fullAccess` is. */
+  auto: boolean;
 };
 
 /** A policy as the core keeps it: each switch only when on. */
@@ -264,6 +272,7 @@ function policy(rules: PolicyRule[], on: Switches): Policy {
     ...(on.commands ? { unsandboxed_commands: true } : {}),
     ...(on.fullAccess ? { full_access: true } : {}),
     ...(on.bypass ? { bypass: true } : {}),
+    ...(on.auto ? { auto: true } : {}),
   };
 }
 

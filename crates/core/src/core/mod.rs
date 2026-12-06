@@ -712,11 +712,11 @@ impl Core {
         self.inner.mode == "remote"
     }
 
-    /// Whether a project added now starts at Bypass (ADR 0024): in the
+    /// Whether a project added now starts at Auto (ADR 0032): in the
     /// person's own app, desktop or headless. Never on a remote machine;
     /// a core built for tests keeps ADR 0019's suggestion, so tests start
     /// from a level that asks.
-    fn suggests_bypass(&self) -> bool {
+    fn suggests_auto(&self) -> bool {
         matches!(self.inner.mode.as_str(), "tauri" | "headless")
     }
 
@@ -1049,7 +1049,7 @@ impl Core {
         let project = store.add(root)?;
         if !known.contains(&project.id) {
             let status = self.inner.sandbox.as_ref().map(|s| s.status());
-            let policy = crate::policy::access::suggested(status.as_ref(), self.suggests_bypass());
+            let policy = crate::policy::access::suggested(status.as_ref(), self.suggests_auto());
             store.set_policy(&project.id, &policy)?;
             let event = AuditEvent::PolicyChanged { policy };
             crate::audit::record(self, &project.id, None, event);

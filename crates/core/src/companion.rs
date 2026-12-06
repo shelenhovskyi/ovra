@@ -271,12 +271,14 @@ pub(crate) fn shows(event: &Event) -> bool {
 }
 
 /// The access level a task the phone starts gets, from the one it would
-/// get at the computer: never Bypass (ADR 0032, item 19), and never a
+/// get at the computer: never Bypass, which becomes Auto (ADR 0032), and never a
 /// level outside the sandbox on a machine that does not give one.
 pub(crate) fn capped(level: AccessLevel, remote: bool) -> AccessLevel {
     match level {
-        AccessLevel::Bypass | AccessLevel::FullAccess if remote => AccessLevel::WorkAlone,
-        AccessLevel::Bypass => AccessLevel::FullAccess,
+        AccessLevel::Bypass | AccessLevel::FullAccess | AccessLevel::Auto if remote => {
+            AccessLevel::WorkAlone
+        }
+        AccessLevel::Bypass => AccessLevel::Auto,
         other => other,
     }
 }

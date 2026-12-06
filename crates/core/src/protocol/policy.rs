@@ -60,6 +60,9 @@ pub enum AccessLevel {
     EditFiles,
     /// Commands run too, where a sandbox contains them.
     WorkAlone,
+    /// Outside the sandbox, as the person; Claude's own auto mode decides
+    /// each call, and only Ovra's switches ask (ADR 0032).
+    Auto,
     /// Outside the sandbox, as the person; the "Always asks" list still
     /// asks.
     FullAccess,
@@ -86,14 +89,14 @@ impl AccessLevel {
             Self::AskFirst => Some((false, false)),
             Self::EditFiles => Some((true, true)),
             Self::WorkAlone => Some((true, false)),
-            Self::FullAccess | Self::Bypass => None,
+            Self::Auto | Self::FullAccess | Self::Bypass => None,
         }
     }
 
     /// Whether the task's agent runs outside the sandbox, as the person:
-    /// full access and bypass.
+    /// auto, full access and bypass.
     pub fn outside_sandbox(self) -> bool {
-        matches!(self, Self::FullAccess | Self::Bypass)
+        matches!(self, Self::Auto | Self::FullAccess | Self::Bypass)
     }
 }
 
@@ -138,6 +141,10 @@ pub struct Policy {
     /// through `new_tasks`, as `full_access` is.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bypass: bool,
+    /// New tasks get Auto (ADR 0032), on full access's switches: set only
+    /// through `new_tasks`, as `full_access` is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto: bool,
     /// The access level of the project's new tasks: another name for
     /// `quiet` and `ask_commands`, which is all that is stored and all a
     /// decision reads. The core always sends it. In `policy.set` it sets

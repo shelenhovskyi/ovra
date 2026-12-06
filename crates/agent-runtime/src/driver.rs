@@ -212,7 +212,13 @@ impl Driver {
                 tools,
                 mut passport,
                 session,
+                permission_mode,
             } => {
+                // Auto leaves calls to Claude's classifier only once the
+                // agent says it runs in auto mode (ADR 0032).
+                if let Some(mode) = permission_mode {
+                    self.host.auto_mode(mode == "auto");
+                }
                 // A resume continues the new conversation, not the cleared one.
                 if self.cleared
                     && let Some(id) = session

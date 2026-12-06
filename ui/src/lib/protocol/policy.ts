@@ -28,10 +28,11 @@ export type PolicyRule = {
 };
 
 /**
- * How much a task's agent does without asking (ADR 0019, ADR 0024), from the strictest; a session's
- * level decides its calls in place of the project's `quiet` and `ask_commands`.
+ * How much a task's agent does without asking (ADR 0019, ADR 0024, ADR 0032), from the strictest; a
+ * session's level decides its calls in place of the project's `quiet` and `ask_commands`. `auto`: Claude's
+ * own auto mode decides, and only Ovra's switches ask.
  */
-export type AccessLevel = "ask_first" | "edit_files" | "work_alone" | "full_access" | "bypass";
+export type AccessLevel = "ask_first" | "edit_files" | "work_alone" | "auto" | "full_access" | "bypass";
 
 /** A project's rules; the empty policy asks about everything. */
 export type Policy = {
@@ -59,6 +60,8 @@ export type Policy = {
   full_access?: boolean;
   /** New tasks get bypass (ADR 0024), on full access: set only through `new_tasks`, as `full_access`. */
   bypass?: boolean;
+  /** New tasks get Auto (ADR 0032), on full access: set only through `new_tasks`, as `full_access`. */
+  auto?: boolean;
   /**
    * The access level of the project's new tasks: another name for `quiet` and `ask_commands`
    * (`ask_first`: no quiet; `edit_files`: both; `work_alone`: quiet alone), which is all that is stored.

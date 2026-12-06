@@ -331,8 +331,10 @@ async fn what_a_phone_interrupt_refuses_is_recorded_as_the_phones() {
 #[test]
 fn a_phone_task_never_runs_at_bypass_nor_outside_the_sandbox_on_a_remote_machine() {
     use super::capped;
-    use crate::protocol::policy::AccessLevel::{AskFirst, Bypass, FullAccess, WorkAlone};
-    assert_eq!(capped(Bypass, false), FullAccess);
+    use crate::protocol::policy::AccessLevel::{AskFirst, Auto, Bypass, FullAccess, WorkAlone};
+    assert_eq!(capped(Bypass, false), Auto);
+    assert_eq!(capped(Auto, false), Auto);
+    assert_eq!(capped(Auto, true), WorkAlone);
     assert_eq!(capped(FullAccess, false), FullAccess);
     assert_eq!(capped(AskFirst, false), AskFirst);
     assert_eq!(capped(Bypass, true), WorkAlone);

@@ -14,6 +14,7 @@ export const LEVEL_NAMES: Record<AccessLevel, string> = {
   ask_first: "Ask first",
   edit_files: "Edit files",
   work_alone: "Work alone",
+  auto: "Auto",
   full_access: "Full access",
   bypass: "Bypass",
 };
@@ -35,6 +36,9 @@ export function levelLine(level: AccessLevel, here: Here, counts: boolean, comma
       // Without a sandbox, plain commands run only after the second press (AC6, `unsandboxed_commands`).
       if (here.sandbox) return "Edits a copy and runs commands.";
       return commands ? "Edits a copy and runs plain commands." : "Edits a copy and runs commands that only read.";
+    case "auto":
+      // ADR 0032: Claude's own auto mode decides; Ovra's switches ask.
+      return "Works as you. Asks about risky steps.";
     case "full_access":
       // A full-access task starts outside the sandbox (AC5c); one raised while it runs leaves at its next start.
       return here.sandbox ? "Works as you, outside the sandbox." : "Works as you, on the whole computer.";
@@ -71,6 +75,8 @@ export function riskSentence(level: AccessLevel, here: Here, levelsCount: boolea
         : `On ${here.computer}, levels work only after you say yes. Then the agent edits a copy without asking.`;
     case "work_alone":
       return here.sandbox ? null : sandboxSentence(here);
+    case "auto":
+      return `${AUTO_RISK}${direct ? " There is no copy to discard." : ""}${here.sandbox ? " A task leaves the sandbox from its next start." : ""}`;
     case "full_access":
       return `The agent can change or delete anything you can and use the network, without asking.${direct ? " There is no copy to discard." : ""}${here.sandbox ? " A task leaves the sandbox from its next start." : ""}`;
     case "bypass":
@@ -91,6 +97,10 @@ export const SCHEDULED = "Scheduled tasks run at Work alone.";
 export function confirmLabel(level: AccessLevel): string {
   return level === "full_access" ? "Give full access" : `Use ${LEVEL_NAMES[level]}`;
 }
+
+/** Auto's risk sentence (ADR 0032): Claude's own check decides, and it can be wrong. */
+const AUTO_RISK =
+  "The agent works as you without asking. Claude's check stops risky steps, such as a force push or sending a key out; it can miss one.";
 
 /** Bypass's risk sentence: what Full access still asks about runs too. */
 const BYPASS_RISK =
