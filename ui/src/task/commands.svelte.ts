@@ -1,96 +1,115 @@
-// The person's `!` commands per session (docs/specs/person-commands.md): the
-// reply box runs one, the conversation shows the ones that still wait to go to
-// the agent, are running, or were left out since the person's last message.
-// What went to the agent shows in the transcript as Ovra's note instead. One
-// instance per transport.
+// The person's `!` commands (docs/specs/person-commands.md), per task session
+// or per project for the Coordinator's box: the reply box runs one, the
+// conversation shows the ones that still wait to go to the agent, are
+// running, or were left out since the person's last message. What went to a
+// task's agent shows in the transcript as Ovra's note instead; the
+// Coordinator's conversation keeps them in place. One instance per transport.
 
 import { SvelteMap } from "svelte/reactivity";
-import type { CoreEvent, RunEnd, RunId, RunInfo, SessionId } from "../lib/protocol";
+import type { CoreEvent, RunEnd, RunId, RunInfo, RunsAt } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 
 /** A reply that is a command: `!` first, then the command. */
 export function commandOf(reply: string): string | null {
-  return reply.startsWith("!") ? reply.slice(1).trim() : null;
+  const text = reply.trimStart();
+  return text.startsWith("!") ? text.slice(1).trim() : null;
+}
+
+/** Where a run belongs, from the run itself. */
+export function atOf(run: RunsAt): RunsAt {
+  return "session" in run ? { session: run.session } : { project: run.project };
+}
+
+function key(at: RunsAt): string {
+  return "session" in at ? `s:${at.session}` : `p:${at.project}`;
 }
 
 export class TaskCommands {
-  readonly bySession = new SvelteMap<SessionId, RunInfo[]>();
+  readonly #runs = new SvelteMap<string, RunInfo[]>();
   /** Runs left out before the person's last message: no longer shown. */
-  readonly #gone = new Set<RunId>();
-  readonly #loaded = new Set<SessionId>();
+  readonly #gone = new Set<string>();
+  readonly #loaded = new Set<string>();
 
   constructor(private readonly transport: Transport) {
     transport.onEvent((event) => this.apply(event));
   }
 
-  /** The runs the conversation shows, oldest first. */
-  shown(session: SessionId): RunInfo[] {
-    return (this.bySession.get(session) ?? []).filter((r) => r.to_agent !== "sent" && !this.#gone.has(r.id));
+  /** The runs a task's conversation shows, oldest first: what went is in the transcript. */
+  shown(at: RunsAt): RunInfo[] {
+    return this.all(at).filter((r) => r.to_agent !== "sent" && !this.#gone.has(`${key(at)}#${r.id}`));
   }
 
-  /** A command of the session runs now. */
-  running(session: SessionId): boolean {
-    return (this.bySession.get(session) ?? []).some((r) => r.state.state === "running");
+  /** Every run the core still keeps there, oldest first. */
+  all(at: RunsAt): RunInfo[] {
+    return this.#runs.get(key(at)) ?? [];
   }
 
-  /** Reads the session's runs once, for a window that opened after they started. */
-  async load(session: SessionId): Promise<void> {
-    if (this.#loaded.has(session)) return;
-    this.#loaded.add(session);
-    const answer = await this.transport.call({
-      method: "shell.list",
-      params: { session },
-    });
+  /** The commands run there, newest last, each once: what Up and Down in the box go through. */
+  history(at: RunsAt): string[] {
+    const seen: string[] = [];
+    for (const run of this.all(at)) {
+      const at = seen.indexOf(run.command);
+      if (at >= 0) seen.splice(at, 1);
+      seen.push(run.command);
+    }
+    return seen;
+  }
+
+  /** A command runs there now. */
+  running(at: RunsAt): boolean {
+    return this.all(at).some((r) => r.state.state === "running");
+  }
+
+  /** Reads the runs once, for a window that opened after they started. */
+  async load(at: RunsAt): Promise<void> {
+    const k = key(at);
+    if (this.#loaded.has(k)) return;
+    this.#loaded.add(k);
+    const answer = await this.transport.call({ method: "shell.list", params: at });
     for (const run of answer.data.runs) this.put(run);
   }
 
-  async run(session: SessionId, command: string): Promise<void> {
-    const answer = await this.transport.call({
-      method: "shell.run",
-      params: { session, command },
-    });
+  async run(at: RunsAt, command: string): Promise<void> {
+    const answer = await this.transport.call({ method: "shell.run", params: { ...at, command } });
     this.put(answer.data);
   }
 
-  async stop(session: SessionId, run: RunId): Promise<void> {
-    await this.transport.call({
-      method: "shell.stop",
-      params: { session, run },
-    });
+  async stop(at: RunsAt, run: RunId): Promise<void> {
+    await this.transport.call({ method: "shell.stop", params: { ...at, run } });
   }
 
-  async leaveOut(session: SessionId, run: RunId): Promise<void> {
-    await this.transport.call({
-      method: "shell.leave_out",
-      params: { session, run },
-    });
+  async leaveOut(at: RunsAt, run: RunId): Promise<void> {
+    await this.transport.call({ method: "shell.leave_out", params: { ...at, run } });
   }
 
   /** The person sent a message: what they left out before it is done with. */
-  sent(session: SessionId): void {
-    for (const run of this.bySession.get(session) ?? []) if (run.to_agent === "left_out") this.#gone.add(run.id);
-    this.bySession.set(session, [...(this.bySession.get(session) ?? [])]);
+  sent(at: RunsAt): void {
+    const k = key(at);
+    for (const run of this.all(at)) if (run.to_agent === "left_out") this.#gone.add(`${k}#${run.id}`);
+    this.#runs.set(k, [...this.all(at)]);
   }
 
   apply(event: CoreEvent): void {
     if (event.type === "shell.changed") this.put(event.data);
     else if (event.type === "shell.output") {
-      const { session, run, lines } = event.data;
-      const runs = this.bySession.get(session);
+      const { run, lines } = event.data;
+      const k = key(atOf(event.data));
+      const runs = this.#runs.get(k);
       if (!runs?.some((r) => r.id === run)) return;
-      this.bySession.set(
-        session,
+      this.#runs.set(
+        k,
         runs.map((r) => (r.id === run ? kept(r, lines) : r)),
       );
     }
   }
 
   private put(run: RunInfo): void {
-    const runs = this.bySession.get(run.session) ?? [];
+    const k = key(atOf(run));
+    const runs = this.#runs.get(k) ?? [];
     const at = runs.findIndex((r) => r.id === run.id);
     const next = at < 0 ? [...runs, run] : runs.map((r, i) => (i === at ? run : r));
-    this.bySession.set(
-      run.session,
+    this.#runs.set(
+      k,
       next.sort((a, b) => a.id - b.id),
     );
   }

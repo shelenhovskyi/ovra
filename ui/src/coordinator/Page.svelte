@@ -41,6 +41,8 @@ import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
+import CommandRuns from "../task/CommandRuns.svelte";
+import { taskCommands } from "../task/commands.svelte";
 import { peeking, peeks } from "../viewers/peek.svelte";
 import Answered from "./Answered.svelte";
 import Box from "./Box.svelte";
@@ -78,6 +80,12 @@ $effect(() => {
   if (project) plans.watch(project.id);
 });
 const all = $derived(project ? threads.entries(project.id) : []);
+const commands = taskCommands(transport);
+$effect(() => {
+  if (project) void commands.load({ project: project.id }).catch(() => {});
+});
+/** The person's `!` commands, each after the line that was last when it ran. */
+const runs = $derived(project ? commands.all({ project: project.id }) : []);
 /** The person started over: the lines before stay, folded, until they ask for them. */
 const fresh = $derived(sinceFresh(all));
 /** What it remembers now: a "Remembered" line keeps its Forget while its note is there. */
@@ -93,6 +101,10 @@ let earlier = $state(false);
 /** The last line when the person started over in this window: Undo takes back the start over after it, until they write again. */
 let undoable = $state<number | null>(null);
 const entries = $derived(earlier ? all : fresh.now);
+/** Commands run before the conversation's first line: after the greeting, unless earlier lines are folded away. */
+const firstRuns = $derived(entries[0]?.id === all[0]?.id ? runs.filter((r) => r.after_seq === 0) : []);
+/** Commands run after a line not here yet: at the end. */
+const lastRuns = $derived(runs.filter((r) => r.after_seq > (entries.at(-1)?.id ?? 0)));
 const canUndo = $derived(
   fresh.fresh !== null && undoable !== null && fresh.fresh.id > undoable && !fresh.now.some((e) => e.kind === "you"),
 );
@@ -620,6 +632,7 @@ export function focus(): void {
               </p>
             {/if}
           </li>
+          {#if firstRuns.length > 0}<li class="ran"><CommandRuns runs={firstRuns} agent="the Coordinator" /></li>{/if}
           {#each entries as entry (entry.id)}
             {#if entry.kind === "fresh"}
               <li class="divider" data-entry={entry.id} tabindex="-1" data-testid="coordinator-divider" data-forgets>
@@ -784,7 +797,10 @@ export function focus(): void {
                 <p>Could not start it: {entry.message}</p>
               </li>
             {/if}
+            {@const ran = runs.filter((r) => r.after_seq === entry.id)}
+            {#if ran.length > 0}<li class="ran"><CommandRuns runs={ran} agent="the Coordinator" /></li>{/if}
           {/each}
+          {#if lastRuns.length > 0}<li class="ran"><CommandRuns runs={lastRuns} agent="the Coordinator" /></li>{/if}
           {#if thinking}
             <!-- Not read out: the answer that follows is (one action, one announcement). -->
             <li class="said" data-testid="coordinator-thinking" aria-hidden="true" in:rise={{ y: 0 }}>

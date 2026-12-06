@@ -1,6 +1,6 @@
 ---
 source: crates/core/src/protocol/shell.rs
-expression: "serde_json::json!({\n    \"requests\":\n    [Request::Shell(ShellRequest::Run { session: s(), command: \"ls\".into() }),\n    Request::Shell(ShellRequest::Stop { session: s(), run: RunId(3) }),\n    Request::Shell(ShellRequest::LeaveOut { session: s(), run: RunId(3) }),\n    Request::Shell(ShellRequest::List { session: s() }),], \"responses\":\n    [Response::Shell(ShellResponse::Run(run.clone())),\n    Response::Shell(ShellResponse::Runs { runs: vec![run.clone()] }),],\n    \"events\":\n    [Event::from(ShellEvent::Output\n    { session: s(), run: RunId(3), lines: vec![\"ok\".into()] }),\n    Event::from(ShellEvent::Changed(RunInfo\n    { state: RunState::Running, to_agent: ToAgent::Waits, ..run.clone() })),\n    Event::from(ShellEvent::Changed(RunInfo\n    {\n        state: RunState::Ended\n        { end: RunEnd::NotRun { reason: \"no sandbox\".into() }, ms: 0 },\n        to_agent: ToAgent::LeftOut, ..run.clone()\n    })),\n    Event::from(ShellEvent::Changed(RunInfo\n    {\n        state: RunState::Ended\n        { end: RunEnd::TimedOut { after_s: 3600 }, ms: 3_600_000 }, to_agent:\n        ToAgent::Sent, ..run\n    })),],\n})"
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Shell(ShellRequest::Run { at: s(), command: \"ls\".into() }),\n    Request::Shell(ShellRequest::Stop { at: s(), run: RunId(3) }),\n    Request::Shell(ShellRequest::LeaveOut { at: s(), run: RunId(3) }),\n    Request::Shell(ShellRequest::List { at: s() }),\n    Request::Shell(ShellRequest::Run\n    { at: p(), command: \"git status\".into() }),\n    Request::Shell(ShellRequest::List { at: p() }),], \"responses\":\n    [Response::Shell(ShellResponse::Run(run.clone())),\n    Response::Shell(ShellResponse::Runs { runs: vec![run.clone()] }),],\n    \"events\":\n    [Event::from(ShellEvent::Output\n    { at: s(), run: RunId(3), lines: vec![\"ok\".into()] }),\n    Event::from(ShellEvent::Changed(RunInfo\n    { state: RunState::Running, to_agent: ToAgent::Waits, ..run.clone() })),\n    Event::from(ShellEvent::Changed(RunInfo\n    {\n        state: RunState::Ended\n        { end: RunEnd::NotRun { reason: \"no sandbox\".into() }, ms: 0 },\n        to_agent: ToAgent::LeftOut, ..run.clone()\n    })),\n    Event::from(ShellEvent::Changed(RunInfo\n    {\n        state: RunState::Ended\n        { end: RunEnd::TimedOut { after_s: 3600 }, ms: 3_600_000 }, to_agent:\n        ToAgent::Sent, ..run.clone()\n    })),\n    Event::from(ShellEvent::Output\n    { at: p(), run: RunId(4), lines: vec![\"M a.rs\".into()] }),\n    Event::from(ShellEvent::Changed(RunInfo { at: p(), ..run })),],\n})"
 ---
 {
   "events": [
@@ -77,6 +77,39 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Shell(ShellRe
         "to_agent": "sent"
       },
       "type": "shell.changed"
+    },
+    {
+      "data": {
+        "lines": [
+          "M a.rs"
+        ],
+        "project": "p1",
+        "run": 4
+      },
+      "type": "shell.output"
+    },
+    {
+      "data": {
+        "after_seq": 7,
+        "command": "pnpm test auth",
+        "dropped": 12,
+        "id": 3,
+        "lines": [
+          "Tests  1 failed"
+        ],
+        "project": "p1",
+        "started_ms": 1700000000000,
+        "state": {
+          "end": {
+            "code": 1,
+            "kind": "exited"
+          },
+          "ms": 4200,
+          "state": "ended"
+        },
+        "to_agent": "waits"
+      },
+      "type": "shell.changed"
     }
   ],
   "requests": [
@@ -105,6 +138,19 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Shell(ShellRe
       "method": "shell.list",
       "params": {
         "session": "s1"
+      }
+    },
+    {
+      "method": "shell.run",
+      "params": {
+        "command": "git status",
+        "project": "p1"
+      }
+    },
+    {
+      "method": "shell.list",
+      "params": {
+        "project": "p1"
       }
     }
   ],

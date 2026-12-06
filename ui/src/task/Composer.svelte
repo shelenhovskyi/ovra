@@ -22,6 +22,8 @@ import LevelChip from "../levels/LevelChip.svelte";
 import type { SessionInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
+import { CommandHistory } from "./command-history";
+import { taskCommands } from "./commands.svelte";
 import type { OpenTask } from "./open-task.svelte";
 
 let {
@@ -69,6 +71,8 @@ const known = $derived(latestPassport(task.messages ?? [])?.passport.commands ??
 const placeholder = $derived(task.canCommand ? `Message ${agent}, or ! to run a command` : `Message ${agent}`);
 /** The reply runs as a command: no `/` or `@` menus, which would get in the way of shell text. */
 const command = $derived(task.command !== null);
+/** Up and Down in a one-line command go through the commands run in this task. */
+const history = new CommandHistory(() => taskCommands(transport).history({ session: session.id }));
 
 /** Puts focus in the field, as after "Edit" of a queued message. */
 export function focus(): void {
@@ -82,11 +86,21 @@ function refresh(): void {
 
 /** Enter sends; Shift+Enter is a new line, and Enter that ends an IME composition is not a send. */
 function onkeydown(event: KeyboardEvent): void {
-  if (slash?.keydown(event) || context?.keydown(event)) return;
+  if (command) {
+    const back = history.key(event, task.reply);
+    if (back !== null) {
+      event.preventDefault();
+      task.reply = back;
+      return;
+    }
+  } else if (slash?.keydown(event) || context?.keydown(event)) return;
   const composing = event.isComposing || event.keyCode === 229;
   if ((event.code === "Enter" || event.code === "NumpadEnter") && !event.shiftKey && !composing) {
     event.preventDefault();
-    if (task.canSend) void task.send();
+    if (task.canSend) {
+      history.reset();
+      void task.send();
+    }
   }
 }
 </script>
@@ -164,15 +178,18 @@ function onkeydown(event: KeyboardEvent): void {
       <button
         type="submit"
         class="btn primary icon send"
+        class:run={command}
         aria-label={task.sendLabel}
         title={task.sendTitle ?? task.sendLabel}
-        disabled={!task.canSend}><Icon name="send" /></button
+        disabled={!task.canSend}><Icon name={command ? "play" : "send"} /></button
       >
     </div>
   </form>
   {#if command}
     <p class="hint" data-testid="command-hint">
-      {task.commandRuns ? "Another command of this task runs: stop it or wait for it." : "Runs in this task's folder. Its output goes to the agent with your next message."}
+      {task.commandRuns
+        ? "Another command of this task runs: stop it or wait for it."
+        : `Runs in this task's folder; ${agent} sees the output with your next message. Up for earlier commands.`}
     </p>
   {/if}
   {#if task.error}<p class="error" role="alert">{task.error}</p>{/if}
@@ -195,12 +212,23 @@ function onkeydown(event: KeyboardEvent): void {
     border: 1px solid var(--ctl-edge);
     border-radius: var(--r-xl);
   }
-  .box:focus-within,
-  .box.command {
+  .box:focus-within {
     border-color: var(--accent);
+  }
+  /* A command reads as code, and the box says so before Enter, not after: its own colour, not the focus one. */
+  .box.command {
+    background: color-mix(in srgb, var(--warn-soft) 60%, var(--s1));
+    border-color: var(--warn);
+    box-shadow: 0 0 0 1px var(--warn);
   }
   .box.command textarea {
     font-family: var(--mono);
+    font-size: 13px;
+  }
+  .send.run {
+    color: var(--page);
+    background: var(--warn);
+    border-color: var(--warn);
   }
   .mode {
     display: inline-flex;
@@ -210,8 +238,8 @@ function onkeydown(event: KeyboardEvent): void {
     padding: 0 var(--sp-2);
     height: var(--ctl-sm);
     font: var(--t-caption);
-    color: var(--accent);
-    background: var(--accent-soft);
+    color: var(--warn);
+    background: var(--warn-soft);
     border-radius: var(--r-control);
     white-space: nowrap;
   }

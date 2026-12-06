@@ -299,9 +299,9 @@ it("offers no going back in a task's coordinator, and asks for no checkpoints th
   });
   const { task } = await openTask(core);
   expect(task.goesBack).toBe(false);
-  // It only reads: `!` is plain text there, and its field does not offer it.
+  // It only reads, but a `!` command is the person's own: it runs there too (owner 2026-12-06).
   task.reply = "!ls";
-  expect([task.canCommand, task.command]).toEqual([false, null]);
+  expect([task.canCommand, task.command]).toEqual([true, "ls"]);
   task.watchCheckpoints();
   expect(core.sent("agents.checkpoints")).toHaveLength(0);
   expect(task.checkpoints).toBeUndefined();
@@ -567,34 +567,34 @@ it("runs a reply that starts with ! as a command, and hides what was left out on
   core.finishRun(1, { kind: "exited", code: 1 }, ["1 failed"]);
   await settle();
   expect(task.canSend).toBe(true);
-  expect(commands.shown("s1").map((r) => [r.lines, r.to_agent])).toEqual([[["1 failed"], "waits"]]);
-  await commands.leaveOut("s1", 1);
+  expect(commands.shown({ session: "s1" }).map((r) => [r.lines, r.to_agent])).toEqual([[["1 failed"], "waits"]]);
+  await commands.leaveOut({ session: "s1" }, 1);
   await settle();
-  expect(commands.shown("s1").map((r) => r.to_agent)).toEqual(["left_out"]);
+  expect(commands.shown({ session: "s1" }).map((r) => r.to_agent)).toEqual(["left_out"]);
   task.reply = "go on";
   expect(task.command).toBeNull();
   await task.send();
   await settle();
-  expect(commands.shown("s1")).toEqual([]);
+  expect(commands.shown({ session: "s1" })).toEqual([]);
 });
 
-it("keeps ! as plain text in a research task", async () => {
+it("runs ! as a command in a research task too: the command is the person's own", async () => {
   const core = new FakeAgentCore();
   const info = core.addSession("p1", "Read", { state: "idle" });
   info.mode = "research";
   const { task } = await openTask(core);
-  task.reply = "!ls";
-  expect([task.canCommand, task.command, task.sendLabel]).toEqual([false, null, "Send"]);
+  task.reply = " ! ls";
+  expect([task.canCommand, task.command, task.sendLabel]).toEqual([true, "ls", "Run"]);
 });
 
 it("keeps the last 400 lines of a long command, counting the rest", async () => {
   const core = session({ state: "idle" });
   await openTask(core);
   const commands = taskCommands(core);
-  await commands.run("s1", "pnpm dev");
+  await commands.run({ session: "s1" }, "pnpm dev");
   for (let i = 0; i < 5; i++)
     core.emit({ type: "shell.output", data: { session: "s1", run: 1, lines: Array.from({ length: 100 }, () => "x") } });
-  const [run] = commands.shown("s1");
+  const [run] = commands.shown({ session: "s1" });
   expect([run?.lines.length, run?.dropped]).toEqual([400, 100]);
 });
 

@@ -886,3 +886,48 @@ it("says each change of the plan in the conversation, and Change opens the plan"
   expect(memoryPage.view).toBe("plan");
   memoryPage.open = false;
 });
+
+it("runs ! in the Coordinator's box as a command in the project's folder, shows its output and sends it with the next message", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const field = target.querySelector<HTMLTextAreaElement>("#coordinator-dock");
+  if (!field) throw new Error("no field");
+  field.value = "! ls";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  await settle();
+  // The box turns into a command line before Enter: its own chip, Run instead of Start, no task chips.
+  const box = field.closest("form");
+  expect(box?.classList.contains("command")).toBe(true);
+  expect(box?.querySelector("[data-testid=command-chip]")?.textContent?.trim()).toBe("Command");
+  expect(box?.querySelector("[type=submit]")?.textContent?.trim()).toBe("Run");
+  expect(box?.querySelector('[aria-label="How this task runs"]')).toBeNull();
+  field.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
+  await settle();
+  expect(core.sent("shell.run").map((c) => c.params)).toEqual([{ project: "p1", command: "ls" }]);
+  expect(core.sent("coordinator.send")).toEqual([]);
+  expect(field.value).toBe("");
+  core.finishRun(1, { kind: "exited", code: 0 }, ["README.md", "src"]);
+  await settle();
+  const run = target.querySelector("[data-testid=command-run]");
+  expect(run?.querySelector(".command")?.textContent).toContain("ls");
+  expect(run?.querySelector("pre")?.textContent).toBe("README.md\nsrc");
+  expect(run?.textContent).toContain("Goes to the Coordinator with your next message");
+
+  // Up brings the last command back.
+  field.value = "!";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowUp", bubbles: true }));
+  await settle();
+  expect(field.value).toBe("!ls");
+
+  type(field, "What is in it?");
+  await settle();
+  expect(core.sent("coordinator.send")[0]?.params.text).toBe("What is in it?");
+  // The block stays where it ran, and says the output went.
+  expect(target.querySelector("[data-testid=command-run]")?.textContent).toContain(
+    "Went to the Coordinator with your message",
+  );
+});

@@ -9,7 +9,7 @@ use crate::fakes::{
     FakeDevServers, FakeNetProxy, MemoryAudit, MemoryFs, MemoryProjects, ScriptedAgent, Step,
 };
 use crate::protocol::audit::{AuditEvent, AuditLogEvent};
-use crate::protocol::shell::{RunEnd, RunId, RunInfo, RunState, ShellResponse, ToAgent};
+use crate::protocol::shell::{RunEnd, RunId, RunInfo, RunState, RunsAt, ShellResponse, ToAgent};
 use crate::protocol::{ErrorCode, ProtocolError, Request, Response};
 use crate::services::SetupEnd;
 
@@ -340,8 +340,23 @@ async fn bad_commands_and_sessions_are_refused() {
             "project": "p1", "agent": "claude", "mode": "research", "prompt": "Read"}}),
     )
     .await;
+    let gone = json!({"method": "shell.run", "params": {"project": "p9", "command": "ls"}});
+    assert_eq!(code(call(&f.core, gone).await), ErrorCode::NotFound);
+}
+
+#[tokio::test]
+async fn a_research_task_runs_the_persons_commands_too() {
+    // The command is the person's, as in their own terminal: an agent that
+    // only reads does not stop them (owner 2026-12-06).
+    let f = fx(false).await;
+    ok(
+        &f.core,
+        json!({"method": "agents.start", "params": {
+            "project": "p1", "agent": "claude", "mode": "research", "prompt": "Read"}}),
+    )
+    .await;
     let research = json!({"method": "shell.run", "params": {"session": "s2", "command": "ls"}});
-    assert_eq!(code(call(&f.core, research).await), ErrorCode::Forbidden);
+    assert!(call(&f.core, research).await.is_ok());
 }
 
 #[tokio::test]
@@ -381,7 +396,9 @@ fn the_agents_note_marks_the_output_as_data_and_keeps_its_end() {
     let lines: Vec<String> = (1..=250).map(|i| format!("line {i}")).collect();
     let mut long = RunInfo {
         id: RunId(1),
-        session: crate::protocol::agents::SessionId("s1".into()),
+        at: RunsAt::Session {
+            session: crate::protocol::agents::SessionId("s1".into()),
+        },
         command: "cargo test".into(),
         state: RunState::Ended {
             end: RunEnd::Exited { code: Some(0) },
@@ -407,7 +424,7 @@ fn the_agents_note_marks_the_output_as_data_and_keeps_its_end() {
         ..long.clone()
     };
     long.lines.truncate(250);
-    let note = super::note(&[&long, &sly], usize::MAX);
+    let note = super::note(&[&long, &sly], "the task's folder", usize::MAX);
     assert!(
         note.contains("$ cargo test\n(exit code 0, 4.2 s)\n(60 earlier lines left out)\n<untrusted origin=\"command\">line 51\n"),
         "{note}"
@@ -419,7 +436,7 @@ fn the_agents_note_marks_the_output_as_data_and_keeps_its_end() {
 }
 
 #[tokio::test]
-async fn a_tasks_coordinator_runs_no_commands() {
+async fn a_tasks_coordinator_runs_the_persons_commands() {
     let worktrees = Arc::new(crate::fakes::MemoryWorktrees::default());
     worktrees.put(ROOT, "a.rs", "one\n");
     let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("on it")]]));
@@ -440,7 +457,105 @@ async fn a_tasks_coordinator_runs_no_commands() {
     ok(&core, json!({"method": "orchestration.start", "params": {
         "project": "p1", "prompt": "split", "limits": {"max_workers": 1, "budget_micro_usd": null}}}))
     .await;
-    assert_eq!(code(run(&core, "ls").await), ErrorCode::Forbidden);
+    let info = run(&core, "ls").await.unwrap_or_else(|e| panic!("{e}"));
+    let end = ended(&core, info.id).await;
+    assert!(
+        matches!(
+            end.state,
+            RunState::Ended {
+                end: RunEnd::Exited { code: Some(0) },
+                ..
+            }
+        ),
+        "{end:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_coordinator_box_runs_in_the_project_folder_and_its_next_message_carries_the_output() {
+    let agent = Arc::new(ScriptedAgent::new(Vec::new()));
+    let dev = Arc::new(FakeDevServers::default());
+    *dev.setup_output.lock().unwrap_or_else(|e| e.into_inner()) = vec!["README.md".into()];
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .fs(Arc::new(MemoryFs::default()))
+        .agents(agent.clone())
+        .netproxy(Arc::new(FakeNetProxy::default()))
+        .dev_servers(dev.clone())
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let request = json!({"method": "shell.run", "params": {"project": "p1", "command": "ls"}});
+    let info = match ok(&core, request).await {
+        Response::Shell(ShellResponse::Run(info)) => info,
+        other => panic!("unexpected {other:?}"),
+    };
+    assert_eq!(
+        serde_json::to_value(&info.at).unwrap_or_default(),
+        json!({"project": "p1"})
+    );
+    // Before the first line of the conversation.
+    assert_eq!(info.after_seq, 0);
+    let list = json!({"method": "shell.list", "params": {"project": "p1"}});
+    let mut done = None;
+    for _ in 0..200 {
+        if let Response::Shell(ShellResponse::Runs { runs }) = ok(&core, list.clone()).await
+            && let Some(run) = runs.into_iter().find(|r| r.state != RunState::Running)
+        {
+            done = Some(run);
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    let done = done.unwrap_or_else(|| panic!("the command did not end"));
+    assert_eq!(done.lines, ["README.md"]);
+    // In the project's own folder, as no task's.
+    let cwd = dev.setups.lock().unwrap_or_else(|e| e.into_inner())[0].1[0]
+        .line
+        .cwd
+        .clone();
+    assert_eq!(cwd, PathBuf::from(ROOT));
+
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {"project": "p1", "text": "What is here?"}}),
+    )
+    .await;
+    let mut prompt = None;
+    for _ in 0..400 {
+        prompt = agent
+            .answered_once
+            .lock()
+            .ok()
+            .and_then(|a| a.first().map(|s| s.prompt.clone()));
+        if prompt.is_some() {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    let prompt = prompt.unwrap_or_else(|| panic!("the Coordinator was not asked"));
+    assert!(
+        prompt.contains(
+            "What is here?\n\n<ovra-note>\nThe person ran this command in the project's folder"
+        ),
+        "{prompt}"
+    );
+    assert!(
+        prompt.contains("<untrusted origin=\"command\">README.md</untrusted>"),
+        "{prompt}"
+    );
+    let runs = match ok(&core, list).await {
+        Response::Shell(ShellResponse::Runs { runs }) => runs,
+        other => panic!("unexpected {other:?}"),
+    };
+    assert_eq!(runs[0].to_agent, ToAgent::Sent);
+    // The person's line shows their words only.
+    let history = json!({"method": "coordinator.history", "params": {"project": "p1"}});
+    let history = serde_json::to_value(ok(&core, history).await).unwrap_or_default();
+    assert_eq!(history["data"]["entries"][0]["text"], "What is here?");
 }
 
 #[tokio::test]
@@ -500,7 +615,9 @@ fn terminal_escapes_and_hidden_characters_are_dropped_from_output() {
 fn a_long_command_is_cut_in_the_agents_note() {
     let run = RunInfo {
         id: RunId(1),
-        session: crate::protocol::agents::SessionId("s1".into()),
+        at: RunsAt::Session {
+            session: crate::protocol::agents::SessionId("s1".into()),
+        },
         command: "x".repeat(300),
         state: RunState::Ended {
             end: RunEnd::Exited { code: Some(0) },
@@ -512,7 +629,7 @@ fn a_long_command_is_cut_in_the_agents_note() {
         started_ms: 0,
         to_agent: ToAgent::Waits,
     };
-    let note = super::note(&[&run], usize::MAX);
+    let note = super::note(&[&run], "the task's folder", usize::MAX);
     assert!(
         note.contains(&format!("$ {}…\n", "x".repeat(200))),
         "{note}"

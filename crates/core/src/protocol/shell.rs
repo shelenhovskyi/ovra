@@ -1,11 +1,22 @@
-//! `shell.*`: commands the person runs from a task's reply box with `!`
-//! (`docs/specs/person-commands.md`). They run in the task's sandbox, never
-//! as the person, and their output goes to the agent with the person's
-//! next message.
+//! `shell.*`: commands the person runs with `!` from a task's reply box or
+//! the project Coordinator's box (`docs/specs/person-commands.md`). They run
+//! in the task's (or the project's) folder, in its sandbox where there is
+//! one, and their output goes to the agent with the person's next message.
 
 use serde::{Deserialize, Serialize};
 
 use super::agents::SessionId;
+use super::projects::ProjectId;
+
+/// Whose runs: a task's session, or the project Coordinator's conversation
+/// (the project's own folder). On the wire, one `session` or one `project`
+/// field.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum RunsAt {
+    Session { session: SessionId },
+    Project { project: ProjectId },
+}
 
 /// Numbered by the core, increasing while it runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -18,17 +29,32 @@ pub enum ShellRequest {
     /// Runs `command` in the session's work dir, in its sandbox where there is one. Answers
     /// `shell.run` at once; the run reports with events.
     #[serde(rename = "shell.run")]
-    Run { session: SessionId, command: String },
+    Run {
+        #[serde(flatten)]
+        at: RunsAt,
+        command: String,
+    },
     /// Kills a running command. Answers `ok`; nothing for one that ended.
     #[serde(rename = "shell.stop")]
-    Stop { session: SessionId, run: RunId },
+    Stop {
+        #[serde(flatten)]
+        at: RunsAt,
+        run: RunId,
+    },
     /// Keeps a run's output from the agent. Answers `ok`; `conflict` once
     /// it was sent.
     #[serde(rename = "shell.leave_out")]
-    LeaveOut { session: SessionId, run: RunId },
-    /// The session's runs, oldest first. Answers `shell.runs`.
+    LeaveOut {
+        #[serde(flatten)]
+        at: RunsAt,
+        run: RunId,
+    },
+    /// The runs there, oldest first. Answers `shell.runs`.
     #[serde(rename = "shell.list")]
-    List { session: SessionId },
+    List {
+        #[serde(flatten)]
+        at: RunsAt,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,7 +73,8 @@ pub enum ShellEvent {
     /// line endings.
     #[serde(rename = "shell.output")]
     Output {
-        session: SessionId,
+        #[serde(flatten)]
+        at: RunsAt,
         run: RunId,
         lines: Vec<String>,
     },
@@ -59,7 +86,8 @@ pub enum ShellEvent {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RunInfo {
     pub id: RunId,
-    pub session: SessionId,
+    #[serde(flatten)]
+    pub at: RunsAt,
     pub command: String,
     pub state: RunState,
     /// The last lines of its output.
@@ -67,7 +95,8 @@ pub struct RunInfo {
     /// Lines dropped from the start of `lines`.
     #[serde(default)]
     pub dropped: u64,
-    /// The transcript's `seq` when it started: it shows after that message.
+    /// The transcript's `seq` when it started (in the Coordinator's
+    /// conversation, its last line's id): it shows after that message.
     pub after_seq: u64,
     pub started_ms: u64,
     pub to_agent: ToAgent,
@@ -110,10 +139,15 @@ mod tests {
 
     #[test]
     fn wire_format_is_stable() {
-        let s = || SessionId("s1".into());
+        let s = || RunsAt::Session {
+            session: SessionId("s1".into()),
+        };
+        let p = || RunsAt::Project {
+            project: ProjectId("p1".into()),
+        };
         let run = RunInfo {
             id: RunId(3),
-            session: s(),
+            at: s(),
             command: "pnpm test auth".into(),
             state: RunState::Ended {
                 end: RunEnd::Exited { code: Some(1) },
@@ -127,17 +161,19 @@ mod tests {
         };
         insta::assert_json_snapshot!(serde_json::json!({
             "requests": [
-                Request::Shell(ShellRequest::Run { session: s(), command: "ls".into() }),
-                Request::Shell(ShellRequest::Stop { session: s(), run: RunId(3) }),
-                Request::Shell(ShellRequest::LeaveOut { session: s(), run: RunId(3) }),
-                Request::Shell(ShellRequest::List { session: s() }),
+                Request::Shell(ShellRequest::Run { at: s(), command: "ls".into() }),
+                Request::Shell(ShellRequest::Stop { at: s(), run: RunId(3) }),
+                Request::Shell(ShellRequest::LeaveOut { at: s(), run: RunId(3) }),
+                Request::Shell(ShellRequest::List { at: s() }),
+                Request::Shell(ShellRequest::Run { at: p(), command: "git status".into() }),
+                Request::Shell(ShellRequest::List { at: p() }),
             ],
             "responses": [
                 Response::Shell(ShellResponse::Run(run.clone())),
                 Response::Shell(ShellResponse::Runs { runs: vec![run.clone()] }),
             ],
             "events": [
-                Event::from(ShellEvent::Output { session: s(), run: RunId(3), lines: vec!["ok".into()] }),
+                Event::from(ShellEvent::Output { at: s(), run: RunId(3), lines: vec!["ok".into()] }),
                 Event::from(ShellEvent::Changed(RunInfo {
                     state: RunState::Running,
                     to_agent: ToAgent::Waits,
@@ -151,8 +187,10 @@ mod tests {
                 Event::from(ShellEvent::Changed(RunInfo {
                     state: RunState::Ended { end: RunEnd::TimedOut { after_s: 3600 }, ms: 3_600_000 },
                     to_agent: ToAgent::Sent,
-                    ..run
+                    ..run.clone()
                 })),
+                Event::from(ShellEvent::Output { at: p(), run: RunId(4), lines: vec!["M a.rs".into()] }),
+                Event::from(ShellEvent::Changed(RunInfo { at: p(), ..run })),
             ],
         }));
     }

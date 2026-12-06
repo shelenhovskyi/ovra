@@ -43,8 +43,8 @@ let {
 const { transport } = useOvra();
 const sessions = agentSessions(transport);
 const commands = taskCommands(transport);
-$effect(() => void commands.load(session.id).catch(() => {}));
-const runs = $derived(commands.shown(session.id));
+$effect(() => void commands.load({ session: session.id }).catch(() => {}));
+const runs = $derived(commands.shown({ session: session.id }));
 let picker = $state<ItemTasks>();
 const starter = $derived({ agent: session.agent, account: null, model: session.model ?? null });
 // A fresh report's Ready to start: the person agreed to those already, so they start with Undo, not a press.

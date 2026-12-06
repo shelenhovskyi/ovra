@@ -189,21 +189,14 @@ export class OpenTask {
   });
   /** The reply is a side question (`/btw …`), answered without stopping the agent. */
   readonly sideQuestion = $derived(this.canAside && asideQuestion(this.reply) !== null);
-  /** `!` makes a command here: a task's coordinator only reads, as a research task does. */
-  readonly canCommand = $derived.by(() => {
-    const current = this.current;
-    return !!current && current.mode !== "research" && this.#d.sessions.roles.get(current.id)?.kind !== "coordinator";
-  });
-  /**
-   * The reply is a command (`!` first) for the task's sandbox
-   * (docs/specs/person-commands.md); a research task and a task's
-   * coordinator change nothing, so there `!` is plain text.
-   */
+  /** `!` makes a command in every task: the command is the person's own, as in their terminal, whatever the agent may do. */
+  readonly canCommand = $derived(!!this.current);
+  /** The reply is a command (`!` first) for the task's folder (docs/specs/person-commands.md). */
   readonly command = $derived(this.canCommand ? commandOf(this.reply) : null);
   /** A command of the open task runs: the next one waits for it. */
   readonly commandRuns = $derived.by(() => {
     const id = this.current?.id;
-    return id ? taskCommands(this.#d.transport).running(id) : false;
+    return id ? taskCommands(this.#d.transport).running({ session: id }) : false;
   });
   /** As many replies wait as the core holds. */
   readonly queueFull = $derived((this.current?.queue?.length ?? 0) >= MAX_QUEUED);
@@ -276,7 +269,7 @@ export class OpenTask {
       if (!command) return Promise.resolve();
       // Its output goes with the next message; @-context stays for that message.
       return this.run(async () => {
-        await taskCommands(this.#d.transport).run(id, command);
+        await taskCommands(this.#d.transport).run({ session: id }, command);
         this.#replies.delete(id);
       });
     }
@@ -311,7 +304,7 @@ export class OpenTask {
       this.#replies.delete(id);
       if (text !== body) this.#unquote(id);
       drafts.clear(id);
-      taskCommands(this.#d.transport).sent(id);
+      taskCommands(this.#d.transport).sent({ session: id });
     });
   }
 
@@ -393,7 +386,7 @@ export class OpenTask {
       await this.#d.sessions.resume(id, text);
       this.#replies.delete(id);
       if (text !== body) this.#unquote(id);
-      taskCommands(this.#d.transport).sent(id);
+      taskCommands(this.#d.transport).sent({ session: id });
     });
   }
 
@@ -667,7 +660,7 @@ export class OpenTask {
       if (resume) await sessions.resume(current.id, text);
       else if (queue) await sessions.queue(current.id, text, []);
       else await sessions.send(current.id, text, []);
-      taskCommands(this.#d.transport).sent(current.id);
+      taskCommands(this.#d.transport).sent({ session: current.id });
     });
   }
 

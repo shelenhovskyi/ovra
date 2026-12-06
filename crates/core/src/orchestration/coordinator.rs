@@ -27,6 +27,14 @@ const NOTES: usize = 60;
 /// The longest note, in characters.
 pub(super) const NOTE_CHARS: usize = 200;
 
+/// The id of the project's last Coordinator line, 0 before the first: a
+/// person's `!` command shows after it.
+pub(crate) fn last_line(core: &Core, project: &ProjectId) -> u64 {
+    let orchestration = core.orchestration_state();
+    let state = orchestration.lock();
+    state.coordinator.get(project).map_or(0, |log| log.made)
+}
+
 /// One project's conversation as saved.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -283,6 +291,9 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
                 text: text.clone(),
                 context: context.clone(),
             };
+            // The person's `!` commands that wait go with it, as Ovra's
+            // note after their words; the line shows their words only.
+            let text = with_commands(core, &project, text);
             let reply_to = say(core, &project, said);
             let message = super::answer::Message {
                 project,
@@ -811,6 +822,22 @@ pub(super) fn retain(core: &Core, logs: &mut std::collections::BTreeMap<ProjectI
     logs.retain(|project, _| {
         !matches!(core.project_store().get(project), Err(e) if e.code == ErrorCode::NotFound)
     });
+}
+
+/// `text` with the output of the person's finished `!` commands that wait
+/// for their next message (`docs/specs/person-commands.md`), as a note from
+/// Ovra the Coordinator reads after their words. The runs count as sent:
+/// the person's line is written now, and the Coordinator reads it.
+fn with_commands(core: &Core, project: &ProjectId, text: String) -> String {
+    let at = crate::protocol::shell::RunsAt::Project {
+        project: project.clone(),
+    };
+    let room = crate::agents::MAX_TEXT_BYTES.saturating_sub(text.len());
+    let Some((note, ids)) = crate::shell::take(core, &at, room) else {
+        return text;
+    };
+    crate::shell::settle(core, &at, &ids, true);
+    format!("{text}\n\n<ovra-note>\n{note}\n</ovra-note>")
 }
 
 #[cfg(test)]

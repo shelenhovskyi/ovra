@@ -9,6 +9,8 @@
 // itself only when it is not the default, the Coordinator (whose page this is). Model, effort, account
 // and plan use sit in one run settings button by Start (owner's pick, 2026-12-04). Why a task cannot
 // start is one line with one button, before the press. After Start the box is empty and keeps the focus.
+// `!` first makes the text a command for the project's folder (docs/specs/person-commands.md): the
+// box turns into a terminal line, and the output waits in the conversation for the next message.
 import ContextInput from "../agents/ContextInput.svelte";
 import LinkedRepos from "../agents/LinkedRepos.svelte";
 import { providers } from "../agents/providers.svelte";
@@ -24,12 +26,16 @@ import { settingsWindow } from "../settings/window.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { IconName } from "../shell/icons";
+import { CommandHistory } from "../task/command-history";
+import { commandOf, taskCommands } from "../task/commands.svelte";
+import { errorText } from "../task/open-task.svelte";
 import { coordinatorBox } from "./dock.svelte";
 
 let {
   project,
   id,
   onstarted,
+  onran,
   onescape,
 }: {
   project: Project;
@@ -37,6 +43,8 @@ let {
   id: string;
   /** After Start: the task's session, or "" when the message went to the Coordinator to answer. */
   onstarted?: (session: SessionId, title: string) => void;
+  /** After a `!` command started: its output shows in the Coordinator's conversation. */
+  onran?: () => void;
   /** Escape in the field; the box keeps the draft. */
   onescape?: () => void;
 } = $props();
@@ -129,7 +137,31 @@ function refresh(): void {
   context?.refresh();
 }
 
+const commands = taskCommands(transport);
+/** The text is a command for the project's folder: no `/` or `@` menus and no task chips. */
+const command = $derived(commandOf(composer.text));
+const at = $derived({ project: project.id });
+const commandRuns = $derived(commands.running(at));
+const history = new CommandHistory(() => commands.history({ project: project.id }));
+let commandError = $state<string | null>(null);
+$effect(() => void commands.load(at).catch(() => {}));
+
+async function runCommand(): Promise<void> {
+  if (!command || commandRuns) return;
+  commandError = null;
+  try {
+    await commands.run(at, command);
+    composer.text = "";
+    history.reset();
+    onran?.();
+  } catch (err) {
+    commandError = errorText(err);
+  }
+  field?.focus();
+}
+
 async function start(): Promise<void> {
+  if (command !== null) return runCommand();
   const title = composer.text.trim().split("\n")[0] ?? "";
   // "" when the Coordinator was told: it answers or starts a task itself.
   const session = await composer.start();
@@ -138,7 +170,14 @@ async function start(): Promise<void> {
 }
 
 function keydown(event: KeyboardEvent): void {
-  if (slash?.keydown(event) || context?.keydown(event)) return;
+  if (command !== null) {
+    const back = history.key(event, composer.text);
+    if (back !== null) {
+      event.preventDefault();
+      composer.text = back;
+      return;
+    }
+  } else if (slash?.keydown(event) || context?.keydown(event)) return;
   if (event.code === "Escape" && !event.defaultPrevented && onescape) {
     event.preventDefault();
     onescape();
@@ -160,22 +199,27 @@ export function focus(): void {
 
 <form
   class="box bare"
+  class:command={command !== null}
   onsubmit={(event) => {
     event.preventDefault();
     void start();
   }}
 >
-  {#if composer.quote}<QuoteChip quote={composer.quote} oncancel={() => (composer.quote = null)} />{/if}
+  {#if command !== null}
+    <p class="mode" data-testid="command-chip"><Icon name="terminal" small />Command</p>
+  {:else if composer.quote}<QuoteChip quote={composer.quote} oncancel={() => (composer.quote = null)} />{/if}
   <textarea
     {id}
-    aria-label="Tell the Coordinator what to do"
-    placeholder="What should be done?"
+    aria-label={command !== null ? "Command to run in the project's folder" : "Tell the Coordinator what to do"}
+    placeholder="What should be done? Or ! to run a command"
+    spellcheck={command === null}
     bind:this={field}
     bind:value={composer.text}
     oninput={refresh}
     onclick={refresh}
     onkeydown={keydown}
   ></textarea>
+  {#if command === null}
   <SlashMenu
     bind:this={slash}
     {field}
@@ -195,7 +239,15 @@ export function focus(): void {
     target={composer.target}
     id="{id}-context"
   />
-  {#if blocker}
+  {/if}
+  {#if command !== null}
+    <p class="note" data-testid="command-hint" class:alert={commandError !== null} role={commandError ? "alert" : undefined}>
+      {commandError ??
+        (commandRuns
+          ? "Another command runs here: stop it or wait for it."
+          : "Runs in the project's folder; the Coordinator sees the output with your next message. Up for earlier commands.")}
+    </p>
+  {:else if blocker}
     <p class="note">
       <span>{blocker.text}</span>
       {#if blocker.action && "open" in blocker.action}
@@ -215,6 +267,12 @@ export function focus(): void {
     <p class="note" role="alert">{composer.error}</p>
   {/if}
   <div class="row">
+    {#if command !== null}
+      <span class="grow"></span>
+      <button type="submit" class="btn primary run" disabled={!command || commandRuns} title="Run (Enter)"
+        ><Icon name="play" small />Run</button
+      >
+    {:else}
     <div class="chips" role="group" aria-label="How this task runs">
       {#if agents.startable.length > 1}
         <span class="anchor">
@@ -353,6 +411,7 @@ export function focus(): void {
     <SeesToggle />
     {#if composer.agent === "claude"}<RunSettings {composer} />{/if}
     <button type="submit" class="btn primary" disabled={!composer.canStart}>Start</button>
+    {/if}
   </div>
 </form>
 
@@ -368,6 +427,41 @@ export function focus(): void {
   }
   .box:focus-within {
     border-color: var(--accent);
+  }
+  /* A command reads as code, and the box says so before Enter, not after: its own colour, not the focus one. */
+  .box.command {
+    background: color-mix(in srgb, var(--warn-soft) 60%, var(--s2));
+    border-color: var(--warn);
+    box-shadow: 0 0 0 1px var(--warn);
+  }
+  .box.command textarea {
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+  .mode {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: var(--sp-1);
+    margin: 0;
+    padding: 0 var(--sp-2);
+    height: var(--ctl-sm);
+    font: var(--t-caption);
+    color: var(--warn);
+    background: var(--warn-soft);
+    border-radius: var(--r-control);
+  }
+  .note.alert {
+    color: var(--danger);
+  }
+  .grow {
+    flex: 1;
+  }
+  .run {
+    gap: var(--sp-1);
+    color: var(--page);
+    background: var(--warn);
+    border-color: var(--warn);
   }
   textarea {
     display: block;

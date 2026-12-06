@@ -1901,7 +1901,10 @@ pub(super) fn with_commands(
     let used: usize = parts.iter().map(|(t, _)| t.len() + PART_MARKS).sum();
     // The board's entries and notes may join too.
     let room = MAX_TEXT_BYTES.saturating_sub(used + 4 * PART_MARKS) / 2;
-    match crate::shell::take(&core, session, room) {
+    let at = crate::protocol::shell::RunsAt::Session {
+        session: session.clone(),
+    };
+    match crate::shell::take(&core, &at, room) {
         Some((note, ids)) => {
             parts.push((note, MessageFrom::Ovra));
             ids
@@ -1917,7 +1920,10 @@ pub(super) fn commands_settled(
     sent: bool,
 ) {
     if let (Some(core), false) = (ctx.sessions.core(), ids.is_empty()) {
-        crate::shell::settle(&core, session, ids, sent);
+        let at = crate::protocol::shell::RunsAt::Session {
+            session: session.clone(),
+        };
+        crate::shell::settle(&core, &at, ids, sent);
     }
 }
 

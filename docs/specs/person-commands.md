@@ -1,4 +1,4 @@
-# Commands with `!` in a task
+# Commands with `!` in a task and the Coordinator
 
 Status: approved by the owner (2026-12-02, from the prototype
 `/mnt/project-files/ovra/bang-commands/index.html`, a yes to the
@@ -13,17 +13,27 @@ with `@`. Checking "does the test pass now?" takes four steps.
 
 ## What the person sees
 
-- In a task's reply box, `!` as the first character switches the box to a
-  command: a **Command** chip before the text, monospace text, and a hint
-  line "Runs in this task's folder". Backspace in an empty
-  command goes back to a message. Enter runs it.
-- Only in a task's reply box. The new-task box and the Coordinator have no
-  folder yet, so a leading `!` there stays plain text. A phone cannot run
-  commands (`shell.*` is not in the companion list).
-- The command shows in the conversation as a **You ran** block: the
+- In a task's reply box and in the Coordinator's box (its page and the
+  Cmd+N box), `!` as the first character (after spaces) switches the box to
+  a command before Enter: an amber edge and tint of its own (not the focus
+  colour), a **Command** chip, monospace text, a hint line naming the folder,
+  and a Run button with a play icon instead of Send or Start; the `/` and `@`
+  menus and the task chips step aside. Backspace in an empty command goes
+  back to a message. Enter runs it. In a one-line command, Up and Down go
+  through the commands run there before, as a shell's history.
+- A task's commands run in its folder (its copy, or the project's for a
+  task that works in it); the Coordinator's in the project's own folder. A
+  phone cannot run commands (`shell.*` is not in the companion list).
+- Every task takes them, a research task and one a Coordinator leads too:
+  the command is the person's own, as in their terminal, whatever the agent
+  may do (owner, 2026-12-06: "`!` must work"; everything works without a
+  sandbox).
+- The command shows in the conversation as a terminal block: `$` and the
   command, Running (with **Stop**) or how it ended (exit code, stopped,
-  timed out, not run and why), how long it took, and the last lines of its
-  output.
+  timed out, not run and why), how long it took, and the last 12 lines of
+  its output, with **Show all N lines** for the rest. Copy and Run again sit
+  in its corner. In the Coordinator's conversation the block stays after the
+  line that was last when it ran, and says when its output went.
 - A finished command's output goes to the agent with the person's next
   message, as Ovra's note, so a command never starts a turn by itself.
   Until then the block says "Goes to the agent with your next message" and
@@ -43,9 +53,10 @@ with `@`. Checking "does the test pass now?" takes four steps.
   runs there as the person's own terminal would, in the task's folder
   (`docs/specs/auto-level.md`, default 1). Where pods cannot run at all,
   the command is not run and the block says why.
-- A research session and a task's coordinator change nothing, so they
-  refuse commands: in their folder a command would reach further than
-  their agent.
+- A research session and a task's coordinator run the person's commands
+  too (until 2026-12-06 they refused them): the person, not the agent,
+  chose the command, as in their own terminal. Their output still reaches
+  the agent only as data.
 - The command line is `/bin/sh -c <text>`; on Windows `cmd.exe /d /s /c
   <text>`, as the terminal's `%ComSpec%` reads it, the text passed on as
   written (2026-12-06). The text is at most 4 KiB.
@@ -61,9 +72,12 @@ with `@`. Checking "does the test pass now?" takes four steps.
 
 `shell.*` is its own protocol domain:
 
-- `shell.run {session, command}` answers `shell.run` with the new run
-  (`RunInfo`). `bad_request` for empty or too long text, `forbidden` for a
-  research session, `not_found` for an unknown session, `conflict` while
+- Each request names one `session` (a task's) or one `project` (the
+  Coordinator's conversation, run in the project's folder); `RunInfo` and
+  `shell.output` carry the same field.
+- `shell.run {session | project, command}` answers `shell.run` with the new
+  run (`RunInfo`). `bad_request` for empty or too long text,
+  `not_found` for an unknown session or project, `conflict` while
   another command of the session runs (one at a time: the pod runs one
   setup at a time).
 - `shell.stop {session, run}` kills it (`ok`); the run ends as `stopped`.
@@ -80,6 +94,11 @@ lines of each (1000 characters a line), and are gone after Ovra restarts; what w
 stays in the transcript. Each run carries the transcript's `seq` when it
 started, so the UI places it after that message.
 
+A project's runs go with the person's next `coordinator.send`: the note
+follows their words in the Coordinator's message (and in the task it may
+start), inside `<ovra-note>`; their line in the conversation shows their
+words only. Those runs count as sent once the line is written.
+
 When a message of the person goes to the agent (`agents.send`, a queued
 message when it is delivered, resuming an ended session), the core adds
 the finished runs that wait, oldest first, as one part from Ovra: each
@@ -91,5 +110,5 @@ not, they wait again. A queued message taken back takes no output with it.
 ## Not now
 
 - Interactive commands (no keyboard input; use the Terminal tab).
-- Commands in the new-task box, the Coordinator, or from the phone.
+- Commands from the phone.
 - More than one command at a time per task.

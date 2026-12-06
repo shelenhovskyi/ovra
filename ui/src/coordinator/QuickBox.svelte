@@ -152,6 +152,7 @@ function close(): void {
           id="coordinator-quick"
           onstarted={(session, title) =>
             (sent = session ? `Started "${title}". Its answer waits in the Coordinator.` : "Sent. The answer waits in the Coordinator.")}
+          onran={() => (sent = "Running. Its output waits in the Coordinator.")}
           onescape={close}
         />
         <p class="note" role="status">

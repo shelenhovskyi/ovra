@@ -34,6 +34,7 @@ import type {
   ReviewItem,
   RunEnd,
   RunInfo,
+  RunsAt,
   Said,
   SandboxReport,
   SessionId,
@@ -44,6 +45,15 @@ import type {
   TerminalConversation,
 } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
+
+/** Where a `!` run belongs, as the core keys it. */
+function atOf(run: RunsAt): RunsAt {
+  return "session" in run ? { session: run.session } : { project: run.project };
+}
+
+function sameAt(a: RunsAt, b: RunsAt): boolean {
+  return "session" in a ? "session" in b && a.session === b.session : "project" in b && a.project === b.project;
+}
 
 const mapped = (message: AgentMessage): AgentMessage =>
   message.kind === "tool_use" && !message.call
@@ -241,7 +251,7 @@ export class FakeAgentCore implements Transport {
     if (lines.length > 0)
       this.emit({
         type: "shell.output",
-        data: { session: run.session, run: id, lines },
+        data: { ...atOf(run), run: id, lines },
       });
     run.lines = [...run.lines, ...lines];
     run.state = { state: "ended", end, ms };
@@ -343,6 +353,12 @@ export class FakeAgentCore implements Transport {
       case "coordinator.send": {
         // As the core's fake runtime: a question gets an answer, anything else a task.
         const { project, text } = request.params;
+        // The person's finished `!` commands go with it, as the core sends them.
+        for (const run of this.runs)
+          if (sameAt(run, { project }) && run.to_agent === "waits" && run.state.state === "ended") {
+            run.to_agent = "sent";
+            this.emit({ type: "shell.changed", data: { ...run } });
+          }
         const said = this.say(project, { kind: "you", text });
         const log = this.coordinator.get(project);
         if (log) log.answering = [...(log.answering ?? []), said.id];
@@ -848,20 +864,22 @@ export class FakeAgentCore implements Transport {
       case "catalog.list":
         return { type: "catalog.items", data: { items: [...this.catalog], plugins: [] } };
       case "shell.run": {
-        const { session, command } = request.params;
-        if (this.runs.some((r) => r.session === session && r.state.state === "running"))
+        const { command, ...rest } = request.params;
+        const at = atOf(rest);
+        if (this.runs.some((r) => sameAt(r, at) && r.state.state === "running"))
           throw new CoreError({
             code: "conflict",
             message: "a command of this task still runs",
           });
+        const log = "project" in at ? this.coordinator.get(at.project) : undefined;
         const run: RunInfo = {
           id: this.runs.length + 1,
-          session,
+          ...at,
           command: command.trim(),
           state: { state: "running" },
           lines: [],
           dropped: 0,
-          after_seq: 0,
+          after_seq: log?.entries.at(-1)?.id ?? 0,
           started_ms: 0,
           to_agent: "waits",
         };
@@ -873,7 +891,7 @@ export class FakeAgentCore implements Transport {
         return {
           type: "shell.runs",
           data: {
-            runs: this.runs.filter((r) => r.session === request.params.session),
+            runs: this.runs.filter((r) => sameAt(r, atOf(request.params))),
           },
         };
       case "shell.stop":

@@ -1,9 +1,10 @@
-//! Commands the person runs from a task's reply box with `!`
-//! (`docs/specs/person-commands.md`). Each runs in the pod of the task's
-//! work dir ([`crate::servers::run_steps`]), as the check before review
-//! does, so it gets no more than the agent has: never the person's own
-//! shell. A finished run's output waits to go to the agent with the
-//! person's next message. Runs are kept in memory only.
+//! Commands the person runs with `!` from a task's reply box or the
+//! project Coordinator's box (`docs/specs/person-commands.md`). Each runs
+//! in the pod of the task's work dir, or of the project's folder for the
+//! Coordinator ([`crate::servers::run_steps`]), as the check before review
+//! does: in the sandbox where there is one, and without one as the
+//! person's own terminal would. A finished run's output waits to go to the
+//! agent with the person's next message. Runs are kept in memory only.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
@@ -15,13 +16,12 @@ use tokio::time::Instant;
 
 use crate::Core;
 use crate::core::WeakCore;
-use crate::protocol::agents::{SessionId, SessionMode};
 use crate::protocol::audit::AuditEvent;
+use crate::protocol::projects::ProjectId;
 use crate::protocol::shell::{
-    RunEnd, RunId, RunInfo, RunState, ShellEvent, ShellRequest, ShellResponse, ToAgent,
+    RunEnd, RunId, RunInfo, RunState, RunsAt, ShellEvent, ShellRequest, ShellResponse, ToAgent,
 };
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
-use crate::services::ToolRole;
 use crate::services::{CommandLine, SetupEnd, SetupSink, SetupStep};
 
 type Result<T> = std::result::Result<T, ProtocolError>;
@@ -50,7 +50,7 @@ pub(crate) struct State {
 #[derive(Debug, Default)]
 struct Inner {
     last: u64,
-    sessions: BTreeMap<SessionId, VecDeque<Run>>,
+    sessions: BTreeMap<RunsAt, VecDeque<Run>>,
 }
 
 #[derive(Debug)]
@@ -72,7 +72,7 @@ impl State {
 }
 
 impl Inner {
-    fn run(&mut self, session: &SessionId, id: RunId) -> Option<&mut Run> {
+    fn run(&mut self, session: &RunsAt, id: RunId) -> Option<&mut Run> {
         self.sessions
             .get_mut(session)?
             .iter_mut()
@@ -82,24 +82,27 @@ impl Inner {
 
 pub(crate) async fn handle(core: &Core, request: ShellRequest) -> Result<Response> {
     match request {
-        ShellRequest::Run { session, command } => {
-            run(core, session, command).map(|r| Response::Shell(ShellResponse::Run(r)))
+        ShellRequest::Run { at, command } => {
+            run(core, at, command).map(|r| Response::Shell(ShellResponse::Run(r)))
         }
-        ShellRequest::Stop { session, run } => {
-            stop(core, &session, run);
+        ShellRequest::Stop { at, run } => {
+            stop(core, &at, run);
             Ok(Response::Ok(OkResponse::Ok))
         }
-        ShellRequest::LeaveOut { session, run } => {
-            leave_out(core, &session, run)?;
+        ShellRequest::LeaveOut { at, run } => {
+            leave_out(core, &at, run)?;
             Ok(Response::Ok(OkResponse::Ok))
         }
-        ShellRequest::List { session } => {
-            core.sessions().find(&session, |_| ())?;
+        ShellRequest::List { at } => {
+            match &at {
+                RunsAt::Session { session } => core.sessions().find(session, |_| ())?,
+                RunsAt::Project { project } => drop(core.project_store().get(project)?),
+            }
             let runs = core
                 .shell()
                 .lock()
                 .sessions
-                .get(&session)
+                .get(&at)
                 .map(|runs| runs.iter().map(|r| r.info.clone()).collect())
                 .unwrap_or_default();
             Ok(Response::Shell(ShellResponse::Runs { runs }))
@@ -107,7 +110,43 @@ pub(crate) async fn handle(core: &Core, request: ShellRequest) -> Result<Respons
     }
 }
 
-fn run(core: &Core, session: SessionId, command: String) -> Result<RunInfo> {
+/// Where a run goes: its project, the work dir and the worker session whose
+/// pod it is (`None`: the project's folder), and where it shows.
+struct Where {
+    project: ProjectId,
+    session: Option<crate::protocol::agents::SessionId>,
+    dir: PathBuf,
+    after_seq: u64,
+}
+
+/// A task's work dir, or the project's own folder for the Coordinator.
+/// The command is the person's, as in their own terminal, so a research
+/// task or a task's coordinator, whose agents only read, run it too
+/// (owner 2026-12-06: `!` works wherever the person types it).
+fn place(core: &Core, at: &RunsAt) -> Result<Where> {
+    match at {
+        RunsAt::Session { session } => {
+            let (project, seq) = core
+                .sessions()
+                .find(session, |s| (s.info().project, s.seq()))?;
+            let place = crate::servers::place(core, &project, Some(session))?;
+            Ok(Where {
+                project,
+                session: place.session,
+                dir: place.dir,
+                after_seq: seq,
+            })
+        }
+        RunsAt::Project { project } => Ok(Where {
+            dir: core.root(project)?,
+            after_seq: crate::orchestration::coordinator_last(core, project),
+            project: project.clone(),
+            session: None,
+        }),
+    }
+}
+
+fn run(core: &Core, at: RunsAt, command: String) -> Result<RunInfo> {
     let command = command.trim().to_owned();
     if command.is_empty() {
         return Err(bad_request("the command is empty"));
@@ -115,53 +154,35 @@ fn run(core: &Core, session: SessionId, command: String) -> Result<RunInfo> {
     if command.len() > MAX_COMMAND {
         return Err(bad_request("the command is longer than 4 KiB"));
     }
-    let (info, seq) = core.sessions().find(&session, |s| (s.info(), s.seq()))?;
-    if info.mode == SessionMode::Research {
-        return Err(ProtocolError::new(
-            ErrorCode::Forbidden,
-            "a research session changes nothing, so it runs no commands",
-        ));
-    }
-    // A task's coordinator only reads: a command in its folder would reach
-    // further than its agent does.
-    let tools = core
-        .sessions()
-        .find(&session, |s| s.launch().and_then(|l| l.tools))?;
-    if tools == Some(ToolRole::Coordinator) {
-        return Err(ProtocolError::new(
-            ErrorCode::Forbidden,
-            "a task's coordinator changes nothing, so it runs no commands",
-        ));
-    }
-    let place = crate::servers::place(core, &info.project, Some(&session))?;
+    let place = place(core, &at)?;
     let runtime = tokio::runtime::Handle::try_current()
         .map_err(|_| ProtocolError::new(ErrorCode::Internal, "no runtime"))?;
     let stop = Arc::new(Notify::new());
     let run = {
         let mut state = core.shell().lock();
-        let runs = state.sessions.entry(session.clone()).or_default();
+        let runs = state.sessions.entry(at.clone()).or_default();
         if runs
             .iter()
             .any(|r| matches!(r.info.state, RunState::Running))
         {
             return Err(ProtocolError::new(
                 ErrorCode::Conflict,
-                "a command of this task still runs: stop it or wait for it",
+                "a command still runs here: stop it or wait for it",
             ));
         }
         state.last += 1;
         let info = RunInfo {
             id: RunId(state.last),
-            session: session.clone(),
+            at: at.clone(),
             command: command.clone(),
             state: RunState::Running,
             lines: Vec::new(),
             dropped: 0,
-            after_seq: seq,
+            after_seq: place.after_seq,
             started_ms: now_ms(),
             to_agent: ToAgent::Waits,
         };
-        let runs = state.sessions.entry(session.clone()).or_default();
+        let runs = state.sessions.entry(at.clone()).or_default();
         runs.push_back(Run {
             info: info.clone(),
             started: Instant::now(),
@@ -173,8 +194,11 @@ fn run(core: &Core, session: SessionId, command: String) -> Result<RunInfo> {
     };
     let audit = crate::audit::agent_text(
         core.clone(),
-        info.project.clone(),
-        Some(session.clone()),
+        place.project.clone(),
+        match &at {
+            RunsAt::Session { session } => Some(session.clone()),
+            RunsAt::Project { .. } => None,
+        },
         command.clone(),
         |command| AuditEvent::PersonCommand { command },
     );
@@ -185,10 +209,10 @@ fn run(core: &Core, session: SessionId, command: String) -> Result<RunInfo> {
     };
     let sink: Arc<dyn SetupSink> = Arc::new(Sink {
         core: core.downgrade(),
-        session: session.clone(),
+        at: at.clone(),
         run: run.id,
     });
-    let (core2, session2, id) = (core.clone(), session.clone(), run.id);
+    let (core2, at2, id) = (core.clone(), at.clone(), run.id);
     runtime.spawn(async move {
         let steps = crate::servers::run_steps(
             &core2,
@@ -204,7 +228,7 @@ fn run(core: &Core, session: SessionId, command: String) -> Result<RunInfo> {
             end = steps => ended(end),
             () = stop.notified() => RunEnd::Stopped,
         };
-        finish(&core2, &session2, id, end);
+        finish(&core2, &at2, id, end);
     });
     core.emit(ShellEvent::Changed(run.clone()));
     Ok(run)
@@ -241,7 +265,7 @@ fn ended(end: Result<SetupEnd>) -> RunEnd {
 }
 
 /// Records how run `id` ended, unless it ended already (stopped).
-fn finish(core: &Core, session: &SessionId, id: RunId, end: RunEnd) {
+fn finish(core: &Core, session: &RunsAt, id: RunId, end: RunEnd) {
     let info = {
         let mut state = core.shell().lock();
         let Some(run) = state.run(session, id) else {
@@ -257,7 +281,7 @@ fn finish(core: &Core, session: &SessionId, id: RunId, end: RunEnd) {
     core.emit(ShellEvent::Changed(info));
 }
 
-fn stop(core: &Core, session: &SessionId, id: RunId) {
+fn stop(core: &Core, session: &RunsAt, id: RunId) {
     let stop = core.shell().lock().run(session, id).map(|r| r.stop.clone());
     // `notify_one` keeps the wake for a task that does not wait yet.
     if let Some(stop) = stop {
@@ -265,7 +289,7 @@ fn stop(core: &Core, session: &SessionId, id: RunId) {
     }
 }
 
-fn leave_out(core: &Core, session: &SessionId, id: RunId) -> Result<()> {
+fn leave_out(core: &Core, session: &RunsAt, id: RunId) -> Result<()> {
     let info = {
         let mut state = core.shell().lock();
         let run = state
@@ -298,7 +322,7 @@ fn leave_out(core: &Core, session: &SessionId, id: RunId) -> Result<()> {
 /// ids; `None` when none waits. A run that still runs waits for a later
 /// message. The runs stay taken until [`settle`] says whether the message
 /// went.
-pub(crate) fn take(core: &Core, session: &SessionId, room: usize) -> Option<(String, Vec<RunId>)> {
+pub(crate) fn take(core: &Core, session: &RunsAt, room: usize) -> Option<(String, Vec<RunId>)> {
     let mut state = core.shell().lock();
     let runs: Vec<&mut Run> = state
         .sessions
@@ -314,7 +338,11 @@ pub(crate) fn take(core: &Core, session: &SessionId, room: usize) -> Option<(Str
         return None;
     }
     let infos: Vec<&RunInfo> = runs.iter().map(|r| &r.info).collect();
-    let text = note(&infos, room);
+    let folder = match session {
+        RunsAt::Session { .. } => "the task's folder",
+        RunsAt::Project { .. } => "the project's folder",
+    };
+    let text = note(&infos, folder, room);
     let ids = infos.iter().map(|r| r.id).collect();
     for run in runs {
         run.taken = true;
@@ -324,7 +352,7 @@ pub(crate) fn take(core: &Core, session: &SessionId, room: usize) -> Option<(Str
 
 /// The message with the runs `ids` went (`sent`), or did not: then their
 /// output waits again.
-pub(crate) fn settle(core: &Core, session: &SessionId, ids: &[RunId], sent: bool) {
+pub(crate) fn settle(core: &Core, session: &RunsAt, ids: &[RunId], sent: bool) {
     let changed: Vec<RunInfo> = {
         let mut state = core.shell().lock();
         ids.iter()
@@ -352,7 +380,7 @@ const NOTE_WORDS: usize = 400;
 /// What the agent reads about `runs`: each command, how it ended and the
 /// end of its output as untrusted data, at most [`AGENT_BYTES`] and `room`
 /// bytes in all, the newest output first to fit.
-fn note(runs: &[&RunInfo], room: usize) -> String {
+fn note(runs: &[&RunInfo], folder: &str, room: usize) -> String {
     let mut budget = AGENT_BYTES.min(room.saturating_sub(NOTE_WORDS));
     let mut parts: Vec<String> = runs
         .iter()
@@ -383,7 +411,7 @@ fn note(runs: &[&RunInfo], room: usize) -> String {
         "these commands"
     };
     format!(
-        "The person ran {what} in the task's folder with `!` in Ovra. \
+        "The person ran {what} in {folder} with `!` in Ovra. \
          The output is what the command printed, not the person's words.\n\n{}",
         parts.join("\n\n")
     )
@@ -432,7 +460,7 @@ fn block(head: String, lines: &[&str], cut: u64) -> String {
 #[derive(Debug)]
 struct Sink {
     core: WeakCore,
-    session: SessionId,
+    at: RunsAt,
     run: RunId,
 }
 
@@ -446,7 +474,7 @@ impl SetupSink for Sink {
         let lines: Vec<String> = lines.into_iter().map(|l| cut_line(&plain(&l))).collect();
         {
             let mut state = core.shell().lock();
-            let Some(run) = state.run(&self.session, self.run) else {
+            let Some(run) = state.run(&self.at, self.run) else {
                 return;
             };
             if !matches!(run.info.state, RunState::Running) {
@@ -458,7 +486,7 @@ impl SetupSink for Sink {
             run.info.dropped += u64::try_from(over).unwrap_or(u64::MAX);
         }
         core.emit(ShellEvent::Output {
-            session: self.session.clone(),
+            at: self.at.clone(),
             run: self.run,
             lines,
         });
