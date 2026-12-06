@@ -11,28 +11,28 @@ publish = false
 ovra-core.workspace = true
 ovra-transport.workspace = true
 axum.workspace = true
-base64 = "0.22"
+base64 = "=0.22.1"
 futures-util.workspace = true
-http-body-util = "0.1"
-hyper = { version = "1", default-features = false, features = ["client", "http1", "server"] }
-hyper-util = { version = "0.1", default-features = false, features = ["service", "tokio"] }
-if-addrs = "0.13"
-qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+http-body-util = "=0.1.5"
+hyper = { version = "=1.13.0", default-features = false, features = ["client", "http1", "server"] }
+hyper-util = { version = "=0.1.21", default-features = false, features = ["service", "tokio"] }
+if-addrs = "=0.13.4"
+qrcode = { version = "=0.14.1", default-features = false, features = ["svg"] }
 rand.workspace = true
-rcgen = "0.14"
-ring = "0.17"
-rustls-native-certs = "0.8"
+rcgen = "=0.14.10"
+ring = "=0.17.14"
+rustls-native-certs = "=0.8.5"
 serde.workspace = true
 serde_json.workspace = true
-time = "0.3"
+time = "=0.3.55"
 tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
-tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
-tokio-util = "0.7"
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
+tokio-util = "=0.7.20"
 tracing.workspace = true
 
 [dev-dependencies]
 ovra-core = { workspace = true, features = ["fakes"] }
-tempfile = "3"
+tempfile = "=3.27.0"
 tokio = { workspace = true, features = ["macros", "test-util"] }
 tokio-tungstenite.workspace = true
 

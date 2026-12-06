@@ -20,19 +20,19 @@ rand.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "process", "rt", "sync", "time"] }
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", features = ["fs", "process"] }
+rustix = { version = "=1.1.6", features = ["fs", "process"] }
 serde.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
-landlock = "0.4.8"
+landlock = "=0.4.8"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "test-util"] }
 
 [target.'cfg(unix)'.dev-dependencies]
 insta.workspace = true
-tempfile = "3"
+tempfile = "=3.27.0"
 
 [lints]
 workspace = true
