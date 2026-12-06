@@ -13,10 +13,10 @@ schema with `ToolSearch` when a step needs it. A tool whose `_meta` has
 Code 2.1.337 and an `sdk` server like Ovra's (`--mcp-config` + the stream-json
 control protocol, `get_context_usage`):
 
-|                                                  | before                                                                   | after                                                            |
-| ------------------------------------------------ | ------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| lead (`--tools Read,Grep,Glob`, no `ToolSearch`) | all its 48 tools at start, about 12,000 tokens (all 62: 14,233 measured) | 5 tools at start, about 2,400 tokens with names and instructions |
-| worker                                           | all deferred, nothing but names                                          | `request_review` at start, about 950 tokens                      |
+|                                                  | before                                                                   | after                                                                                            |
+| ------------------------------------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| lead (`--tools Read,Grep,Glob`, no `ToolSearch`) | all its 48 tools at start, about 12,000 tokens (all 62: 14,233 measured) | 6 tools at start (its loop and `request_review`), about 2,400 tokens with names and instructions |
+| worker                                           | all deferred, nothing but names                                          | `request_review` at start, about 950 tokens                                                      |
 
 `--tools` without `ToolSearch` turns tool search off and loads every MCP tool
 at start, so the lead's list now has `ToolSearch`. Tool search is also off
@@ -46,7 +46,9 @@ no Ovra tools.
    characters that names what an agent would search for; with `"prefix"`, every
    tool of the group starts with it (`db_`, `logs_`, `term_`).
 2. It loads on search. `alwaysLoad` only for a tool used in nearly every task,
-   with the reason in the commit.
+   with the reason in the commit. `settle_review`, `stop_agent` and `answer`
+   load on search: the first needs the person's words, the second is rare,
+   and `answer` is shared, so it would load for every worker too.
 3. Short description (at most 700 characters, words an agent would search for
    first), short schema, `additionalProperties: false`.
 4. Run the mcp-server tests, update the budget snapshot, and raise

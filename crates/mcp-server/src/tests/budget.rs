@@ -37,8 +37,12 @@ fn every_tool_is_in_a_group_with_one_short_line() {
     let tools: Vec<Value> = serde_json::from_str(TOOLS).unwrap_or_else(|e| panic!("{e}"));
     let groups: Vec<Value> = serde_json::from_str(GROUPS).unwrap_or_else(|e| panic!("{e}"));
     let budget: Value = serde_json::from_str(BUDGET).unwrap_or_else(|e| panic!("{e}"));
-    for group in &groups {
+    for (at, group) in groups.iter().enumerate() {
         let name = group["name"].as_str().unwrap_or("");
+        assert!(
+            !groups[..at].iter().any(|g| g["name"] == name),
+            "{name} twice"
+        );
         let about = group["about"].as_str().unwrap_or("");
         assert!(!about.is_empty() && about.len() <= 110, "{name}: {about}");
         assert!(!about.contains('\n'), "{name}");
@@ -109,7 +113,8 @@ fn tool_tokens_per_role_stay_within_the_budget() {
                 .filter(|t| !upfront(t))
                 .map(|t| tool_tokens(t))
                 .sum();
-            // A deferred tool still puts its name in the context at start.
+            // A deferred tool still puts its name in the context at start
+            // (estimated like the rest, not measured on its own).
             let names: u64 = tools
                 .iter()
                 .filter(|t| !upfront(t))
