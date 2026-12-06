@@ -422,12 +422,26 @@ async fn a_turn_started_while_a_key_is_asked_about_shows_working() {
     assert!(host.set_status(AgentStatus::Idle), "the turn's end is seen");
 }
 
-/// The keys and the hiding a Claude session started in project `p1` gets
-/// (`docs/specs/person-env.md`), after `setup` on the store.
-async fn person_env(
+/// How the session of [`person_env`] starts.
+struct Start {
     sandbox: bool,
+    access: Option<&'static str>,
+    mode: &'static str,
+}
+
+const PLAIN: Start = Start {
+    sandbox: false,
+    access: None,
+    mode: "direct",
+};
+
+/// The keys and the hiding a session started in project `p1` gets
+/// (`docs/specs/person-env.md`) after `setup` on the store, and what its
+/// side questions' copy holds.
+async fn person_env(
+    how: Start,
     setup: impl FnOnce(&MemoryProjects),
-) -> crate::services::PersonEnv {
+) -> (crate::services::PersonEnv, crate::services::PersonEnv) {
     let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("working")]]));
     let secrets = Arc::new(MemorySecrets::default());
     let projects = Arc::new(MemoryProjects::default());
@@ -435,7 +449,7 @@ async fn person_env(
         .projects(projects.clone())
         .agents(agent.clone())
         .secrets(secrets.clone());
-    if sandbox {
+    if how.sandbox {
         builder = builder.sandbox(Arc::new(crate::fakes::FakeSandbox::available()));
     }
     let core = builder.build();
@@ -460,15 +474,21 @@ async fn person_env(
         .set(&p1(), browser, SecretValue::new("pw"))
         .unwrap_or_else(|e| panic!("{e}"));
     setup(&projects);
-    call(
-        &core,
-        json!({"method": "agents.start", "params": {
-        "project": "p1", "agent": "claude", "mode": "direct", "prompt": "go"}}),
-    )
-    .await
-    .unwrap_or_else(|e| panic!("{e}"));
-    let started = agent.started.lock().unwrap_or_else(|e| e.into_inner());
-    started[0].person_env.clone()
+    let mut begin = json!({"method": "agents.start", "params": {
+        "project": "p1", "agent": "claude", "mode": how.mode, "prompt": "go"}});
+    if let Some(access) = how.access {
+        begin["params"]["access"] = json!(access);
+    }
+    call(&core, begin).await.unwrap_or_else(|e| panic!("{e}"));
+    let started = agent.started.lock().unwrap_or_else(|e| e.into_inner())[0].clone();
+    let base = core
+        .sessions()
+        .find(&started.session, |s| s.spec())
+        .ok()
+        .flatten()
+        .map(|s| s.person_env)
+        .unwrap_or_else(|| panic!("no stored spec"));
+    (started.person_env, base)
 }
 
 fn keys(env: &crate::services::PersonEnv) -> Vec<(&str, &str)> {
@@ -480,21 +500,60 @@ fn keys(env: &crate::services::PersonEnv) -> Vec<(&str, &str)> {
 
 #[tokio::test]
 async fn without_a_sandbox_a_key_goes_as_its_variable() {
-    let env = person_env(false, |_| ()).await;
+    let (env, base) = person_env(PLAIN, |_| ()).await;
     assert!(!env.hidden);
     // The simulator password has no variable and is never one.
     assert_eq!(keys(&env), [("GH_TOKEN", "ghp_value")]);
+    // A side question's copy holds no value.
+    assert!(base.keys.is_empty());
+    // Nor does a bypass session's.
+    let (bypass, _) = person_env(
+        Start {
+            access: Some("bypass"),
+            ..PLAIN
+        },
+        |_| (),
+    )
+    .await;
+    assert_eq!(keys(&bypass), [("GH_TOKEN", "ghp_value")]);
 }
 
 #[tokio::test]
 async fn a_sandboxed_session_gets_no_key_values() {
-    let env = person_env(true, |_| ()).await;
+    let sandboxed = Start {
+        sandbox: true,
+        ..PLAIN
+    };
+    let (env, _) = person_env(sandboxed, |_| ()).await;
     assert!(env.keys.is_empty());
+    // Full access with a sandbox: its commands run in it, through the proxy.
+    let contained = Start {
+        sandbox: true,
+        access: Some("full_access"),
+        ..PLAIN
+    };
+    let (env, _) = person_env(contained, |_| ()).await;
+    assert!(env.keys.is_empty());
+    // Without one, full access gets them.
+    let full = Start {
+        access: Some("full_access"),
+        ..PLAIN
+    };
+    assert!(!person_env(full, |_| ()).await.0.keys.is_empty());
+}
+
+#[tokio::test]
+async fn a_research_session_gets_no_key_values() {
+    let research = Start {
+        mode: "research",
+        ..PLAIN
+    };
+    assert!(person_env(research, |_| ()).await.0.keys.is_empty());
 }
 
 #[tokio::test]
 async fn a_key_turned_off_or_keys_kept_to_the_proxy_go_nowhere() {
-    let off = person_env(false, |projects| {
+    let (off, _) = person_env(PLAIN, |projects| {
         let rule = PolicyRule {
             tool: "UseKey".into(),
             pattern: Some("github".into()),
@@ -518,7 +577,7 @@ async fn a_key_turned_off_or_keys_kept_to_the_proxy_go_nowhere() {
         hide_env: true,
         keys_proxy_only: true,
     };
-    let kept = person_env(false, |projects| {
+    let (kept, _) = person_env(PLAIN, |projects| {
         crate::agents::change_settings(projects, |s| {
             s.person_env = switches;
             Ok(())

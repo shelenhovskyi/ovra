@@ -122,23 +122,22 @@ pub(crate) fn removed(
 }
 
 /// Prefixes of names a session never gets from Ovra's environment, even
-/// the person's own: Claude's login tokens (ADR 0006) and Ovra's own
-/// variables (its test fixtures, the tokens of its bridges).
-const NEVER_PREFIXES: [&str; 2] = ["CLAUDE_CODE_OAUTH_", "OVRA_"];
-
-/// What a session would read wrong from Ovra's environment: the folder of
-/// whichever account Ovra itself runs with (a session's own comes on its
-/// line).
-const NEVER: [&str; 1] = [CLAUDE_LISTS.config_var];
+/// the person's own: everything of Claude Code's own (its login, a parent
+/// session's tokens, ids and remote markers, ADR 0006) but the names Ovra
+/// keeps on purpose ([`ProviderLists::env`], `windows_env`), and Ovra's own
+/// variables (its test switches, the tokens of its bridges) but the fake
+/// agent's fixture.
+const NEVER_PREFIXES: [&str; 2] = ["CLAUDE", "OVRA_"];
 
 /// The names of `outer` a session that keeps the person's environment must
-/// not get: [`NEVER_PREFIXES`] and [`NEVER`]. Not a name that does not
-/// read as text: no such variable is the person's own setting to keep.
+/// not get: those of [`NEVER_PREFIXES`] that Ovra does not keep on
+/// purpose. Not a name that does not read as text: no such variable is the
+/// person's own setting to keep.
 pub(crate) fn never(
     outer: impl IntoIterator<Item = OsString>,
     windows: bool,
 ) -> impl Iterator<Item = OsString> {
-    let fixture = CLAUDE_LISTS.fixture_var;
+    let lists = &CLAUDE_LISTS;
     let dropped = move |name: &OsStr| {
         let Some(name) = name.to_str() else {
             return true;
@@ -150,8 +149,10 @@ pub(crate) fn never(
         } else {
             name
         };
-        name != fixture
-            && (NEVER_PREFIXES.iter().any(|p| name.starts_with(p)) || NEVER.contains(&name))
+        let on_purpose = name == lists.fixture_var
+            || lists.env.contains(&name)
+            || lists.windows_env.contains(&name);
+        !on_purpose && NEVER_PREFIXES.iter().any(|p| name.starts_with(p))
     };
     outer.into_iter().filter(move |name| dropped(name))
 }
@@ -345,6 +346,9 @@ mod tests {
     fn by_default_it_keeps_the_persons_environment_but_claudes_login_and_ovras_own() {
         let outer = OUTER.into_iter().chain([
             "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+            "CLAUDE_CODE_SESSION_ACCESS_TOKEN",
+            "CLAUDE_CODE_REMOTE",
+            "CLAUDE_CODE_USE_BEDROCK",
             "OVRA_MCP_TOKEN",
             "OVRA_FAKE_CLAUDE_FIXTURE",
             "NPM_TOKEN",
@@ -361,12 +365,19 @@ mod tests {
                 "CLAUDE_CODE_OAUTH_TOKEN",
                 "CLAUDE_CONFIG_DIR",
                 "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+                "CLAUDE_CODE_SESSION_ACCESS_TOKEN",
+                "CLAUDE_CODE_REMOTE",
                 "OVRA_MCP_TOKEN",
                 "CLAUDECODE",
             ]
         );
         // On Windows names match whatever their case.
-        let outer = ["claude_code_oauth_token", "Ovra_X", "GitHub_Token"];
+        let outer = [
+            "claude_code_oauth_token",
+            "Ovra_X",
+            "GitHub_Token",
+            "Claude_Code_Git_Bash_Path",
+        ];
         let windows = unsandboxed(
             self::line(),
             outer.map(OsString::from),

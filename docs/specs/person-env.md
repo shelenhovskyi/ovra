@@ -20,9 +20,12 @@ A Claude session that runs without a sandbox (no sandbox on this
 computer, the sandbox switched off, Auto, Full access or Bypass) keeps the
 environment Ovra runs with, except:
 
-- Claude's own login: every name that starts with `CLAUDE_CODE_OAUTH_`
-  (ADR 0006), and `CLAUDE_CONFIG_DIR`; a session's account folder comes on
-  its own line.
+- Everything of Claude Code's own: every name that starts with `CLAUDE`
+  (its login, a parent session's tokens, ids and remote markers, ADR 0006;
+  `CLAUDE_CONFIG_DIR`, as a session's account folder comes on its own
+  line), but those Ovra keeps on purpose (`CLAUDE_CODE_USE_BEDROCK` and the
+  other provider switches, `CLAUDE_CODE_GIT_BASH_PATH`). `ANTHROPIC_*` is
+  kept as before: it says where usage is billed.
 - Ovra's own variables, every name that starts with `OVRA_` (its bridge
   tokens, its test switches), but the fake agent's fixture.
 - The markers of a Claude Code session Ovra may run inside
@@ -48,7 +51,12 @@ has a variable name as that variable, set to the key's value. Not:
 - a simulator password, which has no variable;
 - any key with the switch **Keys only through the proxy** on (Settings >
   Access > Your environment, off by default);
-- a session of another provider, or the Coordinator's quick answers.
+- a session of another provider, a research session, a coordinator, or
+  the Coordinator's quick answers;
+- long runs (`docs/specs/long-runs.md`), which start without them.
+
+A key with an explicit `UseKey` ask rule goes as a variable too: without
+a netproxy nothing can ask per request.
 
 The value is read from the keychain when the session starts and is set
 before the line's own variables, which a key's name can never be (the

@@ -647,7 +647,6 @@ export type CheckpointResponseFor<M extends CheckpointMethod> = M extends "agent
     ? Extract<AgentsResponse, { type: "agents.went_back" }>
     : Extract<AgentsResponse, { type: "agents.undid_go_back" }>;
 
-/** How many agents may work at once in each project, and the range to choose from. */
 /** Both off by default: a session without a sandbox gets the person's environment, except Claude's own login, and the project's keys as their variables. */
 export interface PersonEnvSwitches {
   /** "Hide my environment from agents": only what the sandboxes keep. */
@@ -656,6 +655,7 @@ export interface PersonEnvSwitches {
   keys_proxy_only: boolean;
 }
 
+/** How many agents may work at once in each project, and the range to choose from. */
 export interface AgentLimit {
   limit: number;
   default: number;

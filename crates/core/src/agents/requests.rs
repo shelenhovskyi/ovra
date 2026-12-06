@@ -1594,7 +1594,10 @@ async fn run(
                 matches!(s.status(), crate::services::SandboxStatus::Available { .. })
             })
         });
-    let person_env = person_env(ctx, core.as_ref(), &project, agent, unsandboxed).await;
+    // Not for a research session, which only reads, nor a coordinator,
+    // which only directs workers.
+    let tasks = mode != SessionMode::Research && launch.tools != Some(ToolRole::Coordinator);
+    let person_env = person_env(ctx, core.as_ref(), &project, agent, unsandboxed && tasks).await;
     let spec = AgentSpec {
         session: id.clone(),
         agent,
@@ -1660,8 +1663,8 @@ async fn run(
 /// without a sandbox (`docs/specs/person-env.md`): everything unless they
 /// hid it, and the project's keys as their variables, unless they keep
 /// keys to the netproxy or turned a key off (`UseKey` deny). Keys only for
-/// a Claude session that runs `unsandboxed`; a key that cannot be read is
-/// left out.
+/// a Claude task session that runs `unsandboxed`; a key that cannot be
+/// read is left out.
 async fn person_env(
     ctx: &Ctx<'_>,
     core: Option<&crate::Core>,
