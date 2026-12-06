@@ -1,6 +1,7 @@
 // Mirrors crates/core/src/protocol/ext.rs (ADR 0031, docs/specs/extensions.md).
 
 import type { ProjectId } from "./projects";
+import type { TerminalId, TermSize } from "./terminals";
 
 /**
  * `ready`: its files are the ones the person added. `changed`: they changed
@@ -30,6 +31,28 @@ export type ExtRow = {
   /** Why its screens open nowhere here: `app`, headless mode; `not_here`, the app on a system not checked yet. Only for one that brings screens. */
   screens_off?: "app" | "not_here";
   problem?: string;
+  /** Its settings form; left out when it has none. */
+  settings?: ExtSetting[];
+};
+
+/** One field of an extension's settings form; `value` is the person's, else the default, else null. */
+export type ExtSetting = {
+  key: string;
+  title: string;
+  type: "text" | "number" | "switch" | "choice";
+  /** The choices of a `choice` field. */
+  choices?: string[];
+  value: string | number | boolean | null;
+};
+
+/** A palette command an extension brings; pass `ext`, `index` and `line` to `ext.run`. */
+export type ExtCommand = {
+  ext: string;
+  index: number;
+  /** The extension's name first: "CSV table: Build". */
+  title: string;
+  /** What it runs, as the person would type it. */
+  line: string;
 };
 
 /** A screen an extension offers for a file; `title` names it in the file's switch. */
@@ -93,14 +116,27 @@ export type ExtRequest =
   /** What every linter installed for `path` reports about the shown `text`; none when untrusted. */
   | { method: "ext.lint"; params: { project: ProjectId; path: string; text: string } }
   /** The screens extensions on in `project` offer for `path`; none where screens are not offered. */
-  | { method: "ext.viewers"; params: { project: ProjectId; path: string } };
+  | { method: "ext.viewers"; params: { project: ProjectId; path: string } }
+  /** The palette commands of the extensions on in `project`; none when untrusted. */
+  | { method: "ext.commands"; params: { project: ProjectId } }
+  /**
+   * Runs command `index` of `ext` in a new terminal of `project` (no shell, in the project's folder).
+   * `line` is the one the palette showed; one that differs now is refused (`conflict`).
+   */
+  | {
+      method: "ext.run";
+      params: { project: ProjectId; ext: string; index: number; line: string; size: TermSize };
+    }
+  /** Sets a settings field; a value that does not fit it is refused. Only for a `ready` one. */
+  | { method: "ext.set_setting"; params: { id: string; key: string; value: string | number | boolean } };
 
 export type ExtResponse =
   | { type: "ext.list"; data: ExtRow[] }
   | { type: "ext.inspected"; data: ExtInspected }
   | { type: "ext.formatted"; data: string | null }
   | { type: "ext.linted"; data: ExtDiagnostic[] }
-  | { type: "ext.viewers"; data: ExtViewer[] };
+  | { type: "ext.viewers"; data: ExtViewer[] }
+  | { type: "ext.commands"; data: ExtCommand[] };
 
 export type ExtEvent = { type: "ext.changed" };
 
@@ -114,4 +150,8 @@ export type ExtResponseFor<M extends ExtRequest["method"]> = M extends "ext.list
         ? Extract<ExtResponse, { type: "ext.linted" }>
         : M extends "ext.viewers"
           ? Extract<ExtResponse, { type: "ext.viewers" }>
-          : { type: "ok" };
+          : M extends "ext.commands"
+            ? Extract<ExtResponse, { type: "ext.commands" }>
+            : M extends "ext.run"
+              ? { type: "terminals.opened"; data: { id: TerminalId } }
+              : { type: "ok" };

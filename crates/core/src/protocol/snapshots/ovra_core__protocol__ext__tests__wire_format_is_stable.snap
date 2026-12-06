@@ -1,6 +1,6 @@
 ---
 source: crates/core/src/protocol/ext.rs
-expression: "serde_json::json!({\n    \"requests\":\n    [Request::Ext(ExtRequest::List { project: Some(p1.clone()) }),\n    Request::Ext(ExtRequest::List { project: None }),\n    Request::Ext(ExtRequest::Inspect { folder: \"/home/a/csv\".into() }),\n    Request::Ext(ExtRequest::Add\n    {\n        folder: \"/home/a/csv\".into(), hash: \"ab12\".into(), unsandboxed: false\n    }),\n    Request::Ext(ExtRequest::Add\n    { folder: \"/home/a/csv\".into(), hash: \"ab12\".into(), unsandboxed: true }),\n    Request::Ext(ExtRequest::Remove { id: \"acme.csv-table\".into() }),\n    Request::Ext(ExtRequest::UndoRemove { id: \"acme.csv-table\".into() }),\n    Request::Ext(ExtRequest::Set { id: \"acme.csv-table\".into(), on: false }),\n    Request::Ext(ExtRequest::SetHere\n    { id: \"acme.csv-table\".into(), project: p1.clone(), on: false }),\n    Request::Ext(ExtRequest::SetUnsandboxed\n    { id: \"acme.csv-table\".into(), on: true }),\n    Request::Ext(ExtRequest::Format\n    { project: p1.clone(), path: \"src/a.py\".into(), text: \"x=1\\n\".into() }),\n    Request::Ext(ExtRequest::Lint\n    {\n        project: p1.clone(), path: \"src/a.py\".into(), text:\n        \"import os\\n\".into()\n    }),\n    Request::Ext(ExtRequest::Viewers\n    { project: p1, path: \"data/a.csv\".into() }),], \"responses\":\n    [Response::Ext(ExtResponse::List(vec![row, broken])),\n    Response::Ext(ExtResponse::Inspected(Inspected\n    {\n        id: \"acme.csv-table\".into(), name: \"CSV table\".into(), version:\n        \"1.3.0\".into(), description: \"Shows .csv files as a table.\".into(),\n        sentences: vec![\"Shows .csv files you open as \\\"Table\\\".\".into()],\n        hash: \"ab12\".into(), replaces: Some(\"1.2.0\".into()), asks: false,\n        needs_sandbox: true,\n    })), Response::Ext(ExtResponse::Formatted(Some(\"x = 1\\n\".into()))),\n    Response::Ext(ExtResponse::Formatted(None)),\n    Response::Ext(ExtResponse::Linted(vec![ExtDiagnostic\n    {\n        line: 1, column: Some(8), end_line: Some(1), end_column: Some(10),\n        severity: ExtSeverity::Warning, message:\n        \"`os` imported but unused\".into(), source: \"Ruff\".into(), code:\n        Some(\"F401\".into()),\n    }])),\n    Response::Ext(ExtResponse::Viewers(vec![ExtViewer\n    { ext: \"acme.csv-table\".into(), title: \"Table\".into(), }])),], \"events\":\n    [Event::from(ExtEvent::Changed)],\n})"
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Ext(ExtRequest::List { project: Some(p1.clone()) }),\n    Request::Ext(ExtRequest::List { project: None }),\n    Request::Ext(ExtRequest::Inspect { folder: \"/home/a/csv\".into() }),\n    Request::Ext(ExtRequest::Add\n    {\n        folder: \"/home/a/csv\".into(), hash: \"ab12\".into(), unsandboxed: false\n    }),\n    Request::Ext(ExtRequest::Add\n    { folder: \"/home/a/csv\".into(), hash: \"ab12\".into(), unsandboxed: true }),\n    Request::Ext(ExtRequest::Remove { id: \"acme.csv-table\".into() }),\n    Request::Ext(ExtRequest::UndoRemove { id: \"acme.csv-table\".into() }),\n    Request::Ext(ExtRequest::Set { id: \"acme.csv-table\".into(), on: false }),\n    Request::Ext(ExtRequest::SetHere\n    { id: \"acme.csv-table\".into(), project: p1.clone(), on: false }),\n    Request::Ext(ExtRequest::SetUnsandboxed\n    { id: \"acme.csv-table\".into(), on: true }),\n    Request::Ext(ExtRequest::Format\n    { project: p1.clone(), path: \"src/a.py\".into(), text: \"x=1\\n\".into() }),\n    Request::Ext(ExtRequest::Lint\n    {\n        project: p1.clone(), path: \"src/a.py\".into(), text:\n        \"import os\\n\".into()\n    }),\n    Request::Ext(ExtRequest::Viewers\n    { project: p1.clone(), path: \"data/a.csv\".into() }),\n    Request::Ext(ExtRequest::Commands { project: p1.clone() }),\n    Request::Ext(ExtRequest::Run\n    {\n        project: p1, ext: \"acme.cmake\".into(), index: 0, line:\n        \"cmake --build build\".into(), size: TermSize { cols: 100, rows: 30 },\n    }),\n    Request::Ext(ExtRequest::SetSetting\n    {\n        id: \"acme.csv-table\".into(), key: \"header\".into(), value:\n        serde_json::json!(true)\n    }),], \"responses\":\n    [Response::Ext(ExtResponse::List(vec![row, broken])),\n    Response::Ext(ExtResponse::Inspected(Inspected\n    {\n        id: \"acme.csv-table\".into(), name: \"CSV table\".into(), version:\n        \"1.3.0\".into(), description: \"Shows .csv files as a table.\".into(),\n        sentences: vec![\"Shows .csv files you open as \\\"Table\\\".\".into()],\n        hash: \"ab12\".into(), replaces: Some(\"1.2.0\".into()), asks: false,\n        needs_sandbox: true,\n    })), Response::Ext(ExtResponse::Formatted(Some(\"x = 1\\n\".into()))),\n    Response::Ext(ExtResponse::Formatted(None)),\n    Response::Ext(ExtResponse::Linted(vec![ExtDiagnostic\n    {\n        line: 1, column: Some(8), end_line: Some(1), end_column: Some(10),\n        severity: ExtSeverity::Warning, message:\n        \"`os` imported but unused\".into(), source: \"Ruff\".into(), code:\n        Some(\"F401\".into()),\n    }])),\n    Response::Ext(ExtResponse::Viewers(vec![ExtViewer\n    { ext: \"acme.csv-table\".into(), title: \"Table\".into(), }])),\n    Response::Ext(ExtResponse::Commands(vec![ExtCommand\n    {\n        ext: \"acme.cmake\".into(), index: 0, title: \"CMake: Build\".into(),\n        line: \"cmake --build build\".into(),\n    }])),], \"events\": [Event::from(ExtEvent::Changed)],\n})"
 ---
 {
   "events": [
@@ -96,6 +96,33 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Ext(ExtReques
         "path": "data/a.csv",
         "project": "p1"
       }
+    },
+    {
+      "method": "ext.commands",
+      "params": {
+        "project": "p1"
+      }
+    },
+    {
+      "method": "ext.run",
+      "params": {
+        "ext": "acme.cmake",
+        "index": 0,
+        "line": "cmake --build build",
+        "project": "p1",
+        "size": {
+          "cols": 100,
+          "rows": 30
+        }
+      }
+    },
+    {
+      "method": "ext.set_setting",
+      "params": {
+        "id": "acme.csv-table",
+        "key": "header",
+        "value": true
+      }
     }
   ],
   "responses": [
@@ -111,6 +138,24 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Ext(ExtReques
           "screens_off": "app",
           "sentences": [
             "Shows .csv files you open as \"Table\"."
+          ],
+          "settings": [
+            {
+              "choices": [
+                ",",
+                ";"
+              ],
+              "key": "delimiter",
+              "title": "Delimiter",
+              "type": "choice",
+              "value": ";"
+            },
+            {
+              "key": "header",
+              "title": "First row is a header",
+              "type": "switch",
+              "value": null
+            }
           ],
           "state": "ready",
           "unsandboxed": true,
@@ -179,6 +224,17 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Ext(ExtReques
         }
       ],
       "type": "ext.viewers"
+    },
+    {
+      "data": [
+        {
+          "ext": "acme.cmake",
+          "index": 0,
+          "line": "cmake --build build",
+          "title": "CMake: Build"
+        }
+      ],
+      "type": "ext.commands"
     }
   ]
 }

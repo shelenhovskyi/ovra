@@ -1,9 +1,11 @@
 //! `ext.*`: the extensions the person added (ADR 0031,
-//! `docs/specs/extensions.md`). Nothing of an extension runs through these.
+//! `docs/specs/extensions.md`). Of an extension's own, only a palette
+//! command (`ext.run`) runs through these, in a new terminal.
 
 use serde::{Deserialize, Serialize};
 
 use super::projects::ProjectId;
+use super::terminals::TermSize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "method", content = "params")]
@@ -78,6 +80,31 @@ pub enum ExtRequest {
     /// open.
     #[serde(rename = "ext.viewers")]
     Viewers { project: ProjectId, path: String },
+    /// The palette commands (level 3) of the extensions on in `project`;
+    /// none for an untrusted project.
+    #[serde(rename = "ext.commands")]
+    Commands { project: ProjectId },
+    /// Runs command `index` of extension `ext` in a new terminal of
+    /// `project`: its program with its arguments, no shell, in the
+    /// project's folder. `line` is the one the palette showed; a command
+    /// that differs now is refused (`conflict`). Answers
+    /// `terminals.opened`.
+    #[serde(rename = "ext.run")]
+    Run {
+        project: ProjectId,
+        ext: String,
+        index: usize,
+        line: String,
+        size: TermSize,
+    },
+    /// Sets a field of the extension's settings form; a value that does
+    /// not fit the field is refused. Only for a `ready` one.
+    #[serde(rename = "ext.set_setting")]
+    SetSetting {
+        id: String,
+        key: String,
+        value: serde_json::Value,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,6 +120,44 @@ pub enum ExtResponse {
     Linted(Vec<ExtDiagnostic>),
     #[serde(rename = "ext.viewers")]
     Viewers(Vec<ExtViewer>),
+    #[serde(rename = "ext.commands")]
+    Commands(Vec<ExtCommand>),
+}
+
+/// A palette command an extension brings: pass `ext`, `index` and `line`
+/// to `ext.run`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtCommand {
+    pub ext: String,
+    pub index: usize,
+    /// The extension's name first: "CSV table: Build".
+    pub title: String,
+    /// What it runs, as the person would type it.
+    pub line: String,
+}
+
+/// One field of an extension's settings form, with its value now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtSetting {
+    pub key: String,
+    pub title: String,
+    #[serde(rename = "type")]
+    pub kind: ExtSettingKind,
+    /// The choices of a `choice` field.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<String>,
+    /// The person's value, else the extension's default; `null` for
+    /// neither.
+    pub value: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExtSettingKind {
+    Text,
+    Number,
+    Switch,
+    Choice,
 }
 
 /// A screen an extension offers for a file: the app opens it by `ext` and
@@ -148,6 +213,9 @@ pub struct ExtRow {
     /// Why the folder cannot be read, for `unreadable`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
+    /// Its settings form.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<ExtSetting>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -229,6 +297,22 @@ mod tests {
             unsandboxed: true,
             screens_off: Some(ScreensOff::App),
             problem: None,
+            settings: vec![
+                ExtSetting {
+                    key: "delimiter".into(),
+                    title: "Delimiter".into(),
+                    kind: ExtSettingKind::Choice,
+                    choices: vec![",".into(), ";".into()],
+                    value: serde_json::json!(";"),
+                },
+                ExtSetting {
+                    key: "header".into(),
+                    title: "First row is a header".into(),
+                    kind: ExtSettingKind::Switch,
+                    choices: Vec::new(),
+                    value: serde_json::Value::Null,
+                },
+            ],
         };
         let broken = ExtRow {
             id: "acme.gone".into(),
@@ -243,6 +327,7 @@ mod tests {
             unsandboxed: false,
             screens_off: None,
             problem: Some("view/x is a link".into()),
+            settings: Vec::new(),
         };
         let p1 = ProjectId("p1".into());
         insta::assert_json_snapshot!(serde_json::json!({
@@ -259,7 +344,16 @@ mod tests {
                 Request::Ext(ExtRequest::SetUnsandboxed { id: "acme.csv-table".into(), on: true }),
                 Request::Ext(ExtRequest::Format { project: p1.clone(), path: "src/a.py".into(), text: "x=1\n".into() }),
                 Request::Ext(ExtRequest::Lint { project: p1.clone(), path: "src/a.py".into(), text: "import os\n".into() }),
-                Request::Ext(ExtRequest::Viewers { project: p1, path: "data/a.csv".into() }),
+                Request::Ext(ExtRequest::Viewers { project: p1.clone(), path: "data/a.csv".into() }),
+                Request::Ext(ExtRequest::Commands { project: p1.clone() }),
+                Request::Ext(ExtRequest::Run {
+                    project: p1,
+                    ext: "acme.cmake".into(),
+                    index: 0,
+                    line: "cmake --build build".into(),
+                    size: TermSize { cols: 100, rows: 30 },
+                }),
+                Request::Ext(ExtRequest::SetSetting { id: "acme.csv-table".into(), key: "header".into(), value: serde_json::json!(true) }),
             ],
             "responses": [
                 Response::Ext(ExtResponse::List(vec![row, broken])),
@@ -289,6 +383,12 @@ mod tests {
                 Response::Ext(ExtResponse::Viewers(vec![ExtViewer {
                     ext: "acme.csv-table".into(),
                     title: "Table".into(),
+                }])),
+                Response::Ext(ExtResponse::Commands(vec![ExtCommand {
+                    ext: "acme.cmake".into(),
+                    index: 0,
+                    title: "CMake: Build".into(),
+                    line: "cmake --build build".into(),
                 }])),
             ],
             "events": [Event::from(ExtEvent::Changed)],

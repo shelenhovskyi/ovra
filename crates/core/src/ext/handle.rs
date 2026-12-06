@@ -198,6 +198,12 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
             })?;
             Ok((ok(), true))
         }
+        ExtRequest::Commands { .. } | ExtRequest::Run { .. } | ExtRequest::SetSetting { .. } => {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "palette commands and settings are not built yet",
+            ))
+        }
         ExtRequest::Format { .. } | ExtRequest::Lint { .. } | ExtRequest::Viewers { .. } => {
             Err(ProtocolError::new(
                 ErrorCode::Internal,
@@ -291,6 +297,7 @@ fn list(
                         off_here,
                         state,
                         problem: None,
+                        settings: Vec::new(),
                     }
                 }
                 Err(problem) => ExtRow {
@@ -308,6 +315,7 @@ fn list(
                     unsandboxed: record.is_some_and(|r| r.unsandboxed),
                     screens_off: None,
                     problem: Some(problem),
+                    settings: Vec::new(),
                 },
             }
         })
