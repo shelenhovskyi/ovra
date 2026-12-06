@@ -38,3 +38,5 @@ layout of `docs/specs/redesign-board.md`):
   who does what (accepted).
 - [0034](0034-plan-and-memory.md) Plan and memory: notes and a plan the
   Coordinator keeps, the person corrects (accepted).
+- [0035](0035-parts-in-the-cloud.md) Parts in the cloud through the
+  person's own `claude --cloud` (accepted).
