@@ -635,9 +635,17 @@ impl Core {
             .store(!attended, std::sync::atomic::Ordering::Relaxed);
     }
 
+    /// Continues the work Ovra's last run left in the middle when it quit
+    /// or crashed: tasks' leads and parts, long runs' waits, the person's
+    /// own sessions (`docs/specs/stuck-and-resume.md`). Call once, after
+    /// the core is built; a part with no free place waits for one.
+    pub async fn go_on_after_restart(&self) {
+        orchestration::go_on_after_restart(self).await;
+    }
+
     /// What to ask before Ovra quits: quitting stops every agent at work,
-    /// with the commands it left in the background, and that cannot be
-    /// undone. `None` when nothing would be lost.
+    /// with the commands it left in the background, until Ovra opens
+    /// again. `None` when nothing would stop.
     pub fn quit_warning(&self) -> Option<String> {
         let (working, background) = self.inner.sessions.at_work();
         let agents = working + background;
@@ -649,9 +657,9 @@ impl Core {
             n => format!("{n} agents are"),
         };
         let what = if background > 0 {
-            "Quitting stops them, with the commands they run in the background."
+            "Quitting stops them, with the commands they run in the background. They go on when Ovra opens again."
         } else {
-            "Quitting stops them."
+            "Quitting stops them. They go on when Ovra opens again."
         };
         Some(format!("{who} still working. {what}"))
     }

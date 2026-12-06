@@ -52,6 +52,9 @@ struct Inner {
     /// Parts the person's answer to their question woke: their turn's end
     /// tells the coordinator, although only Ovra's delivery started it.
     answered: BTreeSet<SessionId>,
+    /// Parts Ovra went on with after a restart cut them off: their turn's
+    /// end tells the lead, although only Ovra's note started it.
+    went_on: BTreeSet<SessionId>,
     /// Sessions the Coordinator went on with by itself after a report.
     followed: BTreeSet<SessionId>,
     /// Parts their lead stopped itself: their stop is not news to it.
@@ -411,6 +414,20 @@ pub(super) fn take_asked(core: &Core, worker: &SessionId) -> bool {
 pub(super) fn woken_by_answer(core: &Core, worker: &SessionId) {
     let lead = &core.orchestration_state().lead;
     lead.with(|i| i.answered.insert(worker.clone()));
+}
+
+/// Ovra went on with `worker` after a restart ([`super::restart`]).
+pub(super) fn went_on_after_restart(core: &Core, worker: &SessionId) {
+    core.orchestration_state()
+        .lead
+        .with(|l| l.went_on.insert(worker.clone()));
+}
+
+/// Whether Ovra went on with `worker` after a restart since its last turn.
+pub(super) fn take_went_on(core: &Core, worker: &SessionId) -> bool {
+    core.orchestration_state()
+        .lead
+        .with(|l| l.went_on.remove(worker))
 }
 
 /// Whether the person's answer started the part `worker`'s turn that just ended.

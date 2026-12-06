@@ -1369,7 +1369,7 @@ pub(crate) async fn resume(ctx: &Ctx<'_>, session: SessionId, parts: Parts) -> R
 
 /// What an interrupted session is told when it goes on, in Ovra's words:
 /// the first line is the one the person reads in the transcript.
-const INTERRUPTED_NOTE: &str = "Continued after Ovra closed in the middle of this turn.\n\
+pub(crate) const INTERRUPTED_NOTE: &str = "Continued after Ovra closed in the middle of this turn.\n\
      Your last turn was cut off. Continue the task where you left off: check what is already \
      done first, and do not redo it.";
 

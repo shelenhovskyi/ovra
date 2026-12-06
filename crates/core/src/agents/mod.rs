@@ -64,9 +64,9 @@ pub(crate) use answer::ask as answer_once;
 pub(crate) use answer::{branch as coordinator_branch, converse as coordinator_converse};
 pub(crate) use permissions::Permissions;
 pub(crate) use requests::{
-    Ctx, NewSession, Parts, agents as handle_agents, can_plan_first, check_model, check_text,
-    permissions as handle_permissions, profile, resume, sees_images, send, start, start_queued,
-    stop, stop_project, trust,
+    Ctx, INTERRUPTED_NOTE, NewSession, Parts, agents as handle_agents, can_plan_first, check_model,
+    check_text, permissions as handle_permissions, profile, resume, sees_images, send, start,
+    start_queued, stop, stop_project, trust,
 };
 pub(crate) use transcript::MAX_TEXT_BYTES;
 
@@ -260,6 +260,10 @@ pub(crate) struct Sessions {
     /// Held while a conversation from a terminal is taken in
     /// (`from_terminal::take`).
     taking: tokio::sync::Mutex<()>,
+    /// Sessions this load found cut off in the middle of their work, oldest
+    /// first: Ovra's last run ended under them, not an earlier one
+    /// ([`Self::take_cut_at_load`]).
+    cut_at_load: Mutex<Vec<SessionId>>,
     /// Whether an account's sign-in runs (`agents.sign_in`): one at a
     /// time, as they share the sandbox's sign-in folder.
     pub(crate) signing_in: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -285,6 +289,7 @@ impl Sessions {
     ) -> Self {
         let mut started = 0;
         let mut list = Vec::new();
+        let mut cut_at_load = Vec::new();
         let direct = Direct::new(worktrees, store.clone());
         for (stored, messages) in store.load(transcript::MAX_MESSAGES).unwrap_or_default() {
             let number = stored
@@ -362,6 +367,9 @@ impl Sessions {
                 session.info.idle_at_quit = session.info.status == AgentStatus::Idle
                     && !session.info.interrupted
                     && !session.info.turn_stopped;
+                if session.info.interrupted {
+                    cut_at_load.push(session.info.id.clone());
+                }
                 session.info.status = AgentStatus::Stopped;
                 // It stopped with Ovra: the last sign of it is the nearest.
                 session.info.status_since_ms = session.info.active_ms;
@@ -388,7 +396,14 @@ impl Sessions {
             asking_keys: Mutex::default(),
             silence_watch: Mutex::new(false),
             taking: tokio::sync::Mutex::new(()),
+            cut_at_load: Mutex::new(cut_at_load),
         }
+    }
+
+    /// The sessions this load found cut off in the middle of their work,
+    /// once: those an earlier run left cut off are not among them.
+    pub(crate) fn take_cut_at_load(&self) -> Vec<SessionId> {
+        std::mem::take(&mut *lock(&self.cut_at_load))
     }
 
     pub(crate) fn link_ide(&self, tools: Arc<dyn IdeTools>, core: crate::core::WeakCore) {

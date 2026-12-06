@@ -825,7 +825,8 @@ pub(super) fn of_worker(core: &Core, worker: &SessionId) -> Option<Entry> {
 /// Tells a worker's coordinator, as its next message, that something
 /// happened to the worker it may want to act on, so a coordinator that ended
 /// its turn wakes up. Only Ovra's own words: nothing a worker wrote is
-/// passed on. A coordinator that ended is not resumed.
+/// passed on. A coordinator that ended is not resumed, unless only Ovra's
+/// close ended it while it waited (`docs/specs/stuck-and-resume.md`).
 pub(super) fn tell_coordinator(core: &Core, worker: &SessionId, what: &str) {
     let task = core
         .orchestration_state()
@@ -845,11 +846,17 @@ pub(super) fn tell_coordinator(core: &Core, worker: &SessionId, what: &str) {
     else {
         return;
     };
-    let ended = core
+    // A coordinator that is `Stopped` only because Ovra closed while it
+    // waited for its parts (`idle_at_quit`) goes on, as it would have
+    // without the restart; one someone stopped does not.
+    let (ended, closed) = core
         .sessions()
-        .find(&task.coordinator, |s| s.status().is_ended())
-        .unwrap_or(true);
-    if ended {
+        .find(&task.coordinator, |s| {
+            let info = s.info();
+            (info.status.is_ended(), info.idle_at_quit && !s.stopping())
+        })
+        .unwrap_or((true, false));
+    if ended && (!closed || task.ended) {
         return;
     }
     // The first line is for the person reading the transcript too; the
@@ -859,12 +866,20 @@ pub(super) fn tell_coordinator(core: &Core, worker: &SessionId, what: &str) {
          list_agents or read_output, then go on with the task.",
         worker.0
     );
+    let parts = vec![(text, MessageFrom::Ovra)];
+    if ended {
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let core = core.clone();
+        runtime.spawn(async move {
+            // One that cannot go on stays as it is: the person's Continue says why.
+            let _ = super::review::continue_session(&core, &task.coordinator, parts).await;
+        });
+        return;
+    }
     // A coordinator that is stopping or gone simply misses the note.
-    let _ = agents::send(
-        &core.agents_ctx(),
-        task.coordinator,
-        vec![(text, MessageFrom::Ovra)],
-    );
+    let _ = agents::send(&core.agents_ctx(), task.coordinator, parts);
 }
 
 /// A worker's turn ended: its coordinator hears of it, so a coordinator
@@ -872,7 +887,10 @@ pub(super) fn tell_coordinator(core: &Core, worker: &SessionId, what: &str) {
 /// asked for review in that turn goes with it.
 pub(super) fn turn_ended(core: &Core, worker: &SessionId) {
     let asked = super::lead::take_asked(core, worker);
-    let answered = super::lead::take_answered(core, worker);
+    // A part Ovra went on with after a restart reports as if its lead had
+    // asked it to.
+    let answered =
+        super::lead::take_answered(core, worker) | super::lead::take_went_on(core, worker);
     // A turn that only Ovra's notes or board entries started tells nobody,
     // unless the worker asked for review in it: the coordinator and the
     // worker would wake each other in turn.

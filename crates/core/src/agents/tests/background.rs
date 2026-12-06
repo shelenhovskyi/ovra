@@ -17,7 +17,7 @@ async fn quitting_asks_while_an_agent_works_or_its_command_runs_in_the_backgroun
     assert_eq!(
         core.quit_warning().as_deref(),
         Some(
-            "An agent is still working. Quitting stops them, with the commands they run in the background."
+            "An agent is still working. Quitting stops them, with the commands they run in the background. They go on when Ovra opens again."
         )
     );
 

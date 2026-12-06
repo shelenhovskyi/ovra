@@ -522,6 +522,9 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .build();
     let restored = core.clone();
     tauri::async_runtime::spawn(async move { remote.restore(restored) });
+    // Work the last run left mid-turn goes on by itself.
+    let going_on = core.clone();
+    tauri::async_runtime::spawn(async move { going_on.go_on_after_restart().await });
     app.manage(QuitGuard {
         core: core.clone(),
         confirmed: std::sync::atomic::AtomicBool::new(false),

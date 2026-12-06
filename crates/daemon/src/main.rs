@@ -234,6 +234,9 @@ async fn serve() -> anyhow::Result<()> {
         .databases(Arc::new(ovra_db::PersonDatabases))
         .remote(remote)
         .build();
+    // Work the last run left mid-turn goes on by itself.
+    let going_on = core.clone();
+    tokio::spawn(async move { going_on.go_on_after_restart().await });
     if let Some(server) = restore {
         server.restore(core.clone());
     }
@@ -320,6 +323,9 @@ async fn serve_stdio(args: &Args) -> anyhow::Result<()> {
     // Dropped last, after the core and its pods.
     let (dev_servers, _servers_dir) = dev_servers(args)?;
     let core = services(args, Core::builder("remote"), dev_servers)?.build();
+    // Work the last run left mid-turn goes on by itself.
+    let going_on = core.clone();
+    tokio::spawn(async move { going_on.go_on_after_restart().await });
     let hello = ovra_transport::stdio::Hello {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         protocol: ovra_transport::stdio::PROTOCOL,
@@ -374,6 +380,9 @@ async fn serve_core(args: &Args) -> anyhow::Result<()> {
     }
     let (dev_servers, _servers_dir) = dev_servers(args)?;
     let core = services(args, Core::builder("remote"), dev_servers)?.build();
+    // Work the last run left mid-turn goes on by itself.
+    let going_on = core.clone();
+    tokio::spawn(async move { going_on.go_on_after_restart().await });
     let started_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))

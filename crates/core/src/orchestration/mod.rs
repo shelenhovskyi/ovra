@@ -36,6 +36,7 @@ mod publish;
 mod push;
 mod ready;
 mod repos;
+mod restart;
 mod results;
 mod review;
 mod saved;
@@ -70,6 +71,7 @@ pub(crate) use cloud::start as start_cloud;
 pub(crate) use pace::{helpers as pace_helpers, of as pace_of};
 pub(crate) use prepare::work_env;
 pub(crate) use ready::forget_project as forget_ready_copy;
+pub(crate) use restart::go_on as go_on_after_restart;
 pub(crate) use review::{end_committed_keeps, review_folder, waits_for_review};
 pub(crate) use saved::restore;
 pub use settle::Settle;
@@ -173,6 +175,9 @@ struct State {
     /// The person's latest words each task's lead heard ([`settle`]); not
     /// saved.
     heard: BTreeMap<SessionId, settle::Heard>,
+    /// Sessions a restart cut off that wait for a place to go on, oldest
+    /// first ([`restart`]); not saved: they stay cut off on disk.
+    go_on: Vec<SessionId>,
 }
 
 impl Orchestration {

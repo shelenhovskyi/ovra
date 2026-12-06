@@ -55,7 +55,34 @@ worktrees apply, and one that cannot continue is answered under `left` with
 the reason, while the rest go on. It answers `agents.resumed { resumed,
 left }`. The phone cannot call it, like `agents.resume`.
 
-This is a person's action (a button), so agents still start only from one.
+## Going on by itself
+
+Amended 2026-12-06 (owner took item 8 of the 2026-12-06 list, "tasks
+survive a restart"): the person no longer presses Continue after a restart.
+Once the core is built, the daemon and the app call
+`Core::go_on_after_restart`, which continues, with the same note, each
+session this load found cut off (`Sessions::take_cut_at_load`). The work
+was started by the person, so this is the person's start going on, not a
+new one.
+
+- Only what Ovra's last run left mid-work: a session an earlier run cut
+  off, which was not continued then, keeps waiting for the person.
+- Coordinators first. A part with no free place under the agent cap waits
+  for one, oldest first, ahead of queued parts; it shows as cut off
+  meanwhile, and Continue still works.
+- A session of a task someone stopped is never continued.
+- Each goes on at its own access level, account and copy (`agents.resume`);
+  one that cannot (its account was removed, its copy cleaned up) stays cut
+  off, and Continue says why.
+- A lead that had finished its turn and only waited for its parts
+  (`idle_at_quit`) is not woken at start; when one of its parts reports,
+  it goes on with that report, as it would have without the restart. A
+  part continued this way reports its turn's end to the lead like one its
+  lead asked.
+- A part whose long run (ADR 0029) or background work the quit cut off is
+  cut off too, and goes on the same way.
+
+`agents.resume_interrupted` stays for what could not go on by itself.
 
 UI: over the task list, one line "2 agents stopped when Ovra closed." with
 "Continue all"; the row's state reads "Stopped when Ovra closed"; an

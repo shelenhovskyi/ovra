@@ -219,6 +219,22 @@ fn research_count(core: &Core, state: &State, project: &ProjectId) -> usize {
     working + state.reserved_research.get(project).copied().unwrap_or(0)
 }
 
+/// Whether a session of `mode` would find a place in `project` now.
+pub(super) fn has_room(core: &Core, project: &ProjectId, mode: SessionMode) -> bool {
+    // Read before the lock, which `limit` takes too.
+    let limit = match mode {
+        SessionMode::Research => usize::try_from(research_limit(core)).unwrap_or(usize::MAX),
+        _ => limit(core),
+    };
+    let state = core.orchestration_state();
+    let guard = state.lock();
+    let working = match mode {
+        SessionMode::Research => research_count(core, &guard, project),
+        _ => count(core, &guard, project).0,
+    };
+    working < limit
+}
+
 /// The queued sessions of `project` in the order [`start`] takes them
 /// ([`crate::agents::Sessions::dequeue`]: oldest first).
 fn waiting(core: &Core, project: &ProjectId) -> Vec<crate::protocol::agents::SessionId> {
@@ -342,6 +358,8 @@ pub(crate) fn start_queued(core: &Core, project: &ProjectId) {
     if resources::holds_back(core) {
         return;
     }
+    // Work a restart cut off was there first.
+    super::restart::go_on_waiting(core, project);
     start(core, project, usize::MAX);
 }
 

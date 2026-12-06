@@ -107,6 +107,9 @@ the CLI directly, without the SDK:
   resumes that same session once with a note; a second failure is only
   reported (`docs/specs/coordinator-lead.md`). It is the person's task going
   on, in its own session, access level and account, within the agent cap.
+  Amended 2026-12-06 (owner): work a person started that Ovra's quit or
+  crash cut off mid-turn goes on by itself at the next start, on the same
+  terms (`docs/specs/stuck-and-resume.md`, "Going on by itself").
 - Branding: features and menus say "Claude", "Claude Agent" or "Powered by
   Claude"; "Claude Code" never appears in a product, feature or panel name,
   only as a plain factual description ("Install Claude Code", "Ovra runs
