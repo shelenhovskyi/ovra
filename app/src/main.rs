@@ -309,6 +309,20 @@ enum ImportReply {
     },
 }
 
+/// Files dragged over a window from another app, or out of Ovra and back.
+fn on_drag_drop(window: &tauri::Window, drag: &tauri::DragDropEvent) {
+    match drag {
+        tauri::DragDropEvent::Enter { position, .. } | tauri::DragDropEvent::Over { position } => {
+            on_drag_over(window, Some(*position));
+        }
+        tauri::DragDropEvent::Drop { paths, position } => {
+            on_drag_over(window, None);
+            on_drop(window, paths, *position);
+        }
+        _ => on_drag_over(window, None),
+    }
+}
+
 /// Keeps a drop onto the main window under a new id and tells the window.
 /// On macOS a file Ovra may not open (a screenshot's thumbnail) is read
 /// into Ovra's own drops folder first (`drop_promise`).
@@ -694,17 +708,15 @@ fn main() {
                     remotes.close(window.app_handle(), &id);
                 }
             }
-            let tauri::WindowEvent::DragDrop(drag) = event else {
-                return;
-            };
-            match drag {
-                tauri::DragDropEvent::Enter { position, .. }
-                | tauri::DragDropEvent::Over { position } => on_drag_over(window, Some(*position)),
-                tauri::DragDropEvent::Drop { paths, position } => {
-                    on_drag_over(window, None);
-                    on_drop(window, paths, *position);
-                }
-                _ => on_drag_over(window, None),
+            if let tauri::WindowEvent::DragDrop(drag) = event {
+                on_drag_drop(window, drag);
+            }
+        })
+        // With child webviews (the `unstable` feature) drags over a window's
+        // page come as the webview's events, not the window's.
+        .on_webview_event(|webview, event| {
+            if let tauri::WebviewEvent::DragDrop(drag) = event {
+                on_drag_drop(&webview.window(), drag);
             }
         })
         .invoke_handler(tauri::generate_handler![

@@ -131,7 +131,8 @@ function copies(file: StatusFile): Partial<Record<KeyAction, MenuItem>> {
     items.copy = {
       label: "Copy",
       keys: "Mod+C",
-      run: () => void out.copyFiles(model.project, [file.path]).catch(() => (model.notice = "Could not copy")),
+      run: () =>
+        void filesOut.copy(transport, model.project, [file.path]).catch(() => (model.notice = "Could not copy")),
     };
   if (board && root)
     items.copy_path = { label: "Copy path", keys: "Alt+Mod+C", run: text(absolutePath(root, file.path)) };

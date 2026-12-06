@@ -243,6 +243,26 @@ describe("dropZone", () => {
     off();
   });
 
+  it("remembers files Ovra copied, until anything else is copied or the window loses focus", async () => {
+    const { transport, off } = zone();
+    const copied: string[][] = [];
+    transport.filesOut = {
+      dragOut: async () => {},
+      copyFiles: async (_project, paths) => void copied.push(paths),
+      onDragOut: () => () => {},
+    };
+    await filesOut.copy(transport, "p1", ["src/a.rs"]);
+    expect(copied).toEqual([["src/a.rs"]]);
+    expect(filesOut.pastable("p1")).toEqual(["src/a.rs"]);
+    expect(filesOut.pastable("p2")).toBeNull();
+    document.dispatchEvent(new Event("copy"));
+    expect(filesOut.pastable("p1")).toBeNull();
+    await filesOut.copy(transport, "p1", ["b.rs"]);
+    window.dispatchEvent(new Event("blur"));
+    expect(filesOut.pastable("p1")).toBeNull();
+    off();
+  });
+
   it("takes file tree rows, and a page's own files only without the desktop app", () => {
     const event = (type: string, data: Record<string, string>, files: File[] = []) => {
       const e = new Event(type, { bubbles: true, cancelable: true }) as DragEvent;

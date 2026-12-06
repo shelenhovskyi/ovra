@@ -5,6 +5,7 @@
 // touched instead of waiting for the watcher.
 
 import { absolutePath } from "../editor/context-menu";
+import { filesOut } from "../lib/files-out.svelte";
 import type { EntryKind, ProjectId } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 import { draftPath, joinPath, parentOf, type TreeModel } from "./model";
@@ -259,7 +260,7 @@ export class FileActions {
     const out = this.host.transport.filesOut;
     if (!out) return this.copyPaths(this.clip.paths, false);
     try {
-      await out.copyFiles(this.host.project, this.clip.paths);
+      await filesOut.copy(this.host.transport, this.host.project, this.clip.paths);
     } catch {
       this.fail(new Error("Could not copy"));
     }

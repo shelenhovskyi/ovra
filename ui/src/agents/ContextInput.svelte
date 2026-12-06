@@ -3,8 +3,10 @@
 // The box's textarea stays the parent's: it calls `keydown` first from its
 // own handler and `refresh` on input, and this component keeps the typed
 // `@query`, the popup above the field and the chips under it.
+
 import { flip } from "svelte/animate";
 import { duration } from "../kit/motion";
+import { filesOut } from "../lib/files-out.svelte";
 import type { ContextWhat, ProjectId } from "../lib/protocol";
 import { CoreError, type WindowDrop } from "../lib/transport";
 import { onLookChange } from "../look/look.svelte";
@@ -473,6 +475,16 @@ $effect(() => {
     files: (files) => void addFiles(files),
   });
   const paste = (event: ClipboardEvent) => {
+    // Files Copy put on the clipboard in Ovra: the project's own files, as dropped rows are.
+    const own = filesOut.pastable(project);
+    if (own) {
+      event.preventDefault();
+      void addPaths(async () => {
+        rootOf();
+        return own;
+      });
+      return;
+    }
     const files = pastedFiles(event.clipboardData);
     if (files.length === 0) return;
     event.preventDefault();

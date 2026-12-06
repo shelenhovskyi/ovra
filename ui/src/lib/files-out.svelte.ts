@@ -41,6 +41,8 @@ class FilesOut {
   private failLast: ((message: string) => void) | null = null;
   private clear: ReturnType<typeof setTimeout> | undefined;
   private heard = new WeakSet<object>();
+  private copied: Out | null = null;
+  private watchingCopies = false;
 
   /**
    * Arms a drag of the project paths `paths` for the button that went down
@@ -93,6 +95,29 @@ class FilesOut {
       refused = err instanceof Error ? err.message : String(err);
     });
     return true;
+  }
+
+  /**
+   * Puts the files at `paths` on the clipboard as files (`FilesOut.copyFiles`)
+   * and remembers them, so a paste back into Ovra takes them as project files.
+   */
+  async copy(transport: Transport, project: ProjectId, paths: string[]): Promise<void> {
+    const out = transport.filesOut;
+    if (!out) throw new Error("Copying files needs the desktop app.");
+    await out.copyFiles(project, paths);
+    this.copied = { project, paths };
+    if (this.watchingCopies) return;
+    this.watchingCopies = true;
+    // Anything else copied (here, or in another app the person switched to) replaces them.
+    const forget = () => (this.copied = null);
+    window.addEventListener("blur", forget);
+    document.addEventListener("copy", forget, true);
+    document.addEventListener("cut", forget, true);
+  }
+
+  /** The files of `project` that Ovra put on the clipboard, while it still holds them. */
+  pastable(project: ProjectId): string[] | null {
+    return this.copied?.project === project ? this.copied.paths : null;
   }
 
   /** The drag that a drop onto the window belongs to, if any. */
