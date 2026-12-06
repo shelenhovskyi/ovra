@@ -105,7 +105,17 @@ sandbox, agents already run as the person, and own servers load as in
 Claude Code.
 
 Accepted: the person's own `claude` sessions outside Ovra load whatever a
-sandboxed task writes into the state file, as they do today.
+sandboxed task writes into the state file, as they do today; and once the
+sandbox is off (switched off, or its check fails at a start), own servers
+load without a press again, a planted one too. Only servers of the
+account a project starts with are listed and can be turned on; a session
+with another account gets one only where its definition there is the
+same.
+
+Later: name what changed in a changed server (its arguments, variables)
+and refuse a press whose definition differs from what the list showed;
+stop sandboxed sessions writing `mcpServers` into the state file (sandbox
+crates).
 
 ## Tests
 

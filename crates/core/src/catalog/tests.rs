@@ -990,6 +990,16 @@ async fn with_a_sandbox_an_own_server_loads_once_turned_on_and_while_unchanged()
     assert_eq!(use_of().await, Some((false, true)));
     set(&core, on()).await.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(started_servers(&core, &agent, &project, 3).await, ["docs"]);
+    // Off drops the pin: it stays off, unchanged.
+    let off = CatalogRequest::SetServer {
+        project: project.clone(),
+        name: "docs".into(),
+        on: false,
+        personal: true,
+    };
+    set(&core, off).await.unwrap_or_else(|e| panic!("{e}"));
+    assert!(started_servers(&core, &agent, &project, 4).await.is_empty());
+    assert_eq!(use_of().await, Some((false, false)));
     // A server the account does not have cannot be turned on.
     let unknown = CatalogRequest::SetServer {
         project: project.clone(),
