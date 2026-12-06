@@ -685,3 +685,36 @@ it("says what Model and effort does only once it is changed from Auto", async ()
   await settle();
   expect(rule()?.querySelector(".hint")?.textContent).toBe("One choice for every task; nothing is picked.");
 });
+
+it("in a narrow window shows the page list first, then one page full width with a way back", async () => {
+  const real = globalThis.matchMedia;
+  globalThis.matchMedia = ((query: string) => ({
+    matches: query.includes("max-width: 720px"),
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof matchMedia;
+  const target = document.createElement("div");
+  document.body.append(target);
+  const app = mount(TestHost, { target, props: { transport, workspace: new Workspace() } });
+  cleanup.push(() => {
+    unmount(app);
+    target.remove();
+    globalThis.matchMedia = real;
+  });
+  openSettings("general");
+  await settle();
+  const dialog = () => target.querySelector<HTMLElement>("[data-testid=settings]");
+  expect(dialog()?.querySelector("nav")).not.toBeNull();
+  expect(dialog()?.querySelector("section.pane")).toBeNull();
+  dialog()?.querySelector<HTMLButtonElement>("[data-pane=devices]")?.click();
+  await settle();
+  expect(dialog()?.querySelector("nav")).toBeNull();
+  expect(dialog()?.querySelector("section.pane h2")?.textContent).toBe("Devices");
+  const back = dialog()?.querySelector<HTMLButtonElement>("[data-testid=settings-back]");
+  expect(back?.textContent).toBe("Settings");
+  back?.click();
+  await settle();
+  expect(dialog()?.querySelector("section.pane")).toBeNull();
+  expect(document.activeElement?.getAttribute("data-pane")).toBe("devices");
+});

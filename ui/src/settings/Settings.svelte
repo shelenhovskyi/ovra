@@ -6,7 +6,7 @@
 // way back to it. Each pane has a noun for a title, one line on what it does
 // and one column of fields. Arrow keys move in the list; Escape or a click
 // outside closes the window.
-import { untrack } from "svelte";
+import { tick, untrack } from "svelte";
 import AccessPane from "../access/AccessPane.svelte";
 import { providers } from "../agents/providers.svelte";
 import ExtensionsPane from "../extensions/ExtensionsPane.svelte";
@@ -218,6 +218,30 @@ async function run(id: string): Promise<void> {
 
 function choose(id: PaneId): void {
   settings.pane = id;
+  listFirst = false;
+}
+
+/** Narrower than this, Settings shows its page list first and each page full width (Paper round, item 2). */
+const ONE_COLUMN_BELOW = 720;
+let narrow = $state(typeof matchMedia === "function" && matchMedia(`(max-width: ${ONE_COLUMN_BELOW}px)`).matches);
+/** In one column: the page list shows, not a page. */
+let listFirst = $state(true);
+$effect(() => {
+  if (typeof matchMedia !== "function") return;
+  const query = matchMedia(`(max-width: ${ONE_COLUMN_BELOW}px)`);
+  const update = (): void => {
+    narrow = query.matches;
+  };
+  query.addEventListener("change", update);
+  return () => query.removeEventListener("change", update);
+});
+const showList = $derived(!narrow || listFirst);
+const showPane = $derived(!narrow || !listFirst);
+
+/** Back from a page to the page list, in one column; the open page's row takes the focus. */
+function backToList(): void {
+  listFirst = true;
+  void tick().then(() => listBox?.querySelector<HTMLElement>('[aria-current="page"]')?.focus());
 }
 
 function onListKeydown(event: KeyboardEvent): void {
@@ -244,6 +268,7 @@ function onListKeydown(event: KeyboardEvent): void {
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="window"
+  class:narrow
   role="dialog"
   aria-modal="true"
   aria-label="Settings"
@@ -266,6 +291,7 @@ function onListKeydown(event: KeyboardEvent): void {
     >
   </div>
   <!-- Not a landmark: inside the dialog the pane list is its nav. -->
+  {#if showList}
   <div class="side">
     <div class="find"><Icon name="search" small /><input
       type="search"
@@ -314,13 +340,18 @@ function onListKeydown(event: KeyboardEvent): void {
       {/if}
     </nav>
   </div>
-    {#if pane}
+  {/if}
+    {#if pane && showPane}
       <section class="pane" aria-labelledby="settings-pane-title" data-testid={`settings-${pane.id}`}>
         <!-- The title stays in place; only the fields under it scroll. -->
         <header class="head" class:scrolled>
           {#if parent}
             <button type="button" class="back" onclick={() => choose(parent.id)} data-testid="settings-back"
               ><Icon name="chevron-left" small />{parent.title}</button
+            >
+          {:else if narrow}
+            <button type="button" class="back" onclick={backToList} data-testid="settings-back"
+              ><Icon name="chevron-left" small />Settings</button
             >
           {/if}
           <h2 id="settings-pane-title" class="title">{pane.title}</h2>
@@ -722,6 +753,13 @@ function onListKeydown(event: KeyboardEvent): void {
     height: min(calc(var(--sp-12) * 15), calc(100vh - var(--sp-8)));
     background: var(--s1);
     border-radius: var(--r-lg);
+  }
+  /* One column (narrow window or 200% zoom): the list or a page, full width. */
+  .window.narrow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .window.narrow .side {
+    border-right: 0;
   }
   .top {
     display: flex;
