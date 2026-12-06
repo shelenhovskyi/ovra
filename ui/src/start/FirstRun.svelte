@@ -1,14 +1,15 @@
 <script lang="ts">
 // The board's first run (docs/specs/redesign-board.md, G5): what shows while
 // no project is open. Three steps: an agent, the project's folder, the first
-// task. Step 1 says the agent runs on the person's own account and that Ovra
-// adds no bill; its install help comes from the core (`InstallHint`) and is
-// open from the start, so nothing jumps. Step 2 is open at once too: a person
+// task. Step 1 says the agent runs on the person's own account, billed there;
+// its install help comes from the core (`InstallHint`) and is open from the start, so nothing jumps. Step 2 is open at once too: a person
 // whose agent broke still reaches their projects. A known project opens the
 // board; a folder chosen the first time asks for the first task in step 3.
-// The page starts at the step that needs the person: a ready agent is one
-// line (where usage is billed, ADR 0006), and step 3 shows once a folder is
-// chosen (review against the ux-interface-design skill, owner 2026-12-04).
+// The page starts at the step that needs the person: a ready agent and a
+// chosen folder are one line each (who bills and the folder's path in their
+// tooltips; Settings > Agents and each task's More say who bills, ADR 0006),
+// and step 3 shows once a folder is chosen (owner 2026-12-04, 2026-12-06:
+// cut explanations rather than add help buttons).
 import { untrack } from "svelte";
 import { providers } from "../agents/providers.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
@@ -107,7 +108,9 @@ function onkeydown(event: KeyboardEvent): void {
       <span class="num" aria-hidden="true">{#if states[0] === "done"}<Icon name="check" small />{:else}1{/if}</span>
       <div class="text">
         {#if states[0] === "done" && !billing?.warning}
-          <p class="note"><strong>{names.name(agent ?? "claude")} is ready</strong> · {billing?.paid ?? "Billed to your own account."}</p>
+          <p class="note" title={billing?.paid ?? "Billed to your own account."}>
+            <strong>{names.name(agent ?? "claude")} is ready</strong>
+          </p>
         {:else if states[0] === "done"}
           <h2>{names.name(agent ?? "claude")} is ready</h2>
           {#if billing?.warning}
@@ -120,7 +123,7 @@ function onkeydown(event: KeyboardEvent): void {
         {:else}
           <h2>Choose an agent</h2>
           <p class="note">
-            Claude, Gemini or Codex, installed and signed in with your own account. Usage is billed to that account.
+            It runs on your own account, which is billed for usage.
           </p>
           {#if accounts.overview}
             <SetupCard open plain />
@@ -136,12 +139,16 @@ function onkeydown(event: KeyboardEvent): void {
         {/if}
       </div>
     </li>
-    <li class={states[1]} aria-current={states[1] === "now" ? "step" : undefined} data-testid="step-folder">
+    <li
+      class={states[1]}
+      class:line={chosen !== null}
+      aria-current={states[1] === "now" ? "step" : undefined}
+      data-testid="step-folder"
+    >
       <span class="num" aria-hidden="true">{#if states[1] === "done"}<Icon name="check" small />{:else}2{/if}</span>
       <div class="text">
         {#if chosen}
-          <h2>{chosen.name}</h2>
-          <p class="note" title={chosen.root}>{chosen.root}</p>
+          <p class="note" title={chosen.root}><strong>{chosen.name}</strong></p>
         {:else}
           <h2>Choose your project folder</h2>
           <ProjectList {transport} {opener} bare />
@@ -154,12 +161,11 @@ function onkeydown(event: KeyboardEvent): void {
       <div class="text">
         <h2>Your first task</h2>
         {#if chosen}
-          <p class="note">Say it in your own words. Small is fine: “Add a health check to the API”.</p>
           <textarea
             bind:this={field}
             bind:value={task}
             rows="3"
-            placeholder="What should be done?"
+            placeholder="e.g. Add a health check to the API"
             aria-label="Your first task"
             {onkeydown}
           ></textarea>
@@ -225,6 +231,9 @@ function onkeydown(event: KeyboardEvent): void {
     padding: 0 var(--sp-5);
     background: transparent;
     box-shadow: none;
+  }
+  li.line {
+    align-items: center;
   }
   li.line strong {
     color: var(--text);

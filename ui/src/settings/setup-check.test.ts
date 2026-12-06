@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { AgentSetup, SetupReport } from "../lib/protocol";
-import { checkRows, problemLine, summary } from "./setup-check";
+import { checkRows, summary } from "./setup-check";
 
 const setup = (state: AgentSetup["state"], more: Partial<AgentSetup> = {}): AgentSetup => ({
   path: null,
@@ -61,12 +61,6 @@ it("gives each problem one fix, with the commands that do it", () => {
     "warning gh: gh is not signed in to github.com",
   ]);
   const by = (id: string) => rows.find((r) => r.id === id);
-  // The Coordinator's setup line says a missing sandbox in one short sentence.
-  expect(rows.filter((r) => r.level === "problem").map(problemLine)).toEqual([
-    "Sign in to Claude",
-    "git needs Apple's developer tools",
-    "No sandbox on this computer",
-  ]);
   expect(by("agent:claude")?.commands).toEqual([{ command: "claude auth login" }]);
   expect(by("agent:gemini")?.fix).toBe("There is no program at /opt/gemini. Choose it again in Settings > Agents.");
   expect(by("git")?.commands).toEqual([{ label: "macOS", command: "xcode-select --install" }]);

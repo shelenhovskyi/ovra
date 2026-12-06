@@ -14,7 +14,7 @@ import { nameFromFolder } from "../agents/setup/account-texts";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { trustWaiting } from "../agents/setup/trust-state.svelte";
 import { openSettings } from "../settings/commands";
-import { checkRows, problemLine } from "../settings/setup-check";
+import { checkRows } from "../settings/setup-check";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 
@@ -60,11 +60,10 @@ async function check(project: string | null): Promise<Found> {
   const signedOut = claudeState === "signed_out" || claudeState === "signed_out_in_sandbox";
   const offer = signedOut ? await otherAccount(project) : null;
   return {
-    // A missing sandbox goes first: this line is where it is said, never folded into "and 1 more".
+    // No sandbox is no warning here: it is off by default, and Settings > Access and Setup check say it (owner 2026-12-06).
     problems: rows
-      .filter((row) => row.level === "problem" && !(offer && row.id === "agent:claude"))
-      .sort((a, b) => Number(b.id === "sandbox") - Number(a.id === "sandbox"))
-      .map(problemLine),
+      .filter((row) => row.level === "problem" && row.id !== "sandbox" && !(offer && row.id === "agent:claude"))
+      .map((row) => row.title),
     key: claude?.level === "warning" && claude.fix?.includes("ANTHROPIC_API_KEY") ? claude.fix : null,
     other: offer,
   };

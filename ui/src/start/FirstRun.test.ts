@@ -53,8 +53,8 @@ async function show(known: Project[]) {
 it("says who bills, takes a new folder and starts the first task in it", async () => {
   const { core, workspace, step, pick } = await show([]);
   expect(step("agent")?.textContent).toContain("Claude is ready");
-  // Where usage is billed stays on screen (ADR 0006).
-  expect(step("agent")?.textContent).toMatch(
+  // Who bills is the ready line's tooltip; Settings > Agents says it too (ADR 0006).
+  expect(step("agent")?.querySelector(".note")?.getAttribute("title")).toMatch(
     /Usage counts against your Claude plan's limits\.|Billed to your own account\./,
   );
   // A ready agent is one line, no card with a heading; the page starts at the folder.
@@ -65,8 +65,10 @@ it("says who bills, takes a new folder and starts the first task in it", async (
 
   await pick();
   expect(workspace.project).toBeNull();
-  expect(step("folder")?.textContent).toContain("shop");
+  expect(step("folder")?.textContent?.trim()).toBe("shop");
+  expect(step("folder")?.querySelector(".note")?.getAttribute("title")).toBe("/home/you/shop");
   const field = step("task")?.querySelector("textarea");
+  expect(field?.placeholder).toBe("e.g. Add a health check to the API");
   expect(document.activeElement).toBe(field);
   const start = step("task")?.querySelector<HTMLButtonElement>("[data-testid=first-start]");
   expect(start?.disabled).toBe(true);

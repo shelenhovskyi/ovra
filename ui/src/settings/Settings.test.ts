@@ -586,7 +586,9 @@ it("on the board fills each group page and opens Skills and tools as a sheet", a
     expect(extras?.querySelector(`[data-testid=${id}]`), id).not.toBeNull();
 
   const copies = await show("copies");
-  expect(copies?.querySelector("[data-testid=no-leftovers]")).not.toBeNull();
+  expect(copies?.querySelector("[data-testid=no-leftovers]")?.textContent).toBe("None.");
+  // How a copy is made waits behind Learn more.
+  expect(copies?.querySelector("details")?.open).toBe(false);
 
   const devices = await show("devices");
   expect(rows(devices)).toEqual(["Phone", "Remote machines"]);

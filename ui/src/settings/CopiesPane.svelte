@@ -23,12 +23,17 @@ $effect(() => {
 <section aria-labelledby="copies-setup" class="group">
   <h3 id="copies-setup">A new copy</h3>
   <div class="box">
-    <p class="note">
-      A task's copy starts from the project's last commit. Before its agent starts, Ovra copies the files named in
-      <code>.worktreeinclude</code> and runs the steps in <code>.ovra/worktree.json</code>, for example
-      <code>pnpm install</code>. Without the first, Ovra clones <code>node_modules</code>, <code>target</code>, <code>.build</code> and
-      <code>Pods</code>. No agent tool can change these files, and a command that names them always asks.
-    </p>
+    <!-- One sentence; how a copy is made waits behind Learn more (owner 2026-12-06). -->
+    <div class="note">
+      Each task works in its own copy of the last commit.
+      <details class="more">
+        <summary>Learn more</summary>
+        Before its agent starts, Ovra copies the files named in <code>.worktreeinclude</code> and runs the steps in
+        <code>.ovra/worktree.json</code>, for example <code>pnpm install</code>. Without the first, Ovra clones
+        <code>node_modules</code>, <code>target</code>, <code>.build</code> and <code>Pods</code>. No agent tool can change
+        these files, and a command that names them always asks.
+      </details>
+    </div>
     {#if project}
       <ReadyCopyField {transport} project={project.id} />
       <CopiesDiskField {transport} project={project.id} />
@@ -41,7 +46,7 @@ $effect(() => {
     {#if project && left.length > 0}
       <Leftovers project={project.id} />
     {:else}
-      <p class="note" data-testid="no-leftovers">None. Ovra keeps a copy no task uses until you remove it here.</p>
+      <p class="note" data-testid="no-leftovers">None.</p>
     {/if}
   </div>
 </section>
@@ -61,5 +66,22 @@ $effect(() => {
   }
   code {
     font-family: var(--mono);
+  }
+  .more {
+    display: inline;
+  }
+  .more summary {
+    display: inline;
+    color: var(--accent);
+    cursor: pointer;
+  }
+  .more[open] {
+    display: block;
+    margin-top: var(--sp-2);
+    color: var(--text-2);
+  }
+  .more[open] summary {
+    display: block;
+    margin-bottom: var(--sp-1);
   }
 </style>
