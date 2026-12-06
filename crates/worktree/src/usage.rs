@@ -10,13 +10,16 @@ use ovra_core::protocol::orchestration::DiskUsage;
 use ovra_core::services::Result;
 
 /// Adds up what the files under `dir` take on disk, never following a
-/// link, for at most `budget`. Cloned blocks count in full, so a complete
-/// count is an upper bound; one cut short is a lower bound.
+/// link, for at most `budget`. Where the volume says what each file shares
+/// with no other, only that counts and the size is `exact`: what removing
+/// `dir` frees. Elsewhere cloned blocks count in full, so a complete count
+/// is an upper bound; one cut short is a lower bound.
 pub(crate) fn usage(dir: &Path, budget: Duration) -> DiskUsage {
     let started = Instant::now();
     let mut usage = DiskUsage {
         bytes: 0,
         complete: true,
+        exact: true,
     };
     let mut folders = vec![dir.to_path_buf()];
     while let Some(folder) = folders.pop() {
@@ -32,7 +35,12 @@ pub(crate) fn usage(dir: &Path, budget: Duration) -> DiskUsage {
             let Ok(meta) = entry.metadata() else {
                 continue;
             };
-            usage.bytes += on_disk(&meta);
+            let private = meta
+                .is_file()
+                .then(|| crate::private::private_bytes(&entry.path()))
+                .flatten();
+            usage.exact &= private.is_some() || !meta.is_file();
+            usage.bytes += private.unwrap_or_else(|| on_disk(&meta));
             if meta.is_dir() {
                 folders.push(entry.path());
             }

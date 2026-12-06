@@ -17,6 +17,7 @@ mod git;
 mod gitfiles;
 mod include;
 mod pick;
+mod private;
 mod repo;
 #[cfg(test)]
 mod tests;

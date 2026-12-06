@@ -7,7 +7,11 @@ import type { DiskUsage, SetupProgress } from "../lib/protocol";
 export function diskTotal(parts: (DiskUsage | null | undefined)[]): DiskUsage | null {
   const known = parts.filter((d): d is DiskUsage => d != null);
   if (known.length === 0) return null;
-  return { bytes: known.reduce((n, d) => n + d.bytes, 0), complete: known.every((d) => d.complete) };
+  return {
+    bytes: known.reduce((n, d) => n + d.bytes, 0),
+    complete: known.every((d) => d.complete),
+    exact: known.every((d) => d.exact === true),
+  };
 }
 
 /** `2 of 3: pnpm install`. */

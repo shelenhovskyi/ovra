@@ -22,9 +22,10 @@ function sum(r: SessionResources): Usage | null {
   }));
 }
 
-/** `up to 1.2 GB on disk`: cloned files count in full, so a worktree's size is an upper bound. */
+/** `1.2 GB on disk` when exact; `up to` where cloned files count in full; `more than` for a count cut short. */
 export function diskLabel(d: DiskUsage): string {
-  return `${d.complete ? "up to" : "more than"} ${bytes(d.bytes)} on disk`;
+  if (!d.complete) return `more than ${bytes(d.bytes)} on disk`;
+  return `${d.exact ? "" : "up to "}${bytes(d.bytes)} on disk`;
 }
 
 /** `1.2 GB · 35% CPU`; empty while nothing runs. A worker's disk use has its own line. */

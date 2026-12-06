@@ -25,16 +25,18 @@ it("sums a task with its parts, puts the heaviest first and says sizes in few wo
     ["a", { session: "a", agent: use(100, 5), servers: null, browser: null }],
     ["w", { session: "w", agent: use(300, 40), servers: use(200, 10), browser: null }],
   ]);
-  const disk = new Map([["w", { bytes: 340 * MB, complete: true }]]);
+  const disk = new Map([["w", { bytes: 340 * MB, complete: true, exact: true }]]);
   const of = (id: string) => res.get(id);
   const sizeOf = (id: string) => disk.get(id) ?? null;
   const task = row("a", ["a", "w"], of, sizeOf);
-  expect(task).toEqual({ id: "a", memory: 600 * MB, cpu: 55, disk: { bytes: 340 * MB, complete: true } });
+  expect(task).toEqual({ id: "a", memory: 600 * MB, cpu: 55, disk: { bytes: 340 * MB, complete: true, exact: true } });
   const idle = row("b", ["b"], of, sizeOf);
   expect(idle).toEqual({ id: "b", memory: null, cpu: null, disk: null });
   const copyOnly = { id: "c", memory: null, cpu: null, disk: { bytes: MB, complete: false } };
   expect(busiest([copyOnly, idle, task]).map((r) => r.id)).toEqual(["a", "c"]);
   expect(diskText(copyOnly.disk)).toBe("> 1 MB");
+  expect(diskText({ bytes: MB, complete: true })).toBe("≤ 1 MB");
+  expect(diskText({ bytes: MB, complete: true, exact: true })).toBe("1 MB");
   expect(diskText(null)).toBe("–");
   expect(
     computerText({ memory_total_bytes: 16 * 2 ** 30, memory_available_bytes: 6.4 * 2 ** 30, cpu_percent: 35 }),

@@ -53,10 +53,11 @@ export function cpuText(r: MonitorRow): string {
   return r.cpu === null ? "–" : `${r.cpu}%`;
 }
 
-/** `≤ 340 MB` for a full count (cloned files count in full), `> 2 GB` for one cut short; a dash without a copy. */
+/** `340 MB` when exact, `≤ 340 MB` where cloned files count in full, `> 2 GB` for one cut short; a dash without a copy. */
 export function diskText(d: DiskUsage | null): string {
   if (!d) return "–";
-  return `${d.complete ? "≤" : ">"} ${bytes(d.bytes)}`;
+  if (!d.complete) return `> ${bytes(d.bytes)}`;
+  return `${d.exact ? "" : "≤ "}${bytes(d.bytes)}`;
 }
 
 /** `9.6 of 16 GB · 35% CPU`: memory in use of all there is, and how busy all cores are. */

@@ -182,8 +182,12 @@ The same file Claude Code and Codex read, so one file serves all three.
   as before.
 - Each worktree reports its size on disk, counted in the background after
   setup and after each turn, at most once a minute, in at most 2 s of
-  walking (past that it says "more than N"). Cloned blocks count in full,
-  so the number is an upper bound; the UI says "up to".
+  walking (past that it says "more than N"). Where the volume tells a
+  file's own bytes (APFS `ATTR_CMNEXT_PRIVATESIZE`, Linux `FIEMAP` extents
+  not marked shared), only those count, so a fresh clone counts nothing
+  and the number is what removing the copy frees (`DiskUsage.exact`).
+  Elsewhere cloned blocks count in full, so the number is an upper bound;
+  the UI says "up to".
 - The Agents panel shows it on each worker, and the project's total next
   to the capacity line.
 - A new worktree is not created while the data folder's volume has less

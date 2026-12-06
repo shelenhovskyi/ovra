@@ -18,6 +18,8 @@ describe("worktrees", () => {
   it("says a size is an upper bound, or that counting stopped early", () => {
     expect(diskLabel({ bytes: 1.2 * GB, complete: true })).toBe("up to 1.2 GB on disk");
     expect(diskLabel({ bytes: 1.2 * GB, complete: false })).toBe("more than 1.2 GB on disk");
+    expect(diskLabel({ bytes: 1.2 * GB, complete: true, exact: true })).toBe("1.2 GB on disk");
+    expect(diskLabel({ bytes: 1.2 * GB, complete: false, exact: true })).toBe("more than 1.2 GB on disk");
   });
 
   it("adds sizes up, and a part counted in part makes the sum a lower bound", () => {
@@ -25,7 +27,11 @@ describe("worktrees", () => {
     expect(diskTotal([{ bytes: GB, complete: true }, null, { bytes: GB, complete: true }])).toEqual({
       bytes: 2 * GB,
       complete: true,
+      exact: false,
     });
+    const exact = { bytes: GB, complete: true, exact: true };
+    expect(diskTotal([exact, exact])?.exact).toBe(true);
+    expect(diskTotal([exact, { bytes: GB, complete: true }])?.exact).toBe(false);
     expect(
       diskTotal([
         { bytes: GB, complete: true },
