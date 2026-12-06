@@ -27,10 +27,12 @@ serde_json.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 landlock = "0.4.8"
 
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "test-util"] }
+
 [target.'cfg(unix)'.dev-dependencies]
 insta.workspace = true
 tempfile = "3"
-tokio = { workspace = true, features = ["macros", "test-util"] }
 
 [lints]
 workspace = true

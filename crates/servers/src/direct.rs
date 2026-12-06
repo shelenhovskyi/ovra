@@ -175,7 +175,7 @@ impl Direct {
                 code: None,
                 reason: Some(reason),
             };
-            let mut child = match spawn(&line) {
+            let child = match spawn(&line) {
                 Ok(child) => child,
                 Err(e) => {
                     return Ok(failed(format!(
@@ -184,18 +184,19 @@ impl Direct {
                     )));
                 }
             };
-            let tree = Tree(child.id());
-            let lines = output(&mut child, {
+            let mut tree = Tree::new(child);
+            let lines = output(&mut tree.child, {
                 let sink = sink.clone();
                 move |line| sink.output(index, vec![line])
             });
             let run = async {
-                let (status, ()) = tokio::join!(child.wait(), lines);
+                let (status, ()) = tokio::join!(tree.child.wait(), lines);
                 status
             };
             match tokio::time::timeout(step.timeout, run).await {
                 Err(_) => {
-                    tree.kill(true);
+                    tree.end(true).await;
+                    tree.armed = false;
                     return Ok(SetupEnd::TimedOut { step: index });
                 }
                 Ok(Ok(status)) if status.success() => {}
@@ -208,8 +209,8 @@ impl Direct {
                 }
                 Ok(Err(e)) => return Ok(failed(e.to_string())),
             }
-            // It ended: nothing of it is left to kill.
-            std::mem::forget(tree);
+            // It ended well: what it left running is meant to stay.
+            tree.armed = false;
         }
         Ok(SetupEnd::Done)
     }
@@ -270,21 +271,21 @@ impl Drop for Ended {
 /// Runs one server to its end: its output and readiness to `sink`, a stop
 /// as a polite end of its tree, then a forced one after the grace.
 async fn serve(
-    mut child: Child,
+    child: Child,
     server: DevServerSpec,
     sink: Arc<dyn ServerSink>,
     stop: Arc<Notify>,
     grace: Arc<Mutex<Duration>>,
     ended: Ended,
 ) {
-    let tree = Tree(child.id());
+    let mut tree = Tree::new(child);
     let ready = Arc::new(Mutex::new(Readiness::new(server.ready.as_ref())));
     let report = |next: Next, sink: &Arc<dyn ServerSink>, server: &DevServerSpec| {
         if next == Next::Ready {
             sink.status(&server.id, server.generation, ServerStatus::Ready);
         }
     };
-    let lines = output(&mut child, {
+    let lines = output(&mut tree.child, {
         let (sink, server, ready) = (sink.clone(), server.clone(), ready.clone());
         move |line| {
             let next = lock(&ready).line(&line);
@@ -312,24 +313,26 @@ async fn serve(
         std::future::pending::<()>().await;
     };
     let status = tokio::select! {
-        (status, ()) = async { tokio::join!(child.wait(), lines) } => status,
+        (status, ()) = async { tokio::join!(tree.child.wait(), lines) } => status,
         () = watch_port => unreachable!("waits forever once ready"),
         () = stop.notified() => {
             sink.status(&server.id, server.generation, ServerStatus::Stopping);
-            tree.kill(false);
+            tree.end(false).await;
             let grace = *lock(&grace);
-            match tokio::time::timeout(grace, child.wait()).await {
+            match tokio::time::timeout(grace, tree.child.wait()).await {
                 Ok(status) => status,
                 Err(_) => {
-                    tree.kill(true);
-                    child.wait().await
+                    tree.end(true).await;
+                    tree.child.wait().await
                 }
             }
         }
     };
-    // Whatever it started may still run.
-    tree.kill(true);
-    std::mem::forget(tree);
+    // Whatever it started may still run in its group. On Windows a tree
+    // whose root ended is out of reach, and its pid may be another's now.
+    #[cfg(unix)]
+    tree.kill_now(true);
+    tree.armed = false;
     let end = match status {
         Ok(status) => ServerStatus::Exited {
             code: status.code(),
@@ -481,33 +484,46 @@ fn resolve(
         })
 }
 
-/// A process and everything it started, ended together.
-struct Tree(Option<u32>);
+/// A process and everything it started, ended together. On Unix it is the
+/// process group (its id cannot be reused while a member lives); on
+/// Windows `taskkill /T` by pid, only while the child is not reaped, so its
+/// handle is open and the pid is still its own.
+struct Tree {
+    child: Child,
+    #[cfg_attr(not(unix), allow(dead_code))]
+    group: Option<u32>,
+    /// Whether a drop ends it.
+    armed: bool,
+}
 
 impl Tree {
-    /// Asks the tree to end, or with `force` ends it.
-    fn kill(&self, force: bool) {
-        let Some(pid) = self.0 else { return };
+    fn new(child: Child) -> Self {
+        Self {
+            group: child.id(),
+            child,
+            armed: true,
+        }
+    }
+
+    /// Asks the tree to end, or with `force` ends it; waits for `taskkill`
+    /// on Windows without holding up a runtime thread.
+    async fn end(&mut self, force: bool) {
         #[cfg(windows)]
-        {
-            // By its full path: a `taskkill` in the work dir must not answer.
-            let system = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
-            let mut taskkill = std::process::Command::new(
-                Path::new(&system).join("System32").join("taskkill.exe"),
-            );
-            taskkill.args(["/PID", &pid.to_string(), "/T"]);
-            if force {
-                taskkill.arg("/F");
-            }
-            // Not waited for: it must not hold up a runtime thread.
-            let _ = taskkill
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn();
+        if let Some(taskkill) = self.taskkill(force) {
+            let _ = tokio::process::Command::from(taskkill).status().await;
         }
         #[cfg(unix)]
-        {
+        self.kill_now(force);
+    }
+
+    /// As [`Tree::end`], blocking.
+    fn kill_now(&mut self, force: bool) {
+        #[cfg(windows)]
+        if let Some(mut taskkill) = self.taskkill(force) {
+            let _ = taskkill.status();
+        }
+        #[cfg(unix)]
+        if let Some(pid) = self.group {
             use rustix::process::{Pid, Signal, kill_process_group};
             let signal = if force { Signal::KILL } else { Signal::TERM };
             if let Some(group) = i32::try_from(pid).ok().and_then(Pid::from_raw) {
@@ -515,12 +531,131 @@ impl Tree {
             }
         }
     }
+
+    /// `taskkill` for the tree while its root runs, by its full path: one
+    /// in the work dir must not answer. `None` once the root ended: its
+    /// handle is closed then, and its pid may be another process's.
+    #[cfg(windows)]
+    fn taskkill(&mut self, force: bool) -> Option<std::process::Command> {
+        if !matches!(self.child.try_wait(), Ok(None)) {
+            return None;
+        }
+        let pid = self.child.id()?;
+        let mut taskkill = std::process::Command::new(system32("taskkill.exe"));
+        taskkill.args(["/PID", &pid.to_string(), "/T"]);
+        if force {
+            taskkill.arg("/F");
+        }
+        taskkill
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        Some(taskkill)
+    }
+}
+
+/// A program of Windows' own.
+#[cfg(windows)]
+fn system32(name: &str) -> PathBuf {
+    let system = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+    Path::new(&system).join("System32").join(name)
 }
 
 impl Drop for Tree {
-    /// A dropped step leaves nothing of its own running.
+    /// A dropped step or server leaves nothing of its own running. Blocking
+    /// on purpose: only a cancelled setup or server gets here.
     fn drop(&mut self) {
-        self.kill(true);
+        if self.armed {
+            self.kill_now(true);
+        }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use std::time::Instant;
+
+    use super::*;
+
+    /// Whether a program named `image` runs on this computer.
+    fn runs(image: &str) -> bool {
+        let out = std::process::Command::new(system32("tasklist.exe"))
+            .args(["/FI", &format!("IMAGENAME eq {image}"), "/NH"])
+            .output()
+            .expect("tasklist");
+        String::from_utf8_lossy(&out.stdout).contains(image)
+    }
+
+    #[derive(Debug)]
+    struct Quiet;
+
+    impl SetupSink for Quiet {
+        fn step(&self, _: usize) {}
+        fn output(&self, _: usize, _: Vec<String>) {}
+    }
+
+    fn pod(dir: &Path) -> PodSpec {
+        PodSpec {
+            project: ovra_core::protocol::projects::ProjectId("p".into()),
+            work_dir: dir.to_owned(),
+            profile: ovra_core::services::SandboxProfile {
+                more_work_dirs: Vec::new(),
+                kind: ovra_core::services::ProfileKind::Pod,
+                agent_state: None,
+                project: None,
+                work_env: None,
+                grants: Vec::new(),
+                work_dir: dir.to_owned(),
+                work_dir_read_only: false,
+                read: Vec::new(),
+                write: Vec::new(),
+                expose: Vec::new(),
+                forward: Vec::new(),
+                network: ovra_core::services::ProfileNetwork::Blocked,
+            },
+            unsandboxed: true,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_slow_steps_whole_tree_ends_at_its_timeout() {
+        let dir = std::env::temp_dir();
+        // A ping under a name no other program has, started by cmd.exe.
+        let image = format!("ovra-ping-{:016x}.exe", rand::random::<u64>());
+        std::fs::copy(system32("PING.EXE"), dir.join(&image)).expect("test setup");
+        let line = CommandLine {
+            program: system32("cmd.exe"),
+            args: vec!["/c".into(), format!("{image} -n 30 127.0.0.1").into()],
+            env: Vec::new(),
+            cwd: dir.clone(),
+        };
+        let steps = vec![SetupStep {
+            line,
+            timeout: Duration::from_millis(500),
+        }];
+        let end = Direct::default()
+            .setup(pod(&dir), steps, Arc::new(Quiet))
+            .await;
+        assert_eq!(end.expect("ran"), SetupEnd::TimedOut { step: 0 });
+        let start = Instant::now();
+        while runs(&image) {
+            assert!(
+                start.elapsed() < Duration::from_secs(2),
+                "it outlived its step"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let _ = std::fs::remove_file(dir.join(&image));
+    }
+
+    #[tokio::test]
+    async fn an_ended_root_is_never_killed_by_its_pid() {
+        let mut command = Command::new(system32("cmd.exe"));
+        command.args(["/c", "exit 0"]);
+        let mut tree = Tree::new(command.spawn().expect("test setup"));
+        tree.child.wait().await.expect("test setup");
+        assert!(tree.taskkill(true).is_none());
+        tree.armed = false;
     }
 }
 
@@ -883,7 +1018,7 @@ mod tests {
             resolved("node.exe", &path),
             Some(dir.path().join("node.exe"))
         );
-        assert_eq!(resolved("node", &path), None);
+        assert_eq!(resolved("deno", &path), None);
         // With folders it is the line's own folder's, never Ovra's.
         assert_eq!(
             resolved("./dev.cmd", &path),
