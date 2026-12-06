@@ -440,6 +440,46 @@ async fn a_request_during_the_turn_runs_once_the_turn_ends() {
     assert_eq!(setups(&f, 1).await, 1);
 }
 
+/// A run asked for during a turn at Auto, without a sandbox, asks the
+/// person once the turn ends when the task's level went below Auto meanwhile.
+#[tokio::test]
+async fn a_queued_check_asks_when_the_level_fell_below_auto_before_it_starts() {
+    // Its second turn takes a while (of paused time), so the review asked
+    // for during it is queued.
+    let agent = ScriptedAgent::new(vec![vec![Step::Say("on it")], vec![Step::Wait(60_000)]]);
+    let mut dev = FakeDevServers::default();
+    dev.no_sandbox = true;
+    let f = checked_on(Some(r#"{"command": ["just", "check"]}"#), agent, dev).await;
+    let mut rx = f.core.subscribe();
+    let me = worker(&f, &mut rx).await;
+    let auto = json!({"method": "agents.set_access", "params": {"session": "s2", "level": "auto"}});
+    ok(&f.core, auto).await;
+    tokio::time::pause();
+    let boss = caller("s1", ToolRole::Coordinator);
+    assert!(
+        f.core
+            .send_message(&boss, &sid("s2"), "build it")
+            .await
+            .is_ok()
+    );
+    assert!(f.core.request_review(&me, None, "done").await.is_ok());
+    let running = check(&f.core).await.map(|c| c.state);
+    assert_eq!(running, Some(ReviewCheckState::Running), "queued at Auto");
+
+    let lower =
+        json!({"method": "agents.set_access", "params": {"session": "s2", "level": "edit_files"}});
+    ok(&f.core, lower).await;
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let asks = settled(&f.core, &mut rx)
+        .await
+        .map(|c| (c.state, c.command));
+    assert_eq!(
+        asks,
+        Some((ReviewCheckState::Asks, "just check".to_owned()))
+    );
+    assert_eq!(f.dev.setups.lock().map(|s| s.len()).unwrap_or(1), 0);
+}
+
 /// Waits until `f`'s fake pod got `n` runs, then lets them finish.
 async fn passes(f: &Checked, rx: &mut broadcast::Receiver<Event>, n: usize) -> Option<ReviewCheck> {
     let runs = || f.dev.setups.lock().map(|s| s.len()).unwrap_or(0);

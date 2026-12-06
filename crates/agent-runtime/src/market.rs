@@ -295,8 +295,7 @@ fn available(json: &Value, installed: &[String]) -> Vec<MarketPlugin> {
 fn shows_plainly(command: &str) -> bool {
     !command.trim().is_empty()
         && !command.chars().any(|c| {
-            (c.is_control() && c != '\n' && c != '\t')
-                || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
+            (c.is_control() && c != '\n' && c != '\t') || ovra_core::untrusted::hides_text(c)
         })
 }
 
