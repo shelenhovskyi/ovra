@@ -35,7 +35,9 @@ Edit
   Find in Files        CmdOrCtrl+Shift+F -> search.show
 View
   Search or Run…       CmdOrCtrl+K -> palette.search
-  Show/Hide Side -> side.toggle
+  Show/Hide Task List  CmdOrCtrl+B -> layout.list
+  Show/Hide Conversation CmdOrCtrl+Shift+C -> layout.centre
+  Show/Hide Side       Alt+CmdOrCtrl+B -> side.toggle
   ---
   Files                CmdOrCtrl+Shift+E -> tree.focus
   Git                  Ctrl+Shift+G -> git.show

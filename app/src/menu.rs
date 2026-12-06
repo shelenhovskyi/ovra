@@ -123,7 +123,9 @@ pub(crate) const MENU_BAR: &[Group] = &[
         id: None,
         entries: &[
             run("palette.search", "Search or Run…", "Mod+K"),
-            run_unbound("side.toggle", "Show/Hide Side"),
+            run("layout.list", "Show/Hide Task List", "Mod+B"),
+            run("layout.centre", "Show/Hide Conversation", "Mod+Shift+C"),
+            run("side.toggle", "Show/Hide Side", "Alt+Mod+B"),
             Sep,
             run("tree.focus", "Files", "Mod+Shift+E"),
             run("git.show", "Git", "Ctrl+Shift+G"),

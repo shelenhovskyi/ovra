@@ -7,9 +7,9 @@ const KEY = "ovra.row-panel";
 export type PanelSize = { w: number; h: number };
 
 /** The size before the person drags it. */
-export const PANEL_DEFAULT: PanelSize = { w: 528, h: 720 };
+const PANEL_DEFAULT: PanelSize = { w: 528, h: 720 };
 /** The smallest it gets: a reply box and a few lines. */
-export const PANEL_MIN: PanelSize = { w: 360, h: 280 };
+const PANEL_MIN: PanelSize = { w: 360, h: 280 };
 /** The room kept between the panel and the window's edges. */
 export const PANEL_EDGE = 8;
 /** The gap between the list and the panel (the tip sits in it). */
