@@ -188,6 +188,13 @@ Ask the owner only before:
   tooltips and Settings > Keyboard; put an explanation in a tooltip, a docs
   page or the moment it matters, not in a standing line. Word budgets in
   `tests/e2e/specs/words.spec.ts` go down freely and up only with a reason.
+- Keep the public face current. A user-visible feature, rename or removal
+  updates, in the same push or a `docs:` commit right after it, whatever
+  of these it makes wrong: `README.md` ("How it works", "Known limits"),
+  the user guide in `docs/guide/`, the site's landing page
+  (`site/src/pages/index.astro`) and, when the window changes, its
+  screenshots (`just site-screenshots`). No release, download or install
+  promises until there is a release.
 - Small changes: aim for under ~400 changed lines per commit or PR; split larger work.
 - Conventional Commits. For now work lands directly on `main` without PRs;
   when PRs are used, their sections are Summary, Assumptions, Testing.
