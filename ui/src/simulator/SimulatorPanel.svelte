@@ -14,7 +14,7 @@ import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
 import CrashLine from "./CrashLine.svelte";
 import { Finger } from "./finger";
-import { gesture, onScreen, pressed, shownDevice, TEXT_FLUSH, typed } from "./model";
+import { gesture, onScreen, pressed, STILL, shownDevice, TEXT_FLUSH, typed } from "./model";
 
 let { status, project, onchanged }: { status: SimulatorStatus; project: string | null; onchanged: () => void } =
   $props();
@@ -151,7 +151,11 @@ const fit = $derived(
   screen && stageWidth > 0 && stageHeight > 0 ? Math.min(stageWidth / screen.width, stageHeight / screen.height) : null,
 );
 
-let down: { x: number; y: number } | null = null;
+/** Where the pointer went down, and whether a held finger went down for it: a click without a drag is a tap. */
+let down: { x: number; y: number; at: { x: number; y: number } | null; held: boolean } | null = null;
+let holding: ReturnType<typeof setTimeout> | undefined;
+/** A press held this long without a drag is a long press. */
+const HOLD_MS = 300;
 let shown = $state<HTMLImageElement>();
 
 /** A held finger, moved live while the pointer drags or the wheel scrolls; its steps never wait behind a key. */
@@ -183,31 +187,46 @@ function point(event: { clientX: number; clientY: number }): { x: number; y: num
 
 function press(event: PointerEvent): void {
   if (event.button !== 0 || !shown || event.target !== shown) return;
-  down = { x: event.clientX, y: event.clientY };
   (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
-  const at = point(event);
-  if (live() && at && device) finger.down(device.id, at);
+  const pressed = { x: event.clientX, y: event.clientY, at: point(event), held: false };
+  down = pressed;
+  // A press that stays is a long press: the finger goes down where it is.
+  clearTimeout(holding);
+  holding = setTimeout(() => {
+    if (down === pressed) hold(pressed);
+  }, HOLD_MS);
+}
+
+/** Puts the held finger down where the press began: AXe takes ~0.5 s for it, so a plain click never waits on one. */
+function hold(pressed: NonNullable<typeof down>): void {
+  clearTimeout(holding);
+  if (pressed.held || !live() || !pressed.at || !device) return;
+  pressed.held = true;
+  finger.down(device.id, pressed.at);
 }
 
 function drag(event: PointerEvent): void {
   if (!down || !live()) return;
+  if (!down.held && Math.hypot(event.clientX - down.x, event.clientY - down.y) >= STILL) hold(down);
   const at = point(event);
-  if (at) finger.move(at);
+  if (down.held && at) finger.move(at);
 }
 
 function release(event: PointerEvent): void {
   const from = down;
   down = null;
+  clearTimeout(holding);
   if (!from) return;
   const rect = shown?.getBoundingClientRect();
   if (!rect) return;
-  if (live()) void finger.up(onScreen(rect, { x: event.clientX, y: event.clientY }));
-  // An AXe without held touches: the whole drag as one swipe.
-  else void send(gesture(rect, from, { x: event.clientX, y: event.clientY }));
+  if (from.held) void finger.up(onScreen(rect, { x: event.clientX, y: event.clientY }));
+  // A click is one tap; an AXe without held touches gets the whole drag as one swipe.
+  else void send(gesture(rect, from, live() ? from : { x: event.clientX, y: event.clientY }));
 }
 
 function cancel(): void {
   down = null;
+  clearTimeout(holding);
   finger.cancel();
 }
 
@@ -251,7 +270,10 @@ function key(event: KeyboardEvent): void {
   if (new TextEncoder().encode(pending).length >= TEXT_FLUSH) go();
   else flush = setTimeout(go, 60);
 }
-$effect(() => () => clearTimeout(flush));
+$effect(() => () => {
+  clearTimeout(flush);
+  clearTimeout(holding);
+});
 </script>
 
 <div class="sim" data-testid="simulator">

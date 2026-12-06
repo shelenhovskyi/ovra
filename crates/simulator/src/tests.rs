@@ -971,6 +971,12 @@ fn axe_tokens_and_screens_are_plain_words() {
     let shown = json!({"activeScreen": {"id": 1, "uuid": "E2EF855B-CFEA"}});
     assert_eq!(screen(&shown), Some((1, "E2EF855B-CFEA".to_owned())));
     assert_eq!(screen(&json!({})), None);
+    let sized = json!({"activeScreen": {"id": 1, "width": 393, "height": 852, "scale": 3}});
+    assert_eq!(super::touch::points(&sized), Some((393.0, 852.0)));
+    assert_eq!(
+        super::touch::points(&json!({"activeScreen": {"width": 0}})),
+        None
+    );
 }
 
 mod profile {

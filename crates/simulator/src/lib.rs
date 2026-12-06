@@ -212,6 +212,22 @@ impl XcodeSimulators {
         if let Some(size) = self.lock().get(device) {
             return Ok(*size);
         }
+        // `displays` through serve answers in ~50 ms; describing the whole
+        // screen took 3 s on a Mac (2026-12-06), so it is only the fallback.
+        let shown = self
+            .serves
+            .call(
+                &self.working_axe().await.ok_or_else(no_axe)?,
+                device,
+                serve::Lane::Input,
+                &args::displays(device),
+                SERVE_TIMEOUT,
+            )
+            .await;
+        if let Some(size) = shown.ok().and_then(|d| touch::points(&d)) {
+            self.lock().insert(device.clone(), size);
+            return Ok(size);
+        }
         let out = self.axe(args::describe(device)).await?;
         let size = parse::points(&out).ok_or_else(|| {
             ProtocolError::new(ErrorCode::Internal, "AXe did not say how big the screen is")

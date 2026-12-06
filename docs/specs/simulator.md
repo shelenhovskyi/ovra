@@ -48,7 +48,13 @@ version.
   input and its contact token in the input `axe serve`; the tab drags it
   with the pointer and with the wheel or trackpad, shivers a still finger
   by a point before `up` so iOS does not fling, and always lifts it, as a
-  contact left down keeps the simulator busy for AXe). Positions
+  contact left down keeps the simulator busy for AXe). A held finger's
+  down takes AXe ~0.3 to 0.7 s (2 s at times) after an earlier held
+  touch, against ~0.1 s for a `tap` (measured on a Mac, 2026-12-06), so
+  a click is one `tap` and a finger goes down only once the pointer
+  drags or stays pressed 300 ms; a wheel keeps its finger until it
+  pauses 400 ms. The screen size in points comes from `axe displays`
+  (~50 ms), with `describe-ui` (~3 s) only as the fallback. Positions
   are ten-thousandths of the screen's width and height (0..=10000).
 
 - `simulator.crashes {device, seconds?}` -> `simulator.crashes {crashes}`:

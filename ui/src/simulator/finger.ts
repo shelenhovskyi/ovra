@@ -15,8 +15,8 @@ const SHIVER = 6;
 const FRAME_MS = 16;
 /** One point of a phone's ~870-point height, in ten-thousandths. */
 const NUDGE = 12;
-/** A wheel or trackpad that paused this long has ended its scroll. */
-const WHEEL_END_MS = 150;
+/** A wheel or trackpad that paused this long has ended its scroll: long enough that one scroll after another keeps the finger, as a new one costs AXe ~0.5 s. */
+const WHEEL_END_MS = 400;
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 const clamp = (v: number) => Math.min(SCREEN_SPAN, Math.max(0, Math.round(v)));

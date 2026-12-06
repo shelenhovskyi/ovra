@@ -37,7 +37,7 @@ export function shownDevice(status: SimulatorStatus): SimDevice | null {
 export const TEXT_FLUSH = 900;
 
 /** A press that moved less than this many CSS pixels is a tap. */
-const STILL = 8;
+export const STILL = 8;
 
 /** A press from `down` to `up` on the drawn screen: a tap where it began, else a swipe. */
 export function gesture(rect: Rect, down: Point, up: Point): SimInput {

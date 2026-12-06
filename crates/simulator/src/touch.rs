@@ -362,3 +362,10 @@ pub(crate) fn screen(result: &Value) -> Option<(u64, String)> {
     let active = &result["activeScreen"];
     Some((active["id"].as_u64()?, plain(&active["uuid"])?))
 }
+
+/// The active screen's size in points in `axe displays`' result.
+pub(crate) fn points(result: &Value) -> Option<(f64, f64)> {
+    let active = &result["activeScreen"];
+    let (w, h) = (active["width"].as_f64()?, active["height"].as_f64()?);
+    (w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0).then_some((w, h))
+}
