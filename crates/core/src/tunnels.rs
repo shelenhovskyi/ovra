@@ -7,21 +7,23 @@
 //! saves the project rule `PublicLink` (the switch). Bypass opens without
 //! asking, as it does everything.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::Core;
 use crate::agents::{AgentHost, ToolRequest, now_ms};
 use crate::policy::offer::Offer;
-use crate::protocol::agents::{SessionMode, ToolCall};
+use crate::protocol::agents::{SessionId, SessionMode, ToolCall};
+use crate::protocol::audit::AuditEvent;
 use crate::protocol::permissions::Decision;
 use crate::protocol::policy::{AccessLevel, PolicyAction, PolicyRule};
 use crate::protocol::projects::ProjectId;
-use crate::protocol::servers::{ServerInfo, ServerStatus, ServersEvent};
+use crate::protocol::servers::{ServerInfo, ServerStatus};
 use crate::protocol::tunnels::{
     TunnelId, TunnelInfo, TunnelsEvent, TunnelsRequest, TunnelsResponse,
 };
-use crate::protocol::{ErrorCode, Event, OkResponse, ProtocolError, Response};
+use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::ToolCaller;
 
 type Result<T> = std::result::Result<T, ProtocolError>;
@@ -33,14 +35,23 @@ pub(crate) const PUBLIC_LINK: &str = "PublicLink";
 #[derive(Debug, Default)]
 pub(crate) struct State {
     inner: Mutex<Inner>,
-    /// One open at a time, so two tries never open two links.
+    /// Held while a link's program starts, so two tries never open two
+    /// links to one server. Never held while the person is asked.
     gate: tokio::sync::Mutex<()>,
 }
 
 #[derive(Debug, Default)]
 struct Inner {
     next: u64,
-    open: Vec<(TunnelInfo, u64)>,
+    open: Vec<Open>,
+    /// Links whose program stopped before they were recorded.
+    ended: BTreeSet<TunnelId>,
+}
+
+#[derive(Debug, Clone)]
+struct Open {
+    info: TunnelInfo,
+    generation: u64,
 }
 
 impl State {
@@ -65,21 +76,41 @@ fn switch_rule() -> PolicyRule {
     }
 }
 
+/// The same run of the same server, still ready.
+fn same_run(now: Option<&ServerInfo>, then: &ServerInfo) -> bool {
+    now.is_some_and(|now| {
+        now.id == then.id
+            && now.generation == then.generation
+            && now.port == then.port
+            && now.status == ServerStatus::Ready
+    })
+}
+
 impl Core {
     /// `tunnel_open`: a public link to the caller's running server `name`.
     pub async fn tunnel_open(&self, caller: &ToolCaller, name: &str) -> Result<TunnelInfo> {
+        // Before the server is read, so no change after it goes unseen.
+        let changes = crate::servers::changes(self);
         let server = self.tunnel_server(caller, name).await?;
-        let state = self.tunnel_state();
-        let _gate = state.gate.lock().await;
-        if let Some((open, _)) = state
-            .lock()
-            .open
-            .iter()
-            .find(|(t, _)| t.server == server.id)
-        {
-            return Ok(open.clone());
+        if let Some(open) = self.tunnel_of(&server) {
+            return Ok(open);
         }
         self.tunnel_may_open(caller, &server).await?;
+        let state = self.tunnel_state();
+        let _gate = state.gate.lock().await;
+        if let Some(open) = self.tunnel_of(&server) {
+            return Ok(open);
+        }
+        let restarted = || {
+            ProtocolError::new(
+                ErrorCode::Conflict,
+                format!("{name} stopped or restarted meanwhile: no link is open"),
+            )
+        };
+        // The person may have answered long after the server changed.
+        if !same_run(crate::servers::current(self, &server.id).as_ref(), &server) {
+            return Err(restarted());
+        }
         let id = {
             let mut inner = state.lock();
             inner.next += 1;
@@ -89,7 +120,7 @@ impl Core {
         let ended_id = id.clone();
         let ended = Box::new(move || {
             if let Some(core) = weak.upgrade() {
-                core.tunnel_forget(&ended_id);
+                core.tunnel_ended(&ended_id);
             }
         });
         let url = self.tunnels().open(&id, server.port, ended).await?;
@@ -102,33 +133,79 @@ impl Core {
             session: caller.session.clone(),
             opened_ms: now_ms(),
         };
-        state.lock().open.push((info.clone(), server.generation));
-        self.tunnel_watch(&info, server.generation);
+        let recorded = {
+            let mut inner = state.lock();
+            let live = !inner.ended.remove(&id)
+                && same_run(crate::servers::current(self, &server.id).as_ref(), &server);
+            if live {
+                inner.open.push(Open {
+                    info: info.clone(),
+                    generation: server.generation,
+                });
+            }
+            live
+        };
+        if !recorded {
+            self.tunnels().close(&id);
+            return Err(restarted());
+        }
+        crate::audit::record(
+            self,
+            &caller.project,
+            Some(&caller.session),
+            AuditEvent::PublicLinkOpened {
+                server: server.id.clone(),
+                name: server.name.clone(),
+                url: info.url.clone(),
+                generation: server.generation,
+            },
+        );
+        self.tunnel_watch(&id, changes);
         self.emit(TunnelsEvent::Changed {
             project: caller.project.clone(),
         });
         Ok(info)
     }
 
-    /// `tunnel_close`: closes the caller's link to its server `name`.
-    pub fn tunnel_close(&self, caller: &ToolCaller, name: &str) -> Result<()> {
+    /// `tunnel_close`: closes the link to the caller's server `name`,
+    /// whichever session of the same work dir opened it.
+    pub async fn tunnel_close(&self, caller: &ToolCaller, name: &str) -> Result<()> {
+        let mine: Vec<_> = self
+            .server_list(caller)
+            .await?
+            .servers
+            .into_iter()
+            .map(|s| s.id)
+            .collect();
         let id = self
             .tunnel_state()
             .lock()
             .open
             .iter()
-            .find(|(t, _)| {
-                t.project == caller.project && t.name == name && t.session == caller.session
+            .find(|o| {
+                o.info.project == caller.project
+                    && o.info.name == name
+                    && mine.contains(&o.info.server)
             })
-            .map(|(t, _)| t.id.clone())
+            .map(|o| o.info.id.clone())
             .ok_or_else(|| {
                 ProtocolError::new(
                     ErrorCode::NotFound,
                     format!("no public link to {name} is open"),
                 )
             })?;
-        self.tunnel_end(&id);
+        self.tunnel_end(&id, "agent");
         Ok(())
+    }
+
+    /// The open link to this run of `server`, if any.
+    fn tunnel_of(&self, server: &ServerInfo) -> Option<TunnelInfo> {
+        self.tunnel_state()
+            .lock()
+            .open
+            .iter()
+            .find(|o| o.info.server == server.id && o.generation == server.generation)
+            .map(|o| o.info.clone())
     }
 
     /// The caller's server `name`, running on this computer.
@@ -169,8 +246,9 @@ impl Core {
         Ok(server)
     }
 
-    /// Research and planning sessions never open one; Bypass and the
-    /// project's switch open it; otherwise the person is asked.
+    /// Research and planning sessions never open one; Bypass opens it; a
+    /// `PublicLink` deny rule refuses, an ask rule asks, an allow rule (the
+    /// switch) opens; otherwise the person is asked.
     async fn tunnel_may_open(&self, caller: &ToolCaller, server: &ServerInfo) -> Result<()> {
         let (research, planning) = self.sessions().find(&caller.session, |s| {
             let info = s.info();
@@ -198,17 +276,18 @@ impl Core {
             .policy(&caller.project)
             .map(|p| p.rules)
             .unwrap_or_default();
-        let rule = rules
-            .iter()
-            .find(|r| r.tool == PUBLIC_LINK && r.pattern.is_none());
-        match rule.map(|r| r.action) {
-            Some(PolicyAction::Auto) => return Ok(()),
-            Some(PolicyAction::Deny) => {
-                return Err(forbidden(
-                    "the project's policy refuses public links (PublicLink): ask the person if one is needed",
-                ));
-            }
-            Some(PolicyAction::Ask) | None => {}
+        let has = |action| {
+            rules
+                .iter()
+                .any(|r| r.tool == PUBLIC_LINK && r.action == action)
+        };
+        if has(PolicyAction::Deny) {
+            return Err(forbidden(
+                "the project's policy refuses public links (PublicLink): ask the person if one is needed",
+            ));
+        }
+        if !has(PolicyAction::Ask) && has(PolicyAction::Auto) {
+            return Ok(());
         }
         let tool = ToolRequest {
             name: PUBLIC_LINK.to_owned(),
@@ -235,39 +314,36 @@ impl Core {
         }
     }
 
-    /// Closes a link when its server stops, ends or starts again.
-    fn tunnel_watch(&self, info: &TunnelInfo, generation: u64) {
+    /// Closes a link once its server is no longer the same ready run. Any
+    /// status change of any server wakes it, and it reads the server as it
+    /// is then, so a missed or stale event never keeps a link open.
+    fn tunnel_watch(&self, id: &TunnelId, mut changes: tokio::sync::watch::Receiver<u64>) {
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };
-        let mut events = self.subscribe();
         let weak = self.downgrade();
-        let (id, server) = (info.id.clone(), info.server.clone());
+        let id = id.clone();
         runtime.spawn(async move {
             loop {
-                let ended = match events.recv().await {
-                    Ok(Event::Servers(ServersEvent::Status {
-                        id: s,
-                        status,
-                        generation: g,
-                        ..
-                    })) if s == server => g != generation || !matches!(status, ServerStatus::Ready),
-                    Ok(_) => false,
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => false,
-                    Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
-                };
                 let Some(core) = weak.upgrade() else { return };
                 let open = core
                     .tunnel_state()
                     .lock()
                     .open
                     .iter()
-                    .any(|(t, _)| t.id == id);
-                if !open {
+                    .find(|o| o.info.id == id)
+                    .cloned();
+                let Some(open) = open else { return };
+                let now = crate::servers::current(&core, &open.info.server);
+                let live = now.is_some_and(|now| {
+                    now.generation == open.generation && now.status == ServerStatus::Ready
+                });
+                if !live {
+                    core.tunnel_end(&id, "server");
                     return;
                 }
-                if ended {
-                    core.tunnel_end(&id);
+                drop(core);
+                if changes.changed().await.is_err() {
                     return;
                 }
             }
@@ -275,20 +351,48 @@ impl Core {
     }
 
     /// Closes a link and forgets it.
-    fn tunnel_end(&self, id: &TunnelId) {
+    fn tunnel_end(&self, id: &TunnelId, why: &str) {
         self.tunnels().close(id);
-        self.tunnel_forget(id);
+        self.tunnel_forget(id, why);
     }
 
-    /// Forgets a link whose program has stopped.
-    fn tunnel_forget(&self, id: &TunnelId) {
+    /// The link's program stopped by itself.
+    fn tunnel_ended(&self, id: &TunnelId) {
+        let known = self
+            .tunnel_state()
+            .lock()
+            .open
+            .iter()
+            .any(|o| &o.info.id == id);
+        if known {
+            self.tunnel_forget(id, "program");
+        } else {
+            // Not recorded yet: `tunnel_open` sees this and gives up.
+            self.tunnel_state().lock().ended.insert(id.clone());
+        }
+    }
+
+    fn tunnel_forget(&self, id: &TunnelId, why: &str) {
         let gone = {
             let mut inner = self.tunnel_state().lock();
-            let at = inner.open.iter().position(|(t, _)| &t.id == id);
-            at.map(|at| inner.open.remove(at).0.project)
+            let at = inner.open.iter().position(|o| &o.info.id == id);
+            at.map(|at| inner.open.remove(at).info)
         };
-        if let Some(project) = gone {
-            self.emit(TunnelsEvent::Changed { project });
+        if let Some(info) = gone {
+            crate::audit::record(
+                self,
+                &info.project,
+                Some(&info.session),
+                AuditEvent::PublicLinkClosed {
+                    server: info.server,
+                    name: info.name,
+                    url: info.url,
+                    why: why.to_owned(),
+                },
+            );
+            self.emit(TunnelsEvent::Changed {
+                project: info.project,
+            });
         }
     }
 
@@ -297,9 +401,24 @@ impl Core {
             .lock()
             .open
             .iter()
-            .filter(|(t, _)| &t.project == project)
-            .map(|(t, _)| t.clone())
+            .filter(|o| &o.info.project == project)
+            .map(|o| o.info.clone())
             .collect()
+    }
+}
+
+/// A session ended: the links it opened close with it.
+pub(crate) fn session_ended(core: &Core, session: &SessionId) {
+    let ids: Vec<_> = core
+        .tunnel_state()
+        .lock()
+        .open
+        .iter()
+        .filter(|o| &o.info.session == session)
+        .map(|o| o.info.id.clone())
+        .collect();
+    for id in ids {
+        core.tunnel_end(&id, "session");
     }
 }
 
@@ -315,7 +434,7 @@ pub(crate) fn handle(core: &Core, request: TunnelsRequest) -> Result<Response> {
                     "no such public link",
                 ));
             }
-            core.tunnel_end(&id);
+            core.tunnel_end(&id, "person");
             Ok(Response::Ok(OkResponse::Ok))
         }
     }

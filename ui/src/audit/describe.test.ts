@@ -190,6 +190,13 @@ group("describe", () => {
     expect(line({ kind: "loopback_granted", server: "srv1", port: 5173, generation: 2 }).title).toBe(
       "Server reachable on localhost:5173",
     );
+    const url = "https://a.trycloudflare.com";
+    expect(line({ kind: "public_link_opened", server: "srv1", name: "web", url, generation: 2 }).title).toBe(
+      "Public link to web opened",
+    );
+    expect(line({ kind: "public_link_closed", server: "srv1", name: "web", url, why: "server" }).detail).toBe(
+      `${url} closed (its server stopped).`,
+    );
     const revoked = entry(4, { kind: "loopback_revoked", server: "srv1", port: 5173, generation: 2 });
     expect(shows("decisions", revoked)).toBe(false);
   });

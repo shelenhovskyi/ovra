@@ -61,6 +61,10 @@ export type AuditEvent =
   /** The session may reach the server on `localhost:<port>` while this generation runs. */
   | { kind: "loopback_granted"; server: ServerId; port: number; generation: number }
   | { kind: "loopback_revoked"; server: ServerId; port: number; generation: number }
+  /** A public link to the server opened (docs/specs/tunnels.md). */
+  | { kind: "public_link_opened"; server: ServerId; name: string; url: string; generation: number }
+  /** `why`: person, agent, server, program or session. */
+  | { kind: "public_link_closed"; server: ServerId; name: string; url: string; why: string }
   /** A language server for the project's files; `sandbox` is null without one. */
   | { kind: "language_server_started"; server: LspServerId; name: string; language: string; sandbox: string | null }
   /** `reason` says why it failed; null when it was stopped or exited cleanly. */

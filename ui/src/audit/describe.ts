@@ -70,6 +70,15 @@ export function shows(filter: Filter, entry: AuditEntry): boolean {
 }
 
 /** Claude's tools as what they did. */
+/** Who closed a public link. */
+const CLOSED_BY: Record<string, string> = {
+  person: "you stopped it",
+  agent: "the agent closed it",
+  server: "its server stopped",
+  program: "its program stopped",
+  session: "the task ended",
+};
+
 const VERBS: Record<string, string> = {
   Bash: "Ran",
   BashOutput: "Read output",
@@ -330,6 +339,22 @@ export function describe(entry: AuditEntry): Described {
       return {
         title: `Server reachable on localhost:${event.port}`,
         detail: `The agent may reach server ${event.server} (run ${event.generation}) while it runs.`,
+        input: null,
+        raw: null,
+        tone: "plain",
+      };
+    case "public_link_opened":
+      return {
+        title: `Public link to ${event.name} opened`,
+        detail: `Anyone with ${event.url} could reach server ${event.name} (run ${event.generation}).`,
+        input: null,
+        raw: null,
+        tone: "plain",
+      };
+    case "public_link_closed":
+      return {
+        title: `Public link to ${event.name} closed`,
+        detail: `${event.url} closed (${CLOSED_BY[event.why] ?? event.why}).`,
         input: null,
         raw: null,
         tone: "plain",

@@ -27,8 +27,7 @@ let {
 
 const { transport } = useOvra();
 const browsers = sessionBrowsers(transport);
-// svelte-ignore state_referenced_locally
-const links = new PublicLinks(transport, session.project);
+const links = $derived(new PublicLinks(transport, session.project));
 $effect(() => links.follow(transport));
 let chosen = $state<PageId | null>(null);
 /** The server shown in a frame: one that runs on the host, without a sandbox (`host_url`). */

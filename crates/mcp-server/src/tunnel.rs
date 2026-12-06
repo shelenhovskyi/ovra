@@ -25,7 +25,7 @@ pub(crate) async fn call(
 ) -> Option<Result<String, String>> {
     Some(match name {
         "tunnel_open" => open(core, caller, arguments).await,
-        "tunnel_close" => close(core, caller, arguments),
+        "tunnel_close" => close(core, caller, arguments).await,
         _ => return None,
     })
 }
@@ -36,8 +36,8 @@ async fn open(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Stri
     Ok(json!({"server": link.name, "url": link.url}).to_string())
 }
 
-fn close(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<String, String> {
+async fn close(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<String, String> {
     let Server { server } = parse(arguments)?;
-    core.tunnel_close(caller, &server).map_err(failed)?;
+    core.tunnel_close(caller, &server).await.map_err(failed)?;
     Ok(json!({"closed": server}).to_string())
 }

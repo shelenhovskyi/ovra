@@ -50,6 +50,18 @@ changes when you keep the result.
 **Activity** in the side panel lists what agents did without asking, and
 what left this computer.
 
+## Public links
+
+An agent can open a public `https://` link to one of its dev servers
+(for a webhook, or a phone away from your network) through your own
+`cloudflared` or `ngrok`. Anyone with the link reaches the server, so
+the first try asks: **Always allow** turns it on for the project (the
+`PublicLink` rule under Rules; remove it to turn it off, or add a deny
+rule). Preview shows each open link with **Stop**. A link closes when
+you stop it, when its server stops or restarts, when the task ends and
+when Ovra quits; if Ovra crashes, the program keeps running until you
+end it.
+
 ## The sandbox on each system
 
 | System  | Sandbox                                                                                                          |

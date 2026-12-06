@@ -22,7 +22,8 @@ In a new tool group `tunnel` (prefix `tunnel_`), worker only:
 
 Refused in research and planning sessions. A server that runs in a
 sandbox pod has no port on this computer; v1 refuses it ("runs inside the
-sandbox; a public link needs it on this computer") and names the switch.
+sandbox; a public link needs a server on this computer"). `tunnel_close`
+closes the link of any session of the same work dir.
 
 ## Who decides
 
@@ -35,14 +36,27 @@ says so:
   `PublicLink` (allow) in the project's policy, which is the switch: later
   links open without a card. Settings > Access lists the rule; removing
   it turns the switch off. Deny tells the agent the person said no.
+- As everywhere in the policy, a `PublicLink` deny rule wins, then an
+  ask rule (a card each time), then allow. A `PublicLink` rule has no
+  match: it covers every server of the project.
 - Bypass opens without a card, as it does everything.
+- The server is read again after the card and after the program gave
+  its link: one that stopped or restarted meanwhile gets no link.
+- Each open and close goes to the audit log (`public_link_opened`,
+  `public_link_closed` with who or what closed it).
 
 ## Where the person sees it
 
 The Preview tab shows each open link of the shown server as one line,
 "Public: <url>" with Stop (`tunnels.close`). A link closes when the
-person stops it, when the agent closes it, when its server stops or ends,
-and when Ovra quits (the tunnel program is its child).
+person stops it, when the agent closes it, when its server stops, ends
+or restarts (any change of the server wakes a check of its current
+state, so a missed event keeps nothing open), when the session that
+opened it ends, and when Ovra quits (`PersonTunnels::close_all` from the
+app's exit and the daemon's shutdown). The program leads its own
+process group, and the whole group is killed, so a wrapper's child goes
+too. If Ovra crashes, the program keeps running (no parent-death signal
+without unsafe code; Windows kills only the program itself).
 
 ## Protocol
 
@@ -58,6 +72,14 @@ and `crates/tunnel` (`PersonTunnels`): runs `cloudflared tunnel
 `trycloudflare.com` URL from its output, or `ngrok http <port> --log stdout
 --log-format json` and reads the `url` of its "started tunnel" line; 30 s
 to answer, else it is stopped. Without a shell, killed on drop.
+
+## Known gaps
+
+- ngrok's local agent API (`127.0.0.1:4040`) can start more tunnels;
+  only processes already outside the sandbox reach it.
+- A definition whose port belongs to something else (Ovra's own
+  headless port) reads as ready once the port answers; only servers the
+  person saw or a Full-access agent started run on the host.
 
 ## Not in this step
 
