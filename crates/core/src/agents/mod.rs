@@ -1432,26 +1432,27 @@ impl AgentHost {
                 project_copies: project_copies.as_deref(),
                 copies: &copies,
             };
-            let why = crate::policy::full::asks(&guard, &tool.name, &tool.call, &cwd)
-                // Another MCP server's tool that only reads runs, as in
-                // Claude's auto mode.
-                .filter(|why| {
-                    !(*why == crate::policy::full::Asks::Unknown
-                        && tool.call.kind == ToolKind::Other
-                        && crate::policy::full::mcp_reads_only(
-                            &guard,
-                            &tool.name,
-                            &tool.input,
-                            &cwd,
-                        ))
-                });
-            // A tool full access does not know, and only that: the
-            // person's saved rules ("Always allow" of an MCP tool) count
-            // without saved answers, as the task already runs outside any
-            // sandbox. Never before the "Always asks" list.
+            let why = match crate::policy::full::asks(&guard, &tool.name, &tool.call, &cwd) {
+                // Another MCP server's tool: its input asks as the "Always
+                // asks" list says (keys every time, saved rule or not); one
+                // that only reads, by its name, runs as in Claude's auto
+                // mode.
+                Some(why) if unknown_tool(&why, &tool) => {
+                    match crate::policy::full::mcp_input_asks(&guard, &tool.input, &cwd) {
+                        Some(input) => Some(input),
+                        None if crate::policy::full::mcp_name_reads(&tool.name) => None,
+                        None => Some(why),
+                    }
+                }
+                why => why,
+            };
+            // An MCP tool full access does not know, and only that: the
+            // person's saved rules ("Always allow" of the tool or its
+            // server) count without saved answers, as the task already runs
+            // outside any sandbox. Never before the "Always asks" list.
             let saved = why
                 .as_ref()
-                .filter(|why| unknown_tool(why, &tool.call))
+                .filter(|why| unknown_tool(why, &tool))
                 .and_then(|_| {
                     let mut policy = policy.clone();
                     policy.saved_answers = Some(true);
@@ -2103,12 +2104,13 @@ impl AgentHost {
         // Full access asks about a tool it does not know: the task's saved
         // rules count for it without saved answers (`Self::policy_and_why`).
         // The "Always asks" list offers no rule at all.
-        let offered = full_asks
-            .as_ref()
-            .is_none_or(crate::policy::full::Asks::always_offered);
+        let offered = full_asks.as_ref().is_none_or(|why| {
+            why.always_offered()
+                && (crate::policy::mcp_server(&tool.name).is_none() || unknown_tool(why, &tool))
+        });
         let unknown = full_asks
             .as_ref()
-            .is_some_and(|why| unknown_tool(why, &tool.call));
+            .is_some_and(|why| unknown_tool(why, &tool));
         if let Some(policy) = policy.as_mut().filter(|_| unknown) {
             policy.saved_answers = Some(true);
         }
@@ -2450,9 +2452,11 @@ impl Drop for Waiting<'_> {
 #[cfg(test)]
 mod tests;
 
-/// Whether full access asks about `call` only because it is a tool Ovra
-/// does not know (an MCP tool's): the one question a saved rule answers
-/// at Full access without saved answers on.
-fn unknown_tool(why: &crate::policy::full::Asks, call: &ToolCall) -> bool {
-    *why == crate::policy::full::Asks::Unknown && call.kind == ToolKind::Other
+/// Whether full access asks about `tool` only because it is another MCP
+/// server's tool Ovra does not know: the one question a saved rule
+/// answers at Full access without saved answers on.
+fn unknown_tool(why: &crate::policy::full::Asks, tool: &ToolRequest) -> bool {
+    *why == crate::policy::full::Asks::Unknown
+        && tool.call.kind == ToolKind::Other
+        && crate::policy::mcp_server(&tool.name).is_some()
 }

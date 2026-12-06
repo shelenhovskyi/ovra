@@ -747,6 +747,26 @@ async fn at_full_access_an_mcp_tool_is_allowed_for_good_and_a_reading_one_runs()
         host(&core).ask(other, None, None).await.decision,
         Decision::Allow
     );
+    // Keys still ask every time, saved rule or not, with no Always allow.
+    let mut rx = core.subscribe();
+    let asking = host(&core);
+    let key = crate::fakes::tool(
+        "mcp__xcode__DeviceInteractionTap",
+        json!({"file": "/Users/me/.ssh/id_ed25519"}),
+    );
+    let answer = tokio::spawn(async move { asking.ask(key, None, None).await });
+    let request = loop {
+        if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+            Core::next_event(&mut rx).await
+        {
+            break r;
+        }
+    };
+    assert!(request.always.is_none() && request.always_prefix.is_none());
+    let deny = json!({"method": "permissions.answer",
+        "params": {"id": request.id.0, "decision": "deny"}});
+    ok(&core, deny).await;
+    let _ = answer.await;
     let get = json!({"method": "policy.get", "params": {"project": "p1"}});
     let Response::Policy(PolicyResponse::Policy(policy)) = ok(&core, get).await else {
         panic!("not a policy");

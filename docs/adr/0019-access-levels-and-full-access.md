@@ -189,6 +189,10 @@ classifier decides:
   settings, stricter folders); field names count as texts too. The name
   is the server's own claim; a server that lies about it is trusted as
   far as its install was.
+- **An MCP tool's input is checked the same way whether or not a rule
+  saved it**: a key, Ovra's data or an agent's settings named in it asks
+  every time with no "Always allow"; input too large or deep to check
+  (over 64 texts or 8 levels) asks every time too.
 - **Any other MCP tool offers "Always allow"**: the tool
   (`mcp__xcode__Build`), or every tool of its server (`mcp__xcode`,
   Claude's syntax; never `mcp__ovra`). The rule is the project's, shown

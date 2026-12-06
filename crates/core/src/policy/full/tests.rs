@@ -1093,7 +1093,8 @@ fn an_mcp_tool_that_only_reads_runs_by_its_name_and_input() {
         copies: &[],
     };
     let reads = |tool: &str, input: serde_json::Value| {
-        super::mcp_reads_only(&guard, tool, &input, Path::new(WORK))
+        super::mcp_name_reads(tool)
+            && super::mcp_input_asks(&guard, &input, Path::new(WORK)).is_none()
     };
     for (tool, input) in [
         ("mcp__xcode__XcodeListWindows", json!({})),
@@ -1170,6 +1171,7 @@ fn only_a_tool_ovra_does_not_know_and_a_folder_rule_offer_always_allow() {
         Asks::LeavesFolder,
         Asks::PerlOpens,
         Asks::ShellStartup,
+        Asks::Unchecked,
         Asks::Unknown,
         Asks::Folder {
             folder: "/x".into(),
@@ -1182,7 +1184,7 @@ fn only_a_tool_ovra_does_not_know_and_a_folder_rule_offer_always_allow() {
     assert_eq!(
         offered,
         [
-            false, false, false, false, false, false, false, false, true, true
+            false, false, false, false, false, false, false, false, false, true, true
         ]
     );
 }

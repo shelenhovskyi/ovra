@@ -105,6 +105,8 @@ pub(crate) enum Asks {
     PerlOpens,
     /// A tool whose effect Ovra does not know.
     Unknown,
+    /// An MCP tool's input too large or deep for Ovra to check for keys.
+    Unchecked,
     /// A shell's startup file outside the task's folder: every command
     /// the agent runs starts through it, outside any sandbox.
     ShellStartup,
@@ -148,6 +150,9 @@ impl Asks {
                  every time, even with Full access: Ovra cannot tell which."
                 .to_owned(),
             Self::Unknown => "Full access asks about a tool Ovra does not know.".to_owned(),
+            Self::Unchecked => "This tool's input is too large for Ovra to check for keys, so \
+                 it asks every time, even with Full access."
+                .to_owned(),
             Self::ShellStartup => "Your shell's startup files ask every time, even with Full \
                  access: every command starts through them."
                 .to_owned(),
@@ -376,45 +381,62 @@ fn name_words(name: &str) -> Vec<String> {
 /// check them all.
 const MAX_INPUT_TEXTS: usize = 64;
 
-/// Whether full access runs `tool`, another MCP server's tool that only
-/// reads, without asking, as Claude's auto mode would: its name says it
-/// reads ([`READ_WORDS`], nothing of [`CHANGE_WORDS`]), and no text in
-/// `input`, taken as a path, names what the "Always asks" list keeps
-/// (keys, Ovra's data, agents' settings, stricter folders). A name is the
-/// server's own word: a tool that changes things under a reading name is
-/// the server's lie, which this does not catch.
-pub(crate) fn mcp_reads_only(
-    guard: &Guard<'_>,
-    tool: &str,
-    input: &serde_json::Value,
-    work_dir: &Path,
-) -> bool {
+/// Whether `tool` is another MCP server's tool whose name says it only
+/// reads ([`READ_WORDS`] first, nothing of [`CHANGE_WORDS`]), as Claude's
+/// auto mode would run it. A name is the server's own word: a tool that
+/// changes things under a reading name is the server's lie, which this
+/// does not catch. Its input is checked apart ([`mcp_input_asks`]).
+pub(crate) fn mcp_name_reads(tool: &str) -> bool {
     let Some(server) = super::mcp_server(tool) else {
         return false;
     };
     let name = &tool[super::MCP_PREFIX.len() + server.len() + 2..];
     let words = name_words(name);
-    let verb = words
-        .iter()
-        .find(|w| READ_WORDS.contains(&w.as_str()) || CHANGE_WORDS.contains(&w.as_str()));
+    let is_verb =
+        |w: &String| READ_WORDS.contains(&w.as_str()) || CHANGE_WORDS.contains(&w.as_str());
+    let verbs = words.iter().filter(|w| is_verb(w)).count();
     let last = words.len().saturating_sub(1);
-    let reads = verb.is_some_and(|w| READ_WORDS.contains(&w.as_str()))
-        && !words.iter().enumerate().any(|(i, w)| {
-            CHANGE_WORDS.contains(&w.as_str()) && !(i == last && LAST_NOUNS.contains(&w.as_str()))
-        });
-    if !reads {
-        return false;
-    }
+    // A trailing `run` or `build` is the object only after the one verb,
+    // and never after a joined second step (`search_and_run`).
+    let noun = |i: usize, w: &String| {
+        i == last
+            && verbs == 2
+            && LAST_NOUNS.contains(&w.as_str())
+            && !words.iter().any(|w| JOINS.contains(&w.as_str()))
+    };
+    words
+        .iter()
+        .find(|w| is_verb(w))
+        .is_some_and(|w| READ_WORDS.contains(&w.as_str()))
+        && !words
+            .iter()
+            .enumerate()
+            .any(|(i, w)| CHANGE_WORDS.contains(&w.as_str()) && !noun(i, w))
+}
+
+/// Words that join a second step onto a tool's first.
+const JOINS: [&str; 3] = ["and", "then", "or"];
+
+/// Why full access asks about an MCP tool's `input`: each of its texts and
+/// field names, taken as a path, against the "Always asks" list (keys,
+/// Ovra's data, agents' settings, stricter folders); input too large to
+/// check asks too. `None` when nothing in it does. Holds for a saved rule
+/// of the tool as well: keys ask every time.
+pub(crate) fn mcp_input_asks(
+    guard: &Guard<'_>,
+    input: &serde_json::Value,
+    work_dir: &Path,
+) -> Option<Asks> {
     let mut texts = Vec::new();
     if !input_texts(input, &mut texts, 0) {
-        return false;
+        return Some(Asks::Unchecked);
     }
     let call = ToolCall {
         kind: ToolKind::Read,
         paths: texts,
         ..ToolCall::default()
     };
-    asks(guard, "Read", &call, work_dir).is_none()
+    asks(guard, "Read", &call, work_dir)
 }
 
 /// Gathers the text values of `value` into `texts`; false when there are
