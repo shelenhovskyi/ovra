@@ -55,6 +55,11 @@ jobs:
       - run: pnpm --filter @ovra/ui build
       - run: just lint
       - run: just test
+        env:
+          NEXTEST_PROFILE: ci
+      - name: Flaky tests
+        if: ${{ !cancelled() }}
+        run: python3 scripts/flaky_summary.py target/nextest/ci/junit.xml >> "$GITHUB_STEP_SUMMARY"
       - run: pnpm --filter @ovra/e2e exec playwright install --with-deps chromium
       - run: just e2e
 
@@ -133,6 +138,8 @@ jobs:
         if: runner.os != 'Linux'
         timeout-minutes: 25
         shell: bash
+        env:
+          NEXTEST_PROFILE: ci
         run: |
           cargo nextest run --workspace --all-features --no-fail-fast --no-tests=pass
           cargo test --workspace --exclude ovra-app --all-features --doc
@@ -152,6 +159,10 @@ jobs:
         env:
           OVRA_MACOS_SANDBOX: try
         run: cargo nextest run -p ovra-security-tests --test attacks_macos
+      - name: Flaky tests
+        if: ${{ !cancelled() && runner.os != 'Linux' }}
+        shell: bash
+        run: python3 scripts/flaky_summary.py target/nextest/ci/junit.xml >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ovra-${{ matrix.os }}
