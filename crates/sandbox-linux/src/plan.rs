@@ -430,11 +430,32 @@ impl Plan {
                 fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() == 0)
             }),
         );
+        // A worker's extension drafts: writable under the protected
+        // `.ovra`, the protected names inside them read-only again. What
+        // is made for them goes first, so `.ovra` empties after it.
+        let drafts = match profile.drafts && !read_only {
+            true => drafts_folder(&work_dir)?,
+            false => None,
+        };
+        let drafts = drafts.map(|(drafts, made)| {
+            if plan.kind == Kind::Agent {
+                plan.temporary.splice(0..0, made.into_iter().rev());
+            }
+            drafts
+        });
         crate::made::add(&held, &plan.temporary)
             .map_err(|e| invalid(format!("cannot record {}: {e}", record.display())))?;
         drop(held);
         plan.record = Some(record);
+        let in_drafts = match &drafts {
+            Some(d) => protected_inside(setup, d, &hidden)?,
+            None => Vec::new(),
+        };
         plan.protect(protected);
+        if let Some(drafts) = drafts {
+            plan.mounts.push(Mount::Rw(drafts));
+            plan.protect(in_drafts);
+        }
         let before = plan.mounts.len();
         // Ovra's data folder inside a folder bound above (a project that
         // holds `.ovra-data`) is hidden again.
@@ -1357,6 +1378,44 @@ fn protected_paths(
         found.extend(made_inside(work_dir, &path, folder)?);
     }
     kept_protected(found)
+}
+
+/// The protected names at any depth in `dir` (`**/` patterns and `.git`),
+/// for a writable folder inside a protected one.
+fn protected_inside(setup: &Setup, dir: &Path, hidden: &[PathBuf]) -> Result<Vec<PathBuf>> {
+    let mut deep = vec![".git"];
+    deep.extend(
+        setup
+            .protected
+            .work_dir
+            .iter()
+            .filter_map(|p| p.strip_prefix("**/")),
+    );
+    let mut found = Vec::new();
+    walk(dir, &deep, hidden, &mut found)?;
+    kept_protected(found)
+}
+
+/// The drafts folder ([`ovra_core::protected::DRAFTS_IN_WORK_DIR`]) of
+/// `work_dir`, made when missing; `None` when a folder on the way is a
+/// link or not a folder, so nothing outside the copy becomes writable.
+/// With the folders it made, outermost first.
+fn drafts_folder(work_dir: &Path) -> Result<Option<(PathBuf, Vec<PathBuf>)>> {
+    let mut at = work_dir.to_path_buf();
+    let mut made = Vec::new();
+    for part in ovra_core::protected::DRAFTS_IN_WORK_DIR.split('/') {
+        at.push(part);
+        match fs::symlink_metadata(&at) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return Ok(None),
+            Err(_) => {
+                fs::create_dir(&at)
+                    .map_err(|e| invalid(format!("cannot make {}: {e}", at.display())))?;
+                made.push(at.clone());
+            }
+        }
+    }
+    Ok(Some((at, made)))
 }
 
 /// Of `found`, those that exist, with no link among them, each folder

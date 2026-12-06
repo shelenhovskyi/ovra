@@ -140,6 +140,7 @@ fn profile(work_dir: &Path) -> SandboxProfile {
         grants: Vec::new(),
         work_dir: work_dir.to_path_buf(),
         work_dir_read_only: false,
+        drafts: false,
         read: Vec::new(),
         write: Vec::new(),
         expose: Vec::new(),
@@ -1239,4 +1240,71 @@ fn a_grant_not_made_yet_gives_nothing_and_fails_no_command() {
             .iter()
             .any(|m| matches!(m, Mount::Ro(p) | Mount::Rw(p) if p == &missing))
     );
+}
+
+#[test]
+fn a_worker_writes_its_extension_drafts_under_the_protected_ovra_folder() {
+    let root = Root::new("drafts");
+    let copy = root.dir("work/copy");
+    root.file("work/copy/.ovra/servers.json");
+    root.file("work/copy/.ovra/extensions/acme/CLAUDE.md");
+    let mut setup = root.setup("/usr/bin");
+    setup.protected = Protected {
+        work_dir: &["**/CLAUDE.md", ".ovra"],
+    };
+    let drafts = copy.join(".ovra/extensions");
+    let mut profile = profile(&copy);
+    let plan = Plan::new(&setup, &profile).unwrap();
+    assert!(
+        !plan.mounts.contains(&Mount::Rw(drafts.clone())),
+        "only when asked"
+    );
+    profile.drafts = true;
+    let plan = Plan::new(&setup, &profile).unwrap();
+    let at = |m: &Mount| plan.mounts.iter().position(|x| x == m).unwrap();
+    // `.ovra` read-only, its drafts folder writable on top, a protected
+    // name inside it read-only again.
+    assert!(at(&Mount::Ro(copy.join(".ovra"))) < at(&Mount::Rw(drafts.clone())));
+    let note = drafts.join("acme/CLAUDE.md");
+    assert!(
+        at(&Mount::Rw(drafts.clone()))
+            < plan
+                .mounts
+                .iter()
+                .rposition(|m| *m == Mount::Ro(note.clone()))
+                .unwrap()
+    );
+    // A research session never gets them.
+    let mut research = profile.clone();
+    research.work_dir_read_only = true;
+    let plan = Plan::new(&setup, &research).unwrap();
+    assert!(!plan.mounts.contains(&Mount::Rw(drafts.clone())));
+}
+
+#[test]
+fn drafts_are_made_when_missing_and_never_through_a_link() {
+    let root = Root::new("drafts-made");
+    let copy = root.dir("work/copy");
+    let elsewhere = root.dir("elsewhere");
+    let mut setup = root.setup("/usr/bin");
+    setup.protected = Protected {
+        work_dir: &[".ovra"],
+    };
+    let mut first = profile(&copy);
+    first.drafts = true;
+    let plan = Plan::new(&setup, &first).unwrap();
+    let drafts = copy.join(".ovra/extensions");
+    assert!(drafts.is_dir());
+    assert!(plan.mounts.contains(&Mount::Rw(drafts.clone())));
+    // Emptied before `.ovra` when the session ends.
+    let at = |p: &Path| plan.temporary.iter().position(|x| x == p).unwrap();
+    assert!(at(&drafts) < at(&copy.join(".ovra")));
+    // A link in its place: nothing becomes writable.
+    let linked = root.dir("work/linked");
+    fs::create_dir(linked.join(".ovra")).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, linked.join(".ovra/extensions")).unwrap();
+    let mut second = profile(&linked);
+    second.drafts = true;
+    let plan = Plan::new(&setup, &second).unwrap();
+    assert!(!plan.mounts.iter().any(|m| matches!(m, Mount::Rw(p) if p.starts_with(&elsewhere) || p.ends_with(".ovra/extensions"))));
 }
