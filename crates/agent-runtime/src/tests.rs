@@ -1251,7 +1251,10 @@ async fn a_cmd_script_gets_the_whole_command_line() {
         std::fs::read_to_string(dir.path().join("claude.args")).unwrap_or_else(|e| panic!("{e}"));
     assert!(line.contains("--strict-mcp-config"), "{line}");
     assert!(line.contains("mcpServers"), "{line}");
-    assert!(line.trim_end().ends_with("--session-id id"), "{line}");
+    assert!(line.contains("--session-id id"), "{line}");
+    // The last argument arrives whole, not cut at a quote.
+    let last = args.last().and_then(|a| a.to_str()).unwrap_or_default();
+    assert!(line.trim_end().ends_with(last), "{line}");
     assert_eq!(
         line.matches('"').count() % 2,
         0,
