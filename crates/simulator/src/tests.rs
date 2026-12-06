@@ -381,6 +381,10 @@ fn a_serve_line_drops_the_device_and_quotes_what_a_shell_would_split() {
     };
     let quoted = super::args::input(&phone, &quote, (0.0, 0.0));
     assert_eq!(super::serve::line(&quoted, &phone), None);
+    for text in ["x\" --udid OTHER \"", "a\\b", "--udid"] {
+        let typed = super::args::input(&phone, &SimInput::Text { text: text.into() }, (0.0, 0.0));
+        assert_eq!(super::serve::line(&typed, &phone), None, "{text}");
+    }
 }
 
 /// A fake `axe serve`: ready, then one answer per line, an error for `bad`.
@@ -395,7 +399,7 @@ async fn serve_runs_lines_in_one_process_and_says_axes_errors() {
     let ok = r#"{"didError":false,"data":{"result":{"pid":"'$$'"}}}"#;
     let bad = r#"{"didError":true,"data":{},"error":{"message":"no such key"}}"#;
     let body = format!(
-        "#!/bin/sh\necho '{{\"didError\":false,\"data\":{{\"result\":{{\"ready\":true}}}}}}'\nwhile read -r line; do case \"$line\" in bad*) echo '{bad}';; *) echo '{ok}';; esac; done\n"
+        "#!/bin/sh\necho '{{\"didError\":false,\"data\":{{\"result\":{{\"ready\":true}}}}}}'\nwhile read -r line; do case \"$line\" in bad*) echo '{bad}';; hang*) sleep 5;; noise*) echo log; echo '{ok}';; *) echo '{ok}';; esac; done\n"
     );
     std::fs::write(&axe, body).unwrap_or_else(|e| panic!("{e}"));
     std::fs::set_permissions(&axe, std::fs::Permissions::from_mode(0o755))
@@ -422,4 +426,50 @@ async fn serve_runs_lines_in_one_process_and_says_axes_errors() {
     serves.forget(&phone);
     let third = call(&["ping"]).await.unwrap_or_else(|e| panic!("{e:?}"));
     assert_ne!(first["pid"], third["pid"], "a new process after forget");
+    // A line not answered, or answered with something else, is lost: the
+    // process goes, so no late answer is read as the next call's.
+    let quick = |args: &[&str]| {
+        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let (serves, axe, phone) = (&serves, &axe, &phone);
+        async move {
+            serves
+                .call(axe, phone, &args, std::time::Duration::from_millis(200))
+                .await
+        }
+    };
+    assert_eq!(quick(&["hang"]).await, Err(Failed::Lost));
+    let fourth = call(&["ping"]).await.unwrap_or_else(|e| panic!("{e:?}"));
+    assert_ne!(third["pid"], fourth["pid"], "a new process after a hang");
+    assert_eq!(call(&["noise"]).await, Err(Failed::Lost));
+    let fifth = call(&["ping"]).await.unwrap_or_else(|e| panic!("{e:?}"));
+    assert_ne!(fourth["pid"], fifth["pid"], "a new process after noise");
+}
+
+/// A serve that does not start is not started again for every frame.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_serve_that_does_not_start_waits_before_the_next_try() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use super::serve::{Failed, Serves};
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let axe = dir.path().join("axe");
+    let count = dir.path().join("count");
+    std::fs::write(
+        &axe,
+        format!("#!/bin/sh\necho x >> '{}'\nexit 1\n", count.display()),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    std::fs::set_permissions(&axe, std::fs::Permissions::from_mode(0o755))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let serves = Serves::default();
+    let ping = vec!["ping".to_owned()];
+    for _ in 0..3 {
+        let answer = serves
+            .call(&axe, &id(), &ping, std::time::Duration::from_secs(1))
+            .await;
+        assert_eq!(answer, Err(Failed::NotStarted));
+    }
+    let started = std::fs::read_to_string(&count).unwrap_or_default();
+    assert_eq!(started.lines().count(), 1);
 }

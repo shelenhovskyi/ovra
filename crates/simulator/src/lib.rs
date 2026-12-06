@@ -33,6 +33,8 @@ const OPEN: &str = "/usr/bin/open";
 const BOOT_TIMEOUT: Duration = Duration::from_secs(120);
 /// Everything else is quick: a hung screenshot must not stall the tab.
 const TIMEOUT: Duration = Duration::from_secs(15);
+/// A served call takes 30 to 90 ms; one that takes this long is lost.
+const SERVE_TIMEOUT: Duration = Duration::from_secs(3);
 /// How long whether AXe works is believed: the tab asks every 3 s, and an
 /// AXe installed meanwhile is found within this.
 const AXE_RECHECK: Duration = Duration::from_secs(30);
@@ -67,13 +69,18 @@ impl XcodeSimulators {
     /// on its own.
     async fn axe_on(&self, device: &DeviceId, args: Vec<String>) -> Result<()> {
         let axe = self.working_axe().await.ok_or_else(no_axe)?;
-        match self.serves.call(&axe, device, &args, TIMEOUT).await {
+        match self.serves.call(&axe, device, &args, SERVE_TIMEOUT).await {
             Ok(_) => Ok(()),
             Err(serve::Failed::Refused(said)) => Err(ProtocolError::new(
                 ErrorCode::Internal,
                 said.chars().take(300).collect::<String>(),
             )),
-            Err(serve::Failed::Unservable | serve::Failed::Broken) => {
+            // It may have run: never twice.
+            Err(serve::Failed::Lost) => Err(ProtocolError::new(
+                ErrorCode::Internal,
+                "AXe did not answer: look at the screen before trying again",
+            )),
+            Err(serve::Failed::Unservable | serve::Failed::NotStarted) => {
                 run(&axe, args, TIMEOUT).await.map(drop)
             }
         }
@@ -85,7 +92,7 @@ impl XcodeSimulators {
         let axe = self.working_axe().await?;
         let file = shot_file();
         let args = args::axe_screenshot(device, &file);
-        let taken = self.serves.call(&axe, device, &args, TIMEOUT).await;
+        let taken = self.serves.call(&axe, device, &args, SERVE_TIMEOUT).await;
         let png = tokio::fs::read(&file).await;
         // Removing what may not exist: nothing to report.
         let _ = tokio::fs::remove_file(&file).await;

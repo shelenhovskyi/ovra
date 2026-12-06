@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ovra_core::protocol::simulator::DeviceId;
 use serde_json::Value;
@@ -15,15 +15,21 @@ use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 
 /// How long a new serve may take to say it is ready.
-const READY_TIMEOUT: Duration = Duration::from_secs(10);
+const READY_TIMEOUT: Duration = Duration::from_secs(5);
+/// After a serve did not start, the device goes without one this long
+/// instead of starting one for every frame.
+const RETRY_AFTER: Duration = Duration::from_secs(30);
 
 /// Why a call did not go through serve.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Failed {
     /// The command cannot be written as a serve line: run it on its own.
     Unservable,
-    /// The process did not start, died or hung: run it on its own.
-    Broken,
+    /// No serve runs for the device: run it on its own.
+    NotStarted,
+    /// The line went to serve but no answer came (it hung or died): it may
+    /// have run, so input must not run again on its own.
+    Lost,
     /// AXe answered with an error, in its words.
     Refused(String),
 }
@@ -36,12 +42,19 @@ struct Process {
     out: Lines<BufReader<ChildStdout>>,
 }
 
-type Slot = Arc<tokio::sync::Mutex<Option<Process>>>;
+#[derive(Debug, Default)]
+struct Slot {
+    process: Option<Process>,
+    /// When a serve last failed to start.
+    failed: Option<Instant>,
+}
+
+type Shared = Arc<tokio::sync::Mutex<Slot>>;
 
 /// The serve processes, one per device, each used by one call at a time.
 #[derive(Debug, Default)]
 pub(crate) struct Serves {
-    slots: Mutex<HashMap<DeviceId, Slot>>,
+    slots: Mutex<HashMap<DeviceId, Shared>>,
 }
 
 impl Serves {
@@ -63,18 +76,29 @@ impl Serves {
             .entry(device.clone())
             .or_default()
             .clone();
-        let mut process = slot.lock().await;
-        if process.is_none() {
-            *process = Some(start(axe, device).await.ok_or(Failed::Broken)?);
+        let mut slot = slot.lock().await;
+        if slot.process.is_none() {
+            if slot.failed.is_some_and(|at| at.elapsed() < RETRY_AFTER) {
+                return Err(Failed::NotStarted);
+            }
+            slot.process = start(axe, device).await;
+            if slot.process.is_none() {
+                slot.failed = Some(Instant::now());
+                return Err(Failed::NotStarted);
+            }
         }
-        let running = process.as_mut().ok_or(Failed::Broken)?;
+        let running = slot.process.as_mut().ok_or(Failed::NotStarted)?;
         let answer = tokio::time::timeout(timeout, ask(running, &line)).await;
-        let Ok(Some(answer)) = answer else {
-            // Killed: the next call starts a new one.
-            *process = None;
-            return Err(Failed::Broken);
+        let answer = match answer {
+            Ok(Some(answer)) => result(&answer),
+            _ => Err(Failed::Lost),
         };
-        result(&answer)
+        if answer == Err(Failed::Lost) {
+            // Killed, so no late answer is read as the next call's: the
+            // next call starts a new one.
+            slot.process = None;
+        }
+        answer
     }
 
     /// Stops the device's serve process, if any.
@@ -121,7 +145,7 @@ async fn ask(process: &mut Process, line: &str) -> Option<String> {
 
 /// The result of one answer line, or AXe's error.
 fn result(answer: &str) -> Result<Value, Failed> {
-    let answer: Value = serde_json::from_str(answer).map_err(|_| Failed::Broken)?;
+    let answer: Value = serde_json::from_str(answer).map_err(|_| Failed::Lost)?;
     if answer["didError"] == false {
         return Ok(answer["data"]["result"].clone());
     }
@@ -134,8 +158,8 @@ fn result(answer: &str) -> Result<Value, Failed> {
 
 /// `args` as a serve line: without `--udid <device>`, a word other than
 /// letters, digits and `.,_-` in single quotes, as a shell reads them.
-/// `None` for a word with a quote or a line break, which serve could read
-/// otherwise.
+/// `None` for a word with a quote, a backslash or a line break, which a
+/// reader could take otherwise, and for a line naming another `--udid`.
 pub(crate) fn line(args: &[String], device: &DeviceId) -> Option<String> {
     let mut words = Vec::with_capacity(args.len());
     let mut i = 0;
@@ -145,7 +169,7 @@ pub(crate) fn line(args: &[String], device: &DeviceId) -> Option<String> {
             continue;
         }
         let word = &args[i];
-        if word.contains(['\'', '\n', '\r', '\0']) {
+        if word.contains(['\'', '"', '\\', '\n', '\r', '\0']) || word == "--udid" {
             return None;
         }
         let plain = !word.is_empty()
