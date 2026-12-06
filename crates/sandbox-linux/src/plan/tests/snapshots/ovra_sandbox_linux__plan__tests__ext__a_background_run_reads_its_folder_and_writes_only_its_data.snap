@@ -1,7 +1,6 @@
 ---
 source: crates/sandbox-linux/src/plan/tests/ext.rs
-assertion_line: 60
-expression: root.show(&line)
+expression: shown
 ---
 --unshare-user
 --unshare-pid
