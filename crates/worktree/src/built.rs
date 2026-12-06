@@ -34,9 +34,6 @@ pub(crate) fn drop_built(dir: &Path, included: &[IncludedFile]) -> Result<Vec<St
         .args(["--porcelain=v1", "-z", "--ignored=matching"])
         .args(["--untracked-files=normal"])
         .run()?;
-    // Folders cloned in without a `.worktreeinclude` are Ovra's warm start,
-    // not the person's choice: build output like any other.
-    let listed = dir.join(".worktreeinclude").exists();
     let mut removed = Vec::new();
     let ignored = git::fields(&out).filter_map(|f| f.strip_prefix("!! ").map(str::to_owned));
     for path in ignored {
@@ -47,11 +44,10 @@ pub(crate) fn drop_built(dir: &Path, included: &[IncludedFile]) -> Result<Vec<St
             .rsplit('/')
             .next()
             .is_some_and(|name| BUILT.contains(&name));
-        let copied = listed
-            && included.iter().any(|c| {
-                let copied = c.path.trim_end_matches('/');
-                copied == folder || folder.starts_with(&format!("{copied}/"))
-            });
+        let copied = included.iter().any(|c| {
+            let copied = c.path.trim_end_matches('/');
+            copied == folder || folder.starts_with(&format!("{copied}/"))
+        });
         if !built || copied || !real_folders(dir, folder) {
             continue;
         }
@@ -92,7 +88,6 @@ mod tests {
                 "target/\n.build/\nnode_modules/\nout/\nlinked/\n",
             ),
             ("src/a.rs", "a\n"),
-            (".worktreeinclude", "cloned/\n"),
         ]);
         let dir = &repo.root;
         put(dir, "target/debug/app", "bin");
@@ -119,22 +114,5 @@ mod tests {
         assert!(dir.join("cloned/target/keep").exists());
         assert!(dir.join("src/a.rs").exists());
         assert!(outside.join(".build/precious").exists());
-    }
-
-    #[test]
-    fn without_a_list_cloned_build_output_goes_too() {
-        let repo = Repo::new(&[(".gitignore", "target/\nnode_modules/\n")]);
-        let dir = &repo.root;
-        put(dir, "target/debug/app", "bin");
-        put(dir, "node_modules/x/index.js", "dep");
-        let cloned = |path: &str| IncludedFile {
-            path: path.into(),
-            bytes: 0,
-            hash: String::new(),
-        };
-        let included = vec![cloned("target/"), cloned("node_modules/")];
-        let removed = drop_built(dir, &included).unwrap_or_else(|e| panic!("{e:?}"));
-        assert_eq!(removed, vec!["target"]);
-        assert!(dir.join("node_modules/x/index.js").exists());
     }
 }

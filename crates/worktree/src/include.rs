@@ -269,8 +269,10 @@ fn copy_in(root: &Path, dir: &Path, cap: u64, clone: Clone) -> Result<Included> 
         }
     }
     if warm {
-        // The person named nothing, so nothing left out is news to them.
-        included.skipped.clear();
+        // The person named nothing, so nothing left out is news to them,
+        // and what went in is Ovra's warm start, not theirs: whole ignored
+        // folders, build output to `drop_built` and to removal like any.
+        included = Included::default();
     }
     Ok(included)
 }
@@ -418,7 +420,8 @@ mod unix {
                     hash: String::new(),
                 });
             } else {
-                // The first clone failed: nothing but empty folders was made.
+                // The first clone failed: only folders and links were made,
+                // and removing them follows no link.
                 let _ = std::fs::remove_dir_all(self.dir.join(path));
                 self.out
                     .skipped
@@ -689,6 +692,7 @@ mod tests {
         fs::remove_file(repo.root.join(".worktreeinclude")).unwrap_or_else(|e| panic!("{e}"));
         let none = copy_in(&repo.root, &wt, 1 << 20, no_clone);
         assert_eq!(none.ok(), Some(Included::default()));
+        assert!(!wt.join("node_modules").exists());
     }
 
     #[tokio::test]
@@ -699,9 +703,12 @@ mod tests {
         crate::tests::put(&repo.root, "ui/target/debug/app", "bin\n");
         let included = copy_in(&repo.root, &wt, 1 << 20, fake_clone);
         let included = included.unwrap_or_else(|e| panic!("{e:?}"));
-        assert_eq!(copied(&included), [("node_modules/", 3)]);
-        // Nothing the person did not name is reported as left out.
-        assert_eq!(skipped(&included), []);
+        // Neither what went in nor what was left out is the person's.
+        assert_eq!(included, Included::default());
+        assert_eq!(
+            read(&wt, "node_modules/pkg/index.js").as_deref(),
+            Some("js\n")
+        );
         assert!(!wt.join(".env").exists());
         assert!(!wt.join("config/db.local").exists());
         assert!(!wt.join("ui/target").exists());

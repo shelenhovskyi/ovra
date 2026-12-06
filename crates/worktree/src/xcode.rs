@@ -5,10 +5,15 @@
 //! nothing else removes once the copy is gone.
 
 use std::fs;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
-/// Where Xcode keeps build folders, unless the person moved it.
+/// Where Xcode keeps build folders, unless the person moved it; none
+/// besides macOS, and none in tests, which never touch a real home folder.
 pub(crate) fn derived_data() -> Option<PathBuf> {
+    if cfg!(test) || !cfg!(target_os = "macos") {
+        return None;
+    }
     let home = std::env::var_os("HOME")?;
     Some(Path::new(&home).join("Library/Developer/Xcode/DerivedData"))
 }
@@ -54,7 +59,17 @@ fn workspace_path(plist: &Path) -> Option<String> {
     if !meta.is_file() || meta.len() > 64 * 1024 {
         return None;
     }
-    let text = fs::read_to_string(plist).ok()?;
+    // Never through a link or into a FIFO swapped in since the look.
+    #[cfg(unix)]
+    let file = {
+        use rustix::fs::{Mode, OFlags};
+        let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+        rustix::fs::open(plist, flags, Mode::empty()).map(fs::File::from)
+    };
+    #[cfg(not(unix))]
+    let file = fs::File::open(plist);
+    let mut text = String::new();
+    file.ok()?.take(64 * 1024).read_to_string(&mut text).ok()?;
     let after = text.split_once("<key>WorkspacePath</key>")?.1;
     let value = after.trim_start().strip_prefix("<string>")?;
     let value = value.split_once("</string>")?.0;
@@ -64,7 +79,10 @@ fn workspace_path(plist: &Path) -> Option<String> {
         .replace("&quot;", "\"")
         .replace("&apos;", "'")
         .replace("&amp;", "&");
-    value.starts_with('/').then_some(value)
+    let plain = Path::new(&value)
+        .components()
+        .all(|c| !matches!(c, std::path::Component::ParentDir));
+    (value.starts_with('/') && plain).then_some(value)
 }
 
 #[cfg(test)]

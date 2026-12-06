@@ -23,12 +23,15 @@ $effect(() => {
     .catch(() => undefined);
 });
 
+let failed = $state("");
+
 async function useSetup(): Promise<void> {
+  failed = "";
   try {
     const { data } = await transport.call({ method: "orchestration.use_setup", params: { project } });
     ready = data;
-  } catch {
-    // The row stays; the core says why only when asked again.
+  } catch (e) {
+    failed = e instanceof Error ? e.message : String(e);
   }
 }
 
@@ -52,6 +55,7 @@ async function set(input: HTMLInputElement): Promise<void> {
       Prepare copies with
       {#each ready.suggested as step, i (i)}{#if i > 0},{/if}
         <code>{step.join(" ")}</code>{/each}
+      {#if failed}<span class="hint" role="alert">{failed}</span>{/if}
     </span>
     <button type="button" class="btn sm" onclick={() => void useSetup()} data-testid="setup-use">Use</button>
   </div>

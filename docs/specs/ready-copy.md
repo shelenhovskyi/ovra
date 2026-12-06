@@ -69,6 +69,11 @@ every time.
   refused from the phone.
 - `Worktrees::reuse(root, dir, branch, base)`.
 
+A project without `.ovra/worktree.json` gets no copy made ahead; Settings
+offers the steps Ovra suggests from its lockfiles with one Use press
+(`ReadyCopy.suggested`, `orchestration.use_setup`;
+`docs/specs/worktree-setup.md`, "Suggested steps").
+
 ## Not done
 
 - More than one copy per project, or one per agent kind.
