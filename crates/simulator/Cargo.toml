@@ -10,14 +10,15 @@ publish = false
 [dependencies]
 base64 = "=0.22.1"
 ovra-core.workspace = true
+quick-xml = "=0.42.0"
 serde_json.workspace = true
+tempfile = "=3.27.0"
 tokio = { workspace = true, features = ["fs", "io-util", "process", "rt", "sync", "time"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"
 
 [dev-dependencies]
-tempfile = "=3.27.0"
 tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]

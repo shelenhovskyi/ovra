@@ -832,3 +832,213 @@ fn axe_tokens_and_screens_are_plain_words() {
     assert_eq!(screen(&shown), Some((1, "E2EF855B-CFEA".to_owned())));
     assert_eq!(screen(&json!({})), None);
 }
+
+mod profile {
+    use std::path::Path;
+    use std::time::{Duration, Instant};
+
+    use ovra_core::protocol::simulator::SimProfileKind;
+
+    use super::id;
+    use crate::profile;
+
+    fn later() -> Instant {
+        Instant::now() + Duration::from_secs(60)
+    }
+
+    #[test]
+    fn the_app_is_found_by_its_bundle_in_launchctl() {
+        let listed = "PID\tStatus\tLabel\n\
+            -\t0\tUIKitApplication:com.example.demo.widget[1a2b][rb-legacy]\n\
+            4242\t0\tUIKitApplication:com.example.demo[9f3c][rb-legacy]\n\
+            77\t0\tcom.apple.springboard\n";
+        assert_eq!(profile::pid(listed, "com.example.demo"), Some(4242));
+        assert_eq!(profile::pid(listed, "com.example"), None);
+        assert_eq!(
+            profile::pid(listed, "com.example.demo.widget"),
+            None,
+            "not running"
+        );
+    }
+
+    #[test]
+    fn only_a_program_inside_the_apps_container_is_recorded() {
+        let container = format!(
+            "/Users/me/Library/Developer/CoreSimulator/Devices/{}/data/Containers/Bundle/Application/AB12/Demo.app\n",
+            id().as_str()
+        );
+        let app = format!("{}/Demo\n", container.trim());
+        assert!(profile::in_container(&app, &container));
+        assert!(!profile::in_container("/usr/libexec/sshd\n", &container));
+        let elsewhere = format!("/tmp/x{}", app.trim());
+        assert!(!profile::in_container(&elsewhere, &container), "anchored");
+        assert!(
+            !profile::in_container(container.trim(), &container),
+            "inside, not it"
+        );
+        let up = format!("{}/../Other.app/Other", container.trim());
+        assert!(!profile::in_container(&up, &container));
+        assert!(!profile::in_container(&app, "/Applications/Demo.app"));
+    }
+
+    #[test]
+    fn recording_and_export_command_lines() {
+        let record = profile::record(
+            &id(),
+            SimProfileKind::Time,
+            4242,
+            10,
+            Path::new("/tmp/x/recording.trace"),
+        );
+        assert_eq!(
+            record[..9],
+            [
+                "xctrace",
+                "record",
+                "--template",
+                "Time Profiler",
+                "--device",
+                id().as_str(),
+                "--attach",
+                "4242",
+                "--time-limit"
+            ]
+        );
+        assert_eq!(
+            record[9..],
+            ["10s", "--output", "/tmp/x/recording.trace", "--no-prompt"]
+        );
+        let table = profile::table(Path::new("/t.trace"), "leaks", Path::new("/o.xml"));
+        assert_eq!(
+            table[5],
+            "/trace-toc/run[@number=\"1\"]/data/table[@schema=\"leaks\"]"
+        );
+    }
+
+    #[test]
+    fn only_plain_schema_names_of_the_first_run_are_read() {
+        let toc = br#"<?xml version="1.0"?>
+<trace-toc><run number="1"><data>
+  <table schema="time-profile"/>
+  <table schema="time-sample"/>
+  <table schema="time-profile"/>
+  <table schema="leaks&quot;] | //x[&quot;"/>
+</data></run><run number="2"><data><table schema="other"/></data></run></trace-toc>"#;
+        let all = profile::schemas(toc);
+        assert_eq!(all, ["time-profile", "time-sample"]);
+        assert_eq!(
+            profile::wanted(SimProfileKind::Time, all.clone()),
+            ["time-profile"]
+        );
+        assert_eq!(profile::wanted(SimProfileKind::Leaks, all).len(), 2);
+    }
+
+    /// Time Profiler's export as xctrace writes it: each value once with an
+    /// id, then by ref; stacks innermost first.
+    const SAMPLES: &str = r#"<?xml version="1.0"?>
+<trace-query-result><node xpath='//x'><schema name="time-profile"/>
+<row><sample-time id="1" fmt="00:00.001">1000000</sample-time><thread id="2" fmt="Main Thread"><tid id="3" fmt="0x1">1</tid></thread><weight id="4" fmt="1.00 ms">1000000</weight><backtrace id="5"><frame id="6" name="-[LoginView layout]" addr="0x10"><binary id="7" name="Demo"/></frame><frame id="8" name="main" addr="0x20"><binary ref="7"/></frame></backtrace></row>
+<row><sample-time id="9" fmt="00:00.002">2000000</sample-time><thread ref="2"/><weight ref="4"/><backtrace ref="5"/></row>
+<row><sample-time id="10" fmt="00:00.003">3000000</sample-time><thread ref="2"/><weight id="11" fmt="2.00 ms">2000000</weight><backtrace id="12"><frame ref="8"/></backtrace></row>
+<row><sample-time id="13" fmt="00:00.004">4000000</sample-time><thread ref="2"/><weight ref="11"/><backtrace id="14"><frame id="15" name="-[LoginView layout]" addr="0x14"><binary ref="7"/></frame><frame ref="8"/></backtrace></row>
+</node></trace-query-result>"#;
+
+    #[test]
+    fn time_sums_each_function_once_a_sample() {
+        let (hot, total) =
+            profile::hot(SAMPLES.as_bytes(), later()).unwrap_or_else(|e| panic!("{e}"));
+        assert!((total - 6.0).abs() < 1e-9, "{total}");
+        let rows: Vec<(String, String, f64, f64)> = hot
+            .into_iter()
+            .map(|h| (h.name, h.binary, h.self_ms, h.total_ms))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (
+                    "-[LoginView layout]".to_owned(),
+                    "Demo".to_owned(),
+                    4.0,
+                    4.0
+                ),
+                ("main".to_owned(), "Demo".to_owned(), 2.0, 6.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn other_tables_answer_their_first_rows() {
+        let leaks = r#"<trace-query-result><node><schema name="leaks"/>
+<row><leaked-object id="1" fmt="Session">0x6000</leaked-object><size id="2" fmt="64 Bytes">64</size><sentinel/></row>
+<row><leaked-object ref="1"/><size ref="2"/></row>
+<row><leaked-object id="3" fmt="Token &amp; key">0x7000</leaked-object><size>32</size><note>a &amp; b &lt; &#x63;</note></row>
+</node></trace-query-result>"#;
+        let table =
+            profile::summary("leaks", leaks.as_bytes(), later()).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(table.rows, 3);
+        assert_eq!(
+            table.first,
+            [
+                "leaked-object: Session; size: 64 Bytes",
+                "leaked-object: Session; size: 64 Bytes",
+                "leaked-object: Token & key; size: 32; note: a & b < c",
+            ]
+        );
+        assert!(profile::summary("x", "<row><a></b></row>".as_bytes(), later()).is_err());
+        let long = format!("<row><note>{}</note></row>", "x".repeat(5000));
+        let table =
+            profile::summary("x", long.as_bytes(), later()).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            table.first[0].len(),
+            "note: ".len() + 300,
+            "values are capped"
+        );
+        let past = Instant::now() - Duration::from_secs(1);
+        let many = "<row><a>1</a></row>".repeat(5000);
+        assert!(
+            profile::summary("x", many.as_bytes(), past).is_err(),
+            "gives up on time"
+        );
+    }
+
+    #[test]
+    fn a_tagged_backtrace_keeps_its_stack_when_referred_to() {
+        let tagged = r#"<trace-query-result><node>
+<row><weight id="1" fmt="1.00 ms">1000000</weight><tagged-backtrace id="2" fmt="x"><backtrace id="3"><frame id="4" name="work"><binary id="5" name="Demo"/></frame></backtrace></tagged-backtrace></row>
+<row><weight ref="1"/><tagged-backtrace ref="2"/></row>
+</node></trace-query-result>"#;
+        let (hot, total) =
+            profile::hot(tagged.as_bytes(), later()).unwrap_or_else(|e| panic!("{e}"));
+        assert!((total - 2.0).abs() < 1e-9);
+        assert_eq!(hot.len(), 1);
+        assert!((hot[0].self_ms - 2.0).abs() < 1e-9, "{hot:?}");
+    }
+
+    #[test]
+    fn a_deep_stack_keeps_its_innermost_frames() {
+        let frames: String = (0..2000)
+            .map(|i| format!("<frame id=\"f{i}\" name=\"fn{i}\"/>"))
+            .collect();
+        let deep = format!(
+            "<row><weight>1000000</weight><backtrace id=\"b\">{frames}</backtrace></row><row><weight>1000000</weight><backtrace ref=\"b\"/></row>"
+        );
+        let (hot, _) = profile::hot(deep.as_bytes(), later()).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(hot[0].name, "fn0");
+        assert!((hot[0].self_ms - 2.0).abs() < 1e-9);
+        let mut depths = Vec::new();
+        profile::rows(deep.as_bytes(), later(), |row| depths.push(row.stack.len()))
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(depths, [512, 512]);
+    }
+
+    #[test]
+    fn an_export_over_the_limit_is_not_read() {
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let path = dir.path().join("t.xml");
+        std::fs::write(&path, "<row><a>1</a></row>").unwrap_or_else(|e| panic!("{e}"));
+        let read = crate::read_export(&path, SimProfileKind::Leaks, "a", 8, later());
+        assert!(read.is_err_and(|e| e.contains("too big")));
+        let read = crate::read_export(&path, SimProfileKind::Leaks, "a", 1 << 10, later());
+        assert!(read.is_ok());
+    }
+}

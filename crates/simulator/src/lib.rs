@@ -7,6 +7,7 @@
 mod args;
 mod look;
 mod parse;
+mod profile;
 mod serve;
 mod touch;
 
@@ -20,8 +21,8 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use ovra_core::protocol::secrets::SecretValue;
 use ovra_core::protocol::simulator::{
-    DeviceId, SimCrash, SimFound, SimInput, SimLogQuery, SimLogs, SimProfile, SimProfileQuery,
-    SimScreen, SimSetting, SimTree,
+    DeviceId, SimCrash, SimFound, SimInput, SimLogQuery, SimLogs, SimProfile, SimProfileKind,
+    SimProfileQuery, SimScreen, SimSetting, SimTree,
 };
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{BoxFuture, Result, Simulators};
@@ -29,6 +30,8 @@ use serve::Lane;
 use tokio::io::AsyncWriteExt as _;
 use tokio::process::Command;
 
+/// The system's `ps`, at its fixed place.
+const PS: &str = "/bin/ps";
 /// Xcode's own launcher, at its fixed place.
 const XCRUN: &str = "/usr/bin/xcrun";
 /// Says which Xcode is in use.
@@ -60,6 +63,16 @@ const MAX_SAID: usize = 4 << 10;
 const MAX_REPORT_BYTES: u64 = 4 << 20;
 /// Homebrew may update itself and build first.
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(600);
+/// How long Instruments may take besides the recording itself, to start
+/// and to save it.
+const RECORD_GRACE: Duration = Duration::from_secs(60);
+/// How long one export of a recording may take.
+const EXPORT_TIMEOUT: Duration = Duration::from_secs(120);
+/// A bigger export is not read: a shorter recording is.
+const MAX_EXPORT: u64 = 64 << 20;
+/// How long a whole profile may take besides the recording itself: start,
+/// save, the table of contents and every table's export and reading.
+const PROFILE_GRACE: Duration = Duration::from_secs(240);
 
 /// The real [`Simulators`].
 #[derive(Debug, Default)]
@@ -495,17 +508,135 @@ impl Simulators for XcodeSimulators {
                 .map(drop)
         })
     }
+
     fn profile<'a>(
         &'a self,
-        _: &'a DeviceId,
-        _: &'a SimProfileQuery,
+        device: &'a DeviceId,
+        query: &'a SimProfileQuery,
     ) -> BoxFuture<'a, Result<SimProfile>> {
-        Box::pin(async {
-            Err(ProtocolError::new(
-                ErrorCode::Unavailable,
-                "profiling is not here yet",
-            ))
+        Box::pin(async move {
+            query.check()?;
+            let seconds = Duration::from_secs(u64::from(query.seconds));
+            // Dropping the work on time kills xctrace (`kill_on_drop`) and
+            // removes the temporary folder.
+            tokio::time::timeout(seconds + PROFILE_GRACE, self.record(device, query))
+                .await
+                .map_err(|_| ProtocolError::new(ErrorCode::Internal, "Instruments took too long"))?
         })
+    }
+}
+
+impl XcodeSimulators {
+    /// [`Simulators::profile`], without its overall time limit.
+    async fn record(&self, device: &DeviceId, query: &SimProfileQuery) -> Result<SimProfile> {
+        let listed = self.simctl(profile::services(device)).await?;
+        let pid =
+            profile::pid(&String::from_utf8_lossy(&listed), &query.bundle).ok_or_else(|| {
+                ProtocolError::new(
+                    ErrorCode::NotFound,
+                    format!(
+                        "{} is not running on this simulator: start it with simulator_launch",
+                        query.bundle
+                    ),
+                )
+            })?;
+        let container = self
+            .simctl(look::app_container(device, &query.bundle))
+            .await?;
+        // Read first: a pid given to another process after this shows up
+        // as a different start after the recording.
+        let started = run(Path::new(PS), profile::started(pid), TIMEOUT).await?;
+        let program = run(Path::new(PS), profile::program(pid), TIMEOUT).await?;
+        if !profile::in_container(
+            &String::from_utf8_lossy(&program),
+            &String::from_utf8_lossy(&container),
+        ) {
+            return Err(ProtocolError::new(
+                ErrorCode::Forbidden,
+                format!(
+                    "{} on this simulator is not an app installed there",
+                    query.bundle
+                ),
+            ));
+        }
+        // Removed with everything in it when the answer is read.
+        let dir = tempfile::Builder::new()
+            .prefix("ovra-profile-")
+            .tempdir()
+            .map_err(|e| ProtocolError::new(ErrorCode::Internal, e.to_string()))?;
+        let trace = dir.path().join("recording.trace");
+        let seconds = Duration::from_secs(u64::from(query.seconds));
+        let record = profile::record(device, query.kind, pid, query.seconds, &trace);
+        run(Path::new(XCRUN), record, seconds + RECORD_GRACE).await?;
+        // The pid went to another process meanwhile: what was recorded is
+        // not the app's.
+        let still = run(Path::new(PS), profile::started(pid), TIMEOUT).await?;
+        if still != started {
+            return Err(ProtocolError::new(
+                ErrorCode::Conflict,
+                format!("{} stopped while it was recorded", query.bundle),
+            ));
+        }
+        let toc = run(Path::new(XCRUN), profile::toc(&trace), EXPORT_TIMEOUT).await?;
+        let schemas = profile::wanted(query.kind, profile::schemas(&toc));
+        if schemas.is_empty() {
+            return Err(ProtocolError::new(
+                ErrorCode::Internal,
+                "Instruments recorded nothing to read",
+            ));
+        }
+        let mut found = SimProfile::default();
+        for (i, schema) in schemas.into_iter().enumerate() {
+            let out = dir.path().join(format!("table-{i}.xml"));
+            let export = profile::table(&trace, &schema, &out);
+            run(Path::new(XCRUN), export, EXPORT_TIMEOUT).await?;
+            let kind = query.kind;
+            let until = Instant::now() + EXPORT_TIMEOUT;
+            let read = tokio::task::spawn_blocking(move || {
+                read_export(&out, kind, &schema, MAX_EXPORT, until)
+            })
+            .await
+            .map_err(|e| ProtocolError::new(ErrorCode::Internal, e.to_string()))?
+            .map_err(|e| ProtocolError::new(ErrorCode::Internal, e))?;
+            match read {
+                Read::Hot(hot, total_ms) => {
+                    found.hot = hot;
+                    found.total_ms = total_ms;
+                }
+                Read::Table(table) => found.tables.push(table),
+            }
+        }
+        Ok(found)
+    }
+}
+
+/// What one export of a recording holds.
+#[derive(Debug)]
+enum Read {
+    Hot(Vec<ovra_core::protocol::simulator::SimHotFunction>, f64),
+    Table(ovra_core::protocol::simulator::SimTable),
+}
+
+/// Reads the export at `path`, refusing one over `most` bytes and giving
+/// up at `until` (the reading stops then, not only the wait for it).
+fn read_export(
+    path: &Path,
+    kind: SimProfileKind,
+    schema: &str,
+    most: u64,
+    until: Instant,
+) -> std::result::Result<Read, String> {
+    let file =
+        std::fs::File::open(path).map_err(|e| format!("Instruments wrote no export: {e}"))?;
+    let size = file.metadata().map_err(|e| e.to_string())?.len();
+    if size > most {
+        return Err("the recording is too big to read: record fewer seconds".to_owned());
+    }
+    let input = std::io::BufReader::new(file);
+    if kind == SimProfileKind::Time {
+        profile::hot(input, until).map(|(hot, total)| Read::Hot(hot, total))
+    } else {
+        profile::summary(schema, input, until).map(Read::Table)
     }
 }
 

@@ -124,10 +124,10 @@ first run (names of `[a-z0-9-]` only). Kind `time` (default, 10 s, at most
 60) answers the 15 functions with most time of their own, with their time
 including what they called; the other kinds answer each table (at most 8)
 with its row count and first 5 rows. An export over 64 MiB is not read;
-values are kept to 300 characters and stacks to 512 frames; the whole call ends 240 s after the
-recording's own seconds, and reading an export stops at 120 s.
-The folder and the recording are removed when the answer is read; one
-recording a device at a time. Names reach the agent inside `<untrusted>`.
+values are kept to 300 characters and stacks to 512 frames; the whole
+call ends 240 s after the recording's own seconds, and reading an export
+stops at 120 s. The folder and the recording are removed when the answer
+is read; one recording a device at a time. Names reach the agent inside `<untrusted>`.
 
 ## Xcode's tools
 
@@ -207,5 +207,6 @@ The crate's real paths run only on macOS and are not covered by CI.
     busy functions (if the order looks inside out, the export lists a
     stack outermost first; if `sampled_ms` is far above the functions'
     totals, the stacks come in a shape the reader misses); `leaks` on an
-    app that leaks lists a `leaks` table with rows. Note the xctrace version and any template that
-    fails on a simulator (Animation Hitches may need a real device).
+    app that leaks lists a `leaks` table with rows. Note the xctrace
+    version and any template that fails on a simulator (Animation
+    Hitches may need a real device).
