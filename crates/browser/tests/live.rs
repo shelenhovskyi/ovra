@@ -492,3 +492,193 @@ async fn the_real_chromium_hovers_taps_chooses_points_and_sizes() {
     );
     browser.end(&session);
 }
+
+/// A page that posts to its own server, keeps something in each storage
+/// and says its theme, language, zone and network.
+const DATA: &str = r#"<!doctype html><title>Data</title><body><p id="out">-</p><script>
+document.cookie = "theme=dark; path=/";
+localStorage.setItem("cart", "[1]");
+sessionStorage.setItem("step", "2");
+const open = indexedDB.open("shop", 1);
+open.onupgradeneeded = () => open.result.createObjectStore("items");
+open.onsuccess = () => { const tx = open.result.transaction("items", "readwrite"); tx.objectStore("items").put("milk", 1); };
+fetch("/api", { method: "POST", headers: { "X-Auth-Token": "t0ken" }, body: "{\"a\":1}" })
+  .then((r) => r.text()).then((t) => { document.title = "Posted " + t; });
+</script></body>"#;
+
+const SAYS: &str = "JSON.stringify([matchMedia('(prefers-color-scheme: dark)').matches, matchMedia('(prefers-reduced-motion: reduce)').matches, Intl.DateTimeFormat().resolvedOptions().timeZone, new Intl.NumberFormat().resolvedOptions().locale, navigator.onLine])";
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "runs the real Chromium: just browser-live"]
+async fn the_real_chromium_answers_requests_conditions_and_storage() {
+    use ovra_core::services::{ColorScheme, Conditions, StorageKind, StorageOp, Throttle};
+    let chromium = std::env::var_os("OVRA_BROWSER_LIVE").filter(|p| !p.is_empty());
+    let browser = ChromiumBrowser::new(Arc::new(PassThrough), chromium.map(Into::into));
+    let profile = SandboxProfile {
+        more_work_dirs: Vec::new(),
+        kind: ovra_core::services::ProfileKind::Browser,
+        agent_state: None,
+        project: None,
+        work_env: None,
+        grants: Vec::new(),
+        work_dir: std::env::temp_dir(),
+        work_dir_read_only: false,
+        read: Vec::new(),
+        write: Vec::new(),
+        expose: Vec::new(),
+        forward: Vec::new(),
+        network: ProfileNetwork::Blocked,
+    };
+    let (port, _) = serve(|path| {
+        if path == "/api" {
+            "ok".to_owned()
+        } else {
+            DATA.to_owned()
+        }
+    });
+    let sink: Arc<dyn BrowserSink> = Arc::new(Sink::default());
+    let url = format!("http://127.0.0.1:{port}/");
+    let page = browser
+        .open(SessionId("data".into()), profile, url.clone(), None, sink)
+        .await
+        .expect("open")
+        .id;
+    let posted = PageAction::WaitFor {
+        text: None,
+        text_gone: None,
+        timeout: Duration::from_secs(1),
+    };
+    browser.act(&page, posted).await.expect("settle");
+    let mut post = None;
+    for _ in 0..250 {
+        let listed = browser.network(&page, 0, 50).expect("network");
+        let answered = listed
+            .iter()
+            .find(|e| e.method == "POST" && e.status.is_some());
+        if let Some(e) = answered
+            && let Ok(found) = browser.request(&page, e.n, true).await
+            && found.response_body.is_some()
+        {
+            post = Some(found);
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let post = post.expect("the POST, answered");
+    assert_eq!(
+        post.request_body.as_ref().map(|b| b.text.as_str()),
+        Some("{\"a\":1}")
+    );
+    assert_eq!(
+        post.response_body.as_ref().map(|b| b.text.as_str()),
+        Some("ok")
+    );
+    assert_eq!(post.sender, url);
+    assert!(
+        post.request_headers
+            .iter()
+            .any(|(n, _)| n.eq_ignore_ascii_case("x-auth-token")),
+        "{:?}",
+        post.request_headers
+    );
+    assert!(
+        post.took_ms.is_some() && post.started_ms.is_some(),
+        "{post:?}"
+    );
+
+    let slow = Conditions {
+        network: Some(Throttle::Offline),
+        cpu: Some(2),
+        color_scheme: Some(ColorScheme::Dark),
+        reduced_motion: true,
+        locale: Some("de-DE".into()),
+        timezone: Some("Asia/Tokyo".into()),
+        geolocation: Some((50.45, 30.52)),
+    };
+    browser.conditions(&page, slow).await.expect("conditions");
+    let says = browser
+        .eval(&page, format!("return {SAYS}"))
+        .await
+        .expect("says");
+    assert_eq!(says, r#""[true,true,\"Asia/Tokyo\",\"de-DE\",false]""#);
+    browser
+        .conditions(&page, Conditions::default())
+        .await
+        .expect("ended");
+    let own = browser
+        .eval(&page, format!("return {SAYS}"))
+        .await
+        .expect("says");
+    assert!(
+        own.ends_with(r#"true]""#) && !own.contains("Asia/Tokyo"),
+        "{own}"
+    );
+
+    let get = |kind, key: Option<&str>| StorageOp::Get {
+        kind,
+        key: key.map(Into::into),
+    };
+    let cookies = browser
+        .storage(&page, get(StorageKind::Cookies, None))
+        .await
+        .expect("cookies");
+    assert!(
+        cookies.contains(r#""name":"theme""#) && cookies.contains(r#""value":"dark""#),
+        "{cookies}"
+    );
+    let local = browser
+        .storage(&page, get(StorageKind::LocalStorage, None))
+        .await
+        .expect("local");
+    assert_eq!(local, r#"{"cart":"[1]"}"#);
+    let session = browser
+        .storage(&page, get(StorageKind::SessionStorage, Some("step")))
+        .await;
+    assert_eq!(session.expect("session"), r#"{"step":"2"}"#);
+    let dbs = browser
+        .storage(&page, get(StorageKind::Indexeddb, None))
+        .await
+        .expect("dbs");
+    assert_eq!(dbs, r#"{"shop":["items"]}"#);
+    let items = browser
+        .storage(&page, get(StorageKind::Indexeddb, Some("shop/items")))
+        .await
+        .expect("items");
+    assert!(items.contains("milk"), "{items}");
+    let workers = browser
+        .storage(&page, get(StorageKind::ServiceWorkers, None))
+        .await;
+    assert_eq!(workers.expect("workers"), "[]");
+    let set = StorageOp::Set {
+        kind: StorageKind::Cookies,
+        key: "k".into(),
+        value: "v".into(),
+    };
+    browser.storage(&page, set).await.expect("set cookie");
+    let cookie = browser
+        .eval(&page, "return document.cookie".into())
+        .await
+        .expect("cookie");
+    assert!(cookie.contains("k=v"), "{cookie}");
+    for kind in [
+        StorageKind::Cookies,
+        StorageKind::LocalStorage,
+        StorageKind::Indexeddb,
+    ] {
+        browser
+            .storage(&page, StorageOp::Clear { kind })
+            .await
+            .expect("clear");
+    }
+    let empty = browser
+        .storage(&page, get(StorageKind::Cookies, None))
+        .await
+        .expect("cookies");
+    assert_eq!(empty, "[]");
+    let local = browser
+        .storage(&page, get(StorageKind::LocalStorage, None))
+        .await
+        .expect("local");
+    assert_eq!(local, "{}");
+    browser.end(&SessionId("data".into()));
+}

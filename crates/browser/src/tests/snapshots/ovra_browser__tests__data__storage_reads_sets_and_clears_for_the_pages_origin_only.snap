@@ -21,7 +21,7 @@ expression: "(read, s.sent(&[\"Network.\", \"DOMStorage.\", \"IndexedDB.\", \"St
         "IndexedDB.requestDatabaseNames {\"securityOrigin\":\"http://localhost:5173\"}",
         "IndexedDB.requestDatabase {\"databaseName\":\"shop\",\"securityOrigin\":\"http://localhost:5173\"}",
         "IndexedDB.enable {}",
-        "IndexedDB.requestData {\"databaseName\":\"shop\",\"indexName\":\"\",\"objectStoreName\":\"items\",\"pageSize\":50,\"securityOrigin\":\"http://localhost:5173\",\"skipCount\":0}",
+        "IndexedDB.requestData {\"databaseName\":\"shop\",\"objectStoreName\":\"items\",\"pageSize\":50,\"securityOrigin\":\"http://localhost:5173\",\"skipCount\":0}",
         "Network.setCookie {\"name\":\"k\",\"url\":\"http://localhost:5173/\",\"value\":\"v\"}",
         "DOMStorage.enable {}",
         "DOMStorage.setDOMStorageItem {\"key\":\"k\",\"storageId\":{\"isLocalStorage\":false,\"securityOrigin\":\"http://localhost:5173\"},\"value\":\"v\"}",

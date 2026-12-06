@@ -271,7 +271,7 @@ impl Page {
             .split_once('/')
             .ok_or_else(|| error(ErrorCode::BadRequest, "an IndexedDB key is database/store"))?;
         let ask = json!({"securityOrigin": at, "databaseName": db, "objectStoreName": store,
-            "indexName": "", "skipCount": 0, "pageSize": RECORDS});
+            "skipCount": 0, "pageSize": RECORDS});
         let data = self.call("IndexedDB.requestData", ask).await?;
         let shown = |o: &Value| {
             o.get("value")
