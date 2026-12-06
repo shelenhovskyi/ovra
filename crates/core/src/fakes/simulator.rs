@@ -3,8 +3,9 @@ use std::sync::Mutex;
 
 use crate::protocol::secrets::SecretValue;
 use crate::protocol::simulator::{
-    DeviceId, SimCrash, SimDevice, SimElement, SimFound, SimInput, SimLogLine, SimLogQuery,
-    SimLogs, SimScreen, SimSetting, SimTree,
+    DeviceId, SimCrash, SimDevice, SimElement, SimFound, SimHotFunction, SimInput, SimLogLine,
+    SimLogQuery, SimLogs, SimProfile, SimProfileKind, SimProfileQuery, SimScreen, SimSetting,
+    SimTable, SimTree,
 };
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{BoxFuture, Result, Simulators};
@@ -37,6 +38,8 @@ pub struct FakeSimulators {
     pub crashes: Mutex<Vec<SimCrash>>,
     /// Settings changed, in order.
     pub settings: Mutex<Vec<(DeviceId, SimSetting)>>,
+    /// Recordings made, in order.
+    pub profiles: Mutex<Vec<(DeviceId, SimProfileQuery)>>,
 }
 
 impl FakeSimulators {
@@ -70,6 +73,7 @@ impl FakeSimulators {
             log_queries: Mutex::default(),
             crashes: Mutex::default(),
             settings: Mutex::default(),
+            profiles: Mutex::default(),
         }
     }
 
@@ -239,6 +243,54 @@ impl Simulators for FakeSimulators {
             .booted(device)
             .and_then(|()| setting.check())
             .map(|()| lock(&self.settings).push((device.clone(), setting.clone())));
+        Box::pin(async move { result })
+    }
+
+    /// Only of an app it launched: time finds `-[LoginView layout]` hot,
+    /// the other kinds one `leaks` table.
+    fn profile<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        query: &'a SimProfileQuery,
+    ) -> BoxFuture<'a, Result<SimProfile>> {
+        let launched =
+            lock(&self.apps).contains(&(device.clone(), format!("launch {}", query.bundle)));
+        let result = self
+            .booted(device)
+            .and_then(|()| query.check())
+            .and_then(|()| {
+                if !launched {
+                    return Err(ProtocolError::new(
+                        ErrorCode::NotFound,
+                        format!("{} is not running", query.bundle),
+                    ));
+                }
+                lock(&self.profiles).push((device.clone(), query.clone()));
+                let hot = |name: &str, self_ms, total_ms| SimHotFunction {
+                    name: name.into(),
+                    binary: "Demo".into(),
+                    self_ms,
+                    total_ms,
+                };
+                Ok(match query.kind {
+                    SimProfileKind::Time => SimProfile {
+                        hot: vec![
+                            hot("-[LoginView layout]", 420.0, 610.0),
+                            hot("main", 1.0, 900.0),
+                        ],
+                        total_ms: 900.0,
+                        tables: Vec::new(),
+                    },
+                    _ => SimProfile {
+                        tables: vec![SimTable {
+                            schema: "leaks".into(),
+                            rows: 1,
+                            first: vec!["leaked-object: Session; size: 64 Bytes".into()],
+                        }],
+                        ..SimProfile::default()
+                    },
+                })
+            });
         Box::pin(async move { result })
     }
 }

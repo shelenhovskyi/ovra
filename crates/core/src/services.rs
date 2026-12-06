@@ -50,7 +50,8 @@ use crate::protocol::search::{SearchId, SearchQuery};
 use crate::protocol::secrets::{SecretInfo, SecretStoreStatus, SecretValue};
 use crate::protocol::servers::{ServerId, ServerReady, ServerStatus};
 use crate::protocol::simulator::{
-    DeviceId, SimCrash, SimFound, SimInput, SimLogQuery, SimLogs, SimScreen, SimSetting, SimTree,
+    DeviceId, SimCrash, SimFound, SimInput, SimLogQuery, SimLogs, SimProfile, SimProfileQuery,
+    SimScreen, SimSetting, SimTree,
 };
 use crate::protocol::terminals::{TermSize, TerminalCommand, TerminalId};
 use crate::protocol::{ErrorCode, Event, ProtocolError};
@@ -396,6 +397,14 @@ pub trait Simulators: Send + Sync + Debug {
         device: &'a DeviceId,
         setting: &'a SimSetting,
     ) -> BoxFuture<'a, Result<()>>;
+    /// Records the running app of a checked [`SimProfileQuery`] with
+    /// Instruments and reads the recording back; the recording itself is
+    /// not kept.
+    fn profile<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        query: &'a SimProfileQuery,
+    ) -> BoxFuture<'a, Result<SimProfile>>;
 }
 
 /// Shells in pseudo-terminals (implemented by `ovra-pty`).
@@ -3563,6 +3572,13 @@ impl Simulators for Unavailable {
         self.later()
     }
     fn set<'a>(&'a self, _: &'a DeviceId, _: &'a SimSetting) -> BoxFuture<'a, Result<()>> {
+        self.later()
+    }
+    fn profile<'a>(
+        &'a self,
+        _: &'a DeviceId,
+        _: &'a SimProfileQuery,
+    ) -> BoxFuture<'a, Result<SimProfile>> {
         self.later()
     }
 }

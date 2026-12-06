@@ -552,6 +552,89 @@ fn open_url(url: &str) -> bool {
         && !url.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
+/// The longest recording `simulator_profile` makes, in seconds.
+pub const MAX_PROFILE: u32 = 60;
+
+/// What Instruments records of a running app (item 12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SimProfileKind {
+    /// Time Profiler: where the app spends its time.
+    Time,
+    Allocations,
+    Leaks,
+    /// Animation Hitches: frames shown late.
+    Hitches,
+}
+
+impl SimProfileKind {
+    /// The Instruments template that records it.
+    pub fn template(self) -> &'static str {
+        match self {
+            Self::Time => "Time Profiler",
+            Self::Allocations => "Allocations",
+            Self::Leaks => "Leaks",
+            Self::Hitches => "Animation Hitches",
+        }
+    }
+}
+
+/// A recording of the running app `bundle`, `seconds` long.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SimProfileQuery {
+    pub kind: SimProfileKind,
+    pub seconds: u32,
+    pub bundle: String,
+}
+
+impl SimProfileQuery {
+    pub fn check(&self) -> Result<(), ProtocolError> {
+        if !(1..=MAX_PROFILE).contains(&self.seconds) {
+            return Err(ProtocolError::new(
+                ErrorCode::BadRequest,
+                "seconds is 1 to 60",
+            ));
+        }
+        if !bundle_id(&self.bundle) {
+            return Err(ProtocolError::new(
+                ErrorCode::BadRequest,
+                "a bundle id is letters, digits, dots and dashes, such as com.example.app",
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// What a recording found. Names and cells are the app's: data.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SimProfile {
+    /// Time: the functions the app spent most time in, heaviest first.
+    pub hot: Vec<SimHotFunction>,
+    /// Time: the samples' whole weight, in milliseconds.
+    pub total_ms: f64,
+    /// The other kinds: each table the recording holds.
+    pub tables: Vec<SimTable>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SimHotFunction {
+    pub name: String,
+    /// The binary it is in, such as the app's own or UIKitCore.
+    pub binary: String,
+    /// Time in the function itself, and with what it called.
+    pub self_ms: f64,
+    pub total_ms: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SimTable {
+    /// Instruments' schema name, such as "leaks".
+    pub schema: String,
+    pub rows: u64,
+    /// The first rows, each as "column: value" pairs.
+    pub first: Vec<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -616,6 +699,20 @@ mod tests {
             ..SimLogQuery::default()
         };
         assert!(long.check().is_err());
+    }
+
+    #[test]
+    fn profiles_are_short_and_of_one_app() {
+        let query = |seconds, bundle: &str| SimProfileQuery {
+            kind: SimProfileKind::Time,
+            seconds,
+            bundle: bundle.into(),
+        };
+        assert!(query(60, "com.example.app").check().is_ok());
+        assert!(query(0, "com.example.app").check().is_err());
+        assert!(query(61, "com.example.app").check().is_err());
+        assert!(query(5, "--all-processes").check().is_err());
+        assert_eq!(SimProfileKind::Hitches.template(), "Animation Hitches");
     }
 
     #[test]

@@ -20,7 +20,8 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use ovra_core::protocol::secrets::SecretValue;
 use ovra_core::protocol::simulator::{
-    DeviceId, SimCrash, SimFound, SimInput, SimLogQuery, SimLogs, SimScreen, SimSetting, SimTree,
+    DeviceId, SimCrash, SimFound, SimInput, SimLogQuery, SimLogs, SimProfile, SimProfileQuery,
+    SimScreen, SimSetting, SimTree,
 };
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{BoxFuture, Result, Simulators};
@@ -492,6 +493,18 @@ impl Simulators for XcodeSimulators {
             run_with(Path::new(XCRUN), args, TIMEOUT, input)
                 .await
                 .map(drop)
+        })
+    }
+    fn profile<'a>(
+        &'a self,
+        _: &'a DeviceId,
+        _: &'a SimProfileQuery,
+    ) -> BoxFuture<'a, Result<SimProfile>> {
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "profiling is not here yet",
+            ))
         })
     }
 }
