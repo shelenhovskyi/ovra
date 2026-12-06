@@ -715,8 +715,8 @@ pub(super) fn lead_of(core: &Core, task: &TaskId) -> Option<(ProjectId, SessionI
 }
 
 /// [`lead_of`], unless it ended: the person stopped it (only they go on
-/// with it), or it failed (going on with it is `RESUME`, which keeps
-/// Full access, Bypass and the box's level to the person's own press).
+/// with it), or it failed (going on with it is `RESUME`, at the task's
+/// own level).
 pub(super) fn pass_target(core: &Core, task: &TaskId) -> Option<SessionId> {
     let (_, lead) = lead_of(core, task)?;
     status(core, &lead)
@@ -784,17 +784,16 @@ pub(super) struct Again {
 
 /// The person asked the Coordinator, in `text`, to go on with `asked`.
 /// Each ended session of them continues its own conversation, copy,
-/// account and rules (`agents::resume`), a task's lead before its parts;
-/// a lead brings its task's ended parts along. A one-agent task whose copy
-/// is gone starts again from its first ask, once. Nothing goes on above
-/// `ceiling` (the level the person's box gives new tasks), and nothing at
-/// Full access: that is given per task by the person's own press (ADR
-/// 0019). Every session named that does not go on is in `left`, with why.
+/// account, rules and access level (`agents::resume`), a task's lead
+/// before its parts; a lead brings its task's ended parts along. A
+/// one-agent task whose copy is gone starts again from its first ask,
+/// once, at its own level (owner, 2026-12-05, ADR 0032: the person gave
+/// the task that level, so going on with it raises nothing). Every session
+/// named that does not go on is in `left`, with why.
 pub(super) async fn resume_asked(
     core: &Core,
     asked: &[SessionId],
     text: &str,
-    ceiling: AccessLevel,
     note: &str,
 ) -> GoneOn {
     let mut leads = Vec::new();
@@ -861,15 +860,11 @@ pub(super) async fn resume_asked(
         let Some(level) = access.or_else(|| project_level(session)) else {
             return Some("Ovra could not tell its access level");
         };
-        if level == AccessLevel::FullAccess {
-            return Some("it runs with Full access; open it to continue it yourself");
-        }
-        if level == AccessLevel::Bypass {
-            return Some("it runs with Bypass; open it to continue it yourself");
-        }
-        (level > ceiling).then_some(
-            "its access level is above the one new tasks get now; open it to continue it yourself",
-        )
+        // A level this core never gives (outside the sandbox on a remote
+        // machine) stays with the person.
+        crate::policy::access::check(Some(core), level)
+            .err()
+            .map(|_| "this machine no longer gives its access level; open it to continue it yourself")
     };
     let mut seen = BTreeSet::new();
     for session in gone {

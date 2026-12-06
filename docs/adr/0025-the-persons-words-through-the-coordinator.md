@@ -25,8 +25,8 @@ theirs.
   `TASK T<n>`: now if the part is idle, after its turn if it works.
   Only a part that has not ended, of a task that has not ended and whose
   lead has not ended, gets one: an ended part or lead goes on only through
-  `RESUME`, which keeps Full access, Bypass and anything above the box's
-  level to the person's own press (ADR 0019). `TASK T<n>` follows the same
+  `RESUME`, at its own access level (amended by ADR 0032: it was kept
+  below Full access and the box's level). `TASK T<n>` follows the same
   rule for a lead.
 - The answer may name one open question for the person, on a task the
   Coordinator started that has not ended: `SAY Q<n>`. Ovra

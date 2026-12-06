@@ -84,8 +84,8 @@ before.
    than a wait, the Coordinator looks once more, read-only
    (`orchestration/follow.rs`, `agents/roles/coordinator-follow.md`): when
    the person's own lines asked it to take the work on, it goes on with
-   what failed (`RESUME`, never what the person stopped, never Full access,
-   Bypass or above the box's level, once per session, the person's latest
+   what failed (`RESUME`, never what the person stopped, each at its own
+   access level (ADR 0032), once per session, the person's latest
    line passed on as theirs after Ovra's note); when they asked to be kept
    informed, it writes a short note in their language; otherwise it says
    nothing. The owner asked for this on 2026-12-04.

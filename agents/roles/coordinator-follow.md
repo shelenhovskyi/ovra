@@ -11,8 +11,8 @@ When the person asked you to take the work on, lead it or see it through
 or part they asked for failed (its line says failed, never stopped: what is
 stopped, the person stopped), reply with exactly `RESUME` and the labels of
 what failed on the first line, and nothing else, for example `RESUME T1 A4`.
-Ovra goes on with each where it stopped, once; it never goes on with Full
-access, Bypass, or anything the person stopped.
+Ovra goes on with each where it stopped, once, at its own access level; it
+never goes on with anything the person stopped.
 
 Otherwise, when the person asked to be kept informed ("keep me posted",
 "tell me how it goes"), write a short progress note:

@@ -154,21 +154,8 @@ async fn answer(core: &Core, message: Message) {
             );
         }
         Ok(Answer::Resume(asked)) => {
-            // Nothing goes on above what the box gives new tasks now.
-            let ceiling = match access {
-                Some(level) => Some(level),
-                None => core
-                    .project_store()
-                    .policy(&project)
-                    .ok()
-                    .map(|p| crate::policy::access::level(&p)),
-            };
-            let gone_on = match ceiling {
-                Some(ceiling) => {
-                    lead::resume_asked(core, &asked, &text, ceiling, lead::GO_ON_NOTE).await
-                }
-                None => lead::GoneOn::default(),
-            };
+            // Each goes on at its own level (ADR 0032).
+            let gone_on = lead::resume_asked(core, &asked, &text, lead::GO_ON_NOTE).await;
             if gone_on.resumed.is_empty() && gone_on.left.is_empty() && gone_on.anew.is_empty() {
                 let said = Said::NotStarted {
                     reply_to,

@@ -109,8 +109,7 @@ async fn follow(core: &Core, project: &ProjectId) {
 }
 
 /// Goes on, once each, with the failed sessions `named`: never one the
-/// person stopped, never above what new tasks get now (Full access and
-/// Bypass never), as `RESUME` does.
+/// person stopped, each at its own level, as `RESUME` does.
 async fn go_on(core: &Core, project: &ProjectId, asked: u64, text: &str, named: Vec<SessionId>) {
     let lead = &core.orchestration_state().lead;
     let failed: Vec<SessionId> = named
@@ -126,11 +125,7 @@ async fn go_on(core: &Core, project: &ProjectId, asked: u64, text: &str, named: 
     if failed.is_empty() {
         return;
     }
-    let Ok(policy) = core.project_store().policy(project) else {
-        return;
-    };
-    let ceiling = crate::policy::access::level(&policy);
-    let gone_on = lead::resume_asked(core, &failed, text, ceiling, GO_ON_NOTE).await;
+    let gone_on = lead::resume_asked(core, &failed, text, GO_ON_NOTE).await;
     if gone_on.resumed.is_empty() && gone_on.left.is_empty() {
         return;
     }

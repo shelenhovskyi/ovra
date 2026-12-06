@@ -692,15 +692,18 @@ async fn a_stopped_task_whose_copy_is_gone_starts_again_from_its_first_ask() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_coordinator_never_goes_on_with_full_access_or_above_the_boxs_level() {
+async fn the_coordinator_goes_on_with_each_task_at_its_own_level() {
     let (core, _) = core_with(vec![(
         vec!["Slow"],
-        vec![vec![Step::Partial("Reading the code")]],
+        vec![
+            vec![Step::Partial("Reading the code")],
+            vec![Step::Partial("Going on")],
+        ],
     )])
     .await;
     let mut rx = core.subscribe();
     let mut leads = Vec::new();
-    for access in ["full_access", "work_alone"] {
+    for access in ["bypass", "full_access"] {
         let start = json!({"method": "orchestration.start", "params": {
             "project": "p1", "prompt": format!("Slow {access}"), "solo": true,
             "from_coordinator": true, "access": access}});
@@ -719,7 +722,8 @@ async fn the_coordinator_never_goes_on_with_full_access_or_above_the_boxs_level(
         until(&mut rx, &lead.0, AgentStatus::Stopped).await;
         leads.push(lead);
     }
-    // The box gives new tasks Edit files: neither goes on.
+    // The box gives new tasks Edit files: both still go on, each at the
+    // level the person gave it (ADR 0032).
     ok(
         &core,
         json!({"method": "coordinator.send", "params": {
@@ -743,28 +747,16 @@ async fn the_coordinator_never_goes_on_with_full_access_or_above_the_boxs_level(
     else {
         panic!("{said:?}")
     };
-    assert!(sessions.is_empty());
-    let why: Vec<_> = not_resumed
+    assert!(not_resumed.is_empty(), "{not_resumed:?}");
+    assert_eq!(sessions, leads);
+    let levels: Vec<_> = leads
         .iter()
-        .map(|n| (&n.session, n.reason.as_str()))
+        .map(|l| core.sessions().find(l, |s| s.info().access).ok().flatten())
         .collect();
     assert_eq!(
-        why,
-        [
-            (
-                &leads[0],
-                "it runs with Full access; open it to continue it yourself"
-            ),
-            (
-                &leads[1],
-                "its access level is above the one new tasks get now; open it to continue it yourself"
-            ),
-        ]
+        levels,
+        [Some(AccessLevel::Bypass), Some(AccessLevel::FullAccess)]
     );
-    for lead in &leads {
-        let status = core.sessions().find(lead, |s| s.status().clone());
-        assert_eq!(status.ok(), Some(AgentStatus::Stopped));
-    }
 }
 
 #[tokio::test(start_paused = true)]
