@@ -217,10 +217,19 @@ fn source_ok(source: &str) -> bool {
 }
 
 /// Where a plugin may install from: a folder inside its marketplace, a
-/// GitHub, git or https source, or a command shown to the person first
-/// (`docs/specs/auto-level.md`, default 11). Package managers run the
-/// package's own scripts unseen; unknown kinds are not reviewed.
-const SOURCE_KINDS: [&str; 5] = ["github", "git", "url", "git-subdir", "command"];
+/// GitHub, git or https source, an npm or pip package (its own install
+/// scripts run as the person, owner's choice 2026-12-06), or a command
+/// shown to the person first (`docs/specs/auto-level.md`, default 11).
+/// Unknown kinds are not reviewed.
+const SOURCE_KINDS: [&str; 7] = [
+    "github",
+    "git",
+    "url",
+    "git-subdir",
+    "npm",
+    "pip",
+    "command",
+];
 
 /// The `available` entries of `claude plugin list --available --json`;
 /// `installed` are the account's own user-scope installs. A `command`
@@ -558,8 +567,9 @@ mod tests {
         assert_eq!(found[2].name, "c");
         assert!(found[2].blocked.is_none());
         assert!(found[3].blocked.is_some());
-        // A package's own install scripts would run unseen.
-        assert!(found[4].blocked.is_some());
+        // A package installs on the person's press, its name shown.
+        assert!(found[4].blocked.is_none());
+        assert_eq!(found[4].source.as_deref(), Some("d"));
     }
 
     #[test]
@@ -715,7 +725,7 @@ echo \"$*\" >> \"$CLAUDE_CONFIG_DIR/ran\"\n\
     #[test]
     fn unknown_kinds_and_hidden_command_text_are_not_offered() {
         let listed = json!({"available": [
-            {"pluginId": "a@m", "marketplaceName": "m", "source": {"source": "pip", "package": "a"}},
+            {"pluginId": "a@m", "marketplaceName": "m", "source": {"source": "cargo", "package": "a"}},
             {"pluginId": "b@m", "marketplaceName": "m", "source": {"source": "future"}},
             {"pluginId": "c@m", "marketplaceName": "m",
              "source": {"source": "command", "command": "make \u{202e}evil"}},
