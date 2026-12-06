@@ -128,7 +128,9 @@ mod tests {
 
         let mut removed = drop_built(dir, &included).unwrap_or_else(|e| panic!("{e:?}"));
         removed.sort();
-        assert_eq!(removed, vec!["app/.build", "build/dd", "target"]);
+        // Xcode records absolute Unix paths: its folder is found only there.
+        let xcode: &[&str] = if cfg!(unix) { &["build/dd"] } else { &[] };
+        assert_eq!(removed, [&["app/.build"], xcode, &["target"]].concat());
         assert!(dir.join("build/shots/a.png").exists());
         assert!(!dir.join("target").exists());
         assert!(dir.join("node_modules/x/index.js").exists());
