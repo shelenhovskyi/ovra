@@ -8,29 +8,41 @@ const adr = (id: string): string => `${base}docs/adr/${id}/`;
 
 const today = [
   {
-    title: "A file tree that stays fast",
-    body: "Virtualized and lazy, with .gitignore, git status and live file watching. Tested in CI against a 100,000-file repository.",
+    title: "A Coordinator per project",
+    body: "Tell it what you want. It answers quick questions itself, starts tasks, splits big ones into parts, answers the parts' questions and asks you only what it cannot decide.",
   },
   {
-    title: "Viewers and a light editor",
-    body: "Markdown without raw HTML, images, diffs, and a CodeMirror 6 editor with tree-sitter highlighting. Unsaved text survives reloads and conflicts.",
+    title: "Parts in their own copies",
+    body: "Each part works in a git worktree in the project's .ovra-copies folder. Your files change only when you keep the result. Small tasks can run in your folder instead.",
   },
   {
-    title: "Keyboard first",
-    body: "Command palette, Go to file, and shortcuts that work on any keyboard layout, in the desktop app and in a browser.",
+    title: "Needs you, in one place",
+    body: "Questions, requests and results to review wait in one group at the top of the list, counted once in the title bar. Next walks you through them.",
   },
   {
-    title: "Terminals",
-    body: "Your own shell in a pseudo-terminal, in tabs next to the code.",
+    title: "Keep, Ask for changes, Discard",
+    body: "One bar under the task, with Show changes beside it and Undo after a Keep. A split task keeps all its parts at once; an optional check runs before Keep.",
   },
   {
-    title: "Claude sessions",
-    body: "Start a task, watch the transcript stream, reply, interrupt or stop. Each session runs your installed claude CLI with your own sign-in.",
+    title: "Pace and agent templates",
+    body: "Economy, Standard or Max sets the models, effort and how widely work is split. Templates say who does what: Claude plans, Codex builds, Gemini checks.",
   },
   {
-    title: "One approval queue",
-    body: "Every tool call an agent wants to make lands in one queue you can clear from the keyboard, with in-app and system notifications.",
+    title: "Tools agents use themselves",
+    body: "A sandboxed browser with console, network and source-mapped stacks, terminals they read, dev servers, one log per task, and the iOS simulator on a Mac.",
   },
+];
+
+const extras = [
+  { title: "Phone companion", body: "Answer requests and reply from your phone, on your local network only." },
+  {
+    title: "Extensions",
+    body: "Formatters, linters, language servers, screens for file types and background helpers.",
+  },
+  { title: "Schedules", body: "Tasks that start at set times while Ovra runs." },
+  { title: "Several repositories", body: "One task across up to three linked projects." },
+  { title: "Parts in the cloud", body: "A part runs as a Claude cloud session and comes back into its copy." },
+  { title: "Over SSH", body: "Projects on another machine, with the core running there." },
 ];
 
 const principles = [
@@ -45,52 +57,55 @@ const principles = [
     link: adr("0003-headless-mode-security"),
   },
   {
-    title: "Your own Claude, untouched",
-    body: "Ovra drives the unmodified claude CLI you already signed in to. It never reads, stores or relays your credentials.",
+    title: "Your own agents, untouched",
+    body: "Ovra drives the unmodified claude CLI you already signed in to, and Gemini CLI or Codex over ACP. It never reads, stores or relays your credentials.",
     link: adr("0006-claude-via-installed-cli"),
   },
   {
-    title: "Isolated or direct",
-    body: "Agents will work in their own git worktrees, or one at a time in your checkout, reviewed as a diff against a snapshot.",
-    link: adr("0005-direct-mode"),
+    title: "Ask only what is necessary",
+    body: "Agents ask the person only for the goal, a step that cannot be undone, a permission or something only their hands can do. Everything else they decide.",
+    link: `${base}docs/vision/`,
   },
 ];
 
 const phases = [
   {
-    n: 0,
-    title: "Scaffold",
+    title: "Core, editor and speed gate",
     state: "done",
-    body: "Monorepo, transport, headless daemon, CI on Linux, macOS and Windows.",
+    body: "Monorepo, transport, headless daemon, file tree, viewers, editor, CI on Linux, macOS and Windows.",
   },
   {
-    n: 1,
-    title: "Viewer and editor",
+    title: "Agents and orchestration",
     state: "done",
-    body: "Tree, viewers, editor, palette, speed gate. Fixing UX review findings.",
+    body: "Claude sessions, the Coordinator, parts in copies, Needs you, Reviews, agent templates and Pace.",
   },
   {
-    n: 2,
-    title: "Agents",
+    title: "Security",
+    state: "done",
+    body: "Access levels with Auto, sandboxes on Linux and macOS, a network proxy, keys agents use without seeing them.",
+  },
+  {
+    title: "Polish on real machines",
     state: "now",
-    body: "Terminals, Claude sessions and approvals have landed. Next: Claude onboarding and other agents over ACP.",
+    body: "Daily use on a Mac, the Windows sandbox, Gemini CLI and Codex, extensions, the phone companion.",
   },
-  { n: 3, title: "Orchestration", state: "next", body: "A coordinator agent, subagents in worktrees, a review inbox." },
-  { n: 4, title: "Security", state: "next", body: "Per-agent sandboxes, a network proxy and secrets handling." },
-  { n: 5, title: "Release", state: "next", body: "Windows polish, signed installers, updates." },
-  { n: 6, title: "Extensions", state: "next", body: "A public extension API." },
+  {
+    title: "Release",
+    state: "next",
+    body: "Signed installers and updates. Not before the maintainer has used it for real work.",
+  },
 ];
 const stateLabel: Record<string, string> = { done: "Done", now: "In progress", next: "Planned" };
 ---
 
-<Base title="Ovra: an agent-first IDE" section="home" description="Ovra is a lightweight, agent-first IDE: agents do the work, you set tasks and approve results. Rust core, Svelte 5 UI, Tauri 2. Pre-alpha.">
+<Base title="Ovra: an agent-first IDE" section="home" description="Ovra is an agent-first IDE: you say what you want, a Coordinator and its agents do the work, and you decide what to keep. Rust core, Svelte 5 UI, Tauri 2. Pre-alpha.">
   <section class="hero wrap">
     <span class="pill"><span class="dot" aria-hidden="true"></span>Pre-alpha, in active development</span>
-    <h1>An IDE where agents do the work and you approve it.</h1>
+    <h1>You set the task. Agents do the rest.</h1>
     <p class="sub">
-      Ovra is a lightweight, agent-first IDE. You set tasks; Claude sessions work in your project; you watch,
-      answer their questions and approve tool calls and diffs from one keyboard-fast queue. A Rust core, a Svelte 5 UI
-      and a thin Tauri 2 shell.
+      Ovra is an agent-first IDE. Tell a project's Coordinator what you want; it splits the work into parts, runs them
+      in their own copies, answers their questions and brings you one result to keep. A Rust core, a Svelte 5 UI and a
+      thin Tauri 2 shell.
     </p>
     <div class="actions">
       <a class="button primary" href={`${base}docs/guide/first-task/`}>Your first task</a>
@@ -103,10 +118,10 @@ const stateLabel: Record<string, string> = { done: "Done", now: "In progress", n
   <section class="wrap">
     <figure class="frame">
       <img
-        src={shot("workspace")}
+        src={shot("coordinator")}
         width="1440"
         height="900"
-        alt="Ovra showing its own repository: the file tree with git status on the left, the rendered architecture document in the middle, and the agents column on the right."
+        alt="Ovra on its own repository: the task list on the left with the Coordinator first, and the conversation with the Coordinator in the middle."
       />
     </figure>
     <p class="caption muted">Ovra open on its own repository, in headless mode. Screenshots are taken by Playwright from the current build.</p>
@@ -128,41 +143,75 @@ const stateLabel: Record<string, string> = { done: "Done", now: "In progress", n
 
   <section class="wrap block split">
     <div>
-      <h2>Agents ask, you decide</h2>
+      <h2>Agents ask only what they must</h2>
       <p>
-        Every Claude session is your own <code>claude</code> CLI, started by Ovra and spoken to over stream-json. When it
-        wants to run a command or edit a file, the request waits in the approvals column: allow with <kbd>Y</kbd>, deny
-        with <kbd>N</kbd>, or deny and tell the agent why. Usage comes from your own plan; Ovra shows it and never adds
-        to it.
+        Pick how freely agents work on each project: <strong>Ask first</strong>, <strong>Auto</strong>, <strong>Full access</strong> or
+        <strong>Bypass</strong>. At Auto, the default, Claude's own auto mode decides
+        each step and Ovra's switches widen it; the first time a step needs a switch, a card asks once, with
+        <strong>Turn on for this project</strong> or <strong>Just this once</strong>. Keys, pushes and Ovra's own settings still ask.
       </p>
-      <p><a href={`${base}docs/specs/claude-cli-protocol/`}>The part of the CLI protocol Ovra uses</a></p>
+      <p><a href={`${base}docs/guide/safety/`}>Access levels and the sandbox</a></p>
     </div>
     <figure class="frame">
       <img
-        src={shot("agents")}
+        src={shot("task")}
         width="1440"
         height="900"
-        alt="A Claude session with its streaming transcript and a pending request to run a shell command, with Allow and Deny buttons."
+        alt="A task asking to run a shell command, with Allow and Deny in the dock under its conversation."
       />
     </figure>
   </section>
 
   <section class="wrap block split reverse">
     <div>
-      <h2>Code, terminal, keyboard</h2>
+      <h2>Review in one bar</h2>
       <p>
-        Open any file from Go to file in a few keystrokes, edit it with tree-sitter highlighting, and keep a real shell
-        next to it. Shortcuts match physical keys, so they work on any keyboard layout.
+        A finished task says what it did, what it checked and what it left for you. <strong>Keep</strong>,
+        <strong>Ask for changes</strong> or <strong>Discard</strong> sit under it, and Show changes opens the diff beside the task.
+        Keep acts at once; Undo takes it back.
+      </p>
+      <p><a href={`${base}docs/guide/keep-and-undo/`}>Keep, Discard and Undo</a></p>
+    </div>
+    <figure class="frame">
+      <img
+        src={shot("review")}
+        width="1440"
+        height="900"
+        alt="A split task whose parts are ready, with the decision bar under it and the changes open in the side panel."
+      />
+    </figure>
+  </section>
+
+  <section class="wrap block split">
+    <div>
+      <h2>A light IDE beside the work</h2>
+      <p>
+        The side panel holds Changes, Files with an editor and language servers, Terminal, Preview, Logs and Activity,
+        for the task's copy or your project. Shortcuts match physical keys, so they work on any keyboard layout.
       </p>
     </div>
     <figure class="frame">
       <img
-        src={shot("editor")}
+        src={shot("code")}
         width="1440"
         height="900"
-        alt="A Rust source file in the editor with syntax highlighting and a terminal panel below it."
+        alt="The side panel at full width with the file tree and a Rust source file open in the editor."
       />
     </figure>
+  </section>
+
+  <section class="wrap block">
+    <h2>Off until you turn them on</h2>
+    <div class="grid">
+      {
+        extras.map((f) => (
+          <div class="card">
+            <h3>{f.title}</h3>
+            <p>{f.body}</p>
+          </div>
+        ))
+      }
+    </div>
   </section>
 
   <section class="wrap block">
@@ -195,9 +244,7 @@ const stateLabel: Record<string, string> = { done: "Done", now: "In progress", n
           <li class={p.state}>
             <span class="badge">{stateLabel[p.state]}</span>
             <div>
-              <h3>
-                Phase {p.n}: {p.title}
-              </h3>
+              <h3>{p.title}</h3>
               <p>{p.body}</p>
             </div>
           </li>
@@ -313,12 +360,6 @@ const stateLabel: Record<string, string> = { done: "Done", now: "In progress", n
   }
   .split.reverse > div {
     order: 2;
-  }
-  kbd {
-    border: 1px solid var(--line);
-    border-bottom-width: 2px;
-    border-radius: 4px;
-    padding: 0 5px;
   }
   .phases {
     list-style: none;

@@ -25,8 +25,8 @@ scripts/cloud-setup.sh   # Linux: system packages, just, cargo tools, pnpm insta
 just dev-headless        # core + UI in your browser: open the printed OVRA_URL
 just dev                 # the desktop app (needs a display)</code></pre>
     <p>
-      Agent sessions need Claude Code installed and signed in (<code>claude</code> on your <code>PATH</code>). Ovra runs
-      it as is, with your own account.
+      Agents need Claude Code installed and signed in (<code>claude</code> on your <code>PATH</code>); Gemini CLI and Codex are
+      optional. Ovra runs them as they are, with your own accounts.
     </p>
 
     <h2>Checks</h2>
@@ -48,7 +48,8 @@ just dev                 # the desktop app (needs a display)</code></pre>
       <li>All logic goes in the Rust core. A new OS-facing feature is a trait with a fake in the core and a real implementation in its own crate.</li>
       <li>Every behaviour change comes with a test. Conventional Commits, small changes (about 400 lines at most).</li>
       <li>Repository content and the UI are English only.</li>
-      <li>Security-sensitive code (sandbox, CSP, Tauri capabilities, secrets) needs a separate human review.</li>
+      <li>Security-sensitive code (sandbox, CSP, Tauri capabilities, secrets, agent tools) needs a verdict from an independent reviewer before it lands; weakening security needs the maintainer.</li>
+      <li>A user-visible feature updates the README, the user guide and this site in the same change.</li>
     </ul>
     <p>
       The full rules, which human and AI contributors follow alike, are in

@@ -1,53 +1,81 @@
 # Ovra
 
-A lightweight, agent-first IDE. Agents do the work in isolated git worktrees;
-people set tasks, watch progress and approve results. Rust core, Tauri 2 shell,
-Svelte 5 UI, and a headless mode that runs the same UI in a regular browser.
+An agent-first IDE: you say what you want, agents do the work, and you
+decide what to keep. Rust core, Tauri 2 shell, Svelte 5 UI, and a headless
+mode that runs the same UI in a regular browser.
 
-![Ovra workspace: file tree, editor and agent sessions](site/public/screenshots/workspace.png)
+![Ovra: the task list on the left and the conversation with a project's Coordinator](site/public/screenshots/coordinator.png)
 
 **Website and docs:** https://shelenhovskyi.github.io/ovra/
 
 ## Status
 
 Pre-alpha. There are no releases yet: you build Ovra from source, and
-things change from week to week. It is not ready for daily work. Try it,
-break it and tell us what you think.
+things change from week to week. Try it, break it and tell us what you
+think.
 
-**What works today**
+## How it works
 
-- **Tasks**: write what you want, pick how Claude works on it (in your
-  folder, in a separate copy, split into parts, or read-only research),
-  answer its questions, and keep or discard the result. Several tasks run
-  at once (3 by default).
-- **Safety**: three levels of how freely Claude may work, rules, a network
-  allowlist, keys that agents use without seeing them, and an audit log of
-  what agents did.
-- **Code**: file tree, editor with language servers, search, git panel and
-  terminal, one switch away from the tasks.
-- **Extras, off until you turn them on**: several attempts at one task,
-  tasks across repositories, scheduled tasks, a second opinion from Gemini
-  CLI or Codex, a phone companion on your local network, and projects on
-  other machines over SSH.
+- **One window, every project.** Each open project is a block in the task
+  list, and its **Coordinator** comes first. Tell the Coordinator what you
+  want (Cmd+N or Ctrl+N from anywhere). It answers quick questions itself,
+  starts tasks, splits big ones into **parts**, follows them, answers their
+  questions and asks you only what it cannot decide.
+- **Parts work in their own copies.** Each part gets a git worktree in the
+  project's `.ovra-copies/` folder, so your files change only when you keep
+  the result. A small task can also run **In my folder**, with one agent
+  and no copy.
+- **Needs you** is the one place for what waits for you: a question, a
+  request, a result to review. The title bar counts it; Next (Cmd+J or
+  Ctrl+J) walks you through it.
+- **Reviews** are one bar under the task: **Keep**, **Ask for changes** or
+  **Discard**, with Show changes beside them and Undo after a Keep. A split
+  task keeps all its parts at once. An optional check (your tests, or a
+  second agent) runs before Keep.
+- **Access levels** say how freely agents work: **Ask first**, **Auto**
+  (the default: Claude's own auto mode decides, and Ovra's switches widen
+  it, each asked for the first time it is needed), **Full access**, and
+  **Bypass**. Below Bypass, keys, pushes and Ovra's own settings still
+  ask. A sandbox
+  (bubblewrap, Landlock and seccomp on Linux, Seatbelt on macOS) can hold
+  agents' commands inside the task's copy.
+- **Pace and agent templates.** Per project, **Pace** (Economy, Standard,
+  Max) sets the models, effort and how widely the Coordinator splits, and
+  **Computer** (Light, Balanced, Most of it) sets how much of the machine
+  agents use. Templates say who does what, for example "Claude plans,
+  Codex writes the code, Gemini checks it".
+- **Agent tools.** Agents get their own sandboxed browser (console with
+  source-mapped stacks, network, storage), terminals whose screen they
+  read, the project's dev servers, one log per task, and the iOS
+  simulator on a Mac with Xcode.
+- **A light IDE beside it.** The side panel holds Changes, Files with an
+  editor and language servers, Terminal, Preview, Logs and Activity. Search,
+  a git panel and the command palette are a shortcut away.
+- **Extras, off until you turn them on**: a phone companion on your local
+  network (answer requests and reply from your phone), extensions
+  (formatters, linters, language servers, file screens, background
+  helpers), scheduled tasks, tasks across several repositories, several
+  attempts at one task, parts in Claude's cloud, and projects on other
+  machines over SSH.
+
+Agents run through tools you install and sign in to yourself: the
+[Claude Code](https://claude.com/claude-code) CLI first, and Gemini CLI and
+Codex over ACP. Ovra never sees your sign-in, and usage counts against
+your own plan.
 
 **Known limits**
 
-- The agent sandbox works on **Linux** (bubblewrap, Landlock, seccomp). On
-  **macOS** it is off until it has been checked on a real Mac, so agents
-  there run without a sandbox and keep asking before every change. The
-  **Windows** sandbox is in progress and has known gaps.
-- Dev servers for agents, "Try it" and the agent's own browser run on
-  Linux only for now.
-- Gemini CLI and Codex support is early. The phone companion has not been
-  tried on a real phone yet.
+- The sandbox is on by default on Linux. On macOS it is off until you turn
+  it on in Settings > Access. The Windows sandbox is in progress.
+- Gemini CLI and Codex support is early. Extensions are early, and their
+  screens run on Linux only for now.
 
 ## Try it
 
 You need Rust, Node.js 22, pnpm, [`just`](https://just.systems) and the
 [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). On Ubuntu,
-`scripts/cloud-setup.sh` installs everything. Agents run through your own
-installed [Claude Code](https://claude.com/claude-code) CLI, signed in with
-your own account; Ovra never sees your sign-in.
+`scripts/cloud-setup.sh` installs everything. Install the `claude` CLI and
+sign in to it once.
 
 ```sh
 pnpm install
@@ -55,8 +83,8 @@ just dev                 # the desktop app
 just dev-headless        # or: core + UI in a browser, open the printed OVRA_URL
 ```
 
-Then follow [Your first task in five minutes](docs/guide/first-task.md).
-The whole [user guide](docs/guide/README.md) covers task modes, Safety, and
+Then follow [Your first task](docs/guide/first-task.md). The whole
+[user guide](docs/guide/README.md) covers how tasks run, access levels, and
 Keep and Undo.
 
 To work on Ovra itself:
@@ -76,7 +104,8 @@ architecture decisions, reviews the results and is responsible for what lands.
 Agent commits are authored by Claude, so the history shows exactly that.
 
 The process is public: the agents' rules in [`CLAUDE.md`](CLAUDE.md), the
-decisions in [`docs/adr/`](docs/adr/), the agent roles in
+goal in [`docs/vision.md`](docs/vision.md), the decisions in
+[`docs/adr/`](docs/adr/), the agent roles in
 [`.claude/agents/`](.claude/agents/) and UX reviews by persona agents in
 [`docs/ux-reviews/`](docs/ux-reviews/). Every change passes the same automated
 gates: tests with time budgets, end-to-end tests, a speed gate on a 100k-file
@@ -86,7 +115,7 @@ repository, lints, license and architecture checks. More in
 ## Privacy
 
 No telemetry, no accounts, no Ovra servers. AI requests go from your own
-`claude` CLI to Anthropic under your account. Any future telemetry will be
+agent CLI to its provider under your account. Any future telemetry will be
 opt-in. Details in [PRIVACY.md](PRIVACY.md).
 
 ## Contributing

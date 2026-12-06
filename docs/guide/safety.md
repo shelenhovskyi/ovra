@@ -1,68 +1,66 @@
-# Safety
+# Access levels and the sandbox
 
-Two things keep Claude in check in Ovra: **questions** (Claude asks you
-before it does something) and the **sandbox** (a fence around Claude that
-holds even when nobody is asked). Both live in Settings (Ctrl+, or Cmd+,)
-under **Safety**, for each project.
+Two things decide what an agent may do: the **access level** (when it asks
+you first) and the **sandbox** (a fence around its commands that holds even
+when nobody is asked). Both are in Settings (Cmd+, or Ctrl+,) under
+**Access**, for each project. A task's header shows its level on a chip;
+press it to change the level of that task.
 
-## The three Safety levels
+## The levels
 
-"How freely can Claude work here?" has three answers:
+| Level           | What it means                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------- |
+| **Ask first**   | Reads freely, asks before every change and command.                                               |
+| **Auto**        | The default. Claude's own auto mode decides each step; risky steps ask. Ovra's switches widen it. |
+| **Full access** | Works as you, outside the sandbox. Keys, pushes and Ovra's own settings still ask.                |
+| **Bypass**      | Does anything you can. Nothing asks. The task's header says Bypass in red.                        |
 
-| Level                   | What it means                                                                                          |
-| ----------------------- | ------------------------------------------------------------------------------------------------------ |
-| **Ask me first**        | Claude asks before every edit and every command. This is where every project starts.                   |
-| **Ask before commands** | In a separate copy, Claude edits files without asking but still asks before commands and web requests. |
-| **Work on its own**     | Claude does what the sandbox can contain without asking.                                               |
+Where a sandbox works, two levels in between are offered for tasks in a
+copy: **Edit files** (edits its copy, asks before commands) and **Work
+alone** (edits its copy and runs commands in the sandbox).
 
-Some things always ask, whatever the level:
+At **Auto**, a step that needs a switch that is off (reading outside the
+project, a site that is not allowed, a protected file) shows a card the
+first time an agent tries it: **Turn on for this project** turns the switch
+on for good, **Just this once** lets only this step run, and **Deny**
+refuses it. Gemini CLI and Codex keep their own asking mode, and their
+questions come to the same card.
 
-- edits and commands in a task that runs **In this folder**, because they
-  land in your own files, where your tools may pick them up at once;
-- anything the sandbox would not contain, such as changing git history or
-  a protected file (`.git/hooks`, `.claude/`, `CLAUDE.md`, editor and
-  other agents' settings);
-- the first use of a key (see Keys below).
+Whatever the level, an agent in a copy changes only its copy: your folder
+changes when you keep the result.
 
-The two quieter levels only work where Ovra trusts the sandbox: today that
-is Linux, with the network limited. Elsewhere Ovra keeps asking, whatever
-the level says. Whatever Claude did, its changes still wait for your Keep.
+## More pages under Access
 
-## Rules, Network, Keys and Trust
-
-Under the levels, Settings > Safety has four more pages:
-
-- **Rules**: exceptions to the level, checked first, for example "always
-  allow `npm test`" or "never read `.env`". **Always allow** on a request
-  card adds such a rule; remove it here.
-- **Network**: the hosts a sandboxed agent may reach. Everything else is
-  refused.
+- **Rules**: exceptions checked first, for example "always allow
+  `npm test`" or "never read `.env`".
+- **Folders**: folders outside the project that agents may read or change.
+- **Network**: the sites a sandboxed agent and its browser may reach.
 - **Keys**: tokens (an npm token, say) that agents use without seeing
   them. Ovra asks you before an agent uses one.
-- **Trust**: whether Claude loads the project's own Claude settings (its
-  hooks, rules, commands and skills), and **Stop trusting**. Trust only
-  projects you know. Once you press **Got it** on the trusted card in
-  Tasks, it stays here only, until the settings change and Ovra asks again.
+- **Trust**: whether agents load the project's own settings (`.claude/`,
+  hooks, skills, templates in `.ovra/agents/`). Trust only projects you
+  know.
+
+**Activity** in the side panel lists what agents did without asking, and
+what left this computer.
 
 ## The sandbox on each system
 
-Each task says whether it runs in a sandbox. When it does not, you see
-"No sandbox: the agent can change anything you can", and Claude can reach
-whatever your user account can. It still asks before each change.
+| System  | Sandbox                                                                                                          |
+| ------- | ---------------------------------------------------------------------------------------------------------------- |
+| Linux   | On whenever it works, through bubblewrap, Landlock and seccomp. Install `bubblewrap` if Ovra says it is missing. |
+| macOS   | Off until you turn it on in Settings > Access (Seatbelt). It needs one extra sign-in for Claude inside it.       |
+| Windows | In progress: a separate sandbox user. Some gaps remain.                                                          |
 
-| System  | Sandbox today                                                                                                      |
-| ------- | ------------------------------------------------------------------------------------------------------------------ |
-| Linux   | On, through bubblewrap, Landlock and seccomp. Install `bubblewrap` if Ovra says it is missing.                     |
-| macOS   | **Off.** It is written but not yet checked on a real Mac, so tasks run without a sandbox for now.                  |
-| Windows | In progress: a separate sandbox user. Some gaps remain (DNS, local services), and Research does not run there yet. |
-
-Because the macOS sandbox is off, "Ask before commands" and "Work on its
-own" change nothing on a Mac yet.
+The agent's own browser always runs in the sandbox, whatever the level.
+Everything else works without one: a task without a sandbox says **No
+sandbox** in its header, and its commands can reach whatever your user
+account can.
 
 ## What leaves your computer
 
-Ovra has no servers, no accounts and no telemetry. Claude sends your task
-and the files it reads to Anthropic, under your own Claude account, as
-Claude Code always does. If `ANTHROPIC_API_KEY` is set, Claude bills that
-key instead of your subscription, and Ovra warns you. See
+Ovra has no servers, no accounts and no telemetry. Each agent sends your
+task and the files it reads to its provider (Anthropic for Claude), under
+your own account, as it always does. If `ANTHROPIC_API_KEY` is set, Claude
+bills that key instead of your subscription, and Ovra warns you. See
 [PRIVACY.md](../../PRIVACY.md).

@@ -1,15 +1,16 @@
 # User guide
 
-How to use Ovra: you write a task, Claude does the work, and you decide
-what to keep. These pages are for people using Ovra. The rest of the
-documentation is for people building it.
+How to use Ovra: you tell a project's Coordinator what you want, agents do
+the work, and you decide what to keep. These pages are for people using
+Ovra. The rest of the documentation is for people building it.
 
-1. [Your first task in five minutes](first-task.md): open a folder, start a
-   task, answer Claude's questions and keep the result.
-2. [Ways to run a task](task-modes.md): In this folder, Separate copy, Split
-   into parts and Research, and when to pick each.
-3. [Safety](safety.md): what Claude may do without asking, the three Safety
-   levels and the sandbox on each system.
+1. [Your first task](first-task.md): open a folder, tell the Coordinator
+   what you want, answer what it asks and keep the result.
+2. [How a task runs](task-modes.md): the Coordinator and its parts, One
+   agent, In my folder and Research only; Pace, Computer and agent
+   templates.
+3. [Access levels and the sandbox](safety.md): what agents may do without
+   asking, and the sandbox on each system.
 4. [Keep, Discard and Undo](keep-and-undo.md): how changes reach your files
    and how to take them back.
 

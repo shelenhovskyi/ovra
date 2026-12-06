@@ -1,44 +1,68 @@
-# Ways to run a task
+# How a task runs
 
-The button under the task field picks how Claude works on the task. Ovra
-remembers your last choice for each project.
+The **How it runs** chip under the Coordinator's box picks how the next
+task works. Ovra remembers your last choice for each project.
 
-| Mode                 | What Claude does                                                     | Where the changes go                                         |
-| -------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------ |
-| **In this folder**   | Works in your project folder and asks before each edit and command.  | Straight into your files. You review them afterwards.        |
-| **Separate copy**    | Works on its own copy of the project (a git worktree).               | Into the copy. Your folder changes only when you press Keep. |
-| **Split into parts** | Plans the task, then hands up to 3 parts to helpers, each in a copy. | Into their copies. You review each part.                     |
-| **Research**         | Reads the code and searches the web. It cannot change anything.      | Nowhere. You get an answer.                                  |
+| Choice            | What happens                                                                          | Where the changes go                                      |
+| ----------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| **Coordinator**   | The Coordinator plans the task and splits it among agents, each part in its own copy. | Into the parts' copies. Your folder changes only on Keep. |
+| **One agent**     | One agent works on its own copy of the project.                                       | Into the copy. Your folder changes only on Keep.          |
+| **In my folder**  | One agent works in your project folder itself.                                        | Straight into your files. You review them afterwards.     |
+| **Research only** | An agent reads the code and searches the web. It changes nothing.                     | Nowhere. You get an answer.                               |
 
 ## Which one to pick
 
-- **In this folder** for small, quick changes you want to watch. Only one
-  task at a time works in the folder itself; a finished one that left
-  nothing for you to decide makes room for the next. In a folder that is
-  not a git repository it still works, but Ovra cannot show or discard its
-  changes.
-- **Separate copy** for anything larger, or when you want to keep working
-  while Claude works. Several tasks can each have their own copy. The
-  project must be a git repository.
-- **Split into parts** for a task with pieces that do not depend on each
-  other, such as "add the setting, its docs and its test".
-- **Research** for questions: "where do we check paths?", "what do other
-  editors do here?". It changes nothing, so it is a good first task in a
-  project you do not know yet.
+- **Coordinator**, the default, for almost everything. It answers a quick
+  question itself, runs a small task as one part and splits a bigger one
+  into parts that work at the same time. Parts ask the Coordinator, not
+  you; it answers, retries and merges, and asks you one gathered question
+  only when it must.
+- **One agent** when you want exactly one agent on the task, or another
+  agent than Claude (Gemini CLI, Codex).
+- **In my folder** for small changes you want to watch, or a folder that
+  is not a git repository. Only one task at a time works in the folder.
+- **Research only** for questions: "where do we check paths?", "what do
+  other editors do here?". It is a good first task in a project you do not
+  know yet.
 
-You can also write a follow-up to a running task. If it is busy, **Send
-later** keeps your message until Claude finishes the current step.
+You can also write to a running task. If it is busy, **Send after this
+step** keeps your message until the agent finishes the current step.
+
+## Copies
+
+A copy is a git worktree in the project's `.ovra-copies/` folder, one per
+part, on its own branch. It starts from your folder as it is, changes you
+have not committed included. Settings > General > **Copies** shows how much
+space they take and cleans up the ones that are done.
+
+## Setting up the Coordinator
+
+The Coordinator's **More** menu opens **Set up the Coordinator…**, one page
+per project:
+
+- **Decides**: how much it settles alone before it checks with you.
+- **Pace**: **Economy** (cheaper models, fewer parts, only the tests a
+  change touches), **Standard** (the default) or **Max** (stronger models,
+  more parts at once, a check before Keep, the full test suite in every
+  part). Max uses your plan about three times faster.
+- **Computer**: **Light**, **Balanced** or **Most of it**: how many agents
+  run at once and how much memory and CPU they may take before new parts
+  wait.
+- **Who does what**: which agent template plans, builds and checks, for
+  example "Claude plans, Codex writes the code, Gemini checks it".
+- **Agents**: the templates themselves: agent, model and effort, what it
+  does, its access (never above the task's), instructions and skills. A
+  project's templates live in `.ovra/agents/` and can be committed.
+
+The Coordinator also keeps short notes of your preferences, decisions and
+facts about the project, and, when you want it, a plan of a long piece of
+work. Both are on its More menu, and you can correct them.
 
 ## Things to know
 
-- Every task, in every mode, uses your Claude subscription limits. Up to 3
-  tasks run at once (Settings > Agents changes the number); the rest wait
-  their turn.
-- A copy starts from your folder as it is when the task starts, changes
-  you have not committed included.
-- Settings > Agents > **Extra features** has more, all off until you turn
-  them on: several attempts at one task (keep the best), tasks that span
-  several repositories, tasks on a schedule, and a second opinion from
-  another agent in Reviews.
-- Other agents (Gemini CLI, Codex) can be added in Settings > Agents. Some
-  modes are only offered for Claude.
+- Every agent uses your own plan with its provider. Usage and limits are
+  shown only when you turn them on in Settings.
+- Settings > **Extras** has more, all off until you turn them on: several
+  attempts at one task (keep the best), tasks across several repositories,
+  schedules, a second opinion from another agent, parts in Claude's cloud,
+  extensions, and projects on other machines over SSH.

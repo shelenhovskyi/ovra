@@ -1,4 +1,4 @@
-# Your first task in five minutes
+# Your first task
 
 This page takes you from an empty window to a change you have kept. It
 assumes Ovra is running (see the [README](../../README.md#try-it)).
@@ -9,92 +9,89 @@ Ovra does not do the work itself. It runs Claude Code, the `claude` command
 line program, on your computer, with your own Claude account. Ovra never
 sees your password or your sign-in.
 
-If `claude` is not installed, Ovra shows a card with "Claude is not
-installed" and the install command for your system, with a Copy button.
-Paste it in a terminal, then run `claude` once and sign in. Ovra checks
-again by itself; the card goes away when Claude is ready.
-
+The first run has three steps: an agent, a project folder, the first task.
+If `claude` is not installed, the first step shows how to install it. Sign
+in once by running `claude` in a terminal; Ovra checks again by itself.
 Signing in to the Claude desktop app or claude.ai does not sign in the
-`claude` program. Sign in from the terminal.
+`claude` program.
+
+Gemini CLI and Codex can work too (Settings > Agents). Claude is the one
+that coordinates.
 
 ## 2. Open a project
 
-On the start screen, press **Choose folder…** (Ctrl+O, or Cmd+O on a Mac)
-and pick the folder with your code. **New project…** makes a new folder
-for you instead.
+Choose the folder with your code, or let Ovra make a new one. Later,
+**Open a folder…** at the foot of the task list adds more projects. Each
+open project is a block in the list, and its **Coordinator** comes first.
 
-The project opens in **Tasks**, the home of Ovra. Use the **Tasks | Code**
-switch at the top (Ctrl+E or Cmd+E) to see the files, editor, git and
-terminal; switch back to Tasks to work with Claude.
+A project can bring its own agent settings (its `.claude/` folder,
+templates in `.ovra/agents/`). Until you trust them, agents run without
+them. For a folder you did not write yourself, leave it untrusted.
 
-A project can bring its own Claude settings (in its `.claude/` folder).
-Until you trust them, Claude runs without them, and a line under the task
-says "Project settings: not trusted". Press **Review** there to see them
-and decide. For a folder you did not write yourself, leave it untrusted.
+## 3. Tell the Coordinator what you want
 
-## 3. Write the task
-
-Type what you want in the field that says **What should Claude do?** Say
-it the way you would say it to a colleague, for example:
+The app opens on the Coordinator's conversation. Type what you want in
+**Tell the Coordinator what to do**, the way you would say it to a
+colleague:
 
 > Fix the typo in the README
 
-Under the field, the button **In this folder** is the mode. Leave it for
-your first task; [Ways to run a task](task-modes.md) explains the others.
-Press **Start**, or Ctrl+Enter (Cmd+Enter).
+Press Cmd+Enter (Ctrl+Enter). From anywhere in the app, Cmd+N (Ctrl+N)
+opens a small box to tell the Coordinator something without leaving what
+you look at. Type **@** to point at a file, **/** for commands and
+templates.
 
-To point Claude at a file, press **@** and pick it.
+The Coordinator answers quick questions itself. For work, it starts a task:
+the task shows up in the list, and the conversation says it started. A
+bigger task is split into **parts** that work at the same time, each in its
+own copy of the project. [How a task runs](task-modes.md) has the details.
 
-## 4. Answer Claude's questions
+## 4. Answer what it asks
 
-The task shows up in the list on the left, under **Working**. In the
-middle you see what Claude does, one line per step.
+Parts never ask you directly: they ask the Coordinator, which answers what
+it can. When something truly needs you, the task moves to **Needs you** at
+the top of the list and the title bar counts it. **Next** (Cmd+J, Ctrl+J;
+Alt+J in a browser) takes you to the next thing that waits.
 
-When Claude wants to change a file or run a command, it stops and asks.
-The task moves to **Needs you**, the title bar says "1 needs you", and a
-card shows what Claude wants to do:
+A request shows what the agent wants to do, the exact command or file, and
+why it matters:
 
-- **Allow** lets this one step run.
-- **Deny** refuses it. **Deny and explain…** refuses and tells Claude why,
-  so it can try another way.
-- **Details** shows the exact command or the change to the file.
+- **Allow once** lets this step run. **Deny** refuses it; **Deny and
+  explain…** also tells the agent why, so it can try another way.
+- **Always allow** lets exactly this command run without asking from now
+  on, in this project.
+- When the step needs one of Ovra's switches, **Turn on for this project**
+  answers it for good, and **Just this once** only now.
 
-Read the card before you press Allow. A command runs on your computer, and
-Discard cannot take back what a command did. If you want Claude to ask
-less often, see [Safety](safety.md).
+How often agents ask depends on the project's access level; see
+[Access levels and the sandbox](safety.md).
 
-**Stop** stops the current step; you can then write a follow-up. **End
-task** ends the whole task.
+**Stop** stops the current step; you can then write a follow-up.
 
 ## 5. Keep the result
 
-When Claude is done, the task moves to **Ready for review** and shows a
-short summary (Done, Checked, Left) and the files it changed. Open each
-file to see its diff; **Keep changes** waits until you have looked at
-every file. Then choose:
+When the work is done, the task says what it did, what it checked and what
+it left for you. Under it is one bar:
 
-- **Keep changes**: you accept them.
-- **Discard…**: the changes go away (Ovra asks once more first).
-- **Ask for changes**: tell Claude what to do differently; it works on
-  the same task again.
+- **Keep** brings the changes into your folder. **Show changes** beside it
+  opens the diff in the side panel.
+- **Ask for changes** sends the agent back with your note.
+- **Discard** drops the changes.
 
-After Keep, Ovra offers what comes next: a **New task**, or **Write
-tests** for the files you kept. [Keep, Discard and Undo](keep-and-undo.md)
-says what each choice does to your files, and how to undo a Keep.
-
-All tasks that wait for a decision are also in **Reviews**, the tray icon
-at the top right (Ctrl+Shift+R, or Cmd+Shift+R).
-
-In a browser (headless mode) a few shortcuts change so they do not clash
-with the browser's own: Reviews is Alt+Shift+R there. **Search or run** at
-the top (Ctrl+K) lists every command with its shortcut.
+By default Ovra keeps a finished part by itself when nothing about it needs
+you (its check passed, no protected files, no clash); Undo takes it back.
+Settings > Agents > **Keep changes** switches to keeping each one yourself.
+[Keep, Discard and Undo](keep-and-undo.md) says what each choice does to
+your files.
 
 ## When something goes wrong
 
-- **"No sandbox: the agent can change anything you can"** under the task
-  means Claude runs without Ovra's sandbox on this computer. It still asks
-  before each change. [Safety](safety.md) says where the sandbox works.
-- **Waiting, 1st in line**: up to 3 tasks run at once and the others wait
-  their turn. Change the number in Settings (Ctrl+, or Cmd+,) under Agents.
-- **Signed out** next to Claude under the task field: run `claude` in a
-  terminal and sign in again.
+- **No sandbox** in a task's header means its commands run as you, without
+  Ovra's sandbox. [Access levels and the sandbox](safety.md) says where the
+  sandbox works and how to turn it on.
+- **Queued**: only so many agents run at once. The Coordinator's setup page
+  (More > Set up the Coordinator…) sets how much of the computer they use.
+- **Waits for your plan**: your Claude plan's usage limit was reached. The
+  task goes on by itself when it resets.
+- **Tries again soon**: the service was busy; Ovra tries the step again by
+  itself.
