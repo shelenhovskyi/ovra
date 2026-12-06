@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it } from "vitest";
 import type { CoreEvent, ExtInspected, ExtRow, Request } from "../lib/protocol";
-import type { Transport } from "../lib/transport";
+import { CoreError, type Transport } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -48,7 +48,9 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-function show(opts: { rows?: ExtRow[]; seen?: ExtInspected; picker?: boolean; project?: boolean } = {}) {
+function show(
+  opts: { rows?: ExtRow[]; seen?: ExtInspected; picker?: boolean; project?: boolean; refuse?: string } = {},
+) {
   const calls: Request[] = [];
   const listeners = new Set<(event: CoreEvent) => void>();
   let rows = opts.rows ?? [CSV];
@@ -59,6 +61,7 @@ function show(opts: { rows?: ExtRow[]; seen?: ExtInspected; picker?: boolean; pr
         case "ext.list":
           return Promise.resolve({ type: "ext.list", data: rows });
         case "ext.inspect":
+          if (opts.refuse) return Promise.reject(new CoreError({ code: "bad_request", message: opts.refuse }));
           return Promise.resolve({ type: "ext.inspected", data: opts.seen ?? SEEN });
         case "projects.folders":
           return Promise.resolve({ type: "projects.folders", data: { path: "/home/a", parent: "/home", folders: [] } });
@@ -126,6 +129,8 @@ it("shows what a picked folder brings and adds it only on Add", async () => {
   expect(t.q("[data-testid=ext-description]")?.textContent).toBe("<b>Tables</b> for your data.");
   expect(t.target.querySelector("b")).toBeNull();
   expect(t.sent("ext.add")).toEqual([]);
+  // With a sandbox there is nothing to choose.
+  expect(t.q("[data-testid=ext-unsandboxed]")).toBeNull();
 
   await t.click("[data-testid=ext-add]");
   expect(t.sent("ext.add")).toEqual([{ folder: "/home/a/csv", hash: "ab12" }]);
@@ -175,19 +180,82 @@ it("has no project switch without a project", async () => {
   expect(t.q("[data-testid=ext-off-here]")).toBeNull();
 });
 
-it("an extension's page says when it waits for the sandbox and links to Access", async () => {
+it("without a sandbox an extension's page offers Run without the sandbox, with its risk", async () => {
   const { settings } = await import("../settings/panes.svelte");
   const t = show({ rows: [{ ...CSV, needs_sandbox: true }] });
   await settle();
   await t.click("[data-ext='acme.csv-table'] .open");
   const note = t.q("[data-testid=ext-needs-sandbox]");
-  expect(note?.textContent?.replace(/\s+/g, " ").trim()).toBe("Runs only with the sandbox on. Access");
+  expect(note?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+    "Its programs run with your rights: they can read and change your files and use the network. Or turn on the sandbox in Access.",
+  );
+  const choice = t.q<HTMLInputElement>("[data-testid=ext-unsandboxed]");
+  expect(choice?.checked).toBe(false);
+  await t.click("[data-testid=ext-unsandboxed]");
+  expect(t.sent("ext.set_unsandboxed")).toEqual([{ id: CSV.id, on: true }]);
+  t.setRows([{ ...CSV, needs_sandbox: true, unsandboxed: true }]);
+  await settle();
+  expect(t.q<HTMLInputElement>("[data-testid=ext-unsandboxed]")?.checked).toBe(true);
   await t.click("[data-testid=ext-needs-sandbox] button");
   expect(settings.pane).toBe("access");
 
+  // With a sandbox there is nothing to choose.
   t.setRows([CSV]);
   await settle();
   expect(t.q("[data-testid=ext-needs-sandbox]")).toBeNull();
+  expect(t.q("[data-testid=ext-unsandboxed]")).toBeNull();
+});
+
+it("the Add sheet offers Run without the sandbox, off until the person turns it on", async () => {
+  const t = show({ rows: [], seen: { ...SEEN, needs_sandbox: true } });
+  await settle();
+  await t.click("[data-testid=ext-add-folder]");
+  expect(t.q("[data-testid=ext-picked] [data-testid=ext-needs-sandbox]")).not.toBeNull();
+  expect(t.q<HTMLInputElement>("[data-testid=ext-unsandboxed]")?.checked).toBe(false);
+  await t.click("[data-testid=ext-unsandboxed]");
+  await t.click("[data-testid=ext-add]");
+  expect(t.sent("ext.add")).toEqual([{ folder: "/home/a/csv", hash: "ab12", unsandboxed: true }]);
+});
+
+it("an extension's page is titled by Settings, one way back, and keeps the focus", async () => {
+  const { settings } = await import("../settings/panes.svelte");
+  const t = show();
+  await settle();
+  const row = t.q<HTMLButtonElement>("[data-ext='acme.csv-table'] .open");
+  row?.focus();
+  await t.click("[data-ext='acme.csv-table'] .open");
+  expect(settings.sub?.title).toBe("CSV table");
+  expect(settings.sub?.detail).toBe("1.2.0");
+  // Settings draws the title and the way back; the page adds none.
+  expect(t.q("[data-testid=ext-page]")).not.toBeNull();
+  expect(t.target.querySelector("h3")).toBeNull();
+  expect(t.target.querySelector(".back")).toBeNull();
+
+  settings.sub?.back();
+  await settle();
+  expect(settings.sub).toBeNull();
+  expect(t.q("[data-testid=ext-page]")).toBeNull();
+  expect(document.activeElement).toBe(t.q("[data-ext='acme.csv-table'] .open"));
+});
+
+it("shows command lines in sentences as code, never as HTML", async () => {
+  const said = ["It runs `tr a-z A-Z`.", "Then `<b>x</b>`."];
+  const t = show({ rows: [{ ...CSV, sentences: said }] });
+  await settle();
+  const hint = t.q("[data-ext='acme.csv-table'] .hint");
+  expect(hint?.querySelector("code")?.textContent).toBe("tr a-z A-Z");
+  expect(hint?.textContent).toBe("It runs tr a-z A-Z.");
+  await t.click("[data-ext='acme.csv-table'] .open");
+  const codes = [...t.target.querySelectorAll("[data-testid=ext-sentences] code")].map((c) => c.textContent);
+  expect(codes).toEqual(["tr a-z A-Z", "<b>x</b>"]);
+  expect(t.target.querySelector("b")).toBeNull();
+});
+
+it("says a refusal as a sentence", async () => {
+  const t = show({ rows: [], refuse: "the folder has no ovra-extension.json" });
+  await settle();
+  await t.click("[data-testid=ext-add-folder]");
+  expect(t.q("[role=alert]")?.textContent).toBe("The folder has no ovra-extension.json.");
 });
 
 it("an extension's page says where its screens work", async () => {

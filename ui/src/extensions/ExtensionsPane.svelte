@@ -3,23 +3,25 @@
 // row per extension with its switch, the extension's page, and "Add from
 // folder…". Picking a folder shows what it brings; pressing Add is the
 // consent. An update that brings nothing more is added at once. What an
-// extension says is shown as plain text, never as HTML.
-import { untrack } from "svelte";
+// extension says is shown as plain text, never as HTML. Without a sandbox,
+// an extension's programs run only with its "Run without the sandbox".
+import { tick, untrack } from "svelte";
 import type { ExtInspected, ExtRow } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { openSettings } from "../settings/commands";
+import { settings } from "../settings/panes.svelte";
 import { useOvra } from "../shell/context";
-import Icon from "../shell/Icon.svelte";
 import FolderBrowser from "../tree/FolderBrowser.svelte";
 import { FolderInspector } from "./folder-inspector.svelte";
+import { parts, sentence } from "./said";
 
 const { transport, workspace } = useOvra();
 
 let rows = $state<ExtRow[] | null>(null);
 /** The extension whose page is shown. */
 let shown = $state<string | null>(null);
-/** A folder read and waiting for Add. */
-let picked = $state<{ folder: string; seen: ExtInspected } | null>(null);
+/** A folder read and waiting for Add, with "Run without the sandbox" as set there. */
+let picked = $state<{ folder: string; seen: ExtInspected; unsandboxed: boolean } | null>(null);
 /** "Replaces CSV table 1.2.0 with 1.3.0" after a quiet update. */
 let replaced = $state<string | null>(null);
 let removed = $state<{ id: string; name: string } | null>(null);
@@ -28,9 +30,35 @@ let browsing = $state(false);
 
 const project = $derived(workspace.project?.id);
 const page = $derived(rows?.find((r) => r.id === shown));
+const pageName = $derived(page?.name);
+const pageVersion = $derived(page?.version);
+let list = $state<HTMLElement>();
+
+// Settings titles the page and leads back from it.
+$effect(() => {
+  if (pageName === undefined) return;
+  settings.sub = { title: pageName, detail: pageVersion, back };
+  return () => {
+    settings.sub = null;
+  };
+});
+
+function open(row: ExtRow): void {
+  shown = row.id;
+}
+
+/** Back to the list, with the focus on the row the page was opened from. */
+async function back(): Promise<void> {
+  const was = shown;
+  shown = null;
+  await tick();
+  for (const button of list?.querySelectorAll<HTMLElement>("[data-ext] .open") ?? []) {
+    if (button.parentElement?.dataset.ext === was) button.focus();
+  }
+}
 
 function message(err: unknown): string {
-  return err instanceof CoreError ? err.error.message : err instanceof Error ? err.message : String(err);
+  return sentence(err instanceof CoreError ? err.error.message : err instanceof Error ? err.message : String(err));
 }
 
 async function load(): Promise<void> {
@@ -72,7 +100,7 @@ async function inspect(folder: string): Promise<string | null> {
   try {
     const seen = (await transport.call({ method: "ext.inspect", params: { folder } })).data;
     if (seen.asks) {
-      picked = { folder, seen };
+      picked = { folder, seen, unsandboxed: false };
       return null;
     }
     await transport.call({ method: "ext.add", params: { folder, hash: seen.hash } });
@@ -102,7 +130,9 @@ async function pick(): Promise<void> {
 async function add(): Promise<void> {
   if (!picked) return;
   const { folder, seen } = picked;
-  if (await act(() => transport.call({ method: "ext.add", params: { folder, hash: seen.hash } }))) picked = null;
+  const unsandboxed = seen.needs_sandbox && picked.unsandboxed ? { unsandboxed: true } : {};
+  if (await act(() => transport.call({ method: "ext.add", params: { folder, hash: seen.hash, ...unsandboxed } })))
+    picked = null;
 }
 
 async function remove(row: ExtRow): Promise<void> {
@@ -115,6 +145,10 @@ async function remove(row: ExtRow): Promise<void> {
 async function undo(): Promise<void> {
   const was = removed;
   if (was && (await act(() => transport.call({ method: "ext.undo_remove", params: { id: was.id } })))) removed = null;
+}
+
+async function setUnsandboxed(row: ExtRow, on: boolean): Promise<void> {
+  await act(() => transport.call({ method: "ext.set_unsandboxed", params: { id: row.id, on } }));
 }
 
 /** "Off in this project", inverted: `on` is whether it is on here. */
@@ -131,28 +165,42 @@ function line(row: ExtRow): string {
 }
 </script>
 
+{#snippet said(text: string)}{#each parts(text) as part, i (i)}{#if part.code}<code>{part.text}</code
+      >{:else}{part.text}{/if}{/each}{/snippet}
+
 {#snippet brings(sentences: string[], description: string)}
   <ul class="sentences" data-testid="ext-sentences">
-    {#each sentences as sentence, i (i)}<li>{sentence}</li>{/each}
+    {#each sentences as sentence, i (i)}<li>{@render said(sentence)}</li>{/each}
   </ul>
   {#if description}<p class="own" data-testid="ext-description">{description}</p>{/if}
 {/snippet}
 
+<!-- Without a sandbox an extension's programs run only by this choice; the risk is said where it is made. -->
+{#snippet runWithout(checked: boolean, change: (on: boolean) => void)}
+  <div class="xrow">
+    <label class="text" for="ext-unsandboxed">Run without the sandbox</label>
+    <input
+      id="ext-unsandboxed"
+      type="checkbox"
+      role="switch"
+      {checked}
+      data-testid="ext-unsandboxed"
+      onchange={(e) => change(e.currentTarget.checked)}
+    />
+  </div>
+  <p class="note" data-testid="ext-needs-sandbox">
+    Its programs run with your rights: they can read and change your files and use the network. Or turn on the
+    sandbox in <button type="button" class="link" onclick={() => openSettings("access")}>Access</button>.
+  </p>
+{/snippet}
+
 {#if page}
   {@const ext = page}
-  <button type="button" class="back" onclick={() => (shown = null)} data-testid="ext-back"
-    ><Icon name="chevron-left" small />Extensions</button
-  >
-  <h3 class="title">{page.name} <span class="version">{page.version}</span></h3>
   <div class="box" data-testid="ext-page">
     {#if page.state === "ready"}
       {@render brings(page.sentences, page.description)}
       {#if page.needs_sandbox}
-        <p class="note" data-testid="ext-needs-sandbox">
-          Runs only with the sandbox on. <button type="button" class="link" onclick={() => openSettings("access")}
-            >Access</button
-          >
-        </p>
+        {@render runWithout(page.unsandboxed, (on) => void setUnsandboxed(ext, on))}
       {/if}
       {#if page.screens_off}
         <p class="note" data-testid="ext-screens-off">
@@ -188,6 +236,11 @@ function line(row: ExtRow): string {
     <h3 class="title">{seen.name} <span class="version">{seen.version}</span></h3>
     <div class="box" data-testid="ext-picked">
       {@render brings(seen.sentences, seen.description)}
+      {#if seen.needs_sandbox}
+        {@render runWithout(picked.unsandboxed, (on) => {
+          if (picked) picked.unsandboxed = on;
+        })}
+      {/if}
       <p class="field">
         <span></span>
         <span class="actions">
@@ -200,15 +253,17 @@ function line(row: ExtRow): string {
   {#if replaced}<p class="note" role="status" data-testid="ext-replaced">{replaced}</p>{/if}
   {#if removed}
     <p class="note" role="status" data-testid="ext-removed">
-      {removed.name} removed · <button type="button" class="link" onclick={() => void undo()}>Undo</button>
+      {removed.name} removed · <button type="button" class="link" onclick={() => void undo()} {@attach (el) => el.focus()}
+        >Undo</button
+      >
     </p>
   {/if}
   {#if rows && rows.length > 0}
-    <div class="box" data-testid="ext-rows">
+    <div class="box" data-testid="ext-rows" bind:this={list}>
       {#each rows as row (row.id)}
         <div class="xrow" data-ext={row.id}>
-          <button type="button" class="text open" onclick={() => (shown = row.id)}
-            ><span class="name">{row.name}</span><span class="hint">{line(row)}</span></button
+          <button type="button" class="text open" onclick={() => open(row)}
+            ><span class="name">{row.name}</span><span class="hint">{@render said(line(row))}</span></button
           >
           <input
             type="checkbox"
@@ -237,17 +292,6 @@ function line(row: ExtRow): string {
 {/if}
 
 <style>
-  .back {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-1);
-    font: var(--t-small);
-    color: var(--text-2);
-    background: transparent;
-    border: 0;
-    border-radius: var(--r-sm);
-  }
   .title {
     color: var(--text);
   }
@@ -258,6 +302,10 @@ function line(row: ExtRow): string {
   .sentences {
     margin: 0;
     padding-left: var(--sp-4);
+  }
+  code {
+    font-size: 0.92em;
+    overflow-wrap: anywhere;
   }
   .own {
     margin: 0;
