@@ -53,6 +53,14 @@ per project:
 - **Agents**: the templates themselves: agent, model and effort, what it
   does, its access (never above the task's), instructions and skills. A
   project's templates live in `.ovra/agents/` and can be committed.
+- **More settings**, folded, names what differs from the default:
+  **Leave for me** (10, 20 or 30% of your plan's five-hour window that new
+  parts leave you), **Check in after** (one line asking whether a long
+  task goes on, with Stop), **After Keep: Commit**, **Done means** (lines
+  every task must meet; the check before Keep reads against them) and
+  **Its own model** (the Coordinator answers on Sonnet or Opus).
+
+While a check before Keep reads a part's changes, Keep says so and waits.
 
 The Coordinator also keeps short notes of your preferences, decisions and
 facts about the project, and, when you want it, a plan of a long piece of
@@ -64,5 +72,6 @@ work. Both are on its More menu, and you can correct them.
   shown only when you turn them on in Settings.
 - Settings > **Extras** has more, all off until you turn them on: several
   attempts at one task (keep the best), tasks across several repositories,
-  schedules, a second opinion from another agent, parts in Claude's cloud,
-  extensions, and projects on other machines over SSH.
+  schedules, parts in Claude's cloud,
+  extensions, and projects on other machines over SSH. A one-off second
+  opinion from another agent is in a review's **More** menu.
