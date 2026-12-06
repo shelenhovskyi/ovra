@@ -113,6 +113,14 @@ impl BrowserState {
         lock(&self.state)
     }
 
+    /// Keeps a picture of `session`'s agent that is not of a page, as its
+    /// screenshots are kept; its id, or `None` for one too large.
+    pub(crate) fn keep_shot(&self, session: &SessionId, title: String, png: &[u8]) -> Option<u64> {
+        self.lock()
+            .shots
+            .keep_named(session, String::new(), title, png)
+    }
+
     /// Sets `page`'s screencast to what it needs now: on while the person
     /// watches it or it records.
     fn recast(&self, session: &SessionId, page: &PageId) -> Result<()> {

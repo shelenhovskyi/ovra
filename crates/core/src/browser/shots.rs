@@ -1,6 +1,6 @@
-//! The screenshots agents take with `browser_screenshot` and
-//! `browser_sizes`, kept so the
-//! person sees in Reviews what the agent saw. In memory only, the last few
+//! The screenshots agents take with `browser_screenshot`,
+//! `browser_sizes` and `simulator_screenshot`, and the pictures they show
+//! with `show_image`, kept so the person sees in Reviews what the agent saw. In memory only, the last few
 //! of each session, and a bound on them all: the oldest go first.
 
 use std::collections::VecDeque;
@@ -38,14 +38,26 @@ struct Shot {
 impl Shots {
     /// Keeps the screenshot; its id, or `None` for one too large to keep.
     pub(super) fn keep(&mut self, session: &SessionId, page: PageInfo, png: &[u8]) -> Option<u64> {
+        self.keep_named(session, page.url, page.title, png)
+    }
+
+    /// [`Shots::keep`] of a picture that is not of a page: `title` says
+    /// what it shows, `url` may be empty.
+    pub(super) fn keep_named(
+        &mut self,
+        session: &SessionId,
+        url: String,
+        title: String,
+        png: &[u8],
+    ) -> Option<u64> {
         if png.is_empty() || png.len() > MAX_SHOT {
             return None;
         }
         self.last_id += 1;
         let info = ShotInfo {
             id: self.last_id,
-            url: page.url,
-            title: page.title,
+            url,
+            title,
         };
         self.bytes += png.len();
         self.kept.push_back(Shot {

@@ -18,7 +18,7 @@ use crate::protocol::servers::{ServerStatus, ServersResponse};
 use crate::protocol::{ErrorCode, Event, ProtocolError, Request, Response};
 use crate::services::{AuditLog, ProfileNetwork, SandboxProfile};
 
-const ROOT: &str = crate::test_path!("/work/a");
+pub(super) const ROOT: &str = crate::test_path!("/work/a");
 
 pub(super) struct Fx {
     pub(super) core: Core,
@@ -26,6 +26,7 @@ pub(super) struct Fx {
     pub(super) dev: Arc<FakeDevServers>,
     pub(super) audit: Arc<MemoryAudit>,
     pub(super) agent: Arc<ScriptedAgent>,
+    pub(super) fs: Arc<MemoryFs>,
 }
 
 /// Project `p1` defining server `web` on 5173, every service fake. Its
@@ -51,7 +52,7 @@ async fn fx_as(sandboxed: bool, netproxy: bool) -> Fx {
     let audit = Arc::new(MemoryAudit::default());
     let mut core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
-        .fs(fs)
+        .fs(fs.clone())
         .agents(agent.clone());
     if netproxy {
         core = core.netproxy(Arc::new(FakeNetProxy::default()));
@@ -78,6 +79,7 @@ async fn fx_as(sandboxed: bool, netproxy: bool) -> Fx {
         dev,
         audit,
         agent,
+        fs,
     }
 }
 

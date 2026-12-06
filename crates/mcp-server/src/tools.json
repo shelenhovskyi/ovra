@@ -233,6 +233,28 @@
     }
   },
   {
+    "name": "show_image",
+    "description": "Show the person a PNG or JPEG you made, such as a screenshot of a simulator, a window or a chart, as proof of what you checked: they see it in your conversation and in Reviews. Save it inside your work dir first (it then counts as a change of yours: delete it afterwards unless it belongs in the project). browser_screenshot and simulator_screenshot are shown already.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The picture's path relative to your work dir, e.g. shots/calendar.png."
+        },
+        "caption": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "What it shows, in the person's language, e.g. Calendar opens."
+        }
+      },
+      "required": ["path", "caption"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "open_in_ui",
     "group": "ovra",
     "description": "Show the person a file, a worker, a review or one of your ready dev servers (its page opens in your task's Preview) in Ovra. Changes nothing. Show a server only when the person should look at it now, such as a visual change; otherwise they open it themselves.",

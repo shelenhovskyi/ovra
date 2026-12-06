@@ -1,5 +1,5 @@
 <script lang="ts">
-// The screenshots the item's agent took in its own browser, as what it saw
+// The screenshots the item's agent took or showed, as what it saw
 // when it checked its work. Tucked away behind one quiet line, absent when
 // there are none; images load only when the person opens them.
 import type { ReviewItem, ShotInfo } from "../lib/protocol";

@@ -23,6 +23,13 @@ pub(crate) struct Nothing {}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ShowImage {
+    path: String,
+    caption: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Spawn {
     task: String,
     name: String,
@@ -324,6 +331,18 @@ pub(crate) async fn call(
                 "Started task {} in {}. It works in its own copy of that project; the person \
                  reviews and keeps its changes there.",
                 started.task.id.0, started.project
+            ))
+        }
+        "show_image" => {
+            let ShowImage { path, caption } = parse(arguments)?;
+            let id = core
+                .show_image(caller, &path, &caption)
+                .await
+                .map_err(failed)?;
+            // The id lets the person's conversation show the same picture.
+            Ok(format!(
+                "{}\nThe person sees it in your conversation and in Reviews.",
+                text(&json!({ "shot": id }))
             ))
         }
         "open_in_ui" => {

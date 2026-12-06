@@ -484,3 +484,43 @@ async fn routes_set_while_the_person_types_go_again() {
     // The key reached the page.
     assert_eq!(f.browser.page(&page).map(|p| p.inputs.len()), Some(1));
 }
+
+#[tokio::test]
+async fn a_picture_the_agent_made_is_kept_for_the_person_like_its_screenshots() {
+    let f = fx(true).await;
+    let me = caller("s1");
+    let root = std::path::Path::new(super::ROOT);
+    let png = b"\x89PNG\r\n\x1a\nrest";
+    f.fs.put_bytes(root, "shots/calendar.png", png);
+    f.fs.put_bytes(root, "shots/key.bin", b"\x00secret");
+    f.fs.put(root, ".env", "TOKEN=1");
+    let id = f
+        .core
+        .show_image(&me, "shots/calendar.png", "Calendar opens")
+        .await;
+    let id = id.unwrap_or_else(|e| panic!("{e}"));
+    // Kept by the simulator's screenshots too, under their own title.
+    let sim = f.core.keep_screenshot(&me, "Simulator screen", png);
+    assert_eq!(sim, Some(id + 1));
+    let listed = ok(
+        &f.core,
+        json!({"method": "browser.shots", "params": {"session": "s1"}}),
+    )
+    .await;
+    let listed = serde_json::to_value(listed).unwrap_or_default();
+    assert_eq!(listed["data"][0]["title"], "Calendar opens");
+    assert_eq!(listed["data"][0]["url"], "");
+    assert_eq!(listed["data"][1]["title"], "Simulator screen");
+    // Only a PNG or JPEG of its own work dir, with a one-line caption.
+    for (path, caption) in [
+        ("shots/key.bin", "x"),
+        (".env", "x"),
+        ("shots/none.png", "x"),
+        ("../a/shots/calendar.png", "x"),
+        ("shots/calendar.png", ""),
+        ("shots/calendar.png", "two\nlines"),
+    ] {
+        let refused = f.core.show_image(&me, path, caption).await;
+        assert!(refused.is_err(), "{path} {caption:?}");
+    }
+}

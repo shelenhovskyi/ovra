@@ -525,3 +525,56 @@ impl Core {
         self.browser_state().browser.close(page).await
     }
 }
+
+/// The longest caption of a picture an agent shows.
+const MAX_CAPTION: usize = 120;
+
+/// Whether `bytes` start as a PNG or a JPEG does.
+fn is_picture(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(&[0xFF, 0xD8, 0xFF])
+}
+
+impl Core {
+    /// Keeps a screenshot the caller's agent took outside its browser,
+    /// such as `simulator_screenshot`'s, for the person; its id, or `None`
+    /// for one too large.
+    pub fn keep_screenshot(&self, caller: &ToolCaller, title: &str, png: &[u8]) -> Option<u64> {
+        self.browser_state()
+            .keep_shot(&caller.session, title.to_owned(), png)
+    }
+
+    /// `show_image`: a PNG or JPEG the agent made (a screenshot of a
+    /// simulator or a window, a chart), read from its own work dir and kept
+    /// as its screenshots are, so the person sees it in the agent's
+    /// conversation and in Reviews. Its id.
+    pub async fn show_image(&self, caller: &ToolCaller, path: &str, caption: &str) -> Result<u64> {
+        use crate::protocol::fs::FileBody;
+        use base64::Engine as _;
+        let bad = |why: &str| ProtocolError::new(ErrorCode::BadRequest, why.to_owned());
+        let caption = caption.trim();
+        if caption.is_empty()
+            || caption.chars().count() > MAX_CAPTION
+            || caption
+                .chars()
+                .any(|c| c.is_control() || crate::untrusted::hides_text(c))
+        {
+            return Err(bad("the caption is one line of 1 to 120 characters"));
+        }
+        let rel = crate::path::RelPath::parse(path)?;
+        let place = crate::servers::place(self, &caller.project, Some(&caller.session))?;
+        let file = self.fs_service().read_file(place.dir, rel).await?;
+        let bytes = match file.body {
+            FileBody::Binary { base64, .. } => base64::engine::general_purpose::STANDARD
+                .decode(base64)
+                .map_err(|_| bad("the file could not be read"))?,
+            FileBody::TooLarge => return Err(bad("the picture is too large to show")),
+            FileBody::Text { .. } => return Err(bad("show a PNG or JPEG file")),
+        };
+        if !is_picture(&bytes) {
+            return Err(bad("show a PNG or JPEG file"));
+        }
+        self.browser_state()
+            .keep_shot(&caller.session, caption.to_owned(), &bytes)
+            .ok_or_else(|| bad("the picture is larger than 8 MB"))
+    }
+}

@@ -34,6 +34,10 @@ describe("shotIds", () => {
       ),
     ).toEqual([4, 6]);
     expect(shotIds("mcp__ovra__browser_diff", '{"shot":7,"changed_percent":2.5,"areas":[]}\n[image]')).toEqual([7]);
+    expect(shotIds("mcp__ovra__simulator_screenshot", '[image]\n{"width":1179,"height":2556,"shot":8}')).toEqual([8]);
+    expect(
+      shotIds("mcp__ovra__show_image", '{"shot":9}\nThe person sees it in your conversation and in Reviews.'),
+    ).toEqual([9]);
     expect(shotIds("mcp__ovra__browser_open", '{"shot":3}')).toEqual([]);
   });
 });

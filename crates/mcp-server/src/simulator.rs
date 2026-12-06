@@ -286,9 +286,14 @@ async fn screenshot(
     let png = base64::engine::general_purpose::STANDARD
         .decode(&screen.png)
         .map_err(|e| format!("the screenshot could not be read: {e}"))?;
+    // The id lets the person's conversation and Reviews show it too.
+    let mut said = json!({"width": screen.width, "height": screen.height});
+    if let Some(id) = core.keep_screenshot(caller, "Simulator screen", &png) {
+        said["shot"] = json!(id);
+    }
     Ok(vec![
         image_block(&png),
-        json!({"type": "text", "text": text(&json!({"width": screen.width, "height": screen.height}))}),
+        json!({"type": "text", "text": text(&said)}),
     ])
 }
 

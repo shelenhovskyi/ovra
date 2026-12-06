@@ -60,7 +60,8 @@ async fn an_agent_boots_looks_and_taps() {
     assert_eq!(content[0]["type"], "image");
     assert_eq!(
         parsed(content[1]["text"].as_str().unwrap_or("")),
-        json!({"width": 9, "height": 19})
+        json!({"width": 9, "height": 19, "shot": 1}),
+        "the person sees it too"
     );
 
     let tap = json!({"device_id": IPHONE, "x": 0, "y": 19});

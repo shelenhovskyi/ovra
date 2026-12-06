@@ -3,8 +3,8 @@ import { recordingsLabel, seconds, shotCaption, shotsLabel } from "./shots";
 
 describe("agent screenshots", () => {
   it("counts them in one quiet line", () => {
-    expect(shotsLabel(1)).toBe("1 screenshot from the agent's browser");
-    expect(shotsLabel(3)).toBe("3 screenshots from the agent's browser");
+    expect(shotsLabel(1)).toBe("1 screenshot from the agent");
+    expect(shotsLabel(3)).toBe("3 screenshots from the agent");
   });
 
   it("names a page by its title, else its address", () => {

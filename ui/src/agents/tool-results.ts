@@ -52,10 +52,10 @@ export function ideResult(tool: string, output: string, part?: (id: string) => s
 }
 
 const SHOTS: ReadonlySet<string> = new Set(
-  ["browser_screenshot", "browser_sizes", "browser_diff"].map((t) => PREFIX + t),
+  ["browser_screenshot", "browser_sizes", "browser_diff", "simulator_screenshot", "show_image"].map((t) => PREFIX + t),
 );
 
-/** The ids of the screenshots Ovra kept for the person, from the answer of `browser_screenshot`, `browser_sizes` or `browser_diff`. */
+/** The ids of the screenshots Ovra kept for the person, from the answer of a screenshot tool or `show_image`. */
 export function shotIds(tool: string, output: string): number[] {
   if (!SHOTS.has(tool)) return [];
   return output.split("\n").flatMap((line) => {

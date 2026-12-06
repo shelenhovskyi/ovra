@@ -1,10 +1,10 @@
-// Words for the screenshots an agent took in its browser, shown in Reviews
+// Words for the screenshots an agent took or showed, shown in Reviews
 // as what the agent saw when it checked its work.
 import type { RecordingInfo, ShotInfo } from "../lib/protocol";
 
-/** The quiet line that opens them: "2 screenshots from the agent's browser". */
+/** The quiet line that opens them: "2 screenshots from the agent". */
 export function shotsLabel(count: number): string {
-  return `${count} ${count === 1 ? "screenshot" : "screenshots"} from the agent's browser`;
+  return `${count} ${count === 1 ? "screenshot" : "screenshots"} from the agent`;
 }
 
 /** The page's title, else its address without the scheme. Both come from the page. */

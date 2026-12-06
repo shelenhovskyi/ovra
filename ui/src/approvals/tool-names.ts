@@ -36,6 +36,7 @@ const OVRA: Record<string, string> = {
   browser_console: "Read the page's console",
   browser_network: "Read the page's requests",
   browser_screenshot: "Take a screenshot",
+  show_image: "Show you a picture",
   browser_inspect: "Inspect an element",
   browser_hover: "Hover over an element",
   browser_tap: "Tap on the page",
