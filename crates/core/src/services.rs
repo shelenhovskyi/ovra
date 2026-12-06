@@ -2354,7 +2354,6 @@ pub struct CloudSession {
 /// A message for a running cloud session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CloudSend {
-    pub cwd: PathBuf,
     pub executable: Option<PathBuf>,
     pub config_dir: Option<PathBuf>,
     pub id: String,

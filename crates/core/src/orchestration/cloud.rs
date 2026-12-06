@@ -17,6 +17,7 @@ use crate::Core;
 use crate::agents::AgentHost;
 use crate::path::RelPath;
 use crate::protocol::agents::{AgentMessage, AgentStatus, SessionId, TurnUsage};
+use crate::protocol::projects::ProjectId;
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{AgentSpec, CloudSend, CloudStart, Result, RunningAgent};
 
@@ -165,14 +166,36 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// The worker's branch and base snapshot, as its task keeps them.
-fn branch_and_base(core: &Core, session: &SessionId) -> Option<(String, String)> {
+/// The project, branch and base snapshot of a part of a task with a lead;
+/// never a solo task's one worker (ADR 0034).
+fn part_of(core: &Core, session: &SessionId) -> Option<(ProjectId, String, String)> {
     let guard = core.orchestration_state().lock();
-    guard.tasks.iter().find_map(|t| {
+    guard.tasks.iter().filter(|t| !t.solo).find_map(|t| {
         let worker = t.workers.iter().find(|w| &w.session == session)?;
         let prep = t.prep.iter().find(|p| &p.session == session)?;
-        Some((worker.branch.clone(), prep.base().to_owned()))
+        Some((
+            t.project.clone(),
+            worker.branch.clone(),
+            prep.base().to_owned(),
+        ))
     })
+}
+
+/// Refused unless the project's switch is on and its `origin` is still on
+/// github.com: the switch may have gone off since the part was planned.
+async fn may_leave(core: &Core, project: &ProjectId, cwd: PathBuf) -> Result<()> {
+    let on = core
+        .project_store()
+        .agent_settings()?
+        .cloud
+        .contains(project);
+    if !on {
+        return Err(ProtocolError::new(
+            ErrorCode::Conflict,
+            "parts in the cloud are off for this project",
+        ));
+    }
+    crate::team::on_github(core, cwd).await
 }
 
 async fn run_part(
@@ -183,12 +206,13 @@ async fn run_part(
 ) -> Result<()> {
     let session = part.host.session().clone();
     part.host.status(AgentStatus::Working);
-    let (branch, base) = branch_and_base(core, &session).ok_or_else(|| {
+    let (project, branch, base) = part_of(core, &session).ok_or_else(|| {
         ProtocolError::new(
             ErrorCode::NotFound,
             "a cloud part runs only as a task's part",
         )
     })?;
+    may_leave(core, &project, part.cwd.clone()).await?;
     let forge = core.forge();
     // Branches already there are not this session's.
     let mut known: BTreeSet<String> = BTreeSet::new();
@@ -260,7 +284,6 @@ async fn send(core: &Core, part: &Shared, id: &str, text: String) -> Result<()> 
     core.agents_ctx()
         .runtime
         .cloud_send(CloudSend {
-            cwd: part.cwd.clone(),
             executable: part.executable.clone(),
             config_dir: part.config_dir.clone(),
             id: id.to_owned(),
@@ -383,8 +406,18 @@ async fn bring_in(core: &Core, part: &Shared, from: &str, to: &str) -> Result<()
         .into_iter()
         .filter_map(|p| RelPath::parse(&p).ok())
         .collect();
-    if !paths.is_empty() {
-        worktrees.take(to.into(), part.cwd.clone(), paths).await?;
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let taken = worktrees.take(to.into(), part.cwd.clone(), paths).await?;
+    if !taken.skipped.is_empty() {
+        part.host.message(AgentMessage::AssistantText {
+            text: format!(
+                "Left out what the cloud pushed to: {} (not a plain file here).",
+                taken.skipped.join(", ")
+            ),
+            parent: None,
+        });
     }
     Ok(())
 }

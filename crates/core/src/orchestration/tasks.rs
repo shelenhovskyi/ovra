@@ -600,6 +600,13 @@ pub(crate) async fn start_solo(
         after,
     } = solo;
     agents::check_text(&prompt)?;
+    // Only a lead's part goes to the cloud, never one agent alone (ADR 0034).
+    if agent == crate::protocol::agents::AgentKind::ClaudeCloud {
+        return Err(ProtocolError::new(
+            ErrorCode::BadRequest,
+            "Claude in the cloud only does a part of a task",
+        ));
+    }
     if plan_first {
         agents::can_plan_first(&core.agents_ctx(), agent)?;
     }

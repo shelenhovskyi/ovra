@@ -147,6 +147,22 @@ async fn a_cloud_session_that_cannot_start_fails_the_part() {
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn one_agent_alone_never_runs_in_the_cloud() {
+    let forge = Arc::new(MemoryForge::default());
+    let f = cloud_fx(forge.clone()).await;
+    let refused = call(
+        &f.core,
+        json!({"method": "orchestration.start", "params": {
+            "project": "p1", "prompt": "fix it", "agent": "claude_cloud", "solo": true}}),
+    )
+    .await
+    .expect_err("refused");
+    assert_eq!(refused.code, ErrorCode::BadRequest);
+    assert!(forge.pushed.lock().expect("lock").is_empty());
+    assert!(f.agent.cloud_starts.lock().expect("lock").is_empty());
+}
+
 #[test]
 fn a_commit_names_its_session_and_says_how_the_part_ends() {
     use crate::orchestration::cloud::{Said, of_session, said};

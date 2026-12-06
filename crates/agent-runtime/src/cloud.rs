@@ -172,10 +172,14 @@ pub(crate) async fn send(fallback: Option<PathBuf>, send: CloudSend) -> Result<(
         ));
     }
     let executable = send.executable.or(fallback);
+    // Never the part's copy: files the cloud pushed land there, and their
+    // project settings must not run here. A fresh empty folder has none.
+    let empty =
+        tempfile::tempdir().map_err(|e| failed(format!("no folder to run claude in: {e}")))?;
     let (out, err, _) = run(
         executable.as_deref(),
         send.config_dir.as_deref(),
-        &send.cwd,
+        empty.path(),
         send_args(&send.id),
         Some(&send.text),
     )
