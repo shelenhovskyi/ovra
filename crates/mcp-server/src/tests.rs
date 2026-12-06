@@ -62,6 +62,11 @@ async fn initialize_lists_and_calls_like_an_mcp_server() {
         init.as_ref().map(|r| &r["result"]["protocolVersion"]),
         Some(&json!("2025-06-18"))
     );
+    // One line per group the role has a tool of, for Claude's tool search.
+    let instructions = init.as_ref().map(|r| &r["result"]["instructions"]);
+    let lines = instructions.and_then(Value::as_str).unwrap_or("");
+    assert!(lines.contains("\n- simulator: "), "{lines}");
+    assert!(!lines.contains("\n- lead: "), "{lines}");
     let initialized = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
     assert_eq!(ask(ToolRole::Worker, initialized).await, None);
 
@@ -593,6 +598,7 @@ async fn server_tools_refuse_long_waits_big_pages_and_unknown_servers() {
 mod browser;
 mod browser_data;
 mod browser_more;
+mod budget;
 mod simulator;
 
 #[tokio::test]

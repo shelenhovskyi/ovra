@@ -1,0 +1,31 @@
+[
+  {
+    "name": "lead",
+    "about": "Run this task's workers: start, follow, message, stop; show the plan; keep or discard their work."
+  },
+  {
+    "name": "board",
+    "about": "Task board: claim files, ask and answer questions, leave notes, put work up for review."
+  },
+  {
+    "name": "ovra",
+    "about": "Ask the person to change settings, show them a file or server, start a task in another project."
+  },
+  { "name": "git", "about": "Push your changes to a branch on a remote." },
+  { "name": "shell", "about": "Run a command that takes longer than a minute outside your session." },
+  {
+    "name": "servers",
+    "prefix": "server_",
+    "about": "Dev servers from .ovra/servers.json: list, start, stop, restart, read their output."
+  },
+  {
+    "name": "browser",
+    "prefix": "browser_",
+    "about": "Your own browser: open pages, click, type, console, network, screenshots, audits."
+  },
+  {
+    "name": "simulator",
+    "prefix": "simulator_",
+    "about": "iOS simulator: boot, install and launch apps, tap, swipe, type, screenshots."
+  }
+]

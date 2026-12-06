@@ -20,8 +20,16 @@ use ovra_core::Core;
 use ovra_core::services::{BoxFuture, IdeTools, ToolCaller, ToolRole};
 use serde_json::{Value, json};
 
-/// The tool definitions, MCP `tools/list` shape.
+/// The tool definitions, MCP `tools/list` shape, each with its `group`
+/// (dropped before an agent sees it). A tool loads into an agent's context
+/// at start only with `_meta` `anthropic/alwaysLoad`; Claude finds every
+/// other one through its tool search when a step needs it
+/// (`docs/specs/tool-groups.md`).
 const TOOLS: &str = include_str!("tools.json");
+
+/// One line per tool group: the server's instructions, which tell an agent
+/// what to search for.
+const GROUPS: &str = include_str!("groups.json");
 
 /// MCP protocol revisions this server speaks, newest first.
 const PROTOCOL_VERSIONS: [&str; 2] = ["2025-11-25", "2025-06-18"];
@@ -108,29 +116,54 @@ const WORKER_TOOLS: [&str; 21] = [
 #[derive(Debug)]
 pub struct IdeServer {
     tools: Vec<Value>,
+    groups: Vec<Value>,
 }
 
 impl IdeServer {
     pub fn new() -> Self {
         let tools = serde_json::from_str(TOOLS).unwrap_or_default();
-        Self { tools }
+        let groups = serde_json::from_str(GROUPS).unwrap_or_default();
+        Self { tools, groups }
     }
 
-    /// The tools `role` may see and call.
+    /// The tools `role` may see and call, with their groups.
+    fn grouped_for(&self, role: ToolRole) -> impl Iterator<Item = &Value> {
+        self.tools.iter().filter(move |tool| {
+            let name = tool["name"].as_str().unwrap_or("");
+            match role {
+                ToolRole::Coordinator => !WORKER_TOOLS.contains(&name),
+                ToolRole::Worker => SHARED_TOOLS.contains(&name) || WORKER_TOOLS.contains(&name),
+            }
+        })
+    }
+
+    /// The tools `role` may see and call, as `tools/list` gives them.
     fn tools_for(&self, role: ToolRole) -> Vec<Value> {
-        self.tools
-            .iter()
-            .filter(|tool| {
-                let name = tool["name"].as_str().unwrap_or("");
-                match role {
-                    ToolRole::Coordinator => !WORKER_TOOLS.contains(&name),
-                    ToolRole::Worker => {
-                        SHARED_TOOLS.contains(&name) || WORKER_TOOLS.contains(&name)
-                    }
+        self.grouped_for(role)
+            .map(|tool| {
+                let mut tool = tool.clone();
+                if let Some(fields) = tool.as_object_mut() {
+                    fields.remove("group");
                 }
+                tool
             })
-            .cloned()
             .collect()
+    }
+
+    /// The server's instructions for `role`: one line for each group it
+    /// has a tool of, so an agent knows what its tool search can find.
+    fn instructions(&self, role: ToolRole) -> String {
+        let mut text = String::from(
+            "Ovra's tools for this task. Most load when you search for them: use a group's words, e.g. \"browser click\".",
+        );
+        for group in &self.groups {
+            let name = group["name"].as_str().unwrap_or("");
+            if self.grouped_for(role).any(|t| t["group"] == name) {
+                let about = group["about"].as_str().unwrap_or("");
+                text.push_str(&format!("\n- {name}: {about}"));
+            }
+        }
+        text
     }
 
     async fn answer(
@@ -151,6 +184,7 @@ impl IdeServer {
                     "protocolVersion": version,
                     "capabilities": {"tools": {}},
                     "serverInfo": {"name": "ovra", "version": env!("CARGO_PKG_VERSION")},
+                    "instructions": self.instructions(caller.role),
                 }))
             }
             "ping" => Ok(json!({})),

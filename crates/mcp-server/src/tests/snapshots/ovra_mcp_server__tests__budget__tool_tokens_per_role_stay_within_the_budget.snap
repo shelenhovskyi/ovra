@@ -1,0 +1,20 @@
+---
+source: crates/mcp-server/src/tests/budget.rs
+expression: table
+---
+lead: instructions 208
+  lead: tools 7, at start 1625, on search 416
+  board: tools 7, at start 252, on search 1925
+  ovra: tools 3, at start 29, on search 1800
+  servers: tools 5, at start 42, on search 748
+  browser: tools 26, at start 243, on search 5275
+  total at start 2399, all 12192
+worker: instructions 246
+  board: tools 7, at start 252, on search 1925
+  ovra: tools 3, at start 29, on search 1800
+  git: tools 1, at start 6, on search 399
+  shell: tools 1, at start 7, on search 273
+  servers: tools 5, at start 42, on search 748
+  browser: tools 26, at start 243, on search 5275
+  simulator: tools 12, at start 120, on search 2079
+  total at start 945, all 12957

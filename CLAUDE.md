@@ -81,7 +81,9 @@ Before every push: `just test && just e2e && just lint` must pass.
   through the sandbox (ADR 0007); the core filters their messages.
 - `crates/mcp-server` - `IdeTools`: Ovra's MCP tools for agents
   (`src/tools.json` is security code; a tool that gives agents more reach is
-  a security loosening and needs the owner).
+  a security loosening and needs the owner). Each tool has a group and
+  loads on search unless marked; tokens per role are budgeted
+  (`docs/specs/tool-groups.md`).
 - `crates/transport` - JSON frames and the WebSocket endpoint (`ws` feature).
 - `crates/daemon` - headless binary: wires services into the core, serves
   WebSocket + static UI.
