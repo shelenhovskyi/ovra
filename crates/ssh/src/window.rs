@@ -238,6 +238,8 @@ mod tests {
                 "allow-ovra-subscribe",
                 "allow-ovra-pick-folder",
                 "allow-ovra-import-drop",
+                "allow-ovra-drag-out",
+                "allow-ovra-copy-files",
                 "allow-ovra-remote-show",
                 "allow-ovra-remote-restart",
                 "allow-ovra-remote-install",

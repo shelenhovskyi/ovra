@@ -6,6 +6,8 @@ fn main() {
         "ovra_subscribe",
         "ovra_pick_folder",
         "ovra_import_drop",
+        "ovra_drag_out",
+        "ovra_copy_files",
         "ovra_remote_show",
         "ovra_remote_reconnect",
         "ovra_remote_disconnect",

@@ -40,6 +40,16 @@ export interface Transport {
    * drop then waits for the person's answer. Present with `onDrop`.
    */
   importDrop?(id: string, project: ProjectId, dir: string, clash: DropClash): Promise<DropImport>;
+  /**
+   * Hands the files at the project paths `paths` to other apps as files,
+   * the way Finder does: `dragOut` starts dragging them from the pointer
+   * (call it from `dragstart`, after preventing the page's own drag), and
+   * `copyFiles` puts them on the clipboard. A drop of them onto this window
+   * comes through `onDrop`; `onDragOutEnd` hears when the drag is over.
+   * Rejects with the app's words. Absent where the app cannot (a browser,
+   * a remote window, other systems for now).
+   */
+  filesOut?: FilesOut;
   /** Ids of the commands the person picks in the window's menu bar. Absent where there is none. */
   onMenu?(listener: (command: string) => void): () => void;
   /** The remote machine this window shows (ADR 0016); absent in the laptop's own window. */
@@ -203,6 +213,13 @@ class LinkState {
   }
 }
 
+/** Files handed to other apps (`app/src/files_out.rs`). */
+export type FilesOut = {
+  dragOut(project: ProjectId, paths: string[]): Promise<void>;
+  copyFiles(project: ProjectId, paths: string[]): Promise<void>;
+  onDragOutEnd(listener: () => void): () => void;
+};
+
 /** A point in the page, in CSS pixels. */
 export type Point = { x: number; y: number };
 
@@ -304,6 +321,7 @@ type AppMessage =
   | { notice: NoticePressed }
   | { drop: WindowDrop }
   | { dragOver: Point | null }
+  | { dragOutEnd: true }
   | { sshStatus: RemoteLink & { id: string } }
   | { sshInstall: { id: string; sent: number; total: number } }
   | { screen: ScreenMessage };
@@ -319,6 +337,27 @@ function appRemote(): RemoteMachine | null {
     throw new Error("This window does not say which machine it shows.");
   }
   return null;
+}
+
+/** Files to other apps through `ovra_drag_out` and `ovra_copy_files`; a refusal is an `Error` with the app's words. */
+function appFilesOut(
+  ready: Promise<<T>(command: string, args?: Record<string, unknown>) => Promise<T>>,
+  endListeners: Set<() => void>,
+): FilesOut {
+  const send = (command: string, project: ProjectId, paths: string[]) =>
+    ready
+      .then((invoke) => invoke<void>(command, { project, paths }))
+      .catch((err: unknown) => {
+        throw err instanceof Error ? err : new Error(String(err));
+      });
+  return {
+    dragOut: (project, paths) => send("ovra_drag_out", project, paths),
+    copyFiles: (project, paths) => send("ovra_copy_files", project, paths),
+    onDragOutEnd: (listener) => {
+      endListeners.add(listener);
+      return () => endListeners.delete(listener);
+    },
+  };
 }
 
 /** Asks the app to `command` machine `id`; its refusal is an `Error` with the app's words. */
@@ -341,6 +380,7 @@ export function connectTauri(): Transport {
   const menuListeners = new Set<(command: string) => void>();
   const dropListeners = new Set<(drop: WindowDrop) => void>();
   const overListeners = new Set<(at: Point | null) => void>();
+  const outEndListeners = new Set<() => void>();
   const links = new Map<string, RemoteLink>();
   const linkListeners = new Set<(id: string, link: RemoteLink) => void>();
   const installListeners = new Set<(id: string, sent: number, total: number) => void>();
@@ -362,6 +402,7 @@ export function connectTauri(): Transport {
       else if ("screen" in message && !machine) for (const listener of screenListeners) listener(message.screen);
       // The app follows the drag too, so its position is in CSS pixels on every platform.
       else if ("dragOver" in message) for (const listener of overListeners) listener(message.dragOver);
+      else if ("dragOutEnd" in message) for (const listener of outEndListeners) listener();
       else if ("sshStatus" in message) {
         const { id, state, reason, details } = message.sshStatus;
         if (machine) {
@@ -466,6 +507,9 @@ export function connectTauri(): Transport {
     },
     notices: appNotices(ready, noticeListeners),
     screens: appScreens(ready, screenListeners),
+    ...((window as { __OVRA_FILES_OUT__?: boolean }).__OVRA_FILES_OUT__ === true
+      ? { filesOut: appFilesOut(ready, outEndListeners) }
+      : {}),
   });
 }
 

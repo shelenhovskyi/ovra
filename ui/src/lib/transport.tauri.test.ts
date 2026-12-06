@@ -49,6 +49,27 @@ describe("the Tauri transport", () => {
     expect(dropped).toEqual([drop]);
   });
 
+  it("hands files out only where the app says it can", async () => {
+    expect(connectTauri().filesOut).toBeUndefined();
+    (window as { __OVRA_FILES_OUT__?: boolean }).__OVRA_FILES_OUT__ = true;
+    try {
+      tauri.state.channel = null;
+      const out = connectTauri().filesOut;
+      await out?.copyFiles("p1", ["src/a.ts"]);
+      expect(tauri.invoke).toHaveBeenCalledWith("ovra_copy_files", { project: "p1", paths: ["src/a.ts"] });
+      await out?.dragOut("p1", ["b.png"]);
+      expect(tauri.invoke).toHaveBeenCalledWith("ovra_drag_out", { project: "p1", paths: ["b.png"] });
+      let ended = 0;
+      const off = out?.onDragOutEnd(() => ended++);
+      send({ dragOutEnd: true });
+      off?.();
+      send({ dragOutEnd: true });
+      expect(ended).toBe(1);
+    } finally {
+      delete (window as { __OVRA_FILES_OUT__?: boolean }).__OVRA_FILES_OUT__;
+    }
+  });
+
   it("takes the core's frames from the window's own channel", async () => {
     tauri.state.channel = null;
     const transport = connectTauri();
@@ -271,6 +292,7 @@ describe("a remote machine's Tauri window", () => {
     expect(transport.onAnswerNeed).toBeUndefined();
     expect(transport.notices).toBeUndefined();
     expect(transport.screens).toBeUndefined();
+    expect(transport.filesOut).toBeUndefined();
   });
 
   it("follows its own machine's link only", async () => {

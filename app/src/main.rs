@@ -6,6 +6,7 @@
 mod caller;
 #[cfg(target_os = "macos")]
 mod drop_promise;
+mod files_out;
 #[cfg(target_os = "macos")]
 mod frame_rate;
 mod glyph;
@@ -656,6 +657,8 @@ fn main() {
         // (`ovra_global_shortcut`).
         .plugin(outside::shortcut_plugin())
         .plugin(window_chrome())
+        // Whether the page may hand files to other apps (`files_out.rs`).
+        .plugin(files_out::plugin())
         // Windows open at their last size and place, inside the screen.
         .plugin(window_state::plugin())
         .plugin(window_state::fit_plugin())
@@ -699,6 +702,8 @@ fn main() {
             ovra_subscribe,
             ovra_pick_folder,
             ovra_import_drop,
+            files_out::ovra_drag_out,
+            files_out::ovra_copy_files,
             ovra_remote_show,
             ovra_remote_reconnect,
             ovra_remote_disconnect,
