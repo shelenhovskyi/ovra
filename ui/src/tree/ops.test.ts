@@ -90,4 +90,11 @@ describe("platform words and keys", () => {
     expect(keyAction(key("KeyZ", { ctrlKey: true }), false)).toBe("undo");
     expect(keyAction(key("KeyZ", { metaKey: true, shiftKey: true }), true)).toBe("redo");
   });
+
+  it("reads Alt+Mod+C as Copy path and Alt+Shift+Mod+C as Copy relative path", () => {
+    expect(keyAction(key("KeyC", { metaKey: true, altKey: true }), true)).toBe("copy_path");
+    expect(keyAction(key("KeyC", { ctrlKey: true, altKey: true, shiftKey: true }), false)).toBe("copy_relative_path");
+    expect(keyAction(key("KeyC", { ctrlKey: true, altKey: true }), true)).toBeNull();
+    expect(keyAction(key("KeyC", { altKey: true }), false)).toBeNull();
+  });
 });

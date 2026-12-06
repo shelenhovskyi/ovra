@@ -128,6 +128,7 @@ describe("file actions in the tree", () => {
       "Cut",
       "Copy",
       "Copy path",
+      "Copy relative path",
       "Duplicate",
       "Rename…",
       "-",
@@ -150,7 +151,7 @@ describe("file actions in the tree", () => {
       "Collapse all",
     ]);
     t.tree.dispatchEvent(new KeyboardEvent("keydown", { code: "F10", key: "F10", shiftKey: true, bubbles: true }));
-    expect(labels()[8]).toBe("Rename…");
+    expect(labels()[9]).toBe("Rename…");
     closeContextMenu(false);
   });
 
@@ -246,7 +247,16 @@ describe("file actions in the tree", () => {
     expect(selectedPaths()).toEqual(["lib", "a.ts", "b.ts"]);
     t.row("a.ts")?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
     const labels = (contextMenu.open?.entries ?? []).map((e) => (e === "separator" ? "-" : e.label));
-    expect(labels).toEqual(["Add to task", "-", "Cut", "Copy", "Copy paths", "-", "Move to Trash"]);
+    expect(labels).toEqual([
+      "Add to task",
+      "-",
+      "Cut",
+      "Copy",
+      "Copy paths",
+      "Copy relative paths",
+      "-",
+      "Move to Trash",
+    ]);
     closeContextMenu(false);
 
     // Mod+X dims what is cut, and what is in a cut folder, until Escape.

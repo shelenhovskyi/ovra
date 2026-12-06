@@ -91,7 +91,17 @@ export function trashKeys(apple = isApple()): string {
 
 type Keys = Pick<KeyboardEvent, "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">;
 
-export type KeyAction = "rename" | "trash" | "cut" | "copy" | "paste" | "undo" | "redo" | "select_all";
+export type KeyAction =
+  | "rename"
+  | "trash"
+  | "cut"
+  | "copy"
+  | "copy_path"
+  | "copy_relative_path"
+  | "paste"
+  | "undo"
+  | "redo"
+  | "select_all";
 
 const CLIP_KEYS: Record<string, KeyAction> = { KeyX: "cut", KeyC: "copy", KeyV: "paste", KeyA: "select_all" };
 
@@ -101,6 +111,9 @@ export function keyAction(e: Keys, apple = isApple()): KeyAction | null {
   const mod = (apple ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey;
   if (mod && !e.shiftKey && CLIP_KEYS[e.code]) return CLIP_KEYS[e.code] as KeyAction;
   if (mod && e.code === "KeyZ") return e.shiftKey ? "redo" : "undo";
+  // Alt+Mod+C and Alt+Shift+Mod+C, as in VS Code.
+  const altMod = (apple ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && e.altKey;
+  if (altMod && e.code === "KeyC") return e.shiftKey ? "copy_relative_path" : "copy_path";
   if (e.code === "F2" && !mods) return "rename";
   if (apple && e.code === "Backspace" && e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) return "trash";
   if (e.code === "Delete" && !mods) return "trash";

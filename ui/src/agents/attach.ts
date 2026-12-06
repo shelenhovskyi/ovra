@@ -9,6 +9,7 @@
 
 import { SvelteMap } from "svelte/reactivity";
 import { PATHS_DRAG_TYPE } from "../lib/drag";
+import { filesOut } from "../lib/files-out.svelte";
 import type { ContextWarning, ContextWhat, ProjectId } from "../lib/protocol";
 import type { Transport, WindowDrop } from "../lib/transport";
 
@@ -212,7 +213,11 @@ export function dropZone(box: HTMLElement, transport: Transport, on: DropHandler
   const offDrop = transport.onDrop?.((drop) => {
     const mine = hits(drop);
     over(false);
-    if (mine) on.window(drop);
+    if (!mine) return;
+    // File tree rows dragged out as files and dropped back here: still rows.
+    const own = filesOut.own();
+    if (own) on.rows(own.paths);
+    else on.window(drop);
   });
   // The desktop app reports files from outside itself; the page sees only rows.
   const pageFiles = transport.onDrop === undefined;

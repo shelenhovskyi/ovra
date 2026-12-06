@@ -12,7 +12,9 @@ registerContextKeys(
     { keys: "Shift+Home/End/PageUp/PageDown", title: "Select up to the first or last row, or by a page" },
     { keys: "Mod+A", title: "Select every shown row" },
     { keys: "Mod+X", title: "Cut" },
-    { keys: "Mod+C", title: "Copy, also as paths for other apps" },
+    { keys: "Mod+C", title: "Copy the files (in the app, for other apps too)" },
+    { keys: "Alt+Mod+C", title: "Copy path" },
+    { keys: "Alt+Shift+Mod+C", title: "Copy relative path" },
     { keys: "Mod+V", title: "Paste into the folder" },
     { keys: "Escape", title: "Clear the selection and the cut" },
     { keys: "Mod+Z", title: "Undo the last file operation" },
@@ -33,6 +35,7 @@ import { secretLooking } from "../agents/attach";
 import { listCommands, registerCommand } from "../keys/commands";
 import type { GitStatus, ProjectId } from "../lib/protocol";
 import { PATHS_DRAG_TYPE } from "../lib/drag";
+import { filesOut } from "../lib/files-out.svelte";
 import type { Transport } from "../lib/transport";
 import { isMenuKey, openContextMenu } from "../menu/context-menu.svelte";
 import EmptyState from "../shell/EmptyState.svelte";
@@ -338,6 +341,8 @@ function ondragstart(e: DragEvent): void {
   const path = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-path]")?.dataset.path : undefined;
   if (!path) return;
   dragging = picked.length > 1 && chosenSet.has(path) ? topLevel(picked) : [path];
+  // The files themselves, so other apps take them; a drop back here comes as the window's.
+  if (filesOut.start(e, transport, project, dragging, (message) => actions.fail(new Error(message)))) return;
   e.dataTransfer?.setData(DRAG_TYPE, dragging.join("\n"));
   if (e.dataTransfer) e.dataTransfer.effectAllowed = "copyMove";
 }
@@ -356,13 +361,52 @@ const importer = new DropImporter({
 });
 $effect(() => {
   if (!importer.available) return;
-  const offOver = transport.onDragOver?.((at) => importer.hover(at));
-  const offDrop = transport.onDrop?.((drop) => void importer.drop(drop));
+  const offOver = transport.onDragOver?.((at) => {
+    if (ownDrag()) overOwn(at);
+    else importer.hover(filesOut.own()?.project === project ? null : at);
+  });
+  const offDrop = transport.onDrop?.((drop) => {
+    if (ownDrag()) dropOwn(drop);
+    // This project's own files from another list (Changes): they are here already.
+    else if (filesOut.own()?.project === project) importer.hover(null);
+    else void importer.drop(drop);
+  });
   return () => {
     offOver?.();
     offDrop?.();
   };
 });
+/** Whether our own rows are being dragged out as files (`filesOut`): a drop of them moves, as the page's drag did. */
+function ownDrag(): boolean {
+  return dragging !== null && filesOut.own()?.project === project;
+}
+
+/** The folder a drop of the dragged rows at `at` moves into, as `dropDirAt` decides. */
+function ownDirAt(at: { x: number; y: number }): string | null {
+  const dir = outsideDirAt(at);
+  if (dir === null || dragging === null) return null;
+  if (dragging.some((p) => dir === p || dir.startsWith(`${p}/`))) return null;
+  return dragging.some((p) => moveTarget(p, dir) !== null) ? dir : null;
+}
+
+function overOwn(at: { x: number; y: number } | null): void {
+  dropDir = at === null ? null : ownDirAt(at);
+  const row = dropDir ? viewport?.querySelector<HTMLElement>(`[data-path="${CSS.escape(dropDir)}"]`) : null;
+  hoverExpand.over(row?.getAttribute("aria-expanded") === "false" ? dropDir : null);
+}
+
+function dropOwn(at: { x: number; y: number }): void {
+  const from = dragging;
+  const dir = ownDirAt(at);
+  ondragend();
+  if (from !== null && dir !== null) void actions.move(from, dir);
+}
+
+// The drag went out and ended elsewhere (or was cancelled): forget it.
+$effect(() => {
+  if (filesOut.current === null && dragging !== null) untrack(ondragend);
+});
+
 /** Where the drag lands: from inside the tree, else from outside the window. */
 const dropShown = $derived(dropDir ?? importer.over);
 
@@ -652,6 +696,9 @@ function onkeydown(e: KeyboardEvent): void {
   else if (action === "trash" && real) void actions.trash(onDisk);
   else if (action === "cut" && real) actions.cut(onDisk);
   else if (action === "copy" && real) void actions.copy(onDisk);
+  // A deleted file still has its path.
+  else if (action === "copy_path" && real) void actions.copyPaths(chosen, false);
+  else if (action === "copy_relative_path" && real) void actions.copyPaths(chosen, true);
   else if (action === "paste") void actions.paste(folderFor(real));
   else if (action === "undo") void actions.undo();
   else if (action === "redo") void actions.redo();

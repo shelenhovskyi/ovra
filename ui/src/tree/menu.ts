@@ -1,8 +1,9 @@
 // The tree's context menus (docs/design/components.md): at most 3 groups and
 // about 10 items, in VS Code's order. Create and find your way first, then
 // change, Move to Trash last. Every item is also a palette command (`tree.*`)
-// or a row key; what a menu leaves out (Copy relative path without Alt,
-// New file… on a file) stays in the palette.
+// or a row key; what a menu leaves out (New file… on a file) stays in the
+// palette. Copy copies the files themselves, as Finder does; Copy path and
+// Copy relative path copy text, as in VS Code.
 
 import { askInThisTask, overTask } from "../code/task-asks.svelte";
 import type { MenuEntry, MenuItem } from "../menu/context-menu.svelte";
@@ -26,14 +27,17 @@ function pasteItem(actions: FileActions, dir: string): MenuItem | null {
   return actions.clip === null ? null : { label: "Paste", keys: "Mod+V", run: () => void actions.paste(dir) };
 }
 
-/** Copy path of `paths`; with Alt (Option) held, their paths relative to the project. */
-function copyPathItem(actions: FileActions, paths: string[]): MenuItem {
+/** Copy path and Copy relative path of `paths`, as text. */
+function copyPathItems(actions: FileActions, paths: string[]): MenuItem[] {
   const many = paths.length > 1;
-  return {
-    label: many ? "Copy paths" : "Copy path",
-    run: () => actions.copyPaths(paths, false),
-    alt: { label: many ? "Copy relative paths" : "Copy relative path", run: () => actions.copyPaths(paths, true) },
-  };
+  return [
+    { label: many ? "Copy paths" : "Copy path", keys: "Alt+Mod+C", run: () => actions.copyPaths(paths, false) },
+    {
+      label: many ? "Copy relative paths" : "Copy relative path",
+      keys: "Alt+Shift+Mod+C",
+      run: () => actions.copyPaths(paths, true),
+    },
+  ];
 }
 
 /**
@@ -67,7 +71,7 @@ export function rowMenu(
   row: Pick<Row, "path" | "kind"> & Partial<Pick<Row, "git">>,
 ): MenuEntry[] {
   // A deleted file has only its path left.
-  if (isGone({ kind: row.kind, git: row.git ?? null })) return [copyPathItem(actions, [row.path])];
+  if (isGone({ kind: row.kind, git: row.git ?? null })) return copyPathItems(actions, [row.path]);
   const dir = folderFor(row);
   const folder = row.kind === "dir";
   return [
@@ -80,7 +84,7 @@ export function rowMenu(
     { label: "Cut", keys: "Mod+X", run: () => actions.cut([row.path]) },
     { label: "Copy", keys: "Mod+C", run: () => actions.copy([row.path]) },
     pasteItem(actions, dir),
-    copyPathItem(actions, [row.path]),
+    ...copyPathItems(actions, [row.path]),
     { label: "Duplicate", run: () => actions.duplicate(row.path) },
     { label: "Rename…", keys: "F2", run: () => actions.startRename(row.path) },
     "separator",
@@ -95,7 +99,7 @@ export function selectionMenu(actions: FileActions, paths: string[], isDir: (pat
     "separator",
     { label: "Cut", keys: "Mod+X", run: () => actions.cut(paths) },
     { label: "Copy", keys: "Mod+C", run: () => actions.copy(paths) },
-    copyPathItem(actions, paths),
+    ...copyPathItems(actions, paths),
     "separator",
     trashItem(actions, paths),
   ];

@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { listCommands, registerCommand } from "../keys/commands";
+import { filesOut } from "../lib/files-out.svelte";
 import type { Hunk } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 import { closeContextMenu, contextMenu } from "../menu/context-menu.svelte";
@@ -21,7 +22,14 @@ const workspace = new Workspace();
 const target = document.createElement("div");
 let app: Record<string, unknown>;
 
+/** What the rows' Copy path items wrote. */
+const written: string[] = [];
+
 beforeAll(async () => {
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: async (value: string) => void written.push(value) },
+  });
   document.body.append(target);
   app = mount(TestHost, { target, props: { transport, workspace } });
   await setup();
@@ -307,7 +315,17 @@ it("discards only after a confirmation and offers Undo until the next discard", 
   // The row's menu: show and open, then stage, Discard last; a right click focuses the row.
   button?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
   const entries = () => contextMenu.open?.entries.map((e) => (e === "separator" ? "|" : e.label));
-  expect(entries()).toEqual(["Show diff", "Open file", "|", "Stage", "|", "Discard changes…"]);
+  expect(entries()).toEqual([
+    "Show diff",
+    "Open file",
+    "|",
+    "Stage",
+    "|",
+    "Copy path",
+    "Copy relative path",
+    "|",
+    "Discard changes…",
+  ]);
   expect(focusedRow()).toBe("new.md");
   const discard = contextMenu.open?.entries.at(-1);
   closeContextMenu(false);
@@ -339,7 +357,17 @@ it("discards only after a confirmation and offers Undo until the next discard", 
 
   // Shift+F10 opens the focused row's menu too.
   press("F10", { shiftKey: true });
-  expect(entries()).toEqual(["Show diff", "Open file", "|", "Stage", "|", "Discard changes…"]);
+  expect(entries()).toEqual([
+    "Show diff",
+    "Open file",
+    "|",
+    "Stage",
+    "|",
+    "Copy path",
+    "Copy relative path",
+    "|",
+    "Discard changes…",
+  ]);
   closeContextMenu(false);
 });
 
@@ -845,4 +873,37 @@ it("stops an agent action cleanly, hears a failure before the start answers, and
   for (let i = 0; i < 3; i++) await settle();
   expect(core.calls.filter((c) => c.method === "git.commit").map((c) => c.params.message)).toEqual(["feat: a!!"]);
   expect(text("[data-testid=git-announce]")).toBe("Made 1 commit.");
+});
+
+it("copies a changed file, its path or its relative path, and drags the file itself out", async () => {
+  const handed: [string, string, string[]][] = [];
+  transport.filesOut = {
+    dragOut: async (project, paths) => void handed.push(["drag", project, paths]),
+    copyFiles: async (project, paths) => void handed.push(["copy", project, paths]),
+    onDragOutEnd: () => () => {},
+  };
+  written.length = 0;
+  try {
+    const core = new FakeGitCore();
+    core.status = repo({ files: [changed("src/b.ts")] });
+    await setup(core);
+    const button = $("[data-testid=git-changes] [data-path='src/b.ts']");
+    button?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    const items = contextMenu.open?.entries.filter((e) => e !== "separator") ?? [];
+    for (const label of ["Copy", "Copy path", "Copy relative path"]) await items.find((e) => e.label === label)?.run();
+    closeContextMenu(false);
+    await settle();
+    expect(written).toEqual(["/demo/src/b.ts", "src/b.ts"]);
+
+    const start = new Event("dragstart", { bubbles: true, cancelable: true });
+    button?.dispatchEvent(start);
+    expect(start.defaultPrevented).toBe(true);
+    expect(handed).toEqual([
+      ["copy", "p1", ["src/b.ts"]],
+      ["drag", "p1", ["src/b.ts"]],
+    ]);
+  } finally {
+    filesOut.current = null;
+    delete transport.filesOut;
+  }
 });

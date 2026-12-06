@@ -14,7 +14,7 @@ import type {
   Request,
   ResponseFor,
 } from "../lib/protocol";
-import { type ConnectionStatus, CoreError, type Transport } from "../lib/transport";
+import { type ConnectionStatus, CoreError, type FilesOut, type Transport } from "../lib/transport";
 import { joinPath, parentOf } from "./model";
 
 export type Dirs = Map<string, DirEntry[]>;
@@ -60,6 +60,8 @@ export const FAKE_HOME = "/home/ada";
 
 export class FakeCore implements Transport {
   calls: Request[] = [];
+  /** The app's hand-over of files to other apps, where a test gives one. */
+  filesOut?: FilesOut;
   states = new Map<string, ProjectState>();
   /** `projects.folders`: the folders in each absolute path. */
   folders = new Map<string, Folder[]>();

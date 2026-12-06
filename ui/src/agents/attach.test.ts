@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PATHS_DRAG_TYPE } from "../lib/drag";
+import { filesOut } from "../lib/files-out.svelte";
 import type { Request } from "../lib/protocol";
 import type { Point, Transport, WindowDrop } from "../lib/transport";
 import {
@@ -207,6 +208,19 @@ describe("dropZone", () => {
     under = inner;
     drop({ id: "f", x: 3, y: 3, paths: ["/c"] });
     expect(seen.window).toHaveLength(1);
+  });
+
+  it("takes file tree rows dragged out as files and dropped back as rows", () => {
+    const { inner, seen, drop, transport, off } = zone();
+    document.elementFromPoint = () => inner;
+    transport.filesOut = { dragOut: async () => {}, copyFiles: async () => {}, onDragOutEnd: () => () => {} };
+    const start = new Event("dragstart", { cancelable: true }) as DragEvent;
+    expect(filesOut.start(start, transport, "p1", ["src/a.rs"], () => {})).toBe(true);
+    drop({ id: "d", x: 1, y: 1, paths: ["/work/src/a.rs"] });
+    expect(seen.rows).toEqual([["src/a.rs"]]);
+    expect(seen.window).toEqual([]);
+    filesOut.current = null;
+    off();
   });
 
   it("takes file tree rows, and a page's own files only without the desktop app", () => {

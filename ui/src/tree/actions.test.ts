@@ -136,10 +136,17 @@ describe("FileActions", () => {
     expect(t.log.selected).toBe("lib/d.ts");
   });
 
-  it("copies and pastes, naming a clash as a copy, and puts the full paths on the system clipboard", async () => {
+  it("copies and pastes, naming a clash as a copy, and puts the files themselves on the system clipboard", async () => {
     const t = await setup(["src/a.ts", "lib/a.ts", "b.ts"]);
+    const handed: [string, string[]][] = [];
+    t.core.filesOut = {
+      dragOut: async () => {},
+      copyFiles: async (project, paths) => void handed.push([project, paths]),
+      onDragOutEnd: () => () => {},
+    };
     await t.actions.copy(["src/a.ts", "b.ts", "src"]);
-    expect(t.copied).toEqual(["/work/app/b.ts\n/work/app/src"]);
+    expect(handed).toEqual([["p1", ["b.ts", "src"]]]);
+    expect(t.copied).toEqual([]);
     await t.actions.paste("lib");
     expect(t.paths()).toEqual(["lib", "lib/src", "lib/a.ts", "lib/b.ts", "src", "b.ts"]);
     // A copy stays on the clipboard; pasting next to the originals makes copies.

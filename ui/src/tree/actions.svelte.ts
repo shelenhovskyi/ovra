@@ -249,10 +249,20 @@ export class FileActions {
     this.clip = { cut: true, paths: topLevel(paths) };
   }
 
-  /** Marks `paths` to copy on Paste, and puts their full paths on the system clipboard as text. */
+  /**
+   * Marks `paths` to copy on Paste, and puts the files themselves on the
+   * system clipboard where the app can, so Finder or a chat pastes them;
+   * elsewhere their full paths, as text.
+   */
   async copy(paths: string[]): Promise<void> {
     this.clip = { cut: false, paths: topLevel(paths) };
-    await this.copyPaths(this.clip.paths, false);
+    const out = this.host.transport.filesOut;
+    if (!out) return this.copyPaths(this.clip.paths, false);
+    try {
+      await out.copyFiles(this.host.project, this.clip.paths);
+    } catch {
+      this.fail(new Error("Could not copy"));
+    }
   }
 
   /** Forgets a cut (Escape); returns whether there was one. */

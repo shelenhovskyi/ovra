@@ -7,8 +7,12 @@
 // has focus) and in each row's description run its actions; a key that does
 // nothing on a row says why. Discard asks first, in the row, starting on Cancel.
 import { tick } from "svelte";
+import { absolutePath } from "../editor/context-menu";
+import { PATHS_DRAG_TYPE } from "../lib/drag";
+import { filesOut } from "../lib/files-out.svelte";
 import type { GitChange, StatusFile } from "../lib/protocol";
 import { isMenuKey, type MenuEntry, openContextMenu } from "../menu/context-menu.svelte";
+import { useOvra } from "../shell/context";
 import FileIcon from "../shell/file-icons/FileIcon.svelte";
 import Icon from "../shell/Icon.svelte";
 import { rowOf } from "./focus";
@@ -40,6 +44,8 @@ let {
   /** The one list of every change, without staging: no Stage, no count, the title says it. */
   simple?: boolean;
 } = $props();
+
+const { transport, workspace } = useOvra();
 
 let list = $state<HTMLElement>();
 let confirming = $state<string | null>(null);
@@ -113,7 +119,32 @@ const stage = (file: StatusFile, i: number) => run(i, () => model.stage([file.pa
 const unstage = (file: StatusFile, i: number) =>
   run(i, () => model.unstage(file.from ? [file.path, file.from] : [file.path]));
 
-/** The row's menu: show and open first, then stage or unstage, Discard last. */
+/** Copy (the file itself, where the app can), Copy path and Copy relative path, as in the file tree. */
+function copyItems(file: StatusFile): MenuEntry[] {
+  const out = transport.filesOut;
+  const board = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+  const root = workspace.project?.root;
+  const text = (value: string) => () => void board?.writeText(value).catch(() => (model.notice = "Could not copy"));
+  return [
+    out &&
+      change(file) !== "deleted" && {
+        label: "Copy",
+        run: () => void out.copyFiles(model.project, [file.path]).catch(() => (model.notice = "Could not copy")),
+      },
+    board && root ? { label: "Copy path", run: text(absolutePath(root, file.path)) } : null,
+    board && { label: "Copy relative path", run: text(file.path) },
+  ];
+}
+
+/** Drags the file itself out to other apps, or as @ context to a task box. */
+function ondragstart(event: DragEvent, file: StatusFile): void {
+  const fail = (message: string) => (model.notice = message);
+  if (change(file) === "deleted" || !filesOut.start(event, transport, model.project, [file.path], fail)) {
+    event.dataTransfer?.setData(PATHS_DRAG_TYPE, file.path);
+  }
+}
+
+/** The row's menu: show and open first, then stage or unstage, copy, Discard last. */
 function rowMenu(file: StatusFile, i: number): MenuEntry[] {
   const what = change(file);
   return [
@@ -123,6 +154,8 @@ function rowMenu(file: StatusFile, i: number): MenuEntry[] {
     kind === "changes" && !simple && { label: "Stage", keys: "S", disabled: model.busy, run: () => stage(file, i) },
     kind === "conflicts" && { label: "Mark resolved", keys: "S", disabled: model.busy, run: () => stage(file, i) },
     kind === "staged" && { label: "Unstage", keys: "U", disabled: model.busy, run: () => unstage(file, i) },
+    "separator",
+    ...copyItems(file),
     "separator",
     kind === "changes" &&
       !stagedOnly(file) && {
@@ -222,6 +255,8 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
             title={`${file.from ? `${file.from} → ${file.path}` : file.path} (${CHANGE_LETTER[what]}: ${CHANGE_LABEL[what]})`}
             aria-current={file.path === shownDiff ? "true" : undefined}
             aria-describedby={`git-${kind}-keys`}
+            draggable={change(file) !== "deleted"}
+            ondragstart={(event) => ondragstart(event, file)}
             onfocus={() => (current = file.path)}
             onclick={() => primary(file)}
             onkeydown={(event) => onrowkeydown(event, file, i)}

@@ -31,6 +31,7 @@ describe("rowMenu", () => {
       "Copy",
       "Paste",
       "Copy path",
+      "Copy relative path",
       "Duplicate",
       "Rename…",
       "-",
@@ -54,17 +55,28 @@ describe("rowMenu", () => {
     agentAsks.waiting = [];
   });
 
-  it("offers only Copy path on a deleted file, which is gone from disk", () => {
-    expect(layout(rowMenu(actions, { path: "a.ts", kind: "file", git: "deleted" }))).toEqual(["Copy path"]);
+  it("offers only the paths on a deleted file, which is gone from disk", () => {
+    expect(layout(rowMenu(actions, { path: "a.ts", kind: "file", git: "deleted" }))).toEqual([
+      "Copy path",
+      "Copy relative path",
+    ]);
   });
 
-  it("copies the relative path from Copy path's Alt variant", () => {
+  it("copies the file, its path and its relative path as separate items, with VS Code's keys", () => {
     const copied: [string[], boolean][] = [];
-    const spy = { clip: null, copyPaths: (p: string[], rel: boolean) => void copied.push([p, rel]) };
-    const copy = item(rowMenu(spy as unknown as FileActions, { path: "a.ts", kind: "file" }), "Copy path");
-    copy?.run();
-    copy?.alt?.run();
-    expect(copy?.alt?.label).toBe("Copy relative path");
+    const files: string[][] = [];
+    const spy = {
+      clip: null,
+      copy: (p: string[]) => void files.push(p),
+      copyPaths: (p: string[], rel: boolean) => void copied.push([p, rel]),
+    };
+    const menu = rowMenu(spy as unknown as FileActions, { path: "a.ts", kind: "file" });
+    item(menu, "Copy")?.run();
+    item(menu, "Copy path")?.run();
+    item(menu, "Copy relative path")?.run();
+    expect(item(menu, "Copy path")?.keys).toBe("Alt+Mod+C");
+    expect(item(menu, "Copy relative path")?.keys).toBe("Alt+Shift+Mod+C");
+    expect(files).toEqual([["a.ts"]]);
     expect(copied).toEqual([
       [["a.ts"], false],
       [["a.ts"], true],

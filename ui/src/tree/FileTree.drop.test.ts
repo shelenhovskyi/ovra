@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
+import { filesOut } from "../lib/files-out.svelte";
 import type { Request, ResponseFor } from "../lib/protocol";
 import type { DropClash, DropImport, Point, WindowDrop } from "../lib/transport";
 import FileTree from "./FileTree.svelte";
@@ -141,5 +142,45 @@ describe("FileTree: files dropped from outside", () => {
     core.drop();
     await settle();
     expect(core.imports).toEqual([]);
+  });
+});
+
+describe("FileTree: rows dragged out as files", () => {
+  it("hands the rows to the app as files, and a drop back on a folder moves them", async () => {
+    const core = new WindowCore(dirsFromPaths(["src/a.ts", "README.md"]));
+    const handed: string[][] = [];
+    let ended = () => {};
+    core.filesOut = {
+      dragOut: async (_project, paths) => void handed.push(paths),
+      copyFiles: async () => {},
+      onDragOutEnd: (listener) => {
+        ended = listener;
+        return () => {};
+      },
+    };
+    const target = document.body.appendChild(document.createElement("div"));
+    const app = mount(FileTree, { target, props: { transport: core, project: "p1", onopen: () => {} } });
+    cleanup = () => unmount(app);
+    await settle();
+    const row = (path: string) => target.querySelector<HTMLElement>(`[data-path="${path}"]`) as HTMLElement;
+
+    const start = new Event("dragstart", { bubbles: true, cancelable: true });
+    row("README.md").dispatchEvent(start);
+    expect(start.defaultPrevented).toBe(true);
+    expect(handed).toEqual([["README.md"]]);
+
+    // The app reports the end before the drop that ended it.
+    ended();
+    document.elementFromPoint = () => row("src");
+    core.drag({ x: 1, y: 1 });
+    flushSync();
+    expect(row("src").classList.contains("drop")).toBe(true);
+    core.drop(["/work/README.md"]);
+    await settle();
+    expect(core.imports).toEqual([]);
+    expect(core.calls.filter((c) => c.method === "fs.rename")).toEqual([
+      { method: "fs.rename", params: { project: "p1", from: "README.md", to: "src/README.md" } },
+    ]);
+    filesOut.current = null;
   });
 });
