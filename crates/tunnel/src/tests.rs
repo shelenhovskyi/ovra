@@ -182,4 +182,90 @@ mod program {
         .unwrap_err();
         assert!(error.message.contains("gave no link"), "{}", error.message);
     }
+
+    /// Whether `pid` has ended (gone, or a zombie waiting to be reaped).
+    #[cfg(target_os = "linux")]
+    fn ended(pid: &str) -> bool {
+        std::fs::read_to_string(format!("/proc/{pid}/stat")).map_or(true, |stat| {
+            stat.rsplit(')')
+                .next()
+                .is_some_and(|rest| rest.trim_start().starts_with('Z'))
+        })
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn close_ends_the_program_and_what_it_started() {
+        let dir = tempfile::tempdir().unwrap();
+        let pids = dir.path().join("pids");
+        let path = script(
+            &dir,
+            &format!(
+                "sleep 60 &\necho $$ $! > {}\necho '|  https://w.trycloudflare.com  |' >&2\nwait",
+                pids.display()
+            ),
+        );
+        let tunnels = PersonTunnels::default();
+        let id = TunnelId("t5".into());
+        let (_, on_end) = flag();
+        run(
+            &tunnels.open,
+            &id,
+            Kind::Cloudflared,
+            path,
+            vec![],
+            LIMIT,
+            on_end,
+        )
+        .await
+        .unwrap();
+        let text = std::fs::read_to_string(&pids).unwrap();
+        let both: Vec<&str> = text.split_whitespace().collect();
+        assert_eq!(both.len(), 2, "{text}");
+        tunnels.close(&id);
+        for _ in 0..100_000 {
+            if both.iter().all(|pid| ended(pid)) {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+        panic!("still running: {both:?}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn close_all_ends_every_program_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let pids = dir.path().join("pid");
+        let path = script(
+            &dir,
+            &format!(
+                "echo $$ > {}\necho '|  https://q.trycloudflare.com  |' >&2\nexec sleep 60",
+                pids.display()
+            ),
+        );
+        let tunnels = PersonTunnels::default();
+        let (_, on_end) = flag();
+        run(
+            &tunnels.open,
+            &TunnelId("t6".into()),
+            Kind::Cloudflared,
+            path,
+            vec![],
+            LIMIT,
+            on_end,
+        )
+        .await
+        .unwrap();
+        let pid = std::fs::read_to_string(&pids).unwrap();
+        tunnels.close_all();
+        assert!(tunnels.open.lock().unwrap().is_empty());
+        for _ in 0..100_000 {
+            if ended(pid.trim()) {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+        panic!("still running: {pid}");
+    }
 }

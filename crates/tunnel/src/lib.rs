@@ -119,13 +119,63 @@ fn unavailable(message: impl Into<String>) -> ProtocolError {
     ProtocolError::new(ErrorCode::Unavailable, message)
 }
 
-type Open = Arc<Mutex<HashMap<TunnelId, oneshot::Sender<()>>>>;
+/// A running link: how to stop its watcher, and its program's process
+/// group (its pid; the program leads its own group).
+#[derive(Debug)]
+struct Running {
+    stop: oneshot::Sender<()>,
+    group: Option<u32>,
+}
 
-/// Runs one program per open link; each is a child of Ovra and is killed
-/// when its link closes or Ovra quits.
+type Open = Arc<Mutex<HashMap<TunnelId, Running>>>;
+
+/// Runs one program per open link, each leading its own process group, so
+/// a program that starts another (a wrapper) goes with it. A link closes on
+/// [`Tunnels::close`], [`PersonTunnels::close_all`] (the app and the daemon
+/// call it when they quit) and when this is dropped. A crash of Ovra leaves
+/// them running.
 #[derive(Debug, Default)]
 pub struct PersonTunnels {
     open: Open,
+}
+
+impl PersonTunnels {
+    /// Kills every link's program and its group at once, without waiting
+    /// for the runtime: for the moment Ovra quits.
+    pub fn close_all(&self) {
+        let all: Vec<Running> = self
+            .open
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .drain()
+            .map(|(_, running)| running)
+            .collect();
+        for running in all {
+            kill_group(running.group);
+            let _ = running.stop.send(());
+        }
+    }
+}
+
+impl Drop for PersonTunnels {
+    fn drop(&mut self) {
+        self.close_all();
+    }
+}
+
+/// Kills the process group `group` leads; on Windows the watcher's kill of
+/// the program itself is all there is.
+fn kill_group(group: Option<u32>) {
+    #[cfg(unix)]
+    if let Some(pid) = group
+        .and_then(|id| i32::try_from(id).ok())
+        .and_then(rustix::process::Pid::from_raw)
+    {
+        // Gone already when this fails.
+        let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
+    }
+    #[cfg(not(unix))]
+    let _ = group;
 }
 
 impl Tunnels for PersonTunnels {
@@ -152,8 +202,9 @@ impl Tunnels for PersonTunnels {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(id);
-        if let Some(stop) = stop {
-            let _ = stop.send(());
+        if let Some(running) = stop {
+            kill_group(running.group);
+            let _ = running.stop.send(());
         }
     }
 }
@@ -170,7 +221,10 @@ async fn run(
     limit: Duration,
     ended: Box<dyn FnOnce() + Send>,
 ) -> Result<String> {
-    let mut child = Command::new(&path)
+    let mut command = Command::new(&path);
+    #[cfg(unix)]
+    command.process_group(0);
+    let mut child = command
         .args(args)
         .env(
             "PATH",
@@ -202,6 +256,10 @@ async fn run(
         None
     })
     .await;
+    if !matches!(found, Ok(Some(_))) {
+        // A wrapper's own children go too; `kill_on_drop` ends the program.
+        kill_group(child.id());
+    }
     let link = match found {
         Ok(Some(link)) => link,
         Ok(None) => {
@@ -224,17 +282,20 @@ async fn run(
         }
     };
     let (stop, stopped) = oneshot::channel();
+    let group = child.id();
     if let Some(old) = open
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .insert(id.clone(), stop)
+        .insert(id.clone(), Running { stop, group })
     {
-        let _ = old.send(());
+        kill_group(old.group);
+        let _ = old.stop.send(());
     }
     tokio::spawn(watch(
         Arc::clone(open),
         id.clone(),
         child,
+        group,
         read,
         stopped,
         ended,
@@ -266,6 +327,7 @@ async fn watch(
     open: Open,
     id: TunnelId,
     mut child: Child,
+    group: Option<u32>,
     mut read: mpsc::UnboundedReceiver<String>,
     stopped: oneshot::Receiver<()>,
     ended: Box<dyn FnOnce() + Send>,
@@ -274,10 +336,14 @@ async fn watch(
     let drain = async { while read.recv().await.is_some() {} };
     tokio::select! {
         _ = child.wait() => {
+            // What a wrapper started goes with it. The group's id is not
+            // reused while any of it lives.
+            kill_group(group);
             open.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
             ended();
         }
         _ = stopped => {
+            kill_group(child.id());
             let _ = child.kill().await;
         }
         () = async { drain.await; std::future::pending::<()>().await } => {}
