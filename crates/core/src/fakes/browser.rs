@@ -76,6 +76,8 @@ pub struct FakePage {
     pub storage_ops: Vec<StorageOp>,
     /// What `locate` answers, by ref; any other ref is not found.
     pub located: BTreeMap<String, Located>,
+    /// Every `locate`, as the ref and whether it might scroll.
+    pub locates: Vec<(String, bool)>,
 }
 
 /// `scheme://host[:port]` of a URL.
@@ -228,6 +230,7 @@ impl Browser for FakeBrowser {
                 stored: BTreeMap::new(),
                 storage_ops: Vec::new(),
                 located: BTreeMap::new(),
+                locates: Vec::new(),
             };
             lock(&self.pages).insert(id, page);
             sink.page(info.clone());
@@ -312,11 +315,13 @@ impl Browser for FakeBrowser {
         })
     }
 
-    fn locate(&self, page: &PageId, target: &str, _: bool) -> BoxFuture<'_, Result<Located>> {
-        let found = self
-            .page(page)
-            .and_then(|p| p.located.get(target).cloned())
-            .ok_or_else(|| not_found(format!("ref {target}")));
+    fn locate(&self, page: &PageId, target: &str, scroll: bool) -> BoxFuture<'_, Result<Located>> {
+        let mut found = None;
+        let _ = self.change(page, |p| {
+            p.locates.push((target.to_owned(), scroll));
+            found = p.located.get(target).cloned();
+        });
+        let found = found.ok_or_else(|| not_found(format!("ref {target}")));
         Box::pin(async move { found })
     }
 

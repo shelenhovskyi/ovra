@@ -12,14 +12,18 @@ agent does on a page as it does it, without reading the conversation.
 - **Follow** (a toggle beside Take over and Pick, on by default) moves the
   pane to the page an agent acts on. A step in another session takes the
   pane only after the shown session has been quiet for 5 s, so two agents
-  at work do not toss it back and forth. Follow never leaves a page the
-  person took over.
+  at work do not toss it back and forth. For 5 s after the person picks a
+  page or session, opens one or uses Try it, no step moves the pane.
+  Steps from before the pane showed never move it. Follow never leaves a
+  page the person took over.
 - **Take over** (already there) gives the person the page's mouse and keys.
 
 ## How
 
-- `Browser::locate(page, ref)`: the element's middle in viewport pixels,
-  scrolled into view, and its accessible name (or role). The snapshot keeps
+- `Browser::locate(page, ref, scroll)`: the element's middle in viewport
+  pixels and its accessible name (or role). It scrolls the element into
+  view first only for steps that scroll it anyway (not type or select),
+  so watching never changes what the page sees. The snapshot keeps
   each ref's name; the real browser reads the box over CDP.
 - Before each `browser_*` step that the person can see (navigate, back,
   forward, reload, click, type, press, hover, tap, scroll, drag, select),

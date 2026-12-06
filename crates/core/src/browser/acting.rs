@@ -25,7 +25,8 @@ pub(super) async fn announce(core: &Core, caller: &ToolCaller, page: &PageId, ac
         .get(&caller.session)
         .is_some_and(|p| p.watched.contains(page));
     // Steps whose own act scrolls the element into view may scroll it
-    // first; typing and choosing do not, so locating them must not either.
+    // first. Choosing never scrolls and typing's focus only may, so
+    // locating them must not: watching never changes what the page sees.
     let scroll = !matches!(action, PageAction::Type { .. } | PageAction::Select { .. });
     let found = match target {
         Some(target) if watched => state.browser.locate(page, target, scroll).await.ok(),
@@ -81,6 +82,8 @@ fn caption(verb: &str, action: &PageAction, found: Option<&Located>) -> String {
         // "Types into" needs a what.
         (None, PageAction::Type { .. }) => "Types".into(),
         (None, PageAction::Select { .. }) => "Chooses an option".into(),
+        (None, PageAction::Hover { .. }) => "Points".into(),
+        (None, PageAction::Drag { .. }) => "Drags an element".into(),
         (None, _) => verb.to_owned(),
     }
 }

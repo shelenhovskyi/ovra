@@ -625,11 +625,22 @@ async fn the_person_watching_sees_what_the_agent_does_and_where() {
         target: "e9".into(),
     };
     assert!(f.core.browser_act(&me, &page, gone.clone()).await.is_ok());
-    assert_eq!(next(&mut rx, acting).await, ("Points at".into(), None));
+    assert_eq!(next(&mut rx, acting).await, ("Points".into(), None));
     assert_eq!(
         f.browser
             .page(&page)
             .and_then(|p| p.actions.last().cloned()),
         Some(gone)
     );
+
+    // Typing is located without scrolling; a click may scroll first.
+    let typed = PageAction::Type {
+        target: "e3".into(),
+        text: "x".into(),
+        submit: false,
+    };
+    assert!(f.core.browser_act(&me, &page, typed).await.is_ok());
+    let locates = f.browser.page(&page).map(|p| p.locates).unwrap_or_default();
+    let flags: Vec<bool> = locates.iter().map(|(_, scroll)| *scroll).collect();
+    assert_eq!(flags, [true, true, false]);
 }

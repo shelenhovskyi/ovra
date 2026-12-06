@@ -12,7 +12,7 @@ import type { Refusal } from "./refusal";
 export type NavigationAsk = { page: PageId; session: SessionId; origin: string; script?: boolean };
 
 /** How long an agent's step shows on its page, as the caption's fade in PageView. */
-export const STEP_SHOWN_MS = 3000;
+const STEP_SHOWN_MS = 3000;
 
 export class SessionBrowsers {
   /** Open pages by session, in the order the core lists them. */
