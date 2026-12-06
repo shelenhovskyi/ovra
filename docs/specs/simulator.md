@@ -43,7 +43,12 @@ version.
 - `simulator.input {device, input}` -> ok; `input` is `tap {x, y}`,
   `swipe {from_x, from_y, to_x, to_y}`, `text {text}`, `key {key, times}`
   (`return`, `backspace`, `delete`, `tab`, `escape`, arrows, `select_all`;
-  `times` 1 to 50) or `home`. Positions
+  `times` 1 to 50), `home`, or `touch {phase, x, y}` (`down`, `move`,
+  `up`: a finger the person holds, moved live through AXe's selected
+  input and its contact token in the input `axe serve`; the tab drags it
+  with the pointer and with the wheel or trackpad, shivers a still finger
+  by a point before `up` so iOS does not fling, and always lifts it, as a
+  contact left down keeps the simulator busy for AXe). Positions
   are ten-thousandths of the screen's width and height (0..=10000).
 
 - `simulator.crashes {device, seconds?}` -> `simulator.crashes {crashes}`:
@@ -131,7 +136,6 @@ person for now: it needs their password.
   (for example `lastBootedAt` in `simctl list --json`), so one stopped and
   started again elsewhere while nobody looked is not the project's.
 - Android emulators behind the same trait.
-- Faster frames (`simctl io recordVideo` to a stream) if polling is slow.
 - Shut down simulators Ovra booted when the project closes.
 - Backspace and other keys (AXe `key`).
 

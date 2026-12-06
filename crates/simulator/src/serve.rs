@@ -51,10 +51,18 @@ struct Slot {
 
 type Shared = Arc<tokio::sync::Mutex<Slot>>;
 
+/// Which of a device's two serve processes a call goes to: frames apart
+/// from input, so a finger's move never waits behind a screenshot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Lane {
+    Input,
+    Frames,
+}
+
 /// The serve processes, one per device, each used by one call at a time.
 #[derive(Debug, Default)]
 pub(crate) struct Serves {
-    slots: Mutex<HashMap<DeviceId, Shared>>,
+    slots: Mutex<HashMap<(DeviceId, Lane), Shared>>,
 }
 
 impl Serves {
@@ -65,6 +73,7 @@ impl Serves {
         &self,
         axe: &Path,
         device: &DeviceId,
+        lane: Lane,
         args: &[String],
         timeout: Duration,
     ) -> Result<Value, Failed> {
@@ -73,7 +82,7 @@ impl Serves {
             .slots
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .entry(device.clone())
+            .entry((device.clone(), lane))
             .or_default()
             .clone();
         let mut slot = slot.lock().await;
@@ -101,12 +110,12 @@ impl Serves {
         answer
     }
 
-    /// Stops the device's serve process, if any.
+    /// Stops the device's serve processes, if any.
     pub(crate) fn forget(&self, device: &DeviceId) {
         self.slots
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .remove(device);
+            .retain(|(d, _), _| d != device);
     }
 }
 

@@ -187,6 +187,22 @@ pub enum SimInput {
         times: u8,
     },
     Home,
+    /// One step of a finger the person holds on the screen: `down` puts it
+    /// there, `move` drags it (the screen follows at once), `up` lifts it.
+    Touch {
+        phase: TouchPhase,
+        x: u16,
+        y: u16,
+    },
+}
+
+/// Where a held finger is in its touch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TouchPhase {
+    Down,
+    Move,
+    Up,
 }
 
 /// The most presses of one key in one input.
@@ -218,7 +234,7 @@ impl SimInput {
     pub fn check(&self) -> Result<(), ProtocolError> {
         let on = |v: &u16| *v <= SCREEN_SPAN;
         let ok = match self {
-            Self::Tap { x, y } => on(x) && on(y),
+            Self::Tap { x, y } | Self::Touch { x, y, .. } => on(x) && on(y),
             Self::Swipe {
                 from_x,
                 from_y,
@@ -561,6 +577,7 @@ mod tests {
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Home }),
                 Request::Simulator(SimulatorRequest::Crashes { device: device(), seconds: 3600 }),
                 Request::Simulator(SimulatorRequest::UseXcodeTools { project: ProjectId("p".into()), on: true }),
+                Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Touch { phase: TouchPhase::Move, x: 1, y: 2 } }),
             ],
             "responses": [
                 Response::Simulator(SimulatorResponse::Status(SimulatorStatus {

@@ -104,6 +104,45 @@ pub(crate) fn type_stdin(device: &DeviceId) -> Vec<String> {
     strings(&["type", "--stdin", "--udid", device.as_str()])
 }
 
+/// A finger held on the screen through AXe's selected input: `down`
+/// without `token` puts one there (AXe answers its token), with `token`
+/// moves it; `up` lifts it. `screen` is the active screen's id and UUID.
+pub(crate) fn touch(
+    device: &DeviceId,
+    up: bool,
+    point: (u16, u16),
+    size: (f64, f64),
+    token: Option<&str>,
+    screen: Option<&(u64, String)>,
+) -> Vec<String> {
+    let mut args = vec![
+        "touch".into(),
+        "-x".into(),
+        at(point.0, size.0),
+        "-y".into(),
+        at(point.1, size.1),
+        if up { "--up" } else { "--down" }.into(),
+    ];
+    if let Some(token) = token {
+        args.extend(["--contact-token".into(), token.into()]);
+    }
+    args.extend(["--input-mode".into(), "selected".into()]);
+    if let Some((id, uuid)) = screen {
+        args.extend([
+            "--screen-id".into(),
+            id.to_string(),
+            "--screen-uuid".into(),
+            uuid.clone(),
+        ]);
+    }
+    args.extend(["--udid".into(), device.as_str().into()]);
+    args
+}
+
+pub(crate) fn displays(device: &DeviceId) -> Vec<String> {
+    strings(&["displays", "--udid", device.as_str()])
+}
+
 /// A position in ten-thousandths of `span` points, to one decimal.
 fn at(value: u16, span: f64) -> String {
     let points = f64::from(value) / f64::from(SCREEN_SPAN) * span;
@@ -136,6 +175,17 @@ pub(crate) fn input(device: &DeviceId, input: &SimInput, size: (f64, f64)) -> Ve
             at(*to_y, h),
         ],
         SimInput::Home => vec!["button".into(), "home".into()],
+        // A held finger goes through `touch()` with its token; on its own
+        // a step is a press at the point.
+        SimInput::Touch { x, y, .. } => vec![
+            "touch".into(),
+            "-x".into(),
+            at(*x, w),
+            "-y".into(),
+            at(*y, h),
+            "--down".into(),
+            "--up".into(),
+        ],
         // Command (227) + A (4).
         SimInput::Key {
             key: SimKey::SelectAll,

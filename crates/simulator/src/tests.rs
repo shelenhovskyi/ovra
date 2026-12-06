@@ -411,7 +411,13 @@ async fn serve_runs_lines_in_one_process_and_says_axes_errors() {
         let (serves, axe, phone) = (&serves, &axe, &phone);
         async move {
             serves
-                .call(axe, phone, &args, std::time::Duration::from_secs(2))
+                .call(
+                    axe,
+                    phone,
+                    super::serve::Lane::Input,
+                    &args,
+                    std::time::Duration::from_secs(2),
+                )
                 .await
         }
     };
@@ -433,7 +439,13 @@ async fn serve_runs_lines_in_one_process_and_says_axes_errors() {
         let (serves, axe, phone) = (&serves, &axe, &phone);
         async move {
             serves
-                .call(axe, phone, &args, std::time::Duration::from_millis(200))
+                .call(
+                    axe,
+                    phone,
+                    super::serve::Lane::Input,
+                    &args,
+                    std::time::Duration::from_millis(200),
+                )
                 .await
         }
     };
@@ -466,7 +478,13 @@ async fn a_serve_that_does_not_start_waits_before_the_next_try() {
     let ping = vec!["ping".to_owned()];
     for _ in 0..3 {
         let answer = serves
-            .call(&axe, &id(), &ping, std::time::Duration::from_secs(1))
+            .call(
+                &axe,
+                &id(),
+                super::serve::Lane::Input,
+                &ping,
+                std::time::Duration::from_secs(1),
+            )
             .await;
         assert_eq!(answer, Err(Failed::NotStarted));
     }
@@ -723,4 +741,72 @@ mod look {
         );
         assert!(none.is_empty());
     }
+/// A held finger: down answers a token, moves and up carry it, a second
+/// down lifts the first finger, and a move with none down is refused.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_held_finger_moves_with_its_token_and_is_always_lifted() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use ovra_core::protocol::ErrorCode;
+    use ovra_core::protocol::simulator::TouchPhase;
+
+    use super::serve::Serves;
+    use super::touch::Touches;
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let axe = dir.path().join("axe");
+    let log = dir.path().join("lines");
+    let ok = r#"{"didError":false,"data":{"result":{}}}"#;
+    let shown =
+        r#"{"didError":false,"data":{"result":{"activeScreen":{"id":1,"uuid":"E2EF-55"}}}}"#;
+    let down = r#"{"didError":false,"data":{"result":{"token":"AB-12"}}}"#;
+    let body = format!(
+        "#!/bin/sh\necho '{{\"didError\":false,\"data\":{{\"result\":{{\"ready\":true}}}}}}'\nwhile read -r line; do echo \"$line\" >> '{}'; case \"$line\" in displays*) echo '{shown}';; *--contact-token*) echo '{ok}';; *--down*) echo '{down}';; *) echo '{ok}';; esac; done\n",
+        log.display()
+    );
+    std::fs::write(&axe, body).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::set_permissions(&axe, std::fs::Permissions::from_mode(0o755))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let (serves, touches, phone) = (Serves::default(), Touches::default(), id());
+    let size = (400.0, 800.0);
+    let step = |phase, y| touches.touch(&serves, &axe, &phone, phase, (5_000, y), size);
+    let moved = step(TouchPhase::Move, 0).await.map_err(|e| e.code);
+    assert_eq!(moved, Err(ErrorCode::Conflict));
+    for (phase, y) in [
+        (TouchPhase::Down, 10_000),
+        (TouchPhase::Move, 5_000),
+        (TouchPhase::Down, 5_000),
+        (TouchPhase::Up, 0),
+        (TouchPhase::Up, 0),
+    ] {
+        step(phase, y).await.unwrap_or_else(|e| panic!("{e}"));
+    }
+    let lines = std::fs::read_to_string(&log).unwrap_or_default();
+    let selected = "--input-mode selected --screen-id 1 --screen-uuid E2EF-55";
+    assert_eq!(
+        lines.lines().collect::<Vec<_>>(),
+        [
+            "displays".to_owned(),
+            format!("touch -x 200.0 -y 800.0 --down {selected}"),
+            format!("touch -x 200.0 -y 400.0 --down --contact-token AB-12 {selected}"),
+            format!("touch -x 200.0 -y 400.0 --up --contact-token AB-12 {selected}"),
+            format!("touch -x 200.0 -y 400.0 --down {selected}"),
+            format!("touch -x 200.0 -y 0.0 --up --contact-token AB-12 {selected}"),
+        ]
+    );
+}
+
+#[test]
+fn axe_tokens_and_screens_are_plain_words() {
+    use serde_json::json;
+
+    use super::touch::{screen, token};
+    assert_eq!(
+        token(&json!({"token": "FF95-3B1E"})).as_deref(),
+        Some("FF95-3B1E")
+    );
+    assert_eq!(token(&json!({"token": "x' --udid y"})), None);
+    let shown = json!({"activeScreen": {"id": 1, "uuid": "E2EF855B-CFEA"}});
+    assert_eq!(screen(&shown), Some((1, "E2EF855B-CFEA".to_owned())));
+    assert_eq!(screen(&json!({})), None);
 }

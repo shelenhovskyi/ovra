@@ -3,11 +3,18 @@
 // iOS simulator's screen, refreshed while the tab shows. A click taps, a drag
 // swipes, typing goes in while the screen has the focus. With none running,
 // the simulators to start.
-import type { DeviceId, SimInput, SimScreen, SimulatorStatus } from "../lib/protocol/simulator";
+import {
+  type DeviceId,
+  SCREEN_SPAN,
+  type SimInput,
+  type SimScreen,
+  type SimulatorStatus,
+} from "../lib/protocol/simulator";
 import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
 import CrashLine from "./CrashLine.svelte";
-import { gesture, pressed, shownDevice, TEXT_FLUSH, typed } from "./model";
+import { Finger } from "./finger";
+import { gesture, onScreen, pressed, shownDevice, TEXT_FLUSH, typed } from "./model";
 
 let { status, project, onchanged }: { status: SimulatorStatus; project: string | null; onchanged: () => void } =
   $props();
@@ -147,10 +154,39 @@ const fit = $derived(
 let down: { x: number; y: number } | null = null;
 let shown = $state<HTMLImageElement>();
 
+/** A held finger, moved live while the pointer drags or the wheel scrolls; its steps never wait behind a key. */
+const finger = new Finger(async (input) => {
+  if (!device || !status.touch) return false;
+  installed = false;
+  try {
+    await transport.call({ method: "simulator.input", params: { device: device.id, input } });
+    return true;
+  } catch (err) {
+    // A failed down means an AXe without held touches: the drag becomes a swipe, said nowhere.
+    if (input.kind === "touch" && input.phase !== "down") error = message(err);
+    return false;
+  }
+});
+const live = () => status.touch && !finger.broken;
+$effect(() => () => finger.cancel());
+
+function point(event: { clientX: number; clientY: number }): { x: number; y: number } | null {
+  const rect = shown?.getBoundingClientRect();
+  return rect ? onScreen(rect, { x: event.clientX, y: event.clientY }) : null;
+}
+
 function press(event: PointerEvent): void {
   if (event.button !== 0 || !shown || event.target !== shown) return;
   down = { x: event.clientX, y: event.clientY };
   (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+  const at = point(event);
+  if (live() && at) finger.down(at);
+}
+
+function drag(event: PointerEvent): void {
+  if (!down || !live()) return;
+  const at = point(event);
+  if (at) finger.move(at);
 }
 
 function release(event: PointerEvent): void {
@@ -159,7 +195,28 @@ function release(event: PointerEvent): void {
   if (!from) return;
   const rect = shown?.getBoundingClientRect();
   if (!rect) return;
-  void send(gesture(rect, from, { x: event.clientX, y: event.clientY }));
+  if (live()) void finger.up(onScreen(rect, { x: event.clientX, y: event.clientY }));
+  // An AXe without held touches: the whole drag as one swipe.
+  else void send(gesture(rect, from, { x: event.clientX, y: event.clientY }));
+}
+
+function cancel(): void {
+  down = null;
+  finger.cancel();
+}
+
+/** A wheel or trackpad scrolls the app under the pointer, as on a phone. */
+function wheel(event: WheelEvent): void {
+  const rect = shown?.getBoundingClientRect();
+  if (!live() || !rect || rect.width === 0 || rect.height === 0 || event.target !== shown) return;
+  event.preventDefault();
+  // Lines and pages in CSS pixels, as browsers scroll them.
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? rect.height : 1;
+  const at = onScreen(rect, { x: event.clientX, y: event.clientY });
+  finger.wheel(at, {
+    x: ((event.deltaX * unit) / rect.width) * SCREEN_SPAN,
+    y: ((event.deltaY * unit) / rect.height) * SCREEN_SPAN,
+  });
 }
 
 // Keys typed close together go in as one text.
@@ -205,8 +262,15 @@ $effect(() => () => clearTimeout(flush));
       bind:clientWidth={stageWidth}
       bind:clientHeight={stageHeight}
       onpointerdown={press}
+      onpointermove={drag}
       onpointerup={release}
-      onpointercancel={() => (down = null)}
+      onpointercancel={cancel}
+      onblur={cancel}
+      {@attach (stage: HTMLElement) => {
+        // Not passive: the page must not scroll under a wheel that scrolls the phone.
+        stage.addEventListener("wheel", wheel, { passive: false });
+        return () => stage.removeEventListener("wheel", wheel);
+      }}
       onkeydown={key}
     >
       {#if screen}

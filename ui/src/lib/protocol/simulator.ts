@@ -46,7 +46,11 @@ export type SimInput =
   | { kind: "text"; text: string }
   /** `times` is 1 to 50, 1 when left out. */
   | { kind: "key"; key: SimKey; times?: number }
-  | { kind: "home" };
+  | { kind: "home" }
+  /** One step of a finger held on the screen: down, move (the screen follows at once), up. */
+  | { kind: "touch"; phase: TouchPhase; x: number; y: number };
+
+export type TouchPhase = "down" | "move" | "up";
 
 /** Hardware keys for editing and moving around a form. */
 export type SimKey =

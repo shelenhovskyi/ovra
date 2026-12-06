@@ -191,3 +191,33 @@ it("shows a crash that comes while the tab shows and hands it to the Coordinator
   expect(line()).toBeNull();
   handOffs.waiting = null;
 });
+
+it("drags a held finger live: down, moves, up, instead of one swipe after release", async () => {
+  vi.useFakeTimers();
+  const inputs: { kind: string; phase?: string }[] = [];
+  const transport: Transport = {
+    call: ((request: { method: string; params?: { input?: { kind: string; phase?: string } } }) => {
+      if (request.method === "simulator.input" && request.params?.input) inputs.push(request.params.input);
+      if (request.method === "simulator.input") return Promise.resolve({ type: "ok" });
+      if (request.method === "simulator.crashes") return Promise.resolve({ type: "simulator.crashes", data: { crashes: [] } });
+      return Promise.resolve({ type: "simulator.screen", data: { png: PNG, width: 9, height: 19 } });
+    }) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  app = mount(TestHost, {
+    target: document.body,
+    props: { transport, workspace: new Workspace(), status: running() },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  flushSync();
+  const screen = document.querySelector('[data-testid="simulator-screen"]');
+  if (screen) screen.getBoundingClientRect = () => ({ left: 0, top: 0, width: 90, height: 190 }) as DOMRect;
+  const pointer = (type: string, y: number) =>
+    new MouseEvent(type, { bubbles: true, button: 0, clientX: 45, clientY: y });
+  screen?.dispatchEvent(pointer("pointerdown", 150));
+  screen?.dispatchEvent(pointer("pointermove", 100));
+  await vi.advanceTimersByTimeAsync(0);
+  screen?.dispatchEvent(pointer("pointerup", 100));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(inputs.map((i) => `${i.kind} ${i.phase}`)).toEqual(["touch down", "touch move", "touch up"]);
+});

@@ -8,6 +8,7 @@ mod args;
 mod look;
 mod parse;
 mod serve;
+mod touch;
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -23,6 +24,7 @@ use ovra_core::protocol::simulator::{
 };
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{BoxFuture, Result, Simulators};
+use serve::Lane;
 use tokio::io::AsyncWriteExt as _;
 use tokio::process::Command;
 
@@ -35,9 +37,9 @@ const OPEN: &str = "/usr/bin/open";
 /// Booting can take a while on a cold Mac.
 const BOOT_TIMEOUT: Duration = Duration::from_secs(120);
 /// Everything else is quick: a hung screenshot must not stall the tab.
-const TIMEOUT: Duration = Duration::from_secs(15);
+pub(crate) const TIMEOUT: Duration = Duration::from_secs(15);
 /// A served call takes 30 to 90 ms; one that takes this long is lost.
-const SERVE_TIMEOUT: Duration = Duration::from_secs(3);
+pub(crate) const SERVE_TIMEOUT: Duration = Duration::from_secs(3);
 /// How long whether AXe works is believed: the tab asks every 3 s, and an
 /// AXe installed meanwhile is found within this.
 const AXE_RECHECK: Duration = Duration::from_secs(30);
@@ -69,12 +71,14 @@ pub struct XcodeSimulators {
     probing: tokio::sync::Mutex<()>,
     /// Held while Homebrew installs AXe, so a second press waits for it.
     installing: tokio::sync::Mutex<()>,
-    /// One `axe serve` per running device, for frames and input.
+    /// Two `axe serve` per running device, for frames and for input.
     serves: serve::Serves,
     /// Whether Xcode has its MCP bridge, and when that was asked.
     bridge: Mutex<Option<(Instant, bool)>>,
     /// Held while the bridge is looked for, so calls at once look once.
     bridging: tokio::sync::Mutex<()>,
+    /// The finger the person holds on each device, and its screen.
+    touches: touch::Touches,
 }
 
 impl XcodeSimulators {
@@ -90,7 +94,11 @@ impl XcodeSimulators {
     /// on its own.
     async fn axe_on(&self, device: &DeviceId, args: Vec<String>) -> Result<()> {
         let axe = self.working_axe().await.ok_or_else(no_axe)?;
-        match self.serves.call(&axe, device, &args, SERVE_TIMEOUT).await {
+        match self
+            .serves
+            .call(&axe, device, Lane::Input, &args, SERVE_TIMEOUT)
+            .await
+        {
             Ok(_) => Ok(()),
             Err(serve::Failed::Refused(said)) => Err(ProtocolError::new(
                 ErrorCode::Internal,
@@ -113,7 +121,10 @@ impl XcodeSimulators {
         let axe = self.working_axe().await?;
         let file = shot_file();
         let args = args::axe_screenshot(device, &file);
-        let taken = self.serves.call(&axe, device, &args, SERVE_TIMEOUT).await;
+        let taken = self
+            .serves
+            .call(&axe, device, Lane::Frames, &args, SERVE_TIMEOUT)
+            .await;
         let png = tokio::fs::read(&file).await;
         // Removing what may not exist: nothing to report.
         let _ = tokio::fs::remove_file(&file).await;
@@ -234,6 +245,7 @@ impl Simulators for XcodeSimulators {
         Box::pin(async move {
             self.lock().remove(device);
             self.serves.forget(device);
+            self.touches.forget(device);
             match self.simctl(args::shutdown(device)).await {
                 // simctl refuses a simulator that is not running: it is down.
                 Err(e) if e.message.contains("current state: Shutdown") => Ok(()),
@@ -295,9 +307,18 @@ impl Simulators for XcodeSimulators {
         Box::pin(async move {
             input.check()?;
             let size = match input {
-                SimInput::Tap { .. } | SimInput::Swipe { .. } => self.points(device).await?,
+                SimInput::Tap { .. } | SimInput::Swipe { .. } | SimInput::Touch { .. } => {
+                    self.points(device).await?
+                }
                 SimInput::Text { .. } | SimInput::Key { .. } | SimInput::Home => (0.0, 0.0),
             };
+            if let SimInput::Touch { phase, x, y } = input {
+                let axe = self.working_axe().await.ok_or_else(no_axe)?;
+                return self
+                    .touches
+                    .touch(&self.serves, &axe, device, *phase, (*x, *y), size)
+                    .await;
+            }
             self.axe_on(device, args::input(device, input, size)).await
         })
     }
@@ -772,7 +793,7 @@ where
 
 /// Runs `program` without a shell and with only absolute `PATH` entries;
 /// its standard output, or an error with what it wrote to standard error.
-async fn run(program: &Path, args: Vec<String>, timeout: Duration) -> Result<Vec<u8>> {
+pub(crate) async fn run(program: &Path, args: Vec<String>, timeout: Duration) -> Result<Vec<u8>> {
     run_with(program, args, timeout, None).await
 }
 
