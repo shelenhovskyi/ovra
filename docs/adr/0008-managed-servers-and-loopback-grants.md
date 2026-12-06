@@ -53,3 +53,14 @@ as the person) may start one; any other agent gets `unavailable`.
 origin than Ovra's) beside "Open in browser". With a sandbox nothing
 changes: pods never run without it. Never on a remote machine, where
 `localhost` names another computer.
+
+## Amendment (2026-12-06): Windows without pods
+
+The owner approved `docs/specs/auto-level.md` (ADR 0032), whose default 7
+is "dev servers on Windows as on macOS". Windows has no sandbox for
+servers and no Unix sockets to drive a pod over, so `ovra-servers` there
+runs no pod: `runs_unsandboxed` is true, and each server or setup step the
+core asks to run without a sandbox (`PodSpec::unsandboxed`: the person's
+starts and agents at Full access or Auto, as above) is a plain process in
+its folder, reached on the loopback, its process tree ended with
+`taskkill /T` (`crates/servers/src/direct.rs`). Anything else is refused.

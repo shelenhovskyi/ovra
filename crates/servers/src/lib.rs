@@ -7,8 +7,10 @@
 //! over `<pod dir>/control.sock` (`control`); each server port is reached
 //! through `<pod dir>/<port>.sock`, never through a host port. A work
 //! dir's setup steps (`docs/specs/worktree-setup.md`) run in the same pod,
-//! one after another, without a port. Without a sandbox (or a Unix
-//! system) nothing runs.
+//! one after another, without a port. Without a sandbox nothing runs,
+//! except what the core asks to run without one (`PodSpec::unsandboxed`):
+//! on a Mac in a pod as above, on Windows (no sandbox for servers, no Unix
+//! sockets) as plain processes on the loopback (`direct`).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -24,11 +26,12 @@ use ovra_core::services::{
 mod confine;
 #[cfg(unix)]
 mod control;
+#[cfg(any(not(unix), test))]
+mod direct;
 #[cfg(unix)]
 mod init;
 #[cfg(unix)]
 mod pods;
-#[cfg(unix)]
 mod ready;
 #[cfg(unix)]
 mod sockets;
@@ -103,6 +106,8 @@ fn too_long(dir: &Path) -> std::io::Error {
 pub struct PodServers {
     #[cfg(unix)]
     pods: pods::Pods,
+    #[cfg(not(unix))]
+    direct: direct::Direct,
 }
 
 impl PodServers {
@@ -114,6 +119,8 @@ impl PodServers {
         Self {
             #[cfg(unix)]
             pods: pods::Pods::new(sandbox, dir),
+            #[cfg(not(unix))]
+            direct: direct::Direct::default(),
         }
     }
 
@@ -172,42 +179,39 @@ impl DevServers for PodServers {
 }
 
 #[cfg(not(unix))]
-const NO_PODS: &str = "managed servers need a sandbox, and this system has none yet";
-
-#[cfg(not(unix))]
 impl DevServers for PodServers {
     fn status(&self) -> SandboxStatus {
         SandboxStatus::Unavailable {
-            reason: NO_PODS.into(),
+            reason: "this system has no sandbox for servers yet".into(),
         }
     }
 
-    fn start(&self, _: &PodSpec, _: DevServerSpec, _: Arc<dyn ServerSink>) -> Result<()> {
-        Err(unavailable())
+    fn start(&self, pod: &PodSpec, server: DevServerSpec, sink: Arc<dyn ServerSink>) -> Result<()> {
+        self.direct.start(pod, server, sink)
     }
 
-    fn stop(&self, _: &ServerId, _: Duration) {}
+    fn stop(&self, id: &ServerId, grace: Duration) {
+        self.direct.stop(id, grace);
+    }
 
-    fn connect(&self, _: PathBuf, _: u16) -> BoxFuture<'_, Result<PodConn>> {
-        Box::pin(async { Err(unavailable()) })
+    fn connect(&self, work_dir: PathBuf, port: u16) -> BoxFuture<'_, Result<PodConn>> {
+        Box::pin(self.direct.connect(work_dir, port))
     }
 
     fn setup(
         &self,
-        _: &PodSpec,
-        _: Vec<SetupStep>,
-        _: Arc<dyn SetupSink>,
+        pod: &PodSpec,
+        steps: Vec<SetupStep>,
+        sink: Arc<dyn SetupSink>,
     ) -> BoxFuture<'_, Result<SetupEnd>> {
-        Box::pin(async { Err(unavailable()) })
+        Box::pin(self.direct.setup(pod.clone(), steps, sink))
     }
 
-    fn pod_ended(&self, _: PathBuf) -> BoxFuture<'_, ()> {
-        Box::pin(async {})
+    fn pod_ended(&self, work_dir: PathBuf) -> BoxFuture<'_, ()> {
+        Box::pin(self.direct.ended(work_dir))
     }
-}
 
-#[cfg(not(unix))]
-fn unavailable() -> ovra_core::protocol::ProtocolError {
-    use ovra_core::protocol::{ErrorCode, ProtocolError};
-    ProtocolError::new(ErrorCode::Unavailable, NO_PODS)
+    fn runs_unsandboxed(&self) -> bool {
+        true
+    }
 }

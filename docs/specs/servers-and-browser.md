@@ -259,6 +259,16 @@ definitions are kept for this run of Ovra. The check covers
 code agents can edit (package scripts, build scripts) as the person, and
 `confirm` is no secret, so it holds only as long as the core's socket is
 the person's alone.
+On Windows (2026-12-06, `docs/specs/auto-level.md` default 7) the same
+rules hold, with no pod at all: Windows has no sandbox for servers and no
+Unix sockets to drive one over, so each server and setup step is a plain
+process in its folder, as the person's own terminal would start it (a bare
+`pnpm` found in `PATH`'s absolute folders with `PATHEXT`, never in the work
+dir; `./dev.cmd` in its own folder). A port another program already holds
+is refused, so nothing else answers in a server's place. Its port is
+reached on the loopback; a stop asks its process tree to end (`taskkill /T`) and ends it
+by force after the grace. A grandchild whose parent already exited is
+outside that tree and can outlive the stop.
 In the app, "New window" shows the page in a window of its own
 (`app/src/preview.rs`): one per port, the window stays on loopback pages,
 no capability (so none of Ovra's commands), no new windows or downloads,
