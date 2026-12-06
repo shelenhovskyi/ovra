@@ -490,6 +490,9 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             Some(ovra_remote::Asset::new(path, asset.bytes))
         }),
     ));
+    // Kept to close every public link the moment the app quits.
+    let tunnels = Arc::new(ovra_tunnel::PersonTunnels::default());
+    app.manage(Arc::clone(&tunnels));
     let core = Core::builder("tauri")
         .secrets(secrets.clone())
         .projects(store.clone())
@@ -505,7 +508,7 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .extensions(Arc::new(ovra_ext_host::ExtHost::open(&data_dir)?))
         .simulators(Arc::new(ovra_simulator::XcodeSimulators::new()))
         .databases(Arc::new(ovra_db::PersonDatabases))
-        .tunnels(Arc::new(ovra_tunnel::PersonTunnels::default()))
+        .tunnels(tunnels.clone())
         .worktrees_dir(data_dir.join("worktrees"))
         .data_dir(data_dir.clone())
         .ide_tools(Arc::new(IdeServer::new()))
@@ -760,10 +763,13 @@ fn main() {
             {
                 api.prevent_exit();
             }
-            if let tauri::RunEvent::Exit = event
-                && let Some(dir) = app.try_state::<ServersDir>()
-            {
-                let _ = std::fs::remove_dir_all(&dir.0);
+            if let tauri::RunEvent::Exit = event {
+                if let Some(tunnels) = app.try_state::<Arc<ovra_tunnel::PersonTunnels>>() {
+                    tunnels.close_all();
+                }
+                if let Some(dir) = app.try_state::<ServersDir>() {
+                    let _ = std::fs::remove_dir_all(&dir.0);
+                }
             }
         }),
         Err(err) => {

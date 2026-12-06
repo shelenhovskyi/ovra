@@ -223,6 +223,7 @@ async fn serve() -> anyhow::Result<()> {
     // Dropped last, after the core and its pods.
     let (dev_servers, _servers_dir) = dev_servers(&args)?;
     let (remote, restore) = phone_access(&args);
+    let tunnels = Arc::new(ovra_tunnel::PersonTunnels::default());
     let core = services(&args, Core::builder("headless"), dev_servers)?
         .opener(Arc::new(SystemOpener::new()))
         .keep_awake(keep_awake(&args))
@@ -232,7 +233,7 @@ async fn serve() -> anyhow::Result<()> {
         ))
         .simulators(simulators(&args))
         .databases(Arc::new(ovra_db::PersonDatabases))
-        .tunnels(Arc::new(ovra_tunnel::PersonTunnels::default()))
+        .tunnels(tunnels.clone())
         .remote(remote)
         .build();
     // Work the last run left mid-turn goes on by itself.
@@ -264,6 +265,7 @@ async fn serve() -> anyhow::Result<()> {
             let _ = tokio::signal::ctrl_c().await;
         })
         .await?;
+    tunnels.close_all();
     Ok(())
 }
 
