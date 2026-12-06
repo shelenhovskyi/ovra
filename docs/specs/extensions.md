@@ -403,7 +403,7 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
 - `crates/core/src/ext/`: manifest parsing and checks (pure), sentences,
   the event fold, `protocol/ext.rs` (`ext.list`, `ext.inspect`,
   `ext.add`, `ext.remove`, `ext.undo_remove`, `ext.set`,
-  `ext.set_unsandboxed`, `ext.settings`,
+  `ext.set_unsandboxed`, `ext.set_setting`, `ext.commands`, `ext.run`,
   `ext.format`, `ext.lint`; event `ext.changed`) and its `.ts` twin.
 - Trait `Extensions` in `services.rs` (folder copy, listing and
   storage only), fake in `fakes.rs`, real one in a new crate
