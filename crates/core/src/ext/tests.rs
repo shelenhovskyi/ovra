@@ -665,3 +665,6 @@ fn each_field_that_adds_reach_asks_again() {
         "a viewer that now writes"
     );
 }
+
+#[path = "agent_side/manifest_tests.rs"]
+mod agent_side;

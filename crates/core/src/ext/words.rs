@@ -6,7 +6,8 @@
 use super::manifest::{Event, Manifest};
 
 /// One sentence per thing the extension brings, in the manifest's order:
-/// languages, formatters, linters, screens, commands, background.
+/// languages, formatters, linters, screens, commands, background, agent
+/// tools and server, log sources, side tab.
 pub fn sentences(m: &Manifest) -> Vec<String> {
     let mut out = Vec::new();
     for l in &m.languages {
@@ -70,7 +71,54 @@ pub fn sentences(m: &Manifest) -> Vec<String> {
             ));
         }
     }
+    for t in &m.agent_tools {
+        let when = if t.reads {
+            "without asking"
+        } else {
+            "when the task's access allows it"
+        };
+        out.push(format!(
+            "Gives agents the tool \"{}\". It runs `{}` in the task's folder {when}.",
+            t.name,
+            agent_line(&t.run.program, &t.run.args)
+        ));
+    }
+    if let Some(server) = &m.agent_server {
+        out.push(format!(
+            "Gives agents the tools of the MCP server `{}`, which runs with the agent's rights.",
+            agent_line(&server.program, &server.args)
+        ));
+    }
+    for l in &m.log_sources {
+        out.push(format!(
+            "Adds \"{}\" to Logs. It runs `{}` in the project's folder when you start it.",
+            l.name,
+            line(&l.run.program, &l.run.args)
+        ));
+    }
+    if let Some(tab) = &m.side_tab {
+        out.push(format!(
+            "Adds the side tab \"{}\". It sees no file.",
+            tab.title
+        ));
+    }
     out
+}
+
+/// An agent tool's or server's line: an input reads as `<name>`, the
+/// extension's folder as `<extension>`.
+pub(super) fn agent_line(program: &str, args: &[String]) -> String {
+    let args: Vec<String> = args
+        .iter()
+        .map(|a| {
+            let a = a.replace(super::EXT_PLACEHOLDER, "<extension>");
+            match a.strip_prefix("${").and_then(|r| r.strip_suffix('}')) {
+                Some(name) => format!("<{name}>"),
+                None => a,
+            }
+        })
+        .collect();
+    line(program, &args)
 }
 
 /// A command line as the person would type it; `${file}` reads as

@@ -57,6 +57,76 @@ pub struct Manifest {
     pub settings: Vec<Setting>,
     #[serde(default)]
     pub background: Option<Background>,
+    /// Tools agents get from this extension (level 1).
+    #[serde(default)]
+    pub agent_tools: Vec<AgentTool>,
+    /// The extension's own MCP server, passed to agents (level 1).
+    #[serde(default)]
+    pub agent_server: Option<Run>,
+    /// Commands whose output the Logs tab shows.
+    #[serde(default)]
+    pub log_sources: Vec<LogSource>,
+    /// A screen shown as a side panel tab, with no file (level 4).
+    #[serde(default)]
+    pub side_tab: Option<SideTab>,
+}
+
+/// Level 1: a tool agents get, a program with arguments run without a
+/// shell. `${<input>}` stands for a whole argument, `${ext}` for the
+/// extension's folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgentTool {
+    /// `[a-z][a-z0-9_]`, at most 40, no `__`.
+    pub name: String,
+    /// One line the agent reads, at most 120 characters.
+    pub description: String,
+    pub run: Run,
+    #[serde(default)]
+    pub inputs: Vec<ToolInput>,
+    /// It only reads: it runs without asking.
+    #[serde(default)]
+    pub reads: bool,
+}
+
+/// One input of an agent tool.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ToolInput {
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(rename = "type", default)]
+    pub kind: InputKind,
+    /// Used when the agent passes none; without one the input is required.
+    #[serde(default)]
+    pub default: Option<String>,
+}
+
+/// What an agent tool's input holds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InputKind {
+    #[default]
+    String,
+    Number,
+}
+
+/// A command whose output is a source in the Logs tab.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LogSource {
+    pub name: String,
+    pub run: Run,
+}
+
+/// Level 4 without a file: a side panel tab.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SideTab {
+    pub title: String,
+    /// The tab's HTML, inside the extension's folder.
+    pub entry: String,
 }
 
 /// Level 2: a language server for some file names.
@@ -265,6 +335,8 @@ impl Manifest {
             ("viewers", self.viewers.len()),
             ("commands", self.commands.len()),
             ("settings", self.settings.len()),
+            ("agent_tools", self.agent_tools.len()),
+            ("log_sources", self.log_sources.len()),
         ] {
             if len > MAX_ENTRIES {
                 return Err(refuse(field, "more than 32 entries"));
@@ -319,7 +391,134 @@ impl Manifest {
         if let Some(b) = &self.background {
             check_background(b)?;
         }
+        check_agent_tools(&self.agent_tools)?;
+        if let Some(server) = &self.agent_server {
+            check_program("agent_server.program", &server.program)?;
+            check_agent_args("agent_server.args", &server.args, &[])?;
+        }
+        for (i, l) in self.log_sources.iter().enumerate() {
+            let at = format!("log_sources[{i}]");
+            check_label(&format!("{at}.name"), &l.name, builtin)?;
+            if self.log_sources[..i].iter().any(|o| o.name == l.name) {
+                return Err(refuse(&format!("{at}.name"), "used twice"));
+            }
+            check_program(&format!("{at}.run.program"), &l.run.program)?;
+            check_args(&format!("{at}.run.args"), &l.run.args, false)?;
+        }
+        if let Some(tab) = &self.side_tab {
+            check_label("side_tab.title", &tab.title, builtin)?;
+            check_entry("side_tab.entry", &tab.entry)?;
+            if !tab.entry.to_ascii_lowercase().ends_with(".html") {
+                return Err(refuse("side_tab.entry", "an .html file"));
+            }
+        }
         Ok(())
+    }
+}
+
+/// The placeholder for the extension's folder, in agent tools' and the
+/// agent server's arguments.
+pub const EXT_PLACEHOLDER: &str = "${ext}";
+
+/// Whether `name` is a plain lower-case name: `[a-z][a-z0-9_]`, at most
+/// 40, no `__` (it splits an MCP tool's name from its server's).
+fn plain_name(name: &str) -> bool {
+    name.len() <= 40
+        && name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        && !name.contains("__")
+        && !name.ends_with('_')
+}
+
+fn check_agent_tools(tools: &[AgentTool]) -> Checked {
+    for (i, t) in tools.iter().enumerate() {
+        let at = format!("agent_tools[{i}]");
+        if !plain_name(&t.name) {
+            return Err(refuse(
+                &format!("{at}.name"),
+                "a-z first, then a-z, 0-9 and _ (no __), at most 40",
+            ));
+        }
+        if tools[..i].iter().any(|o| o.name == t.name) {
+            return Err(refuse(&format!("{at}.name"), "used twice"));
+        }
+        check_text(&format!("{at}.description"), &t.description, 1, 120)?;
+        check_program(&format!("{at}.run.program"), &t.run.program)?;
+        if t.inputs.len() > 16 {
+            return Err(refuse(&format!("{at}.inputs"), "more than 16"));
+        }
+        let mut names = Vec::new();
+        for (j, input) in t.inputs.iter().enumerate() {
+            let field = format!("{at}.inputs[{j}]");
+            if !plain_name(&input.name) || input.name == "ext" {
+                return Err(refuse(
+                    &format!("{field}.name"),
+                    "a-z first, then a-z, 0-9 and _ (no __), not \"ext\"",
+                ));
+            }
+            if names.contains(&input.name.as_str()) {
+                return Err(refuse(&format!("{field}.name"), "used twice"));
+            }
+            names.push(&input.name);
+            check_text(&format!("{field}.description"), &input.description, 0, 120)?;
+            if let Some(d) = &input.default
+                && !input_fits(input.kind, d)
+            {
+                return Err(refuse(
+                    &format!("{field}.default"),
+                    "does not fit the input",
+                ));
+            }
+        }
+        check_agent_args(&format!("{at}.run.args"), &t.run.args, &names)?;
+    }
+    Ok(())
+}
+
+/// Arguments of an agent tool or server: `${ext}` anywhere, an input's
+/// `${name}` only as a whole argument, no other placeholder.
+fn check_agent_args(field: &str, args: &[String], inputs: &[&str]) -> Checked {
+    // Each placeholder that may be there reads as a plain word, so the
+    // common check refuses any other `${`.
+    let plain: Vec<String> = args
+        .iter()
+        .map(|a| {
+            if inputs.iter().any(|i| *a == format!("${{{i}}}")) {
+                "x".to_owned()
+            } else {
+                a.replace(EXT_PLACEHOLDER, "x")
+            }
+        })
+        .collect();
+    if plain.iter().any(|a| a.contains("${")) {
+        return Err(refuse(
+            field,
+            "the placeholders are ${ext} and an input's ${name} as a whole argument",
+        ));
+    }
+    check_args(field, &plain, false)?;
+    if args.iter().any(|a| a.chars().any(hidden)) {
+        return Err(refuse(field, "control, direction or invisible characters"));
+    }
+    Ok(())
+}
+
+/// Whether an agent's `value` may stand for an input of `kind`: at most
+/// 1,000 bytes, no control, direction or invisible character, never
+/// starting with `-` (it would read as an option); a number is digits
+/// with at most one dot.
+pub fn input_fits(kind: InputKind, value: &str) -> bool {
+    let ok =
+        value.len() <= MAX_TEXT_SETTING && !value.starts_with('-') && !value.chars().any(hidden);
+    ok && match kind {
+        InputKind::String => true,
+        InputKind::Number => {
+            !value.is_empty()
+                && value.chars().all(|c| c.is_ascii_digit() || c == '.')
+                && value.matches('.').count() <= 1
+        }
     }
 }
 

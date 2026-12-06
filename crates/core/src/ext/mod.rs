@@ -19,9 +19,10 @@ mod words;
 
 pub use accepted::{Accepted, AcceptedExt};
 pub use manifest::{
-    Background, BackgroundRun, Command, Event, Formatter, Language, LintOutput, Linter,
-    MANIFEST_FILE, MAX_MANIFEST_BYTES, Manifest, ManifestError, Run, Server, Setting, SettingKind,
-    Viewer, folder_path_ok, viewer_may_open,
+    AgentTool, Background, BackgroundRun, Command, EXT_PLACEHOLDER, Event, Formatter, InputKind,
+    Language, LintOutput, Linter, LogSource, MANIFEST_FILE, MAX_MANIFEST_BYTES, Manifest,
+    ManifestError, Run, Server, Setting, SettingKind, SideTab, ToolInput, Viewer, folder_path_ok,
+    input_fits, viewer_may_open,
 };
 pub use reach::adds_reach;
 pub use screens::{OpenedScreen, ScreenFile, ScreensHere};

@@ -3,7 +3,7 @@
 //! `description` and the settings form may change quietly; any other
 //! difference counts as more reach unless it only takes something away.
 
-use super::manifest::{Background, Formatter, Language, Linter, Manifest, Viewer};
+use super::manifest::{AgentTool, Background, Formatter, Language, Linter, Manifest, Viewer};
 
 /// Whether `new` may do anything `accepted` could not: then the person
 /// reads the sentences and presses Add again. The caller compares two
@@ -27,6 +27,21 @@ pub fn adds_reach(accepted: &Manifest, new: &Manifest) -> bool {
             .all(|n| accepted.viewers.iter().any(|a| viewer(a, n)))
         || !new.commands.iter().all(|n| accepted.commands.contains(n))
         || background(accepted.background.as_ref(), new.background.as_ref())
+        || !new
+            .agent_tools
+            .iter()
+            .all(|n| accepted.agent_tools.iter().any(|a| agent_tool(a, n)))
+        || (new.agent_server.is_some() && new.agent_server != accepted.agent_server)
+        || !new
+            .log_sources
+            .iter()
+            .all(|n| accepted.log_sources.contains(n))
+        || (new.side_tab.is_some() && new.side_tab != accepted.side_tab)
+}
+
+/// Only the description may change quietly, and `reads` may go off.
+fn agent_tool(a: &AgentTool, n: &AgentTool) -> bool {
+    a.name == n.name && a.run == n.run && a.inputs == n.inputs && (a.reads || !n.reads)
 }
 
 /// Whether every pattern of `new` was in `accepted`.
