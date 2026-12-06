@@ -549,9 +549,6 @@ pub struct TermScreen {
 /// What a long run calls once it ends, with its exit code.
 pub type LongRunEnded = Box<dyn FnOnce(Option<i32>) + Send>;
 
-/// Commands Ovra runs for agents outside their process, each with its
-/// output in a log file (`docs/specs/long-runs.md`; implemented by
-/// `ovra-pty`). The core decides and wraps the command; this only runs it.
 /// A compose container of a project, as the person's docker lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContainerInfo {
@@ -574,12 +571,16 @@ pub trait ContainerSink: Send + Sync + Debug {
 /// the compose containers started from a project's folder, and what they
 /// write. Ovra never starts, stops or runs anything in them.
 pub trait Containers: Send + Sync + Debug {
-    /// Watches the containers of `root` for as long as Ovra runs; a second
-    /// call for the same root does nothing. Fails `unavailable` without
-    /// docker.
+    /// Watches the containers of `root` for as long as Ovra runs. A second
+    /// call for the same root hands its reports to the new `sink` (a
+    /// project added again), starting with the current list. Fails
+    /// `unavailable` without docker.
     fn watch(&self, root: &Path, sink: Arc<dyn ContainerSink>) -> Result<()>;
 }
 
+/// Commands Ovra runs for agents outside their process, each with its
+/// output in a log file (`docs/specs/long-runs.md`; implemented by
+/// `ovra-pty`). The core decides and wraps the command; this only runs it.
 pub trait LongRuns: Send + Sync + Debug {
     /// Starts `line` as it is (already in the sandbox when it must be),
     /// its output to the file `log`, made anew with its folder. `ended`

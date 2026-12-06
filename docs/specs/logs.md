@@ -96,10 +96,17 @@ emulators, compose containers, extensions'
   container. After a failed list (no docker daemon) it waits 30 s.
 - Watching starts the first time anyone (the person or an agent) reads the
   project's log with the project's own sources in scope, and lasts while
-  Ovra runs. Without `docker` on `PATH` it is tried again after 5 minutes.
+  Ovra runs. Without `docker` on `PATH` it is tried again after 5 minutes
+  (`docker` is looked up at each try). A project added again with the same
+  folder takes the watch over, starting with the current list.
 - Each running container is a project source `container:<name>`, labelled
   by its compose service. A stopped one gets a last line "Stopped" and
   ends. Workers in a copy of their own do not see them, as with the
   project's own servers.
-- Not yet: containers in the Monitor tab (CPU, memory) and a container
+- A line is cut at 64 KiB as it is read; docker's own errors ("No such
+  container") are left out. A stopped container's last lines still count.
+- Agents read container output as they read server output, as untrusted
+  data; a container that prints a connection string shows it to them.
+- Not yet: projects whose folders nest both match a container, and only the
+  first to read gets it; containers in the Monitor tab (CPU, memory) and a container
   that never stops being followed after Ovra closed the project.

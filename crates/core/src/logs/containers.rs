@@ -51,6 +51,7 @@ pub(super) fn watch(core: &Core, project: &ProjectId) {
         core: core.downgrade(),
         project: project.clone(),
         live: Mutex::new(BTreeSet::new()),
+        known: Mutex::new(BTreeSet::new()),
     });
     if core.containers().watch(&root, sink).is_err() {
         let refused = Watch::Refused(Instant::now());
@@ -64,6 +65,9 @@ struct Sink {
     project: ProjectId,
     /// Containers whose sources are live.
     live: Mutex<BTreeSet<String>>,
+    /// Every container that had a source: a stopped one's last lines may
+    /// come after the list said it stopped.
+    known: Mutex<BTreeSet<String>>,
 }
 
 impl Sink {
@@ -110,6 +114,7 @@ impl ContainerSink for Sink {
         live.retain(|n| running.contains_key(n.as_str()));
         for (name, container) in running {
             if live.insert(name.to_owned()) {
+                lock(&self.known).insert(name.to_owned());
                 logs.add(self.source(container), None);
             }
         }
@@ -119,7 +124,7 @@ impl ContainerSink for Sink {
         let Some(core) = self.core.upgrade() else {
             return;
         };
-        if !lock(&self.live).contains(name) {
+        if !lock(&self.known).contains(name) {
             return;
         }
         let id = NewSource {

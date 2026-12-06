@@ -410,4 +410,14 @@ async fn compose_containers_join_the_projects_log_once_someone_reads_it() {
         Some("Stopped")
     );
     assert!(page.sources.iter().all(|s| s.ended));
+
+    // Its last lines may come after the list said it stopped; when it runs
+    // again its source comes back with its lines.
+    sink.output("a-db-1", "exited with code 1".into());
+    sink.containers(vec![container("a-db-1", "db", true)]);
+    sink.output("a-db-1", "ready".into());
+    let page = read().expect("page");
+    let texts: Vec<&str> = page.entries.iter().map(|e| e.text.as_str()).collect();
+    assert_eq!(texts[1..], ["Stopped", "exited with code 1", "ready"]);
+    assert!(page.sources.iter().all(|s| !s.ended));
 }
