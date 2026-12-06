@@ -328,13 +328,14 @@ describe("ListShell", () => {
     expect(target.querySelector("main[data-testid=centre-place]")?.childElementCount).toBe(0);
     expect(pressEscape().defaultPrevented).toBe(true);
     expect(target.querySelector("[data-testid=row-panel]")).toBeNull();
-    // Mod+B hides the list; the side then lies over the whole window.
+    // Mod+B hides the list; the side then lies over the whole window, which
+    // measures the list and centre under it, so they keep their places.
     listCommands()
       .find((c) => c.id === "layout.list")
       ?.run();
     flushSync();
-    expect(target.querySelector(".places")?.classList.contains("no-list")).toBe(true);
     expect(workspace.side.width).toBe("full");
+    expect(target.querySelector(".places")?.classList.contains("no-list")).toBe(false);
     unmount(app);
     target.remove();
     layout.reset();

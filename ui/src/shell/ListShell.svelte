@@ -533,7 +533,7 @@ $effect(() => {
     inert={!!whole}
     data-side-full
     class:folding
-    class:no-list={!layout.list}
+    class:no-list={!layout.list && side.width !== "full"}
     class:quiet-pick={!parts.centre && !rowPanel}
     bind:clientHeight={placesHeight}
     bind:this={places}
