@@ -285,3 +285,19 @@ it("sets how many agents work at once in More settings and shows what the core k
   expect(sent).toEqual([5, 12]);
   expect(target.querySelector("[data-testid=agent-limit] [role=alert]")?.textContent).toContain("from 1 to 8");
 });
+
+it("keeps a plan from More settings, which names it while on", async () => {
+  const { core } = await show();
+  target.querySelector<HTMLButtonElement>("[data-testid=coordinator-more]")?.click();
+  flushSync();
+  const items = contextMenu.open?.entries.filter((e): e is MenuItem => !!e && e !== "separator") ?? [];
+  closeContextMenu();
+  await items[0]?.run();
+  await settle();
+  const keep = target.querySelector<HTMLInputElement>("[data-testid=setup-keep-plan]");
+  expect(keep?.checked).toBe(false);
+  keep?.click();
+  await settle();
+  expect(core.sent("coordinator.set_plan")[0]?.params).toEqual({ project: "p1", on: true });
+  expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("Keeps a plan");
+});

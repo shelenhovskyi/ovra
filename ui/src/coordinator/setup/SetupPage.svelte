@@ -10,6 +10,7 @@ import type { CatalogItem, Listed, Place, Project, Template } from "../../lib/pr
 import AgentLimitField from "../../settings/AgentLimitField.svelte";
 import { useOvra } from "../../shell/context";
 import Icon from "../../shell/Icon.svelte";
+import { coordinatorPlans } from "../memory/plan.svelte";
 import { coordinatorThread } from "../thread.svelte";
 import AccessRow from "./AccessRow.svelte";
 import Chips from "./Chips.svelte";
@@ -23,6 +24,8 @@ const { project }: { project: Project } = $props();
 const { transport } = useOvra();
 const threads = coordinatorThread(transport);
 const teams = team(transport);
+const plans = coordinatorPlans(transport);
+const keepsPlan = $derived(plans.plan(project.id)?.on ?? false);
 
 const setup = $derived(teams.setup(project.id));
 const own = $derived(setup ? custom(setup) : null);
@@ -30,7 +33,7 @@ const computers = $derived<readonly Choice<string>[]>(
   own === null ? COMPUTER : [...COMPUTER, ["custom", `Custom: ${own}`, `${own} agents at once, set in More settings.`]],
 );
 /** What More settings changes from the default, named on its folded row. */
-const differs = $derived(own === null ? [] : [`Agents at once: ${own}`]);
+const differs = $derived([...(own === null ? [] : [`Agents at once: ${own}`]), ...(keepsPlan ? ["Keeps a plan"] : [])]);
 
 /** The template in the sheet: a listed one, "new", or none. */
 let sheet = $state<Listed | "new" | null>(null);
@@ -43,7 +46,10 @@ const importable = $derived(
 
 $effect(() => {
   const id = project.id;
-  untrack(() => void loadSubagents(id));
+  untrack(() => {
+    void loadSubagents(id);
+    plans.load(id).catch(() => {});
+  });
 });
 
 async function loadSubagents(id: string): Promise<void> {
@@ -200,7 +206,18 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
             <summary
               >More settings{#if differs.length > 0}<span class="differs">{differs.join(" · ")}</span>{/if}</summary
             >
-            <div class="more-body"><AgentLimitField /></div>
+            <div class="more-body">
+              <AgentLimitField />
+              <label class="keep" title="The Coordinator keeps the goal, the stops on the way and what was not taken in .ovra/plan.md">
+                <input
+                  type="checkbox"
+                  checked={keepsPlan}
+                  data-testid="setup-keep-plan"
+                  onchange={(e) => void run(plans.setOn(project.id, e.currentTarget.checked))}
+                />
+                Keep a plan
+              </label>
+            </div>
           </details>
         {/if}
         {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -304,7 +321,15 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
   .more summary::before {
     margin-right: calc(var(--sp-1) - var(--sp-3));
   }
+  .keep {
+    display: flex;
+    gap: var(--gap-ctl);
+    align-items: center;
+  }
   .more-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
     margin-top: var(--sp-2);
   }
   .cloud {

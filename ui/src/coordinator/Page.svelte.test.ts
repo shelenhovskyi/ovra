@@ -836,3 +836,18 @@ it("says what came while the person was away from Ovra itself, from when they la
     "While you were away (9 hours): 1 done.",
   );
 });
+
+it("says each change of the plan in the conversation, and Change opens the plan's file", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const open = vi.spyOn(workspace, "openFile");
+  core.say("p1", { kind: "planned", text: "Added the stop “Login”" });
+  await settle();
+  const line = target.querySelector("[data-testid=coordinator-planned]");
+  expect(line?.textContent).toContain("Plan: Added the stop “Login”");
+  line?.querySelector("button")?.click();
+  expect(open).toHaveBeenCalledWith(".ovra/plan.md");
+});

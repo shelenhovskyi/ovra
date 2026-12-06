@@ -67,6 +67,8 @@ const sessions = agentSessions(transport);
 const needs = liveNeeds(transport);
 const reviews = reviewInbox(transport);
 const notes = coordinatorNotes(transport);
+/** Where the plan is kept (the core's `plan::FILE`): its Change opens it until the Plan page exists. */
+const PLAN_FILE = ".ovra/plan.md";
 
 const project = $derived(workspace.project);
 const all = $derived(project ? threads.entries(project.id) : []);
@@ -600,6 +602,13 @@ export function focus(): void {
             {#if entry.kind === "fresh"}
               <li class="divider" data-entry={entry.id} tabindex="-1" data-testid="coordinator-divider">
                 <p>New conversation</p>
+              </li>
+            {:else if entry.kind === "planned"}
+              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-planned" in:rise>
+                <p class="said-text">
+                  Plan: {entry.text}
+                  <button type="button" class="name" onclick={() => workspace.openFile(PLAN_FILE)}>Change</button>
+                </p>
               </li>
             {:else if entry.kind === "remembered"}
               {@const kept = keptNotes.some((n) => n.id === entry.note)}
