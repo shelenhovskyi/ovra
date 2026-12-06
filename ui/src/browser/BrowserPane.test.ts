@@ -62,10 +62,14 @@ async function settle() {
 const PAGE: PageInfo = { id: "pg1", session: "s1", url: "http://localhost:5173/", title: "Home" };
 const META: FrameMetadata = { width: 1280, height: 720, scroll_x: 0, scroll_y: 0 };
 
+/** The workspace of the latest `setup`. */
+let shell: Workspace;
+
 /** Shows the pane with one page that has had a frame, on screen. */
 async function setup(core = new FakeBrowserCore(), { frame = true } = {}) {
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  shell = workspace;
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   uninstall = installKeybindings(window, false, false);
   await settle();
@@ -448,6 +452,39 @@ describe("the agent browser", () => {
     core.pages("s1", [PAGE]);
     await settle();
     expect(mark()).toBeUndefined();
+  });
+
+  it("opens the project file an error's stack reaches by a source map", async () => {
+    const core = new FakeBrowserCore();
+    await setup(core);
+    const frame = (path: string, line: number) => ({
+      function: "add",
+      url: "http://localhost:5173/assets/app.js",
+      line: 2,
+      column: 3,
+      source: { path, line, column: 5 },
+    });
+    core.console.set("pg1", [
+      {
+        n: 1,
+        level: "error",
+        text: "Error: no cart",
+        stack: [frame("node_modules/x/a.js", 9), frame("src/cart.ts", 41)],
+      },
+      { n: 2, level: "error", text: "Error: far", stack: [frame("/abs/b.ts", 3)] },
+    ]);
+    await vi.advanceTimersByTimeAsync(3000);
+    await settle();
+    button("2 errors")?.click();
+    await settle();
+    const links = [...target.querySelectorAll<HTMLButtonElement>("[data-testid=browser-console] .place")];
+    expect(links.map((b) => b.textContent)).toEqual(["src/cart.ts:41"]);
+    links[0]?.click();
+    expect([shell.openPath, shell.mode, shell.reveal]).toEqual([
+      "src/cart.ts",
+      "edit",
+      { path: "src/cart.ts", line: 41, from: 4, to: 4 },
+    ]);
   });
 
   it("stops hit tests when the pane hides in pick mode", async () => {

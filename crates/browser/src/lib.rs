@@ -29,6 +29,7 @@ mod page;
 mod pick;
 mod session;
 mod snapshot;
+mod sourcemap;
 
 use launch::Launch;
 use page::Page;

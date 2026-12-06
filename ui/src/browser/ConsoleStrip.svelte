@@ -2,7 +2,8 @@
 // The errors and warnings the page logged, under it: nothing while there are
 // none, else one quiet line that opens them, with "Ask the agent to fix"
 // (a line in the reply box, sent by the person) and Clear. Read every few
-// seconds while the page can be seen.
+// seconds while the page can be seen. A line whose stack reaches a file of
+// the project by a source map opens it at that line.
 import type { ConsoleLine, PageInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import { browserPicks } from "./picks.svelte";
@@ -12,7 +13,7 @@ const EVERY_MS = 3000;
 
 let { page, visible }: { page: PageInfo; visible: boolean } = $props();
 
-const { transport } = useOvra();
+const { transport, workspace } = useOvra();
 const picks = browserPicks(transport);
 let lines = $state<ConsoleLine[]>([]);
 /** Lines up to this one were cleared. */
@@ -51,6 +52,13 @@ $effect(() => {
   };
 });
 
+/** The innermost call in a file of the project: relative, inside it, not a dependency's. */
+function place(line: ConsoleLine) {
+  return line.stack
+    ?.map((frame) => frame.source)
+    .find((s) => s && !s.path.startsWith("/") && !s.path.includes("..") && !s.path.includes("node_modules"));
+}
+
 function clear(): void {
   since = lines.at(-1)?.n ?? since;
   lines = [];
@@ -75,7 +83,19 @@ function ask(): void {
     {#if open}
       <ol aria-label="Errors and warnings the page logged">
         {#each lines as line (line.n)}
-          <li class={line.level}>{line.text}</li>
+          {@const at = place(line)}
+          <li class={line.level}>
+            {line.text}
+            {#if at}
+              <button
+                type="button"
+                class="place"
+                title="Open in the editor"
+                onclick={() => workspace.openFile(at.path, "edit", { line: at.line, from: at.column - 1, to: at.column - 1 })}
+                >{at.path}:{at.line}</button
+              >
+            {/if}
+          </li>
         {/each}
       </ol>
       <div class="actions">
@@ -114,6 +134,16 @@ function ask(): void {
   }
   li.error {
     color: var(--danger);
+  }
+  .place {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--accent);
+    text-decoration: underline;
+    cursor: pointer;
   }
   .actions {
     display: flex;

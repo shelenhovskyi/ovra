@@ -682,3 +682,67 @@ async fn the_real_chromium_answers_requests_conditions_and_storage() {
     assert_eq!(local, "{}");
     browser.end(&SessionId("data".into()));
 }
+
+/// A bundle whose source map says it came from `src/cart.ts`: the throw
+/// on its line 2 is line 41 of the original.
+const BUNDLE: &str = "function add() {\n  throw new Error('no cart');\n}\nsetTimeout(add, 10);\n//# sourceMappingURL=app.js.map\n";
+const BUNDLE_MAP: &str = r#"{"version":3,"sources":["../src/cart.ts"],"mappings":"AAAA;AAwCI"}"#;
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "runs the real Chromium: just browser-live"]
+async fn the_real_chromium_maps_an_errors_stack_to_the_source() {
+    let chromium = std::env::var_os("OVRA_BROWSER_LIVE").filter(|p| !p.is_empty());
+    let browser = ChromiumBrowser::new(Arc::new(PassThrough), chromium.map(Into::into));
+    let profile = SandboxProfile {
+        more_work_dirs: Vec::new(),
+        kind: ovra_core::services::ProfileKind::Browser,
+        agent_state: None,
+        project: None,
+        work_env: None,
+        grants: Vec::new(),
+        work_dir: std::env::temp_dir(),
+        work_dir_read_only: false,
+        read: Vec::new(),
+        write: Vec::new(),
+        expose: Vec::new(),
+        forward: Vec::new(),
+        network: ProfileNetwork::Blocked,
+    };
+    let (port, _) = serve(|path| match path {
+        "/assets/app.js" => BUNDLE.to_owned(),
+        "/assets/app.js.map" => BUNDLE_MAP.to_owned(),
+        _ => r#"<!doctype html><title>Stack</title><script src="/assets/app.js"></script>"#
+            .to_owned(),
+    });
+    let sink: Arc<dyn BrowserSink> = Arc::new(Sink::default());
+    let session = SessionId("stack".into());
+    let page = browser
+        .open(
+            session.clone(),
+            profile,
+            format!("http://127.0.0.1:{port}/"),
+            None,
+            sink,
+        )
+        .await
+        .expect("open")
+        .id;
+    let mut found = None;
+    for _ in 0..250 {
+        let logged = browser.console(&page, 0, 10).expect("console");
+        if let Some(e) = logged
+            .iter()
+            .find(|e| e.stack.first().is_some_and(|f| f.source.is_some()))
+        {
+            found = Some(e.clone());
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let error = found.expect("an error mapped to its source");
+    let top = &error.stack[0];
+    assert_eq!((top.function.as_str(), top.line), ("add", 2), "{top:?}");
+    let source = top.source.as_ref().expect("source");
+    assert_eq!((source.path.as_str(), source.line), ("src/cart.ts", 41));
+    browser.end(&session);
+}

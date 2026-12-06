@@ -24,6 +24,7 @@ mod element;
 mod metrics;
 mod more;
 mod route;
+mod stack;
 
 use element::stale;
 
@@ -95,6 +96,10 @@ struct State {
     routes_origin: Option<String>,
     /// What the agent made the page believe, as the person's marks.
     conditions: Vec<String>,
+    /// Scripts that name a source map: id to the script's URL and the map's.
+    scripts: std::collections::HashMap<String, (String, String)>,
+    /// Source maps read, by URL; `None` where one could not be read.
+    maps: std::collections::HashMap<String, Option<Arc<crate::sourcemap::SourceMap>>>,
 }
 
 #[derive(Debug)]
@@ -182,9 +187,13 @@ impl Page {
     /// Enables what the page reports, sizes its viewport and holds every
     /// document request, its frames' too, until the sink allows its origin.
     pub(crate) async fn prepare(&self, size: (u32, u32)) -> Result<()> {
-        for domain in ["Page", "Runtime", "Log", "Network", "DOM"] {
+        for domain in ["Page", "Runtime", "Log", "Network", "DOM", "Debugger"] {
             self.call(&format!("{domain}.enable"), json!({})).await?;
         }
+        // The debugger is on for scripts' source maps only: the page's
+        // `debugger` statements and breakpoints never stop it.
+        self.call("Debugger.setSkipAllPauses", json!({"skip": true}))
+            .await?;
         self.call("Fetch.enable", hold_documents(self.proxy_token.as_deref()))
             .await?;
         self.call("Network.setBypassServiceWorker", bypass())
@@ -224,7 +233,14 @@ impl Page {
                     state.world = None;
                 }
             }
-            method => lock(&self.state).logs.event(method, params),
+            "Debugger.scriptParsed" => self.script(params),
+            method => {
+                let unmapped = lock(&self.state).logs.event(method, params);
+                if let Some(unmapped) = unmapped {
+                    let page = self.clone();
+                    tokio::spawn(async move { page.map_stack(unmapped).await });
+                }
+            }
         }
     }
 

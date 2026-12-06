@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, VecDeque};
 
+use ovra_core::protocol::browser::{SourcePlace, StackFrame};
 use ovra_core::services::{Body, ConsoleEntry, NetworkEntry, RequestDetail};
 use serde_json::Value;
 
@@ -12,6 +13,54 @@ const RING: usize = 1000;
 
 /// A console message is cut to this many characters.
 const TEXT_LIMIT: usize = 4096;
+/// The innermost calls of a stack kept, and the longest URL or function
+/// name kept of one.
+const FRAMES_KEPT: usize = 10;
+const FRAME_TEXT: usize = 500;
+
+/// An error's or warning's calls still to be looked up in source maps:
+/// its number, and each call's script id, line and column from 0.
+#[derive(Debug)]
+pub(crate) struct Unmapped {
+    pub(crate) n: u64,
+    pub(crate) calls: Vec<(String, u32, u32)>,
+}
+
+/// The calls of CDP's `stackTrace`, innermost first, and the same as
+/// [`Unmapped`] calls.
+fn stack(trace: &Value) -> (Vec<StackFrame>, Vec<(String, u32, u32)>) {
+    let calls = trace["callFrames"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let number = |v: &Value| {
+        v.as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or_default()
+    };
+    let cut = |v: &Value| {
+        v.as_str()
+            .unwrap_or_default()
+            .chars()
+            .take(FRAME_TEXT)
+            .collect::<String>()
+    };
+    calls
+        .iter()
+        .take(FRAMES_KEPT)
+        .map(|c| {
+            let (line, column) = (number(&c["lineNumber"]), number(&c["columnNumber"]));
+            let frame = StackFrame {
+                function: cut(&c["functionName"]),
+                url: cut(&c["url"]),
+                line: line + 1,
+                column: column + 1,
+                source: None,
+            };
+            (frame, (cut(&c["scriptId"]), line, column))
+        })
+        .unzip()
+}
 /// A header value is kept to this many characters, a name to this many,
 /// and a request's first this many headers.
 const HEADER_LIMIT: usize = 8192;
@@ -144,13 +193,39 @@ fn after<T: Clone>(ring: &VecDeque<T>, n: impl Fn(&T) -> u64, since: u64, limit:
 
 impl Logs {
     fn log(&mut self, level: &str, text: String) {
+        self.logged(level, text, Vec::new());
+    }
+
+    fn logged(&mut self, level: &str, text: String, stack: Vec<StackFrame>) {
         self.console_n += 1;
         let entry = ConsoleEntry {
             n: self.console_n,
             level: level.to_owned(),
             text: text.chars().take(TEXT_LIMIT).collect(),
+            stack,
         };
         push(&mut self.console, entry);
+    }
+
+    /// An error or warning with its stack: kept, and its calls handed
+    /// back to be looked up in source maps.
+    fn thrown(&mut self, level: &str, text: String, trace: &Value) -> Option<Unmapped> {
+        let (frames, calls) = stack(trace);
+        self.logged(level, text, frames);
+        (!calls.is_empty()).then_some(Unmapped {
+            n: self.console_n,
+            calls,
+        })
+    }
+
+    /// Sets where the calls of message `n` are in the original sources;
+    /// nothing if it dropped out meanwhile.
+    pub(crate) fn mapped(&mut self, n: u64, places: Vec<Option<SourcePlace>>) {
+        if let Some(entry) = self.console.iter_mut().rev().find(|e| e.n == n) {
+            for (frame, place) in entry.stack.iter_mut().zip(places) {
+                frame.source = place;
+            }
+        }
     }
 
     fn entry(&mut self, id: &str) -> Option<&mut NetworkEntry> {
@@ -173,8 +248,9 @@ impl Logs {
         Some((entry, detail, latest))
     }
 
-    /// Takes in one event; any other event is ignored.
-    pub(crate) fn event(&mut self, method: &str, params: &Value) {
+    /// Takes in one event; any other event is ignored. An error or
+    /// warning with a stack hands back its calls to map.
+    pub(crate) fn event(&mut self, method: &str, params: &Value) -> Option<Unmapped> {
         match method {
             "Runtime.consoleAPICalled" => {
                 let level = match params["type"].as_str().unwrap_or_default() {
@@ -186,6 +262,9 @@ impl Logs {
                 };
                 let args = params["args"].as_array().into_iter().flatten();
                 let text: Vec<String> = args.map(shown).collect();
+                if matches!(level, "error" | "warning") {
+                    return self.thrown(level, text.join(" "), &params["stackTrace"]);
+                }
                 self.log(level, text.join(" "));
             }
             "Runtime.exceptionThrown" => {
@@ -194,7 +273,7 @@ impl Logs {
                     .as_str()
                     .or(details["text"].as_str())
                     .unwrap_or("an exception");
-                self.log("error", text.to_owned());
+                return self.thrown("error", text.to_owned(), &details["stackTrace"]);
             }
             "Log.entryAdded" => {
                 let entry = &params["entry"];
@@ -306,6 +385,7 @@ impl Logs {
             }
             _ => {}
         }
+        None
     }
 
     pub(crate) fn console(&self, since: u64, limit: usize) -> Vec<ConsoleEntry> {
@@ -395,6 +475,37 @@ mod tests {
             })
             .collect();
         insta::assert_debug_snapshot!(network);
+    }
+
+    #[test]
+    fn an_errors_stack_is_kept_and_mapped_later() {
+        let mut logs = Logs::default();
+        let trace = json!({"callFrames": [
+            {"functionName": "add", "scriptId": "7", "url": "http://a/app.js", "lineNumber": 1, "columnNumber": 2},
+            {"functionName": "", "scriptId": "7", "url": "http://a/app.js", "lineNumber": 3, "columnNumber": 0},
+        ]});
+        let thrown = json!({"exceptionDetails": {"text": "Uncaught", "stackTrace": trace}});
+        let unmapped = logs.event("Runtime.exceptionThrown", &thrown);
+        let unmapped = unmapped.expect("calls to map");
+        assert_eq!(
+            unmapped.calls,
+            [("7".to_owned(), 1, 2), ("7".to_owned(), 3, 0)]
+        );
+        // A plain log keeps no stack.
+        let log = json!({"type": "log", "args": [], "stackTrace": trace});
+        assert!(logs.event("Runtime.consoleAPICalled", &log).is_none());
+        let place = SourcePlace {
+            path: "src/cart.ts".into(),
+            line: 41,
+            column: 5,
+        };
+        logs.mapped(unmapped.n, vec![Some(place.clone()), None]);
+        let stack = &logs.console(0, 1)[0].stack;
+        assert_eq!((stack[0].line, stack[0].column), (2, 3));
+        assert_eq!(
+            (stack[0].source.as_ref(), stack[1].source.as_ref()),
+            (Some(&place), None)
+        );
     }
 
     #[test]
