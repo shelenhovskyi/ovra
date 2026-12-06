@@ -17,6 +17,7 @@ pub mod fs;
 pub mod git;
 pub mod info;
 pub mod levels;
+pub mod logs;
 pub mod lsp;
 pub mod netproxy;
 pub mod open;
@@ -80,6 +81,7 @@ pub enum Request {
     Simulator(simulator::SimulatorRequest),
     Ext(ext::ExtRequest),
     Team(team::TeamRequest),
+    Logs(logs::LogsRequest),
 }
 
 /// The core's answer to a [`Request`]. Wire form: `{"type": "<domain>.<name>", "data": ...}`.
@@ -118,6 +120,7 @@ pub enum Response {
     Simulator(simulator::SimulatorResponse),
     Ext(ext::ExtResponse),
     Team(team::TeamResponse),
+    Logs(logs::LogsResponse),
     /// The request succeeded and has nothing to return.
     Ok(OkResponse),
 }

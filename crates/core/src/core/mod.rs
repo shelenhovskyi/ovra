@@ -267,6 +267,7 @@ impl CoreBuilder {
                 long_runs: self.long_runs,
                 long_run: crate::agents::long_runs::State::default(),
                 term_tools: crate::agents::term_tools::State::default(),
+                logs: crate::logs::Logs::default(),
                 schedules: crate::schedules::State::default(),
                 shell: crate::shell::State::default(),
             }),
@@ -333,6 +334,7 @@ struct Inner {
     long_runs: Arc<dyn LongRuns>,
     long_run: crate::agents::long_runs::State,
     term_tools: crate::agents::term_tools::State,
+    logs: crate::logs::Logs,
     schedules: crate::schedules::State,
     shell: crate::shell::State,
 }
@@ -589,6 +591,7 @@ impl Core {
             Request::Stats(r) => Box::pin(crate::stats::handle(self, r)).await,
             Request::Simulator(r) => Box::pin(crate::simulator::handle(self, r)).await,
             Request::Ext(r) => Box::pin(crate::ext::handle::handle(self, r)).await,
+            Request::Logs(r) => crate::logs::handle(self, r),
         }
     }
 
@@ -708,6 +711,11 @@ impl Core {
 
     pub(crate) fn term_state(&self) -> &crate::agents::term_tools::State {
         &self.inner.term_tools
+    }
+
+    /// The log of tasks and projects (`docs/specs/logs.md`).
+    pub(crate) fn logs(&self) -> &crate::logs::Logs {
+        &self.inner.logs
     }
 
     pub(crate) fn sandbox(&self) -> Option<&Arc<dyn Sandbox>> {

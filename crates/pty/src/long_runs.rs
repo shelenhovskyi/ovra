@@ -182,6 +182,19 @@ impl LongRuns for LongRunner {
         Ok((text, skip > 0))
     }
 
+    fn read_at(&self, log: &Path, from: u64, max: usize) -> Result<Vec<u8>> {
+        use std::io::Seek;
+        let mut file =
+            File::open(log).map_err(|e| internal(format!("cannot read {}: {e}", log.display())))?;
+        file.seek(std::io::SeekFrom::Start(from))
+            .map_err(|e| internal(format!("cannot read {}: {e}", log.display())))?;
+        let mut bytes = Vec::new();
+        file.take(max as u64)
+            .read_to_end(&mut bytes)
+            .map_err(|e| internal(format!("cannot read {}: {e}", log.display())))?;
+        Ok(bytes)
+    }
+
     fn stop(&self, id: &str) {
         if let Some(mut run) = lock(&self.runs).remove(id) {
             // Still in the list, so not reaped yet: its id names its group.

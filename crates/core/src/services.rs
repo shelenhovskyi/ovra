@@ -487,6 +487,9 @@ pub trait LongRuns: Send + Sync + Debug {
     fn start(&self, id: &str, line: CommandLine, log: PathBuf, ended: LongRunEnded) -> Result<()>;
     /// The last `max` bytes of `log` as text, and whether there was more.
     fn tail(&self, log: &Path, max: usize) -> Result<(String, bool)>;
+    /// Up to `max` bytes of `log` from byte `from` on: what the task's log
+    /// reads as the run writes (`docs/specs/logs.md`).
+    fn read_at(&self, log: &Path, from: u64, max: usize) -> Result<Vec<u8>>;
     /// Stops the run `id` with what it started; its `ended` follows.
     fn stop(&self, id: &str);
 }
@@ -3454,6 +3457,9 @@ impl LongRuns for Unavailable {
         self.err()
     }
     fn tail(&self, _: &Path, _: usize) -> Result<(String, bool)> {
+        self.err()
+    }
+    fn read_at(&self, _: &Path, _: u64, _: usize) -> Result<Vec<u8>> {
         self.err()
     }
     fn stop(&self, _: &str) {}

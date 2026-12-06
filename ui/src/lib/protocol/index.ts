@@ -19,6 +19,7 @@ import type { ExtEvent, ExtRequest, ExtResponse, ExtResponseFor } from "./ext";
 import type { FsEvent, FsRequest, FsResponse } from "./fs";
 import type { GitRequest, GitResponse, GitResponseFor } from "./git";
 import type { InfoEvent, InfoRequest, InfoResponse } from "./info";
+import type { LogsRequest, LogsResponse, LogsResponseFor } from "./logs";
 import type { LspEvent, LspRequest, LspResponse } from "./lsp";
 import type { NetproxyEvent, NetproxyRequest, NetproxyResponse } from "./netproxy";
 import type { OpenRequest } from "./open";
@@ -58,6 +59,7 @@ export type * from "./git";
 export type { GitChange } from "./git";
 export type * from "./info";
 export type * from "./levels";
+export type * from "./logs";
 export type * from "./lsp";
 // `servers.ts` and `lsp.ts` both have `ServerId` and `ServerInfo`; the index
 // exports the language servers' and names the managed servers' apart.
@@ -103,6 +105,7 @@ export type Request =
   | NetproxyRequest
   | GitRequest
   | LspRequest
+  | LogsRequest
   | ServersRequest
   | BrowserRequest
   | PrRequest
@@ -137,6 +140,7 @@ export type Response =
   | NetproxyResponse
   | GitResponse
   | LspResponse
+  | LogsResponse
   | ServersResponse
   | BrowserResponse
   | PrResponse
@@ -434,4 +438,6 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                                                   ? ExtResponseFor<R["method"]>
                                                   : R extends TeamRequest
                                                     ? TeamResponseFor<R["method"]>
-                                                    : never;
+                                                    : R extends LogsRequest
+                                                      ? LogsResponseFor<R["method"]>
+                                                      : never;

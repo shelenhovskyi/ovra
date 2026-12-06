@@ -13,6 +13,7 @@ mod browser;
 mod browser_data;
 mod calls;
 mod diff;
+mod logs;
 mod servers;
 mod simulator;
 mod terminals;
@@ -38,7 +39,7 @@ const PROTOCOL_VERSIONS: [&str; 2] = ["2025-11-25", "2025-06-18"];
 const METHOD_NOT_FOUND: i64 = -32601;
 
 /// Tools every role may call; the coordinator may call all of them.
-const SHARED_TOOLS: [&str; 46] = [
+const SHARED_TOOLS: [&str; 47] = [
     "request_review",
     "start_task",
     "show_image",
@@ -85,6 +86,7 @@ const SHARED_TOOLS: [&str; 46] = [
     "browser_har",
     "browser_conditions",
     "browser_storage",
+    "logs_read",
 ];
 
 /// Tools only a worker may call: a coordinator has no changes of its own
@@ -214,6 +216,10 @@ impl IdeServer {
                     answer
                 } else if let Some(answer) =
                     terminals::call(&core, caller, name, arguments.clone()).await
+                {
+                    answer.map(|text| vec![json!({"type": "text", "text": text})])
+                } else if let Some(answer) =
+                    logs::call(&core, caller, name, arguments.clone()).await
                 {
                     answer.map(|text| vec![json!({"type": "text", "text": text})])
                 } else {

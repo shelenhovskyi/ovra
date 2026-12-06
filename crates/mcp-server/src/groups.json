@@ -24,6 +24,11 @@
     "about": "Your own browser: open pages, click, type, console, network, screenshots, audits."
   },
   {
+    "name": "logs",
+    "prefix": "logs_",
+    "about": "Your task's logs in one: servers, page consoles, long runs, devices; filter, wait for a line."
+  },
+  {
     "name": "simulator",
     "prefix": "simulator_",
     "about": "iOS simulator: boot, install and launch apps, tap, swipe, type, screenshots."

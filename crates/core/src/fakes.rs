@@ -1088,6 +1088,17 @@ impl std::fmt::Debug for FakeLongRuns {
 }
 
 impl FakeLongRuns {
+    /// Run `id` writes `output` to its log, still running.
+    pub fn write(&self, id: &str, output: &str) {
+        let log = lock(&self.started)
+            .iter()
+            .find(|(run, _, _)| run == id)
+            .map(|(_, _, log)| log.clone());
+        if let Some(log) = log {
+            lock(&self.logs).entry(log).or_default().push_str(output);
+        }
+    }
+
     /// Ends run `id` with `code`, its log holding `output`.
     pub fn end(&self, id: &str, code: Option<i32>, output: &str) {
         let log = lock(&self.started)
@@ -1126,6 +1137,13 @@ impl crate::services::LongRuns for FakeLongRuns {
             lock(&self.logs).get(log).cloned().unwrap_or_default(),
             false,
         ))
+    }
+
+    fn read_at(&self, log: &Path, from: u64, max: usize) -> Result<Vec<u8>> {
+        let text = lock(&self.logs).get(log).cloned().unwrap_or_default();
+        let from = usize::try_from(from).unwrap_or(usize::MAX).min(text.len());
+        let to = from.saturating_add(max).min(text.len());
+        Ok(text.as_bytes()[from..to].to_vec())
     }
 
     fn stop(&self, id: &str) {

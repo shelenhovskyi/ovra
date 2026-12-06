@@ -146,6 +146,18 @@ impl Core {
             }
             return Err(err);
         }
+        self.logs().add(
+            crate::logs::NewSource {
+                project: caller.project.clone(),
+                session: Some(session.clone()),
+                kind: crate::protocol::logs::LogSourceKind::Run,
+                key: id.clone(),
+                label: description.to_owned(),
+            },
+            Some(std::sync::Arc::new(crate::logs::sources::RunLog::new(
+                log.clone(),
+            ))),
+        );
         // The person stopped the session while it started: it stops too.
         let quiet = self
             .long_run_state()
@@ -362,6 +374,17 @@ async fn ended(core: &Core, id: &str, code: Option<i32>) {
     let Some(run) = core.long_run_state().lock().runs.remove(id) else {
         return;
     };
+    let source = format!("run:{id}");
+    // The run's own last lines come first, then how it ended.
+    core.logs().pull_source(core, &source);
+    if let Some(code) = code.filter(|c| *c != 0) {
+        core.logs().push(
+            &source,
+            Some(crate::protocol::logs::LogLevel::Error),
+            &format!("Ended with exit code {code}"),
+        );
+    }
+    core.logs().end(&source);
     let sessions = core.sessions();
     let Ok((changed, project)) =
         sessions.find(&run.session, |s| (s.end_long_run(id), s.info().project))

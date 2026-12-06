@@ -526,4 +526,50 @@ async fn a_picture_the_agent_made_is_kept_for_the_person_like_its_screenshots() 
         let refused = f.core.show_image(&me, path, caption).await;
         assert!(refused.is_err(), "{path} {caption:?}");
     }
+
+async fn a_pages_console_is_a_source_of_the_tasks_log_until_it_closes() {
+    use crate::protocol::logs::{LogLevel, LogQuery};
+    let f = fx(true).await;
+    ready_web(&f).await;
+    let me = caller("s1");
+    let page = open(&f.core, "http://localhost:5173/").await;
+    let page = page.unwrap_or_else(|e| panic!("{e}")).id;
+    let console = |n: u64, level: &str| crate::services::ConsoleEntry {
+        n,
+        level: level.into(),
+        text: format!("line {n}"),
+    };
+    f.browser.with_page(&page, |p| {
+        p.console.extend([console(1, "log"), console(2, "error")]);
+    });
+    let read = |since: u64| {
+        let query = LogQuery {
+            since: Some(since),
+            ..LogQuery::default()
+        };
+        f.core
+            .logs_page(&me.project, Some(&me.session), &query)
+            .unwrap_or_else(|e| panic!("{e}"))
+    };
+    let id = format!("browser:{}", page.0);
+    let first = read(0);
+    assert!(first.sources.iter().any(|s| s.id == id));
+    let levels: Vec<LogLevel> = first
+        .entries
+        .iter()
+        .filter(|e| e.source == id)
+        .map(|e| e.level)
+        .collect();
+    assert_eq!(levels, [LogLevel::Info, LogLevel::Error]);
+    // Read once: a later read brings only what came after.
+    f.browser
+        .with_page(&page, |p| p.console.push(console(3, "warning")));
+    let texts: Vec<String> = read(first.next)
+        .entries
+        .into_iter()
+        .map(|e| e.text)
+        .collect();
+    assert_eq!(texts, ["line 3"]);
+    assert!(f.core.browser_close(&me, &page).await.is_ok());
+    assert!(read(0).sources.iter().any(|s| s.id == id && s.ended));
 }

@@ -13,6 +13,8 @@ mod logs;
 mod pods;
 mod tools;
 
+pub(crate) use logs::strip_ansi;
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -541,6 +543,16 @@ fn register(
     entry.port = def.port;
     entry.started_by = by.clone();
     entry.unsandboxed = unsandboxed;
+    core.logs().add(
+        crate::logs::NewSource {
+            project: place.project.clone(),
+            session: place.session.clone(),
+            kind: crate::protocol::logs::LogSourceKind::Server,
+            key: entry.id.0.clone(),
+            label: entry.name.clone(),
+        },
+        None,
+    );
     let spec = DevServerSpec {
         id: entry.id.clone(),
         generation: entry.generation,
@@ -773,7 +785,9 @@ fn output(core: &Core, id: &ServerId, generation: u64, lines: Vec<String>) {
     else {
         return;
     };
+    let source = log_source(id);
     for text in lines {
+        core.logs().push(&source, None, &text);
         let line = entry.log.push(text);
         entry.pending.push(line);
     }
@@ -836,6 +850,21 @@ fn report(core: &Core, id: &ServerId, generation: u64, status: ServerStatus, sta
             return;
         }
         flush(core, entry);
+        if ended(&status) {
+            let source = log_source(id);
+            let said = match &status {
+                ServerStatus::Failed { reason } => Some(format!("Failed: {reason}")),
+                ServerStatus::Exited { code: Some(code) } if *code != 0 => {
+                    Some(format!("Exited with code {code}"))
+                }
+                _ => None,
+            };
+            if let Some(said) = said {
+                core.logs()
+                    .push(&source, Some(crate::protocol::logs::LogLevel::Error), &said);
+            }
+            core.logs().end(&source);
+        }
         entry.status = status.clone();
         emit_status(core, entry);
         let place = entry.place.clone();
@@ -858,6 +887,11 @@ fn report(core: &Core, id: &ServerId, generation: u64, status: ServerStatus, sta
         }
     }
     servers.changed.send_modify(|n| *n += 1);
+}
+
+/// Server `id`'s source in the task's log.
+fn log_source(id: &ServerId) -> String {
+    format!("server:{}", id.0)
 }
 
 fn emit_status(core: &Core, entry: &Entry) {

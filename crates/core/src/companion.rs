@@ -223,6 +223,8 @@ pub(crate) fn allows(request: &Request) -> bool {
         Request::Ext(_) => false,
         // The Coordinator is set up at the computer (ADR 0033).
         Request::Team(_) => false,
+        // Logs are read at the computer, beside the task.
+        Request::Logs(_) => false,
     }
 }
 

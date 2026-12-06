@@ -525,3 +525,49 @@ async fn settings_ovra_cannot_read_refuse_a_long_run_outside_the_sandbox() {
     fx.fs.put(root, ".claude/settings.json", "{not json");
     assert_eq!(refused(&fx).await, Some(ErrorCode::Forbidden));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_long_runs_output_is_in_the_tasks_log_as_it_runs_and_how_it_ended() {
+    use crate::protocol::logs::{LogLevel, LogQuery};
+    let fx = fx(false).await;
+    assert!(run_long(&fx.core, "allow").await.is_ok());
+    let project = crate::protocol::projects::ProjectId("p1".into());
+    let session = crate::protocol::agents::SessionId("s1".into());
+    let read = |since: u64| {
+        let query = LogQuery {
+            since: Some(since),
+            ..LogQuery::default()
+        };
+        fx.core
+            .logs_page(&project, Some(&session), &query)
+            .unwrap_or_else(|e| panic!("{e}"))
+    };
+    // A line still being written waits for its end.
+    fx.runs
+        .write("ovra-run-1", "Compiling\r\nTest a passed\nTest b");
+    let page = read(0);
+    assert_eq!(page.sources[0].label, "Run the tests");
+    let texts: Vec<&str> = page.entries.iter().map(|e| e.text.as_str()).collect();
+    assert_eq!(texts, ["Compiling", "Test a passed"]);
+    fx.runs.write("ovra-run-1", " FAILED\n");
+    fx.runs.end(
+        "ovra-run-1",
+        Some(1),
+        "Compiling\r\nTest a passed\nTest b FAILED\n",
+    );
+    settle().await;
+    let page = read(2);
+    let lines: Vec<(&str, LogLevel)> = page
+        .entries
+        .iter()
+        .map(|e| (e.text.as_str(), e.level))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            ("Test b FAILED", LogLevel::Info),
+            ("Ended with exit code 1", LogLevel::Error)
+        ]
+    );
+    assert!(page.sources[0].ended);
+}

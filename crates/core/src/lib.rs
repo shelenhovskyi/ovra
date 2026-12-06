@@ -19,6 +19,7 @@ pub mod ext;
 #[cfg(any(test, feature = "fakes"))]
 pub mod fakes;
 mod git;
+mod logs;
 mod lsp;
 pub mod netproxy;
 pub mod no_prompts;

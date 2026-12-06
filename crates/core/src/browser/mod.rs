@@ -108,6 +108,17 @@ impl BrowserState {
         self.browser.pid(session)
     }
 
+    /// Up to `limit` console messages of `page` numbered above `since`,
+    /// for the task's log (`docs/specs/logs.md`).
+    pub(crate) fn console(
+        &self,
+        page: &PageId,
+        since: u64,
+        limit: usize,
+    ) -> Result<Vec<crate::services::ConsoleEntry>> {
+        self.browser.console(page, since, limit)
+    }
+
     pub(crate) fn new(browser: Arc<dyn Browser>) -> Self {
         Self {
             browser,
@@ -425,6 +436,25 @@ fn upsert(core: &Core, session: &SessionId, pages: &mut Pages, info: PageInfo) {
         return;
     }
     pages.had.insert(info.id.clone());
+    if let Ok(project) = core.sessions().find(session, |s| s.info().project.clone()) {
+        let label = if info.title.trim().is_empty() {
+            origin(&info.url)
+        } else {
+            info.title.clone()
+        };
+        core.logs().add(
+            crate::logs::NewSource {
+                project,
+                session: Some(session.clone()),
+                kind: crate::protocol::logs::LogSourceKind::Browser,
+                key: info.id.0.clone(),
+                label: format!("Page: {label}"),
+            },
+            Some(std::sync::Arc::new(crate::logs::sources::Console::new(
+                info.id.clone(),
+            ))),
+        );
+    }
     match pages.open.iter_mut().find(|p| p.id == info.id) {
         Some(known) if *known == info => return,
         Some(known) => *known = info,
@@ -491,6 +521,7 @@ impl BrowserSink for Sink {
             let mut st = core.browser_state().lock();
             // What it recorded until it closed is kept.
             st.recordings.stop(page);
+            core.logs().end(&format!("browser:{}", page.0));
             if let Some(pages) = st.sessions.get_mut(&self.session) {
                 let before = pages.open.len();
                 pages.open.retain(|p| p.id != *page);
