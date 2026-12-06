@@ -193,7 +193,7 @@ impl Simulators for XcodeSimulators {
             let app = simulator_app(selected, Path::new("/Applications")).ok_or_else(|| {
                 ProtocolError::new(
                     ErrorCode::Unavailable,
-                    "Simulator.app was not found in Xcode: open Xcode once, or pick it with xcode-select",
+                    "Xcode's Simulator (or Device Hub) was not found: open Xcode once, or pick it with xcode-select",
                 )
             })?;
             run(Path::new(OPEN), args::window(&app, device), TIMEOUT)
@@ -280,15 +280,26 @@ impl Simulators for XcodeSimulators {
     }
 }
 
-/// Simulator.app inside the Xcode in use (`selected`, its `Developer`
-/// folder), else inside the newest-named `Xcode*.app` in `apps`.
+/// The app that shows simulators inside the Xcode in use (`selected`, its
+/// `Developer` folder), else inside the newest-named `Xcode*.app` in `apps`:
+/// Simulator.app up to Xcode 26, DeviceHub.app (in `Contents/Applications`)
+/// from Xcode 27, which has no Simulator.app.
 fn simulator_app(selected: Option<PathBuf>, apps: &Path) -> Option<PathBuf> {
-    const INSIDE: &str = "Applications/Simulator.app";
-    if let Some(dev) = selected.filter(|d| d.is_absolute()) {
-        let app = dev.join(INSIDE);
-        if app.is_dir() {
-            return Some(app);
-        }
+    let in_developer = |dev: &Path| {
+        let contents = dev.parent().map(Path::to_path_buf);
+        [
+            Some(dev.join("Applications/Simulator.app")),
+            contents.map(|c| c.join("Applications/DeviceHub.app")),
+        ]
+        .into_iter()
+        .flatten()
+        .find(|app| app.is_dir())
+    };
+    if let Some(app) = selected
+        .filter(|d| d.is_absolute())
+        .and_then(|dev| in_developer(&dev))
+    {
+        return Some(app);
     }
     let mut xcodes: Vec<PathBuf> = std::fs::read_dir(apps)
         .ok()?
@@ -304,8 +315,7 @@ fn simulator_app(selected: Option<PathBuf>, apps: &Path) -> Option<PathBuf> {
     xcodes
         .into_iter()
         .rev()
-        .map(|x| x.join("Contents/Developer").join(INSIDE))
-        .find(|app| app.is_dir())
+        .find_map(|x| in_developer(&x.join("Contents/Developer")))
 }
 
 /// A fresh file in the temporary folder for one screenshot: a launched

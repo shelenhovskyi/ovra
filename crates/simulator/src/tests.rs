@@ -320,6 +320,24 @@ fn finds_simulator_app_in_the_xcode_in_use_else_in_applications() {
     assert_eq!(super::simulator_app(None, &tmp), None);
 }
 
+/// Xcode 27 has no Simulator.app: Device Hub shows the simulators.
+#[test]
+fn finds_device_hub_in_xcode_27() {
+    let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let hub = tmp
+        .path()
+        .join("Xcode.app/Contents/Applications/DeviceHub.app");
+    std::fs::create_dir_all(&hub).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::create_dir_all(tmp.path().join("Xcode.app/Contents/Developer"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let selected = tmp.path().join("Xcode.app/Contents/Developer");
+    assert_eq!(
+        super::simulator_app(Some(selected), tmp.path()),
+        Some(hub.clone())
+    );
+    assert_eq!(super::simulator_app(None, tmp.path()), Some(hub));
+}
+
 /// A shim with no version set (mise, asdf) fails; the next AXe is used.
 #[cfg(unix)]
 #[tokio::test]
