@@ -1,7 +1,9 @@
 // A link in a task's answer stays in the task (docs/specs/redesign-board.md,
-// K3): a file the task changed opens in its Code tab; another file of the
-// project opens in the project's Code sheet over the task, which Close goes
-// back to; a web page opens in the browser.
+// K3): a file the task (or one of its parts) changed and has not kept yet
+// opens on that file in its Code tab; a file already kept, or another file of
+// the project, opens itself in the project's Code over the task, which Close
+// goes back to (owner, 2026-12-06: "open the file, not the list"); a web page
+// opens in the browser.
 
 import { SvelteMap } from "svelte/reactivity";
 import { chatLink } from "../agents/links";
@@ -12,28 +14,34 @@ import { showCode } from "./show";
 /** Where a clicked link goes. */
 export type TaskLink =
   | { kind: "web"; url: string }
-  | { kind: "changed"; path: string }
+  /** `session`: the task or part whose copy changed it. */
+  | { kind: "changed"; path: string; session: SessionId }
   | { kind: "project"; path: string; line: number | null }
   | null;
 
 /**
  * `sessionRoot` is the absolute folder the task works in (its copy, or the
- * project itself), `changed` the project-relative paths the task changed.
- * A file the task did not change is the same in its copy as in the project,
- * so the project's own file stands in for it.
+ * project itself), `changed` the project-relative paths the task and its
+ * parts changed, by the session that changed each and whether it is kept.
+ * A file the task did not change, or kept, is the same in the project, so
+ * the project's own file stands in for it.
  */
 export function taskLink(
   href: string,
   projectRoot: string | null,
   sessionRoot: string | null,
-  changed: readonly string[],
+  changed: readonly Changed[],
 ): TaskLink {
   const link = chatLink(href, sessionRoot, sessionRoot);
   if (!link) return null;
   if (link.kind === "web") return link;
-  if (changed.includes(link.path)) return { kind: "changed", path: link.path };
+  const own = changed.find((c) => c.path === link.path && !c.kept);
+  if (own) return { kind: "changed", path: link.path, session: own.session };
   return projectRoot ? { kind: "project", path: link.path, line: link.line } : null;
 }
+
+/** A file a task or a part changed: its project-relative path, whose copy, and whether its change is kept. */
+export type Changed = { path: string; session: SessionId; kept: boolean };
 
 /** The file each task's Code tab shows, by task: kept while the tab is away. */
 export const taskFiles = new SvelteMap<SessionId, string>();
@@ -54,8 +62,14 @@ export function followTaskLink(
     return;
   }
   if (link.kind === "changed") {
-    taskFiles.set(session, link.path);
-    workspace.openSheet({ kind: "task", session, tab: "code" });
+    // The part's copy has the file: its Code tab opens on it, beside the task.
+    taskFiles.set(link.session, link.path);
+    workspace.openSheet({
+      kind: "task",
+      session,
+      tab: "code",
+      ...(link.session !== session ? { part: link.session } : {}),
+    });
     return;
   }
   const at: TextSpot | undefined = link.line ? { line: link.line, from: 0, to: 0 } : undefined;

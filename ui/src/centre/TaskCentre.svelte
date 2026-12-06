@@ -225,7 +225,11 @@ function folder(): string | null {
 }
 
 function onlink(href: string): void {
-  const changed = review.list.files.map((f) => f.file.path);
+  const changed = review.list.files.map((f) => ({
+    path: f.file.path,
+    session: f.item.session,
+    kept: f.item.state === "approved" || f.item.state === "partly_approved",
+  }));
   followTaskLink(workspace, session, taskLink(href, project?.root ?? null, folder(), changed), (url) => {
     void transport.call({ method: "open.url", params: { url } }).catch(() => {});
   });

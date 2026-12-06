@@ -710,13 +710,16 @@ export function focus(): void {
 {#snippet waitsNow()}
   {#if rows.length > 0 || asked.length > 0 || decidedRows.length > 0 || answeredRows.length > 0 || proposals.length > 0 || away}
     <section class="waits-now" aria-label="Waits for you" data-testid="coordinator-waits" in:rise>
-      <p>
-        {away ? `${away} ` : ""}{waiting.length > 0 || proposals.length > 0
-          ? "These wait for you:"
-          : asked.length > 0
-            ? "These questions wait for you:"
-            : "Nothing waits for you now."}
-      </p>
+      <!-- Only what you already decided: those rows say it, no "Nothing waits" line over them (owner, 2026-12-06). -->
+      {#if away || rows.length > 0 || asked.length > 0 || proposals.length > 0}
+        <p>
+          {away ? `${away} ` : ""}{waiting.length > 0 || proposals.length > 0
+            ? "These wait for you:"
+            : asked.length > 0
+              ? "These questions wait for you:"
+              : "Nothing waits for you now."}
+        </p>
+      {/if}
       {#each project ? proposals : [] as proposal (proposal.reply_to)}
         <Proposal
           project={project as Project}

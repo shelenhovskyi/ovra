@@ -13,9 +13,25 @@ let {
   /** The state is new: a ready or done glyph pops in and its check draws (not under reduced motion). */
   enter?: boolean;
 } = $props();
+
+/** One turn of the working ring, as in the style below. */
+const SPIN_MS = 1100;
+/**
+ * Every working ring turns in step with the clock: one drawn again (its
+ * line re-rendered, its state back to working) goes on where it would be,
+ * not from the top with a jump (owner, 2026-12-06: the ring jerked).
+ */
+const phase = `-${Date.now() % SPIN_MS}ms`;
 </script>
 
-<span class="glyph {kind}" class:still class:enter data-status={kind} aria-hidden="true"></span>
+<span
+  class="glyph {kind}"
+  class:still
+  class:enter
+  data-status={kind}
+  aria-hidden="true"
+  style:animation-delay={kind === "working" && !still ? phase : undefined}
+></span>
 
 <style>
   .glyph {
@@ -31,6 +47,8 @@ let {
     border: 2px solid var(--accent-soft);
     border-top-color: var(--accent);
     animation: spin 1.1s linear infinite;
+    /* Its own layer: the ring turns on the compositor, never redrawn with the text beside it. */
+    will-change: transform;
   }
   /* Queued: the same ring, dashed and still, so it reads "not yet". */
   .working.still {

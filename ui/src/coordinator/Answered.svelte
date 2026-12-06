@@ -1,9 +1,10 @@
 <script lang="ts">
-// What the person decided on the Coordinator page, for an hour or until Got it
-// (owner, 2026-12-05, variant 8 A): one line each, "You answered: …" with
-// Change (another option, or the task to say it there), and "You allowed …"
-// with Undo, which takes the sites out of the project's network list again
-// and tells the task on its board.
+// What the person decided on the Coordinator page, for an hour (owner,
+// 2026-12-05, variant 8 A): one quiet line each, "You answered: …" with
+// Change right after it (another option, or the task to say it there), and
+// "You allowed …" with Undo, which takes the sites out of the project's
+// network list again and tells the task on its board. No "Got it": the rows
+// go by themselves (owner, 2026-12-06: two stacked buttons said nothing).
 import { SvelteSet } from "svelte/reactivity";
 import { taskBoards } from "../board/boards.svelte";
 import type { ProjectId } from "../lib/protocol";
@@ -69,9 +70,9 @@ function changeRow(row: Answered): void {
           <div class="row">
             <span class="a" title={row.question.body.kind === "question" ? row.question.body.text : undefined}>{said(row)}</span>
             {#if row.sites}
-              <button type="button" class="btn sm" onclick={() => void undo(row)}>Undo</button>
+              <button type="button" class="btn quiet sm" onclick={() => void undo(row)}>Undo</button>
             {:else}
-              <button type="button" class="btn sm" aria-expanded={open.has(row.key)} onclick={() => changeRow(row)}>Change</button>
+              <button type="button" class="btn quiet sm" aria-expanded={open.has(row.key)} onclick={() => changeRow(row)}>Change</button>
             {/if}
           </div>
           {#if open.has(row.key)}
@@ -86,10 +87,7 @@ function changeRow(row: Answered): void {
         </li>
       {/each}
     </ul>
-    <p class="end">
-      {#if failed}<span role="alert">{failed}</span>{/if}
-      <button type="button" class="btn sm" onclick={() => onseen(rows.map((r) => r.key))}>Got it</button>
-    </p>
+    {#if failed}<p class="end" role="alert">{failed}</p>{/if}
   </section>
 {/if}
 
@@ -109,7 +107,6 @@ function changeRow(row: Answered): void {
     min-width: 0;
   }
   .a {
-    flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
     color: var(--text-2);
@@ -121,10 +118,6 @@ function changeRow(row: Answered): void {
     margin-top: var(--sp-1);
   }
   .end {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--sp-2);
     margin: var(--sp-1) 0 0;
     color: var(--text-2);
     font: var(--t-small);

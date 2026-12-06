@@ -24,10 +24,21 @@ const label = (entries: MenuEntry[], text: string) =>
   entries.find((e): e is MenuItem => typeof e === "object" && !!e && e.label === text);
 
 it("sends a link in an answer to the task's Code tab, the Code sheet over the task, or the browser", () => {
-  const changed = ["src/a.ts"];
-  expect(taskLink("src/a.ts", "/p", "/copy", changed)).toEqual({ kind: "changed", path: "src/a.ts" });
+  const changed = [
+    { path: "src/a.ts", session: "s1", kept: false },
+    { path: "src/c.md", session: "s2", kept: false },
+    { path: "kept.md", session: "s2", kept: true },
+  ];
+  expect(taskLink("src/a.ts", "/p", "/copy", changed)).toEqual({ kind: "changed", path: "src/a.ts", session: "s1" });
   // An absolute path in the task's copy is its project-relative path.
-  expect(taskLink("/copy/src/a.ts:3", "/p", "/copy", changed)).toEqual({ kind: "changed", path: "src/a.ts" });
+  expect(taskLink("/copy/src/a.ts:3", "/p", "/copy", changed)).toEqual({
+    kind: "changed",
+    path: "src/a.ts",
+    session: "s1",
+  });
+  // A file a part changed opens in the part's copy; one already kept is the project's own file.
+  expect(taskLink("src/c.md", "/p", "/copy", changed)).toEqual({ kind: "changed", path: "src/c.md", session: "s2" });
+  expect(taskLink("kept.md", "/p", "/copy", changed)).toEqual({ kind: "project", path: "kept.md", line: null });
   expect(taskLink("src/b.ts#L7", "/p", "/copy", changed)).toEqual({ kind: "project", path: "src/b.ts", line: 7 });
   expect(taskLink("/etc/passwd", "/p", "/copy", changed)).toBeNull();
   expect(taskLink("https://example.com/x", "/p", "/copy", changed)).toEqual({
@@ -38,16 +49,19 @@ it("sends a link in an answer to the task's Code tab, the Code sheet over the ta
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/p", last_opened_ms: null, trusted: false };
   workspace.openSheet({ kind: "task", session: "s1", tab: "conversation" });
-  followTaskLink(workspace, "s1", { kind: "changed", path: "src/a.ts" }, () => {});
+  followTaskLink(workspace, "s1", { kind: "changed", path: "src/a.ts", session: "s1" }, () => {});
   expect(workspace.place.sheet).toEqual({ kind: "task", session: "s1", tab: "code" });
   expect(taskFiles.get("s1")).toBe("src/a.ts");
+  followTaskLink(workspace, "s1", { kind: "changed", path: "src/c.md", session: "s2" }, () => {});
+  expect(workspace.place.sheet).toEqual({ kind: "task", session: "s1", tab: "code", part: "s2" });
+  expect(taskFiles.get("s2")).toBe("src/c.md");
 
   followTaskLink(workspace, "s1", { kind: "project", path: "src/b.ts", line: 7 }, () => {});
   expect(workspace.place.sheet).toEqual({ kind: "code" });
   expect(workspace.openPath).toBe("src/b.ts");
   expect(workspace.reveal).toEqual({ path: "src/b.ts", line: 7, from: 0, to: 0 });
   workspace.closeSheet();
-  expect(workspace.place.sheet).toEqual({ kind: "task", session: "s1", tab: "code" });
+  expect(workspace.place.sheet).toEqual({ kind: "task", session: "s1", tab: "code", part: "s2" });
 
   const urls: string[] = [];
   followTaskLink(workspace, "s1", { kind: "web", url: "https://example.com" }, (url) => urls.push(url));
