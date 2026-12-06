@@ -3,11 +3,13 @@
 // Ovra looks, how it tells you a task needs you and whether the computer
 // stays awake. The editor, keys, accessibility and the project's servers and
 // copies are panes under it, listed below these fields.
+import LookFields from "../look/LookFields.svelte";
 import OutsideFields from "../outside/OutsideFields.svelte";
 import KeepAwakeField from "../power/KeepAwakeField.svelte";
 import { useOvra } from "../shell/context";
 import { windowZoom, ZOOM_STEPS, zoomLabel } from "../shell/zoom.svelte";
 import NotifyFields from "./NotifyFields.svelte";
+import { settings } from "./panes.svelte";
 
 const { transport } = useOvra();
 </script>
@@ -15,7 +17,7 @@ const { transport } = useOvra();
 <section aria-labelledby="general-look" class="group">
   <h3 id="general-look">Look</h3>
   <div class="box">
-    <p class="field"><span>Light or dark</span><strong>Follows your system</strong></p>
+    <LookFields onedit={() => (settings.pane = "themes")} />
     <!-- The app zooms its window; a browser tab has its own zoom (Ctrl+=). -->
     {#if transport.setZoom}
       <label class="field">
@@ -63,9 +65,6 @@ const { transport } = useOvra();
   .field span {
     min-width: 160px;
     color: var(--text-2);
-  }
-  .field strong {
-    font-weight: 500;
   }
   label.field {
     align-items: center;

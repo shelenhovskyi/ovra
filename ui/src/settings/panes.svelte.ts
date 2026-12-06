@@ -19,6 +19,7 @@ export type PaneId =
   | "schedules"
   | "extensions"
   | "editor"
+  | "themes"
   | "setup"
   | "keyboard"
   | "phone"
@@ -141,6 +142,15 @@ export const PANES: Pane[] = [
     keywords: ["phone", "mobile", "pair", "remote machines", "ssh"],
   },
 
+  {
+    id: "themes",
+    under: "general",
+    title: "Themes",
+    icon: "palette",
+    line: "Colours, corners, spacing and fonts, or a theme made by an agent.",
+    group: "general",
+    keywords: ["theme", "colours", "colors", "accent", "dark", "light", "appearance", "font", "radius", "density"],
+  },
   {
     id: "editor",
     under: "general",

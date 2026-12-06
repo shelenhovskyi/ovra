@@ -519,7 +519,7 @@ it("on the board fills each group page and opens Skills and tools as a sheet", a
     [...(body?.querySelectorAll("[data-testid^=open-] .name") ?? [])].map((n) => n.textContent);
 
   const general = await show("general");
-  expect(general?.textContent).toContain("Follows your system");
+  expect(general?.querySelector("[data-testid=appearance] [aria-checked=true]")?.textContent).toBe("System");
   // The pane list holds only items (its rules are drawn, not read), and no unnamed landmark sits beside it.
   expect(
     [...target.querySelectorAll("#settings-panes ul > *")].every((c) => c.tagName === "LI" && !c.hasAttribute("role")),
@@ -535,7 +535,7 @@ it("on the board fills each group page and opens Skills and tools as a sheet", a
   // Rows at their defaults carry no second line: what they do is in their tooltip.
   expect(general?.querySelector("#done-sound")?.closest(".xrow")?.querySelector(".hint")).toBeNull();
   expect(general?.querySelector("label[for=done-sound]")?.getAttribute("title")).toBe("Also while Ovra is in front");
-  expect(rows(general)).toEqual(["Editor", "Keyboard", "Accessibility", "About", "Servers", "Copies"]);
+  expect(rows(general)).toEqual(["Themes", "Editor", "Keyboard", "Accessibility", "About", "Servers", "Copies"]);
   expect(general?.textContent).toContain("This project · demo");
   // The project's servers are a sheet over the board.
   general?.querySelector<HTMLButtonElement>("[data-testid=open-servers]")?.click();
