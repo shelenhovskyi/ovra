@@ -294,8 +294,9 @@ export class Phone {
       busy.map((s) => this.transport.call({ method: "agents.stop", params: { session: s.id } })),
     );
     const failed = results.find((r) => r.status === "rejected");
-    this.error = failed ? errorText(failed.reason) : null;
-    return failed ? null : busy.length;
+    if (!failed) return busy.length;
+    this.error = errorText(failed.reason);
+    return null;
   }
 
   /** Reads the quiet hours, and moves them with the phone when its time zone or summer time changed. */
