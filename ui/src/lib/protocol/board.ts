@@ -40,6 +40,8 @@ export type Choices = {
   fallback?: string;
   /** A settings request (`request_settings_change`): the changes the person's UI applies on one press. */
   settings?: SettingsChange[];
+  /** Agents' questions this one puts to the person: the person's answer reaches them too. */
+  covers?: EntryId[];
 };
 
 /**

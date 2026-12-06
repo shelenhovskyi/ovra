@@ -45,6 +45,8 @@ struct Ask {
     title: Option<String>,
     done: Option<String>,
     fallback: Option<String>,
+    #[serde(default)]
+    covers: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -112,6 +114,7 @@ pub(crate) fn call(
                 done: a.done,
                 fallback: a.fallback,
                 settings: Vec::new(),
+                covers: a.covers.into_iter().map(EntryId).collect(),
             };
             let (entry, later) = core
                 .board_ask_choosing(caller, &a.to, &a.question, choices)

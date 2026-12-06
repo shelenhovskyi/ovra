@@ -204,6 +204,7 @@ impl Core {
         if author_of(&to) == seat.author {
             return Err(bad("ask someone else than yourself"));
         }
+        check_covers(self, &seat, &to, &choices.covers)?;
         if chain(self, &seat.task.id, &seat.author, &author_of(&to)) >= MAX_CHAIN {
             return Err(conflict(
                 "you and they have asked each other a lot in a row; ask the coordinator",
@@ -455,8 +456,9 @@ pub(crate) fn take_recommended(core: &Core, now: u64) {
             }
             Ok(())
         });
-        if let Ok((_, index)) = added {
+        if let Ok((entry, index)) = added {
             deliver(core, &seat.task, index, false, None);
+            pass_to_covered(core, &seat.task, &entry);
         }
     }
 }
@@ -616,13 +618,14 @@ pub(super) fn answer_by_rule(
              answered for the person; the person may still change it."
         ),
     };
-    let (_, index) = push(core, &seat, body, |board| {
+    let (entry, index) = push(core, &seat, body, |board| {
         if answered(&board.entries, question) {
             return Err(conflict("that question has an answer already"));
         }
         Ok(())
     })?;
     deliver(core, &seat.task, index, false, None);
+    pass_to_covered(core, &seat.task, &entry);
     Ok(picked)
 }
 
@@ -666,6 +669,113 @@ fn answer(core: &Core, seat: &Seat, question: &EntryId, text: &str) -> Result<Bo
     answer_holding(core, seat, question, text, None)
 }
 
+/// Most agents' questions one question for the person covers.
+const MAX_COVERS: usize = 8;
+
+/// Checks `covers` of a question the caller asks `to`: only a question for
+/// the person covers others, and each one it covers is an agent's
+/// question on this board asked of the caller.
+fn check_covers(core: &Core, seat: &Seat, to: &Recipient, covers: &[EntryId]) -> Result<()> {
+    if covers.is_empty() {
+        return Ok(());
+    }
+    if *to != Recipient::Person {
+        return Err(bad("covers is for questions to the person"));
+    }
+    if covers.len() > MAX_COVERS {
+        return Err(bad(format!("covers names at most {MAX_COVERS} questions")));
+    }
+    if covers
+        .iter()
+        .enumerate()
+        .any(|(at, id)| covers[..at].contains(id))
+    {
+        return Err(bad("covers names each question once"));
+    }
+    let entries = entries_of(core, &seat.task.id);
+    for id in covers {
+        let asked = entries
+            .iter()
+            .find(|e| &e.id == id)
+            .ok_or_else(|| not_found(format!("question {}", id.0)))?;
+        let EntryBody::Question { to, .. } = &asked.body else {
+            return Err(bad(format!("{} is not a question", id.0)));
+        };
+        let by_agent = matches!(asked.author, Author::Worker { .. } | Author::Coordinator);
+        if !by_agent || author_of(to) != seat.author {
+            return Err(forbidden(format!(
+                "{} is not an agent's question asked of you",
+                id.0
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Passes `answer`, an answer to a question for the person, on to every
+/// agent's question that question covers, as Ovra's answer to each: the
+/// asker gets the answer without anyone carrying it. The answer quotes the
+/// question the person actually saw, as its asker's words, so that it never
+/// vouches that the person saw the covered one.
+fn pass_to_covered(core: &Core, task: &tasks::Entry, answer: &BoardEntry) {
+    let EntryBody::Answer { question, text } = &answer.body else {
+        return;
+    };
+    let entries = entries_of(core, &task.id);
+    let Some((asker, asked, covers)) =
+        entries
+            .iter()
+            .find(|e| &e.id == question)
+            .and_then(|e| match &e.body {
+                EntryBody::Question {
+                    to: Recipient::Person,
+                    text,
+                    choices,
+                } if !choices.covers.is_empty() => {
+                    Some((e.author.clone(), text.clone(), choices.covers.clone()))
+                }
+                _ => None,
+            })
+    else {
+        return;
+    };
+    let asker = match asker {
+        Author::Coordinator => "The task's coordinator".to_owned(),
+        Author::Worker { name } => format!("Worker {name}"),
+        Author::Person | Author::Ovra => return,
+    };
+    // One line between guillemets it cannot leave: the asker's words.
+    let quoted: String = asked
+        .chars()
+        .map(|c| match c {
+            '\u{00AB}' | '\u{00BB}' => '"',
+            c if c.is_control() || crate::untrusted::hides_text(c) => ' ',
+            c => c,
+        })
+        .collect();
+    let said = match answer.author {
+        Author::Person => format!("The person answered {}: {text}", question.0),
+        _ => format!("Ovra answered {} for the person: {text}", question.0),
+    };
+    let seat = Seat {
+        task: task.clone(),
+        author: Author::Ovra,
+        phone: None,
+    };
+    for covered in covers {
+        let body = EntryBody::Answer {
+            question: covered,
+            text: format!(
+                "{said}\n{asker} asked them that in place of your question, in its own \
+                 words: \u{00AB}{quoted}\u{00BB}"
+            ),
+        };
+        if let Ok((_, index)) = push(core, &seat, body, |_| Ok(())) {
+            deliver(core, task, index, false, None);
+        }
+    }
+}
+
 /// [`answer`], leaving the answer for `held` waiting on its board instead
 /// of sending it now: the caller sends that session a message that takes
 /// it along.
@@ -694,11 +804,14 @@ fn answer_holding(
         if author_of(to) != seat.author {
             return Err(forbidden("that question was asked of someone else"));
         }
-        if answered(&board.entries, question) {
+        // The person's answer stands once; an agent may answer again, as
+        // when it passes on what the person said after "I asked them".
+        if *to == Recipient::Person && answered(&board.entries, question) {
             return Err(conflict("that question has an answer already"));
         }
         Ok(())
     })
+    .inspect(|entry| pass_to_covered(core, &seat.task, entry))
 }
 
 /// Adds an entry an agent or the person wrote, within the limits, and
@@ -948,7 +1061,9 @@ fn targets(
             // else would make it go on. B1: any other answer waits for the
             // asker's next turn.
             // The coordinator's answer wakes it too: a part asks the person
-            // through it (ADR 0027), so that answer is often the person's.
+            // through it (ADR 0027), so that answer is often the person's;
+            // so does Ovra's, which passes on the person's answer to the
+            // question that covered it.
             let for_person = asked.is_some_and(|e| {
                 matches!(
                     &e.body,
@@ -956,8 +1071,9 @@ fn targets(
                         to: Recipient::Person,
                         ..
                     }
-                ) || (entry.author == Author::Coordinator
-                    && matches!(e.author, Author::Worker { .. }))
+                ) || entry.author == Author::Ovra
+                    || (entry.author == Author::Coordinator
+                        && matches!(e.author, Author::Worker { .. }))
             });
             if let Some(asker) = asked.map(|e| &e.author) {
                 add(session_of(asker), for_person);
@@ -1560,6 +1676,8 @@ fn check_choices(choices: &Choices) -> Result<()> {
         done,
         fallback,
         settings,
+        // Checked against the board in `ask` (`check_covers`).
+        covers: _,
     } = choices;
     if !settings.is_empty() {
         return Err(bad("ask takes no settings; use request_settings_change"));

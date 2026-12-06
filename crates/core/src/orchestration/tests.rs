@@ -3967,6 +3967,111 @@ async fn a_workers_question_for_the_person_goes_to_the_coordinator_whose_answer_
 }
 
 #[tokio::test]
+async fn the_persons_answer_reaches_the_parts_question_it_covers_after_an_interim_answer() {
+    use crate::protocol::board::{Author, Choices, EntryBody, EntryId};
+    let (f, mut rx) = board_fx().await;
+    let lint = caller("s2", ToolRole::Worker);
+    let boss = caller("s1", ToolRole::Coordinator);
+    let (part_q, _) = f
+        .core
+        .board_ask(&lint, "person", "Which simulator?")
+        .unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, "s1", AgentStatus::Idle).await;
+    // The lead says it asked the person, then asks them, covering b1.
+    assert!(
+        f.core
+            .board_answer(&boss, &part_q.id, "I asked the person; wait")
+            .is_ok()
+    );
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let covers = |ids: &[&str]| Choices {
+        covers: ids.iter().map(|i| EntryId((*i).into())).collect(),
+        ..Choices::default()
+    };
+    // Only a question for the person covers, and only questions asked of
+    // the asker.
+    assert_eq!(
+        code(
+            f.core
+                .board_ask_choosing(&boss, "lint", "?", covers(&["b1"]))
+        ),
+        ErrorCode::BadRequest
+    );
+    assert_eq!(
+        code(
+            f.core
+                .board_ask_choosing(&boss, "person", "?", covers(&["b9"]))
+        ),
+        ErrorCode::NotFound
+    );
+    assert_eq!(
+        code(
+            f.core
+                .board_ask_choosing(&boss, "person", "?", covers(&["b2"]))
+        ),
+        ErrorCode::BadRequest,
+        "b2 is an answer"
+    );
+    assert_eq!(
+        code(
+            f.core
+                .board_ask_choosing(&boss, "person", "?", covers(&["b1", "b1"]))
+        ),
+        ErrorCode::BadRequest
+    );
+    // A question between two workers is not the lead's to cover.
+    let (between, _) = f
+        .core
+        .board_ask(&lint, "docs", "Do you touch README?")
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        code(
+            f.core
+                .board_ask_choosing(&boss, "person", "?", covers(&[&between.id.0]))
+        ),
+        ErrorCode::Forbidden
+    );
+    let (person_q, _) = f
+        .core
+        .board_ask_choosing(&boss, "person", "Which simulator?", covers(&["b1"]))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let answer = json!({"method": "board.answer", "params": {"task": "t1", "question": person_q.id, "text": "Use Equip CR manual"}});
+    ok(&f.core, answer).await;
+    // Ovra passes the person's words on to b1, and they wake lint.
+    until(&mut rx, "s2", AgentStatus::Working).await;
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let (all, _) = f
+        .core
+        .board_read(&lint, 0)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let passed = all.last().unwrap_or_else(|| panic!("no entries"));
+    assert_eq!(passed.author, Author::Ovra);
+    assert!(
+        matches!(&passed.body, EntryBody::Answer { question, text }
+            if *question == part_q.id
+                && text.starts_with(&format!("The person answered {}: Use Equip CR manual", person_q.id.0))
+                && text.contains("\u{00AB}Which simulator?\u{00BB}")),
+        "{passed:?}"
+    );
+    let notes = board_notes(transcript(&f.core, "s2").await);
+    assert!(
+        notes
+            .last()
+            .is_some_and(|n| n.contains("Use Equip CR manual")),
+        "{notes:?}"
+    );
+    // The lead may still answer b1 again by itself; the person's answer
+    // stands once.
+    assert!(
+        f.core
+            .board_answer(&boss, &part_q.id, "And reset it after")
+            .is_ok()
+    );
+    let again = json!({"method": "board.answer", "params": {"task": "t1", "question": person_q.id, "text": "Other"}});
+    assert_eq!(code(call(&f.core, again).await), ErrorCode::Conflict);
+}
+
+#[tokio::test]
 async fn read_board_returns_a_page_at_a_time() {
     let (f, _rx) = board_fx().await;
     let lint = caller("s2", ToolRole::Worker);

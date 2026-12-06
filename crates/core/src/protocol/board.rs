@@ -113,6 +113,10 @@ pub struct Choices {
     /// applies, as the person, on one press. Always `must_answer`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settings: Vec<SettingsChange>,
+    /// Questions of the task's agents, asked of the asker, that this one
+    /// puts to the person: the person's answer reaches each of them too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub covers: Vec<EntryId>,
 }
 
 /// One change an agent asks the person to make, by key: a closed list,
@@ -280,6 +284,7 @@ mod tests {
                 done: None,
                 fallback: None,
                 settings: Vec::new(),
+                covers: vec![EntryId("b2".into())],
             }),
         };
         insta::assert_json_snapshot!(body, @r#"
@@ -301,7 +306,10 @@ mod tests {
           ],
           "meanwhile": "Writing docs",
           "waits_on": "The release",
-          "title": "Keep the old flag?"
+          "title": "Keep the old flag?",
+          "covers": [
+            "b2"
+          ]
         }
         "#);
         let old: Result<EntryBody, _> =
