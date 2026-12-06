@@ -45,6 +45,7 @@ it("shows Monitor only with Resource usage on: each task's memory, CPU and copy,
   expect(sideTabs("t").map((t) => t.id)).not.toContain("monitor");
   const listeners: ((event: CoreEvent) => void)[] = [];
   const calls: string[] = [];
+  let finish = () => {};
   const copies = {
     disk: { bytes: 900 * MB, complete: true },
     stopped: 1,
@@ -55,7 +56,10 @@ it("shows Monitor only with Resource usage on: each task's memory, CPU and copy,
       if (!request.method.startsWith("orchestration.")) return new Promise(() => {});
       calls.push(request.method);
       const after = { ...copies, disk: { bytes: 100 * MB, complete: true }, stopped: 0 };
-      return Promise.resolve({ type: "orchestration.copies", data: calls.length > 1 ? after : copies });
+      if (calls.length === 1) return Promise.resolve({ type: "orchestration.copies", data: copies });
+      return new Promise((done) => {
+        finish = () => done({ type: "orchestration.copies", data: after });
+      });
     }) as unknown as Transport["call"],
     onEvent: (fn: (event: CoreEvent) => void) => {
       listeners.push(fn);
@@ -105,7 +109,13 @@ it("shows Monitor only with Resource usage on: each task's memory, CPU and copy,
   expect(text("monitor-copies")).toBe("All task copies Clean up≤ 900 MB");
   expect(text("monitor-history")).toBe("Shared git history300 MB");
 
-  (target.querySelector("[data-testid=monitor-copies] button") as HTMLButtonElement).click();
+  const button = target.querySelector("[data-testid=monitor-copies] button") as HTMLButtonElement;
+  button.click();
+  flushSync();
+  // A long clean shows that it works and takes no second press.
+  expect(button.textContent?.trim()).toBe("Cleaning up…");
+  expect(button.disabled).toBe(true);
+  finish();
   await Promise.resolve();
   await Promise.resolve();
   flushSync();

@@ -3,6 +3,7 @@
 // and Clean up, which ends the tasks whose agents all stopped so their copies
 // go. A copy whose work waits for the person stays.
 import { diskLabel } from "../agents/resources";
+import StatusGlyph from "../kit/StatusGlyph.svelte";
 import type { Copies, ProjectId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 
@@ -52,8 +53,10 @@ async function cleanUp(): Promise<void> {
         type="button"
         class="btn sm"
         disabled={busy}
+        aria-busy={busy}
         title="Removes the copies of stopped tasks and their build output. A copy whose work waits for you stays."
-        onclick={() => void cleanUp()}>Clean up</button
+        onclick={() => void cleanUp()}
+        >{#if busy}<StatusGlyph kind="working" />Cleaning up…{:else}Clean up{/if}</button
       >
     {/if}
   </div>

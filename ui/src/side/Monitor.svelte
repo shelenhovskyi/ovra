@@ -8,6 +8,7 @@
 import { resourcesTip } from "../agents/resources";
 import { agentSessions } from "../agents/sessions.svelte";
 import Cut from "../kit/Cut.svelte";
+import StatusGlyph from "../kit/StatusGlyph.svelte";
 import type { Copies, DiskUsage, ProjectId, SessionId, SessionInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import { busiest, cleanedText, computerText, cpuText, diskText, type MonitorRow, memoryText, row } from "./monitor";
@@ -143,8 +144,10 @@ const DISK_TIP =
             type="button"
             class="btn sm"
             disabled={busy}
+            aria-busy={busy}
             title="Removes the copies of stopped tasks and their build output. A copy whose work waits for you stays."
-            onclick={() => void cleanUp()}>Clean up</button
+            onclick={() => void cleanUp()}
+            >{#if busy}<StatusGlyph kind="working" />Cleaning up…{:else}Clean up{/if}</button
           >{/if}<span class="num" title={DISK_TIP}>{diskText(copies.disk)}</span>
       </p>
       {#if cleaned}
@@ -221,7 +224,15 @@ const DISK_TIP =
     text-align: left;
   }
   thead th:not(.name) {
-    width: 5.5em;
+    width: 6em;
+  }
+  /* A copy's size takes more than the other numbers: "≤ 248 MB". */
+  thead th:last-child {
+    width: 7em;
+  }
+  /* Right-aligned numbers never run into the one before them. */
+  thead th:not(.name) {
+    padding-inline-start: var(--sp-3);
   }
   tbody th,
   td {
@@ -234,6 +245,7 @@ const DISK_TIP =
     text-align: left;
   }
   td {
+    padding-inline-start: var(--sp-3);
     text-align: right;
   }
   .go {
