@@ -2,20 +2,43 @@
 // its DOM nodes: one line per component, indented by depth, with its props
 // and the file it came from where the framework keeps it (dev builds; React
 // 18 and older). The page controls all of it: every read is in a try, every
-// node taken costs one of a fixed budget, and the answer has a fixed size.
+// node taken costs one of a fixed budget, and the answer stays under the
+// caller's cut once escaped as JSON; a getter that never ends is left to
+// the caller's timeout.
 // The caller appends `return components(query, depth);`.
 // biome-ignore lint/correctness/noUnusedVariables: the caller appends the call.
 function components(query, maxDepth) {
-  const MAX_CHARS = 40000;
+  // Bytes of the answer as JSON, under the caller's 50,000.
+  const MAX_BYTES = 45000;
   const LINE = 200;
   let budget = 20000;
-  let chars = 0;
+  let climb = 20000;
+  let bytes = 0;
   let full = false;
   const seen = new WeakSet();
   const lines = [];
   const kinds = new Set();
   const want = typeof query === "string" ? query.toLowerCase() : "";
-  const cut = (text, n) => (text.length > n ? `${text.slice(0, n - 3)}...` : text);
+  // Cut to n units, never between the halves of a pair.
+  const cut = (text, n) => {
+    if (text.length <= n) return text;
+    let end = n - 3;
+    const last = text.charCodeAt(end - 1);
+    if (last >= 0xd800 && last < 0xdc00) end -= 1;
+    return `${text.slice(0, end)}...`;
+  };
+  // What a line costs as UTF-8 inside a JSON string.
+  const cost = (line) => {
+    let n = 0;
+    for (let i = 0; i < line.length; i++) {
+      const c = line.charCodeAt(i);
+      if (c === 34 || c === 92) n += 2;
+      else if (c < 0x80) n += 1;
+      else if (c < 0x800 || (c >= 0xd800 && c < 0xe000)) n += 2;
+      else n += 3;
+    }
+    return n;
+  };
   const text = (value) => (typeof value === "string" ? value : "");
   const number = (value) => (typeof value === "number" ? String(value) : "");
   const isNode = (value) => value !== null && (typeof value === "object" || typeof value === "function");
@@ -77,12 +100,15 @@ function components(query, maxDepth) {
       if (head.length > 120) head = `...${head.slice(head.length - 117)}`;
     }
     const at = text(place) ? ` (${cut(place, 120)})` : "";
-    const line = cut(`${head}${at}${propsOf(props)}`, LINE);
-    if (chars + line.length + 1 > MAX_CHARS) {
+    // Control characters would cost six bytes each as JSON: spaces instead.
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what it removes.
+    const line = cut(`${head}${at}${propsOf(props)}`.replace(/[\u0000-\u001f\u007f]/g, " "), LINE);
+    const size = cost(line) + 2;
+    if (bytes + size > MAX_BYTES) {
       full = true;
       return;
     }
-    chars += line.length + 1;
+    bytes += size;
     lines.push(line);
   };
   const all = read(() => [...document.querySelectorAll("*")]) || [];
@@ -96,7 +122,8 @@ function components(query, maxDepth) {
     if (!going()) break;
     const key = keyOf(el, "__reactFiber$") || keyOf(el, "__reactInternalInstance$");
     let fiber = key ? read(() => el[key]) : undefined;
-    while (isNode(fiber) && !climbed.has(fiber) && spend()) {
+    while (isNode(fiber) && !climbed.has(fiber) && climb > 0) {
+      climb -= 1;
       climbed.add(fiber);
       const parent = read(() => fiber.return);
       if (!isNode(parent)) {
@@ -191,8 +218,11 @@ function components(query, maxDepth) {
         nextPath = [...path, name];
         inner.push(read(() => component.subTree));
       } else {
-        const kids = read(() => vnode.children);
-        if (Array.isArray(kids)) inner.push(...kids.slice(0, 1000));
+        const kids = read(() => {
+          const all = vnode.children;
+          return Array.isArray(all) ? all.slice(0, 1000) : [];
+        });
+        if (kids) inner.push(...kids);
       }
       inner.push(read(() => vnode.suspense.activeBranch));
       if (next < maxDepth) for (const kid of inner.reverse()) push(stack, [kid, next, nextPath]);
@@ -258,5 +288,6 @@ function components(query, maxDepth) {
   }
   const found = lines.length ? lines.join("\n") : `No component matches ${JSON.stringify(cut(want, 100))}.`;
   const end = full || budget <= 0 ? "\n(cut: too many components)" : "";
-  return `${[...kinds].join(", ")}\n${found}${end}`;
+  // A lone half of a pair would make the answer unreadable JSON.
+  return `${[...kinds].join(", ")}\n${found}${end}`.toWellFormed();
 }

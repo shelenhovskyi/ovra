@@ -346,7 +346,12 @@ impl Core {
             .where_typed(caller, page, Vec::new(), || browser.eval(page, script))
             .await?;
         // The script answers a string, as JSON.
-        Ok(serde_json::from_str::<String>(&answer).unwrap_or(answer))
+        serde_json::from_str::<String>(&answer).map_err(|_| {
+            ProtocolError::new(
+                ErrorCode::Internal,
+                "the page's component list could not be read",
+            )
+        })
     }
 
     /// Runs what `work` starts, which reads `page` for the caller, as a

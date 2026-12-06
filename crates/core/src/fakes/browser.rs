@@ -513,6 +513,9 @@ impl Browser for FakeBrowser {
     fn eval(&self, page: &PageId, script: String) -> BoxFuture<'_, Result<String>> {
         let answer = if script.starts_with("throw") {
             Err(ProtocolError::new(ErrorCode::BadRequest, script.clone()))
+        } else if script.starts_with("// The page's component tree") {
+            // `browser_components`' script answers a string.
+            Ok(r#""react\nApp""#.to_owned())
         } else {
             Ok(script.len().to_string())
         };

@@ -916,6 +916,10 @@ for (let i = 0; i < 60; i++) {
 const leaf = { type: { displayName: "Needle" }, return: at, memoizedProps: { x: 1 } };
 at.child = leaf;
 document.getElementById("deep")["__reactFiber$y"] = leaf;
+// Names that cost more as JSON than they look: CJK, control characters,
+// and an emoji where a cut falls.
+const wide = { $options: { name: "\u5168".repeat(70) + "\u0001\u0002" }, $props: { s: "a".repeat(36) + "\ud83d\ude00tail" }, $children: [] };
+kids.unshift({ $options: { name: "Wide" }, $children: Array.from({ length: 900 }, () => ({ ...wide })) });
 </script>"#;
 
 #[tokio::test(flavor = "multi_thread")]
@@ -956,6 +960,7 @@ async fn the_real_chromium_component_reader_holds_against_a_hostile_page() {
     let read =
         |query: &str, depth: u32| format!("{script}\nreturn components({query:?}, {depth});");
     let all = browser.eval(&page, read("", 100)).await.expect("all");
+    assert!(all.len() < 50_000, "{} bytes", all.len());
     let all: String = serde_json::from_str(&all).expect("whole JSON");
     assert!(all.starts_with("react, vue\nLone (a.tsx:)"), "{all}");
     assert!(
@@ -963,7 +968,7 @@ async fn the_real_chromium_component_reader_holds_against_a_hostile_page() {
         "{}",
         all.chars().rev().take(200).collect::<String>()
     );
-    assert!(all.len() < 41_000);
+    assert!(all.contains("a...") && !all.contains('\u{1}'));
     let needle = browser
         .eval(&page, read("needle", 100))
         .await
