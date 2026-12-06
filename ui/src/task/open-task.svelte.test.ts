@@ -287,6 +287,14 @@ it("goes back to a message: its text returns to the box, the result shows, and U
   expect(task.reply).toBe("draft");
 });
 
+it("drops the turns that come after the panel closed or asked again", async () => {
+  const { task } = await openTask(twoTurns());
+  const stop = task.watchCheckpoints();
+  stop?.();
+  await settle();
+  expect(task.checkpoints).toBeUndefined();
+});
+
 it("offers no going back in a task's coordinator, and asks for no checkpoints there", async () => {
   const core = twoTurns();
   core.tasks.push({

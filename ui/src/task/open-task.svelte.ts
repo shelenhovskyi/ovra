@@ -466,15 +466,23 @@ export class OpenTask {
     this.#checkpoints && this.#checkpoints.session === this.current?.id ? this.#checkpoints.turns : undefined,
   );
 
-  /** Asks for the turns again: the panel calls it whenever a turn ends (a new checkpoint, or an old one dropped). */
-  watchCheckpoints(): void {
+  /**
+   * Asks for the turns again: the panel's effect calls it whenever a turn ends (a new checkpoint, or an old one
+   * dropped). Returns the effect's cleanup: an answer that comes after the panel closed or asked again is dropped
+   * unread, as reading `current` then reads the closed panel's state.
+   */
+  watchCheckpoints(): (() => void) | undefined {
     const current = this.current;
     const id = this.goesBack ? current?.id : undefined;
     if (!id || !current || isBusy(current.status)) return;
     void this.messages?.length;
+    let wanted = true;
     void this.#d.sessions.checkpoints(id).then((turns) => {
-      if (this.current?.id === id) this.#checkpoints = { session: id, turns };
+      if (wanted && this.current?.id === id) this.#checkpoints = { session: id, turns };
     });
+    return () => {
+      wanted = false;
+    };
   }
 
   /** What the last go-back or its undo did, until the transcript moves on. */
