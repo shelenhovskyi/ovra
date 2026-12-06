@@ -146,9 +146,10 @@ impl AgentRuntime for AgentRuntimes {
         agent: AgentKind,
         account: PluginAccount,
         id: String,
+        accept: Option<String>,
     ) -> BoxFuture<'_, Result<()>> {
         match self.of(agent) {
-            Some(runtime) => runtime.install_plugin(agent, account, id),
+            Some(runtime) => runtime.install_plugin(agent, account, id, accept),
             None => Box::pin(async move { Err(unknown(agent)) }),
         }
     }

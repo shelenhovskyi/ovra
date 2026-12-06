@@ -1571,15 +1571,20 @@ impl AgentRuntime for ScriptedAgent {
         Box::pin(async move { Ok(lock(&self.market).clone()) })
     }
 
-    /// Lists the plugin as installed and off in the person's settings.
+    /// Lists the plugin as installed and off in the person's settings; the
+    /// call names the command it accepted, if any.
     fn install_plugin(
         &self,
         _: crate::protocol::agents::AgentKind,
         _: crate::services::PluginAccount,
         id: String,
+        accept: Option<String>,
     ) -> BoxFuture<'_, Result<()>> {
         Box::pin(async move {
-            lock(&self.plugin_calls).push(format!("install {id}"));
+            let accepted = accept
+                .map(|c| format!(" accepting {c}"))
+                .unwrap_or_default();
+            lock(&self.plugin_calls).push(format!("install {id}{accepted}"));
             for found in &mut lock(&self.market).plugins {
                 if found.id == id {
                     found.installed = true;

@@ -250,7 +250,7 @@ fn line(
         ..spec.plugins.clone()
     };
     let account = crate::market::account(spec.config_dir.clone());
-    let enabled = crate::plugins::enabled(&narrow, account.as_deref(), false);
+    let enabled = crate::plugins::enabled(&narrow, account.as_deref());
     if !enabled.is_empty() {
         settings["enabledPlugins"] = serde_json::Value::Object(enabled);
     }

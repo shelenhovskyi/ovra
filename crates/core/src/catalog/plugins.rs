@@ -60,10 +60,7 @@ pub(crate) async fn list(core: &Core, project: &ProjectId) -> Vec<Plugin> {
             } else {
                 choices.on.contains(&plugin.id)
             };
-            plugin.here = Some(PluginHere {
-                on,
-                sandbox_only: on && !plugin.yours && plugin.runs_code,
-            });
+            plugin.here = Some(PluginHere { on });
         }
     }
     plugins.sort_by(|a, b| (a.agent, &a.name, &a.id).cmp(&(b.agent, &b.name, &b.id)));
@@ -187,8 +184,15 @@ fn from(plugin: &MarketPlugin, allowed: &BTreeSet<&str>) -> bool {
 }
 
 /// `catalog.install`: only a plugin the market lists from a marketplace
-/// Ovra installs from, then on in `project`.
-pub(crate) async fn install(core: &Core, project: &ProjectId, id: &str) -> Result<()> {
+/// Ovra installs from, then on in `project`. A plugin whose install runs a
+/// command installs only with `seen`, the command the person saw, and only
+/// while it is still the one its marketplace declares.
+pub(crate) async fn install(
+    core: &Core,
+    project: &ProjectId,
+    id: &str,
+    seen: Option<&str>,
+) -> Result<()> {
     let account = account(core, project)?;
     let named = named(core, project).await?;
     let runtime = core.agents_ctx().runtime;
@@ -207,9 +211,16 @@ pub(crate) async fn install(core: &Core, project: &ProjectId, id: &str) -> Resul
     if let Some(why) = &plugin.blocked {
         return Err(ProtocolError::new(ErrorCode::Forbidden, why.clone()));
     }
+    if plugin.command.as_deref() != seen {
+        return Err(ProtocolError::new(
+            ErrorCode::Conflict,
+            format!("{id} now installs differently; look at it again"),
+        ));
+    }
     if !plugin.installed {
+        let accept = plugin.command.clone();
         runtime
-            .install_plugin(AgentKind::Claude, account, id.to_owned())
+            .install_plugin(AgentKind::Claude, account, id.to_owned(), accept)
             .await?;
     }
     choose(core, project, id, false, true)

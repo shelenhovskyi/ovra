@@ -39,18 +39,24 @@ MCP servers: other people's code that runs as the agent.
   user` from its configuration folder, as they would; Ovra downloads
   nothing itself and never passes `-y`. Then `claude plugin disable <id>
   --scope user`, so it is on for nobody but Ovra's agents in this project.
-  Plugins that run a command to install (`command` source) are refused.
+  A plugin that runs a command to install (`command` source) shows that
+  command in the Install confirm; the press passes `--accept-command` with
+  the hash `claude` reports for that command, only while it is the command
+  the person saw (`docs/specs/auto-level.md`, default 11). Package sources
+  (`npm`, `pip`) install as `claude` installs them.
 - **On here.** An installed plugin that is off in the person's own
   settings can be turned on for Ovra's agents per project
   (`--settings {"enabledPlugins":{"id":true}}`); Install does that for the
   project it was pressed in. Coordinators and research sessions do not get
   plugins Ovra turns on.
-- **Hooks only in the sandbox.** A plugin Ovra turns on that runs anything
-  by itself (hooks, also in skill, command or subagent frontmatter;
-  language servers; monitors; commands in `bin/` on the agent's `PATH`), or
-  whose files Ovra cannot read, is left off in a session without a sandbox
-  (Full access, or a computer where the sandbox is off), in research and
-  coordinator sessions, and in the terminal fallback. The row says so.
+- **Hooks run where the agent runs.** A plugin the person turned on runs
+  what it runs by itself (hooks, also in skill, command or subagent
+  frontmatter; language servers; monitors; commands in `bin/` on the
+  agent's `PATH`) in the agent's sandbox where there is one, and with the
+  person's rights where there is none, at every level
+  (`docs/specs/auto-level.md`, default 3). The confirm line says so for a
+  plugin that runs code. Research and coordinator sessions and the
+  terminal fallback still do not get plugins Ovra turns on.
 - **Explicitly off elsewhere.** Every installed plugin the person keeps off
   in their own settings gets `false` in each session's `--settings` unless
   it is on for that session, so no project settings turn one on.

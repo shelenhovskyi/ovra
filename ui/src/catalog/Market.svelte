@@ -59,7 +59,8 @@ async function install(plugin: MarketPlugin): Promise<void> {
   busy = plugin.id;
   error = "";
   try {
-    await transport.call({ method: "catalog.install", params: { project, id: plugin.id } });
+    const seen = plugin.command === undefined ? {} : { command: plugin.command };
+    await transport.call({ method: "catalog.install", params: { project, id: plugin.id, ...seen } });
     asking = null;
     installed(plugin.id);
   } catch (err) {
@@ -134,8 +135,14 @@ async function add(name: string, source: string): Promise<void> {
               <p>
                 Ovra runs your <code>claude plugin install {plugin.id}</code>{#if plugin.source}, from
                   <code>{plugin.source}</code>{/if}. Agents in this project get it; your own claude in a terminal
-                does not. Its hooks run only inside the agent's sandbox, and its tool servers stay off.
+                does not. Its tool servers stay off.
               </p>
+              {#if plugin.command !== undefined}
+                <p data-testid="market-command">
+                  To install, it runs this on your computer, with your rights:
+                  <code class="command">{plugin.command}</code>
+                </p>
+              {/if}
               <div class="buttons">
                 <button class="btn quiet" type="button" onclick={() => (asking = null)}>Cancel</button>
                 <button type="button" class="btn primary" disabled={busy !== null} onclick={() => void install(plugin)}
@@ -214,6 +221,12 @@ async function add(name: string, source: string): Promise<void> {
   .description {
     margin: var(--sp-1) 0 0;
     color: var(--text-2);
+  }
+  .command {
+    display: block;
+    margin-top: var(--sp-1);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .named {
     display: flex;

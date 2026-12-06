@@ -81,8 +81,15 @@ pub enum CatalogRequest {
     Market { project: ProjectId, query: String },
     /// Installs a plugin of [`Market`](Self::Market) with the person's own
     /// `claude`, off in their settings and on here. Answers `ok`.
+    /// `command` is the [`MarketPlugin::command`] the person saw: the press
+    /// accepts that command and no other (`conflict` when it changed).
     #[serde(rename = "catalog.install")]
-    Install { project: ProjectId, id: String },
+    Install {
+        project: ProjectId,
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        command: Option<String>,
+    },
     /// Adds a marketplace the project names ([`NamedMarketplace`]) to the
     /// person's `claude`. Answers `ok`.
     #[serde(rename = "catalog.add_marketplace")]
@@ -177,9 +184,6 @@ pub struct PluginServer {
 pub struct PluginHere {
     /// Ovra's task sessions of this project get it.
     pub on: bool,
-    /// On here only by Ovra's choice and it runs code by itself
-    /// ([`Plugin::runs_code`]): sessions without a sandbox leave it off.
-    pub sandbox_only: bool,
 }
 
 /// What [`CatalogRequest::Market`] found.
@@ -203,6 +207,10 @@ pub struct MarketPlugin {
     pub version: Option<String>,
     /// Where its files come from: a repository or package, as written.
     pub source: Option<String>,
+    /// The command its install runs on this computer, as its marketplace
+    /// declares it (`docs/specs/auto-level.md`, default 11).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
     pub installed: bool,
     /// Why Ovra does not install it, in words.
     pub blocked: Option<String>,
@@ -443,6 +451,7 @@ mod tests {
                 "install": Request::Catalog(CatalogRequest::Install {
                     project: ProjectId("p1".into()),
                     id: "lint@acme".into(),
+                    command: Some("make plugin".into()),
                 }),
                 "add_marketplace": Request::Catalog(CatalogRequest::AddMarketplace {
                     project: ProjectId("p1".into()),
@@ -475,7 +484,7 @@ mod tests {
                     },
                     runs_code: true,
                     problem: None,
-                    here: Some(PluginHere { on: true, sandbox_only: true }),
+                    here: Some(PluginHere { on: true }),
                 },
                 "market_response": Response::Catalog(CatalogResponse::Market(Market {
                     plugins: vec![MarketPlugin {
@@ -485,6 +494,7 @@ mod tests {
                         description: None,
                         version: None,
                         source: Some("acme/lint".into()),
+                        command: Some("make plugin".into()),
                         installed: false,
                         blocked: None,
                     }],

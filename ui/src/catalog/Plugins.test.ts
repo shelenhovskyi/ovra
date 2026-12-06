@@ -34,7 +34,7 @@ const MINE: Plugin = {
     other: [],
   },
   problem: null,
-  here: { on: true, sandbox_only: false },
+  here: { on: true },
 };
 const KEPT_OFF: Plugin = {
   ...MINE,
@@ -57,7 +57,7 @@ const KEPT_OFF: Plugin = {
     ],
     other: [],
   },
-  here: { on: false, sandbox_only: false },
+  here: { on: false },
 };
 const MARKET: Market = {
   plugins: [
@@ -68,6 +68,7 @@ const MARKET: Market = {
       description: "Designs pages.",
       version: null,
       source: "anthropics/claude-plugins-official",
+      command: "make plugin",
       installed: false,
       blocked: null,
     },
@@ -177,7 +178,7 @@ it("asks before turning on a plugin the person keeps off", async () => {
   await settle();
   expect(sent(calls, "catalog.set_plugin")).toEqual([]);
   expect(target.querySelector("[data-testid=plugin-confirm]")?.textContent).toContain(
-    "stays inside the agent's sandbox",
+    "with your rights where there is no sandbox",
   );
   target.querySelector<HTMLButtonElement>("[data-testid=plugin-turn-on]")?.click();
   await settle();
@@ -203,9 +204,13 @@ it("browses, adds the project's marketplace and installs after saying what happe
   expect(target.querySelector("[data-testid=market-confirm]")?.textContent).toContain(
     "claude plugin install design@claude-plugins-official",
   );
+  // The command its install runs, before the press that accepts it.
+  expect(target.querySelector("[data-testid=market-command] code")?.textContent).toBe("make plugin");
   expect(sent(calls, "catalog.install")).toEqual([]);
   target.querySelector<HTMLButtonElement>("[data-testid=market-install]")?.click();
   await settle();
-  expect(sent(calls, "catalog.install")).toEqual([{ project: "p1", id: "design@claude-plugins-official" }]);
+  expect(sent(calls, "catalog.install")).toEqual([
+    { project: "p1", id: "design@claude-plugins-official", command: "make plugin" },
+  ]);
   expect(target.querySelector("[data-testid=plugin-market]")).toBeNull();
 });

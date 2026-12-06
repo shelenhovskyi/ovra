@@ -94,14 +94,11 @@ pub(crate) fn installed_ids(account: &Path) -> Vec<String> {
 /// The `enabledPlugins` of a session's `--settings`
 /// (`docs/specs/plugins.md`): `false` for each plugin turned off here, and
 /// for every installed plugin that is off in the person's own settings
-/// either `true` (turned on here, a task session, and with a sandbox or
-/// nothing that runs by itself) or `false`, so no project settings turn it
-/// on where Ovra would not.
-pub(crate) fn enabled(
-    plugins: &SessionPlugins,
-    account: Option<&Path>,
-    sandboxed: bool,
-) -> Map<String, Value> {
+/// either `true` (turned on here, in a task session) or `false`, so no
+/// project settings turn it on where Ovra would not. What it runs by itself
+/// runs as the session does, with or without a sandbox: the person turned
+/// it on (`docs/specs/auto-level.md`, default 3).
+pub(crate) fn enabled(plugins: &SessionPlugins, account: Option<&Path>) -> Map<String, Value> {
     let mut map: Map<String, Value> = plugins
         .off
         .iter()
@@ -109,8 +106,7 @@ pub(crate) fn enabled(
         .collect();
     let installed = account.map(installed).unwrap_or_default();
     for plugin in installed.iter().filter(|p| !p.yours) {
-        let on =
-            plugins.widen && plugins.on.contains(&plugin.id) && (sandboxed || !plugin.runs_code);
+        let on = plugins.widen && plugins.on.contains(&plugin.id);
         map.insert(plugin.id.clone(), Value::Bool(on));
     }
     map
@@ -451,29 +447,22 @@ mod tests {
             on: vec!["off@mk".into(), "missing@mk".into()],
             widen: true,
         };
-        let sandboxed = enabled(&choices, Some(account), true);
+        let task = enabled(&choices, Some(account));
         assert_eq!(
-            Value::Object(sandboxed),
+            Value::Object(task),
             serde_json::json!({"demo@mk": false, "off@mk": true, "quiet@mk": false,
                 "hooked@mk": false, "gone@mk": false})
         );
-        // Without a sandbox, or for a coordinator, it stays off whatever
-        // the project's settings say.
-        for (widen, sandboxed) in [(true, false), (false, true)] {
-            let shown = enabled(
-                &SessionPlugins {
-                    widen,
-                    ..choices.clone()
-                },
-                Some(account),
-                sandboxed,
-            );
-            assert_eq!(
-                Value::Object(shown),
-                serde_json::json!({"demo@mk": false, "off@mk": false, "quiet@mk": false,
-                    "hooked@mk": false, "gone@mk": false})
-            );
-        }
+        // For a coordinator it stays off whatever the project's settings say.
+        let narrow = SessionPlugins {
+            widen: false,
+            ..choices.clone()
+        };
+        assert_eq!(
+            Value::Object(enabled(&narrow, Some(account))),
+            serde_json::json!({"demo@mk": false, "off@mk": false, "quiet@mk": false,
+                "hooked@mk": false, "gone@mk": false})
+        );
         assert_eq!(inside(account, "./C:/x").is_some(), !cfg!(windows));
         assert_eq!(inside(account, "../x"), None);
         assert_eq!(inside(account, "./a/../../x"), None);
