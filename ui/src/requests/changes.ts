@@ -4,7 +4,7 @@
 
 import { type Here, LEVEL_NAMES, riskSentence } from "../access/words";
 import { EFFORT_NAMES, MODEL_NAMES } from "../levels/words";
-import type { AccessLevel, SessionInfo } from "../lib/protocol";
+import type { AccessLevel, AgreedTool, SessionInfo } from "../lib/protocol";
 import type { SettingsChange } from "../lib/protocol/board";
 import { CoreError, type Transport } from "../lib/transport";
 import { ProjectPolicy } from "../policy/policy.svelte";
@@ -89,6 +89,13 @@ export function describe(change: SettingsChange, now: Now, wide = false): Change
       return change.write
         ? { text: `Let this task change ${change.path}`, risk: "Its commands can then change and delete files there." }
         : { text: `Let this task read ${change.path}`, risk: null };
+    case "ovra_tool":
+      return { text: AGREED_TOOLS[change.name], risk: "Its app then runs as you, outside the sandbox." };
+    case "push_branch":
+      return {
+        text: "Push its parts' own branches without asking",
+        risk: "Pushed code runs in the repository's CI, with its secrets.",
+      };
     case "once":
       // The answer is the person's approval of that exact action, which Claude's auto mode takes
       // as their intent (ADR 0032); the core sends only one line of ASCII without a backtick.
@@ -99,6 +106,12 @@ export function describe(change: SettingsChange, now: Now, wide = false): Change
       };
   }
 }
+
+/** What an agreed Ovra tool then does without asking. */
+const AGREED_TOOLS: Record<AgreedTool, string> = {
+  simulator_install: "Install its build in the simulator without asking",
+  simulator_launch: "Launch its build in the simulator without asking",
+};
 
 /** An argument as it runs: quoted when a space or a character outside ASCII could blur where it ends. */
 function shown(arg: string): string {
@@ -202,6 +215,10 @@ async function applyOne(
         method: "agents.grant",
         params: { session: session.id, path: change.path, write: change.write ?? false },
       });
+      return;
+    case "ovra_tool":
+    case "push_branch":
+      await transport.call({ method: "agents.agree", params: { session: session.id, item: change } });
       return;
     case "once":
       // Nothing to change: the answer itself lets it run.

@@ -240,7 +240,15 @@ export type SessionInfo = {
   background?: BackgroundJob[];
   /** What the person let its task use beyond the task's boundary (`agents.grant`). */
   grants?: BoundaryGrant[];
+  /** What else the person agreed its task does without asking, in an accepted agreement (`agents.agree`). */
+  agreed?: Agreed[];
 };
+
+/** An item of an accepted agreement that is not a folder or a site. */
+export type Agreed = { key: "ovra_tool"; name: AgreedTool } | { key: "push_branch" };
+
+/** Ovra's tools that ask the person first, which an agreement may let run unasked. */
+export type AgreedTool = "simulator_install" | "simulator_launch";
 
 /** A folder or file the person let a task read, or also write, beyond its boundary. */
 export interface BoundaryGrant {
@@ -634,6 +642,8 @@ export type AgentsRequest =
   | { method: "agents.set_access"; params: { session: SessionId; level: AccessLevel; run_waiting?: PermissionId[] } }
   | { method: "agents.grant"; params: { session: SessionId; path: string; write?: boolean } }
   | { method: "agents.revoke"; params: { session: SessionId; path: string } }
+  /** Adds an item of an agreement the person accepted to the session's task. */
+  | { method: "agents.agree"; params: { session: SessionId; item: Agreed } }
   /**
    * The person's model, effort and context for the session's task: every session of it, running ones from their
    * next message; the coordinator no longer picks. Claude only.

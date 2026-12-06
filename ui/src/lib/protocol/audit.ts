@@ -1,6 +1,6 @@
 // Mirrors crates/core/src/protocol/audit.rs: the audit log's schema and `audit.*`.
 
-import type { SandboxReport, SessionId, SessionMode } from "./agents";
+import type { Agreed, SandboxReport, SessionId, SessionMode } from "./agents";
 import type { Author, EntryId } from "./board";
 import type { ServerId as LspServerId } from "./lsp";
 import type { TaskId } from "./orchestration";
@@ -38,6 +38,8 @@ export type AuditEvent =
   | { kind: "granted"; path: string; write?: boolean }
   /** The person took `path` back from the task (`agents.revoke`). */
   | { kind: "revoked"; path: string }
+  /** The person accepted `item` of an agreement for the task (`agents.agree`). */
+  | { kind: "agreed"; item: Agreed }
   /** `by` added `rule` from an approval ("Always allow"); the entry's session is the one that asked. */
   | { kind: "rule_added"; rule: PolicyRule; by: DecidedBy }
   | {

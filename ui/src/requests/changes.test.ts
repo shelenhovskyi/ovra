@@ -137,6 +137,37 @@ group("a settings request", () => {
     expect(level?.params).toEqual({ session: "s1", level: { model: "sonnet", effort: "high", context: undefined } });
   });
 
+  it("grants each item of an agreement: folders, the browser's sites, Ovra tools and pushes", async () => {
+    const sent: Request[] = [];
+    const transport = {
+      call: ((request: Request): Promise<unknown> => {
+        sent.push(request);
+        return Promise.resolve({ type: "ok" });
+      }) as unknown as Transport["call"],
+      onEvent: () => () => {},
+    } as unknown as Transport;
+    const agreement: SettingsChange[] = [
+      { key: "folder", path: "/opt/sdk" },
+      { key: "site", site: { host: "docs.rs" } },
+      { key: "ovra_tool", name: "simulator_launch" },
+      { key: "push_branch" },
+    ];
+    const now = { session, newTasks: null, here: SANDBOX };
+    expect(agreement.map((c) => `${describe(c, now).text}${describe(c, now).risk ? " [red]" : ""}`)).toEqual([
+      "Let this task read /opt/sdk",
+      "Network: allow docs.rs in this task's browser",
+      "Launch its build in the simulator without asking [red]",
+      "Push its parts' own branches without asking [red]",
+    ]);
+    await apply(transport, session, agreement);
+    expect(sent.map((r) => [r.method, "params" in r ? r.params : null])).toEqual([
+      ["agents.grant", { session: "s1", path: "/opt/sdk", write: false }],
+      ["browser.allow_site", { session: "s1", site: { host: "docs.rs" } }],
+      ["agents.agree", { session: "s1", item: { key: "ovra_tool", name: "simulator_launch" } }],
+      ["agents.agree", { session: "s1", item: { key: "push_branch" } }],
+    ]);
+  });
+
   it("never makes Full access or Bypass the level of new tasks", async () => {
     const transport = { call: () => Promise.resolve({ type: "ok" }), onEvent: () => () => {} } as unknown as Transport;
     const refused = await apply(transport, session, [{ key: "new_tasks_access", level: "bypass" }]).catch(

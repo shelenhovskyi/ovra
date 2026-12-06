@@ -1,7 +1,7 @@
 // Mirrors crates/core/src/protocol/board.rs: a task's board, where its agents,
 // Ovra and the person leave claims, questions, answers and notes.
 
-import type { AgentModel } from "./agents";
+import type { AgentModel, AgreedTool } from "./agents";
 import type { AgentEffort } from "./levels";
 import type { AllowedHost } from "./netproxy";
 import type { TaskId } from "./orchestration";
@@ -40,6 +40,8 @@ export type Choices = {
   fallback?: string;
   /** A settings request (`request_settings_change`): the changes the person's UI applies on one press. */
   settings?: SettingsChange[];
+  /** The `settings` are an agreement (`propose_agreement`): what the task may use without asking. */
+  agreement?: boolean;
   /** Agents' questions this one puts to the person: the person's answer reaches them too. */
   covers?: EntryId[];
 };
@@ -61,6 +63,10 @@ export type SettingsChange =
   | { key: "server"; server: ServerDef }
   /** A folder beyond the task's boundary; only Ovra asks for one, when the sandbox refused a command it. */
   | { key: "folder"; path: string; write?: boolean }
+  /** One of Ovra's tools the task then uses without asking; only in an agreement. */
+  | { key: "ovra_tool"; name: AgreedTool }
+  /** Pushes to each part's own branch without asking; only in an agreement. */
+  | { key: "push_branch" }
   /** One call Claude's auto mode stopped, run once; only Ovra asks for one, and applying it changes no setting. */
   | { key: "once"; action: string; reason: string };
 

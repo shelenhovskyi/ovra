@@ -185,6 +185,7 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
                   {@const asking = sessions.byId.get(group.lead) as SessionInfo}
                   <SettingsRequest
                     changes={row.choices.settings}
+                    agreement={row.choices.agreement}
                     session={asking}
                     {busy}
                     titled

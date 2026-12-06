@@ -47,6 +47,7 @@ function byPerson(e: AuditEvent): boolean {
     case "access_changed":
     case "granted":
     case "revoked":
+    case "agreed":
     case "policy_changed":
     case "trust_changed":
     case "person_command":
@@ -248,6 +249,14 @@ export function describe(entry: AuditEntry): Described {
         title: "Folder taken back",
         detail: "Taken back by you. Its next steps no longer reach it.",
         input: event.path,
+        raw: null,
+        tone: "plain",
+      };
+    case "agreed":
+      return {
+        title: event.item.key === "push_branch" ? "Agreed: pushes to its own branches" : "Agreed: an Ovra tool",
+        detail: "Agreed by you for this task: it no longer asks.",
+        input: event.item.key === "ovra_tool" ? event.item.name : null,
         raw: null,
         tone: "plain",
       };

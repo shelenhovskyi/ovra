@@ -19,6 +19,7 @@ let {
   session,
   busy = false,
   titled = false,
+  agreement = false,
   onanswer,
   more,
 }: {
@@ -28,6 +29,8 @@ let {
   busy?: boolean;
   /** The card's title already says the one change: only its risk shows here. */
   titled?: boolean;
+  /** An agreement (`propose_agreement`): Agree grants its items, its sites in the task's browser alone. */
+  agreement?: boolean;
   /** The card's own buttons (its "Other"), on the same row as Apply. */
   more?: Snippet;
   /** Answers the question with these words, once the changes are made or declined. */
@@ -55,7 +58,7 @@ let error = $state<string | null>(null);
 const now = $derived({ session, newTasks: policy.rules ? policy.newTasks : null, here: computer.here });
 const lines = $derived(changes.map((change) => describe(change, now)));
 /** A site goes to the task's browser alone; the whole project's list is the second choice. */
-const sites = $derived(changes.some((c) => c.key === "site" && !c.commands));
+const sites = $derived(!agreement && changes.some((c) => c.key === "site" && !c.commands));
 
 /** Only calls Claude's check stopped: the buttons say what they do to that call. */
 const once = $derived(changes.every((c) => c.key === "once"));
@@ -122,7 +125,7 @@ function errorText(err: unknown): string {
     disabled={busy || applying || ended}
     aria-disabled={!armed}
     data-testid="settings-apply"
-    onclick={() => void yes()}>{once ? "Just this once" : "Apply"}</button
+    onclick={() => void yes()}>{once ? "Just this once" : agreement ? "Agree" : "Apply"}</button
   >
 </span>
 

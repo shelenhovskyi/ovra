@@ -261,6 +261,7 @@ function copy(value: string): void {
               {#if body?.settings?.length}
                 <SettingsRequest
                   changes={body.settings}
+                  agreement={body.agreement}
                   {session}
                   busy={task.busy}
                   more={other}
