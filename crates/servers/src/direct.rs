@@ -679,9 +679,18 @@ mod windows_tests {
             timeout: Duration::from_millis(500),
         }];
         let lines = Arc::new(Lines::default());
-        let end = Direct::default()
-            .setup(pod(&dir), steps, lines.clone())
-            .await;
+        // Within the test's 3 s: a step that ends late says so rather than being killed.
+        let end = tokio::time::timeout(
+            Duration::from_millis(1500),
+            Direct::default().setup(pod(&dir), steps, lines.clone()),
+        )
+        .await
+        .unwrap_or_else(|_| {
+            panic!(
+                "setup went on after its step's timeout: {:?}",
+                lock(&lines.0)
+            )
+        });
         assert_eq!(
             end.expect("ran"),
             SetupEnd::TimedOut { step: 0 },
@@ -691,7 +700,7 @@ mod windows_tests {
         let start = Instant::now();
         while runs(&image) {
             assert!(
-                start.elapsed() < Duration::from_secs(2),
+                start.elapsed() < Duration::from_secs(1),
                 "it outlived its step"
             );
             tokio::time::sleep(Duration::from_millis(20)).await;
