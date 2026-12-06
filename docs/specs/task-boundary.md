@@ -174,9 +174,10 @@ writes those words, so they only propose:
   the core. On Linux a protected name missing when the command starts
   (`.mcp.json`, `.vscode`, a `.git` from `git init`, refused from the next command on) can be made in a written grant; macOS patterns
   cover names made later.
-- Agreement items (`propose_agreement`) are grants: `folders` (path and
-  read or write), `sites`, `ovra_tools`, `push_branch` (the task's own
-  branch through Ovra's push). The kinds `commands` and `edit` are dropped:
+- Agreement items (`propose_agreement`, `docs/specs/agreements.md`, built
+  as step 4) are grants: `folder` (path and read or write), `site` (the
+  task's browser), `ovra_tool`, `push_branch` (the parts' own branches
+  through Ovra's push). The kinds `commands` and `edit` are dropped:
   inside the boundary every command and edit runs.
 
 ## What goes away
