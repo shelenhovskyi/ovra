@@ -13,6 +13,8 @@ export type MenuItem = {
   disabled?: boolean;
   /** Something that deletes or cannot be undone. */
   danger?: boolean;
+  /** A check item that is on (true) or off (false); left out, a plain item. */
+  checked?: boolean;
   /** What the item becomes while Alt (Option) is held, as in native menus. */
   alt?: { label: string; run: () => void | Promise<void> };
 };
@@ -42,6 +44,19 @@ class OpenMenu {
 }
 
 export const contextMenu = $state<{ open: OpenMenu | null }>({ open: null });
+
+/**
+ * Whether a right-click no panel answered keeps the web view's own menu. In the app that menu offers
+ * Reload and AutoFill, which only break the window, so it shows only where it helps: in a text field
+ * (Cut, Copy, Paste, spelling) and over selected text (Copy, Look Up). A browser tab keeps its menu.
+ */
+export function keepsNativeMenu(target: EventTarget | null, selection: string, inBrowserTab: boolean): boolean {
+  if (inBrowserTab || selection.trim() !== "") return true;
+  return (
+    target instanceof Element &&
+    target.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])") !== null
+  );
+}
 
 /** Shift+F10 or the ContextMenu key: the keyboard's way to ask for a context menu. */
 export function isMenuKey(event: KeyboardEvent): boolean {

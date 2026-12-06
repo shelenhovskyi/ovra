@@ -44,6 +44,32 @@ export function sideTabs(
   );
 }
 
+/**
+ * The tabs the strip shows: those of `available` the person did not hide, plus the open one even when
+ * hidden (an agent opened Preview, a command opened Terminal). Never none: hiding every tab of this
+ * place leaves Changes, which every place has.
+ */
+export function shownTabs<T extends { id: SideTab }>(
+  available: readonly T[],
+  hidden: readonly SideTab[],
+  open: SideTab,
+): T[] {
+  const shown = available.filter((t) => t.id === open || !hidden.includes(t.id));
+  return shown.length > 0 ? shown : available.filter((t) => t.id === "changes");
+}
+
+/** The strip's menu: each tab of this place, checked when shown. The last shown one cannot be unchecked. */
+export function tabChoices(
+  available: readonly { id: SideTab; label: string }[],
+  hidden: readonly SideTab[],
+): { id: SideTab; label: string; shown: boolean; locked: boolean }[] {
+  const shown = available.filter((t) => !hidden.includes(t.id)).length;
+  return available.map((t) => {
+    const on = !hidden.includes(t.id);
+    return { id: t.id, label: t.label, shown: on, locked: on && shown <= 1 };
+  });
+}
+
 /** Whether the side shows the project's terminals (its Terminal tab, on the project): their one place. */
 export function showsTerminal(side: Side, selected: Selected): boolean {
   return side.open && side.tab === "terminal" && (side.scope === "project" || selected === "coordinator");

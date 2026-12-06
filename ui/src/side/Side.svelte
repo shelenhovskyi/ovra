@@ -35,6 +35,7 @@ import { appear, type Box, reveal } from "../kit/motion";
 import { inBackground, WORD, WORD_GLYPH, type Word, word, wordStatus } from "../kit/status";
 import type { SessionId } from "../lib/protocol";
 import type { SimulatorStatus } from "../lib/protocol/simulator";
+import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { needsOf } from "../needs/queue";
 import { openReview } from "../review/open-review.svelte";
@@ -53,6 +54,7 @@ import AgentTerminalPane from "../terminal/AgentTerminalPane.svelte";
 import { agentTerminals } from "../terminal/agent-terminals.svelte";
 import AgentCommands from "./AgentCommands.svelte";
 import { keepChangesWidth } from "./changes-width";
+import { hiddenTabs } from "./hidden-tabs.svelte";
 import Logs from "./Logs.svelte";
 import Monitor from "./Monitor.svelte";
 import {
@@ -62,8 +64,10 @@ import {
   foldParts,
   loadSide,
   saveSide,
+  shownTabs,
   showsTerminal,
   sideTabs,
+  tabChoices,
 } from "./model";
 import PartChat from "./PartChat.svelte";
 import PartPicker from "./PartPicker.svelte";
@@ -85,6 +89,27 @@ $effect(() => saveSide($state.snapshot(workspace.side)));
 
 $effect(() => registerBoardCommand("side.toggle", () => workspace.toggleSide()));
 $effect(() => registerBoardCommand("side.expand", () => widen()));
+$effect(() =>
+  registerBoardCommand("side.tabs", () => {
+    if (!side.open) set({ open: true });
+    void tick().then(() => {
+      const box = (over ?? slot)?.querySelector('[role="tablist"][aria-label="Side"]')?.getBoundingClientRect();
+      if (box) chooseTabs({ x: box.left, y: box.bottom + 4, returnFocus: tabButtons[tab] ?? null });
+    });
+  }),
+);
+
+/** The strip's own menu (right-click, Shift+F10 or "Choose side tabs"): which tabs it shows. */
+function chooseTabs(at: MenuAnchor): void {
+  openContextMenu(at, () =>
+    tabChoices(available, hiddenTabs.ids).map((choice) => ({
+      label: choice.label,
+      checked: choice.shown,
+      disabled: choice.locked,
+      run: () => hiddenTabs.toggle(choice.id),
+    })),
+  );
+}
 const expandKeys = formatShortcut("Mod+Shift+Enter", isApple());
 
 const side = $derived(workspace.side);
@@ -150,8 +175,12 @@ $effect(() =>
 );
 /** The task's parts, for its Parts tab: each one's conversation beside the task (docs/specs/several-projects.md, S3). */
 const parts = $derived(info ? sessions.workers(info.id) : []);
-const tabs = $derived(sideTabs(selected, showsTab(simulator), parts.length > 0, agentPrefs.showResources, logs));
-const tab = $derived<SideTab>(tabs.some((t) => t.id === side.tab) ? side.tab : "changes");
+/** The tabs this place has; the strip shows those the person did not hide (`hiddenTabs`) and the open one. */
+const available = $derived(sideTabs(selected, showsTab(simulator), parts.length > 0, agentPrefs.showResources, logs));
+const tabs = $derived(
+  shownTabs(available, hiddenTabs.ids, available.some((t) => t.id === side.tab) ? side.tab : "changes"),
+);
+const tab = $derived<SideTab>(tabs.some((t) => t.id === side.tab) ? side.tab : (tabs[0]?.id ?? "changes"));
 /** The part the Parts tab shows: the one picked, else the first that waits for the person, else one at work. */
 const talking = $derived.by(() => {
   const picked = sidePick.part;
@@ -469,7 +498,14 @@ $effect(() => {
 </script>
 
 {#snippet tabList()}
-  <div class="seg" role="tablist" aria-label="Side">
+  <div
+    class="seg"
+    role="tablist"
+    tabindex="-1"
+    aria-label="Side"
+    oncontextmenu={chooseTabs}
+    onkeydown={(event) => isMenuKey(event) && chooseTabs(event)}
+  >
     {#each tabs as each, index (each.id)}
       <button
         type="button"

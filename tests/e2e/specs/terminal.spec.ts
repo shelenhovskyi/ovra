@@ -178,4 +178,10 @@ test("a path in the output opens on Ctrl+click, and Ctrl+Shift+F finds in the ou
   await page.keyboard.press("Escape");
   await expect(find).toBeHidden();
   await expect(panel.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
+
+  // A right-click on the side's tabs chooses which of them show; the open one cannot go while it is open.
+  await side.getByRole("tablist", { name: "Side" }).click({ button: "right" });
+  await page.getByRole("menuitemcheckbox", { name: "Files" }).click();
+  await expect(side.getByTestId("side-tab-files")).toBeHidden();
+  await expect(side.getByTestId("side-tab-terminal")).toBeVisible();
 });

@@ -7,7 +7,7 @@
 // focus back to where it was.
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import { menuTarget } from "../shell/menu";
-import { clampToViewport, closeContextMenu, contextMenu, type MenuItem } from "./context-menu.svelte";
+import { clampToViewport, closeContextMenu, contextMenu, keepsNativeMenu, type MenuItem } from "./context-menu.svelte";
 
 let menu = $state<HTMLElement>();
 let place = $state<{ x: number; y: number } | null>(null);
@@ -17,7 +17,7 @@ let altHeld = $state(false);
 const modifierEvents = ["keydown", "keyup", "pointermove"] as const;
 
 function items(): HTMLElement[] {
-  return [...(menu?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+  return [...(menu?.querySelectorAll<HTMLElement>("[role=menuitem], [role=menuitemcheckbox]") ?? [])];
 }
 
 // Each opening: keep the menu inside the window and focus its first item.
@@ -88,10 +88,18 @@ function onKeydown(event: KeyboardEvent): void {
   next.focus();
 }
 
+/** A right-click no panel answered: the web view's menu only where it helps (`keepsNativeMenu`). */
+function onDocumentMenu(event: MouseEvent): void {
+  if (event.defaultPrevented) return;
+  if (!keepsNativeMenu(event.target, String(window.getSelection() ?? ""), inBrowserTab())) event.preventDefault();
+}
+
 function shown(keys: string): string {
   return formatShortcut(liveKeys(keys, inBrowserTab()), isApple());
 }
 </script>
+
+<svelte:document oncontextmenu={onDocumentMenu} />
 
 {#if open}
   <div
@@ -111,7 +119,8 @@ function shown(keys: string): string {
       {:else}
         <button
           type="button"
-          role="menuitem"
+          role={entry.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+          aria-checked={entry.checked}
           tabindex="-1"
           class:danger={entry.danger}
           aria-disabled={entry.disabled ? "true" : undefined}
@@ -119,7 +128,8 @@ function shown(keys: string): string {
           title={entry.alt ? `Hold ${isApple() ? "Option" : "Alt"}: ${entry.alt.label}` : undefined}
           onclick={(event) => choose(entry, event)}
         >
-          {current(entry).label}
+          {#if entry.checked !== undefined}<span class="check" aria-hidden="true">{entry.checked ? "✓" : ""}</span
+            >{/if}{current(entry).label}
           {#if entry.keys}<kbd aria-hidden="true">{shown(entry.keys)}</kbd>{/if}
         </button>
       {/if}
@@ -191,6 +201,11 @@ function shown(keys: string): string {
   button[aria-disabled="true"] {
     color: var(--text-3);
     background: transparent;
+  }
+  /* Check items keep their names in one column, checked or not. */
+  .check {
+    flex: none;
+    width: 1.25em;
   }
   kbd {
     margin-left: auto;

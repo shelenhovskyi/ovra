@@ -23,6 +23,7 @@ export const BOARD_COMMANDS = {
   "sheet.close": { title: "Close task or view", category: "View" },
   "side.toggle": { title: "Show or hide the side", category: "View" },
   "side.expand": { title: "Expand or collapse the side", keys: "Mod+Shift+Enter", category: "View" },
+  "side.tabs": { title: "Choose side tabs", category: "View" },
 } as const satisfies Record<string, Omit<Command, "id" | "run">>;
 
 export type BoardCommandId = keyof typeof BOARD_COMMANDS;

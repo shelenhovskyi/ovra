@@ -2,7 +2,14 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerCommand } from "../keys/commands";
 import ContextMenu from "./ContextMenu.svelte";
-import { clampToViewport, closeContextMenu, commandItem, isMenuKey, openContextMenu } from "./context-menu.svelte";
+import {
+  clampToViewport,
+  closeContextMenu,
+  commandItem,
+  isMenuKey,
+  keepsNativeMenu,
+  openContextMenu,
+} from "./context-menu.svelte";
 
 let app: Record<string, unknown>;
 let origin: HTMLButtonElement;
@@ -23,6 +30,32 @@ const press = (code: string) =>
   document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true }));
 
 describe("ContextMenu", () => {
+  it("marks check items and keeps the web view's own menu only in text fields and over selected text", () => {
+    openContextMenu({ x: 0, y: 0 }, [
+      { label: "Files", checked: true, run: vi.fn() },
+      { label: "Logs", checked: false, run: vi.fn() },
+    ]);
+    flushSync();
+    const checks = [...document.querySelectorAll("[role=menuitemcheckbox]")];
+    expect(checks.map((c) => c.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+    expect(document.activeElement).toBe(checks[0]);
+
+    const field = document.body.appendChild(document.createElement("textarea"));
+    expect(keepsNativeMenu(origin, "", false)).toBe(false);
+    expect(keepsNativeMenu(field, "", false)).toBe(true);
+    expect(keepsNativeMenu(origin, "some words", false)).toBe(true);
+    expect(keepsNativeMenu(origin, "", true)).toBe(true);
+    closeContextMenu(false);
+    flushSync();
+    const unanswered = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+    });
+    origin.dispatchEvent(unanswered);
+    // jsdom is a browser tab: its menu stays.
+    expect(unanswered.defaultPrevented).toBe(false);
+  });
+
   it("shows items between tidy separators, moves with keys, runs one and gives focus back", () => {
     const copy = vi.fn();
     const paste = vi.fn();

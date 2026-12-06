@@ -7,10 +7,22 @@ import { reviewInbox } from "../inbox/reviews.svelte";
 import { listCommands } from "../keys/commands";
 import type { CoreEvent, SessionInfo } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
+import { closeContextMenu, contextMenu } from "../menu/context-menu.svelte";
 import { openReview } from "../review/open-review.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { changesWidth } from "./changes-width";
-import { changeCount, changedSessions, firstPart, foldParts, loadSide, saveSide, sideTabs } from "./model";
+import { HiddenTabs, hiddenTabs } from "./hidden-tabs.svelte";
+import {
+  changeCount,
+  changedSessions,
+  firstPart,
+  foldParts,
+  loadSide,
+  saveSide,
+  shownTabs,
+  sideTabs,
+  tabChoices,
+} from "./model";
 import { sidePick } from "./pick.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -789,5 +801,100 @@ it("shows a terminal the task's agent types into before its commands, and its co
   flushSync();
   expect(pane()).not.toBeNull();
   await tick();
+  target.remove();
+});
+
+it("hides the tabs the person unchecks, never the last one, and still shows a hidden tab something opens", () => {
+  const all = sideTabs("t", false, false, false, true);
+  const ids = (tabs: { id: string }[]) => tabs.map((t) => t.id);
+  expect(ids(shownTabs(all, ["files", "logs"], "changes"))).toEqual(["changes", "terminal", "preview", "activity"]);
+  // An agent opened Preview: it shows while open.
+  expect(ids(shownTabs(all, ["preview"], "preview"))).toContain("preview");
+  // Everything of this place hidden elsewhere: Changes stays.
+  expect(ids(shownTabs(all, ids(all) as never, "files"))).toEqual(["files"]);
+  expect(
+    ids(
+      shownTabs(
+        all.filter((t) => t.id !== "files"),
+        ids(all) as never,
+        "files",
+      ),
+    ),
+  ).toEqual(["changes"]);
+  const choices = tabChoices(all, ["changes", "files", "terminal", "preview", "activity"]);
+  expect(choices.find((c) => c.id === "logs")).toMatchObject({
+    shown: true,
+    locked: true,
+  });
+  expect(choices.find((c) => c.id === "files")).toMatchObject({
+    shown: false,
+    locked: false,
+  });
+
+  // Kept across reloads; unreadable storage shows every tab.
+  const kept = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => kept.set(k, v),
+  };
+  new HiddenTabs(storage).toggle("terminal");
+  expect(new HiddenTabs(storage).ids).toEqual(["terminal"]);
+  kept.set("ovra.side.hidden", "{");
+  expect(new HiddenTabs(storage).ids).toEqual([]);
+});
+
+it("chooses its tabs from a right-click on the strip", () => {
+  const transport: Transport = {
+    call: (() => new Promise(() => {})) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  agentSessions(transport).byId.set("t2", {
+    id: "t2",
+    project: "p1",
+    title: "Fix login",
+    status: { state: "working" },
+  } as unknown as SessionInfo);
+  const workspace = new Workspace();
+  workspace.openTask("t2");
+  workspace.setSide({ open: true, tab: "changes", scope: "task" });
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  flushSync();
+  const strip = () =>
+    [...target.querySelectorAll("[role=tablist][aria-label=Side] [role=tab]")].map((t) =>
+      t.getAttribute("data-testid")?.replace("side-tab-", ""),
+    );
+
+  target.querySelector("[role=tablist][aria-label=Side]")?.dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: 5,
+      clientY: 5,
+    }),
+  );
+  const entries = () => (contextMenu.open?.entries ?? []).filter((e) => e !== "separator");
+  expect(entries().map((e) => `${e.label}${e.checked ? " ✓" : ""}`)).toEqual([
+    "Changes ✓",
+    "Files ✓",
+    "Terminal ✓",
+    "Preview ✓",
+    "Activity ✓",
+  ]);
+  void entries()
+    .find((e) => e.label === "Preview")
+    ?.run();
+  closeContextMenu(false);
+  flushSync();
+  expect(strip()).not.toContain("preview");
+  // Something opens Preview: it shows while it is open, and goes when the person leaves it.
+  workspace.setSide({ tab: "preview" });
+  flushSync();
+  expect(strip()).toContain("preview");
+  workspace.setSide({ tab: "files" });
+  flushSync();
+  expect(strip()).not.toContain("preview");
+  hiddenTabs.toggle("preview");
   target.remove();
 });
