@@ -401,10 +401,10 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
         <p class="line" data-testid="ask-to">
           {review.askTo}.{review.unsent === 1 ? " 1 line comment goes with it." : review.unsent > 1 ? ` ${review.unsent} line comments go with it.` : ""}
         </p>
+        <button type="button" class="btn lg quiet" onclick={() => void cancelAsk()}>Cancel</button>
         <button type="button" class="btn lg primary" aria-disabled={busy || (!draft.trim() && review.unsent === 0)} onclick={() => void send()}
           >Send to the agent</button
         >
-        <button type="button" class="btn lg quiet" onclick={() => void cancelAsk()}>Cancel</button>
       </div>
     {:else}
       <div class="row decide">
@@ -520,8 +520,10 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
   /* Too narrow for the line beside the buttons (a sheet beside the board):
      the line takes its own row over them instead of wrapping into a column of words. */
   @container (max-width: 1040px) {
+    /* The buttons keep to the right, the main one last, as in every decision row. */
     .decide {
       flex-wrap: wrap;
+      justify-content: flex-end;
     }
     .decide > .line {
       flex-basis: 100%;
@@ -556,6 +558,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
   }
   .buttons {
     display: flex;
+    justify-content: flex-end;
     gap: var(--btn-gap);
   }
   .spot {

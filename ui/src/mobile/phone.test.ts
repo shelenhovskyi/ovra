@@ -210,6 +210,7 @@ it("shows a task's questions for the person and answers one with a tap, after th
   expect(buttons.map((b) => [b.textContent?.trim(), b.classList.contains("primary")])).toEqual([
     ["Keep Old configs work", false],
     ["Drop Less to test", true],
+    ["Other", false],
   ]);
   buttons[1]?.click();
   await vi.advanceTimersByTimeAsync(0);
@@ -346,9 +347,13 @@ it("shows an action with its title, the text under it and Done with its fallback
   expect(buttons.map((b) => [b.textContent?.trim(), b.classList.contains("primary")])).toEqual([
     ["Signed in", true],
     ["I can't sign in", false],
+    ["Other", false],
   ]);
-  // No field for words: the action has its two answers.
+  // The field for words waits under Other, as on the computer's cards.
   expect(target.querySelector("input")).toBeNull();
+  buttons[2]?.click();
+  flushSync();
+  expect(target.querySelector("input")?.getAttribute("aria-label")).toBe("Answer in your words");
   await vi.advanceTimersByTimeAsync(500);
   buttons[0]?.click();
   await vi.waitFor(() =>

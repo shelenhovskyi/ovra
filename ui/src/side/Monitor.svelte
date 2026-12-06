@@ -126,14 +126,14 @@ const DISK_TIP =
   {#if copies?.disk && copies.disk.bytes > 0}
     <div class="totals">
       <p class="line" data-testid="monitor-copies">
-        <span class="label">All task copies</span><span class="num" title={DISK_TIP}>{diskText(copies.disk)}</span>
+        <span class="label">All task copies</span>
         {#if copies.stopped > 0}<button
             type="button"
             class="btn sm"
             disabled={busy}
             title="Removes the copies of stopped tasks. A copy whose work waits for you stays."
             onclick={() => void cleanUp()}>Clean up</button
-          >{/if}
+          >{/if}<span class="num" title={DISK_TIP}>{diskText(copies.disk)}</span>
       </p>
       {#if copies.history}
         <p class="line" data-testid="monitor-history">
@@ -179,8 +179,11 @@ const DISK_TIP =
     padding-top: var(--sp-3);
     border-top: 1px solid var(--separator);
   }
+  /* The value keeps to the Copy column's edge; the button sits before it
+     without making its line taller than the others. */
   .line .btn {
     align-self: center;
+    margin-block: calc((1lh - var(--ctl-sm)) / 2);
   }
   table {
     width: 100%;

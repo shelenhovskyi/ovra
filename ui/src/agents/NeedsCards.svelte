@@ -143,14 +143,14 @@ const next = $derived(open.find((item) => draftOf(item) === null && editing !== 
               <input
                 class="field"
                 aria-label="Answer {item.n}"
-                placeholder="Answer"
+                placeholder="Answer in your words"
                 value={editing === item.n ? words : ""}
                 oninput={(event) => {
                   editing = item.n;
                   words = event.currentTarget.value;
                 }}
               />
-              <button type="submit" class="btn" disabled={editing !== item.n || !words.trim()}>OK</button>
+              <button type="submit" class="btn" disabled={editing !== item.n || !words.trim()}>Answer</button>
             </form>
           {/if}
         </div>

@@ -313,8 +313,8 @@ async function remove(name: string): Promise<void> {
           </details>
           {/if}
           <div class="buttons">
-            <button type="submit" class="btn primary">{adding.secret.simulator ? "Save password" : "Save key"}</button>
             <button class="btn quiet" type="button" onclick={cancel}>Cancel</button>
+            <button type="submit" class="btn primary">{adding.secret.simulator ? "Save password" : "Save key"}</button>
           </div>
         </fieldset>
         <p class="muted" data-testid={storeReady ? "store-available" : undefined}>
@@ -406,7 +406,8 @@ async function remove(name: string): Promise<void> {
   .buttons {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--sp-2);
+    justify-content: flex-end;
+    gap: var(--btn-gap);
     margin: var(--sp-2) 0;
   }
   .add {

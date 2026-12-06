@@ -483,7 +483,9 @@ it("switches branches, shows why a switch failed and creates a branch", async ()
   // New branch, then Cancel: back on "New branch…", and Escape closes the menu.
   click("#git-branch-menu .new");
   await settle();
-  [...target.querySelectorAll<HTMLElement>("#git-branch-menu form button")].at(-1)?.click();
+  [...target.querySelectorAll<HTMLElement>("#git-branch-menu form button")]
+    .find((b) => b.textContent === "Cancel")
+    ?.click();
   await settle();
   expect(focused()).toBe("New branch…");
   press("Escape");

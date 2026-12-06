@@ -188,17 +188,13 @@ async function discardRest(): Promise<void> {
     z-index: 2;
     margin-bottom: var(--sp-2);
   }
+  /* The popover is the one surface: no box of its own inside it. */
   [role="menu"],
   .commit {
     display: flex;
     flex-direction: column;
     gap: var(--sp-1);
     min-width: calc(var(--sp-16) * 4);
-    padding: var(--sp-1);
-    background: var(--menu);
-    border: 1px solid var(--separator);
-    border-radius: var(--r-md);
-    box-shadow: var(--shadow);
   }
   [role="menuitem"] {
     min-height: var(--row);
@@ -218,7 +214,7 @@ async function discardRest(): Promise<void> {
     background: var(--sel);
   }
   .commit {
-    padding: var(--pad-panel);
+    gap: var(--sp-2);
   }
   .commit label {
     font: var(--t-small);

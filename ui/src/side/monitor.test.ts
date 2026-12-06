@@ -101,7 +101,7 @@ it("shows Monitor only with Resource usage on: each task's memory, CPU and copy,
   const text = (id: string) => target.querySelector(`[data-testid=${id}]`)?.textContent?.replace(/\s+/g, " ").trim();
   expect(text("monitor-computer")).toBe("This computer8.0 of 16 GB · 20% CPU");
   expect(text("monitor-row")).toBe("Export invoices500 MB30%≤ 340 MB");
-  expect(text("monitor-copies")).toBe("All task copies≤ 900 MB Clean up");
+  expect(text("monitor-copies")).toBe("All task copies Clean up≤ 900 MB");
   expect(text("monitor-history")).toBe("Shared git history300 MB");
 
   (target.querySelector("[data-testid=monitor-copies] button") as HTMLButtonElement).click();

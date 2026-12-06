@@ -630,8 +630,13 @@ function onListKeydown(event: KeyboardEvent): void {
     flex-direction: column;
     min-height: 0;
   }
+  /* Back and the title share one line, as on iOS and in System Settings. */
   .head {
+    display: flex;
     flex: none;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
     padding: var(--sp-5) var(--sp-6) var(--sp-4);
     border-bottom: 1px solid transparent;
     transition: border-color var(--dur-1) var(--ease-out);
@@ -676,7 +681,8 @@ function onListKeydown(event: KeyboardEvent): void {
     display: inline-flex;
     align-items: center;
     gap: var(--sp-1);
-    margin: 0 0 var(--sp-2) calc(-1 * var(--sp-1));
+    flex: none;
+    margin: 0 0 0 calc(-1 * var(--sp-2));
     padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-1);
     font: var(--t-small);
     color: var(--text-2);
@@ -690,9 +696,14 @@ function onListKeydown(event: KeyboardEvent): void {
     background: var(--s3);
   }
   .title {
+    flex: 1;
+    min-width: 0;
     margin: 0;
+    overflow: hidden;
     font: var(--t-title2);
     letter-spacing: -0.02em;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .detail {
     font-weight: 400;

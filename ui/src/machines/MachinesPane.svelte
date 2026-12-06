@@ -222,9 +222,9 @@ async function saveName(host: RemoteHost, event: SubmitEvent): Promise<void> {
           <span>Ovra on the machine</span>
           <input bind:value={daemon} class="mono" placeholder="ovra-daemon" spellcheck="false" />
         </label>
-        <div class="row">
-          <button type="submit" class="btn primary">Next</button>
+        <div class="row end">
           <button class="btn quiet" type="button" onclick={reset}>Cancel</button>
+          <button type="submit" class="btn primary">Next</button>
         </div>
       </form>
     {:else}
@@ -293,6 +293,11 @@ async function saveName(host: RemoteHost, event: SubmitEvent): Promise<void> {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
+  }
+  /* A form's answer: to the right, the main button last. */
+  .row.end {
+    justify-content: flex-end;
+    gap: var(--btn-gap);
   }
   .name {
     font-weight: 600;

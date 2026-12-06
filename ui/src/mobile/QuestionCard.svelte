@@ -4,11 +4,13 @@
 // each leads to, the recommended one first in the accent. One tap answers;
 // the options wait ARM_MS after the card appears, as approvals do, so the
 // tap that opened the task cannot answer it. A question without options
-// takes an answer in words, sent to the board.
+// takes an answer in words, sent to the board; one with options takes one
+// too under "Other", as the computer's question cards do.
 import { onDestroy } from "svelte";
 import { ARM_MS } from "../approvals/queue.svelte";
 import type { BoardEntry, TaskId } from "../lib/protocol";
 import { askLines } from "../needs/ask";
+import Icon from "../shell/Icon.svelte";
 import type { Phone } from "./phone.svelte";
 
 let { phone, task, entry }: { phone: Phone; task: TaskId; entry: BoardEntry } = $props();
@@ -21,6 +23,9 @@ const done = $derived(body?.done ? [body.done, ...(body.fallback ? [body.fallbac
 let armed = $state(false);
 let sending = $state(false);
 let words = $state("");
+/** Own words open under the choices ("Other"), as on the computer's cards. */
+let other = $state(false);
+let otherButton = $state<HTMLButtonElement>();
 const timer = setTimeout(() => (armed = true), ARM_MS);
 onDestroy(() => clearTimeout(timer));
 
@@ -63,7 +68,9 @@ async function send(event: SubmitEvent): Promise<void> {
             onclick={() => void pick(label)}>{label}</button
           >
         {/each}
+        {@render otherChoice()}
       </div>
+      {#if other}{@render wordsForm()}{/if}
     {:else if options.length > 0}
       <div class="options">
         {#each options as option, i (i)}
@@ -78,16 +85,44 @@ async function send(event: SubmitEvent): Promise<void> {
             {#if body.consequences?.[i]}<span class="c">{body.consequences[i]}</span>{/if}
           </button>
         {/each}
+        {@render otherChoice()}
       </div>
+      {#if other}{@render wordsForm()}{/if}
       {#if body.reason}<p class="fine">Recommended: {body.reason}</p>{/if}
     {:else}
-      <form class="words" onsubmit={send}>
-        <input aria-label="Your answer" autocomplete="off" bind:value={words} />
-        <button type="submit" class="btn primary" aria-disabled={!words.trim() || sending}>Answer</button>
-      </form>
+      {@render wordsForm()}
     {/if}
   </article>
 {/if}
+
+{#snippet otherChoice()}
+  <button
+    type="button"
+    class="btn quiet"
+    aria-expanded={other}
+    bind:this={otherButton}
+    onclick={() => (other = !other)}><Icon name="reply" small />Other</button
+  >
+{/snippet}
+
+{#snippet wordsForm()}
+  <form class="words" onsubmit={send}>
+    <!-- svelte-ignore a11y_autofocus -->
+    <input
+      aria-label="Answer in your words"
+      placeholder="Answer in your words"
+      autocomplete="off"
+      autofocus={other}
+      bind:value={words}
+      onkeydown={(event) => {
+        if (event.key !== "Escape" || !other) return;
+        other = false;
+        otherButton?.focus();
+      }}
+    />
+    <button type="submit" class="btn primary" aria-disabled={!words.trim() || sending}>Answer</button>
+  </form>
+{/snippet}
 
 <style>
   .more {

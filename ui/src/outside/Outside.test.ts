@@ -88,7 +88,7 @@ it("tells the app what waits and opens what the person picks in the icon's menu"
     badge: true,
     dark: expect.any(Boolean),
     tasks: [
-      expect.objectContaining({ title: "Fix login", line: "Failed: exit 1", state: "needs", ask: null }),
+      expect.objectContaining({ title: "Fix login", line: "Failed: Exit 1.", state: "needs", ask: null }),
       expect.objectContaining({ key: `working:${busy.id}`, title: "Sort imports", state: "working" }),
     ],
   });
