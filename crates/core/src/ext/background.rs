@@ -205,6 +205,11 @@ pub(crate) struct State {
     netproxy: Option<Arc<dyn NetProxy>>,
     /// Names each run's proxy.
     runs: std::sync::atomic::AtomicU64,
+    /// Ends once the event handed out last is in the queue. Each event
+    /// looks its project up on a thread of its own, so a quick second one
+    /// (a task that ended right after it started) could overtake the
+    /// first; it waits for this before it queues.
+    last_handed: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
 }
 
 impl State {
@@ -213,6 +218,7 @@ impl State {
             queue: Mutex::default(),
             netproxy,
             runs: Default::default(),
+            last_handed: Mutex::default(),
         }
     }
 
@@ -231,19 +237,31 @@ pub(crate) fn happened(
     what: Happened,
 ) -> Option<tokio::task::JoinHandle<()>> {
     let runtime = tokio::runtime::Handle::try_current().ok()?;
+    let (handed, now_handed) = tokio::sync::oneshot::channel();
+    let before = core
+        .ext()
+        .background
+        .last_handed
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .replace(now_handed);
     let (core, project) = (core.clone(), project.clone());
     Some(runtime.spawn(async move {
         let found = core.clone();
         let wanted = project.clone();
-        let Ok((name, exts)) = tokio::task::spawn_blocking(move || {
+        let looked = tokio::task::spawn_blocking(move || {
             let name = found.project_store().get(&wanted).map(|p| p.name);
             (name, handle::on_in(&found, &wanted))
         })
-        .await
-        else {
+        .await;
+        // The one before is queued, or its task ended without: either way
+        // it is not left behind this one.
+        if let Some(before) = before {
+            let _ = before.await;
+        }
+        let Ok((Ok(name), exts)) = looked else {
             return;
         };
-        let Ok(name) = name else { return };
         let sent = Sent::new(name, what);
         for ext in exts {
             let wants = ext
@@ -257,6 +275,7 @@ pub(crate) fn happened(
                 start(&core, &mut queue, &id);
             }
         }
+        let _ = handed.send(());
     }))
 }
 
