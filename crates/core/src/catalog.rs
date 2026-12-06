@@ -87,8 +87,12 @@ pub(crate) async fn handle(
             let market = plugins::market(core, &project, &query).await?;
             return Ok(Response::Catalog(CatalogResponse::Market(market)));
         }
-        CatalogRequest::Install { project, id } => {
-            plugins::install(core, &project, &id).await?;
+        CatalogRequest::Install {
+            project,
+            id,
+            command,
+        } => {
+            plugins::install(core, &project, &id, command.as_deref()).await?;
             return Ok(Response::Ok(OkResponse::Ok));
         }
         CatalogRequest::AddMarketplace {

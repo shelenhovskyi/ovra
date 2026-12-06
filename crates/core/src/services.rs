@@ -1850,14 +1850,16 @@ pub trait AgentRuntime: Send + Sync + Debug {
     }
     /// Installs plugin `id` with `agent`'s own CLI for the whole account,
     /// then turns it off in the account's settings: the core turns it on
-    /// per project. Refuses a plugin whose install runs a command.
+    /// per project. A command the install runs on this computer runs only
+    /// when it is `accept`, the one the person saw; any other is refused.
     fn install_plugin(
         &self,
         agent: AgentKind,
         account: PluginAccount,
         id: String,
+        accept: Option<String>,
     ) -> BoxFuture<'_, Result<()>> {
-        let _ = (agent, account, id);
+        let _ = (agent, account, id, accept);
         Box::pin(async { Err(no_plugins()) })
     }
     /// Adds a marketplace from `source` (`owner/repo`, or a git or https

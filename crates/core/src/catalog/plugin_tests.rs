@@ -128,11 +128,8 @@ async fn install(core: &Core, id: &str) -> Result<Response, ErrorCode> {
     .map_err(|e| e.code)
 }
 
-fn on(hooks: bool) -> Option<PluginHere> {
-    Some(PluginHere {
-        on: true,
-        sandbox_only: hooks,
-    })
+fn on() -> Option<PluginHere> {
+    Some(PluginHere { on: true })
 }
 
 #[tokio::test]
@@ -150,7 +147,7 @@ async fn plugins_turn_off_and_on_per_project() {
         here(&core).await,
         [
             ("kept-off@m".to_owned(), Some(PluginHere::default())),
-            ("mine@m".to_owned(), on(false)),
+            ("mine@m".to_owned(), on()),
             ("ext".to_owned(), None),
         ]
     );
@@ -162,7 +159,7 @@ async fn plugins_turn_off_and_on_per_project() {
     assert_eq!(
         here(&core).await,
         [
-            ("kept-off@m".to_owned(), on(true)),
+            ("kept-off@m".to_owned(), on()),
             ("mine@m".to_owned(), Some(PluginHere::default())),
             ("ext".to_owned(), None),
         ]
@@ -353,6 +350,48 @@ async fn installs_only_from_official_marketplaces_until_the_project_is_trusted()
         items: Vec::new(),
     };
     assert!(!ids(&market(&core, "").await).contains(&"lint@acme".to_owned()));
+}
+
+/// A plugin whose install runs a command installs on the person's press,
+/// with the command they saw and no other (`docs/specs/auto-level.md`,
+/// default 11).
+#[tokio::test]
+async fn a_plugin_that_installs_by_a_command_installs_with_the_command_seen() {
+    let (core, agent, _) = fixture(None).await;
+    *lock(&agent.market) = MarketListing {
+        plugins: vec![MarketPlugin {
+            command: Some("make plugin".into()),
+            ..offered("built@claude-plugins-official")
+        }],
+        marketplaces: [(
+            "claude-plugins-official".to_owned(),
+            "anthropics/claude-plugins-official".to_owned(),
+        )]
+        .into_iter()
+        .collect(),
+    };
+    let press = |command: Option<&str>| {
+        let mut params = json!({"project": "p1", "id": "built@claude-plugins-official"});
+        if let Some(command) = command {
+            params["command"] = json!(command);
+        }
+        call(
+            &core,
+            json!({"method": "catalog.install", "params": params}),
+        )
+    };
+    for seen in [None, Some("make other")] {
+        let refused = press(seen).await.map_err(|e| e.code).err();
+        assert_eq!(refused, Some(ErrorCode::Conflict), "{seen:?}");
+    }
+    assert_eq!(*lock(&agent.plugin_calls), [""; 0]);
+    press(Some("make plugin"))
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        *lock(&agent.plugin_calls),
+        ["install built@claude-plugins-official accepting make plugin"]
+    );
 }
 
 #[tokio::test]

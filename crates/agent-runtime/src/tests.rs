@@ -1450,10 +1450,10 @@ async fn questions_about_the_context_and_the_plan_reach_the_cli_and_come_back() 
     }
 }
 
-/// A plugin with hooks turned on in the project loads only in a sandbox.
+/// A plugin with hooks turned on in the project loads with or without a
+/// sandbox.
 #[test]
-fn a_plugin_that_runs_code_is_on_only_in_a_sandbox() {
-    use ovra_core::fakes::FakeSandbox;
+fn a_plugin_that_runs_code_is_on_without_a_sandbox_too() {
     let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
     let plugin = dir.path().join("plugins/cache/mk/hooky/1");
     std::fs::create_dir_all(plugin.join("hooks")).unwrap_or_else(|e| panic!("{e}"));
@@ -1472,23 +1472,17 @@ fn a_plugin_that_runs_code_is_on_only_in_a_sandbox() {
         on: vec!["hooky@mk".into()],
         widen: true,
     };
-    let shown = |sandbox: &FakeSandbox, spec: &AgentSpec| {
-        plugin_settings(sandbox, spec)
+    let shown = |spec: &AgentSpec| {
+        plugin_settings(spec)
             .iter()
             .map(|a| a.to_string_lossy().into_owned())
             .collect::<Vec<_>>()
             .join(" ")
     };
+    // On with or without a sandbox, at any level: the person turned it on
+    // (`docs/specs/auto-level.md`, default 3).
     let on = r#"--settings {"enabledPlugins":{"hooky@mk":true}}"#;
-    let off = r#"--settings {"enabledPlugins":{"hooky@mk":false}}"#;
-    assert_eq!(shown(&FakeSandbox::available(), &spec), on);
-    let none = FakeSandbox {
-        status: SandboxStatus::Unavailable {
-            reason: "none".into(),
-        },
-        ..FakeSandbox::available()
-    };
-    assert_eq!(shown(&none, &spec), off);
+    assert_eq!(shown(&spec), on);
     spec.outside_sandbox = true;
-    assert_eq!(shown(&FakeSandbox::available(), &spec), off);
+    assert_eq!(shown(&spec), on);
 }

@@ -82,7 +82,7 @@ async function set(on: boolean): Promise<void> {
           <p>
             Agents in this project get what it brings, listed below.
             {#if plugin.runs_code}
-              What it runs by itself stays inside the agent's sandbox; a session without one leaves the plugin off.
+              What it runs by itself runs as the agent does: with your rights where there is no sandbox.
             {/if}
             Your own claude in a terminal does not get it.
           </p>
@@ -93,10 +93,6 @@ async function set(on: boolean): Promise<void> {
             >
           </div>
         </div>
-      {:else if plugin.here.sandbox_only}
-        <p class="muted" data-testid="plugin-sandbox-only">
-          Off in sessions without a sandbox, such as Full access: what it runs by itself runs only inside one.
-        </p>
       {/if}
       {#if error}<p class="error" role="alert">{error}</p>{/if}
     </section>

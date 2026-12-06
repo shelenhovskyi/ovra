@@ -1,8 +1,9 @@
 //! The person's own `claude plugin` commands for the plugin marketplaces
 //! (`docs/specs/plugins.md`): listing what they offer, installing one and
 //! adding a marketplace. They run as the person's press, outside the
-//! sandbox like their own terminal, and never with `-y`, so a plugin that
-//! runs a command to install is refused by `claude` too.
+//! sandbox like their own terminal, and never with `-y`: a plugin that runs
+//! a command to install installs only with `--accept-command` for the one
+//! command the person saw (`docs/specs/auto-level.md`, default 11).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -73,8 +74,14 @@ pub(crate) async fn list(
 
 /// `claude plugin install <id> --scope user`, then the same `disable`: on
 /// for nobody until the core turns it on in a project. A plugin that
-/// cannot be turned off is taken out again.
-pub(crate) async fn install(executable: &Path, config_dir: Option<&Path>, id: &str) -> Result<()> {
+/// cannot be turned off is taken out again. A command the install runs on
+/// this computer is accepted only when it is `accept`, word for word.
+pub(crate) async fn install(
+    executable: &Path,
+    config_dir: Option<&Path>,
+    id: &str,
+    accept: Option<&str>,
+) -> Result<()> {
     if !plugin_id(id) {
         return Err(bad(format!("{id:?} is not a plugin id")));
     }
@@ -88,8 +95,12 @@ pub(crate) async fn install(executable: &Path, config_dir: Option<&Path>, id: &s
         .await?;
         outcome(&out)
     };
+    let args = ["plugin", "install", id, "--scope", "user", "--json"];
     // A failed or cut-off install may still have put it in, on.
-    let installed = verb("install").await;
+    let installed = match ran(executable, config_dir, &args, INSTALL_TIME).await {
+        Err(e) => Err(e),
+        Ok(first) => accepted(executable, config_dir, id, &args, first, accept).await,
+    };
     if let Err(e) = &installed {
         let dir = account(config_dir.map(Path::to_path_buf));
         let wanted = id.to_owned();
@@ -120,6 +131,38 @@ pub(crate) async fn install(executable: &Path, config_dir: Option<&Path>, id: &s
         ));
     }
     installed
+}
+
+/// How a first install run ended, `first`: when `claude` refused to run a
+/// command unseen and it is `accept`, the one the person saw, the install
+/// again with `--accept-command` for that command only.
+async fn accepted(
+    executable: &Path,
+    config_dir: Option<&Path>,
+    id: &str,
+    args: &[&str],
+    first: Ran,
+    accept: Option<&str>,
+) -> Result<()> {
+    if first.success {
+        return outcome(&first.stdout);
+    }
+    match (shown(&first.stdout), accept) {
+        (Some(shown), Some(seen)) if shown.command == seen => {
+            let accepted = [args, &["--accept-command", &shown.sha256]].concat();
+            run(executable, config_dir, &accepted, INSTALL_TIME)
+                .await
+                .and_then(|out| outcome(&out))
+        }
+        (Some(shown), _) => Err(ProtocolError::new(
+            ErrorCode::Conflict,
+            format!(
+                "{id} runs `{}` on this computer to install, which you have not seen; look at it again",
+                shown.command
+            ),
+        )),
+        (None, _) => Err(first.error()),
+    }
 }
 
 /// `claude plugin marketplace add <source>`.
@@ -173,13 +216,10 @@ fn source_ok(source: &str) -> bool {
     part(parts.next()) && part(parts.next()) && parts.next().is_none()
 }
 
-/// Where a plugin may install from: a folder inside its marketplace, or
-/// a GitHub, git or https source. Package managers and commands run code
-/// to install.
-const SOURCE_KINDS: [&str; 4] = ["github", "git", "url", "git-subdir"];
-
 /// The `available` entries of `claude plugin list --available --json`;
-/// `installed` are the account's own user-scope installs.
+/// `installed` are the account's own user-scope installs. Every source
+/// `claude` installs from is offered; a `command` source shows the command
+/// it runs (`docs/specs/auto-level.md`, default 11).
 fn available(json: &Value, installed: &[String]) -> Vec<MarketPlugin> {
     json.get("available")
         .and_then(Value::as_array)
@@ -190,10 +230,6 @@ fn available(json: &Value, installed: &[String]) -> Vec<MarketPlugin> {
             let id = text("pluginId")?;
             let marketplace = text("marketplaceName")?;
             let source = p.get("source");
-            let kind = source
-                .and_then(|s| s.get("source"))
-                .and_then(Value::as_str)
-                .unwrap_or("path");
             let shown = match source {
                 Some(Value::String(path)) => Some(path.clone()),
                 Some(s) => ["repo", "url", "package"]
@@ -202,21 +238,20 @@ fn available(json: &Value, installed: &[String]) -> Vec<MarketPlugin> {
                     .map(ovra_core::plugin_parts::without_login),
                 None => None,
             };
-            let kind_ok = match source {
-                None | Some(Value::String(_)) => true,
-                Some(_) => SOURCE_KINDS.contains(&kind),
-            };
+            let command = source
+                .filter(|s| s.get("source").and_then(Value::as_str) == Some("command"))
+                .and_then(|s| s.get("command"))
+                .and_then(Value::as_str)
+                .map(str::to_owned);
             Some(MarketPlugin {
                 installed: installed.contains(&id),
                 name: text("name").unwrap_or_else(|| id.split('@').next().unwrap_or(&id).into()),
                 description: text("description").map(|d| ovra_core::plugin_parts::shorten(&d)),
                 version: text("version"),
                 source: shown,
-                blocked: (!kind_ok)
-                    .then(|| format!("It installs from a {kind} source, which Ovra does not use."))
-                    .or_else(|| {
-                        (!plugin_id(&id)).then(|| "Its name is not one Ovra passes on.".to_owned())
-                    }),
+                command,
+                blocked: (!plugin_id(&id))
+                    .then(|| "Its name is not one Ovra passes on.".to_owned()),
                 id,
                 marketplace,
             })
@@ -275,6 +310,51 @@ fn outcome(out: &str) -> Result<()> {
     }
 }
 
+/// The command an install would run on this computer, as `claude`
+/// reported it when it refused to run it unseen.
+struct Shown {
+    command: String,
+    /// What `--accept-command` takes, for that command only.
+    sha256: String,
+}
+
+/// The `shownCommand` of a `--json` install's last line.
+fn shown(out: &str) -> Option<Shown> {
+    let last = out.lines().rev().find(|l| !l.trim().is_empty())?;
+    let json: Value = serde_json::from_str(last).ok()?;
+    let shown = json.get("shownCommand")?;
+    let command = shown.get("command")?.as_str()?.to_owned();
+    let sha256 = shown.get("sha256")?.as_str()?.to_owned();
+    let hex = sha256.len() == 64 && sha256.bytes().all(|b| b.is_ascii_hexdigit());
+    hex.then_some(Shown { command, sha256 })
+}
+
+/// How a `claude` run ended.
+struct Ran {
+    success: bool,
+    status: std::process::ExitStatus,
+    stdout: String,
+    stderr: String,
+}
+
+impl Ran {
+    /// Why it failed: a `--json` command says so on its last line, others
+    /// on stderr.
+    fn error(&self) -> ProtocolError {
+        if let Err(e) = outcome(&self.stdout) {
+            return e;
+        }
+        ProtocolError::new(
+            ErrorCode::Internal,
+            format!(
+                "claude exited with {}: {}",
+                self.status,
+                tail(self.stderr.trim())
+            ),
+        )
+    }
+}
+
 /// Runs `claude` with `args` in a folder of its own, not a project's, so no
 /// project settings load; stdout, or why it failed.
 async fn run(
@@ -283,6 +363,20 @@ async fn run(
     args: &[&str],
     time: Duration,
 ) -> Result<String> {
+    let ran = ran(executable, config_dir, args, time).await?;
+    if !ran.success {
+        return Err(ran.error());
+    }
+    Ok(ran.stdout)
+}
+
+/// Runs `claude` as [`run`] does, and how it ended, failed or not.
+async fn ran(
+    executable: &Path,
+    config_dir: Option<&Path>,
+    args: &[&str],
+    time: Duration,
+) -> Result<Ran> {
     // A fresh folder of Ovra's own, so no settings anyone put there load;
     // removed once `claude` exits.
     let cwd = tempfile::Builder::new()
@@ -333,17 +427,12 @@ async fn run(
             format!("claude did not exit cleanly: {e}"),
         )
     })?;
-    let stdout = String::from_utf8_lossy(&stdout).into_owned();
-    if !status.success() {
-        // A `--json` command says why on its last line; others on stderr.
-        outcome(&stdout)?;
-        let stderr = String::from_utf8_lossy(&stderr);
-        return Err(ProtocolError::new(
-            ErrorCode::Internal,
-            format!("claude exited with {status}: {}", tail(stderr.trim())),
-        ));
-    }
-    Ok(stdout)
+    Ok(Ran {
+        success: status.success(),
+        status,
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&stderr).into_owned(),
+    })
 }
 
 /// Up to `max` bytes of `pipe`; the rest is read and dropped, so the
@@ -412,7 +501,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn reads_the_available_list_and_refuses_sources_that_run_code() {
+    fn reads_the_available_list_and_shows_the_command_a_source_runs() {
         let listed = json!({
             "installed": [{"id": "b@acme"}],
             "available": [
@@ -434,11 +523,15 @@ mod tests {
             found[0].source.as_deref(),
             Some("https://github.com/x/a.git")
         );
-        assert!(found[1].blocked.is_some());
+        // A command source installs on the person's press, its command shown.
+        assert!(found[1].blocked.is_none());
+        assert_eq!(found[1].command.as_deref(), Some("make"));
         assert_eq!(found[2].name, "c");
         assert!(found[2].blocked.is_none());
         assert!(found[3].blocked.is_some());
-        assert!(found[4].blocked.is_some());
+        assert!(found[4].blocked.is_none());
+        assert_eq!(found[4].source.as_deref(), Some("d"));
+        assert_eq!(found[4].command, None);
     }
 
     #[test]
@@ -529,12 +622,78 @@ mod tests {
         for answer in ["echo '{\"outcome\":\"ok\"}'", "echo 'cut off'; exit 1"] {
             let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
             let claude = stand_in(dir.path(), answer);
-            let failed = install(&claude, Some(dir.path()), "x@m").await;
+            let failed = install(&claude, Some(dir.path()), "x@m", None).await;
             assert!(failed.is_err(), "{answer}");
             let ran = std::fs::read_to_string(dir.path().join("ran")).unwrap_or_default();
             let verbs: Vec<_> = ran.lines().filter_map(|l| l.split(' ').next()).collect();
             assert_eq!(verbs, ["install", "disable", "uninstall"], "{answer}");
             assert!(ran.lines().all(|l| l.contains("ovra-claude-plugins")));
+        }
+    }
+
+    /// A plugin whose install runs a command: `claude` shows the command
+    /// and runs it only with `--accept-command` for it; Ovra passes that
+    /// only for the command the person saw.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_command_install_runs_only_the_command_the_person_saw() {
+        use std::os::unix::fs::PermissionsExt;
+        const SHA: &str = "efb2d4246a5ce7303608ce6c92ae78232bb8116590d11b8bf1e7cc321b65cb83";
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let claude = dir.path().join("claude");
+        std::fs::write(
+            &claude,
+            format!(
+                "#!/bin/sh
+echo \"$*\" >> \"$CLAUDE_CONFIG_DIR/ran\"\n\
+                 case \"$2 $8\" in\n\
+                 'install {SHA}') echo '{{\"outcome\":\"ok\"}}';;\n\
+                 'install '*) echo '{{\"outcome\":\"failed\",\"message\":\"not reviewed\",\
+                 \"shownCommand\":{{\"command\":\"make plugin\",\"sha256\":\"{SHA}\"}}}}'; exit 1;;\n\
+                 *) echo '{{\"outcome\":\"ok\"}}';;\n\
+                 esac\n"
+            ),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let ran = || std::fs::read_to_string(dir.path().join("ran")).unwrap_or_default();
+        for seen in [None, Some("make other")] {
+            let refused = install(&claude, Some(dir.path()), "x@m", seen).await;
+            let refused = refused
+                .err()
+                .unwrap_or_else(|| panic!("{seen:?} installed"));
+            assert_eq!(refused.code, ErrorCode::Conflict);
+            assert!(
+                refused.message.contains("`make plugin`"),
+                "{}",
+                refused.message
+            );
+        }
+        assert!(!ran().contains("--accept-command"), "{}", ran());
+        install(&claude, Some(dir.path()), "x@m", Some("make plugin"))
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        let last: Vec<_> = ran().lines().rev().take(2).map(str::to_owned).collect();
+        assert_eq!(
+            last,
+            [
+                "plugin disable x@m --scope user --json".to_owned(),
+                format!("plugin install x@m --scope user --json --accept-command {SHA}"),
+            ]
+        );
+    }
+
+    #[test]
+    fn shown_takes_only_a_sha256() {
+        let line = |sha: &str| {
+            format!(
+                r#"{{"outcome":"failed","shownCommand":{{"command":"make","sha256":"{sha}"}}}}"#
+            )
+        };
+        assert!(shown(&line(&"a".repeat(64))).is_some());
+        for bad in ["--all", "abc", &"g".repeat(64)] {
+            assert!(shown(&line(bad)).is_none(), "{bad}");
         }
     }
 

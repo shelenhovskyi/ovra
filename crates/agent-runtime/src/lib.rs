@@ -419,6 +419,7 @@ impl AgentRuntime for ClaudeCli {
         agent: AgentKind,
         account: PluginAccount,
         id: String,
+        accept: Option<String>,
     ) -> BoxFuture<'_, Result<()>> {
         let chosen = account.executable.or_else(|| self.executable.clone());
         Box::pin(async move {
@@ -427,7 +428,13 @@ impl AgentRuntime for ClaudeCli {
                 .await
                 .map_err(|e| ProtocolError::new(ErrorCode::Unavailable, e))?;
             self.market.clear();
-            market::install(&executable, account.config_dir.as_deref(), &id).await
+            market::install(
+                &executable,
+                account.config_dir.as_deref(),
+                &id,
+                accept.as_deref(),
+            )
+            .await
         })
     }
 
@@ -500,7 +507,7 @@ async fn session(
         )
         .into_iter()
         .chain(launch::add_dirs(&spec.add_dirs))
-        .chain(plugin_settings(sandbox, &spec))
+        .chain(plugin_settings(&spec))
         .collect(),
         &spec.cwd,
         spec.config_dir.as_deref(),
@@ -603,11 +610,9 @@ async fn session(
 
 /// `--settings` with the plugins turned off or on here
 /// (`docs/specs/plugins.md`); nothing when none are.
-fn plugin_settings(sandbox: &dyn Sandbox, spec: &AgentSpec) -> Vec<std::ffi::OsString> {
-    let sandboxed =
-        !spec.outside_sandbox && matches!(sandbox.status(), SandboxStatus::Available { .. });
+fn plugin_settings(spec: &AgentSpec) -> Vec<std::ffi::OsString> {
     let account = market::account(spec.config_dir.clone());
-    let enabled = plugins::enabled(&spec.plugins, account.as_deref(), sandboxed);
+    let enabled = plugins::enabled(&spec.plugins, account.as_deref());
     if enabled.is_empty() {
         return Vec::new();
     }

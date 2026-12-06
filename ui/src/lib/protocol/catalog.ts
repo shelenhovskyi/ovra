@@ -25,8 +25,11 @@ export type CatalogRequest =
   | { method: "catalog.set_plugin"; params: { project: string; id: string; on: boolean } }
   /** Plugins of the marketplaces Ovra installs from whose name or description holds `query`. */
   | { method: "catalog.market"; params: { project: string; query: string } }
-  /** Installs a plugin of the market with the person's own `claude`, off in their settings and on here. */
-  | { method: "catalog.install"; params: { project: string; id: string } }
+  /**
+   * Installs a plugin of the market with the person's own `claude`, off in their settings and on here.
+   * `command` is the `MarketPlugin.command` the person saw; another one is refused (`conflict`).
+   */
+  | { method: "catalog.install"; params: { project: string; id: string; command?: string } }
   /** Adds a marketplace the trusted project names to the person's `claude`. */
   | { method: "catalog.add_marketplace"; params: { project: string; name: string; source: string } };
 
@@ -80,8 +83,6 @@ export type PluginServer = { name: string; description: string; host: string | n
 export type PluginHere = {
   /** Ovra's task sessions of this project get it. */
   on: boolean;
-  /** On here only by Ovra's choice and it brings hooks: off without a sandbox. */
-  sandbox_only: boolean;
 };
 
 export type Market = {
@@ -101,6 +102,8 @@ export type MarketPlugin = {
   version: string | null;
   /** Where its files come from, as written. */
   source: string | null;
+  /** The command its install runs on this computer, as its marketplace declares it. */
+  command?: string;
   installed: boolean;
   /** Why Ovra does not install it, in words. */
   blocked: string | null;
