@@ -859,6 +859,24 @@ pub struct AgentSettings {
     /// How much each project's Coordinator decides alone (ADR 0028); a
     /// project not listed is [`super::coordinator::Decides::Balanced`].
     pub decides: std::collections::BTreeMap<ProjectId, super::coordinator::Decides>,
+    /// What of the person's own environment agents without a sandbox get
+    /// (`docs/specs/person-env.md`).
+    #[serde(flatten)]
+    pub person_env: PersonEnvSwitches,
+}
+
+/// Two switches for advanced people (`docs/specs/person-env.md`), both off
+/// by default: then a session without a sandbox gets the person's
+/// environment, except Claude's own login, and the project's keys as their
+/// variables.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PersonEnvSwitches {
+    /// "Hide my environment from agents": only the sandboxes' allowlist.
+    pub hide_env: bool,
+    /// "Keys only through the proxy": a key reaches an agent only through
+    /// a sandbox's netproxy, never as a variable.
+    pub keys_proxy_only: bool,
 }
 
 /// The entries of a list that can be read.
@@ -1393,6 +1411,13 @@ pub enum AgentsRequest {
     /// `agents.terminal` and sends `agents.terminal_changed`.
     #[serde(rename = "agents.set_terminal")]
     SetTerminal { on: bool },
+    /// The switches of [`PersonEnvSwitches`]. Answers `agents.person_env`.
+    #[serde(rename = "agents.person_env")]
+    PersonEnv,
+    /// Sets both, for sessions started from now on. Answers
+    /// `agents.person_env`.
+    #[serde(rename = "agents.set_person_env")]
+    SetPersonEnv(PersonEnvSwitches),
     /// The kept tail of a terminal session's screen, and the `seq` of the
     /// last `agents.screen` event in it.
     #[serde(rename = "agents.screen")]
@@ -1464,6 +1489,8 @@ pub enum AgentsResponse {
     ResearchLimit(AgentLimit),
     #[serde(rename = "agents.terminal")]
     Terminal { on: bool },
+    #[serde(rename = "agents.person_env")]
+    PersonEnv(PersonEnvSwitches),
     #[serde(rename = "agents.screen")]
     Screen { data: String, seq: u64 },
     #[serde(rename = "agents.checkpoints")]

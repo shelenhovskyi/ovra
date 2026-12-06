@@ -490,6 +490,24 @@ pub struct AgentSpec {
     /// The project's policy as the session starts, for a runtime whose
     /// hook decides alone (a terminal session); `None` for the others.
     pub policy: Option<crate::protocol::policy::Policy>,
+    /// What of the person's own environment a session that runs without a
+    /// sandbox gets (`docs/specs/person-env.md`).
+    pub person_env: PersonEnv,
+}
+
+/// The person's own environment for a session that runs without a sandbox
+/// (`docs/specs/person-env.md`). A sandbox keeps its own allowlist and
+/// placeholders whatever this says.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PersonEnv {
+    /// "Hide my environment from agents": the session keeps only the
+    /// sandboxes' allowlist. Otherwise it keeps everything but Claude's
+    /// own login and Ovra's own variables.
+    pub hidden: bool,
+    /// The project's keys, each set as its variable to its value: only for
+    /// a session no netproxy holds, and none with "Keys only through the
+    /// proxy" or a key the person turned off.
+    pub keys: Vec<(String, crate::protocol::secrets::SecretValue)>,
 }
 
 /// One server of the project's `.mcp.json` a session gets.

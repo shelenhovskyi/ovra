@@ -83,6 +83,16 @@ pub(crate) async fn agents(
         AgentsRequest::SetTerminal { on } => Ok(Response::Agents(AgentsResponse::Terminal {
             on: super::terminal::set(ctx.projects, &ctx.sink, on)?,
         })),
+        AgentsRequest::PersonEnv => Ok(Response::Agents(AgentsResponse::PersonEnv(
+            ctx.projects.agent_settings()?.person_env,
+        ))),
+        AgentsRequest::SetPersonEnv(switches) => {
+            super::change_settings(ctx.projects, |s| {
+                s.person_env = switches;
+                Ok(())
+            })?;
+            Ok(Response::Agents(AgentsResponse::PersonEnv(switches)))
+        }
         AgentsRequest::Screen { session } => {
             let (data, seq) = sessions.find(&session, |s| s.screen())?;
             Ok(Response::Agents(AgentsResponse::Screen { data, seq }))
@@ -1576,6 +1586,15 @@ async fn run(
         && core
             .as_ref()
             .is_some_and(crate::Core::sandbox_contains_commands);
+    // Keys as variables only where no netproxy holds the session
+    // (`docs/specs/person-env.md`).
+    let unsandboxed = (outside_sandbox && !contain_commands)
+        || core.as_ref().is_some_and(|c| {
+            !c.sandbox().is_some_and(|s| {
+                matches!(s.status(), crate::services::SandboxStatus::Available { .. })
+            })
+        });
+    let person_env = person_env(ctx, core.as_ref(), &project, agent, unsandboxed).await;
     let spec = AgentSpec {
         session: id.clone(),
         agent,
@@ -1605,6 +1624,7 @@ async fn run(
         plugins,
         terminal: target.terminal,
         policy,
+        person_env,
     };
     // A side question branches from what this run started with, in the
     // sandbox: it only answers.
@@ -1614,6 +1634,10 @@ async fn run(
         // `contain_commands` stays as the core decided its calls; without
         // `outside_sandbox` nothing reads it.
         outside_sandbox: false,
+        person_env: crate::services::PersonEnv {
+            keys: Vec::new(),
+            ..spec.person_env.clone()
+        },
         ..spec.clone()
     };
     sessions.find(id, |s| s.set_spec(base))?;
@@ -1630,6 +1654,64 @@ async fn run(
         }
     }
     sessions.find(id, |s| s.info())
+}
+
+/// What of the person's own environment a session gets when it runs
+/// without a sandbox (`docs/specs/person-env.md`): everything unless they
+/// hid it, and the project's keys as their variables, unless they keep
+/// keys to the netproxy or turned a key off (`UseKey` deny). Keys only for
+/// a Claude session that runs `unsandboxed`; a key that cannot be read is
+/// left out.
+async fn person_env(
+    ctx: &Ctx<'_>,
+    core: Option<&crate::Core>,
+    project: &ProjectId,
+    agent: AgentKind,
+    unsandboxed: bool,
+) -> crate::services::PersonEnv {
+    let switches = ctx
+        .projects
+        .agent_settings()
+        .map(|s| s.person_env)
+        // Unreadable settings: as if hidden, no keys.
+        .unwrap_or(crate::protocol::agents::PersonEnvSwitches {
+            hide_env: true,
+            keys_proxy_only: true,
+        });
+    let mut env = crate::services::PersonEnv {
+        hidden: switches.hide_env,
+        keys: Vec::new(),
+    };
+    let Some(core) = core.filter(|_| unsandboxed && agent == AgentKind::Claude) else {
+        return env;
+    };
+    if switches.keys_proxy_only {
+        return env;
+    }
+    let Ok(policy) = ctx.projects.policy(project) else {
+        return env;
+    };
+    let Ok(bound) = ctx.secrets.list(project) else {
+        return env;
+    };
+    for secret in bound {
+        let Some(variable) = secret.variable.clone() else {
+            continue;
+        };
+        let off = matches!(
+            crate::policy::keys::decide(&policy, &secret.name, None),
+            Some((crate::protocol::policy::PolicyAction::Deny, _))
+        );
+        if off || secret.simulator {
+            continue;
+        }
+        let store = core.secrets_store();
+        let (project, name) = (project.clone(), secret.name.clone());
+        if let Ok(value) = crate::secrets::blocking(move || store.value(&project, &name)).await {
+            env.keys.push((variable, value));
+        }
+    }
+    env
 }
 
 /// A session outside the project root (a worker's worktree) loads the

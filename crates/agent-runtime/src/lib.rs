@@ -623,7 +623,10 @@ fn contained(
 ) -> std::result::Result<(CommandLine, Option<SandboxReport>), String> {
     if spec.outside_sandbox {
         let outer = std::env::vars_os().map(|(name, _)| name);
-        return Ok((env::unsandboxed(line, outer, cfg!(windows)), None));
+        return Ok((
+            env::unsandboxed(line, outer, cfg!(windows), &spec.person_env),
+            None,
+        ));
     }
     match sandbox.status() {
         SandboxStatus::Available { name, gaps } => sandbox
@@ -639,7 +642,10 @@ fn contained(
             .map_err(|e| format!("the sandbox could not wrap claude: {}", e.message)),
         SandboxStatus::Unavailable { .. } => {
             let outer = std::env::vars_os().map(|(name, _)| name);
-            Ok((env::unsandboxed(line, outer, cfg!(windows)), None))
+            Ok((
+                env::unsandboxed(line, outer, cfg!(windows), &spec.person_env),
+                None,
+            ))
         }
     }
 }

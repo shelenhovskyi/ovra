@@ -1,0 +1,82 @@
+# The person's environment, keys and MCP servers for agents
+
+Status: approved by the owner 2026-12-05 as part of the Auto level
+(`docs/specs/auto-level.md`, "Allowed by default", items 4, 9 and 10;
+ADR 0032). Owner-approved security loosening; each step lands after an
+independent reviewer's verdict.
+
+## What changes
+
+Claude Code, run by the person in a terminal, gets their whole
+environment, their own MCP servers and whatever keys they exported. Ovra
+gave less: an allowlist of variables even without a sandbox, keys only
+through a sandbox's netproxy, and none of the person's own servers. By
+default it now gives what Claude Code would, and keeps the stricter ways
+behind switches.
+
+### The environment (item 9)
+
+A Claude session that runs without a sandbox (no sandbox on this
+computer, the sandbox switched off, Auto, Full access or Bypass) keeps the
+environment Ovra runs with, except:
+
+- Claude's own login: every name that starts with `CLAUDE_CODE_OAUTH_`
+  (ADR 0006), and `CLAUDE_CONFIG_DIR`; a session's account folder comes on
+  its own line.
+- Ovra's own variables, every name that starts with `OVRA_` (its bridge
+  tokens, its test switches), but the fake agent's fixture.
+- The markers of a Claude Code session Ovra may run inside
+  (`NESTED_SESSION_VARS`), as before.
+
+On Windows names match whatever their case. Sending a token somewhere is
+left to auto mode's classifier, as in Claude Code.
+
+Switch, off by default, in Settings > Access > Your environment: **Hide my
+environment from agents**. On, a session without a sandbox keeps only the
+allowlist the sandboxes apply, as before. A sandbox keeps its own
+allowlist whatever the switch says: turning the sandbox on is the
+person's choice of a boundary.
+
+### Keys (item 4)
+
+A Claude session that runs without a sandbox, and whose commands no
+sandbox holds (`contain_commands`), gets each of the project's keys that
+has a variable name as that variable, set to the key's value. Not:
+
+- a key the person turned off (`UseKey` deny rule, "Off" in Settings >
+  Keys);
+- a simulator password, which has no variable;
+- any key with the switch **Keys only through the proxy** on (Settings >
+  Access > Your environment, off by default);
+- a session of another provider, or the Coordinator's quick answers.
+
+The value is read from the keychain when the session starts and is set
+before the line's own variables, which a key's name can never be (the
+variable check refuses `CLAUDE_`, `ANTHROPIC_`, `OVRA_` and the other
+login prefixes). A side question's copy of the session holds no values.
+In a sandbox nothing changes: placeholders and the netproxy's consent
+card.
+
+### The person's own MCP servers (item 10)
+
+See "Servers" below (its own step).
+
+## Servers
+
+A task session (not the Coordinator, not a research session) gets the
+servers of the account's state file (`~/.claude.json`, or
+`.claude.json` in an account's own folder): its user servers
+(`mcpServers`) and the project's local ones
+(`projects["<project root>"].mcpServers`), next to Ovra's own and the
+project's servers the person turned on. A project server with the same
+name wins. Each can be turned off per project in Skills and instructions,
+Personal. Ovra reads only `mcpServers` of that file, never its login.
+In a sandbox an HTTP server reaches only hosts on the project's
+allowlist.
+
+## Tests
+
+Runtime: the environment kept by default, hidden, on Windows; keys set
+before the line's own variables. Core: keys without a sandbox, none in a
+sandbox, none when off or kept to the proxy; the switches round-trip and
+the phone cannot reach them. UI: the two switches.

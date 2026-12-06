@@ -144,6 +144,10 @@ fn contract(store: &dyn ProjectStore, folders: &Folders) {
             ovra_core::protocol::coordinator::Decides::Alone,
         )]
         .into(),
+        person_env: ovra_core::protocol::agents::PersonEnvSwitches {
+            hide_env: true,
+            keys_proxy_only: true,
+        },
     };
     store
         .set_agent_settings(settings.clone())

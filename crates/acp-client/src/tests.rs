@@ -695,6 +695,7 @@ fn spec() -> AgentSpec {
         resume: None,
         terminal: false,
         policy: None,
+        person_env: Default::default(),
         outside_sandbox: false,
         contain_commands: false,
         sandbox: SandboxProfile {

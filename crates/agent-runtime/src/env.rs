@@ -1,11 +1,14 @@
-//! The environment of a `claude` session that runs without a sandbox (no
-//! sandbox on this OS yet): the same allowlist the sandboxes apply, so
-//! tokens such as `GITHUB_TOKEN`, `NPM_TOKEN`, `AWS_*` keys,
-//! `CLAUDE_CODE_OAUTH_TOKEN` and `SSH_AUTH_SOCK` stay out there too.
+//! The environment of a `claude` session that runs without a sandbox
+//! (`docs/specs/person-env.md`): the person's own environment, except
+//! Claude's own login (ADR 0006) and Ovra's own variables, with the
+//! project's keys as their variables. With "Hide my environment from
+//! agents" it keeps only the allowlist the sandboxes apply, so tokens such
+//! as `GITHUB_TOKEN`, `NPM_TOKEN`, `AWS_*` keys and `SSH_AUTH_SOCK` stay
+//! out as they do there.
 
 use std::ffi::{OsStr, OsString};
 
-use ovra_core::services::{CommandLine, ProviderLists};
+use ovra_core::services::{CommandLine, PersonEnv, ProviderLists};
 
 use crate::claude_lists::CLAUDE_LISTS;
 
@@ -99,7 +102,7 @@ fn kept(lists: &'static ProviderLists, windows: bool) -> impl Iterator<Item = &'
 }
 
 /// The names of `outer` (Ovra's environment) a `claude` process must not
-/// get.
+/// get: all but the allowlist.
 pub(crate) fn removed(
     outer: impl IntoIterator<Item = OsString>,
     windows: bool,
@@ -118,16 +121,63 @@ pub(crate) fn removed(
     outer.into_iter().filter(move |name| !kept(name))
 }
 
-/// `line` for running without a sandbox: every name of `outer` (Ovra's
-/// environment) that is not kept is removed first, then the line's own
-/// variables apply.
+/// Prefixes of names a session never gets from Ovra's environment, even
+/// the person's own: Claude's login tokens (ADR 0006) and Ovra's own
+/// variables (its test fixtures, the tokens of its bridges).
+const NEVER_PREFIXES: [&str; 2] = ["CLAUDE_CODE_OAUTH_", "OVRA_"];
+
+/// What a session would read wrong from Ovra's environment: the folder of
+/// whichever account Ovra itself runs with (a session's own comes on its
+/// line).
+const NEVER: [&str; 1] = [CLAUDE_LISTS.config_var];
+
+/// The names of `outer` a session that keeps the person's environment must
+/// not get: [`NEVER_PREFIXES`] and [`NEVER`]. Not a name that does not
+/// read as text: no such variable is the person's own setting to keep.
+pub(crate) fn never(
+    outer: impl IntoIterator<Item = OsString>,
+    windows: bool,
+) -> impl Iterator<Item = OsString> {
+    let fixture = CLAUDE_LISTS.fixture_var;
+    let dropped = move |name: &OsStr| {
+        let Some(name) = name.to_str() else {
+            return true;
+        };
+        let upper;
+        let name = if windows {
+            upper = name.to_ascii_uppercase();
+            upper.as_str()
+        } else {
+            name
+        };
+        name != fixture
+            && (NEVER_PREFIXES.iter().any(|p| name.starts_with(p)) || NEVER.contains(&name))
+    };
+    outer.into_iter().filter(move |name| dropped(name))
+}
+
+/// `line` for running without a sandbox: the names of `outer` (Ovra's
+/// environment) it must not get are removed first, then the project's keys
+/// are set, then the line's own variables apply.
 pub(crate) fn unsandboxed(
     line: CommandLine,
     outer: impl IntoIterator<Item = OsString>,
     windows: bool,
+    person: &PersonEnv,
 ) -> CommandLine {
+    let removed: Vec<OsString> = if person.hidden {
+        removed(outer, windows).collect()
+    } else {
+        never(outer, windows).collect()
+    };
     let mut env: Vec<(OsString, Option<OsString>)> =
-        removed(outer, windows).map(|name| (name, None)).collect();
+        removed.into_iter().map(|name| (name, None)).collect();
+    env.extend(
+        person
+            .keys
+            .iter()
+            .map(|(name, value)| (OsString::from(name), Some(OsString::from(value.expose())))),
+    );
     env.extend(line.env);
     CommandLine { env, ..line }
 }
@@ -242,9 +292,14 @@ mod tests {
             .collect()
     }
 
+    const HIDDEN: PersonEnv = PersonEnv {
+        hidden: true,
+        keys: Vec::new(),
+    };
+
     #[test]
-    fn an_unsandboxed_session_keeps_only_the_allowed_names() {
-        let line = unsandboxed(line(), OUTER.map(OsString::from), false);
+    fn a_session_with_the_environment_hidden_keeps_only_the_allowed_names() {
+        let line = unsandboxed(line(), OUTER.map(OsString::from), false, &HIDDEN);
         assert_eq!(
             removed(&line),
             [
@@ -272,7 +327,7 @@ mod tests {
 
     #[test]
     fn on_windows_it_keeps_what_processes_need_in_any_case() {
-        let line = unsandboxed(line(), OUTER.map(OsString::from), true);
+        let line = unsandboxed(line(), OUTER.map(OsString::from), true, &HIDDEN);
         assert_eq!(
             removed(&line),
             [
@@ -287,10 +342,80 @@ mod tests {
     }
 
     #[test]
+    fn by_default_it_keeps_the_persons_environment_but_claudes_login_and_ovras_own() {
+        let outer = OUTER.into_iter().chain([
+            "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+            "OVRA_MCP_TOKEN",
+            "OVRA_FAKE_CLAUDE_FIXTURE",
+            "NPM_TOKEN",
+        ]);
+        let line = unsandboxed(
+            line(),
+            outer.map(OsString::from),
+            false,
+            &PersonEnv::default(),
+        );
+        assert_eq!(
+            removed(&line),
+            [
+                "CLAUDE_CODE_OAUTH_TOKEN",
+                "CLAUDE_CONFIG_DIR",
+                "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+                "OVRA_MCP_TOKEN",
+                "CLAUDECODE",
+            ]
+        );
+        // On Windows names match whatever their case.
+        let outer = ["claude_code_oauth_token", "Ovra_X", "GitHub_Token"];
+        let windows = unsandboxed(
+            self::line(),
+            outer.map(OsString::from),
+            true,
+            &PersonEnv::default(),
+        );
+        assert_eq!(
+            removed(&windows),
+            ["claude_code_oauth_token", "Ovra_X", "CLAUDECODE"]
+        );
+    }
+
+    #[test]
+    fn keys_are_set_before_the_lines_own_variables() {
+        let person = PersonEnv {
+            hidden: false,
+            keys: vec![(
+                "GH_TOKEN".into(),
+                ovra_core::protocol::secrets::SecretValue::new("ghp_x"),
+            )],
+        };
+        let line = unsandboxed(line(), ["GH_TOKEN".into()], false, &person);
+        let set: Vec<_> = line
+            .env
+            .iter()
+            .filter_map(|(n, v)| Some((n.to_str()?, v.as_deref()?.to_str()?)))
+            .collect();
+        assert_eq!(
+            set,
+            [
+                ("GH_TOKEN", "ghp_x"),
+                ("CLAUDE_CONFIG_DIR", "/home/u/.claude-work")
+            ]
+        );
+        // Hidden, a key still goes: the person stored it for agents.
+        let hidden = PersonEnv {
+            hidden: true,
+            ..person
+        };
+        let hidden = unsandboxed(self::line(), ["GH_TOKEN".into()], false, &hidden);
+        let gh: Vec<_> = hidden.env.iter().filter(|(n, _)| n == "GH_TOKEN").collect();
+        assert_eq!(gh.last().map(|(_, v)| v.is_some()), Some(true));
+    }
+
+    #[test]
     fn a_session_gets_its_own_temporary_folder_over_ovras() {
         let outer = OUTER.map(OsString::from);
         let line = with_temp(
-            unsandboxed(line(), outer, false),
+            unsandboxed(line(), outer, false, &HIDDEN),
             std::path::Path::new("/t/ovra-task-1"),
             false,
         );

@@ -95,6 +95,8 @@ pub(crate) fn allows(request: &Request) -> bool {
             // The terminal start changes who asks: only on the computer.
             | AgentsRequest::Terminal
             | AgentsRequest::SetTerminal { .. }
+            | AgentsRequest::PersonEnv
+            | AgentsRequest::SetPersonEnv(_)
             // Typing into an agent's terminal answers what it asks there,
             // with every key: only on the computer.
             | AgentsRequest::Screen { .. }

@@ -421,3 +421,131 @@ async fn a_turn_started_while_a_key_is_asked_about_shows_working() {
     assert_eq!(status(), AgentStatus::Working);
     assert!(host.set_status(AgentStatus::Idle), "the turn's end is seen");
 }
+
+/// The keys and the hiding a Claude session started in project `p1` gets
+/// (`docs/specs/person-env.md`), after `setup` on the store.
+async fn person_env(
+    sandbox: bool,
+    setup: impl FnOnce(&MemoryProjects),
+) -> crate::services::PersonEnv {
+    let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("working")]]));
+    let secrets = Arc::new(MemorySecrets::default());
+    let projects = Arc::new(MemoryProjects::default());
+    let mut builder = Core::builder("test")
+        .projects(projects.clone())
+        .agents(agent.clone())
+        .secrets(secrets.clone());
+    if sandbox {
+        builder = builder.sandbox(Arc::new(crate::fakes::FakeSandbox::available()));
+    }
+    let core = builder.build();
+    call(
+        &core,
+        json!({"method": "projects.add", "params": {"root": crate::test_path!("/work/a")}}),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    secrets
+        .set(&p1(), gh(), SecretValue::new("ghp_value"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let browser = SecretInfo {
+        name: "test-login".into(),
+        host: String::new(),
+        header: String::new(),
+        prefix: String::new(),
+        variable: None,
+        simulator: true,
+    };
+    secrets
+        .set(&p1(), browser, SecretValue::new("pw"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    setup(&projects);
+    call(
+        &core,
+        json!({"method": "agents.start", "params": {
+        "project": "p1", "agent": "claude", "mode": "direct", "prompt": "go"}}),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    let started = agent.started.lock().unwrap_or_else(|e| e.into_inner());
+    started[0].person_env.clone()
+}
+
+fn keys(env: &crate::services::PersonEnv) -> Vec<(&str, &str)> {
+    env.keys
+        .iter()
+        .map(|(n, v)| (n.as_str(), v.expose()))
+        .collect()
+}
+
+#[tokio::test]
+async fn without_a_sandbox_a_key_goes_as_its_variable() {
+    let env = person_env(false, |_| ()).await;
+    assert!(!env.hidden);
+    // The simulator password has no variable and is never one.
+    assert_eq!(keys(&env), [("GH_TOKEN", "ghp_value")]);
+}
+
+#[tokio::test]
+async fn a_sandboxed_session_gets_no_key_values() {
+    let env = person_env(true, |_| ()).await;
+    assert!(env.keys.is_empty());
+}
+
+#[tokio::test]
+async fn a_key_turned_off_or_keys_kept_to_the_proxy_go_nowhere() {
+    let off = person_env(false, |projects| {
+        let rule = PolicyRule {
+            tool: "UseKey".into(),
+            pattern: Some("github".into()),
+            action: PolicyAction::Deny,
+            exact: false,
+            from_approval: false,
+            added_ms: None,
+        };
+        let policy = Policy {
+            rules: vec![rule],
+            ..projects.policy(&p1()).unwrap_or_else(|e| panic!("{e}"))
+        };
+        projects
+            .set_policy(&p1(), &policy)
+            .unwrap_or_else(|e| panic!("{e}"));
+    })
+    .await;
+    assert!(off.keys.is_empty());
+
+    let switches = crate::protocol::agents::PersonEnvSwitches {
+        hide_env: true,
+        keys_proxy_only: true,
+    };
+    let kept = person_env(false, |projects| {
+        crate::agents::change_settings(projects, |s| {
+            s.person_env = switches;
+            Ok(())
+        })
+        .unwrap_or_else(|e| panic!("{e}"));
+    })
+    .await;
+    assert!(kept.keys.is_empty());
+    assert!(kept.hidden);
+}
+
+#[tokio::test]
+async fn the_switches_round_trip_and_the_phone_cannot_reach_them() {
+    let w = world(None).await;
+    let set = json!({"method": "agents.set_person_env",
+        "params": {"hide_env": true, "keys_proxy_only": false}});
+    let answer = call(&w.core, set.clone())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let read = call(&w.core, json!({"method": "agents.person_env"}))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(answer, read);
+    assert_eq!(
+        serde_json::to_value(&read).unwrap_or_default(),
+        json!({"type": "agents.person_env", "data": {"hide_env": true, "keys_proxy_only": false}})
+    );
+    let request: Request = serde_json::from_value(set).unwrap_or_else(|e| panic!("{e}"));
+    assert!(!crate::companion::allows(&request));
+}

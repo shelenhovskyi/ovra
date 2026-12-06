@@ -173,3 +173,41 @@ it("turns this computer's sandbox on and off where it has a switch, and offers i
   await settle();
   expect(switched).toEqual([true, false]);
 });
+
+it("turns the two switches of the person's environment on, off by default", async () => {
+  const core = new FakePolicyCore();
+  core.rules.set("p1", []);
+  let env = { hide_env: false, keys_proxy_only: false };
+  const transport: Transport = {
+    call: ((request: Request): Promise<unknown> => {
+      if (request.method.startsWith("policy.")) return core.call(request);
+      if (request.method === "agents.set_person_env") env = request.params;
+      if (request.method === "agents.person_env" || request.method === "agents.set_person_env")
+        return Promise.resolve({ type: "agents.person_env", data: env });
+      return new Promise(() => {});
+    }) as unknown as Transport["call"],
+    onEvent: (listener) => core.onEvent(listener),
+    onStatus: (listener) => core.onStatus(listener),
+  };
+  const target = document.createElement("div");
+  document.body.append(target);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "spark", root: "/spark", last_opened_ms: null, trusted: true };
+  const app = mount(TestHost, { target, props: { transport, workspace, board: true } });
+  cleanup.push(() => {
+    unmount(app);
+    target.remove();
+  });
+  openSettings("access");
+  await settle();
+  const $ = (id: string) => target.querySelector<HTMLInputElement>(`[data-testid=${id}]`);
+  expect($("access-hide-env")?.checked).toBe(false);
+  expect($("access-keys-proxy")?.checked).toBe(false);
+  $("access-keys-proxy")?.click();
+  await settle();
+  expect(env).toEqual({ hide_env: false, keys_proxy_only: true });
+  $("access-hide-env")?.click();
+  await settle();
+  expect(env).toEqual({ hide_env: true, keys_proxy_only: true });
+  expect($("access-hide-env")?.checked).toBe(true);
+});

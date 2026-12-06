@@ -129,6 +129,11 @@ pub(super) async fn once_spec(
         plugins: Default::default(),
         terminal: false,
         policy: None,
+        // Only answers: today's allowlist, no keys.
+        person_env: crate::services::PersonEnv {
+            hidden: true,
+            keys: Vec::new(),
+        },
     };
     Ok((spec, proxy))
 }

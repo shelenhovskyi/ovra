@@ -578,6 +578,10 @@ export type AgentsRequest =
   | { method: "agents.terminal" }
   /** For sessions started from now on; sends `agents.terminal_changed`. */
   | { method: "agents.set_terminal"; params: { on: boolean } }
+  /** The two switches of the person's environment (`docs/specs/person-env.md`). */
+  | { method: "agents.person_env" }
+  /** For sessions started from now on. */
+  | { method: "agents.set_person_env"; params: PersonEnvSwitches }
   /** The kept tail of a terminal session's screen and the `seq` of the last `agents.screen` event in it. */
   | { method: "agents.screen"; params: { session: SessionId } }
   /** Keys the person typed; refused (`unavailable`) for a session without a terminal. */
@@ -605,6 +609,7 @@ export type AgentsResponse =
   | { type: "agents.limit"; data: AgentLimit }
   | { type: "agents.research_limit"; data: AgentLimit }
   | { type: "agents.terminal"; data: { on: boolean } }
+  | { type: "agents.person_env"; data: PersonEnvSwitches }
   | { type: "agents.screen"; data: { data: string; seq: number } }
   | { type: "agents.checkpoints"; data: Checkpoint[] }
   | { type: "agents.resumed"; data: { resumed: SessionId[]; left: NotResumed[] } }
@@ -643,6 +648,14 @@ export type CheckpointResponseFor<M extends CheckpointMethod> = M extends "agent
     : Extract<AgentsResponse, { type: "agents.undid_go_back" }>;
 
 /** How many agents may work at once in each project, and the range to choose from. */
+/** Both off by default: a session without a sandbox gets the person's environment, except Claude's own login, and the project's keys as their variables. */
+export interface PersonEnvSwitches {
+  /** "Hide my environment from agents": only what the sandboxes keep. */
+  hide_env: boolean;
+  /** "Keys only through the proxy": never a key as a variable. */
+  keys_proxy_only: boolean;
+}
+
 export interface AgentLimit {
   limit: number;
   default: number;

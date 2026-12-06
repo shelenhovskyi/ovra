@@ -469,7 +469,12 @@ pub(crate) mod tests {
             assert!(line.env.contains(&set), "{name}");
         }
         // Without a sandbox they are set on top of the allowlist too.
-        let line = crate::env::unsandboxed(line, [OsString::from("GIT_EDITOR")], false);
+        let line = crate::env::unsandboxed(
+            line,
+            [OsString::from("GIT_EDITOR")],
+            false,
+            &Default::default(),
+        );
         let editor = line.env.iter().rev().find(|(name, _)| name == "GIT_EDITOR");
         assert_eq!(editor, Some(&("GIT_EDITOR".into(), Some("true".into()))));
     }
@@ -754,6 +759,7 @@ pub(crate) mod tests {
             plugins: Default::default(),
             terminal: false,
             policy: None,
+            person_env: Default::default(),
             outside_sandbox: false,
             contain_commands: false,
             sandbox: ovra_core::services::SandboxProfile {

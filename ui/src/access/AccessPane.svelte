@@ -11,7 +11,7 @@
 import { untrack } from "svelte";
 import { announce } from "../kit/announce.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
-import type { AccessLevel } from "../lib/protocol";
+import type { AccessLevel, PersonEnvSwitches } from "../lib/protocol";
 import { foldersOf } from "../policy/folders";
 import { ProjectPolicy, reason } from "../policy/policy.svelte";
 import { openSettings } from "../settings/commands";
@@ -109,6 +109,22 @@ async function undo(): Promise<void> {
   const now = policy.rules;
   if (!back || !now) return;
   if (await run(() => policy.save(back.rules, now))) removed = null;
+}
+
+/** The person's environment for agents without a sandbox (docs/specs/person-env.md); this computer's, not the project's. */
+let env = $state<PersonEnvSwitches | null>(null);
+$effect(() =>
+  untrack(() => {
+    void transport.call({ method: "agents.person_env" }).then(
+      ({ data }) => (env = data),
+      () => undefined,
+    );
+  }),
+);
+
+async function setEnv(change: Partial<PersonEnvSwitches>): Promise<void> {
+  if (!env) return;
+  env = (await transport.call({ method: "agents.set_person_env", params: { ...env, ...change } })).data;
 }
 
 function page(id: PaneId): void {
@@ -282,6 +298,28 @@ function log(): void {
       </div>
       {#if checksOnly(here)}<p class="line after">{checksOnly(here)}</p>{/if}
     </details>
+
+    {#if env}
+      <details data-testid="access-env">
+        <summary><h3>Your environment</h3></summary>
+        <div class="box">
+          {@render toggle(
+            "Hide my environment from agents",
+            "Without a sandbox, agents get your variables, such as GITHUB_TOKEN and SSH_AUTH_SOCK, but never your Claude login. On: only what they need to run.",
+            () => env?.hide_env ?? false,
+            (on) => setEnv({ hide_env: on }),
+            "access-hide-env",
+          )}
+          {@render toggle(
+            "Keys only through the proxy",
+            "Without a sandbox, an agent gets each key you saved as its variable. On: keys reach agents only in a sandbox.",
+            () => env?.keys_proxy_only ?? false,
+            (on) => setEnv({ keys_proxy_only: on }),
+            "access-keys-proxy",
+          )}
+        </div>
+      </details>
+    {/if}
 
     <!-- Shown once there is a saved answer: an empty section says nothing. -->
     {#if saved.length > 0 || removed}
