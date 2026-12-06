@@ -199,9 +199,7 @@ export class OpenTask {
     if (!current) return undefined;
     const name = this.#d.names.name(current.agent);
     if (this.command !== null)
-      return this.commandRuns
-        ? "Another command runs: stop it or wait for it"
-        : "Runs in this task's folder, in its sandbox";
+      return this.commandRuns ? "Another command runs: stop it or wait for it" : "Runs in this task's folder";
     if (this.sideQuestion) return `${name} answers without stopping`;
     if (this.canResume)
       return this.#d.drafts.items(current.id).length > 0

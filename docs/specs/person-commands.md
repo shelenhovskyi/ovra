@@ -15,7 +15,7 @@ with `@`. Checking "does the test pass now?" takes four steps.
 
 - In a task's reply box, `!` as the first character switches the box to a
   command: a **Command** chip before the text, monospace text, and a hint
-  line "Runs in this task's folder, in its sandbox". Backspace in an empty
+  line "Runs in this task's folder". Backspace in an empty
   command goes back to a message. Enter runs it.
 - Only in a task's reply box. The new-task box and the Coordinator have no
   folder yet, so a leading `!` there stays plain text. A phone cannot run
@@ -34,19 +34,19 @@ with `@`. Checking "does the test pass now?" takes four steps.
 
 ## Security
 
-- The command runs where the agent's own commands would, never as the
-  person: in the pod of the task's work dir (`servers::run_steps`, as the
-  project's check before review does), with the agent's sandbox profile
-  for that folder and the pod's netproxy with the project's allowlist and
-  no secrets. Nothing is loosened because the person typed it; a command
-  the sandbox refuses fails with the sandbox's own message.
-- Where pods are unavailable (no sandbox: Windows today, macOS until its
-  sandbox is verified) the command is not run and the block says why. It
-  never falls back to running outside a sandbox.
+- The command runs in the pod of the task's work dir
+  (`servers::run_steps`, as the project's check before review does). With
+  a sandbox, that is the agent's sandbox profile for that folder and the
+  pod's netproxy with the project's allowlist and no secrets; a command
+  the sandbox refuses fails with the sandbox's own message. Where there is
+  no sandbox and pods may run without one (macOS with its sandbox off), it
+  runs there as the person's own terminal would, in the task's folder
+  (`docs/specs/auto-level.md`, default 1). Where pods cannot run at all,
+  the command is not run and the block says why.
 - A research session and a task's coordinator change nothing, so they
   refuse commands: in their folder a command would reach further than
   their agent.
-- The command line is `/bin/sh -c <text>` inside the sandbox. The text is
+- The command line is `/bin/sh -c <text>`. The text is
   at most 4 KiB.
 - What the command printed reaches the agent inside
   `<untrusted origin="command">`, without terminal escapes and characters

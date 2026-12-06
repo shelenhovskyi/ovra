@@ -194,6 +194,8 @@ export function rowOf(entry: AuditEntry): Row {
       return toolRow(event);
     case "person_command":
       return row("terminal", "You ran", { code: event.command, tone: "person" });
+    case "check_ran":
+      return row("terminal", "Check ran", { code: event.command });
     case "session_started":
       return event.sandbox
         ? row("agent", "Agent started", { quiet: true })

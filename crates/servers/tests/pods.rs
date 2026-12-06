@@ -626,4 +626,17 @@ async fn no_setup_runs_without_a_sandbox() {
     let end = s.servers.setup(&s.pod(), steps, s.steps()).await;
     assert_eq!(end.err().map(|e| e.code), Some(ErrorCode::Unavailable));
     assert_eq!(entries(s.data.path()), Vec::<PathBuf>::new());
+    // A setup the core asks to run without one runs where pods may: the
+    // person's `!` commands and the check (`docs/specs/auto-level.md`).
+    let unsandboxed = PodSpec {
+        unsandboxed: true,
+        ..s.pod()
+    };
+    let steps = vec![Setup::step("exit 0", MINUTE)];
+    let end = s.servers.setup(&unsandboxed, steps, s.steps()).await;
+    if cfg!(target_os = "macos") {
+        assert_eq!(end.ok(), Some(SetupEnd::Done));
+    } else {
+        assert_eq!(end.err().map(|e| e.code), Some(ErrorCode::Unavailable));
+    }
 }

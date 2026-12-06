@@ -375,6 +375,14 @@ fn launch(core: &Core, entry: &Entry, def: Def, generation: u64) {
         session: entry.session.clone(),
         generation,
     });
+    // In Activity, with or without a sandbox (`docs/specs/auto-level.md`).
+    runtime.spawn(crate::audit::agent_text(
+        core.clone(),
+        entry.project.clone(),
+        Some(entry.session.clone()),
+        def.command.join(" "),
+        |command| crate::protocol::audit::AuditEvent::CheckRan { command },
+    ));
     let (core2, entry2) = (core.clone(), entry.clone());
     let task = runtime.spawn(async move {
         // What it judges: the workspace as the turn left it.

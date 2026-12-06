@@ -4,6 +4,7 @@ use std::sync::atomic::Ordering;
 
 use super::*;
 use crate::fakes::FakeDevServers;
+use crate::protocol::audit::{AuditEvent, AuditLogEvent};
 use crate::protocol::review::{ReviewCheck, ReviewCheckState};
 use crate::services::SetupEnd;
 
@@ -21,9 +22,13 @@ async fn checked(check: Option<&str>) -> Checked {
 }
 
 async fn checked_with(check: Option<&str>, agent: ScriptedAgent) -> Checked {
+    checked_on(check, agent, FakeDevServers::default()).await
+}
+
+async fn checked_on(check: Option<&str>, agent: ScriptedAgent, dev: FakeDevServers) -> Checked {
     let wt = Arc::new(MemoryWorktrees::default());
     let fs = Arc::new(MemoryFs::default());
-    let dev = Arc::new(FakeDevServers::default());
+    let dev = Arc::new(dev);
     wt.put(ROOT, "a.rs", "one\n");
     if let Some(text) = check {
         fs.put(std::path::Path::new(ROOT), ".ovra/check.json", text);
@@ -35,6 +40,7 @@ async fn checked_with(check: Option<&str>, agent: ScriptedAgent) -> Checked {
         .worktrees(wt.clone())
         .worktrees_dir(PathBuf::from(WORKTREES))
         .dev_servers(dev.clone())
+        .audit(Arc::new(crate::fakes::MemoryAudit::default()))
         .build();
     ok(
         &core,
@@ -132,6 +138,48 @@ async fn a_workers_review_runs_the_check_in_its_worktrees_pod() {
         log(&f.core).await.ok(),
         Some(vec!["ok 12 tests".into(), "\u{1b}[32mdone\u{1b}[0m".into()])
     );
+}
+
+/// Without a sandbox, where pods may run without one, the check runs
+/// there: the person defined it in the main checkout, where agents cannot
+/// write (`docs/specs/auto-level.md`, default 2).
+#[tokio::test]
+async fn without_a_sandbox_the_check_runs_where_pods_may() {
+    let mut dev = FakeDevServers::default();
+    dev.no_sandbox = true;
+    let f = checked_on(
+        Some(r#"{"command": ["just", "check"]}"#),
+        ScriptedAgent::new(say()),
+        dev,
+    )
+    .await;
+    let mut rx = f.core.subscribe();
+    let me = worker(&f, &mut rx).await;
+    let mut audit = f.core.subscribe();
+    assert!(f.core.request_review(&me, None, "done").await.is_ok());
+    let done = settled(&f.core, &mut rx).await.map(|c| c.state);
+    assert_eq!(done, Some(ReviewCheckState::Passed));
+    let setups = f.dev.setups.lock().map(|s| s.clone()).unwrap_or_default();
+    assert!(
+        matches!(&setups[..], [(pod, _)] if pod.unsandboxed),
+        "{setups:?}"
+    );
+    // Activity shows what ran.
+    let ran = async {
+        loop {
+            match audit.recv().await {
+                Ok(Event::Audit(AuditLogEvent::Appended(entry))) => {
+                    if let AuditEvent::CheckRan { command } = entry.event {
+                        return Some(command);
+                    }
+                }
+                Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+                Err(_) => return None,
+            }
+        }
+    };
+    let ran = tokio::time::timeout(std::time::Duration::from_secs(2), ran).await;
+    assert_eq!(ran.ok().flatten().as_deref(), Some("just check"));
 }
 
 #[tokio::test]

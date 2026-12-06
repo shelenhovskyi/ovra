@@ -291,9 +291,18 @@ pub(crate) async fn run_steps(
     sink: Arc<dyn crate::services::SetupSink>,
 ) -> Result<crate::services::SetupEnd> {
     let servers = core.dev_servers();
-    if let SandboxStatus::Unavailable { reason } = servers.dev.status() {
-        return Err(ProtocolError::new(ErrorCode::Unavailable, reason));
-    }
+    // Without a sandbox they run as the person's own terminal would, where
+    // pods may (`docs/specs/auto-level.md`, defaults 1 and 2): the person
+    // typed the command, or defined it in a file agents cannot write.
+    let unsandboxed = match servers.dev.status() {
+        SandboxStatus::Available { .. } => false,
+        SandboxStatus::Unavailable { reason } => {
+            if !servers.dev.runs_unsandboxed() || core.on_remote_machine() {
+                return Err(ProtocolError::new(ErrorCode::Unavailable, reason));
+            }
+            true
+        }
+    };
     let place = Place {
         project: project.clone(),
         session: session.cloned(),
@@ -301,7 +310,7 @@ pub(crate) async fn run_steps(
     };
     let pod = {
         let _one = servers.starting.lock().await;
-        pods::pod(core, &place, &[], false).await?
+        pods::pod(core, &place, &[], unsandboxed).await?
     };
     // Also when the caller drops this future, which kills the step.
     let _end = EndPod {

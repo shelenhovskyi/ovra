@@ -246,7 +246,8 @@ impl Pods {
 
     /// A pod runs in the sandbox, or without one where there is none and
     /// pods may ([`UNSANDBOXED`]); the core asks for that only for the
-    /// person's starts and agents at Full access.
+    /// person's starts, agents at Full access, and setup steps the person
+    /// defined or typed.
     fn may_run(&self, pod: &PodSpec) -> Result<()> {
         if !pod.unsandboxed {
             return self.sandboxed();
@@ -305,7 +306,7 @@ impl Pods {
         steps: Vec<SetupStep>,
         sink: Arc<dyn SetupSink>,
     ) -> Result<SetupEnd> {
-        self.sandboxed()?;
+        self.may_run(&spec)?;
         let runtime = Handle::try_current().map_err(|e| internal(e.to_string()))?;
         let lease = {
             let mut state = lock(&self.state);

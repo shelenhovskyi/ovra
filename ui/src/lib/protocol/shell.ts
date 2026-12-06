@@ -37,7 +37,7 @@ export type RunInfo = {
 };
 
 export type ShellRequest =
-  /** Runs `command` in the session's work dir, in its sandbox. Answers `shell.run` at once. */
+  /** Runs `command` in the session's work dir, in its sandbox where there is one. Answers `shell.run` at once. */
   | { method: "shell.run"; params: { session: SessionId; command: string } }
   /** Kills a running command. Answers `ok`. */
   | { method: "shell.stop"; params: { session: SessionId; run: RunId } }

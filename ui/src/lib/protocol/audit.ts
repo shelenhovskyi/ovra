@@ -83,8 +83,10 @@ export type AuditEvent =
   | { kind: "browser_navigation"; origin: string; allowed: boolean; by: NavigationBy; script?: boolean }
   /** The person's message to the Coordinator became this task instead of an answer; `reason` says why (redacted, cut). */
   | { kind: "coordinator_started_task"; reason: string }
-  /** The person ran `command` with `!` in a task's reply box, in its sandbox; without secret-looking words, cut to 4 KiB. */
-  | { kind: "person_command"; command: string };
+  /** The person ran `command` with `!` in a task's reply box, in its sandbox where there is one; without secret-looking words, cut to 4 KiB. */
+  | { kind: "person_command"; command: string }
+  /** The check before review started `command` in the task's copy (without a sandbox where there is none). */
+  | { kind: "check_ran"; command: string };
 
 /** Never file contents; other inputs redacted and cut to 4 KiB. */
 export type AuditInput = { kind: "file"; path: string; sha256: string | null } | { kind: "json"; text: string };

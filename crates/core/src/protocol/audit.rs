@@ -194,6 +194,13 @@ pub enum AuditEvent {
     PersonCommand {
         command: String,
     },
+    /// The check before review (`docs/specs/review-check.md`) started
+    /// `command` in the task's copy, without a sandbox where there is none
+    /// (`docs/specs/auto-level.md`, default 2). The entry's session is the
+    /// agent whose work it checks.
+    CheckRan {
+        command: String,
+    },
 }
 
 /// What kind of entry a board entry is.
