@@ -44,6 +44,7 @@ import type { SshEvent, SshRequest, SshResponse, SshResponseFor } from "./ssh";
 import type { StatsRequest, StatsResponse, StatsResponseFor } from "./stats";
 import type { TeamEvent, TeamRequest, TeamResponse, TeamResponseFor } from "./team";
 import type { TerminalsEvent, TerminalsRequest, TerminalsResponse } from "./terminals";
+import type { TunnelsEvent, TunnelsRequest, TunnelsResponse, TunnelsResponseFor } from "./tunnels";
 
 export type * from "./agents";
 export type * from "./audit";
@@ -89,6 +90,7 @@ export type * from "./ssh";
 export type * from "./stats";
 export type * from "./team";
 export type * from "./terminals";
+export type * from "./tunnels";
 
 export type Request =
   | InfoRequest
@@ -125,7 +127,8 @@ export type Request =
   | CoordinatorRequest
   | ExtRequest
   | TeamRequest
-  | DbRequest;
+  | DbRequest
+  | TunnelsRequest;
 
 export type Response =
   | InfoResponse
@@ -162,6 +165,7 @@ export type Response =
   | ExtResponse
   | TeamResponse
   | DbResponse
+  | TunnelsResponse
   | { type: "ok" };
 
 export type CoreEvent =
@@ -192,7 +196,8 @@ export type CoreEvent =
   | ShellEvent
   | CoordinatorEvent
   | TeamEvent
-  | DbEvent;
+  | DbEvent
+  | TunnelsEvent;
 
 export type ErrorCode = "bad_request" | "not_found" | "conflict" | "forbidden" | "unavailable" | "internal";
 
@@ -447,4 +452,6 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                                                       ? LogsResponseFor<R["method"]>
                                                       : R extends DbRequest
                                                         ? DbResponseFor<R["method"]>
-                                                        : never;
+                                                        : R extends TunnelsRequest
+                                                          ? TunnelsResponseFor<R["method"]>
+                                                          : never;

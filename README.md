@@ -49,7 +49,9 @@ think.
   read, the project's dev servers, one log per task (servers, page
   consoles, long runs and the project's docker compose containers), the work folder's
   databases (Postgres, MySQL and SQLite: read freely, change local data,
-  snapshots before a schema change, remote ones ask you), and the iOS
+  snapshots before a schema change, remote ones ask you), public links
+  to a dev server through your own cloudflared or ngrok (for webhooks and
+  phones; asks you first, Stop in Preview), and the iOS
   simulator on a Mac with Xcode (tap and type, logs, crash reports,
   device settings, Instruments profiles, and Xcode's own tools).
 - **A light IDE beside it.** The side panel holds Changes, Files with an
