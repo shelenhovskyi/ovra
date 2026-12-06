@@ -28,7 +28,14 @@ export async function undoDecision(review: OpenReview, from: Element | null | un
 import { useOvra } from "../shell/context";
 import { keptWhere } from "./open-review.svelte";
 
-let { review }: { review: OpenReview } = $props();
+let {
+  review,
+  commit = true,
+}: {
+  review: OpenReview;
+  /** Commit… beside Undo; a task's page keeps it in More, its header shows the state and Undo only (owner, 2026-12-06). */
+  commit?: boolean;
+} = $props();
 
 const { workspace } = useOvra();
 const kept = $derived(review.undoable.some((i) => i.state === "approved"));
@@ -48,7 +55,7 @@ const undo = () => undoDecision(review, button);
     bind:this={button}
     onclick={() => void undo()}>Undo</button
   >
-  {#if kept}
+  {#if kept && commit}
     <button
       type="button"
       class="btn sm quiet"

@@ -317,6 +317,7 @@ function show(tab: SideTab): void {
            or asks, no word says what it would undo, and More has it. -->
       {#if (stateWord === "kept" && review.undoable.some((i) => i.auto_kept)) || (stateWord === "discarded" && review.undoable.length > 0)}<UndoDecision
           {review}
+          commit={false}
         />{/if}
       <!-- Nothing asks at Bypass: said in red where the task is read, and one press away from changing it. -->
       {#if info.access === "bypass"}
@@ -385,23 +386,6 @@ function show(tab: SideTab): void {
 {/if}
 
 <style>
-  /* A narrow centre (a laptop with the side open): the title keeps the room.
-     The state is its glyph (TaskState), Stop and the facts their icons; each
-     word stays in its tooltip and is still read out. */
-  @container centre (max-width: 720px) {
-    .label {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-    :global(:is(.btn, #kit)).stop {
-      width: var(--ctl-sm);
-      padding: 0;
-    }
-  }
   /* Warm: no copy stands between this task and the person's files. */
   /* Where it works, not a state: in the quiet colour, with a folder (owner, 2026-12-04, design-leads 2A). */
   .folder {

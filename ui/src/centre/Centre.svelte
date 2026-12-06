@@ -4,8 +4,10 @@ let centres = 0;
 
 <script lang="ts">
 // The centre's frame (docs/specs/redesign-list.md, section 1): exactly one
-// thing, a task or the Coordinator page. A header that never scrolls (one row:
-// the title, its state and facts after it, its actions; owner 2026-12-06), the body that scrolls, and the
+// thing, a task or the Coordinator page. A header that never scrolls (the title
+// on its row after the way back; the state, facts and actions on the row under
+// it while something there shows, else the actions stay on the title's row;
+// owner 2026-12-06), the body that scrolls, and the
 // dock with the one next thing. Everything sits in one column of fixed width
 // in the middle, so text never runs the width of a wide window. The body
 // runs the frame's whole width, so its scroll bar sits at the edge: what it
@@ -54,12 +56,12 @@ const headingId = `centre-title-${++centres}`;
   <!-- Not <header>/<footer>: inside the window they would read as a second banner and contentinfo. -->
   <div class="head">
     <div class="col">
-      <div class="r1">
+      <div class="rows">
         {#if trail}<nav class="trail" aria-label="Breadcrumb">{@render trail()}</nav>{/if}
         <h2 id={headingId} class="title" class:visually-hidden={heard} title={label} tabindex="-1">
           {#if title}{@render title()}{:else}{label}{/if}
         </h2>
-        {#if meta}<div class="meta">{@render meta()}</div>{/if}
+        {#if meta}<div class="meta" data-testid="centre-meta">{@render meta()}</div>{/if}
         {#if actions}<span class="actions">{@render actions()}</span>{/if}
         {#if corner}<span class="corner">{@render corner()}</span>{/if}
       </div>
@@ -99,20 +101,6 @@ const headingId = `centre-title-${++centres}`;
     margin-inline: auto;
     padding-inline: var(--pad-panel);
   }
-  /* At the frame's top right where the column leaves room beside it, else at the end of the title's row. */
-  .corner {
-    flex: none;
-  }
-  /* Room for the corner beside the column: --read-w (768) and its padding
-     (2 x 16), plus up to 168 px a side for the button and its gap. A
-     container query cannot read a custom property; change both together. */
-  @container centre (min-width: 1136px) {
-    .corner {
-      position: absolute;
-      top: var(--sp-3);
-      right: var(--pad-panel);
-    }
-  }
   .head {
     flex: none;
     min-width: 0;
@@ -122,58 +110,77 @@ const headingId = `centre-title-${++centres}`;
     padding-bottom: var(--sp-3);
     background: var(--rule) center bottom / calc(100% - 2 * var(--pad-panel)) 1px;
   }
-  .r1,
-  .meta {
+  /* The title's row: the way back, the title, then (with nothing to show
+     under it) the actions, and the side's switch. The row under it starts
+     under the title's first letter: its state and facts, the actions at its end. */
+  .rows {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    row-gap: var(--sp-1);
+    align-items: center;
+  }
+  .trail {
+    grid-area: 1 / 1;
     display: flex;
     align-items: center;
-    gap: var(--gap-ctl);
-    min-width: 0;
-  }
-  /* The facts sit after the title, quieter, never cut: on a narrow centre
-     they turn to icons (TaskState, TaskCentre) and the title gives way. */
-  .meta {
-    flex: none;
-    margin-right: auto;
-    overflow: hidden;
+    gap: var(--sp-1);
+    margin-right: var(--gap-ctl);
     color: var(--text-2);
-    font: var(--t-small);
     white-space: nowrap;
   }
   .title {
-    flex: 0 1 auto;
+    grid-area: 1 / 2;
     min-width: 0;
-    margin: 0 auto 0 0;
+    margin: 0;
     overflow: hidden;
     font: var(--t-title3);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* The way back sits before the title, quieter, and stays whole (a chevron on a task's page). */
-  .trail {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: var(--sp-1);
-    min-width: 0;
-    overflow: hidden;
-    color: var(--text-2);
-    white-space: nowrap;
-  }
   .title:focus:not(:focus-visible) {
     outline: 0;
   }
-  .r1:has(.meta) .title {
-    margin-right: 0;
-  }
-  /* With the title only read out, the actions keep to the right. */
-  .title.visually-hidden + .actions {
-    margin-left: auto;
-  }
-  .actions {
+  .actions,
+  .meta {
     display: flex;
-    flex: none;
     align-items: center;
     gap: var(--gap-ctl);
+    min-width: 0;
+  }
+  .actions {
+    grid-area: 1 / 3;
+    margin-left: var(--gap-ctl);
+  }
+  .corner {
+    grid-area: 1 / 4;
+    margin-left: var(--gap-ctl);
+  }
+  /* The facts sit under the title, quieter, never cut. */
+  .meta {
+    grid-area: 2 / 2;
+    color: var(--text-2);
+    font: var(--t-small);
+    white-space: nowrap;
+  }
+  .rows:has(> .meta > :not(.visually-hidden)) > .actions {
+    grid-area: 2 / 3 / 3 / 5;
+    justify-self: end;
+  }
+  /* Nothing shows there (what waits is said in the dock): no row of its own. */
+  .rows:not(:has(> .meta > :not(.visually-hidden))) > .meta {
+    grid-area: 1 / 2;
+    width: 0;
+  }
+  /* At the frame's top right where the column leaves room beside it.
+     Room for it beside the column: --read-w (768) and its padding
+     (2 x 16), plus up to 168 px a side for the button and its gap. A
+     container query cannot read a custom property; change both together. */
+  @container centre (min-width: 1136px) {
+    .corner {
+      position: absolute;
+      top: var(--sp-3);
+      right: var(--pad-panel);
+    }
   }
   .scroll {
     display: flex;

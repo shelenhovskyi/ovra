@@ -365,3 +365,22 @@ it("stands Undo beside Discarded in the header, where Discard's line says it is"
   await settle();
   expect(header?.querySelector("[data-testid=review-undo]")).toBeNull();
 });
+
+it("puts the title on its own row and the state with Undo under it; Commit… waits in More", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the typo", { state: "idle" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  workspace.openTask("s1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  reviewInbox(core).items = [
+    review("r1", { session: "s1", mode: "isolated", state: "approved", auto_kept: true, can_undo_keep: true }),
+  ];
+  await settle();
+  const row = document.querySelector("[data-testid=centre-meta]");
+  expect(row?.querySelector("h2")).toBeNull();
+  expect(row?.querySelector("[data-testid=task-state]")?.textContent).toContain("Kept automatically");
+  expect(row?.querySelector("[data-testid=review-undo]")?.textContent).toBe("Undo");
+  expect(document.querySelector("[data-testid=review-commit]")).toBeNull();
+});

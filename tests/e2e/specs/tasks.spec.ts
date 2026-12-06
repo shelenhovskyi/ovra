@@ -244,14 +244,14 @@ test("a working agent's text streams under a live line; a reply waits for its st
   await expect(task.getByTestId("side-answer")).toContainText("Aside: what comes next?");
   await expect(transcript.getByTestId("streaming-text")).toBeVisible();
 
-  // In a narrow window the title keeps the header: the way back, the state and Stop are icons, never cut words.
+  // In a narrow window Stop keeps its word and the title is never cut: what shows the state goes on a row under it.
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 900, height: 600 });
   const stop = task.getByTestId("task-stop");
-  await expect.poll(async () => (await stop.boundingBox())?.width).toBeLessThan(32);
-  await expect(stop).toHaveAccessibleName("Stop");
-  await expect(task.getByTestId("task-state")).toHaveAttribute("title", /^Working/);
-  expect(await task.getByRole("heading", { level: 2 }).evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
+  const title = task.getByRole("heading", { level: 2 });
+  await expect(stop).toHaveText("Stop");
+  await expect(task.getByTestId("centre-meta").getByTestId("task-state")).toContainText("Working");
+  expect(await title.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
   if (wide) await page.setViewportSize(wide);
 
   // Stop ends the step, and the queued reply goes.

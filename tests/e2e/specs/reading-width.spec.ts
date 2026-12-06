@@ -32,9 +32,9 @@ test("a task's conversation keeps to the reading column; wide code scrolls insid
         return { left: Math.round(r.left), right: Math.round(r.right) };
       };
       return {
-        title: rect(".head .col .r1"),
+        title: rect(".head .col .rows"),
         // The column, as the title holds it: prose inside it stops near 70 characters.
-        text: rect(".head .col .r1"),
+        text: rect(".head .col .rows"),
         prose: rect(".md > p"),
         dock: rect(".dock .col > *"),
         code: rect(".md > .md-code > pre"),
@@ -131,7 +131,7 @@ test("a task's conversation keeps to the reading column; wide code scrolls insid
     await expect
       .poll(() =>
         centre
-          .locator(".head .col .r1")
+          .locator(".head .col .rows")
           .first()
           .evaluate((p) => Math.round(p.getBoundingClientRect().width)),
       )

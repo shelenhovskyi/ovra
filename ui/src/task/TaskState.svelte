@@ -64,17 +64,6 @@ $effect(() => {
       display: none;
     }
   }
-  /* A narrow centre (a laptop with the side open): the glyph alone, its word
-     in the tooltip and still read out; the title keeps the room. */
-  @container centre (max-width: 720px) {
-    .words {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
-  }
   /* Warm only while the task waits for the person (P0-3 rule). */
   .word:is(
       [data-word="wants-approval"],
