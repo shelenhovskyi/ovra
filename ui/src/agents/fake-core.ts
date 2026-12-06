@@ -751,7 +751,7 @@ export class FakeAgentCore implements Transport {
           type: "context.checked",
           data: {
             notes: request.params.items.map((item) => {
-              const key = "path" in item ? item.path : "text" in item ? item.text : "";
+              const key = ("path" in item ? item.path : "text" in item ? item.text : "") ?? "";
               return this.contextNotes.get(key) ?? null;
             }),
           },

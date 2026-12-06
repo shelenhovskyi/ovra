@@ -35,9 +35,9 @@ function fake(withDrops = true) {
             type: "context.checked",
             data: {
               notes: request.params.items.map((i) =>
-                "path" in i && /id_ed25519|\.env$/.test(i.path)
+                "path" in i && /id_ed25519|\.env$/.test(i.path ?? "")
                   ? "secret_file"
-                  : "path" in i && i.path.endsWith("CLAUDE.md")
+                  : "path" in i && i.path?.endsWith("CLAUDE.md")
                     ? "protected"
                     : null,
               ),

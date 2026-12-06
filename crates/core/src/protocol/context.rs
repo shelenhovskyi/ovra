@@ -75,6 +75,28 @@ pub enum ContextWhat {
     Image {
         path: String,
     },
+    /// What the person has open in Ovra as they send, when they share it
+    /// (`docs/specs/sees.md`): the side panel's tab, the file it shows,
+    /// the lines on screen, the cursor's line and what is selected. Sent
+    /// only when it changed since the last message.
+    View {
+        /// The side panel's tab (`files`, `changes`, `preview`, ...).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tab: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+        /// The first and last line on screen (1-based).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lines: Option<(u32, u32)>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cursor: Option<u32>,
+        /// The lines the selection covers, when the editor knows them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selected_lines: Option<(u32, u32)>,
+        /// The selected text, cut short.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selected: Option<String>,
+    },
 }
 
 /// Why an item needs the person's Include before it is sent.
@@ -180,6 +202,22 @@ mod tests {
                         text: "1 failed".into(),
                     }),
                     item(ContextWhat::Image { path: ".ovra-attachments/shot.png".into() }),
+                    item(ContextWhat::View {
+                        tab: Some("files".into()),
+                        path: Some("src/lib.rs".into()),
+                        lines: Some((1, 40)),
+                        cursor: Some(12),
+                        selected_lines: Some((3, 4)),
+                        selected: Some("fn main".into()),
+                    }),
+                    item(ContextWhat::View {
+                        tab: Some("preview".into()),
+                        path: None,
+                        lines: None,
+                        cursor: None,
+                        selected_lines: None,
+                        selected: None,
+                    }),
                 ],
             }), Request::Context(ContextRequest::Attach {
                 project: ProjectId("p1".into()),

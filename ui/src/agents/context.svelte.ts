@@ -113,6 +113,12 @@ export function describeItem(what: ContextWhat): Pick<Chip, "label" | "title" | 
       };
     case "image":
       return { label: shortLabel(base(what.path)), title: what.path, icon: "image" };
+    case "view":
+      return {
+        label: what.path ? base(what.path) : (what.tab ?? "Open"),
+        title: what.path ?? what.tab ?? "",
+        icon: "eye",
+      };
   }
 }
 
@@ -133,7 +139,7 @@ let made = 0;
 export class ContextDrafts {
   readonly chips = new SvelteMap<Target, Chip[]>();
 
-  constructor(private readonly transport: Transport) {}
+  constructor(readonly transport: Transport) {}
 
   of(target: Target): Chip[] {
     return this.chips.get(target) ?? [];

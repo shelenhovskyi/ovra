@@ -18,7 +18,18 @@ export type ContextWhat =
   /** The end of a failed CI check's log as `pr.check_log` read it; `pr` is the pull request's number. */
   | { kind: "check"; pr: number; name: string; url?: string | null; text: string }
   /** A PNG, JPEG, GIF or WebP file of the project: an agent that sees images gets the image itself. */
-  | { kind: "image"; path: string };
+  | { kind: "image"; path: string }
+  /** What the person has open as they send, when they share it (docs/specs/sees.md). */
+  | {
+      kind: "view";
+      tab?: string;
+      path?: string;
+      /** First and last line on screen. */
+      lines?: [number, number];
+      cursor?: number;
+      selected_lines?: [number, number];
+      selected?: string;
+    };
 
 /** `confirmed`: the person chose Include on its warning. */
 export type ContextItem = ContextWhat & { confirmed?: boolean };

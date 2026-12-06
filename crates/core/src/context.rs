@@ -438,6 +438,11 @@ fn check(
                     ));
                 }
             }
+            if let ContextWhat::View { tab: Some(tab), .. } = &item.what
+                && !is_tab(tab)
+            {
+                return Err(bad("a side panel tab is a short lower-case word".to_owned()));
+            }
             if path.is_some_and(|p| p.chars().any(char::is_control)) {
                 return Err(bad("a path with control characters".to_owned()));
             }
@@ -458,6 +463,11 @@ fn check(
                 }))
         })
         .collect()
+}
+
+/// A side panel tab's name, as the UI sends it: `files`, `changes`, ...
+fn is_tab(tab: &str) -> bool {
+    (1..=24).contains(&tab.len()) && tab.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')
 }
 
 /// Why `text` of `path`, which the editor sends whole to an agent
@@ -730,6 +740,9 @@ fn parts(what: &ContextWhat) -> (Option<&str>, Vec<&str>) {
         }
         ContextWhat::Terminal { title, text } => (None, vec![title, text]),
         ContextWhat::Page { .. } => (None, Vec::new()),
+        ContextWhat::View { path, selected, .. } => {
+            (path.as_deref(), selected.as_deref().into_iter().collect())
+        }
         ContextWhat::Issue {
             title, url, text, ..
         } => (None, vec![title, url, text]),
@@ -754,6 +767,7 @@ fn name(what: &ContextWhat) -> String {
         ContextWhat::Issue { number, .. } => format!("issue #{number}"),
         ContextWhat::Check { .. } => "the check's log".to_owned(),
         ContextWhat::Image { path } => format!("the image `{path}`"),
+        ContextWhat::View { .. } => "what you have open".to_owned(),
     }
 }
 
@@ -887,6 +901,22 @@ fn render_after(core: &Core, items: &[ContextItem], sees_images: bool, intro: &s
                     inline(&page.0)
                 );
             }
+            ContextWhat::View {
+                tab,
+                path,
+                lines,
+                cursor,
+                selected_lines,
+                selected,
+            } => view(
+                &mut text,
+                tab,
+                path,
+                *lines,
+                *cursor,
+                *selected_lines,
+                selected,
+            ),
             ContextWhat::Issue {
                 number,
                 title,
@@ -920,6 +950,48 @@ fn render_after(core: &Core, items: &[ContextItem], sees_images: bool, intro: &s
         }
     }
     text
+}
+
+/// What the person has open, in the core's words; the file is named only,
+/// the selected text goes inside `untrusted`.
+fn view(
+    text: &mut String,
+    tab: &Option<String>,
+    path: &Option<String>,
+    lines: Option<(u32, u32)>,
+    cursor: Option<u32>,
+    selected_lines: Option<(u32, u32)>,
+    selected: &Option<String>,
+) {
+    text.push_str("Open in Ovra as the person sent this (they share it with each message; it may have nothing to do with the message):");
+    if let Some(tab) = tab {
+        let _ = write!(text, "\n- Side panel tab: {}", inline(tab));
+    }
+    if let Some(path) = path {
+        let _ = write!(text, "\n- File: `{}`", path_name(path));
+        if let Some((from, to)) = lines {
+            let _ = write!(text, ", lines {from}-{to} on screen");
+        }
+        if let Some(line) = cursor {
+            let _ = write!(text, ", cursor on line {line}");
+        }
+    }
+    if let Some(selected) = selected {
+        let at = selected_lines
+            .map(|l| format!(", {}", span(l)))
+            .unwrap_or_default();
+        let _ = write!(text, "\n- Selected{at}:\n{}", untrusted("file", selected));
+    } else if let Some(lines) = selected_lines {
+        let _ = write!(text, "\n- Selected: {}, as before", span(lines));
+    }
+}
+
+fn span((from, to): (u32, u32)) -> String {
+    if from == to {
+        format!("line {from}")
+    } else {
+        format!("lines {from}-{to}")
+    }
 }
 
 fn bad(message: String) -> ProtocolError {

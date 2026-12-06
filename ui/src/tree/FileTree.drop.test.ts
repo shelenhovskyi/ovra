@@ -21,7 +21,7 @@ class WindowCore extends FakeCore {
   override async call<R extends Request>(request: R): Promise<ResponseFor<R>> {
     if (request.method !== "context.check") return super.call(request);
     const notes = request.params.items.map((item) =>
-      "path" in item && item.path.endsWith(".env") ? "secret_file" : null,
+      "path" in item && item.path?.endsWith(".env") ? "secret_file" : null,
     );
     return { type: "context.checked", data: { notes } } as ResponseFor<R>;
   }
