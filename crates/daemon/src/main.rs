@@ -1074,12 +1074,12 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
         (0..20)
             .flat_map(|i| {
                 [
-                    Step::Say(LONG_LINES[i % LONG_LINES.len()]),
+                    Step::Say(LONG_LINES[2 * i % LONG_LINES.len()]),
                     Step::Use {
                         tool: "Read",
                         input: serde_json::json!({ "file_path": "README.md" }),
                     },
-                    Step::Say(LONG_LINES[(i + 1) % LONG_LINES.len()]),
+                    Step::Say(LONG_LINES[(2 * i + 1) % LONG_LINES.len()]),
                 ]
             })
             .collect(),
