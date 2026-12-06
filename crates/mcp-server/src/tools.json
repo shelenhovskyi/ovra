@@ -234,6 +234,7 @@
   },
   {
     "name": "show_image",
+    "group": "ovra",
     "description": "Show the person a PNG you made, such as a screenshot of a simulator, a window or a chart, as proof of what you checked: they see it in your conversation and in Reviews. Save it inside your work dir first (it then counts as a change of yours: delete it afterwards unless it belongs in the project). browser_screenshot and simulator_screenshot are shown already.",
     "inputSchema": {
       "type": "object",
