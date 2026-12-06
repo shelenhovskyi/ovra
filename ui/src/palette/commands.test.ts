@@ -49,6 +49,7 @@ describe("palette commands", () => {
           sidebar: "files",
           place: { sheet: null, settings: null },
           openSheet: () => {},
+          setSide: () => {},
         }).entries()
       ).map((e) => e.label);
     expect(await labels("shortcuts")).toEqual(["Go to file", "Rules", "Search or run", "Show all commands"]);

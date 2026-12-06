@@ -273,6 +273,7 @@ function onfocusout(event: FocusEvent): void {
               {#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}
             {/each}
             {#if item.item.detail}<span class="detail">{item.item.detail}</span>{/if}
+            {#if item.item.line}<code class="detail">{item.item.line}</code>{/if}
             {#if rankedSpot && item.item.openAt}<span class="detail">{spotLabel(rankedSpot)}</span>{/if}
           </span>
           {#if item.item.keys}<kbd>{formatShortcut(liveKeys(item.item.keys, browser), apple)}</kbd>{/if}

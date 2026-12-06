@@ -9,6 +9,7 @@ import { settingsWindow } from "../settings/window.svelte";
 import { focusOpenFile } from "../shell/focus-file";
 import { openAnotherFolder } from "../shell/open-folder";
 import type { TextSpot, Workspace } from "../shell/workspace.svelte";
+import { extCommands } from "./ext-commands";
 import { searchExtras } from "./extras";
 import { projectFiles } from "./files";
 import { type PaletteMode, palette } from "./mode.svelte";
@@ -21,6 +22,8 @@ export type Entry = {
   label: string;
   /** Shown dimmed after the label, not matched. */
   detail?: string;
+  /** A command line it runs, shown after the label as code, not matched: an extension's command. */
+  line?: string;
   keys?: string;
   /** Shown dimmed before the label: Git, View, Settings. */
   category?: string;
@@ -52,7 +55,7 @@ export type Source = {
 
 type Target = Pick<
   Workspace,
-  "project" | "openPath" | "mode" | "openFile" | "paletteOpen" | "sidebar" | "place" | "openSheet"
+  "project" | "openPath" | "mode" | "openFile" | "paletteOpen" | "sidebar" | "place" | "openSheet" | "setSide"
 >;
 
 /**
@@ -160,6 +163,7 @@ export function source(mode: PaletteMode, transport: Transport, workspace: Targe
             ? await files(transport, workspace, project, "Files")
             : await projects(transport, workspace, "Projects")),
           ...commands(undefined, "Commands"),
+          ...(project ? await extCommands(transport, workspace, project, "Commands") : []),
         ],
         // The tasks that need the person lead an empty query: the palette is where to go next (design-leads 6A).
         idle: (entries) => [
@@ -179,7 +183,10 @@ export function source(mode: PaletteMode, transport: Transport, workspace: Targe
         placeholder: "Type a command",
         empty: "No matching commands",
         limit: 200,
-        entries: () => commands(),
+        entries: async () => [
+          ...commands(),
+          ...(workspace.project ? await extCommands(transport, workspace, workspace.project) : []),
+        ],
       };
     case "shortcuts":
       return {
