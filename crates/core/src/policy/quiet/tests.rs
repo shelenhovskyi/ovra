@@ -82,7 +82,14 @@ fn only_a_trusted_sandbox_with_a_limited_network_is_quiet() {
         name: "Windows sandbox user".into(),
         ..linux()
     };
-    for sandbox in [None, Some(&open), Some(&seatbelt), Some(&windows)] {
+    // The Mac's sandbox is trusted as Linux's (ADR 0032).
+    assert!(allows_in(
+        "Read",
+        read(),
+        SessionMode::Isolated,
+        Some(&seatbelt)
+    ));
+    for sandbox in [None, Some(&open), Some(&windows)] {
         assert!(
             !allows_in("Read", read(), SessionMode::Isolated, sandbox),
             "{sandbox:?}"

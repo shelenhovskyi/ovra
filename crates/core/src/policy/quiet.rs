@@ -10,10 +10,11 @@ use crate::protocol::policy::{Policy, PolicyAction};
 /// What the audit log names as the rule that decided a quiet call.
 pub(crate) const QUIET_RULE: &str = "quiet mode";
 
-/// The start of the names of sandboxes Ovra trusts to contain a mistake.
-/// The macOS one joins once it is verified on a Mac, the Windows one once
-/// its network gaps close.
-const QUIET_SANDBOXES: [&str; 1] = ["bubblewrap"];
+/// The start of the names of sandboxes Ovra trusts to contain a mistake:
+/// Linux's and the Mac's (owner, 2026-12-05: Seatbelt passed the attack
+/// tests on the owner's Mac; ADR 0032). The Windows one joins once its
+/// network gaps close.
+const QUIET_SANDBOXES: [&str; 2] = ["bubblewrap", "Seatbelt"];
 
 /// Whether quiet mode can apply under the sandbox called `name`: what the
 /// setup check tells the Safety pane, so the two cannot drift.

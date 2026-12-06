@@ -727,10 +727,10 @@ the sandbox contains it. It is decided in `can_use_tool` only, like an
 `auto` rule, so it never skips more than the user's Claude settings allow.
 
 - The session: the runtime reported a sandbox whose network is not `Open`,
-  and whose name Ovra trusts for this (`QUIET_SANDBOXES`, today the Linux
-  one: `bubblewrap...`). macOS (Seatbelt, off until verified on a Mac) and
-  Windows (network gaps) still ask; a platform joins in its own change
-  once verified.
+  and whose name Ovra trusts for this (`QUIET_SANDBOXES`: Linux's
+  `bubblewrap...` and the Mac's `Seatbelt`, since 2026-12-05, ADR 0032).
+  Windows (network gaps) still asks; it joins in its own change once
+  verified.
 - The call, by the kind the runtime filled (ADR 0011). Changes and
   commands run quietly only in a worktree (`isolated`): in a direct
   session an edit lands in the person's checkout, where their own tools

@@ -19,9 +19,8 @@ same box.
 - Full access's box, when the sandbox is off and can be switched: one more
   line, "With the sandbox on, agents' commands stay in their folders.", and
   a button **Turn on the sandbox** next to Cancel. It turns the sandbox on
-  and closes the box without changing the level. (It does not say that
-  Work alone stops asking: quiet mode trusts only bubblewrap, ADR 0015;
-  trusting Seatbelt there is the owner's call.)
+  and closes the box without changing the level. Quiet mode trusts
+  Seatbelt as it trusts bubblewrap (owner, 2026-12-05, ADR 0032).
 - Only the person at the computer switches it, in the desktop UI: never an
   agent, never the phone (setup requests are refused there already).
 

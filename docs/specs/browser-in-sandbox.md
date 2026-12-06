@@ -21,8 +21,8 @@ runs as it does now.
   browser."
 - On a remote machine (ADR 0016) everything, the browser too, still runs
   only where the machine's sandbox is on.
-- Levels do not change. Work alone still asks for commands, since quiet
-  mode trusts only bubblewrap (ADR 0015).
+- Levels do not change. On Windows Work alone still asks for commands,
+  since quiet mode trusts only bubblewrap and Seatbelt (ADR 0015, 0032).
 
 This replaces the first draft (a card "Use the sandbox for this task?" that
 restarted the task in the sandbox): with the browser in the sandbox on its

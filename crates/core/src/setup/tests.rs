@@ -95,7 +95,8 @@ async fn without_a_project_gh_is_skipped_and_missing_services_say_why() {
 async fn says_quiet_mode_applies_only_under_the_sandbox_it_trusts() {
     for (name, quiet) in [
         ("bubblewrap, Landlock, seccomp", true),
-        ("Seatbelt", false),
+        ("Seatbelt", true),
+        ("Windows sandbox user", false),
         ("fake", false),
     ] {
         let sandbox = FakeSandbox {

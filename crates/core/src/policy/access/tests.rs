@@ -311,7 +311,7 @@ fn a_new_project_gets_bypass_in_the_app_and_elsewhere_works_alone_only_in_a_trus
     };
     let lines: Vec<String> = [
         Some(sandbox("bubblewrap, seccomp")),
-        Some(sandbox("seatbelt")),
+        Some(sandbox("Seatbelt")),
         Some(none),
         None,
     ]
@@ -333,7 +333,7 @@ fn a_new_project_gets_bypass_in_the_app_and_elsewhere_works_alone_only_in_a_trus
     .collect();
     insta::assert_snapshot!(lines.join("\n"), @r#"
     Some("bubblewrap, seccomp"): WorkAlone unsandboxed=false saved_answers=None suggested=true
-    Some("seatbelt"): EditFiles unsandboxed=true saved_answers=Some(false) suggested=true
+    Some("Seatbelt"): WorkAlone unsandboxed=false saved_answers=None suggested=true
     Some("unavailable"): EditFiles unsandboxed=true saved_answers=Some(false) suggested=true
     None: EditFiles unsandboxed=true saved_answers=Some(false) suggested=true
     "#);
