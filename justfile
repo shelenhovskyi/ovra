@@ -17,7 +17,7 @@ check:
 
 # Rust and UI unit tests.
 test:
-    cargo nextest run --workspace --exclude ovra-app --all-features --no-tests=pass
+    cargo nextest run --workspace --all-features --no-tests=pass
     cargo test --workspace --exclude ovra-app --all-features --doc
     pnpm --filter @ovra/ui test
     python3 scripts/check_test_budgets.py rust ui

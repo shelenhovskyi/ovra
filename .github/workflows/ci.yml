@@ -32,6 +32,8 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-on-failure: true
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: just,cargo-nextest,cargo-deny,cargo-machete
@@ -96,8 +98,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      # Saved even when a test fails: a red Windows run otherwise left the
+      # next one to build everything again (10-16 min).
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-on-failure: true
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        if: runner.os != 'Linux'
         with:
           tool: cargo-nextest
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
@@ -118,12 +125,14 @@ jobs:
         run: pnpm exec tauri build --no-bundle
       # nextest applies the per-test kill from .config/nextest.toml. The step
       # also builds the debug tests: on Windows without a cache that alone took
-      # 10-16 min (2026-12-05), and a job that never passes saves no cache.
+      # 10-16 min (2026-12-05). On Linux the checks job runs the same suite
+      # (`just test`), so this job only builds the app there.
       - name: Core tests
+        if: runner.os != 'Linux'
         timeout-minutes: 25
         shell: bash
         run: |
-          cargo nextest run --workspace --exclude ovra-app --all-features --no-fail-fast --no-tests=pass
+          cargo nextest run --workspace --all-features --no-fail-fast --no-tests=pass
           cargo test --workspace --exclude ovra-app --all-features --doc
       # The Windows sandbox on the real OS (crates/sandbox-windows): the
       # token and ACEs, and, as the runner is an administrator, the one-time
