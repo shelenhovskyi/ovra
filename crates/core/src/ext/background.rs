@@ -4,12 +4,14 @@
 //! wants them, as one JSON list on stdin per run. At most one run at a
 //! time per extension; events that come during a run are folded into the
 //! next one's list. A failure writes one Activity line, and five in a row
-//! turn the extension off. The
+//! turn the extension off. Events of a project where the extension is no
+//! longer on (it lost trust, was removed, or the extension is off there)
+//! never reach a run, and a run with such events stops. The
 //! [`LanguageServers`](crate::services::LanguageServers) service runs the
 //! command; its network is its own netproxy, with the hosts the person
 //! accepted.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Serialize;
@@ -92,7 +94,18 @@ impl Sent {
 #[derive(Debug, Default)]
 pub(crate) struct Queue {
     waiting: BTreeMap<String, Vec<(ProjectId, Sent)>>,
-    running: BTreeMap<String, Option<AbortHandle>>,
+    running: BTreeMap<String, Run>,
+    /// Numbers each run's task.
+    started: u64,
+}
+
+/// An extension's runs going on: their task, and the projects the events
+/// of the run now came from.
+#[derive(Debug, Default)]
+struct Run {
+    task: Option<AbortHandle>,
+    n: u64,
+    from: BTreeSet<ProjectId>,
 }
 
 impl Queue {
@@ -107,15 +120,19 @@ impl Queue {
         if self.running.contains_key(ext) {
             return false;
         }
-        self.running.insert(ext.to_owned(), None);
+        self.running.insert(ext.to_owned(), Run::default());
         true
     }
 
     /// The events of `ext`'s next run, all that waited; `None` ends its
-    /// runs.
-    fn next(&mut self, ext: &str) -> Option<Vec<(ProjectId, Sent)>> {
+    /// runs, and ends task `n` that is no longer `ext`'s.
+    fn next(&mut self, ext: &str, n: u64) -> Option<Vec<(ProjectId, Sent)>> {
+        let run = self.running.get_mut(ext).filter(|r| r.n == n)?;
         match self.waiting.remove(ext) {
-            Some(events) if !events.is_empty() => Some(events),
+            Some(events) if !events.is_empty() => {
+                run.from = events.iter().map(|(p, _)| p.clone()).collect();
+                Some(events)
+            }
             _ => {
                 self.running.remove(ext);
                 None
@@ -126,10 +143,53 @@ impl Queue {
     /// Ends `ext`'s run now and drops what waited for it.
     fn stop(&mut self, ext: &str) {
         self.waiting.remove(ext);
-        if let Some(Some(run)) = self.running.remove(ext) {
-            run.abort();
+        if let Some(Run {
+            task: Some(task), ..
+        }) = self.running.remove(ext)
+        {
+            task.abort();
         }
     }
+
+    /// Drops `ext`'s events from projects that are `off`, and ends its run
+    /// when its events came from one. `true`: events still wait and no
+    /// run goes on, so the caller starts one.
+    fn stop_in(&mut self, ext: &str, off: impl Fn(&ProjectId) -> bool) -> bool {
+        if let Some(waiting) = self.waiting.get_mut(ext) {
+            waiting.retain(|(p, _)| !off(p));
+            if waiting.is_empty() {
+                self.waiting.remove(ext);
+            }
+        }
+        if !self
+            .running
+            .get(ext)
+            .is_some_and(|r| r.from.iter().any(&off))
+        {
+            return false;
+        }
+        if let Some(Run {
+            task: Some(task), ..
+        }) = self.running.remove(ext)
+        {
+            task.abort();
+        }
+        self.waiting.contains_key(ext)
+    }
+}
+
+/// Starts `ext`'s runs. Under the same lock as the push that asked for
+/// them, so no stop can come between and let a second one start.
+fn start(core: &Core, queue: &mut Queue, ext: &str) {
+    queue.started += 1;
+    let n = queue.started;
+    let task = tokio::spawn(runs(core.clone(), ext.to_owned(), n));
+    let run = Run {
+        task: Some(task.abort_handle()),
+        n,
+        from: BTreeSet::new(),
+    };
+    queue.running.insert(ext.to_owned(), run);
 }
 
 /// What background runs keep: the events waiting, and the netproxy their
@@ -187,18 +247,9 @@ pub(crate) fn happened(
                 .as_ref()
                 .is_some_and(|b| b.events.contains(&sent.event));
             let id = ext.manifest.id;
-            if wants
-                && core
-                    .ext()
-                    .background
-                    .queue()
-                    .push(&id, project.clone(), sent.clone())
-            {
-                let task = tokio::spawn(runs(core.clone(), id.clone()));
-                let mut queue = core.ext().background.queue();
-                if let Some(slot) = queue.running.get_mut(&id) {
-                    *slot = Some(task.abort_handle());
-                }
+            let mut queue = core.ext().background.queue();
+            if wants && queue.push(&id, project.clone(), sent.clone()) {
+                start(&core, &mut queue, &id);
             }
         }
     }))
@@ -206,50 +257,102 @@ pub(crate) fn happened(
 
 /// Ends the runs of every extension that may no longer run, and drops
 /// their events: it was removed or turned off, or its "Run without the
-/// sandbox" was where no sandbox holds it.
+/// sandbox" was where no sandbox holds it. Drops the events of projects
+/// where an extension is no longer on (untrusted, removed, "Off in this
+/// project") and ends a run with events from one.
 pub(crate) async fn stop_off(core: &Core) {
-    let running: Vec<String> = core
-        .ext()
-        .background
-        .queue()
-        .running
-        .keys()
-        .cloned()
-        .collect();
-    if running.is_empty() {
+    let (exts, projects) = {
+        let queue = core.ext().background.queue();
+        let exts: BTreeSet<String> = queue
+            .running
+            .keys()
+            .chain(queue.waiting.keys())
+            .cloned()
+            .collect();
+        let from = queue.running.values().flat_map(|r| r.from.iter());
+        let waiting = queue.waiting.values().flatten().map(|(p, _)| p);
+        let projects: BTreeSet<ProjectId> = from.chain(waiting).cloned().collect();
+        (exts, projects)
+    };
+    if exts.is_empty() {
         return;
     }
     let worker = core.clone();
     let bare = core.language_servers().background_sandbox().is_none();
-    let off = tokio::task::spawn_blocking(move || {
-        running
+    let Ok((gone, on, checked)) = tokio::task::spawn_blocking(move || {
+        let gone: BTreeSet<String> = exts
             .into_iter()
             .filter(|id| handle::ready(&worker, id).is_none_or(|e| bare && !e.unsandboxed))
-            .collect::<Vec<_>>()
+            .collect();
+        let on: BTreeSet<(ProjectId, String)> = projects
+            .iter()
+            .flat_map(|p| {
+                let on = handle::on_in(&worker, p).into_iter();
+                on.map(|e| (p.clone(), e.manifest.id))
+            })
+            .collect();
+        (gone, on, projects)
     })
     .await
-    .unwrap_or_default();
+    else {
+        return;
+    };
     let mut queue = core.ext().background.queue();
-    for id in off {
-        queue.stop(&id);
+    let ids: BTreeSet<String> = queue
+        .running
+        .keys()
+        .chain(queue.waiting.keys())
+        .cloned()
+        .collect();
+    for id in ids {
+        if gone.contains(&id) {
+            queue.stop(&id);
+            continue;
+        }
+        // A project whose events came since was checked when they came.
+        let off = |p: &ProjectId| checked.contains(p) && !on.contains(&(p.clone(), id.clone()));
+        if queue.stop_in(&id, off) {
+            start(core, &mut queue, &id);
+        }
     }
 }
 
-/// Runs `ext` until no event waits for it.
-async fn runs(core: Core, ext: String) {
+/// Runs `ext` until no event waits for it, as its task number `n`. Events
+/// of a project where it is no longer on are dropped.
+async fn runs(core: Core, ext: String, n: u64) {
     loop {
-        let Some(events) = core.ext().background.queue().next(&ext) else {
+        let Some(events) = core.ext().background.queue().next(&ext, n) else {
             return;
         };
         let worker = core.clone();
         let id = ext.clone();
-        let record = tokio::task::spawn_blocking(move || handle::ready(&worker, &id))
-            .await
-            .ok()
-            .flatten();
-        if let Some(record) = record {
-            once(&core, record, events).await;
+        let ready = tokio::task::spawn_blocking(move || {
+            let record = handle::ready(&worker, &id)?;
+            let mut on = BTreeMap::new();
+            let events: Vec<_> = events
+                .into_iter()
+                .filter(|(p, _)| {
+                    *on.entry(p.clone()).or_insert_with(|| {
+                        handle::on_in(&worker, p)
+                            .iter()
+                            .any(|e| e.manifest.id == id)
+                    })
+                })
+                .collect();
+            Some((record, events))
+        })
+        .await
+        .ok()
+        .flatten();
+        let Some((record, events)) = ready.filter(|(_, e)| !e.is_empty()) else {
+            continue;
+        };
+        if let Some(run) = core.ext().background.queue().running.get_mut(&ext)
+            && run.n == n
+        {
+            run.from = events.iter().map(|(p, _)| p.clone()).collect();
         }
+        once(&core, record, events).await;
     }
 }
 

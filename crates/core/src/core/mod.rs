@@ -929,6 +929,7 @@ impl Core {
                 drop(changing);
                 agents::stop_project(&self.agents_ctx(), &id);
                 crate::lsp::stop_project(self, &id);
+                crate::ext::background::stop_off(self).await;
                 crate::schedules::forget_project(self, &id);
                 crate::orchestration::forget_ready_copy(self, &id, &root);
                 // Clients still holding it let go of nothing when they close.
@@ -961,6 +962,7 @@ impl Core {
                 let project = agents::trust(&self.agents_ctx(), &id, trusted, fingerprint).await?;
                 if !project.trusted {
                     crate::lsp::stop_project(self, &id);
+                    crate::ext::background::stop_off(self).await;
                 }
                 // Trusting stores exactly the fingerprint the person reviewed.
                 let event = AuditEvent::TrustChanged {

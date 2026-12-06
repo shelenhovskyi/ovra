@@ -10,7 +10,7 @@ use crate::protocol::agents::ProjectAgentConfig;
 use crate::protocol::audit::AuditRange;
 use crate::protocol::ext::ExtResponse;
 use crate::protocol::{Request, Response};
-use crate::services::{AuditLog, Extensions, ProjectStore};
+use crate::services::{AuditLog, ExtFolder, Extensions, ProjectStore};
 use crate::test_path;
 
 const ROOT: &str = test_path!("/work/app");
@@ -30,21 +30,21 @@ fn events_during_a_run_are_folded_into_the_next_one() {
     let mut queue = Queue::default();
     let p1 = ProjectId("p1".into());
     assert!(queue.push("acme.beat", p1.clone(), sent("a")));
-    assert_eq!(queue.next("acme.beat").map(|e| e.len()), Some(1));
+    assert_eq!(queue.next("acme.beat", 0).map(|e| e.len()), Some(1));
     // While it runs, more come: no second run starts.
     assert!(!queue.push("acme.beat", p1.clone(), sent("b")));
     assert!(!queue.push("acme.beat", p1.clone(), sent("c")));
     // Another extension runs at the same time.
     assert!(queue.push("acme.other", p1.clone(), sent("a")));
-    let next = queue.next("acme.beat").unwrap_or_default();
+    let next = queue.next("acme.beat", 0).unwrap_or_default();
     let paths: Vec<_> = next.iter().map(|(_, s)| s.path.clone()).collect();
     assert_eq!(paths, [Some("b".into()), Some("c".into())]);
-    assert_eq!(queue.next("acme.beat"), None);
+    assert_eq!(queue.next("acme.beat", 0), None);
     assert!(queue.push("acme.beat", p1.clone(), sent("d")));
     for n in 0..MAX_WAITING + 3 {
         queue.push("acme.beat", p1.clone(), sent(&n.to_string()));
     }
-    let kept = queue.next("acme.beat").unwrap_or_default();
+    let kept = queue.next("acme.beat", 0).unwrap_or_default();
     assert_eq!(kept.len(), MAX_WAITING);
     assert_eq!(kept[0].1.path.as_deref(), Some("3"));
     queue.stop("acme.beat");
@@ -380,4 +380,78 @@ async fn removing_it_ends_its_run_and_drops_what_waited() {
         tokio::task::yield_now().await;
     }
     assert_eq!(t.servers.jobs().len(), 1);
+}
+
+impl Test {
+    /// Starts a run held at its start, with an event waiting for the next.
+    async fn mid_run(&self) -> Arc<tokio::sync::Semaphore> {
+        let gate = self.servers.hold_jobs();
+        self.save("a").await;
+        while self.servers.jobs().is_empty() {
+            tokio::task::yield_now().await;
+        }
+        self.save("b").await;
+        gate
+    }
+
+    /// The run ended, its proxy with it, nothing waits and nothing more
+    /// ran.
+    async fn stopped(&self, gate: &tokio::sync::Semaphore) {
+        {
+            let queue = self.core.ext().background.queue();
+            assert!(queue.running.is_empty() && queue.waiting.is_empty());
+        }
+        gate.add_permits(2);
+        while !self
+            .net
+            .running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty()
+        {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(self.ran(1).await.len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn off_in_this_project_losing_trust_or_removing_it_ends_its_run() {
+    let off_here = json!({"method": "ext.set_here", "params": {"id": "acme.beat", "project": "p1", "on": false}});
+    let untrusted = json!({"method": "projects.trust", "params": {"id": "p1", "trusted": false}});
+    let removed = json!({"method": "projects.remove", "params": {"id": "p1"}});
+    for request in [off_here, untrusted, removed] {
+        let t = setup(&["file.saved"], true).await;
+        t.trust();
+        let gate = t.mid_run().await;
+        t.call(request).await;
+        t.stopped(&gate).await;
+    }
+}
+
+#[tokio::test]
+async fn taking_back_run_without_the_sandbox_ends_its_run() {
+    let t = setup(&["file.saved"], false).await;
+    t.trust();
+    let unsandboxed = |on: bool| json!({"method": "ext.set_unsandboxed", "params": {"id": "acme.beat", "on": on}});
+    t.call(unsandboxed(true)).await;
+    let gate = t.mid_run().await;
+    t.call(unsandboxed(false)).await;
+    t.stopped(&gate).await;
+}
+
+#[tokio::test]
+async fn files_changed_behind_its_back_skip_the_next_run() {
+    let t = setup(&["file.saved"], true).await;
+    t.trust();
+    let gate = t.mid_run().await;
+    let changed = t.ext.list().into_iter().find_map(|l| l.read.ok());
+    let changed = changed.map(|f| ExtFolder {
+        hash: "changed".into(),
+        ..f
+    });
+    t.ext
+        .put_installed("acme.beat", changed.ok_or_else(String::new));
+    gate.add_permits(2);
+    assert_eq!(t.ran(1).await.len(), 1);
 }
