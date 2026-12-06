@@ -6,6 +6,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use base64::Engine as _;
+use ovra_core::protocol::browser::SourcePlace;
 use serde_json::{Value, json};
 
 use super::{Page, lock};
@@ -134,6 +135,18 @@ impl Page {
         if places.iter().any(Option::is_some) {
             lock(&self.state).logs.mapped(unmapped.n, places);
         }
+    }
+
+    /// Where line and column (from 0) of `script` are in the original
+    /// source, if the page has a map for it.
+    pub(super) async fn original(
+        &self,
+        script: &str,
+        line: u32,
+        column: u32,
+    ) -> Option<SourcePlace> {
+        let document = lock(&self.state).maps.document;
+        self.source_map(script, document).await?.find(line, column)
     }
 
     /// The source map of `script`, read once.

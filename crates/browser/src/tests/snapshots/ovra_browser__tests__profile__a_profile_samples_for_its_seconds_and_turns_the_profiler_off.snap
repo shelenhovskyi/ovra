@@ -1,0 +1,17 @@
+---
+source: crates/browser/src/tests/profile.rs
+expression: "s.sent(&[\"Profiler\", \"HeapProfiler\", \"Runtime.getHeapUsage\"])"
+---
+[
+    "Profiler.enable {}",
+    "Profiler.setSamplingInterval {\"interval\":1000}",
+    "Profiler.start {}",
+    "Profiler.stop {}",
+    "Profiler.disable {}",
+    "HeapProfiler.enable {}",
+    "HeapProfiler.startSampling {\"samplingInterval\":32768}",
+    "HeapProfiler.collectGarbage {}",
+    "HeapProfiler.stopSampling {}",
+    "Runtime.getHeapUsage {}",
+    "HeapProfiler.disable {}",
+]

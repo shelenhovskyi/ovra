@@ -5,12 +5,13 @@ use std::sync::{Arc, Mutex};
 
 use super::{lock, not_found};
 use crate::protocol::agents::SessionId;
+use crate::protocol::browser::SourcePlace;
 use crate::protocol::browser::{BrowserRefusal, FrameMetadata, InputEvent, PageId, PageInfo, Pick};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
     AuditFinding, BoxFuture, Browser, BrowserSink, Conditions, ConsoleEntry, ElementRef, Inspected,
-    Located, NetworkEntry, PageAction, PageMetrics, RequestDetail, Result, Route, SandboxProfile,
-    SandboxStatus, StorageKind, StorageOp,
+    Located, NetworkEntry, PageAction, PageMetrics, Profile, ProfileLine, Profiling, RequestDetail,
+    Result, Route, SandboxProfile, SandboxStatus, StorageKind, StorageOp,
 };
 
 /// The PNG every screenshot and inspection answers.
@@ -431,6 +432,36 @@ impl Browser for FakeBrowser {
                 Ok(found)
             });
         Box::pin(async move { result })
+    }
+
+    /// One line: `add` in `app.js`, from `src/cart.ts:41`.
+    fn profile(
+        &self,
+        page: &PageId,
+        kind: Profiling,
+        seconds: u32,
+    ) -> BoxFuture<'_, Result<Profile>> {
+        let found = self.change(page, |_| {});
+        let line = ProfileLine {
+            function: "add".into(),
+            url: "http://localhost:5173/app.js".into(),
+            line: 1,
+            column: 1,
+            source: Some(SourcePlace {
+                path: "src/cart.ts".into(),
+                line: 41,
+                column: 5,
+            }),
+            own: 120,
+            total: 300,
+        };
+        let profile = Profile {
+            kind,
+            took_ms: u64::from(seconds) * 1000,
+            heap: (kind == Profiling::Heap).then_some((4_000_000, 8_000_000)),
+            top: vec![line],
+        };
+        Box::pin(async move { found.map(|()| profile) })
     }
 
     fn conditions(&self, page: &PageId, conditions: Conditions) -> BoxFuture<'_, Result<()>> {

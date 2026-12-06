@@ -5,7 +5,8 @@
 use ovra_core::Core;
 use ovra_core::protocol::browser::PageId;
 use ovra_core::services::{
-    Body, ColorScheme, Conditions, RequestDetail, StorageKind, StorageOp, Throttle, ToolCaller,
+    Body, ColorScheme, Conditions, Profiling, RequestDetail, StorageKind, StorageOp, Throttle,
+    ToolCaller,
 };
 use ovra_core::untrusted::untrusted;
 use serde::Deserialize;
@@ -70,6 +71,18 @@ struct Storage {
     value: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProfileArgs {
+    page_id: String,
+    kind: Profiling,
+    seconds: Option<u32>,
+}
+
+/// How long `browser_profile` watches without `seconds`, and at most.
+const DEFAULT_SECONDS: u32 = 3;
+const MAX_SECONDS: u32 = 30;
+
 /// Runs the tool `name` if it is one of these.
 pub(crate) async fn call(
     core: &Core,
@@ -82,6 +95,7 @@ pub(crate) async fn call(
         "browser_har" => har(core, caller, arguments).await,
         "browser_conditions" => conditions(core, caller, arguments).await,
         "browser_storage" => storage(core, caller, arguments).await,
+        "browser_profile" => profile(core, caller, arguments).await,
         _ => return None,
     })
 }
@@ -332,4 +346,46 @@ mod tests {
         assert_eq!(super::iso(1_765_044_000_123), "2025-12-06T18:00:00.123Z");
         assert_eq!(super::iso(0), "1970-01-01T00:00:00.000Z");
     }
+}
+
+async fn profile(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
+    let args: ProfileArgs = parse(arguments)?;
+    let seconds = args.seconds.unwrap_or(DEFAULT_SECONDS);
+    if !(1..=MAX_SECONDS).contains(&seconds) {
+        return Err(format!("seconds is 1 to {MAX_SECONDS}"));
+    }
+    let page = PageId(args.page_id);
+    let found = core
+        .browser_profile(caller, &page, args.kind, seconds)
+        .await
+        .map_err(failed)?;
+    let unit = match found.kind {
+        Profiling::Cpu => "ms",
+        Profiling::Heap => "bytes",
+    };
+    let mut lines = vec![format!("own {unit}, with calls {unit}, function (place)")];
+    for line in &found.top {
+        let place = match &line.source {
+            Some(s) => format!("{}:{}:{}", s.path, s.line, s.column),
+            None => format!("{}:{}:{}", line.url, line.line, line.column),
+        };
+        let function = if line.function.is_empty() {
+            "(anonymous)"
+        } else {
+            &line.function
+        };
+        lines.push(format!(
+            "{}, {}, {function} ({place})",
+            line.own, line.total
+        ));
+    }
+    let info = core.browser_page(caller, &page).map_err(failed)?;
+    let mut answer = json!({
+        "took_ms": found.took_ms,
+        "functions": untrusted(&origin(&info.url), &lines.join("\n")),
+    });
+    if let Some((used, total)) = found.heap {
+        answer["heap"] = json!({"used_bytes": used, "total_bytes": total});
+    }
+    Ok(content(&answer))
 }

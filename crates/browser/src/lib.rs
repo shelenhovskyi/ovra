@@ -16,8 +16,8 @@ use ovra_core::protocol::browser::{BrowserRefusal, InputEvent, PageId, PageInfo,
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
     AuditFinding, BoxFuture, Browser, BrowserSink, Conditions, ConsoleEntry, ElementRef, Inspected,
-    Located, NetworkEntry, PageAction, PageMetrics, RequestDetail, Result, Route, Sandbox,
-    SandboxProfile, SandboxStatus, StorageOp,
+    Located, NetworkEntry, PageAction, PageMetrics, Profile, Profiling, RequestDetail, Result,
+    Route, Sandbox, SandboxProfile, SandboxStatus, StorageOp,
 };
 
 mod cdp;
@@ -379,6 +379,16 @@ impl Browser for ChromiumBrowser {
             session.report(&page);
             Ok(())
         })
+    }
+
+    fn profile(
+        &self,
+        page: &PageId,
+        kind: Profiling,
+        seconds: u32,
+    ) -> BoxFuture<'_, Result<Profile>> {
+        let page = self.page(page);
+        Box::pin(async move { page?.profile(kind, seconds).await })
     }
 
     fn storage(&self, page: &PageId, op: StorageOp) -> BoxFuture<'_, Result<String>> {

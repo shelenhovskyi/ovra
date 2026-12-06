@@ -26,7 +26,7 @@ const COORDINATOR_TOOLS: [&str; 7] = [
 /// Tools every session with IDE tools may call; the board's act on the
 /// caller's own task, the `server_*` ones on the caller's own work dir
 /// only, the `browser_*` ones on its own session's browser.
-const SHARED_TOOLS: [&str; 48] = [
+const SHARED_TOOLS: [&str; 49] = [
     "request_review",
     "show_image",
     "request_settings_change",
@@ -74,6 +74,7 @@ const SHARED_TOOLS: [&str; 48] = [
     "browser_har",
     "browser_conditions",
     "browser_storage",
+    "browser_profile",
     "logs_read",
 ];
 

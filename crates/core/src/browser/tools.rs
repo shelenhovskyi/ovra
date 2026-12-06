@@ -9,7 +9,7 @@ use crate::protocol::browser::{PageId, PageInfo};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
     AuditFinding, Conditions, ConsoleEntry, ElementRef, Inspected, NetworkEntry, PageAction,
-    PageMetrics, RequestDetail, Route, StorageKind, StorageOp, ToolCaller,
+    PageMetrics, Profile, Profiling, RequestDetail, Route, StorageKind, StorageOp, ToolCaller,
 };
 
 /// The most new errors an action's answer shows.
@@ -444,6 +444,20 @@ impl Core {
         let browser = self.browser_state().browser.clone();
         browser.conditions(page, conditions).await?;
         self.browser_page(caller, page)
+    }
+
+    /// `browser_profile`: where the page's time or live memory went over
+    /// `seconds`. Names and URLs come from the page: the caller wraps them.
+    pub async fn browser_profile(
+        &self,
+        caller: &ToolCaller,
+        page: &PageId,
+        kind: Profiling,
+        seconds: u32,
+    ) -> Result<Profile> {
+        self.browser_page(caller, page)?;
+        let browser = self.browser_state().browser.clone();
+        browser.profile(page, kind, seconds).await
     }
 
     /// `browser_storage`: reads, sets or clears what the page's origin

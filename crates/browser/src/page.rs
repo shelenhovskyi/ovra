@@ -23,6 +23,7 @@ mod data;
 mod element;
 mod metrics;
 mod more;
+mod profile;
 mod route;
 mod stack;
 

@@ -234,6 +234,18 @@ async fn chrome(mut peer: Peer, script: Script) {
             "IndexedDB.requestData" => json!({ "objectStoreDataEntries": [
                 {"primaryKey": {"type": "number", "value": 1}, "value": {"type": "object", "description": "Object"}},
             ], "hasMore": false }),
+            "Profiler.stop" => json!({"profile": {
+                "nodes": [
+                    {"id": 1, "callFrame": {"functionName": "(root)", "scriptId": "0", "url": ""}, "children": [2]},
+                    {"id": 2, "callFrame": {"functionName": "add", "scriptId": "9", "url": "http://localhost:5173/app.js", "lineNumber": 0, "columnNumber": 0}},
+                ],
+                "samples": [2, 2], "startTime": 0, "endTime": 2000,
+            }}),
+            "HeapProfiler.stopSampling" => json!({"profile": {"head": {
+                "callFrame": {"functionName": "(root)", "url": ""}, "selfSize": 0,
+                "children": [{"callFrame": {"functionName": "grow", "scriptId": "9", "url": "http://localhost:5173/app.js"}, "selfSize": 64, "children": []}],
+            }}}),
+            "Runtime.getHeapUsage" => json!({"usedSize": 1000.0, "totalSize": 4000.0}),
             // Source maps: `app.js.map` reads in one go, `big.map` never
             // ends, any other fails.
             "Network.loadNetworkResource" => {
@@ -783,6 +795,7 @@ fn profile_folders_get_random_private_names() {
 
 mod data;
 mod more;
+mod profile;
 mod stack;
 
 #[tokio::test]

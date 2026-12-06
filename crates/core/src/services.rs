@@ -2000,6 +2000,42 @@ pub enum StorageOp {
     },
 }
 
+/// What `browser_profile` measures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Profiling {
+    /// Where the page's time went: values are milliseconds.
+    Cpu,
+    /// Where the page allocated what is still alive: values are bytes.
+    Heap,
+}
+
+/// One function of a profile, with its own share and its share with
+/// what it called.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfileLine {
+    pub function: String,
+    pub url: String,
+    /// Line and column in `url`, from 1.
+    pub line: u32,
+    pub column: u32,
+    /// Where that is in the original source, if the page has a map.
+    pub source: Option<crate::protocol::browser::SourcePlace>,
+    pub own: u64,
+    pub total: u64,
+}
+
+/// A summary of a CPU or heap profile: the functions with the largest
+/// own share first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Profile {
+    pub kind: Profiling,
+    pub took_ms: u64,
+    /// For a heap profile: the page's JavaScript heap, used and all.
+    pub heap: Option<(u64, u64)>,
+    pub top: Vec<ProfileLine>,
+}
+
 /// A Chromium per agent session, in the session's sandbox and driven over
 /// a CDP pipe (ADR 0009; implemented by `ovra-browser`). Page content it
 /// returns is untrusted; the core wraps it before an agent sees it.
@@ -2136,6 +2172,22 @@ pub trait Browser: Send + Sync + Debug {
             Err(ProtocolError::new(
                 ErrorCode::Unavailable,
                 "this browser keeps no storage",
+            ))
+        })
+    }
+    /// Profiles the page for `seconds`: where its time went, or where it
+    /// allocated what is still alive.
+    fn profile(
+        &self,
+        page: &PageId,
+        kind: Profiling,
+        seconds: u32,
+    ) -> BoxFuture<'_, Result<Profile>> {
+        let _ = (page, kind, seconds);
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this browser makes no profiles",
             ))
         })
     }

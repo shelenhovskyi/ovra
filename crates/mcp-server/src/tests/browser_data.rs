@@ -1,5 +1,5 @@
 //! `browser_request`, `browser_har`, `browser_conditions` and
-//! `browser_storage` as an agent calls them.
+//! `browser_storage` and `browser_profile` as an agent calls them.
 
 use ovra_core::protocol::browser::PageId;
 use ovra_core::services::{
@@ -221,4 +221,50 @@ async fn console_lines_carry_their_stack_in_the_original_files() {
         read["messages"],
         "<untrusted origin=\"http://localhost:5173\">1 [error] Error: no cart\n    at add (src/cart.ts:41:5)\n    at http://localhost:5173/assets/app.js:2:3</untrusted>"
     );
+}
+
+#[tokio::test]
+async fn a_profile_lists_functions_in_the_original_files() {
+    let (core, _browser) = browsing().await;
+    run(
+        &core,
+        "browser_open",
+        json!({"url": "http://localhost:5173/"}),
+    )
+    .await;
+    let cpu = parsed(
+        &run(
+            &core,
+            "browser_profile",
+            json!({"page_id": "pg1", "kind": "cpu"}),
+        )
+        .await,
+    );
+    assert_eq!(
+        cpu,
+        json!({"took_ms": 3000, "functions": "<untrusted origin=\"http://localhost:5173\">own ms, with calls ms, function (place)\n120, 300, add (src/cart.ts:41:5)</untrusted>"})
+    );
+    let heap = run(
+        &core,
+        "browser_profile",
+        json!({"page_id": "pg1", "kind": "heap", "seconds": 1}),
+    )
+    .await;
+    let heap = parsed(&heap);
+    assert_eq!(
+        (
+            heap["took_ms"].as_u64(),
+            heap["heap"]["used_bytes"].as_u64()
+        ),
+        (Some(1000), Some(4_000_000))
+    );
+    for seconds in [0, 31] {
+        let text = refused(
+            &core,
+            "browser_profile",
+            json!({"page_id": "pg1", "kind": "cpu", "seconds": seconds}),
+        )
+        .await;
+        assert!(text.contains("seconds is 1 to 30"), "{text}");
+    }
 }
