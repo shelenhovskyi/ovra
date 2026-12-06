@@ -4,6 +4,7 @@ import { describeTool } from "../approvals/describe";
 import type { AgentMessage } from "../lib/protocol";
 import {
   burstLabel,
+  burstLine,
   bursts,
   entries,
   foldLabel,
@@ -393,6 +394,46 @@ it("joins the steps between two messages into one burst, said in one line", () =
   expect(burstLabel([])).toBe("Thought it over");
 });
 
+const ovra = (text: string): AgentMessage => ({ kind: "user_text", from: "ovra", text: `Ovra: ${text}` });
+
+it("shows the person's answer on the board as their words under the question, and joins the board's news into the burst", () => {
+  const shown = bursts(
+    entries([
+      { kind: "assistant_text", text: "Started." },
+      use("a1", "mcp__ovra__ask", {
+        to: "person",
+        question: "Website only, or the phone app too?",
+        options: ["Web", "Both"],
+      }),
+      { kind: "tool_result", tool_use_id: "a1", output: '{"question_id":"b4","note":null}', is_error: false },
+      ovra(
+        'New on your task\'s board.\n<board-entry id="b5" author="worker:sim" kind="question" to="person">\nLog in with the test account or &lt;yours>?\nOption 1: Test\nOnly the person answers this.\n</board-entry>\n',
+      ),
+      { kind: "assistant_text", text: "Waiting." },
+      ovra(
+        'New on your task\'s board.\n<board-entry id="b6" author="person" kind="answer" question="b4">\nWebsite only\n</board-entry>\n<board-entry id="b7" author="person" kind="answer" question="b5">\nuse mine\n</board-entry>\n',
+      ),
+      use("m1", "mcp__ovra__send_message", { agent_id: "s2", text: "use mine" }),
+      result("m1"),
+    ]),
+  );
+  expect(shown.map((e) => e.kind)).toEqual(["message", "burst", "message", "answer", "answer", "steps"]);
+  const [, burst, , web, mine] = shown;
+  expect(burst?.kind === "burst" && burstLine(burst)).toBe("Asked a question · Part sim asked you");
+  expect(web).toMatchObject({
+    kind: "answer",
+    text: "Website only",
+    question: "Website only, or the phone app too?",
+    asker: null,
+  });
+  expect(mine).toMatchObject({
+    kind: "answer",
+    text: "use mine",
+    question: "Log in with the test account or <yours>?",
+    asker: "sim",
+  });
+});
+
 it("says nothing in the past tense of a step that waits for its answer, and counts no lines for it", () => {
   const steps: Step[] = [
     { use: use("x1", "Bash", { command: "ls -la" }) as Step["use"], result: result("x1") as Step["result"] },
@@ -443,8 +484,13 @@ it("names tools of no shared kind in a step and in a burst, and counts them when
     "Read the board twice, used get issue (Redmine)",
   );
   expect(
-    burstLabel([board, step("r1", "mcp__redmine__get_issue"), step("p2", "mcp__ovra__post", { text: "hi" })]),
-  ).toBe("Used 3 tools");
+    burstLabel([
+      board,
+      step("r1", "mcp__redmine__get_issue"),
+      step("p2", "mcp__ovra__post", { text: "hi" }),
+      step("s2", "mcp__ovra__set_steps"),
+    ]),
+  ).toBe("Used 4 tools");
   // A part's session id is never shown; its name is, where the lead gave one.
   const output = step("o1", "mcp__ovra__read_output", { agent_id: "s9" });
   expect(burstLabel([board, output])).toBe("Read the board, read the output of a part");

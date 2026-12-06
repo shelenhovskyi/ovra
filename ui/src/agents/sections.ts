@@ -11,8 +11,12 @@ import { type ListItem, listItems, plain } from "./items";
 const NOTHING = /^(?:nothing|no (?:decision|action|question)s?\b|none\b)/i;
 const MARKS = /^(needs you|ready to start|status)$/i;
 const STATUS = /^status$/i;
-/** A `## Status` line: what it says it is, then the words. */
-const STATUS_LINE = /^ {0,3}[-*+][ \t]+(done|failed|waiting):[ \t]*(\S.*)$/i;
+/** A `## Status` line, a list item or not: its words, after `done:`, `failed:` or `waiting:` when it says. */
+const STATUS_LINE = /^ {0,3}(?:[-*+][ \t]+)?(?:(done|failed|waiting):[ \t]*)?(\S.*)$/i;
+/** The longest line a chip holds: longer, the Status reads as prose. */
+const STATUS_CHARS = 120;
+/** A line no chip can hold: a heading, a table row, a fence, a quote. */
+const NOT_CHIP = /^ {0,3}(#|\||```|~~~|>)/;
 const H2 = /^ {0,3}## +(.+?)(?:\s+#+)?\s*$/;
 const FENCE = /^ {0,3}(```|~~~)/;
 const READY = /^ready to start$/i;
@@ -31,9 +35,9 @@ export interface Section {
   needs: boolean;
 }
 
-/** One line of `## Status`, shown as a chip: done, failed or waiting. */
+/** One line of `## Status`, shown as a chip: done, failed, waiting, or a plain line that says neither. */
 export interface StatusItem {
-  kind: "done" | "failed" | "waiting";
+  kind: "done" | "failed" | "waiting" | "note";
   text: string;
 }
 
@@ -91,14 +95,21 @@ export function reportSections(text: string): Report | null {
   return { intro, status, sections };
 }
 
-/** The lines of a `## Status` body as chips, or null when one of them is not `- done|failed|waiting: …`. */
+/**
+ * The lines of a `## Status` body as chips: each line one, `done:`, `failed:`
+ * and `waiting:` marking its kind (agents also write "- working: …" or plain
+ * items; owner, 2026-12-06: a heavy "Status · 5 items" row each turn was
+ * noise). Null for a body with a table, a quote or a heading, or a line too
+ * long for a chip: that stays a section as the agent wrote it.
+ */
 function statusItems(body: string): StatusItem[] | null {
   const lines = body.split("\n").filter((l) => l.trim() !== "");
-  const items = lines.map((line) => {
+  if (lines.length === 0 || lines.some((l) => NOT_CHIP.test(l) || l.trim().length > STATUS_CHARS)) return null;
+  return lines.map((line) => {
     const match = STATUS_LINE.exec(line);
-    return match ? { kind: (match[1] ?? "").toLowerCase() as StatusItem["kind"], text: (match[2] ?? "").trim() } : null;
+    const kind = (match?.[1] ?? "note").toLowerCase() as StatusItem["kind"];
+    return { kind, text: (match?.[2] ?? line).trim() };
   });
-  return items.length > 0 && items.every((i) => i !== null) ? (items as StatusItem[]) : null;
 }
 
 /**

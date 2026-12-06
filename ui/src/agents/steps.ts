@@ -18,11 +18,24 @@ export type Step = { use: ToolUse | null; result: ToolResult | null };
 /** One of Ovra's notes: its line, and under it the message the agent read or, with `files`, the files it names. */
 export type Note = { line: string; rest: string; files?: true };
 
+/** The person's answer to a question on the task's board, as the agent got it, with the question it answers. */
+export type BoardAnswer = {
+  kind: "answer";
+  text: string;
+  /** The question in words, when the conversation holds it (the agent's own ask, or a board delivery). */
+  question: string | null;
+  /** The part that asked it, by its id; null when the agent itself asked, or it is not known. */
+  asker: string | null;
+  /** The note it came in. */
+  first: AgentMessage;
+};
+
 type Entry =
   | { kind: "message"; message: AgentMessage }
   | { kind: "steps"; steps: Step[] }
   /** Ovra's notes in a row: one quiet line. `first`: the first note's message. */
-  | { kind: "notes"; notes: Note[]; first: AgentMessage };
+  | { kind: "notes"; notes: Note[]; first: AgentMessage }
+  | BoardAnswer;
 
 /** How the core's message with the person's @ context begins (crates/core/src/context.rs). */
 const CONTEXT_HEADER = "The person added this context to the message.";
@@ -44,6 +57,68 @@ const FAILED_NOTE =
 /** How the core's note with the person's commands begins. */
 const COMMANDS_HEADER = "The person ran th";
 
+/** How a delivery of the task's board begins (the core's `board::delivery`). */
+const BOARD_HEADER = "New on your task's board.";
+
+/** One entry of the task's board as an agent reads it (the core's `board::marked`). */
+export type BoardEntry = { id: string; author: string; kind: string; to: string; question: string; body: string };
+
+/** The board entries in a delivery's text, their bodies unescaped (`provenance::escaped` writes `<` as `&lt;`). */
+export function boardEntries(text: string): BoardEntry[] {
+  return [...text.matchAll(/<board-entry ([^>]*)>\n([\s\S]*?)\n<\/board-entry>/g)].map((m) => {
+    const attrs = new Map([...(m[1] ?? "").matchAll(/(\w+)="([^"]*)"/g)].map((a) => [a[1] ?? "", a[2] ?? ""]));
+    return {
+      id: attrs.get("id") ?? "",
+      author: attrs.get("author") ?? "",
+      kind: attrs.get("kind") ?? "",
+      to: attrs.get("to") ?? "",
+      question: attrs.get("question") ?? "",
+      body: (m[2] ?? "").replaceAll("&lt;", "<"),
+    };
+  });
+}
+
+/** A question's own words, without the options, reason and notes Ovra adds for the agent (`board::with_choices`). */
+function questionWords(body: string): string {
+  return body.split(/\n(?:Option \d+:|Why:|Only the person answers|Meanwhile:|Waits on:)/)[0]?.trim() ?? body.trim();
+}
+
+/** Whether a board entry is the person's answer: it shows as their own words, not in a note. */
+const personAnswer = (entry: BoardEntry) => entry.author === "person" && entry.kind === "answer";
+
+/** A part by the id a board entry's author has ("worker:docs" is docs). */
+const partOf = (author: string) => (author.startsWith("worker:") ? author.slice("worker:".length) : null);
+
+/** What a delivery of the board brings, in a few words: "Part docs asked a question · Part lint asked you". */
+function boardLine(entries: BoardEntry[]): string {
+  const lines: string[] = [];
+  for (const entry of entries) {
+    if (personAnswer(entry)) continue;
+    const part = partOf(entry.author);
+    const who = part
+      ? `Worker ${part}`
+      : entry.author === "ovra"
+        ? "Ovra"
+        : entry.author === "person"
+          ? "You"
+          : "The Coordinator";
+    const line =
+      entry.kind === "question"
+        ? `${who} ${entry.to === "person" ? "asked you" : "asked a question"}`
+        : entry.kind === "answer"
+          ? `${who} answered a question`
+          : entry.kind === "claim"
+            ? `${who} claimed files`
+            : entry.kind === "release"
+              ? `${who} released files`
+              : entry.kind === "ovra"
+                ? (entry.body.split("\n")[0] ?? "")
+                : `${who} posted a note`;
+    if (line && !lines.includes(line)) lines.push(line);
+  }
+  return lines.join(" · ");
+}
+
 function note(text: string): Note {
   // The person knows what they added: one line, the items folded under it.
   if (text.startsWith(CONTEXT_HEADER)) return { line: "Context sent", rest: contextItems(text) };
@@ -57,6 +132,11 @@ function note(text: string): Note {
     };
   }
   const plain = text.startsWith("Ovra: ") ? text.slice("Ovra: ".length) : text;
+  // A delivery of the board says what is new on it, not only that something is.
+  if (plain.startsWith(BOARD_HEADER)) {
+    const line = boardLine(boardEntries(plain));
+    if (line) return { line, rest: plain.slice(plain.indexOf("\n") + 1).trim() };
+  }
   // The core's note that resumes a failed turn (lead.rs `resume`): the person reads
   // what failed and that it goes on, not the wording and wrapper meant for the agent.
   const failed = FAILED_NOTE.exec(plain);
@@ -255,13 +335,30 @@ export function entries(messages: AgentMessage[]): Entry[] {
     if (message.kind === "tool_use") open.set(message.id, step);
     flat.push({ kind: "step", step });
   }
+  const asked = questionsIn(messages);
   // Only now are results known: a read that failed keeps its own step.
   const out: Entry[] = [];
   for (const item of flat) {
     const last = out.at(-1);
     if (item.kind === "message" && item.message.kind === "user_text" && item.message.from === "ovra") {
-      if (last?.kind === "notes") last.notes.push(note(item.message.text));
-      else out.push({ kind: "notes", notes: [note(item.message.text)], first: item.message });
+      const message = item.message;
+      const board = message.text.includes(BOARD_HEADER) ? boardEntries(message.text) : [];
+      const answers = board.filter(personAnswer);
+      // A delivery that only brings the person's answers needs no note: the answers say it.
+      if (answers.length === 0 || answers.length < board.length) {
+        if (last?.kind === "notes") last.notes.push(note(message.text));
+        else out.push({ kind: "notes", notes: [note(message.text)], first: message });
+      }
+      for (const answer of answers) {
+        const question = asked.get(answer.question);
+        out.push({
+          kind: "answer",
+          text: answer.body.trim(),
+          question: question?.text ?? null,
+          asker: question?.asker ?? null,
+          first: message,
+        });
+      }
       continue;
     }
     if (item.kind === "message") {
@@ -271,6 +368,33 @@ export function entries(messages: AgentMessage[]): Entry[] {
     const fold = looks(item.step) ? looks : edited(item.step) ? edited : null;
     if (fold && last?.kind === "steps" && last.steps.every(fold)) last.steps.push(item.step);
     else out.push({ kind: "steps", steps: [item.step] });
+  }
+  return out;
+}
+
+/** The board's tool for a question (`mcp__ovra__ask`). */
+const ASK = /(?:^|__)ask$/;
+
+/**
+ * Every question the conversation holds by its board id: the agent's own
+ * asks (the tool's input has the words, its result the id) and questions
+ * that came in board deliveries, with the part that asked.
+ */
+function questionsIn(messages: AgentMessage[]): Map<string, { text: string; asker: string | null }> {
+  const out = new Map<string, { text: string; asker: string | null }>();
+  const asks = new Map<string, string>();
+  for (const message of messages) {
+    if (message.kind === "tool_use" && ASK.test(message.name)) {
+      const words = (message.input as { question?: unknown } | null)?.question;
+      if (typeof words === "string") asks.set(message.id, words);
+    } else if (message.kind === "tool_result" && asks.has(message.tool_use_id) && !message.is_error) {
+      const id = /"question_id"\s*:\s*"([^"]+)"/.exec(message.output)?.[1];
+      if (id) out.set(id, { text: asks.get(message.tool_use_id) ?? "", asker: null });
+    } else if (message.kind === "user_text" && message.from === "ovra" && message.text.includes(BOARD_HEADER)) {
+      for (const entry of boardEntries(message.text))
+        if (entry.kind === "question")
+          out.set(entry.id, { text: questionWords(entry.body), asker: partOf(entry.author) });
+    }
   }
   return out;
 }
@@ -295,6 +419,7 @@ function same(a: Entry, b: Entry): boolean {
       a.steps.length === b.steps.length &&
       a.steps.every((step, i) => step.use === b.steps[i]?.use && step.result === b.steps[i]?.result)
     );
+  if (a.kind === "answer" && b.kind === "answer") return a.first === b.first && a.text === b.text;
   if (a.kind === "notes" && b.kind === "notes")
     return (
       a.first === b.first &&
@@ -511,22 +636,54 @@ export function inFolder(call: ToolCall | undefined, root: string | null): ToolC
   return { ...call, paths };
 }
 
-/** What the agent did between two messages: its steps, drawn as one fold in the task sheet. */
-export type Burst = { kind: "burst"; steps: Step[] };
+/**
+ * What the agent did between two messages: its steps and what Ovra told it
+ * meanwhile (the board's news, parts' reviews), drawn as one fold in the
+ * task sheet. `first`: the first message in it, for its turn.
+ */
+export type Burst = { kind: "burst"; steps: Step[]; notes: Note[]; first: AgentMessage };
+
+/** The first message of a run of steps or notes. */
+function firstOf(entry: Extract<Entry, { kind: "steps" | "notes" }>): AgentMessage | undefined {
+  return entry.kind === "notes" ? entry.first : (entry.steps[0]?.use ?? entry.steps[0]?.result ?? undefined);
+}
+
+/** A note the person reads as their own message's part (what they added, their commands' output): never folded away. */
+const own = (entry: Entry) =>
+  entry.kind === "notes" &&
+  entry.notes.some(
+    (n) => n.line === "Context sent" || n.line.startsWith("Your command") || n.line.startsWith("Output of your"),
+  );
 
 /**
- * Entries with every run of steps between two messages joined into one burst
- * (redesign plan, T2: "one fold per burst of work"). A run of one step stays
- * as it is: one line already.
+ * Entries with every run of steps and Ovra's notes between two messages
+ * joined into one burst (redesign plan, T2: "one fold per burst of work";
+ * owner, 2026-12-06: one quiet line between two messages, not three). A run
+ * of one step stays as it is: one line already.
  */
 export function bursts(list: readonly Entry[]): (Entry | Burst)[] {
   const out: (Entry | Burst)[] = [];
   for (const entry of list) {
     const last = out.at(-1);
-    if (entry.kind !== "steps") out.push(entry);
-    else if (last?.kind === "burst") last.steps.push(...entry.steps);
-    else if (last?.kind === "steps") out[out.length - 1] = { kind: "burst", steps: [...last.steps, ...entry.steps] };
-    else out.push(entry);
+    const joins = (entry.kind === "steps" || entry.kind === "notes") && !own(entry);
+    if (!joins) {
+      out.push(entry);
+      continue;
+    }
+    const steps = entry.kind === "steps" ? entry.steps : [];
+    const notes = entry.kind === "notes" ? entry.notes : [];
+    if (last?.kind === "burst") {
+      last.steps.push(...steps);
+      last.notes.push(...notes);
+    } else if ((last?.kind === "steps" || last?.kind === "notes") && !own(last)) {
+      const first = firstOf(last) ?? (firstOf(entry) as AgentMessage);
+      out[out.length - 1] = {
+        kind: "burst",
+        steps: [...(last.kind === "steps" ? last.steps : []), ...steps],
+        notes: [...(last.kind === "notes" ? last.notes : []), ...notes],
+        first,
+      };
+    } else out.push(entry);
   }
   return out;
 }
@@ -550,7 +707,7 @@ function withoutSession(input: unknown): unknown {
   return typeof agent_id === "string" && /^s\d+$/.test(agent_id) ? rest : input;
 }
 
-/** Tools of no shared kind by what they did ("read the board twice"), or "used 4 tools" when that is more than two things. */
+/** Tools of no shared kind by what they did ("read the board twice"), or "used 5 tools" when that is more than three things. */
 function toolsUsed(n: number, steps: Step[]): string {
   const said = new Map<string, number>();
   for (const step of steps) {
@@ -558,7 +715,7 @@ function toolsUsed(n: number, steps: Step[]): string {
     const label = use ? stepLabel(step, describeTool(use.name, withoutSession(use.input), use.call).action) : "";
     said.set(label, (said.get(label) ?? 0) + 1);
   }
-  if (said.size > 2 || said.has("")) return count(n, "used", "tool");
+  if (said.size > 3 || said.has("")) return count(n, "used", "tool");
   return [...said]
     .map(([label, times]) => {
       const lower = label.charAt(0).toLowerCase() + label.slice(1);
@@ -626,8 +783,9 @@ export function burstLabel(all: Step[], answeredNo?: AnsweredNo): string {
   // A step still waiting for its answer, or still running, has not happened yet: no past tense for it.
   const open = steps.filter((s) => s.use !== null && s.result === null && !denied.includes(s));
   const done = steps.filter((s) => !denied.includes(s) && !open.includes(s));
+  // A tool of no shared kind that failed did not do what its words say ("Answer a question"): only "1 failed" counts it.
   for (const [kind, say] of DID) {
-    const of = done.filter((s) => kindOf(s) === kind);
+    const of = done.filter((s) => kindOf(s) === kind && !(kind === "other" && s.result?.is_error));
     if (of.length > 0) parts.push(say(of.length, of));
   }
   const failed = done.filter((s) => s.result?.is_error).length;
@@ -636,6 +794,13 @@ export function burstLabel(all: Step[], answeredNo?: AnsweredNo): string {
   if (open.length > 0) parts.push(`${open.length} not done yet`);
   const text = parts.join(", ") || "Thought it over";
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** A burst in one line: what the agent did, then what came in meanwhile ("Started 2 parts · Part docs asked you"). */
+export function burstLine(burst: Burst, answeredNo?: AnsweredNo, title?: Title): string {
+  const did = burst.steps.length > 0 ? burstLabel(burst.steps, answeredNo) : "";
+  const came = burst.notes.length > 0 ? notesLabel(burst.notes, title) : "";
+  return [did, came].filter(Boolean).join(" · ");
 }
 
 /**

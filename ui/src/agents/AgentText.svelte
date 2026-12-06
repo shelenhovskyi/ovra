@@ -190,6 +190,8 @@ function onclick(event: MouseEvent): void {
   }
   .md :global(a) {
     color: var(--accent);
+    text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent);
+    text-underline-offset: 3px;
   }
   /* Inline code: a faint tint, no edge and no padding above or below, so it
      is no taller than the text around it and a line full of names stays calm.
@@ -256,13 +258,12 @@ function onclick(event: MouseEvent): void {
     color: var(--text-2);
   }
   /* A table is a box of its own: rows apart by hairlines and a faint
-     stripe, the header stays on top while a long one scrolls inside it.
-     The frame (markdown.ts) scrolls; the table fills it, so its header and
-     stripes reach the box's edge. */
+     stripe. It shows at its full height, never a scroll inside the
+     conversation's (owner, 2026-12-06); a table wider than the column
+     scrolls sideways in its frame (markdown.ts), which it fills, so its
+     header and stripes reach the box's edge. */
   .md :global(.md-table) {
-    /* About 14 rows: a longer table scrolls inside its box, as code blocks do at 360 px. */
-    max-height: 420px;
-    overflow: auto;
+    overflow-x: auto;
     background: var(--s2);
     /* A border, not an inset shadow: the rows' backgrounds would paint over a shadow. */
     border: 1px solid var(--s3);
@@ -287,8 +288,6 @@ function onclick(event: MouseEvent): void {
     border-top: 1px solid var(--s3);
   }
   .md :global(th) {
-    position: sticky;
-    top: 0;
     background: var(--s3);
     color: var(--text-2);
     font-weight: 600;
@@ -306,18 +305,19 @@ function onclick(event: MouseEvent): void {
   .md :global(tbody tr:nth-child(even)) {
     background: color-mix(in srgb, var(--s3) 35%, transparent);
   }
-  /* A file the agent names: its name and line as a quiet link, the path on
-     hover. No capsule: a line of names stays calm (owner, 2026-12-02). */
+  /* A file the agent names: its name and line as a link in the accent, as
+     every link (owner, 2026-12-06: links stand out from the text), the path
+     on hover. No capsule: a line of names stays calm (owner, 2026-12-02). */
   .md :global(.file) {
-    color: inherit;
+    color: var(--accent);
     text-decoration: underline;
-    /* Text-tinted, so the line shows on a table's rows and header too. */
-    text-decoration-color: color-mix(in srgb, var(--text) 30%, transparent);
+    text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent);
     text-underline-offset: 3px;
     white-space: nowrap;
   }
   /* A folder is no link. */
   .md :global(span.file) {
+    color: inherit;
     text-decoration: none;
   }
   .md :global(a.file:hover) {

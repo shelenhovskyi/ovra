@@ -32,26 +32,25 @@ it("renders streaming text at once, then at most every 100 ms with the latest te
   unmount(app);
 });
 
-it("shows a finished report as its result and sections, Needs you open, the rest on press", () => {
+it("shows a finished report as its result and sections, open but for reference tables", () => {
   const onlink = vi.fn();
   const text =
-    "All 33 archives are new.\n\n## Needs you\n- Which prototype is the latest? (#24)\n\n## Ready to start\nItems 6 and 7.\n\n## A. Create\nLook fixes only.\n\n- #32 see `Record/RecordAppearance.swift:12`";
+    "All 33 archives are new.\n\n## Needs you\n- Which prototype is the latest? (#24)\n\n## Ready to start\nItems 6 and 7.\n\n## A. Create\nLook fixes only.\n\n- #32 see `Record/RecordAppearance.swift:12`\n\n## All archives\n| a | b |\n|---|---|\n| 1 | 2 |";
   const app = mount(AgentText, { target: document.body, props: { text, onlink } });
   flushSync();
   const rows = [...document.querySelectorAll<HTMLButtonElement>("[data-testid=report-sections] h5 button")];
   expect(rows.map((b) => [b.textContent?.replace(/\s+/g, " ").trim(), b.getAttribute("aria-expanded")])).toEqual([
     ["Needs you 1 question", "true"],
-    ["A. Create Look fixes only.", "false"],
+    ["A. Create Look fixes only.", "true"],
+    ["All archives 1 row", "false"],
   ]);
   expect(document.body.textContent).toContain("Which prototype is the latest?");
-  // Folded, the rest stays in the page for find in the conversation, hidden.
+  // Folded, a reference table stays in the page for find in the conversation, hidden.
   const folded = [...document.querySelectorAll<HTMLElement>("[data-testid=report-sections] .body")];
-  expect(folded.map((b) => b.hidden)).toEqual([false, true]);
+  expect(folded.map((b) => b.hidden)).toEqual([false, false, true]);
   expect(folded[1]?.textContent).toContain("#32");
   // A section that is only its line has nothing to open: no button.
   expect(document.querySelector("[data-testid=report-sections] .row")?.textContent).toContain("Items 6 and 7.");
-  rows[1]?.click();
-  flushSync();
   document.querySelector<HTMLElement>("a.file")?.click();
   expect(onlink).toHaveBeenCalledWith("Record/RecordAppearance.swift:12");
   unmount(app);
@@ -79,7 +78,7 @@ it("offers Answer in reply on Needs you and Start as tasks on Ready to start, on
   unmount(app);
 });
 
-it("shows a report with Status as its first line, chips and the rest under Details", () => {
+it("shows a report with Status as its result, then chips", () => {
   const text =
     "Simulator started, but I cannot show its window.\n\nThe worker did not find Simulator.app.\n\n## Status\n- done: Simulator started\n- failed: Simulator.app not found";
   const app = mount(AgentText, { target: document.body, props: { text } });
@@ -92,11 +91,8 @@ it("shows a report with Status as its first line, chips and the rest under Detai
   );
   expect(chips).toEqual(["done: Simulator started", "failed: Simulator.app not found"]);
   const rest = document.querySelector<HTMLElement>(".rest");
-  expect(rest?.hidden).toBe(true);
-  expect(rest?.textContent).toContain("Simulator.app");
-  document.querySelector<HTMLButtonElement>("[data-testid=report-details]")?.click();
-  flushSync();
   expect(rest?.hidden).toBe(false);
+  expect(rest?.textContent).toContain("Simulator.app");
   // No sections left to draw: no empty frame.
   expect(document.querySelector("[data-testid=report-sections]")).toBeNull();
   unmount(app);

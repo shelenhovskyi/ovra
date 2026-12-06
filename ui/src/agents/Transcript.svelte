@@ -25,7 +25,7 @@ import { SpokenQueue } from "./spoken-queue.svelte";
 import { isBusy } from "./status";
 import {
   type Burst,
-  burstLabel,
+  burstLine,
   entries,
   foldLabel,
   foldMeta,
@@ -33,6 +33,7 @@ import {
   isDenied,
   bursts as joinBursts,
   keepSame,
+  type Note,
   noteLine,
   notesLabel,
   type Run,
@@ -265,7 +266,7 @@ const turnAt = $derived(
     const key =
       entry.kind === "message"
         ? entry.message
-        : entry.kind === "notes"
+        : entry.kind === "notes" || entry.kind === "answer" || entry.kind === "burst"
           ? entry.first
           : (entry.steps[0]?.use ?? entry.steps[0]?.result);
     return key ? (turnOf.get(key) ?? 0) : 0;
@@ -479,15 +480,27 @@ const LITERAL: ReadonlySet<string> = new Set([
   {/if}
 {/snippet}
 
+{#snippet notesCards(notes: Note[], lines: boolean)}
+  {#each notes as { line, rest, files }, n (n)}
+    {#if lines}<p>{noteLine(line, titled)}</p>{/if}
+    {#if files}
+      <pre class="files">{rest}</pre>
+    {:else if rest}
+      <p class="detail">Message sent to {agent}:</p>
+      <pre>{clip(rest)}</pre>
+    {/if}
+  {/each}
+{/snippet}
+
 {#snippet burst(entry: Burst, turn: number, current: boolean)}
   {@const meta = foldMeta(entry.steps)}
   {@const runs = shotRuns(entry.steps)}
-  {@const hide = current ? runs.length - 1 : 0}
+  {@const hide = current ? Math.max(0, runs.length - 1) : 0}
   <li class="steps" class:undone={isUndone(turn)}>
     <details class="group burst" data-testid="burst" open={current}>
       <summary
         ><span class="turn" aria-hidden="true"><Icon name="chevron-right" small /></span><span class="label"
-          >{burstLabel(entry.steps, answeredNo)}</span
+          >{burstLine(entry, answeredNo, titled)}</span
         >{#if meta}<span class="meta">{meta}</span>{/if}</summary
       >
       <div class="cards">
@@ -499,6 +512,10 @@ const LITERAL: ReadonlySet<string> = new Set([
           </details>
         {/if}
         {#each runs.slice(hide) as run, n (hide + n)}{@render runItem(run)}{/each}
+        {#if entry.notes.length > 0}
+          <!-- What Ovra told the agent meanwhile, under the steps. -->
+          <div class="burst-notes">{@render notesCards(entry.notes, true)}</div>
+        {/if}
       </div>
     </details>
   </li>
@@ -559,19 +576,22 @@ const LITERAL: ReadonlySet<string> = new Set([
         {:else}
           <details class="group">
             <summary>{notesLabel(entry.notes, titled)}</summary>
-            <div class="cards">
-              {#each entry.notes as { line, rest, files }, n (n)}
-                {#if entry.notes.length > 1}<p>{noteLine(line, titled)}</p>{/if}
-                {#if files}
-                  <pre class="files">{rest}</pre>
-                {:else if rest}
-                  <p class="detail">Message sent to {agent}:</p>
-                  <pre>{clip(rest)}</pre>
-                {/if}
-              {/each}
-            </div>
+            <div class="cards">{@render notesCards(entry.notes, entry.notes.length > 1)}</div>
           </details>
         {/if}
+      </li>
+    {:else if entry.kind === "answer"}
+      <!-- The person's answer to a question on the board: their own words, on the right, the question over them (owner, 2026-12-06). -->
+      <li class="user_text mine board-answer" class:undone={isUndone(turn)} data-testid="board-answer">
+        <span class="visually-hidden">You answered</span>
+        {#if entry.question}
+          <p class="asked">
+            <Icon name="reply" small /><span
+              >{entry.asker ? `${titled(entry.asker)}: ` : ""}{entry.question}</span
+            >
+          </p>
+        {/if}
+        <p class="said">{entry.text}</p>
       </li>
     {:else}
       {@const message = entry.message}
@@ -767,11 +787,16 @@ const LITERAL: ReadonlySet<string> = new Set([
   .assistant_text {
     position: relative;
   }
+  /* Above the answer's top right corner, in the room between entries, on a
+     ground of its own: never over the answer's words (owner, 2026-12-06). */
   .reply {
     position: absolute;
     top: 0;
     right: 0;
+    transform: translateY(calc(-100% + var(--sp-1)));
     gap: var(--sp-1);
+    background: var(--s2);
+    box-shadow: var(--card-shadow);
     opacity: 0;
   }
   .assistant_text:hover > .reply,
@@ -837,7 +862,7 @@ const LITERAL: ReadonlySet<string> = new Set([
     padding: var(--sp-1) var(--sp-4) var(--sp-4);
     display: flex;
     flex-direction: column;
-    gap: var(--sp-4);
+    gap: var(--sp-2);
     overflow: auto;
     flex: 1;
     /* The panel keeps the reply box in sight: the transcript gives way. */
@@ -910,6 +935,32 @@ const LITERAL: ReadonlySet<string> = new Set([
   }
   .user_text:not(:first-child) {
     margin-top: var(--sp-3);
+  }
+  /* Room before each message: the quiet lines between two messages sit close together (owner, 2026-12-06). */
+  .assistant_text:not(:first-child),
+  .error {
+    margin-top: var(--sp-2);
+  }
+  /* The question an answer is for: quiet, over the person's words, as a reply's quote. */
+  .asked {
+    display: flex;
+    gap: var(--sp-1);
+    align-items: baseline;
+    margin: 0 0 var(--sp-1);
+    font-size: var(--fs-ui-sm);
+    color: var(--text-2);
+  }
+  .asked > :global(svg) {
+    flex: none;
+    align-self: center;
+  }
+  .board-answer .said {
+    margin: 0;
+  }
+  .burst-notes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
   }
   /* Steps are quiet one-liners: what Claude says is the text to read. */
   .steps,

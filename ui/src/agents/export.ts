@@ -5,7 +5,7 @@
 
 import type { AgentMessage, MessageFrom } from "../lib/protocol";
 import { isInterrupt, withoutEchoes } from "./errors";
-import { burstLabel, bursts, entries, notesLabel } from "./steps";
+import { burstLabel, burstLine, bursts, entries, notesLabel } from "./steps";
 
 const FROM: Record<MessageFrom, string> = {
   person: "You",
@@ -41,8 +41,16 @@ export function taskBlocks(messages: AgentMessage[], agent: string): Said[] {
   const shown = withoutEchoes(messages).filter((m) => m.kind !== "started" && m.kind !== "turn_end");
   const out: Said[] = [];
   for (const entry of bursts(entries(shown))) {
-    if (entry.kind === "burst" || entry.kind === "steps") {
+    if (entry.kind === "burst") {
+      out.push({ who: "", text: `_${burstLine(entry)}_` });
+      continue;
+    }
+    if (entry.kind === "steps") {
       out.push({ who: "", text: `_${burstLabel(entry.steps)}_` });
+      continue;
+    }
+    if (entry.kind === "answer") {
+      out.push({ who: "You", text: entry.question ? `> ${entry.question}\n\n${entry.text}` : entry.text });
       continue;
     }
     if (entry.kind === "notes") {

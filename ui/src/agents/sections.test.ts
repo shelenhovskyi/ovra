@@ -108,11 +108,19 @@ it("reads ## Status lines as chips and leaves them out of the sections", () => {
   });
 });
 
-it("makes a report of a Status section alone, and keeps a Status in another shape as a section", () => {
+it("makes a report of a Status section alone, any line a chip, and keeps a table as a section", () => {
   expect(reportSections("Done.\n\n## Status\n- done: tests pass")?.status).toHaveLength(1);
-  const odd = reportSections("Done.\n\n## Status\nAll good, mostly.\n\n## Needs you\n- Ship?");
-  expect(odd?.status).toEqual([]);
-  expect(odd?.sections.map((s) => s.title)).toEqual(["Status", "Needs you"]);
+  const plain = reportSections(
+    "Done.\n\n## Status\n- working: sim-tools-check runs\nAll good, mostly.\n\n## Needs you\n- Ship?",
+  );
+  expect(plain?.status).toEqual([
+    { kind: "note", text: "working: sim-tools-check runs" },
+    { kind: "note", text: "All good, mostly." },
+  ]);
+  expect(plain?.sections.map((s) => s.title)).toEqual(["Needs you"]);
+  const table = reportSections("Done.\n\n## Status\n| a | b |\n|---|---|\n| 1 | 2 |");
+  expect(table?.status).toEqual([]);
+  expect(table?.sections.map((s) => s.title)).toEqual(["Status"]);
 });
 
 it("reads Needs you items as cards: first sentence as the title, the rest as details", () => {

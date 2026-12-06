@@ -43,8 +43,7 @@ const READY = /^ready to start$/i;
 const cardsOf = (section: Section) => (section.needs ? needsItems(section.text) : []);
 /** With status chips the result is its first paragraph; the rest waits under Details. */
 const parts = $derived(report.status.length > 0 ? introParts(report.intro) : null);
-let detailsOpen = $state(false);
-const STATUS_ICON: Record<StatusItem["kind"], "check" | "close" | "clock"> = {
+const STATUS_ICON: Record<Exclude<StatusItem["kind"], "note">, "check" | "close" | "clock"> = {
   done: "check",
   failed: "close",
   waiting: "clock",
@@ -57,9 +56,17 @@ function actionOf(section: Section): { label: string; run: () => void; testid: s
   return null;
 }
 
+/**
+ * Sections that only back the answer up start folded: reference tables
+ * (`## All <things>`, the role text's name for them) and appendices. The
+ * rest carry the answer and start open (owner, 2026-12-06: "do not fold
+ * almost every section").
+ */
+const REFERENCE = /^(all\b|details$|reference|appendix|sources$)/i;
+const foldsByDefault = (section: Section | undefined) => !section?.needs && REFERENCE.test(section?.title ?? "");
 /** Sections the person opened, and the open ones they closed, by place. */
 const toggled = new SvelteSet<number>();
-const isOpen = (n: number) => (report.sections[n]?.needs ?? false) !== toggled.has(n);
+const isOpen = (n: number) => !foldsByDefault(report.sections[n]) !== toggled.has(n);
 const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(n));
 </script>
 
@@ -68,39 +75,22 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
     <!-- Safe: renderChatKept escapes raw HTML and keeps only an allowlist of tags and attributes. -->
     {@html renderChatKept(parts.first)}
   </div>
+  {#if parts.rest}
+    <!-- The rest of the result is the answer too: shown, not folded (owner, 2026-12-06).
+         Safe: renderChatKept escapes raw HTML and keeps only an allowlist of tags and attributes. -->
+    <div class="rest">{@html renderChatKept(parts.rest)}</div>
+  {/if}
   <div class="chips" role="list" data-testid="report-status">
     {#each report.status as item, n (n)}
       <span role="listitem" class="chip {item.kind}" title={plainChat(item.text)}>
-        <span class="mark"><Icon name={STATUS_ICON[item.kind]} small /></span>
-        <span class="visually-hidden">{item.kind}:</span>
+        {#if item.kind !== "note"}
+          <span class="mark"><Icon name={STATUS_ICON[item.kind]} small /></span>
+          <span class="visually-hidden">{item.kind}:</span>
+        {/if}
         <span class="words">{plainChat(item.text)}</span>
       </span>
     {/each}
   </div>
-  {#if parts.rest}
-    <button
-      type="button"
-      class="details-toggle"
-      aria-expanded={detailsOpen}
-      data-testid="report-details"
-      onclick={() => (detailsOpen = !detailsOpen)}
-    >
-      <span class="turn" class:open={detailsOpen}><Icon name="chevron-right" small /></span>Details
-    </button>
-    <!-- Kept in the page while folded, so find in the conversation reaches it and opens it. -->
-    <div
-      class="rest"
-      hidden={!detailsOpen}
-      data-find-reveal
-      {@attach (el) => {
-        const open = () => (detailsOpen = true);
-        el.addEventListener("findreveal", open);
-        return () => el.removeEventListener("findreveal", open);
-      }}
-    >
-      {@html renderChatKept(parts.rest)}
-    </div>
-  {/if}
 {:else if report.intro}
   <!-- Safe: renderChatKept escapes raw HTML and keeps only an allowlist of tags and attributes. -->
   {@html renderChatKept(report.intro)}
@@ -206,27 +196,8 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
     background: var(--warn-soft);
     color: var(--waits);
   }
-  .details-toggle {
-    all: unset;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    margin-top: var(--sp-2);
-    color: var(--text-3);
-    font-size: var(--fs-ui-sm);
-    cursor: pointer;
-  }
-  .details-toggle:hover {
-    color: var(--text);
-  }
-  .details-toggle:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-    border-radius: var(--r-sm, 4px);
-  }
   .rest {
-    margin-top: var(--sp-2);
-    color: var(--text-2);
+    margin-top: var(--sp-3);
   }
   /* Rows apart by their own height, no lines or frames (owner, 2026-12-04: too many rules); the body starts on the title's line. */
   .sections {
@@ -238,7 +209,8 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
     align-items: baseline;
     gap: var(--sp-2);
   }
-  .head {
+  /* `.sections` first: AgentText's `.md h5` rule (a step above and below) must not reach the row. */
+  .sections .head {
     flex: 1;
     min-width: 0;
     margin: 0;

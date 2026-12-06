@@ -618,3 +618,35 @@ it("names a part in tool lines by its title", () => {
   const text = document.querySelector("[data-testid=transcript]")?.textContent ?? "";
   expect(text).toContain("Messaged part Check the paywall");
 });
+
+it("shows the person's answer on the board as their own words under the question, one line for the work between", () => {
+  const board = (body: string): AgentMessage => ({
+    kind: "user_text",
+    from: "ovra",
+    text: `Ovra: New on your task's board.\n${body}`,
+  });
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      bursts: true,
+      partTitle: (name: string) => (name === "sim" ? "Check the simulator" : undefined),
+      messages: [
+        { kind: "assistant_text", text: "Started." },
+        { kind: "tool_use", id: "r1", name: "Read", input: { file_path: "a.md" } },
+        { kind: "tool_result", tool_use_id: "r1", output: "ok", is_error: false },
+        board(
+          '<board-entry id="b5" author="worker:sim" kind="question" to="person">\nTest account or yours?\n</board-entry>\n',
+        ),
+        { kind: "assistant_text", text: "Waiting." },
+        board('<board-entry id="b6" author="person" kind="answer" question="b5">\nuse mine\n</board-entry>\n'),
+      ],
+    },
+  });
+  flushSync();
+  const answer = document.querySelector("[data-testid=board-answer]");
+  expect(answer?.classList.contains("mine")).toBe(true);
+  expect(answer?.querySelector(".asked")?.textContent?.trim()).toBe("Check the simulator: Test account or yours?");
+  expect(answer?.querySelector(".said")?.textContent).toBe("use mine");
+  const lines = [...document.querySelectorAll("[data-testid=burst] > summary .label")].map((l) => l.textContent);
+  expect(lines).toEqual(["Used Read · Part Check the simulator asked you"]);
+});
