@@ -148,7 +148,15 @@ export type BrowserEvent =
   | {
       type: "browser.navigation_asked";
       data: { page: PageId; session: SessionId; origin: string; script?: boolean };
-    };
+    }
+  /** An agent is about to act on a page: `caption` names the step, `at` where it lands, when known. */
+  | { type: "browser.acting"; data: Acting };
+
+/** A point in CSS pixels of the page's viewport. */
+export type Spot = { x: number; y: number };
+
+/** What the person watching sees of an agent's step: "Clicks Sign in", and where. */
+export type Acting = { page: PageId; session: SessionId; caption: string; at?: Spot };
 
 /** The response type of each `browser.*` method. */
 export type BrowserResponseFor<M extends BrowserRequest["method"]> = M extends "browser.open"

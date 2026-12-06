@@ -50,6 +50,10 @@ let control = $state(false);
 let focused = $state(false);
 
 const frame = $derived(meta ? fitFrame(box, meta) : null);
+/** The agent's latest step here, while its caption shows. */
+const step = $derived(browsers.acting.get(id) ?? null);
+/** Where that step lands on the canvas. */
+const spot = $derived(step?.at && frame ? { x: frame.x + step.at.x * frame.scale, y: frame.y + step.at.y * frame.scale } : null);
 const controlling = $derived(control && focused);
 const alt = $derived(`${page.title || "Untitled page"}, ${page.url}`);
 const pickKeys = formatShortcut(PICK_KEYS, isApple());
@@ -352,6 +356,14 @@ function release(): void {
 $effect(() => {
   if (!controlling) untrack(release);
 });
+
+// Follow stays on a page the person took over.
+$effect(() => {
+  if (control) browsers.held = id;
+  return () => {
+    if (browsers.held === id) browsers.held = null;
+  };
+});
 </script>
 
 <div class="page-view">
@@ -368,6 +380,14 @@ $effect(() => {
       data-testid="browser-pick"
       bind:this={pickButton}
       onclick={togglePick}>Pick</button
+    >
+    <button
+      class="btn sm"
+      type="button"
+      aria-pressed={browsers.follow}
+      title="Show the page an agent works on, as it acts"
+      data-testid="browser-follow"
+      onclick={() => (browsers.follow = !browsers.follow)}>Follow</button
     >
     <span class="mode" class:controlling role="status" data-testid="browser-mode">{modeText}</span>
     {#if page.conditions?.length}
@@ -401,6 +421,14 @@ $effect(() => {
     <canvas bind:this={canvas} aria-label={alt} data-testid="browser-canvas">{alt}</canvas>
     {#if frame && meta}
       <PickOverlay {page} {picker} {frame} {meta} />
+    {/if}
+    {#if step && meta}
+      {#key step.n}
+        {#if spot}
+          <span class="ripple" style:left={`${spot.x}px`} style:top={`${spot.y}px`} aria-hidden="true"></span>
+        {/if}
+        <span class="caption" data-testid="browser-acting">{step.caption}</span>
+      {/key}
     {/if}
     {#if !meta}
       <p class="waiting">Waiting for the page to show…</p>
@@ -461,6 +489,56 @@ $effect(() => {
     inset: 0;
     width: 100%;
     height: 100%;
+  }
+  .ripple {
+    position: absolute;
+    width: 28px;
+    height: 28px;
+    margin: -14px 0 0 -14px;
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+    pointer-events: none;
+    animation: ripple 700ms ease-out forwards;
+  }
+  .caption {
+    position: absolute;
+    inset-inline-start: var(--sp-2);
+    inset-block-end: var(--sp-2);
+    max-width: calc(100% - 2 * var(--sp-2));
+    padding: var(--sp-1) var(--sp-2);
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--s2);
+    color: var(--text);
+    font-size: var(--fs-ui);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    pointer-events: none;
+    animation: caption 3s ease-in forwards;
+  }
+  @keyframes ripple {
+    from {
+      transform: scale(0.4);
+      opacity: 1;
+    }
+    to {
+      transform: scale(1.6);
+      opacity: 0;
+    }
+  }
+  @keyframes caption {
+    0%,
+    80% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ripple {
+      animation: caption 1.5s ease-in forwards;
+    }
   }
   .waiting {
     position: absolute;

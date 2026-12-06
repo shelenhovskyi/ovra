@@ -4,7 +4,7 @@
 // header button and the pane.
 
 import { SvelteMap } from "svelte/reactivity";
-import type { CoreEvent, PageId, PageInfo, SessionId } from "../lib/protocol";
+import type { Acting, CoreEvent, PageId, PageInfo, SessionId } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 import type { Refusal } from "./refusal";
 
@@ -24,6 +24,15 @@ export class SessionBrowsers {
   shown = $state(false);
   /** A page someone asked the pane to show (Try it), until the pane takes it. */
   wanted = $state<{ session: SessionId; page: PageId } | null>(null);
+  /** The agent's latest step on each page, numbered so the same step twice still shows. */
+  readonly acting = new SvelteMap<PageId, Acting & { n: number }>();
+  /** The latest step of any agent, for Follow. */
+  latest = $state<(Acting & { n: number }) | null>(null);
+  /** Whether the pane moves to the page an agent acts on (Follow); on until the person turns it off. */
+  follow = $state(true);
+  /** The page the person took over, if any: Follow does not move away from it. */
+  held = $state<PageId | null>(null);
+  private steps = 0;
 
   constructor(private readonly transport: Transport) {
     transport.onEvent((event) => this.apply(event));
@@ -103,6 +112,11 @@ export class SessionBrowsers {
       this.pages.set(session, pages);
       // A closed page asks nothing any more.
       this.asks = this.asks.filter((a) => a.session !== session || pages.some((p) => p.id === a.page));
+    } else if (event.type === "browser.acting") {
+      this.steps += 1;
+      const step = { ...event.data, n: this.steps };
+      this.acting.set(step.page, step);
+      this.latest = step;
     } else if (event.type === "browser.navigation_asked") {
       const ask = event.data;
       const same = (a: NavigationAsk) => a.page === ask.page && a.origin === ask.origin && !a.script === !ask.script;

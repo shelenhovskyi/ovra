@@ -94,6 +94,25 @@ $effect(() => {
   });
 });
 
+// Follow: the page an agent acts on comes on screen. Another session's
+// step takes the pane only once the shown one has been quiet a while, so
+// two agents at work do not toss it back and forth.
+const QUIET_MS = 5000;
+let lastShown = 0;
+$effect(() => {
+  const step = browsers.latest;
+  if (!step) return;
+  untrack(() => {
+    if (!browsers.follow || (browsers.held && browsers.held !== step.page)) return;
+    if (!list.some((s) => s.id === step.session)) return;
+    const now = Date.now();
+    if (step.session !== session?.id && now - lastShown < QUIET_MS) return;
+    lastShown = now;
+    chosen = step.session;
+    activePage = step.page;
+  });
+});
+
 // The field shows the address of the page on screen.
 $effect(() => {
   const url = page?.url ?? "";

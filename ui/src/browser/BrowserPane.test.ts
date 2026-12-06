@@ -265,6 +265,30 @@ describe("the agent browser", () => {
     ]);
   });
 
+  it("shows where and what the agent does, and follows it to the page it acts on", async () => {
+    const core = await setup();
+    core.pages("s1", [PAGE, { ...PAGE, id: "pg2", title: "Login" }]);
+    await settle();
+    const acting = (page: string, caption: string, at?: { x: number; y: number }) =>
+      core.emit({ type: "browser.acting", data: { page, session: "s1", caption, at } });
+    acting("pg1", "Clicks Sign in", { x: 100, y: 200 });
+    await settle();
+    // Half size, 120 px down: the frame's own place.
+    const ripple = $(".ripple");
+    expect([ripple?.style.left, ripple?.style.top]).toEqual(["50px", "220px"]);
+    expect($("[data-testid=browser-acting]")?.textContent).toBe("Clicks Sign in");
+
+    acting("pg2", "Types into Email");
+    await settle();
+    expect($("[role=tab][aria-selected=true]")?.textContent).toBe("Login");
+    expect($(".ripple")).toBeNull();
+
+    button("Follow")?.click();
+    acting("pg1", "Clicks Save");
+    await settle();
+    expect($("[role=tab][aria-selected=true]")?.textContent).toBe("Login");
+  });
+
   it("survives its page closing with the session and shows the next one", async () => {
     const core = await setup();
     const errors: unknown[] = [];
