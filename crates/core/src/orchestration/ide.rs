@@ -17,6 +17,17 @@ use crate::services::{ToolCaller, ToolRole};
 /// Most messages one `read_output` call returns.
 const MAX_OUTPUT_MESSAGES: usize = 200;
 
+/// Characters of messages one `read_output` call returns unless asked
+/// for fewer, so that a long log never overflows the reader's limit.
+pub const OUTPUT_CHARS: usize = 40_000;
+
+/// Characters one message takes at most in `read_output`; a longer one
+/// keeps its start and end.
+const MESSAGE_CHARS: usize = 6_000;
+
+/// Characters a failed tool's output takes in the text-only mode.
+const ERROR_CHARS: usize = 2_000;
+
 /// Most steps of a task's plan.
 const MAX_STEPS: usize = 8;
 
@@ -49,6 +60,37 @@ pub struct Output {
     pub messages: Vec<AgentMessage>,
     /// Where the next call continues.
     pub next: usize,
+    /// Messages in the whole transcript.
+    pub total: usize,
+}
+
+/// Which part of a worker's transcript `read_output` returns.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutputQuery {
+    /// Index of the first message.
+    pub since: usize,
+    /// The last this many messages instead, counted in the mode asked for.
+    pub tail: Option<usize>,
+    /// Most messages.
+    pub max: usize,
+    /// Only what the agent and the person wrote, and errors: no tool
+    /// calls and no tool output that did not fail.
+    pub text_only: bool,
+    /// Most characters of messages, as JSON; at least one message comes.
+    pub max_chars: usize,
+}
+
+impl OutputQuery {
+    /// Up to `max` messages from `since`, everything, within [`OUTPUT_CHARS`].
+    pub fn from(since: usize, max: usize) -> Self {
+        Self {
+            since,
+            tail: None,
+            max,
+            text_only: false,
+            max_chars: OUTPUT_CHARS,
+        }
+    }
 }
 
 impl Core {
@@ -93,25 +135,36 @@ impl Core {
     }
 
     /// `list_agents`: the caller's workers, oldest first.
-    pub fn list_agents(&self, caller: &ToolCaller) -> Result<Vec<WorkerState>> {
+    pub async fn list_agents(&self, caller: &ToolCaller) -> Result<Vec<WorkerState>> {
         coordinator(caller)?;
         let task = tasks::of_coordinator(self, &caller.session)?;
-        task.workers
-            .into_iter()
-            .map(|worker| {
-                let status = self
-                    .sessions()
-                    .find(&worker.session, |s| s.status().clone())?;
-                let review = review::of_session(self, &worker.session).map(|r| (r.id, r.state));
-                let asks_person = tasks::asks_person_of(self, &worker.session);
-                Ok(WorkerState {
-                    worker,
-                    status,
-                    review,
-                    asks_person,
-                })
-            })
-            .collect()
+        let mut out = Vec::new();
+        for worker in task.workers {
+            let status = self
+                .sessions()
+                .find(&worker.session, |s| s.status().clone())?;
+            let review = match review::of_session(self, &worker.session) {
+                // An open item shows as the person's review list shows it:
+                // one in a worktree that changed nothing is none, asked
+                // for or not.
+                Some(r) if r.state == ReviewState::Open => {
+                    let changed = review::item(self, &r)
+                        .await
+                        .is_ok_and(|i| !i.files.is_empty() || !i.git_changes.is_empty());
+                    let shown = changed || (r.requested && r.mode != SessionMode::Isolated);
+                    shown.then_some((r.id, r.state))
+                }
+                other => other.map(|r| (r.id, r.state)),
+            };
+            let asks_person = tasks::asks_person_of(self, &worker.session);
+            out.push(WorkerState {
+                worker,
+                status,
+                review,
+                asks_person,
+            });
+        }
+        Ok(out)
     }
 
     /// `read_output`: up to `max` messages of a worker's transcript from
@@ -123,17 +176,19 @@ impl Core {
         since: usize,
         max: usize,
     ) -> Result<Output> {
+        self.read_output_by(caller, agent, &OutputQuery::from(since, max))
+    }
+
+    /// [`Core::read_output`] for any [`OutputQuery`].
+    pub fn read_output_by(
+        &self,
+        caller: &ToolCaller,
+        agent: &SessionId,
+        query: &OutputQuery,
+    ) -> Result<Output> {
         let worker = self.worker_of(caller, agent)?;
         let transcript = self.sessions().find(&worker.session, |s| s.transcript())?;
-        let messages: Vec<AgentMessage> = transcript
-            .into_iter()
-            .skip(since)
-            .take(max.clamp(1, MAX_OUTPUT_MESSAGES))
-            .collect();
-        Ok(Output {
-            next: since + messages.len(),
-            messages,
-        })
+        Ok(window(&transcript, query))
     }
 
     /// `send_message`: the running worker's next message. An ended worker
@@ -397,4 +452,212 @@ fn worker_busy(core: &crate::Core, session: &SessionId) -> bool {
             )
         })
         .unwrap_or(false)
+}
+
+/// The part of `transcript` that `query` asks for.
+fn window(transcript: &[AgentMessage], query: &OutputQuery) -> Output {
+    let total = transcript.len();
+    let kept = |m: &AgentMessage| !query.text_only || is_text(m);
+    let start = match query.tail {
+        Some(n) => {
+            let shown: Vec<usize> = (0..total).filter(|&i| kept(&transcript[i])).collect();
+            shown
+                .len()
+                .checked_sub(n.max(1))
+                .map_or(0, |first| shown[first])
+        }
+        None => query.since,
+    };
+    let max = query.max.clamp(1, MAX_OUTPUT_MESSAGES);
+    let mut messages = Vec::new();
+    let mut used = 0;
+    let mut next = start;
+    for (at, message) in transcript.iter().enumerate().skip(start) {
+        if !kept(message) {
+            next = at + 1;
+            continue;
+        }
+        if messages.len() == max {
+            break;
+        }
+        let message = shortened(message, query.text_only);
+        let size = serde_json::to_string(&message).map_or(0, |t| t.chars().count());
+        if !messages.is_empty() && used + size > query.max_chars {
+            break;
+        }
+        used += size;
+        messages.push(message);
+        next = at + 1;
+    }
+    Output {
+        messages,
+        next,
+        total,
+    }
+}
+
+/// What the text-only mode shows: words, errors and turning points.
+fn is_text(message: &AgentMessage) -> bool {
+    match message {
+        AgentMessage::UserText { .. }
+        | AgentMessage::AssistantText { .. }
+        | AgentMessage::Error { .. }
+        | AgentMessage::PlanLimit { .. }
+        | AgentMessage::Interrupted
+        | AgentMessage::Compacted { .. }
+        | AgentMessage::Cleared
+        | AgentMessage::CommandStopped { .. } => true,
+        AgentMessage::ToolResult { is_error, .. } => *is_error,
+        AgentMessage::ToolUse { .. }
+        | AgentMessage::TurnEnd { .. }
+        | AgentMessage::Started { .. } => false,
+    }
+}
+
+/// `message` with its long text cut to [`MESSAGE_CHARS`], keeping its
+/// start and end.
+fn shortened(message: &AgentMessage, text_only: bool) -> AgentMessage {
+    use super::results::cut;
+    let mut message = message.clone();
+    match &mut message {
+        AgentMessage::UserText { text, .. } | AgentMessage::AssistantText { text, .. } => {
+            *text = cut(text, MESSAGE_CHARS);
+        }
+        AgentMessage::ToolResult { output, .. } => {
+            *output = cut(
+                output,
+                if text_only {
+                    ERROR_CHARS
+                } else {
+                    MESSAGE_CHARS
+                },
+            );
+        }
+        AgentMessage::Error { message } | AgentMessage::PlanLimit { message, .. } => {
+            *message = cut(message, MESSAGE_CHARS);
+        }
+        AgentMessage::ToolUse { input, .. } => {
+            let text = input.to_string();
+            if text.chars().count() > MESSAGE_CHARS {
+                *input = serde_json::Value::String(cut(&text, MESSAGE_CHARS));
+            }
+        }
+        _ => {}
+    }
+    message
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::agents::TurnUsage;
+
+    fn log() -> Vec<AgentMessage> {
+        vec![
+            AgentMessage::UserText {
+                text: "check the app".into(),
+                from: MessageFrom::Coordinator,
+            },
+            AgentMessage::ToolUse {
+                id: "t1".into(),
+                name: "Bash".into(),
+                input: serde_json::json!({"command": "ls"}),
+                call: Default::default(),
+                parent: None,
+            },
+            AgentMessage::ToolResult {
+                tool_use_id: "t1".into(),
+                output: "x".repeat(70_000),
+                is_error: false,
+                parent: None,
+            },
+            AgentMessage::ToolResult {
+                tool_use_id: "t2".into(),
+                output: "no such device".into(),
+                is_error: true,
+                parent: None,
+            },
+            AgentMessage::AssistantText {
+                text: "Calendar opens.".into(),
+                parent: None,
+            },
+            AgentMessage::TurnEnd {
+                usage: TurnUsage::default(),
+            },
+        ]
+    }
+
+    fn kinds(output: &Output) -> Vec<String> {
+        output
+            .messages
+            .iter()
+            .map(|m| {
+                serde_json::to_value(m).map_or_else(|_| String::new(), |v| v["kind"].to_string())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_long_log_comes_cut_and_within_the_size_limit() {
+        let all = window(&log(), &OutputQuery::from(0, 50));
+        assert_eq!((all.messages.len(), all.next, all.total), (6, 6, 6));
+        let size: usize = all
+            .messages
+            .iter()
+            .map(|m| serde_json::to_string(m).map_or(0, |t| t.len()))
+            .sum();
+        assert!(size < OUTPUT_CHARS, "{size}");
+        let small = window(
+            &log(),
+            &OutputQuery {
+                max_chars: 3_000,
+                ..OutputQuery::from(0, 50)
+            },
+        );
+        assert_eq!(small.next, 2, "the cut tool output waits for the next call");
+        let one = window(
+            &log(),
+            &OutputQuery {
+                max_chars: 10,
+                ..OutputQuery::from(2, 50)
+            },
+        );
+        assert_eq!(
+            (one.messages.len(), one.next),
+            (1, 3),
+            "one message always comes"
+        );
+    }
+
+    #[test]
+    fn text_only_and_tail_leave_out_tool_traffic_and_start_at_the_end() {
+        let text = OutputQuery {
+            text_only: true,
+            ..OutputQuery::from(0, 50)
+        };
+        let words = window(&log(), &text);
+        assert_eq!(
+            kinds(&words),
+            ["\"user_text\"", "\"tool_result\"", "\"assistant_text\""]
+        );
+        assert_eq!(words.next, 6);
+        let tail = window(
+            &log(),
+            &OutputQuery {
+                tail: Some(2),
+                ..text.clone()
+            },
+        );
+        assert_eq!(kinds(&tail), ["\"tool_result\"", "\"assistant_text\""]);
+        let last = window(
+            &log(),
+            &OutputQuery {
+                tail: Some(1),
+                ..OutputQuery::from(0, 50)
+            },
+        );
+        assert_eq!(kinds(&last), ["\"turn_end\""]);
+        let past = window(&log(), &OutputQuery::from(9, 50));
+        assert!(past.messages.is_empty());
+    }
 }

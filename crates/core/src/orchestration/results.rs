@@ -161,7 +161,7 @@ fn body(body: &EntryBody) -> String {
 
 /// `text` within `max` characters: its start and its end, with what was
 /// cut in between said in a line.
-fn cut(text: &str, max: usize) -> String {
+pub(super) fn cut(text: &str, max: usize) -> String {
     let count = text.chars().count();
     if count <= max {
         return text.to_owned();

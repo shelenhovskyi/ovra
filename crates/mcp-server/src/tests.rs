@@ -208,6 +208,21 @@ async fn a_coordinator_runs_a_worker_through_the_tools() {
     let later = parsed(&later);
     assert_eq!(later["messages"].as_array().map(Vec::len), Some(1));
     assert_eq!(later["next"], 2);
+    // The last words alone, one message a line.
+    let (tail, _) = tool(
+        &core,
+        boss.clone(),
+        "read_output",
+        json!({"agent_id": agent, "tail": 1, "text_only": true}),
+    )
+    .await;
+    assert_eq!(tail.lines().count(), 3, "{tail}");
+    let tail = parsed(&tail);
+    assert_eq!(tail["messages"][0]["text"], "on it");
+    assert_eq!(
+        (tail["next"].clone(), tail["total"].clone()),
+        (json!(3), json!(3))
+    );
 
     let (listed, _) = tool(&core, boss.clone(), "list_agents", json!({})).await;
     let listed = parsed(&listed);
@@ -223,8 +238,9 @@ async fn a_coordinator_runs_a_worker_through_the_tools() {
     .await;
     assert!(!error, "{reviewed}");
     let review = parsed(&reviewed)["review_id"].clone();
+    // The worker changed no file: its lead sees no review to wait on.
     let (listed, _) = tool(&core, boss.clone(), "list_agents", Value::Null).await;
-    assert_eq!(parsed(&listed)["agents"][0]["review"]["id"], review);
+    assert_eq!(parsed(&listed)["agents"][0]["review"], Value::Null);
 
     assert_eq!(
         tool(

@@ -415,7 +415,7 @@ async fn workers_start_in_their_own_worktrees_within_the_limit() {
             .is_ok()
     );
 
-    let listed = f.core.list_agents(&boss).unwrap_or_default();
+    let listed = f.core.list_agents(&boss).await.unwrap_or_default();
     let names: Vec<_> = listed
         .iter()
         .map(|w| (w.worker.name.as_str(), w.status.is_ended()))
@@ -787,6 +787,10 @@ async fn a_worker_that_changed_nothing_has_no_review_though_it_asked() {
             .is_ok()
     );
     assert!(reviews(&f.core).await.is_empty());
+    // Its lead sees no review either: nothing waits for the person.
+    let listed = f.core.list_agents(&boss).await;
+    let listed = listed.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(listed[0].review, None);
 }
 
 #[tokio::test]
@@ -1114,7 +1118,7 @@ async fn ide_calls_reach_only_the_callers_own_workers() {
         ErrorCode::NotFound
     );
     let me = caller("s2", ToolRole::Worker);
-    assert_eq!(code(f.core.list_agents(&me)), ErrorCode::Forbidden);
+    assert_eq!(code(f.core.list_agents(&me).await), ErrorCode::Forbidden);
 
     let escape = ShowTarget::File {
         path: "../etc/passwd".into(),
@@ -3947,6 +3951,7 @@ async fn a_workers_question_for_the_person_goes_to_the_coordinator_whose_answer_
     let asks_person = f
         .core
         .list_agents(&boss)
+        .await
         .unwrap_or_else(|e| panic!("{e}"))
         .into_iter()
         .any(|w| !w.asks_person.is_empty());

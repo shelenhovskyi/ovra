@@ -9,7 +9,7 @@ use ovra_core::protocol::review::ReviewId;
 use ovra_core::protocol::servers::ServerId;
 use ovra_core::provenance::escaped;
 use ovra_core::services::ToolCaller;
-use ovra_core::{Core, Settle};
+use ovra_core::{Core, OUTPUT_CHARS, Output, OutputQuery, Settle};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -90,8 +90,14 @@ struct ReadOutput {
     agent_id: String,
     #[serde(default)]
     since: usize,
+    #[serde(default)]
+    tail: Option<usize>,
     #[serde(default = "default_messages")]
     max_messages: usize,
+    #[serde(default)]
+    text_only: bool,
+    #[serde(default)]
+    max_chars: Option<usize>,
 }
 
 fn default_messages() -> usize {
@@ -197,6 +203,7 @@ pub(crate) async fn call(
             let Nothing {} = parse(arguments)?;
             let agents: Vec<Value> = core
                 .list_agents(caller)
+                .await
                 .map_err(failed)?
                 .into_iter()
                 .map(|state| {
@@ -216,19 +223,22 @@ pub(crate) async fn call(
         }
         "read_output" => {
             let args: ReadOutput = parse(arguments)?;
+            let query = OutputQuery {
+                since: args.since,
+                tail: args.tail,
+                max: args.max_messages,
+                text_only: args.text_only,
+                max_chars: args
+                    .max_chars
+                    .unwrap_or(OUTPUT_CHARS)
+                    .clamp(1_000, OUTPUT_CHARS),
+            };
             let output = core
-                .read_output(
-                    caller,
-                    &SessionId(args.agent_id),
-                    args.since,
-                    args.max_messages,
-                )
+                .read_output_by(caller, &SessionId(args.agent_id), &query)
                 .map_err(failed)?;
             // A worker's words must not pass for a note from Ovra or the
             // coordinator once they reach another agent.
-            Ok(escaped(&text(
-                &json!({"messages": output.messages, "next": output.next}),
-            )))
+            Ok(escaped(&output_text(&output)))
         }
         "send_message" => {
             let Send { agent_id, text } = parse(arguments)?;
@@ -403,6 +413,22 @@ pub(crate) fn parse<T: DeserializeOwned>(arguments: Value) -> Result<T, String> 
 
 pub(crate) fn failed(error: ProtocolError) -> String {
     error.to_string()
+}
+
+/// `read_output`'s answer as JSON with one message a line, so that a
+/// reader that saves it to a file can search it line by line.
+fn output_text(output: &Output) -> String {
+    let lines: Vec<String> = output
+        .messages
+        .iter()
+        .map(|m| serde_json::to_string(m).unwrap_or_default())
+        .collect();
+    format!(
+        "{{\"next\":{},\"total\":{},\"messages\":[\n{}\n]}}",
+        output.next,
+        output.total,
+        lines.join(",\n")
+    )
 }
 
 pub(crate) fn text(value: &Value) -> String {
