@@ -493,7 +493,7 @@ mod tests {
         assert_eq!(json["setup"]["failed"], "exited with code 1");
         assert_eq!(
             json["disk"],
-            serde_json::json!({"bytes": 4096, "complete": false})
+            serde_json::json!({"bytes": 4096, "complete": false, "exact": false})
         );
     }
 
