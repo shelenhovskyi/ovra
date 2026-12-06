@@ -37,7 +37,7 @@ use crate::protocol::git::{
 };
 use crate::protocol::levels::Level;
 use crate::protocol::lsp::KnownServer;
-use crate::protocol::netproxy::{Allowlist, NetproxyEvent};
+use crate::protocol::netproxy::{AllowedHost, Allowlist, NetproxyEvent};
 use crate::protocol::orchestration::DiskUsage;
 use crate::protocol::policy::Policy;
 use crate::protocol::pr::{GhStatus, Issue, IssueSummary, PrCheck, PrDraft, PrInfo, PrStatus};
@@ -1221,6 +1221,27 @@ pub trait NetProxy: Send + Sync + Debug {
             ))
         })
     }
+    /// The door of `session`'s running proxy for its agent browser
+    /// (`docs/specs/browser-in-sandbox.md`), opened on the first call: the
+    /// same base, project list and loopback grants as the session's, kept
+    /// in step, no secrets, and the sites the person allowed that browser
+    /// alone ([`NetProxy::allow_browser`]). `not_found` for a session without
+    /// a proxy; `unavailable` where a proxy cannot keep a browser apart.
+    fn browser(&self, session: &SessionId) -> BoxFuture<'_, Result<NetStarted>> {
+        let _ = session;
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this netproxy cannot keep a browser apart",
+            ))
+        })
+    }
+    /// Lets `session`'s browser door reach `site` too, and nothing else of
+    /// the session's: the person allowed that site for this browser. Does
+    /// nothing for a session without a proxy.
+    fn allow_browser(&self, session: &SessionId, site: AllowedHost) {
+        let _ = (session, site);
+    }
     /// Replaces a running proxy's project allowlist; new connections follow
     /// it. Does nothing for a session without a proxy.
     fn update(&self, session: &SessionId, allow: Allowlist);
@@ -1409,6 +1430,7 @@ impl NetReporter {
         let (host, reason) = (cut(host), cut(reason));
         let (host, reason) = (host.as_str(), reason.as_str());
         if let Some(core) = self.core.as_ref().and_then(|c| c.upgrade()) {
+            crate::browser::refused(&core, &self.session, host, reason);
             crate::audit::record(
                 &core,
                 &self.project,

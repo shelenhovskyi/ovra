@@ -804,6 +804,9 @@ pub struct FakeNetProxy {
     /// Every start: the session, the agent it was started for, and how
     /// many hosts and secrets it was given besides `base`.
     pub starts: Mutex<Vec<ProxyStart>>,
+    /// The browser doors opened, by session, with the sites each alone
+    /// may reach; a door goes when its session's proxy stops.
+    pub browsers: Mutex<BTreeMap<SessionId, Vec<AllowedHost>>>,
 }
 
 /// One proxy start: the session, its agent, and how many hosts and secrets
@@ -890,9 +893,39 @@ impl NetProxy for FakeNetProxy {
         lock(&self.grants).insert(session.clone(), ports);
     }
 
+    /// `fake-browser:<session>`, for a session whose proxy runs.
+    fn browser(&self, session: &SessionId) -> BoxFuture<'_, Result<NetStarted>> {
+        let session = session.clone();
+        Box::pin(async move {
+            if !lock(&self.running).contains_key(&session) {
+                return Err(ProtocolError::new(
+                    ErrorCode::NotFound,
+                    "the session has no netproxy",
+                ));
+            }
+            lock(&self.browsers).entry(session.clone()).or_default();
+            Ok(NetStarted {
+                address: format!("fake-browser:{}", session.0),
+                ca_bundle: None,
+            })
+        })
+    }
+
+    fn allow_browser(&self, session: &SessionId, site: AllowedHost) {
+        if !lock(&self.running).contains_key(session) {
+            return;
+        }
+        let mut browsers = lock(&self.browsers);
+        let sites = browsers.entry(session.clone()).or_default();
+        if !sites.contains(&site) {
+            sites.push(site);
+        }
+    }
+
     fn stop(&self, session: &SessionId) {
         lock(&self.grants).remove(session);
         lock(&self.running).remove(session);
+        lock(&self.browsers).remove(session);
     }
 }
 
