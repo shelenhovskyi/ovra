@@ -1,0 +1,248 @@
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, expect, it } from "vitest";
+import { FakeAgentCore } from "../../agents/fake-core";
+import { listCommands } from "../../keys/commands";
+import type { Request } from "../../lib/protocol";
+import { CoreError } from "../../lib/transport";
+import { closeContextMenu, contextMenu, type MenuItem } from "../../menu/context-menu.svelte";
+import { Workspace } from "../../shell/workspace.svelte";
+import TestHost from "../TestHost.svelte";
+import { setupPage } from "./team.svelte";
+
+let app: Record<string, unknown> | null = null;
+const target = document.body.appendChild(document.createElement("div"));
+
+afterEach(() => {
+  if (app) unmount(app);
+  app = null;
+  setupPage.open = false;
+});
+
+async function settle() {
+  for (let i = 0; i < 4; i++) {
+    flushSync();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  flushSync();
+}
+
+async function show(core = new FakeAgentCore()): Promise<{ core: FakeAgentCore; workspace: Workspace }> {
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  return { core, workspace };
+}
+
+const page = () => target.querySelector("[data-testid=setup-page]");
+const byText = (text: string) =>
+  [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === text);
+const chips = (id: string) =>
+  [...target.querySelectorAll<HTMLButtonElement>(`[data-testid=${id}] [role=radio]`)].map((b) =>
+    b.getAttribute("aria-checked") === "true" ? `[${b.textContent}]` : b.textContent,
+  );
+function choose(select: HTMLSelectElement | null, value: string): void {
+  if (!select) throw new Error("no select");
+  select.value = value;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+}
+function fill(field: HTMLInputElement | HTMLTextAreaElement | null | undefined, text: string): void {
+  if (!field) throw new Error("no field");
+  field.value = text;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+it("opens from the first item of More in place of the conversation, and goes back with ‹ Coordinator or Esc", async () => {
+  await show();
+  target.querySelector<HTMLButtonElement>("[data-testid=coordinator-more]")?.click();
+  flushSync();
+  const items = contextMenu.open?.entries.filter((e): e is MenuItem => !!e && e !== "separator") ?? [];
+  closeContextMenu();
+  expect(items[0]?.label).toBe("Set up the Coordinator…");
+  // Access for new tasks moved onto the page.
+  expect(items.some((i) => i.label.startsWith("Access"))).toBe(false);
+  await items[0]?.run();
+  await settle();
+  expect(page()).not.toBeNull();
+  expect(target.querySelector("#coordinator-dock")).toBeNull();
+  // Empty: today's behaviour, Claude plans and does the parts; no check row until a checker exists.
+  expect(chips("setup-pace-chips")).toEqual(["Economy", "[Standard]", "Max"]);
+  expect(chips("setup-computer-chips")).toEqual(["Light", "[Balanced]", "Most of it"]);
+  const steps = target.querySelector("[data-testid=setup-steps]");
+  expect([...(steps?.querySelectorAll("label") ?? [])].map((l) => l.textContent)).toEqual([
+    "Plans and splits",
+    "Does the parts",
+  ]);
+  expect(target.querySelector("[data-testid=setup-agents]")).toBeNull();
+  expect(target.querySelector("[data-testid=setup-access]")).not.toBeNull();
+
+  target.querySelector<HTMLButtonElement>("[data-testid=setup-back]")?.click();
+  await settle();
+  expect(page()).toBeNull();
+  expect(target.querySelector("#coordinator-dock")).not.toBeNull();
+
+  setupPage.open = true;
+  await settle();
+  window.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", bubbles: true }));
+  await settle();
+  expect(page()).toBeNull();
+
+  // The palette finds it from anywhere.
+  await listCommands()
+    .find((c) => c.id === "coordinator.setup")
+    ?.run();
+  await settle();
+  expect(page()).not.toBeNull();
+});
+
+it("sets the project's pace and the computer's share; a number of the person's own reads as Custom", async () => {
+  const core = new FakeAgentCore();
+  core.team = { ...core.team, agents_at_once: 5 };
+  await show(core);
+  setupPage.open = true;
+  await settle();
+  expect(chips("setup-computer-chips")).toEqual(["Light", "Balanced", "Most of it", "[Custom: 5]"]);
+  // More settings names only what differs.
+  expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("Agents at once: 5");
+  byText("Max")?.click();
+  await settle();
+  expect(core.sent("team.set_pace")[0]?.params).toEqual({ project: "p1", pace: "max" });
+  expect(chips("setup-pace-chips")).toEqual(["Economy", "Standard", "[Max]"]);
+  expect(page()?.textContent).toContain("Uses your plan about 3× faster");
+  byText("Light")?.click();
+  await settle();
+  expect(core.sent("team.set_computer")[0]?.params).toEqual({ computer: "light" });
+});
+
+it("adds an agent in the sheet, gives it a step and an exception, and removes it", async () => {
+  const { core } = await show();
+  setupPage.open = true;
+  await settle();
+  target.querySelector<HTMLButtonElement>("[data-testid=setup-add-agent]")?.click();
+  await settle();
+  const sheet = () => target.querySelector<HTMLElement>("[data-testid=template-sheet]");
+  expect(sheet()?.getAttribute("aria-label")).toBe("New agent");
+  // The name is checked before the core is asked.
+  fill(sheet()?.querySelector<HTMLInputElement>("input[type=text]"), "Builder");
+  sheet()?.querySelector("form")?.requestSubmit();
+  await settle();
+  expect(sheet()?.querySelector("[role=alert]")?.textContent).toContain("a–z");
+  expect(core.sent("team.save_template")).toHaveLength(0);
+  fill(sheet()?.querySelector<HTMLInputElement>("input[type=text]"), "builder");
+  fill(sheet()?.querySelector<HTMLInputElement>("input[placeholder='Code changes with tests']"), "Code changes");
+  fill(sheet()?.querySelector("textarea"), "Write a failing test first.");
+  sheet()?.querySelector("form")?.requestSubmit();
+  await settle();
+  expect(core.sent("team.save_template")[0]?.params).toEqual({
+    project: "p1",
+    place: "project",
+    template: {
+      name: "builder",
+      agent: "claude",
+      does: "builds",
+      when: "Code changes",
+      instructions: "Write a failing test first.",
+    },
+  });
+  expect(sheet()).toBeNull();
+  expect(target.querySelector("[data-testid=setup-agents]")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+    "builder Claude · Builds",
+  );
+
+  choose(target.querySelector("#step-parts"), "builder");
+  await settle();
+  expect(core.sent("team.set_steps").at(-1)?.params).toEqual({ project: "p1", steps: { parts: "builder" } });
+  // An exception is kept once it says when it applies.
+  byText("Add exception")?.click();
+  await settle();
+  expect(core.sent("team.set_steps")).toHaveLength(1);
+  fill(target.querySelector<HTMLInputElement>("[data-testid=setup-exception] input"), "UI work");
+  await settle();
+  expect(core.sent("team.set_steps").at(-1)?.params.steps).toEqual({
+    parts: "builder",
+    exceptions: [{ when: "UI work", template: "builder" }],
+  });
+
+  [...target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-agents] button")][0]?.click();
+  await settle();
+  expect(sheet()?.getAttribute("aria-label")).toBe("Agent builder");
+  byText("Remove")?.click();
+  await settle();
+  expect(core.sent("team.remove_template")[0]?.params).toEqual({ project: "p1", place: "project", name: "builder" });
+  expect(target.querySelector("[data-testid=setup-agents]")).toBeNull();
+});
+
+it("makes templates from the project's Claude subagents", async () => {
+  const core = new FakeAgentCore();
+  core.catalog = [
+    {
+      kind: "subagent",
+      name: "reviewer",
+      description: "Reviews a diff.",
+      path: ".claude/agents/reviewer.md",
+      agents: ["claude"],
+      loads: "agent",
+      fields: [],
+      files: [],
+      problem: null,
+    },
+  ];
+  core.files.set(".claude/agents/reviewer.md", "---\nname: reviewer\n---\nRead the diff.");
+  await show(core);
+  setupPage.open = true;
+  await settle();
+  byText("Use from .claude/agents")?.click();
+  await settle();
+  expect(core.sent("team.save_template")[0]?.params.template).toEqual({
+    name: "reviewer",
+    agent: "claude",
+    does: "builds",
+    when: "Reviews a diff.",
+    instructions: "Read the diff.",
+  });
+  // Made once: the button goes.
+  expect(byText("Use from .claude/agents")).toBeUndefined();
+});
+
+it("sets how many agents work at once in More settings and shows what the core kept", async () => {
+  const core = new FakeAgentCore();
+  const sent: number[] = [];
+  let limit = { limit: 3, default: 3, min: 1, max: 8 };
+  const call = core.call.bind(core);
+  core.call = ((request: Request) => {
+    if (request.method === "agents.limit") return Promise.resolve({ type: "agents.limit", data: limit });
+    if (request.method === "agents.set_limit") {
+      sent.push(request.params.limit);
+      if (request.params.limit > 8)
+        return Promise.reject(new CoreError({ code: "bad_request", message: "the limit must be between 1 and 8" }));
+      limit = { ...limit, limit: request.params.limit };
+      return Promise.resolve({ type: "agents.limit", data: limit });
+    }
+    return call(request);
+  }) as typeof core.call;
+  await show(core);
+  setupPage.open = true;
+  await settle();
+  const field = () => target.querySelector<HTMLInputElement>("[data-testid=agent-limit] input");
+  expect(field()?.value).toBe("3");
+  const label = target.querySelector<HTMLLabelElement>("[data-testid=agent-limit] label");
+  expect(label?.htmlFor).toBe(field()?.id);
+  const change = async (value: string) => {
+    const input = field();
+    if (!input) throw new Error("no field");
+    input.value = value;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+  };
+  await change("5");
+  expect(field()?.value).toBe("5");
+  await change("12");
+  expect(sent).toEqual([5, 12]);
+  expect(field()?.value).toBe("5");
+  expect(target.querySelector("[data-testid=agent-limit] [role=alert]")?.textContent).toContain("between 1 and 8");
+  // An empty field is not sent; it shows the kept number again.
+  await change("");
+  expect(sent).toEqual([5, 12]);
+  expect(target.querySelector("[data-testid=agent-limit] [role=alert]")?.textContent).toContain("from 1 to 8");
+});

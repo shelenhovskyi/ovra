@@ -26,7 +26,6 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { SettingsGroup } from "../shell/workspace.svelte";
 import { loadScreenReader } from "../terminal/prefs";
-import AgentLimitField from "./AgentLimitField.svelte";
 import AgentsPane from "./AgentsPane.svelte";
 import ArchiveField from "./ArchiveField.svelte";
 import CopiesPane from "./CopiesPane.svelte";
@@ -390,7 +389,6 @@ function onListKeydown(event: KeyboardEvent): void {
           <div class="box">
             <LevelRuleField />
             <KeepChangesField />
-            <AgentLimitField />
             <ArchiveField />
             {#if workspace.project}
               <p class="field">

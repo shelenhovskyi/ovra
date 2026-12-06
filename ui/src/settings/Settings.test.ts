@@ -5,7 +5,7 @@ import { agentPrefs } from "../agents/prefs.svelte";
 import { listCommands, registerCommand } from "../keys/commands";
 import { registerContextKeys } from "../keys/context-keys";
 import type { ConfigItem, CoreEvent, ProjectConfigReview, Request, Response } from "../lib/protocol";
-import { CoreError, type Transport } from "../lib/transport";
+import type { Transport } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
 import { openSettings, registerSettingsCommands } from "./commands";
 import { type PaneId, settings } from "./panes.svelte";
@@ -217,23 +217,8 @@ it("shows only the open project's Claude settings, and re-reads them when they m
   expect(asked.map((a) => a.project)).toEqual(["p1", "p1", "p1", "p2", "p2"]);
 });
 
-it("sets how many agents work at once and shows what the core kept", async () => {
-  const sent: number[] = [];
-  let limit = { limit: 3, default: 3, min: 1, max: 8 };
-  const core: Transport = {
-    call: ((request: Request) => {
-      if (request.method === "agents.limit") return Promise.resolve({ type: "agents.limit", data: limit });
-      if (request.method === "agents.set_limit") {
-        sent.push(request.params.limit);
-        if (request.params.limit > 8)
-          return Promise.reject(new CoreError({ code: "bad_request", message: "the limit must be between 1 and 8" }));
-        limit = { ...limit, limit: request.params.limit };
-        return Promise.resolve({ type: "agents.limit", data: limit });
-      }
-      return transport.call(request);
-    }) as Transport["call"],
-    onEvent: () => () => {},
-  };
+it("leaves Agents at once to the Coordinator's setup", async () => {
+  const core = new FakeAgentCore();
   const target = document.createElement("div");
   document.body.append(target);
   const app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
@@ -245,31 +230,8 @@ it("sets how many agents work at once and shows what the core kept", async () =>
     .find((c) => c.id === "settings.agents")
     ?.run();
   await settle();
-  const field = () => target.querySelector<HTMLInputElement>("[data-testid=agent-limit] input");
-  expect(field()?.value).toBe("3");
-  expect(target.querySelector("[data-testid=agent-limit]")?.textContent).toContain("Claude limits");
-  // A row of its own: the label on the left names the number field at its end.
-  const label = target.querySelector<HTMLLabelElement>("[data-testid=agent-limit] label");
-  expect(label?.htmlFor).toBe(field()?.id);
-  expect(target.querySelector("[data-testid=agent-limit]")?.classList.contains("xrow")).toBe(true);
-  const change = async (value: string) => {
-    const input = field();
-    if (!input) throw new Error("no field");
-    input.value = value;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-    await settle();
-  };
-  await change("5");
-  expect(field()?.value).toBe("5");
-  await change("12");
-  expect(sent).toEqual([5, 12]);
-  expect(field()?.value).toBe("5");
-  expect(target.querySelector("[data-testid=agent-limit] [role=alert]")?.textContent).toContain("between 1 and 8");
-  // An empty field is not sent; it shows the kept number again.
-  await change("");
-  expect(sent).toEqual([5, 12]);
-  expect(field()?.value).toBe("5");
-  expect(target.querySelector("[data-testid=agent-limit] [role=alert]")?.textContent).toContain("from 1 to 8");
+  expect(target.querySelector("[data-testid=keep-changes], [data-testid=archive-rules]")).not.toBeNull();
+  expect(target.querySelector("[data-testid=agent-limit]")).toBeNull();
 });
 
 it("offers the terminal start only where the runtime can do it, and keeps the core's choice", async () => {

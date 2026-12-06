@@ -139,13 +139,15 @@ test("in the smallest window the side takes the centre's place and a menu stays 
 
   // The access menu opened beside the list moves into the centre's island instead of being cut by it.
   await coordinator.getByTestId("coordinator-more").click();
-  await page.getByRole("menuitem", { name: "Access for new tasks…" }).click();
+  await page.getByRole("menuitem", { name: "Set up the Coordinator…" }).click();
+  await page.getByTestId("setup-access").click();
   const menu = page.getByRole("dialog", { name: "Access" });
   await expect(menu).toBeVisible();
   const [island, box] = [await at(page.getByTestId("centre-place")), await at(menu)];
   expect(box[0]).toBeGreaterThanOrEqual(island[0] ?? 0);
   expect((box[0] ?? 0) + (box[2] ?? 0)).toBeLessThanOrEqual((island[0] ?? 0) + (island[2] ?? 0));
   await page.keyboard.press("Escape");
+  await page.getByTestId("setup-back").click();
 
   // The side cannot sit beside a usable conversation here: it takes the centre's place, its close on its tabs' line.
   const side = await openSide(page, { tab: "files", width: "side" });

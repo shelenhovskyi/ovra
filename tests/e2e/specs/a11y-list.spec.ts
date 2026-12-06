@@ -24,10 +24,15 @@ test("the new window passes axe and keeps the focus along a task, the side and b
   const list = page.getByRole("navigation", { name: "Tasks" });
   const centre = page.getByTestId("centre-place");
   const field = centre.getByRole("textbox", { name: "Tell the Coordinator what to do" });
-  // Access for new tasks lives in the Coordinator's More menu.
+  // Access for new tasks lives on the Coordinator's setup page, opened from More.
   const access = async () => {
     await page.getByRole("main", { name: "Coordinator" }).getByTestId("coordinator-more").click();
-    await page.getByRole("menuitem", { name: "Access for new tasks…" }).click();
+    await page.getByRole("menuitem", { name: "Set up the Coordinator…" }).click();
+    await page.getByTestId("setup-access").click();
+  };
+  const back = async () => {
+    const button = page.getByTestId("setup-back");
+    if (await button.isVisible()) await button.click();
   };
   // In a browser tab Mod+N and Mod+J belong to the browser: Alt stands in.
   const next = async () => {
@@ -48,6 +53,7 @@ test("the new window passes axe and keeps the focus along a task, the side and b
     await expect(page.getByRole("radio", { name: /^Ask first/ })).toBeChecked();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "Access" })).toBeHidden();
+    await back();
 
     await field.fill("Write the notes");
     await field.press("Enter");
@@ -147,6 +153,7 @@ test("the new window passes axe and keeps the focus along a task, the side and b
       await access();
       await page.getByRole("radio", { name: /^Edit files/ }).click();
       await page.keyboard.press("Escape");
+      await back();
     }
   }
 });

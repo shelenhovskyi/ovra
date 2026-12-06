@@ -1,7 +1,7 @@
 <script lang="ts">
 // The Coordinator page (docs/specs/redesign-list.md, track P): the centre
-// when the pinned row is selected. A fixed header (title, project, the
-// access chip for new tasks), the conversation (the person's messages, the
+// when the pinned row is selected. A fixed header (More, and how much it
+// decides alone when that is not Balanced), the conversation (the person's messages, the
 // Coordinator's own answers (docs/specs/coordinator-answers.md), the tasks
 // it started and its reports on them (docs/specs/coordinator-lead.md), and
 // and the new-task box as the dock, with what waits for the person now
@@ -9,10 +9,10 @@
 // It never opens the side by itself (its Files button in the corner does,
 // on the project) and never shows a commit form. Lines that arrive while it
 // is on screen are read. Mod+F finds words in the conversation; More copies
-// or saves it as Markdown.
+// or saves it as Markdown, and opens "Set up the Coordinator" (setup/) in
+// place of the conversation.
 import { tick, untrack } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
-import NewTasksAccess from "../access/NewTasksAccess.svelte";
 import AgentText from "../agents/AgentText.svelte";
 import { markdownFileName, markdownOf } from "../agents/export";
 import FindBar from "../agents/FindBar.svelte";
@@ -34,7 +34,7 @@ import { isApple } from "../keys/shortcut";
 import { rise } from "../kit/motion";
 import Pulse from "../kit/Pulse.svelte";
 import { type Word, word, wordStatus } from "../kit/status";
-import type { CoordinatorEntry, Decides, Project, ReviewItem } from "../lib/protocol";
+import type { CoordinatorEntry, Project, ReviewItem } from "../lib/protocol";
 import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
@@ -49,6 +49,9 @@ import Questions from "./Questions.svelte";
 import { answeredByYou, decided } from "./questions";
 import { keptWords, reportView, shownReports, sinceWords } from "./report";
 import SetupNote from "./SetupNote.svelte";
+import SetupPage from "./setup/SetupPage.svelte";
+import { setupPage } from "./setup/team.svelte";
+import { DECIDES, labelOf } from "./setup/words";
 import TaskLine from "./TaskLine.svelte";
 import { coordinatorThread, NOT_NOW, openProposals, sinceFresh } from "./thread.svelte";
 import WaitRow from "./WaitRow.svelte";
@@ -329,8 +332,8 @@ $effect(() => {
 
 let moreButton = $state<HTMLButtonElement>();
 let saving = $state(false);
-/** The access menu for new tasks, opened from More. */
-let access = $state(false);
+// The setup page shows in place of the conversation until the person goes back or leaves the page.
+$effect(() => () => (setupPage.open = false));
 let done = $state<string | null>(null);
 let error = $state<string | null>(null);
 let doneTimer: ReturnType<typeof setTimeout> | undefined;
@@ -392,13 +395,13 @@ async function undo(): Promise<void> {
 function more(): void {
   const box = moreButton?.getBoundingClientRect();
   openContextMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0, returnFocus: moreButton ?? null }, [
-    { label: "New conversation", disabled: fresh.now.length === 0, run: () => void startOver() },
     {
-      label: "Access for new tasks…",
+      label: "Set up the Coordinator…",
       run: () => {
-        access = true;
+        setupPage.open = true;
       },
     },
+    { label: "New conversation", disabled: fresh.now.length === 0, run: () => void startOver() },
     { label: "Find in conversation", keys: "Mod+F", run: () => void find.show() },
     { label: "Copy as Markdown", run: () => void copy() },
     {
@@ -426,48 +429,6 @@ async function showQuote(quote: string, sentAt: HTMLElement): Promise<void> {
     found = findQuoted(talk, quote, sentAt);
   }
   if (found) showQuoted(found);
-}
-
-/** The positions of "Decides", with what each means for the person. */
-const DECIDES: readonly [Decides, string, string][] = [
-  [
-    "asks",
-    "Checks with you",
-    "Asks before it starts a task; you answer the tasks' questions and keep their work. Access does not change.",
-  ],
-  [
-    "balanced",
-    "Balanced",
-    "Starts tasks, answers what your rules settle, keeps work as Settings say. Access does not change.",
-  ],
-  [
-    "alone",
-    "On its own",
-    "Also takes its recommendation after 30 minutes and keeps work that passed its check. Access does not change.",
-  ],
-];
-
-/** Arrow keys move the pick along "Decides", as in any radio group. */
-function decidesKey(event: KeyboardEvent): void {
-  if (!project) return;
-  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.code];
-  if (step === undefined) return;
-  event.preventDefault();
-  const at = DECIDES.findIndex(([value]) => value === threads.decides(project.id));
-  const next = DECIDES[(at + step + DECIDES.length) % DECIDES.length];
-  if (!next) return;
-  void decide(next[0]);
-  const group = event.currentTarget as HTMLElement;
-  void tick().then(() => group.querySelector<HTMLElement>('[aria-checked="true"]')?.focus());
-}
-
-async function decide(decides: Decides): Promise<void> {
-  if (!project) return;
-  try {
-    await threads.setDecides(project.id, decides);
-  } catch {
-    error = "Could not change it. Try again.";
-  }
 }
 
 async function start(reply_to: number): Promise<void> {
@@ -498,24 +459,22 @@ export function focus(): void {
 
 <svelte:document onvisibilitychange={visibility} />
 
-{#if project}
+{#if project && setupPage.open}
+  <SetupPage {project} />
+{:else if project}
+  {@const decides = threads.decides(project.id)}
   <Centre label="Coordinator" heard place="coordinator">
     {#snippet actions()}
-      <!-- How much it decides alone (ADR 0028): never the access level, which More > Access sets. -->
-      <!-- svelte-ignore a11y_interactive_supports_focus -->
-      <div class="chips" role="radiogroup" aria-label="Decides" data-testid="coordinator-decides" onkeydown={decidesKey}>
-        {#each DECIDES as [value, label, tip] (value)}
-          <button
-            type="button"
-            role="radio"
-            class="btn quiet sm"
-            aria-checked={threads.decides(project.id) === value}
-            tabindex={threads.decides(project.id) === value ? 0 : -1}
-            title={tip}
-            onclick={() => void decide(value)}>{label}</button
-          >
-        {/each}
-      </div>
+      <!-- How much it decides alone (ADR 0028), only when it is not Balanced: it opens the setup page. -->
+      {#if decides !== "balanced"}
+        <button
+          type="button"
+          class="btn quiet sm"
+          data-testid="coordinator-decides-word"
+          title="Decides: {labelOf(DECIDES, decides)}. Change it in Set up the Coordinator."
+          onclick={() => (setupPage.open = true)}>{labelOf(DECIDES, decides)}</button
+        >
+      {/if}
       <span class="more">
         <button
           type="button"
@@ -527,7 +486,6 @@ export function focus(): void {
           bind:this={moreButton}
           onclick={more}><Icon name="more" /></button
         >
-        <NewTasksAccess {project} bind:open={access} />
         {#if saving}
           <div class="save-place">
             <SaveMarkdown
@@ -813,16 +771,6 @@ export function focus(): void {
   }
   .waits-now > p {
     margin: 0;
-  }
-  /* Decides: the position in use reads as picked, the others stay quiet. */
-  .chips {
-    display: flex;
-    gap: var(--sp-1);
-  }
-  .chips > :global(:is(.btn, #kit)[aria-checked="true"]) {
-    background: var(--sel);
-    color: var(--text);
-    box-shadow: inset 0 0 0 1px var(--ctl-edge);
   }
   .more {
     position: relative;

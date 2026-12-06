@@ -7,6 +7,7 @@ import type { ReviewItem } from "../lib/protocol";
 import { closeContextMenu, contextMenu, type MenuItem } from "../menu/context-menu.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { quickBox } from "./quick.svelte";
+import { setupPage } from "./setup/team.svelte";
 import TestHost from "./TestHost.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -606,6 +607,12 @@ it("says how much the Coordinator decides alone, and set to ask first starts a t
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
+  // Balanced, the header says nothing of it.
+  const word = () => target.querySelector<HTMLButtonElement>("[data-testid=coordinator-decides-word]");
+  expect(word()).toBeNull();
+  expect(target.querySelector("[data-testid=coordinator-decides]")).toBeNull();
+  setupPage.open = true;
+  await settle();
   const positions = () => [
     ...target.querySelectorAll<HTMLButtonElement>("[data-testid=coordinator-decides] [role=radio]"),
   ];
@@ -626,6 +633,10 @@ it("says how much the Coordinator decides alone, and set to ask first starts a t
   await settle();
   expect(core.sent("coordinator.set_decides")[1]?.params).toEqual({ project: "p1", decides: "asks" });
   expect(positions()[0]?.getAttribute("aria-checked")).toBe("true");
+  target.querySelector<HTMLButtonElement>("[data-testid=setup-back]")?.click();
+  await settle();
+  // Not Balanced: one quiet word in the header, which opens the setup again.
+  expect(word()?.textContent?.trim()).toBe("Checks with you");
 
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Add a health check endpoint");
   await settle();

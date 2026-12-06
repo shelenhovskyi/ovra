@@ -124,7 +124,8 @@ export default async function overflow(session: Session): Promise<void> {
           "new-tasks-access",
           async () => {
             await page.getByRole("main", { name: "Coordinator" }).getByTestId("coordinator-more").click();
-            await page.getByRole("menuitem", { name: "Access for new tasks…" }).click();
+            await page.getByRole("menuitem", { name: "Set up the Coordinator…" }).click();
+            await page.getByTestId("setup-access").click();
           },
           async () => {
             for (const level of ["full_access", "work_alone"]) {

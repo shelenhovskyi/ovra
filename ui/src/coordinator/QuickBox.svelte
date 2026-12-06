@@ -17,6 +17,7 @@ import { useOvra } from "../shell/context";
 import Box from "./Box.svelte";
 import { coordinatorBox } from "./dock.svelte";
 import { quickBox } from "./quick.svelte";
+import { setupPage } from "./setup/team.svelte";
 import { coordinatorThread } from "./thread.svelte";
 
 const { transport, workspace } = useOvra();
@@ -78,6 +79,19 @@ function tell(): void {
 }
 
 $effect(() => registerCommand({ id: "agents.new_session", title: "Tell the Coordinator", keys: "Mod+N", run: tell }));
+$effect(() =>
+  registerCommand({
+    id: "coordinator.setup",
+    title: "Set up the Coordinator",
+    category: "Coordinator",
+    keywords: ["pace", "agents", "templates", "decides"],
+    run: () => {
+      if (!project) return;
+      workspace.openCoordinator();
+      setupPage.open = true;
+    },
+  }),
+);
 
 // A task hands over a text: the Coordinator page shows it in its box, or,
 // to start again in place of a task, it starts at once.

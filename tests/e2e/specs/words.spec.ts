@@ -25,10 +25,13 @@ import { expect, loadProject, openSide, test } from "../test";
 // left out, so the same copy passes or fails everywhere (Coordinator 81,
 // Access 78 on 2026-12-02). After the calm cleanup the same evening they
 // said 35, 78, 69, 34 and 18. Access went to 77 on 2026-12-06 with a
-// new level (Auto, ADR 0032) and the "Your environment" group.
+// new level (Auto, ADR 0032) and the "Your environment" group. The
+// Coordinator's setup page, new on 2026-12-06, said 74 empty; Agents at once
+// moved there from Settings > Agents, which then said 59.
 const BUDGET = {
   "coordinator page": 40,
-  "settings agents": 85,
+  "coordinator setup": 80,
+  "settings agents": 65,
   "settings access": 77,
   "settings rules": 40,
   "git panel": 20,
@@ -150,6 +153,10 @@ test("the Coordinator page, the git panel and Settings > Agents, Access and Rule
     [coordinator, page.getByRole("navigation", { name: "Tasks" })],
     ["coordinator-setup", "coordinator-trust", "coordinator-api-key"],
   );
+  await coordinator.getByTestId("coordinator-more").click();
+  await page.getByRole("menuitem", { name: "Set up the Coordinator…" }).click();
+  await expectWords("coordinator setup", [coordinator.getByTestId("setup-page")]);
+  await coordinator.getByTestId("setup-back").click();
 
   // The git panel with one new file (README.md is committed).
   writeFileSync(join(dir, "notes.md"), "notes\n");
