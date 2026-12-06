@@ -411,3 +411,46 @@ async fn a_copy_a_worker_holds_stays_after_a_restart() {
         "{removed:?}"
     );
 }
+
+#[tokio::test]
+async fn steps_are_suggested_from_lockfiles_and_use_writes_them() {
+    let fs = Arc::new(MemoryFs::default());
+    fs.put(Path::new(ROOT), "package-lock.json", "{}");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .fs(fs.clone())
+        .worktrees(Arc::new(MemoryWorktrees::default()))
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let before = ready(&core).await;
+    assert!(!before.needed);
+    let npm = ["npm", "ci", "--prefer-offline", "--no-audit", "--no-fund"];
+    assert_eq!(before.suggested, [npm.map(str::to_owned).to_vec()]);
+
+    let used = ok(
+        &core,
+        json!({"method": "orchestration.use_setup", "params": {"project": "p1"}}),
+    )
+    .await;
+    let Response::Orchestration(OrchestrationResponse::Ready(after)) = used else {
+        panic!("unexpected {used:?}");
+    };
+    assert!(after.needed);
+    assert!(after.suggested.is_empty());
+    let request: Request = serde_json::from_value(
+        json!({"method": "orchestration.use_setup", "params": {"project": "p1"}}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    // The person's file now stands: nothing is written over it.
+    assert!(core.handle(request).await.is_err());
+
+    // A broken file of the person's gets no suggestion.
+    fs.put(Path::new(ROOT), ".ovra/worktree.json", "not json");
+    let broken = ready(&core).await;
+    assert!(!broken.needed && broken.suggested.is_empty());
+}

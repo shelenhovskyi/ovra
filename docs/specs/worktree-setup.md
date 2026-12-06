@@ -90,6 +90,22 @@ The same file Claude Code and Codex read, so one file serves all three.
   in the worktree's root. `timeout` is in seconds, default 600, at most
   3600. A script is just a step that runs a file; a script under `.ovra/`
   is protected like the list itself.
+- **Suggested steps** (owner, 2026-12-06). While a project has no
+  `.ovra/worktree.json`, Settings > General > Copies offers the steps
+  Ovra reads from the lockfiles at its root (not ignored ones): one
+  JavaScript step (`pnpm install --frozen-lockfile --prefer-offline`,
+  `npm ci --prefer-offline --no-audit --no-fund`, `yarn install` or
+  `bun install --frozen-lockfile`, first lockfile in that order), then
+  `uv sync --frozen` and `pod install`. One press (Use,
+  `orchestration.use_setup`, not from the phone) writes them as the file;
+  it never writes over one, a broken one included. With the file, the
+  copy made ahead (`docs/specs/ready-copy.md`) works too.
+- **pnpm's global virtual store.** Where copies cannot clone
+  `node_modules` (not on a Mac, whose APFS can), the suggested pnpm step
+  adds `--config.enable-global-virtual-store=true`, so each copy's
+  `node_modules` is links into one store instead of a copy per task.
+  pnpm marks it experimental; a person who finds a tool that breaks
+  removes the switch from the file.
 - **Where it runs.** In a server pod of the worktree (the agent's sandbox
   without the agent's state: `docs/specs/servers-and-browser.md`), with
   the project's package caches, through a netproxy with the project's

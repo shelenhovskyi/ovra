@@ -26,7 +26,8 @@ $effect(() => {
     <p class="note">
       A task's copy starts from the project's last commit. Before its agent starts, Ovra copies the files named in
       <code>.worktreeinclude</code> and runs the steps in <code>.ovra/worktree.json</code>, for example
-      <code>pnpm install</code>. You write both files yourself. No agent tool can change them, and a command that names them always asks.
+      <code>pnpm install</code>. Without the first, Ovra clones <code>node_modules</code>, <code>target</code>, <code>.build</code> and
+      <code>Pods</code>. No agent tool can change these files, and a command that names them always asks.
     </p>
     {#if project}
       <ReadyCopyField {transport} project={project.id} />

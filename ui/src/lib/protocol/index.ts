@@ -334,7 +334,9 @@ type PhaseThreeResponseFor<R extends Request> = R extends { method: "projects.fo
                           ? Extract<Response, { type: "orchestration.list" }>
                           : R extends { method: "orchestration.leftovers" }
                             ? Extract<Response, { type: "orchestration.leftovers" }>
-                            : R extends { method: "orchestration.ready" | "orchestration.set_ready" }
+                            : R extends {
+                                  method: "orchestration.ready" | "orchestration.set_ready" | "orchestration.use_setup";
+                                }
                               ? Extract<Response, { type: "orchestration.ready" }>
                               : R extends { method: "search.start" }
                                 ? Extract<Response, { type: "search.started" }>

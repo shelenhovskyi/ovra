@@ -307,6 +307,9 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
         OrchestrationRequest::SetReady { project, on } => Ok(Response::Orchestration(
             OrchestrationResponse::Ready(super::ready::set(core, &project, on).await?),
         )),
+        OrchestrationRequest::UseSetup { project } => Ok(Response::Orchestration(
+            OrchestrationResponse::Ready(super::ready::use_setup(core, &project).await?),
+        )),
         OrchestrationRequest::Unlink { task, drop } => {
             let task = after::unlink(core, &task, drop).await?;
             Ok(Response::Orchestration(OrchestrationResponse::Task(

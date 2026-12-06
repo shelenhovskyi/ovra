@@ -19,7 +19,9 @@ function show(ready: ReadyCopy, calls: Request[] = [], fails = false): HTMLEleme
       const data =
         request.method === "orchestration.set_ready"
           ? { ...ready, on: request.params.on, state: "none", disk: undefined }
-          : ready;
+          : request.method === "orchestration.use_setup"
+            ? { ...ready, needed: true, suggested: undefined }
+            : ready;
       return Promise.resolve({ type: "orchestration.ready", data });
     },
     onEvent: () => () => {},
@@ -80,4 +82,28 @@ it("puts the switch back when the core refuses", async () => {
   toggle?.click();
   await settle();
   expect(toggle?.checked).toBe(true);
+});
+
+it("offers the suggested setup steps and uses them in one press", async () => {
+  const calls: Request[] = [];
+  const shown = show(
+    {
+      needed: false,
+      on: true,
+      state: "none",
+      suggested: [
+        ["pnpm", "install"],
+        ["uv", "sync"],
+      ],
+    },
+    calls,
+  );
+  await settle();
+  const row = shown.querySelector("[data-testid=setup-suggested]");
+  expect(row?.textContent?.replace(/\s+/g, " ").trim()).toBe("Prepare copies with pnpm install, uv sync Use");
+  shown.querySelector<HTMLButtonElement>("[data-testid=setup-use]")?.click();
+  await settle();
+  expect(calls.at(-1)).toEqual({ method: "orchestration.use_setup", params: { project: "p1" } });
+  expect(shown.querySelector("[data-testid=setup-suggested]")).toBeNull();
+  expect(shown.querySelector("[data-testid=ready-copy]")).not.toBeNull();
 });

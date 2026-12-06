@@ -2,6 +2,7 @@
 // Settings > General > Copies: keep one copy of the project made and set up
 // ahead, which the next task takes (docs/specs/ready-copy.md). Shown only for
 // projects whose copies run setup steps; its size shows once it is made.
+// Without steps, the ones Ovra suggests from the lockfiles, used in one press.
 import { diskLabel } from "../agents/resources";
 import type { ProjectId, ReadyCopy } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
@@ -22,6 +23,15 @@ $effect(() => {
     .catch(() => undefined);
 });
 
+async function useSetup(): Promise<void> {
+  try {
+    const { data } = await transport.call({ method: "orchestration.use_setup", params: { project } });
+    ready = data;
+  } catch {
+    // The row stays; the core says why only when asked again.
+  }
+}
+
 async function set(input: HTMLInputElement): Promise<void> {
   try {
     const { data } = await transport.call({
@@ -36,7 +46,16 @@ async function set(input: HTMLInputElement): Promise<void> {
 }
 </script>
 
-{#if ready?.needed}
+{#if ready && !ready.needed && ready.suggested?.length}
+  <div class="xrow" data-testid="setup-suggested">
+    <span class="text" title="Saved as .ovra/worktree.json. Each task's copy runs it before its agent starts.">
+      Prepare copies with
+      {#each ready.suggested as step, i (i)}{#if i > 0},{/if}
+        <code>{step.join(" ")}</code>{/each}
+    </span>
+    <button type="button" class="btn sm" onclick={() => void useSetup()} data-testid="setup-use">Use</button>
+  </div>
+{:else if ready?.needed}
   <div class="xrow">
     <span class="text">
       <label for="ready-copy" title="Ovra sets up the next task's copy ahead, so its agent starts at once."

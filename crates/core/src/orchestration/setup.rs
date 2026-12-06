@@ -81,9 +81,103 @@ fn check(step: Step) -> Result<SetupDef, String> {
     })
 }
 
+/// Lockfiles at a project's root and the step that installs from each,
+/// first match per tool family: what an agent in a fresh copy would run
+/// first anyway. pnpm also gets its global virtual store where copies
+/// cannot clone `node_modules` (not on a Mac, whose APFS always can), so
+/// each copy's `node_modules` is links into one store.
+const LOCKFILES: [(&str, &[&str]); 6] = [
+    (
+        "pnpm-lock.yaml",
+        &["pnpm", "install", "--frozen-lockfile", "--prefer-offline"],
+    ),
+    (
+        "package-lock.json",
+        &["npm", "ci", "--prefer-offline", "--no-audit", "--no-fund"],
+    ),
+    ("yarn.lock", &["yarn", "install"]),
+    ("bun.lock", &["bun", "install", "--frozen-lockfile"]),
+    ("uv.lock", &["uv", "sync", "--frozen"]),
+    ("Podfile.lock", &["pod", "install"]),
+];
+
+/// pnpm's switch for its global virtual store (pnpm 10.12 and later;
+/// older versions ignore it).
+const PNPM_GLOBAL_STORE: &str = "--config.enable-global-virtual-store=true";
+
+/// The steps Ovra suggests for a project whose root holds the files
+/// `names` (tracked or untracked, not ignored). JavaScript gets one step:
+/// a project has one package manager.
+pub(crate) fn suggest(names: &[&str], clones: bool) -> Vec<Vec<String>> {
+    let mut steps = Vec::new();
+    let mut javascript = false;
+    for (lockfile, command) in LOCKFILES {
+        if !names.contains(&lockfile) {
+            continue;
+        }
+        let js = matches!(command[0], "pnpm" | "npm" | "yarn" | "bun");
+        if js && std::mem::replace(&mut javascript, true) {
+            continue;
+        }
+        let mut step: Vec<String> = command.iter().map(|&a| a.to_owned()).collect();
+        if command[0] == "pnpm" && !clones {
+            step.push(PNPM_GLOBAL_STORE.to_owned());
+        }
+        steps.push(step);
+    }
+    steps
+}
+
+/// `steps` as the text of [`FILE`], which [`parse`] reads back.
+pub(crate) fn text(steps: &[Vec<String>]) -> String {
+    let setup: Vec<_> = steps
+        .iter()
+        .map(|command| serde_json::json!({ "command": command }))
+        .collect();
+    let file = serde_json::json!({ "setup": setup });
+    let mut text = serde_json::to_string_pretty(&file).unwrap_or_default();
+    text.push('\n');
+    text
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn steps_are_suggested_from_lockfiles_one_per_family() {
+        let lines = |names: &[&str], clones| -> Vec<String> {
+            suggest(names, clones).iter().map(|s| s.join(" ")).collect()
+        };
+        assert_eq!(
+            lines(&["README.md", "Cargo.lock"], true),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            lines(&["package-lock.json", "pnpm-lock.yaml", "uv.lock"], true),
+            [
+                "pnpm install --frozen-lockfile --prefer-offline",
+                "uv sync --frozen"
+            ]
+        );
+        assert_eq!(
+            lines(&["pnpm-lock.yaml"], false),
+            [
+                "pnpm install --frozen-lockfile --prefer-offline --config.enable-global-virtual-store=true"
+            ]
+        );
+        assert_eq!(
+            lines(&["Podfile.lock", "yarn.lock"], false),
+            ["yarn install", "pod install"]
+        );
+        let steps = suggest(&["package-lock.json", "uv.lock"], true);
+        let back: Vec<_> = parse(&text(&steps))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|s| s.command)
+            .collect();
+        assert_eq!(back, steps);
+    }
 
     #[test]
     fn steps_keep_their_order_and_get_the_default_timeout() {

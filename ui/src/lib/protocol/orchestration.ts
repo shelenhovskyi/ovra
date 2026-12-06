@@ -124,6 +124,8 @@ export type ReadyCopy = {
   state: "none" | "making" | "ready";
   /** Its size on disk once it is ready. */
   disk?: DiskUsage;
+  /** Setup steps Ovra suggests from the lockfiles while the project has none, each a program and its arguments. */
+  suggested?: string[][];
 };
 
 /** A worker the coordinator asked for that could not start. */
@@ -220,6 +222,8 @@ export type OrchestrationRequest =
   | { method: "orchestration.ready"; params: { project: ProjectId } }
   /** The person's "Keep a copy ready"; answers `orchestration.ready`. */
   | { method: "orchestration.set_ready"; params: { project: ProjectId; on: boolean } }
+  /** The person's Use on the suggested setup steps: writes `.ovra/worktree.json`; answers `orchestration.ready`. */
+  | { method: "orchestration.use_setup"; params: { project: ProjectId } }
   /** Ends the link to the task it follows: `drop` stops it and discards its changes, else it starts from the project. */
   | { method: "orchestration.unlink"; params: { task: TaskId; drop?: boolean } };
 

@@ -355,6 +355,12 @@ pub enum OrchestrationRequest {
     /// one when there is room. Answers `orchestration.ready`.
     #[serde(rename = "orchestration.set_ready")]
     SetReady { project: ProjectId, on: bool },
+    /// The person's Use on the setup steps Ovra suggests
+    /// (`ReadyCopy::suggested`): writes them as the project's
+    /// `.ovra/worktree.json`, which must not exist yet. Answers
+    /// `orchestration.ready`.
+    #[serde(rename = "orchestration.use_setup")]
+    UseSetup { project: ProjectId },
     /// Ends a task's link to the task it follows
     /// (`docs/specs/task-after-task.md`): `drop` stops it and discards its
     /// open changes; otherwise it starts from the project now (an `on_top`
@@ -417,6 +423,10 @@ pub struct ReadyCopy {
     /// The copy's size on disk once it is ready.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disk: Option<DiskUsage>,
+    /// Setup steps Ovra suggests from the project's lockfiles while it has
+    /// none (`needed` is false), each a program and its arguments.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub suggested: Vec<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

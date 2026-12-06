@@ -126,6 +126,7 @@ pub(crate) fn allows(request: &Request) -> bool {
             | OrchestrationRequest::RemoveLeftover { .. }
             | OrchestrationRequest::Ready { .. }
             | OrchestrationRequest::SetReady { .. }
+            | OrchestrationRequest::UseSetup { .. }
             | OrchestrationRequest::Unlink { .. } => false,
         },
         Request::Review(r) => match r {

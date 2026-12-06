@@ -13,10 +13,13 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
-use super::{Result, State, prepare, slots, tasks};
+use super::{Result, State, prepare, setup, slots, tasks};
 use crate::Core;
+use crate::path::RelPath;
+use crate::protocol::fs::EntryKind;
 use crate::protocol::orchestration::{DiskUsage, ReadyCopy, ReadyState, TaskId};
 use crate::protocol::projects::ProjectId;
+use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{IncludedFile, SetupEnd, SetupSink, SetupStep};
 
 /// A setup that takes longer than this is heavy...
@@ -533,9 +536,15 @@ impl SetupSink for Quiet {
 /// `orchestration.ready`.
 pub(super) async fn view(core: &Core, project: &ProjectId) -> Result<ReadyCopy> {
     let root = core.root(project)?;
-    let needed = prepare::read(core, &root)
-        .await
-        .is_ok_and(|steps| !steps.is_empty());
+    let read = prepare::read(core, &root).await;
+    let needed = read.as_ref().is_ok_and(|steps| !steps.is_empty());
+    // Only for a project without the file: a broken one is the person's.
+    let suggested = match read {
+        Ok(steps) if steps.is_empty() && !exists(core, &root, setup::FILE).await => {
+            suggest(core, &root).await
+        }
+        _ => Vec::new(),
+    };
     let guard = core.orchestration_state().lock();
     let ready = guard.ready.get(project).cloned().unwrap_or_default();
     let copy = ready.copy.as_ref();
@@ -551,7 +560,59 @@ pub(super) async fn view(core: &Core, project: &ProjectId) -> Result<ReadyCopy> 
         on: ready.on(),
         state,
         disk: copy.and_then(|c| c.disk),
+        suggested,
     })
+}
+
+/// Whether `path` exists in the project at `root`.
+async fn exists(core: &Core, root: &Path, path: &str) -> bool {
+    let Ok(path) = RelPath::parse(path) else {
+        return false;
+    };
+    match core.fs_service().read_file(root.to_owned(), path).await {
+        Ok(_) => true,
+        Err(e) => e.code != ErrorCode::NotFound,
+    }
+}
+
+/// The setup steps Ovra suggests from the lockfiles at the project's root
+/// (`setup::suggest`).
+async fn suggest(core: &Core, root: &Path) -> Vec<Vec<String>> {
+    let Ok(listing) = core
+        .fs_service()
+        .list_dir(root.to_owned(), RelPath::root())
+        .await
+    else {
+        return Vec::new();
+    };
+    let names: Vec<&str> = listing
+        .entries
+        .iter()
+        .filter(|e| !e.ignored && e.kind == EntryKind::File)
+        .map(|e| e.name.as_str())
+        .collect();
+    // Copies clone `node_modules` on a Mac's APFS; elsewhere usually not
+    // (ext4, NTFS).
+    setup::suggest(&names, cfg!(target_os = "macos"))
+}
+
+/// `orchestration.use_setup`: the person's Use on the suggested steps.
+pub(super) async fn use_setup(core: &Core, project: &ProjectId) -> Result<ReadyCopy> {
+    let root = core.root(project)?;
+    let steps = suggest(core, &root).await;
+    if steps.is_empty() {
+        return Err(ProtocolError::new(
+            ErrorCode::BadRequest,
+            "nothing to suggest for this project's copies",
+        ));
+    }
+    // Fails when the file exists: the person's own steps stay.
+    let path = RelPath::parse(setup::FILE)?;
+    let text = setup::text(&steps);
+    core.fs_service()
+        .create_file(root, path, text.into_bytes())
+        .await?;
+    view(core, project).await
 }
 
 /// `orchestration.set_ready`: on makes a copy when there is room, off
