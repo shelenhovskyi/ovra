@@ -124,9 +124,11 @@ impl Page {
     /// Looks the calls of a logged message up in their scripts' source
     /// maps and sets what it found.
     async fn map_stack(&self, unmapped: Unmapped) {
+        // Script ids belong to the document the stack was logged in.
+        let document = lock(&self.state).maps.document;
         let mut places = Vec::with_capacity(unmapped.calls.len());
         for (script, line, column) in &unmapped.calls {
-            let map = self.source_map(script).await;
+            let map = self.source_map(script, document).await;
             places.push(map.and_then(|m| m.find(*line, *column)));
         }
         if places.iter().any(Option::is_some) {
@@ -135,14 +137,17 @@ impl Page {
     }
 
     /// The source map of `script`, read once.
-    async fn source_map(&self, script: &str) -> Option<Arc<SourceMap>> {
-        let (url, document) = {
+    async fn source_map(&self, script: &str, document: u64) -> Option<Arc<SourceMap>> {
+        let url = {
             let state = lock(&self.state);
+            if state.maps.document != document {
+                return None;
+            }
             let url = state.maps.scripts.get(script)?;
             if let Some(known) = state.maps.read.get(url) {
                 return known.clone();
             }
-            (url.clone(), state.maps.document)
+            url.clone()
         };
         let read = match data_url(&url) {
             Some(bytes) => Some(bytes),
@@ -183,7 +188,7 @@ impl Page {
         let ask = json!({"frameId": self.target, "url": url,
             "options": {"disableCache": false, "includeCredentials": false}});
         // A stream Chromium opens after this call timed out stays open
-        // until the page closes: at most one per map URL.
+        // until the page closes: at most one per map URL per document.
         let loaded = self.call("Network.loadNetworkResource", ask).await.ok()?;
         let resource = &loaded["resource"];
         let stream = resource["stream"].as_str()?.to_owned();
