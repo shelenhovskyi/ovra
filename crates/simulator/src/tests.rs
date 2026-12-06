@@ -741,6 +741,8 @@ mod look {
         );
         assert!(none.is_empty());
     }
+}
+
 /// A held finger: down answers a token, moves and up carry it, a second
 /// down lifts the first finger, and a move with none down is refused.
 #[cfg(unix)]

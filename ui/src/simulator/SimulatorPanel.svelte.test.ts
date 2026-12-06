@@ -199,7 +199,8 @@ it("drags a held finger live: down, moves, up, instead of one swipe after releas
     call: ((request: { method: string; params?: { input?: { kind: string; phase?: string } } }) => {
       if (request.method === "simulator.input" && request.params?.input) inputs.push(request.params.input);
       if (request.method === "simulator.input") return Promise.resolve({ type: "ok" });
-      if (request.method === "simulator.crashes") return Promise.resolve({ type: "simulator.crashes", data: { crashes: [] } });
+      if (request.method === "simulator.crashes")
+        return Promise.resolve({ type: "simulator.crashes", data: { crashes: [] } });
       return Promise.resolve({ type: "simulator.screen", data: { png: PNG, width: 9, height: 19 } });
     }) as unknown as Transport["call"],
     onEvent: () => () => {},
