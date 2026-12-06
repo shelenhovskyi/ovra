@@ -8,8 +8,9 @@ use crate::protocol::agents::SessionId;
 use crate::protocol::browser::{BrowserRefusal, FrameMetadata, InputEvent, PageId, PageInfo, Pick};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
-    AuditFinding, BoxFuture, Browser, BrowserSink, ConsoleEntry, ElementRef, Inspected,
-    NetworkEntry, PageAction, PageMetrics, Result, Route, SandboxProfile, SandboxStatus,
+    AuditFinding, BoxFuture, Browser, BrowserSink, Conditions, ConsoleEntry, ElementRef, Inspected,
+    NetworkEntry, PageAction, PageMetrics, RequestDetail, Result, Route, SandboxProfile,
+    SandboxStatus, StorageKind, StorageOp,
 };
 
 /// The PNG every screenshot and inspection answers.
@@ -66,6 +67,13 @@ pub struct FakePage {
     pub routes: Vec<Route>,
     /// What `audit` answers.
     pub findings: Vec<AuditFinding>,
+    /// What `request` answers, by `entry.n`; bodies only when asked for.
+    pub requests: Vec<RequestDetail>,
+    /// What `conditions` was last given.
+    pub conditions: Conditions,
+    /// What `storage` keeps, one map for every kind, and every op it got.
+    pub stored: BTreeMap<String, String>,
+    pub storage_ops: Vec<StorageOp>,
 }
 
 /// `scheme://host[:port]` of a URL.
@@ -199,6 +207,7 @@ impl Browser for FakeBrowser {
                 session,
                 url,
                 title: String::new(),
+                conditions: Vec::new(),
             };
             let page = FakePage {
                 info: info.clone(),
@@ -212,6 +221,10 @@ impl Browser for FakeBrowser {
                 metrics: PageMetrics::default(),
                 routes: Vec::new(),
                 findings: Vec::new(),
+                requests: Vec::new(),
+                conditions: Conditions::default(),
+                stored: BTreeMap::new(),
+                storage_ops: Vec::new(),
             };
             lock(&self.pages).insert(id, page);
             sink.page(info.clone());
@@ -383,6 +396,71 @@ impl Browser for FakeBrowser {
             .map(|p| p.metrics)
             .ok_or_else(|| not_found(format!("page {}", page.0)));
         Box::pin(async move { result })
+    }
+
+    fn request(&self, page: &PageId, n: u64, bodies: bool) -> BoxFuture<'_, Result<RequestDetail>> {
+        let result = self
+            .page(page)
+            .ok_or_else(|| not_found(format!("page {}", page.0)))
+            .and_then(|p| {
+                let mut found = p
+                    .requests
+                    .into_iter()
+                    .find(|r| r.entry.n == n)
+                    .ok_or_else(|| not_found(format!("request {n}")))?;
+                if !bodies {
+                    found.request_body = None;
+                    found.response_body = None;
+                }
+                Ok(found)
+            });
+        Box::pin(async move { result })
+    }
+
+    fn conditions(&self, page: &PageId, conditions: Conditions) -> BoxFuture<'_, Result<()>> {
+        let mut info = None;
+        let changed = self.change(page, |p| {
+            p.info.conditions = conditions.labels();
+            p.conditions = conditions;
+            info = Some(p.info.clone());
+        });
+        let sink = self.sink_of(page);
+        Box::pin(async move {
+            changed?;
+            if let Some(info) = info {
+                sink?.page(info);
+            }
+            Ok(())
+        })
+    }
+
+    fn storage(&self, page: &PageId, op: StorageOp) -> BoxFuture<'_, Result<String>> {
+        let mut answer = String::new();
+        let result = self.change(page, |p| {
+            match &op {
+                StorageOp::Get { kind, key } => {
+                    let found = p
+                        .stored
+                        .iter()
+                        .filter(|(k, _)| key.as_ref().is_none_or(|key| key == *k));
+                    answer = if *kind == StorageKind::Cookies {
+                        let list: Vec<_> = found
+                            .map(|(name, value)| serde_json::json!({"name": name, "value": value}))
+                            .collect();
+                        serde_json::to_string(&list)
+                    } else {
+                        serde_json::to_string(&found.collect::<BTreeMap<_, _>>())
+                    }
+                    .unwrap_or_default();
+                }
+                StorageOp::Set { key, value, .. } => {
+                    p.stored.insert(key.clone(), value.clone());
+                }
+                StorageOp::Clear { .. } => p.stored.clear(),
+            }
+            p.storage_ops.push(op);
+        });
+        Box::pin(async move { result.map(|()| answer) })
     }
 
     fn eval(&self, page: &PageId, script: String) -> BoxFuture<'_, Result<String>> {

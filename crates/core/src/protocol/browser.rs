@@ -19,6 +19,10 @@ pub struct PageInfo {
     pub session: SessionId,
     pub url: String,
     pub title: String,
+    /// What the agent made the page believe (`browser_conditions`), as
+    /// short marks: `Slow 3G`, `Dark`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conditions: Vec<String>,
 }
 
 /// A box in CSS pixels of the page's viewport, rounded.
@@ -385,6 +389,7 @@ mod tests {
             session: SessionId("s1".into()),
             url: "http://localhost:5173/".into(),
             title: "Demo".into(),
+            conditions: Vec::new(),
         };
         insta::assert_json_snapshot!(serde_json::json!({
             "requests": [

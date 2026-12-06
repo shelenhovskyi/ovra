@@ -110,6 +110,7 @@ mod tests {
             session: SessionId("s1".into()),
             url: format!("http://localhost:5173/{n}"),
             title: format!("Page {n}"),
+            conditions: Vec::new(),
         }
     }
 

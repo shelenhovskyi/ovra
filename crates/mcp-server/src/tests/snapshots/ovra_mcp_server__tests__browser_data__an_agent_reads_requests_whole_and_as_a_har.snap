@@ -1,0 +1,8 @@
+---
+source: crates/mcp-server/src/tests/browser_data.rs
+expression: one
+---
+{
+  "n": 2,
+  "request": "<untrusted origin=\"http://localhost:5173\">{\n  \"error\": null,\n  \"method\": \"GET\",\n  \"mime_type\": \"application/json\",\n  \"request_body\": null,\n  \"request_headers\": {\n    \"Accept\": \"a, b\",\n    \"Cookie\": \"(hidden)\"\n  },\n  \"resource\": \"Fetch\",\n  \"response_body\": {\n    \"bytes\": 5,\n    \"cut\": false,\n    \"text\": \"[1,2]\"\n  },\n  \"response_headers\": {\n    \"content-type\": \"application/json\"\n  },\n  \"sent_by\": \"http://localhost:5173/\",\n  \"status\": 200,\n  \"took_ms\": 30,\n  \"url\": \"http://localhost:5173/api/2\"\n}</untrusted>"
+}

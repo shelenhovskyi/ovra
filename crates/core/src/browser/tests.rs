@@ -482,4 +482,5 @@ async fn picks_go_with_the_next_message_as_data_from_their_page() {
     assert_eq!(code(call(&f.core, many).await), ErrorCode::BadRequest);
 }
 
+mod data;
 mod tools;

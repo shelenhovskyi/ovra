@@ -401,6 +401,10 @@ snapshot. A ref from an older snapshot fails with "take a new snapshot".
 | `browser_audit`      | `page_id` -> alt, names, labels, contrast, headings, data   |
 | `browser_route`      | `page_id`, `routes` (fetch/XHR url glob -> status, body)    |
 | `browser_eval`       | `page_id`, `script` -> its answer as JSON, as data          |
+| `browser_request`    | `page_id`, `n` -> headers and bodies (64 KiB), as data      |
+| `browser_har`        | `page_id`, `since?`, `limit?` -> HAR 1.2 without bodies     |
+| `browser_conditions` | `page_id`, network, cpu, theme, motion, locale, zone, place |
+| `browser_storage`    | `page_id`, `action`, `kind`, `key?`, `value?`               |
 
 At most 4 pages per session. Every role gets them.
 

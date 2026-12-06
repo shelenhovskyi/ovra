@@ -154,6 +154,7 @@ impl Page {
             session: self.owner.clone(),
             url: state.url.clone(),
             title: state.title.clone(),
+            conditions: Vec::new(),
         }
     }
 

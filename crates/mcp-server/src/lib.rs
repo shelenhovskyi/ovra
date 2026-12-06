@@ -10,6 +10,7 @@
 
 mod board;
 mod browser;
+mod browser_data;
 mod calls;
 mod diff;
 mod servers;
@@ -28,7 +29,7 @@ const PROTOCOL_VERSIONS: [&str; 2] = ["2025-11-25", "2025-06-18"];
 const METHOD_NOT_FOUND: i64 = -32601;
 
 /// Tools every role may call; the coordinator may call all of them.
-const SHARED_TOOLS: [&str; 41] = [
+const SHARED_TOOLS: [&str; 45] = [
     "request_review",
     "start_task",
     "open_in_ui",
@@ -70,6 +71,10 @@ const SHARED_TOOLS: [&str; 41] = [
     "browser_audit",
     "browser_route",
     "browser_eval",
+    "browser_request",
+    "browser_har",
+    "browser_conditions",
+    "browser_storage",
 ];
 
 /// Tools only a worker may call: a coordinator has no changes of its own

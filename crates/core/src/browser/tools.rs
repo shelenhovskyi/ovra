@@ -8,8 +8,8 @@ use crate::protocol::browser::{ConsoleLine, RecordingInfo};
 use crate::protocol::browser::{PageId, PageInfo};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
-    AuditFinding, ConsoleEntry, ElementRef, Inspected, NetworkEntry, PageAction, PageMetrics,
-    Route, ToolCaller,
+    AuditFinding, Conditions, ConsoleEntry, ElementRef, Inspected, NetworkEntry, PageAction,
+    PageMetrics, RequestDetail, Route, StorageKind, StorageOp, ToolCaller,
 };
 
 /// The most new errors an action's answer shows.
@@ -37,6 +37,54 @@ pub(super) fn problems(
         })
         .collect();
     Ok(lines[lines.len().saturating_sub(PROBLEMS_SHOWN)..].to_vec())
+}
+
+/// Words in a header's name that mark its value as a credential: the
+/// agent sees that it was sent, never what. `Proxy-Authorization` carries
+/// the sandbox bridge's token.
+const SECRET_WORDS: [&str; 9] = [
+    "auth", "token", "key", "secret", "session", "csrf", "xsrf", "cookie", "password",
+];
+
+/// What a hidden value reads as.
+const HIDDEN: &str = "(hidden)";
+
+fn secret_header(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    SECRET_WORDS.iter().any(|w| name.contains(w))
+}
+
+/// `detail` with the values of credential headers replaced.
+fn hide_credentials(mut detail: RequestDetail) -> RequestDetail {
+    for (name, value) in detail
+        .request_headers
+        .iter_mut()
+        .chain(detail.response_headers.iter_mut())
+    {
+        if secret_header(name) {
+            *value = HIDDEN.to_owned();
+        }
+    }
+    detail
+}
+
+/// The cookies `storage` read (an array of objects), each value hidden;
+/// anything else is refused rather than passed on.
+fn hide_cookie_values(read: &str) -> Result<String> {
+    let mut cookies: Vec<serde_json::Map<String, serde_json::Value>> = serde_json::from_str(read)
+        .map_err(|_| {
+        ProtocolError::new(
+            ErrorCode::Internal,
+            "the browser's cookies could not be read",
+        )
+    })?;
+    for cookie in &mut cookies {
+        if cookie.contains_key("value") {
+            cookie.insert("value".to_owned(), HIDDEN.into());
+        }
+    }
+    serde_json::to_string(&cookies)
+        .map_err(|e| ProtocolError::new(ErrorCode::Internal, e.to_string()))
 }
 
 impl Core {
@@ -264,43 +312,167 @@ impl Core {
         page: &PageId,
         script: String,
     ) -> Result<String> {
+        let browser = self.browser_state().browser.clone();
+        self.where_typed(caller, page, Vec::new(), || browser.eval(page, script))
+            .await
+    }
+
+    /// Runs what `work` starts, which reads `page` for the caller, as a
+    /// script would: on each of `origins` the person typed on they are
+    /// asked first, once per origin and session, and an answer read while
+    /// they typed on one of them is dropped unless they allowed scripts
+    /// there. The page's own origin is always one of them.
+    async fn where_typed<T, F: Future<Output = Result<T>>>(
+        &self,
+        caller: &ToolCaller,
+        page: &PageId,
+        mut origins: Vec<String>,
+        work: impl FnOnce() -> F,
+    ) -> Result<T> {
         let info = self.browser_page(caller, page)?;
-        let origin = crate::browser::origin(&info.url);
+        origins.push(crate::browser::origin(&info.url));
+        origins.sort();
+        origins.dedup();
         // Where the person typed, a script could read what they typed.
         let typed = |core: &Core| {
             let st = core.browser_state().lock();
             st.sessions
                 .get(&caller.session)
-                .map_or((false, 0), |p| (p.typed.contains(&origin), p.keys))
+                .map_or((Vec::new(), 0), |p| {
+                    let on: Vec<String> = origins
+                        .iter()
+                        .filter(|o| p.typed.contains(*o))
+                        .cloned()
+                        .collect();
+                    (on, p.keys)
+                })
         };
-        let (typed_before, keys) = typed(self);
-        let refused = || {
+        let refused = |origin: &str| {
             ProtocolError::new(
                 ErrorCode::Forbidden,
                 format!("the person typed on {origin} and did not allow scripts there"),
             )
         };
-        if typed_before
-            && !navigation::script_allowed(self, &caller.session, page, origin.clone()).await
-        {
-            return Err(refused());
+        let (typed_before, keys) = typed(self);
+        for origin in &typed_before {
+            if !navigation::script_allowed(self, &caller.session, page, origin.clone()).await {
+                return Err(refused(origin));
+            }
         }
-        let answer = self.browser_state().browser.eval(page, script).await;
+        // Only now: a service may start its work when asked, not when awaited.
+        let answer = work().await;
         // The person typed there while it ran: its answer may hold what they
         // typed, so it is dropped unless they allowed scripts there.
         let (typed_after, keys_after) = typed(self);
-        if typed_after && keys_after != keys && !typed_before {
-            let allowed = {
-                let st = self.browser_state().lock();
-                st.sessions
-                    .get(&caller.session)
-                    .and_then(|p| p.answers.get(&(true, origin.clone())).copied())
-            };
-            if allowed != Some(true) {
-                return Err(refused());
+        if keys_after != keys {
+            let st = self.browser_state().lock();
+            let answers = st.sessions.get(&caller.session).map(|p| &p.answers);
+            for origin in typed_after.iter().filter(|o| !typed_before.contains(o)) {
+                let allowed = answers.and_then(|a| a.get(&(true, origin.clone())).copied());
+                if allowed != Some(true) {
+                    return Err(refused(origin));
+                }
             }
         }
         answer
+    }
+
+    /// `browser_request`: request `n` of `page` with its headers and
+    /// bodies. Credentials in headers are hidden; a body may hold what the
+    /// person typed, so it is guarded as a script is on the page's origin,
+    /// the origin of the document that sent it and the one it went to: the
+    /// page may have moved on since.
+    pub async fn browser_request(
+        &self,
+        caller: &ToolCaller,
+        page: &PageId,
+        n: u64,
+    ) -> Result<RequestDetail> {
+        self.browser_page(caller, page)?;
+        let browser = self.browser_state().browser.clone();
+        let headers = browser.request(page, n, false).await?;
+        let origins = vec![
+            crate::browser::origin(&headers.sender),
+            crate::browser::origin(&headers.entry.url),
+        ];
+        let found = self
+            .where_typed(caller, page, origins, || browser.request(page, n, true))
+            .await?;
+        Ok(hide_credentials(found))
+    }
+
+    /// `browser_har`: up to `limit` requests numbered above `since`, with
+    /// headers (credentials hidden) and without bodies.
+    pub async fn browser_requests(
+        &self,
+        caller: &ToolCaller,
+        page: &PageId,
+        since: u64,
+        limit: usize,
+    ) -> Result<Vec<RequestDetail>> {
+        let listed = self.browser_network(caller, page, since, limit)?;
+        let browser = self.browser_state().browser.clone();
+        let mut found = Vec::with_capacity(listed.len());
+        for entry in listed {
+            match browser.request(page, entry.n, false).await {
+                Ok(detail) => found.push(hide_credentials(detail)),
+                // It dropped out of the ring meanwhile.
+                Err(e) if e.code == ErrorCode::NotFound => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(found)
+    }
+
+    /// `browser_conditions`: what the page believes about its network,
+    /// CPU, theme, language, time zone and place; replaces earlier ones.
+    pub async fn browser_conditions(
+        &self,
+        caller: &ToolCaller,
+        page: &PageId,
+        conditions: Conditions,
+    ) -> Result<PageInfo> {
+        self.browser_page(caller, page)?;
+        let browser = self.browser_state().browser.clone();
+        browser.conditions(page, conditions).await?;
+        self.browser_page(caller, page)
+    }
+
+    /// `browser_storage`: reads, sets or clears what the page's origin
+    /// keeps, guarded as a script is: it reads what scripts can. Cookie
+    /// values are credentials: they are hidden as in headers.
+    pub async fn browser_storage(
+        &self,
+        caller: &ToolCaller,
+        page: &PageId,
+        op: StorageOp,
+    ) -> Result<String> {
+        let cookies = matches!(
+            op,
+            StorageOp::Get {
+                kind: StorageKind::Cookies,
+                ..
+            }
+        );
+        let before = crate::browser::origin(&self.browser_page(caller, page)?.url);
+        let browser = self.browser_state().browser.clone();
+        let read = self
+            .where_typed(caller, page, Vec::new(), || browser.storage(page, op))
+            .await?;
+        // It moved meanwhile: what was read or set may be another origin's,
+        // which was never asked about.
+        let after = crate::browser::origin(&self.browser_page(caller, page)?.url);
+        if after != before {
+            return Err(ProtocolError::new(
+                ErrorCode::Conflict,
+                format!("the page moved to {after} meanwhile: try again"),
+            ));
+        }
+        if cookies {
+            hide_cookie_values(&read)
+        } else {
+            Ok(read)
+        }
     }
 
     /// `browser_route`: made-up answers for the page's fetch and XHR

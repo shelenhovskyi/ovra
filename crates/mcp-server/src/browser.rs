@@ -296,7 +296,7 @@ pub(crate) async fn call(
         "browser_record" => record(core, caller, arguments),
         "browser_route" => route(core, caller, arguments).await,
         "browser_inspect" => inspect(core, caller, arguments).await,
-        _ => return None,
+        _ => return crate::browser_data::call(core, caller, name, arguments).await,
     };
     Some(answer)
 }
@@ -836,12 +836,12 @@ fn acted(core: &Core, caller: &ToolCaller, page: &PageInfo) -> Result<Vec<Value>
 }
 
 /// A page's id, and its address and title as data from it.
-fn page_json(page: &PageInfo) -> Value {
+pub(crate) fn page_json(page: &PageInfo) -> Value {
     let shown = format!("url: {}\ntitle: {}", page.url, page.title);
     json!({"page_id": page.id, "page": untrusted(&origin(&page.url), &shown)})
 }
 
-fn content(value: &Value) -> Vec<Value> {
+pub(crate) fn content(value: &Value) -> Vec<Value> {
     vec![text_block(text(value))]
 }
 

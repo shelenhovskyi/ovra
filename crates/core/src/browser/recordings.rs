@@ -197,6 +197,7 @@ mod tests {
             session: SessionId("s1".into()),
             url: "http://localhost:5173/".into(),
             title: "Demo".into(),
+            conditions: Vec::new(),
         }
     }
 

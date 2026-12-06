@@ -1704,6 +1704,141 @@ pub struct PageMetrics {
     pub js_heap_bytes: Option<u64>,
 }
 
+/// A request body or an answer's body, as `browser_request` gets it:
+/// text up to the service's cap, and the whole size in bytes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Body {
+    /// Empty for a binary body.
+    pub text: String,
+    pub bytes: u64,
+    pub binary: bool,
+    /// Whether `text` stops short of the whole body.
+    pub cut: bool,
+}
+
+/// One request in full (`browser_request`, `browser_har`): what `network`
+/// lists, with its headers and, when asked for, its bodies. Headers come
+/// as the browser saw them; the core hides credentials before an agent
+/// sees them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RequestDetail {
+    pub entry: NetworkEntry,
+    /// CDP's resource type: `Document`, `XHR`, `Fetch`, `Script`, ...
+    pub resource: String,
+    /// The URL of the document that sent it, which may be another origin
+    /// than the page's now.
+    pub sender: String,
+    pub request_headers: Vec<(String, String)>,
+    pub response_headers: Vec<(String, String)>,
+    pub mime_type: String,
+    /// When it started, in milliseconds since the Unix epoch, and how long
+    /// it took until its answer finished.
+    pub started_ms: Option<u64>,
+    pub took_ms: Option<u64>,
+    pub request_body: Option<Body>,
+    /// `None` when not asked for, still loading, or no longer kept.
+    pub response_body: Option<Body>,
+}
+
+/// A network the page seems to be on (`browser_conditions`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Throttle {
+    Offline,
+    #[serde(rename = "slow_3g")]
+    Slow3g,
+    #[serde(rename = "fast_3g")]
+    Fast3g,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ColorScheme {
+    Light,
+    Dark,
+}
+
+/// What a page is made to believe about its world: each `None` or `false`
+/// is the browser's own. Setting conditions replaces all earlier ones.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Conditions {
+    pub network: Option<Throttle>,
+    /// How many times slower the CPU runs, 2 to 20.
+    pub cpu: Option<u8>,
+    pub color_scheme: Option<ColorScheme>,
+    pub reduced_motion: bool,
+    /// A BCP 47 tag such as `de-DE`.
+    pub locale: Option<String>,
+    /// An IANA name such as `Asia/Tokyo`.
+    pub timezone: Option<String>,
+    /// Latitude and longitude.
+    pub geolocation: Option<(f64, f64)>,
+}
+
+impl Conditions {
+    /// The short marks the person sees on Preview while they hold, in a
+    /// fixed order; none for the browser's own world.
+    pub fn labels(&self) -> Vec<String> {
+        let mut labels = Vec::new();
+        if let Some(network) = self.network {
+            labels.push(
+                match network {
+                    Throttle::Offline => "Offline",
+                    Throttle::Slow3g => "Slow 3G",
+                    Throttle::Fast3g => "Fast 3G",
+                }
+                .to_owned(),
+            );
+        }
+        if let Some(cpu) = self.cpu {
+            labels.push(format!("CPU {cpu}x slower"));
+        }
+        match self.color_scheme {
+            Some(ColorScheme::Dark) => labels.push("Dark".to_owned()),
+            Some(ColorScheme::Light) => labels.push("Light".to_owned()),
+            None => {}
+        }
+        if self.reduced_motion {
+            labels.push("Reduced motion".to_owned());
+        }
+        labels.extend(self.locale.clone());
+        labels.extend(self.timezone.clone());
+        if self.geolocation.is_some() {
+            labels.push("Location".to_owned());
+        }
+        labels
+    }
+}
+
+/// Where a page keeps data (`browser_storage`), for its own origin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StorageKind {
+    Cookies,
+    LocalStorage,
+    SessionStorage,
+    Indexeddb,
+    ServiceWorkers,
+}
+
+/// What `browser_storage` does. `key` names a cookie or a storage item;
+/// for IndexedDB, `database/store` lists that store's first records.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StorageOp {
+    Get {
+        kind: StorageKind,
+        key: Option<String>,
+    },
+    Set {
+        kind: StorageKind,
+        key: String,
+        value: String,
+    },
+    Clear {
+        kind: StorageKind,
+    },
+}
+
 /// A Chromium per agent session, in the session's sandbox and driven over
 /// a CDP pipe (ADR 0009; implemented by `ovra-browser`). Page content it
 /// returns is untrusted; the core wraps it before an agent sees it.
@@ -1792,6 +1927,41 @@ pub trait Browser: Send + Sync + Debug {
             Err(ProtocolError::new(
                 ErrorCode::Unavailable,
                 "this browser measures no pages",
+            ))
+        })
+    }
+    /// Request `n` of `page` (as `network` numbers it) with its headers,
+    /// and its bodies when `bodies`.
+    fn request(&self, page: &PageId, n: u64, bodies: bool) -> BoxFuture<'_, Result<RequestDetail>> {
+        let _ = (page, n, bodies);
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this browser keeps no requests",
+            ))
+        })
+    }
+    /// Makes `page` believe `conditions`, replacing earlier ones; its
+    /// `PageInfo::conditions` says them from then on.
+    fn conditions(&self, page: &PageId, conditions: Conditions) -> BoxFuture<'_, Result<()>> {
+        let _ = (page, conditions);
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this browser sets no conditions",
+            ))
+        })
+    }
+    /// Reads, sets or clears what `page`'s origin keeps; what it read, as
+    /// JSON text from the page: for cookies an array of objects, each with
+    /// `name` and `value` (the core hides values), else an object. Cookies
+    /// are set for the page's own URL only.
+    fn storage(&self, page: &PageId, op: StorageOp) -> BoxFuture<'_, Result<String>> {
+        let _ = (page, op);
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this browser keeps no storage",
             ))
         })
     }

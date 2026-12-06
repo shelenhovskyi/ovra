@@ -1,0 +1,8 @@
+---
+source: crates/mcp-server/src/tests/browser_data.rs
+expression: har
+---
+{
+  "har": "<untrusted origin=\"http://localhost:5173\">{\"log\":{\"creator\":{\"name\":\"Ovra\",\"version\":\"0.1.0\"},\"entries\":[{\"_resourceType\":\"Fetch\",\"_sentBy\":\"http://localhost:5173/\",\"request\":{\"headers\":[{\"name\":\"Cookie\",\"value\":\"(hidden)\"},{\"name\":\"Accept\",\"value\":\"a\"},{\"name\":\"Accept\",\"value\":\"b\"}],\"method\":\"GET\",\"url\":\"http://localhost:5173/api/1\"},\"response\":{\"_error\":null,\"content\":{\"mimeType\":\"application/json\"},\"headers\":[{\"name\":\"content-type\",\"value\":\"application/json\"}],\"status\":200},\"startedDateTime\":\"2025-12-06T18:00:00.000Z\",\"time\":30}],\"version\":\"1.2\"}}</untrusted>",
+  "next": 1
+}

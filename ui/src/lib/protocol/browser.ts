@@ -4,7 +4,8 @@ import type { SessionId } from "./agents";
 
 export type PageId = string;
 
-export type PageInfo = { id: PageId; session: SessionId; url: string; title: string };
+/** `conditions`: what the agent made the page believe, such as "Slow 3G". */
+export type PageInfo = { id: PageId; session: SessionId; url: string; title: string; conditions?: string[] };
 
 /** CSS pixels of the page's viewport, rounded. */
 export type Rect = { x: number; y: number; width: number; height: number };

@@ -37,7 +37,7 @@ fn names(reply: &Option<Value>) -> Vec<&str> {
 #[test]
 fn every_tool_definition_is_a_closed_object_schema() {
     let tools: Vec<Value> = serde_json::from_str(TOOLS).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(tools.len(), 69);
+    assert_eq!(tools.len(), 73);
     for tool in &tools {
         let name = tool["name"].as_str().unwrap_or("");
         assert!(
@@ -72,7 +72,7 @@ async fn initialize_lists_and_calls_like_an_mcp_server() {
     assert_eq!(names(&ask(ToolRole::Worker, list.clone()).await), worker);
     let listed = ask(ToolRole::Coordinator, list).await;
     let coordinator = names(&listed);
-    assert_eq!(coordinator.len(), 48);
+    assert_eq!(coordinator.len(), 52);
     assert!(!coordinator.contains(&"push"));
     assert!(coordinator.contains(&"settle_review"));
 
@@ -591,6 +591,7 @@ async fn server_tools_refuse_long_waits_big_pages_and_unknown_servers() {
 }
 
 mod browser;
+mod browser_data;
 mod browser_more;
 mod simulator;
 

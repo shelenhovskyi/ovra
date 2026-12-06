@@ -58,3 +58,24 @@ page of that origin asks too, and the answer of a script that ran while the
 person typed there is dropped. A risk remains: a script run before the
 person types can leave a listener that keeps what they type later for a
 following script. Take over a page for a login only in a fresh page.
+
+## Amendment (2026-12-06): requests, conditions and storage
+
+The owner approved (agent tools list, items 20 to 22): `browser_request`
+answers one request with its headers and bodies, `browser_har` lists them as
+HAR without bodies, `browser_conditions` makes a page believe a slow or no
+network, a slower CPU, a theme, reduced motion, a language, a time zone or a
+place (the person sees a mark on Preview while they hold), and
+`browser_storage` reads, sets and clears the page origin's cookies, web
+storage, IndexedDB and service workers. The browser's profile is its own, so
+none of this reaches the person's state. Header values that are
+credentials are hidden in every answer: any header whose name holds auth,
+token, key, secret, session, csrf, xsrf, cookie or password (so
+`Proxy-Authorization`, the sandbox bridge's token, too), and cookie values
+read through `browser_storage`, which could otherwise reach HttpOnly
+cookies a script cannot. A body or storage can hold what the person typed
+in a takeover, so `browser_request` and `browser_storage` ask as
+`browser_eval` does on an origin the person typed on, and drop an answer
+read while they typed there. For a request that is the page's origin, the
+origin of the document that sent it and the one it went to, since the page
+may have moved on after a login.
