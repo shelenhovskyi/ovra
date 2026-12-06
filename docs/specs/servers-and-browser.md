@@ -406,8 +406,10 @@ snapshot. A ref from an older snapshot fails with "take a new snapshot".
 | `browser_conditions` | `page_id`, network, cpu, theme, motion, locale, zone, place |
 | `browser_storage`    | `page_id`, `action`, `kind`, `key?`, `value?`               |
 | `browser_profile`    | `page_id`, `kind` (`cpu`, `heap`), `seconds?` (1-30, 3)     |
+| `browser_components` | `page_id`, `query?`, `depth?` -> component tree (workers)   |
 
-At most 4 pages per session. Every role gets them.
+At most 4 pages per session. Every role gets them but `browser_components`
+(workers only).
 
 `device` is `phone` (390x844), `tablet` (820x1180), both with a mobile
 layout and touch, or `desktop` (1280x800). `browser_point` shows the person

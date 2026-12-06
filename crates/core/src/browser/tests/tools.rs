@@ -644,3 +644,42 @@ async fn the_person_watching_sees_what_the_agent_does_and_where() {
     let flags: Vec<bool> = locates.iter().map(|(_, scroll)| *scroll).collect();
     assert_eq!(flags, [true, true, false]);
 }
+
+#[tokio::test]
+async fn the_component_tree_is_a_fixed_script_guarded_as_one() {
+    let f = fx(true).await;
+    ready_web(&f).await;
+    let me = caller("s1");
+    let page = open(&f.core, "http://localhost:5173/").await;
+    let page = page.unwrap_or_else(|e| panic!("{e}")).id;
+    let tree = f
+        .core
+        .browser_components(&me, &page, Some("Cart\""), 5)
+        .await;
+    assert!(tree.is_ok(), "{tree:?}");
+    let scripts = f.browser.page(&page).map(|p| p.scripts).unwrap_or_default();
+    let script = scripts.last().map(String::as_str).unwrap_or_default();
+    assert!(script.starts_with("// The page's component tree"));
+    assert!(
+        script.ends_with("\nreturn components(\"Cart\\\"\", 5);"),
+        "{script}"
+    );
+    // Typed on: it asks as a script does.
+    let key = json!({"kind": "key_down", "key": "a", "code": "KeyA", "text": "a", "modifiers": 0});
+    ok(
+        &f.core,
+        json!({"method": "browser.input", "params": {"page": page, "event": key}}),
+    )
+    .await;
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let (me2, page2) = (me.clone(), page.clone());
+    let running =
+        tokio::spawn(async move { core.browser_components(&me2, &page2, None, 30).await });
+    assert_eq!(next(&mut rx, script_asked).await, "http://localhost:5173");
+    let deny = json!({"method": "browser.answer_navigation", "params": {
+        "page": page, "origin": "http://localhost:5173", "allow": false, "script": true}});
+    ok(&f.core, deny).await;
+    let refused = running.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+}

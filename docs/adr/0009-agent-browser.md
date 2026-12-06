@@ -101,3 +101,13 @@ for 1 to 30 seconds and answers the 15 functions with the largest own share,
 mapped to the original sources as stacks are, plus the heap size. It reads
 only what the page's own scripts are, gives the agent no way to run code,
 and turns the profiler off again whether it succeeded or not.
+
+## Amendment (2026-12-06): component trees
+
+`browser_components` reads the page's React, Vue (2 and 3) or Svelte (dev
+builds) component tree: names, props in short and source files where the
+framework keeps them. Frameworks keep their trees on DOM nodes in the page's
+own world, which the isolated world cannot see, so it runs a fixed script
+there and is guarded exactly as `browser_eval` (asks on an origin the person
+typed on). It gives no reach `browser_eval` does not have. Workers only: a
+lead does not inspect pages, and its tool budget stays as it is.

@@ -79,6 +79,20 @@ struct ProfileArgs {
     seconds: Option<u32>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ComponentsArgs {
+    page_id: String,
+    query: Option<String>,
+    depth: Option<u32>,
+}
+
+/// How deep `browser_components` goes without `depth`, and at most; the
+/// longest `query`.
+const DEFAULT_DEPTH: u32 = 30;
+const MAX_DEPTH: u32 = 100;
+const MAX_QUERY: usize = 100;
+
 /// How long `browser_profile` watches without `seconds`, and at most.
 const DEFAULT_SECONDS: u32 = 3;
 const MAX_SECONDS: u32 = 30;
@@ -96,6 +110,7 @@ pub(crate) async fn call(
         "browser_conditions" => conditions(core, caller, arguments).await,
         "browser_storage" => storage(core, caller, arguments).await,
         "browser_profile" => profile(core, caller, arguments).await,
+        "browser_components" => components(core, caller, arguments).await,
         _ => return None,
     })
 }
@@ -380,6 +395,39 @@ async fn profile(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<V
         answer["heap"] = json!({"used_bytes": used, "total_bytes": total});
     }
     Ok(content(&answer))
+}
+
+async fn components(
+    core: &Core,
+    caller: &ToolCaller,
+    arguments: Value,
+) -> Result<Vec<Value>, String> {
+    let args: ComponentsArgs = parse(arguments)?;
+    let depth = args.depth.unwrap_or(DEFAULT_DEPTH);
+    if !(1..=MAX_DEPTH).contains(&depth) {
+        return Err(format!("depth is 1 to {MAX_DEPTH}"));
+    }
+    if args
+        .query
+        .as_ref()
+        .is_some_and(|q| q.chars().count() > MAX_QUERY)
+    {
+        return Err(format!("a query is {MAX_QUERY} characters at most"));
+    }
+    let page = PageId(args.page_id);
+    let info = core.browser_page(caller, &page).map_err(failed)?;
+    let from = origin(&info.url);
+    match core
+        .browser_components(caller, &page, args.query.as_deref(), depth)
+        .await
+    {
+        Ok(tree) => Ok(content(&json!({ "components": untrusted(&from, &tree) }))),
+        // What the page made the script throw comes from the page.
+        Err(e) if e.code == ovra_core::protocol::ErrorCode::BadRequest => {
+            Err(untrusted(&from, &failed(e)))
+        }
+        Err(e) => Err(failed(e)),
+    }
 }
 
 #[cfg(test)]

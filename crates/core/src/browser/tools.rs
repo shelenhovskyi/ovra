@@ -12,6 +12,9 @@ use crate::services::{
     PageMetrics, Profile, Profiling, RequestDetail, Route, StorageKind, StorageOp, ToolCaller,
 };
 
+/// The script `browser_components` runs.
+const COMPONENTS: &str = include_str!("components.js");
+
 /// The most new errors an action's answer shows.
 const NEW_ERRORS: usize = 5;
 /// Console messages read at once for them: as many as a page keeps.
@@ -323,6 +326,27 @@ impl Core {
         let browser = self.browser_state().browser.clone();
         self.where_typed(caller, page, Vec::new(), || browser.eval(page, script))
             .await
+    }
+
+    /// `browser_components`: the page's React, Vue or Svelte component
+    /// tree, read by a fixed script in the page's own world (where the
+    /// frameworks keep it), so guarded as `browser_eval` is. Only
+    /// components whose name holds `query`, with their path, if given.
+    pub async fn browser_components(
+        &self,
+        caller: &ToolCaller,
+        page: &PageId,
+        query: Option<&str>,
+        depth: u32,
+    ) -> Result<String> {
+        let query = serde_json::to_string(&query.unwrap_or_default()).unwrap_or_default();
+        let script = format!("{COMPONENTS}\nreturn components({query}, {depth});");
+        let browser = self.browser_state().browser.clone();
+        let answer = self
+            .where_typed(caller, page, Vec::new(), || browser.eval(page, script))
+            .await?;
+        // The script answers a string, as JSON.
+        Ok(serde_json::from_str::<String>(&answer).unwrap_or(answer))
     }
 
     /// Runs what `work` starts, which reads `page` for the caller, as a

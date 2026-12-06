@@ -268,3 +268,54 @@ async fn a_profile_lists_functions_in_the_original_files() {
         assert!(text.contains("seconds is 1 to 30"), "{text}");
     }
 }
+
+#[tokio::test]
+async fn the_component_tree_is_for_workers_and_comes_wrapped() {
+    let (core, browser) = browsing().await;
+    run(
+        &core,
+        "browser_open",
+        json!({"url": "http://localhost:5173/"}),
+    )
+    .await;
+    let tree = parsed(
+        &run(
+            &core,
+            "browser_components",
+            json!({"page_id": "pg1", "query": "Cart"}),
+        )
+        .await,
+    );
+    let wrapped = tree["components"].as_str().unwrap_or_default();
+    assert!(
+        wrapped.starts_with("<untrusted origin=\"http://localhost:5173\">"),
+        "{wrapped}"
+    );
+    let scripts = browser
+        .page(&PageId("pg1".into()))
+        .map(|p| p.scripts)
+        .unwrap_or_default();
+    assert!(
+        scripts
+            .iter()
+            .any(|s| s.ends_with("return components(\"Cart\", 30);"))
+    );
+    for (arguments, says) in [
+        (json!({"page_id": "pg1", "depth": 0}), "depth is 1 to 100"),
+        (
+            json!({"page_id": "pg1", "query": "x".repeat(101)}),
+            "100 characters at most",
+        ),
+    ] {
+        let text = refused(&core, "browser_components", arguments).await;
+        assert!(text.contains(says), "{text}");
+    }
+    let (text, error) = tool(
+        &core,
+        caller(ToolRole::Coordinator),
+        "browser_components",
+        json!({"page_id": "pg1"}),
+    )
+    .await;
+    assert!(error, "{text}");
+}

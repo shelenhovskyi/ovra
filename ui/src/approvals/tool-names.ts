@@ -57,6 +57,7 @@ const OVRA: Record<string, string> = {
   browser_conditions: "Change the page's conditions",
   browser_storage: "Use the page's storage",
   browser_profile: "Profile the page",
+  browser_components: "Read the page's components",
   browser_eval: "Evaluate a script in the page",
   simulator_list: "List the simulators",
   simulator_boot: "Start a simulator",

@@ -16,7 +16,7 @@ worker: instructions 451
   git: tools 1, at start 6, on search 399
   shell: tools 1, at start 7, on search 273
   servers: tools 5, at start 42, on search 748
-  browser: tools 31, at start 292, on search 6373
+  browser: tools 32, at start 303, on search 6570
   logs: tools 1, at start 8, on search 319
   simulator: tools 20, at start 197, on search 3527
   terminal: tools 4, at start 32, on search 777
@@ -24,4 +24,4 @@ worker: instructions 451
   database: tools 6, at start 45, on search 766
   extensions: tools 3, at start 22, on search 477
   profiler: tools 1, at start 8, on search 193
-  total at start 1416, all 18755
+  total at start 1427, all 18952

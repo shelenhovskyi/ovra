@@ -119,7 +119,7 @@ const DB_TOOLS: [&str; 6] = [
 /// long ones (`docs/specs/long-runs.md`) and ones in a terminal neither,
 /// and makes no extension drafts (`docs/specs/extensions.md`, "Live
 /// extensions").
-const WORKER_TOOLS: [&str; 11] = [
+const WORKER_TOOLS: [&str; 12] = [
     "run_long",
     "profile_run",
     "term_open",
@@ -131,6 +131,7 @@ const WORKER_TOOLS: [&str; 11] = [
     "ext_check",
     "ext_try",
     "ext_logs",
+    "browser_components",
 ];
 
 /// Decides a call of the IDE tool `name` (without the prefix) by `session`.
