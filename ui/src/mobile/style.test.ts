@@ -45,3 +45,13 @@ it("lifts the reply box off what scrolls under it and keeps its bottom edge", ()
 it("tints your own messages in ink on the phone's desk", () => {
   expect(rule(task, ".you")).toContain("background: color-mix(in srgb, var(--accent) 14%, var(--s1))");
 });
+
+it("in the dark theme brightens secondary text and sheet edges for reading outdoors", () => {
+  const dark = mobile.slice(mobile.indexOf("@media not (prefers-color-scheme: light)"));
+  expect(dark).toMatch(/--text-2: #d2cdc5/);
+  expect(dark).toMatch(/--island-ring: 0 0 0 1px rgba\(255, 245, 230, 0\.22\)/);
+});
+
+it("names the way to the Computer screen in words, not an icon alone", () => {
+  expect(read("Home.svelte")).toMatch(/<Icon name="monitor" \/>Computer<\/a>/);
+});

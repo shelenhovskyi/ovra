@@ -79,7 +79,7 @@ function who(requestSession: string): string | undefined {
   {#if session && isBusy(session.status)}
     <button type="button" class="btn sm" onclick={() => void phone.interrupt(id)}><Icon name="stop" small />Stop</button>
   {:else if session && !isEnded(session.status)}
-    <button type="button" class="btn quiet sm" onclick={() => void phone.stop(id)}>Close</button>
+    <button type="button" class="btn quiet sm" onclick={() => void phone.stop(id)}>Stop task</button>
   {/if}
 {/snippet}
 
@@ -183,7 +183,7 @@ function who(requestSession: string): string | undefined {
   {#if phone.error}<p class="error" role="alert">{phone.error}</p>{/if}
 
   {#if !isEnded(session.status)}
-    <form class="compose" onsubmit={send}>
+    <form class="compose bare" onsubmit={send}>
       <textarea aria-label="Reply" placeholder="Reply…" rows="2" bind:value={text}></textarea>
       <button type="submit" class="btn primary" aria-disabled={sending || !text.trim()}>Send</button>
     </form>

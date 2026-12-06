@@ -28,7 +28,8 @@ const sections = $derived(
 </script>
 
 {#snippet computer()}
-  <a class="btn icon" href={href({ screen: "computer" })} aria-label="Computer"><Icon name="monitor" /></a>
+  <!-- Named, not an icon alone: notifications and Forget this phone are behind it (Paper round, item 7). -->
+  <a class="btn" href={href({ screen: "computer" })}><Icon name="monitor" />Computer</a>
 {/snippet}
 
 <Header title="Tasks" status={phone.status} back={false} end={computer} />
