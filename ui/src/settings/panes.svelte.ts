@@ -289,8 +289,14 @@ export const PANES: Pane[] = [
   },
 ];
 
-/** The pane Settings shows; kept while the window is closed. */
-export const settings = $state<{ pane: PaneId }>({ pane: "agents" });
+/**
+ * A page a pane opened inside itself, such as an extension's: Settings
+ * titles it and leads back to the pane with `back`.
+ */
+export type SubPage = { title: string; detail?: string; back: () => void };
+
+/** The pane Settings shows, kept while the window is closed, and the page open in it. */
+export const settings = $state<{ pane: PaneId; sub: SubPage | null }>({ pane: "agents", sub: null });
 
 /**
  * The panes there are: the project's only with a project open, Schedules

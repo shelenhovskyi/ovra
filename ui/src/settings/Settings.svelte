@@ -345,16 +345,27 @@ function onListKeydown(event: KeyboardEvent): void {
       <section class="pane" aria-labelledby="settings-pane-title" data-testid={`settings-${pane.id}`}>
         <!-- The title stays in place; only the fields under it scroll. -->
         <header class="head" class:scrolled>
-          {#if parent}
-            <button type="button" class="back" onclick={() => choose(parent.id)} data-testid="settings-back"
-              ><Icon name="chevron-left" small />{parent.title}</button
+          {#if settings.sub}
+            {@const sub = settings.sub}
+            <!-- Opened by a press in the pane: the focus moves here, so Escape still closes the window. -->
+            <button type="button" class="back" onclick={() => sub.back()} {@attach (el) => el.focus()} data-testid="settings-back"
+              ><Icon name="chevron-left" small />{pane.title}</button
             >
-          {:else if narrow}
-            <button type="button" class="back" onclick={backToList} data-testid="settings-back"
-              ><Icon name="chevron-left" small />Settings</button
-            >
+            <h2 id="settings-pane-title" class="title">
+              {sub.title}{#if sub.detail}{" "}<span class="detail">{sub.detail}</span>{/if}
+            </h2>
+          {:else}
+            {#if parent}
+              <button type="button" class="back" onclick={() => choose(parent.id)} data-testid="settings-back"
+                ><Icon name="chevron-left" small />{parent.title}</button
+              >
+            {:else if narrow}
+              <button type="button" class="back" onclick={backToList} data-testid="settings-back"
+                ><Icon name="chevron-left" small />Settings</button
+              >
+            {/if}
+            <h2 id="settings-pane-title" class="title">{pane.title}</h2>
           {/if}
-          <h2 id="settings-pane-title" class="title">{pane.title}</h2>
         </header>
         <div class="body" bind:this={body} onscroll={(e) => (scrolled = e.currentTarget.scrollTop > 0)}>
         {#if pane.id === "access"}
@@ -682,6 +693,10 @@ function onListKeydown(event: KeyboardEvent): void {
     margin: 0;
     font: var(--t-title2);
     letter-spacing: -0.02em;
+  }
+  .detail {
+    font-weight: 400;
+    color: var(--text-2);
   }
   .field {
     display: flex;

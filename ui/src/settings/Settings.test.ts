@@ -472,6 +472,32 @@ it("opens as a window that finds panes by their words, closes on Escape and give
   expect(document.activeElement).toBe(before);
 });
 
+it("titles a page a pane opened, with one way back that takes the focus", async () => {
+  const target = document.body.appendChild(document.createElement("div"));
+  const app = mount(TestHost, { target, props: { transport, workspace: new Workspace() } });
+  cleanup.push(registerSettingsCommands(), () => {
+    settings.sub = null;
+    unmount(app);
+    target.remove();
+  });
+  openSettings("editor");
+  await settle();
+  let backs = 0;
+  settings.sub = { title: "CSV table", detail: "1.2.0", back: () => backs++ };
+  await settle();
+  const head = target.querySelector("section.pane header");
+  expect(head?.querySelector("h2")?.textContent?.trim()).toBe("CSV table 1.2.0");
+  const back = target.querySelectorAll<HTMLButtonElement>("[data-testid=settings-back]");
+  expect([...back].map((b) => b.textContent)).toEqual(["Editor"]);
+  expect(document.activeElement).toBe(back[0]);
+  back[0]?.click();
+  expect(backs).toBe(1);
+  // Escape from there still closes the window.
+  back[0]?.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", bubbles: true, cancelable: true }));
+  flushSync();
+  expect(target.querySelector("[role=dialog]")).toBeNull();
+});
+
 it("lists five groups, opens a pane from its group page and goes back to it", async () => {
   const target = document.body.appendChild(document.createElement("div"));
   const workspace = new Workspace();
