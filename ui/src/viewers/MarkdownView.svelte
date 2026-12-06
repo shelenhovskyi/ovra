@@ -85,6 +85,9 @@ async function openWeb(url: string) {
     padding: var(--sp-5) var(--sp-8);
     line-height: 1.6;
     font-size: 14px;
+    /* A long code span, link or table cell wraps: nothing pushes the preview
+       wider than its pane. A code block scrolls inside itself instead. */
+    overflow-wrap: anywhere;
   }
   .markdown :global(a) {
     color: var(--accent);
@@ -103,6 +106,7 @@ async function openWeb(url: string) {
     padding: var(--sp-3) var(--sp-4);
     border-radius: var(--radius);
     overflow: auto;
+    overflow-wrap: normal;
   }
   .markdown :global(pre.diagram) {
     /* The diagram's labels in the text's font, not the code's. */
