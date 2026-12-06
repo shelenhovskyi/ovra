@@ -1,0 +1,13 @@
+---
+source: crates/core/src/orchestration/tests/prompt_budget.rs
+expression: table
+---
+part | tokens | budget
+journal | 10205 | 10500
+notes | 3154 | 3300
+handoff | 1145 | 1200
+ovra-facts | 4040 | 6500
+plan | 1308 | 1400
+conversation | 6020 | 6100
+new conversation | 28306 | 32000
+kept conversation | 20448 | 24000

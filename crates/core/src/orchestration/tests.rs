@@ -4439,6 +4439,7 @@ mod last_step;
 mod lead;
 mod levels;
 mod pace;
+mod prompt_budget;
 mod ready;
 mod settle;
 

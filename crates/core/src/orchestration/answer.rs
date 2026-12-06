@@ -49,6 +49,17 @@ const JOURNAL: usize = 200;
 /// The longest journal line, in characters.
 const JOURNAL_LINE: usize = 200;
 
+/// The longest line of the conversation a turn reads, in characters: a long
+/// reply or report is cut (`docs/specs/prompt-budget.md`).
+const CONVERSATION_LINE: usize = 2_000;
+
+/// The most lines a turn of the kept conversation reads of what happened
+/// since its last answer; earlier ones are left out with a count.
+const KEPT_LINES: usize = 30;
+
+/// The longest handoff line, in characters.
+const HANDOFF_LINE: usize = 300;
+
 /// A conversation whose last turn read more context than this starts
 /// anew: 60% of the model's 200k window (ADR 0028).
 const KEPT_CONTEXT: u64 = 120_000;
@@ -866,12 +877,12 @@ async fn handed_off(
     )
     .await
     .ok()?;
-    let lines: Vec<&str> = said.lines().filter(|l| !l.trim().is_empty()).collect();
-    (!lines.is_empty()).then(|| lines[..lines.len().min(HANDOFF)].join("\n"))
+    let lines = handoff_lines(&said);
+    (!lines.is_empty()).then_some(lines)
 }
 
 /// How a turn's prompt starts.
-enum Turn<'a> {
+pub(super) enum Turn<'a> {
     /// A new conversation: the instructions, the journal and the old
     /// conversation's handoff, if any.
     New { handoff: Option<&'a str> },
@@ -882,7 +893,7 @@ enum Turn<'a> {
 /// The whole prompt: instructions, what Ovra knows, the conversation so
 /// far and the message, with what its labels name.
 /// `None` when an attached item cannot be read: the task's start says why.
-async fn prompt(
+pub(super) async fn prompt(
     core: &Core,
     project: &ProjectId,
     reply_to: u64,
@@ -922,7 +933,7 @@ async fn prompt(
                 start.push_str(&format!("\n<notes>\n{notes}</notes>\n"));
             }
             if let Some(handoff) = handoff {
-                let handoff = escaped(handoff);
+                let handoff = escaped(&handoff_lines(handoff));
                 start.push_str(&format!("\n<handoff>\n{handoff}\n</handoff>\n"));
             }
             let conversation = conversation(core, project, reply_to);
@@ -1179,7 +1190,7 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
     let mut out = String::new();
     for entry in &before[before.len().saturating_sub(LINES)..] {
         if let Some(line) = line(core, entry) {
-            out.push_str(&line);
+            out.push_str(&cut_line(line, CONVERSATION_LINE));
             out.push('\n');
         }
     }
@@ -1190,17 +1201,41 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
 /// `reply_to`: what the kept conversation has not read yet.
 fn lines_between(core: &Core, project: &ProjectId, seen: u64, reply_to: u64) -> String {
     let entries = coordinator::entries(core, project);
-    let mut out = String::new();
-    for entry in coordinator::since_fresh(&entries)
+    let lines: Vec<String> = coordinator::since_fresh(&entries)
         .iter()
         .filter(|e| e.id > seen && e.id < reply_to)
-    {
-        if let Some(line) = line(core, entry) {
-            out.push_str(&line);
-            out.push('\n');
-        }
+        .filter_map(|e| line(core, e))
+        .collect();
+    let left_out = lines.len().saturating_sub(KEPT_LINES);
+    let mut out = String::new();
+    if left_out > 0 {
+        out.push_str(&format!("({left_out} earlier lines left out)\n"));
+    }
+    for line in &lines[left_out..] {
+        out.push_str(&cut_line(line.clone(), CONVERSATION_LINE));
+        out.push('\n');
     }
     out
+}
+
+/// The first [`HANDOFF`] lines of a handoff that say something, each cut
+/// to [`HANDOFF_LINE`] characters.
+fn handoff_lines(said: &str) -> String {
+    let lines: Vec<String> = said
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .take(HANDOFF)
+        .map(|l| cut_line(l.to_owned(), HANDOFF_LINE))
+        .collect();
+    lines.join("\n")
+}
+
+/// `line` cut to `most` characters, with `...` where it was cut.
+fn cut_line(line: String, most: usize) -> String {
+    match line.char_indices().nth(most) {
+        Some((at, _)) => format!("{}...", &line[..at]),
+        None => line,
+    }
 }
 
 /// What a new conversation remembers of the project (ADR 0028): Ovra's own
@@ -1218,10 +1253,7 @@ fn journal(core: &Core, project: &ProjectId, reply_to: u64) -> String {
         .iter()
         .filter(|e| !matches!(e.said, Said::Reply { .. }))
         .filter_map(|e| line(core, e))
-        .map(|l| match l.char_indices().nth(JOURNAL_LINE) {
-            Some((at, _)) => format!("{}...", &l[..at]),
-            None => l,
-        })
+        .map(|l| cut_line(l, JOURNAL_LINE))
         .collect();
     let mut out = String::new();
     for line in &lines[lines.len().saturating_sub(JOURNAL)..] {

@@ -1,0 +1,22 @@
+{
+  "roles": {
+    "lead": 4300,
+    "worker": 2500,
+    "research": 1100,
+    "solo": 350,
+    "coordinator": 2700,
+    "coordinator follow-up": 600,
+    "by rules": 400,
+    "side question": 100
+  },
+  "coordinator_turn": {
+    "journal": 10500,
+    "notes": 3300,
+    "handoff": 1200,
+    "ovra-facts": 6500,
+    "plan": 1400,
+    "conversation": 6100,
+    "new conversation": 32000,
+    "kept conversation": 24000
+  }
+}

@@ -1,0 +1,217 @@
+//! What Ovra puts in an agent's prompt stays within
+//! `agents/roles/prompt-budget.json` (`docs/specs/prompt-budget.md`): each
+//! role's fixed instructions, and the Coordinator's turn with everything
+//! Ovra adds (journal, notes, plan, rules, handoff, conversation) filled to
+//! its limits. The snapshot shows each change.
+
+use std::fmt::Write as _;
+
+use super::*;
+use crate::orchestration::answer::{Turn, prompt};
+use crate::orchestration::coordinator;
+use crate::protocol::coordinator::{MemoryKind, Said};
+
+const BUDGET: &str = include_str!("../../../../../agents/roles/prompt-budget.json");
+
+/// Each role's fixed instructions, as the CLI gets them
+/// (`agent-runtime/src/launch.rs`, `aside.rs`, and this module's prompts).
+const ROLES: [(&str, &[&str]); 8] = [
+    (
+        "lead",
+        &[
+            include_str!("../../../../../agents/roles/coordinator.md"),
+            include_str!("../../../../../agents/roles/answers.md"),
+        ],
+    ),
+    (
+        "worker",
+        &[
+            include_str!("../../../../../agents/roles/worker.md"),
+            include_str!("../../../../../agents/roles/answers.md"),
+        ],
+    ),
+    (
+        "research",
+        &[
+            include_str!("../../../../../agents/roles/research.md"),
+            include_str!("../../../../../agents/roles/answers.md"),
+        ],
+    ),
+    (
+        "solo",
+        &[include_str!("../../../../../agents/roles/task.md")],
+    ),
+    (
+        "coordinator",
+        &[include_str!(
+            "../../../../../agents/roles/coordinator-answer.md"
+        )],
+    ),
+    (
+        "coordinator follow-up",
+        &[include_str!(
+            "../../../../../agents/roles/coordinator-follow.md"
+        )],
+    ),
+    (
+        "by rules",
+        &[include_str!(
+            "../../../../../agents/roles/coordinator-rules.md"
+        )],
+    ),
+    (
+        "side question",
+        &[include_str!("../../../../../agents/roles/aside.md")],
+    ),
+];
+
+/// Claude's tokens for English prose, estimated at four characters a token.
+fn tokens(text: &str) -> u64 {
+    (text.chars().count() as u64).div_ceil(4)
+}
+
+fn budget() -> serde_json::Value {
+    serde_json::from_str(BUDGET).unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn limit(budget: &serde_json::Value, group: &str, name: &str) -> u64 {
+    budget[group][name]
+        .as_u64()
+        .unwrap_or_else(|| panic!("no budget for {group}.{name}"))
+}
+
+#[test]
+fn each_role_s_instructions_stay_within_their_budget() {
+    let budget = budget();
+    let mut table = String::from("role | tokens | budget\n");
+    for (role, files) in ROLES {
+        let used: u64 = files.iter().map(|f| tokens(f)).sum();
+        let most = limit(&budget, "roles", role);
+        writeln!(table, "{role} | {used} | {most}").ok();
+        assert!(used <= most, "{role}: {used} tokens, budget {most}");
+    }
+    insta::assert_snapshot!("roles", table);
+}
+
+/// A section of the prompt, by its mark, with the marks.
+fn section<'a>(prompt: &'a str, mark: &str) -> &'a str {
+    let open = format!("<{mark}>");
+    let close = format!("</{mark}>");
+    let Some(start) = prompt.rfind(&open) else {
+        return "";
+    };
+    let end = prompt[start..]
+        .find(&close)
+        .map_or(prompt.len(), |at| start + at + close.len());
+    &prompt[start..end]
+}
+
+/// Every source Ovra reads into the Coordinator's turn, past its limits:
+/// 500 long lines, 60 long notes, a plan with 30 stops, rules files twice
+/// the cut, and long replies at the end of the conversation.
+async fn filled(fx: &Fx) -> u64 {
+    let project = ProjectId("p1".into());
+    let long = |n: usize| "word ".repeat(n);
+    for n in 0..80 {
+        let text = format!("{n} {}", long(60));
+        coordinator::remember(&fx.core, &project, MemoryKind::Fact, &text, 1);
+    }
+    for n in 0..488 {
+        coordinator::say(
+            &fx.core,
+            &project,
+            Said::You {
+                text: format!("{n} {}", long(600)),
+                context: Vec::new(),
+            },
+        );
+    }
+    for n in 0..12 {
+        coordinator::say(
+            &fx.core,
+            &project,
+            Said::Reply {
+                reply_to: n,
+                text: long(4_000),
+            },
+        );
+    }
+    let root = std::path::Path::new(ROOT);
+    fx.fs.put(root, "AGENTS.md", &long(4_000));
+    fx.fs.put(root, "CLAUDE.md", &long(4_000));
+    let mut plan = format!("Goal: {}\nDone means: {}\n", long(60), long(60));
+    for n in 0..60 {
+        writeln!(
+            plan,
+            "- Not taken: idea {n} {} \u{2014} {}",
+            long(20),
+            long(20)
+        )
+        .ok();
+    }
+    for n in 0..30 {
+        let state = if n == 0 { "now" } else { "next" };
+        writeln!(plan, "\n## Stop {n} {} ({state})", long(30)).ok();
+        for m in 0..10 {
+            writeln!(plan, "- Not taken: {m} {} \u{2014} {}", long(20), long(20)).ok();
+        }
+    }
+    fx.fs.put(root, ".ovra/plan.md", &plan);
+    crate::orchestration::plan::set_on(&fx.core, &project, true)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    coordinator::say(
+        &fx.core,
+        &project,
+        Said::You {
+            text: "What next?".into(),
+            context: Vec::new(),
+        },
+    )
+}
+
+#[tokio::test]
+async fn the_coordinator_s_turn_stays_within_its_budget_at_every_limit() {
+    let fx = fx(say()).await;
+    let reply_to = filled(&fx).await;
+    let project = ProjectId("p1".into());
+    let handoff = format!("{}\n", "word ".repeat(400)).repeat(30);
+    let new = Turn::New {
+        handoff: Some(&handoff),
+    };
+    let (new, _) = prompt(&fx.core, &project, reply_to, "What next?", &[], new)
+        .await
+        .unwrap_or_else(|| panic!("no prompt"));
+    let (kept, _) = prompt(
+        &fx.core,
+        &project,
+        reply_to,
+        "What next?",
+        &[],
+        Turn::Kept { seen: 0 },
+    )
+    .await
+    .unwrap_or_else(|| panic!("no prompt"));
+
+    // The kept conversation reads the latest lines since its last answer.
+    assert!(kept.contains("earlier lines left out)"), "{kept}");
+    let budget = budget();
+    let mut table = String::from("part | tokens | budget\n");
+    let mut check = |name: &str, used: u64| {
+        let most = limit(&budget, "coordinator_turn", name);
+        writeln!(table, "{name} | {used} | {most}").ok();
+        assert!(used <= most, "{name}: {used} tokens, budget {most}");
+    };
+    for mark in [
+        "journal",
+        "notes",
+        "handoff",
+        "ovra-facts",
+        "plan",
+        "conversation",
+    ] {
+        check(mark, tokens(section(&new, mark)));
+    }
+    check("new conversation", tokens(&new));
+    check("kept conversation", tokens(&kept));
+    insta::assert_snapshot!("coordinator_turn", table);
+}
