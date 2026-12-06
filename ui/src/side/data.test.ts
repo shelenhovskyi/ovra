@@ -4,7 +4,7 @@ import type { CoreEvent, DbEntry, DbHistory, DbInfo } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
 import { canUndo, cell, dbName, resultLine, snapshotText } from "./data";
-import { sideTabs } from "./model";
+import { railItems } from "./model";
 import TestHost from "./TestHost.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -44,7 +44,12 @@ it("says results, snapshots and cells in few words", () => {
 });
 
 it("shows Data only where there is a database: its results, the person's own statement, and Undo of a snapshot", async () => {
-  expect(sideTabs("t").map((t) => t.id)).not.toContain("data");
+  const ids = (data: boolean) =>
+    Object.values(railItems("t", { data }))
+      .flat()
+      .map((t) => t.id);
+  expect(ids(false)).not.toContain("data");
+  expect(ids(true)).toContain("data");
   const calls: { method: string; params: Record<string, unknown> }[] = [];
   const listeners: ((event: CoreEvent) => void)[] = [];
   const history: DbHistory = {
