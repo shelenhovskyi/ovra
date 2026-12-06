@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
+import { handOffs } from "../home/hand-off.svelte";
 import type { SimulatorStatus } from "../lib/protocol/simulator";
 import { CoreError, type Transport } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
@@ -33,7 +34,7 @@ it("keeps the screen and its refresh when a new status says the same", async () 
   const methods: string[] = [];
   const transport: Transport = {
     call: ((request: { method: string }) => {
-      methods.push(request.method);
+      if (request.method !== "simulator.crashes") methods.push(request.method);
       return Promise.resolve({
         type: "simulator.screen",
         data: { png: PNG, width: 9, height: 19 },
@@ -141,4 +142,50 @@ it("passes Backspace on as a key after the text typed before it", async () => {
     { kind: "text", text: "2," },
     { kind: "key", key: "backspace" },
   ]);
+});
+
+it("shows a crash that comes while the tab shows and hands it to the Coordinator", async () => {
+  vi.useFakeTimers();
+  const crash = (id: string) => ({
+    id,
+    time: "2026-12-06 18:00:01.00 +0000",
+    app: "Demo",
+    bundle: "com.example.demo",
+    exception: "EXC_BREAKPOINT (SIGTRAP)",
+    reason: "Fatal error: Index out of range",
+    frames: ["Demo ListView.body.getter + 120"],
+  });
+  let reports = [crash("old.ips")];
+  const transport: Transport = {
+    call: ((request: { method: string }) => {
+      if (request.method === "simulator.crashes")
+        return Promise.resolve({ type: "simulator.crashes", data: { crashes: reports } });
+      return Promise.resolve({ type: "simulator.screen", data: { png: PNG, width: 9, height: 19 } });
+    }) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  app = mount(TestHost, { target: document.body, props: { transport, workspace: new Workspace(), status: running() } });
+  await vi.advanceTimersByTimeAsync(0);
+  flushSync();
+  const line = () => document.querySelector('[data-testid="simulator-crash"]');
+  // One from before the tab opened is not shown.
+  await vi.advanceTimersByTimeAsync(3000);
+  flushSync();
+  expect(line()).toBeNull();
+  reports = [crash("new.ips"), crash("old.ips")];
+  await vi.advanceTimersByTimeAsync(3000);
+  flushSync();
+  expect(line()?.textContent).toContain("Demo crashed: EXC_BREAKPOINT (SIGTRAP)");
+  [...document.querySelectorAll("button")].find((b) => b.textContent === "Ask the agent to fix")?.click();
+  flushSync();
+  expect(handOffs.waiting).toEqual({
+    text: "An app crashed on the iPhone 16 simulator (EXC_BREAKPOINT (SIGTRAP)). Read the report with simulator_crashes and fix it.",
+    how: "coordinator",
+  });
+  expect(line()).toBeNull();
+  // Not again on the next read.
+  await vi.advanceTimersByTimeAsync(3000);
+  flushSync();
+  expect(line()).toBeNull();
+  handOffs.waiting = null;
 });

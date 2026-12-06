@@ -6,6 +6,7 @@
 import type { DeviceId, SimInput, SimScreen, SimulatorStatus } from "../lib/protocol/simulator";
 import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
+import CrashLine from "./CrashLine.svelte";
 import { gesture, pressed, shownDevice, TEXT_FLUSH, typed } from "./model";
 
 let { status, project, onchanged }: { status: SimulatorStatus; project: string | null; onchanged: () => void } =
@@ -243,6 +244,7 @@ $effect(() => () => clearTimeout(flush));
       >
       <button type="button" class="btn quiet sm" onclick={() => void stop(device.id)}>Stop</button>
     </div>
+    <CrashLine device={device.id} name={device.name} />
     {#if !status.touch}<p class="line" data-testid="simulator-axe">
         {#if installing}Installing AXe with Homebrew…{:else}Taps and typing need AXe.
           <button
