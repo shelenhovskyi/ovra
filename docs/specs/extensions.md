@@ -349,6 +349,74 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
 - Access > What leaves this computer lists each background extension with
   its hosts and events.
 
+### Agent tools, log sources and a side tab
+
+Owner 2026-12-06 (items 39 and 34–38 of the agent tools page): an
+extension may give agents tools, give the Logs tab a source and give
+the side panel a tab, so Firebase, Docker, databases, game engines and
+notebooks become extensions instead of Ovra code.
+
+```json
+"agent_tools": [
+  {
+    "name": "emulator_logs",
+    "description": "Reads the last lines of the Firebase emulators' log.",
+    "run": { "program": "tail", "args": ["-n", "${lines}", "firebase-debug.log"] },
+    "inputs": [{ "name": "lines", "description": "How many lines", "type": "number", "default": "200" }],
+    "reads": true
+  }
+],
+"agent_server": { "program": "python3", "args": ["${ext}/kernel_mcp.py"] },
+"log_sources": [
+  { "name": "Emulators", "run": { "program": "firebase", "args": ["emulators:start"] } }
+],
+"side_tab": { "title": "Firebase", "entry": "tab.html" }
+```
+
+- **`agent_tools`** reach agents as the MCP server `ext_<publisher>_<name>`
+  (the id with `_` for the dot), so a tool reads
+  `mcp__ext_acme_firebase__emulator_logs`. Ovra answers that server
+  itself; `tools.json` does not change. A tool runs its program with its
+  arguments, no shell, in the caller's working folder, as the caller's
+  own commands run: in the sandbox where they run in it, with the
+  person's rights where they do not. `${<input>}` is the only placeholder
+  and stands for a whole argument; `${ext}` names the extension's folder.
+  An input value is at most 1,000 bytes, holds no control or invisible
+  character and cannot start with `-`. Output: stdout and stderr, at most
+  64 KiB, cut off after 120 s, wrapped as untrusted text like
+  `server_logs`. Names are `[a-z][a-z0-9_]` up to 40, descriptions one
+  line up to 120 characters; tools load per extension and on demand
+  (Claude's tool search), never all at start.
+- A tool with `"reads": true` runs without asking at every level: the
+  person allowed exactly that line when they allowed the extension.
+  Others are decided like any MCP tool by the task's access (asked,
+  Always allow per tool or per extension).
+- **`agent_server`**: the extension's own MCP server (stdio), passed to
+  each agent's session under `ext_<publisher>_<name>_mcp`; its tools are
+  decided like any other MCP server's. It starts with the agent's rights.
+- Agent tools and servers reach only workers and a task's own agent in a
+  trusted project where the extension is on; never a coordinator or a
+  research session. A project's own MCP server cannot take a name that
+  starts with `ext_`.
+- **`log_sources`**: a command whose output is a source in the side
+  Logs tab (`docs/specs/logs.md`, stream S3); the person starts and
+  stops it there, it runs with the person's rights in the project's
+  folder like a palette command, and agents read it with the Logs tools.
+  Until the Logs tab lands, `ext.log_sources` only lists them.
+- **`side_tab`**: a screen (level 4 rules, its own webview, served path
+  and CSP) shown as a side panel tab with the extension's title. It
+  opens no file: its bridge has no file. Like every screen it works
+  only where screens are offered.
+- Sentences: "Gives agents the tool "emulator_logs". It runs `tail -n
+  <lines> firebase-debug.log` in the task's folder without asking." (or
+  "when the task's access allows it"); "Gives agents the tools of the
+  MCP server `python3 <extension>/kernel_mcp.py`, which runs with the
+  agent's rights."; "Adds "Emulators" to Logs. It runs `firebase
+  emulators:start` in the project's folder when you start it."; "Adds the
+  side tab "Firebase". It sees no file."
+- Reach: a new tool, server, source or tab; any change to a program,
+  argument or input; `reads` turned on; a changed tab entry.
+
 ## Install, update, remove
 
 - **Settings > Extras > Extensions** (a page inside Extras; no new group).
@@ -396,21 +464,66 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
   on its page. Levels 2 and 3 and the background need a trusted project;
   a screen (level 4) works in any project, since it sees only the opened
   file.
-- Agents never install, turn on or change extensions; `tools.json` gets no
-  tool for them.
+- Agents never install or turn on extensions, and change only their own
+  draft ("Live extensions" below); `tools.json` gets `ext_check`,
+  `ext_try` and `ext_logs` for workers.
 - Remote windows (ADR 0016), the phone (ADR 0014) and headless mode show
   no extension screens in v1. Settings values are the extension's data:
   they never reach the sentences shown at Add.
 
 ## Rules from the owner's principles
 
-- An extension adds no place: no top-bar item, no list group, no side tab,
-  no Settings group, no badge or count. Anything it needs from the person
-  goes to the one Needs you list.
+- An extension adds no place but its own `side_tab` (owner 2026-12-06):
+  no top-bar item, no list group, no Settings group, no badge or count.
+  Anything it needs from the person goes to the one Needs you list.
 - No marketplace, no downloads, no VS Code or Open VSX extensions, no
   themes, no UI translations, no inline AI completion.
 - Ovra never shows "Extensions" anywhere until one is added, besides its
   page in Extras.
+
+## Live extensions: made by an agent
+
+Owner 2026-12-06 (items 34–38). The person describes what they want; an
+agent builds and tests the extension; it works without restarting Ovra.
+
+- **Create extension…** sits on the Extensions page, in the palette and
+  in the Terminal's menu on a command line ("Create extension for
+  `firebase`…"). It opens the new-task box with the "Extension maker"
+  template: what the manifest holds, the levels, examples, and the
+  person's words. The task is an ordinary task in the open project.
+- **The draft** is the folder `.ovra/extensions/<id>/` in the task's
+  copy. The agent may write only there for extensions: Ovra's
+  extensions folder stays out of every agent's reach, and an accepted
+  extension's files never change under it. This is the one loosening of
+  "agents cannot change extensions": an agent changes its own draft.
+- `ext_check {folder}` runs the manifest checks of Add and answers the
+  sentences the person will read. Nothing runs.
+- `ext_try {folder, tool?, command?, input?}` first makes the draft live:
+  the person gets one card in the task ("<Name> (draft) wants to: …" with
+  the sentences, Allow / Deny), never from the phone. After Allow the
+  draft is on for that task's project: its tools, commands and sources
+  work at once. Then `ext_try` runs the tool or palette command the way
+  the person would (output back to the agent, 120 s, 64 KiB).
+- **Live reload**: Ovra reads a live draft from its folder at each use
+  and hashes it. A change that adds no reach is taken at once (the
+  palette, tools and tab pick it up; a tab reloads). A change that adds
+  reach turns the draft off and the next `ext_try` asks with a card that
+  holds only the new sentences.
+- `ext_logs {folder}` gives the agent the end of the draft's own runs
+  (tools, commands, sources). `ext_event {folder, name}` and
+  `ext_screen {folder}` follow with background and screen drafts.
+- **Where it lives**: "In this project" (the default for a task: the
+  draft is kept with the task's changes, in `.ovra/extensions/<id>/`)
+  or "For me" (Add from that folder copies it into
+  `<data>/extensions/<id>/`, seen in every project). Anybody who opens a
+  project with `.ovra/extensions/` sees "This project brings Firebase ·
+  Add" on the Extensions page; nothing in it runs until they press Add.
+- **The page** of a live draft shows Draft, Edit with agent (a new task
+  with the folder as context), Open folder, Keep for me. A kept version
+  stays in `<data>/extensions/.versions/<id>/` for Undo of the next
+  update.
+- Agents still never press Add or Allow, turn an extension on, or change
+  one the person added.
 
 ## Code
 

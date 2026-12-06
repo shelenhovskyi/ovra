@@ -90,3 +90,33 @@ like ADR 0007 servers.
   and `crates/lsp` refuses one it did not allow.
 - The Decision's "only through the sandbox" and "only in the platform
   sandbox, never without one" read with this amendment.
+
+## Amendment (2026-12-06): agent side and live drafts
+
+Owner 2026-12-06 took items 34–39 of the agent tools page, with the two
+loosenings they hold (`docs/specs/extensions.md`, "Agent tools, log
+sources and a side tab" and "Live extensions").
+
+- **Level 1 opens to extensions.** An extension may bring
+  `agent_tools` (a program with arguments, no shell, run like the
+  calling agent's own commands: in the sandbox where those are, else
+  with the person's rights), an `agent_server` (its own MCP server, with
+  the agent's rights), `log_sources` (commands whose output the Logs tab
+  shows) and one `side_tab` (a screen with no file, under level 4's
+  rules). Agents get them as the MCP server `ext_<publisher>_<name>`,
+  which Ovra answers itself, and `ext_<publisher>_<name>_mcp`;
+  `tools.json` is unchanged by them. A tool marked `reads` runs unasked,
+  since the person allowed its exact line; every other one is decided by
+  the task's access like any MCP tool. They reach workers and task
+  agents only, in trusted projects where the extension is on.
+- **Agents change their own draft.** "Agents cannot install or change
+  extensions" now reads: agents never press Add or Allow, never turn an
+  extension on and never change one the person added; a worker changes
+  the draft in its own task copy (`.ovra/extensions/<id>/`). The draft
+  runs only after the person's Allow on a card with its sentences; a
+  later change that adds reach turns it off until a card with the new
+  sentences is allowed, and one that adds none is taken at once without
+  a restart.
+- "An extension adds no place" gains one exception: its `side_tab`.
+- New worker tools `ext_check`, `ext_try` and `ext_logs` go in
+  `tools.json` (security code, reviewer).
