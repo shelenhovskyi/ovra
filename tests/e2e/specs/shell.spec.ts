@@ -131,6 +131,19 @@ test("the project name switches projects, each open one is a block, closing one 
   const list = page.getByRole("navigation", { name: "Tasks" });
   const blocks = list.getByRole("region");
   await expect(blocks).toHaveCount(2);
+  // Each head's name and Coordinator line run to the chevron: no hidden button keeps room between them.
+  const gaps = await list.locator(".head").evaluateAll((heads) =>
+    heads.map((head) => {
+      const text = head.querySelector(".two")?.getBoundingClientRect();
+      const next = head.querySelector('[data-testid="plan-ring"], .fold')?.getBoundingClientRect();
+      return text && next ? Math.round(next.left - text.right) : -1;
+    }),
+  );
+  expect(gaps).toHaveLength(2);
+  for (const gap of gaps) {
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThanOrEqual(12);
+  }
   await page.reload();
   await expect(name).toContainText(basename(second));
   await expect(centre).toBeVisible();

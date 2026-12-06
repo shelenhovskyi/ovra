@@ -230,18 +230,25 @@ $effect(() => {
           <span class="visually-hidden">{WORD[top]}</span>
         {/if}
       </button>
-      {#if !folded}<PlanRing project={project.id} onopen={() => oncoordinator?.()} />{/if}
-      <button type="button" class="more" aria-label="More for {project.name}" title="More" onclick={(event) => onheadmenu(event)}
-        ><Icon name="more" small /></button
-      >
-      <button
-        type="button"
-        class="fold"
-        aria-expanded={!folded}
-        aria-label="{folded ? 'Unfold' : 'Fold'} {project.name}"
-        title={folded ? "Unfold" : "Fold"}
-        onclick={onfold}><span class="chevron" aria-hidden="true"><Icon name="chevron" small /></span></button
-      >
+      <!-- More shows over the name's end under the pointer or focus and keeps no room of its own, so the name runs to the ring or the chevron (owner, 2026-12-06). -->
+      <span class="end">
+        <button
+          type="button"
+          class="more"
+          aria-label="More for {project.name}"
+          title="More"
+          onclick={(event) => onheadmenu(event)}><Icon name="more" small /></button
+        >
+        {#if !folded}<PlanRing project={project.id} onopen={() => oncoordinator?.()} />{/if}
+        <button
+          type="button"
+          class="fold"
+          aria-expanded={!folded}
+          aria-label="{folded ? 'Unfold' : 'Fold'} {project.name}"
+          title={folded ? "Unfold" : "Fold"}
+          onclick={onfold}><span class="chevron" aria-hidden="true"><Icon name="chevron" small /></span></button
+        >
+      </span>
     </div>
   {/if}
   {#if !folded || !head}
@@ -333,7 +340,6 @@ $effect(() => {
     border-radius: var(--r-sm);
     cursor: pointer;
   }
-  .more:hover,
   .fold:hover {
     background: var(--s3);
   }
@@ -446,22 +452,43 @@ $effect(() => {
   .done[aria-expanded="false"] .chevron {
     transform: rotate(-90deg);
   }
-  .more {
-    display: grid;
+  .end {
+    position: relative;
+    display: flex;
     flex: none;
+    align-items: center;
+    gap: 2px;
+  }
+  /* More lies over the end of the name, right before the ring or the chevron,
+     in the head's own fill, so it takes no width while hidden. */
+  .more {
+    position: absolute;
+    top: 50%;
+    right: calc(100% + 2px);
+    display: grid;
     place-items: center;
     width: var(--row);
     height: var(--row);
     color: var(--text-2);
-    background: transparent;
+    background: var(--s2);
     border: 0;
     border-radius: var(--r-sm);
     cursor: pointer;
     opacity: 0;
+    transform: translateY(-50%);
+  }
+  .head:has(.who:hover) .more {
+    background: var(--s3);
+  }
+  .head:has(.who[aria-current="page"]) .more {
+    background: var(--sel);
   }
   .head:hover .more,
   .more:focus-visible {
     opacity: 1;
+  }
+  .head .more:hover {
+    background: var(--s3);
   }
   .rows {
     position: relative;
