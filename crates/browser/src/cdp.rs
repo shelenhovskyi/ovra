@@ -20,9 +20,10 @@ pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The largest message read: a full-page screenshot in base64 fits.
 const MESSAGE_LIMIT: u64 = 256 << 20;
-/// The deepest nesting read. V8 sends heap profiles as trees up to its
-/// stack depth, deeper than serde_json's default limit of 128.
-const DEPTH_LIMIT: usize = 1000;
+/// The deepest nesting read: a heap profile is a tree as deep as the
+/// stacks V8 samples (128 frames, two levels each, in an envelope), past
+/// serde_json's default of 128. Kept low enough for a debug build's stack.
+const DEPTH_LIMIT: usize = 400;
 
 /// A message Chromium sent on its own, for the page of `session` or (when
 /// `None`) for the browser.
@@ -193,7 +194,7 @@ impl Cdp {
 
 /// A message, if it is JSON nested at most `DEPTH_LIMIT` deep.
 fn parse(message: &[u8]) -> Option<Value> {
-    let (mut depth, mut deepest, mut text, mut escaped) = (0usize, 0usize, false, false);
+    let (mut depth, mut text, mut escaped) = (0usize, false, false);
     for &b in message {
         match (text, escaped, b) {
             (true, true, _) => escaped = false,
@@ -203,18 +204,23 @@ fn parse(message: &[u8]) -> Option<Value> {
             (false, _, b'"') => text = true,
             (false, _, b'{' | b'[') => {
                 depth += 1;
-                deepest = deepest.max(depth);
+                if depth > DEPTH_LIMIT {
+                    return None;
+                }
             }
             (false, _, b'}' | b']') => depth = depth.saturating_sub(1),
             _ => {}
         }
     }
-    if deepest > DEPTH_LIMIT {
-        return None;
-    }
     let mut reader = serde_json::Deserializer::from_slice(message);
     reader.disable_recursion_limit();
-    reader.into_iter::<Value>().next()?.ok()
+    let mut values = reader.into_iter::<Value>();
+    let value = values.next()?.ok()?;
+    // Nothing but white space after it, as `from_slice` wants.
+    message[values.byte_offset()..]
+        .iter()
+        .all(u8::is_ascii_whitespace)
+        .then_some(value)
 }
 
 /// The id of an answer, from its start as Chromium writes it: `{"id":7,`.
@@ -385,11 +391,32 @@ mod tests {
         );
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn an_answer_too_deep_to_read_fails_its_call_at_once() {
+        let (read, write, mut peer) = pair();
+        let (cdp, _events) = Cdp::start(read, write);
+        let call =
+            tokio::spawn(
+                async move { cdp.call(None, "HeapProfiler.stopSampling", json!({})).await },
+            );
+        let asked = peer.next().await.expect("asked");
+        let mut deep = json!(0);
+        for _ in 0..DEPTH_LIMIT {
+            deep = json!([deep]);
+        }
+        peer.answer(asked.id, deep).await;
+        let started = tokio::time::Instant::now();
+        let failed = call.await.ok().and_then(Result::err).map(|e| e.message);
+        assert!(failed.is_some_and(|m| m.contains("could not be read")));
+        assert!(started.elapsed() < CALL_TIMEOUT);
+    }
+
     #[test]
     fn deep_messages_read_up_to_the_limit_and_unread_answers_keep_their_id() {
         let nested =
             |n: usize| format!(r#"{{"id":7,"result":{}0{}}}"#, "[".repeat(n), "]".repeat(n));
         assert!(parse(nested(300).as_bytes()).is_some());
+        assert!(parse(br#"{"id":1} {"id":2}"#).is_none());
         assert!(parse(nested(DEPTH_LIMIT + 1).as_bytes()).is_none());
         assert!(parse(br#"{"a":"[[[[\"]]"}"#).is_some());
         assert_eq!(answered(nested(DEPTH_LIMIT + 1).as_bytes()), Some(7));
