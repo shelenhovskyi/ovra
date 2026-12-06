@@ -256,7 +256,7 @@ pub(crate) fn session_args(
     match ide {
         Some(ToolRole::Coordinator) => args.extend([
             "--tools",
-            "Read,Grep,Glob",
+            "Read,Grep,Glob,ToolSearch",
             "--append-system-prompt",
             COORDINATOR_PROMPT,
         ]),
@@ -650,7 +650,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             after(ToolRole::Coordinator, "--tools").as_deref(),
-            Some("Read,Grep,Glob")
+            Some("Read,Grep,Glob,ToolSearch")
         );
     }
 
