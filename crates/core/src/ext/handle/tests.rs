@@ -131,6 +131,7 @@ async fn a_new_extension_asks_and_is_on_once_added() {
         "off_here": false,
         "state": "ready",
         "needs_sandbox": false,
+        "unsandboxed": false,
         "screens_off": "app"
       }
     ]

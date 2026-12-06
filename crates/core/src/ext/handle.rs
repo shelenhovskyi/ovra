@@ -103,6 +103,7 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
             Ok((Response::Ext(ExtResponse::List(rows)), false))
         }
         ExtRequest::Inspect { folder } => {
+            let no_sandbox = core.language_servers().sandbox().is_none();
             let read = service.inspect(absolute(&folder)?)?;
             let prior = service.accepted()?.extensions.remove(&read.manifest.id);
             let m = &read.manifest;
@@ -116,20 +117,29 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
                     hash: read.hash.clone(),
                     replaces: prior.as_ref().map(|p| p.manifest.version.clone()),
                     asks: prior.is_none_or(|p| adds_reach(&p.manifest, m)),
+                    needs_sandbox: no_sandbox && sandboxed(m),
                 })),
                 false,
             ))
         }
-        ExtRequest::Add { folder, hash } => {
+        ExtRequest::Add {
+            folder,
+            hash,
+            unsandboxed,
+        } => {
             let added = service.add(absolute(&folder)?, &hash)?;
             let mut accepted = service.accepted()?;
             let id = added.manifest.id.clone();
             // An update keeps where the person turned it off; one that
             // brings more was read and pressed again, so it keeps them too.
-            let (on, off_in) = accepted
-                .extensions
-                .remove(&id)
-                .map_or((true, Default::default()), |p| (p.on, p.off_in));
+            // "Run without the sandbox" is asked again with more reach.
+            let (on, off_in, unsandboxed) = accepted.extensions.remove(&id).map_or(
+                (true, Default::default(), unsandboxed),
+                |p| {
+                    let kept = p.unsandboxed && !adds_reach(&p.manifest, &added.manifest);
+                    (p.on, p.off_in, unsandboxed || kept)
+                },
+            );
             accepted.extensions.insert(
                 id.clone(),
                 AcceptedExt {
@@ -137,7 +147,7 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
                     manifest: added.manifest,
                     on,
                     off_in,
-                    unsandboxed: false,
+                    unsandboxed,
                 },
             );
             service.set_accepted(&accepted)?;
@@ -172,6 +182,10 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
         }
         ExtRequest::Set { id, on } => {
             change(service, &id, |ext| ext.on = on)?;
+            Ok((ok(), true))
+        }
+        ExtRequest::SetUnsandboxed { id, on } => {
+            change(service, &id, |ext| ext.unsandboxed = on)?;
             Ok((ok(), true))
         }
         ExtRequest::SetHere { id, project, on } => {
@@ -237,7 +251,8 @@ fn state_of(read: Option<&Result<ExtFolder, String>>, accepted: Option<&Accepted
     }
 }
 
-/// Whether `m` brings what runs only in the sandbox.
+/// Whether `m` brings programs, which run without a sandbox only by the
+/// person's choice.
 fn sandboxed(m: &Manifest) -> bool {
     !m.languages.is_empty()
         || !m.formatters.is_empty()
@@ -267,6 +282,7 @@ fn list(
                     let m = folder.manifest;
                     ExtRow {
                         needs_sandbox: no_sandbox && sandboxed(&m),
+                        unsandboxed: record.is_some_and(|r| r.unsandboxed),
                         screens_off: screens.off().filter(|_| !m.viewers.is_empty()),
                         sentences: sentences(&m),
                         id,
@@ -291,6 +307,7 @@ fn list(
                     off_here,
                     state,
                     needs_sandbox: false,
+                    unsandboxed: record.is_some_and(|r| r.unsandboxed),
                     screens_off: None,
                     problem: Some(problem),
                 },

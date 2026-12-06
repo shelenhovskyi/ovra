@@ -20,9 +20,17 @@ pub enum ExtRequest {
     #[serde(rename = "ext.inspect")]
     Inspect { folder: String },
     /// Copies the folder in. `hash` is the one `ext.inspect` showed; a
-    /// folder that changed since is refused (`conflict`).
+    /// folder that changed since is refused (`conflict`). `unsandboxed`
+    /// is "Run without the sandbox" as the person set it where they
+    /// pressed Add; an update that brings nothing more keeps the earlier
+    /// choice.
     #[serde(rename = "ext.add")]
-    Add { folder: String, hash: String },
+    Add {
+        folder: String,
+        hash: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        unsandboxed: bool,
+    },
     /// Turns the extension off and moves it aside until Ovra starts again.
     #[serde(rename = "ext.remove")]
     Remove { id: String },
@@ -38,12 +46,16 @@ pub enum ExtRequest {
         project: ProjectId,
         on: bool,
     },
+    /// "Run without the sandbox": whether the extension's programs may
+    /// run where there is no sandbox; only for a `ready` one.
+    #[serde(rename = "ext.set_unsandboxed")]
+    SetUnsandboxed { id: String, on: bool },
     /// Formats `text`, the shown text of the file at `path`, with the
     /// first formatter installed for it (level 2): the formatted text, or
     /// `None` when no formatter is known for it; `not_found` names one
     /// known but not installed and its install line. Only for a trusted
-    /// project and only with the sandbox: `forbidden` or `unavailable`
-    /// otherwise.
+    /// project (`forbidden` otherwise); `unavailable` for an extension's
+    /// formatter without the sandbox and without "Run without the sandbox".
     #[serde(rename = "ext.format")]
     Format {
         project: ProjectId,
@@ -52,7 +64,8 @@ pub enum ExtRequest {
     },
     /// Checks `text`, the shown text of the file at `path`, with every
     /// linter installed for it: what they report for that file. None for
-    /// an untrusted project or without the sandbox.
+    /// an untrusted project; without the sandbox, only Ovra's own and
+    /// those of extensions set to run without it.
     #[serde(rename = "ext.lint")]
     Lint {
         project: ProjectId,
@@ -123,9 +136,12 @@ pub struct ExtRow {
     /// Whether it is off in the project `ext.list` asked for.
     pub off_here: bool,
     pub state: ExtState,
-    /// Whether it brings what runs only in the sandbox (language servers,
-    /// formatters, linters) and there is no sandbox now: none of that runs.
+    /// Whether it brings programs (language servers, formatters,
+    /// linters, a background run) and there is no sandbox now: they run
+    /// only with `unsandboxed`.
     pub needs_sandbox: bool,
+    /// "Run without the sandbox", as the person set it.
+    pub unsandboxed: bool,
     /// Why its screens open nowhere here; only for one that brings screens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screens_off: Option<ScreensOff>,
@@ -188,6 +204,9 @@ pub struct Inspected {
     /// extension, or an update that brings more than they accepted. When
     /// false, the front end adds it at once.
     pub asks: bool,
+    /// As [`ExtRow::needs_sandbox`]: the Add sheet offers "Run without
+    /// the sandbox".
+    pub needs_sandbox: bool,
 }
 
 #[cfg(test)]
@@ -207,6 +226,7 @@ mod tests {
             off_here: false,
             state: ExtState::Ready,
             needs_sandbox: true,
+            unsandboxed: true,
             screens_off: Some(ScreensOff::App),
             problem: None,
         };
@@ -220,6 +240,7 @@ mod tests {
             off_here: true,
             state: ExtState::Unreadable,
             needs_sandbox: false,
+            unsandboxed: false,
             screens_off: None,
             problem: Some("view/x is a link".into()),
         };
@@ -229,11 +250,13 @@ mod tests {
                 Request::Ext(ExtRequest::List { project: Some(p1.clone()) }),
                 Request::Ext(ExtRequest::List { project: None }),
                 Request::Ext(ExtRequest::Inspect { folder: "/home/a/csv".into() }),
-                Request::Ext(ExtRequest::Add { folder: "/home/a/csv".into(), hash: "ab12".into() }),
+                Request::Ext(ExtRequest::Add { folder: "/home/a/csv".into(), hash: "ab12".into(), unsandboxed: false }),
+                Request::Ext(ExtRequest::Add { folder: "/home/a/csv".into(), hash: "ab12".into(), unsandboxed: true }),
                 Request::Ext(ExtRequest::Remove { id: "acme.csv-table".into() }),
                 Request::Ext(ExtRequest::UndoRemove { id: "acme.csv-table".into() }),
                 Request::Ext(ExtRequest::Set { id: "acme.csv-table".into(), on: false }),
                 Request::Ext(ExtRequest::SetHere { id: "acme.csv-table".into(), project: p1.clone(), on: false }),
+                Request::Ext(ExtRequest::SetUnsandboxed { id: "acme.csv-table".into(), on: true }),
                 Request::Ext(ExtRequest::Format { project: p1.clone(), path: "src/a.py".into(), text: "x=1\n".into() }),
                 Request::Ext(ExtRequest::Lint { project: p1.clone(), path: "src/a.py".into(), text: "import os\n".into() }),
                 Request::Ext(ExtRequest::Viewers { project: p1, path: "data/a.csv".into() }),
@@ -249,6 +272,7 @@ mod tests {
                     hash: "ab12".into(),
                     replaces: Some("1.2.0".into()),
                     asks: false,
+                    needs_sandbox: true,
                 })),
                 Response::Ext(ExtResponse::Formatted(Some("x = 1\n".into()))),
                 Response::Ext(ExtResponse::Formatted(None)),

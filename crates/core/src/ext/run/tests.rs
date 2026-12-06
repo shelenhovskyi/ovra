@@ -16,6 +16,25 @@ use crate::test_path;
 const ROOT: &str = test_path!("/work/a");
 const ZIG: &str = test_path!("/picked/zig");
 
+/// Zig `version` in `folder`, its tools for `files`.
+fn put_zig(ext: &FakeExtensions, folder: &str, version: &str, files: &[&str]) {
+    let manifest = json!({
+        "id": "acme.zig",
+        "name": "Zig",
+        "version": version,
+        "languages": [{ "language": "zig", "files": files, "server": { "program": "zls" } }],
+        "formatters": [{ "name": "zig fmt", "files": files, "program": "zig", "args": ["fmt", "--stdin"] }],
+        "linters": [{
+            "name": "zlint", "files": files, "program": "zlint",
+            "args": ["${file}"], "output": "lines"
+        }]
+    });
+    ext.put_folder(
+        folder,
+        &[("ovra-extension.json", manifest.to_string().as_bytes())],
+    );
+}
+
 struct Test {
     core: Core,
     store: Arc<MemoryProjects>,
@@ -39,21 +58,7 @@ async fn setup(trusted: bool, sandbox: bool) -> Test {
     }
     let servers = Arc::new(servers);
     let ext = Arc::new(FakeExtensions::default());
-    let manifest = json!({
-        "id": "acme.zig",
-        "name": "Zig",
-        "version": "1.0.0",
-        "languages": [{ "language": "zig", "files": ["*.zig"], "server": { "program": "zls" } }],
-        "formatters": [{ "name": "zig fmt", "files": ["*.zig"], "program": "zig", "args": ["fmt", "--stdin"] }],
-        "linters": [{
-            "name": "zlint", "files": ["*.zig"], "program": "zlint",
-            "args": ["${file}"], "output": "lines"
-        }]
-    });
-    ext.put_folder(
-        ZIG,
-        &[("ovra-extension.json", manifest.to_string().as_bytes())],
-    );
+    put_zig(&ext, ZIG, "1.0.0", &["*.zig"]);
     let core = Core::builder("test")
         .projects(store.clone())
         .lsp(servers.clone())
@@ -107,6 +112,29 @@ impl Test {
     async fn call(&self, json: Value) -> Result<Response, ProtocolError> {
         let request: Request = serde_json::from_value(json).unwrap_or_else(|e| panic!("{e}"));
         self.core.handle(request).await
+    }
+
+    async fn inspect(&self, folder: &str) -> crate::protocol::ext::Inspected {
+        match self
+            .call(json!({"method": "ext.inspect", "params": {"folder": folder}}))
+            .await
+        {
+            Ok(Response::Ext(ExtResponse::Inspected(i))) => i,
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    async fn must(&self, method: &str, params: Value) {
+        let answer = self.call(json!({"method": method, "params": params})).await;
+        assert!(answer.is_ok(), "{method}: {answer:?}");
+    }
+
+    /// Zig's "Run without the sandbox" as its row shows it.
+    async fn unsandboxed(&self) -> bool {
+        match self.call(json!({"method": "ext.list", "params": {}})).await {
+            Ok(Response::Ext(ExtResponse::List(rows))) => rows[0].unsandboxed,
+            other => panic!("unexpected {other:?}"),
+        }
     }
 
     async fn format(&self, path: &str) -> Result<Option<String>, ProtocolError> {
@@ -399,4 +427,49 @@ async fn removing_an_extension_forgets_its_caches() {
     let remove = json!({"method": "ext.remove", "params": {"id": "acme.zig"}});
     t.call(remove).await.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(t.servers.forgotten_exts(), ["acme.zig"]);
+}
+
+#[tokio::test]
+async fn run_without_the_sandbox_is_the_person_s_choice_and_asked_again_with_more_reach() {
+    let t = setup(true, false).await;
+    assert!(!t.unsandboxed().await, "off by default");
+    t.must("ext.set_unsandboxed", json!({"id": "acme.zig", "on": true}))
+        .await;
+    assert!(t.unsandboxed().await);
+    let start = json!({"method": "lsp.start", "params": {"project": "p1", "language": "zig"}});
+    t.call(start).await.unwrap_or_else(|e| panic!("{e}"));
+    t.must(
+        "ext.set_unsandboxed",
+        json!({"id": "acme.zig", "on": false}),
+    )
+    .await;
+    assert!(
+        t.servers.started()[0].stopped(),
+        "it no longer runs unsandboxed"
+    );
+
+    // An update that brings nothing more keeps the choice ...
+    t.must("ext.set_unsandboxed", json!({"id": "acme.zig", "on": true}))
+        .await;
+    let v2 = test_path!("/picked/zig-2");
+    put_zig(&t.ext, v2, "1.1.0", &["*.zig"]);
+    let seen = t.inspect(v2).await;
+    assert!(!seen.asks && seen.needs_sandbox);
+    t.must("ext.add", json!({"folder": v2, "hash": seen.hash}))
+        .await;
+    assert!(t.unsandboxed().await);
+    // ... one that brings more asks it again, off unless set at Add.
+    let v3 = test_path!("/picked/zig-3");
+    put_zig(&t.ext, v3, "1.2.0", &["*.zig", "*.zon"]);
+    let seen = t.inspect(v3).await;
+    assert!(seen.asks);
+    t.must("ext.add", json!({"folder": v3, "hash": seen.hash}))
+        .await;
+    assert!(!t.unsandboxed().await);
+    let add = json!({"folder": v3, "hash": seen.hash, "unsandboxed": true});
+    t.must("ext.add", add).await;
+    assert!(t.unsandboxed().await);
+    // With a sandbox there is nothing to ask at Add.
+    let t = setup(true, true).await;
+    assert!(!t.inspect(ZIG).await.needs_sandbox);
 }

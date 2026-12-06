@@ -149,6 +149,7 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "ext.inspect", "params": {"folder": "/x"}}),
         json!({"method": "ext.add", "params": {"folder": "/x", "hash": "h"}}),
         json!({"method": "ext.set", "params": {"id": "acme.x", "on": true}}),
+        json!({"method": "ext.set_unsandboxed", "params": {"id": "acme.x", "on": true}}),
         json!({"method": "ext.remove", "params": {"id": "acme.x"}}),
     ];
     for value in refused {

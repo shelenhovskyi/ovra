@@ -23,8 +23,10 @@ export type ExtRow = {
   /** Whether it is off in the project `ext.list` asked for. */
   off_here: boolean;
   state: ExtState;
-  /** It brings language servers, formatters or linters and there is no sandbox now: none of them runs. */
+  /** It brings programs (language servers, formatters, linters, a background run) and there is no sandbox now: they run only with `unsandboxed`. */
   needs_sandbox: boolean;
+  /** "Run without the sandbox", as the person set it. */
+  unsandboxed: boolean;
   /** Why its screens open nowhere here: `app`, headless mode; `not_here`, the app on a system not checked yet. Only for one that brings screens. */
   screens_off?: "app" | "not_here";
   problem?: string;
@@ -61,27 +63,34 @@ export type ExtInspected = {
   replaces?: string;
   /** Whether the person must read the sentences and press Add; when false, add at once. */
   asks: boolean;
+  /** As `ExtRow.needs_sandbox`: the Add sheet offers "Run without the sandbox". */
+  needs_sandbox: boolean;
 };
 
 export type ExtRequest =
   | { method: "ext.list"; params: { project?: ProjectId } }
   /** Reads the folder (an absolute path) without copying it. */
   | { method: "ext.inspect"; params: { folder: string } }
-  /** `hash` is the one `ext.inspect` showed; a folder that changed since is refused (`conflict`). */
-  | { method: "ext.add"; params: { folder: string; hash: string } }
+  /**
+   * `hash` is the one `ext.inspect` showed; a folder that changed since is refused (`conflict`).
+   * `unsandboxed`: "Run without the sandbox" as set at Add; an update that brings nothing more keeps the earlier choice.
+   */
+  | { method: "ext.add"; params: { folder: string; hash: string; unsandboxed?: boolean } }
   | { method: "ext.remove"; params: { id: string } }
   | { method: "ext.undo_remove"; params: { id: string } }
   /** The row's switch; only for a `ready` one. */
   | { method: "ext.set"; params: { id: string; on: boolean } }
   /** "Off in this project", inverted: `on` is whether it is on in `project`. */
   | { method: "ext.set_here"; params: { id: string; project: ProjectId; on: boolean } }
+  /** "Run without the sandbox": whether its programs may run where there is no sandbox; only for a `ready` one. */
+  | { method: "ext.set_unsandboxed"; params: { id: string; on: boolean } }
   /**
    * Formats the shown `text` of `path` with the first formatter installed for it; null when none is known for it.
    * `not_found` names one known but not installed and its install line; `forbidden` for an untrusted project,
-   * `unavailable` without the sandbox.
+   * `unavailable` for an extension's formatter without the sandbox and without "Run without the sandbox".
    */
   | { method: "ext.format"; params: { project: ProjectId; path: string; text: string } }
-  /** What every linter installed for `path` reports about the shown `text`; none when untrusted or without the sandbox. */
+  /** What every linter installed for `path` reports about the shown `text`; none when untrusted. */
   | { method: "ext.lint"; params: { project: ProjectId; path: string; text: string } }
   /** The screens extensions on in `project` offer for `path`; none where screens are not offered. */
   | { method: "ext.viewers"; params: { project: ProjectId; path: string } };

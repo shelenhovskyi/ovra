@@ -19,6 +19,7 @@ const CSV: ExtRow = {
   off_here: false,
   state: "ready",
   needs_sandbox: false,
+  unsandboxed: false,
 };
 
 const SEEN: ExtInspected = {
@@ -29,6 +30,7 @@ const SEEN: ExtInspected = {
   sentences: CSV.sentences,
   hash: "ab12",
   asks: true,
+  needs_sandbox: false,
 };
 
 let cleanup: (() => void) | null = null;
