@@ -45,6 +45,6 @@ person can turn on when an agent first needs it. Details:
 - Fewer false asks and far less of Ovra's own rule code; the classifier
   can be wrong both ways, and Ovra follows its updates.
 - Auto needs a model and account where auto mode is available; elsewhere
-  the session falls back to Work alone's rules and says so.
+  the session falls back to Full access's rules (owner, 2026-12-06).
 - Running `claude` with its own permission mode keeps ADR 0006: the binary
   runs unmodified.
