@@ -340,7 +340,10 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
   where ("Sends the project's name and the saved file's path to
   api.wakatime.com when you save a file"). One JSON event on
   stdin per run; at most one run at a time per extension, events in
-  between are folded into the next run's list; cut off after 10 s. Output
+  between are folded into the next run's list; cut off after 10 s. The
+  cut-off covers what is still running when the command is cut off;
+  without the sandbox, children a command leaves after it exits on its own
+  are not tracked. Output
   is ignored; a failure writes one Activity line under the extension and
   turns it off after five failures in a row.
 - Access > What leaves this computer lists each background extension with
