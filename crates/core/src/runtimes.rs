@@ -12,8 +12,8 @@ use crate::protocol::agents::{
 use crate::protocol::catalog::Plugin;
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
-    AgentHost, AgentRuntime, AgentSpec, BoxFuture, MarketListing, PluginAccount, ProfileNetwork,
-    Result, RunningAgent,
+    AgentHost, AgentRuntime, AgentSpec, BoxFuture, CloudSend, CloudSession, CloudStart,
+    MarketListing, PluginAccount, ProfileNetwork, Result, RunningAgent,
 };
 
 /// Forwards each call to the runtime of its provider. Where two runtimes
@@ -220,6 +220,21 @@ impl AgentRuntime for AgentRuntimes {
         match self.of(spec.agent) {
             Some(runtime) => runtime.ask_once(spec),
             None => Box::pin(async move { Err(unknown(spec.agent)) }),
+        }
+    }
+
+    /// Claude's runtime starts its cloud sessions (ADR 0034).
+    fn cloud_start(&self, start: CloudStart) -> BoxFuture<'_, Result<CloudSession>> {
+        match self.of(AgentKind::Claude) {
+            Some(runtime) => runtime.cloud_start(start),
+            None => Box::pin(async { Err(unknown(AgentKind::Claude)) }),
+        }
+    }
+
+    fn cloud_send(&self, send: CloudSend) -> BoxFuture<'_, Result<()>> {
+        match self.of(AgentKind::Claude) {
+            Some(runtime) => runtime.cloud_send(send),
+            None => Box::pin(async { Err(unknown(AgentKind::Claude)) }),
         }
     }
 

@@ -408,6 +408,46 @@ async fn remote_url(git: &Path, root: &Path, remote: &str) -> Result<Option<Stri
     Ok(url.success.then_some(url.stdout))
 }
 
+/// The most branches `heads` reports, and the longest message `message`
+/// returns.
+const MAX_HEADS: usize = 500;
+const MAX_MESSAGE: usize = 64 << 10;
+
+/// `git ls-remote --heads <remote> refs/heads/<prefix>*`, as
+/// `(branch, commit)`; lines that are not a branch and a full commit id
+/// are left out.
+async fn list_heads(
+    git: &Path,
+    root: &Path,
+    remote: &str,
+    prefix: &str,
+) -> Result<Vec<(String, String)>> {
+    parse::remote(remote)?;
+    // A prefix is a branch name's first folders: `claude/`, never a pattern.
+    let folders = prefix.strip_suffix('/').unwrap_or_default();
+    parse::branch(folders)?;
+    let pattern = format!("refs/heads/{prefix}*");
+    let args = ["-c", no_hooks(), "ls-remote", "--heads", remote, &pattern];
+    let listed = run(git, root, "git ls-remote", &args, None, GIT_TIMEOUT).await?;
+    if !listed.success {
+        return Err(failed("git ls-remote", &listed));
+    }
+    Ok(listed
+        .stdout
+        .lines()
+        .filter_map(|line| {
+            let (commit, name) = line.split_once('\t')?;
+            let branch = name.strip_prefix("refs/heads/")?;
+            parse::object_id(commit).ok()?;
+            parse::branch(branch).ok()?;
+            branch
+                .starts_with(prefix)
+                .then(|| (branch.to_owned(), commit.to_owned()))
+        })
+        .take(MAX_HEADS)
+        .collect())
+}
+
 /// Fetches `branch` of `remote` into the ref `into` and returns its commit.
 async fn fetch_into(
     git: &Path,
@@ -449,6 +489,36 @@ impl Forge for GhForge {
         branch: String,
     ) -> BoxFuture<'_, Result<String>> {
         Box::pin(async move { self.fetch_branch(&root, &remote, &branch).await })
+    }
+
+    fn heads(
+        &self,
+        root: PathBuf,
+        remote: String,
+        prefix: String,
+    ) -> BoxFuture<'_, Result<Vec<(String, String)>>> {
+        Box::pin(async move { list_heads(&self.git()?, &root, &remote, &prefix).await })
+    }
+
+    fn message(&self, root: PathBuf, commit: String) -> BoxFuture<'_, Result<String>> {
+        Box::pin(async move {
+            parse::object_id(&commit)?;
+            let git = self.git()?;
+            let args = ["show", "-s", "--no-show-signature", "--format=%B", &commit];
+            let shown = run(&git, &root, "git show", &args, None, GH_TIMEOUT).await?;
+            if !shown.success {
+                return Err(failed("git show", &shown));
+            }
+            let mut text = shown.stdout;
+            if text.len() > MAX_MESSAGE {
+                let mut end = MAX_MESSAGE;
+                while !text.is_char_boundary(end) {
+                    end -= 1;
+                }
+                text.truncate(end);
+            }
+            Ok(text)
+        })
     }
 
     fn push(

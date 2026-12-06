@@ -6,6 +6,7 @@
 
 mod aside;
 mod claude_lists;
+mod cloud;
 mod contain;
 mod conversations;
 mod crossing;
@@ -341,6 +342,17 @@ impl AgentRuntime for ClaudeCli {
         }
         let executable = spec.executable.clone().or_else(|| self.executable.clone());
         Box::pin(aside::answer(executable, self.sandbox.clone(), spec))
+    }
+
+    fn cloud_start(
+        &self,
+        start: ovra_core::services::CloudStart,
+    ) -> BoxFuture<'_, Result<ovra_core::services::CloudSession>> {
+        Box::pin(cloud::start(self.executable.clone(), start))
+    }
+
+    fn cloud_send(&self, send: ovra_core::services::CloudSend) -> BoxFuture<'_, Result<()>> {
+        Box::pin(cloud::send(self.executable.clone(), send))
     }
 
     fn ask_once(&self, mut spec: AgentSpec) -> BoxFuture<'_, Result<String>> {

@@ -751,3 +751,38 @@ async fn event_schedules_only_read_labelled_issues_and_my_pull_requests() {
     ];
     assert_eq!(fake.calls(), [list.to_vec()]);
 }
+
+#[tokio::test]
+async fn heads_lists_only_the_branches_under_the_prefix_and_message_reads_one() {
+    let repo = Repo::new();
+    let main = repo.remote_branch("main");
+    let cloud =
+        repo.commit("work\n\nClaude-Session: https://claude.ai/code/session_1\nOvra-Part: done");
+    git(
+        &repo.work,
+        &["push", "-q", "origin", "HEAD:refs/heads/claude/fix-ab12cd"],
+    );
+    git(
+        &repo.work,
+        &["push", "-q", "origin", "HEAD:refs/heads/claudex"],
+    );
+    let forge = repo.forge();
+    let heads = forge.heads(repo.work.clone(), "origin".into(), "claude/".into());
+    assert_eq!(
+        ok(heads.await),
+        [("claude/fix-ab12cd".to_owned(), cloud.clone())]
+    );
+    let message = ok(forge.message(repo.work.clone(), cloud).await);
+    assert!(message.contains("Ovra-Part: done"), "{message}");
+    assert_ne!(main, repo.remote_branch("claude/fix-ab12cd"));
+    // Never a pattern, an option or a short id.
+    for prefix in ["*", "-x/", "claude/*", "a..b/"] {
+        let refused = forge.heads(repo.work.clone(), "origin".into(), prefix.into());
+        assert!(refused.await.is_err(), "{prefix}");
+    }
+    let short = forge.message(repo.work.clone(), "abc".into());
+    assert_eq!(
+        short.await.err().map(|e| e.code),
+        Some(ErrorCode::BadRequest)
+    );
+}

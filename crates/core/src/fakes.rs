@@ -1407,6 +1407,12 @@ pub struct ScriptedAgent {
     /// What `setup` says of a provider; one not listed is ready.
     pub setups:
         Mutex<BTreeMap<crate::protocol::agents::AgentKind, crate::protocol::agents::SetupState>>,
+    /// Every cloud session started, in order; the n-th is `session_cloudn`.
+    pub cloud_starts: Mutex<Vec<crate::services::CloudStart>>,
+    /// Every message sent to a cloud session, in order.
+    pub cloud_sends: Mutex<Vec<crate::services::CloudSend>>,
+    /// Set, `cloud_start` fails with it.
+    pub cloud_error: Mutex<Option<String>>,
 }
 
 /// Writes a file for an allowed `Write` step: the absolute path and text.
@@ -1888,6 +1894,30 @@ impl AgentRuntime for ScriptedAgent {
                 context_tokens,
             })
         })
+    }
+
+    fn cloud_start(
+        &self,
+        start: crate::services::CloudStart,
+    ) -> BoxFuture<'_, Result<crate::services::CloudSession>> {
+        let error = lock(&self.cloud_error).clone();
+        let mut starts = lock(&self.cloud_starts);
+        starts.push(start);
+        let id = format!("session_cloud{}", starts.len());
+        Box::pin(async move {
+            match error {
+                Some(e) => Err(ProtocolError::new(ErrorCode::Unavailable, e)),
+                None => Ok(crate::services::CloudSession {
+                    url: format!("https://claude.ai/code/{id}"),
+                    id,
+                }),
+            }
+        })
+    }
+
+    fn cloud_send(&self, send: crate::services::CloudSend) -> BoxFuture<'_, Result<()>> {
+        lock(&self.cloud_sends).push(send);
+        Box::pin(async { Ok(()) })
     }
 
     fn ask_once(&self, spec: AgentSpec) -> BoxFuture<'_, Result<String>> {

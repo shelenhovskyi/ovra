@@ -48,6 +48,8 @@ pub struct MemoryForge {
     pub hold_clones: Mutex<bool>,
     /// What the next clones fail with, as when git cannot sign in.
     pub refuse_clone: Mutex<Option<ProtocolError>>,
+    /// Commit messages by commit, for `message`.
+    pub messages: Mutex<BTreeMap<String, String>>,
 }
 
 impl Default for MemoryForge {
@@ -74,6 +76,7 @@ impl Default for MemoryForge {
             cloned: Mutex::default(),
             hold_clones: Mutex::default(),
             refuse_clone: Mutex::default(),
+            messages: Mutex::default(),
         }
     }
 }
@@ -110,6 +113,25 @@ impl Forge for MemoryForge {
             .get(&(remote.clone(), branch.clone()))
             .cloned();
         Box::pin(async move { found.ok_or_else(|| not_found(format!("{remote}/{branch}"))) })
+    }
+
+    fn heads(
+        &self,
+        _: PathBuf,
+        remote: String,
+        prefix: String,
+    ) -> BoxFuture<'_, Result<Vec<(String, String)>>> {
+        let heads = lock(&self.branches)
+            .iter()
+            .filter(|((r, b), _)| *r == remote && b.starts_with(&prefix))
+            .map(|((_, b), c)| (b.clone(), c.clone()))
+            .collect();
+        Box::pin(async move { Ok(heads) })
+    }
+
+    fn message(&self, _: PathBuf, commit: String) -> BoxFuture<'_, Result<String>> {
+        let found = lock(&self.messages).get(&commit).cloned();
+        Box::pin(async move { found.ok_or_else(|| not_found(commit)) })
     }
 
     fn push(

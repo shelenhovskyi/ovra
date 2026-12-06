@@ -2310,6 +2310,55 @@ pub trait AgentRuntime: Send + Sync + Debug {
             ))
         })
     }
+    /// Starts a Claude cloud session (`claude --cloud`) for the GitHub
+    /// remote and branch of `start.cwd` (ADR 0034); returns its id once
+    /// the CLI printed it. The session runs on Anthropic's machines.
+    fn cloud_start(&self, start: CloudStart) -> BoxFuture<'_, Result<CloudSession>> {
+        let _ = start;
+        Box::pin(async { Err(no_cloud()) })
+    }
+    /// Queues `send.text` into the cloud session `send.id`
+    /// (`claude -p … --cloud <id>`); does not wait for its answer.
+    fn cloud_send(&self, send: CloudSend) -> BoxFuture<'_, Result<()>> {
+        let _ = send;
+        Box::pin(async { Err(no_cloud()) })
+    }
+}
+
+fn no_cloud() -> ProtocolError {
+    ProtocolError::new(
+        ErrorCode::Unavailable,
+        "this agent starts no cloud sessions",
+    )
+}
+
+/// A new cloud session: the person's `claude` (`executable`, else found
+/// on `PATH`) with the account folder `config_dir`, run in `cwd`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CloudStart {
+    pub cwd: PathBuf,
+    pub executable: Option<PathBuf>,
+    pub config_dir: Option<PathBuf>,
+    pub prompt: String,
+}
+
+/// A started cloud session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CloudSession {
+    /// `session_…`, as its page and its commits name it.
+    pub id: String,
+    /// Its page on claude.ai.
+    pub url: String,
+}
+
+/// A message for a running cloud session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CloudSend {
+    pub cwd: PathBuf,
+    pub executable: Option<PathBuf>,
+    pub config_dir: Option<PathBuf>,
+    pub id: String,
+    pub text: String,
 }
 
 fn no_plugins() -> ProtocolError {
@@ -2851,6 +2900,32 @@ pub trait Forge: Send + Sync + Debug {
     /// `git fetch <remote> <branch>`; returns the commit it is at.
     fn fetch(&self, root: PathBuf, remote: String, branch: String)
     -> BoxFuture<'_, Result<String>>;
+    /// `git ls-remote --heads`: the branches of `remote` under `prefix`
+    /// (such as `claude/`), each with the commit it is at. Only reads.
+    fn heads(
+        &self,
+        root: PathBuf,
+        remote: String,
+        prefix: String,
+    ) -> BoxFuture<'_, Result<Vec<(String, String)>>> {
+        let _ = (root, remote, prefix);
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this forge lists no branches",
+            ))
+        })
+    }
+    /// The message of `commit`, which a `fetch` brought in. Only reads.
+    fn message(&self, root: PathBuf, commit: String) -> BoxFuture<'_, Result<String>> {
+        let _ = (root, commit);
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this forge reads no commits",
+            ))
+        })
+    }
     /// Pushes `commit` to `refs/heads/<branch>` on `remote`, never forced
     /// and without hooks. Refused (`Conflict`) unless the remote branch is
     /// at `expect` now (`None`: it does not exist yet).
