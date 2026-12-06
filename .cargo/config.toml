@@ -3,3 +3,8 @@
 # process (~40 ms CPU each, and nextest runs every test in its own process).
 # Naming the root here skips that.
 INSTA_WORKSPACE_ROOT = { value = "", relative = true }
+
+# Test binaries start faster without PIE relocations (scripts/link-dev.sh);
+# release builds are linked unchanged.
+[target.x86_64-unknown-linux-gnu]
+linker = "scripts/link-dev.sh"
