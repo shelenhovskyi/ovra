@@ -187,7 +187,7 @@ it("without a sandbox an extension's page offers Run without the sandbox, with i
   await t.click("[data-ext='acme.csv-table'] .open");
   const note = t.q("[data-testid=ext-needs-sandbox]");
   expect(note?.textContent?.replace(/\s+/g, " ").trim()).toBe(
-    "Its programs run with your rights: they can read and change your files and use the network. Or turn on the sandbox in Access.",
+    "Its programs run with your rights: they can read and change your files, .env included, and use the network. Or turn on the sandbox in Access.",
   );
   const choice = t.q<HTMLInputElement>("[data-testid=ext-unsandboxed]");
   expect(choice?.checked).toBe(false);

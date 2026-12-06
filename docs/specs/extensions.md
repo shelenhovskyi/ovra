@@ -129,8 +129,11 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
   on "Run without the sandbox" on the extension's page or at Add (owner,
   2026-12-05). The switch shows only then, with its risk at that moment:
   "Its programs run with your rights: they can read and change your
-  files and use the network. Or turn on the sandbox in Access." It is
-  off by default, kept per extension, and cleared by an update that
+  files, .env included, and use the network. Or turn on the sandbox in
+  Access." Without a sandbox nothing can hide the secret files above, so
+  an unsandboxed run carries no `hide` (only the sandbox path builds a
+  profile, and the unsandboxed fallback still refuses one with files to
+  hide). It is off by default, kept per extension, and cleared by an update that
   brings more (see Update). Turning it off stops the extension's
   unsandboxed language servers. Without it, "Format file" says "<name>
   runs only with the sandbox or with Run without the sandbox on" and its
@@ -296,7 +299,7 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
   with the sandbox off, Linux without bubblewrap) it runs only with the
   same per-extension "Run without the sandbox" as level 2, and the risk
   said at that switch is wider: "Its program runs with your rights: it
-  can read and change your files and reach any site." Without a sandbox
+  can read and change your files, .env included, and reach any site." Without a sandbox
   the profile below, the cleared home and the `hosts` limit cannot be
   enforced; the cleared environment, the events and the cut-off still
   apply. Without the choice, nothing runs.

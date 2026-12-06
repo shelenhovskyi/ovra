@@ -189,8 +189,8 @@ function line(row: ExtRow): string {
     />
   </div>
   <p class="note" data-testid="ext-needs-sandbox">
-    Its programs run with your rights: they can read and change your files and use the network. Or turn on the
-    sandbox in <button type="button" class="link" onclick={() => openSettings("access")}>Access</button>.
+    Its programs run with your rights: they can read and change your files, .env included, and use the network.
+    Or turn on the sandbox in <button type="button" class="link" onclick={() => openSettings("access")}>Access</button>.
   </p>
 {/snippet}
 
