@@ -22,11 +22,12 @@ struct Fx {
 
 /// Project `p1` with the direct session `s1`; pods unless `no_pods`.
 async fn fx(no_pods: bool) -> Fx {
+    fx_with(no_pods, FakeDevServers::default()).await
+}
+
+async fn fx_with(no_pods: bool, dev: FakeDevServers) -> Fx {
     let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("on it")]]));
-    let (dev, audit) = (
-        Arc::new(FakeDevServers::default()),
-        Arc::new(MemoryAudit::default()),
-    );
+    let (dev, audit) = (Arc::new(dev), Arc::new(MemoryAudit::default()));
     let mut builder = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
         .fs(Arc::new(MemoryFs::default()))
@@ -264,6 +265,38 @@ async fn without_a_sandbox_nothing_runs() {
             .map(|s| s.is_empty())
             .unwrap_or_default()
     );
+}
+
+/// Where pods may run without a sandbox (macOS with its sandbox off), the
+/// person's command runs there, in the task's folder, as their terminal
+/// would (`docs/specs/auto-level.md`, default 1).
+#[tokio::test]
+async fn without_a_sandbox_it_runs_where_pods_may() {
+    let mut dev = FakeDevServers::default();
+    dev.no_sandbox = true;
+    let f = fx_with(false, dev).await;
+    let id = run(&f.core, "ls")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"))
+        .id;
+    let done = ended(&f.core, id).await;
+    assert!(
+        matches!(
+            done.state,
+            RunState::Ended {
+                end: RunEnd::Exited { code: Some(0) },
+                ..
+            }
+        ),
+        "{done:?}"
+    );
+    let setups = f.dev.setups.lock().map(|s| s.clone()).unwrap_or_default();
+    let [(pod, steps)] = &setups[..] else {
+        panic!("{setups:?}");
+    };
+    assert!(pod.unsandboxed);
+    assert_eq!(pod.work_dir, Path::new(ROOT));
+    assert_eq!(steps[0].line.cwd, Path::new(ROOT));
 }
 
 #[tokio::test]

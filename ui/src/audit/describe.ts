@@ -27,7 +27,8 @@ export const FILTERS = {
   all: { label: "All", keeps: () => true },
   commands: {
     label: "Commands",
-    keeps: (e: AuditEvent) => (e.kind === "tool_decided" && e.tool === "Bash") || e.kind === "person_command",
+    keeps: (e: AuditEvent) =>
+      (e.kind === "tool_decided" && e.tool === "Bash") || e.kind === "person_command" || e.kind === "check_ran",
   },
   files: { label: "Files", keeps: (e: AuditEvent) => e.kind === "tool_decided" && FILE_TOOLS.includes(e.tool) },
   decisions: { label: "Your decisions", keeps: (e: AuditEvent) => byPerson(e) },
@@ -382,6 +383,14 @@ export function describe(entry: AuditEntry): Described {
         title: "The Coordinator started a task instead of answering",
         detail: `Why: ${event.reason}${/[.!?…]$/.test(event.reason) ? "" : "."}`,
         input: null,
+        raw: null,
+        tone: "plain",
+      };
+    case "check_ran":
+      return {
+        title: "The check ran",
+        detail: "Before review, in the task's copy.",
+        input: event.command,
         raw: null,
         tone: "plain",
       };

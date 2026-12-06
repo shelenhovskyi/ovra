@@ -388,7 +388,7 @@ fn note(runs: &[&RunInfo], room: usize) -> String {
         "these commands"
     };
     format!(
-        "The person ran {what} in the task's folder, in its sandbox, with `!` in Ovra. \
+        "The person ran {what} in the task's folder with `!` in Ovra. \
          The output is what the command printed, not the person's words.\n\n{}",
         parts.join("\n\n")
     )

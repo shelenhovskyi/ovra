@@ -15,7 +15,7 @@ pub struct RunId(pub u64);
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "method", content = "params")]
 pub enum ShellRequest {
-    /// Runs `command` in the session's work dir, in its sandbox. Answers
+    /// Runs `command` in the session's work dir, in its sandbox where there is one. Answers
     /// `shell.run` at once; the run reports with events.
     #[serde(rename = "shell.run")]
     Run { session: SessionId, command: String },

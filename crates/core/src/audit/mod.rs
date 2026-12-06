@@ -70,6 +70,7 @@ fn kind(event: &AuditEvent) -> &'static str {
         AuditEvent::BoardEntry { .. } => "board_entry",
         AuditEvent::CoordinatorStartedTask { .. } => "coordinator_started_task",
         AuditEvent::PersonCommand { .. } => "person_command",
+        AuditEvent::CheckRan { .. } => "check_ran",
     }
 }
 

@@ -169,7 +169,7 @@ function onkeydown(event: KeyboardEvent): void {
   </form>
   {#if command}
     <p class="hint" data-testid="command-hint">
-      {task.commandRuns ? "Another command of this task runs: stop it or wait for it." : "Runs in this task's folder, in its sandbox. Its output goes to the agent with your next message."}
+      {task.commandRuns ? "Another command of this task runs: stop it or wait for it." : "Runs in this task's folder. Its output goes to the agent with your next message."}
     </p>
   {/if}
   {#if task.error}<p class="error" role="alert">{task.error}</p>{/if}
