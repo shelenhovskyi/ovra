@@ -144,6 +144,28 @@ fn contract(store: &dyn ProjectStore, folders: &Folders) {
             ovra_core::protocol::coordinator::Decides::Alone,
         )]
         .into(),
+        templates: vec![ovra_core::protocol::team::Template {
+            name: "builder".into(),
+            agent: ovra_core::protocol::agents::AgentKind::Codex,
+            model: None,
+            effort: None,
+            does: ovra_core::protocol::team::Does::Builds,
+            access: None,
+            when: "Code".into(),
+            instructions: "Test first.".into(),
+            skills: Vec::new(),
+            fallback: None,
+        }],
+        team: [(
+            a.id.clone(),
+            ovra_core::protocol::team::Steps {
+                parts: Some("builder".into()),
+                ..Default::default()
+            },
+        )]
+        .into(),
+        pace: [(a.id.clone(), ovra_core::protocol::team::Pace::Max)].into(),
+        computer: ovra_core::protocol::team::Computer::Light,
         person_env: ovra_core::protocol::agents::PersonEnvSwitches {
             hide_env: true,
             keys_proxy_only: true,

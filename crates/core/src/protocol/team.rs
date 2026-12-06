@@ -1,0 +1,286 @@
+//! `team.*`: how a project's Coordinator works (`docs/specs/coordinator-setup.md`,
+//! ADR 0033): agent templates, who does what, pace and the computer's share.
+
+use serde::{Deserialize, Serialize};
+
+use super::agents::{AgentKind, AgentModel};
+use super::levels::AgentEffort;
+use super::policy::AccessLevel;
+use super::projects::ProjectId;
+
+/// What an agent made from a template does in a task.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Does {
+    /// The task's lead: plans and splits it into parts.
+    Plans,
+    /// A part that changes files.
+    #[default]
+    Builds,
+    /// Reads a ready part's work before Keep, as a second opinion.
+    Checks,
+    /// A part that only reads.
+    Researches,
+}
+
+/// Where a template is kept.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Place {
+    /// `.ovra/agents/<name>.md` in the project, loaded only when trusted.
+    Project,
+    /// With the person's settings, for every project.
+    #[default]
+    Personal,
+}
+
+/// Who does one kind of work, and how.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Template {
+    /// `^[a-z0-9][a-z0-9-]{0,39}$`; the file's name in a project.
+    pub name: String,
+    #[serde(default)]
+    pub agent: AgentKind,
+    /// Claude only; `None` lets the lead choose.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<AgentModel>,
+    /// Claude only; `None` lets the lead choose.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<AgentEffort>,
+    #[serde(default)]
+    pub does: Does,
+    /// At most this level; `None` is the task's. Never above the task's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access: Option<AccessLevel>,
+    /// When the lead picks it, one sentence of at most 200 characters.
+    #[serde(default)]
+    pub when: String,
+    /// Given to the agent after its role, at most 20 000 characters.
+    #[serde(default)]
+    pub instructions: String,
+    /// Skill names from the project's catalog.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skills: Vec<String>,
+    /// Another template's name, or `claude`, used when the agent is not
+    /// ready; `None` is `claude`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback: Option<String>,
+}
+
+/// A template as `team.get` lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Listed {
+    pub place: Place,
+    pub template: Template,
+    /// Why it is not used (a file that cannot be read, an agent not
+    /// installed, a project not trusted); `None` when it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+}
+
+/// An exception to the parts' default template.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Exception {
+    /// Short words for the kind of part, e.g. "UI work"; at most 80 characters.
+    pub when: String,
+    pub template: String,
+}
+
+/// Who does what in one project's tasks; empty is today's behaviour:
+/// Claude plans and does every part, nothing checks before Keep.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Steps {
+    /// The lead's template (`does: plans`, Claude only for now).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plans: Option<String>,
+    /// The parts' default template (`builds` or `researches`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parts: Option<String>,
+    /// At most 8.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub exceptions: Vec<Exception>,
+    /// The checker's template (`does: checks`); `None` is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checks: Option<String>,
+}
+
+/// How much a project's Coordinator spends.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pace {
+    /// Few parts, Sonnet at most, effort at most medium, no check.
+    Economy,
+    /// Today's behaviour.
+    #[default]
+    Standard,
+    /// Parts in parallel up to the computer's limit, strong models on hard
+    /// parts, a check before Keep.
+    Max,
+}
+
+/// How much of the computer Ovra's agents use, for every project.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Computer {
+    /// 2 agents at once; waits early on memory and CPU.
+    Light,
+    /// 3 agents at once; today's thresholds.
+    #[default]
+    Balanced,
+    /// 6 agents at once; waits late.
+    Most,
+}
+
+/// One project's setup, as `team.get` answers it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Setup {
+    pub templates: Vec<Listed>,
+    pub steps: Steps,
+    pub pace: Pace,
+    pub computer: Computer,
+    /// The person's "Agents at once" when it is not the computer level's
+    /// (shown as Custom); `None` follows the level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agents_at_once: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "method", content = "params")]
+pub enum TeamRequest {
+    #[serde(rename = "team.get")]
+    Get { project: ProjectId },
+    /// Writes `template` to `place`; in a project, `.ovra/agents/<name>.md`.
+    /// Answers `ok`.
+    #[serde(rename = "team.save_template")]
+    SaveTemplate {
+        project: ProjectId,
+        place: Place,
+        template: Template,
+    },
+    /// Answers `ok`, also when it is gone. A step that named it falls back
+    /// to Claude.
+    #[serde(rename = "team.remove_template")]
+    RemoveTemplate {
+        project: ProjectId,
+        place: Place,
+        name: String,
+    },
+    /// Answers `ok`.
+    #[serde(rename = "team.set_steps")]
+    SetSteps { project: ProjectId, steps: Steps },
+    /// Answers `ok`.
+    #[serde(rename = "team.set_pace")]
+    SetPace { project: ProjectId, pace: Pace },
+    /// For every project. Answers `ok`.
+    #[serde(rename = "team.set_computer")]
+    SetComputer { computer: Computer },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "data")]
+pub enum TeamResponse {
+    #[serde(rename = "team.setup")]
+    Setup(Setup),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "data")]
+pub enum TeamEvent {
+    /// `project`'s setup changed; `None` when every project's did (the
+    /// computer, a personal template).
+    #[serde(rename = "team.changed")]
+    Changed {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        project: Option<ProjectId>,
+    },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::{Event, Request, Response};
+
+    #[test]
+    fn wire_format_is_stable() {
+        let project = ProjectId("p1".into());
+        let builder = Template {
+            name: "builder".into(),
+            agent: AgentKind::Codex,
+            model: None,
+            effort: None,
+            does: Does::Builds,
+            access: None,
+            when: "Code changes with tests".into(),
+            instructions: "Write a failing test first.".into(),
+            skills: vec![],
+            fallback: Some("claude".into()),
+        };
+        let planner = Template {
+            name: "planner".into(),
+            agent: AgentKind::Claude,
+            model: Some(AgentModel::Opus),
+            effort: Some(AgentEffort::High),
+            does: Does::Plans,
+            access: Some(AccessLevel::EditFiles),
+            when: String::new(),
+            instructions: String::new(),
+            skills: vec!["review".into()],
+            fallback: None,
+        };
+        let steps = Steps {
+            plans: Some("planner".into()),
+            parts: Some("builder".into()),
+            exceptions: vec![Exception {
+                when: "UI work".into(),
+                template: "designer".into(),
+            }],
+            checks: None,
+        };
+        insta::assert_json_snapshot!(serde_json::json!({
+            "requests": [
+                Request::Team(TeamRequest::Get { project: project.clone() }),
+                Request::Team(TeamRequest::SaveTemplate {
+                    project: project.clone(),
+                    place: Place::Project,
+                    template: builder.clone(),
+                }),
+                Request::Team(TeamRequest::RemoveTemplate {
+                    project: project.clone(),
+                    place: Place::Personal,
+                    name: "old".into(),
+                }),
+                Request::Team(TeamRequest::SetSteps { project: project.clone(), steps: steps.clone() }),
+                Request::Team(TeamRequest::SetPace { project: project.clone(), pace: Pace::Max }),
+                Request::Team(TeamRequest::SetComputer { computer: Computer::Light }),
+            ],
+            "responses": [Response::Team(TeamResponse::Setup(Setup {
+                templates: vec![
+                    Listed { place: Place::Project, template: builder, problem: None },
+                    Listed {
+                        place: Place::Personal,
+                        template: planner,
+                        problem: Some("Gemini is not installed".into()),
+                    },
+                ],
+                steps,
+                pace: Pace::Economy,
+                computer: Computer::Most,
+                agents_at_once: Some(4),
+            }))],
+            "events": [
+                Event::from(TeamEvent::Changed { project: Some(project) }),
+                Event::from(TeamEvent::Changed { project: None }),
+            ],
+        }));
+    }
+
+    #[test]
+    fn an_empty_setup_reads_from_nothing() {
+        let steps: Steps = serde_json::from_str("{}").expect("reads");
+        assert_eq!(steps, Steps::default());
+        let template: Template = serde_json::from_str(r#"{"name":"a"}"#).expect("reads");
+        assert_eq!(template.agent, AgentKind::Claude);
+        assert_eq!(template.does, Does::Builds);
+    }
+}

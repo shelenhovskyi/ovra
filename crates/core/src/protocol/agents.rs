@@ -859,6 +859,18 @@ pub struct AgentSettings {
     /// How much each project's Coordinator decides alone (ADR 0028); a
     /// project not listed is [`super::coordinator::Decides::Balanced`].
     pub decides: std::collections::BTreeMap<ProjectId, super::coordinator::Decides>,
+    /// The person's own agent templates, for every project (ADR 0033).
+    /// One that cannot be read is dropped.
+    #[serde(deserialize_with = "readable")]
+    pub templates: Vec<super::team::Template>,
+    /// Who does what in each project (ADR 0033); a project not listed has
+    /// no steps set.
+    pub team: std::collections::BTreeMap<ProjectId, super::team::Steps>,
+    /// How much each project's Coordinator spends; a project not listed
+    /// is [`super::team::Pace::Standard`].
+    pub pace: std::collections::BTreeMap<ProjectId, super::team::Pace>,
+    /// How much of the computer agents use, for every project.
+    pub computer: super::team::Computer,
     /// What of the person's own environment agents without a sandbox get
     /// (`docs/specs/person-env.md`).
     #[serde(flatten)]

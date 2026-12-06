@@ -45,6 +45,7 @@ mod shell;
 mod simulator;
 pub mod ssh;
 mod stats;
+mod team;
 pub mod untrusted;
 
 pub use crate::context::names_secret;

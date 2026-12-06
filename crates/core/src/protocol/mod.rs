@@ -38,6 +38,7 @@ pub mod shell;
 pub mod simulator;
 pub mod ssh;
 pub mod stats;
+pub mod team;
 pub mod terminals;
 
 use serde::{Deserialize, Serialize};
@@ -78,6 +79,7 @@ pub enum Request {
     Stats(stats::StatsRequest),
     Simulator(simulator::SimulatorRequest),
     Ext(ext::ExtRequest),
+    Team(team::TeamRequest),
 }
 
 /// The core's answer to a [`Request`]. Wire form: `{"type": "<domain>.<name>", "data": ...}`.
@@ -115,6 +117,7 @@ pub enum Response {
     Stats(stats::StatsResponse),
     Simulator(simulator::SimulatorResponse),
     Ext(ext::ExtResponse),
+    Team(team::TeamResponse),
     /// The request succeeded and has nothing to return.
     Ok(OkResponse),
 }
@@ -155,6 +158,7 @@ pub enum Event {
     Schedules(schedules::SchedulesEvent),
     Coordinator(coordinator::CoordinatorEvent),
     Ext(ext::ExtEvent),
+    Team(team::TeamEvent),
 }
 
 /// An error returned instead of a [`Response`].
@@ -243,6 +247,12 @@ impl From<review::ReviewEvent> for Event {
 impl From<board::BoardEvent> for Event {
     fn from(e: board::BoardEvent) -> Self {
         Self::Board(e)
+    }
+}
+
+impl From<team::TeamEvent> for Event {
+    fn from(e: team::TeamEvent) -> Self {
+        Self::Team(e)
     }
 }
 

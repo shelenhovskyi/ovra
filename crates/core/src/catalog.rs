@@ -4,7 +4,7 @@
 //! folders. Only reads, and never shows an `env` or header value: only
 //! their names.
 
-mod frontmatter;
+pub(crate) mod frontmatter;
 mod personal;
 #[cfg(test)]
 mod plugin_tests;

@@ -40,6 +40,7 @@ import type { ShellEvent, ShellRequest, ShellResponse, ShellResponseFor } from "
 import type { SimulatorRequest, SimulatorResponse, SimulatorResponseFor } from "./simulator";
 import type { SshEvent, SshRequest, SshResponse, SshResponseFor } from "./ssh";
 import type { StatsRequest, StatsResponse, StatsResponseFor } from "./stats";
+import type { TeamEvent, TeamRequest, TeamResponse, TeamResponseFor } from "./team";
 import type { TerminalsEvent, TerminalsRequest, TerminalsResponse } from "./terminals";
 
 export type * from "./agents";
@@ -82,6 +83,7 @@ export type * from "./shell";
 export type * from "./simulator";
 export type * from "./ssh";
 export type * from "./stats";
+export type * from "./team";
 export type * from "./terminals";
 
 export type Request =
@@ -116,7 +118,8 @@ export type Request =
   | ShellRequest
   | StatsRequest
   | CoordinatorRequest
-  | ExtRequest;
+  | ExtRequest
+  | TeamRequest;
 
 export type Response =
   | InfoResponse
@@ -150,6 +153,7 @@ export type Response =
   | StatsResponse
   | CoordinatorResponse
   | ExtResponse
+  | TeamResponse
   | { type: "ok" };
 
 export type CoreEvent =
@@ -178,7 +182,8 @@ export type CoreEvent =
   | SshEvent
   | SchedulesEvent
   | ShellEvent
-  | CoordinatorEvent;
+  | CoordinatorEvent
+  | TeamEvent;
 
 export type ErrorCode = "bad_request" | "not_found" | "conflict" | "forbidden" | "unavailable" | "internal";
 
@@ -419,4 +424,6 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                                                 ? SimulatorResponseFor<R["method"]>
                                                 : R extends ExtRequest
                                                   ? ExtResponseFor<R["method"]>
-                                                  : never;
+                                                  : R extends TeamRequest
+                                                    ? TeamResponseFor<R["method"]>
+                                                    : never;

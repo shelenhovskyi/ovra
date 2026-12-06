@@ -4,7 +4,7 @@
 //! stays as written.
 
 /// The header's fields in order, and the text after it.
-pub(super) fn split(text: &str) -> (Vec<(String, String)>, &str) {
+pub(crate) fn split(text: &str) -> (Vec<(String, String)>, &str) {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let Some(rest) = text
         .strip_prefix("---\n")

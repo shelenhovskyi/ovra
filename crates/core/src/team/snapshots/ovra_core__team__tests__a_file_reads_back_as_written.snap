@@ -1,0 +1,18 @@
+---
+source: crates/core/src/team/tests.rs
+expression: text
+---
+---
+agent: claude
+does: plans
+model: opus
+effort: high
+access: edit_files
+when: '- Big: changes, "quoted"'
+skills: [review, tests]
+fallback: claude
+---
+
+Plan first.
+
+- then split

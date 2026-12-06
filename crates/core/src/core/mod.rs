@@ -573,6 +573,7 @@ impl Core {
             Request::Browser(r) => Box::pin(crate::browser::handle(self, r)).await,
             Request::Pr(r) => Box::pin(crate::pr::handle(self, r)).await,
             Request::Power(r) => crate::power::handle(self, r),
+            Request::Team(r) => Box::pin(crate::team::handle(self, r)).await,
             Request::Context(r) => Box::pin(crate::context::handle(self, r)).await,
             Request::Remote(r) => crate::remote::handle(self, r),
             Request::Setup(r) => Box::pin(crate::setup::handle(self, r)).await,

@@ -212,6 +212,8 @@ pub(crate) fn allows(request: &Request) -> bool {
         | Request::Simulator(_) => false,
         // Extensions are added and switched at the computer (ADR 0031).
         Request::Ext(_) => false,
+        // The Coordinator is set up at the computer (ADR 0033).
+        Request::Team(_) => false,
     }
 }
 
@@ -249,6 +251,7 @@ pub(crate) fn shows(event: &Event) -> bool {
         },
         Event::Projects(_)
         | Event::Ext(_)
+        | Event::Team(_)
         | Event::Resources(_)
         | Event::Fs(_)
         | Event::Terminals(_)
