@@ -357,6 +357,15 @@ pub(crate) async fn call(
             let ExtFolder { folder } = parse(arguments)?;
             core.ext_logs(caller, &folder).await.map_err(failed)
         }
+        "profile_run" => {
+            let RunLong {
+                command,
+                description,
+            } = parse(arguments)?;
+            core.profile_run(caller, &command, &description)
+                .await
+                .map_err(failed)
+        }
         "start_task" => {
             let StartTask { project, task } = parse(arguments)?;
             let started = core

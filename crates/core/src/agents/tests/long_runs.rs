@@ -587,3 +587,119 @@ async fn a_long_runs_output_is_in_the_tasks_log_as_it_runs_and_how_it_ended() {
     );
     assert!(page.sources[0].ended);
 }
+
+#[tokio::test]
+async fn a_profiled_run_is_asked_as_its_wrapped_command_and_tells_where_the_time_went() {
+    let fx = fx_with(false, None, vec![vec![], vec![], vec![]]).await;
+    let mut rx = fx.core.subscribe();
+    let call = {
+        let core = fx.core.clone();
+        tokio::spawn(async move {
+            core.profile_run(&caller(), "python3 bench.py", "Profile the bench")
+                .await
+        })
+    };
+    // The person is asked about what runs: the profiler and the command.
+    let question = loop {
+        if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+            Core::next_event(&mut rx).await
+        {
+            break r;
+        }
+    };
+    let asked = serde_json::to_string(&question.input).unwrap_or_default();
+    assert!(asked.contains("py-spy record"), "{asked}");
+    ok(
+        &fx.core,
+        json!({"method": "permissions.answer", "params": {"id": question.id.0, "decision": "allow"}}),
+    )
+    .await;
+    let answer = call.await.unwrap_or_else(|e| panic!("{e}"));
+    assert!(answer.is_ok_and(|a| a.contains("where the time went (py-spy)")));
+    let (_, line, _) = &started(&fx)[0];
+    assert!(
+        line.args[1]
+            .to_string_lossy()
+            .contains("sh 'python3 bench.py'; c=$?")
+    );
+
+    let frame = |name: &str, line: u32| json!({"name": name, "file": "bench.py", "line": line});
+    let mut samples = vec![json!([0, 1, 2]); 90];
+    samples.extend(vec![json!([0, 1]); 10]);
+    let profile = json!({
+        "shared": {"frames": [frame("<module>", 9), frame("main", 5), frame("slow", 2)]},
+        "profiles": [{"type": "sampled", "samples": samples}],
+    });
+    let output = format!(
+        "bench done\n\n{}\n{profile}\n",
+        crate::agents::profile::MARKER
+    );
+    fx.runs.end("ovra-run-1", Some(0), &output);
+    until(&mut rx, AgentStatus::Idle).await;
+    let note = last_ovra_note(&transcript(&fx.core).await).unwrap_or_default();
+    let note = note
+        .lines()
+        .filter(|l| !l.starts_with("Log: "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    insta::assert_snapshot!(note, @r#"
+    Your long run "Profile the bench" ended with exit code 0.
+    Where the time went (py-spy):
+    <untrusted origin="profile">Most time of their own:
+     90.0%  slow (bench.py:2)
+     10.0%  main (bench.py:5)
+    Most time with what they call:
+    100.0%  &lt;module&gt; (bench.py:9)
+    100.0%  main (bench.py:5)
+     90.0%  slow (bench.py:2)
+    </untrusted>
+    The end of its output:
+    <untrusted origin="long run">bench done</untrusted>
+    "#);
+}
+
+#[tokio::test]
+async fn a_command_no_profiler_reads_is_refused_unasked() {
+    let fx = fx(false).await;
+    let refused = fx
+        .core
+        .profile_run(&caller(), "bun run bench.ts", "Profile it")
+        .await;
+    assert!(refused.is_err_and(|e| e.code == ErrorCode::BadRequest && e.message.contains("node")));
+    assert!(started(&fx).is_empty());
+}
+
+#[tokio::test]
+async fn a_profiled_run_that_never_got_to_its_profile_gives_its_output() {
+    let fx = fx_with(false, None, vec![vec![], vec![], vec![]]).await;
+    let mut rx = fx.core.subscribe();
+    let call = {
+        let core = fx.core.clone();
+        tokio::spawn(async move { core.profile_run(&caller(), "pytest", "Profile").await })
+    };
+    let id = loop {
+        if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+            Core::next_event(&mut rx).await
+        {
+            break r.id.0;
+        }
+    };
+    ok(
+        &fx.core,
+        json!({"method": "permissions.answer", "params": {"id": id, "decision": "allow"}}),
+    )
+    .await;
+    call.await
+        .unwrap_or_else(|e| panic!("{e}"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    fx.runs.end(
+        "ovra-run-1",
+        Some(127),
+        "py-spy is not installed: pipx install py-spy",
+    );
+    until(&mut rx, AgentStatus::Idle).await;
+    let note = last_ovra_note(&transcript(&fx.core).await).unwrap_or_default();
+    assert!(note.contains("exit code 127"), "{note}");
+    assert!(note.contains("pipx install py-spy"), "{note}");
+    assert!(!note.contains("Where the time went"));
+}

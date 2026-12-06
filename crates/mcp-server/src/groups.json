@@ -52,5 +52,10 @@
     "name": "extensions",
     "prefix": "ext_",
     "about": "Build an Ovra extension and try it live: check a draft, run its tools and commands, read its logs."
+  },
+  {
+    "name": "profiler",
+    "prefix": "profile_",
+    "about": "Profile a command: where its CPU time goes, by function."
   }
 ]

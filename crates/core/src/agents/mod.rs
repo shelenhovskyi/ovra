@@ -23,6 +23,7 @@ mod net;
 mod permissions;
 mod plan;
 pub(crate) mod plan_wait;
+pub(crate) mod profile;
 mod prompts;
 mod queue;
 mod requests;

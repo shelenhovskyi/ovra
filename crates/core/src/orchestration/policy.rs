@@ -119,8 +119,9 @@ const DB_TOOLS: [&str; 6] = [
 /// long ones (`docs/specs/long-runs.md`) and ones in a terminal neither,
 /// and makes no extension drafts (`docs/specs/extensions.md`, "Live
 /// extensions").
-const WORKER_TOOLS: [&str; 10] = [
+const WORKER_TOOLS: [&str; 11] = [
     "run_long",
+    "profile_run",
     "term_open",
     "term_send",
     "term_screen",
@@ -262,6 +263,8 @@ mod tests {
             assert_eq!(call(ToolRole::Worker, name), Ok(()));
             assert!(call(ToolRole::Coordinator, name).is_err());
         }
+        assert_eq!(call(ToolRole::Worker, "profile_run"), Ok(()));
+        assert!(call(ToolRole::Coordinator, "profile_run").is_err());
     }
 
     #[test]

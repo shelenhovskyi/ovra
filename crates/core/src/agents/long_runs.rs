@@ -6,9 +6,10 @@
 //! list, and its end wakes the agent with an Ovra note.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use super::profile::{self, Profiler};
 use super::{AgentHost, BeforeTool, SessionView, ToolRequest, now_ms, requests};
 use crate::Core;
 use crate::protocol::agents::{
@@ -25,6 +26,8 @@ type Result<T> = std::result::Result<T, ProtocolError>;
 /// The longest command and description, as `tools.json` says.
 const MAX_COMMAND: usize = 20_000;
 const MAX_DESCRIPTION: usize = 200;
+/// The longest command `profile_run` takes, as `tools.json` says.
+const MAX_PROFILED: usize = 16_000;
 /// How much of a log's end the agent's note and the background line get.
 const TAIL_BYTES: usize = 8_000;
 /// The shell a run's command goes through, as the agent's own Bash.
@@ -50,6 +53,9 @@ struct Run {
     log: PathBuf,
     /// Its session was stopped by the person: nobody is told it ended.
     quiet: bool,
+    /// It runs under this profiler (`profile_run`): its end tells where
+    /// the time went.
+    profiler: Option<Profiler>,
 }
 
 impl State {
@@ -83,6 +89,36 @@ impl Core {
         command: &str,
         description: &str,
     ) -> Result<String> {
+        self.start_run(caller, command, description, None).await
+    }
+
+    /// `profile_run`: runs `command` as [`Core::run_long`] does, under the
+    /// profiler for its language (`docs/specs/profiler.md`); its end tells
+    /// the agent where the time went. The person is asked about the
+    /// wrapped command, the one that runs.
+    pub async fn profile_run(
+        &self,
+        caller: &ToolCaller,
+        command: &str,
+        description: &str,
+    ) -> Result<String> {
+        // Room for the wrapper within the longest command.
+        if command.len() > MAX_PROFILED {
+            return Err(bad("the command is too long"));
+        }
+        let profiler = Profiler::of(command.trim()).map_err(|why| bad(&why))?;
+        let wrapped = profiler.wrap(command.trim());
+        self.start_run(caller, &wrapped, description, Some(profiler))
+            .await
+    }
+
+    async fn start_run(
+        &self,
+        caller: &ToolCaller,
+        command: &str,
+        description: &str,
+        profiler: Option<Profiler>,
+    ) -> Result<String> {
         let (command, description) = (command.trim(), description.trim());
         let (line, host) = self
             .agent_command(caller, command, description, false)
@@ -108,6 +144,7 @@ impl Core {
                 description: description.to_owned(),
                 log: log.clone(),
                 quiet: false,
+                profiler,
             },
         );
         let job = BackgroundJob {
@@ -169,10 +206,14 @@ impl Core {
             self.long_runs().stop(&id);
             return Err(conflict("the session is not running"));
         }
+        let tells = match profiler {
+            Some(profiler) => format!("where the time went ({})", profiler.name()),
+            None => "the end of its output".to_owned(),
+        };
         Ok(format!(
             "Started \"{description}\" as {id}, outside your process: it keeps running if \
-             your process restarts. Ovra sends you its exit code and the end of its output \
-             when it ends; go on with other work or end your turn meanwhile. Log: {}",
+             your process restarts. Ovra sends you its exit code and {tells} when it ends; go \
+             on with other work or end your turn meanwhile. Log: {}",
             log.display()
         ))
     }
@@ -404,8 +445,27 @@ async fn ended(core: &Core, id: &str, code: Option<i32>) {
         return;
     }
     let pace = crate::orchestration::pace_of(core, &project);
-    let tail = core.long_runs().tail(&run.log, tail_bytes(code, pace));
-    let note = note(&run, code, tail.ok());
+    let note = match run.profiler {
+        Some(profiler) => {
+            // Up to 32 MB read and parsed: off the async threads.
+            let runs = core.long_runs_shared();
+            let read = (run.description.clone(), run.log.clone());
+            let read_note = tokio::task::spawn_blocking(move || {
+                let log = runs.tail(&read.1, PROFILE_BYTES);
+                profile_note(&read.0, &read.1, profiler, code, log.ok())
+            })
+            .await;
+            match read_note {
+                Ok(text) => text,
+                Err(_) => note((&run.description, &run.log), code, None),
+            }
+        }
+        None => note(
+            (&run.description, &run.log),
+            code,
+            core.long_runs().tail(&run.log, tail_bytes(code, pace)).ok(),
+        ),
+    };
     let ctx = core.agents_ctx();
     let parts = vec![(note, MessageFrom::Ovra)];
     let ended = sessions
@@ -436,17 +496,65 @@ fn tail_bytes(code: Option<i32>, pace: crate::protocol::team::Pace) -> usize {
 /// The end of a passed run's output its agent reads: its summary.
 const PASSED_TAIL_BYTES: usize = 1_500;
 
+/// The most of a profiled run's log read back: its output and profile.
+const PROFILE_BYTES: usize = 32 << 20;
+
+/// What the agent is told when a profiled run ended: where the time went,
+/// and the end of the command's own output.
+fn profile_note(
+    description: &str,
+    log_path: &std::path::Path,
+    profiler: Profiler,
+    code: Option<i32>,
+    log: Option<(String, bool)>,
+) -> String {
+    let Some((own, data)) = log.as_ref().and_then(|(text, _)| profile::split(text)) else {
+        // The wrapper never got to the profile: the log says why.
+        let tail = log.map(|(text, more)| {
+            let end = text.len().saturating_sub(TAIL_BYTES);
+            let end = (end..=text.len())
+                .find(|&at| text.is_char_boundary(at))
+                .unwrap_or(text.len());
+            (text[end..].to_owned(), more || end > 0)
+        });
+        return note((description, log_path), code, tail);
+    };
+    let mut text = note((description, log_path), code, None)
+        .lines()
+        .take(2)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let summary = profile::summary(&profiler.read(data));
+    text.push_str(&format!(
+        "\nWhere the time went ({}):\n{}",
+        profiler.name(),
+        crate::untrusted::untrusted("profile", &summary)
+    ));
+    let start = own.len().saturating_sub(PASSED_TAIL_BYTES);
+    let start = (start..=own.len())
+        .find(|&at| own.is_char_boundary(at))
+        .unwrap_or(own.len());
+    let own = own[start..].trim();
+    if !own.is_empty() {
+        text.push_str(&format!(
+            "\nThe end of its output:\n{}",
+            crate::untrusted::untrusted("long run", own)
+        ));
+    }
+    text
+}
+
 /// What the agent is told when a run ended. The first line is the one the
 /// person reads in the transcript.
-fn note(run: &Run, code: Option<i32>, tail: Option<(String, bool)>) -> String {
+fn note(run: (&str, &Path), code: Option<i32>, tail: Option<(String, bool)>) -> String {
     let how = match code {
         Some(code) => format!("ended with exit code {code}"),
         None => "was stopped".to_owned(),
     };
     let mut note = format!(
         "Your long run \"{}\" {how}.\nLog: {}\n",
-        run.description,
-        run.log.display()
+        run.0,
+        run.1.display()
     );
     match tail {
         Some((text, more)) => {

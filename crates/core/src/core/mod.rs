@@ -740,6 +740,10 @@ impl Core {
         self.inner.containers.as_ref()
     }
 
+    pub(crate) fn long_runs_shared(&self) -> Arc<dyn LongRuns> {
+        self.inner.long_runs.clone()
+    }
+
     pub(crate) fn long_run_state(&self) -> &crate::agents::long_runs::State {
         &self.inner.long_run
     }

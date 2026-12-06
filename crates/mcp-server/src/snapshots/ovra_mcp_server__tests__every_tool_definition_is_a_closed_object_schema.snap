@@ -3011,5 +3011,32 @@ expression: tools
       "type": "object"
     },
     "name": "ext_logs"
+  },
+  {
+    "description": "Profile a Python, Node or go test command (py-spy, node --cpu-prof, go pprof) as run_long runs it; when it ends Ovra sends you the functions that took the most time.",
+    "group": "profiler",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "description": "The command, as you would give it to Bash.",
+          "maxLength": 16000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "description": {
+          "description": "What it measures in a few words.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "description"
+      ],
+      "type": "object"
+    },
+    "name": "profile_run"
   }
 ]

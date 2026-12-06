@@ -90,6 +90,7 @@ const OVRA: Record<string, string> = {
   db_exec: "Change a database",
   db_snapshot: "Take a database snapshot",
   db_restore: "Restore a database",
+  profile_run: "Profile a command",
 };
 
 function str(input: unknown, key: string): string | undefined {

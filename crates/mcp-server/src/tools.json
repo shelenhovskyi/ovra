@@ -2268,5 +2268,29 @@
       "required": ["folder"],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "profile_run",
+    "group": "profiler",
+    "description": "Profile a Python, Node or go test command (py-spy, node --cpu-prof, go pprof) as run_long runs it; when it ends Ovra sends you the functions that took the most time.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16000,
+          "description": "The command, as you would give it to Bash."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "What it measures in a few words."
+        }
+      },
+      "required": ["command", "description"],
+      "additionalProperties": false
+    }
   }
 ]
