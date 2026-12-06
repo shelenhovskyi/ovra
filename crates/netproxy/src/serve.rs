@@ -46,6 +46,9 @@ pub(crate) struct SessionNet {
     pub(crate) bound: Option<Bound>,
     /// The managed servers it may reach as `localhost:<port>`.
     pub(crate) grants: watch::Sender<Arc<Grants>>,
+    /// An extension's background run (`NetProxy::start_hosts`): only
+    /// CONNECT to port 443, never this machine's loopback.
+    pub(crate) tunnels_only: bool,
 }
 
 pub(crate) async fn serve(mut client: impl Stream, shared: Arc<Shared>, session: Arc<SessionNet>) {
@@ -151,6 +154,16 @@ async fn handle(client: &mut impl Stream, shared: &Shared, session: &SessionNet)
         Ok(request) => request,
         Err(why) => return respond(client, 400, why).await,
     };
+    if session.tunnels_only
+        && (local.is_some()
+            || request.loopback.is_some()
+            || !request.connect
+            || request.port != 443)
+    {
+        let why = "an extension reaches only its hosts, through CONNECT to port 443";
+        session.reporter.refused(&request.name(), why);
+        return respond(client, 403, why).await;
+    }
     if request.loopback.is_some() && (local.is_some() || !configured(&request, session)) {
         return loopback::serve(client, request, rest, session).await;
     }

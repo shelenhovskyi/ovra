@@ -8,6 +8,9 @@
 //! needs) or the project's allowlist, on 443 and 80 unless an entry names
 //! a port. It resolves names itself and refuses loopback, private and
 //! link-local addresses whatever the name. Every refusal goes to the core.
+//! An extension's background run gets a proxy of its own
+//! (`NetProxy::start_hosts`): CONNECT to port 443 of exactly its hosts,
+//! no base list and no secrets.
 //! Without TLS inspection it cannot see inside a tunnel.
 //!
 //! Contract: `ovra_core::services::NetProxy`; fake:
@@ -28,7 +31,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock};
 
 use ovra_core::protocol::agents::{AgentKind, SessionId};
-use ovra_core::protocol::netproxy::Allowlist;
+use ovra_core::protocol::netproxy::{AllowedHost, Allowlist};
 use ovra_core::protocol::projects::ProjectId;
 use ovra_core::protocol::secrets::SecretInfo;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
@@ -283,6 +286,36 @@ impl Drop for NetProxies {
     }
 }
 
+impl NetProxies {
+    /// Serves `net` on `listener` as `session`'s proxy until it stops.
+    fn serve(
+        &self,
+        session: SessionId,
+        listener: Listener,
+        net: Arc<SessionNet>,
+        socket: Option<PathBuf>,
+    ) -> Result<()> {
+        let task = tokio::spawn(accept(
+            listener,
+            self.shared.clone(),
+            net.clone(),
+            self.connections.clone(),
+        ));
+        let running = Running { net, task, socket };
+        let mut all = lock(&self.running);
+        if all.contains_key(&session) {
+            drop(all);
+            running.end();
+            return Err(ProtocolError::new(
+                ErrorCode::Conflict,
+                format!("session {} already has a netproxy", session.0),
+            ));
+        }
+        all.insert(session, running);
+        Ok(())
+    }
+}
+
 impl NetProxy for NetProxies {
     fn base(&self) -> Allowlist {
         rules::as_allowlist(&self.base)
@@ -335,25 +368,48 @@ impl NetProxy for NetProxies {
                 reporter: refusals,
                 bound,
                 grants: tokio::sync::watch::Sender::new(Arc::default()),
+                tunnels_only: false,
             });
-            let task = tokio::spawn(accept(
-                listener,
-                self.shared.clone(),
-                net.clone(),
-                self.connections.clone(),
-            ));
-            let running = Running { net, task, socket };
-            let mut all = lock(&self.running);
-            if all.contains_key(&session) {
-                drop(all);
-                running.end();
+            self.serve(session, listener, net, socket)?;
+            Ok(NetStarted { address, ca_bundle })
+        })
+    }
+
+    fn start_hosts(
+        &self,
+        session: SessionId,
+        hosts: Vec<String>,
+        refusals: NetReporter,
+    ) -> BoxFuture<'_, Result<NetStarted>> {
+        Box::pin(async move {
+            if lock(&self.running).contains_key(&session) {
                 return Err(ProtocolError::new(
                     ErrorCode::Conflict,
                     format!("session {} already has a netproxy", session.0),
                 ));
             }
-            all.insert(session, running);
-            Ok(NetStarted { address, ca_bundle })
+            let (listener, address, socket) = bind(&self.dir).await?;
+            let net = Arc::new(SessionNet {
+                rules: RwLock::new(Rules {
+                    base: Arc::default(),
+                    project: hosts
+                        .into_iter()
+                        .map(|host| AllowedHost {
+                            host,
+                            port: Some(443),
+                        })
+                        .collect(),
+                }),
+                reporter: refusals,
+                bound: None,
+                grants: tokio::sync::watch::Sender::new(Arc::default()),
+                tunnels_only: true,
+            });
+            self.serve(session, listener, net, socket)?;
+            Ok(NetStarted {
+                address,
+                ca_bundle: None,
+            })
         })
     }
 

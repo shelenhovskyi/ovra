@@ -69,9 +69,9 @@ use crate::protocol::terminals::{TermSize, TerminalId, TerminalsEvent};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
     AgentHost, AgentImage, AgentRuntime, AgentSpec, AuditLog, BeforeTool, BoxFuture, CommandLine,
-    EventSink, FsService, LoopbackGrant, NetProxy, NetReporter, NetStarted, Opener, ProjectStore,
-    Result, ResumeCommand, RunningAgent, Sandbox, SandboxProfile, SandboxStatus, SearchCancel,
-    Secrets, ServerProfile, SessionStore, StoredSession, TerminalService, ToolRole,
+    EventSink, ExtProfile, FsService, LoopbackGrant, NetProxy, NetReporter, NetStarted, Opener,
+    ProjectStore, Result, ResumeCommand, RunningAgent, Sandbox, SandboxProfile, SandboxStatus,
+    SearchCancel, Secrets, ServerProfile, SessionStore, StoredSession, TerminalService, ToolRole,
 };
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -715,6 +715,8 @@ pub struct FakeSandbox {
     pub wrapped: Mutex<Vec<SandboxProfile>>,
     /// The profile of each language server it wrapped.
     pub servers: Mutex<Vec<ServerProfile>>,
+    /// The profile of each background run it wrapped.
+    pub exts: Mutex<Vec<ExtProfile>>,
 }
 
 impl FakeSandbox {
@@ -727,6 +729,7 @@ impl FakeSandbox {
             fails: false,
             wrapped: Mutex::default(),
             servers: Mutex::default(),
+            exts: Mutex::default(),
         }
     }
 }
@@ -764,6 +767,23 @@ impl Sandbox for FakeSandbox {
         line.env
             .push(("OVRA_FAKE_SANDBOX".into(), Some("1".into())));
         Ok(line)
+    }
+
+    fn wrap_ext(&self, profile: &ExtProfile, mut line: CommandLine) -> Result<CommandLine> {
+        lock(&self.exts).push(profile.clone());
+        if self.fails || !self.wraps_ext() {
+            return Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "the fake sandbox fails",
+            ));
+        }
+        line.env
+            .push(("OVRA_FAKE_SANDBOX".into(), Some("1".into())));
+        Ok(line)
+    }
+
+    fn wraps_ext(&self) -> bool {
+        matches!(self.status, SandboxStatus::Available { .. })
     }
 }
 
@@ -833,6 +853,25 @@ impl NetProxy for FakeNetProxy {
             running.insert(session, (allow, refusals, secrets));
             Ok(NetStarted { address, ca_bundle })
         })
+    }
+
+    /// Like `start`, without `base`: each host on 443 only.
+    fn start_hosts(
+        &self,
+        session: SessionId,
+        hosts: Vec<String>,
+        refusals: NetReporter,
+    ) -> BoxFuture<'_, Result<NetStarted>> {
+        let allow = Allowlist {
+            hosts: hosts
+                .into_iter()
+                .map(|host| AllowedHost {
+                    host,
+                    port: Some(443),
+                })
+                .collect(),
+        };
+        self.start(session, None, allow, refusals, Vec::new())
     }
 
     fn update(&self, session: &SessionId, allow: Allowlist) {

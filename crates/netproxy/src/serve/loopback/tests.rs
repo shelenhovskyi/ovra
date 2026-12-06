@@ -142,6 +142,7 @@ fn proxy(base: Vec<Rule>, project: &[&str]) -> Proxy {
             reporter: NetReporter::new(ProjectId("p1".into()), SessionId("s1".into()), core.sink()),
             bound: None,
             grants: watch::Sender::new(Arc::default()),
+            tunnels_only: false,
         }),
         host,
         heads: Arc::default(),
@@ -520,6 +521,7 @@ async fn a_secret_bound_to_localhost_is_never_added() {
         reporter: p.net.reporter.clone(),
         bound: Some(bound),
         grants: watch::Sender::new(Arc::default()),
+        tunnels_only: false,
     });
     p.set(vec![
         p.grant(5173, 1, Pod::Http),

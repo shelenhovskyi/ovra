@@ -201,6 +201,7 @@ fn proxy(fake: FakeNet, rules: Rules, upstream: Upstream) -> Proxy {
             reporter: NetReporter::new(ProjectId("p1".into()), SessionId("s1".into()), core.sink()),
             bound: None,
             grants: tokio::sync::watch::Sender::new(Arc::default()),
+            tunnels_only: false,
         }),
         dial,
         events,
@@ -987,4 +988,106 @@ fn every_provider_has_a_base_list() {
         assert!(crate::base::PROVIDERS.contains(&this), "{this:?}");
         agent = next(this);
     }
+}
+
+/// An extension's proxy, as `NetProxies::start_hosts` makes it.
+fn ext_proxy(hosts: &[&str]) -> Proxy {
+    let project = hosts
+        .iter()
+        .map(|host| AllowedHost {
+            host: (*host).into(),
+            port: Some(443),
+        })
+        .collect();
+    let rules = Rules {
+        base: Arc::default(),
+        project,
+    };
+    let mut p = proxy(web(), rules.clone(), Upstream::default());
+    p.net = Arc::new(SessionNet {
+        rules: RwLock::new(rules),
+        reporter: p.net.reporter.clone(),
+        bound: None,
+        grants: tokio::sync::watch::Sender::new(Arc::default()),
+        tunnels_only: true,
+    });
+    p
+}
+
+#[tokio::test]
+async fn an_extensions_proxy_tunnels_only_to_its_hosts_on_443() {
+    let mut p = ext_proxy(&["crates.io", "rebound.example", "inside.example"]);
+    let (head, mut stream) = p.ask("CONNECT crates.io:443 HTTP/1.1\r\n\r\n").await;
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert_eq!(roundtrip(&mut stream).await, "hello");
+    drop(stream);
+    lock(&p.dial.connected).clear();
+    for request in [
+        // No base list: not even the agent's company.
+        "CONNECT api.anthropic.com:443 HTTP/1.1\r\n\r\n",
+        "CONNECT evil.example:443 HTTP/1.1\r\n\r\n",
+        "CONNECT crates.io:8443 HTTP/1.1\r\n\r\n",
+        "CONNECT crates.io:80 HTTP/1.1\r\n\r\n",
+        "GET http://crates.io/ HTTP/1.1\r\n\r\n",
+        "CONNECT 93.184.216.34:443 HTTP/1.1\r\n\r\n",
+        "CONNECT localhost:443 HTTP/1.1\r\n\r\n",
+        "CONNECT 127.0.0.1:443 HTTP/1.1\r\n\r\n",
+        "OVRA-LOCAL 443\r\nCONNECT x HTTP/1.1\r\n\r\n",
+        // Listed, but resolving to private or link-local addresses.
+        "CONNECT rebound.example:443 HTTP/1.1\r\n\r\n",
+        "CONNECT inside.example:443 HTTP/1.1\r\n\r\n",
+    ] {
+        let (head, _) = p.ask(request).await;
+        assert!(head.starts_with("HTTP/1.1 403"), "{request}: {head}");
+    }
+    assert!(lock(&p.dial.connected).is_empty());
+    assert_eq!(p.refused().len(), 11);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_extensions_proxy_starts_with_its_hosts_and_no_secrets() {
+    use tokio::net::UnixStream;
+
+    let proxies = NetProxies::new(
+        &|_| None,
+        Arc::new(web()),
+        Arc::new(ovra_core::fakes::MemorySecrets::default()),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let core = Core::new("test");
+    let session = SessionId("ext:acme.time".into());
+    let reporter = NetReporter::new(ProjectId("p1".into()), session.clone(), core.sink());
+    let started = proxies
+        .start_hosts(session.clone(), vec!["crates.io".into()], reporter.clone())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(started.ca_bundle, None);
+    let again = proxies
+        .start_hosts(session.clone(), Vec::new(), reporter)
+        .await;
+    assert!(again.is_err());
+    for (request, status) in [
+        ("CONNECT crates.io:443 HTTP/1.1\r\n\r\n", "HTTP/1.1 200"),
+        (
+            "CONNECT api.anthropic.com:443 HTTP/1.1\r\n\r\n",
+            "HTTP/1.1 403",
+        ),
+    ] {
+        let mut stream = UnixStream::connect(&started.address)
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        stream
+            .write_all(request.as_bytes())
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        let mut buf = vec![0u8; 12];
+        stream
+            .read_exact(&mut buf)
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(String::from_utf8_lossy(&buf), status, "{request}");
+    }
+    proxies.stop(&session);
+    assert!(UnixStream::connect(&started.address).await.is_err());
 }

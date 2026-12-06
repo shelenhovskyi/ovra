@@ -830,6 +830,21 @@ pub trait Sandbox: Send + Sync + Debug {
             "this sandbox cannot run language servers yet",
         ))
     }
+    /// The command line that runs an extension's background `line` inside
+    /// `profile` (`docs/specs/extensions.md`, "Background extensions").
+    /// Starts nothing. A sandbox that cannot hold one answers
+    /// `unavailable`, and [`Sandbox::wraps_ext`] says so beforehand.
+    fn wrap_ext(&self, profile: &ExtProfile, line: CommandLine) -> Result<CommandLine> {
+        let _ = (profile, line);
+        Err(ProtocolError::new(
+            ErrorCode::Unavailable,
+            "this sandbox cannot run an extension's background command yet",
+        ))
+    }
+    /// Whether [`Sandbox::wrap_ext`] works here now.
+    fn wraps_ext(&self) -> bool {
+        false
+    }
     /// Whether agents in this sandbox keep their login in a file of their
     /// configuration folder, out of the keychain's reach, and so sign in
     /// through [`Sandbox::wrap_sign_in`] (`docs/specs/sandbox-sign-in.md`).
@@ -890,6 +905,28 @@ pub struct ServerProfile {
     /// language servers). Each sandbox covers those that exist, or
     /// refuses the profile.
     pub hide: Vec<PathBuf>,
+    pub network: ProfileNetwork,
+}
+
+/// What one background run of an extension may touch
+/// (`docs/specs/extensions.md`, "Background extensions"): no project and
+/// nothing of the home folder. The platform adds the system's libraries
+/// and private temporary folders.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtProfile {
+    /// The extension's folder in Ovra's data folder, readable only.
+    pub folder: PathBuf,
+    /// The interpreter's install folders, readable only. The sandbox
+    /// refuses one that holds the home folder or Ovra's data, or holds or
+    /// is in a path of [`crate::protected::KEYS_IN_HOME`] or an agent's
+    /// state.
+    pub read: Vec<PathBuf>,
+    /// Its own data folder, the only writable one: its home and its
+    /// temporary files. Outside the extension's folder, so what it writes
+    /// never changes the hash Ovra checks.
+    pub data_dir: PathBuf,
+    /// `Blocked`, or `Proxy` to its own netproxy, which adds no secrets:
+    /// no CA bundle and no variables.
     pub network: ProfileNetwork,
 }
 
@@ -976,6 +1013,41 @@ pub struct ToolOutput {
     pub success: bool,
 }
 
+/// When a background run is cut off.
+pub const BACKGROUND_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// One run of an extension's background command
+/// (`docs/specs/extensions.md`, "Background extensions"):
+/// `interpreter entry`, the events as one JSON list on stdin, output
+/// ignored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackgroundJob {
+    /// The extension's id.
+    pub ext: String,
+    /// Its folder in Ovra's data folder: `<data>/extensions/<id>`.
+    pub folder: PathBuf,
+    /// Its own data folder, `<data>/ext-data/<id>`, made when missing: its
+    /// `HOME`, with its temporary folder inside.
+    pub data_dir: PathBuf,
+    /// A bare name, found on the absolute entries of `PATH`; a batch file
+    /// is refused.
+    pub interpreter: String,
+    /// A file in `folder`, checked with the manifest.
+    pub entry: String,
+    /// What it reads on stdin.
+    pub input: Vec<u8>,
+    /// Its own netproxy, which allows only the hosts the person accepted;
+    /// `None`: no network. Only a sandbox can hold it to that.
+    pub proxy: Option<NetStarted>,
+    /// Folders the interpreter's install folders must not be in: every
+    /// project's root and Ovra's data folder.
+    pub avoid: Vec<PathBuf>,
+    /// Whether it may run without a sandbox where none can hold it: the
+    /// person turned on "Run without the sandbox". A sandbox that can,
+    /// is always used.
+    pub unsandboxed: bool,
+}
+
 /// Language servers found on the machine and run through the sandbox
 /// (ADR 0007; implemented by `ovra-lsp`). Trust, URIs and the requests a
 /// server makes are the core's job; this is the process.
@@ -1001,6 +1073,26 @@ pub trait LanguageServers: Send + Sync + Debug {
     /// is not installed; `unavailable` when it was cut off at
     /// `run.timeout`.
     fn run_tool(&self, run: ToolRun) -> BoxFuture<'_, Result<ToolOutput>>;
+    /// The sandbox background runs go in; `None` when none can hold them
+    /// here, and they run only unsandboxed by the person's choice.
+    fn background_sandbox(&self) -> Option<String> {
+        None
+    }
+    /// Runs an extension's background command once: through the sandbox
+    /// when [`LanguageServers::background_sandbox`] names one, else only
+    /// with `job.unsandboxed` (`unavailable` otherwise). The environment
+    /// is cleared to `PATH`, `HOME` (its data folder), its temporary
+    /// folder, `LANG` and the proxy variables. Cut off at
+    /// [`BACKGROUND_TIMEOUT`]; an error says why it failed.
+    fn run_background(&self, job: BackgroundJob) -> BoxFuture<'_, Result<()>> {
+        let _ = job;
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "background commands cannot run here",
+            ))
+        })
+    }
     /// Deletes what the service keeps for `project` (its servers' cache
     /// folders), after the core stopped its servers because its trust was
     /// taken back or it was removed. Never touches the project's files.
@@ -1045,6 +1137,25 @@ pub trait NetProxy: Send + Sync + Debug {
         refusals: NetReporter,
         secrets: Vec<SecretInfo>,
     ) -> BoxFuture<'_, Result<NetStarted>>;
+    /// Starts the proxy of an extension's background run (`session` names
+    /// it): CONNECT only, port 443 only, exactly `hosts` (DNS names) and
+    /// nothing of any base list, each checked against the addresses it
+    /// resolves to as every proxy's are. It adds no secrets. A proxy that
+    /// cannot answers `unavailable`.
+    fn start_hosts(
+        &self,
+        session: SessionId,
+        hosts: Vec<String>,
+        refusals: NetReporter,
+    ) -> BoxFuture<'_, Result<NetStarted>> {
+        let _ = (session, hosts, refusals);
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this netproxy cannot limit an extension",
+            ))
+        })
+    }
     /// Replaces a running proxy's project allowlist; new connections follow
     /// it. Does nothing for a session without a proxy.
     fn update(&self, session: &SessionId, allow: Allowlist);

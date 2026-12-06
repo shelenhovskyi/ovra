@@ -316,6 +316,7 @@ fn setup_full(secrets: Arc<MemorySecrets>, trusted: bool, plain: bool, consent: 
             })),
         bound: Some(bound),
         grants: tokio::sync::watch::Sender::new(Arc::default()),
+        tunnels_only: false,
     });
     Setup {
         shared: Arc::new(Shared {
