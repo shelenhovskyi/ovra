@@ -165,20 +165,24 @@ async fn start(
         );
         (task, name, claim)
     };
+    // Whether it removed this start's own claim.
     let unclaim = || {
         let state = core.orchestration_state();
         let mut guard = state.lock();
-        if guard
+        let mine = guard
             .checkers
             .get(&entry.id)
-            .is_some_and(|r| r.claim == claim)
-        {
+            .is_some_and(|r| r.claim == claim);
+        if mine {
             guard.checkers.remove(&entry.id);
         }
+        mine
     };
     let room = super::slots::capacity(core, &entry.project);
     if room.research_limit == 0 {
-        unclaim();
+        if !unclaim() {
+            return Gate::Waits;
+        }
         let why = "research agents are turned off in Settings".to_owned();
         return refused(core, entry, why, files, before);
     }
@@ -222,14 +226,7 @@ async fn start(
         }
         Err(e) => {
             // The part worked again meanwhile: nothing to record.
-            let mine = core
-                .orchestration_state()
-                .lock()
-                .checkers
-                .get(&entry.id)
-                .is_some_and(|r| r.claim == claim);
-            unclaim();
-            if !mine {
+            if !unclaim() {
                 return Gate::Waits;
             }
             refused(core, entry, e.message, files, before)
@@ -435,6 +432,16 @@ fn finish(core: &Core, session: &SessionId, status: &AgentStatus, id: ReviewId, 
         let _ = crate::agents::stop(&core.agents_ctx(), session.clone());
     }
     let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        // Nothing can record it: the claim goes, so Keep does not wait.
+        let state = core.orchestration_state();
+        let mut guard = state.lock();
+        if guard
+            .checkers
+            .get(&id)
+            .is_some_and(|r| r.claim == run.claim)
+        {
+            guard.checkers.remove(&id);
+        }
         return;
     };
     let core = core.clone();
@@ -473,6 +480,7 @@ fn finish(core: &Core, session: &SessionId, status: &AgentStatus, id: ReviewId, 
         let now = review::listed(&core, &entry, None).await.ok().map(|l| l.1);
         if now.as_ref() != Some(&run.files) {
             release(None);
+            start_waiting(&core, Some(&run.part));
             auto_keep::consider(&core, &run.part);
             return;
         }

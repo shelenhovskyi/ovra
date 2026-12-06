@@ -569,3 +569,70 @@ async fn a_checker_that_fails_at_once_holds_the_part_and_frees_keep() {
         Some("new\n")
     );
 }
+
+#[tokio::test]
+async fn a_solo_tasks_check_findings_show_on_its_board() {
+    use crate::protocol::board::EntryBody;
+    let f = fx_checker(vec![vec![Step::Say("- [high] a.rs:1 - it breaks")]]).await;
+    set_auto_keep(&f.core, true).await;
+    set_checker(&f).await;
+    let mut rx = f.core.subscribe();
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "fix it", "agent": "claude", "solo": true}});
+    let Response::Orchestration(OrchestrationResponse::Task(task)) = ok(&f.core, start).await
+    else {
+        panic!("no task");
+    };
+    let worker = task.workers[0].clone();
+    until(&mut rx, &worker.session.0, AgentStatus::Idle).await;
+    f.wt.put(&worker.worktree, "a.rs", "one\ntwo\n");
+    let me = caller(&worker.session.0, ToolRole::Worker);
+    let asked = f.core.request_review(&me, None, "done").await;
+    assert!(asked.is_ok(), "{asked:?}");
+    held(&f.core, &mut rx, Held::Checker).await;
+    let (entries, _) = f.core.board_read(&me, 0).unwrap_or_else(|e| panic!("{e}"));
+    let noted = entries.iter().any(|e| {
+        matches!(&e.body, EntryBody::Ovra { text }
+            if text.contains("found problems") && text.contains("it breaks"))
+    });
+    assert!(noted, "{entries:?}");
+}
+
+#[tokio::test]
+async fn a_finishing_check_keeps_its_claim_until_its_answer_is_recorded() {
+    use crate::orchestration::{checker, review};
+    let f = fx(say()).await;
+    set_auto_keep(&f.core, true).await;
+    set_checker(&f).await;
+    worker(&f, &[("b.rs", "new\n")]).await;
+    ask_for_review(&f).await;
+    let entry = review::of_session(&f.core, &sid("s2")).unwrap_or_else(|| panic!("no item"));
+    let (_, files, _) = review::listed(&f.core, &entry, None)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    // Whatever the check did, while a claim stands no second check starts.
+    let before = checks_started(&f);
+    let claimed = f
+        .core
+        .orchestration_state()
+        .lock()
+        .checkers
+        .contains_key(&entry.id);
+    if claimed {
+        assert_eq!(
+            checker::gate(&f.core, &entry, files.as_ref()).await,
+            checker::Gate::Waits
+        );
+        checker::start_waiting(&f.core, None);
+        assert_eq!(checks_started(&f), before);
+    }
+    // Its answer ("on it") is recorded as problems, and stands.
+    let mut rx = f.core.subscribe();
+    let item = held(&f.core, &mut rx, Held::Checker).await;
+    assert_eq!(item.state, ReviewState::Open);
+    assert_eq!(
+        checker::gate(&f.core, &entry, files.as_ref()).await,
+        checker::Gate::Held
+    );
+    assert_eq!(checks_started(&f), 1);
+}

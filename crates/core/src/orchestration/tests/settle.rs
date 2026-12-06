@@ -380,3 +380,40 @@ async fn a_lead_cannot_keep_what_the_check_before_keep_did_not_pass() {
     refused(settle(&f, "s2", Settle::Keep).await);
     assert_eq!(f.wt.files(ROOT).get("b.rs"), None);
 }
+
+#[tokio::test]
+async fn a_lead_keeps_once_the_check_before_keep_passed() {
+    let agent = ScriptedAgent::new(vec![vec![Step::Say("No problems found.")]])
+        .for_role(ToolRole::Coordinator, say())
+        .for_role(ToolRole::Worker, say());
+    let f = fx_of(agent, None).await;
+    ok(
+        &f.core,
+        json!({"method": "team.save_template", "params": {"project": "p1", "place": "personal",
+            "template": {"name": "checker", "does": "checks"}}}),
+    )
+    .await;
+    ok(
+        &f.core,
+        json!({"method": "team.set_steps", "params": {"project": "p1", "steps": {"checks": "checker"}}}),
+    )
+    .await;
+    let mut rx = f.core.subscribe();
+    ready(&f).await;
+    loop {
+        let done = {
+            let state = f.core.orchestration_state();
+            let guard = state.lock();
+            !guard.checked.is_empty() && guard.checkers.is_empty()
+        };
+        if done {
+            break;
+        }
+        if Core::next_event(&mut rx).await.is_none() {
+            panic!("core closed");
+        }
+    }
+    lead_hears(&f, "keep w", MessageFrom::Person).await;
+    let kept = settle(&f, "s2", Settle::Keep).await;
+    assert_eq!(kept.map(|i| i[0].state), Ok(ReviewState::Approved));
+}
