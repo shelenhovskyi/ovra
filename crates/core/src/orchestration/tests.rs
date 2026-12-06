@@ -4318,6 +4318,7 @@ mod keep;
 mod last_step;
 mod lead;
 mod levels;
+mod pace;
 mod ready;
 mod settle;
 

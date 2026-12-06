@@ -14,6 +14,7 @@ use crate::core::WeakCore;
 use crate::protocol::agents::SessionMode;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::resources::{Pressure, ResourcesEvent, SessionResources, SystemLoad, Usage};
+use crate::protocol::team::Computer;
 use crate::services::ResourceMonitor;
 
 /// Time between samples.
@@ -167,6 +168,8 @@ async fn step(core: &Core, ticked: bool) -> bool {
     if !due.is_empty() {
         prompting::stop(core, monitor_again, due).await;
     }
+    // Read once per sample: the person may change the level at any time.
+    let at = Thresholds::of(crate::orchestration::computer(core));
     let (pressure, ramp, gone) = {
         let mut state = lock(&resources.state);
         if ticked {
@@ -176,7 +179,7 @@ async fn step(core: &Core, ticked: bool) -> bool {
             state.cpu.pop_front();
         }
         let before = state.pressure;
-        state.pressure = judge(before, &sample.system, &state.cpu);
+        state.pressure = judge(before, &sample.system, &state.cpu, at);
         if before.is_some() && state.pressure.is_none() {
             state.ramp = true;
         }
@@ -227,16 +230,51 @@ fn emit(
     });
 }
 
+/// When queued workers wait, at one Computer level
+/// (`docs/specs/coordinator-setup.md` §5): each pressure starts at one
+/// level and ends at a kinder one, so it does not flap. Memory never goes
+/// below a 1 GiB floor (1.5 GiB to end).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Thresholds {
+    /// Low memory below this share of the total, in percent.
+    memory_low: u64,
+    /// It ends at or above this share.
+    memory_ends: u64,
+    /// Busy CPU at this mean share over [`CPU_WINDOW`], in percent.
+    cpu_busy: u64,
+    /// It ends below this mean.
+    cpu_ends: u64,
+}
+
+impl Thresholds {
+    pub(crate) fn of(computer: Computer) -> Self {
+        let (memory_low, memory_ends, cpu_busy, cpu_ends) = match computer {
+            Computer::Light => (25, 30, 60, 45),
+            Computer::Balanced => (10, 15, 90, 75),
+            Computer::Most => (7, 10, 95, 85),
+        };
+        Self {
+            memory_low,
+            memory_ends,
+            cpu_busy,
+            cpu_ends,
+        }
+    }
+}
+
 /// Whether the machine is short of memory or CPU now, given what it was.
-/// Each pressure starts at one level and ends at a kinder one, so it does
-/// not flap.
-fn judge(before: Option<Pressure>, system: &SystemLoad, cpu: &VecDeque<u32>) -> Option<Pressure> {
+fn judge(
+    before: Option<Pressure>,
+    system: &SystemLoad,
+    cpu: &VecDeque<u32>,
+    at: Thresholds,
+) -> Option<Pressure> {
     let total = system.memory_total_bytes;
     let available = system.memory_available_bytes;
     let low = if before == Some(Pressure::LowMemory) {
-        available < (GIB + GIB / 2).max(total / 100 * 15)
+        available < (GIB + GIB / 2).max(total / 100 * at.memory_ends)
     } else {
-        available < GIB.max(total / 10)
+        available < GIB.max(total / 100 * at.memory_low)
     };
     if total > 0 && low {
         return Some(Pressure::LowMemory);
@@ -244,9 +282,9 @@ fn judge(before: Option<Pressure>, system: &SystemLoad, cpu: &VecDeque<u32>) -> 
     let samples = u64::try_from(cpu.len()).unwrap_or(u64::MAX).max(1);
     let mean = cpu.iter().map(|&c| u64::from(c)).sum::<u64>() / samples;
     let busy = if before == Some(Pressure::BusyCpu) {
-        mean >= 75
+        mean >= at.cpu_ends
     } else {
-        cpu.len() >= CPU_WINDOW && mean >= 90
+        cpu.len() >= CPU_WINDOW && mean >= at.cpu_busy
     };
     busy.then_some(Pressure::BusyCpu)
 }

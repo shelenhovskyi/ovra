@@ -115,10 +115,7 @@ pub(crate) async fn handle(core: &Core, request: TeamRequest) -> Result<Response
             Ok(ok())
         }
         TeamRequest::SetComputer { computer } => {
-            crate::agents::change_settings(core.project_store(), |s| {
-                s.computer = computer;
-                Ok(())
-            })?;
+            crate::orchestration::set_computer(core, computer)?;
             changed(core, None);
             Ok(ok())
         }

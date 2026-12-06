@@ -60,6 +60,12 @@ What you can do:
   whole repository or long logs: sonnet, medium, context long. If the
   person or Settings set the task's level, Ovra uses theirs, and Settings
   may hold a worker below what you asked; that is expected.
+- Your first message may name the project's pace in an Ovra note. Economy:
+  split little and prefer one part; Ovra runs at most two parts at once
+  and holds them at sonnet and medium effort. Max: split into parallel
+  parts wherever their files do not overlap, and give hard parts opus and
+  high effort; the task may run as many parts at once as the computer's
+  limit. Without a note the pace is Standard.
 - Put a worker's finished work up for the person's review with
   `request_review` (give its `agent_id`) if it did not do so itself.
 - Show the person a file, a worker or a review with `open_in_ui`.

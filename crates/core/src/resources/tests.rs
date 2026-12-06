@@ -5,12 +5,13 @@ use std::sync::Arc;
 use serde_json::json;
 use tokio::sync::broadcast;
 
-use super::{CPU_WINDOW, GIB, judge};
+use super::{CPU_WINDOW, GIB, Thresholds, judge};
 use crate::Core;
 use crate::fakes::{FakeResources, MemoryProjects, MemoryWorktrees, ScriptedAgent, Step, fake_pid};
 use crate::protocol::agents::{AgentStatus, AgentsEvent, SessionId};
 use crate::protocol::projects::ProjectId;
 use crate::protocol::resources::{Pressure, ResourcesEvent, SessionResources, SystemLoad, Usage};
+use crate::protocol::team::Computer;
 use crate::protocol::{Event, Request, Response};
 use crate::services::{ToolCaller, ToolRole};
 
@@ -28,36 +29,97 @@ fn cpu(samples: &[u32]) -> VecDeque<u32> {
     samples.iter().copied().collect()
 }
 
+fn balanced() -> Thresholds {
+    Thresholds::of(Computer::Balanced)
+}
+
 #[test]
 fn memory_pressure_starts_low_and_ends_higher() {
     let calm = cpu(&[]);
     // 16 GiB: starts below 1.6 GiB (10 %), ends above 2.4 GiB (15 %).
-    assert_eq!(judge(None, &system(16, 1700), &calm), None);
-    let low = judge(None, &system(16, 1500), &calm);
+    assert_eq!(judge(None, &system(16, 1700), &calm, balanced()), None);
+    let low = judge(None, &system(16, 1500), &calm, balanced());
     assert_eq!(low, Some(Pressure::LowMemory));
-    assert_eq!(judge(low, &system(16, 2000), &calm), low);
-    assert_eq!(judge(low, &system(16, 2500), &calm), None);
+    assert_eq!(judge(low, &system(16, 2000), &calm, balanced()), low);
+    assert_eq!(judge(low, &system(16, 2500), &calm, balanced()), None);
     // 4 GiB: the 1 GiB floor and the 1.5 GiB end matter more.
-    assert_eq!(judge(None, &system(4, 900), &calm), low);
-    assert_eq!(judge(low, &system(4, 1400), &calm), low);
-    assert_eq!(judge(low, &system(4, 1600), &calm), None);
+    assert_eq!(judge(None, &system(4, 900), &calm, balanced()), low);
+    assert_eq!(judge(low, &system(4, 1400), &calm, balanced()), low);
+    assert_eq!(judge(low, &system(4, 1600), &calm, balanced()), None);
     // A machine that could not tell its memory is never short of it.
-    assert_eq!(judge(None, &SystemLoad::default(), &calm), None);
+    assert_eq!(judge(None, &SystemLoad::default(), &calm, balanced()), None);
 }
 
 #[test]
 fn cpu_pressure_needs_thirty_busy_seconds() {
     let memory = system(16, 8000);
     let busy = |n: usize, at: u32| cpu(&vec![at; n]);
-    assert_eq!(judge(None, &memory, &busy(CPU_WINDOW - 1, 100)), None);
-    let held = judge(None, &memory, &busy(CPU_WINDOW, 90));
+    assert_eq!(
+        judge(None, &memory, &busy(CPU_WINDOW - 1, 100), balanced()),
+        None
+    );
+    let held = judge(None, &memory, &busy(CPU_WINDOW, 90), balanced());
     assert_eq!(held, Some(Pressure::BusyCpu));
-    assert_eq!(judge(held, &memory, &busy(CPU_WINDOW, 76)), held);
-    assert_eq!(judge(held, &memory, &busy(CPU_WINDOW, 74)), None);
-    assert_eq!(judge(None, &memory, &busy(CPU_WINDOW, 89)), None);
+    assert_eq!(
+        judge(held, &memory, &busy(CPU_WINDOW, 76), balanced()),
+        held
+    );
+    assert_eq!(
+        judge(held, &memory, &busy(CPU_WINDOW, 74), balanced()),
+        None
+    );
+    assert_eq!(
+        judge(None, &memory, &busy(CPU_WINDOW, 89), balanced()),
+        None
+    );
     // Low memory says more than a busy CPU.
-    let both = judge(None, &system(16, 500), &busy(CPU_WINDOW, 100));
+    let both = judge(None, &system(16, 500), &busy(CPU_WINDOW, 100), balanced());
     assert_eq!(both, Some(Pressure::LowMemory));
+}
+
+#[test]
+fn computer_levels_wait_earlier_or_later() {
+    let calm = cpu(&[]);
+    let at = Thresholds::of;
+    // 16 GiB, 3 GiB free (about 19 %): Light waits, Balanced and Most do not.
+    let free = system(16, 3000);
+    assert_eq!(
+        judge(None, &free, &calm, at(Computer::Light)),
+        Some(Pressure::LowMemory)
+    );
+    assert_eq!(judge(None, &free, &calm, at(Computer::Balanced)), None);
+    // 1.3 GiB free (about 8 %): Balanced waits, Most does not.
+    let tight = system(16, 1300);
+    assert_eq!(
+        judge(None, &tight, &calm, at(Computer::Balanced)),
+        Some(Pressure::LowMemory)
+    );
+    assert_eq!(judge(None, &tight, &calm, at(Computer::Most)), None);
+    // The 1 GiB floor holds at every level.
+    let low = Some(Pressure::LowMemory);
+    assert_eq!(
+        judge(None, &system(16, 900), &calm, at(Computer::Most)),
+        low
+    );
+    // A pressure under Most ends at 10 %, not 15 %.
+    assert_eq!(
+        judge(low, &system(16, 1700), &calm, at(Computer::Most)),
+        None
+    );
+    assert_eq!(
+        judge(low, &system(16, 1700), &calm, at(Computer::Balanced)),
+        low
+    );
+
+    let memory = system(16, 12_000);
+    let busy = |at: u32| cpu(&[at; CPU_WINDOW]);
+    let held = Some(Pressure::BusyCpu);
+    assert_eq!(judge(None, &memory, &busy(60), at(Computer::Light)), held);
+    assert_eq!(judge(held, &memory, &busy(50), at(Computer::Light)), held);
+    assert_eq!(judge(held, &memory, &busy(44), at(Computer::Light)), None);
+    assert_eq!(judge(None, &memory, &busy(92), at(Computer::Most)), None);
+    assert_eq!(judge(None, &memory, &busy(95), at(Computer::Most)), held);
+    assert_eq!(judge(held, &memory, &busy(80), at(Computer::Most)), None);
 }
 
 async fn ok(core: &Core, json: serde_json::Value) -> Response {

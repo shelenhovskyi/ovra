@@ -12,13 +12,21 @@ use crate::Core;
 use crate::agents;
 use crate::protocol::agents::{AgentCapacity, AgentLimit, AgentStatus, AgentsEvent, SessionMode};
 use crate::protocol::projects::ProjectId;
+use crate::protocol::team::Computer;
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::resources;
 use crate::services::ToolRole;
 
-/// Agents that may work at once in one project, unless the person chose
-/// another number in Settings, from [`MIN_LIMIT`] to [`MAX_LIMIT`].
-const DEFAULT_LIMIT: u32 = 3;
+/// Agents that may work at once in one project at each Computer level
+/// (`docs/specs/coordinator-setup.md` §5), unless the person chose another
+/// number, from [`MIN_LIMIT`] to [`MAX_LIMIT`].
+pub(crate) fn default_limit(computer: Computer) -> u32 {
+    match computer {
+        Computer::Light => 2,
+        Computer::Balanced => 3,
+        Computer::Most => 6,
+    }
+}
 pub(crate) const MIN_LIMIT: u32 = 1;
 /// Each agent is a `claude` process with its own worktree, using the
 /// person's plan limits; past this many, reviews pile up faster than anyone
@@ -34,24 +42,56 @@ pub(crate) fn limit(core: &Core) -> usize {
     let as_usize = |n: u32| usize::try_from(n).unwrap_or(1);
     // A failed read gives the default this once and is tried again.
     let Ok(settings) = core.project_store().agent_settings() else {
-        return as_usize(DEFAULT_LIMIT);
+        return as_usize(default_limit(Computer::default()));
     };
+    // The person's own number wins over the Computer level's.
     let chosen = settings
         .max_working
         .filter(|n| (MIN_LIMIT..=MAX_LIMIT).contains(n))
-        .unwrap_or(DEFAULT_LIMIT);
+        .unwrap_or_else(|| default_limit(settings.computer));
     // A `set_limit` that ran meanwhile wins over what was read before it.
     *state.lock().limit.get_or_insert(as_usize(chosen))
 }
 
 /// The limit and its range, as `agents.limit` answers.
 pub(crate) fn view(core: &Core) -> AgentLimit {
+    let default = default_limit(computer(core));
     AgentLimit {
-        limit: u32::try_from(limit(core)).unwrap_or(DEFAULT_LIMIT),
-        default: DEFAULT_LIMIT,
+        limit: u32::try_from(limit(core)).unwrap_or(default),
+        default,
         min: MIN_LIMIT,
         max: MAX_LIMIT,
     }
+}
+
+/// The Computer level now; an unreadable setting is the default.
+pub(crate) fn computer(core: &Core) -> Computer {
+    core.project_store()
+        .agent_settings()
+        .map(|s| s.computer)
+        .unwrap_or_default()
+}
+
+/// `team.set_computer`: saves the level, which replaces a number of the
+/// person's own ("Custom"); a higher cap starts queued workers.
+pub(crate) fn set_computer(core: &Core, computer: Computer) -> Result<(), ProtocolError> {
+    let store = core.project_store();
+    {
+        let state = core.orchestration_state();
+        let mut guard = state.lock();
+        crate::agents::change_settings(store, |s| {
+            s.computer = computer;
+            s.max_working = None;
+            Ok(())
+        })?;
+        // Read again from the settings at the next use.
+        guard.limit = None;
+    }
+    core.emit(AgentsEvent::LimitChanged(view(core)));
+    for project in store.list().unwrap_or_default() {
+        start_queued(core, &project.id);
+    }
+    Ok(())
 }
 
 /// `agents.set_limit`: saves the person's choice; a higher limit starts
@@ -70,7 +110,7 @@ pub(crate) fn set_limit(core: &Core, limit: u32) -> Result<AgentLimit, ProtocolE
         let state = core.orchestration_state();
         let mut guard = state.lock();
         crate::agents::change_settings(store, |s| {
-            s.max_working = (limit != DEFAULT_LIMIT).then_some(limit);
+            s.max_working = (limit != default_limit(s.computer)).then_some(limit);
             Ok(())
         })?;
         guard.limit = usize::try_from(limit).ok();

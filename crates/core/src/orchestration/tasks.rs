@@ -379,6 +379,7 @@ async fn start(
     // Workers need a snapshot of the checkout; find out now, not when the
     // coordinator's first spawn fails out of sight.
     needs_git(core, &project, "Split into parts").await?;
+    let context = with_pace(super::pace::of(core, &project), context);
     let (level, pick) = with.levels.first();
     let new = NewSession {
         no_web: false,
@@ -441,6 +442,27 @@ async fn start(
     });
     started(core, &project, &entry.coordinator);
     Ok(view(core, &entry))
+}
+
+/// The lead's first message's Ovra note with the project's pace in it,
+/// unless the pace is Standard.
+fn with_pace(
+    pace: crate::protocol::team::Pace,
+    context: Option<crate::context::Context>,
+) -> Option<crate::context::Context> {
+    let Some(note) = super::pace::note(pace) else {
+        return context;
+    };
+    Some(match context {
+        Some(mut c) => {
+            c.text = format!("{}\n\n{note}", c.text);
+            c
+        }
+        None => crate::context::Context {
+            text: note.to_owned(),
+            images: Vec::new(),
+        },
+    })
 }
 
 /// Tells background extensions that the task `lead` leads started.
@@ -942,12 +964,14 @@ pub(super) fn settled(
 }
 
 /// Why `entry` may not start another worker now, if it may not. `asked` is
-/// [`asked_for_review`] of the current state.
+/// [`asked_for_review`] of the current state; `max` how many of its parts
+/// may work at once ([`super::pace::task_parts`]).
 pub(super) fn spawn_blocked(
     core: &Core,
     entry: &Entry,
     asked: &[SessionId],
     settled: &[SessionId],
+    max: u32,
 ) -> Option<String> {
     let ended = |id: &SessionId| {
         core.sessions()
@@ -957,7 +981,6 @@ pub(super) fn spawn_blocked(
     if ended(&entry.coordinator) {
         return Some("the task has ended".to_owned());
     }
-    let max = entry.limits.max_workers;
     let most = usize::try_from(max)
         .unwrap_or(usize::MAX)
         .saturating_mul(SPAWNS_PER_PLACE);
@@ -1067,6 +1090,14 @@ pub(super) async fn spawn(
         ));
     };
     let limit = slots::limit(core);
+    // Read before the lock below: both take it.
+    let (pace, max) = match of_coordinator(core, coordinator) {
+        Ok(entry) => (
+            super::pace::of(core, &entry.project),
+            super::pace::task_parts(core, &entry),
+        ),
+        Err(_) => (Default::default(), 0),
+    };
     if let Some(worker) = failed_setup(core, coordinator, &name) {
         if let Some(launching) = prepare::retry(core, &worker.session, skip_setup)? {
             prepare::joined(launching).await?;
@@ -1098,7 +1129,7 @@ pub(super) async fn spawn(
             .iter_mut()
             .find(|t| &t.coordinator == coordinator)
             .ok_or_else(|| forbidden("only a task's coordinator may start workers"))?;
-        if let Some(reason) = spawn_blocked(core, entry, &asked, &settled) {
+        if let Some(reason) = spawn_blocked(core, entry, &asked, &settled, max) {
             return Err(conflict(reason));
         }
         let taken = entry.workers.iter().any(|w| w.name == name)
@@ -1130,11 +1161,16 @@ pub(super) async fn spawn(
             )
         })
         .unwrap_or_default();
-    let (level, pick) = crate::protocol::levels::part_level(
-        coordinator_level,
-        coordinator_pick.as_ref(),
-        asked,
-        entry.cap,
+    let asked_context = asked.as_ref().map(|(level, _)| level.context);
+    let (level, pick) = super::pace::part(
+        pace,
+        crate::protocol::levels::part_level(
+            coordinator_level,
+            coordinator_pick.as_ref(),
+            asked,
+            entry.cap,
+        ),
+        asked_context,
     );
     let new = NewWorker {
         name: &name,

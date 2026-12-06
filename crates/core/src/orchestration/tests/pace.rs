@@ -1,0 +1,158 @@
+//! A project's Pace and the computer's level
+//! (`docs/specs/coordinator-setup.md` §4, §5).
+
+use super::*;
+use crate::protocol::levels::{AgentContext, AgentEffort, Level};
+
+async fn set_pace(core: &Core, pace: &str) {
+    ok(
+        core,
+        json!({"method": "team.set_pace", "params": {"project": "p1", "pace": pace}}),
+    )
+    .await;
+}
+
+async fn set_computer(core: &Core, computer: &str) {
+    ok(
+        core,
+        json!({"method": "team.set_computer", "params": {"computer": computer}}),
+    )
+    .await;
+}
+
+fn opus_high() -> (Level, String) {
+    (
+        Level {
+            model: Some(AgentModel::Opus),
+            effort: Some(AgentEffort::High),
+            context: AgentContext::Auto,
+        },
+        "A hard bug.".to_owned(),
+    )
+}
+
+/// What the lead read first.
+fn first_message(f: &Fx) -> String {
+    f.agent
+        .started
+        .lock()
+        .ok()
+        .and_then(|s| s.first().map(|spec| spec.prompt.clone()))
+        .unwrap_or_default()
+}
+
+#[tokio::test]
+async fn economy_runs_two_parts_at_sonnet_medium_and_tells_the_lead() {
+    let f = fx(say()).await;
+    set_pace(&f.core, "economy").await;
+    start_task(&f.core, 3).await;
+    assert!(
+        first_message(&f).contains("pace is Economy"),
+        "{}",
+        first_message(&f)
+    );
+    let boss = caller("s1", ToolRole::Coordinator);
+    for name in ["one", "two"] {
+        f.core
+            .spawn_agent_at(&boss, name, None, "x", false, Some(opus_high()))
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+    }
+    let levels: Vec<Level> = f
+        .agent
+        .started
+        .lock()
+        .map(|s| s.iter().skip(1).map(|spec| spec.level).collect())
+        .unwrap_or_default();
+    let held = Level {
+        model: Some(AgentModel::Sonnet),
+        effort: Some(AgentEffort::Medium),
+        context: AgentContext::CompactEarly,
+    };
+    assert_eq!(levels, [held, held]);
+    let third = f.core.spawn_agent(&boss, "three", "x", false).await;
+    let err = third.err().map(|e| e.message).unwrap_or_default();
+    assert!(err.contains("already runs 2 workers"), "{err}");
+}
+
+#[tokio::test]
+async fn max_runs_parts_up_to_the_computers_limit() {
+    let f = fx(say()).await;
+    set_computer(&f.core, "most").await;
+    set_pace(&f.core, "max").await;
+    start_task(&f.core, 3).await;
+    assert!(first_message(&f).contains("pace is Max"));
+    let boss = caller("s1", ToolRole::Coordinator);
+    for name in ["a", "b", "c", "d"] {
+        let spawned = f.core.spawn_agent(&boss, name, "x", false).await;
+        assert!(spawned.is_ok(), "{name}: {spawned:?}");
+    }
+    let asked = f
+        .agent
+        .started
+        .lock()
+        .map(|s| s[1].level)
+        .unwrap_or_default();
+    assert_eq!(asked, Level::default(), "Max leaves the part's level alone");
+}
+
+#[tokio::test]
+async fn standard_says_nothing_to_the_lead() {
+    let f = fx(say()).await;
+    start_task(&f.core, 3).await;
+    assert!(!first_message(&f).contains("pace"));
+}
+
+#[tokio::test]
+async fn the_computer_level_sets_the_agent_limit_unless_the_person_chose_one() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    let limit = |r: Response| match r {
+        Response::Agents(AgentsResponse::Limit(l)) => (l.limit, l.default),
+        other => panic!("unexpected {other:?}"),
+    };
+    assert_eq!(
+        limit(ok(&f.core, json!({"method": "agents.limit"})).await),
+        (3, 3)
+    );
+    set_computer(&f.core, "light").await;
+    loop {
+        match Core::next_event(&mut rx).await {
+            Some(Event::Agents(AgentsEvent::LimitChanged(l))) => {
+                assert_eq!((l.limit, l.default), (2, 2));
+                break;
+            }
+            Some(_) => {}
+            None => panic!("no LimitChanged"),
+        }
+    }
+    assert_eq!(capacity(&f.core).await.limit, 2);
+    set_computer(&f.core, "most").await;
+    assert_eq!(
+        limit(ok(&f.core, json!({"method": "agents.limit"})).await),
+        (6, 6)
+    );
+
+    // The person's own number wins, until they pick a level again.
+    let set = json!({"method": "agents.set_limit", "params": {"limit": 4}});
+    ok(&f.core, set).await;
+    assert_eq!(
+        limit(ok(&f.core, json!({"method": "agents.limit"})).await),
+        (4, 6)
+    );
+    set_computer(&f.core, "light").await;
+    assert_eq!(
+        limit(ok(&f.core, json!({"method": "agents.limit"})).await),
+        (2, 2)
+    );
+    // Their number equal to the level's is no number of their own.
+    let set = json!({"method": "agents.set_limit", "params": {"limit": 2}});
+    ok(&f.core, set).await;
+    let saved = f
+        .core
+        .project_store()
+        .agent_settings()
+        .ok()
+        .and_then(|s| s.max_working);
+    assert_eq!(saved, None);
+}

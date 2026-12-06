@@ -138,15 +138,16 @@ money (owner, 2026-11-25).
 
 One setting for the computer, not per project (`AgentSettings.computer`).
 
-|                      | Light | Balanced (default) | Most of it       |
-| -------------------- | ----- | ------------------ | ---------------- |
-| Agents at once       | 2     | 3                  | 6                |
-| Waits below free RAM | 25 %  | 10 % (ends 15 %)   | 7 % (ends 10 %)  |
-| Waits at CPU (30 s)  | 60 %  | 90 % (ends 75 %)   | 95 % (ends 85 %) |
+|                      | Light            | Balanced (default) | Most of it       |
+| -------------------- | ---------------- | ------------------ | ---------------- |
+| Agents at once       | 2                | 3                  | 6                |
+| Waits below free RAM | 25 % (ends 30 %) | 10 % (ends 15 %)   | 7 % (ends 10 %)  |
+| Waits at CPU (30 s)  | 60 % (ends 45 %) | 90 % (ends 75 %)   | 95 % (ends 85 %) |
 
 The 1 GiB floor of `agent-resources.md` stays. A person who set another
 "Agents at once" number sees **Custom** with the number; More settings has
 the number field. The thresholds become a parameter of `resources::judge`.
+Picking a level clears the person's own number, so the level applies.
 
 ## 6. More settings (later steps, each its own commit)
 

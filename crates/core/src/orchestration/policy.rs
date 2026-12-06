@@ -143,6 +143,7 @@ fn decide_for(
         }
         ToolRole::Coordinator => {
             let task = tasks::of_coordinator(core, session).map_err(|e| e.message)?;
+            let max = super::pace::task_parts(core, &task);
             let (asked, settled) = {
                 let state = core.orchestration_state();
                 let state = state.lock();
@@ -151,7 +152,7 @@ fn decide_for(
                     tasks::settled(&state.changed, &state.reviews),
                 )
             };
-            match tasks::spawn_blocked(core, &task, &asked, &settled) {
+            match tasks::spawn_blocked(core, &task, &asked, &settled, max) {
                 Some(reason) if name == "spawn_agent" => Err(reason),
                 _ => Ok(()),
             }
