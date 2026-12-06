@@ -38,6 +38,7 @@ import type {
   SessionInfo,
   SetupReport,
   Task,
+  Setup as TeamSetup,
   TerminalConversation,
 } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
@@ -160,6 +161,8 @@ export class FakeAgentCore implements Transport {
   runs: RunInfo[] = [];
   /** Makes the next call of this method fail with this error. */
   failNext = new Map<Request["method"], CoreError>();
+  /** How each project's Coordinator works (`team.*`); one for every project here. */
+  team: TeamSetup = { templates: [], steps: {}, pace: "standard", computer: "balanced" };
   /** The person's own conversations from a terminal, by project (`agents.from_terminal`). */
   fromTerminal = new Map<ProjectId, TerminalConversation[]>();
   private listeners = new Set<(event: CoreEvent) => void>();
@@ -644,8 +647,11 @@ export class FakeAgentCore implements Transport {
       case "context.attach":
         return { type: "context.attached", data: { path: `.ovra-attachments/${request.params.name}` } };
       case "fs.read_file": {
-        // Pasted PNGs read back as small images; other files are not there.
+        // Files written to `files` read back as text, pasted PNGs as small images; other files are not there.
         const path = request.params.path;
+        const text = this.files.get(path);
+        if (text !== undefined)
+          return { type: "fs.file", data: { path, size: text.length, mtime_ms: 1, body: { kind: "text", text } } };
         if (!path.startsWith(".ovra-attachments/") || !path.endsWith(".png"))
           throw new CoreError({ code: "not_found", message: `${path} not found` });
         const body = { kind: "binary" as const, mime: "image/png", base64: "iVBO" };
@@ -724,6 +730,31 @@ export class FakeAgentCore implements Transport {
         if (request.params.drop && worker) this.status(worker, { state: "stopped" });
         return { type: "orchestration.task", data: { ...task } };
       }
+      case "team.get":
+        return { type: "team.setup", data: structuredClone(this.team) };
+      case "team.save_template": {
+        const { place, template } = request.params;
+        const others = this.team.templates.filter((t) => !(t.place === place && t.template.name === template.name));
+        this.team = { ...this.team, templates: [...others, { place, template: { ...template } }] };
+        this.emit({ type: "team.changed", data: { project: request.params.project } });
+        return { type: "ok" };
+      }
+      case "team.remove_template": {
+        const { place, name } = request.params;
+        const templates = this.team.templates.filter((t) => !(t.place === place && t.template.name === name));
+        this.team = { ...this.team, templates };
+        this.emit({ type: "team.changed", data: { project: request.params.project } });
+        return { type: "ok" };
+      }
+      case "team.set_steps":
+        this.team = { ...this.team, steps: { ...request.params.steps } };
+        return { type: "ok" };
+      case "team.set_pace":
+        this.team = { ...this.team, pace: request.params.pace };
+        return { type: "ok" };
+      case "team.set_computer":
+        this.team = { ...this.team, computer: request.params.computer };
+        return { type: "ok" };
       case "catalog.list":
         return { type: "catalog.items", data: { items: [...this.catalog], plugins: [] } };
       case "shell.run": {
