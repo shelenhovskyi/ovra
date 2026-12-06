@@ -341,7 +341,11 @@ test("a report's Ready to start items start by themselves; Undo offers them as a
   await expect(page.getByRole("textbox", { name: "Message to Claude" })).toHaveValue(/1\. Race in watch\.rs/);
   await items.getByRole("button", { name: "Start all" }).click();
   await expect(items.getByTestId("agent-items-line")).toContainText("Started items 1 and 2");
-  await expect(tasks).toHaveCount(2);
+  // Finished ones fold into the block's "N done" row: count both.
+  const done = page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: /^\d+ done$/ });
+  const listed = async () =>
+    (await tasks.count()) + ((await done.count()) ? Number.parseInt((await done.textContent()) ?? "0", 10) : 0);
+  await expect.poll(listed, { intervals: [25] }).toBe(2);
 });
 
 test("a file and an issue added with @ go with the task, and always allow adds a rule that the next request meets", async ({
