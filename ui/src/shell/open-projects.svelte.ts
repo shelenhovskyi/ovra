@@ -70,12 +70,19 @@ export class OpenProjects {
 
   /** Takes `id` out; returns the project to show in its place (the next block, else the one before), or null. */
   close(id: ProjectId): Project | null {
-    const at = this.list.findIndex((p) => p.id === id);
-    if (at < 0) return this.list[0] ?? null;
+    const next = this.next(id);
+    if (!this.list.some((p) => p.id === id)) return next;
     this.list = this.list.filter((p) => p.id !== id);
     this.folded = this.folded.filter((f) => f !== id);
     this.save();
-    return this.list[at] ?? this.list[at - 1] ?? null;
+    return next;
+  }
+
+  /** The project to show once `id` closes: the next block, else the one before, or null. */
+  next(id: ProjectId): Project | null {
+    const at = this.list.findIndex((p) => p.id === id);
+    if (at < 0) return this.list[0] ?? null;
+    return this.list[at + 1] ?? this.list[at - 1] ?? null;
   }
 
   isFolded(id: ProjectId): boolean {
@@ -131,6 +138,32 @@ export async function showProject(
   workspace.openPath = null;
   workspace.mode = "view";
   workspace.project = opened;
+}
+
+/**
+ * Closes `id`'s block. The window's own project hands over to the next block
+ * only once that one is open, so the list never empties in between; with no
+ * other block, or when the next does not open, `leave` goes back to the start.
+ */
+export async function closeBlock(
+  transport: Transport,
+  workspace: Pick<Workspace, "project" | "openPath" | "mode">,
+  id: ProjectId,
+  leave: () => void,
+  blocks: OpenProjects = openProjects(),
+): Promise<void> {
+  if (id !== workspace.project?.id) {
+    blocks.close(id);
+    return;
+  }
+  const next = blocks.next(id);
+  if (!next) return leave();
+  try {
+    await showProject(transport, workspace, next.id);
+  } catch {
+    return leave();
+  }
+  blocks.close(id);
 }
 
 let shared: OpenProjects | null = null;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "../lib/protocol";
 import { FakeCore } from "../tree/fake-core";
-import { OpenProjects, projectMark, projectTitle } from "./open-projects.svelte";
+import { closeBlock, OpenProjects, projectMark, projectTitle } from "./open-projects.svelte";
 
 const project = (id: string, name = id): Project => ({
   id,
@@ -44,6 +44,34 @@ describe("open projects", () => {
     expect(open.close("p2")?.id).toBe("p3");
     expect(open.close("p3")?.id).toBe("p1");
     expect(open.close("p1")).toBeNull();
+  });
+
+  it("closing the window's own block opens the next one first, so the window is never without a project", async () => {
+    const open = new OpenProjects(memoryStorage());
+    for (const p of [shop, ios, aidt]) open.join(p);
+    const seen: (string | undefined)[] = [];
+    const workspace = {
+      openPath: "a.ts" as string | null,
+      mode: "edit" as const as "view" | "edit",
+      get project(): Project | null {
+        return this.shown;
+      },
+      set project(value: Project | null) {
+        seen.push(value?.id);
+        this.shown = value;
+      },
+      shown: ios as Project | null,
+    };
+    let left = 0;
+    await closeBlock(new FakeCore(undefined, [shop, ios, aidt]), workspace, "p2", () => left++, open);
+    expect(seen).toEqual(["p3"]);
+    expect(open.list.map((p) => p.id)).toEqual(["p1", "p3"]);
+    expect(left).toBe(0);
+    // Another block closes without touching the window's project; the last one leaves.
+    await closeBlock(new FakeCore(undefined, [shop, aidt]), workspace, "p1", () => left++, open);
+    expect(seen).toEqual(["p3"]);
+    await closeBlock(new FakeCore(undefined, [aidt]), workspace, "p3", () => left++, open);
+    expect(left).toBe(1);
   });
 
   it("restores the blocks and folds after a reload, leaving out projects the core forgot", async () => {

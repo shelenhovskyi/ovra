@@ -25,7 +25,7 @@ import type { Entry } from "../palette/sources";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { openAnotherFolder } from "../shell/open-folder";
-import { openProjects } from "../shell/open-projects.svelte";
+import { closeBlock, openProjects } from "../shell/open-projects.svelte";
 import { keepSame } from "./groups";
 import KindPicker from "./KindPicker.svelte";
 import ProjectBlock from "./ProjectBlock.svelte";
@@ -207,14 +207,13 @@ function headMenu(at: MenuAnchor, project: Project): void {
   const folded = blocks.isFolded(project.id);
   openContextMenu(at, [
     { label: folded ? "Unfold" : "Fold", run: () => blocks.fold(project.id) },
-    { label: "Close project", run: () => closeProject(project) },
+    { label: "Close project", run: () => void closeProject(project) },
   ]);
 }
 
-/** Closes a block's project; the window's own goes as the project menu closes it, and the next block opens. */
-function closeProject(project: Project): void {
-  if (project.id === workspace.project?.id) run("palette.close_project");
-  else blocks.close(project.id);
+/** Closes a block's project; for the window's own, the next block opens first, and with none left the start screen shows. */
+async function closeProject(project: Project): Promise<void> {
+  await closeBlock(transport, workspace, project.id, () => run("palette.close_project"), blocks);
   announce(`Closed ${project.name}.`);
 }
 

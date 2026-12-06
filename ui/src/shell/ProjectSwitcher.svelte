@@ -18,7 +18,7 @@ import { useOvra } from "./context";
 import Icon from "./Icon.svelte";
 import { menuTarget } from "./menu";
 import { folderDialogCommand, openAnotherFolder } from "./open-folder";
-import { projectTitle } from "./open-projects.svelte";
+import { closeBlock, projectTitle } from "./open-projects.svelte";
 import ProjectName from "./ProjectName.svelte";
 import { type ProjectState, projectState } from "./project-state";
 
@@ -113,9 +113,12 @@ function openWeek(): void {
 
 function closeProject(): void {
   close(false);
-  void listCommands()
-    .find((c) => c.id === "palette.close_project")
-    ?.run();
+  const leave = () =>
+    void listCommands()
+      .find((c) => c.id === "palette.close_project")
+      ?.run();
+  if (workspace.project) void closeBlock(transport, workspace, workspace.project.id, leave);
+  else leave();
 }
 
 function onButtonKeydown(event: KeyboardEvent): void {

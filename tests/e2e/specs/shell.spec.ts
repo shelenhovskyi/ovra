@@ -136,11 +136,20 @@ test("the project name switches projects, each open one is a block, closing one 
   await expect(centre).toBeVisible();
   await expect(blocks).toHaveCount(2);
 
-  // Closing the window's project shows the next block's; closing the last goes back to the start, remembered too.
+  // Closing the window's project shows the next block's, the list staying on screen all along;
+  // closing the last goes back to the start, remembered too.
+  await page.evaluate(() => {
+    const seen = { gone: false };
+    (window as unknown as { listSeen: typeof seen }).listSeen = seen;
+    new MutationObserver(() => {
+      if (!document.querySelector('nav[aria-label="Tasks"]')) seen.gone = true;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
   await name.click();
   await page.getByRole("menuitem", { name: "Close project" }).click();
   await expect(name).toContainText(basename(first));
   await expect(blocks).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { listSeen: { gone: boolean } }).listSeen.gone)).toBe(false);
   await name.click();
   await page.getByRole("menuitem", { name: "Close project" }).click();
   const projects = page.getByTestId("project-list");
