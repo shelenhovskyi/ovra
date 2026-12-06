@@ -1172,6 +1172,7 @@ struct EchoTerminal {
     sink: EventSink,
     output: String,
     seq: u64,
+    exited: bool,
 }
 
 impl EchoTerminals {
@@ -1181,6 +1182,11 @@ impl EchoTerminals {
             .iter()
             .map(|t| (t.id.clone(), t.cwd.clone(), t.size))
             .collect()
+    }
+
+    /// The program in terminal `id` exits; its screen stays readable.
+    pub fn exit(&self, id: &TerminalId) {
+        let _ = self.with(id, |t| t.exited = true);
     }
 
     fn with<T>(&self, id: &TerminalId, f: impl FnOnce(&mut EchoTerminal) -> T) -> Result<T> {
@@ -1224,7 +1230,7 @@ impl TerminalService for EchoTerminals {
                 ),
                 seq: t.seq,
                 alternate: false,
-                running: true,
+                running: !t.exited,
             }
         })
     }
@@ -1240,6 +1246,7 @@ impl TerminalService for EchoTerminals {
             sink,
             output: String::new(),
             seq: 0,
+            exited: false,
         });
         Ok(id)
     }

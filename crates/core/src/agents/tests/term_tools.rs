@@ -406,3 +406,131 @@ async fn at_bypass_a_planning_task_is_asked_as_for_bash() {
     let refused = call.await.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Forbidden));
 }
+
+/// The fake terminal `t1`'s output count.
+fn seq(fx: &Fx) -> u64 {
+    use crate::services::TerminalService;
+    fx.terminals.screen(&t1(), 0).map_or(0, |s| s.seq)
+}
+
+/// Starts `app_reload` on `t1`; returns once the fake terminal echoed
+/// the key it pressed.
+async fn reloading(fx: &Fx, full: bool) -> tokio::task::JoinHandle<Result<String, ProtocolError>> {
+    let before = seq(fx);
+    let reload = {
+        let core = fx.core.clone();
+        tokio::spawn(async move { core.app_reload(&caller("s1"), &t1(), full).await })
+    };
+    while seq(fx) == before {
+        tokio::task::yield_now().await;
+    }
+    reload
+}
+
+fn prints(fx: &Fx, text: &str) {
+    use crate::services::TerminalService;
+    fx.terminals
+        .input(&t1(), text)
+        .unwrap_or_else(|e| panic!("{e}"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn app_reload_presses_the_key_and_answers_when_the_app_says_it_reloaded() {
+    let fx = fx().await;
+    open(&fx.core, "flutter run -d ios", "allow")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let reload = reloading(&fx, false).await;
+    prints(&fx, "\r\nReloaded 1 of 812 libraries in 310ms.\r\n");
+    let answer = reload.await.unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        answer
+            .as_ref()
+            .is_ok_and(|a| a.starts_with("Hot reloaded") && a.contains("Reloaded 1 of 812")),
+        "{answer:?}"
+    );
+
+    // The old end line is not this restart's: the answer waits it out.
+    let full = fx.core.app_reload(&caller("s1"), &t1(), true).await;
+    assert!(full.is_ok_and(|a| a.starts_with("Pressed it, but saw no end")));
+
+    // The compiler turns it down.
+    let reload = reloading(&fx, false).await;
+    prints(
+        &fx,
+        "\r\nHot reload was rejected:\r\nConst class cannot remove fields\r\n",
+    );
+    let rejected = reload.await.unwrap_or_else(|e| panic!("{e}"));
+    assert!(rejected.is_ok_and(|a| a.starts_with("The reload failed")));
+
+    // The app quits instead.
+    let reload = reloading(&fx, true).await;
+    fx.terminals.exit(&t1());
+    let ended = reload.await.unwrap_or_else(|e| panic!("{e}"));
+    assert!(ended.is_ok_and(|a| a.starts_with("The app ended")));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_metro_reload_is_answered_when_bundled_not_when_it_starts() {
+    let fx = fx().await;
+    open(&fx.core, "npx expo start", "allow")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let reload = reloading(&fx, false).await;
+    prints(&fx, "\r\n\u{203a} Reloading apps\r\n");
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    assert!(!reload.is_finished());
+    prints(&fx, "iOS Bundled 300ms index.js (812 modules)\r\n");
+    let answer = reload.await.unwrap_or_else(|e| panic!("{e}"));
+    assert!(answer.is_ok_and(|a| a.starts_with("Reloaded")));
+}
+
+#[tokio::test(start_paused = true)]
+async fn app_devtools_gives_the_latest_links_even_while_the_person_types() {
+    let fx = fx().await;
+    open(&fx.core, "flutter run", "allow")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let none = fx.core.app_devtools(&caller("s1"), &t1()).await;
+    assert!(none.is_ok_and(|a| a.contains("no debugger or DevTools link yet")));
+    prints(
+        &fx,
+        "A Dart VM Service is available at: http://127.0.0.1:50123/old=/\r\n\
+         A Dart VM Service is available at: http://127.0.0.1:50999/new=/\r\n",
+    );
+    let take = json!({"method": "terminals.take", "params": {"id": "t1", "taken": true}});
+    ok(&fx.core, take).await;
+    let links = fx
+        .core
+        .app_devtools(&caller("s1"), &t1())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(links.contains("<untrusted origin=\"terminal\">"), "{links}");
+    assert!(links.contains("50999/new") && !links.contains("50123/old"));
+    let other = fx.core.app_devtools(&caller("s2"), &t1()).await;
+    assert_eq!(other.err().map(|e| e.code), Some(ErrorCode::NotFound));
+}
+
+#[tokio::test(start_paused = true)]
+async fn app_reload_refuses_a_terminal_without_an_app_or_one_the_person_took() {
+    let expo = fx().await;
+    open(&expo.core, "npx expo start", "allow")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let take = json!({"method": "terminals.take", "params": {"id": "t1", "taken": true}});
+    ok(&expo.core, take).await;
+    let taken = expo.core.app_reload(&caller("s1"), &t1(), false).await;
+    assert_eq!(taken.err().map(|e| e.code), Some(ErrorCode::Conflict));
+    let other = expo.core.app_reload(&caller("s2"), &t1(), false).await;
+    assert_eq!(other.err().map(|e| e.code), Some(ErrorCode::NotFound));
+
+    let python = fx().await;
+    open(&python.core, "python3", "allow")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let not_an_app = python.core.app_reload(&caller("s1"), &t1(), false).await;
+    assert_eq!(
+        not_an_app.err().map(|e| e.code),
+        Some(ErrorCode::BadRequest)
+    );
+}

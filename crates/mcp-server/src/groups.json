@@ -37,5 +37,10 @@
     "name": "terminal",
     "prefix": "term_",
     "about": "Your own terminals for REPLs and full-screen programs: open, type keys, read the screen, close."
+  },
+  {
+    "name": "app",
+    "prefix": "app_",
+    "about": "Flutter or React Native app in your terminal: hot reload, restart, DevTools links."
   }
 ]

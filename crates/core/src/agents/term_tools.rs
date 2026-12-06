@@ -125,14 +125,7 @@ impl Core {
         if typed.is_empty() || typed.len() > MAX_TYPED {
             return Err(bad("the keys are empty or too long"));
         }
-        let terminal = self.own_terminal(caller, id)?;
-        if terminal.taken {
-            return Err(ProtocolError::new(
-                ErrorCode::Conflict,
-                "the person took this terminal over; read it with term_screen and wait \
-                 until they give it back",
-            ));
-        }
+        self.typeable(caller, id)?;
         self.terminal_service().input(id, &typed)?;
         let screen = self
             .settled(id, 0, wait_ms.unwrap_or(DEFAULT_WAIT_MS))
@@ -205,7 +198,24 @@ impl Core {
             .count()
     }
 
-    fn own_terminal(&self, caller: &ToolCaller, id: &TerminalId) -> Result<AgentTerminal> {
+    /// The caller's terminal, unless the person took it over.
+    pub(super) fn typeable(&self, caller: &ToolCaller, id: &TerminalId) -> Result<AgentTerminal> {
+        let terminal = self.own_terminal(caller, id)?;
+        if terminal.taken {
+            return Err(ProtocolError::new(
+                ErrorCode::Conflict,
+                "the person took this terminal over; read it with term_screen and wait \
+                 until they give it back",
+            ));
+        }
+        Ok(terminal)
+    }
+
+    pub(super) fn own_terminal(
+        &self,
+        caller: &ToolCaller,
+        id: &TerminalId,
+    ) -> Result<AgentTerminal> {
         self.term_state()
             .lock()
             .get(id)
@@ -267,7 +277,7 @@ pub(crate) fn session_stopped(core: &Core, session: &SessionId) {
 
 /// What the agent reads: the screen as untrusted text, since the
 /// program writes it.
-fn answer(id: &TerminalId, screen: &TermScreen, done: &str) -> String {
+pub(super) fn answer(id: &TerminalId, screen: &TermScreen, done: &str) -> String {
     let state = if screen.running {
         "still runs"
     } else {

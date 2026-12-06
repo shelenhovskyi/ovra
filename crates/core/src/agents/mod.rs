@@ -5,6 +5,7 @@
 pub(crate) mod access;
 pub(crate) mod accounts;
 mod answer;
+mod app_reload;
 mod aside;
 pub(crate) mod background;
 mod blocked;

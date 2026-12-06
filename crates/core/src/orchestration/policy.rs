@@ -104,12 +104,14 @@ const SIMULATOR_TOOLS: [&str; 20] = [
 
 /// Other tools only a worker may call: a coordinator runs no commands,
 /// long ones (`docs/specs/long-runs.md`) and ones in a terminal neither.
-const WORKER_TOOLS: [&str; 5] = [
+const WORKER_TOOLS: [&str; 7] = [
     "run_long",
     "term_open",
     "term_send",
     "term_screen",
     "term_close",
+    "app_reload",
+    "app_devtools",
 ];
 
 /// Decides a call of the IDE tool `name` (without the prefix) by `session`.
@@ -233,6 +235,9 @@ mod tests {
         assert!(call(ToolRole::Coordinator, "run_long").is_err());
         assert_eq!(call(ToolRole::Worker, "term_send"), Ok(()));
         assert!(call(ToolRole::Coordinator, "term_open").is_err());
+        assert_eq!(call(ToolRole::Worker, "app_reload"), Ok(()));
+        assert!(call(ToolRole::Coordinator, "app_reload").is_err());
+        assert!(call(ToolRole::Coordinator, "app_devtools").is_err());
     }
 
     #[test]

@@ -2727,5 +2727,49 @@ expression: tools
       "type": "object"
     },
     "name": "term_close"
+  },
+  {
+    "description": "Hot reload (full: restart) the Flutter or React Native app in your terminal; answers when the reload ends.",
+    "group": "app",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "full": {
+          "description": "Restart instead.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "From term_open.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "app_reload"
+  },
+  {
+    "description": "DevTools and debugger links the app in your terminal printed.",
+    "group": "app",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "From term_open.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "app_devtools"
   }
 ]

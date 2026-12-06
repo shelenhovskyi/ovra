@@ -92,7 +92,7 @@ const SHARED_TOOLS: [&str; 47] = [
 /// Tools only a worker may call: a coordinator has no changes of its own
 /// to push, runs no commands (in a terminal neither), and hands simulator
 /// work to a worker (ADR 0023).
-const WORKER_TOOLS: [&str; 26] = [
+const WORKER_TOOLS: [&str; 28] = [
     "push",
     "run_long",
     "simulator_list",
@@ -119,6 +119,8 @@ const WORKER_TOOLS: [&str; 26] = [
     "term_send",
     "term_screen",
     "term_close",
+    "app_reload",
+    "app_devtools",
 ];
 
 /// The IDE tools server.

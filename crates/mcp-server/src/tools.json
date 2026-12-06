@@ -2026,5 +2026,32 @@
       "required": ["id"],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "app_reload",
+    "group": "app",
+    "description": "Hot reload (full: restart) the Flutter or React Native app in your terminal; answers when the reload ends.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 200, "description": "From term_open." },
+        "full": { "type": "boolean", "description": "Restart instead." }
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "app_devtools",
+    "group": "app",
+    "description": "DevTools and debugger links the app in your terminal printed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 200, "description": "From term_open." }
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    }
   }
 ]

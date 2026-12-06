@@ -39,8 +39,16 @@ struct Screen {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Close {
+struct Id {
     id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Reload {
+    id: String,
+    #[serde(default)]
+    full: bool,
 }
 
 /// Runs the terminal tool `name`; `None` when there is no such tool.
@@ -55,6 +63,8 @@ pub(crate) async fn call(
         "term_send" => send(core, caller, arguments).await,
         "term_screen" => screen(core, caller, arguments).await,
         "term_close" => close(core, caller, arguments).await,
+        "app_reload" => reload(core, caller, arguments).await,
+        "app_devtools" => devtools(core, caller, arguments).await,
         _ => return None,
     })
 }
@@ -93,8 +103,22 @@ async fn screen(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<St
 }
 
 async fn close(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<String, String> {
-    let Close { id } = parse(arguments)?;
+    let Id { id } = parse(arguments)?;
     core.term_close(caller, &TerminalId(id))
+        .await
+        .map_err(failed)
+}
+
+async fn reload(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<String, String> {
+    let Reload { id, full } = parse(arguments)?;
+    core.app_reload(caller, &TerminalId(id), full)
+        .await
+        .map_err(failed)
+}
+
+async fn devtools(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<String, String> {
+    let Id { id } = parse(arguments)?;
+    core.app_devtools(caller, &TerminalId(id))
         .await
         .map_err(failed)
 }

@@ -81,6 +81,8 @@ const OVRA: Record<string, string> = {
   term_send: "Type in a terminal",
   term_screen: "Read a terminal",
   term_close: "Close a terminal",
+  app_reload: "Reload the app",
+  app_devtools: "Find the app's DevTools link",
 };
 
 function str(input: unknown, key: string): string | undefined {

@@ -56,6 +56,25 @@ keys are refused (it may still read the screen) until "Give back".
 Closing it stops the command. Protocol: `terminals.agents` (request and
 event) and `terminals.take`.
 
+## Flutter and React Native (item 19)
+
+Two more worker tools work on a terminal running `flutter run`, `npx expo
+start`, `npx react-native start` or Metro (told from its command), so the
+agent need not know their keys:
+
+- `app_reload {id, full?}` presses `r` (hot reload; with `full`, `R`, a
+  restart, in Flutter; Metro's `r` reloads the whole app), then waits up
+  to 30 s for a line printed after the key that ends a reload
+  ("Reloaded 2 of 812 libraries", "Hot reload was rejected", "iOS
+  Bundled", "Bundling failed"; not Metro's "Reloading", which starts one)
+  and answers with the screen, or says the app ended.
+- `app_devtools {id}` lists the latest line with a VM Service, DevTools
+  or debugger link the app printed, one of each kind.
+
+They type nothing `term_send` could not, so the same owner and take-over
+rules apply and nothing more is asked. A DevTools window of its own is
+left to the browser tools (`browser_open` on the link).
+
 ## Output as a log source
 
 A terminal's output stays in the core as its scrollback
