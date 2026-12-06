@@ -292,7 +292,10 @@ export function rowOf(entry: AuditEntry): Row {
       return row("server", describe(entry).title, { quiet: true });
     case "server_started":
     case "server_stopped":
+    case "public_link_closed":
       return row("server", describe(entry).title);
+    case "public_link_opened":
+      return row("globe", describe(entry).title, { tone: "warn" });
     case "extension_failed":
       return row("shield-alert", describe(entry).title, { tone: "warn" });
   }

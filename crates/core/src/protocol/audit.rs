@@ -123,6 +123,21 @@ pub enum AuditEvent {
         port: u16,
         generation: u64,
     },
+    /// A public link to the server opened (`docs/specs/tunnels.md`).
+    PublicLinkOpened {
+        server: ServerId,
+        name: String,
+        url: String,
+        generation: u64,
+    },
+    /// It closed; `why` is `person`, `agent`, `server`, `program` or
+    /// `session`.
+    PublicLinkClosed {
+        server: ServerId,
+        name: String,
+        url: String,
+        why: String,
+    },
     /// A language server for the project's files (ADR 0007); `sandbox`
     /// is `None` when it runs without one.
     LanguageServerStarted {

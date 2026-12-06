@@ -593,6 +593,7 @@ pub(crate) fn session_ended(core: &Core, session: &SessionId, run: u64) {
         .find(session, |s| s.run() == run && s.status().is_ended());
     if ended == Ok(true) {
         stop_worktree(core, session);
+        crate::tunnels::session_ended(core, session);
     }
 }
 
@@ -901,6 +902,17 @@ fn emit_status(core: &Core, entry: &Entry) {
         status: entry.status.clone(),
         generation: entry.generation,
     });
+}
+
+/// The server `id` as it is now, if Ovra still knows it.
+pub(crate) fn current(core: &Core, id: &ServerId) -> Option<ServerInfo> {
+    let state = core.dev_servers().lock();
+    find(&state, id).ok().map(Entry::info)
+}
+
+/// Bumped on every status change of any server.
+pub(crate) fn changes(core: &Core) -> watch::Receiver<u64> {
+    core.dev_servers().changed.subscribe()
 }
 
 fn find<'a>(state: &'a State, id: &ServerId) -> Result<&'a Entry> {
