@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { readAnswer } from "./agent-prompt";
+import { checkTheme, fixTheme } from "./checks";
+import { readTheme, themeFileName, writeTheme } from "./file";
+import { BUILT_IN, PAPER, resolve, type Theme, themeCss } from "./themes";
+
+const paper = BUILT_IN[0] as Theme;
+
+describe("built-in themes", () => {
+  it.each(BUILT_IN.map((t) => [t.name, t] as const))("%s passes every readability check", (_, theme) => {
+    expect(checkTheme(theme).map((p) => `${p.scheme}: ${p.what} ${p.how}`)).toEqual([]);
+  });
+
+  it("draws Paper with theme.css alone", () => {
+    expect(themeCss(paper)).toBe("");
+    expect(resolve(paper, "light")).toEqual(PAPER.light);
+  });
+});
+
+describe("a theme of one's own", () => {
+  const orange: Theme = { id: "own-1", name: "Orange", dark: { accent: "#ff9900" }, light: {} };
+
+  it("derives the tints and the ink of a changed accent, and keeps the rest of Paper", () => {
+    const c = resolve(orange, "dark");
+    expect(c["accent-soft"]).toBe("rgba(255, 153, 0, 0.14)");
+    expect(c["accent-ink"]).toBe("#000000");
+    expect(c.s1).toBe(PAPER.dark.s1);
+    expect(c.separator).toBe(PAPER.dark.separator);
+  });
+
+  it("outranks theme.css only in the scheme it changes, and leaves a remote window its own accent", () => {
+    const css = themeCss({ ...orange, radius: 4, textSize: 110 });
+    expect(css).toContain(':root[data-theme][data-scheme="dark"] {\n  --accent: #ff9900;');
+    expect(css).not.toContain('data-scheme="light"');
+    expect(css).toContain("--r-control: 4px;");
+    expect(css).toContain("font-size: 110%;");
+    expect(css).toContain("@media (prefers-contrast: more)");
+    expect(themeCss(orange, { remote: true })).not.toContain("--accent:");
+  });
+
+  it("finds what is hard to read and fixes it by moving only those colours", () => {
+    const pale: Theme = { id: "own-2", name: "Pale", dark: {}, light: { "text-2": "#bbbbbb", accent: "#ffcc00" } };
+    const problems = checkTheme(pale);
+    expect(problems.map((p) => p.token)).toContain("text-2");
+    expect(problems.every((p) => p.scheme === "light")).toBe(true);
+    const fixed = fixTheme(pale);
+    expect(checkTheme(fixed).map((p) => `${p.what} ${p.how}`)).toEqual([]);
+    expect(fixed.light.text).toBeUndefined();
+    expect(fixed.dark).toEqual({});
+  });
+});
+
+describe("theme files", () => {
+  it("round-trips a theme", () => {
+    const theme: Theme = {
+      id: "own-3",
+      name: "Sea",
+      base: "graphite",
+      dark: { accent: "#55aaff" },
+      light: { s1: "#fafcff" },
+      radius: 12,
+      density: "roomy",
+      font: "serif",
+      codeFont: "JetBrains Mono",
+      textSize: 110,
+    };
+    const read = readTheme(writeTheme(theme));
+    expect(read).toEqual({ ok: true, theme: { ...theme, id: "" } });
+    expect(themeFileName(theme)).toBe("sea.ovra-theme.json");
+  });
+
+  it("keeps only known colour tokens with colour values, so a file cannot carry CSS", () => {
+    const read = readTheme(
+      JSON.stringify({
+        name: "Odd",
+        dark: { accent: "#123456", text: "red; } body { display: none", script: "#000000", "--s1": "#111111" },
+        font: "x; } * { color: red",
+        radius: 900,
+      }),
+    );
+    expect(read.ok && read.theme).toEqual({
+      id: "",
+      name: "Odd",
+      dark: { accent: "#123456", s1: "#111111" },
+      light: {},
+      radius: 20,
+    });
+  });
+
+  it("says why a file is not a theme", () => {
+    expect(readTheme("nope")).toEqual({ ok: false, why: "The file is not a theme: it is not JSON." });
+    expect(readTheme("{}")).toEqual({ ok: false, why: "The file has no colours or shapes of a theme." });
+  });
+});
+
+describe("the agent's answer", () => {
+  it("reads the last JSON block as the theme and keeps the words around it", () => {
+    const answer =
+      'Draft:\n```json\n{"dark":{}}\n```\nFinal:\n```json\n{"name":"Moss","dark":{"accent":"#88cc88"}}\n```\nA calm green.';
+    const read = readAnswer(answer);
+    expect(read.theme?.name).toBe("Moss");
+    expect(read.words).toBe("Draft:\n\nFinal:\n\nA calm green.");
+  });
+
+  it("says when there is no theme", () => {
+    expect(readAnswer("I cannot see the image.")).toEqual({
+      theme: null,
+      words: "I cannot see the image.",
+      why: "The agent's answer held no theme.",
+    });
+  });
+});
