@@ -97,6 +97,10 @@ pub(crate) struct Queue {
     running: BTreeMap<String, Run>,
     /// Numbers each run's task.
     started: u64,
+    /// Each extension's turn: a run task holds it from before its first
+    /// run until it ends, so a run started after an abort waits until the
+    /// aborted one's command was cut off.
+    turns: BTreeMap<String, Arc<tokio::sync::Mutex<()>>>,
 }
 
 /// An extension's runs going on: their task, and the projects the events
@@ -183,7 +187,8 @@ impl Queue {
 fn start(core: &Core, queue: &mut Queue, ext: &str) {
     queue.started += 1;
     let n = queue.started;
-    let task = tokio::spawn(runs(core.clone(), ext.to_owned(), n));
+    let turn = queue.turns.entry(ext.to_owned()).or_default().clone();
+    let task = tokio::spawn(runs(core.clone(), ext.to_owned(), n, turn));
     let run = Run {
         task: Some(task.abort_handle()),
         n,
@@ -317,9 +322,11 @@ pub(crate) async fn stop_off(core: &Core) {
     }
 }
 
-/// Runs `ext` until no event waits for it, as its task number `n`. Events
-/// of a project where it is no longer on are dropped.
-async fn runs(core: Core, ext: String, n: u64) {
+/// Runs `ext` until no event waits for it, as its task number `n`, once
+/// it has `ext`'s `turn`. Events of a project where it is no longer on are
+/// dropped.
+async fn runs(core: Core, ext: String, n: u64, turn: Arc<tokio::sync::Mutex<()>>) {
+    let _turn = turn.lock_owned().await;
     loop {
         let Some(events) = core.ext().background.queue().next(&ext, n) else {
             return;
@@ -347,10 +354,11 @@ async fn runs(core: Core, ext: String, n: u64) {
         let Some((record, events)) = ready.filter(|(_, e)| !e.is_empty()) else {
             continue;
         };
-        if let Some(run) = core.ext().background.queue().running.get_mut(&ext)
-            && run.n == n
-        {
-            run.from = events.iter().map(|(p, _)| p.clone()).collect();
+        match core.ext().background.queue().running.get_mut(&ext) {
+            Some(run) if run.n == n => {
+                run.from = events.iter().map(|(p, _)| p.clone()).collect();
+            }
+            _ => return,
         }
         once(&core, record, events).await;
     }
