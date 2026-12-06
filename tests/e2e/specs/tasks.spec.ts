@@ -286,6 +286,27 @@ test("reply to an agent, allow with the mouse, read who decided in the activity 
     await clickWhenArmed(page, approval(page, head).getByRole("button", { name: /^Allow once/ }), { goOn: true });
   await expect(task.getByText("Claude: Done.")).toBeVisible();
 
+  // With the side closed, the file it changed opens over the conversation: Space closes it, Open beside
+  // moves it into the side (viewers/peek.svelte.ts).
+  const burst = task.getByTestId("transcript").getByTestId("burst");
+  await burst.locator("summary").first().click();
+  await burst.locator(".step summary", { hasText: "README.md" }).click();
+  const open = burst.getByRole("button", { name: "Open README.md" });
+  await open.click();
+  const look = page.getByRole("dialog", { name: "README.md" });
+  await expect(look.getByTestId("markdown-view")).toContainText("readme");
+  await expect(page.getByTestId("side")).toBeHidden();
+  await expectAccessible(page, "with a file over the conversation", "[data-testid=quick-look]");
+  await page.keyboard.press("Space");
+  await expect(look).toBeHidden();
+  await expect(open).toBeFocused();
+  await open.click();
+  await look.getByRole("button", { name: "Open beside" }).click();
+  await expect(look).toBeHidden();
+  await expect(page.getByTestId("side")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("side")).toBeHidden();
+
   const reply = task.getByRole("textbox", { name: "Message to Claude" });
   await reply.fill("Check the status too");
   await task.getByRole("button", { name: "Send", exact: true }).click();

@@ -1,0 +1,285 @@
+<script lang="ts">
+// A file over the conversation (viewers/peek.svelte.ts): read-only, raised
+// above the window like Quick Look. Space or Esc closes it, a click beside it
+// too; "Open beside" moves it into the side. Focus goes back where it was.
+import { tick } from "svelte";
+import { showCode } from "../code/show";
+import Code from "../editor/highlight/Code.svelte";
+import { highlightLines, type Segment } from "../editor/highlight/static";
+import { languageFor } from "../editor/languages";
+import { editorPrefs } from "../editor/prefs.svelte";
+import { CoreError } from "../lib/transport";
+import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
+import ImageView from "./ImageView.svelte";
+import { type View, viewFor } from "./kind";
+import Lines from "./Lines.svelte";
+import { formatSize } from "./load";
+import MarkdownView from "./MarkdownView.svelte";
+import PatchView from "./PatchView.svelte";
+import { type Peek, peeking } from "./peek.svelte";
+
+const { transport, workspace } = useOvra();
+
+let dialog = $state<HTMLDialogElement>();
+let content = $state<HTMLElement>();
+let lines = $state<Lines<string>>();
+let notice = $state("");
+
+const peek = $derived(peeking.shown);
+const name = $derived(peek ? peek.path.slice(peek.path.lastIndexOf("/") + 1) : "");
+const folder = $derived(peek?.path.includes("/") ? peek.path.slice(0, peek.path.lastIndexOf("/")) : "");
+
+let loaded = $state<{ view: View; size: number } | { error: string } | null>(null);
+$effect(() => {
+  const now = peek;
+  loaded = null;
+  notice = "";
+  if (!now) return;
+  let live = true;
+  now
+    .read()
+    .then((file) => {
+      if (live) loaded = { view: viewFor(now.path, file.body), size: file.size };
+    })
+    .catch((err: unknown) => {
+      if (!live) return;
+      if (err instanceof CoreError && err.code === "not_found") loaded = { error: `${now.path} no longer exists.` };
+      else if (err instanceof CoreError) loaded = { error: `Could not read ${now.path}: ${err.error.message}` };
+      else loaded = { error: `Not connected to Ovra's core, so ${now.path} cannot be read right now.` };
+    });
+  return () => {
+    live = false;
+  };
+});
+
+const textLines = $derived(
+  loaded && "view" in loaded && loaded.view.kind === "text" ? loaded.view.text.split(/\r?\n/) : [],
+);
+let painted = $state.raw<{ lines: string[]; segments: Segment[][] } | null>(null);
+$effect(() => {
+  const all = textLines;
+  const language = peek ? languageFor(peek.path) : null;
+  let live = true;
+  void highlightLines(language, all).then((segments) => {
+    if (live) painted = segments && { lines: all, segments };
+  });
+  return () => {
+    live = false;
+  };
+});
+const rowHeight = $derived(editorPrefs.fontSize * 1.65);
+
+// Opens as a modal dialog while there is a file, and remembers what had the focus to give it back.
+let before: HTMLElement | null = null;
+$effect(() => {
+  const open = peek !== null;
+  if (!dialog) return;
+  if (open && !dialog.open) {
+    before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialog.showModal();
+  } else if (!open && dialog.open) {
+    dialog.close();
+  }
+});
+
+// Once the file is drawn, the keyboard scrolls it: focus on its text, on the linked line if there is one.
+$effect(() => {
+  if (!loaded || !peek) return;
+  const line = peek.line;
+  void tick().then(() => {
+    if (lines) {
+      if (line) lines.scrollToIndex(Math.max(0, line - 4));
+      lines.focus();
+    } else content?.focus();
+  });
+});
+
+function onclose(): void {
+  peeking.close();
+  const back = before;
+  before = null;
+  if (back?.isConnected) back.focus();
+}
+
+/** Space closes, as in Quick Look, unless a control has the focus and takes Space itself. */
+function onkeydown(event: KeyboardEvent): void {
+  if (event.code !== "Space" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+  const at = event.target as HTMLElement | null;
+  if (at?.closest("button, a[href], input, textarea, select, summary, [contenteditable]")) return;
+  event.preventDefault();
+  dialog?.close();
+}
+
+/** A press on the dimmed window around the file closes it. */
+function onclick(event: MouseEvent): void {
+  if (event.target === dialog) dialog?.close();
+}
+
+/** A link inside a Markdown file: the project's file it points to, in the same place. */
+function openLinked(path: string): void {
+  const project = workspace.project?.id;
+  if (!project) return;
+  peeking.show({
+    path,
+    line: null,
+    read: async () => (await transport.call({ method: "fs.read_file", params: { project, path } })).data,
+    beside: () => {
+      showCode(workspace, "files");
+      workspace.openFile(path, "view");
+    },
+  } satisfies Peek);
+}
+</script>
+
+<dialog
+  class="quick-look"
+  aria-labelledby="quick-look-title"
+  data-testid="quick-look"
+  bind:this={dialog}
+  {onclose}
+  {onkeydown}
+  {onclick}
+>
+  {#if peek}
+    <header>
+      <h2 id="quick-look-title"><span class="name">{name}</span>{#if folder}<span class="folder">{folder}</span>{/if}</h2>
+      <button type="button" class="btn sm" onclick={() => peeking.openBeside()}>Open beside</button>
+      <button type="button" class="btn quiet sm icon" aria-label="Close" title="Close (Space)" onclick={() => dialog?.close()}
+        ><Icon name="close" small /></button
+      >
+    </header>
+    {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div class="content" bind:this={content} tabindex="0" role="document" aria-label="{name}, read-only">
+      {#if !loaded}
+        <p class="note">Loading {peek.path}…</p>
+      {:else if "error" in loaded}
+        <p class="note error">{loaded.error}</p>
+      {:else if loaded.view.kind === "markdown"}
+        <MarkdownView text={loaded.view.text} path={peek.path} open={openLinked} notify={(m) => (notice = m)} />
+      {:else if loaded.view.kind === "image"}
+        <ImageView src={loaded.view.src} path={peek.path} />
+      {:else if loaded.view.kind === "patch"}
+        <PatchView text={loaded.view.text} />
+      {:else if loaded.view.kind === "text"}
+        <div class="code" style:--digits={String(textLines.length).length} style:--editor-font-size="{editorPrefs.fontSize}px">
+          <Lines bind:this={lines} items={textLines} label="File text" testid="quick-look-text" {rowHeight}>
+            {#snippet row(line, i)}
+              <div class="text-line" class:linked={peek.line === i + 1} data-line={i + 1}>
+                <Code text={line} segments={painted?.lines === textLines ? painted.segments[i] : null} />
+              </div>
+            {/snippet}
+          </Lines>
+        </div>
+      {:else if loaded.view.kind === "binary"}
+        <p class="note">Binary file ({loaded.view.mime}, {formatSize(loaded.size)}): not shown.</p>
+      {:else}
+        <p class="note">Too large to show ({formatSize(loaded.size)}).</p>
+      {/if}
+    </div>
+  {/if}
+</dialog>
+
+<style>
+  /* Raised well clear of the window under it (owner: floating panels must not
+     blend into the background): the editor's sheet, the strongest shadow and
+     a dimmed window around it. */
+  dialog {
+    width: min(880px, calc(100vw - 2 * var(--sp-6)));
+    height: min(820px, calc(100vh - 2 * var(--sp-6)));
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    color: var(--text);
+    background: var(--s2);
+    border: 0;
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  dialog[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  dialog::backdrop {
+    background: var(--scrim);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: var(--btn-gap);
+    padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-5);
+    background: var(--s1);
+  }
+  h2 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-2);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .folder {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 400;
+    color: var(--text-2);
+  }
+  .notice {
+    margin: 0;
+    padding: var(--sp-1) var(--sp-5);
+    font-size: var(--fs-ui);
+    color: var(--text-2);
+  }
+  .content {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    outline: none;
+  }
+  .note {
+    margin: 0;
+    padding: var(--sp-3) var(--sp-5);
+    color: var(--text-2);
+  }
+  .error {
+    color: var(--danger);
+  }
+  .code {
+    height: 100%;
+  }
+  .code :global(.viewport) {
+    padding-top: var(--sp-1);
+    font-size: var(--editor-font-size, 13.5px);
+  }
+  .text-line {
+    padding-right: var(--sp-4);
+  }
+  .text-line.linked {
+    background: var(--accent-soft);
+  }
+  .text-line::before {
+    content: attr(data-line) / "";
+    display: inline-block;
+    box-sizing: content-box;
+    min-width: calc(var(--digits) * 1ch);
+    padding: 0 var(--sp-6) 0 var(--sp-4);
+    text-align: right;
+    color: var(--text-2);
+    user-select: none;
+  }
+  @media (forced-colors: active) {
+    dialog {
+      border: 1px solid CanvasText;
+    }
+  }
+</style>

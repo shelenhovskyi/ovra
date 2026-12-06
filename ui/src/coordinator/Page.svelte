@@ -28,6 +28,7 @@ import ProjectTrust from "../agents/setup/ProjectTrust.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import Centre from "../centre/Centre.svelte";
+import { showCode } from "../code/show";
 import { cards, factsOf } from "../home/cards";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { isApple } from "../keys/shortcut";
@@ -40,6 +41,7 @@ import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
+import { peeking, peeks } from "../viewers/peek.svelte";
 import Answered from "./Answered.svelte";
 import Box from "./Box.svelte";
 import Decided from "./Decided.svelte";
@@ -351,8 +353,25 @@ $effect(() => {
 function openLink(href: string): void {
   const link = chatLink(href, project?.root ?? null, project?.root ?? null);
   if (link?.kind === "web") void transport.call({ method: "open.url", params: { url: link.url } }).catch(() => {});
-  else if (link?.kind === "file")
-    workspace.openFile(link.path, "view", link.line ? { line: link.line, from: 0, to: 0 } : undefined);
+  else if (link?.kind === "file") {
+    const { path, line } = link;
+    const beside = () => {
+      showCode(workspace, "files");
+      workspace.openFile(path, "view", line ? { line, from: 0, to: 0 } : undefined);
+    };
+    // With the side closed, a file shows over the conversation (viewers/peek.svelte.ts).
+    const id = project?.id;
+    if (!id || !peeks(workspace)) {
+      beside();
+      return;
+    }
+    peeking.show({
+      path,
+      line,
+      read: async () => (await transport.call({ method: "fs.read_file", params: { project: id, path } })).data,
+      beside,
+    });
+  }
 }
 
 function titleOf(session: string): string {

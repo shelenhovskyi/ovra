@@ -51,6 +51,7 @@ import { showsTerminal } from "../side/model";
 import { sidePick } from "../side/pick.svelte";
 import Side from "../side/Side.svelte";
 import { registerStatsCommands } from "../stats/commands";
+import QuickLook from "../viewers/QuickLook.svelte";
 import { Connection } from "./connection.svelte";
 import { provideOvra } from "./context";
 import { registerGoBack } from "./go-back.svelte";
@@ -674,6 +675,8 @@ $effect(() => {
       </div>
     {/if}
   </div>
+  <!-- A file from a conversation while the side is closed, over the window (viewers/peek.svelte.ts). -->
+  <QuickLook />
   <!-- The project's one Code: kept while the side is closed; the side's Files tab shows it in place. -->
   {#if workspace.project}
     <div class="code-home" hidden bind:this={codeHost.home}>

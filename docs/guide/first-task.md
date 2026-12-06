@@ -70,6 +70,11 @@ How often agents ask depends on the project's access level; see
 
 **Stop** stops the current step; you can then write a follow-up.
 
+A file named in the conversation opens when you click it. With the side
+panel open it shows there; with the side panel closed it shows over the
+conversation, read-only: Space or Esc closes it, **Open beside** moves it
+into the side panel.
+
 ## 5. Keep the result
 
 When the work is done, the task says what it did, what it checked and what

@@ -49,6 +49,7 @@ import { SheetFooter } from "../task/sheet-footer.svelte";
 import TaskMore from "../task/TaskMore.svelte";
 import TaskState from "../task/TaskState.svelte";
 import { extraTabs } from "../task/tabs";
+import { peeking, peeks } from "../viewers/peek.svelte";
 import Centre from "./Centre.svelte";
 import { cornerButton } from "./corner";
 
@@ -232,13 +233,31 @@ function folder(): string | null {
 }
 
 function onlink(href: string): void {
-  const changed = review.list.files.map((f) => ({
+  const files = review.list.files.map((f) => ({
     path: f.file.path,
     session: f.item.session,
     kept: f.item.state === "approved" || f.item.state === "partly_approved",
+    item: f.item.id,
   }));
-  followTaskLink(workspace, session, taskLink(href, project?.root ?? null, folder(), changed), (url) => {
-    void transport.call({ method: "open.url", params: { url } }).catch(() => {});
+  const link = taskLink(href, project?.root ?? null, folder(), files);
+  const openUrl = (url: string) => void transport.call({ method: "open.url", params: { url } }).catch(() => {});
+  const beside = () => followTaskLink(workspace, session, link, openUrl);
+  // With the side closed, a file shows over the conversation (viewers/peek.svelte.ts).
+  const id = workspace.project?.id;
+  if (!link || link.kind === "web" || !id || !peeks(workspace)) {
+    beside();
+    return;
+  }
+  const path = link.path;
+  const item =
+    link.kind === "changed" ? files.find((f) => f.path === path && f.session === link.session && !f.kept)?.item : null;
+  peeking.show({
+    path,
+    line: link.kind === "project" ? link.line : null,
+    read: item
+      ? async () => (await transport.call({ method: "review.file", params: { id: item, path } })).data
+      : async () => (await transport.call({ method: "fs.read_file", params: { project: id, path } })).data,
+    beside,
   });
 }
 
