@@ -86,6 +86,14 @@ Settings > Agents > **Keep changes** switches to keeping each one yourself.
 [Keep, Discard and Undo](keep-and-undo.md) says what each choice does to
 your files.
 
+The three buttons at the right of the title bar show or hide the task
+list, the conversation and the side panel (Cmd+B, Shift+Cmd+C and
+Option+Cmd+B on a Mac; Ctrl+B, Shift+Ctrl+C and Alt+Ctrl+B elsewhere).
+Ovra remembers what you hid.
+With the conversation hidden, pressing a task in the list opens its
+conversation in a panel beside that task; drag its corner to resize it.
+Dragging the list's edge narrow folds it to its icons.
+
 To go back to where you were (the Coordinator, a task, a tab of the side),
 swipe right with two fingers on a trackpad, press your mouse's back button,
 or press Cmd+[ (Ctrl+[). Swipe left, the forward button or Cmd+] (Ctrl+])

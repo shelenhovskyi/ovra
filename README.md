@@ -54,7 +54,8 @@ think.
 - **A light IDE beside it.** The side panel holds Changes, Files with an
   editor and language servers, Terminal, Preview, Logs, Data (what agents
   ran on your databases, with Undo for snapshots) and Activity. Search,
-  a git panel and the command palette are a shortcut away.
+  a git panel and the command palette are a shortcut away. Buttons in the
+  title bar hide or show the task list, the conversation and the side panel.
 - **Extras, off until you turn them on**: a phone companion on your local
   network (answer requests and reply from your phone), extensions
   (formatters, linters, language servers, file screens, background
