@@ -740,3 +740,54 @@ it("reads nothing of a closed side when the simulators' answer comes after it we
     target.remove();
   }
 });
+
+it("shows a terminal the task's agent types into before its commands, and its commands on press", async () => {
+  const listeners = new Set<(event: CoreEvent) => void>();
+  const transport: Transport = {
+    call: (() => new Promise(() => {})) as unknown as Transport["call"],
+    onEvent: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  agentSessions(transport).byId.set("t1", {
+    id: "t1",
+    project: "p1",
+    title: "Try the REPL",
+    status: { state: "working" },
+  } as unknown as SessionInfo);
+  const workspace = new Workspace();
+  workspace.openTask("t1");
+  workspace.setSide({ open: true, tab: "terminal", scope: "task" });
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  flushSync();
+  const pane = () => target.querySelector("[data-testid=agent-terminal]");
+  expect(pane()).toBeNull();
+
+  const terminal = { id: "x1", session: "t1", project: "p1", description: "Python", command: "python3", taken: false };
+  for (const listener of listeners) listener({ type: "terminals.agents", data: { terminals: [terminal] } });
+  flushSync();
+  expect(pane()?.textContent).toContain("Take over");
+  const press = (label: string) =>
+    [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === label)?.click();
+  press("Commands");
+  flushSync();
+  expect(pane()).toBeNull();
+  // The task's agent goes on working: Commands stays.
+  agentSessions(transport).byId.set("t1", {
+    id: "t1",
+    project: "p1",
+    title: "Try the REPL",
+    status: { state: "idle" },
+  } as unknown as SessionInfo);
+  flushSync();
+  expect(pane()).toBeNull();
+  expect(target.querySelector("[data-testid=agent-commands]")).not.toBeNull();
+  press("Agent terminals");
+  flushSync();
+  expect(pane()).not.toBeNull();
+  await tick();
+  target.remove();
+});

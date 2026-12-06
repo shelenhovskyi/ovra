@@ -3,7 +3,7 @@
 // output, every output is kept as scrollback, and closing emits
 // `terminals.exited` with code 0.
 
-import type { CoreEvent, ProjectId, Request, ResponseFor, TermSize } from "../lib/protocol";
+import type { AgentTerminal, CoreEvent, ProjectId, Request, ResponseFor, TermSize } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 
 type FakeTerminal = { project: ProjectId; size: TermSize; seq: number; scrollback: string; exited: boolean };
@@ -21,6 +21,8 @@ export class FakeTerminals implements Transport {
   files: string[] = [];
   /** While true, every call fails at once, as the transport's do while the socket is closed. */
   down = false;
+  /** The terminals agents opened, as `terminals.agents` tells. */
+  agents: AgentTerminal[] = [];
   private opened = 0;
   private listeners = new Set<(event: CoreEvent) => void>();
 
@@ -51,6 +53,22 @@ export class FakeTerminals implements Transport {
   exit(id: string, code: number | null): void {
     this.get(id).exited = true;
     this.emit({ type: "terminals.exited", data: { id, code } });
+  }
+
+  /** An agent opens a terminal (`term_open`); returns its id. */
+  agentOpens(session: string, description: string, project: ProjectId = "p1"): string {
+    const id = `t${++this.opened}`;
+    this.open.set(id, { project, size: { cols: 120, rows: 40 }, seq: 0, scrollback: "", exited: false });
+    this.agents = [...this.agents, { id, session, project, description, command: "python3", taken: false }];
+    this.emit({ type: "terminals.agents", data: { terminals: this.agents } });
+    return id;
+  }
+
+  /** The agent closes its terminal (`term_close`). */
+  agentCloses(id: string): void {
+    this.open.delete(id);
+    this.agents = this.agents.filter((t) => t.id !== id);
+    this.emit({ type: "terminals.agents", data: { terminals: this.agents } });
   }
 
   methods(): string[] {
@@ -91,9 +109,21 @@ export class FakeTerminals implements Transport {
         const { scrollback, seq } = this.get(request.params.id);
         return { type: "terminals.scrollback", data: { data: scrollback, seq } };
       }
+      case "terminals.agents":
+        return { type: "terminals.agents", data: { terminals: this.agents } };
+      case "terminals.take": {
+        const { id, taken } = request.params;
+        this.agents = this.agents.map((t) => (t.id === id ? { ...t, taken } : t));
+        this.emit({ type: "terminals.agents", data: { terminals: this.agents } });
+        return { type: "ok" };
+      }
       case "terminals.close": {
         const { exited } = this.get(request.params.id);
         this.open.delete(request.params.id);
+        if (this.agents.some((t) => t.id === request.params.id)) {
+          this.agents = this.agents.filter((t) => t.id !== request.params.id);
+          this.emit({ type: "terminals.agents", data: { terminals: this.agents } });
+        }
         if (!exited) this.emit({ type: "terminals.exited", data: { id: request.params.id, code: 0 } });
         return { type: "ok" };
       }

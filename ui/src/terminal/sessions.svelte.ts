@@ -304,6 +304,12 @@ export class TerminalSessions {
     this.persist(session.project);
   }
 
+  /** Removes the tab of a terminal the core already closed; nothing is sent. */
+  drop(session: TerminalSession): void {
+    this.sessions = this.sessions.filter((s) => s !== session);
+    if (this.activeKeys[session.project] === session.key) delete this.activeKeys[session.project];
+  }
+
   /** Replaces a tab with a new shell under the same title, in the same place, and activates it. */
   restart(session: TerminalSession): TerminalSession | undefined {
     const index = this.sessions.indexOf(session);

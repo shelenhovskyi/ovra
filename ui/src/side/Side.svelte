@@ -49,6 +49,8 @@ import SimulatorPanel from "../simulator/SimulatorPanel.svelte";
 import Preview from "../task/Preview.svelte";
 import { shownServer } from "../task/preview-wish.svelte";
 import { ownServers } from "../task/tabs";
+import AgentTerminalPane from "../terminal/AgentTerminalPane.svelte";
+import { agentTerminals } from "../terminal/agent-terminals.svelte";
 import AgentCommands from "./AgentCommands.svelte";
 import { keepChangesWidth } from "./changes-width";
 import Monitor from "./Monitor.svelte";
@@ -144,6 +146,14 @@ const shown = $derived(picked && changed.includes(picked) ? picked : (changed[0]
 const label = $derived(info ? "What this task touches" : "Your project");
 /** Whose commands the Terminal tab lists: the part picked on Parts or Changes, else the whole task's. */
 const commandsOf = $derived(picked && task.includes(picked) ? [picked] : task);
+/** Terminals the task's agents type into (`term_open`), shown before their commands unless the person asked for those. */
+const terminalsOf = $derived(agentTerminals(transport).of(commandsOf));
+let commandsWanted = $state(false);
+// Another task opens on its terminals again.
+$effect(() => {
+  void selected;
+  commandsWanted = false;
+});
 
 /** The task's review, one per selected task; the dock's decision bar shares what was read through `reviewReads`. */
 const review = $derived(shown ? openReview(inbox, shown, (s) => sessions.transcriptOf(s)) : null);
@@ -576,9 +586,16 @@ $effect(() => {
               <AgentScreen session={info.id} ended={isEnded(info.status)} agent={names.name(info.agent)} />
             {/await}
           </div>
+        {:else if terminalsOf.length > 0 && !commandsWanted}
+          <div class="fill" data-bleed>
+            <AgentTerminalPane sessions={commandsOf} oncommands={() => (commandsWanted = true)} />
+          </div>
         {:else}
           <div class="pad">
             {#if parts.length > 1}{@render partsOf(commandsOf.length === 1 ? (commandsOf[0] ?? null) : null)}{/if}
+            {#if terminalsOf.length > 0}<button type="button" class="btn sm quiet" onclick={() => (commandsWanted = false)}
+                >Agent terminals</button
+              >{/if}
             <AgentCommands messages={commandsOf.flatMap((id) => sessions.transcripts.get(id) ?? [])} />
           </div>
         {/if}

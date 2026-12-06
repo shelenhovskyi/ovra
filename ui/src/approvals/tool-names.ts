@@ -75,6 +75,10 @@ const OVRA: Record<string, string> = {
   simulator_privacy: "Update an app's permissions on the simulator",
   simulator_push: "Post a push notification to the simulator",
   simulator_open_url: "Open a link on the simulator",
+  term_open: "Open a terminal",
+  term_send: "Type in a terminal",
+  term_screen: "Read a terminal",
+  term_close: "Close a terminal",
 };
 
 function str(input: unknown, key: string): string | undefined {

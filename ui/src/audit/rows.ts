@@ -105,6 +105,7 @@ function ovraTool(name: string, input: Record<string, unknown>): Said | null {
     case "start_task":
       return { icon: "agent", lead: "Started a task", quote: str(input.task) };
     case "run_long":
+    case "term_open":
       return { icon: "terminal", lead: "", code: str(input.command) };
     // What these change shows elsewhere (the steps, a settings question, the review's own entry).
     case "set_steps":
