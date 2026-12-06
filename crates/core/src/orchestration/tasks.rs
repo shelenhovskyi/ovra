@@ -433,10 +433,50 @@ async fn start(
         entry
     };
     core.emit(OrchestrationEvent::Changed {
-        project,
+        project: project.clone(),
         task: entry.id.clone(),
     });
+    started(core, &project, &entry.coordinator);
     Ok(view(core, &entry))
+}
+
+/// Tells background extensions that the task `lead` leads started.
+fn started(core: &Core, project: &ProjectId, lead: &SessionId) {
+    if let Ok(title) = core.sessions().find(lead, |s| s.info().title) {
+        let what = crate::ext::background::Happened::TaskStarted { title };
+        crate::ext::background::happened(core, project, what);
+    }
+}
+
+/// Tells background extensions that the task `session` leads ended:
+/// someone stopped it, it failed, or its lead finished its turn while no
+/// part of it works.
+pub(super) fn lead_ended(core: &Core, session: &SessionId, status: &AgentStatus, stopped: bool) {
+    use crate::ext::background::{Ended, Happened, happened};
+    let how = match status {
+        AgentStatus::Idle => Ended::Done,
+        AgentStatus::Stopped if stopped => Ended::Stopped,
+        AgentStatus::Failed { .. } => Ended::Failed,
+        _ => return,
+    };
+    let Ok(entry) = of_coordinator(core, session) else {
+        return;
+    };
+    let busy = |s: &SessionId| {
+        s != session
+            && core
+                .sessions()
+                .find(s, |s| {
+                    !matches!(s.status(), AgentStatus::Idle) && !s.status().is_ended()
+                })
+                .unwrap_or(false)
+    };
+    if how == Ended::Done && (!entry.starting.is_empty() || entry.sessions().any(busy)) {
+        return;
+    }
+    if let Ok(title) = core.sessions().find(session, |s| s.info().title) {
+        happened(core, &entry.project, Happened::TaskEnded { title, how });
+    }
 }
 
 /// Refuses a task in a project that is not a git repository: each of its
@@ -644,6 +684,7 @@ pub(crate) async fn start_solo(
     if stop_asked {
         return find(core, &entry.id).map(|entry| view(core, &entry));
     }
+    started(core, &project, &worker.session);
     if queued {
         slots::start_queued(core, &project);
     } else {

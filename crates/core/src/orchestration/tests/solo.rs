@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::protocol::agents::{AgentKind, Capabilities, ProviderInfo};
+use crate::services::ProjectStore;
 
 fn solo(agent: &str, prompt: &str) -> serde_json::Value {
     json!({"method": "orchestration.start", "params": {
@@ -112,6 +113,81 @@ async fn stopping_its_task_stops_the_agent() {
     )
     .await;
     until(&mut rx, &session.0, AgentStatus::Stopped).await;
+}
+
+/// Every event background runs got so far, as `event` and `ended`.
+fn sent(f: &Fx) -> Vec<(String, Option<String>)> {
+    f.servers
+        .jobs()
+        .iter()
+        .flat_map(|job| {
+            serde_json::from_slice::<Vec<serde_json::Value>>(&job.input).unwrap_or_default()
+        })
+        .map(|e| {
+            (
+                e["event"].as_str().unwrap_or_default().to_owned(),
+                e["ended"].as_str().map(str::to_owned),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn background_extensions_hear_when_a_task_starts_and_ends() {
+    let f = fx(say()).await;
+    let config = crate::protocol::agents::ProjectAgentConfig {
+        fingerprint: "f".into(),
+        items: Vec::new(),
+    };
+    let trusted = f
+        .projects
+        .set_trusted(&ProjectId("p1".into()), Some(config));
+    assert!(trusted.is_ok());
+    let folder = crate::test_path!("/picked/beat");
+    let manifest = json!({
+        "id": "acme.beat", "name": "Beat", "version": "1.0.0",
+        "background": {
+            "events": ["task.started", "task.ended"],
+            "run": { "entry": "beat.js", "interpreter": "node" }
+        }
+    });
+    let files = [
+        ("ovra-extension.json", manifest.to_string()),
+        ("beat.js", String::new()),
+    ];
+    let files: Vec<(&str, &[u8])> = files.iter().map(|(n, t)| (*n, t.as_bytes())).collect();
+    f.ext.put_folder(folder, &files);
+    let Response::Ext(crate::protocol::ext::ExtResponse::Inspected(seen)) = ok(
+        &f.core,
+        json!({"method": "ext.inspect", "params": {"folder": folder}}),
+    )
+    .await
+    else {
+        panic!("not inspected");
+    };
+    ok(
+        &f.core,
+        json!({"method": "ext.add", "params": {"folder": folder, "hash": seen.hash}}),
+    )
+    .await;
+    let mut rx = f.core.subscribe();
+    let task = start_solo(&f.core, "claude").await;
+    let session = task.workers[0].session.clone();
+    until(&mut rx, &session.0, AgentStatus::Idle).await;
+    let done = ("task.ended".to_owned(), Some("done".to_owned()));
+    while !sent(&f).contains(&done) {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(sent(&f)[0], ("task.started".to_owned(), None));
+    ok(
+        &f.core,
+        json!({"method": "orchestration.stop", "params": {"task": task.id.0}}),
+    )
+    .await;
+    let stopped = ("task.ended".to_owned(), Some("stopped".to_owned()));
+    while !sent(&f).contains(&stopped) {
+        tokio::task::yield_now().await;
+    }
 }
 
 #[tokio::test]

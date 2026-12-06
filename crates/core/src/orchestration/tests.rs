@@ -35,6 +35,9 @@ struct Fx {
     fs: Arc<MemoryFs>,
     audit: Arc<MemoryAudit>,
     runs: Arc<crate::fakes::FakeLongRuns>,
+    projects: Arc<MemoryProjects>,
+    ext: Arc<crate::fakes::FakeExtensions>,
+    servers: Arc<crate::fakes::FakeLanguageServers>,
 }
 
 /// A core with project `p1` at [`ROOT`]; every session plays `turns`.
@@ -70,6 +73,9 @@ async fn fx_built(
     wt.put(ROOT, "a.rs", "one\n");
     let audit = Arc::new(MemoryAudit::default());
     let runs = Arc::new(crate::fakes::FakeLongRuns::default());
+    let projects = Arc::new(MemoryProjects::default());
+    let ext = Arc::new(crate::fakes::FakeExtensions::default());
+    let servers = Arc::new(crate::fakes::FakeLanguageServers::default());
     let mut builder = Core::builder("test")
         .long_runs(runs.clone())
         .data_dir(PathBuf::from(crate::test_path!("/data")));
@@ -81,7 +87,9 @@ async fn fx_built(
     }
     let core = builder
         .audit(audit.clone())
-        .projects(Arc::new(MemoryProjects::default()))
+        .projects(projects.clone())
+        .extensions(ext.clone())
+        .lsp(servers.clone())
         .fs(fs.clone())
         .agents(agent.clone())
         .worktrees(wt.clone())
@@ -101,6 +109,9 @@ async fn fx_built(
         fs,
         audit,
         runs,
+        projects,
+        ext,
+        servers,
     }
 }
 

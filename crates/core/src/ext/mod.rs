@@ -5,6 +5,7 @@
 //! linters. Only `handle` and `run` call services; the rest is pure.
 
 mod accepted;
+pub(crate) mod background;
 mod commands;
 pub(crate) mod handle;
 mod manifest;

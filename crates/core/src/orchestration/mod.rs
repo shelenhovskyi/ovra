@@ -320,6 +320,7 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
     if status.is_ended() && asked_to_stop {
         tasks::set_ended(core, session, true);
     }
+    tasks::lead_ended(core, session, status, asked_to_stop);
     if status.is_ended() && state.lock().holds.remove(session) {
         core.release(&project);
     }

@@ -223,6 +223,7 @@ impl CoreBuilder {
         let (events, _) = broadcast::channel(EVENT_CAPACITY);
         let kept = self.sessions.clone();
         let runtime = self.agents.clone();
+        let netproxy = self.netproxy.clone();
         let core = Core {
             inner: Arc::new(Inner {
                 mode: self.mode,
@@ -257,7 +258,7 @@ impl CoreBuilder {
                 lsp_servers: crate::lsp::Servers::default(),
                 audit_state: crate::audit::State::default(),
                 power: crate::power::State::new(self.keep_awake),
-                ext: crate::ext::handle::State::new(self.extensions),
+                ext: crate::ext::handle::State::new(self.extensions, netproxy),
                 simulators: self.simulators,
                 simulator: crate::simulator::State::default(),
                 remote: self.remote,
@@ -1116,6 +1117,9 @@ impl Core {
                 let written = fs.write_file(root, path, text, expected_mtime_ms).await?;
                 // The person saved it: never the direct agent's alone.
                 self.inner.sessions.direct.person_saved(&project, &saved);
+                // The project's own folder, never a task's copy.
+                let what = crate::ext::background::Happened::FileSaved { path: saved };
+                crate::ext::background::happened(self, &project, what);
                 Ok(FsResponse::Written { mtime_ms: written })
             }
             FsRequest::Create { project, path, dir } => {

@@ -267,6 +267,7 @@ fn accepted_one(added: ExtFolder) -> Accepted {
             on: true,
             off_in: Default::default(),
             unsandboxed: false,
+            failures: 0,
             values: Default::default(),
         },
     );

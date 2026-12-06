@@ -13,7 +13,7 @@ use crate::protocol::ext::{
 use crate::protocol::projects::ProjectId;
 use crate::protocol::terminals::TerminalsResponse;
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
-use crate::services::{ExtFolder, ExtListed, Extensions};
+use crate::services::{ExtFolder, ExtListed, Extensions, NetProxy};
 
 #[derive(Debug)]
 pub(crate) struct State {
@@ -22,6 +22,8 @@ pub(crate) struct State {
     changing: Mutex<Removed>,
     /// The screens open now (`screens.rs`).
     pub(super) screens: Mutex<super::screens::Screens>,
+    /// Background runs and the events waiting for them.
+    pub(super) background: super::background::State,
 }
 
 /// What `ext.remove` dropped in this run, for `ext.undo_remove`: the
@@ -29,11 +31,12 @@ pub(crate) struct State {
 type Removed = BTreeMap<String, Option<AcceptedExt>>;
 
 impl State {
-    pub(crate) fn new(service: Arc<dyn Extensions>) -> Self {
+    pub(crate) fn new(service: Arc<dyn Extensions>, netproxy: Option<Arc<dyn NetProxy>>) -> Self {
         Self {
             service,
             changing: Mutex::new(BTreeMap::new()),
             screens: Mutex::default(),
+            background: super::background::State::new(netproxy),
         }
     }
 
@@ -93,6 +96,7 @@ pub(crate) async fn handle(core: &Core, request: ExtRequest) -> Result<Response,
     if changed {
         core.emit(ExtEvent::Changed);
         crate::lsp::stop_turned_off(core).await;
+        super::background::stop_off(core).await;
     }
     if let Some(id) = removing {
         core.language_servers().forget_ext(&id);
@@ -167,6 +171,7 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
                     on,
                     off_in,
                     unsandboxed,
+                    failures: 0,
                     values,
                 },
             );
@@ -203,6 +208,7 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
         ExtRequest::Set { id, on } => {
             change(service, &id, |ext| {
                 ext.on = on;
+                ext.failures = 0;
                 Ok(())
             })?;
             Ok((ok(), true))
@@ -391,6 +397,40 @@ pub(crate) fn on_in(core: &Core, project: &ProjectId) -> Vec<AcceptedExt> {
         return Vec::new();
     }
     on_here(core, project)
+}
+
+/// Extension `id` when it is on and its files are the ones the person
+/// added, whatever the project. It hashes the extension's files: call it
+/// off the async threads.
+pub(super) fn ready(core: &Core, id: &str) -> Option<AcceptedExt> {
+    let service = core.ext().service.as_ref();
+    let ext = service.accepted().ok()?.extensions.remove(id)?;
+    let listed = service.list().into_iter().find(|l| l.id == id)?;
+    let hash = listed.read.ok()?.hash;
+    (ext.on && hash == ext.hash).then_some(ext)
+}
+
+/// Counts one more failure of `id`'s background command in a row, or
+/// clears the count; the fifth turns it off. Returns whether it did.
+pub(super) fn count_failure(core: &Core, id: &str, failed: bool) -> bool {
+    let state = core.ext();
+    let _changing = state
+        .changing
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let Ok(mut accepted) = state.service.accepted() else {
+        return false;
+    };
+    let Some(ext) = accepted.extensions.get_mut(id) else {
+        return false;
+    };
+    ext.failures = if failed { ext.failures + 1 } else { 0 };
+    let turned_off = ext.on && ext.failures >= super::background::MAX_FAILURES;
+    if turned_off {
+        ext.on = false;
+    }
+    let _ = state.service.set_accepted(&accepted);
+    turned_off
 }
 
 /// [`on_in`] for any project, trusted or not: for screens (level 4),
