@@ -172,6 +172,14 @@ The same file Claude Code and Codex read, so one file serves all three.
 
 ## Disk use
 
+- Where the volume clones (APFS, btrfs, XFS), a new worktree is made with
+  `git worktree add --no-checkout`, and each tracked file that is the same
+  in the main checkout as in its base is cloned from there (never through
+  a link), so it takes no space until one side changes it. Then
+  `git update-index --refresh` hashes the clones and `git checkout -f`
+  writes only what is missing or differs, so git, not the clone, decides
+  what the copy holds. Elsewhere (ext4, Windows) git checks out every file
+  as before.
 - Each worktree reports its size on disk, counted in the background after
   setup and after each turn, at most once a minute, in at most 2 s of
   walking (past that it says "more than N"). Cloned blocks count in full,

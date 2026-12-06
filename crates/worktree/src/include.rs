@@ -69,10 +69,10 @@ pub(crate) fn hash(file: &mut File) -> io::Result<String> {
 /// `to`, with `mode`, opened at least for reading; nothing it made is left
 /// behind when it fails. `AlreadyExists` when `name` is taken.
 #[cfg(unix)]
-type Clone = fn(&File, &OwnedFd, &str, Mode) -> io::Result<File>;
+pub(crate) type Clone = fn(&File, &OwnedFd, &str, Mode) -> io::Result<File>;
 
 #[cfg(target_os = "linux")]
-fn clone(from: &File, to: &OwnedFd, name: &str, mode: Mode) -> io::Result<File> {
+pub(crate) fn clone(from: &File, to: &OwnedFd, name: &str, mode: Mode) -> io::Result<File> {
     use rustix::fs::{AtFlags, openat, unlinkat};
     let target = File::from(openat(to, name, unix::TARGET, mode)?);
     match rustix::fs::ioctl_ficlone(&target, from) {
@@ -90,7 +90,7 @@ fn clone(from: &File, to: &OwnedFd, name: &str, mode: Mode) -> io::Result<File> 
 /// Opened read-only: a read-only source makes a read-only clone, and
 /// nothing writes to it.
 #[cfg(target_os = "macos")]
-fn clone(from: &File, to: &OwnedFd, name: &str, mode: Mode) -> io::Result<File> {
+pub(crate) fn clone(from: &File, to: &OwnedFd, name: &str, mode: Mode) -> io::Result<File> {
     use rustix::fs::{AtFlags, CloneFlags, FileType, OFlags, chmodat, fclonefileat, fstat};
     use rustix::fs::{openat, unlinkat};
     // Owned by Ovra's user, as a plain copy would be.
@@ -120,7 +120,7 @@ fn clone(from: &File, to: &OwnedFd, name: &str, mode: Mode) -> io::Result<File> 
 }
 
 #[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
-fn clone(_: &File, _: &OwnedFd, _: &str, _: Mode) -> io::Result<File> {
+pub(crate) fn clone(_: &File, _: &OwnedFd, _: &str, _: Mode) -> io::Result<File> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
@@ -285,7 +285,7 @@ fn skip(path: &str, reason: &str) -> SkippedInclude {
 }
 
 #[cfg(unix)]
-mod unix {
+pub(crate) mod unix {
     use std::fs::File;
     use std::io;
     use std::os::fd::OwnedFd;
@@ -305,11 +305,11 @@ mod unix {
         .union(OFlags::CLOEXEC)
         .union(OFlags::RDONLY);
     /// Never blocks on a FIFO; only regular files are read.
-    pub(super) const SOURCE: OFlags = OFlags::RDONLY
+    pub(crate) const SOURCE: OFlags = OFlags::RDONLY
         .union(OFlags::NOFOLLOW)
         .union(OFlags::CLOEXEC)
         .union(OFlags::NONBLOCK);
-    pub(super) const TARGET: OFlags = OFlags::RDWR
+    pub(crate) const TARGET: OFlags = OFlags::RDWR
         .union(OFlags::CREATE)
         .union(OFlags::EXCL)
         .union(OFlags::NOFOLLOW)
@@ -367,7 +367,7 @@ mod unix {
 
     /// The folder `path`'s parent is in, below `at`, and its last name;
     /// with `make`, missing folders on the way are made.
-    pub(super) fn parent<'p>(
+    pub(crate) fn parent<'p>(
         at: &OwnedFd,
         path: &'p str,
         make: bool,

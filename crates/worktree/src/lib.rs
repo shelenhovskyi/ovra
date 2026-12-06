@@ -20,6 +20,8 @@ mod pick;
 mod repo;
 #[cfg(test)]
 mod tests;
+#[cfg(unix)]
+mod tracked;
 mod usage;
 mod xcode;
 
@@ -151,6 +153,20 @@ fn prune_snapshots(root: &Path, keep: &[String], snapshot_ref: &Mutex<()>) -> Re
 }
 
 fn create(root: &Path, dir: &Path, branch: &str, base: &str) -> Result<WorktreeInfo> {
+    #[cfg(unix)]
+    return create_with(root, dir, branch, base, include::clone);
+    #[cfg(not(unix))]
+    create_with(root, dir, branch, base)
+}
+
+/// [`create`], cloning tracked files with `clone`.
+fn create_with(
+    root: &Path,
+    dir: &Path,
+    branch: &str,
+    base: &str,
+    #[cfg(unix)] clone: include::Clone,
+) -> Result<WorktreeInfo> {
     let conflict = |what: String| Err(ProtocolError::new(ErrorCode::Conflict, what));
     if dir.exists() {
         return conflict(format!("{} already exists", dir.display()));
@@ -166,22 +182,31 @@ fn create(root: &Path, dir: &Path, branch: &str, base: &str) -> Result<WorktreeI
     if existing.is_some() {
         return conflict(format!("branch {branch} already exists"));
     }
+    // Where the volume clones, tracked files come from the main checkout.
+    #[cfg(unix)]
+    let cloning = tracked::prepare(dir, clone)?;
+    #[cfg(not(unix))]
+    let cloning = false;
     // Locked for its whole life, so `git worktree prune` (also run by
     // `git gc`) keeps it while its folder is out of reach, and a plain
     // `git worktree remove` refuses it.
-    Git::new(root, "worktree")
-        .args([
-            "add",
-            "--quiet",
-            "--lock",
-            "--reason",
-            LOCK_REASON,
-            "-b",
-            branch,
-        ])
-        .arg(dir)
-        .arg(&base)
-        .run()?;
+    let mut add =
+        Git::new(root, "worktree").args(["add", "--quiet", "--lock", "--reason", LOCK_REASON]);
+    if cloning {
+        add = add.arg("--no-checkout");
+    }
+    let added = add.args(["-b", branch]).arg(dir).arg(&base).run();
+    if let Err(e) = added {
+        // Only the empty folder `prepare` made.
+        let _ = std::fs::remove_dir(dir);
+        return Err(e);
+    }
+    #[cfg(unix)]
+    if cloning && let Err(e) = tracked::fill(root, dir, &base, clone) {
+        let _ = remove(root, dir, &[]);
+        let _ = Git::new(root, "branch").args(["-D", "--", branch]).output();
+        return Err(e);
+    }
     Ok(WorktreeInfo {
         path: dir.to_path_buf(),
         branch: branch.to_owned(),
