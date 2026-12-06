@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expectOneScroll } from "../scroll";
-import { clickWhenArmed, expect, expectAccessible, loadProject, pastResult, stopAgents, test } from "../test";
+import { clickWhenArmed, expect, expectAccessible, loadProject, openSide, pastResult, stopAgents, test } from "../test";
 
 // Tasks in the new window (docs/specs/redesign-list.md): started from the
 // Coordinator's box, waiting in the list's Needs you group, answered in the
@@ -116,6 +116,34 @@ test("a task in your folder is answered from the keyboard, and its steps fold on
   await ran.click();
   await expect(burst.getByTestId("tool-detail").first()).toBeVisible();
   await expectAccessible(page, "with the transcript open", "[data-testid=centre]");
+});
+
+test("over code on the whole window, Needs you opens the tasks: a task's request is answered there and Esc leaves the code", async ({
+  page,
+}) => {
+  await openProject(page, "ovra-tasks-over-code-");
+  await startInFolder(page, "Fix the typo");
+  const over = await openSide(page, { tab: "files", width: "full" });
+  const needs = page.getByTestId("needs-button");
+  // Its dots say how the tasks are: the one that waits first.
+  await expect(needs.getByTestId("needs-dots").locator(".glyph").first()).toHaveAttribute("data-status", "needs-you");
+  await needs.click();
+  const panel = page.getByTestId("tasks-panel");
+  await panel
+    .getByRole("navigation", { name: "Tasks" })
+    .getByRole("button", { name: /^Fix the typo/ })
+    .click();
+  const run = panel.getByTestId("centre-dock").getByRole("group", { name: "Approval: Wants to run a command" });
+  await expect(run.locator("pre")).toHaveText("ls -la");
+  await expectAccessible(page, "with the tasks over the code", "[data-testid=tasks-panel]");
+  await page.clock.fastForward(600);
+  await clickWhenArmed(page, run.getByRole("button", { name: "Allow once" }));
+  await pastResult(page, run);
+  await panel.getByTestId("tasks-panel-back").click();
+  await expect(panel.getByRole("navigation", { name: "Tasks" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(over).toBeVisible();
 });
 
 test("a Coordinator task's parts wait in Needs you, and Next walks the person through their requests", async ({

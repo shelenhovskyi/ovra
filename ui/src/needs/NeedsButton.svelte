@@ -3,22 +3,35 @@
 // count, and the list of everything that waits. The list is built when it
 // opens and kept as it was while it is open (`frozen`); closing it leaves
 // the sheet behind as it was.
+//
+// Dots before the words (owner, 2026-12-06, variant D): each task that waits,
+// then each that works (`dots.ts`). While the side lies over the whole
+// window the list and the conversation are covered, so the button stays
+// while anything works and opens the tasks themselves (`TasksPanel`) instead
+// of the list of what waits.
 import { untrack } from "svelte";
 import { taskMark } from "../access/levels";
 import { agentSessions } from "../agents/sessions.svelte";
+import { approvalQueue } from "../approvals/queue.svelte";
 import { runsAway } from "../approvals/runs-in";
+import { taskBoards } from "../board/boards.svelte";
 import { coordinatorThread, openProposals } from "../coordinator/thread.svelte";
+import { cards, factsOf } from "../home/cards";
 import { registerBoardCommand } from "../keys/board-commands";
 import { announce } from "../kit/announce.svelte";
 import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
+import StatusGlyph from "../kit/StatusGlyph.svelte";
 import type { PermissionRequest, Project, SessionId } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import { openProjects } from "../shell/open-projects.svelte";
+import { dots } from "./dots";
 import { liveNeeds } from "./live.svelte";
 import NeedsList from "./NeedsList.svelte";
 import { intoProject, projectOfNeed } from "./project";
 import { frozen, type Need, waitingTasks } from "./queue";
+import TasksPanel from "./TasksPanel.svelte";
+import { tasksPanel } from "./tasks-panel.svelte";
 import { needsWalk, openNeed } from "./walk.svelte";
 
 let { onclosed }: { /** After the list closed: the board tidies (ADR 0020). */ onclosed?: () => void } = $props();
@@ -43,6 +56,11 @@ const proposed = $derived(
   projects.flatMap((project) => openProposals(threads.entries(project.id)).map(({ text }) => ({ project, text }))),
 );
 const count = $derived(waitingTasks(live.list) + proposed.length);
+const approvals = approvalQueue(transport);
+const boards = taskBoards(transport);
+const shown = $derived(dots(projects.flatMap((p) => cards(factsOf(sessions, approvals, boards, p.id, live.list)))));
+/** The side lies over the list and the conversation: the button opens the tasks themselves. */
+const full = $derived(workspace.side.open && workspace.side.width === "full");
 /** The list as it was when it opened; null while closed. */
 let opened = $state<Need[] | null>(null);
 let now = $state(Date.now());
@@ -102,14 +120,22 @@ $effect(() => {
 });
 
 function toggle(): void {
-  if (opened) close();
+  if (opened || tasksPanel.open) close();
+  else if (full) tasksPanel.open = true;
   else opened = [...live.list];
 }
 
 function close(): void {
+  const was = opened !== null;
   opened = null;
-  onclosed?.();
+  tasksPanel.open = false;
+  if (was) onclosed?.();
 }
+
+// The side stepping back uncovers the list: the panel's work is done.
+$effect(() => {
+  if (!full) tasksPanel.open = false;
+});
 
 function title(lead: SessionId): string {
   return sessions.partTitle(lead) ?? (sessions.byId.get(lead)?.title || "Task");
@@ -154,32 +180,37 @@ function open(need: Need): void {
 const walk = needsWalk(transport);
 $effect(() =>
   registerBoardCommand("needs.next", async () => {
-    if (opened) close();
+    if (opened || tasksPanel.open) close();
     if (!(await walk.go(workspace))) announce("Nothing else needs you.");
   }),
 );
 $effect(() =>
   registerBoardCommand("needs.next_part", async () => {
-    if (opened) close();
+    if (opened || tasksPanel.open) close();
     if (!(await walk.goPart(workspace))) announce("Nothing else in this task needs you.");
   }),
 );
 </script>
 
-<!-- Shown only when something waits (or its list is open): a zero says nothing to act on. -->
+<!-- Shown when something waits (or its list is open), and while the side covers the list also when something works. -->
 <div class="anchor">
-  {#if count > 0 || opened}
+  {#if count > 0 || opened || tasksPanel.open || (full && shown.dots.length > 0)}
   <button
     type="button"
     class="btn needs"
     class:waits={count > 0}
     data-testid="needs-button"
-    aria-expanded={opened !== null}
+    aria-expanded={opened !== null || tasksPanel.open}
     aria-haspopup="dialog"
+    aria-label={count > 0 ? undefined : "Tasks"}
     onclick={toggle}
-    >Needs you · <span class="count"
+    >{#if shown.dots.length > 0}<span class="dots" class:spaced={count > 0} data-testid="needs-dots" aria-hidden="true"
+        >{#each shown.dots as dot (dot.id)}<StatusGlyph kind={dot.kind} still={dot.still} />{/each}{#if shown.more > 0}<span
+            class="more">+{shown.more}</span
+          >{/if}</span
+      >{/if}{#if count > 0}Needs you · <span class="count"
       >{#key count}<span class="n" class:rolled class:rose>{count}</span>{/key}</span
-    >{#key bumps}{#if bumps > 0}<span class="glow" aria-hidden="true"></span>{/if}{/key}</button
+    >{/if}{#key bumps}{#if bumps > 0}<span class="glow" aria-hidden="true"></span>{/if}{/key}</button
   >
   {/if}
   {#if opened}
@@ -188,6 +219,12 @@ $effect(() =>
         <div class="list" data-testid="needs-list">
           <NeedsList rows={frozen(opened, live.list)} {now} {title} {openTask} {mark} {away} project={projectOf} {proposed} onproposed={(p) => void openProposed(p)} onopen={open} />
         </div>
+      </Popover>
+    </div>
+  {:else if tasksPanel.open}
+    <div class="place tasks" {@attach inside}>
+      <Popover label="Tasks" onclose={close}>
+        <TasksPanel onclose={close} />
       </Popover>
     </div>
   {/if}
@@ -201,6 +238,18 @@ $effect(() =>
   }
   .needs {
     position: relative;
+  }
+  .dots {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+  }
+  .dots.spaced {
+    margin-inline-end: var(--sp-2);
+  }
+  .more {
+    font: var(--t-small);
+    color: var(--text-2);
   }
   .needs.waits {
     color: var(--waits);
@@ -247,11 +296,15 @@ $effect(() =>
   }
   .place {
     position: absolute;
-    z-index: 10;
+    /* Above the side laid over the whole window (Side's .over). */
+    z-index: 30;
     top: calc(100% + var(--sp-1));
     left: 0;
     width: calc(var(--sp-12) * 11);
     max-width: calc(100vw - 2 * var(--sp-4));
+  }
+  .place.tasks {
+    width: auto;
   }
   .list {
     max-height: 70vh;

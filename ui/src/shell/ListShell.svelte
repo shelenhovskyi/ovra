@@ -34,6 +34,7 @@ import List from "../list/List.svelte";
 import { registerMachineCommands } from "../machines/commands";
 import LinkBanner from "../machines/LinkBanner.svelte";
 import ContextMenu from "../menu/ContextMenu.svelte";
+import { tasksPanel } from "../needs/tasks-panel.svelte";
 import Notifications from "../notify/Notifications.svelte";
 import Outside from "../outside/Outside.svelte";
 import Palette from "../palette/Palette.svelte";
@@ -434,7 +435,8 @@ $effect(() => {
           }
         }}
       >
-        <List {coordinator} rail={split.list === "rail" && !listDrawer.narrow} />
+        <!-- While the Needs you panel holds the tasks (side over the window), the list is drawn there, not twice. -->
+        {#if !tasksPanel.open}<List {coordinator} rail={split.list === "rail" && !listDrawer.narrow} />{/if}
       </div>
       <div class="handle" data-testid="list-handle">
         <Splitter
@@ -463,7 +465,9 @@ $effect(() => {
           data-testid="centre-place"
           bind:this={centreMain}
         >
-          {#if browsers.shown}
+          {#if tasksPanel.open}
+            <!-- The panel draws the open task's page over the side; under the side it would be a second one. -->
+          {:else if browsers.shown}
             <BrowserPane />
           {:else if centreSheet}
             <SheetHost target={centreSheet} />
