@@ -108,6 +108,40 @@ pub enum Said {
     /// the lines before this one stay, but the page shows them only when
     /// asked and the Coordinator no longer reads them.
     Fresh,
+    /// The Coordinator wrote a note it keeps for later conversations
+    /// (`REMEMBER`, ADR 0034): note `note` with its `text` as written then.
+    Remembered { note: u64, text: String },
+}
+
+/// One line the Coordinator keeps for every later conversation of a
+/// project (ADR 0034, `docs/specs/plan-and-memory.md`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Note {
+    /// 1, 2, ... in the order the project's notes were written.
+    pub id: u64,
+    pub kind: MemoryKind,
+    /// Agent-written or the person's own edit; at most 200 characters.
+    pub text: String,
+    /// When it was written, in ms since the Unix epoch.
+    pub at_ms: u64,
+    /// The conversation line that says it was remembered: notes from
+    /// before the person started over are forgotten with the journal.
+    pub line: u64,
+    /// The person's line the Coordinator was answering when it wrote it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<u64>,
+}
+
+/// What a [`Note`] is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemoryKind {
+    /// How the person likes things done.
+    Preference,
+    /// Something the person decided.
+    Decision,
+    /// A fact about the project.
+    Fact,
 }
 
 /// A question in a [`Said::Answered`]: the option sent, or why none was.
@@ -177,6 +211,8 @@ impl Said {
     pub(crate) fn is_news(&self) -> bool {
         match self {
             Self::Report { items, .. } => !items.iter().all(|i| i.by_you),
+            // Said beside the reply that brings the news.
+            Self::Remembered { .. } => false,
             other => other.is_reply(),
         }
     }
@@ -184,7 +220,11 @@ impl Said {
     /// The person's line this one answers.
     pub(crate) fn reply_to(&self) -> Option<u64> {
         match self {
-            Self::You { .. } | Self::Report { .. } | Self::Decided { .. } | Self::Fresh => None,
+            Self::You { .. }
+            | Self::Report { .. }
+            | Self::Decided { .. }
+            | Self::Fresh
+            | Self::Remembered { .. } => None,
             Self::Reply { reply_to, .. }
             | Self::Started { reply_to, .. }
             | Self::NotStarted { reply_to, .. }
@@ -209,6 +249,14 @@ pub struct Thread {
     /// How much the Coordinator decides alone in this project.
     #[serde(default)]
     pub decides: Decides,
+    /// When the person last read the conversation, in ms since the Unix
+    /// epoch; 0 before they ever did.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub read_at_ms: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 /// How much a project's Coordinator decides alone (ADR 0028,
@@ -289,6 +337,25 @@ pub enum CoordinatorRequest {
     /// still starts it. Answers `ok`.
     #[serde(rename = "coordinator.not_now")]
     NotNow { project: ProjectId, reply_to: u64 },
+    /// What the Coordinator remembers: the notes since the person last
+    /// started over, newest first.
+    #[serde(rename = "coordinator.notes")]
+    Notes { project: ProjectId },
+    /// The person's own words for note `id`. Answers `ok`; the next
+    /// message starts a new conversation that reads the notes as they are.
+    #[serde(rename = "coordinator.note_edit")]
+    NoteEdit {
+        project: ProjectId,
+        id: u64,
+        text: String,
+    },
+    /// Forgets note `id`. Answers `ok`, also when it is gone; the next
+    /// message starts a new conversation without it.
+    #[serde(rename = "coordinator.forget")]
+    Forget { project: ProjectId, id: u64 },
+    /// Undo of `forget`: `note` comes back as it was. Answers `ok`.
+    #[serde(rename = "coordinator.unforget")]
+    Unforget { project: ProjectId, note: Note },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -296,6 +363,8 @@ pub enum CoordinatorRequest {
 pub enum CoordinatorResponse {
     #[serde(rename = "coordinator.history")]
     History(Thread),
+    #[serde(rename = "coordinator.notes")]
+    Notes { notes: Vec<Note> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -323,6 +392,13 @@ pub enum CoordinatorEvent {
         project: ProjectId,
         reply_to: u64,
         text: String,
+    },
+    /// The project's notes changed: all of them, as `coordinator.notes`
+    /// answers.
+    #[serde(rename = "coordinator.notes")]
+    Notes {
+        project: ProjectId,
+        notes: Vec<Note>,
     },
 }
 
@@ -482,6 +558,7 @@ mod tests {
                 unread: 3,
                 answering: vec![5],
                 decides: Decides::Alone,
+                read_at_ms: 0,
             }))],
             "events": [
                 Event::from(CoordinatorEvent::Message {
@@ -505,6 +582,53 @@ mod tests {
                 }),
             ],
         }));
+    }
+
+    #[test]
+    fn notes_wire_format_is_stable() {
+        let project = ProjectId("p1".into());
+        let note = Note {
+            id: 3,
+            kind: MemoryKind::Preference,
+            text: "Pick designs from a page of variants".into(),
+            at_ms: 2_000,
+            line: 12,
+            from: Some(11),
+        };
+        let remembered = Entry {
+            id: 12,
+            at_ms: 2_000,
+            said: Said::Remembered {
+                note: 3,
+                text: note.text.clone(),
+            },
+        };
+        insta::assert_json_snapshot!(serde_json::json!({
+            "requests": [
+                Request::Coordinator(CoordinatorRequest::Notes { project: project.clone() }),
+                Request::Coordinator(CoordinatorRequest::NoteEdit { project: project.clone(), id: 3, text: "Pick from variants".into() }),
+                Request::Coordinator(CoordinatorRequest::Forget { project: project.clone(), id: 3 }),
+                Request::Coordinator(CoordinatorRequest::Unforget { project: project.clone(), note: note.clone() }),
+            ],
+            "responses": [
+                Response::Coordinator(CoordinatorResponse::Notes { notes: vec![note.clone()] }),
+                Response::Coordinator(CoordinatorResponse::History(Thread {
+                    entries: vec![remembered],
+                    unread: 1,
+                    answering: Vec::new(),
+                    decides: Decides::Balanced,
+                    read_at_ms: 1_500,
+                })),
+            ],
+            "events": [Event::from(CoordinatorEvent::Notes { project, notes: vec![note] })],
+        }));
+        assert!(
+            !Said::Remembered {
+                note: 1,
+                text: "x".into()
+            }
+            .is_news()
+        );
     }
 
     #[test]

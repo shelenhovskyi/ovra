@@ -29,6 +29,8 @@ function blockOf(entry: CoordinatorEntry, title: (session: SessionId) => string,
   switch (entry.kind) {
     case "fresh":
       return { who: "You", text: "_Started a new conversation._" };
+    case "remembered":
+      return { who: "Coordinator", text: `_Remembered: ${entry.text}_` };
     case "you":
       return { who: "You", text: entry.text };
     case "reply":

@@ -22,6 +22,7 @@ import type {
   FileChange,
   Issue,
   Leftover,
+  Note,
   PermissionRequest,
   Project,
   ProjectAgentConfig,
@@ -71,6 +72,11 @@ export class FakeAgentCore implements Transport {
   /** "hold": `coordinator.send` writes the person's line and answers nothing, as while the Coordinator thinks. */
   answers: "answer" | "hold" = "answer";
   coordinator = new Map<ProjectId, { entries: CoordinatorEntry[]; read: number; answering?: number[] }>();
+  /** Each project's Coordinator notes, oldest first; "Remember ..." sent to the Coordinator adds one. */
+  readonly notes = new Map<ProjectId, Note[]>();
+  private notesMade = 0;
+  /** What `coordinator.history` says of when the person last read each project's conversation. */
+  readonly readAt = new Map<ProjectId, number>();
   /** What `review.list` answers, newest first. */
   reviews: ReviewItem[] = [];
   /** What `review.last_step` answers, by item. */
@@ -197,6 +203,29 @@ export class FakeAgentCore implements Transport {
     return entry;
   }
 
+  /** The Coordinator keeps `text` as a note while answering line `from`, as the core does on `REMEMBER`. */
+  remember(project: ProjectId, text: string, from?: number): Note {
+    const notes = this.notes.get(project) ?? [];
+    const id = ++this.notesMade;
+    const line = this.say(project, { kind: "remembered", note: id, text });
+    const note: Note = {
+      id,
+      kind: "preference",
+      text,
+      at_ms: 0,
+      line: line.id,
+      ...(from === undefined ? {} : { from }),
+    };
+    this.notes.set(project, [...notes, note]);
+    this.emitNotes(project);
+    return note;
+  }
+
+  private emitNotes(project: ProjectId): void {
+    const notes = [...(this.notes.get(project) ?? [])].reverse();
+    this.emit({ type: "coordinator.notes", data: { project, notes } });
+  }
+
   private unread(project: ProjectId): number {
     const log = this.coordinator.get(project);
     return log ? log.entries.filter((e) => e.id > log.read && e.kind !== "you" && e.kind !== "fresh").length : 0;
@@ -283,6 +312,7 @@ export class FakeAgentCore implements Transport {
             unread: this.unread(request.params.project),
             ...(log?.answering?.length ? { answering: [...log.answering] } : {}),
             decides: this.decides.get(request.params.project) ?? "balanced",
+            ...(this.readAt.has(request.params.project) ? { read_at_ms: this.readAt.get(request.params.project) } : {}),
           },
         };
       }
@@ -318,9 +348,46 @@ export class FakeAgentCore implements Transport {
           data: { project, unread: this.unread(project), answering: [...(log?.answering ?? [])] },
         });
         if (this.answers === "hold") return { type: "ok" };
-        if (text.trim().endsWith("?")) this.say(project, { kind: "reply", reply_to: said.id, text: `Answer: ${text}` });
+        if (text.startsWith("Remember ")) {
+          this.remember(project, text.slice("Remember ".length), said.id);
+          this.say(project, { kind: "reply", reply_to: said.id, text: "Noted." });
+        } else if (text.trim().endsWith("?"))
+          this.say(project, { kind: "reply", reply_to: said.id, text: `Answer: ${text}` });
         else if (this.decides.get(project) === "asks") this.say(project, { kind: "proposed", reply_to: said.id });
         else this.startFor(project, said.id, text);
+        return { type: "ok" };
+      }
+      case "coordinator.notes":
+        return {
+          type: "coordinator.notes",
+          data: { notes: [...(this.notes.get(request.params.project) ?? [])].reverse() },
+        };
+      case "coordinator.note_edit": {
+        const { project, id, text } = request.params;
+        const note = this.notes.get(project)?.find((n) => n.id === id);
+        if (!note) throw new CoreError({ code: "not_found", message: "the note is not there" });
+        note.text = text;
+        this.emitNotes(project);
+        return { type: "ok" };
+      }
+      case "coordinator.forget": {
+        const { project, id } = request.params;
+        this.notes.set(
+          project,
+          (this.notes.get(project) ?? []).filter((n) => n.id !== id),
+        );
+        this.emitNotes(project);
+        return { type: "ok" };
+      }
+      case "coordinator.unforget": {
+        const { project, note } = request.params;
+        const notes = this.notes.get(project) ?? [];
+        if (!notes.some((n) => n.id === note.id))
+          this.notes.set(
+            project,
+            [...notes, note].sort((a, b) => a.id - b.id),
+          );
+        this.emitNotes(project);
         return { type: "ok" };
       }
       case "coordinator.set_decides": {

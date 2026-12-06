@@ -31,7 +31,26 @@ export type Said =
   /** Set to ask first (`decides: "asks"`): the task for the person's line `reply_to` waits for their `coordinator.start`. */
   | { kind: "proposed"; reply_to: number }
   /** The person started the conversation over: earlier lines stay, shown only when asked; the Coordinator no longer reads them. */
-  | { kind: "fresh" };
+  | { kind: "fresh" }
+  /** The Coordinator keeps note `note` for later conversations (ADR 0034); `text` as written then. */
+  | { kind: "remembered"; note: number; text: string };
+
+/** What a note is about. */
+export type MemoryKind = "preference" | "decision" | "fact";
+
+/** One line the Coordinator keeps for every later conversation of a project (ADR 0034). */
+export type Note = {
+  /** 1, 2, ... in the order the project's notes were written. */
+  id: number;
+  kind: MemoryKind;
+  /** At most 200 characters. */
+  text: string;
+  at_ms: number;
+  /** The `remembered` line; notes from before the person started over are not shown. */
+  line: number;
+  /** The person's line the Coordinator was answering. */
+  from?: number;
+};
 
 /**
  * How much a project's Coordinator decides alone (ADR 0028); never the access level. `asks`: it asks before a task
@@ -89,6 +108,8 @@ export type CoordinatorThread = {
   answering?: number[];
   /** How much it decides alone in this project. */
   decides?: Decides;
+  /** When the person last read the conversation, in ms since the Unix epoch; absent before the first time. */
+  read_at_ms?: number;
 };
 
 export type CoordinatorRequest =
@@ -124,13 +145,25 @@ export type CoordinatorRequest =
   /** Starts the task proposed for the person's line `reply_to`; the conversation says `started` or `not_started`. */
   | { method: "coordinator.start"; params: { project: ProjectId; reply_to: number } }
   /** "Not now" on the proposed task: a `not_started` line; `coordinator.start` still starts it. */
-  | { method: "coordinator.not_now"; params: { project: ProjectId; reply_to: number } };
+  | { method: "coordinator.not_now"; params: { project: ProjectId; reply_to: number } }
+  /** What the Coordinator remembers, newest first. */
+  | { method: "coordinator.notes"; params: { project: ProjectId } }
+  /** The person's own words for note `id`; the next message starts a new conversation. */
+  | { method: "coordinator.note_edit"; params: { project: ProjectId; id: number; text: string } }
+  /** Forgets note `id`; the next message starts a new conversation without it. */
+  | { method: "coordinator.forget"; params: { project: ProjectId; id: number } }
+  /** Undo of a forget: `note` comes back as it was. */
+  | { method: "coordinator.unforget"; params: { project: ProjectId; note: Note } };
 
-export type CoordinatorResponse = { type: "coordinator.history"; data: CoordinatorThread };
+export type CoordinatorResponse =
+  | { type: "coordinator.history"; data: CoordinatorThread }
+  | { type: "coordinator.notes"; data: { notes: Note[] } };
 
 export type CoordinatorResponseFor<M extends CoordinatorRequest["method"]> = M extends "coordinator.history"
-  ? CoordinatorResponse
-  : { type: "ok" };
+  ? Extract<CoordinatorResponse, { type: "coordinator.history" }>
+  : M extends "coordinator.notes"
+    ? Extract<CoordinatorResponse, { type: "coordinator.notes" }>
+    : { type: "ok" };
 
 /** A line was added, the line `removed` went (an undone start over), or (both absent) the person read it elsewhere. */
 export type CoordinatorEvent =
@@ -139,4 +172,6 @@ export type CoordinatorEvent =
       data: { project: ProjectId; entry?: CoordinatorEntry; removed?: number; unread: number; answering?: number[] };
     }
   /** The answer to the person's line `reply_to` so far, as it is written; its `coordinator.message` ends it. */
-  | { type: "coordinator.partial"; data: { project: ProjectId; reply_to: number; text: string } };
+  | { type: "coordinator.partial"; data: { project: ProjectId; reply_to: number; text: string } }
+  /** The notes changed; newest first. */
+  | { type: "coordinator.notes"; data: { project: ProjectId; notes: Note[] } };

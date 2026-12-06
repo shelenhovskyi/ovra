@@ -2,7 +2,9 @@
 //! `docs/specs/redesign-list.md`).
 
 use super::*;
-use crate::protocol::coordinator::{CoordinatorEvent, CoordinatorResponse, Said, Thread};
+use crate::protocol::coordinator::{
+    CoordinatorEvent, CoordinatorRequest, CoordinatorResponse, Said, Thread,
+};
 use crate::protocol::policy::AccessLevel;
 
 async fn history(core: &Core) -> Thread {
@@ -1493,4 +1495,198 @@ async fn a_phone_starts_tasks_through_the_coordinator_but_never_at_bypass() {
     phone.handle(start).await.unwrap_or_else(|e| panic!("{e}"));
     let (started, _) = next_line(&mut events).await;
     assert_eq!(level_of(&started), Some(AccessLevel::Auto));
+}
+
+async fn notes(core: &Core) -> Vec<crate::protocol::coordinator::Note> {
+    match ok(
+        core,
+        json!({"method": "coordinator.notes", "params": {"project": "p1"}}),
+    )
+    .await
+    {
+        Response::Coordinator(CoordinatorResponse::Notes { notes }) => notes,
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn what_the_coordinator_remembers_is_shown_kept_and_forgotten_by_the_person() {
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    let send = |text: &str| json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}});
+    ok(&core, send("Remember ask before the database")).await;
+    next_line(&mut events).await;
+    let (first, _) = next_line(&mut events).await;
+    let (second, _) = next_line(&mut events).await;
+    assert_eq!(
+        (first, second),
+        (
+            Said::Remembered {
+                note: 1,
+                text: "ask before the database".into()
+            },
+            Said::Reply {
+                reply_to: 1,
+                text: "Noted.".into()
+            }
+        )
+    );
+    let kept = notes(&core).await;
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].from, Some(1));
+
+    // The person's own words: the next message starts a new conversation
+    // that reads them as data.
+    let edit = json!({"method": "coordinator.note_edit", "params": {
+        "project": "p1", "id": 1, "text": "ask before <the> database"}});
+    ok(&core, edit).await;
+    ok(&core, send("Which branch?")).await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    let turns = turns(&agent);
+    let last = turns.last().map(|t| t.prompt.clone()).unwrap_or_default();
+    assert!(
+        last.contains("<notes>\n- preference: ask before &lt;the> database\n</notes>"),
+        "{last}"
+    );
+    let conversed = agent
+        .conversed
+        .lock()
+        .map(|c| c.clone())
+        .unwrap_or_default();
+    assert_eq!(conversed.last(), Some(&None));
+    let bad = json!({"method": "coordinator.note_edit", "params": {
+        "project": "p1", "id": 1, "text": "  "}});
+    assert_eq!(code(call(&core, bad).await), ErrorCode::BadRequest);
+    let gone = json!({"method": "coordinator.note_edit", "params": {
+        "project": "p1", "id": 9, "text": "x"}});
+    assert_eq!(code(call(&core, gone).await), ErrorCode::NotFound);
+
+    // Forget, then Undo; a note the project never made does not come back.
+    let note = notes(&core).await.remove(0);
+    let forget = json!({"method": "coordinator.forget", "params": {"project": "p1", "id": 1}});
+    ok(&core, forget.clone()).await;
+    ok(&core, forget).await;
+    assert!(notes(&core).await.is_empty());
+    let unforget = |note: &crate::protocol::coordinator::Note| json!({"method": "coordinator.unforget", "params": {"project": "p1", "note": note}});
+    let mut made_up = note.clone();
+    made_up.id = 7;
+    ok(&core, unforget(&made_up)).await;
+    ok(&core, unforget(&note)).await;
+    ok(&core, unforget(&note)).await;
+    assert_eq!(notes(&core).await, [note]);
+}
+
+#[tokio::test]
+async fn an_answer_of_only_notes_is_a_short_reply_never_a_task_and_the_phone_never_reaches_notes() {
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(ScriptedAgent::new(say())))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    let send = json!({"method": "coordinator.send", "params": {
+        "project": "p1", "text": "[REMEMBER fact: the client is Brightway] keep it"}});
+    ok(&core, send).await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    let (reply, _) = next_line(&mut events).await;
+    assert_eq!(
+        reply,
+        Said::Reply {
+            reply_to: 1,
+            text: "Noted.".into()
+        }
+    );
+    let thread = history(&core).await;
+    assert!(
+        !thread
+            .entries
+            .iter()
+            .any(|e| matches!(e.said, Said::Started { .. }))
+    );
+    // The line that says it was kept is no news of its own.
+    assert_eq!(thread.unread, 1);
+
+    let p1 = || crate::protocol::projects::ProjectId("p1".into());
+    for request in [
+        CoordinatorRequest::Notes { project: p1() },
+        CoordinatorRequest::NoteEdit {
+            project: p1(),
+            id: 1,
+            text: "x".into(),
+        },
+        CoordinatorRequest::Forget {
+            project: p1(),
+            id: 1,
+        },
+        CoordinatorRequest::Unforget {
+            project: p1(),
+            note: notes(&core).await.remove(0),
+        },
+    ] {
+        assert!(!crate::companion::allows(&Request::Coordinator(request)));
+    }
+    let event = Event::Coordinator(CoordinatorEvent::Notes {
+        project: p1(),
+        notes: Vec::new(),
+    });
+    assert!(!crate::companion::shows(&event));
+
+    // An answer written while the person forgot a note keeps no conversation
+    // that read it.
+    let project = p1();
+    let resets = super::super::coordinator::resets(&core, &project);
+    let forget = json!({"method": "coordinator.forget", "params": {"project": "p1", "id": 1}});
+    ok(&core, forget).await;
+    let kept = super::super::coordinator::Kept {
+        id: "old".into(),
+        account: None,
+        context: 0,
+        at_ms: 0,
+        seen: 1,
+    };
+    super::super::coordinator::keep_unless_reset(&core, &project, resets, Some(kept.clone()));
+    assert_eq!(super::super::coordinator::kept(&core, &project), None);
+    let now = super::super::coordinator::resets(&core, &project);
+    super::super::coordinator::keep_unless_reset(&core, &project, now, Some(kept.clone()));
+    assert_eq!(super::super::coordinator::kept(&core, &project), Some(kept));
+}
+
+#[tokio::test]
+async fn reading_the_conversation_says_when() {
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(ScriptedAgent::new(say())))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    let send = json!({"method": "coordinator.send", "params": {"project": "p1", "text": "Which?"}});
+    ok(&core, send).await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    assert_eq!(history(&core).await.read_at_ms, 0);
+    ok(
+        &core,
+        json!({"method": "coordinator.read", "params": {"project": "p1"}}),
+    )
+    .await;
+    assert!(history(&core).await.read_at_ms > 0);
 }

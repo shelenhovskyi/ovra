@@ -10,7 +10,7 @@ use crate::agents::now_ms;
 use crate::protocol::agents::{AgentKind, AgentStatus, MessageFrom, SessionId};
 use crate::protocol::audit::AuditEvent;
 use crate::protocol::context::ContextItem;
-use crate::protocol::coordinator::{Decides, Entry, QuestionAnswer, Said};
+use crate::protocol::coordinator::{Decides, Entry, MemoryKind, QuestionAnswer, Said};
 use crate::protocol::levels::TaskLevels;
 use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
@@ -408,6 +408,16 @@ async fn answered(
         .await?
         .ok_or_else(|| "an item added with @ could not be read".to_owned())?;
     let (answer, labels) = answer;
+    let (answer, notes) = remembered(&answer);
+    // Only notes, nothing to say: a short reply, never a task.
+    let answer = if !notes.is_empty() && answer.trim().is_empty() {
+        NOTED.to_owned()
+    } else {
+        answer
+    };
+    for (kind, note) in notes {
+        coordinator::remember(core, project, kind, &note, reply_to);
+    }
     if let Some(asked) = resume_labels(&answer) {
         if !context.is_empty() {
             return Err("a message with @ items starts a task of its own".into());
@@ -507,6 +517,21 @@ fn shown_partial(text: &str) -> Option<String> {
         .iter()
         .any(|w| first.starts_with(w) || (!known && w.starts_with(first)));
     if !known || control {
+        return None;
+    }
+    // Notes the answer keeps never show: the text stops before the first
+    // `REMEMBER` line, and before a last line that could still become one.
+    let mut shown = 0;
+    for line in text.split_inclusive('\n') {
+        let bare = line.trim().trim_matches('`');
+        let open = !line.ends_with('\n') && !bare.is_empty() && REMEMBER.starts_with(bare);
+        if bare.starts_with(REMEMBER) || open {
+            break;
+        }
+        shown += line.len();
+    }
+    let text = text[..shown].trim_end();
+    if text.is_empty() {
         return None;
     }
     Some(match text.char_indices().nth(MAX_REPLY) {
@@ -649,6 +674,76 @@ fn cut(text: &str) -> String {
     }
 }
 
+/// The label of a note the Coordinator keeps: `REMEMBER preference: ...`.
+const REMEMBER: &str = "REMEMBER";
+
+/// The reply to an answer that only kept notes.
+const NOTED: &str = "Noted.";
+
+/// The most notes one answer keeps.
+const NOTES_PER_ANSWER: usize = 3;
+
+/// `answer` without its `REMEMBER` lines, and the notes they keep, at most
+/// [`NOTES_PER_ANSWER`] (ADR 0034). A line that names no known kind stays
+/// in the answer.
+pub(super) fn remembered(answer: &str) -> (String, Vec<(MemoryKind, String)>) {
+    let mut notes = Vec::new();
+    let mut kept = Vec::new();
+    let mut fenced = false;
+    for line in answer.lines() {
+        // A label quoted in a code block is text, not the Coordinator's.
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+        }
+        let bare = line.trim().trim_matches('`');
+        let note = if fenced {
+            None
+        } else {
+            bare.strip_prefix(REMEMBER)
+                .and_then(|rest| rest.trim_start().split_once(':'))
+                .and_then(|(kind, text)| {
+                    let kind = match kind.trim().to_ascii_lowercase().as_str() {
+                        "preference" => MemoryKind::Preference,
+                        "decision" => MemoryKind::Decision,
+                        "fact" => MemoryKind::Fact,
+                        _ => return None,
+                    };
+                    let text = text.trim();
+                    (!text.is_empty()).then(|| (kind, text.to_owned()))
+                })
+        };
+        match note {
+            Some(note) => {
+                if notes.len() < NOTES_PER_ANSWER {
+                    notes.push(note);
+                }
+            }
+            None => kept.push(line),
+        }
+    }
+    let answer = if notes.is_empty() {
+        answer.to_owned()
+    } else {
+        kept.join("\n").trim().to_owned()
+    };
+    (answer, notes)
+}
+
+/// What a new conversation gets of the notes, oldest first, escaped as
+/// agent text: `- preference: ...` per line.
+fn notes_lines(core: &Core, project: &ProjectId) -> String {
+    let mut out = String::new();
+    for note in coordinator::notes(core, project) {
+        let kind = match note.kind {
+            MemoryKind::Preference => "preference",
+            MemoryKind::Decision => "decision",
+            MemoryKind::Fact => "fact",
+        };
+        out.push_str(&format!("- {kind}: {}\n", escaped(&note.text)));
+    }
+    out
+}
+
 /// The reply to show, or `None` when the Coordinator asked for a task or
 /// said nothing.
 pub(super) fn parsed(answer: &str) -> Option<String> {
@@ -689,6 +784,7 @@ async fn conversed(
     let ctx = core.agents_ctx();
     let account = how.account.as_deref();
     let level = how.levels.first().0;
+    let resets = coordinator::resets(core, project);
     let kept = coordinator::kept(core, project).filter(|k| k.account.as_deref() == account);
     let mut handoff = None;
     let mut resume = None;
@@ -731,9 +827,10 @@ async fn conversed(
         }
     };
     let (answered, labels) = answered;
-    coordinator::set_kept(
+    coordinator::keep_unless_reset(
         core,
         project,
+        resets,
         answered.conversation.map(|id| coordinator::Kept {
             id,
             account: account.map(str::to_owned),
@@ -808,6 +905,10 @@ async fn prompt(
             let journal = journal(core, project, reply_to);
             if !journal.is_empty() {
                 start.push_str(&format!("\n<journal>\n{journal}</journal>\n"));
+            }
+            let notes = notes_lines(core, project);
+            if !notes.is_empty() {
+                start.push_str(&format!("\n<notes>\n{notes}</notes>\n"));
             }
             if let Some(handoff) = handoff {
                 let handoff = escaped(handoff);
@@ -1205,7 +1306,8 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
             untrusted("agent", question),
             untrusted("agent", answer),
         ),
-        Said::Fresh => return None,
+        // Notes go to a new conversation in `<notes>`, as they are now.
+        Said::Fresh | Said::Remembered { .. } => return None,
     };
     // Lines after the first are indented: no text but the person's
     // starts a line with "Person:".
@@ -1215,9 +1317,39 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Label, answer_labels, parsed, pass_label, resume_labels, say_label, shown_partial,
-        too_short,
+        Label, answer_labels, parsed, pass_label, remembered, resume_labels, say_label,
+        shown_partial, too_short,
     };
+    use crate::protocol::coordinator::MemoryKind;
+
+    #[test]
+    fn remember_lines_leave_the_reply_and_keep_at_most_three_notes() {
+        let (reply, notes) = remembered(
+            "Noted, I will.\nREMEMBER preference: ask before the database\n\
+             `REMEMBER Decision: dark theme dropped`\nREMEMBER fact:   \n\
+             REMEMBER mood: calm\nREMEMBER fact: client is Brightway\n\
+             REMEMBER fact: one too many",
+        );
+        assert_eq!(
+            reply,
+            "Noted, I will.\nREMEMBER fact:   \nREMEMBER mood: calm"
+        );
+        assert_eq!(
+            notes,
+            [
+                (MemoryKind::Preference, "ask before the database".to_owned()),
+                (MemoryKind::Decision, "dark theme dropped".to_owned()),
+                (MemoryKind::Fact, "client is Brightway".to_owned()),
+            ]
+        );
+        let quoted = "See:\n```\nREMEMBER fact: from a file\n```";
+        assert_eq!(remembered(quoted), (quoted.to_owned(), Vec::new()));
+        let (same, none) = remembered("Just a reply.\nI REMEMBER fact: no");
+        assert_eq!(
+            (same.as_str(), none.len()),
+            ("Just a reply.\nI REMEMBER fact: no", 0)
+        );
+    }
 
     #[test]
     fn answer_names_each_question_with_its_option() {
@@ -1290,9 +1422,19 @@ mod tests {
             "`TASK T2`\n",
             "RESUME T1 A3 A4 A5",
             "SAY Q1",
+            "REMEMBER fact: x",
         ] {
             assert_eq!(shown_partial(word), None, "{word}");
         }
+        // A note the answer keeps never streams, nor a line that may become one.
+        assert_eq!(
+            shown_partial("Noted, I will.\nREMEMB").as_deref(),
+            Some("Noted, I will.")
+        );
+        assert_eq!(
+            shown_partial("Noted.\n`REMEMBER fact: x`\nMore").as_deref(),
+            Some("Noted.")
+        );
     }
 
     #[test]

@@ -182,7 +182,13 @@ pub(crate) fn allows(request: &Request) -> bool {
             | CoordinatorRequest::NotNow { .. } => true,
             CoordinatorRequest::StartOver { .. }
             | CoordinatorRequest::UndoStartOver { .. }
-            | CoordinatorRequest::SetDecides { .. } => false,
+            | CoordinatorRequest::SetDecides { .. }
+            // What the Coordinator remembers is seen and changed at the
+            // computer (ADR 0034).
+            | CoordinatorRequest::Notes { .. }
+            | CoordinatorRequest::NoteEdit { .. }
+            | CoordinatorRequest::Forget { .. }
+            | CoordinatorRequest::Unforget { .. } => false,
         },
         Request::Fs(_)
         | Request::Open(_)
@@ -272,6 +278,7 @@ pub(crate) fn shows(event: &Event) -> bool {
         | Event::Schedules(_) => false,
         Event::Coordinator(e) => match e {
             CoordinatorEvent::Message { .. } | CoordinatorEvent::Partial { .. } => true,
+            CoordinatorEvent::Notes { .. } => false,
         },
     }
 }

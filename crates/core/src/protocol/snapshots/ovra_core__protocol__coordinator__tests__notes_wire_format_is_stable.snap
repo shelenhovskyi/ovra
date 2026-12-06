@@ -1,0 +1,95 @@
+---
+source: crates/core/src/protocol/coordinator.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(CoordinatorRequest::Notes\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::NoteEdit\n    { project: project.clone(), id: 3, text: \"Pick from variants\".into() }),\n    Request::Coordinator(CoordinatorRequest::Forget\n    { project: project.clone(), id: 3 }),\n    Request::Coordinator(CoordinatorRequest::Unforget\n    { project: project.clone(), note: note.clone() }),], \"responses\":\n    [Response::Coordinator(CoordinatorResponse::Notes\n    { notes: vec![note.clone()] }),\n    Response::Coordinator(CoordinatorResponse::History(Thread\n    {\n        entries: vec![remembered], unread: 1, answering: Vec::new(), decides:\n        Decides::Balanced, read_at_ms: 1_500,\n    })),], \"events\":\n    [Event::from(CoordinatorEvent::Notes { project, notes: vec![note] })],\n})"
+---
+{
+  "events": [
+    {
+      "data": {
+        "notes": [
+          {
+            "at_ms": 2000,
+            "from": 11,
+            "id": 3,
+            "kind": "preference",
+            "line": 12,
+            "text": "Pick designs from a page of variants"
+          }
+        ],
+        "project": "p1"
+      },
+      "type": "coordinator.notes"
+    }
+  ],
+  "requests": [
+    {
+      "method": "coordinator.notes",
+      "params": {
+        "project": "p1"
+      }
+    },
+    {
+      "method": "coordinator.note_edit",
+      "params": {
+        "id": 3,
+        "project": "p1",
+        "text": "Pick from variants"
+      }
+    },
+    {
+      "method": "coordinator.forget",
+      "params": {
+        "id": 3,
+        "project": "p1"
+      }
+    },
+    {
+      "method": "coordinator.unforget",
+      "params": {
+        "note": {
+          "at_ms": 2000,
+          "from": 11,
+          "id": 3,
+          "kind": "preference",
+          "line": 12,
+          "text": "Pick designs from a page of variants"
+        },
+        "project": "p1"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": {
+        "notes": [
+          {
+            "at_ms": 2000,
+            "from": 11,
+            "id": 3,
+            "kind": "preference",
+            "line": 12,
+            "text": "Pick designs from a page of variants"
+          }
+        ]
+      },
+      "type": "coordinator.notes"
+    },
+    {
+      "data": {
+        "decides": "balanced",
+        "entries": [
+          {
+            "at_ms": 2000,
+            "id": 12,
+            "kind": "remembered",
+            "note": 3,
+            "text": "Pick designs from a page of variants"
+          }
+        ],
+        "read_at_ms": 1500,
+        "unread": 1
+      },
+      "type": "coordinator.history"
+    }
+  ]
+}

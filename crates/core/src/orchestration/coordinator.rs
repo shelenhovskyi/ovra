@@ -10,7 +10,8 @@ use crate::protocol::agents::SessionId;
 use crate::protocol::audit::DecidedBy;
 use crate::protocol::context::ContextItem;
 use crate::protocol::coordinator::{
-    CoordinatorEvent, CoordinatorRequest, CoordinatorResponse, Decides, Entry, Said, Thread,
+    CoordinatorEvent, CoordinatorRequest, CoordinatorResponse, Decides, Entry, MemoryKind, Note,
+    Said, Thread,
 };
 use crate::protocol::orchestration::{Task, TaskId};
 use crate::protocol::policy::AccessLevel;
@@ -19,6 +20,12 @@ use crate::protocol::{ErrorCode, OkResponse, Response};
 
 /// How many lines a project keeps; older ones are dropped.
 const KEPT: usize = 500;
+
+/// How many notes a project keeps; the oldest go first (ADR 0034).
+const NOTES: usize = 60;
+
+/// The longest note, in characters.
+pub(super) const NOTE_CHARS: usize = 200;
 
 /// One project's conversation as saved.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -34,6 +41,15 @@ pub(super) struct Log {
     /// The Coordinator's kept conversation (ADR 0028); `None` before the
     /// first answer and after the person starts over.
     kept: Option<Kept>,
+    /// When the person last read it, in ms since the Unix epoch.
+    read_at_ms: u64,
+    /// What the Coordinator remembers (ADR 0034), oldest first.
+    notes: Vec<Note>,
+    notes_made: u64,
+    /// How often the person ended the kept conversation (start over, a
+    /// note edited or forgotten): an answer that began before keeps none.
+    #[serde(skip)]
+    resets: u64,
 }
 
 /// The Coordinator's one conversation of a project (ADR 0028).
@@ -133,6 +149,48 @@ impl Log {
         u32::try_from(count).unwrap_or(u32::MAX)
     }
 
+    /// The notes since the person last started over, oldest first.
+    pub(super) fn notes(&self) -> Vec<Note> {
+        let fresh = self
+            .entries
+            .iter()
+            .rev()
+            .find(|e| matches!(e.said, Said::Fresh))
+            .map_or(0, |e| e.id);
+        self.notes
+            .iter()
+            .filter(|n| n.line > fresh)
+            .cloned()
+            .collect()
+    }
+
+    /// Keeps a note the Coordinator wrote while answering `from` and the
+    /// line that says so.
+    fn remember(&mut self, kind: MemoryKind, text: &str, from: u64, at_ms: u64) -> Entry {
+        let text = cut_note(text);
+        self.notes_made += 1;
+        let id = self.notes_made;
+        let entry = self.add(
+            Said::Remembered {
+                note: id,
+                text: text.clone(),
+            },
+            at_ms,
+        );
+        self.notes.push(Note {
+            id,
+            kind,
+            text,
+            at_ms,
+            line: entry.id,
+            from: Some(from),
+        });
+        if self.notes.len() > NOTES {
+            self.notes.drain(..self.notes.len() - NOTES);
+        }
+        entry
+    }
+
     fn add(&mut self, said: Said, at_ms: u64) -> Entry {
         self.made += 1;
         let entry = Entry {
@@ -142,7 +200,18 @@ impl Log {
         };
         self.entries.push(entry.clone());
         if self.entries.len() > KEPT {
-            self.entries.drain(..self.entries.len() - KEPT);
+            let gone = self.entries.len() - KEPT;
+            // A start over that leaves the kept lines still hides the
+            // notes before it: they go with it (ADR 0034).
+            if let Some(fresh) = self.entries[..gone]
+                .iter()
+                .rev()
+                .find(|e| matches!(e.said, Said::Fresh))
+            {
+                let fresh = fresh.id;
+                self.notes.retain(|n| n.line > fresh);
+            }
+            self.entries.drain(..gone);
         }
         entry
     }
@@ -161,6 +230,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
                     unread: log.map_or(0, Log::unread),
                     answering: log.map(|l| l.answering.clone()).unwrap_or_default(),
                     decides: decides(core, &project),
+                    read_at_ms: log.map_or(0, |l| l.read_at_ms),
                 },
             )))
         }
@@ -172,6 +242,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
                 && log.read < log.made
             {
                 log.read = log.made;
+                log.read_at_ms = now_ms();
                 let answering = log.answering.clone();
                 orchestration.save(&state);
                 drop(state);
@@ -241,8 +312,11 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             if fresh {
                 say(core, &project, Said::Fresh);
             }
-            // Starting over forgets: the next answer starts a conversation.
-            set_kept(core, &project, None);
+            // Starting over forgets: the next answer starts a conversation,
+            // and one being written now is not kept.
+            reset_kept(core, &project);
+            let notes = newest_first(notes(core, &project));
+            core.emit(CoordinatorEvent::Notes { project, notes });
             Ok(Response::Ok(OkResponse::Ok))
         }
         CoordinatorRequest::SetDecides { project, decides } => {
@@ -271,6 +345,53 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             not_now(core, &project, reply_to)?;
             Ok(Response::Ok(OkResponse::Ok))
         }
+        CoordinatorRequest::Notes { project } => {
+            core.project_store().get(&project)?;
+            Ok(Response::Coordinator(CoordinatorResponse::Notes {
+                notes: newest_first(notes(core, &project)),
+            }))
+        }
+        CoordinatorRequest::NoteEdit { project, id, text } => {
+            core.project_store().get(&project)?;
+            crate::agents::check_text(&text)?;
+            let text = text.trim();
+            change_notes(core, &project, |notes, _| {
+                let note = notes.iter_mut().find(|n| n.id == id)?;
+                note.text = cut_note(text);
+                Some(())
+            })
+            .ok_or_else(|| super::not_found("the note"))?;
+            Ok(Response::Ok(OkResponse::Ok))
+        }
+        CoordinatorRequest::Forget { project, id } => {
+            core.project_store().get(&project)?;
+            change_notes(core, &project, |notes, _| {
+                let at = notes.iter().position(|n| n.id == id)?;
+                notes.remove(at);
+                Some(())
+            });
+            Ok(Response::Ok(OkResponse::Ok))
+        }
+        CoordinatorRequest::Unforget { project, note } => {
+            core.project_store().get(&project)?;
+            crate::agents::check_text(&note.text)?;
+            change_notes(core, &project, |notes, made| {
+                // Only a note this project had: its id was made here.
+                if note.id == 0 || note.id > made || notes.iter().any(|n| n.id == note.id) {
+                    return None;
+                }
+                let at = notes.partition_point(|n| n.id < note.id);
+                notes.insert(
+                    at,
+                    Note {
+                        text: cut_note(&note.text),
+                        ..note
+                    },
+                );
+                Some(())
+            });
+            Ok(Response::Ok(OkResponse::Ok))
+        }
         CoordinatorRequest::UndoStartOver { project, id } => {
             core.project_store().get(&project)?;
             let orchestration = core.orchestration_state();
@@ -286,16 +407,20 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             }
             // The earlier lines count again: a new conversation reads them.
             log.kept = None;
+            log.resets += 1;
             let (unread, answering) = (log.unread(), log.answering.clone());
+            let notes = newest_first(log.notes());
             orchestration.save(&state);
             drop(state);
             core.emit(CoordinatorEvent::Message {
-                project,
+                project: project.clone(),
                 entry: None,
                 removed: Some(id),
                 unread,
                 answering,
             });
+            // The notes from before the start over come back with it.
+            core.emit(CoordinatorEvent::Notes { project, notes });
             Ok(Response::Ok(OkResponse::Ok))
         }
     }
@@ -464,6 +589,110 @@ pub(super) fn set_kept(core: &Core, project: &ProjectId, kept: Option<Kept>) {
     }
 }
 
+/// How often the person ended `project`'s kept conversation; an answer
+/// reads it before its turn and hands it to [`keep_unless_reset`].
+pub(super) fn resets(core: &Core, project: &ProjectId) -> u64 {
+    let orchestration = core.orchestration_state();
+    let state = orchestration.lock();
+    state.coordinator.get(project).map_or(0, |l| l.resets)
+}
+
+/// [`set_kept`], unless the person ended the conversation since `resets`
+/// was read: then the conversation that read the old notes is not kept.
+pub(super) fn keep_unless_reset(core: &Core, project: &ProjectId, resets: u64, kept: Option<Kept>) {
+    let orchestration = core.orchestration_state();
+    let mut state = orchestration.lock();
+    let log = state.coordinator.entry(project.clone()).or_default();
+    let kept = kept.filter(|_| log.resets == resets);
+    if log.kept != kept {
+        log.kept = kept;
+        orchestration.save(&state);
+    }
+}
+
+fn reset_kept(core: &Core, project: &ProjectId) {
+    let orchestration = core.orchestration_state();
+    let mut state = orchestration.lock();
+    let log = state.coordinator.entry(project.clone()).or_default();
+    log.resets += 1;
+    if log.kept.take().is_some() {
+        orchestration.save(&state);
+    }
+}
+
+/// What `project`'s Coordinator remembers, oldest first (ADR 0034).
+pub(super) fn notes(core: &Core, project: &ProjectId) -> Vec<Note> {
+    let orchestration = core.orchestration_state();
+    let state = orchestration.lock();
+    state
+        .coordinator
+        .get(project)
+        .map(Log::notes)
+        .unwrap_or_default()
+}
+
+fn newest_first(mut notes: Vec<Note>) -> Vec<Note> {
+    notes.reverse();
+    notes
+}
+
+/// Changes `project`'s notes with `change`; when it says it changed them,
+/// saves, tells the front ends, and forgets the kept conversation, which
+/// read them as they were (ADR 0034).
+fn change_notes(
+    core: &Core,
+    project: &ProjectId,
+    change: impl FnOnce(&mut Vec<Note>, u64) -> Option<()>,
+) -> Option<()> {
+    let orchestration = core.orchestration_state();
+    let mut state = orchestration.lock();
+    let log = state.coordinator.get_mut(project)?;
+    change(&mut log.notes, log.notes_made)?;
+    log.kept = None;
+    log.resets += 1;
+    let notes = newest_first(log.notes());
+    orchestration.save(&state);
+    drop(state);
+    core.emit(CoordinatorEvent::Notes {
+        project: project.clone(),
+        notes,
+    });
+    Some(())
+}
+
+/// Keeps a note the Coordinator wrote while answering the person's line
+/// `from`, with a line in the conversation that says so (ADR 0034).
+pub(super) fn remember(core: &Core, project: &ProjectId, kind: MemoryKind, text: &str, from: u64) {
+    let orchestration = core.orchestration_state();
+    let mut state = orchestration.lock();
+    let log = state.coordinator.entry(project.clone()).or_default();
+    let entry = log.remember(kind, text, from, now_ms());
+    let (unread, answering) = (log.unread(), log.answering.clone());
+    let notes = newest_first(log.notes());
+    orchestration.save(&state);
+    drop(state);
+    core.emit(CoordinatorEvent::Message {
+        project: project.clone(),
+        entry: Some(entry),
+        removed: None,
+        unread,
+        answering,
+    });
+    core.emit(CoordinatorEvent::Notes {
+        project: project.clone(),
+        notes,
+    });
+}
+
+/// `text` cut to [`NOTE_CHARS`] characters, on one line.
+fn cut_note(text: &str) -> String {
+    let one: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    match one.char_indices().nth(NOTE_CHARS) {
+        Some((at, _)) => format!("{}…", &one[..at]),
+        None => one,
+    }
+}
+
 /// How much `project`'s Coordinator decides alone (ADR 0028).
 pub(crate) fn decides(core: &Core, project: &ProjectId) -> Decides {
     core.project_store()
@@ -579,6 +808,33 @@ pub(super) fn retain(core: &Core, logs: &mut std::collections::BTreeMap<ProjectI
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notes_are_capped_cut_and_hidden_by_a_later_start_over() {
+        let mut log = Log::default();
+        let from = log.add(you("x"), 0).id;
+        for n in 0..=NOTES {
+            log.remember(MemoryKind::Fact, &format!("note {n}"), from, 0);
+        }
+        assert_eq!(log.notes.len(), NOTES);
+        assert_eq!(log.notes[0].text, "note 1");
+        let long = log.remember(MemoryKind::Preference, &"word\n ".repeat(80), from, 0);
+        let Said::Remembered { text, .. } = &long.said else {
+            panic!("{long:?}")
+        };
+        assert_eq!(text.chars().count(), NOTE_CHARS + 1);
+        assert!(text.ends_with('…') && !text.contains('\n'));
+        log.add(Said::Fresh, 0);
+        assert!(log.notes().is_empty());
+        let after = log.remember(MemoryKind::Decision, "after", from, 0);
+        assert_eq!(log.notes().len(), 1);
+        assert_eq!(log.notes()[0].line, after.id);
+        // Once the start over leaves the kept lines, the notes before it go.
+        for _ in 0..KEPT {
+            log.add(you("y"), 0);
+        }
+        assert_eq!(log.notes.len(), 1);
+    }
 
     #[test]
     fn the_last_lines_are_kept_and_unread_counts_replies_after_the_last_read() {

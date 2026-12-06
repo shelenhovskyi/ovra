@@ -1326,6 +1326,8 @@ pub struct ScriptedAgent {
     /// `<message>` marks) that ends with `?` is answered `Answer: <message>`
     /// and the facts' git line if it names a branch; one that starts with
     /// "Also" goes to the last task the facts label (`TASK Tn`); one that
+    /// starts with "Remember " keeps the rest (`REMEMBER preference: ...`)
+    /// under a short reply; one that
     /// starts with "Resume" goes on with every stopped or failed line the
     /// facts label (`RESUME T1 A1 A3`); one that starts with a word in
     /// brackets (`[TASK A2] ...`) answers that word; any other asks for a
@@ -1802,6 +1804,8 @@ impl AgentRuntime for ScriptedAgent {
             by_rule.unwrap_or_else(|| "NONE".to_owned())
         } else if message.ends_with('?') {
             format!("Answer: {message}{branch}")
+        } else if let Some(note) = message.strip_prefix("Remember ") {
+            format!("Noted.\nREMEMBER preference: {note}")
         } else if let (true, Some(label)) = (message.starts_with("Also"), label) {
             format!("TASK T{label}")
         } else if message.starts_with("Take what you recommend") {
