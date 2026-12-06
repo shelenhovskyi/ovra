@@ -309,6 +309,13 @@ async fn plan_first_holds_unknown_tools_and_server_starts_and_survives_a_restart
         crate::fakes::before_hook(&host, &read).await,
         BeforeTool::Proceed
     );
+    // Loading the schemas of its deferred tools asks nobody.
+    let search = json!({"tool_use_id": "t4", "tool_name": "ToolSearch",
+        "tool_input": {"query": "browser click"}});
+    assert_eq!(
+        crate::fakes::before_hook(&host, &search).await,
+        BeforeTool::Proceed
+    );
     drop(host);
     drop(first);
 

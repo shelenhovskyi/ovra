@@ -53,4 +53,4 @@ no Ovra tools.
    first), short schema, `additionalProperties: false`.
 4. Run the mcp-server tests, update the budget snapshot, and raise
    `tool-budget.json` "all" in the same commit with the reason. "at_start"
-   goes up only with the coordinator's or owner's yes.
+   goes up only with the owner's yes.

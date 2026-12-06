@@ -17,6 +17,7 @@ WebFetch => {"kind":"fetch","url":"https://docs.rs/"}
 Task => {"kind":"subagent"}
 Agent => {"kind":"subagent"}
 TodoWrite => {"kind":"think"}
+ToolSearch => {"kind":"think"}
 BashOutput => {"kind":"other"}
 mcp__ovra__spawn_agent => {"kind":"other"}
 mcp__github__create_issue => {"kind":"other"}

@@ -46,7 +46,8 @@ pub fn tool(name: &str, input: Value) -> ToolRequest {
         "WebSearch" => call.kind = ToolKind::Search,
         "WebFetch" => (call.kind, call.url) = (ToolKind::Fetch, text("url")),
         "Task" | "Agent" => call.kind = ToolKind::Subagent,
-        "TodoWrite" => call.kind = ToolKind::Think,
+        // `ToolSearch` loads tool schemas the session already has.
+        "TodoWrite" | "ToolSearch" => call.kind = ToolKind::Think,
         // An ACP agent's call, by kind, with the places it names.
         acp if acp.starts_with("acp:") => {
             call.kind =

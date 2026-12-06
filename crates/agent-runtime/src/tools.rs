@@ -50,7 +50,8 @@ pub(crate) fn tool(name: &str, input: Value) -> ToolRequest {
         "WebSearch" => call.kind = ToolKind::Search,
         "WebFetch" => (call.kind, call.url) = (ToolKind::Fetch, text("url")),
         "Task" | "Agent" => call.kind = ToolKind::Subagent,
-        "TodoWrite" => call.kind = ToolKind::Think,
+        // `ToolSearch` loads tool schemas the session already has.
+        "TodoWrite" | "ToolSearch" => call.kind = ToolKind::Think,
         _ => {}
     }
     ToolRequest {
@@ -103,6 +104,7 @@ mod tests {
             ("Task", json!({"description": "Look", "prompt": "look"})),
             ("Agent", json!({"prompt": "look"})),
             ("TodoWrite", json!({"todos": []})),
+            ("ToolSearch", json!({"query": "browser click"})),
             ("BashOutput", json!({"bash_id": "1"})),
             ("mcp__ovra__spawn_agent", json!({"task": "x"})),
             ("mcp__github__create_issue", json!({"title": "x"})),
