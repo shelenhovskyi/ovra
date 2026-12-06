@@ -1,0 +1,113 @@
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, expect, it } from "vitest";
+import { agentPrefs } from "../agents/prefs.svelte";
+import { agentSessions } from "../agents/sessions.svelte";
+import type { CoreEvent, SessionInfo } from "../lib/protocol";
+import type { Transport } from "../lib/transport";
+import { Workspace } from "../shell/workspace.svelte";
+import { sideTabs } from "./model";
+import { busiest, computerText, diskText, row } from "./monitor";
+import TestHost from "./TestHost.svelte";
+
+let app: Record<string, unknown> | null = null;
+afterEach(() => {
+  if (app) unmount(app);
+  app = null;
+  agentPrefs.showResources = false;
+  localStorage.clear();
+});
+
+const MB = 2 ** 20;
+const use = (mb: number, cpu: number) => ({ memory_bytes: mb * MB, cpu_percent: cpu, processes: 1 });
+
+it("sums a task with its parts, puts the heaviest first and says sizes in few words", () => {
+  const res = new Map([
+    ["a", { session: "a", agent: use(100, 5), servers: null, browser: null }],
+    ["w", { session: "w", agent: use(300, 40), servers: use(200, 10), browser: null }],
+  ]);
+  const disk = new Map([["w", { bytes: 340 * MB, complete: true }]]);
+  const of = (id: string) => res.get(id);
+  const sizeOf = (id: string) => disk.get(id) ?? null;
+  const task = row("a", ["a", "w"], of, sizeOf);
+  expect(task).toEqual({ id: "a", memory: 600 * MB, cpu: 55, disk: { bytes: 340 * MB, complete: true } });
+  const idle = row("b", ["b"], of, sizeOf);
+  expect(idle).toEqual({ id: "b", memory: null, cpu: null, disk: null });
+  const copyOnly = { id: "c", memory: null, cpu: null, disk: { bytes: MB, complete: false } };
+  expect(busiest([copyOnly, idle, task]).map((r) => r.id)).toEqual(["a", "c"]);
+  expect(diskText(copyOnly.disk)).toBe("> 1 MB");
+  expect(diskText(null)).toBe("–");
+  expect(
+    computerText({ memory_total_bytes: 16 * 2 ** 30, memory_available_bytes: 6.4 * 2 ** 30, cpu_percent: 35 }),
+  ).toBe("9.6 of 16 GB · 35% CPU");
+});
+
+it("shows Monitor only with Resource usage on: each task's memory, CPU and copy, all copies and the shared history", async () => {
+  expect(sideTabs("t").map((t) => t.id)).not.toContain("monitor");
+  const listeners: ((event: CoreEvent) => void)[] = [];
+  const calls: string[] = [];
+  const copies = {
+    disk: { bytes: 900 * MB, complete: true },
+    stopped: 1,
+    history: { bytes: 300 * MB, complete: true },
+  };
+  const transport: Transport = {
+    call: ((request: { method: string }) => {
+      if (!request.method.startsWith("orchestration.")) return new Promise(() => {});
+      calls.push(request.method);
+      return Promise.resolve({ type: "orchestration.copies", data: { ...copies, stopped: calls.length > 1 ? 0 : 1 } });
+    }) as unknown as Transport["call"],
+    onEvent: (fn: (event: CoreEvent) => void) => {
+      listeners.push(fn);
+      return () => {};
+    },
+  };
+  const sessions = agentSessions(transport);
+  sessions.byId.set("t1", {
+    id: "t1",
+    project: "p1",
+    title: "Export invoices",
+    status: { state: "working" },
+  } as unknown as SessionInfo);
+  sessions.roles.set("t1", {
+    kind: "worker",
+    task: "k1",
+    coordinator: null,
+    disk: { bytes: 340 * MB, complete: true },
+  } as never);
+  const workspace = new Workspace();
+  workspace.openTask("t1");
+  workspace.setSide({ open: true, tab: "monitor", scope: "project" });
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  flushSync();
+  expect(target.querySelector("[data-testid=side-tab-monitor]")).toBeNull();
+
+  agentPrefs.showResources = true;
+  flushSync();
+  expect(target.querySelector("[data-testid=side-tab-monitor]")?.getAttribute("aria-selected")).toBe("true");
+  const sample = {
+    type: "resources.sample",
+    data: {
+      project: "p1",
+      system: { memory_total_bytes: 16 * 2 ** 30, memory_available_bytes: 8 * 2 ** 30, cpu_percent: 20 },
+      pressure: null,
+      sessions: [{ session: "t1", agent: use(500, 30), servers: null, browser: null }],
+    },
+  } as CoreEvent;
+  for (const fn of listeners) fn(sample);
+  await Promise.resolve();
+  flushSync();
+  const text = (id: string) => target.querySelector(`[data-testid=${id}]`)?.textContent?.replace(/\s+/g, " ").trim();
+  expect(text("monitor-computer")).toBe("This computer8.0 of 16 GB · 20% CPU");
+  expect(text("monitor-row")).toBe("Export invoices500 MB30%≤ 340 MB");
+  expect(text("monitor-copies")).toBe("All task copies≤ 900 MB Clean up");
+  expect(text("monitor-history")).toBe("Shared git history300 MB");
+
+  (target.querySelector("[data-testid=monitor-copies] button") as HTMLButtonElement).click();
+  await Promise.resolve();
+  await Promise.resolve();
+  flushSync();
+  expect(calls).toEqual(["orchestration.copies", "orchestration.clean_up"]);
+  expect(target.querySelector("[data-testid=monitor-copies] button")).toBeNull();
+});

@@ -8,7 +8,7 @@ import { agentPrefs } from "../agents/prefs.svelte";
 <div class="xrow resources">
   <span class="text">
     <label for="agent-resources">Resource usage</label>
-    <span class="hint" id="agent-resources-why">Memory and CPU for each task, and what it used.</span>
+    <span class="hint" id="agent-resources-why">Memory, CPU and disk for each task (Monitor tab), and what it used.</span>
   </span>
   <input
     id="agent-resources"

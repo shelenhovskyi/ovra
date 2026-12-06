@@ -28,6 +28,7 @@ import type {
   SessionResources,
   SetupProgress,
   Step,
+  SystemLoad,
   Task,
   TaskId,
   TaskLevels,
@@ -124,6 +125,8 @@ export class AgentSessions {
   readonly resources = new SvelteMap<SessionId, SessionResources>();
   /** Why each project's queued workers wait although a place may be free; absent when they need not. */
   readonly pressure = new SvelteMap<ProjectId, Pressure>();
+  /** The whole computer, from the latest `resources.sample` of any project; null before the first. */
+  system = $state<SystemLoad | null>(null);
   /** The text each session's agent is writing now (`agents.text_delta`), until its message comes. */
   readonly partial = new SvelteMap<SessionId, string>();
   /**
@@ -897,7 +900,8 @@ export class AgentSessions {
       // "2 of 3 working" names the limit.
       for (const project of this.loaded) void this.loadCapacity(project);
     } else if (event.type === "resources.sample") {
-      const { project, pressure, sessions } = event.data;
+      const { project, pressure, sessions, system } = event.data;
+      this.system = system;
       if (pressure) this.pressure.set(project, pressure);
       else this.pressure.delete(project);
       const now = new Set(sessions.map((r) => r.session));

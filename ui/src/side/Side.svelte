@@ -20,6 +20,7 @@
 // review's decision bar), so the person can decide without stepping back.
 import { type Snippet, tick, untrack } from "svelte";
 import DidAlone from "../access/DidAlone.svelte";
+import { agentPrefs } from "../agents/prefs.svelte";
 import { providers } from "../agents/providers.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { isEnded } from "../agents/status";
@@ -51,6 +52,7 @@ import { shownServer } from "../task/preview-wish.svelte";
 import { ownServers } from "../task/tabs";
 import AgentCommands from "./AgentCommands.svelte";
 import { keepChangesWidth } from "./changes-width";
+import Monitor from "./Monitor.svelte";
 import {
   changeCount,
   changedSessions,
@@ -118,7 +120,7 @@ $effect(() => {
 });
 /** The task's parts, for its Parts tab: each one's conversation beside the task (docs/specs/several-projects.md, S3). */
 const parts = $derived(info ? sessions.workers(info.id) : []);
-const tabs = $derived(sideTabs(selected, showsTab(simulator), parts.length > 0));
+const tabs = $derived(sideTabs(selected, showsTab(simulator), parts.length > 0, agentPrefs.showResources));
 const tab = $derived<SideTab>(tabs.some((t) => t.id === side.tab) ? side.tab : "changes");
 /** The part the Parts tab shows: the one picked, else the first that waits for the person, else one at work. */
 const talking = $derived.by(() => {
@@ -618,6 +620,8 @@ $effect(() => {
       {:else}
         <div class="pad"><ServersPanel /></div>
       {/if}
+    {:else if tab === "monitor"}
+      <div class="pad"><Monitor info={scope === "task" ? info : null} {project} /></div>
     {:else if tab === "simulator" && simulator}
       <div class="pad held"><SimulatorPanel status={simulator} {project} onchanged={() => void findSimulators(project)} /></div>
     {:else if scope === "task" && info}

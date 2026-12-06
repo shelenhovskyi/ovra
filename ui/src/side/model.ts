@@ -17,17 +17,19 @@ export const TABS: { id: SideTab; label: string; icon: IconName }[] = [
   { id: "preview", label: "Preview", icon: "monitor" },
   { id: "simulator", label: "Simulator", icon: "phone" },
   { id: "activity", label: "Activity", icon: "activity" },
+  { id: "monitor", label: "Monitor", icon: "gauge" },
 ];
 
 /**
  * The Coordinator page has no task of its own: its side shows the project, without Activity. Parts only for a
  * task that has parts (docs/specs/several-projects.md, S3); Simulator only where `simulator` says
- * (simulator/model.ts, `showsTab`).
+ * (simulator/model.ts, `showsTab`). Monitor only with Resource usage on (`monitor`): the owner wants usage on request.
  */
-export function sideTabs(selected: Selected, simulator = false, parts = false): typeof TABS {
+export function sideTabs(selected: Selected, simulator = false, parts = false, monitor = false): typeof TABS {
   return TABS.filter(
     (t) =>
       (t.id !== "activity" || selected !== "coordinator") &&
+      (t.id !== "monitor" || monitor) &&
       (t.id !== "simulator" || simulator) &&
       (t.id !== "parts" || (parts && selected !== "coordinator")),
   );
