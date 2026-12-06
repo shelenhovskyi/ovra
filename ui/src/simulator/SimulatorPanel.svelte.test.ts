@@ -57,7 +57,7 @@ it("keeps the screen and its refresh when a new status says the same", async () 
   flushSync();
   expect(document.querySelector('[data-testid="simulator-screen"]')).not.toBeNull();
   expect(methods).toEqual(["simulator.screen"]);
-  await vi.advanceTimersByTimeAsync(250);
+  await vi.advanceTimersByTimeAsync(30);
   expect(methods).toEqual(["simulator.screen", "simulator.screen"]);
 });
 
@@ -103,7 +103,7 @@ it("installs AXe in the tab and says when taps work", async () => {
   await vi.advanceTimersByTimeAsync(0);
   props.status = running();
   flushSync();
-  expect(line()).toBe("AXe is installed: click to tap, type to enter text.");
+  expect(line()).toBe("AXe is installed.");
 });
 
 it("passes Backspace on as a key after the text typed before it", async () => {

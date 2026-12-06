@@ -6,6 +6,7 @@
 
 mod args;
 mod parse;
+mod serve;
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -49,6 +50,8 @@ pub struct XcodeSimulators {
     probing: tokio::sync::Mutex<()>,
     /// Held while Homebrew installs AXe, so a second press waits for it.
     installing: tokio::sync::Mutex<()>,
+    /// One `axe serve` per running device, for frames and input.
+    serves: serve::Serves,
 }
 
 impl XcodeSimulators {
@@ -58,6 +61,36 @@ impl XcodeSimulators {
 
     async fn simctl(&self, args: Vec<String>) -> Result<Vec<u8>> {
         run(Path::new(XCRUN), args, TIMEOUT).await
+    }
+
+    /// The AXe command `args` for `device` through its serve process, else
+    /// on its own.
+    async fn axe_on(&self, device: &DeviceId, args: Vec<String>) -> Result<()> {
+        let axe = self.working_axe().await.ok_or_else(no_axe)?;
+        match self.serves.call(&axe, device, &args, TIMEOUT).await {
+            Ok(_) => Ok(()),
+            Err(serve::Failed::Refused(said)) => Err(ProtocolError::new(
+                ErrorCode::Internal,
+                said.chars().take(300).collect::<String>(),
+            )),
+            Err(serve::Failed::Unservable | serve::Failed::Broken) => {
+                run(&axe, args, TIMEOUT).await.map(drop)
+            }
+        }
+    }
+
+    /// A PNG of the screen through AXe's serve, about 13 times faster than
+    /// simctl; `None` when AXe or its serve does not work.
+    async fn served_png(&self, device: &DeviceId) -> Option<Vec<u8>> {
+        let axe = self.working_axe().await?;
+        let file = shot_file();
+        let args = args::axe_screenshot(device, &file);
+        let taken = self.serves.call(&axe, device, &args, TIMEOUT).await;
+        let png = tokio::fs::read(&file).await;
+        // Removing what may not exist: nothing to report.
+        let _ = tokio::fs::remove_file(&file).await;
+        taken.ok()?;
+        png.ok()
     }
 
     async fn axe(&self, args: Vec<String>) -> Result<Vec<u8>> {
@@ -154,6 +187,7 @@ impl Simulators for XcodeSimulators {
     fn shutdown<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             self.lock().remove(device);
+            self.serves.forget(device);
             match self.simctl(args::shutdown(device)).await {
                 // simctl refuses a simulator that is not running: it is down.
                 Err(e) if e.message.contains("current state: Shutdown") => Ok(()),
@@ -164,15 +198,20 @@ impl Simulators for XcodeSimulators {
 
     fn screen<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<SimScreen>> {
         Box::pin(async move {
-            let file = shot_file();
-            let taken = self.simctl(args::screenshot(device, &file)).await;
-            let png = tokio::fs::read(&file).await;
-            // Removing what may not exist: nothing to report.
-            let _ = tokio::fs::remove_file(&file).await;
-            taken?;
-            let png = png.map_err(|e| {
-                ProtocolError::new(ErrorCode::Internal, format!("no screenshot came: {e}"))
-            })?;
+            let png = match self.served_png(device).await {
+                Some(png) => png,
+                None => {
+                    let file = shot_file();
+                    let taken = self.simctl(args::screenshot(device, &file)).await;
+                    let png = tokio::fs::read(&file).await;
+                    // Removing what may not exist: nothing to report.
+                    let _ = tokio::fs::remove_file(&file).await;
+                    taken?;
+                    png.map_err(|e| {
+                        ProtocolError::new(ErrorCode::Internal, format!("no screenshot came: {e}"))
+                    })?
+                }
+            };
             let (width, height) = parse::png_size(&png).ok_or_else(|| {
                 ProtocolError::new(
                     ErrorCode::Internal,
@@ -213,7 +252,7 @@ impl Simulators for XcodeSimulators {
                 SimInput::Tap { .. } | SimInput::Swipe { .. } => self.points(device).await?,
                 SimInput::Text { .. } | SimInput::Key { .. } | SimInput::Home => (0.0, 0.0),
             };
-            self.axe(args::input(device, input, size)).await.map(drop)
+            self.axe_on(device, args::input(device, input, size)).await
         })
     }
 

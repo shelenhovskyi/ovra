@@ -28,8 +28,11 @@ const waiting = $derived(
 );
 let starting = $state<DeviceId | null>(null);
 
-/** Time between screenshots: a new one is asked for only after the last came. */
-const EVERY_MS = 250;
+/**
+ * Time between screenshots: a new one is asked for only after the last came. With AXe a frame takes ~30 ms on a Mac,
+ * so this sets the frame rate (~15 a second); without it simctl's ~400 ms does.
+ */
+const EVERY_MS = 30;
 
 /** What went wrong, in the core's words without its error code. */
 function message(err: unknown): string {
@@ -248,7 +251,7 @@ $effect(() => () => clearTimeout(flush));
             title="Installs AXe with Homebrew (brew install cameroncooke/axe/axe)"
             onclick={() => void installAxe()}>Install AXe</button
           >{/if}
-      </p>{:else if installed}<p class="line" data-testid="simulator-axe">AXe is installed: click to tap, type to enter text.</p>{/if}
+      </p>{:else if installed}<p class="line" data-testid="simulator-axe">AXe is installed.</p>{/if}
   {:else if status.devices.length === 0}
     <p class="line">No iOS simulators. Add one in Xcode, Window, Devices and Simulators.</p>
   {:else}

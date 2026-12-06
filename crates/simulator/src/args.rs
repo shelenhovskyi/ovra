@@ -55,6 +55,17 @@ pub(crate) fn screenshot(device: &DeviceId, to: &Path) -> Vec<String> {
     ]
 }
 
+/// AXe's screenshot, as a PNG file at `to`.
+pub(crate) fn axe_screenshot(device: &DeviceId, to: &Path) -> Vec<String> {
+    vec![
+        "screenshot".into(),
+        "--output".into(),
+        to.to_string_lossy().into_owned(),
+        "--udid".into(),
+        device.as_str().into(),
+    ]
+}
+
 /// Opens `app` (Simulator.app) on `device`'s window.
 pub(crate) fn window(app: &Path, device: &DeviceId) -> Vec<String> {
     vec![
