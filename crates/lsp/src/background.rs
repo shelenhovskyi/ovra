@@ -20,6 +20,7 @@ use ovra_core::services::{
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
+use crate::group::{self, Group};
 use crate::known;
 
 /// Install prefixes taken whole when the interpreter is in them: their
@@ -195,8 +196,9 @@ fn cleared(
     CommandLine { env, ..line }
 }
 
-/// Runs `line` with `input` on stdin, its output dropped, killed at
-/// `timeout`. Must run inside a tokio runtime.
+/// Runs `line` with `input` on stdin, its output dropped, killed with
+/// what it started at `timeout` or when dropped. Must run inside a tokio
+/// runtime.
 pub(crate) async fn run(line: &CommandLine, input: Vec<u8>, timeout: Duration) -> Result<()> {
     let mut command = Command::new(&line.program);
     command.args(&line.args).current_dir(&line.cwd);
@@ -207,27 +209,30 @@ pub(crate) async fn run(line: &CommandLine, input: Vec<u8>, timeout: Duration) -
         };
     }
     let failed = |why: String| ProtocolError::new(ErrorCode::Unavailable, why);
-    let mut child = command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| failed(format!("it did not start: {e}")))?;
-    if let Some(mut stdin) = child.stdin.take() {
+    group::own(&mut command);
+    let mut child = Group(
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|e| failed(format!("it did not start: {e}")))?,
+    );
+    if let Some(mut stdin) = child.0.stdin.take() {
         // One that stops reading early is fine.
         tokio::spawn(async move {
             let _ = stdin.write_all(&input).await;
         });
     }
-    match tokio::time::timeout(timeout, child.wait()).await {
+    match tokio::time::timeout(timeout, child.0.wait()).await {
         Ok(Ok(status)) if status.success() => Ok(()),
         Ok(Ok(status)) => Err(failed(match status.code() {
             Some(code) => format!("it exited with code {code}"),
             None => "it was stopped by a signal".into(),
         })),
         Ok(Err(e)) => Err(failed(format!("it failed: {e}"))),
-        // Dropping the child kills it.
+        // Dropping the child kills it and what it started.
         Err(_) => Err(failed(format!(
             "it was cut off after {} s",
             timeout.as_secs()

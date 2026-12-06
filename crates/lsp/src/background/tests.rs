@@ -234,3 +234,39 @@ async fn a_run_is_cut_off_at_its_timeout() {
         .expect_err("cut off");
     assert_eq!(err.message, "it was cut off after 10 s");
 }
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_dropped_run_ends_what_its_command_started() {
+    let here = Here::new();
+    let gpid = here.path("gpid");
+    let script = here.program(
+        "spawn.sh",
+        &format!(
+            "#!/bin/sh\nsleep 30 &\necho $! > {g}.part\nmv {g}.part {g}\nexec sleep 30\n",
+            g = gpid.display()
+        ),
+    );
+    let line = CommandLine {
+        program: script,
+        args: Vec::new(),
+        env: Vec::new(),
+        cwd: here.dir.path().to_path_buf(),
+    };
+    let task = tokio::spawn(async move { run(&line, Vec::new(), Duration::from_secs(10)).await });
+    while !gpid.exists() {
+        tokio::task::yield_now().await;
+    }
+    task.abort();
+    let _ = task.await;
+    let pid = std::fs::read_to_string(&gpid).expect("gpid");
+    let stat = format!("/proc/{}/stat", pid.trim());
+    // Killed: gone, or a zombie about to be reaped.
+    while let Ok(stat) = std::fs::read_to_string(&stat) {
+        let state = stat.rsplit(')').next().unwrap_or_default().trim_start();
+        if state.starts_with(['Z', 'X']) {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+}

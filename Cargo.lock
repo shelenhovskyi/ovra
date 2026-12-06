@@ -3759,6 +3759,7 @@ name = "ovra-lsp"
 version = "0.1.0"
 dependencies = [
  "ovra-core",
+ "rustix",
  "serde_json",
  "tempfile",
  "tokio",

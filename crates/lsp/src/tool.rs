@@ -17,6 +17,7 @@ use ovra_core::services::{
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 
+use crate::group::{self, Group};
 use crate::known;
 
 /// The command line of `run`, with `path` as `PATH`: through the sandbox
@@ -113,19 +114,22 @@ pub(crate) async fn output(
             None => command.env_remove(key),
         };
     }
-    let mut child = command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| {
-            ProtocolError::new(
-                ErrorCode::Unavailable,
-                format!("could not start {name}: {e}"),
-            )
-        })?;
-    let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+    group::own(&mut command);
+    let mut child = Group(
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|e| {
+                ProtocolError::new(
+                    ErrorCode::Unavailable,
+                    format!("could not start {name}: {e}"),
+                )
+            })?,
+    );
+    let (Some(mut stdin), Some(stdout)) = (child.0.stdin.take(), child.0.stdout.take()) else {
         return Err(ProtocolError::new(
             ErrorCode::Internal,
             format!("{name} started without pipes"),
@@ -138,9 +142,9 @@ pub(crate) async fn output(
     let run = async {
         let (stdout, cut) = capped(stdout, MAX_TOOL_OUTPUT).await?;
         if cut {
-            child.start_kill()?;
+            child.kill();
         }
-        let status = child.wait().await?;
+        let status = child.0.wait().await?;
         Ok::<_, std::io::Error>(ToolOutput {
             stdout,
             cut,
@@ -153,7 +157,7 @@ pub(crate) async fn output(
             ErrorCode::Unavailable,
             format!("{name} failed: {e}"),
         )),
-        // Dropping the child kills it.
+        // Dropping the child kills it and what it started.
         Err(_) => Err(ProtocolError::new(
             ErrorCode::Unavailable,
             format!("{name} was cut off after {} ms", timeout.as_millis()),

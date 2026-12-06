@@ -10,6 +10,7 @@
 mod background;
 mod env;
 mod frame;
+mod group;
 mod known;
 mod process;
 mod secrets;
