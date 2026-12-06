@@ -9,11 +9,19 @@ import type { CoordinatorEntry, ReportItem, SessionId } from "../lib/protocol";
 import { keptWords, reportView, shownReports } from "./report";
 
 export function coordinatorBlocks(entries: readonly CoordinatorEntry[], title: (session: SessionId) => string): Said[] {
+  return coordinatorRows(entries, title).map((row) => row.said);
+}
+
+/** [`coordinatorBlocks`], each with the line it shows (the phone draws some lines its own way). */
+export function coordinatorRows(
+  entries: readonly CoordinatorEntry[],
+  title: (session: SessionId) => string,
+): { entry: CoordinatorEntry; said: Said }[] {
   const shown = shownReports(entries);
-  return entries.flatMap((entry) => {
-    if (entry.kind !== "report") return [blockOf(entry, title, [])];
+  return entries.flatMap((entry): { entry: CoordinatorEntry; said: Said }[] => {
+    if (entry.kind !== "report") return [{ entry, said: blockOf(entry, title, []) }];
     const items = shown.get(entry.id);
-    return items ? [blockOf(entry, title, items)] : [];
+    return items ? [{ entry, said: blockOf(entry, title, items) }] : [];
   });
 }
 

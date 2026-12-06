@@ -3,6 +3,7 @@
 // screen the URL's hash names.
 import { onDestroy } from "svelte";
 import Computer from "./Computer.svelte";
+import Coordinator from "./Coordinator.svelte";
 import Home from "./Home.svelte";
 import type { Identity, IdentityStore } from "./identity";
 import Pair from "./Pair.svelte";
@@ -118,6 +119,8 @@ const route = $derived(parseRoute(hash));
   {:else if phone}
     {#if route.screen === "task"}
       <Task {phone} session={route.session} />
+    {:else if route.screen === "coordinator"}
+      <Coordinator {phone} project={route.project} />
     {:else if route.screen === "computer"}
       <Computer {phone} name={identity.name} onForgotten={forgotten} />
     {:else}

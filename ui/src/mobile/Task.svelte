@@ -2,8 +2,9 @@
 // A task, the way the desktop shows it: its status, its lead's plan as steps,
 // any request inline with Allow and Deny, questions and what was answered
 // lately, what it did (one line per run of steps), its summary when it is
-// ready, its parts, a reply box and Stop. Starting tasks, Always
-// allow, Keep and Discard stay on the computer (ADR 0014).
+// ready with Keep (and its Undo), Approve plan, its parts, a reply box and
+// Stop. Always allow, access and Discard stay on the computer (ADR 0014,
+// ADR 0032).
 import { partTitle } from "../agents/part-title";
 import { isBusy, isEnded } from "../agents/status";
 import { sessionSummary } from "../agents/summary";
@@ -51,6 +52,22 @@ const planWorks = $derived(
   }),
 );
 const over = $derived(task?.word === "kept" || task?.word === "discarded" || task?.word === "no-changes");
+/** Keeps that can still be taken back, while the task shows as kept. */
+const undoable = $derived(
+  task?.word === "kept"
+    ? phone.reviews.filter((r) => task.sessions.includes(r.session) && r.state === "approved" && r.can_undo_keep)
+    : [],
+);
+/** Plan first: the plan is ready once its turn ended (docs/specs/plan-first.md). */
+const planReady = $derived(!!session?.planning && live && !isBusy(session.status));
+let deciding = $state(false);
+
+async function decide(work: () => Promise<boolean>): Promise<void> {
+  if (deciding) return;
+  deciding = true;
+  await work();
+  deciding = false;
+}
 let text = $state("");
 let sending = $state(false);
 
@@ -116,7 +133,33 @@ function who(requestSession: string): string | undefined {
       {:else if task.reviews[0]?.summary}
         <p>{task.reviews[0].summary}</p>
       {/if}
-      <p class="fine">+{changed.reduce((n, f) => n + f.additions, 0)} −{changed.reduce((n, f) => n + f.deletions, 0)} · {files(changed.length)}. Keep or discard on your computer.</p>
+      <p class="fine">+{changed.reduce((n, f) => n + f.additions, 0)} −{changed.reduce((n, f) => n + f.deletions, 0)} · {files(changed.length)}. Discard is on your computer.</p>
+      <span class="buttons">
+        <button
+          type="button"
+          class="btn primary"
+          aria-disabled={deciding}
+          onclick={() => void decide(() => phone.keep(task.reviews))}>Keep</button
+        >
+      </span>
+    </section>
+  {:else if undoable.length > 0}
+    <p class="kept" role="status">
+      Kept in the project.
+      <button type="button" class="btn quiet sm" aria-disabled={deciding} onclick={() => void decide(() => phone.undoKeep(undoable))}
+        >Undo</button
+      >
+    </p>
+  {/if}
+
+  {#if planReady}
+    <section class="card" data-testid="plan-ready">
+      <p>Plan ready. Approve it to let the agent change files, or reply to change the plan.</p>
+      <span class="buttons">
+        <button type="button" class="btn primary" aria-disabled={deciding} onclick={() => void decide(() => phone.approvePlan(id))}
+          >Approve plan</button
+        >
+      </span>
     </section>
   {/if}
 
@@ -220,6 +263,18 @@ function who(requestSession: string): string | undefined {
   }
   .card p {
     margin: 0;
+  }
+  .buttons {
+    display: flex;
+    gap: var(--btn-gap);
+    margin-top: var(--sp-3);
+  }
+  .kept {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    color: var(--text-2);
+    margin: 0 0 var(--sp-3);
   }
   :global([data-testid="approval"]) {
     margin-bottom: var(--sp-3);

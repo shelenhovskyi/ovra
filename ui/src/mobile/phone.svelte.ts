@@ -5,6 +5,7 @@
 import { SvelteMap } from "svelte/reactivity";
 import { ApprovalQueue } from "../approvals/queue.svelte";
 import { changeNote } from "../coordinator/questions";
+import { type CoordinatorThreads, coordinatorThread } from "../coordinator/thread.svelte";
 import type {
   AgentCapacity,
   AgentMessage,
@@ -57,11 +58,14 @@ export class Phone {
   readonly approvals: ApprovalQueue;
   /** Each coordinator task's board, for its questions to the person (docs/specs/deferred-questions.md). */
   readonly boards = new SvelteMap<TaskId, BoardEntry[]>();
+  /** Each project's Coordinator conversation, as the desktop keeps it; loaded once its screen opens. */
+  readonly coordinator: CoordinatorThreads;
   error = $state<string | null>(null);
   loaded = $state(false);
 
   constructor(readonly transport: Transport) {
     this.approvals = new ApprovalQueue(transport);
+    this.coordinator = coordinatorThread(transport);
     transport.onEvent((event) => this.apply(event));
     if (transport.onStatus) {
       transport.onStatus((status) => {
@@ -196,6 +200,45 @@ export class Phone {
     if (!entries.some((e) => e.id === entry.id)) this.boards.set(task, [...entries, entry]);
   }
 
+  /** Tells `project`'s Coordinator `text`: it answers, or starts a task for it (never at Bypass from a phone). */
+  tell(project: ProjectId, text: string): Promise<boolean> {
+    return this.run(() => this.transport.call({ method: "coordinator.send", params: { project, text } }));
+  }
+
+  /** Starts the task the Coordinator proposed for the person's line `reply_to`. */
+  startProposed(project: ProjectId, reply_to: number): Promise<boolean> {
+    return this.run(() => this.coordinator.start(project, reply_to));
+  }
+
+  /** "Not now" on the task proposed for the person's line `reply_to`. */
+  notNow(project: ProjectId, reply_to: number): Promise<boolean> {
+    return this.run(() => this.coordinator.notNow(project, reply_to));
+  }
+
+  /** Keeps each of `items` as the person reviewed it, without a commit or protected files; `false` if one failed. */
+  keep(items: readonly ReviewItem[]): Promise<boolean> {
+    return this.run(async () => {
+      for (const item of items) {
+        await this.transport.call({
+          method: "review.approve",
+          params: { id: item.id, commit: null, fingerprint: item.fingerprint },
+        });
+      }
+    });
+  }
+
+  /** Takes back the keep of each of `items`. */
+  undoKeep(items: readonly ReviewItem[]): Promise<boolean> {
+    return this.run(async () => {
+      for (const item of items) await this.transport.call({ method: "review.undo_keep", params: { id: item.id } });
+    });
+  }
+
+  /** Approves the plan of a session in plan first: it may change files and goes ahead. */
+  approvePlan(session: SessionId): Promise<boolean> {
+    return this.run(() => this.transport.call({ method: "agents.approve_plan", params: { session } }));
+  }
+
   /** Stops the turn that runs now; the session stays. */
   interrupt(session: SessionId): Promise<boolean> {
     return this.run(() => this.transport.call({ method: "agents.interrupt", params: { session } }));
@@ -233,6 +276,11 @@ export class Phone {
         if (this.sessions.some((s) => s.id === session)) {
           this.sessions = this.sessions.map((s) => (s.id === session ? { ...s, status } : s));
         } else void this.reloadProject(project);
+        return;
+      }
+      case "agents.planning": {
+        const { session, planning } = event.data;
+        this.sessions = this.sessions.map((s) => (s.id === session ? { ...s, planning } : s));
         return;
       }
       case "agents.message": {

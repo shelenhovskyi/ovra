@@ -1,7 +1,7 @@
 <script lang="ts">
 // Tasks: every task on the computer, in the board's three columns, each with
 // one of the board's words and one short line. "Needs you" carries the same
-// count as the computer. Tasks start on the computer.
+// count as the computer. New tasks start through the Coordinator.
 
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH } from "../kit/status";
@@ -28,6 +28,7 @@ const sections = $derived(
 </script>
 
 {#snippet computer()}
+  <a class="btn" href={href({ screen: "coordinator" })}><Icon name="plus" />New task</a>
   <!-- Named, not an icon alone: notifications and Forget this phone are behind it (Paper round, item 7). -->
   <a class="btn" href={href({ screen: "computer" })}><Icon name="monitor" />Computer</a>
 {/snippet}
@@ -37,7 +38,7 @@ const sections = $derived(
 {#if phone.error}<p class="error" role="alert">{phone.error}</p>{/if}
 
 {#if phone.loaded && all.length === 0}
-  <p class="empty">No tasks yet. Start one on your computer.</p>
+  <p class="empty">No tasks yet. <a href={href({ screen: "coordinator" })}>Tell the Coordinator</a> what to do.</p>
 {/if}
 
 {#each sections as section (section.id)}

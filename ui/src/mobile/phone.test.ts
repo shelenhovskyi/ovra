@@ -1,10 +1,20 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
-import type { BoardEntry, CoreEvent, PermissionRequest, Request, SessionInfo, Task } from "../lib/protocol";
+import type {
+  BoardEntry,
+  CoordinatorEntry,
+  CoreEvent,
+  PermissionRequest,
+  Request,
+  ReviewItem,
+  SessionInfo,
+  Task,
+} from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import Answered from "./Answered.svelte";
 import App from "./App.svelte";
 import ApprovalCard from "./ApprovalCard.svelte";
+import CoordinatorScreen from "./Coordinator.svelte";
 import { memoryStore } from "./identity";
 import { pairLink } from "./pair";
 import { Phone } from "./phone.svelte";
@@ -40,6 +50,7 @@ function fake(
   tasks: Task[] = [],
   board: BoardEntry[] = [],
   projects = [{ id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true }],
+  { reviews = [], said = [] }: { reviews?: ReviewItem[]; said?: CoordinatorEntry[] } = {},
 ) {
   const sent: Request[] = [];
   const listeners = new Set<(e: CoreEvent) => void>();
@@ -73,6 +84,10 @@ function fake(
             return { id: "b10", author: { kind: "person" }, body: { kind: "note", text: request.params.text } };
           case "agents.transcript":
             return { messages: [{ kind: "user_text", text: "Fix it", from: "person" }], seq: 1 };
+          case "review.list":
+            return reviews;
+          case "coordinator.history":
+            return { entries: said, unread: 0, answering: [], decides: "asks" };
           default:
             return [];
         }
@@ -153,7 +168,7 @@ it("arms Allow only after 500 ms and never sends Always allow", async () => {
   app = mount(ApprovalCard, { target, props: { phone, request } });
   flushSync();
   expect(target.querySelector("h2")?.textContent).toBe("Run ls -la");
-  const allow = [...target.querySelectorAll("button")].find((b) => b.textContent === "Allow");
+  const allow = [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Allow");
   allow?.click();
   await vi.advanceTimersByTimeAsync(0);
   expect(sent.some((r) => r.method === "permissions.answer")).toBe(false);
@@ -247,6 +262,8 @@ it("answers a question without options in words, on the board", async () => {
 it("reads routes and where push works", () => {
   expect(parseRoute("#/task/a%2Fb")).toEqual({ screen: "task", session: "a/b" });
   expect(parseRoute("#/computer")).toEqual({ screen: "computer" });
+  expect(parseRoute("#/coordinator")).toEqual({ screen: "coordinator" });
+  expect(parseRoute("#/coordinator/p1")).toEqual({ screen: "coordinator", project: "p1" });
   expect(parseRoute("#/approval/r1")).toEqual({ screen: "home" });
   expect(parseRoute("#pair=x")).toEqual({ screen: "home" });
   const env = { serviceWorker: true, pushManager: true, notification: true, standalone: false, appleMobile: true };
@@ -292,7 +309,7 @@ it("the Home Screen app pairs from a pasted link; Safari on an iPhone says to do
       },
     },
   });
-  const copy = [...target.querySelectorAll("button")].find((b) => b.textContent === "Copy link");
+  const copy = [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Copy link");
   copy?.click();
   await vi.waitFor(() => expect(target.querySelector('[role="status"]')?.textContent).toBe("Copied."));
   expect(pairLink(copied, origin)).toBe("AbCdEfGhIjKlMnOpQrStUv");
@@ -394,9 +411,9 @@ it("shows what Ovra decided after 30 minutes, and Change leaves the note the des
   app = mount(Answered, { target, props: { phone, task: "t1", lead: "c" } });
   flushSync();
   expect(target.querySelector("[data-testid=answered]")?.textContent).toContain("Decided for you after 30 minutes");
-  [...target.querySelectorAll("button")].find((b) => b.textContent === "Change")?.click();
+  [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Change")?.click();
   flushSync();
-  [...target.querySelectorAll("button")].find((b) => b.textContent === "On start")?.click();
+  [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "On start")?.click();
   await vi.waitFor(() =>
     expect(sent.at(-1)).toEqual({
       method: "board.post",
@@ -424,5 +441,72 @@ it("says a task's state once: the project named once and the command in mono", a
   const state = target.querySelector("[data-testid=agent-state]");
   expect(state?.textContent?.replace(/\s+/g, " ").trim()).toBe("Wants approval · Run ls -la · demo");
   expect(state?.querySelector("code")?.textContent).toBe("ls -la");
+  target.remove();
+});
+
+it("tells the Coordinator, starts what it proposed, keeps work, undoes it and approves a plan", async () => {
+  const said: CoordinatorEntry[] = [
+    { id: 1, at_ms: 0, kind: "you", text: "Add a dark theme" },
+    { id: 2, at_ms: 0, kind: "proposed", reply_to: 1 },
+  ];
+  const review = {
+    id: "v1",
+    project: "p1",
+    session: "a",
+    state: "open",
+    files: [{ path: "a.rs", kind: "modified", additions: 2, deletions: 1 }],
+    fingerprint: "f1",
+    can_undo_keep: false,
+    git_changes: [],
+  } as unknown as ReviewItem;
+  const planning = { ...session("b", "idle"), planning: true };
+  const { transport, sent, emit } = fake([session("a", "idle"), planning], [], [], [], undefined, {
+    reviews: [review],
+    said,
+  });
+  const phone = new Phone(transport);
+  await vi.waitFor(() => expect(phone.loaded).toBe(true));
+  const target = document.createElement("div");
+  document.body.append(target);
+
+  app = mount(CoordinatorScreen, { target, props: { phone } });
+  await vi.waitFor(() => expect(target.querySelector("[data-testid=proposal]")).not.toBeNull());
+  const textarea = target.querySelector("textarea") as HTMLTextAreaElement;
+  textarea.value = "Fix the login";
+  textarea.dispatchEvent(new Event("input"));
+  target.querySelector("form")?.requestSubmit();
+  [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Start")?.click();
+  await vi.waitFor(() =>
+    expect(sent.filter((r) => r.method.startsWith("coordinator.") && r.method !== "coordinator.history")).toEqual([
+      { method: "coordinator.send", params: { project: "p1", text: "Fix the login" } },
+      { method: "coordinator.start", params: { project: "p1", reply_to: 1 } },
+    ]),
+  );
+  unmount(app);
+
+  // Keep without a commit, then Undo once it shows as kept.
+  app = mount(TaskScreen, { target, props: { phone, session: "a" } });
+  flushSync();
+  expect(target.querySelector("[data-testid=ready]")?.textContent).toContain("Discard is on your computer.");
+  [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Keep")?.click();
+  await vi.waitFor(() =>
+    expect(sent.at(-1)).toEqual({ method: "review.approve", params: { id: "v1", commit: null, fingerprint: "f1" } }),
+  );
+  const keep = [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Keep");
+  await vi.waitFor(() => expect(keep?.getAttribute("aria-disabled")).toBe("false"));
+  phone.reviews = [{ ...review, state: "approved", can_undo_keep: true }];
+  flushSync();
+
+  [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Undo")?.click();
+  await vi.waitFor(() => expect(sent.at(-1)).toEqual({ method: "review.undo_keep", params: { id: "v1" } }));
+  unmount(app);
+
+  app = mount(TaskScreen, { target, props: { phone, session: "b" } });
+  flushSync();
+  [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Approve plan")?.click();
+  await vi.waitFor(() => expect(sent.at(-1)).toEqual({ method: "agents.approve_plan", params: { session: "b" } }));
+  emit({ type: "agents.planning", data: { session: "b", planning: false } });
+  flushSync();
+  expect(target.querySelector("[data-testid=plan-ready]")).toBeNull();
   target.remove();
 });
