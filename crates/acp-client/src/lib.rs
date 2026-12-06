@@ -1,8 +1,8 @@
 //! Runs sessions of agents that speak ACP (Agent Client Protocol) v1 over
 //! stdio: one generic adapter, with each agent described by data (ADR 0011,
-//! `docs/specs/acp-adapter.md`). Every agent runs inside the sandbox where
-//! there is one; without one, only in its own copy or reading, in its own
-//! asking mode (`docs/specs/auto-level.md`, defaults 5 and 6).
+//! `docs/specs/acp-adapter.md`). Every agent runs inside the sandbox; on a
+//! Mac without one, only in its own copy or reading, in its own asking mode
+//! (`docs/specs/auto-level.md`, defaults 5 and 6).
 //! Contract: `ovra_core::services::AgentRuntime`; fake:
 //! `ovra_core::fakes::ScriptedAgent`.
 
@@ -19,7 +19,7 @@ pub use agents::{Known, Research, codex, gemini, known};
 #[cfg(unix)]
 pub use bridge::mcp_bridge_if_asked;
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
@@ -43,6 +43,11 @@ use tokio::process::Command as Process;
 use tokio::sync::mpsc;
 
 use crate::driver::{Command, Ended, STOP_GRACE};
+
+/// Whether agents may run without a sandbox where there is none: on macOS
+/// with its sandbox off (`docs/specs/auto-level.md`, defaults 5 and 6).
+/// Elsewhere Claude's login is a plain file another agent could read.
+const UNSANDBOXED: bool = cfg!(target_os = "macos");
 
 /// How much of the process's stderr a failure message keeps.
 const STDERR_TAIL: usize = 2000;
@@ -172,6 +177,10 @@ impl AgentRuntime for AcpAgents {
     ) -> BoxFuture<'_, AgentSetup> {
         let described = self.agent(agent).cloned();
         let signed_out = lock(&self.signed_out).contains(&agent);
+        let unsandboxed = match self.sandbox.status() {
+            SandboxStatus::Unavailable { reason } if !UNSANDBOXED => Some(reason),
+            _ => None,
+        };
         Box::pin(async move {
             let shown = path.as_ref().map(|p| p.to_string_lossy().into_owned());
             let Some(agent) = described else {
@@ -224,7 +233,15 @@ impl AgentRuntime for AcpAgents {
                 ),
                 Ok(Ok(out)) => {
                     let version = version(&String::from_utf8_lossy(&out.stdout));
-                    let state = if signed_out {
+                    // Installed, but it runs only inside the sandbox here.
+                    let state = if let Some(reason) = unsandboxed {
+                        SetupState::Broken {
+                            message: format!(
+                                "{} runs only inside the sandbox, which is not available here: {reason}",
+                                agent.info.name
+                            ),
+                        }
+                    } else if signed_out {
                         SetupState::SignedOut
                     } else {
                         SetupState::Ready
@@ -242,8 +259,9 @@ impl AgentRuntime for AcpAgents {
                 format!("no agent {:?} speaks ACP here", spec.agent),
             ));
         };
-        let sandboxed = matches!(self.sandbox.status(), SandboxStatus::Available { .. });
-        if let Some(what) = unsupported(&agent, &spec, sandboxed) {
+        let unsandboxed =
+            UNSANDBOXED && matches!(self.sandbox.status(), SandboxStatus::Unavailable { .. });
+        if let Some(what) = unsupported(&agent, &spec, unsandboxed) {
             return Err(ProtocolError::new(
                 ErrorCode::Unavailable,
                 format!("{} over ACP cannot {what} yet", agent.info.name),
@@ -419,16 +437,17 @@ fn version(out: &str) -> Option<String> {
 /// What `spec` asks for that an ACP session cannot do, if anything: it is
 /// refused rather than run without it (docs/specs/acp-adapter.md, not goals
 /// for v1).
-fn unsupported(agent: &AcpAgent, spec: &AgentSpec, sandboxed: bool) -> Option<&'static str> {
+/// `unsandboxed`: it would run without a sandbox ([`UNSANDBOXED`]).
+fn unsupported(agent: &AcpAgent, spec: &AgentSpec, unsandboxed: bool) -> Option<&'static str> {
     if spec.mode == SessionMode::Research && research(agent, spec).is_none() {
         Some("run research sessions")
-    } else if !sandboxed && spec.mode == SessionMode::Direct {
+    } else if unsandboxed && spec.mode == SessionMode::Direct {
         // Without a sandbox nothing holds it to Ovra's answers: only its
         // own copy, or reading.
         Some("work in the project's folder without a sandbox; it works on its own copy")
     } else if spec.tools.is_some() && !cfg!(unix) {
         Some("use Ovra's IDE tools here")
-    } else if spec.tools.is_some() && sandboxed && !cfg!(target_os = "linux") {
+    } else if spec.tools.is_some() && !unsandboxed && !cfg!(target_os = "linux") {
         // The bridge reaches its socket from no sandbox but Linux's yet.
         Some("use Ovra's IDE tools in this sandbox")
     } else if spec.resume.is_some() {
@@ -529,7 +548,8 @@ async fn session(
         env: session_env(&agent, &spec),
         cwd: spec.cwd.clone(),
     };
-    let line = match contained(sandbox, &agent, &spec, line, tools_dir) {
+    let outer = std::env::vars_os().map(|(name, _)| name);
+    let line = match contained(sandbox, &agent, &spec, line, tools_dir, UNSANDBOXED, outer) {
         Ok((line, report)) => {
             host.sandboxed(report);
             line
@@ -609,16 +629,19 @@ async fn session(
 }
 
 /// `line` wrapped by the sandbox, with the report the session shows.
-/// Without a sandbox it runs as the person's own terminal would, only in
-/// its own copy or reading ([`unsupported`] refuses the rest), with the
-/// person's environment but Claude's login (ADR 0006). An available
-/// sandbox that cannot wrap it fails: it never runs unsandboxed instead.
+/// Without a sandbox, where agents may run so (`unsandboxed`), it runs as
+/// the person's own terminal would, only in its own copy or reading
+/// ([`unsupported`] refuses the rest), with the person's environment
+/// `outer` but anything of Claude's (ADR 0006). An available sandbox that
+/// cannot wrap it fails: it never runs unsandboxed instead.
 fn contained(
     sandbox: &dyn Sandbox,
     agent: &AcpAgent,
     spec: &AgentSpec,
     line: CommandLine,
     tools_dir: Option<&Path>,
+    unsandboxed: bool,
+    outer: impl IntoIterator<Item = OsString>,
 ) -> std::result::Result<(CommandLine, Option<SandboxReport>), String> {
     match sandbox.status() {
         SandboxStatus::Available { name, gaps } => sandbox
@@ -637,10 +660,15 @@ fn contained(
                     agent.info.name, e.message
                 )
             }),
+        SandboxStatus::Unavailable { reason } if !unsandboxed => Err(format!(
+            "{} runs only inside the sandbox, which is not available here: {reason}",
+            agent.info.name
+        )),
         SandboxStatus::Unavailable { .. } => {
-            let mut env: Vec<(OsString, Option<OsString>)> = CLAUDE_LOGIN
-                .iter()
-                .map(|name| (OsString::from(name), None))
+            let mut env: Vec<(OsString, Option<OsString>)> = outer
+                .into_iter()
+                .filter(|name| claudes(name))
+                .map(|name| (name, None))
                 .collect();
             env.extend(line.env);
             Ok((CommandLine { env, ..line }, None))
@@ -648,14 +676,13 @@ fn contained(
     }
 }
 
-/// Claude's login, which no other agent gets (ADR 0006).
-const CLAUDE_LOGIN: [&str; 5] = [
-    "CLAUDE_CODE_OAUTH_TOKEN",
-    "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
-    "ANTHROPIC_API_KEY",
-    "ANTHROPIC_AUTH_TOKEN",
-    "CLAUDE_CONFIG_DIR",
-];
+/// Whether a variable may belong to Claude's login or configuration, which
+/// no other agent gets (ADR 0006): every `ANTHROPIC_` and `CLAUDE` name, in
+/// any case (Windows names are not case-sensitive).
+fn claudes(name: &OsStr) -> bool {
+    let name = name.to_string_lossy().to_ascii_uppercase();
+    name.starts_with("ANTHROPIC_") || name.starts_with("CLAUDE")
+}
 
 fn network(network: &ProfileNetwork) -> SandboxNetwork {
     match network {

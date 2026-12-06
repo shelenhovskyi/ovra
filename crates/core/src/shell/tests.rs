@@ -22,13 +22,15 @@ struct Fx {
 
 /// Project `p1` with the direct session `s1`; pods unless `no_pods`.
 async fn fx(no_pods: bool) -> Fx {
-    fx_with(no_pods, FakeDevServers::default()).await
+    fx_with(no_pods, FakeDevServers::default(), "test").await
 }
 
-async fn fx_with(no_pods: bool, dev: FakeDevServers) -> Fx {
+/// As [`fx`] with `dev` as the pods, in a core of `mode` (`remote` for
+/// one on a remote machine).
+async fn fx_with(no_pods: bool, dev: FakeDevServers, mode: &str) -> Fx {
     let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("on it")]]));
     let (dev, audit) = (Arc::new(dev), Arc::new(MemoryAudit::default()));
-    let mut builder = Core::builder("test")
+    let mut builder = Core::builder(mode)
         .projects(Arc::new(MemoryProjects::default()))
         .fs(Arc::new(MemoryFs::default()))
         .agents(agent)
@@ -241,7 +243,7 @@ async fn one_command_runs_at_a_time_and_stop_ends_it() {
 }
 
 #[tokio::test]
-async fn without_a_sandbox_nothing_runs() {
+async fn without_dev_servers_nothing_runs() {
     let f = fx(true).await;
     let id = run(&f.core, "ls")
         .await
@@ -274,7 +276,7 @@ async fn without_a_sandbox_nothing_runs() {
 async fn without_a_sandbox_it_runs_where_pods_may() {
     let mut dev = FakeDevServers::default();
     dev.no_sandbox = true;
-    let f = fx_with(false, dev).await;
+    let f = fx_with(false, dev, "test").await;
     let id = run(&f.core, "ls")
         .await
         .unwrap_or_else(|e| panic!("{e}"))
@@ -297,6 +299,35 @@ async fn without_a_sandbox_it_runs_where_pods_may() {
     assert!(pod.unsandboxed);
     assert_eq!(pod.work_dir, Path::new(ROOT));
     assert_eq!(steps[0].line.cwd, Path::new(ROOT));
+}
+
+/// Without a sandbox, nothing runs where pods may not run without one, nor
+/// on a remote machine, where the task's folder is not the person's.
+#[tokio::test]
+async fn without_a_sandbox_nothing_runs_where_pods_may_not() {
+    for (no_bare_pods, mode) in [(true, "test"), (false, "remote")] {
+        let mut dev = FakeDevServers::default();
+        dev.no_sandbox = true;
+        dev.no_bare_pods = no_bare_pods;
+        let f = fx_with(false, dev, mode).await;
+        let id = run(&f.core, "ls")
+            .await
+            .unwrap_or_else(|e| panic!("{e}"))
+            .id;
+        let done = ended(&f.core, id).await;
+        assert!(
+            matches!(
+                done.state,
+                RunState::Ended {
+                    end: RunEnd::NotRun { .. },
+                    ..
+                }
+            ),
+            "{mode}: {done:?}"
+        );
+        let setups = f.dev.setups.lock().map(|s| s.len()).unwrap_or_default();
+        assert_eq!(setups, 0, "{mode}");
+    }
 }
 
 #[tokio::test]

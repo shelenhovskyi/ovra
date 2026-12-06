@@ -25,6 +25,9 @@ pub struct FakeDevServers {
     pub fails: bool,
     /// When set, there is no sandbox and pods run without one, as on macOS.
     pub no_sandbox: bool,
+    /// With `no_sandbox`: pods may not run without one either, as on Linux
+    /// without bubblewrap.
+    pub no_bare_pods: bool,
     pub running: Mutex<BTreeMap<ServerId, FakeDevServer>>,
     /// Every `stop` call, in order.
     pub stopped: Mutex<Vec<(ServerId, Duration)>>,
@@ -140,7 +143,7 @@ impl DevServers for FakeDevServers {
     }
 
     fn runs_unsandboxed(&self) -> bool {
-        self.no_sandbox
+        self.no_sandbox && !self.no_bare_pods
     }
 
     fn start(&self, pod: &PodSpec, server: DevServerSpec, sink: Arc<dyn ServerSink>) -> Result<()> {

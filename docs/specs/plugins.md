@@ -43,7 +43,8 @@ MCP servers: other people's code that runs as the agent.
   command in the Install confirm; the press passes `--accept-command` with
   the hash `claude` reports for that command, only while it is the command
   the person saw (`docs/specs/auto-level.md`, default 11). Package sources
-  (`npm`, `pip`) install as `claude` installs them.
+  (`npm`, `pip`), whose own install scripts would run unseen, and kinds
+  Ovra does not know stay refused.
 - **On here.** An installed plugin that is off in the person's own
   settings can be turned on for Ovra's agents per project
   (`--settings {"enabledPlugins":{"id":true}}`); Install does that for the

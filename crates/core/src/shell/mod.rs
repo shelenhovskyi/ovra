@@ -202,6 +202,7 @@ fn run(core: &Core, session: SessionId, command: String) -> Result<RunInfo> {
             place.dir.clone(),
             vec![step],
             sink,
+            true,
         );
         // A stop drops the steps' future, which kills the command with its
         // group, before the end is recorded and the next command may start.

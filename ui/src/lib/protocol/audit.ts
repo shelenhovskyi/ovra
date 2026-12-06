@@ -85,7 +85,7 @@ export type AuditEvent =
   | { kind: "coordinator_started_task"; reason: string }
   /** The person ran `command` with `!` in a task's reply box, in its sandbox where there is one; without secret-looking words, cut to 4 KiB. */
   | { kind: "person_command"; command: string }
-  /** The check before review started `command` in the task's copy (without a sandbox where there is none). */
+  /** The check before review started `command` where the task works (without a sandbox where there is none). */
   | { kind: "check_ran"; command: string };
 
 /** Never file contents; other inputs redacted and cut to 4 KiB. */

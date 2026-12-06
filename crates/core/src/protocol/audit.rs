@@ -195,7 +195,7 @@ pub enum AuditEvent {
         command: String,
     },
     /// The check before review (`docs/specs/review-check.md`) started
-    /// `command` in the task's copy, without a sandbox where there is none
+    /// `command` where the task works, without a sandbox where there is none
     /// (`docs/specs/auto-level.md`, default 2). The entry's session is the
     /// agent whose work it checks.
     CheckRan {

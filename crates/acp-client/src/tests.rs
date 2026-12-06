@@ -605,9 +605,29 @@ async fn a_sandbox_that_cannot_wrap_it_never_runs_it_unsandboxed() {
     );
 }
 
-/// Without a sandbox it runs as the person's terminal would, in its own
-/// copy, with the person's environment but Claude's login
-/// (`docs/specs/auto-level.md`, default 5).
+/// Off macOS no agent runs without a sandbox: Claude's login is a plain
+/// file there that another agent could read (ADR 0006).
+#[cfg(not(target_os = "macos"))]
+#[tokio::test]
+async fn off_macos_no_agent_runs_without_the_sandbox() {
+    let unavailable = FakeSandbox {
+        status: SandboxStatus::Unavailable {
+            reason: "none here".into(),
+        },
+        ..FakeSandbox::available()
+    };
+    assert_eq!(
+        through(unavailable).await,
+        AgentStatus::Failed {
+            message: "Fake runs only inside the sandbox, which is not available here: none here"
+                .into()
+        }
+    );
+}
+
+/// Without a sandbox, where agents may run so (a Mac), it runs as the
+/// person's terminal would, in its own copy, with the person's environment
+/// but anything of Claude's (`docs/specs/auto-level.md`, default 5).
 #[test]
 fn without_a_sandbox_it_runs_as_it_is_without_claudes_login() {
     use ovra_core::protocol::agents::SessionMode;
@@ -628,8 +648,31 @@ fn without_a_sandbox_it_runs_as_it_is_without_claudes_login() {
         cwd: ROOT.into(),
     };
     let fake = described("fake-acp", &[]);
-    let (run, report) =
-        contained(&none, &fake, &spec, line.clone(), None).unwrap_or_else(|e| panic!("{e}"));
+    let outer = [
+        "PATH",
+        "GITHUB_TOKEN",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "ANTHROPIC_CUSTOM_HEADERS",
+        "Anthropic_Api_Key",
+        "CLAUDECODE",
+        "CLAUDE_CONFIG_DIR",
+    ]
+    .map(OsString::from);
+    let refused = contained(
+        &none,
+        &fake,
+        &spec,
+        line.clone(),
+        None,
+        false,
+        outer.clone(),
+    );
+    assert_eq!(
+        refused.err().as_deref(),
+        Some("Fake runs only inside the sandbox, which is not available here: none here")
+    );
+    let (run, report) = contained(&none, &fake, &spec, line.clone(), None, true, outer)
+        .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(report, None);
     assert_eq!(
         (&run.program, &run.args, &run.cwd),
@@ -641,7 +684,16 @@ fn without_a_sandbox_it_runs_as_it_is_without_claudes_login() {
         .filter(|(_, v)| v.is_none())
         .map(|(n, _)| n.to_string_lossy().into_owned())
         .collect();
-    assert_eq!(removed, CLAUDE_LOGIN);
+    assert_eq!(
+        removed,
+        [
+            "CLAUDE_CODE_OAUTH_TOKEN",
+            "ANTHROPIC_CUSTOM_HEADERS",
+            "Anthropic_Api_Key",
+            "CLAUDECODE",
+            "CLAUDE_CONFIG_DIR"
+        ]
+    );
     assert_eq!(run.env.last(), line.env.last());
 }
 
@@ -756,7 +808,7 @@ fn what_acp_sessions_cannot_do_is_refused() {
     use ovra_core::protocol::agents::SessionMode;
     use ovra_core::services::ToolRole;
     let fake = described("fake-acp", &[]);
-    assert_eq!(unsupported(&fake, &spec(), true), None);
+    assert_eq!(unsupported(&fake, &spec(), false), None);
     let research = AgentSpec {
         mode: SessionMode::Research,
         ..spec()
@@ -779,8 +831,8 @@ fn what_acp_sessions_cannot_do_is_refused() {
     };
     // Gemini and Codex read for a second opinion; an agent Ovra does not
     // know does not.
-    assert_eq!(unsupported(&crate::gemini(), &research, true), None);
-    assert_eq!(unsupported(&crate::codex(), &research, false), None);
+    assert_eq!(unsupported(&crate::gemini(), &research, false), None);
+    assert_eq!(unsupported(&crate::codex(), &research, true), None);
     // Without a sandbox: its own copy or reading, never the project's
     // folder; Ovra's tools through the bridge on any Unix.
     let isolated = AgentSpec {
@@ -789,7 +841,7 @@ fn what_acp_sessions_cannot_do_is_refused() {
         ..spec()
     };
     assert_eq!(
-        unsupported(&fake, &isolated, false),
+        unsupported(&fake, &isolated, true),
         (!cfg!(unix)).then_some("use Ovra's IDE tools here")
     );
     let direct = AgentSpec {
@@ -797,12 +849,12 @@ fn what_acp_sessions_cannot_do_is_refused() {
         ..spec()
     };
     assert_eq!(
-        unsupported(&fake, &direct, false),
+        unsupported(&fake, &direct, true),
         Some("work in the project's folder without a sandbox; it works on its own copy")
     );
     let refused: Vec<_> = [research, tools, resume, account, repos]
         .iter()
-        .map(|spec| unsupported(&fake, spec, true))
+        .map(|spec| unsupported(&fake, spec, false))
         .collect();
     assert_eq!(
         refused,
@@ -976,7 +1028,8 @@ async fn setup_runs_the_check_and_remembers_a_missing_sign_in() {
     );
     lock(&agents.signed_out).insert(AgentKind::Gemini);
     assert_eq!(check(ok.clone()).await.state, SetupState::SignedOut);
-    // Without a sandbox it is ready too: it runs on its own copy.
+    // Without a sandbox it is ready on a Mac, where it runs on its own
+    // copy; elsewhere it runs only inside the sandbox.
     let unsandboxed = AcpAgents::new(
         vec![crate::gemini()],
         Arc::new(FakeSandbox {
@@ -990,7 +1043,14 @@ async fn setup_runs_the_check_and_remembers_a_missing_sign_in() {
         .setup(AgentKind::Gemini, Some(ok), None)
         .await
         .state;
-    assert_eq!(state, SetupState::Ready);
+    if UNSANDBOXED {
+        assert_eq!(state, SetupState::Ready);
+    } else {
+        assert!(
+            matches!(&state, SetupState::Broken { message } if message.contains("sandbox")),
+            "{state:?}"
+        );
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
