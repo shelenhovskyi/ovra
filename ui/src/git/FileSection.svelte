@@ -11,10 +11,11 @@ import { absolutePath } from "../editor/context-menu";
 import { PATHS_DRAG_TYPE } from "../lib/drag";
 import { filesOut } from "../lib/files-out.svelte";
 import type { GitChange, StatusFile } from "../lib/protocol";
-import { isMenuKey, type MenuEntry, openContextMenu } from "../menu/context-menu.svelte";
+import { isMenuKey, type MenuEntry, type MenuItem, openContextMenu } from "../menu/context-menu.svelte";
 import { useOvra } from "../shell/context";
 import FileIcon from "../shell/file-icons/FileIcon.svelte";
 import Icon from "../shell/Icon.svelte";
+import { type KeyAction, keyAction } from "../tree/ops";
 import { rowOf } from "./focus";
 import { CHANGE_LABEL, CHANGE_LETTER, type GitModel } from "./model.svelte";
 
@@ -119,29 +120,46 @@ const stage = (file: StatusFile, i: number) => run(i, () => model.stage([file.pa
 const unstage = (file: StatusFile, i: number) =>
   run(i, () => model.unstage(file.from ? [file.path, file.from] : [file.path]));
 
-/** Copy (the file itself, where the app can), Copy path and Copy relative path, as in the file tree. */
-function copyItems(file: StatusFile): MenuEntry[] {
+/** Copy (the file itself, where the app can), Copy path and Copy relative path, as in the file tree; by the tree's key action. */
+function copies(file: StatusFile): Partial<Record<KeyAction, MenuItem>> {
   const out = transport.filesOut;
   const board = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
   const root = workspace.project?.root;
   const text = (value: string) => () => void board?.writeText(value).catch(() => (model.notice = "Could not copy"));
-  return [
-    out &&
-      change(file) !== "deleted" && {
-        label: "Copy",
-        run: () => void out.copyFiles(model.project, [file.path]).catch(() => (model.notice = "Could not copy")),
-      },
-    board && root ? { label: "Copy path", run: text(absolutePath(root, file.path)) } : null,
-    board && { label: "Copy relative path", run: text(file.path) },
-  ];
+  const items: Partial<Record<KeyAction, MenuItem>> = {};
+  if (out && change(file) !== "deleted")
+    items.copy = {
+      label: "Copy",
+      keys: "Mod+C",
+      run: () => void out.copyFiles(model.project, [file.path]).catch(() => (model.notice = "Could not copy")),
+    };
+  if (board && root)
+    items.copy_path = { label: "Copy path", keys: "Alt+Mod+C", run: text(absolutePath(root, file.path)) };
+  if (board) items.copy_relative_path = { label: "Copy relative path", keys: "Alt+Shift+Mod+C", run: text(file.path) };
+  return items;
 }
 
-/** Drags the file itself out to other apps, or as @ context to a task box. */
+function copyItems(file: StatusFile): MenuEntry[] {
+  const items = copies(file);
+  return [items.copy, items.copy_path, items.copy_relative_path];
+}
+
+/** The page's own drag, where the app cannot drag files out (`filesOut`). */
 function ondragstart(event: DragEvent, file: StatusFile): void {
-  const fail = (message: string) => (model.notice = message);
-  if (change(file) === "deleted" || !filesOut.start(event, transport, model.project, [file.path], fail)) {
-    event.dataTransfer?.setData(PATHS_DRAG_TYPE, file.path);
-  }
+  event.dataTransfer?.setData(PATHS_DRAG_TYPE, file.path);
+}
+
+/** The button went down on a row: the app drags the file itself out if the pointer moves. */
+function onpointerdown(event: PointerEvent, file: StatusFile): void {
+  if (change(file) === "deleted") return;
+  filesOut.arm(
+    event,
+    transport,
+    model.project,
+    [file.path],
+    () => {},
+    (message) => (model.notice = message),
+  );
 }
 
 /** The row's menu: show and open first, then stage or unstage, copy, Discard last. */
@@ -177,6 +195,13 @@ function menu(event: MouseEvent | KeyboardEvent, file: StatusFile, i: number): v
 function onrowkeydown(event: KeyboardEvent, file: StatusFile, i: number): void {
   if (isMenuKey(event)) {
     menu(event, file, i);
+    return;
+  }
+  // Copy, Copy path and Copy relative path on the tree's keys.
+  const copy = keyAction(event);
+  if (copy === "copy" || copy === "copy_path" || copy === "copy_relative_path") {
+    event.preventDefault();
+    void copies(file)[copy]?.run();
     return;
   }
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
@@ -255,10 +280,15 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
             title={`${file.from ? `${file.from} → ${file.path}` : file.path} (${CHANGE_LETTER[what]}: ${CHANGE_LABEL[what]})`}
             aria-current={file.path === shownDiff ? "true" : undefined}
             aria-describedby={`git-${kind}-keys`}
-            draggable={change(file) !== "deleted"}
+            draggable={!transport.filesOut && change(file) !== "deleted"}
             ondragstart={(event) => ondragstart(event, file)}
+            onpointerdown={(event) => onpointerdown(event, file)}
             onfocus={() => (current = file.path)}
-            onclick={() => primary(file)}
+            onclick={(event) => {
+              // A click does not focus a button in WebKit: the row's keys need it.
+              event.currentTarget.focus();
+              primary(file);
+            }}
             onkeydown={(event) => onrowkeydown(event, file, i)}
           >
             <FileIcon name={name(file.path)} />

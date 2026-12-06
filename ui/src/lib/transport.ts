@@ -42,10 +42,11 @@ export interface Transport {
   importDrop?(id: string, project: ProjectId, dir: string, clash: DropClash): Promise<DropImport>;
   /**
    * Hands the files at the project paths `paths` to other apps as files,
-   * the way Finder does: `dragOut` starts dragging them from the pointer
-   * (call it from `dragstart`, after preventing the page's own drag), and
-   * `copyFiles` puts them on the clipboard. A drop of them onto this window
-   * comes through `onDrop`; `onDragOutEnd` hears when the drag is over.
+   * the way Finder does: `dragOut` arms a drag of them for the mouse button
+   * held down now (call it from `pointerdown`; the app starts the drag from
+   * the real mouse event once the pointer moves), and `copyFiles` puts them
+   * on the clipboard. A drop of them onto this window comes through
+   * `onDrop`; `onDragOut` hears when the drag starts and when it is over.
    * Rejects with the app's words. Absent where the app cannot (a browser,
    * a remote window, other systems for now).
    */
@@ -217,7 +218,8 @@ class LinkState {
 export type FilesOut = {
   dragOut(project: ProjectId, paths: string[]): Promise<void>;
   copyFiles(project: ProjectId, paths: string[]): Promise<void>;
-  onDragOutEnd(listener: () => void): () => void;
+  /** Hears the drag start, end, or fail to start (with the app's words). */
+  onDragOut(listener: (phase: "start" | "end" | { failed: string }) => void): () => void;
 };
 
 /** A point in the page, in CSS pixels. */
@@ -321,6 +323,8 @@ type AppMessage =
   | { notice: NoticePressed }
   | { drop: WindowDrop }
   | { dragOver: Point | null }
+  | { dragOutStart: true }
+  | { dragOutFailed: string }
   | { dragOutEnd: true }
   | { sshStatus: RemoteLink & { id: string } }
   | { sshInstall: { id: string; sent: number; total: number } }
@@ -342,7 +346,7 @@ function appRemote(): RemoteMachine | null {
 /** Files to other apps through `ovra_drag_out` and `ovra_copy_files`; a refusal is an `Error` with the app's words. */
 function appFilesOut(
   ready: Promise<<T>(command: string, args?: Record<string, unknown>) => Promise<T>>,
-  endListeners: Set<() => void>,
+  outListeners: Set<(phase: "start" | "end" | { failed: string }) => void>,
 ): FilesOut {
   const send = (command: string, project: ProjectId, paths: string[]) =>
     ready
@@ -353,9 +357,9 @@ function appFilesOut(
   return {
     dragOut: (project, paths) => send("ovra_drag_out", project, paths),
     copyFiles: (project, paths) => send("ovra_copy_files", project, paths),
-    onDragOutEnd: (listener) => {
-      endListeners.add(listener);
-      return () => endListeners.delete(listener);
+    onDragOut: (listener) => {
+      outListeners.add(listener);
+      return () => outListeners.delete(listener);
     },
   };
 }
@@ -380,7 +384,7 @@ export function connectTauri(): Transport {
   const menuListeners = new Set<(command: string) => void>();
   const dropListeners = new Set<(drop: WindowDrop) => void>();
   const overListeners = new Set<(at: Point | null) => void>();
-  const outEndListeners = new Set<() => void>();
+  const outListeners = new Set<(phase: "start" | "end" | { failed: string }) => void>();
   const links = new Map<string, RemoteLink>();
   const linkListeners = new Set<(id: string, link: RemoteLink) => void>();
   const installListeners = new Set<(id: string, sent: number, total: number) => void>();
@@ -402,7 +406,10 @@ export function connectTauri(): Transport {
       else if ("screen" in message && !machine) for (const listener of screenListeners) listener(message.screen);
       // The app follows the drag too, so its position is in CSS pixels on every platform.
       else if ("dragOver" in message) for (const listener of overListeners) listener(message.dragOver);
-      else if ("dragOutEnd" in message) for (const listener of outEndListeners) listener();
+      else if ("dragOutStart" in message) for (const listener of outListeners) listener("start");
+      else if ("dragOutEnd" in message) for (const listener of outListeners) listener("end");
+      else if ("dragOutFailed" in message)
+        for (const listener of outListeners) listener({ failed: String(message.dragOutFailed) });
       else if ("sshStatus" in message) {
         const { id, state, reason, details } = message.sshStatus;
         if (machine) {
@@ -508,7 +515,7 @@ export function connectTauri(): Transport {
     notices: appNotices(ready, noticeListeners),
     screens: appScreens(ready, screenListeners),
     ...((window as { __OVRA_FILES_OUT__?: boolean }).__OVRA_FILES_OUT__ === true
-      ? { filesOut: appFilesOut(ready, outEndListeners) }
+      ? { filesOut: appFilesOut(ready, outListeners) }
       : {}),
   });
 }

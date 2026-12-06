@@ -1,12 +1,14 @@
 <script lang="ts" module>
 import { registerContextKeys } from "../keys/context-keys";
-import { trashKeys } from "./ops";
+import { isApple } from "../keys/shortcut";
+import { renameKeys, trashKeys } from "./ops";
 
 // This panel's own keys, for Settings > Keyboard; the panel handles them itself.
 registerContextKeys(
   [
-    { keys: "Enter", title: "Open the file, or keep its tab when it is shown" },
-    { keys: "F2", title: "Rename" },
+    { keys: isApple() ? "Mod+Down" : "Enter", title: "Open the file, or keep its tab when it is shown" },
+    { keys: renameKeys(), title: "Rename" },
+    { keys: "Mod+D", title: "Duplicate" },
     { keys: trashKeys(), title: "Move to the trash" },
     { keys: "Shift+Up/Down", title: "Select a range of rows (Mod+click adds one)" },
     { keys: "Shift+Home/End/PageUp/PageDown", title: "Select up to the first or last row, or by a page" },
@@ -337,14 +339,36 @@ function dropDirAt(target: EventTarget | null): string | null {
   return dragging.some((p) => moveTarget(p, dir) !== null) ? dir : null;
 }
 
+/** The rows a drag from the row at `path` carries: the selection when the row is in it, else the row. */
+function dragged(path: string): string[] {
+  return picked.length > 1 && chosenSet.has(path) ? topLevel(picked) : [path];
+}
+
+/** The page's own drag, where the app cannot drag files out (`filesOut`). */
 function ondragstart(e: DragEvent): void {
   const path = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-path]")?.dataset.path : undefined;
   if (!path) return;
-  dragging = picked.length > 1 && chosenSet.has(path) ? topLevel(picked) : [path];
-  // The files themselves, so other apps take them; a drop back here comes as the window's.
-  if (filesOut.start(e, transport, project, dragging, (message) => actions.fail(new Error(message)))) return;
+  dragging = dragged(path);
   e.dataTransfer?.setData(DRAG_TYPE, dragging.join("\n"));
   if (e.dataTransfer) e.dataTransfer.effectAllowed = "copyMove";
+}
+
+/** The button went down on a row: the app drags the files themselves out if the pointer moves. */
+function onpointerdown(e: PointerEvent): void {
+  if (!transport.filesOut || actions.edit !== null) return;
+  const path = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-path]")?.dataset.path : undefined;
+  // The draft of a new entry ends in "/" and is not on disk yet.
+  if (!path || path.endsWith("/")) return;
+  // A deleted file is not on disk to hand over.
+  const paths = dragged(path).filter((p) => !gonePaths.has(p));
+  filesOut.arm(
+    e,
+    transport,
+    project,
+    paths,
+    () => (dragging = paths),
+    (message) => actions.fail(new Error(message)),
+  );
 }
 
 // Files dragged in from the system's file manager: the window reports them
@@ -680,19 +704,41 @@ function typeahead(e: KeyboardEvent): boolean {
   return true;
 }
 
+/**
+ * Copy, Cut and Paste from the window's Edit menu, and the keys when the
+ * window's menu takes them before the page sees them: the same file actions.
+ */
+function onclipboard(e: ClipboardEvent): void {
+  if (e.target instanceof HTMLInputElement) return;
+  const real = activeRow();
+  if (e.type === "paste") void actions.paste(folderFor(real));
+  else if (!real) return;
+  else if (onDisk.length === 0) actions.tell("Deleted. Restore it in Git.");
+  else if (e.type === "copy") void actions.copy(onDisk);
+  else actions.cut(onDisk);
+  e.preventDefault();
+}
+
 function onkeydown(e: KeyboardEvent): void {
   // Any key that types nothing ends the prefix (the ARIA tree pattern), so "car Enter rea" finds README.
   if (!typesText(e) && !TYPING_KEYS.has(e.key)) typed = { text: "", at: 0 };
   const index = activeIndex;
   const row = rows[index];
   const page = Math.max(1, Math.floor(height / ROW_HEIGHT) - 1);
-  const action = e.target instanceof HTMLInputElement ? null : keyAction(e);
   const real = row && !row.draft ? row : null;
+  const asked = e.target instanceof HTMLInputElement ? null : keyAction(e);
+  // Return renames one row on a Mac; on several, or none, it opens as Enter does elsewhere.
+  const action = asked === "rename" && e.code !== "F2" && (!real || picked.length > 1) ? null : asked;
   // A deleted file is not on disk: file actions skip it.
-  const acts = action === "rename" || action === "trash" || action === "cut" || action === "copy";
+  const acts = action === "rename" || action === "duplicate" || action === "trash" || action === "cut" || action === "copy";
   if (acts && real && onDisk.length === 0) actions.tell("Deleted. Restore it in Git.");
   // Rename works on one row only.
   else if (action === "rename" && real && picked.length <= 1) actions.startRename(real.path);
+  else if (action === "duplicate" && real && picked.length <= 1) void actions.duplicate(real.path);
+  else if (action === "open" && row) {
+    if (row.kind !== "dir" && row.path === openPath) onkeep?.(row.path);
+    activate(row);
+  }
   else if (action === "trash" && real) void actions.trash(onDisk);
   else if (action === "cut" && real) actions.cut(onDisk);
   else if (action === "copy" && real) void actions.copy(onDisk);
@@ -856,8 +902,12 @@ function onkeydown(e: KeyboardEvent): void {
     bind:clientHeight={height}
     onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
     {onkeydown}
+    oncopy={onclipboard}
+    oncut={onclipboard}
+    onpaste={onclipboard}
     {onfocus}
     {ondragstart}
+    {onpointerdown}
     {ondragover}
     {ondrop}
     {ondragend}
@@ -884,7 +934,7 @@ function onkeydown(e: KeyboardEvent): void {
             class:ignored={row.ignored}
             class:cut={isCut(row.path)}
             class:drop={dropShown === row.path}
-            draggable={!row.draft && actions.edit === null}
+            draggable={!transport.filesOut && !row.draft && actions.edit === null}
             role="treeitem"
             aria-label={row.draft ? (row.kind === "dir" ? "New folder" : "New file") : row.name}
             tabindex="-1"

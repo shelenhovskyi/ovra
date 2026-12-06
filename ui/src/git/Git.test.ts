@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { listCommands, registerCommand } from "../keys/commands";
+import { isApple } from "../keys/shortcut";
 import { filesOut } from "../lib/files-out.svelte";
 import type { Hunk } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
@@ -880,7 +881,7 @@ it("copies a changed file, its path or its relative path, and drags the file its
   transport.filesOut = {
     dragOut: async (project, paths) => void handed.push(["drag", project, paths]),
     copyFiles: async (project, paths) => void handed.push(["copy", project, paths]),
-    onDragOutEnd: () => () => {},
+    onDragOut: () => () => {},
   };
   written.length = 0;
   try {
@@ -895,13 +896,25 @@ it("copies a changed file, its path or its relative path, and drags the file its
     await settle();
     expect(written).toEqual(["/demo/src/b.ts", "src/b.ts"]);
 
-    const start = new Event("dragstart", { bubbles: true, cancelable: true });
-    button?.dispatchEvent(start);
-    expect(start.defaultPrevented).toBe(true);
+    // The rows are not the page's draggables: the app drags from the button going down.
+    expect(button?.getAttribute("draggable")).toBe("false");
+    button?.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
     expect(handed).toEqual([
       ["copy", "p1", ["src/b.ts"]],
       ["drag", "p1", ["src/b.ts"]],
     ]);
+    window.dispatchEvent(new MouseEvent("pointerup"));
+    // The keys copy too, on the focused row.
+    handed.length = 0;
+    written.length = 0;
+    const key = (code: string, extra: KeyboardEventInit = {}) =>
+      button?.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, code, ...extra }));
+    const mod = isApple() ? { metaKey: true } : { ctrlKey: true };
+    key("KeyC", mod);
+    key("KeyC", { ...mod, altKey: true, shiftKey: true });
+    await settle();
+    expect(handed).toEqual([["copy", "p1", ["src/b.ts"]]]);
+    expect(written).toEqual(["src/b.ts"]);
   } finally {
     filesOut.current = null;
     delete transport.filesOut;

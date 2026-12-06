@@ -149,12 +149,12 @@ describe("FileTree: rows dragged out as files", () => {
   it("hands the rows to the app as files, and a drop back on a folder moves them", async () => {
     const core = new WindowCore(dirsFromPaths(["src/a.ts", "README.md"]));
     const handed: string[][] = [];
-    let ended = () => {};
+    let tell: (phase: "start" | "end") => void = () => {};
     core.filesOut = {
       dragOut: async (_project, paths) => void handed.push(paths),
       copyFiles: async () => {},
-      onDragOutEnd: (listener) => {
-        ended = listener;
+      onDragOut: (listener) => {
+        tell = listener;
         return () => {};
       },
     };
@@ -164,13 +164,19 @@ describe("FileTree: rows dragged out as files", () => {
     await settle();
     const row = (path: string) => target.querySelector<HTMLElement>(`[data-path="${path}"]`) as HTMLElement;
 
-    const start = new Event("dragstart", { bubbles: true, cancelable: true });
-    row("README.md").dispatchEvent(start);
-    expect(start.defaultPrevented).toBe(true);
+    // The rows are not the page's draggables: the app drags from the button going down.
+    expect(row("README.md").getAttribute("draggable")).toBe("false");
+    row("README.md").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
     expect(handed).toEqual([["README.md"]]);
+    // A click is not a drag: the app never says the drag started, and a drop now is someone else's.
+    window.dispatchEvent(new MouseEvent("pointerup"));
+    expect(filesOut.own()).toBeNull();
 
+    row("README.md").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    tell("start");
+    expect(filesOut.own()).toEqual({ project: "p1", paths: ["README.md"] });
     // The app reports the end before the drop that ended it.
-    ended();
+    tell("end");
     document.elementFromPoint = () => row("src");
     core.drag({ x: 1, y: 1 });
     flushSync();
@@ -181,6 +187,13 @@ describe("FileTree: rows dragged out as files", () => {
     expect(core.calls.filter((c) => c.method === "fs.rename")).toEqual([
       { method: "fs.rename", params: { project: "p1", from: "README.md", to: "src/README.md" } },
     ]);
+    // The button-up the app hands back after the drag is not a click of the person's.
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    row("src").dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    const next = new MouseEvent("click", { bubbles: true, cancelable: true });
+    row("src").dispatchEvent(next);
+    expect(next.defaultPrevented).toBe(false);
     filesOut.current = null;
   });
 });

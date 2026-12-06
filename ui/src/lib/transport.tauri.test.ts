@@ -59,12 +59,14 @@ describe("the Tauri transport", () => {
       expect(tauri.invoke).toHaveBeenCalledWith("ovra_copy_files", { project: "p1", paths: ["src/a.ts"] });
       await out?.dragOut("p1", ["b.png"]);
       expect(tauri.invoke).toHaveBeenCalledWith("ovra_drag_out", { project: "p1", paths: ["b.png"] });
-      let ended = 0;
-      const off = out?.onDragOutEnd(() => ended++);
+      const heard: unknown[] = [];
+      const off = out?.onDragOut((phase) => heard.push(phase));
+      send({ dragOutStart: true });
       send({ dragOutEnd: true });
+      send({ dragOutFailed: "the window is gone" });
       off?.();
       send({ dragOutEnd: true });
-      expect(ended).toBe(1);
+      expect(heard).toEqual(["start", "end", { failed: "the window is gone" }]);
     } finally {
       delete (window as { __OVRA_FILES_OUT__?: boolean }).__OVRA_FILES_OUT__;
     }

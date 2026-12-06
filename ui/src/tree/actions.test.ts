@@ -142,7 +142,7 @@ describe("FileActions", () => {
     t.core.filesOut = {
       dragOut: async () => {},
       copyFiles: async (project, paths) => void handed.push([project, paths]),
-      onDragOutEnd: () => () => {},
+      onDragOut: () => () => {},
     };
     await t.actions.copy(["src/a.ts", "b.ts", "src"]);
     expect(handed).toEqual([["p1", ["b.ts", "src"]]]);

@@ -97,4 +97,16 @@ describe("platform words and keys", () => {
     expect(keyAction(key("KeyC", { ctrlKey: true, altKey: true }), true)).toBeNull();
     expect(keyAction(key("KeyC", { altKey: true }), false)).toBeNull();
   });
+
+  it("renames on Return and opens on Command-Down on a Mac, as Finder does, and duplicates on Mod+D", () => {
+    expect(keyAction(key("Enter"), true)).toBe("rename");
+    expect(keyAction(key("NumpadEnter"), true)).toBe("rename");
+    expect(keyAction(key("Enter"), false)).toBeNull();
+    expect(keyAction(key("Enter", { metaKey: true }), true)).toBeNull();
+    expect(keyAction(key("ArrowDown", { metaKey: true }), true)).toBe("open");
+    expect(keyAction(key("ArrowDown", { ctrlKey: true }), false)).toBeNull();
+    expect(keyAction(key("KeyD", { metaKey: true }), true)).toBe("duplicate");
+    expect(keyAction(key("KeyD", { ctrlKey: true }), false)).toBe("duplicate");
+    expect(keyAction(key("KeyD", { metaKey: true, shiftKey: true }), true)).toBeNull();
+  });
 });

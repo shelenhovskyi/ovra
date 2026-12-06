@@ -213,12 +213,32 @@ describe("dropZone", () => {
   it("takes file tree rows dragged out as files and dropped back as rows", () => {
     const { inner, seen, drop, transport, off } = zone();
     document.elementFromPoint = () => inner;
-    transport.filesOut = { dragOut: async () => {}, copyFiles: async () => {}, onDragOutEnd: () => () => {} };
-    const start = new Event("dragstart", { cancelable: true }) as DragEvent;
-    expect(filesOut.start(start, transport, "p1", ["src/a.rs"], () => {})).toBe(true);
+    let tell: (phase: "start" | "end") => void = () => {};
+    transport.filesOut = {
+      dragOut: async () => {},
+      copyFiles: async () => {},
+      onDragOut: (listener) => {
+        tell = listener;
+        return () => {};
+      },
+    };
+    const down = new MouseEvent("pointerdown", { button: 0 }) as PointerEvent;
+    expect(
+      filesOut.arm(
+        down,
+        transport,
+        "p1",
+        ["src/a.rs"],
+        () => {},
+        () => {},
+      ),
+    ).toBe(true);
+    tell("start");
     drop({ id: "d", x: 1, y: 1, paths: ["/work/src/a.rs"] });
     expect(seen.rows).toEqual([["src/a.rs"]]);
     expect(seen.window).toEqual([]);
+    tell("end");
+    window.dispatchEvent(new MouseEvent("pointerdown"));
     filesOut.current = null;
     off();
   });

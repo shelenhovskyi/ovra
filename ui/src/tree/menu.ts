@@ -12,7 +12,7 @@ import { openTerminalIn } from "../terminal/open-in";
 import type { FileActions } from "./actions.svelte";
 import { addToTask, folderFor } from "./commands";
 import { isGone, type Row } from "./model";
-import { revealLabel, trashKeys } from "./ops";
+import { renameKeys, revealLabel, trashKeys } from "./ops";
 
 /** New file… and New folder… in `dir`. */
 function newItems(actions: FileActions, dir: string): MenuItem[] {
@@ -85,8 +85,8 @@ export function rowMenu(
     { label: "Copy", keys: "Mod+C", run: () => actions.copy([row.path]) },
     pasteItem(actions, dir),
     ...copyPathItems(actions, [row.path]),
-    { label: "Duplicate", run: () => actions.duplicate(row.path) },
-    { label: "Rename…", keys: "F2", run: () => actions.startRename(row.path) },
+    { label: "Duplicate", keys: "Mod+D", run: () => actions.duplicate(row.path) },
+    { label: "Rename…", keys: renameKeys(), run: () => actions.startRename(row.path) },
     "separator",
     trashItem(actions, [row.path]),
   ];

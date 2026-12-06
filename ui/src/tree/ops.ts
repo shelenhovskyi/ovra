@@ -89,10 +89,17 @@ export function trashKeys(apple = isApple()): string {
   return apple ? "Mod+Backspace" : "Delete";
 }
 
+/** The key that renames the active row: Return on a Mac, as in Finder, else F2 (F2 works on a Mac too). */
+export function renameKeys(apple = isApple()): string {
+  return apple ? "Enter" : "F2";
+}
+
 type Keys = Pick<KeyboardEvent, "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">;
 
 export type KeyAction =
   | "rename"
+  | "open"
+  | "duplicate"
   | "trash"
   | "cut"
   | "copy"
@@ -114,7 +121,11 @@ export function keyAction(e: Keys, apple = isApple()): KeyAction | null {
   // Alt+Mod+C and Alt+Shift+Mod+C, as in VS Code.
   const altMod = (apple ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && e.altKey;
   if (altMod && e.code === "KeyC") return e.shiftKey ? "copy_relative_path" : "copy_path";
+  if (mod && !e.shiftKey && e.code === "KeyD") return "duplicate";
   if (e.code === "F2" && !mods) return "rename";
+  // A Mac renames on Return and opens on Command-Down, as Finder does.
+  if (apple && (e.code === "Enter" || e.code === "NumpadEnter") && !mods) return "rename";
+  if (apple && mod && !e.shiftKey && e.code === "ArrowDown") return "open";
   if (apple && e.code === "Backspace" && e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) return "trash";
   if (e.code === "Delete" && !mods) return "trash";
   return null;

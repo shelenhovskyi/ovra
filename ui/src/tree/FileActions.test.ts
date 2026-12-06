@@ -192,6 +192,54 @@ describe("file actions in the tree", () => {
     drag("dragend", "a.ts");
   });
 
+  it("copies and pastes from the Edit menu, and duplicates on Ctrl+D", async () => {
+    const t = await mountTree(["src/a.ts", "b.ts"]);
+    const edit = (type: string) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      t.tree.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    t.row("b.ts")?.click();
+    expect(edit("copy")).toBe(true);
+    t.row("src")?.click();
+    await settle();
+    expect(edit("paste")).toBe(true);
+    await settle();
+    expect(t.core.calls.find((c) => c.method === "fs.copy")?.params).toMatchObject({ from: "b.ts", to: "src/b.ts" });
+
+    t.row("b.ts")?.click();
+    t.tree.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyD", ctrlKey: true, bubbles: true }));
+    await settle();
+    expect(t.core.calls.filter((c) => c.method === "fs.copy").at(-1)?.params).toMatchObject({
+      from: "b.ts",
+      to: "b copy.ts",
+    });
+    // The copy waits for its name.
+    expect(document.activeElement).toBe(t.input());
+  });
+
+  it("renames on Return on a Mac, and opens on Return with several rows or Command-Down", async () => {
+    const platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    try {
+      const t = await mountTree(["a.ts", "b.ts"]);
+      t.press(t.tree, "ArrowDown");
+      t.press(t.tree, "Enter");
+      expect(document.activeElement).toBe(t.input());
+      t.press(t.input(), "Escape");
+      t.tree.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowDown", metaKey: true, bubbles: true }));
+      flushSync();
+      expect(t.opened).toEqual(["a.ts "]);
+      t.tree.dispatchEvent(
+        new KeyboardEvent("keydown", { code: "ArrowDown", key: "ArrowDown", shiftKey: true, bubbles: true }),
+      );
+      t.press(t.tree, "Enter");
+      expect(t.input()).toBeNull();
+      expect(t.opened).toEqual(["a.ts ", "b.ts "]);
+    } finally {
+      platform.mockRestore();
+    }
+  });
+
   it("moves a file to the trash on Delete at once, without a question", async () => {
     const t = await mountTree(["a.ts", "b.ts"]);
     t.press(t.tree, "ArrowDown");
