@@ -40,3 +40,11 @@ screens.
    show the same cards.
 
 Each step lands on `main` on its own.
+
+## Speakers (owner, 2026-12-06)
+
+The conversation is a dialog, as on the Coordinator page: the person's
+messages are bubbles on the right, the agent's text sits on the left with no
+name over it. The agent's real name (Claude, Gemini, Codex) is said once, in
+the reply box ("Message Claude"). Screen readers still hear each speaker.
+Other voices keep a visible name: Coordinator, Ovra and Subagent.

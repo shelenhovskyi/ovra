@@ -42,7 +42,7 @@ const step = $derived(line ? liveStep(status, messages, partial !== "", root) : 
 
 {#if partial && status.state === "working"}
   <li class="assistant_text streaming" data-testid="streaming-text" in:rise={{ y: 4 }}>
-    <span class="who">{agent}</span>
+    <span class="who visually-hidden">{agent}</span>
     <AgentText text={partial} streaming {onlink} />
   </li>
 {/if}
@@ -59,6 +59,14 @@ const step = $derived(line ? liveStep(status, messages, partial !== "", root) : 
     display: block;
     font-size: var(--fs-ui);
     color: var(--text-2);
+  }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .stuck {
     font-size: var(--fs-ui);

@@ -480,6 +480,26 @@ it("shows the person's own messages as bubbles without a visible name, others wi
   expect(mine?.querySelector(".who.visually-hidden")?.textContent).toBe("You");
 });
 
+it("names only a subagent over agent text: the conversation is a dialog", () => {
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      agent: "Gemini",
+      messages: [
+        { kind: "assistant_text", text: "Read the code." },
+        { kind: "assistant_text", text: "Checked the tests.", parent: "toolu_1" },
+      ],
+    },
+  });
+  flushSync();
+  const [lead, sub] = [...document.querySelectorAll(".assistant_text .who")];
+  // Screen readers still hear who said it.
+  expect(lead?.classList.contains("visually-hidden")).toBe(true);
+  expect(lead?.textContent).toBe("Gemini");
+  expect(sub?.classList.contains("visually-hidden")).toBe(false);
+  expect(sub?.textContent).toBe("Subagent Gemini");
+});
+
 it("shows a step's command in mono, where l and I differ, and its description in text", () => {
   app = mount(Transcript, {
     target: document.body,

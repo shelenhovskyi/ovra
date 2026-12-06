@@ -67,7 +67,7 @@ it("folds a burst of work into one line, says what runs now with Stop, and sends
 
   const field = document.querySelector<HTMLTextAreaElement>("#task-message");
   // `!` runs a command while the agent works too, so the field says so then as well.
-  expect(field?.placeholder).toBe("Message the agent, or ! to run a command");
+  expect(field?.placeholder).toBe("Message Claude, or ! to run a command");
   const send = document.querySelector<HTMLButtonElement>("[data-testid=task-composer] button[type=submit]");
   expect([send?.disabled, send?.getAttribute("aria-label")]).toEqual([true, "Send after this step"]);
   if (field) {
@@ -113,7 +113,7 @@ it("says Thinking in the conversation until the turn shows something, and once",
   app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
   await settle();
   const thinking = () => document.querySelector("[data-testid=transcript] [data-testid=task-thinking]");
-  expect(thinking()?.textContent?.replace(/\s+/g, " ").trim()).toBe("Claude Thinking");
+  expect(thinking()?.textContent?.replace(/\s+/g, " ").trim()).toBe("Thinking");
   // Said once: the line above the reply box waits for a step.
   expect(document.querySelector("[data-testid=task-live]")).toBeNull();
   core.emit({ type: "agents.text_delta", data: { session: "s1", text: "The export" } });

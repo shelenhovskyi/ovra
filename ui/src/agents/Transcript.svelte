@@ -635,7 +635,9 @@ const LITERAL: ReadonlySet<string> = new Set([
             {/if}
           {/if}
         {:else if message.kind === "assistant_text"}
-          <span class="who">{sub}{agent}</span>
+          <!-- A dialog: the agent speaks on the left, the person on the right, so its
+               name is said once, in the reply box; only a subagent is named (owner, 2026-12-06). -->
+          <span class="who" class:visually-hidden={sub === ""}>{sub}{agent}</span>
           <AgentText
             text={message.text}
             {onlink}

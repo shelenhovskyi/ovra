@@ -64,7 +64,8 @@ const pages = $derived(
 /** The commands the session's Claude said it knows when it last started. */
 const known = $derived(latestPassport(task.messages ?? [])?.passport.commands ?? []);
 /** Says `!` wherever it makes a command, whether the agent works or waits: the same words in every panel of one kind. */
-const placeholder = $derived(task.canCommand ? "Message the agent, or ! to run a command" : "Message the agent");
+// The agent's own name, said once here rather than over each of its messages.
+const placeholder = $derived(task.canCommand ? `Message ${agent}, or ! to run a command` : `Message ${agent}`);
 /** The reply runs as a command: no `/` or `@` menus, which would get in the way of shell text. */
 const command = $derived(task.command !== null);
 

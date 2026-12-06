@@ -126,7 +126,6 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     {#if thinking}
       <!-- Not read out: the answer that follows is. -->
       <div class="thinking" data-testid="task-thinking" aria-hidden="true">
-        <span class="who">{agent}</span>
         <Pulse word="Thinking" />
       </div>
     {/if}
@@ -198,11 +197,6 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     gap: var(--sp-3);
     padding-inline: var(--column);
     font: var(--t-small);
-    color: var(--text-2);
-  }
-  .who {
-    display: block;
-    font-size: var(--fs-ui);
     color: var(--text-2);
   }
   .went-back p {
