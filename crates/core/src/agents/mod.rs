@@ -1344,6 +1344,27 @@ impl AgentHost {
                 None,
             ));
         }
+        // A saved rule for another MCP server's tool, at any level: the
+        // server runs outside any sandbox, so its input still asks about
+        // keys, Ovra's data and agents' settings every time, with no offer.
+        if matches!(decided, Some((PolicyAction::Auto, _)))
+            && crate::policy::mcp_server(&tool.name).is_some()
+        {
+            let copies = crate::orchestration::led_copies(&core, &self.session);
+            let project_copies = core
+                .root(&self.project)
+                .ok()
+                .map(|root| root.join(crate::protected::COPIES_DIR));
+            let guard = crate::policy::full::Guard {
+                policy: &policy,
+                data_dir: core.data_dir(),
+                project_copies: project_copies.as_deref(),
+                copies: &copies,
+            };
+            if let Some(why) = crate::policy::full::mcp_input_asks(&guard, &tool.input, &cwd) {
+                return Ok((None, Some(why)));
+            }
+        }
         // Full access where each command runs inside the sandbox: a
         // command no deny or ask rule names needs no reading, the sandbox
         // holds the boundary (`docs/specs/task-boundary.md`). Only in the

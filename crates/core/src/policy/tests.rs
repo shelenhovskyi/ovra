@@ -1801,6 +1801,8 @@ fn a_server_rule_covers_that_servers_tools_only() {
             rule("mcp__xcode", None, PolicyAction::Auto),
             rule("mcp__github__merge_pull_request", None, PolicyAction::Deny),
             rule("mcp__github", None, PolicyAction::Auto),
+            rule("mcp__slack", None, PolicyAction::Deny),
+            rule("mcp__slack__list_channels", None, PolicyAction::Auto),
         ],
         ..Policy::default()
     };
@@ -1814,6 +1816,7 @@ fn a_server_rule_covers_that_servers_tools_only() {
         "mcp__xcodex__BuildProject",
         "mcp__github__merge_pull_request",
         "mcp__github__get_me",
+        "mcp__slack__list_channels",
         "mcp__ovra__spawn_agent",
     ]
     .iter()
@@ -1825,6 +1828,7 @@ fn a_server_rule_covers_that_servers_tools_only() {
     mcp__xcodex__BuildProject: ask
     mcp__github__merge_pull_request: Deny mcp__github__merge_pull_request
     mcp__github__get_me: Auto mcp__github
+    mcp__slack__list_channels: Deny mcp__slack
     mcp__ovra__spawn_agent: ask
     ");
     // Never a rule for all of Ovra's own tools.

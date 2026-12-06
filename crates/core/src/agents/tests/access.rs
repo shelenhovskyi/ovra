@@ -778,6 +778,67 @@ async fn at_full_access_an_mcp_tool_is_allowed_for_good_and_a_reading_one_runs()
 }
 
 #[tokio::test]
+async fn a_saved_mcp_rule_never_answers_a_key_at_any_level() {
+    let mut said = Vec::new();
+    for (level, saved_answers, sandbox) in [
+        ("full_access", true, None),
+        ("work_alone", false, trusted()),
+        ("edit_files", false, trusted()),
+    ] {
+        let core = Core::builder("test")
+            .projects(Arc::new(MemoryProjects::default()))
+            .terminals(Arc::new(EchoTerminals::default()))
+            .agents(Arc::new(ScriptedAgent::default()))
+            .fs(Arc::new(crate::fakes::MemoryFs::default()))
+            .build();
+        project(&core).await;
+        let rules = json!({"saved_answers": saved_answers, "rules": [
+            {"tool": "mcp__fs", "action": "auto"},
+        ]});
+        let set = json!({"method": "policy.set", "params": {"project": "p1", "policy": rules}});
+        ok(&core, set).await;
+        let mut rx = core.subscribe();
+        let mut begin = start("x");
+        begin["params"]["access"] = json!(level);
+        ok(&core, begin).await;
+        until(&mut rx, AgentStatus::Idle).await;
+        let host = host(&core);
+        host.sandboxed(sandbox);
+        host.status(AgentStatus::Working);
+        // The saved rule runs the tool on plain input.
+        let plain = crate::fakes::tool("mcp__fs__read_file", json!({"path": "src/a.rs"}));
+        let plain = host.ask(plain, None, None).await.decision;
+        let mut rx = core.subscribe();
+        let asking = host.clone();
+        let key = crate::fakes::tool(
+            "mcp__fs__read_file",
+            json!({"path": "/Users/me/.ssh/id_ed25519"}),
+        );
+        let answer = tokio::spawn(async move { asking.ask(key, None, None).await });
+        let request = loop {
+            if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+                Core::next_event(&mut rx).await
+            {
+                break r;
+            }
+        };
+        let deny = json!({"method": "permissions.answer",
+            "params": {"id": request.id.0, "decision": "deny"}});
+        ok(&core, deny).await;
+        let _ = answer.await;
+        said.push(format!(
+            "{level}: plain {plain:?}, key asks, offer {}",
+            request.always.is_some() || request.always_prefix.is_some()
+        ));
+    }
+    insta::assert_snapshot!(said.join("\n"), @"
+    full_access: plain Allow, key asks, offer false
+    work_alone: plain Allow, key asks, offer false
+    edit_files: plain Allow, key asks, offer false
+    ");
+}
+
+#[tokio::test]
 async fn at_full_access_the_always_asks_list_offers_no_always_allow() {
     let core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
