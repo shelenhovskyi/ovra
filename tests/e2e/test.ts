@@ -33,6 +33,13 @@ export const test = base.extend<object, { daemon: string }>({
     await use(context);
   },
   page: async ({ page }, use) => {
+    // Turning light or dark fades the colours for a moment (ui/src/shell/scheme-fade.ts):
+    // a test measures them once they settled.
+    const emulate = page.emulateMedia.bind(page);
+    page.emulateMedia = async (options) => {
+      await emulate(options);
+      await page.waitForFunction(() => !document.documentElement.hasAttribute("data-scheme-fade"));
+    };
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     // Svelte's runtime warnings (a derived read after its owner was destroyed, state changed
