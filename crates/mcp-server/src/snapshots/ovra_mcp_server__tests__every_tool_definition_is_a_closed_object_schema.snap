@@ -595,7 +595,7 @@ expression: tools
     "name": "answer"
   },
   {
-    "description": "Ask the person to change Ovra settings for you instead of telling them where to click: your task's access level, model or effort, the project's level for new tasks, a rule, a site for the network list, how many agents work at once, or a dev server for the project. Nothing changes until the person presses Apply on the card Ovra shows; you cannot change settings yourself. Returns at once with a request_id; the answer comes as a board entry in a later message, and only an answer that starts with \"Applied:\" means the change was made. Ask only for what the work needs now, say why in one line, and keep working on what does not depend on it.",
+    "description": "Ask the person to change Ovra settings for you instead of telling them where to click: your task's access level, model or effort, the project's level for new tasks, a rule, a site for the network list, how many agents work at once, or a dev server for the project. Nothing changes until the person presses Apply on the card Ovra shows; you cannot change settings yourself. Returns at once with a request_id; the answer comes as a board entry in a later message, and only an answer that starts with \"Applied:\" means the change was made. Ask only for what the work needs now, say why in one line, and keep working on what does not depend on it. Your browser asks the person for a site by itself; ask for a site with commands: true when your commands need it.",
     "group": "ovra",
     "inputSchema": {
       "additionalProperties": false,
@@ -692,6 +692,10 @@ expression: tools
               {
                 "additionalProperties": false,
                 "properties": {
+                  "commands": {
+                    "description": "true when your commands need the site: it goes on the project's network list. Without it only your browser reaches the site.",
+                    "type": "boolean"
+                  },
                   "key": {
                     "const": "site"
                   },
