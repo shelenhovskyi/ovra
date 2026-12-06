@@ -83,3 +83,23 @@ the log of each session that uses it, or of the project when started
 from the Simulator tab; a new crash report as one red line). Next:
 emulators, compose containers, extensions'
 `log_sources`, OpenTelemetry spans.
+
+## Containers (docker compose)
+
+- `Containers` (core service, real one in `crates/servers`): the person's
+  own `docker`, read only. Every 3 s `docker ps -a --filter
+  label=com.docker.compose.project` lists the containers whose
+  `com.docker.compose.project.working_dir` is the project's root or a
+  folder inside it; `docker logs --follow` follows each running one (its
+  last 200 lines the first time, `--since` when it comes back). Ovra never
+  reads the compose files and never starts, stops or runs anything in a
+  container. After a failed list (no docker daemon) it waits 30 s.
+- Watching starts the first time anyone (the person or an agent) reads the
+  project's log with the project's own sources in scope, and lasts while
+  Ovra runs. Without `docker` on `PATH` it is tried again after 5 minutes.
+- Each running container is a project source `container:<name>`, labelled
+  by its compose service. A stopped one gets a last line "Stopped" and
+  ends. Workers in a copy of their own do not see them, as with the
+  project's own servers.
+- Not yet: containers in the Monitor tab (CPU, memory) and a container
+  that never stops being followed after Ovra closed the project.

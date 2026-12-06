@@ -60,6 +60,7 @@ pub struct CoreBuilder {
     ssh: Arc<dyn RemoteHosts>,
     sandbox: Option<Arc<dyn Sandbox>>,
     long_runs: Arc<dyn LongRuns>,
+    containers: Arc<dyn crate::services::Containers>,
 }
 
 impl CoreBuilder {
@@ -207,6 +208,12 @@ impl CoreBuilder {
         self
     }
 
+    /// The projects' compose containers, read for their logs.
+    pub fn containers(mut self, containers: Arc<dyn crate::services::Containers>) -> Self {
+        self.containers = containers;
+        self
+    }
+
     /// Phone access over the LAN (ADR 0014).
     pub fn remote(mut self, remote: Arc<dyn RemoteAccess>) -> Self {
         self.remote = remote;
@@ -274,6 +281,7 @@ impl CoreBuilder {
                 ssh: self.ssh,
                 sandbox: self.sandbox,
                 long_runs: self.long_runs,
+                containers: self.containers,
                 long_run: crate::agents::long_runs::State::default(),
                 term_tools: crate::agents::term_tools::State::default(),
                 logs: crate::logs::Logs::default(),
@@ -343,6 +351,7 @@ struct Inner {
     ssh: Arc<dyn RemoteHosts>,
     sandbox: Option<Arc<dyn Sandbox>>,
     long_runs: Arc<dyn LongRuns>,
+    containers: Arc<dyn crate::services::Containers>,
     long_run: crate::agents::long_runs::State,
     term_tools: crate::agents::term_tools::State,
     logs: crate::logs::Logs,
@@ -461,6 +470,7 @@ impl Core {
             ssh: Arc::new(Unavailable("remote machines")),
             sandbox: None,
             long_runs: Arc::new(Unavailable("long runs")),
+            containers: Arc::new(Unavailable("containers")),
         }
     }
 
@@ -724,6 +734,10 @@ impl Core {
     /// access is never given (ADR 0019).
     pub(crate) fn long_runs(&self) -> &dyn LongRuns {
         self.inner.long_runs.as_ref()
+    }
+
+    pub(crate) fn containers(&self) -> &dyn crate::services::Containers {
+        self.inner.containers.as_ref()
     }
 
     pub(crate) fn long_run_state(&self) -> &crate::agents::long_runs::State {

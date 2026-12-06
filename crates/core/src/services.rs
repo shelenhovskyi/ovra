@@ -552,6 +552,34 @@ pub type LongRunEnded = Box<dyn FnOnce(Option<i32>) + Send>;
 /// Commands Ovra runs for agents outside their process, each with its
 /// output in a log file (`docs/specs/long-runs.md`; implemented by
 /// `ovra-pty`). The core decides and wraps the command; this only runs it.
+/// A compose container of a project, as the person's docker lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContainerInfo {
+    /// Docker's name for it, unique on the machine.
+    pub name: String,
+    /// Its compose service, such as `db`.
+    pub service: String,
+    pub running: bool,
+}
+
+/// How a project's containers report to the core.
+pub trait ContainerSink: Send + Sync + Debug {
+    /// The project's containers, whenever the list or a state changed.
+    fn containers(&self, list: Vec<ContainerInfo>);
+    /// A whole line a container wrote, on its output or its errors.
+    fn output(&self, name: &str, line: String);
+}
+
+/// The person's own docker, read only (`docs/specs/logs.md`, containers):
+/// the compose containers started from a project's folder, and what they
+/// write. Ovra never starts, stops or runs anything in them.
+pub trait Containers: Send + Sync + Debug {
+    /// Watches the containers of `root` for as long as Ovra runs; a second
+    /// call for the same root does nothing. Fails `unavailable` without
+    /// docker.
+    fn watch(&self, root: &Path, sink: Arc<dyn ContainerSink>) -> Result<()>;
+}
+
 pub trait LongRuns: Send + Sync + Debug {
     /// Starts `line` as it is (already in the sandbox when it must be),
     /// its output to the file `log`, made anew with its folder. `ended`
@@ -3609,6 +3637,12 @@ impl RemoteHosts for Unavailable {
         self.err()
     }
     fn rename(&self, _: &HostId, _: &MachineName) -> Result<RemoteHost> {
+        self.err()
+    }
+}
+
+impl Containers for Unavailable {
+    fn watch(&self, _: &Path, _: Arc<dyn ContainerSink>) -> Result<()> {
         self.err()
     }
 }

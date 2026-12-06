@@ -510,6 +510,7 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .ide_tools(Arc::new(IdeServer::new()))
         .terminals(Arc::new(Pty::new()))
         .long_runs(Arc::new(ovra_pty::LongRunner::new()))
+        .containers(Arc::new(ovra_servers::DockerContainers::default()))
         .netproxy(Arc::new(ovra_netproxy::NetProxies::from_env(secrets)?))
         .lsp(Arc::new(ovra_lsp::Servers::new(
             ovra_sandbox::for_this_os(&data_dir),

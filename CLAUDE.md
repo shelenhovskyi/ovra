@@ -61,7 +61,8 @@ Before every push: `just test && just e2e && just lint` must pass.
 - `crates/netproxy` - `NetProxy`: per-session HTTP proxies with a host
   allowlist, the sandbox's only way out.
 - `crates/servers` - `DevServers`: the project's dev servers in sandbox pods,
-  one per work dir (ADR 0008).
+  one per work dir (ADR 0008); `Containers`: its compose containers through
+  the person's docker, read only.
 - `crates/browser` - `Browser`: a sandboxed Chromium per agent session, driven
   over a CDP pipe (ADR 0009).
 - `crates/forge` - `Forge`: pushes and pull requests through the user's

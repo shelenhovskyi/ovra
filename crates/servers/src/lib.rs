@@ -24,6 +24,7 @@ use ovra_core::services::{
 
 #[cfg(target_os = "linux")]
 mod confine;
+mod containers;
 #[cfg(unix)]
 mod control;
 #[cfg(any(not(unix), test))]
@@ -35,6 +36,8 @@ mod pods;
 mod ready;
 #[cfg(unix)]
 mod sockets;
+
+pub use containers::DockerContainers;
 
 /// If this process was started as a server pod, runs it and never
 /// returns. Otherwise returns at once. Call it first in `main`, before any

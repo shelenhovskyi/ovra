@@ -314,3 +314,100 @@ async fn a_runs_log_is_read_in_whole_lines_a_bounded_amount_at_a_time() {
     let rest: usize = pull.pull(&core).iter().map(|(_, t)| t.len()).sum();
     assert!(rest > 0);
 }
+
+/// Docker as a test drives it: the sinks of watched roots, or a refusal.
+#[derive(Debug, Default)]
+struct Docker {
+    watched: Mutex<Vec<(std::path::PathBuf, Arc<dyn crate::services::ContainerSink>)>>,
+    missing: std::sync::atomic::AtomicBool,
+}
+
+impl crate::services::Containers for Docker {
+    fn watch(
+        &self,
+        root: &std::path::Path,
+        sink: Arc<dyn crate::services::ContainerSink>,
+    ) -> Result<()> {
+        if self.missing.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(ProtocolError::new(ErrorCode::Unavailable, "no docker"));
+        }
+        self.watched
+            .lock()
+            .expect("watched")
+            .push((root.to_owned(), sink));
+        Ok(())
+    }
+}
+
+fn container(name: &str, service: &str, running: bool) -> crate::services::ContainerInfo {
+    crate::services::ContainerInfo {
+        name: name.into(),
+        service: service.into(),
+        running,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn compose_containers_join_the_projects_log_once_someone_reads_it() {
+    let docker = Arc::new(Docker::default());
+    docker
+        .missing
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .fs(Arc::new(MemoryFs::default()))
+        .containers(docker.clone())
+        .build();
+    let added = core
+        .handle(
+            serde_json::from_value(
+                json!({"method": "projects.add", "params": {"root": crate::test_path!("/work/a")}}),
+            )
+            .expect("request"),
+        )
+        .await
+        .expect("added");
+    let Response::Projects(crate::protocol::projects::ProjectsResponse::Project(p)) = added else {
+        panic!("not a project: {added:?}");
+    };
+    let read = || core.logs_page(&p.id, None, &LogQuery::default());
+
+    // No docker: asked again only after a while.
+    assert!(read().is_ok());
+    docker
+        .missing
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    assert!(read().is_ok());
+    assert!(docker.watched.lock().expect("watched").is_empty());
+    tokio::time::advance(std::time::Duration::from_secs(301)).await;
+    assert!(read().is_ok());
+    assert!(read().is_ok());
+    let sink = {
+        let watched = docker.watched.lock().expect("watched");
+        assert_eq!(watched.len(), 1, "watched once");
+        assert_eq!(watched[0].0, std::path::PathBuf::from(&p.root));
+        watched[0].1.clone()
+    };
+
+    sink.containers(vec![
+        container("a-db-1", "db", true),
+        container("a-old-1", "old", false),
+    ]);
+    sink.output("a-db-1", "ERROR: relation \"users\" does not exist".into());
+    sink.output("a-old-1", "not running, not kept".into());
+    let page = read().expect("page");
+    let labels: Vec<&str> = page.sources.iter().map(|s| s.label.as_str()).collect();
+    assert_eq!(labels, ["db"]);
+    assert_eq!(page.entries.len(), 1);
+    assert_eq!(page.entries[0].source, "container:a-db-1");
+    assert_eq!(page.entries[0].level, LogLevel::Error);
+
+    // It stops: its source ends with a line that says so.
+    sink.containers(vec![container("a-db-1", "db", false)]);
+    let page = read().expect("page");
+    assert_eq!(
+        page.entries.last().map(|e| e.text.as_str()),
+        Some("Stopped")
+    );
+    assert!(page.sources.iter().all(|s| s.ended));
+}

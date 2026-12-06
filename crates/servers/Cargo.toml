@@ -1,6 +1,6 @@
 [package]
 name = "ovra-servers"
-description = "Dev servers in sandbox pods (implements ovra_core::services::DevServers)."
+description = "Dev servers in sandbox pods and the person's compose containers, read only (implements DevServers and Containers)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

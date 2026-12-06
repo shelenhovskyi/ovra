@@ -7,6 +7,7 @@
 //! lines right before anyone reads (a page's console, a run's log file).
 //! Other areas plug in here: the simulator, containers, extensions.
 
+mod containers;
 pub(crate) mod sources;
 #[cfg(test)]
 mod tests;
@@ -107,6 +108,8 @@ pub(crate) struct Logs {
     inner: Mutex<Inner>,
     /// Woken by every new line, for readers that wait.
     added: tokio::sync::Notify,
+    /// Projects whose containers are watched, or were refused.
+    containers: Mutex<BTreeMap<ProjectId, containers::Watch>>,
 }
 
 impl Logs {
@@ -440,6 +443,9 @@ impl Core {
         query: &LogQuery,
     ) -> Result<LogsPage> {
         let owners = agent_owners(self, project, session)?;
+        if owners.own {
+            containers::watch(self, project);
+        }
         self.logs().pull(self, &owners);
         Ok(self.logs().page(&owners, query))
     }
@@ -463,6 +469,9 @@ impl Core {
                 }
             }
         };
+        if owners.own {
+            containers::watch(self, project);
+        }
         self.logs().pull(self, &owners);
         Ok(self.logs().page(&owners, query))
     }
