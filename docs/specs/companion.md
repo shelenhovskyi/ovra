@@ -118,7 +118,15 @@ Task (workers, Keep and its Undo, Approve plan), Coordinator (the
 project's conversation, a box to tell it something, Start or Not now on a
 task it proposed; a task it starts from the phone runs at the project's
 level, but never at Bypass: Full access then, Auto once it lands; ADR
-0032), Computer (keep awake, agents against the cap, Forget this phone). e2e on a phone viewport against
+0032), Computer (keep awake, agents against the cap, Forget this phone).
+From the phone the Coordinator box takes plain text only: the task gets
+the project's level (capped as above) and account, whatever the request
+names. A phone message that asks the Coordinator to go on with stopped
+work continues each session at its own level, Bypass included, as on the
+computer (ADR 0032, item 17): the person gave that level at the computer,
+and going on raises nothing. The Coordinator's own follow-up after a
+report does the same. A one-agent task whose copy is gone starts again
+from a phone message capped like any other phone task. e2e on a phone viewport against
 headless mode with a fake device key.
 
 Done (2026-11-26): `mobile.html` and `ui/src/mobile`, `ui/public/sw.js`

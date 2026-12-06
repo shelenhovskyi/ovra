@@ -91,6 +91,8 @@ pub(super) struct Message {
     pub(super) access: Option<AccessLevel>,
     /// `None` for the project's account.
     pub(super) account: Option<String>,
+    /// Sent from a phone: what it starts again runs below Bypass.
+    pub(super) phone: bool,
 }
 
 /// One answer at a time per project: a follow-up's prompt usually has the
@@ -136,6 +138,7 @@ async fn answer(core: &Core, message: Message) {
         levels,
         access,
         account,
+        phone,
     } = message;
     let how = How {
         agent,
@@ -186,7 +189,12 @@ async fn answer(core: &Core, message: Message) {
                     plan_first: false,
                     schedule: None,
                     repos: Vec::new(),
-                    access: Some(again.access),
+                    // A phone never starts a task at Bypass (ADR 0032).
+                    access: Some(if phone {
+                        crate::companion::capped(again.access, core.on_remote_machine())
+                    } else {
+                        again.access
+                    }),
                     after: None,
                 };
                 let task = match attached(core, &project, &again).await {

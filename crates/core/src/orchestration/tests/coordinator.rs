@@ -1454,4 +1454,43 @@ async fn a_phone_starts_tasks_through_the_coordinator_but_never_at_bypass() {
     next_line(&mut events).await;
     let (started, _) = next_line(&mut events).await;
     assert_eq!(level_of(&started), Some(AccessLevel::Bypass));
+
+    // A phone never asks above the project's level: on Ask first, what it
+    // asks for is not heard. Start on a proposal from the phone too.
+    (policy.full_access, policy.bypass, policy.quiet) = (false, false, false);
+    core.project_store()
+        .set_policy(&p1, &policy)
+        .unwrap_or_else(|e| panic!("{e}"));
+    phone
+        .handle(send("Add a red theme", Some("full_access")))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    next_line(&mut events).await;
+    let (started, _) = next_line(&mut events).await;
+    assert_eq!(level_of(&started), Some(AccessLevel::AskFirst));
+    let decides: Request = serde_json::from_value(
+        json!({"method": "coordinator.set_decides", "params": {"project": "p1", "decides": "asks"}}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    core.handle(decides).await.unwrap_or_else(|e| panic!("{e}"));
+    (policy.full_access, policy.bypass) = (true, true);
+    core.project_store()
+        .set_policy(&p1, &policy)
+        .unwrap_or_else(|e| panic!("{e}"));
+    phone
+        .handle(send("Add a green theme", None))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    next_line(&mut events).await;
+    let (proposed, _) = next_line(&mut events).await;
+    let Said::Proposed { reply_to } = proposed else {
+        panic!("{proposed:?}")
+    };
+    let start: Request = serde_json::from_value(
+        json!({"method": "coordinator.start", "params": {"project": "p1", "reply_to": reply_to}}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    phone.handle(start).await.unwrap_or_else(|e| panic!("{e}"));
+    let (started, _) = next_line(&mut events).await;
+    assert_eq!(level_of(&started), Some(AccessLevel::FullAccess));
 }

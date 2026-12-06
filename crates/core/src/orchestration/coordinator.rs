@@ -197,7 +197,16 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
         } => {
             core.project_store().get(&project)?;
             crate::agents::check_text(&text)?;
-            let access = phone_access(core, &project, access, by);
+            let phone = matches!(by, DecidedBy::Phone { .. });
+            // From a phone: the project's level below Bypass, whatever it
+            // asks, and the project's account (which one is billed is
+            // chosen at the computer).
+            let access = if phone {
+                phone_access(core, &project, by)
+            } else {
+                access
+            };
+            let account = if phone { None } else { account };
             let said = Said::You {
                 text: text.clone(),
                 context: context.clone(),
@@ -212,6 +221,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
                 levels: levels.with_model(model),
                 access,
                 account,
+                phone,
             };
             let core = core.downgrade();
             tokio::spawn(async move { super::answer::reply(&core, message).await });
@@ -248,7 +258,11 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
         }
         CoordinatorRequest::Start { project, reply_to } => {
             core.project_store().get(&project)?;
-            let access = phone_access(core, &project, None, by);
+            let access = if matches!(by, DecidedBy::Phone { .. }) {
+                phone_access(core, &project, by)
+            } else {
+                None
+            };
             start(core, &project, reply_to, access)?;
             Ok(Response::Ok(OkResponse::Ok))
         }
@@ -287,25 +301,18 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
     }
 }
 
-/// The level of a task started by a request `by`: `access` as asked (the
-/// project's with `None`) from the computer; from a phone, never Bypass
-/// (ADR 0032, item 19).
-fn phone_access(
-    core: &Core,
-    project: &ProjectId,
-    access: Option<AccessLevel>,
-    by: &DecidedBy,
-) -> Option<AccessLevel> {
+/// The level of a task a phone starts: the project's, never Bypass (ADR
+/// 0032, item 19). `None` for a request from the computer.
+fn phone_access(core: &Core, project: &ProjectId, by: &DecidedBy) -> Option<AccessLevel> {
     if !matches!(by, DecidedBy::Phone { .. }) {
-        return access;
+        return None;
     }
-    let level = access.unwrap_or_else(|| {
-        core.project_store()
-            .policy(project)
-            .map(|p| crate::policy::access::level(&p))
-            // In doubt, the level that asks.
-            .unwrap_or(AccessLevel::AskFirst)
-    });
+    let level = core
+        .project_store()
+        .policy(project)
+        .map(|p| crate::policy::access::level(&p))
+        // In doubt, the level that asks.
+        .unwrap_or(AccessLevel::AskFirst);
     Some(crate::companion::capped(level, core.on_remote_machine()))
 }
 
