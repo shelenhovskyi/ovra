@@ -98,18 +98,18 @@ All off by default, listed in Settings > Access in groups, each with when
 and from which card it was turned on, and each with Turn off. Per project
 unless said.
 
-| Group | Switch | Held by |
-| --- | --- | --- |
-| Files | A folder outside the project, read or read and write (today's folder rules) | hook, by path |
-| Files | Key folders (`.ssh`, `.aws`, keychains, browser profiles), read only, from the computer only | hook, by path |
-| Files | The agent's own settings and hooks, `.git/hooks`, `.git/config` | hook, by path |
-| Network | One address on the local network, with its port (sandbox on) | netproxy |
-| Git | Push to the default branch | classifier line |
-| Git | Force push | classifier line |
-| Running | The agent's browser without a sandbox (only where there is none) | core |
-| Schedules | A schedule runs at Bypass (on the schedule) | core |
-| Remote machines | Bypass on this machine; run without a sandbox where it has no bubblewrap (per machine) | core |
-| Phone | Change access and turn switches on from the phone (global) | core |
+| Group           | Switch                                                                                       | Held by         |
+| --------------- | -------------------------------------------------------------------------------------------- | --------------- |
+| Files           | A folder outside the project, read or read and write (today's folder rules)                  | hook, by path   |
+| Files           | Key folders (`.ssh`, `.aws`, keychains, browser profiles), read only, from the computer only | hook, by path   |
+| Files           | The agent's own settings and hooks, `.git/hooks`, `.git/config`                              | hook, by path   |
+| Network         | One address on the local network, with its port (sandbox on)                                 | netproxy        |
+| Git             | Push to the default branch                                                                   | classifier line |
+| Git             | Force push                                                                                   | classifier line |
+| Running         | The agent's browser without a sandbox (only where there is none)                             | core            |
+| Schedules       | A schedule runs at Bypass (on the schedule)                                                  | core            |
+| Remote machines | Bypass on this machine; run without a sandbox where it has no bubblewrap (per machine)       | core            |
+| Phone           | Change access and turn switches on from the phone (global)                                   | core            |
 
 Never, at any level but Bypass: writing Ovra's own data and rules, and
 other tasks' copies (auto mode itself refuses an agent that changes its
