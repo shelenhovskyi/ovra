@@ -212,9 +212,14 @@ export function needsItems(body: string): NeedsItem[] {
   return items.map((item, i) => {
     const head = plain(item.head);
     const split = SENTENCE.exec(head);
-    const title = split && (split[1] ?? "").length <= TITLE_CHARS ? (split[1] ?? head) : head;
+    // A lead-in that ends in a colon ("Still waiting:") says nothing alone: the card's title is the whole line then.
+    const cut = split?.[1] ?? "";
+    const title = split && cut.length <= TITLE_CHARS && !cut.endsWith(":") ? cut : head;
     const after = split && title !== head ? (split[2] ?? "") : "";
+    const text = [head, plain(item.more.join(" "))].filter(Boolean).join(" ");
+    // A line that is only a lead-in ("Still waiting:") takes the words under it into its title.
+    if (head.endsWith(":")) return { n: i + 1, title: text, details: "", text };
     const details = [after, item.more.join("\n").trim()].filter(Boolean).join("\n\n");
-    return { n: i + 1, title, details, text: [head, plain(item.more.join(" "))].filter(Boolean).join(" ") };
+    return { n: i + 1, title, details, text };
   });
 }

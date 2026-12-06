@@ -135,6 +135,13 @@ it("reads Needs you items as cards: first sentence as the title, the rest as det
     "Open the device as you usually do. In Xcode 27 that is Window, Devices. - sign in there",
   );
   expect(needsItems("Which prototype is the latest?")).toEqual([]);
+  // A lead-in with a colon is never a card's whole title: an empty-looking "Still waiting:" card.
+  expect(needsItems("- Still waiting: you to switch the task to Work alone.").map((i) => [i.title, i.details])).toEqual(
+    [["Still waiting: you to switch the task to Work alone.", ""]],
+  );
+  expect(needsItems("- Still waiting:\n  - your sign-in").map((i) => [i.title, i.details])).toEqual([
+    ["Still waiting: - your sign-in", ""],
+  ]);
 });
 
 it("drops a Needs you that says nothing waits, its notes joining the result", () => {
