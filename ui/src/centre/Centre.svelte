@@ -4,8 +4,8 @@ let centres = 0;
 
 <script lang="ts">
 // The centre's frame (docs/specs/redesign-list.md, section 1): exactly one
-// thing, a task or the Coordinator page. A header that never scrolls (the
-// title with its actions, a line under it), the body that scrolls, and the
+// thing, a task or the Coordinator page. A header that never scrolls (one row:
+// the title, its state and facts after it, its actions; owner 2026-12-06), the body that scrolls, and the
 // dock with the one next thing. Everything sits in one column of fixed width
 // in the middle, so text never runs the width of a wide window. The body
 // runs the frame's whole width, so its scroll bar sits at the edge: what it
@@ -39,7 +39,7 @@ let {
   /** Where the page sits, before the title: "Coordinator ›" and the task a part belongs to. */
   trail?: Snippet;
   actions?: Snippet;
-  /** The line under the title: state, repositories, links. */
+  /** After the title, on its row: state, repositories, links; under it on a narrow centre. */
   meta?: Snippet;
   /** What opens the side ("Changes 30"), at the frame's top right. */
   corner?: Snippet;
@@ -59,10 +59,10 @@ const headingId = `centre-title-${++centres}`;
         <h2 id={headingId} class="title" class:visually-hidden={heard} title={label} tabindex="-1">
           {#if title}{@render title()}{:else}{label}{/if}
         </h2>
+        {#if meta}<div class="meta">{@render meta()}</div>{/if}
         {#if actions}<span class="actions">{@render actions()}</span>{/if}
         {#if corner}<span class="corner">{@render corner()}</span>{/if}
       </div>
-      {#if meta}<div class="r2">{@render meta()}</div>{/if}
     </div>
   </div>
   <div class="scroll" data-testid="centre-body" use:keepPlace={place}>
@@ -130,19 +130,37 @@ const headingId = `centre-title-${++centres}`;
     background: var(--rule) center bottom / calc(100% - 2 * var(--pad-panel)) 1px;
   }
   .r1,
-  .r2 {
+  .meta {
     display: flex;
     align-items: center;
     gap: var(--gap-ctl);
     min-width: 0;
   }
-  /* On a narrow centre the facts wrap (the access chip to its own line), never cut. */
-  .r2 {
-    flex-wrap: wrap;
-    row-gap: var(--sp-1);
-    margin-top: var(--sp-1);
+  /* The facts sit after the title, quieter; they give way before the title does. */
+  .meta {
+    flex: 0 4 auto;
+    margin-right: auto;
+    overflow: hidden;
     color: var(--text-2);
     font: var(--t-small);
+    white-space: nowrap;
+  }
+  /* On a narrow centre the facts take their own line under the title, and wrap there, never cut. */
+  @container centre (max-width: 560px) {
+    .r1:has(.meta) {
+      flex-wrap: wrap;
+      row-gap: var(--sp-1);
+    }
+    .r1:has(.meta) .title {
+      flex: 1 1 0;
+    }
+    .meta {
+      flex-wrap: wrap;
+      order: 1;
+      flex-basis: 100%;
+      row-gap: var(--sp-1);
+      white-space: normal;
+    }
   }
   .title {
     flex: 0 1 auto;
@@ -166,6 +184,9 @@ const headingId = `centre-title-${++centres}`;
   }
   .title:focus:not(:focus-visible) {
     outline: 0;
+  }
+  .r1:has(.meta) .title {
+    margin-right: 0;
   }
   /* With the title only read out, the actions keep to the right. */
   .title.visually-hidden + .actions {

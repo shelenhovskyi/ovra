@@ -57,7 +57,15 @@ $effect(() => {
 <div class="chat" data-testid="part-chat">
   <div class="log"><Conversation {task} {session} {agent} {root} /></div>
   <div class="dock">
-    <LiveLine {session} {messages} writing={!!sessions.partial.get(session.id)} {root} disabled={task.busy} />
+    <LiveLine
+      {session}
+      {messages}
+      writing={!!sessions.partial.get(session.id)}
+      {root}
+      disabled={task.busy}
+      onstuckstop={() => void task.interrupt(session.id)}
+      onhint={() => void footerBox?.focus()}
+    />
     <Footer bind:this={footerBox} {task} footer={waits} {session} {agent} {review} />
   </div>
 </div>

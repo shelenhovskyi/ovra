@@ -3,6 +3,8 @@
 // does now and for how long, the core's hint when it may be stuck, and Stop,
 // which ends the step and leaves the task waiting for the person (without
 // `onstop` the page has its Stop elsewhere, as the centre's header does).
+// The stuck hint is one line with its own Stop and Send a hint, which puts
+// the focus in the box that messages the agent (owner 2026-12-06).
 import { nowLine, thinkingFirst } from "../agents/steps";
 import { stuckLine } from "../agents/stuck";
 import { elapsed } from "../kit/time";
@@ -16,6 +18,8 @@ let {
   root,
   disabled,
   onstop,
+  onstuckstop,
+  onhint,
 }: {
   session: SessionInfo;
   messages: AgentMessage[];
@@ -24,6 +28,10 @@ let {
   root: string | null;
   disabled: boolean;
   onstop?: () => void;
+  /** Stop beside the stuck hint, where the live line has no Stop of its own. */
+  onstuckstop?: () => void;
+  /** Send a hint: to the box that messages the agent. */
+  onhint?: () => void;
 } = $props();
 
 // A turn that has shown nothing yet says "Thinking" in the conversation (Conversation), not twice.
@@ -65,7 +73,15 @@ const stoppable = $derived(session.status.state === "working" || session.status.
     {/if}
   </div>
 {/if}
-{#if hint}<p class="stuck" data-testid="task-stuck">{hint} Stop it, or send it a hint.</p>{/if}
+{#if hint}
+  <div class="stuck" data-testid="task-stuck">
+    <span class="why">{hint}</span>
+    {#if onstuckstop && !(stoppable && onstop)}
+      <button type="button" class="btn quiet sm" {disabled} onclick={onstuckstop}><Icon name="stop" small />Stop</button>
+    {/if}
+    {#if onhint}<button type="button" class="btn quiet sm" onclick={onhint}>Send a hint</button>{/if}
+  </div>
+{/if}
 
 <style>
   .live {
@@ -91,11 +107,17 @@ const stoppable = $derived(session.status.state === "working" || session.status.
     margin-left: auto;
   }
   .stuck {
-    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--btn-gap);
     padding-left: var(--sp-2);
     font: var(--t-small);
     color: var(--text-2);
     border-left: 2px solid var(--warn);
+  }
+  .stuck .why {
+    margin-right: auto;
   }
   .dots {
     display: inline-flex;

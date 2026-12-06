@@ -30,7 +30,7 @@ it("names what the agent repeats, how often, and why it may be stuck", () => {
     "It may be going in circles: it read lib.rs 4 times with the same result.",
     "It may be going in circles: it used mcp__x__y 3 times with the same result.",
     "It may be stuck: its last 5 steps failed.",
-    "Nothing new for 10 minutes. A long command may still run, or it may be stuck.",
+    "No progress for 10 min",
     null,
   ]);
   expect(

@@ -29,7 +29,7 @@ export function stuckLine(stuck: Stuck | null | undefined): string | null {
     case "failing":
       return `It may be stuck: its last ${stuck.times} steps failed.`;
     case "silent":
-      return `Nothing new for ${stuck.minutes} minutes. A long command may still run, or it may be stuck.`;
+      return `No progress for ${stuck.minutes} min`;
   }
 }
 

@@ -345,6 +345,8 @@ function show(tab: SideTab): void {
         writing={!!sessions.partial.get(info.id)}
         root={folder()}
         disabled={task.busy}
+        onstuckstop={() => void task.interrupt(info.id)}
+        onhint={() => void footerBox?.focus()}
       />
       <BackgroundLine session={info} />
       {#if waits.box.kind === "decision"}

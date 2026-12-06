@@ -51,7 +51,7 @@ const step = $derived(line ? liveStep(status, messages, partial !== "", root) : 
 {/if}
 {#if hint && line}
   <!-- A hint, not an alarm: Stop and the reply box are where they always are. -->
-  <li class="stuck" data-testid="stuck-hint">{hint} Stop it, or send it a hint.</li>
+  <li class="stuck" data-testid="stuck-hint">{hint}{hint.endsWith(".") ? "" : "."} Stop it, or send it a hint.</li>
 {/if}
 
 <style>
