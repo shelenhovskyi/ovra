@@ -171,6 +171,22 @@ describe("words", () => {
         { ...row, id: "acme.quiet", name: "Quiet", background: { events: ["task.started"], hosts: [] } },
         { ...row, id: "acme.off", name: "Off", on: false, background: { events: ["task.started"], hosts: [] } },
         { ...row, id: "acme.csv", name: "CSV" },
+        // Where no sandbox holds it: by the person's choice it can reach any site, else nothing runs.
+        {
+          ...row,
+          id: "acme.bare",
+          name: "Bare",
+          needs_sandbox: true,
+          unsandboxed: true,
+          background: { events: ["file.saved"], hosts: ["api.wakatime.com"] },
+        },
+        {
+          ...row,
+          id: "acme.held",
+          name: "Held",
+          needs_sandbox: true,
+          background: { events: ["file.saved"], hosts: [] },
+        },
       ]),
     ).toEqual([
       {
@@ -178,6 +194,10 @@ describe("words", () => {
         line: "Sends what happened to api.wakatime.com when you save a file or when a task ends.",
       },
       { title: "Extension Quiet", line: "Gets what happened when a task starts. In the sandbox it reaches no site." },
+      {
+        title: "Extension Bare",
+        line: "Gets what happened when you save a file. Without the sandbox it can reach any site.",
+      },
     ]);
   });
 

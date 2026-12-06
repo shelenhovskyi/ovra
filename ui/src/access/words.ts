@@ -206,18 +206,23 @@ function joined(items: string[], and: string): string {
   return items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} ${and} ${items[items.length - 1]}`;
 }
 
-/** Below "What leaves this computer": each background extension on here, with its hosts and events. */
+/**
+ * Below "What leaves this computer": each background extension on here, with its hosts and events.
+ * Where no sandbox holds it, it runs only by "Run without the sandbox", and then its hosts limit nothing.
+ */
 export function extensionsLeave(rows: ExtRow[]): { title: string; line: string }[] {
   return rows.flatMap((row) => {
     const bg = row.background;
-    if (!bg || !row.on || row.off_here) return [];
+    if (!bg || !row.on || row.off_here || (row.needs_sandbox && !row.unsandboxed)) return [];
     const when = joined(
       bg.events.map((e) => EXT_WHEN[e]),
       "or",
     );
-    const line = bg.hosts.length
-      ? `Sends what happened to ${joined(bg.hosts, "and")} ${when}.`
-      : `Gets what happened ${when}. In the sandbox it reaches no site.`;
+    const line = row.needs_sandbox
+      ? `Gets what happened ${when}. Without the sandbox it can reach any site.`
+      : bg.hosts.length
+        ? `Sends what happened to ${joined(bg.hosts, "and")} ${when}.`
+        : `Gets what happened ${when}. In the sandbox it reaches no site.`;
     return [{ title: `Extension ${row.name}`, line }];
   });
 }
