@@ -38,8 +38,9 @@ const level = $derived(policy.rules ? inForce(policy.newTasks, levelsCount(compu
 <div class="proposal" data-testid="coordinator-proposal">
   <p class="what"><span class="q">Start “{text}”?</span>{#if level}<span class="level"> {LEVEL_NAMES[level]}</span>{/if}</p>
   <span class="buttons">
-    <button type="button" class="btn primary sm" onclick={onstart}>Start</button>
+    <!-- The main button rightmost, as on macOS. -->
     <button type="button" class="btn quiet sm" onclick={onnotnow}>Not now</button>
+    <button type="button" class="btn primary sm" onclick={onstart}>Start</button>
   </span>
 </div>
 
@@ -60,7 +61,9 @@ const level = $derived(policy.rules ? inForce(policy.newTasks, levelsCount(compu
   .q {
     overflow-wrap: anywhere;
   }
+  /* Svelte trims the space inside its span. */
   .level {
+    margin-left: 0.4em;
     color: var(--text-2);
     font-size: var(--fs-ui-sm);
   }

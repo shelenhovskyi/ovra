@@ -60,7 +60,7 @@ export function describe(change: SettingsChange, now: Now): ChangeLine {
       const site = change.site.port === undefined ? change.site.host : `${change.site.host}:${change.site.port}`;
       return {
         text: `Network: allow ${site}`,
-        risk: "Agents' commands can then send and fetch data there, in every task of the project, until you remove it in Settings > Network.",
+        risk: "Commands in every task of this project can then reach it.",
       };
     }
     case "model":

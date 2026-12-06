@@ -13,6 +13,7 @@ import { recentFiles } from "../palette/recent-files.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { IconName } from "../shell/icons";
+import { FADE_MS } from "../shell/scheme-fade";
 import {
   attachFiles,
   copyDrop,
@@ -279,9 +280,21 @@ $effect(() => {
   layer.setAttribute("aria-hidden", "true");
   layer.dataset.testid = "context-pills";
   box.before(layer);
-  // A field with its own ground would hide the pills under it: the layer takes the ground.
-  layer.style.backgroundColor = getComputedStyle(box).backgroundColor;
-  box.classList.add("ctx-over");
+  // A field with its own ground would hide the pills under it: the layer takes the ground,
+  // read again when the system turns light or dark, once the window's fade has settled.
+  const ground = () => {
+    box.classList.remove("ctx-over");
+    layer.style.backgroundColor = getComputedStyle(box).backgroundColor;
+    box.classList.add("ctx-over");
+  };
+  ground();
+  const scheme = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
+  let settle: ReturnType<typeof setTimeout> | undefined;
+  const turned = () => {
+    clearTimeout(settle);
+    settle = setTimeout(ground, FADE_MS + 60);
+  };
+  scheme?.addEventListener("change", turned);
   const place = () => {
     const style = getComputedStyle(box);
     for (const key of COPIED) layer.style.setProperty(key, style.getPropertyValue(key));
@@ -312,6 +325,8 @@ $effect(() => {
   mirror = layer;
   return () => {
     sizes?.disconnect();
+    scheme?.removeEventListener("change", turned);
+    clearTimeout(settle);
     box.removeEventListener("scroll", scroll);
     box.classList.remove("ctx-over");
     layer.remove();

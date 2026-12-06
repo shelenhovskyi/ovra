@@ -1,7 +1,8 @@
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentPrefs } from "../agents/prefs.svelte";
+import { FADE_MS } from "../shell/scheme-fade";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -240,4 +241,32 @@ it("puts a pasted screenshot into the sentence as a pill, and Backspace takes th
   await settle();
   expect(field.value).toBe("Look at ");
   expect(target.querySelector("[data-testid=context-pills] .pill")).toBeNull();
+});
+
+it("gives the pills' layer the field's ground again when the system turns light or dark", async () => {
+  const turns: (() => void)[] = [];
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: (_: string, listener: () => void) => turns.push(listener),
+    removeEventListener: () => undefined,
+  }));
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const core = new FakeAgentCore();
+    const workspace = new Workspace();
+    workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+    app = mount(TestHost, { target, props: { transport: core, workspace } });
+    await settle();
+    const field = target.querySelector("textarea");
+    const layer = target.querySelector<HTMLElement>("[data-testid=context-pills]");
+    if (!field || !layer) throw new Error("no field");
+    field.style.backgroundColor = "rgb(22, 21, 20)";
+    for (const turn of turns) turn();
+    vi.advanceTimersByTime(FADE_MS + 60);
+    expect(layer.style.backgroundColor).toBe("rgb(22, 21, 20)");
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
 });

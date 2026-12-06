@@ -570,7 +570,7 @@ export function focus(): void {
           <li class="said">
             <!-- The page is the Coordinator's: its greeting needs no name above it, but a screen reader hears who speaks. -->
             <p class="visually-hidden">Coordinator</p>
-            <p>Say what you want done. I answer quick questions and start a task, in a separate copy, for real work.</p>
+            <p>Ask a question or give me a task.</p>
             {#if fresh.fresh && !earlier}
               <p class="fresh-row" data-testid="coordinator-fresh">
                 <button type="button" class="btn quiet sm" onclick={() => (earlier = true)}>Show earlier conversation</button>
@@ -797,14 +797,19 @@ export function focus(): void {
 {/snippet}
 
 <style>
-  /* What waits, pinned above the box: out of the conversation's order, and it scrolls on its own when long. */
+  /* What waits, pinned above the box: out of the conversation's order, and it scrolls on its own when long.
+     A hairline above it: the conversation's last line, cut where it scrolls under, reads as an edge. */
   .waits-now {
+    /* The answer fields' pill layers (ContextInput) are placed in it, so they scroll and clip with it. */
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
     max-height: 40vh;
     margin-bottom: var(--sp-2);
+    padding-top: var(--sp-3);
     overflow-y: auto;
+    border-top: 1px solid var(--separator);
   }
   .waits-now > p {
     margin: 0;

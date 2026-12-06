@@ -32,7 +32,17 @@ test("an agent's questions wait on the Coordinator page, one row each, and Send 
   await expect(questions.getByRole("radio", { name: /Redraw at @3x/ })).toContainText("needs the designer's files");
   await questions.getByRole("radio", { name: /Redraw at @3x/ }).click();
   await expect(rows.first()).toContainText("Redraw at @3x");
-  await questions.getByRole("button", { name: "Send 2 answers" }).click();
+  // In a short window the open question scrolls inside the pinned list, but Send stays whole in sight.
+  await page.setViewportSize({ width: 1100, height: 560 });
+  const send = questions.getByRole("button", { name: "Send 2 answers" });
+  const cut = await send.evaluate((button) => {
+    const list = button.closest<HTMLElement>("[data-testid=coordinator-waits]");
+    if (!list) return "no list";
+    const [b, l] = [button.getBoundingClientRect(), list.getBoundingClientRect()];
+    return list.scrollHeight > list.clientHeight && (b.top < l.top || b.bottom > l.bottom) ? "cut" : "whole";
+  });
+  expect(cut).toBe("whole");
+  await send.click();
   await expect(questions).toHaveCount(0);
 });
 

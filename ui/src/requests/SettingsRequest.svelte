@@ -1,8 +1,10 @@
 <script lang="ts">
 // An agent's settings request on its question card (docs/specs/settings-requests.md): each change
-// in Settings' words, a change that loosens security in red with its risk, and Apply, which makes
-// them as the person before the question is answered "Applied: ...". The agent itself changes nothing.
-import { untrack } from "svelte";
+// in Settings' words, a change that loosens security with its risk in one quiet line (owner
+// 2026-12-06: said once, not in red), and Apply, which makes them as the person before the
+// question is answered "Applied: ...". The agent itself changes nothing. A card whose title
+// already names its one change shows only the risk; the card's own "Other" joins the buttons.
+import { type Snippet, untrack } from "svelte";
 import { thisComputer } from "../access/here.svelte";
 import { isEnded } from "../agents/status";
 import { ARM_MS } from "../approvals/queue.svelte";
@@ -16,12 +18,18 @@ let {
   changes,
   session,
   busy = false,
+  titled = false,
   onanswer,
+  more,
 }: {
   changes: SettingsChange[];
   /** The asking task: the one whose access, model and effort the changes name. */
   session: SessionInfo;
   busy?: boolean;
+  /** The card's title already says the one change: only its risk shows here. */
+  titled?: boolean;
+  /** The card's own buttons (its "Other"), on the same row as Apply. */
+  more?: Snippet;
   /** Answers the question with these words, once the changes are made or declined. */
   onanswer: (text: string) => Promise<void>;
 } = $props();
@@ -78,15 +86,26 @@ function errorText(err: unknown): string {
 
 <ul class="changes" data-testid="settings-request">
   {#each lines as line, i (i)}
-    <li class:risk={line.risk !== null} data-testid="settings-change">
-      <span class="text">{line.text}</span>
-      {#if line.risk}<span class="why">{line.risk}</span>{/if}
-    </li>
+    {#if !(titled && lines.length === 1 && !line.risk)}
+      <li data-testid="settings-change">
+        {#if !(titled && lines.length === 1)}<span class="text">{line.text}</span>{/if}
+        {#if line.risk}<span class="why">{line.risk}</span>{/if}
+      </li>
+    {/if}
   {/each}
 </ul>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if ended}<p class="ended" data-testid="settings-ended">Its task stopped.</p>{/if}
+<!-- Right-aligned, the main button rightmost, as on macOS; the card's "Other" first. -->
 <span class="buttons">
+  {@render more?.()}
+  <button
+    type="button"
+    class="btn quiet sm"
+    disabled={busy || applying}
+    data-testid="settings-decline"
+    onclick={() => void onanswer(NOT_APPLIED)}>{once ? "No" : "Not now"}</button
+  >
   <button
     type="button"
     class="btn primary sm"
@@ -94,13 +113,6 @@ function errorText(err: unknown): string {
     aria-disabled={!armed}
     data-testid="settings-apply"
     onclick={() => void yes()}>{once ? "Just this once" : "Apply"}</button
-  >
-  <button
-    type="button"
-    class="btn quiet sm"
-    disabled={busy || applying}
-    data-testid="settings-decline"
-    onclick={() => void onanswer(NOT_APPLIED)}>{once ? "No" : "Not now"}</button
   >
 </span>
 
@@ -117,10 +129,6 @@ function errorText(err: unknown): string {
     display: flex;
     flex-direction: column;
   }
-  /* A change that loosens security says so in red, with what it risks. */
-  .risk {
-    color: var(--danger);
-  }
   /* A command runs as written: its spaces show as they are. */
   .text {
     white-space: pre-wrap;
@@ -131,12 +139,15 @@ function errorText(err: unknown): string {
     color: var(--text-2);
     font-size: var(--fs-ui-sm);
   }
+  /* What a looser change risks: said once, quietly, beside Apply. */
   .why {
+    color: var(--text-2);
     font-size: var(--fs-ui-sm);
   }
   .buttons {
     display: flex;
     flex-wrap: wrap;
+    justify-content: flex-end;
     gap: var(--btn-gap);
   }
   .error {

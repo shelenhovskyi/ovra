@@ -205,9 +205,9 @@ it("names what the setup check found, and the API key warning until Got it", asy
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
-  expect(target.querySelector("[data-testid=coordinator-setup]")?.textContent).toContain(
-    "No sandbox on this computer, and 1 more",
-  );
+  expect(target.querySelector("[data-testid=coordinator-setup]")?.textContent).toContain("git is not installed");
+  // The sandbox is off by default: no warning for it here.
+  expect(target.querySelector("[data-testid=coordinator-setup]")?.textContent).not.toContain("sandbox");
   const key = target.querySelector("[data-testid=coordinator-api-key]");
   expect(key?.textContent).toContain("ANTHROPIC_API_KEY");
   key?.querySelector<HTMLButtonElement>("button")?.click();

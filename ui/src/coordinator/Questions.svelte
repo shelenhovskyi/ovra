@@ -187,6 +187,7 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
                     changes={row.choices.settings}
                     session={asking}
                     {busy}
+                    titled
                     onanswer={async (text) => {
                       await boards.answer(row.task, row.entry.id, text);
                       open = null;
@@ -216,7 +217,7 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
                   id="answer-{row.key}"
                   class="field"
                   rows="1"
-                  placeholder={options.length > 0 ? "Or answer in your words" : "Answer in your words"}
+                  placeholder={options.length > 0 || row.choices.settings?.length ? "Or answer in your words" : "Answer in your words"}
                   bind:this={openField}
                   bind:value={openWords}
                   use:focusWhenAlone={options.length === 0 && !row.choices.settings?.length}
@@ -387,18 +388,28 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
     font: var(--t-caption);
     font-weight: 400;
   }
+  /* "Suggested" after an option's name: Svelte trims the space inside its span. */
+  .l > .c {
+    margin-left: 0.4em;
+  }
   .fine {
     margin: 0 !important;
     color: var(--text-2);
     font: var(--t-caption) !important;
     font-weight: 400 !important;
   }
+  /* Send stays in sight at the bottom of the pinned list while its questions scroll (owner 2026-12-06). */
   .send {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-3);
-    margin-top: var(--sp-4) !important;
+    margin-top: var(--sp-2) !important;
+    padding-top: var(--sp-2);
+    background: var(--s1);
   }
   .send span {
     flex: 1;

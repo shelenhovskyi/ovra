@@ -241,10 +241,33 @@ function copy(value: string): void {
                 {/if}
               </div>
               {#if lines.more && opened === entry.id}<p class="ask-more">{lines.more}</p>{/if}
+              {#snippet other()}
+                {#if wording !== entry.id}
+                  <button
+                    type="button"
+                    class="btn quiet sm"
+                    data-testid="task-ask-words"
+                    onclick={() => {
+                      wording = entry.id;
+                      answer = "";
+                      void tick().then(() => answerField?.focus());
+                    }}><Icon name="reply" small />{body?.options?.length || body?.done || body?.settings?.length ? "Other" : "Answer"}</button
+                  >
+                {/if}
+              {/snippet}
               {#if body?.settings?.length}
-                <SettingsRequest changes={body.settings} {session} busy={task.busy} onanswer={(text) => reply(entry, text)} />
+                <SettingsRequest
+                  changes={body.settings}
+                  {session}
+                  busy={task.busy}
+                  more={other}
+                  onanswer={(text) => reply(entry, text)}
+                />
               {/if}
+              {#if !body?.settings?.length || body?.options?.length || body?.done}
+              <!-- Right-aligned as on macOS: "Other" first, the main button rightmost. -->
               <span class="buttons options">
+                {#if !body?.settings?.length}{@render other()}{/if}
                 {#each body?.options ?? [] as option, o (o)}
                   <button
                     type="button"
@@ -258,6 +281,11 @@ function copy(value: string): void {
                 {/each}
                 {#if body?.done}
                   <!-- Something the person does (sign in, plug in a device): Done once it is. -->
+                  {#if body.fallback}
+                    <button type="button" class="btn sm" disabled={task.busy} onclick={() => void reply(entry, body.fallback ?? "")}
+                      >{body.fallback}</button
+                    >
+                  {/if}
                   <button
                     type="button"
                     class="btn sm primary"
@@ -265,25 +293,9 @@ function copy(value: string): void {
                     disabled={task.busy}
                     onclick={() => void reply(entry, body.done ?? "")}><Icon name="check" small />{body.done}</button
                   >
-                  {#if body.fallback}
-                    <button type="button" class="btn sm" disabled={task.busy} onclick={() => void reply(entry, body.fallback ?? "")}
-                      >{body.fallback}</button
-                    >
-                  {/if}
-                {/if}
-                {#if wording !== entry.id}
-                  <button
-                    type="button"
-                    class="btn quiet sm"
-                    data-testid="task-ask-words"
-                    onclick={() => {
-                      wording = entry.id;
-                      answer = "";
-                      void tick().then(() => answerField?.focus());
-                    }}><Icon name="reply" small />{body?.options?.length || body?.done ? "Other" : "Answer"}</button
-                  >
                 {/if}
               </span>
+              {/if}
               {#if wording === entry.id}
                 <form
                   class="buttons"
@@ -604,9 +616,6 @@ function copy(value: string): void {
     align-items: center;
     justify-content: flex-end;
     gap: var(--btn-gap);
-  }
-  .buttons.options {
-    justify-content: flex-start;
   }
   .buttons.spread {
     justify-content: space-between;

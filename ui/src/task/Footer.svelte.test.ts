@@ -355,17 +355,18 @@ it("numbers each question for the person, answers one by a button or in words, a
     "1. Sign in on the simulator",
     "2. How do you start simulators?",
   ]);
+  // As on macOS: "Other" first, the main button rightmost.
   expect([...(cards[0]?.querySelectorAll(".options button") ?? [])].map((b) => b.textContent)).toEqual([
-    "Signed in",
-    "Skip",
     "Other",
+    "Skip",
+    "Signed in",
   ]);
   const options = [...(cards[1]?.querySelectorAll(".options button") ?? [])];
   expect(options.map((b) => [b.textContent, b.classList.contains("primary")])).toEqual([
+    ["Other", false],
     // The suggested one says so in words too (SR-3).
     ["Xcode, suggested", true],
     ["Command line", false],
-    ["Other", false],
   ]);
   expect(cards[0]?.querySelector(".asker")?.textContent).toBe("manual-run");
   // The field to talk to the agent stays under the questions.
@@ -456,7 +457,8 @@ it("shows an agent's settings request with Apply, makes the change, and answers 
   await settle();
   const lines = [...document.querySelectorAll("[data-testid=settings-change]")].map((l) => l.textContent);
   expect(lines[0]).toContain("This task's access: Work alone");
-  expect(document.querySelector("[data-testid=settings-change]")?.classList.contains("risk")).toBe(true);
+  // The risk stays beside Apply, in one quiet line.
+  expect(document.querySelector("[data-testid=settings-change] .why")?.textContent).toBeTruthy();
   // A press as the card appears is not meant for it, as on approvals.
   document.querySelector<HTMLButtonElement>("[data-testid=settings-apply]")?.click();
   await settle();
@@ -508,7 +510,8 @@ it("shows a refused settings request on its card, and Not now answers Not applie
   await settle();
   const lines = [...document.querySelectorAll("[data-testid=settings-change]")].map((l) => l.textContent);
   expect(lines[0]).toContain("This task's access: Work alone");
-  expect(document.querySelector("[data-testid=settings-change]")?.classList.contains("risk")).toBe(true);
+  // The risk stays beside Apply, in one quiet line.
+  expect(document.querySelector("[data-testid=settings-change] .why")?.textContent).toBeTruthy();
   core.failNext.set("agents.set_access", new CoreError({ code: "bad_request", message: "refused" }));
   await settle(ARM_MS);
   document.querySelector<HTMLButtonElement>("[data-testid=settings-apply]")?.click();
