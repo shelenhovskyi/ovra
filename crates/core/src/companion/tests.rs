@@ -340,3 +340,14 @@ fn a_phone_task_never_runs_at_bypass_nor_outside_the_sandbox_on_a_remote_machine
     assert_eq!(capped(Bypass, true), WorkAlone);
     assert_eq!(capped(FullAccess, true), WorkAlone);
 }
+
+#[test]
+fn a_phone_may_ask_a_task_to_ask_more_never_less() {
+    use super::lower;
+    use crate::protocol::policy::AccessLevel::*;
+    assert_eq!(lower(Auto, None), Auto);
+    assert_eq!(lower(Auto, Some(AskFirst)), AskFirst);
+    assert_eq!(lower(Auto, Some(WorkAlone)), WorkAlone);
+    assert_eq!(lower(Auto, Some(Bypass)), Auto);
+    assert_eq!(lower(EditFiles, Some(FullAccess)), EditFiles);
+}

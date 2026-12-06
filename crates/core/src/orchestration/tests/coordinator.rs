@@ -1437,10 +1437,17 @@ async fn a_phone_starts_tasks_through_the_coordinator_but_never_at_bypass() {
         other => panic!("{other:?}"),
     };
     // The project's Bypass, and Bypass asked for, both become Auto from
-    // the phone; the computer keeps Bypass.
-    for (text, access) in [
-        ("Add a dark theme", None),
-        ("Add a light theme", Some("bypass")),
+    // the phone; a lower level the phone asks for is kept. The computer
+    // keeps Bypass.
+    for (text, access, level) in [
+        ("Add a dark theme", None, AccessLevel::Auto),
+        ("Add a light theme", Some("bypass"), AccessLevel::Auto),
+        ("Add a grey theme", Some("ask_first"), AccessLevel::AskFirst),
+        (
+            "Add a pink theme",
+            Some("work_alone"),
+            AccessLevel::WorkAlone,
+        ),
     ] {
         phone
             .handle(send(text, access))
@@ -1448,7 +1455,7 @@ async fn a_phone_starts_tasks_through_the_coordinator_but_never_at_bypass() {
             .unwrap_or_else(|e| panic!("{e}"));
         next_line(&mut events).await;
         let (started, _) = next_line(&mut events).await;
-        assert_eq!(level_of(&started), Some(AccessLevel::Auto), "{text}");
+        assert_eq!(level_of(&started), Some(level), "{text}");
     }
     core.handle(send("Add a blue theme", None))
         .await

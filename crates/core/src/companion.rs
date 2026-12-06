@@ -300,5 +300,11 @@ pub(crate) fn capped(level: AccessLevel, remote: bool) -> AccessLevel {
     }
 }
 
+/// The level of a task the phone starts when it asks for `asked`: the
+/// lower of the two, so a phone can ask a task to ask more, never less.
+pub(crate) fn lower(cap: AccessLevel, asked: Option<AccessLevel>) -> AccessLevel {
+    asked.map_or(cap, |asked| asked.min(cap))
+}
+
 #[cfg(test)]
 mod tests;

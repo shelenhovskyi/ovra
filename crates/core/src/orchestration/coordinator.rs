@@ -269,11 +269,12 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             core.project_store().get(&project)?;
             crate::agents::check_text(&text)?;
             let phone = matches!(by, DecidedBy::Phone { .. });
-            // From a phone: the project's level below Bypass, whatever it
-            // asks, and the project's account (which one is billed is
-            // chosen at the computer).
+            // From a phone: the project's level below Bypass, or the lower
+            // level the phone asks for, never a higher one; and the
+            // project's account (which one is billed is chosen at the
+            // computer).
             let access = if phone {
-                phone_access(core, &project, by)
+                phone_access(core, &project, by).map(|cap| crate::companion::lower(cap, access))
             } else {
                 access
             };
