@@ -931,3 +931,23 @@ it("runs ! in the Coordinator's box as a command in the project's folder, shows 
     "Went to the Coordinator with your message",
   );
 });
+
+it("asks once about a task still working after the check-in hours, with Stop while it works", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  const lead = core.addSession("p1", "Slow refactor", { state: "working" });
+  await settle();
+  core.say("p1", { kind: "check_in", task: "t1", session: lead.id, hours: 2 });
+  await settle();
+  const line = target.querySelector("[data-testid=coordinator-check-in]");
+  expect(line?.textContent).toContain("Still on “Slow refactor” after 2 hours.");
+  line?.querySelector("button")?.click();
+  await settle();
+  expect(core.sent("orchestration.stop")[0]?.params).toEqual({ task: "t1" });
+  // Once it ended, the line no longer offers Stop.
+  core.status(lead.id, { state: "stopped" });
+  await settle();
+  expect(target.querySelector("[data-testid=coordinator-check-in] button")).toBeNull();
+});

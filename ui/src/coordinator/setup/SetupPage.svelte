@@ -14,11 +14,12 @@ import { coordinatorPlans } from "../memory/plan.svelte";
 import { coordinatorThread } from "../thread.svelte";
 import AccessRow from "./AccessRow.svelte";
 import Chips from "./Chips.svelte";
+import MoreSettings from "./MoreSettings.svelte";
 import Steps from "./Steps.svelte";
 import TemplateSheet from "./TemplateSheet.svelte";
 import { custom, setupPage, team } from "./team.svelte";
 import { fromSubagent, summary } from "./templates";
-import { type Choice, COMPUTER, DECIDES, PACE } from "./words";
+import { type Choice, COMPUTER, DECIDES, moreDiffers, PACE } from "./words";
 
 const { project }: { project: Project } = $props();
 const { transport } = useOvra();
@@ -33,7 +34,11 @@ const computers = $derived<readonly Choice<string>[]>(
   own === null ? COMPUTER : [...COMPUTER, ["custom", `Custom: ${own}`, `${own} agents at once, set in More settings.`]],
 );
 /** What More settings changes from the default, named on its folded row. */
-const differs = $derived([...(own === null ? [] : [`Agents at once: ${own}`]), ...(keepsPlan ? ["Keeps a plan"] : [])]);
+const differs = $derived([
+  ...(own === null ? [] : [`Agents at once: ${own}`]),
+  ...(keepsPlan ? ["Keeps a plan"] : []),
+  ...moreDiffers(setup?.more ?? {}),
+]);
 
 /** The template in the sheet: a listed one, "new", or none. */
 let sheet = $state<Listed | "new" | null>(null);
@@ -217,6 +222,11 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
                 />
                 Keep a plan
               </label>
+              <MoreSettings
+                project={project.id}
+                more={setup.more ?? {}}
+                onchange={(id, patch) => void run(teams.setMore(id, patch))}
+              />
             </div>
           </details>
         {/if}

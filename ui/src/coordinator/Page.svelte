@@ -25,6 +25,7 @@ import SaveMarkdown from "../agents/SaveMarkdown.svelte";
 import SentText from "../agents/SentText.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import ProjectTrust from "../agents/setup/ProjectTrust.svelte";
+import { isEnded } from "../agents/status";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import Centre from "../centre/Centre.svelte";
@@ -390,6 +391,11 @@ function titleOf(session: string): string {
   return sessions.byId.get(session)?.title || "the task";
 }
 
+/** Stops the task a check-in asked about (More settings, "Check in after"). */
+function stopTask(task: string): void {
+  void transport.call({ method: "orchestration.stop", params: { task } }).catch(() => {});
+}
+
 const find = new ConversationFind(() => talk ?? null);
 $effect(() => listenForFind(() => talk?.closest<HTMLElement>('[data-testid="centre"]') ?? null, find, isApple()));
 $effect(() => {
@@ -643,6 +649,18 @@ export function focus(): void {
                 <p class="said-text">
                   Plan: {entry.text}
                   <button type="button" class="name" onclick={() => memoryPage.show("plan")}>Change</button>
+                </p>
+              </li>
+            {:else if entry.kind === "check_in"}
+              {@const status = sessions.byId.get(entry.session)?.status}
+              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-check-in" in:rise>
+                <p class="who">Coordinator</p>
+                <p class="said-text">
+                  Still on “{titleOf(entry.session)}” after {entry.hours === 1 ? "an hour" : `${entry.hours} hours`}.
+                  Keep going?
+                  {#if status && !isEnded(status)}<button type="button" class="name" onclick={() => stopTask(entry.task)}
+                      >Stop</button
+                    >{/if}
                 </p>
               </li>
             {:else if entry.kind === "remembered"}

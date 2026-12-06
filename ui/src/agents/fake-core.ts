@@ -861,6 +861,9 @@ export class FakeAgentCore implements Transport {
       case "team.set_cloud":
         this.team = { ...this.team, cloud: request.params.on };
         return { type: "ok" };
+      case "team.set_more":
+        this.team = { ...this.team, more: JSON.parse(JSON.stringify(request.params.more)) };
+        return { type: "ok" };
       case "catalog.list":
         return { type: "catalog.items", data: { items: [...this.catalog], plugins: [] } };
       case "shell.run": {

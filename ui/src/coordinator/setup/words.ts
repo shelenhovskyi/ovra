@@ -2,7 +2,7 @@
 // docs/specs/coordinator-setup.md). A choice is [value, label, line]: the
 // line shows under the picked one only, and as its tooltip.
 
-import type { Computer, Decides, Does, Pace } from "../../lib/protocol";
+import type { AfterKeep, Computer, Decides, Does, More, Pace } from "../../lib/protocol";
 
 export type Choice<T extends string> = readonly [T, string, string];
 
@@ -47,4 +47,44 @@ export const DOES: readonly Choice<Does>[] = [
 /** The label of `value` among `choices`. */
 export function labelOf<T extends string>(choices: readonly Choice<T>[], value: T): string {
   return choices.find(([v]) => v === value)?.[1] ?? value;
+}
+
+/** The Coordinator's own answers (More settings): Sonnet unless the person picks Opus. */
+export const OWN_MODEL: readonly Choice<"sonnet" | "opus">[] = [
+  ["sonnet", "Sonnet", "Its answers in the conversation run on Sonnet."],
+  ["opus", "Opus", "Its answers run on Opus: slower, and they use your plan faster."],
+];
+
+/** "Check in after" (More settings): a task the Coordinator started that still works then gets one line asking whether to go on. */
+export const CHECK_IN: readonly Choice<"off" | "1" | "2" | "4">[] = [
+  ["off", "Off", "The Coordinator does not ask about long tasks."],
+  ["1", "1 h", "A task still working after an hour gets one line asking whether to go on; it does not stop by itself."],
+  ["2", "2 h", "A task still working after 2 hours gets one line asking whether to go on; it does not stop by itself."],
+  ["4", "4 h", "A task still working after 4 hours gets one line asking whether to go on; it does not stop by itself."],
+];
+
+/** "Leave for me" (More settings): the share of the plan's five-hour window parts leave the person. */
+export const LEAVE: readonly Choice<"off" | "10" | "20" | "30">[] = [
+  ["off", "Off", "Parts may use all of your plan."],
+  ["10", "10%", "No new part starts once 90% of your plan's five-hour window is used; running parts go on."],
+  ["20", "20%", "No new part starts once 80% of your plan's five-hour window is used; running parts go on."],
+  ["30", "30%", "No new part starts once 70% of your plan's five-hour window is used; running parts go on."],
+];
+
+/** "After Keep" (More settings): what happens to changes once kept. */
+export const AFTER_KEEP: readonly Choice<AfterKeep>[] = [
+  ["nothing", "Nothing", "Kept changes wait in your project for you to commit; Keep can be undone."],
+  ["commit", "Commit", "Each Keep commits what it took in, named by the agent's summary; Keep can then not be undone."],
+];
+
+/** What More settings (`team.set_more`) changes from the default, in the folded row's words. */
+export function moreDiffers(more: More): string[] {
+  const done = more.done_means?.length ?? 0;
+  return [
+    ...(more.leave_for_me ? [`Leaves ${more.leave_for_me}% of plan`] : []),
+    ...(more.after_keep === "commit" ? ["Commits after Keep"] : []),
+    ...(more.check_in_after ? [`Checks in after ${more.check_in_after} h`] : []),
+    ...(done > 0 ? [done === 1 ? "1 line of done" : `${done} lines of done`] : []),
+    ...(more.model === "opus" ? ["Answers on Opus"] : []),
+  ];
 }

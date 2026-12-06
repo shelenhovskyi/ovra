@@ -4,7 +4,7 @@
 // from `team.changed`. One per transport.
 
 import { SvelteMap } from "svelte/reactivity";
-import type { Computer, Pace, Place, ProjectId, Setup, Steps, Template } from "../../lib/protocol";
+import type { Computer, More, Pace, Place, ProjectId, Setup, Steps, Template } from "../../lib/protocol";
 import type { Transport } from "../../lib/transport";
 
 /** "Agents at once" at each computer level (spec section 5). */
@@ -88,6 +88,17 @@ export class Team {
       this.transport.call({
         method: "team.set_cloud",
         params: { project, on },
+      }),
+    );
+  }
+
+  /** Changes `project`'s More settings by `patch`; a field set to undefined goes back to its default. */
+  setMore(project: ProjectId, patch: Partial<More>): Promise<void> {
+    const more = { ...(this.#setups.get(project)?.more ?? {}), ...patch };
+    return this.#change(project, { more }, () =>
+      this.transport.call({
+        method: "team.set_more",
+        params: { project, more },
       }),
     );
   }

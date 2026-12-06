@@ -301,3 +301,59 @@ it("keeps a plan from More settings, which names it while on", async () => {
   expect(core.sent("coordinator.set_plan")[0]?.params).toEqual({ project: "p1", on: true });
   expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("Keeps a plan");
 });
+
+it("answers on Opus and checks in on long tasks once More settings say so, naming both while folded", async () => {
+  const { core } = await show();
+  target.querySelector<HTMLButtonElement>("[data-testid=coordinator-more]")?.click();
+  flushSync();
+  const items = contextMenu.open?.entries.filter((e): e is MenuItem => !!e && e !== "separator") ?? [];
+  closeContextMenu();
+  await items[0]?.run();
+  await settle();
+  const chips = () => [...target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-own-model] [role=radio]")];
+  expect(chips().find((c) => c.getAttribute("aria-checked") === "true")?.textContent).toBe("Sonnet");
+  chips()[1]?.click();
+  await settle();
+  expect(core.sent("team.set_more")[0]?.params).toEqual({ project: "p1", more: { model: "opus" } });
+  expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("Answers on Opus");
+  const hours = [...target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-check-in] [role=radio]")];
+  hours[2]?.click();
+  await settle();
+  expect(core.sent("team.set_more")[1]?.params).toEqual({ project: "p1", more: { model: "opus", check_in_after: 2 } });
+  expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("Checks in after 2 h");
+  // Back to the default: nothing is kept.
+  chips()[0]?.click();
+  await settle();
+  expect(core.sent("team.set_more")[2]?.params).toEqual({ project: "p1", more: { check_in_after: 2 } });
+});
+
+it("keeps what done means and commits after Keep, naming both while folded", async () => {
+  const { core } = await show();
+  target.querySelector<HTMLButtonElement>("[data-testid=coordinator-more]")?.click();
+  flushSync();
+  const items = contextMenu.open?.entries.filter((e): e is MenuItem => !!e && e !== "separator") ?? [];
+  closeContextMenu();
+  await items[0]?.run();
+  await settle();
+  const box = target.querySelector<HTMLTextAreaElement>("[data-testid=setup-done-means]");
+  if (!box) throw new Error("no field");
+  box.value = "The tests pass\n\n  Docs updated ";
+  box.dispatchEvent(new Event("change", { bubbles: true }));
+  await settle();
+  expect(core.sent("team.set_more")[0]?.params).toEqual({
+    project: "p1",
+    more: { done_means: ["The tests pass", "Docs updated"] },
+  });
+  expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("2 lines of done");
+  target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-after-keep] [role=radio]")[1]?.click();
+  await settle();
+  expect(core.sent("team.set_more")[1]?.params).toEqual({
+    project: "p1",
+    more: { done_means: ["The tests pass", "Docs updated"], after_keep: "commit" },
+  });
+  expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("Commits after Keep");
+  target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-leave] [role=radio]")[2]?.click();
+  await settle();
+  expect(core.sent("team.set_more")[2]?.params.more).toMatchObject({ leave_for_me: 20 });
+  expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("Leaves 20% of plan");
+});
