@@ -166,7 +166,12 @@ async fn without_a_sandbox_the_check_runs_where_pods_may() {
         Some((ReviewCheckState::Asks, "just check".to_owned()))
     );
     assert_eq!(f.dev.setups.lock().map(|s| s.len()).unwrap_or(1), 0);
-    for other in ["just  check", "just check --fix", "just\u{202e} check"] {
+    for other in [
+        "just  check",
+        "just check --fix",
+        "just\u{202e} check",
+        "just\u{61c} check",
+    ] {
         let run = json!({"method": "review.run_check", "params": {"id": "r1", "command": other}});
         assert!(call(&f.core, run).await.is_err(), "{other}");
     }
@@ -185,6 +190,19 @@ async fn without_a_sandbox_the_check_runs_where_pods_may() {
         matches!(&setups[..], [(a, _), (b, _)] if a.unsandboxed && b.unsandboxed),
         "{setups:?}"
     );
+    // A changed command asks again, and nothing runs.
+    f.fs.put(
+        std::path::Path::new(ROOT),
+        ".ovra/check.json",
+        r#"{"command": ["just", "test"]}"#,
+    );
+    let changed = json!({"method": "review.run_check", "params": {"id": "r1"}});
+    ok(&f.core, changed).await;
+    let asks = settled(&f.core, &mut rx)
+        .await
+        .map(|c| (c.state, c.command));
+    assert_eq!(asks, Some((ReviewCheckState::Asks, "just test".to_owned())));
+    assert_eq!(f.dev.setups.lock().map(|s| s.len()).unwrap_or_default(), 2);
     // Activity shows what ran.
     let ran = async {
         loop {

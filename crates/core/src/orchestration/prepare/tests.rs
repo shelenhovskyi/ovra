@@ -255,8 +255,8 @@ async fn a_failed_step_keeps_the_worker_from_starting_until_it_is_skipped() {
     assert_eq!(f.dev.setups.lock().map(|s| s.len()).unwrap_or_default(), 1);
 }
 
-/// Setup steps never run without a sandbox, even where pods may: unlike
-/// the person's `!` commands and the check, the owner has not said so.
+/// Without a sandbox setup steps run as the person where pods may (owner
+/// 2026-12-06), and never on a system where they may not.
 #[tokio::test]
 async fn without_a_sandbox_setup_runs_where_pods_may_and_nowhere_else() {
     let mut dev = FakeDevServers::default();

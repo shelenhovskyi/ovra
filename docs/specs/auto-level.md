@@ -165,6 +165,14 @@ its own level; 18 remote machines at Auto; 19 the phone starts tasks (at
 Auto); 20 the phone keeps work and approves plans. Each lands as its own
 step with its own tests and reviewer round.
 
+Added by the owner on 2026-12-06 ("as you advise"): a task copy's setup
+(worktree setup and copies made ahead) runs without a sandbox where pods
+may; plugins from npm and pip install on the person's press, the package
+named; for a task below Auto, the check before review that would run
+without a sandbox first shows its command and runs once the person lets
+it (then by itself for that command in that project); the `!` commands
+run through `cmd.exe` on Windows.
+
 ## Security
 
 Auto trusts Anthropic's classifier for what Ovra's text rules decided

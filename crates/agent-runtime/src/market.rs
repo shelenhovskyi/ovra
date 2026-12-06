@@ -267,6 +267,9 @@ fn available(json: &Value, installed: &[String]) -> Vec<MarketPlugin> {
                 ))
             } else if kind == "command" && !command.as_deref().is_some_and(shows_plainly) {
                 Some("Its install command cannot be shown plainly.".to_owned())
+            } else if matches!(kind, "npm" | "pip") && !shown.as_deref().is_some_and(shows_plainly)
+            {
+                Some("Its package name cannot be shown plainly.".to_owned())
             } else if !plugin_id(&id) {
                 Some("Its name is not one Ovra passes on.".to_owned())
             } else {
@@ -729,7 +732,9 @@ echo \"$*\" >> \"$CLAUDE_CONFIG_DIR/ran\"\n\
             {"pluginId": "b@m", "marketplaceName": "m", "source": {"source": "future"}},
             {"pluginId": "c@m", "marketplaceName": "m",
              "source": {"source": "command", "command": "make \u{202e}evil"}},
-            {"pluginId": "d@m", "marketplaceName": "m", "source": {"source": "command"}}
+            {"pluginId": "d@m", "marketplaceName": "m", "source": {"source": "command"}},
+            {"pluginId": "e@m", "marketplaceName": "m", "source": {"source": "npm", "package": "a\u{202e}b"}},
+            {"pluginId": "f@m", "marketplaceName": "m", "source": {"source": "pip"}}
         ]});
         let found = available(&listed, &[]);
         assert!(found.iter().all(|p| p.blocked.is_some()), "{found:?}");

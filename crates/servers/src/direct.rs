@@ -410,6 +410,14 @@ fn spawn(line: &CommandLine) -> std::io::Result<Child> {
         .rev()
         .find(|(name, _)| name.eq_ignore_ascii_case("PATH"))
         .and_then(|(_, value)| value.clone());
+    // Windows' own `cmd.exe` (`%ComSpec%`), never one earlier on `PATH`.
+    #[cfg(windows)]
+    let program = if line.program == Path::new("cmd.exe") {
+        system32("cmd.exe")
+    } else {
+        resolve(line, path.as_deref(), &extensions())?
+    };
+    #[cfg(not(windows))]
     let program = resolve(line, path.as_deref(), &extensions())?;
     let mut command = Command::new(&program);
     match as_written(&program, &line.args) {

@@ -3,7 +3,9 @@
 //! the check has not judged, the command in `.ovra/check.json` of the main
 //! checkout runs once in the agent's workspace, in that workspace's pod
 //! ([`crate::servers::run_steps`]), so it gets no more than the agent has.
-//! `.ovra` is protected, so only the person defines what runs. A finished
+//! `.ovra` is protected from agents in a sandbox; where the check would run
+//! without one, below Auto, the person lets its command run first
+//! ([`must_ask`]). A finished
 //! result is saved with the review item, with the files it judged; its log
 //! stays in memory.
 
@@ -320,10 +322,8 @@ pub(super) async fn start(core: &Core, entry: &Entry) {
             Ok(Some(def)) if asks => {
                 let command = def.command.join(" ");
                 let asks = ReviewCheckState::Asks;
-                let detail =
-                    Some("it would run on this computer as you, with no sandbox".to_owned());
                 (
-                    Some(run(command, asks, detail, VecDeque::new(), def.found, None)),
+                    Some(run(command, asks, None, VecDeque::new(), def.found, None)),
                     None,
                 )
             }
@@ -372,7 +372,7 @@ pub(super) async fn start(core: &Core, entry: &Entry) {
 
 /// Whether `def` would run for `entry` on this computer as the person, with
 /// no sandbox, for a task below Auto, and the person has not let it run in
-/// this project yet (`docs/specs/review-check.md`, "Without a sandbox").
+/// this project yet (`docs/specs/review-check.md`, "Where it runs").
 /// Agents can write `.ovra/check.json` and what it runs, so below Auto the
 /// person sees the command once first.
 fn must_ask(core: &Core, entry: &Entry, def: &Def) -> bool {
@@ -429,10 +429,9 @@ pub(super) async fn allow(core: &Core, entry: &Entry, seen: &str) -> Result<(), 
 /// Whether `command` reads as it runs: no control, bidirectional or
 /// invisible characters that could hide part of it.
 fn shows_plainly(command: &str) -> bool {
-    !command.chars().any(|c| {
-        c.is_control()
-            || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
-    })
+    !command
+        .chars()
+        .any(|c| c.is_control() || crate::untrusted::hides_text(c))
 }
 
 /// Runs `def` for `entry` in the background as run `generation`.
@@ -758,7 +757,17 @@ pub(super) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
         }
     };
     if let Some(((def, entry), generation)) = launch_now {
-        launch(core, &entry, def, generation);
+        // The sandbox or the task's level may have changed since it was asked for.
+        if must_ask(core, &entry, &def) {
+            if let Some(run) = state.lock().checks.get_mut(session)
+                && run.generation == generation
+            {
+                run.state = ReviewCheckState::Asks;
+            }
+            changed(core, &entry);
+        } else {
+            launch(core, &entry, def, generation);
+        }
     }
     if let Some(run) = dropped {
         tell(core, session, &run);
