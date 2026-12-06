@@ -72,7 +72,7 @@ pub struct XcodeSimulators {
     /// Held while Homebrew installs AXe, so a second press waits for it.
     installing: tokio::sync::Mutex<()>,
     /// Two `axe serve` per running device, for frames and for input.
-    serves: serve::Serves,
+    serves: std::sync::Arc<serve::Serves>,
     /// Whether Xcode has its MCP bridge, and when that was asked.
     bridge: Mutex<Option<(Instant, bool)>>,
     /// Held while the bridge is looked for, so calls at once look once.

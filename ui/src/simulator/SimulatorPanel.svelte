@@ -155,11 +155,11 @@ let down: { x: number; y: number } | null = null;
 let shown = $state<HTMLImageElement>();
 
 /** A held finger, moved live while the pointer drags or the wheel scrolls; its steps never wait behind a key. */
-const finger = new Finger(async (input) => {
-  if (!device || !status.touch) return false;
+const finger = new Finger(async (id, input) => {
+  if (!status.touch) return false;
   installed = false;
   try {
-    await transport.call({ method: "simulator.input", params: { device: device.id, input } });
+    await transport.call({ method: "simulator.input", params: { device: id, input } });
     return true;
   } catch (err) {
     // A failed down means an AXe without held touches: the drag becomes a swipe, said nowhere.
@@ -168,7 +168,13 @@ const finger = new Finger(async (input) => {
   }
 });
 const live = () => status.touch && !finger.broken;
-$effect(() => () => finger.cancel());
+// A new device or a new AXe tries a held finger again; one left down is lifted on the device it is on.
+$effect(() => {
+  void deviceId;
+  void status.touch;
+  finger.reset();
+  return () => finger.cancel();
+});
 
 function point(event: { clientX: number; clientY: number }): { x: number; y: number } | null {
   const rect = shown?.getBoundingClientRect();
@@ -180,7 +186,7 @@ function press(event: PointerEvent): void {
   down = { x: event.clientX, y: event.clientY };
   (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
   const at = point(event);
-  if (live() && at) finger.down(at);
+  if (live() && at && device) finger.down(device.id, at);
 }
 
 function drag(event: PointerEvent): void {
@@ -213,7 +219,8 @@ function wheel(event: WheelEvent): void {
   // Lines and pages in CSS pixels, as browsers scroll them.
   const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? rect.height : 1;
   const at = onScreen(rect, { x: event.clientX, y: event.clientY });
-  finger.wheel(at, {
+  if (!device) return;
+  finger.wheel(device.id, at, {
     x: ((event.deltaX * unit) / rect.width) * SCREEN_SPAN,
     y: ((event.deltaY * unit) / rect.height) * SCREEN_SPAN,
   });

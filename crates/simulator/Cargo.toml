@@ -11,7 +11,7 @@ publish = false
 base64 = "=0.22.1"
 ovra-core.workspace = true
 serde_json.workspace = true
-tokio = { workspace = true, features = ["fs", "io-util", "process", "sync", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "process", "rt", "sync", "time"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"

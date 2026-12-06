@@ -767,7 +767,11 @@ async fn a_held_finger_moves_with_its_token_and_is_always_lifted() {
     std::fs::write(&axe, body).unwrap_or_else(|e| panic!("{e}"));
     std::fs::set_permissions(&axe, std::fs::Permissions::from_mode(0o755))
         .unwrap_or_else(|e| panic!("{e}"));
-    let (serves, touches, phone) = (Serves::default(), Touches::default(), id());
+    let serves = std::sync::Arc::new(Serves::default());
+    let (touches, phone) = (
+        Touches::with_idle(std::time::Duration::from_millis(300)),
+        id(),
+    );
     let size = (400.0, 800.0);
     let step = |phase, y| touches.touch(&serves, &axe, &phone, phase, (5_000, y), size);
     let moved = step(TouchPhase::Move, 0).await.map_err(|e| e.code);
@@ -794,6 +798,21 @@ async fn a_held_finger_moves_with_its_token_and_is_always_lifted() {
             format!("touch -x 200.0 -y 0.0 --up --contact-token AB-12 {selected}"),
         ]
     );
+    // A finger the page never lifts is lifted once no step comes.
+    step(TouchPhase::Down, 2_000)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let lifted = format!("touch -x 200.0 -y 160.0 --up --contact-token AB-12 {selected}");
+    for _ in 0..100 {
+        if std::fs::read_to_string(&log)
+            .unwrap_or_default()
+            .contains(&lifted)
+        {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("not lifted");
 }
 
 #[test]
@@ -806,6 +825,7 @@ fn axe_tokens_and_screens_are_plain_words() {
         Some("FF95-3B1E")
     );
     assert_eq!(token(&json!({"token": "x' --udid y"})), None);
+    assert_eq!(token(&json!({"token": "--add"})), None);
     let shown = json!({"activeScreen": {"id": 1, "uuid": "E2EF855B-CFEA"}});
     assert_eq!(screen(&shown), Some((1, "E2EF855B-CFEA".to_owned())));
     assert_eq!(screen(&json!({})), None);

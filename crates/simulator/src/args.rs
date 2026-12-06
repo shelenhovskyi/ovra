@@ -175,8 +175,8 @@ pub(crate) fn input(device: &DeviceId, input: &SimInput, size: (f64, f64)) -> Ve
             at(*to_y, h),
         ],
         SimInput::Home => vec!["button".into(), "home".into()],
-        // A held finger goes through `touch()` with its token; on its own
-        // a step is a press at the point.
+        // Never reached: `XcodeSimulators::input` sends every touch through
+        // `touch::Touches` with its token. Here only so the match is whole.
         SimInput::Touch { x, y, .. } => vec![
             "touch".into(),
             "-x".into(),
