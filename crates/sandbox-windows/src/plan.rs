@@ -294,13 +294,13 @@ impl Plan {
         // Nothing in a read-only folder is writable, so nothing is made
         // there either, as on Linux.
         if !read_only {
-            plan.denied
-                .extend(crate::protected::paths(setup, &work_dir, &FOLDERS_MADE)?);
+            let found = crate::protected::found(setup, &work_dir, &FOLDERS_MADE)?;
+            plan.denied.extend(crate::protected::kept(found.clone()));
             // A worker's extension drafts: an explicit grant on the folder
             // comes before the deny `.ovra` passes down, an explicit deny on
             // each protected name in it before that grant.
             if profile.drafts
-                && let Some((drafts, inside)) = crate::protected::drafts(setup, &work_dir)?
+                && let Some((drafts, inside)) = crate::protected::drafts(setup, &work_dir, &found)?
             {
                 plan.grant(drafts, Right::Modify);
                 plan.denied.extend(inside);

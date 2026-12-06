@@ -806,9 +806,38 @@ fn a_worker_writes_its_extension_drafts_but_no_protected_name_in_them() {
     let plan = Plan::agent(&setup, &profile, &root.line()).unwrap();
     assert_eq!(plan.drafts, None);
     // The main rule still keeps `.ovra` out.
+    let text = root.profile_text(&plan);
     assert!(text.contains("[.][oO][vV][rR][aA](/.*)?$"), "{text}");
     let mut research = profile.clone();
     research.work_dir_read_only = true;
     let plan = Plan::agent(&setup, &research, &root.line()).unwrap();
+    assert_eq!(plan.drafts, None);
+}
+
+#[test]
+fn what_else_is_protected_in_the_drafts_stays_so_or_ends_the_carve_out() {
+    let root = Root::new("drafts-held");
+    let mut setup = root.setup();
+    setup.protected = &[".ovra", ".claude"];
+    let mut profile = root.profile();
+    profile.drafts = true;
+    let app = root.dir("projects/app");
+    // A protected name linked into the drafts: its target stays out of
+    // the drafts' rule.
+    let acme = root.dir("projects/app/.ovra/extensions/acme");
+    std::os::unix::fs::symlink(&acme, app.join(".claude")).unwrap();
+    let plan = Plan::agent(&setup, &profile, &root.line()).unwrap();
+    assert!(plan.drafts.is_some());
+    let text = root.profile_text(&plan);
+    let drafts = "(subpath \"ROOT/projects/app/.ovra/extensions\")";
+    let rule = text
+        .split("(allow file-write*")
+        .find(|r| r.contains(drafts))
+        .unwrap_or_else(|| panic!("{text}"));
+    assert!(rule.contains("/[aA][cC][mM][eE](/.*)?$"), "{rule}");
+    // Linked to the drafts themselves: no carve-out at all.
+    fs::remove_file(app.join(".claude")).unwrap();
+    std::os::unix::fs::symlink(app.join(".ovra/extensions"), app.join(".claude")).unwrap();
+    let plan = Plan::agent(&setup, &profile, &root.line()).unwrap();
     assert_eq!(plan.drafts, None);
 }

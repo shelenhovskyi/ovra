@@ -1423,6 +1423,13 @@ async fn resume_interrupted(
     Ok((resumed, left))
 }
 
+/// Whether a session in `cwd` may change its extension drafts
+/// (`protected::DRAFTS_IN_WORK_DIR`) although `.ovra` is protected: only a
+/// worker in its own task copy (owner, 2026-12-06).
+pub(crate) fn writes_drafts(mode: SessionMode, cwd: &Path, root: &Path) -> bool {
+    mode == SessionMode::Isolated && cwd != root
+}
+
 /// What a session may touch in a sandbox. A worker reads its main
 /// repository's git folder, which its worktree's history lives in.
 /// `forward`: the ports of its work dir's servers (ADR 0008). The agent's
@@ -1444,7 +1451,7 @@ pub(crate) fn profile(
         work_dir: cwd.to_path_buf(),
         work_dir_read_only: mode == SessionMode::Research,
         // Its own task copy: where it builds extension drafts.
-        drafts: mode == SessionMode::Isolated && cwd != Path::new(&project.root),
+        drafts: writes_drafts(mode, cwd, Path::new(&project.root)),
         read: match mode {
             SessionMode::Isolated => vec![PathBuf::from(&project.root).join(".git")],
             // A second opinion in a worker's worktree reads its history too.
@@ -2210,7 +2217,25 @@ fn shutting_down() -> ProtocolError {
 
 #[cfg(test)]
 mod tests {
-    use super::task_title;
+    use std::path::Path;
+
+    use super::{task_title, writes_drafts};
+    use crate::protocol::agents::SessionMode;
+
+    #[test]
+    fn only_a_worker_in_its_own_copy_writes_extension_drafts() {
+        let (root, copy) = (Path::new("/p"), Path::new("/p/.ovra-copies/t1"));
+        for (mode, cwd, writes) in [
+            (SessionMode::Isolated, copy, true),
+            (SessionMode::Isolated, root, false),
+            (SessionMode::Direct, root, false),
+            (SessionMode::Direct, copy, false),
+            (SessionMode::Research, root, false),
+            (SessionMode::Research, copy, false),
+        ] {
+            assert_eq!(writes_drafts(mode, cwd, root), writes, "{mode:?} {cwd:?}");
+        }
+    }
 
     #[test]
     fn a_task_title_is_the_first_sentence_cut_at_a_word() {

@@ -584,3 +584,29 @@ fn a_worker_writes_its_extension_drafts_but_no_protected_name_in_them() {
     let plan = Plan::new(&setup, &research, &claude).unwrap();
     assert!(!plan.grants.iter().any(|(p, _)| *p == drafts));
 }
+
+#[test]
+fn what_else_is_protected_in_the_drafts_stays_so_or_ends_the_carve_out() {
+    let root = Root::new("drafts-held");
+    let work = root.dir("projects/app");
+    let drafts = root.dir("projects/app/.ovra/extensions");
+    let hooks = root.dir("projects/app/.ovra/extensions/acme/hooks");
+    let mut setup = root.setup(&["sys/bin"]);
+    setup.protected = &[".ovra"];
+    let ovra = work.join(".ovra");
+    // A hooks path inside the drafts gets its own deny, though `.ovra`
+    // covers it in the work dir's list.
+    let (at, inside) = crate::protected::drafts(&setup, &work, &[ovra.clone(), hooks.clone()])
+        .unwrap()
+        .unwrap();
+    assert_eq!((at, inside), (drafts.clone(), vec![hooks]));
+    // One at the drafts or above them: no carve-out.
+    for held in [drafts, work.clone()] {
+        let found = [ovra.clone(), held.clone()];
+        assert_eq!(
+            crate::protected::drafts(&setup, &work, &found).unwrap(),
+            None,
+            "{held:?}"
+        );
+    }
+}

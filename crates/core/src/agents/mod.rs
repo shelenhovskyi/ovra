@@ -1352,8 +1352,9 @@ impl AgentHost {
         let policy = crate::policy::access::for_task(policy, access);
         let cwd = cwd.ok_or(())?;
         // Its own task copy: where it may change its extension drafts.
-        let drafts =
-            mode == SessionMode::Isolated && core.root(&self.project).is_ok_and(|root| cwd != root);
+        let drafts = core
+            .root(&self.project)
+            .is_ok_and(|root| requests::writes_drafts(mode, &cwd, &root));
         // A worker across repositories: each linked copy's own rules too.
         let linked = crate::orchestration::linked_projects(&core, &self.session);
         let across = !linked.is_empty();

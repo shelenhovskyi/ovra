@@ -1308,3 +1308,30 @@ fn drafts_are_made_when_missing_and_never_through_a_link() {
     let plan = Plan::new(&setup, &second).unwrap();
     assert!(!plan.mounts.iter().any(|m| matches!(m, Mount::Rw(p) if p.starts_with(&elsewhere) || p.ends_with(".ovra/extensions"))));
 }
+
+#[test]
+fn what_git_keeps_read_only_in_the_drafts_stays_so_or_ends_the_carve_out() {
+    let root = Root::new("drafts-git");
+    let copy = root.dir("work/copy");
+    let drafts = root.dir("work/copy/.ovra/extensions");
+    let setup = root.setup("/usr/bin");
+    let ovra = copy.join(".ovra");
+    // `.ovra` itself holds the drafts: that is the carve-out.
+    assert!(!super::holds_drafts(&copy, std::slice::from_ref(&ovra)));
+    // A hooks path or an empty submodule at the drafts or above them
+    // ends it.
+    for at in [drafts.clone(), copy.clone()] {
+        assert!(
+            super::holds_drafts(&copy, &[ovra.clone(), at.clone()]),
+            "{at:?}"
+        );
+    }
+    // One inside stays read-only on top of the writable drafts, even
+    // though `.ovra` covers it in the work dir's own list.
+    let sub = root.dir("work/copy/.ovra/extensions/sub");
+    let hooks = root.dir("work/copy/.ovra/extensions/acme/hooks");
+    let found = [ovra.clone(), sub.clone(), hooks.clone(), drafts.clone()];
+    assert!(super::holds_drafts(&copy, &found));
+    let inside = super::protected_inside(&setup, &drafts, &[], &found[..3]).unwrap();
+    assert_eq!(inside, [hooks, sub]);
+}

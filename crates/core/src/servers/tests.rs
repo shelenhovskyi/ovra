@@ -293,6 +293,13 @@ async fn a_ready_server_is_granted_to_the_sessions_of_its_work_dir_only() {
     );
     assert_eq!(pods[1].0, worktree);
     assert!(pods[1].2.contains("fake-proxy:pod-2"), "{}", pods[1].2);
+    // A server writes no extension drafts, even in a worker's copy.
+    let drafts = f
+        .dev
+        .running
+        .lock()
+        .map(|r| r.values().any(|s| s.pod.profile.drafts));
+    assert_eq!(drafts.ok(), Some(false));
     let line = f.dev.running.lock().map(|r| r[&web.id].spec.line.clone());
     assert_eq!(
         line.map(|l| l.cwd).ok(),

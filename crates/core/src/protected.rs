@@ -238,9 +238,10 @@ pub(crate) fn in_drafts(path: &str) -> bool {
     !rest.is_empty()
         && ovra.eq_ignore_ascii_case(".ovra")
         && extensions.eq_ignore_ascii_case("extensions")
-        && !rest
-            .iter()
-            .any(|s| *s == ".." || s.eq_ignore_ascii_case(".git"))
+        // A shell may make a name with `$`, `` ` `` or `(` anything.
+        && !rest.iter().any(|s| {
+            *s == ".." || s.eq_ignore_ascii_case(".git") || s.contains(['$', '`', '('])
+        })
         && !is_marked(&rest.join("/"))
 }
 

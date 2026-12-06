@@ -462,7 +462,15 @@ impl Plan {
         } else {
             plan.write.push(work_dir.clone());
             plan.protect_work_dir(setup, &work_dir, &home);
-            if profile.drafts {
+            // No carve-out when anything protected other than `.ovra`
+            // holds the drafts (a hooks path, a submodule, a protected
+            // name's link to them).
+            let ovra = work_dir.join(".ovra");
+            let target = work_dir.join(ovra_core::protected::DRAFTS_IN_WORK_DIR);
+            let held = plan.protected.iter().any(|p| {
+                matches!(p, Pattern::Under(above) if *above != ovra && target.starts_with(above))
+            });
+            if profile.drafts && !held {
                 plan.drafts = drafts_folder(&work_dir)?;
             }
         }
@@ -1181,6 +1189,7 @@ fn cache_key(project: Option<&ProjectId>, work_dir: &Path) -> String {
 /// The extension drafts folder in a worker's own copy, made when missing
 /// (the agent cannot make it under the read-only `.ovra`); none when a
 /// part of it is a link or a file, whose writes Seatbelt would follow.
+/// What it makes stays: empty folders in the copy, which git does not see.
 fn drafts_folder(work_dir: &Path) -> Result<Option<PathBuf>> {
     let mut at = work_dir.to_path_buf();
     for part in ovra_core::protected::DRAFTS_IN_WORK_DIR.split('/') {

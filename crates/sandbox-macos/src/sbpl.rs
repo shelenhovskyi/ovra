@@ -230,12 +230,13 @@ pub(crate) fn profile(plan: &Plan) -> Result<String> {
         text.push_str("))\n");
     }
     // A worker's extension drafts, inside the protected `.ovra`: kept out
-    // only by what protects names in them, never by the folder above.
+    // by everything protected but `.ovra` itself, the folder above.
     if let Some(drafts) = &plan.drafts {
+        let ovra = drafts.parent();
         let mut kept_out = plan
             .protected
             .iter()
-            .filter(|p| !matches!(p, Pattern::Under(above) if drafts.starts_with(above)))
+            .filter(|p| !matches!(p, Pattern::Under(above) if Some(above.as_path()) == ovra))
             .map(regex)
             .collect::<Result<Vec<_>>>()?;
         kept_out.extend(never.iter().cloned());

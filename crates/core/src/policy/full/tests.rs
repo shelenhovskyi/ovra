@@ -1251,6 +1251,12 @@ fn a_worker_in_its_own_copy_changes_its_extension_drafts_unasked() {
             "Write",
             json!({"file_path": ".ovra/extensions/../servers.json"}),
         ),
+        // A shell's expansion may too.
+        ("Bash", bash("echo hi > .ovra/extensions/$X")),
+        (
+            "Bash",
+            bash("echo hi > .ovra/extensions/a/$(printf ../../servers.json)"),
+        ),
         // A wildcard may reach past the drafts.
         ("Bash", bash("touch .ovra/*/x")),
     ] {

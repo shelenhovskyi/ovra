@@ -411,8 +411,15 @@ impl Plan {
         // link in a read-only bind leads nowhere writable that the plan
         // does not already allow.
         let mut protected = Vec::new();
+        // The work dir's protected paths before any is dropped as inside
+        // another: the drafts carve-out must keep those inside it.
+        let mut in_work_dir = Vec::new();
         for dir in &writable_dirs {
-            protected.extend(protected_paths(setup, dir, &home, &hidden)?);
+            let found = protected_found(setup, dir, &home, &hidden)?;
+            if *dir == &work_dir {
+                in_work_dir.clone_from(&found);
+            }
+            protected.extend(kept_protected(found)?);
         }
         for (dir, _) in grants.iter().filter(|(_, write)| *write) {
             protected.extend(granted_protected(setup, dir, &hidden)?);
@@ -433,7 +440,9 @@ impl Plan {
         // A worker's extension drafts: writable under the protected
         // `.ovra`, the protected names inside them read-only again. What
         // is made for them goes first, so `.ovra` empties after it.
-        let drafts = match profile.drafts && !read_only {
+        // No carve-out when anything protected other than `.ovra` holds
+        // the drafts folder (a hooks path, a submodule there).
+        let drafts = match profile.drafts && !read_only && !holds_drafts(&work_dir, &in_work_dir) {
             true => drafts_folder(&work_dir)?,
             false => None,
         };
@@ -448,7 +457,7 @@ impl Plan {
         drop(held);
         plan.record = Some(record);
         let in_drafts = match &drafts {
-            Some(d) => protected_inside(setup, d, &hidden)?,
+            Some(d) => protected_inside(setup, d, &hidden, &in_work_dir)?,
             None => Vec::new(),
         };
         plan.protect(protected);
@@ -1347,7 +1356,7 @@ fn real(path: &Path) -> Result<PathBuf> {
 /// `work_dir` that git includes. A protected path that is a link is
 /// refused: the link's name is what claude and git look up, and it could
 /// be replaced; binding its target would not stop that.
-fn protected_paths(
+fn protected_found(
     setup: &Setup,
     work_dir: &Path,
     home: &Path,
@@ -1377,12 +1386,29 @@ fn protected_paths(
     for (path, folder) in made {
         found.extend(made_inside(work_dir, &path, folder)?);
     }
-    kept_protected(found)
+    Ok(found)
 }
 
-/// The protected names at any depth in `dir` (`**/` patterns and `.git`),
-/// for a writable folder inside a protected one.
-fn protected_inside(setup: &Setup, dir: &Path, hidden: &[PathBuf]) -> Result<Vec<PathBuf>> {
+/// Whether a protected path of the work dir (`found`, none dropped yet)
+/// other than `.ovra` itself is the drafts folder or holds it.
+fn holds_drafts(work_dir: &Path, found: &[PathBuf]) -> bool {
+    let drafts = work_dir.join(ovra_core::protected::DRAFTS_IN_WORK_DIR);
+    let ovra = work_dir.join(".ovra");
+    let real = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    found
+        .iter()
+        .any(|p| *p != ovra && (drafts.starts_with(p) || real(&drafts).starts_with(real(p))))
+}
+
+/// The protected paths in `dir`, a writable folder inside a protected
+/// one: the protected names at any depth (`**/` patterns and `.git`) and
+/// those of the work dir's (`found`) in it.
+fn protected_inside(
+    setup: &Setup,
+    dir: &Path,
+    hidden: &[PathBuf],
+    found: &[PathBuf],
+) -> Result<Vec<PathBuf>> {
     let mut deep = vec![".git"];
     deep.extend(
         setup
@@ -1391,9 +1417,13 @@ fn protected_inside(setup: &Setup, dir: &Path, hidden: &[PathBuf]) -> Result<Vec
             .iter()
             .filter_map(|p| p.strip_prefix("**/")),
     );
-    let mut found = Vec::new();
-    walk(dir, &deep, hidden, &mut found)?;
-    kept_protected(found)
+    let mut inside: Vec<PathBuf> = found
+        .iter()
+        .filter(|p| p.starts_with(dir) && *p != dir)
+        .cloned()
+        .collect();
+    walk(dir, &deep, hidden, &mut inside)?;
+    kept_protected(inside)
 }
 
 /// The drafts folder ([`ovra_core::protected::DRAFTS_IN_WORK_DIR`]) of

@@ -17,10 +17,11 @@ use crate::plan::real;
 const WALK_LIMIT: usize = 500_000;
 
 /// Every protected path in `work_dir` that exists, after making the
-/// missing folders of `made`, so that the agent cannot create one. Sorted,
-/// without paths inside another one. A protected path that is a link or a
-/// junction refuses the session: its name could be replaced.
-pub(crate) fn paths(setup: &Setup, work_dir: &Path, made: &[&str]) -> Result<Vec<PathBuf>> {
+/// missing folders of `made`, so that the agent cannot create one,
+/// resolved; [`kept`] drops those inside another one. A protected path
+/// that is a link or a junction refuses the session: its name could be
+/// replaced.
+pub(crate) fn found(setup: &Setup, work_dir: &Path, made: &[&str]) -> Result<Vec<PathBuf>> {
     let mut found = vec![work_dir.join(".git")];
     let mut deep = vec![".git"];
     for pattern in setup.protected {
@@ -55,6 +56,11 @@ pub(crate) fn paths(setup: &Setup, work_dir: &Path, made: &[&str]) -> Result<Vec
         }
         protected.push(real(&path)?);
     }
+    Ok(protected)
+}
+
+/// Of `protected`, sorted, those not inside another one.
+pub(crate) fn kept(mut protected: Vec<PathBuf>) -> Vec<PathBuf> {
     protected.sort();
     let mut kept: Vec<PathBuf> = Vec::new();
     for path in protected {
@@ -62,14 +68,30 @@ pub(crate) fn paths(setup: &Setup, work_dir: &Path, made: &[&str]) -> Result<Vec
             kept.push(path);
         }
     }
-    Ok(kept)
+    kept
 }
 
 /// A worker's extension drafts folder in `work_dir`
 /// ([`ovra_core::protected::DRAFTS_IN_WORK_DIR`]), made when missing, and
-/// the protected names at any depth in it; `None` when a folder on the
-/// way is a link, a junction or not a folder.
-pub(crate) fn drafts(setup: &Setup, work_dir: &Path) -> Result<Option<(PathBuf, Vec<PathBuf>)>> {
+/// the protected paths in it: the names at any depth and those of the
+/// work dir's (`found`). `None` when a folder on the way is a link, a
+/// junction or not a folder, or when anything of `found` but `.ovra`
+/// holds the drafts (a hooks path there). What it makes stays: empty
+/// folders in the copy, which git does not see.
+pub(crate) fn drafts(
+    setup: &Setup,
+    work_dir: &Path,
+    found: &[PathBuf],
+) -> Result<Option<(PathBuf, Vec<PathBuf>)>> {
+    let ovra = real(&work_dir.join(".ovra")).unwrap_or_else(|_| work_dir.join(".ovra"));
+    let target = work_dir.join(ovra_core::protected::DRAFTS_IN_WORK_DIR);
+    let target_real = real(&target).unwrap_or_else(|_| target.clone());
+    if found
+        .iter()
+        .any(|p| *p != ovra && (target.starts_with(p) || target_real.starts_with(p)))
+    {
+        return Ok(None);
+    }
     let mut at = work_dir.to_path_buf();
     for part in ovra_core::protected::DRAFTS_IN_WORK_DIR.split('/') {
         at.push(part);
@@ -83,10 +105,15 @@ pub(crate) fn drafts(setup: &Setup, work_dir: &Path) -> Result<Option<(PathBuf, 
     let mut deep = vec![".git"];
     deep.extend(setup.protected.iter().filter_map(|p| p.strip_prefix("**/")));
     let hidden = [real(&setup.data_dir).unwrap_or_else(|_| setup.data_dir.clone())];
-    let mut found = Vec::new();
-    walk(&at, &deep, &hidden, &mut found)?;
-    let mut inside = Vec::new();
-    for path in found {
+    let mut walked = Vec::new();
+    walk(&at, &deep, &hidden, &mut walked)?;
+    let at = real(&at)?;
+    let mut inside: Vec<PathBuf> = found
+        .iter()
+        .filter(|p| p.starts_with(&at) && **p != at)
+        .cloned()
+        .collect();
+    for path in walked {
         let Ok(meta) = fs::symlink_metadata(&path) else {
             continue;
         };
@@ -98,7 +125,7 @@ pub(crate) fn drafts(setup: &Setup, work_dir: &Path) -> Result<Option<(PathBuf, 
         }
         inside.push(real(&path)?);
     }
-    Ok(Some((real(&at)?, inside)))
+    Ok(Some((at, inside)))
 }
 
 /// A symbolic link, or on Windows any reparse point (a junction is not a
