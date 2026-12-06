@@ -2,13 +2,24 @@
 // The reply box at the foot of a conversation: one line that grows with what
 // is typed, up to a few, and a round Send beside it. It sits under the
 // conversation, never over it (Screen's foot), and rises with the keyboard.
+// `extra` goes between the box and Send.
+import type { Snippet } from "svelte";
+
 let {
   value = $bindable(""),
   label,
   placeholder,
   busy = false,
   onsend,
-}: { value?: string; label: string; placeholder: string; busy?: boolean; onsend: () => void } = $props();
+  extra,
+}: {
+  value?: string;
+  label: string;
+  placeholder: string;
+  busy?: boolean;
+  onsend: () => void;
+  extra?: Snippet;
+} = $props();
 
 let field = $state<HTMLTextAreaElement>();
 
@@ -28,6 +39,7 @@ function submit(event: SubmitEvent): void {
 
 <form class="compose" onsubmit={submit}>
   <textarea bind:this={field} aria-label={label} {placeholder} rows="1" bind:value></textarea>
+  {@render extra?.()}
   <button type="submit" class="send" aria-label="Send" title="Send" aria-disabled={busy || !value.trim()}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
   </button>

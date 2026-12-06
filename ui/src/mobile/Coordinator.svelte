@@ -24,6 +24,8 @@ const thinking = $derived(phone.coordinator.answering(project).length > 0);
 const partial = $derived(phone.coordinator.partial(project));
 let text = $state("");
 let sending = $state(false);
+/** The next task asks before each step: a phone may lower a task's level, never raise it. */
+let askFirst = $state(false);
 
 $effect(() => {
   if (project && phone.status === "open") phone.coordinator.watch(project);
@@ -42,7 +44,7 @@ async function send(): Promise<void> {
   const said = text.trim();
   if (!said || sending || !project) return;
   sending = true;
-  if (await phone.tell(project, said)) text = "";
+  if (await phone.tell(project, said, askFirst)) text = "";
   sending = false;
 }
 
@@ -69,7 +71,17 @@ function pick(event: Event): void {
 {/snippet}
 
 {#snippet foot()}
-  <Compose label="Message" placeholder="Tell the Coordinator…" busy={sending} bind:value={text} onsend={() => void send()} />
+  <Compose label="Message" placeholder="Tell the Coordinator…" busy={sending} bind:value={text} onsend={() => void send()}>
+    {#snippet extra()}
+      <button
+        type="button"
+        class="ask-first"
+        aria-pressed={askFirst}
+        title="A task it starts asks before each step"
+        onclick={() => (askFirst = !askFirst)}>Ask first</button
+      >
+    {/snippet}
+  </Compose>
 {/snippet}
 
 <Screen {top} foot={project ? foot : undefined} stick>
@@ -174,5 +186,18 @@ function pick(event: Event): void {
   }
   .error {
     color: var(--danger);
+  }
+  .ask-first {
+    flex: none;
+    height: max(44px, 2.75rem);
+    padding: 0 var(--sp-3);
+    border-radius: 1.375rem;
+    border: 1px solid var(--separator);
+    background: var(--s1);
+    color: var(--text-2);
+  }
+  .ask-first[aria-pressed="true"] {
+    color: var(--accent);
+    border-color: var(--accent);
   }
 </style>

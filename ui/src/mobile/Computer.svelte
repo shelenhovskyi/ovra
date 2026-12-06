@@ -1,12 +1,14 @@
 <script lang="ts">
 // The computer this phone is paired with: keep awake, how many agents work
-// against the limit, notifications, and Forget this phone.
+// against the limit, notifications with quiet hours, Stop all tasks, and
+// Forget this phone.
 import { onMount } from "svelte";
 import type { KeepAwakeMode } from "../lib/protocol";
 import { waitingTasks } from "../needs/queue";
 import Header from "./Header.svelte";
-import { errorText, type Phone } from "./phone.svelte";
+import { errorText, type Phone, utcOffset } from "./phone.svelte";
 import { browserPushSupport, pushOn, turnPushOff, turnPushOn, unsubscribeHere } from "./push";
+import { clock, minutes } from "./quiet";
 import Screen from "./Screen.svelte";
 import { groupTasks, phoneNeeds, phoneTasks } from "./tasks";
 
@@ -24,6 +26,10 @@ let pushBusy = $state(false);
 let pushError = $state<string | null>(null);
 let confirming = $state(false);
 let forgetError = $state<string | null>(null);
+
+let stopping = $state(false);
+let stopped = $state<string | null>(null);
+const NIGHT = { from: 23 * 60, to: 8 * 60 };
 
 /** Projects where agents work or wait now. */
 const working = $derived(
@@ -65,6 +71,27 @@ async function togglePush(): Promise<void> {
     pushError = `Notifications could not be changed: ${errorText(err)}`;
   }
   pushBusy = false;
+}
+
+async function stopAll(): Promise<void> {
+  stopping = true;
+  const n = await phone.stopAll();
+  stopping = false;
+  stopped = n === null ? null : n === 1 ? "1 task stopped." : `${n} tasks stopped.`;
+}
+
+function toggleQuiet(): void {
+  void phone.setQuiet(phone.quiet ? null : { ...NIGHT, offset: utcOffset() });
+}
+
+function changeQuiet(end: "from" | "to", event: Event): void {
+  const input = event.currentTarget as HTMLInputElement;
+  const at = minutes(input.value);
+  if (!phone.quiet) return;
+  const next = { ...phone.quiet, [end]: at ?? phone.quiet[end], offset: utcOffset() };
+  // An empty field or a window of no length keeps the hours as they were.
+  if (at === null || next.from === next.to) input.value = clock(phone.quiet[end]);
+  else void phone.setQuiet(next);
 }
 
 async function forget(): Promise<void> {
@@ -145,6 +172,33 @@ async function forget(): Promise<void> {
   {#if pushError}<p class="error" role="alert">{pushError}</p>{/if}
 </section>
 
+{#if notifying && phone.quiet !== undefined}
+  <section aria-labelledby="quiet">
+    <h2 class="group-title" id="quiet">Quiet hours</h2>
+    <ul class="island">
+      <li>
+        <label class="choice">
+          <span>No notifications at night</span>
+          <input type="checkbox" role="switch" checked={phone.quiet !== null} onchange={toggleQuiet} />
+        </label>
+      </li>
+      {#if phone.quiet}
+        <li class="choice">
+          <label class="time">From <input type="time" value={clock(phone.quiet.from)} onchange={(e) => changeQuiet("from", e)} /></label>
+          <label class="time">to <input type="time" value={clock(phone.quiet.to)} onchange={(e) => changeQuiet("to", e)} /></label>
+        </li>
+      {/if}
+    </ul>
+  </section>
+{/if}
+
+{#if working.length > 0}
+  <button type="button" class="btn danger wide" disabled={stopping} data-testid="stop-all" onclick={() => void stopAll()}
+    >Stop all tasks</button
+  >
+{/if}
+{#if stopped}<p class="fine note" role="status">{stopped}</p>{/if}
+
 <section aria-labelledby="this-phone">
   <h2 class="group-title" id="this-phone">This phone</h2>
   <p class="fine note">Paired as {name}.</p>
@@ -202,6 +256,15 @@ async function forget(): Promise<void> {
     height: 22px;
     accent-color: var(--accent);
     flex: none;
+  }
+  .time {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+  .choice .time input {
+    width: auto;
+    height: auto;
   }
   .note {
     margin: var(--sp-2) var(--sp-4) 0;
