@@ -469,18 +469,27 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
   .grow {
     flex: 1;
   }
-  /* Folded (rail): glyphs alone, centred; the words stay for screen readers and in each row's tooltip. */
+  /* Folded (rail): the glyphs stay where they were and the words fade out
+     (owner, 2026-12-06), so rows keep their place and height and folding only
+     narrows the list. The words stay for screen readers and in each row's tooltip. */
   .rail .coordinator,
   .rail .foot .row,
-  .rail :global(.row.row.row) {
-    justify-content: center;
-    padding-inline: var(--sp-1);
+  .rail :global(.row.row.row),
+  .rail :global(.head .who),
+  .rail :global(.done) {
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .text,
+  .grow,
+  nav :global(:is(.row .text, .row .name, .row .word, .head .two, .done .count, .group)) {
+    transition: opacity var(--dur-2) var(--ease-out);
   }
   .rail .text,
   .rail .grow,
-  .rail :global(.row .text),
-  .rail :global(.row .name),
-  .rail :global(.row .word),
+  .rail :global(:is(.row .text, .row .name, .row .word, .head .two, .done .count, .group)) {
+    opacity: 0;
+  }
   .rail :global(.row .steps) {
     position: absolute;
     width: 1px;
@@ -489,11 +498,11 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .rail :global(.group),
-  .rail :global(.empty),
-  .rail :global(.head .two),
-  .rail :global(.head .fold),
-  .rail :global(.head .more) {
+  .rail :global(.head .end) {
+    position: absolute;
+    visibility: hidden;
+  }
+  .rail :global(.empty) {
     display: none;
   }
   /* Forced colours drop the fill and the ring: the open Coordinator row keeps an outline in Highlight. */
