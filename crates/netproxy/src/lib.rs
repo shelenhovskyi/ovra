@@ -11,6 +11,9 @@
 //! An extension's background run gets a proxy of its own
 //! (`NetProxy::start_hosts`): CONNECT to port 443 of exactly its hosts,
 //! no base list and no secrets.
+//! A session's agent browser gets a door of its own on the session's proxy
+//! (`NetProxy::browser`): the same base, project list and grants, kept in
+//! step, no secrets, plus the sites the person allowed that browser alone.
 //! Without TLS inspection it cannot see inside a tunnel.
 //!
 //! Contract: `ovra_core::services::NetProxy`; fake:
@@ -82,15 +85,57 @@ struct Running {
     task: JoinHandle<()>,
     /// The socket's own folder (Unix).
     socket: Option<PathBuf>,
+    /// The session's agent browser's door, once opened.
+    browser: Option<Door>,
+    /// The sites the person allowed the session's browser alone.
+    own: Vec<AllowedHost>,
 }
 
 impl Running {
+    fn end(self) {
+        if let Some(door) = self.browser {
+            door.end();
+        }
+        self.task.abort();
+        if let Some(folder) = self.socket {
+            let _ = std::fs::remove_dir_all(folder);
+        }
+    }
+}
+
+/// The door of a session's proxy for its agent browser: its own listener
+/// and rules, whose project list is the session's plus `own`.
+#[derive(Debug)]
+struct Door {
+    net: Arc<SessionNet>,
+    task: JoinHandle<()>,
+    socket: Option<PathBuf>,
+    address: String,
+}
+
+impl Door {
     fn end(self) {
         self.task.abort();
         if let Some(folder) = self.socket {
             let _ = std::fs::remove_dir_all(folder);
         }
     }
+
+    /// The session's project list and the browser's own sites, for its rules.
+    fn set(&self, project: &[AllowedHost], own: &[AllowedHost]) {
+        self.net
+            .rules
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .project = with_own(project, own);
+    }
+}
+
+/// `project` and the sites of `own` it does not list.
+fn with_own(project: &[AllowedHost], own: &[AllowedHost]) -> Vec<AllowedHost> {
+    let mut hosts = project.to_vec();
+    hosts.extend(own.iter().filter(|h| !project.contains(h)).cloned());
+    hosts
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -301,7 +346,13 @@ impl NetProxies {
             net.clone(),
             self.connections.clone(),
         ));
-        let running = Running { net, task, socket };
+        let running = Running {
+            net,
+            task,
+            socket,
+            browser: None,
+            own: Vec::new(),
+        };
         let mut all = lock(&self.running);
         if all.contains_key(&session) {
             drop(all);
@@ -415,6 +466,9 @@ impl NetProxy for NetProxies {
 
     fn update(&self, session: &SessionId, allow: Allowlist) {
         if let Some(running) = lock(&self.running).get(session) {
+            if let Some(door) = &running.browser {
+                door.set(&allow.hosts, &running.own);
+            }
             running
                 .net
                 .rules
@@ -426,10 +480,102 @@ impl NetProxy for NetProxies {
 
     fn grant(&self, session: &SessionId, grants: Vec<LoopbackGrant>) {
         if let Some(running) = lock(&self.running).get(session) {
-            running
+            let grants = Arc::new(serve::grants(grants));
+            if let Some(door) = &running.browser {
+                door.net.grants.send_replace(grants.clone());
+            }
+            running.net.grants.send_replace(grants);
+        }
+    }
+
+    fn browser(&self, session: &SessionId) -> BoxFuture<'_, Result<NetStarted>> {
+        let session = session.clone();
+        Box::pin(async move {
+            let missing = || {
+                ProtocolError::new(
+                    ErrorCode::NotFound,
+                    format!("session {} has no netproxy", session.0),
+                )
+            };
+            let open = |running: &Running| {
+                running.browser.as_ref().map(|door| NetStarted {
+                    address: door.address.clone(),
+                    ca_bundle: None,
+                })
+            };
+            {
+                let all = lock(&self.running);
+                let running = all.get(&session).ok_or_else(missing)?;
+                if let Some(started) = open(running) {
+                    return Ok(started);
+                }
+            }
+            let (listener, address, socket) = bind(&self.dir).await?;
+            let mut all = lock(&self.running);
+            let running = match all.get_mut(&session) {
+                Some(running) if running.browser.is_none() => running,
+                // Stopped meanwhile, or another call opened the door first.
+                found => {
+                    let started = found.and_then(|r| open(r));
+                    drop(all);
+                    if let Some(folder) = socket {
+                        let _ = std::fs::remove_dir_all(folder);
+                    }
+                    return started.ok_or_else(missing);
+                }
+            };
+            let mut rules = running
                 .net
-                .grants
-                .send_replace(Arc::new(serve::grants(grants)));
+                .rules
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            rules.project = with_own(&rules.project, &running.own);
+            let net = Arc::new(SessionNet {
+                rules: RwLock::new(rules),
+                reporter: running.net.reporter.clone(),
+                // Never the session's secrets: a page could read what they add.
+                bound: None,
+                grants: tokio::sync::watch::Sender::new(running.net.grants.borrow().clone()),
+                tunnels_only: false,
+            });
+            let task = tokio::spawn(accept(
+                listener,
+                self.shared.clone(),
+                net.clone(),
+                self.connections.clone(),
+            ));
+            running.browser = Some(Door {
+                net,
+                task,
+                socket,
+                address: address.clone(),
+            });
+            Ok(NetStarted {
+                address,
+                ca_bundle: None,
+            })
+        })
+    }
+
+    fn allow_browser(&self, session: &SessionId, site: AllowedHost) {
+        let mut all = lock(&self.running);
+        let Some(running) = all.get_mut(session) else {
+            return;
+        };
+        if running.own.contains(&site) {
+            return;
+        }
+        running.own.push(site);
+        if let Some(door) = &running.browser {
+            let project = running
+                .net
+                .rules
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .project
+                .clone();
+            door.set(&project, &running.own);
         }
     }
 

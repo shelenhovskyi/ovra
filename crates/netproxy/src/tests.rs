@@ -715,6 +715,113 @@ async fn each_session_gets_a_socket_that_follows_updates_and_closes_on_stop() {
     assert!(!dir.exists());
 }
 
+/// The browser's door: the session's list and grants, kept in step, plus
+/// the sites the person allowed that browser alone, which the session's
+/// own socket never reaches; it closes with the session's proxy.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_sessions_browser_reaches_its_own_sites_and_the_session_does_not() {
+    use tokio::net::UnixStream;
+
+    let proxies = NetProxies::new(
+        &|_| None,
+        Arc::new(
+            web()
+                .name("example.com", &["93.184.216.34"])
+                .name("www.example.com", &["93.184.216.34"]),
+        ),
+        Arc::new(ovra_core::fakes::MemorySecrets::default()),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let core = Core::new("test");
+    let session = SessionId("s1".into());
+    let reporter = NetReporter::new(ProjectId("p1".into()), session.clone(), core.sink());
+    let site = |host: &str, port| AllowedHost {
+        host: host.into(),
+        port,
+    };
+    let allow = |hosts: Vec<AllowedHost>| Allowlist { hosts };
+    // No session, no door.
+    assert!(proxies.browser(&session).await.is_err());
+    let agent = proxies
+        .start(
+            session.clone(),
+            Some(AgentKind::Claude),
+            allow(vec![site("crates.io", None)]),
+            reporter,
+            Vec::new(),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("{e}"))
+        .address;
+    // Allowed before the door opens: kept for it.
+    proxies.allow_browser(&session, site("example.com", Some(443)));
+    let door = proxies
+        .browser(&session)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(door.ca_bundle, None);
+    let again = proxies.browser(&session).await.map(|d| d.address);
+    assert_eq!(again.as_deref().ok(), Some(door.address.as_str()));
+    let status = |address: String, target: &'static str| async move {
+        let mut stream = UnixStream::connect(&address)
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        let request = format!("CONNECT {target} HTTP/1.1\r\n\r\n");
+        stream
+            .write_all(request.as_bytes())
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        let mut buf = vec![0u8; 12];
+        stream
+            .read_exact(&mut buf)
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        String::from_utf8_lossy(&buf).into_owned()
+    };
+    let browser = door.address.clone();
+    assert_eq!(
+        status(browser.clone(), "example.com:443").await,
+        "HTTP/1.1 200"
+    );
+    assert_eq!(
+        status(browser.clone(), "crates.io:443").await,
+        "HTTP/1.1 200"
+    );
+    // Only the exact host and port the person allowed.
+    assert_eq!(
+        status(browser.clone(), "www.example.com:443").await,
+        "HTTP/1.1 403"
+    );
+    assert_eq!(
+        status(browser.clone(), "example.com:80").await,
+        "HTTP/1.1 403"
+    );
+    assert_eq!(
+        status(agent.clone(), "example.com:443").await,
+        "HTTP/1.1 403"
+    );
+    // A site allowed while the door is open; the project's list follows.
+    proxies.allow_browser(&session, site("www.example.com", Some(443)));
+    assert_eq!(
+        status(browser.clone(), "www.example.com:443").await,
+        "HTTP/1.1 200"
+    );
+    proxies.update(&session, allow(vec![]));
+    assert_eq!(
+        status(browser.clone(), "crates.io:443").await,
+        "HTTP/1.1 403"
+    );
+    assert_eq!(
+        status(browser.clone(), "example.com:443").await,
+        "HTTP/1.1 200"
+    );
+    assert_eq!(status(agent, "www.example.com:443").await, "HTTP/1.1 403");
+    proxies.stop(&session);
+    assert!(UnixStream::connect(&browser).await.is_err());
+    assert!(proxies.browser(&session).await.is_err());
+}
+
 fn corp_proxy() -> Upstream {
     Upstream::from_env(&|name: &str| match name {
         "HTTPS_PROXY" => Some("http://proxy.corp:3128".to_owned()),
