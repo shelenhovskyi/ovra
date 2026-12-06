@@ -198,6 +198,10 @@ pub struct ExtRow {
     pub sentences: Vec<String>,
     /// Whether its switch is on; never for one that is not `ready`.
     pub on: bool,
+    /// A live draft an agent makes in a task's copy, on only in that
+    /// task's project.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub draft: bool,
     /// Whether it is off in the project `ext.list` asked for.
     pub off_here: bool,
     pub state: ExtState,
@@ -302,6 +306,7 @@ mod tests {
     #[test]
     fn wire_format_is_stable() {
         let row = ExtRow {
+            draft: false,
             id: "acme.csv-table".into(),
             name: "CSV table".into(),
             version: "1.2.0".into(),
@@ -336,6 +341,7 @@ mod tests {
             ],
         };
         let broken = ExtRow {
+            draft: false,
             id: "acme.gone".into(),
             name: "acme.gone".into(),
             version: String::new(),

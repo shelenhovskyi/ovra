@@ -43,9 +43,13 @@ pub(crate) fn server_name(id: &str) -> String {
     format!("{SERVER_PREFIX}{}", id.replace('.', "_"))
 }
 
-/// The folder extension `id` was copied into.
-fn folder(core: &Core, id: &str) -> Option<PathBuf> {
-    Some(core.data_dir()?.join("extensions").join(id))
+/// The folder `ext` is read from: the one Ovra copied it into, or a live
+/// draft's own.
+fn folder(core: &Core, ext: &AcceptedExt) -> Option<PathBuf> {
+    match &ext.draft {
+        Some(draft) => Some(draft.folder.clone()),
+        None => Some(core.data_dir()?.join("extensions").join(&ext.manifest.id)),
+    }
 }
 
 /// `args` with `${ext}` read as `folder`.
@@ -68,9 +72,16 @@ pub(crate) fn gets_tools(agent: AgentKind, mode: SessionMode, role: Option<ToolR
 /// The MCP servers the extensions on in `project` give a session: their
 /// tools as Ovra's in-process server, their own servers as stdio. The
 /// caller checks [`gets_tools`] first.
-pub(crate) async fn for_session(core: &Core, project: &ProjectId) -> Vec<ProjectServer> {
+pub(crate) async fn for_session(
+    core: &Core,
+    project: &ProjectId,
+    session: &SessionId,
+) -> Vec<ProjectServer> {
     let mut servers = Vec::new();
     for ext in on_in(core, project).await {
+        if !reaches(&ext, session) {
+            continue;
+        }
         let id = &ext.manifest.id;
         if !ext.manifest.agent_tools.is_empty() {
             let name = server_name(id);
@@ -80,7 +91,7 @@ pub(crate) async fn for_session(core: &Core, project: &ProjectId) -> Vec<Project
                 tools_off: Vec::new(),
             });
         }
-        if let (Some(server), Some(folder)) = (&ext.manifest.agent_server, folder(core, id)) {
+        if let (Some(server), Some(folder)) = (&ext.manifest.agent_server, folder(core, &ext)) {
             servers.push(ProjectServer {
                 name: format!("{}{OWN_SUFFIX}", server_name(id)),
                 definition: json!({
@@ -112,13 +123,23 @@ pub(crate) fn reads(core: &Core, session: &SessionId, project: &ProjectId, tool:
     if !session_gets_tools(core, session, project) {
         return false;
     }
+    // A draft's files change under it: its tools always ask by the
+    // task's access, as the agent's own commands do.
     super::handle::on_in(core, project).into_iter().any(|e| {
-        server_name(&e.manifest.id) == server
+        e.draft.is_none()
+            && server_name(&e.manifest.id) == server
             && e.manifest
                 .agent_tools
                 .iter()
                 .any(|t| t.name == name && t.reads)
     })
+}
+
+/// Whether `ext` gives `session` its tools: a live draft only to the
+/// session that made it, whose files it is (ADR 0031, amendment
+/// 2026-12-06).
+fn reaches(ext: &AcceptedExt, session: &SessionId) -> bool {
+    ext.draft.as_ref().is_none_or(|d| d.session == *session)
 }
 
 /// Whether `session` runs in `project` and gets extensions' tools.
@@ -226,13 +247,17 @@ async fn extension(
     on_in(core, project)
         .await
         .into_iter()
-        .find(|e| server_name(&e.manifest.id) == server && !e.manifest.agent_tools.is_empty())
+        .find(|e| {
+            server_name(&e.manifest.id) == server
+                && !e.manifest.agent_tools.is_empty()
+                && reaches(e, session)
+        })
         .ok_or_else(|| format!("no extension on in this project answers {server}"))
 }
 
 /// Runs tool `name` of `server` for `session` with the agent's
 /// `arguments`: the output, as untrusted text, or why it did not run.
-async fn call(
+pub(super) async fn call(
     core: &Core,
     session: &SessionId,
     project: &ProjectId,
@@ -248,13 +273,25 @@ async fn call(
         .find(|t| t.name == name)
         .ok_or_else(|| format!("unknown tool: {name}"))?;
     let values = inputs(tool, arguments)?;
-    let folder = folder(core, &ext.manifest.id).ok_or("Ovra keeps no data here")?;
+    let folder = folder(core, &ext).ok_or("Ovra keeps no data here")?;
     let args = fill(&tool.run, &values, &folder);
     let origin = format!("{} {}", ext.manifest.name, tool.name);
-    let own_files = tool.run.args.iter().any(|a| a.contains(EXT_PLACEHOLDER));
+    // A draft's folder is in the task's copy, which the sandbox shows.
+    let own_files =
+        ext.draft.is_none() && tool.run.args.iter().any(|a| a.contains(EXT_PLACEHOLDER));
     let (code, output, cut) = run(core, session, &tool.run.program, args, own_files)
         .await
         .map_err(|e| e.message)?;
+    if ext.draft.is_some() {
+        super::drafts::ran(
+            core,
+            project,
+            &ext.manifest.id,
+            &format!("tool {}", tool.name),
+            &output,
+            code,
+        );
+    }
     let status = match code {
         Some(0) => String::new(),
         Some(code) => format!("It exited with {code}.\n"),

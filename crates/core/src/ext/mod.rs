@@ -8,6 +8,7 @@ mod accepted;
 pub(crate) mod agent_side;
 pub(crate) mod background;
 mod commands;
+mod drafts;
 pub(crate) mod handle;
 mod manifest;
 mod reach;
@@ -18,7 +19,7 @@ mod settings;
 mod tools;
 mod words;
 
-pub use accepted::{Accepted, AcceptedExt};
+pub use accepted::{Accepted, AcceptedExt, Draft};
 pub use agent_side::SERVER_PREFIX as EXT_SERVER_PREFIX;
 pub use manifest::{
     AgentTool, Background, BackgroundRun, Command, EXT_PLACEHOLDER, Event, Formatter, InputKind,

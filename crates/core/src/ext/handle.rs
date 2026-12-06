@@ -26,6 +26,8 @@ pub(crate) struct State {
     pub(super) background: super::background::State,
     /// Runs of agent tools so far, for their log names.
     pub(super) runs: std::sync::atomic::AtomicU64,
+    /// The last runs of each extension, for `ext_logs`.
+    pub(super) recent: super::drafts::Recent,
 }
 
 /// What `ext.remove` dropped in this run, for `ext.undo_remove`: the
@@ -40,11 +42,17 @@ impl State {
             screens: Mutex::default(),
             background: super::background::State::new(netproxy),
             runs: std::sync::atomic::AtomicU64::new(0),
+            recent: super::drafts::Recent::default(),
         }
     }
 
     pub(super) fn service(&self) -> &dyn Extensions {
         self.service.as_ref()
+    }
+
+    /// Held while the accepted record is read, changed and written back.
+    pub(super) fn lock_changing(&self) -> std::sync::MutexGuard<'_, Removed> {
+        self.changing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -128,7 +136,13 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
         ExtRequest::Inspect { folder } => {
             let bare = Bare::of(core);
             let read = service.inspect(absolute(&folder)?)?;
-            let prior = service.accepted()?.extensions.remove(&read.manifest.id);
+            // A draft's reach was allowed for one project: adding it for
+            // every project asks again.
+            let prior = service
+                .accepted()?
+                .extensions
+                .remove(&read.manifest.id)
+                .filter(|p| p.draft.is_none());
             let m = &read.manifest;
             Ok((
                 Response::Ext(ExtResponse::Inspected(Inspected {
@@ -176,6 +190,7 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
                     unsandboxed,
                     failures: 0,
                     values,
+                    draft: None,
                 },
             );
             service.set_accepted(&accepted)?;
@@ -183,8 +198,15 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
             Ok((ok(), true))
         }
         ExtRequest::Remove { id } => {
-            service.remove(&id)?;
             let mut accepted = service.accepted()?;
+            // A draft's folder is the task's: nothing to move aside.
+            if accepted
+                .extensions
+                .get(&id)
+                .is_none_or(|r| r.draft.is_none())
+            {
+                service.remove(&id)?;
+            }
             let record = accepted.extensions.remove(&id);
             if record.is_some() {
                 service.set_accepted(&accepted)?;
@@ -199,7 +221,9 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
                     format!("{id} was not removed"),
                 ));
             };
-            service.undo_remove(&id)?;
+            if record.as_ref().is_none_or(|r| r.draft.is_none()) {
+                service.undo_remove(&id)?;
+            }
             if let Some(record) = record {
                 let mut accepted = service.accepted()?;
                 accepted.extensions.insert(id.clone(), record);
@@ -270,7 +294,7 @@ fn change(
     edit: impl FnOnce(&mut AcceptedExt) -> Result<(), ProtocolError>,
 ) -> Result<(), ProtocolError> {
     let mut accepted = service.accepted()?;
-    let listed = service.list().into_iter().find(|l| l.id == id);
+    let listed = listing(service, &accepted).into_iter().find(|l| l.id == id);
     let Some(ext) = accepted.extensions.get_mut(id) else {
         return Err(ProtocolError::new(
             ErrorCode::NotFound,
@@ -334,9 +358,11 @@ fn list(
     bare: Bare,
     screens: super::screens::ScreensHere,
 ) -> Result<Vec<ExtRow>, ProtocolError> {
-    let accepted = service.accepted()?.extensions;
-    Ok(service
-        .list()
+    let (all, listed, _) = fresh(service).ok_or_else(|| {
+        ProtocolError::new(ErrorCode::Unavailable, "Ovra cannot read its extensions")
+    })?;
+    let accepted = all.extensions;
+    Ok(listed
         .into_iter()
         .map(|ExtListed { id, read }| {
             let record = accepted.get(&id);
@@ -352,6 +378,7 @@ fn list(
                         .map(|r| super::settings::form(&m, &r.values))
                         .unwrap_or_default();
                     ExtRow {
+                        draft: record.is_some_and(|r| r.draft.is_some()),
                         background: background(&m),
                         needs_sandbox: bare.needs(&m),
                         unsandboxed: record.is_some_and(|r| r.unsandboxed),
@@ -369,6 +396,7 @@ fn list(
                     }
                 }
                 Err(problem) => ExtRow {
+                    draft: record.is_some_and(|r| r.draft.is_some()),
                     name: record.map_or_else(|| id.clone(), |r| r.manifest.name.clone()),
                     version: record
                         .map(|r| r.manifest.version.clone())
@@ -391,6 +419,72 @@ fn list(
         .collect())
 }
 
+/// What Ovra's extensions folder holds, then each live draft as read
+/// from its own folder now; a draft whose id changed reads as unreadable.
+fn listing(service: &dyn Extensions, accepted: &super::Accepted) -> Vec<ExtListed> {
+    let mut listed = service.list();
+    for (id, ext) in &accepted.extensions {
+        let Some(draft) = &ext.draft else { continue };
+        listed.retain(|l| &l.id != id);
+        let read = service
+            .inspect_draft(&draft.root, &draft.folder)
+            .map_err(|e| e.message)
+            .and_then(|f| {
+                if &f.manifest.id == id {
+                    Ok(f)
+                } else {
+                    Err(format!("its id is now {}", f.manifest.id))
+                }
+            });
+        listed.push(ExtListed {
+            id: id.clone(),
+            read,
+        });
+    }
+    listed
+}
+
+/// The person's choices and what is in each extension's folder now,
+/// read once. Takes each live draft's change that adds no reach (ADR
+/// 0031, amendment 2026-12-06): its new files and manifest stand for the
+/// accepted ones. One that adds reach stays as it was, off until the
+/// person allows it again. Whether any changed. The caller holds
+/// `changing`.
+fn fresh(service: &dyn Extensions) -> Option<(super::Accepted, Vec<ExtListed>, bool)> {
+    let mut accepted = service.accepted().ok()?;
+    let listed = listing(service, &accepted);
+    let mut changed = false;
+    for (id, ext) in accepted
+        .extensions
+        .iter_mut()
+        .filter(|(_, e)| e.draft.is_some())
+    {
+        let Some(Ok(folder)) = listed.iter().find(|l| &l.id == id).map(|l| &l.read) else {
+            continue;
+        };
+        if folder.hash != ext.hash && !adds_reach(&ext.manifest, &folder.manifest) {
+            ext.hash = folder.hash.clone();
+            ext.manifest = folder.manifest.clone();
+            changed = true;
+        }
+    }
+    let changed = changed && service.set_accepted(&accepted).is_ok();
+    Some((accepted, listed, changed))
+}
+
+/// [`fresh`] with `changing` held; tells the front end of a reload.
+fn reload(core: &Core) -> Option<(super::Accepted, Vec<ExtListed>)> {
+    let state = core.ext();
+    let (accepted, listed, changed) = {
+        let _changing = state.lock_changing();
+        fresh(state.service())?
+    };
+    if changed {
+        core.emit(ExtEvent::Changed);
+    }
+    Some((accepted, listed))
+}
+
 /// The extensions on in `project` now: their switch is on, they are not
 /// off there, their files are the ones the person added and the project
 /// is trusted. Levels 2 and 3 and background runs ask this. It hashes
@@ -406,9 +500,9 @@ pub(crate) fn on_in(core: &Core, project: &ProjectId) -> Vec<AcceptedExt> {
 /// added, whatever the project. It hashes the extension's files: call it
 /// off the async threads.
 pub(super) fn ready(core: &Core, id: &str) -> Option<AcceptedExt> {
-    let service = core.ext().service.as_ref();
-    let ext = service.accepted().ok()?.extensions.remove(id)?;
-    let listed = service.list().into_iter().find(|l| l.id == id)?;
+    let (accepted, listed) = reload(core)?;
+    let listed = listed.into_iter().find(|l| l.id == id)?;
+    let ext = accepted.extensions.get(id)?.clone();
     let hash = listed.read.ok()?.hash;
     (ext.on && hash == ext.hash).then_some(ext)
 }
@@ -439,12 +533,10 @@ pub(super) fn count_failure(core: &Core, id: &str, failed: bool) -> bool {
 /// [`on_in`] for any project, trusted or not: for screens (level 4),
 /// which see only the one file they opened.
 pub(crate) fn on_here(core: &Core, project: &ProjectId) -> Vec<AcceptedExt> {
-    let service = core.ext().service.as_ref();
-    let Ok(accepted) = service.accepted() else {
+    let Some((accepted, listed)) = reload(core) else {
         return Vec::new();
     };
-    let hashes: BTreeMap<String, String> = service
-        .list()
+    let hashes: BTreeMap<String, String> = listed
         .into_iter()
         .filter_map(|l| l.read.ok().map(|f| (l.id, f.hash)))
         .collect();
@@ -452,7 +544,10 @@ pub(crate) fn on_here(core: &Core, project: &ProjectId) -> Vec<AcceptedExt> {
         .extensions
         .into_iter()
         .filter(|(id, ext)| {
-            ext.on && !ext.off_in.contains(project) && hashes.get(id) == Some(&ext.hash)
+            ext.on
+                && !ext.off_in.contains(project)
+                && ext.draft.as_ref().is_none_or(|d| d.project == *project)
+                && hashes.get(id) == Some(&ext.hash)
         })
         .map(|(_, ext)| ext)
         .collect()

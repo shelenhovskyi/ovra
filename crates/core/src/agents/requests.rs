@@ -1599,7 +1599,7 @@ async fn run(
             // 2026-12-06), after the project's: a name both use is the
             // project's, which may not start with `ext_`.
             if crate::ext::agent_side::gets_tools(agent, mode, launch.tools) {
-                servers.extend(crate::ext::agent_side::for_session(core, &project).await);
+                servers.extend(crate::ext::agent_side::for_session(core, &project, id).await);
             }
             servers
         }
@@ -2104,10 +2104,28 @@ pub(crate) fn permissions(
 ) -> Result<Response> {
     let permissions = &ctx.sessions.permissions;
     match request {
-        PermissionsRequest::Pending => Ok(Response::Permissions(PermissionsResponse::Pending(
-            permissions.pending(),
-        ))),
+        PermissionsRequest::Pending => {
+            let mut pending = permissions.pending();
+            if matches!(by, DecidedBy::Phone { .. }) {
+                pending.retain(|r| !crate::companion::desktop_only(r));
+            }
+            Ok(Response::Permissions(PermissionsResponse::Pending(pending)))
+        }
         PermissionsRequest::Answer { id, answer, .. } => {
+            // A draft extension is allowed at the computer only, where
+            // the person can open its folder (ADR 0031, amendment
+            // 2026-12-06).
+            if matches!(by, DecidedBy::Phone { .. })
+                && permissions
+                    .pending()
+                    .iter()
+                    .any(|r| r.id == id && crate::companion::desktop_only(r))
+            {
+                return Err(ProtocolError::new(
+                    ErrorCode::Forbidden,
+                    "this is answered on the computer only",
+                ));
+            }
             let decision = answer.decision;
             if !permissions.answer(&id, answer, by) {
                 return Err(ProtocolError::new(

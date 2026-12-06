@@ -504,7 +504,8 @@ agent builds and tests the extension; it works without restarting Ovra.
   sentences the person will read. Nothing runs.
 - `ext_try {folder, tool?, command?, input?}` first makes the draft live:
   the person gets one card in the task ("<Name> (draft) wants to: …" with
-  the sentences, Allow / Deny), never from the phone. After Allow the
+  the sentences, Allow / Deny; never Always allow, and no access level
+  or saved rule answers it), never from the phone. After Allow the
   draft is on for that task's project: its tools, commands and sources
   work at once. Then `ext_try` runs the tool or palette command the way
   the person would (output back to the agent, 120 s, 64 KiB).
@@ -513,6 +514,13 @@ agent builds and tests the extension; it works without restarting Ovra.
   palette, tools and tab pick it up; a tab reloads). A change that adds
   reach turns the draft off and the next `ext_try` asks with a card that
   holds only the new sentences.
+- A draft's files keep changing under it, so its agent tools reach only
+  the session that made it (through `ext_try`), and a `reads` tool of a
+  draft asks by the task's access like any command. It is read only
+  inside that session's folder with no link on the way. A draft that
+  the person turned off in the project, or that brings more than they
+  allowed, asks again. Until `ext_event` and `ext_screen`, a draft may
+  not bring `background`, `viewers`, `side_tab` or `log_sources`.
 - `ext_logs {folder}` gives the agent the end of the draft's own runs
   (tools, commands, sources). `ext_event {folder, name}` and
   `ext_screen {folder}` follow with background and screen drafts.

@@ -39,6 +39,25 @@ pub struct AcceptedExt {
     /// The values the person set in its settings form, by key.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub values: BTreeMap<String, serde_json::Value>,
+    /// A live draft an agent makes (ADR 0031, amendment 2026-12-06): read
+    /// from its folder at each use, on only in its project. `None` for one
+    /// the person added, whose files Ovra copied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<Draft>,
+}
+
+/// Where a live draft is and who made it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Draft {
+    /// The draft's folder in the task's copy, absolute.
+    pub folder: std::path::PathBuf,
+    /// The folder of the session that made it, which holds `folder`: read
+    /// with no link on the way from it.
+    pub root: std::path::PathBuf,
+    /// The project it is on in, and only there.
+    pub project: ProjectId,
+    /// The session that made it live.
+    pub session: crate::protocol::agents::SessionId,
 }
 
 fn is_zero(n: &u32) -> bool {

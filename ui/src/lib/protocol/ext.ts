@@ -35,6 +35,8 @@ export type ExtRow = {
   settings?: ExtSetting[];
   /** What its background command gets and where it may send it; only for one that brings one. */
   background?: ExtBackground;
+  /** A task's agent made it and tries it live; on only in that task's project. */
+  draft?: boolean;
 };
 
 /** An event a background command runs on. */

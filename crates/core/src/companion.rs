@@ -8,7 +8,7 @@ use crate::protocol::board::{BoardEvent, BoardRequest};
 use crate::protocol::coordinator::{CoordinatorEvent, CoordinatorRequest};
 use crate::protocol::info::{InfoEvent, InfoRequest};
 use crate::protocol::orchestration::{OrchestrationEvent, OrchestrationRequest};
-use crate::protocol::permissions::{PermissionsEvent, PermissionsRequest};
+use crate::protocol::permissions::{PermissionRequest, PermissionsEvent, PermissionsRequest};
 use crate::protocol::policy::AccessLevel;
 use crate::protocol::power::{PowerEvent, PowerRequest};
 use crate::protocol::projects::ProjectsRequest;
@@ -230,15 +230,22 @@ pub(crate) fn allows(request: &Request) -> bool {
     }
 }
 
+/// Whether `request` is answered on the computer only: a draft
+/// extension's card (`ext_try`).
+pub(crate) fn desktop_only(request: &PermissionRequest) -> bool {
+    request.tool == format!("{}ext_try", crate::orchestration::IDE_TOOL_PREFIX)
+}
+
 /// Whether a phone gets `event`.
 pub(crate) fn shows(event: &Event) -> bool {
     match event {
         Event::Info(InfoEvent::Ready | InfoEvent::Resync { .. })
-        | Event::Permissions(PermissionsEvent::Requested(_) | PermissionsEvent::Resolved { .. })
+        | Event::Permissions(PermissionsEvent::Resolved { .. })
         | Event::Orchestration(OrchestrationEvent::Changed { .. })
         | Event::Review(ReviewEvent::Changed { .. })
         | Event::Board(BoardEvent::Changed { .. })
         | Event::Power(PowerEvent::Changed(_)) => true,
+        Event::Permissions(PermissionsEvent::Requested(r)) => !desktop_only(r),
         // What the agent asks to show is for the desktop. A phone hears of
         // a review request through push and re-reads on `review.changed`.
         Event::Orchestration(OrchestrationEvent::Show { .. })
