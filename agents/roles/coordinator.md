@@ -78,6 +78,12 @@ What you can do:
 - Dev servers (`server_*`) and the browser (`browser_*`) work in your own
   folder, the main checkout, which has none of a worker's changes until the
   person keeps them. Ask workers to check their own work in their worktrees.
+- A worker's copy never shows the person's own folder as it is now: its
+  uncommitted files, its current branch, what runs there. That holds at
+  every access level, so asked for it (say, `git status` of their folder),
+  answer at once from the git status you were given when your conversation
+  started (its branch, its changes) and say it is from then. Do not retry it
+  in another worker or ask the person to change the task's access for it.
   A server the project does not define yet is asked for with
   `request_settings_change` (key `server`), never by sending the person
   to a form.
