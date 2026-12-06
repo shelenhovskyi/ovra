@@ -43,6 +43,13 @@ pub enum SimulatorRequest {
     /// A tap, swipe, text or button press. Answers `ok`.
     #[serde(rename = "simulator.input")]
     Input { device: DeviceId, input: SimInput },
+    /// Gives the project's agents Xcode's own tools (its MCP server,
+    /// `xcrun mcpbridge`, Xcode 26.3 or later): on adds `xcode` to the
+    /// project's `.mcp.json` when it has none and turns it on for Ovra
+    /// (`catalog.set_server`); off turns it off and leaves the file.
+    /// Answers `ok`.
+    #[serde(rename = "simulator.use_xcode_tools")]
+    UseXcodeTools { project: ProjectId, on: bool },
     /// Crash reports of the simulator's apps from the last `seconds`.
     /// Answers `simulator.crashes`.
     #[serde(rename = "simulator.crashes")]
@@ -125,6 +132,9 @@ pub struct SimFound {
     /// AXe is installed, so the screen takes taps and typing.
     pub touch: bool,
     pub devices: Vec<SimDevice>,
+    /// Xcode has its MCP server for agents (`xcrun mcpbridge`).
+    #[serde(default)]
+    pub xcode_tools: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,6 +146,9 @@ pub struct SimulatorStatus {
     /// The simulators the project's agents may use.
     #[serde(default)]
     pub shared: Vec<DeviceId>,
+    /// The project's agents get Xcode's tools (`simulator.use_xcode_tools`).
+    #[serde(default)]
+    pub xcode_tools_on: bool,
 }
 
 /// A screenshot: `png` is base64, `width` and `height` are pixels.
@@ -547,6 +560,7 @@ mod tests {
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Key { key: SimKey::SelectAll, times: 1 } }),
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Home }),
                 Request::Simulator(SimulatorRequest::Crashes { device: device(), seconds: 3600 }),
+                Request::Simulator(SimulatorRequest::UseXcodeTools { project: ProjectId("p".into()), on: true }),
             ],
             "responses": [
                 Response::Simulator(SimulatorResponse::Status(SimulatorStatus {
@@ -554,8 +568,9 @@ mod tests {
                         available: true,
                         touch: false,
                         devices: vec![SimDevice { id: device(), name: "iPhone 16".into(), runtime: "iOS 18.2".into(), booted: true }],
+                        xcode_tools: true,
                     },
-                    mobile: true, shared: vec![device()],
+                    mobile: true, shared: vec![device()], xcode_tools_on: false,
                 })),
                 Response::Simulator(SimulatorResponse::Screen(SimScreen { png: "iVBO".into(), width: 1179, height: 2556 })),
                 Response::Simulator(SimulatorResponse::Crashes(SimCrashes { crashes: vec![SimCrash { id: "App-2026-12-06-180001.ips".into(), time: "2026-12-06 18:00:01.00 +0000".into(), app: "App".into(), bundle: Some("com.example.app".into()), exception: "EXC_BREAKPOINT (SIGTRAP)".into(), reason: None, frames: vec!["App ContentView.body.getter + 120".into()] }] })),

@@ -105,6 +105,25 @@ on standard input) and `simulator_open_url {url}` (a scheme first, never
 `file:`). Their text (log lines, crash reasons, labels) reaches the agent
 inside `<untrusted>`.
 
+## Xcode's tools
+
+On a Mac whose Xcode has its MCP server for agents (`xcrun --find
+mcpbridge` works: Xcode 26.3 or later; asked at most every 30 s), Settings >
+Agents shows one switch "Xcode tools" for a mobile project.
+`simulator.status` says `xcode_tools` (the bridge is there) and
+`xcode_tools_on` (the project's agents get it). On
+(`simulator.use_xcode_tools {project, on: true}`) adds `"xcode":
+{"command": "xcrun", "args": ["mcpbridge"]}` to the project's `.mcp.json`
+when it has no `xcode` server (the file is created if missing; its keys
+come back sorted; an `xcode` server there that is not exactly this is
+refused, for the person to look at in Skills and tools) and turns it on like any project
+server (`docs/specs/project-mcp.md`, `catalog.set_server`); off turns it
+off and leaves the file. Its tools are `mcp__xcode__*`: they ask like any
+MCP tool, and Always allow can cover the whole server. Xcode asks the
+person once to let the agent in (Settings > Intelligence there). Xcode
+27's headless service (`sudo xcrun mcp-server enable`) is left to the
+person for now: it needs their password.
+
 ## Later
 
 - Re-read the screen size in points when the simulator rotates.
@@ -157,3 +176,7 @@ The crate's real paths run only on macOS and are not covered by CI.
     a place in the south or west (`-33.86,151.21`, a value starting with
     `-`) is taken, not read as an option;
     `simulator_open_url` with the app's scheme opens it.
+12. Xcode tools: in an iOS project, Settings > Agents shows "Xcode tools";
+    on adds `xcode` to `.mcp.json`; a new worker lists `mcp__xcode__*`
+    tools and Xcode asks once to allow it. With the macOS sandbox on, note
+    whether `xcrun mcpbridge` reaches Xcode from inside it.

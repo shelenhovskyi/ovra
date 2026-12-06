@@ -25,6 +25,8 @@ const running = (): SimulatorStatus => ({
   available: true,
   touch: true,
   mobile: true,
+  xcode_tools: false,
+  xcode_tools_on: false,
   shared: ["A"],
   devices: [{ id: "A", name: "iPhone 16", runtime: "iOS 18.2", booted: true }],
 });

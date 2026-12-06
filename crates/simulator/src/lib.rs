@@ -71,6 +71,10 @@ pub struct XcodeSimulators {
     installing: tokio::sync::Mutex<()>,
     /// One `axe serve` per running device, for frames and input.
     serves: serve::Serves,
+    /// Whether Xcode has its MCP bridge, and when that was asked.
+    bridge: Mutex<Option<(Instant, bool)>>,
+    /// Held while the bridge is looked for, so calls at once look once.
+    bridging: tokio::sync::Mutex<()>,
 }
 
 impl XcodeSimulators {
@@ -120,6 +124,23 @@ impl XcodeSimulators {
     async fn axe(&self, args: Vec<String>) -> Result<Vec<u8>> {
         let axe = self.working_axe().await.ok_or_else(no_axe)?;
         run(&axe, args, TIMEOUT).await
+    }
+
+    /// Whether `xcrun` finds Xcode's MCP bridge (Xcode 26.3 or later),
+    /// asked again after [`AXE_RECHECK`] like AXe.
+    async fn has_bridge(&self) -> bool {
+        let _one = self.bridging.lock().await;
+        let cached = *self.bridge.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((asked, has)) = cached
+            && asked.elapsed() < AXE_RECHECK
+        {
+            return has;
+        }
+        let has = run(Path::new(XCRUN), args::find_bridge(), TIMEOUT)
+            .await
+            .is_ok();
+        *self.bridge.lock().unwrap_or_else(PoisonError::into_inner) = Some((Instant::now(), has));
+        has
     }
 
     /// The first AXe found that starts, rechecked after [`AXE_RECHECK`].
@@ -193,6 +214,7 @@ impl Simulators for XcodeSimulators {
                 available: true,
                 touch: self.working_axe().await.is_some(),
                 devices,
+                xcode_tools: self.has_bridge().await,
             })
         })
     }

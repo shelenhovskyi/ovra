@@ -26,6 +26,7 @@ import ServersPanel from "../servers/ServersPanel.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { SettingsGroup } from "../shell/workspace.svelte";
+import XcodeToolsField from "../simulator/XcodeToolsField.svelte";
 import { loadScreenReader } from "../terminal/prefs";
 import AgentsPane from "./AgentsPane.svelte";
 import ArchiveField from "./ArchiveField.svelte";
@@ -393,6 +394,7 @@ function onListKeydown(event: KeyboardEvent): void {
             <LevelRuleField />
             <KeepChangesField />
             <ArchiveField />
+            <XcodeToolsField />
             {#if workspace.project}
               <p class="field">
                 <span>Skills and tools</span>

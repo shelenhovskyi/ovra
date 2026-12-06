@@ -149,19 +149,21 @@ pub(crate) async fn handle(
         SimulatorRequest::Status { project } => {
             let found = service.find().await?;
             core.simulator_state().forget_stopped(&found);
-            let (mobile, shared) = match project {
+            let (mobile, shared, xcode_tools_on) = match project {
                 // Only worth a look where a simulator could run.
                 Some(project) if found.available => (
                     is_mobile(core, &project).await?,
                     core.simulator_state().shared_with(&project),
+                    found.xcode_tools && xcode::on(core, &project).await,
                 ),
-                _ => (false, Vec::new()),
+                _ => (false, Vec::new(), false),
             };
             Ok(Response::Simulator(SimulatorResponse::Status(
                 SimulatorStatus {
                     found,
                     mobile,
                     shared,
+                    xcode_tools_on,
                 },
             )))
         }
@@ -196,6 +198,10 @@ pub(crate) async fn handle(
         SimulatorRequest::Input { device, input } => {
             input.check()?;
             service.input(&device, &input).await?;
+            Ok(Response::Ok(OkResponse::Ok))
+        }
+        SimulatorRequest::UseXcodeTools { project, on } => {
+            xcode::use_tools(core, &project, on).await?;
             Ok(Response::Ok(OkResponse::Ok))
         }
         SimulatorRequest::Crashes { device, seconds } => look::crashes(core, &device, seconds)
@@ -797,6 +803,7 @@ async fn agent_may(
 }
 
 pub(crate) mod look;
+mod xcode;
 
 #[cfg(test)]
 mod tests;

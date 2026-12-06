@@ -54,6 +54,7 @@ impl FakeSimulators {
                 available: true,
                 touch: true,
                 devices: vec![device],
+                xcode_tools: true,
             }),
             inputs: Mutex::default(),
             windows: Mutex::default(),

@@ -22,6 +22,10 @@ export type SimulatorStatus = {
   mobile: boolean;
   /** The simulators the project's agents may use. */
   shared: DeviceId[];
+  /** Xcode has its MCP server for agents (`xcrun mcpbridge`). */
+  xcode_tools: boolean;
+  /** The project's agents get Xcode's tools. */
+  xcode_tools_on: boolean;
 };
 
 /** A screenshot: `png` is base64, `width` and `height` are pixels. */
@@ -68,6 +72,8 @@ export type SimulatorRequest =
   /** Installs AXe with the person's Homebrew; answers ok once it works. */
   | { method: "simulator.install_axe"; params: Record<string, never> }
   | { method: "simulator.input"; params: { device: DeviceId; input: SimInput } }
+  /** Adds `xcode` (xcrun mcpbridge) to the project's .mcp.json if missing and turns it on, or off. */
+  | { method: "simulator.use_xcode_tools"; params: { project: string; on: boolean } }
   /** `seconds` back, 3600 when left out. */
   | { method: "simulator.crashes"; params: { device: DeviceId; seconds?: number } };
 

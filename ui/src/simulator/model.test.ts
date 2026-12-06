@@ -5,6 +5,8 @@ const status = (over: object) => ({
   available: true,
   touch: true,
   mobile: false,
+  xcode_tools: false,
+  xcode_tools_on: false,
   devices: [],
   shared: [],
   ...over,

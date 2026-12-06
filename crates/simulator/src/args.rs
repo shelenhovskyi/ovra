@@ -12,6 +12,11 @@ pub(crate) fn list() -> Vec<String> {
     strings(&["simctl", "list", "devices", "available", "--json"])
 }
 
+/// Finds Xcode's MCP bridge, without running it.
+pub(crate) fn find_bridge() -> Vec<String> {
+    strings(&["--find", "mcpbridge"])
+}
+
 pub(crate) fn boot(device: &DeviceId) -> Vec<String> {
     strings(&["simctl", "bootstatus", device.as_str(), "-b"])
 }
