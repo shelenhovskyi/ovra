@@ -55,7 +55,8 @@ function parse(argv: string[]): Args {
     else if (a === "--out") args.out = next();
     else if (a === "--claude") args.claude = next();
     else if (a === "--browser") args.browser = next() === "webkit" ? "webkit" : "chromium";
-    else if (a) args.script = a;
+    // The first other word is the script; what follows it is the script's own (process.argv).
+    else if (a && !args.script) args.script = a;
   }
   if (!args.script)
     throw new Error(

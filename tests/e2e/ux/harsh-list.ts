@@ -65,6 +65,8 @@ async function seed(session: Session, project: string): Promise<void> {
     cwd = request.cwd ?? cwd;
     await call(url, "permissions.answer", { id: request.id, decision: "allow" });
   }
+  // Without an approval there is no copy's folder: writing anyway went into the folder `just ux` ran in.
+  if (!cwd) throw new Error("the review task asked nothing, so its copy is unknown");
   for (let i = 0; i < 29; i++) {
     const path = join(
       cwd,

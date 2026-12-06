@@ -1085,6 +1085,32 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
             })
             .collect(),
     ]);
+    // Tasks that start with "Scroll" have a very long conversation of rich
+    // Markdown (code, tables, lists) to measure scrolling
+    // (tests/e2e/ux/smooth.ts); a reply makes it answer every 100 ms for
+    // eight seconds, so the person scrolls while messages arrive.
+    let scroll = ScriptedAgent::new(vec![
+        (0..120)
+            .flat_map(|i| {
+                [
+                    Step::Say(SCROLL_ANSWERS[2 * i % SCROLL_ANSWERS.len()]),
+                    Step::Use {
+                        tool: "Grep",
+                        input: serde_json::json!({ "pattern": "notification", "path": "src" }),
+                    },
+                    Step::Say(SCROLL_ANSWERS[(2 * i + 1) % SCROLL_ANSWERS.len()]),
+                ]
+            })
+            .collect(),
+        (0..80)
+            .flat_map(|i| {
+                [
+                    Step::Wait(100),
+                    Step::Stream(SCROLL_ANSWERS[i % SCROLL_ANSWERS.len()]),
+                ]
+            })
+            .collect(),
+    ]);
     // Tasks that start with "Triage" go through the Coordinator: its one
     // part asks for review mid-turn and then writes its report; the task
     // goes on once the part's turn ends (docs/specs/coordinator-lead.md).
@@ -1243,6 +1269,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
         harsh,
         split,
         long,
+        scroll,
         git_actions,
         browsing,
         sandboxed,
@@ -1280,6 +1307,18 @@ const HARSH_MESSAGE: &str = concat!(
     "| aarch64-apple-darwin | 4.7 MB | 4.7 MB | 4.7 MB | 0.0% | 39 s | cold | nothing changed |\n\n",
     "Next I run `just perf`.",
 );
+
+/// What a "Scroll" conversation says, in turn: answers as long and as
+/// mixed as a real agent's.
+#[cfg(feature = "fake-agent")]
+const SCROLL_ANSWERS: [&str; 6] = [
+    "## What I found\n\nThe settings page renders **every** notification row at once, and each row reads the store twice:\n\n```ts\nexport function rows(store: Store): Row[] {\n  return store.notifications.map((n) => ({\n    id: n.id,\n    label: store.labels[n.id] ?? n.id,\n    enabled: store.enabled.has(n.id),\n    help: helpText(n),\n  }));\n}\n```\n\nThat is fine for 20 rows and slow for 2,000.",
+    "| File | Lines | Change |\n| --- | ---: | --- |\n| `src/settings/notifications/List.svelte` | 214 | rows drawn lazily |\n| `src/settings/notifications/Row.svelte` | 88 | one store read |\n| `src/settings/store.ts` | 131 | `labels` kept in a map |\n| `tests/settings.spec.ts` | 57 | new test for 2,000 rows |\n\nFour files, about 490 lines in all.",
+    "I ran the tests:\n\n```text\n$ pnpm test settings\n PASS  tests/settings.spec.ts (12 tests) 1.82 s\n PASS  tests/store.spec.ts (31 tests) 0.94 s\n\nTest Files  2 passed (2)\n     Tests  43 passed (43)\n```\n\nAll green. Next I check the page by hand with the long list.",
+    "Plan for the rest:\n\n1. Move `helpText` out of the row so it runs once per notification type.\n2. Keep the switch state in a `Set` instead of an array (`O(1)` lookups).\n3. Draw only the rows on screen; the list is a plain `overflow: auto` box today.\n   - keep keyboard focus when rows are recycled\n   - keep the sticky header\n4. Add a test that opens 2,000 rows and checks the first paint.\n\n> The old page did the same work on every key press in the search box, so typing was slow too.",
+    "The diff so far:\n\n```diff\n-  const enabled = store.enabled.includes(n.id);\n+  const enabled = store.enabled.has(n.id);\n-  {#each rows(store) as row}\n+  {#each visible as row (row.id)}\n     <Row {row} />\n   {/each}\n```\n\nAnd in `store.ts` the array became a `Set`, with `toJSON` keeping the saved file the same.",
+    "Short note: `crates/very-long-crate-name-for-the-integration-layer/src/settings/notifications/mod.rs` still builds the labels on the server side, so the page only needs to read them. I leave that file as it is.",
+];
 
 /// The parts of a task that starts with "Split": names as long
 /// as a part may have (40 characters).
@@ -1349,6 +1388,8 @@ struct FakeAgent {
     split: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Long".
     long: ovra_core::fakes::ScriptedAgent,
+    /// For tasks that start with "Scroll".
+    scroll: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Broken", and Ovra's retry of them.
     broken: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Triage", and their part.
@@ -1401,6 +1442,9 @@ impl AgentRuntime for FakeAgent {
         }
         if spec.prompt.starts_with("Long") {
             return self.long.start(spec, host);
+        }
+        if spec.prompt.starts_with("Scroll") {
+            return self.scroll.start(spec, host);
         }
         if spec.prompt.starts_with("Triage") || spec.prompt.contains("Sort the feedback") {
             return self.triage.start(spec, host);
