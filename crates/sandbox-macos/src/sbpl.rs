@@ -221,9 +221,29 @@ pub(crate) fn profile(plan: &Plan) -> Result<String> {
             .iter()
             .map(regex)
             .collect::<Result<Vec<_>>>()?;
-        kept_out.extend(never);
+        kept_out.extend(never.iter().cloned());
         text.push_str("(allow file-write*\n  (require-all\n    ");
         text.push_str(&any(&writable));
+        if !kept_out.is_empty() {
+            let _ = write!(text, "\n    (require-not {})", any(&kept_out));
+        }
+        text.push_str("))\n");
+    }
+    // A worker's extension drafts, inside the protected `.ovra`: kept out
+    // only by what protects names in them, never by the folder above.
+    if let Some(drafts) = &plan.drafts {
+        let mut kept_out = plan
+            .protected
+            .iter()
+            .filter(|p| !matches!(p, Pattern::Under(above) if drafts.starts_with(above)))
+            .map(regex)
+            .collect::<Result<Vec<_>>>()?;
+        kept_out.extend(never.iter().cloned());
+        let _ = write!(
+            text,
+            "(allow file-write*\n  (require-all\n    (subpath {})",
+            string(drafts)?
+        );
         if !kept_out.is_empty() {
             let _ = write!(text, "\n    (require-not {})", any(&kept_out));
         }

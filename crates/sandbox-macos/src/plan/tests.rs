@@ -81,6 +81,7 @@ impl Root {
             grants: Vec::new(),
             work_dir: self.dir("projects/app"),
             work_dir_read_only: false,
+            drafts: false,
             read: vec![self.dir("projects/main.git")],
             write: Vec::new(),
             expose: Vec::new(),
@@ -467,6 +468,7 @@ fn a_sign_in_adds_only_a_loopback_listener() {
     let profile = SandboxProfile {
         work_dir: work_dir.clone(),
         work_dir_read_only: false,
+        drafts: false,
         read: Vec::new(),
         write: Vec::new(),
         more_work_dirs: Vec::new(),
@@ -554,6 +556,7 @@ impl Root {
             grants: Vec::new(),
             work_dir: work_dir.clone(),
             work_dir_read_only: false,
+            drafts: false,
             read: Vec::new(),
             write: Vec::new(),
             expose: Vec::new(),
@@ -767,4 +770,45 @@ fn a_grant_of_the_home_folder_ovras_data_or_agent_state_is_refused() {
             path.display()
         );
     }
+}
+
+#[test]
+fn a_worker_writes_its_extension_drafts_but_no_protected_name_in_them() {
+    let root = Root::new("drafts");
+    let mut setup = root.setup();
+    setup.protected = &[".ovra", "**/CLAUDE.md"];
+    let mut profile = root.profile();
+    let plan = Plan::agent(&setup, &profile, &root.line()).unwrap();
+    assert_eq!(plan.drafts, None);
+    assert!(!root.profile_text(&plan).contains("extensions"));
+    profile.drafts = true;
+    let plan = Plan::agent(&setup, &profile, &root.line()).unwrap();
+    let drafts = root.dir("projects/app").join(".ovra/extensions");
+    assert_eq!(plan.drafts.as_ref(), Some(&drafts));
+    let text = root.profile_text(&plan);
+    let rule = text
+        .split("(allow file-write*")
+        .find(|r| r.contains(".ovra/extensions"))
+        .unwrap_or_else(|| panic!("{text}"));
+    // Its own rule: `.ovra` above it does not keep it out, CLAUDE.md and
+    // `.git` in it do.
+    assert!(rule.contains("(require-not"), "{rule}");
+    assert!(
+        rule.contains("[cC][lL][aA][uU][dD][eE][.][mM][dD]"),
+        "{rule}"
+    );
+    assert!(rule.contains("[.][gG][iI][tT]"), "{rule}");
+    assert!(!rule.contains("[.][oO][vV][rR][aA](/.*)?$"), "{rule}");
+    assert!(drafts.is_dir());
+    // A link in its place is never followed.
+    fs::remove_dir(&drafts).unwrap();
+    std::os::unix::fs::symlink(root.dir("elsewhere"), &drafts).unwrap();
+    let plan = Plan::agent(&setup, &profile, &root.line()).unwrap();
+    assert_eq!(plan.drafts, None);
+    // The main rule still keeps `.ovra` out.
+    assert!(text.contains("[.][oO][vV][rR][aA](/.*)?$"), "{text}");
+    let mut research = profile.clone();
+    research.work_dir_read_only = true;
+    let plan = Plan::agent(&setup, &research, &root.line()).unwrap();
+    assert_eq!(plan.drafts, None);
 }

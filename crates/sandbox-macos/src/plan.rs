@@ -221,6 +221,9 @@ pub(crate) struct Plan {
     pub(crate) never: Vec<Pattern>,
     /// Never written.
     pub(crate) protected: Vec<Pattern>,
+    /// A worker's extension drafts folder: writable although a protected
+    /// folder holds it, the protected names in it kept read-only.
+    pub(crate) drafts: Option<PathBuf>,
     /// The folder Unix sockets may be made and reached in: the session's
     /// temporary folder.
     pub(crate) sockets: Option<PathBuf>,
@@ -270,6 +273,7 @@ impl Plan {
             protected: Vec::new(),
             sockets: None,
             net: Net::Blocked,
+            drafts: None,
             sign_in: false,
             browser: None,
             developer_tools: false,
@@ -458,6 +462,9 @@ impl Plan {
         } else {
             plan.write.push(work_dir.clone());
             plan.protect_work_dir(setup, &work_dir, &home);
+            if profile.drafts {
+                plan.drafts = drafts_folder(&work_dir)?;
+            }
         }
         for read in &profile.read {
             if let Ok(read) = real(read) {
@@ -547,6 +554,7 @@ impl Plan {
         let profile = SandboxProfile {
             work_dir,
             work_dir_read_only: false,
+            drafts: false,
             read: Vec::new(),
             write: Vec::new(),
             more_work_dirs: Vec::new(),
@@ -1168,6 +1176,23 @@ fn cache_key(project: Option<&ProjectId>, work_dir: &Path) -> String {
         .finalize();
     let hex: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
     format!("{}-{hex}", &kind[..1])
+}
+
+/// The extension drafts folder in a worker's own copy, made when missing
+/// (the agent cannot make it under the read-only `.ovra`); none when a
+/// part of it is a link or a file, whose writes Seatbelt would follow.
+fn drafts_folder(work_dir: &Path) -> Result<Option<PathBuf>> {
+    let mut at = work_dir.to_path_buf();
+    for part in ovra_core::protected::DRAFTS_IN_WORK_DIR.split('/') {
+        at.push(part);
+        match fs::symlink_metadata(&at) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return Ok(None),
+            Err(_) => fs::create_dir(&at)
+                .map_err(|e| invalid(format!("cannot make {}: {e}", at.display())))?,
+        }
+    }
+    Ok(Some(at))
 }
 
 /// `path` with every link resolved; it must exist.
