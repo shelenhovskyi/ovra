@@ -235,7 +235,7 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
         | ExtRequest::Commands { .. }
         | ExtRequest::Run { .. } => Err(ProtocolError::new(
             ErrorCode::Internal,
-            "formatting and linting run on their own",
+            "this request is answered before it reaches here",
         )),
     }
 }
