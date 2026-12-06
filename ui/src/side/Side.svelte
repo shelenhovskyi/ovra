@@ -54,6 +54,7 @@ import AgentTerminalPane from "../terminal/AgentTerminalPane.svelte";
 import { agentTerminals } from "../terminal/agent-terminals.svelte";
 import AgentCommands from "./AgentCommands.svelte";
 import { keepChangesWidth } from "./changes-width";
+import Data from "./Data.svelte";
 import { hiddenTabs } from "./hidden-tabs.svelte";
 import Logs from "./Logs.svelte";
 import Monitor from "./Monitor.svelte";
@@ -173,10 +174,30 @@ $effect(() =>
     }
   }),
 );
+/** Whether the work dir has a database: its Data tab shows only then (docs/specs/databases.md). */
+let data = $state(false);
+async function findData(of: string | null, task: SessionId | null): Promise<void> {
+  if (!of) return;
+  let found = false;
+  try {
+    const params = task ? { project: of, session: task } : { project: of };
+    found = (await transport.call({ method: "db.list", params })).data.length > 0;
+  } catch {
+    // An older core: no tab.
+  }
+  if (mounted && of === project && task === (info?.id ?? null)) data = found;
+}
+$effect(() => {
+  const [of, task] = [project, info?.id ?? null];
+  if (!side.open) return;
+  untrack(() => void findData(of, task));
+});
 /** The task's parts, for its Parts tab: each one's conversation beside the task (docs/specs/several-projects.md, S3). */
 const parts = $derived(info ? sessions.workers(info.id) : []);
 /** The tabs this place has; the strip shows those the person did not hide (`hiddenTabs`) and the open one. */
-const available = $derived(sideTabs(selected, showsTab(simulator), parts.length > 0, agentPrefs.showResources, logs));
+const available = $derived(
+  sideTabs(selected, showsTab(simulator), parts.length > 0, agentPrefs.showResources, logs, data),
+);
 const tabs = $derived(
   shownTabs(available, hiddenTabs.ids, available.some((t) => t.id === side.tab) ? side.tab : "changes"),
 );
@@ -678,6 +699,8 @@ $effect(() => {
       {/if}
     {:else if tab === "logs" && project}
       <div class="pad held"><Logs {project} session={scope === "task" ? (info?.id ?? null) : null} /></div>
+    {:else if tab === "data" && project}
+      <div class="pad held"><Data {project} session={scope === "task" ? (info?.id ?? null) : null} /></div>
     {:else if tab === "monitor"}
       <div class="pad"><Monitor info={scope === "task" ? info : null} {project} /></div>
     {:else if tab === "simulator" && simulator}

@@ -68,6 +68,7 @@ export type SideTab =
   | "preview"
   | "simulator"
   | "logs"
+  | "data"
   | "activity"
   | "monitor";
 
