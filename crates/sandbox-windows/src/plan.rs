@@ -296,6 +296,15 @@ impl Plan {
         if !read_only {
             plan.denied
                 .extend(crate::protected::paths(setup, &work_dir, &FOLDERS_MADE)?);
+            // A worker's extension drafts: an explicit grant on the folder
+            // comes before the deny `.ovra` passes down, an explicit deny on
+            // each protected name in it before that grant.
+            if profile.drafts
+                && let Some((drafts, inside)) = crate::protected::drafts(setup, &work_dir)?
+            {
+                plan.grant(drafts, Right::Modify);
+                plan.denied.extend(inside);
+            }
         }
         plan.denied.sort();
         plan.grants.sort();

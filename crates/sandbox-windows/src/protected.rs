@@ -65,6 +65,42 @@ pub(crate) fn paths(setup: &Setup, work_dir: &Path, made: &[&str]) -> Result<Vec
     Ok(kept)
 }
 
+/// A worker's extension drafts folder in `work_dir`
+/// ([`ovra_core::protected::DRAFTS_IN_WORK_DIR`]), made when missing, and
+/// the protected names at any depth in it; `None` when a folder on the
+/// way is a link, a junction or not a folder.
+pub(crate) fn drafts(setup: &Setup, work_dir: &Path) -> Result<Option<(PathBuf, Vec<PathBuf>)>> {
+    let mut at = work_dir.to_path_buf();
+    for part in ovra_core::protected::DRAFTS_IN_WORK_DIR.split('/') {
+        at.push(part);
+        match fs::symlink_metadata(&at) {
+            Ok(meta) if meta.is_dir() && !is_link(&meta) => {}
+            Ok(_) => return Ok(None),
+            Err(_) => fs::create_dir(&at)
+                .map_err(|e| invalid(format!("cannot make {}: {e}", at.display())))?,
+        }
+    }
+    let mut deep = vec![".git"];
+    deep.extend(setup.protected.iter().filter_map(|p| p.strip_prefix("**/")));
+    let hidden = [real(&setup.data_dir).unwrap_or_else(|_| setup.data_dir.clone())];
+    let mut found = Vec::new();
+    walk(&at, &deep, &hidden, &mut found)?;
+    let mut inside = Vec::new();
+    for path in found {
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if is_link(&meta) {
+            return Err(invalid(format!(
+                "{} is a link: the sandbox cannot keep it read-only. Replace it with the file itself to run agents here",
+                path.display()
+            )));
+        }
+        inside.push(real(&path)?);
+    }
+    Ok(Some((real(&at)?, inside)))
+}
+
 /// A symbolic link, or on Windows any reparse point (a junction is not a
 /// symbolic link to `std`).
 fn is_link(meta: &fs::Metadata) -> bool {

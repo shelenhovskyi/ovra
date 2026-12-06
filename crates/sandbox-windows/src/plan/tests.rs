@@ -146,6 +146,7 @@ fn a_direct_session_behind_a_proxy() {
         grants: Vec::new(),
         work_dir: work.clone(),
         work_dir_read_only: false,
+        drafts: false,
         read: Vec::new(),
         write: Vec::new(),
         expose: Vec::new(),
@@ -178,6 +179,7 @@ fn a_tasks_other_repositories_are_refused_until_they_can_be_protected() {
         grants: Vec::new(),
         work_dir: work,
         work_dir_read_only: false,
+        drafts: false,
         read: Vec::new(),
         write: Vec::new(),
         expose: Vec::new(),
@@ -209,6 +211,7 @@ fn a_worker_reads_its_git_folder() {
         grants: Vec::new(),
         work_dir: work.clone(),
         work_dir_read_only: false,
+        drafts: false,
         read: vec![main_git],
         write: Vec::new(),
         expose: Vec::new(),
@@ -234,6 +237,7 @@ fn a_read_only_session_has_its_own_sid_and_writes_nothing_in_its_folder() {
         agent_state: claude_state(None),
         work_dir: work.clone(),
         work_dir_read_only: true,
+        drafts: false,
         read: Vec::new(),
         write: Vec::new(),
         expose: Vec::new(),
@@ -269,6 +273,7 @@ fn folders_holding_the_home_folder_or_ovras_data_are_refused() {
             grants: Vec::new(),
             work_dir: work.clone(),
             work_dir_read_only: false,
+            drafts: false,
             read: Vec::new(),
             write: Vec::new(),
             expose: Vec::new(),
@@ -301,6 +306,7 @@ fn a_protected_path_that_is_a_link_refuses_the_session() {
         grants: Vec::new(),
         work_dir: work,
         work_dir_read_only: false,
+        drafts: false,
         read: Vec::new(),
         write: Vec::new(),
         expose: Vec::new(),
@@ -326,6 +332,7 @@ fn variable_names_match_without_case() {
         grants: Vec::new(),
         work_dir: work.clone(),
         work_dir_read_only: false,
+        drafts: false,
         read: Vec::new(),
         write: Vec::new(),
         expose: Vec::new(),
@@ -391,6 +398,7 @@ fn a_helper_installed_in_the_home_folder_can_be_started() {
         grants: Vec::new(),
         work_dir: work,
         work_dir_read_only: false,
+        drafts: false,
         read: Vec::new(),
         write: Vec::new(),
         expose: Vec::new(),
@@ -418,6 +426,7 @@ fn secret_folders_stay_hidden_whatever_the_case_of_their_name() {
         grants: Vec::new(),
         work_dir: work,
         work_dir_read_only: false,
+        drafts: false,
         read: Vec::new(),
         write: Vec::new(),
         expose: Vec::new(),
@@ -436,6 +445,7 @@ fn secret_folders_stay_hidden_whatever_the_case_of_their_name() {
         grants: Vec::new(),
         work_dir: home_claude,
         work_dir_read_only: false,
+        drafts: false,
         read: Vec::new(),
         write: Vec::new(),
         expose: Vec::new(),
@@ -460,6 +470,7 @@ fn server_pods_are_refused_and_forwards_left_out() {
         grants: Vec::new(),
         work_dir: work,
         work_dir_read_only: false,
+        drafts: false,
         read: Vec::new(),
         write: Vec::new(),
         expose: Vec::new(),
@@ -487,6 +498,7 @@ fn an_account_with_its_own_folder_is_refused() {
         grants: Vec::new(),
         work_dir: work,
         work_dir_read_only: false,
+        drafts: false,
         read: Vec::new(),
         write: Vec::new(),
         expose: Vec::new(),
@@ -514,6 +526,7 @@ fn a_profile_without_agent_state_gets_none_of_claudes() {
         grants: Vec::new(),
         work_dir: work,
         work_dir_read_only: false,
+        drafts: false,
         read: Vec::new(),
         write: Vec::new(),
         expose: Vec::new(),
@@ -532,4 +545,42 @@ fn a_profile_without_agent_state_gets_none_of_claudes() {
         assert!(!plan.kept.contains(&name), "{name}");
     }
     assert!(plan.kept.contains(&"SystemRoot"));
+}
+
+#[test]
+fn a_worker_writes_its_extension_drafts_but_no_protected_name_in_them() {
+    let root = Root::new("drafts");
+    let work = root.dir("projects/app");
+    let note = root.file("projects/app/.ovra/extensions/acme/CLAUDE.md");
+    let claude = root.file("home/.local/bin/claude.exe");
+    let mut setup = root.setup(&["sys/bin"]);
+    setup.protected = &[".ovra", "**/CLAUDE.md"];
+    let mut profile = SandboxProfile {
+        more_work_dirs: Vec::new(),
+        kind: ovra_core::services::ProfileKind::Agent,
+        agent_state: claude_state(None),
+        project: None,
+        work_env: None,
+        grants: Vec::new(),
+        work_dir: work.clone(),
+        work_dir_read_only: false,
+        drafts: false,
+        read: Vec::new(),
+        write: Vec::new(),
+        expose: Vec::new(),
+        forward: Vec::new(),
+        network: ProfileNetwork::Blocked,
+    };
+    let drafts = work.join(".ovra").join("extensions");
+    let plan = Plan::new(&setup, &profile, &claude).unwrap();
+    assert!(!plan.grants.iter().any(|(p, _)| *p == drafts));
+    profile.drafts = true;
+    let plan = Plan::new(&setup, &profile, &claude).unwrap();
+    assert!(plan.denied.contains(&work.join(".ovra")));
+    assert!(plan.grants.contains(&(drafts.clone(), Right::Modify)));
+    assert!(plan.denied.contains(&note), "{:?}", plan.denied);
+    let mut research = profile.clone();
+    research.work_dir_read_only = true;
+    let plan = Plan::new(&setup, &research, &claude).unwrap();
+    assert!(!plan.grants.iter().any(|(p, _)| *p == drafts));
 }
