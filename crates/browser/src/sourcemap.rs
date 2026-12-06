@@ -109,10 +109,11 @@ impl SourceMap {
         let mut kept = 0;
         // Source, line and column carry over from segment to segment.
         let (mut source, mut line, mut source_column) = (0i64, 0i64, 0i64);
-        for text in raw["mappings"].as_str().unwrap_or_default().split(';') {
-            if lines.len() >= LINES_KEPT {
-                return None;
-            }
+        let mappings = raw["mappings"].as_str().unwrap_or_default();
+        if mappings.bytes().filter(|&b| b == b';').count() >= LINES_KEPT {
+            return None;
+        }
+        for text in mappings.split(';') {
             let mut column = 0i64;
             let mut segments = Vec::new();
             for segment in text.split(',').filter(|s| !s.is_empty()) {
