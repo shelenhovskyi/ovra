@@ -812,3 +812,81 @@ async fn the_real_chromium_profiles_where_time_and_memory_go() {
     );
     browser.end(&session);
 }
+
+/// What React, Vue 3 and Svelte leave on DOM nodes, made by hand: a
+/// React root `App > Cart(items)`, a Vue app `Shop > Basket`, a Svelte
+/// `Page.svelte` holding `Row.svelte`.
+const FRAMEWORKS: &str = r#"<!doctype html><title>Parts</title>
+<div id="react"><p id="cart"></p></div><div id="vue"></div>
+<main id="page"><span id="row"></span></main>
+<script>
+function App() {}
+function Cart() {}
+const root = { tag: 3, type: null };
+const app = { type: App, memoizedProps: {}, return: root, _debugSource: { fileName: "src/App.tsx", lineNumber: 3 } };
+const cart = { type: Cart, memoizedProps: { items: [1, 2], onPay: function pay() {} }, return: app };
+// Hostile: a sibling loop, a getter that throws, a name that is no string.
+const odd = { type: { displayName: 7, render: function Odd() {} }, return: app };
+odd.sibling = odd;
+Object.defineProperty(odd, "memoizedProps", { get() { throw new Error("no"); } });
+cart.sibling = odd;
+const host = { type: "p", return: cart };
+root.child = app; app.child = cart; cart.child = host;
+document.getElementById("cart")["__reactFiber$abc"] = host;
+const basket = { type: { __name: "Basket", __file: "/w/src/Basket.vue" }, props: { total: 3 }, subTree: { children: "x" } };
+const shop = { type: { name: "Shop" }, props: {}, subTree: { children: [{ component: basket }] } };
+document.getElementById("vue").__vue_app__ = { _instance: { vnode: { component: shop } } };
+document.getElementById("page").__svelte_meta = { loc: { file: "src/Page.svelte", line: 1, column: 0 } };
+document.getElementById("row").__svelte_meta = { loc: { file: "src/Row.svelte", line: 2, column: 0 } };
+</script>"#;
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "runs the real Chromium: just browser-live"]
+async fn the_real_chromium_reads_react_vue_and_svelte_components() {
+    let chromium = std::env::var_os("OVRA_BROWSER_LIVE").filter(|p| !p.is_empty());
+    let browser = ChromiumBrowser::new(Arc::new(PassThrough), chromium.map(Into::into));
+    let profile = SandboxProfile {
+        more_work_dirs: Vec::new(),
+        kind: ovra_core::services::ProfileKind::Browser,
+        agent_state: None,
+        project: None,
+        work_env: None,
+        grants: Vec::new(),
+        work_dir: std::env::temp_dir(),
+        work_dir_read_only: false,
+        read: Vec::new(),
+        write: Vec::new(),
+        expose: Vec::new(),
+        forward: Vec::new(),
+        network: ProfileNetwork::Blocked,
+    };
+    let (port, _) = serve(|_| FRAMEWORKS.to_owned());
+    let sink: Arc<dyn BrowserSink> = Arc::new(Sink::default());
+    let session = SessionId("parts".into());
+    let page = browser
+        .open(
+            session.clone(),
+            profile,
+            format!("http://127.0.0.1:{port}/"),
+            None,
+            sink,
+        )
+        .await
+        .expect("open")
+        .id;
+    let script = include_str!("../../core/src/browser/components.js");
+    let read = |query: &str| format!("{script}\nreturn components({query:?}, 30);");
+    let all = browser.eval(&page, read("")).await.expect("all");
+    let all: String = serde_json::from_str(&all).expect("a string");
+    assert_eq!(
+        all,
+        "react, vue, svelte\nApp (src/App.tsx:3)\n  Cart {items: [2], onPay: fn pay}\n  Odd\nShop\n  Basket (/w/src/Basket.vue) {total: 3}\nPage (src/Page.svelte:1)\n  Row (src/Row.svelte:2)"
+    );
+    let cart = browser.eval(&page, read("cart")).await.expect("cart");
+    let cart: String = serde_json::from_str(&cart).expect("a string");
+    assert_eq!(
+        cart,
+        "react, vue, svelte\nApp > Cart {items: [2], onPay: fn pay}"
+    );
+    browser.end(&session);
+}
