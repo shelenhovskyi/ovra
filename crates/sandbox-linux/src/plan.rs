@@ -1135,8 +1135,8 @@ fn agent_state(lists: &ProviderLists, home: &Path, own: Option<&Path>) -> (PathB
     }
 }
 
-/// The task's grants (`SandboxProfile::grants`) as real paths, each with
-/// whether it is written: refused when one holds the home folder or Ovra's
+/// The task's grants (`SandboxProfile::grants`) that exist, as real paths,
+/// each with whether it is written: refused when one holds the home folder or Ovra's
 /// data or is in it, holds or is in an agent's state or a key's place in
 /// the home folder (as named or where a link there leads), or, written,
 /// holds or is in what runs as the person or is in a git repository.
@@ -1158,7 +1158,13 @@ fn granted(setup: &Setup, home: &Path, profile: &SandboxProfile) -> Result<Vec<(
     let runs = places(&RUNS_AS_PERSON_IN_HOME);
     let mut out = Vec::new();
     for grant in &profile.grants {
-        let path = real(Path::new(&grant.path))?;
+        // A folder not made yet gives nothing: no command of the task
+        // fails for it (an agreement may name one before it is there).
+        let given = Path::new(&grant.path);
+        if !given.exists() {
+            continue;
+        }
+        let path = real(given)?;
         let refuse = |why: &str| {
             Err(invalid(format!(
                 "the sandbox does not give a task {}: {why}",

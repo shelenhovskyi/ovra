@@ -1223,3 +1223,20 @@ fn a_grant_never_reaches_keys_ovras_data_or_what_runs_as_the_person() {
         assert!(Plan::new(&setup, &given).is_ok(), "{}", path.display());
     }
 }
+
+#[test]
+fn a_grant_not_made_yet_gives_nothing_and_fails_no_command() {
+    let root = Root::new("grant-missing");
+    let setup = root.setup("/usr/bin");
+    let project = root.dir("project");
+    let missing = root.0.join("opt/sdk");
+    let mut given = profile(&project);
+    given.grants = vec![grant(&missing, false)];
+    let plan = Plan::new(&setup, &given).unwrap();
+    assert!(
+        !plan
+            .mounts
+            .iter()
+            .any(|m| matches!(m, Mount::Ro(p) | Mount::Rw(p) if p == &missing))
+    );
+}
