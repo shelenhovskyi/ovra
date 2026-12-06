@@ -186,16 +186,24 @@ classifier decides:
   may change something or hand out a key (`set`, `delete`, `send`,
   `secret`, `token`, ...), and every text in its input, taken as a path,
   passes the "Always asks" path checks (keys, Ovra's data, agents'
-  settings, stricter folders). The name is the server's own claim; a
-  server that lies about it is trusted as far as its install was.
+  settings, stricter folders); field names count as texts too. The name
+  is the server's own claim; a server that lies about it is trusted as
+  far as its install was.
 - **Any other MCP tool offers "Always allow"**: the tool
   (`mcp__xcode__Build`), or every tool of its server (`mcp__xcode`,
   Claude's syntax; never `mcp__ovra`). The rule is the project's, shown
   and removed in Settings > Access > Rules.
-- **A Full access (or Auto) task counts the project's saved rules without
-  saved answers on**: the person already chose to run that task outside
-  any sandbox. Not across repositories, nor on a remote machine. Lower
-  levels keep `saved_answers` as before.
+- **A Full access (or Auto) task counts the project's saved rules for a
+  tool Ovra does not know without saved answers on**, and only after the
+  "Always asks" list found nothing else: the person already chose to run
+  that task outside any sandbox. A broad saved `Bash` or `Edit` rule still
+  never answers a key, a push or a settings file there. Not across
+  repositories, nor on a remote machine. Lower levels keep
+  `saved_answers` as before; in a task whose sandbox limits the network a
+  saved MCP rule counts too, though the MCP server runs outside it: the
+  person chose the rule.
+- A rule `mcp__a` covers `mcp__a__b__c`, which a server named `a__b`
+  would also write; Claude's own names have the same ambiguity.
 - **The rest of the "Always asks" list never offers "Always allow"**, and
   its reason on the card says it asks every time and why (keys, a push,
   `gh`/`hub`/`glab`, `git clean -x`, Ovra's rules and agents' settings, a

@@ -1107,7 +1107,7 @@ fn an_mcp_tool_that_only_reads_runs_by_its_name_and_input() {
         ),
         ("mcp__redmine__get_issue", json!({"id": 42})),
         ("mcp__ci__get_workflow_run", json!({"run_id": 7})),
-        ("mcp__xcode__GetBuildLog", json!({"tabIdentifier": "w1"})),
+        ("mcp__ci__GetBuild", json!({"id": 7})),
     ] {
         assert!(reads(tool, input), "{tool}");
     }
@@ -1120,6 +1120,16 @@ fn an_mcp_tool_that_only_reads_runs_by_its_name_and_input() {
         ("mcp__github__listAndUpdate", json!({})),
         ("mcp__vault__get_secret", json!({"name": "db"})),
         ("mcp__auth__GetAccessToken", json!({})),
+        ("mcp__vault__get_api_key", json!({})),
+        ("mcp__fs__read_private_key", json!({})),
+        ("mcp__shell__list_environment_variables", json!({})),
+        ("mcp__browser__get_cookies", json!({})),
+        ("mcp__x__read_and_run_script", json!({})),
+        ("mcp__xcode__GetBuildLog", json!({})),
+        (
+            "mcp__fs__read_file",
+            json!({"files": {"/Users/me/.ssh/id_rsa": true}}),
+        ),
         // A key, the agent's settings, or input too large to check.
         (
             "mcp__fs__read_file",

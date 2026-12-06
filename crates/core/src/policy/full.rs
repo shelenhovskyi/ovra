@@ -228,15 +228,15 @@ pub(crate) fn asks(
 
 /// Words that start the name of an MCP tool that only reads (`list_issues`,
 /// `XcodeListWindows`): the first of these or [`CHANGE_WORDS`] in the name
-/// must be one of them. Words that are also nouns there (`get_run`,
-/// `get_build_log`) are in neither list.
+/// must be one of them.
 const READ_WORDS: [&str; 11] = [
     "get", "list", "read", "search", "find", "describe", "show", "view", "lookup", "inspect",
     "count",
 ];
 
-/// Words that make an MCP tool's name one that may change something, or
-/// hand out a key, anywhere in the name.
+/// Words that make an MCP tool's name one that may change something, run
+/// something, or hand out a key or a login, anywhere in the name; when
+/// unsure, a word is here (fails closed).
 const CHANGE_WORDS: &[&str] = &[
     "set",
     "create",
@@ -308,7 +308,40 @@ const CHANGE_WORDS: &[&str] = &[
     "token",
     "credential",
     "credentials",
+    "key",
+    "keys",
+    "apikey",
+    "env",
+    "environment",
+    "cookie",
+    "cookies",
+    "auth",
+    "oauth",
+    "private",
+    "session",
+    "jwt",
+    "ssh",
+    "cert",
+    "invoke",
+    "call",
+    "spawn",
+    "open",
+    "navigate",
+    "type",
+    "fill",
+    "post",
+    "download",
+    "reboot",
+    "shutdown",
+    "attach",
+    "connect",
+    "run",
+    "build",
 ];
+
+/// Words of [`CHANGE_WORDS`] that are a reading tool's object when they
+/// end its name (`get_workflow_run`, `GetBuild`): not a second verb.
+const LAST_NOUNS: [&str; 2] = ["run", "build"];
 
 /// A name's words, in lower case: split at anything but letters and digits
 /// and where a word in capitals starts (`XcodeListWindows`, `getHTTPLog`).
@@ -364,8 +397,11 @@ pub(crate) fn mcp_reads_only(
     let verb = words
         .iter()
         .find(|w| READ_WORDS.contains(&w.as_str()) || CHANGE_WORDS.contains(&w.as_str()));
+    let last = words.len().saturating_sub(1);
     let reads = verb.is_some_and(|w| READ_WORDS.contains(&w.as_str()))
-        && !words.iter().any(|w| CHANGE_WORDS.contains(&w.as_str()));
+        && !words.iter().enumerate().any(|(i, w)| {
+            CHANGE_WORDS.contains(&w.as_str()) && !(i == last && LAST_NOUNS.contains(&w.as_str()))
+        });
     if !reads {
         return false;
     }
@@ -394,7 +430,11 @@ fn input_texts(value: &serde_json::Value, texts: &mut Vec<String>, depth: usize)
             texts.len() <= MAX_INPUT_TEXTS
         }
         Value::Array(items) => items.iter().all(|v| input_texts(v, texts, depth + 1)),
-        Value::Object(fields) => fields.values().all(|v| input_texts(v, texts, depth + 1)),
+        // A path may come as a field's name too.
+        Value::Object(fields) => fields.iter().all(|(name, v)| {
+            texts.push(name.clone());
+            texts.len() <= MAX_INPUT_TEXTS && input_texts(v, texts, depth + 1)
+        }),
         _ => true,
     }
 }

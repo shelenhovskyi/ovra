@@ -1308,19 +1308,12 @@ impl AgentHost {
             .map_err(|_| ())?;
         let policy = core.project_store().policy(&self.project).map_err(|_| ())?;
         // The task's level, not the project's, says what runs unasked.
-        let mut policy = crate::policy::access::for_task(policy, access);
+        let policy = crate::policy::access::for_task(policy, access);
         let cwd = cwd.ok_or(())?;
         // A worker across repositories: each linked copy's own rules too.
         let linked = crate::orchestration::linked_projects(&core, &self.session);
         let across = !linked.is_empty();
         let full_like = matches!(access, Some(AccessLevel::FullAccess | AccessLevel::Auto));
-        // A task the person gave Full access (or Auto) already runs without a
-        // sandbox: their saved rules ("Always allow") count there as with
-        // saved answers on, so a tool full access asks about can be allowed
-        // for good (`docs/specs/unsandboxed-rules.md`).
-        if full_like && !across && !core.on_remote_machine() {
-            policy.saved_answers = Some(true);
-        }
         let decided = if linked.is_empty() {
             crate::policy::decide(&policy, &tool.name, &tool.call, &cwd, sandbox.as_ref())
         } else {
@@ -1452,6 +1445,22 @@ impl AgentHost {
                             &cwd,
                         ))
                 });
+            // A tool full access does not know, and only that: the
+            // person's saved rules ("Always allow" of an MCP tool) count
+            // without saved answers, as the task already runs outside any
+            // sandbox. Never before the "Always asks" list.
+            let saved = why
+                .as_ref()
+                .filter(|why| unknown_tool(why, &tool.call))
+                .and_then(|_| {
+                    let mut policy = policy.clone();
+                    policy.saved_answers = Some(true);
+                    crate::policy::decide(&policy, &tool.name, &tool.call, &cwd, sandbox.as_ref())
+                })
+                .filter(|(action, _)| *action == PolicyAction::Auto);
+            if saved.is_some() {
+                return Ok((saved, None));
+            }
             return Ok(match why {
                 None => (
                     Some((
@@ -2091,13 +2100,16 @@ impl AgentHost {
             .sessions
             .core()
             .and_then(|core| core.project_store().policy(&self.project).ok());
-        // Full access asks: the task's saved rules count without saved
-        // answers (`Self::policy_and_why`), and the "Always asks" list
-        // offers no rule at all.
+        // Full access asks about a tool it does not know: the task's saved
+        // rules count for it without saved answers (`Self::policy_and_why`).
+        // The "Always asks" list offers no rule at all.
         let offered = full_asks
             .as_ref()
             .is_none_or(crate::policy::full::Asks::always_offered);
-        if let Some(policy) = policy.as_mut().filter(|_| full_asks.is_some()) {
+        let unknown = full_asks
+            .as_ref()
+            .is_some_and(|why| unknown_tool(why, &tool.call));
+        if let Some(policy) = policy.as_mut().filter(|_| unknown) {
             policy.saved_answers = Some(true);
         }
         let always = |cwd: Option<&Path>, sandbox: Option<&SandboxReport>| {
@@ -2437,3 +2449,10 @@ impl Drop for Waiting<'_> {
 
 #[cfg(test)]
 mod tests;
+
+/// Whether full access asks about `call` only because it is a tool Ovra
+/// does not know (an MCP tool's): the one question a saved rule answers
+/// at Full access without saved answers on.
+fn unknown_tool(why: &crate::policy::full::Asks, call: &ToolCall) -> bool {
+    *why == crate::policy::full::Asks::Unknown && call.kind == ToolKind::Other
+}

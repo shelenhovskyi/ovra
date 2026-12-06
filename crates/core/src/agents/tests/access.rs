@@ -765,6 +765,14 @@ async fn at_full_access_the_always_asks_list_offers_no_always_allow() {
         .agents(Arc::new(ScriptedAgent::default()))
         .build();
     project(&core).await;
+    // Broad saved rules, with saved answers off: they never answer what
+    // the list asks about.
+    let rules = json!({"rules": [
+        {"tool": "Bash", "action": "auto"},
+        {"tool": "Edit", "action": "auto"},
+    ]});
+    let set = json!({"method": "policy.set", "params": {"project": "p1", "policy": rules}});
+    ok(&core, set).await;
     let mut rx = core.subscribe();
     let mut begin = start("x");
     begin["params"]["access"] = json!("full_access");
@@ -779,6 +787,8 @@ async fn at_full_access_the_always_asks_list_offers_no_always_allow() {
             json!({"file_path": ".claude/settings.json", "new_string": "{}"}),
         ),
         ("Bash", json!({"command": "cd .. && make"})),
+        ("Bash", json!({"command": "gh pr create"})),
+        ("Bash", json!({"command": "cat .env"})),
     ] {
         let mut rx = core.subscribe();
         let asking = host(&core);
@@ -797,7 +807,7 @@ async fn at_full_access_the_always_asks_list_offers_no_always_allow() {
         ok(&core, deny).await;
         let _ = answer.await;
     }
-    assert_eq!(offered, [(false, false); 3]);
+    assert_eq!(offered, [(false, false); 5]);
 }
 
 /// A session started at `level` by a core whose sandbox is `sandbox`,
