@@ -6,6 +6,7 @@ import { providers } from "../agents/providers.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { taskBoards } from "../board/boards.svelte";
+import { sessionBrowsers } from "../browser/browser.svelte";
 import { browserPicks } from "../browser/picks.svelte";
 import type { AgentStatus } from "../lib/protocol";
 import { MAX_QUEUED } from "../lib/protocol/agents";
@@ -23,6 +24,7 @@ async function openTask(core: FakeAgentCore) {
     transport: core,
     sessions,
     boards: taskBoards(core),
+    browsers: sessionBrowsers(core),
     picks: browserPicks(core),
     asides: asides(core),
     drafts: contextDrafts(core),
@@ -483,6 +485,7 @@ it("keeps each task's unsent reply with its task, and sends it only there", asyn
     transport: core,
     sessions,
     boards: taskBoards(core),
+    browsers: sessionBrowsers(core),
     picks: browserPicks(core),
     asides: asides(core),
     drafts: contextDrafts(core),

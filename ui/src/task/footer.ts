@@ -5,6 +5,7 @@
 // pressed lands where a decision button was.
 
 import { reportSections } from "../agents/sections";
+import type { NavigationAsk } from "../browser/browser.svelte";
 import type { AgentStatus } from "../lib/protocol";
 import type { BoardEntry } from "../lib/protocol/board";
 import type { PermissionRequest } from "../lib/protocol/permissions";
@@ -21,6 +22,8 @@ export type FooterState = {
   idleAtQuit?: boolean;
   /** The first request of the open session that waits for the person. */
   approval: PermissionRequest | null;
+  /** The first site the open session's browser waits to open, or to run a script on. */
+  site?: NavigationAsk | null;
   /** Parts whose requests wait: they are answered on the side's Parts tab (docs/specs/several-projects.md, S3). */
   partsAsk: string[];
   /** The first question on the task's board that waits for the person. */
@@ -55,6 +58,7 @@ export type FooterState = {
 export type FooterBox =
   | { kind: "result"; text: string }
   | { kind: "approval"; request: PermissionRequest }
+  | { kind: "site"; ask: NavigationAsk }
   | { kind: "question"; entry: BoardEntry; entries: BoardEntry[] }
   | { kind: "parts-ask"; parts: string[] }
   | { kind: "signed-out"; message: string }
@@ -83,6 +87,7 @@ export const WITH_COMPOSER: ReadonlySet<FooterKind> = new Set([
   // a request, a question or a review never takes the field's place.
   "result",
   "approval",
+  "site",
   "question",
   "decision",
   "plan",
@@ -100,6 +105,7 @@ export const WITH_COMPOSER: ReadonlySet<FooterKind> = new Set([
  */
 export const DECIDES: ReadonlySet<FooterKind> = new Set([
   "approval",
+  "site",
   "question",
   "parts-ask",
   "decision",
@@ -115,11 +121,13 @@ export const ENDED: ReadonlySet<AgentStatus["state"]> = new Set(["stopped", "fai
 /** The one box the footer shows for `state`. */
 export function footerBox(state: FooterState): FooterBox {
   // The result line stays until the task moves on or something else waits, and at least RESULT_MS.
-  const waits = state.approval ?? state.question ?? state.partsAsk[0] ?? state.decision ?? state.partsReview[0];
+  const waits =
+    state.approval ?? state.site ?? state.question ?? state.partsAsk[0] ?? state.decision ?? state.partsReview[0];
   const { answered } = state;
   if (answered && (state.now - answered.at < RESULT_MS || (!waits && !state.moved)))
     return { kind: "result", text: answered.text };
   if (state.approval) return { kind: "approval", request: state.approval };
+  if (state.site) return { kind: "site", ask: state.site };
   if (state.question) return { kind: "question", entry: state.question, entries: state.questions ?? [state.question] };
   if (state.partsAsk.length > 0) return { kind: "parts-ask", parts: state.partsAsk };
   if (state.signedOut) return { kind: "signed-out", message: state.signedOut };

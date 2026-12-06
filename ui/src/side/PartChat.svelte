@@ -8,6 +8,7 @@ import { providers } from "../agents/providers.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
+import { sessionBrowsers } from "../browser/browser.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import type { SessionInfo } from "../lib/protocol";
 import { openReview } from "../review/open-review.svelte";
@@ -42,6 +43,7 @@ const waits = new SheetFooter(task, {
   approvals: approvalQueue(transport),
   boards: taskBoards(transport),
   inbox,
+  browsers: sessionBrowsers(transport),
 });
 const review = $derived(openReview(inbox, session.id, (s) => sessions.transcriptOf(s)));
 $effect(() => {

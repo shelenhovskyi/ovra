@@ -12,7 +12,7 @@ import type { SessionInfo } from "../lib/protocol";
 import type { SettingsChange } from "../lib/protocol/board";
 import { ProjectPolicy } from "../policy/policy.svelte";
 import { useOvra } from "../shell/context";
-import { AppliedSome, appliedAnswer, apply, describe, NOT_APPLIED } from "./changes";
+import { AppliedSome, appliedAnswer, apply, describe, NOT_APPLIED, WIDE_RISK } from "./changes";
 
 let {
   changes,
@@ -52,11 +52,10 @@ $effect(() => {
 });
 let error = $state<string | null>(null);
 
-const lines = $derived(
-  changes.map((change) =>
-    describe(change, { session, newTasks: policy.rules ? policy.newTasks : null, here: computer.here }),
-  ),
-);
+const now = $derived({ session, newTasks: policy.rules ? policy.newTasks : null, here: computer.here });
+const lines = $derived(changes.map((change) => describe(change, now)));
+/** A site goes to the task's browser alone; the whole project's list is the second choice. */
+const sites = $derived(changes.some((c) => c.key === "site"));
 
 /** Only calls Claude's check stopped: the buttons say what they do to that call. */
 const once = $derived(changes.every((c) => c.key === "once"));
@@ -64,13 +63,13 @@ const once = $derived(changes.every((c) => c.key === "once"));
 /** The asking task stopped: nothing it asked for is needed until it goes on, so Apply changes nothing. */
 const ended = $derived(isEnded(session.status));
 
-async function yes(): Promise<void> {
+async function yes(wide = false): Promise<void> {
   if (!armed || ended) return;
   applying = true;
   error = null;
   try {
-    await apply(transport, session, changes);
-    await onanswer(appliedAnswer(lines));
+    await apply(transport, session, changes, wide);
+    await onanswer(appliedAnswer(wide ? changes.map((change) => describe(change, now, true)) : lines));
   } catch (err) {
     const made = err instanceof AppliedSome ? err.made : 0;
     error = made > 0 ? `${made} of ${changes.length} applied, then: ${errorText(err)}` : errorText(err);
@@ -99,6 +98,17 @@ function errorText(err: unknown): string {
 <!-- Right-aligned, the main button rightmost, as on macOS; the card's "Other" first. -->
 <span class="buttons">
   {@render more?.()}
+  {#if sites}
+    <button
+      type="button"
+      class="btn quiet sm"
+      disabled={busy || applying || ended}
+      aria-disabled={!armed}
+      title={WIDE_RISK}
+      data-testid="settings-apply-project"
+      onclick={() => void yes(true)}>Whole project</button
+    >
+  {/if}
   <button
     type="button"
     class="btn quiet sm"

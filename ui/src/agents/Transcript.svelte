@@ -95,6 +95,7 @@ let {
   live = true,
   shot,
   onreply,
+  asks = [],
 }: {
   messages: AgentMessage[];
   agent?: string;
@@ -122,6 +123,8 @@ let {
   live?: boolean;
   shot?: (id: number) => Promise<string>;
   onreply?: (quote: string) => void;
+  /** What the agent asked on Ovra's own cards, which its answers' Needs you does not repeat. */
+  asks?: readonly string[];
 } = $props();
 
 /** Who wrote what an agent was sent: never "You" for text the person did not write. */
@@ -664,6 +667,7 @@ const LITERAL: ReadonlySet<string> = new Set([
             onanswer={message === lastAnswer ? onanswer : undefined}
             onstart={message === lastAnswer ? onstartitems : undefined}
             {answered}
+            asks={sub ? [] : asks}
             onsend={sub ? undefined : onsendanswers}
             onreply={sub ? undefined : onreply}
           />

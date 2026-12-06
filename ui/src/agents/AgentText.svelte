@@ -29,6 +29,7 @@ let {
   answered,
   onsend,
   onreply,
+  asks = [],
 }: {
   text: string;
   streaming?: boolean;
@@ -43,6 +44,8 @@ let {
   onsend?: (text: string) => void;
   /** Reply in chat from a Needs you card. */
   onreply?: (quote: string) => void;
+  /** What the agent asked on Ovra's own cards: its report's Needs you leaves them out (`reportSections`). */
+  asks?: readonly string[];
 } = $props();
 
 /** The streamed text as last rendered, and when and how long that took. */
@@ -68,7 +71,7 @@ $effect.pre(() => {
   return () => clearTimeout(timer);
 });
 /** A finished answer in the report shape shows as sections; while it streams it is text. */
-const report = $derived(streaming ? null : reportSections(text));
+const report = $derived(streaming ? null : reportSections(text, asks));
 const html = $derived(streaming ? streamed : report ? "" : renderChatKept(text));
 let root = $state<HTMLElement>();
 

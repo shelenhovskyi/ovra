@@ -210,6 +210,9 @@ function copy(value: string): void {
     {:else if box.kind === "approval"}
       {@const asked = { kind: "tool" as const, request: box.request }}
       <ApprovalBox {asked} page runs={runsIn(box.request, sessions.byId.get(box.request.session)?.mode, workspace.project)} onanswer={(_, __, said) => resultLine(said)} />
+    {:else if box.kind === "site"}
+      <!-- The site the task's browser waits to open: asked here as in the Coordinator's list, with Allow and Deny. -->
+      <ApprovalBox asked={{ kind: "site", ask: box.ask }} page onanswer={(_, __, said) => resultLine(said)} />
     {:else if box.kind === "question"}
       <!-- Each question the task's board holds for the person, numbered, answered in place (docs/specs/readable-chat.md, step 3). -->
       <div class="asks" role="list" aria-label="Asks you" data-testid="task-question">

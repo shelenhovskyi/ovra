@@ -39,7 +39,8 @@ group("a settings request", () => {
       "Access of new tasks: Edit files",
       "Rule: Bash(npm test) auto [red]",
       "Rule: Bash(rm) deny",
-      "Network: allow registry.npmjs.org [red]",
+      // A site goes to the asking task's browser alone; the whole project is the card's second choice.
+      "Network: allow registry.npmjs.org in this task's browser",
       "This task's model: Sonnet",
       "This task's effort: Low",
       "Agents at once: 4",
@@ -53,6 +54,11 @@ group("a settings request", () => {
       { ...now, here: { sandbox: false, computer: "this Mac" } },
     );
     expect(bare.risk).toContain("no sandbox");
+    const wide = describe({ key: "site", site: { host: "example.com", port: 443 } }, now, true);
+    expect([wide.text, wide.risk]).toEqual([
+      "Network: allow example.com:443",
+      "Commands in every task of this project can then reach it.",
+    ]);
     expect(describe({ key: "task_access", level: "bypass" }, now).risk).toContain("Nothing asks");
     // A call Claude's check stopped: the answer is the person's approval of that exact action.
     const once = describe({ key: "once", action: "git push --force", reason: "Force push" }, now);
@@ -106,11 +112,12 @@ group("a settings request", () => {
     const refused = await apply(transport, session, changes).catch((err: unknown) => err);
     expect(refused).toBeInstanceOf(AppliedSome);
     expect((refused as AppliedSome).made).toBe(5);
+    const browser = sent.find((r) => r.method === "browser.allow_site");
+    expect(browser?.params).toEqual({ session: "s1", site: { host: "registry.npmjs.org" } });
     expect((refused as AppliedSome).message).toBe("out of range");
     expect(sent.map((r) => r.method)).toEqual([
       "agents.set_access",
-      "netproxy.get_allowlist",
-      "netproxy.set_allowlist",
+      "browser.allow_site",
       "agents.set_level",
       "agents.grant",
       "agents.set_limit",
@@ -118,6 +125,9 @@ group("a settings request", () => {
     const grant = sent.find((r) => r.method === "agents.grant");
     expect(grant?.params).toEqual({ session: "s1", path: "/data/sets", write: false });
     expect(policy.rules.get("p1")).toEqual([{ tool: "Bash", match: "npm test", action: "auto" }]);
+    // Only the whole project's choice touches its list.
+    expect(hosts).toEqual([{ host: "docs.rs" }]);
+    await apply(transport, session, [{ key: "site", site: { host: "registry.npmjs.org" } }], true);
     expect(hosts).toEqual([{ host: "docs.rs" }, { host: "registry.npmjs.org" }]);
     // The model changes; the task's effort stays.
     const level = sent.find((r) => r.method === "agents.set_level");

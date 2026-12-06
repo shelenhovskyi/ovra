@@ -105,9 +105,16 @@ const task = openTask(transport, {
 // "Go back to here" under the person's messages (docs/specs/checkpoints.md): the turns that can be set back.
 $effect(() => task.watchCheckpoints());
 // svelte-ignore state_referenced_locally
-const waits = new SheetFooter(task, { sessions, approvals, boards, inbox });
+const waits = new SheetFooter(task, { sessions, approvals, boards, inbox, browsers });
 /** What waits that the footer itself shows and answers: the header does not say it again. */
-const SAID_BELOW: ReadonlySet<string> = new Set(["approval", "question", "parts-ask", "decision", "parts-review"]);
+const SAID_BELOW: ReadonlySet<string> = new Set([
+  "approval",
+  "site",
+  "question",
+  "parts-ask",
+  "decision",
+  "parts-review",
+]);
 
 /** One review per task shown, closed when the page or the task goes away. */
 const review = $derived(

@@ -3,6 +3,7 @@ import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
+import { sessionBrowsers } from "../browser/browser.svelte";
 import { review } from "../inbox/fake-review";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { RESULT_MS } from "./footer";
@@ -37,6 +38,7 @@ it("shows the task's request, then the answer's result line in its place, then t
     approvals: approvalQueue(core),
     boards: taskBoards(core),
     inbox: reviewInbox(core),
+    browsers: sessionBrowsers(core),
   });
   await new Promise((resolve) => setImmediate(resolve));
   // Only this task's request: another session's waits elsewhere.
@@ -65,7 +67,13 @@ it("keeps the composer while the agent still works on its changes, and shows the
     focusReply: async () => undefined,
     openFile: () => undefined,
   });
-  const footer = new SheetFooter(task, { sessions, approvals: approvalQueue(core), boards: taskBoards(core), inbox });
+  const footer = new SheetFooter(task, {
+    sessions,
+    approvals: approvalQueue(core),
+    boards: taskBoards(core),
+    inbox,
+    browsers: sessionBrowsers(core),
+  });
   // Keep would be refused while it works: no bar under its Thinking.
   expect(footer.box.kind).toBe("composer");
   core.status("s1", { state: "idle" });
@@ -94,7 +102,13 @@ it("says which parts want approval instead of repeating their request in the tas
         focusReply: async () => undefined,
         openFile: () => undefined,
       }),
-      { sessions, approvals: approvalQueue(core), boards: taskBoards(core), inbox: reviewInbox(core) },
+      {
+        sessions,
+        approvals: approvalQueue(core),
+        boards: taskBoards(core),
+        inbox: reviewInbox(core),
+        browsers: sessionBrowsers(core),
+      },
     );
   const task = footerOf(lead.id);
   const own = footerOf(part.id);
@@ -102,4 +116,29 @@ it("says which parts want approval instead of repeating their request in the tas
   expect(task.box).toEqual({ kind: "parts-ask", parts: [part.id] });
   // The part's own conversation, on the side's Parts tab, holds the request.
   expect(own.box.kind === "approval" && own.box.request.id).toBe("q1");
+});
+
+it("asks for the site the task's own browser waits to open, with the same box as the Coordinator's list", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Read a page title", { state: "working" });
+  const sessions = agentSessions(core);
+  await sessions.show("p1");
+  const task = openTask(core, {
+    session: () => sessions.byId.get("s1") ?? null,
+    focusReply: async () => undefined,
+    openFile: () => undefined,
+  });
+  const footer = new SheetFooter(task, {
+    sessions,
+    approvals: approvalQueue(core),
+    boards: taskBoards(core),
+    inbox: reviewInbox(core),
+    browsers: sessionBrowsers(core),
+  });
+  const ask = { page: "pg1", session: "s1", origin: "https://www.example.com" };
+  // Another session's browser waits elsewhere.
+  core.emit({ type: "browser.navigation_asked", data: { ...ask, page: "pg9", session: "s9" } });
+  expect(footer.box.kind).toBe("composer");
+  core.emit({ type: "browser.navigation_asked", data: ask });
+  expect(footer.box).toEqual({ kind: "site", ask });
 });

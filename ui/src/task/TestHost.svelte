@@ -6,6 +6,7 @@
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
+import { sessionBrowsers } from "../browser/browser.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import type { ServerInfo } from "../lib/protocol/servers";
 import type { Transport } from "../lib/transport";
@@ -44,6 +45,7 @@ const box = new SheetFooter(task, {
   approvals: approvalQueue(transport),
   boards: taskBoards(transport),
   inbox: reviewInbox(transport),
+  browsers: sessionBrowsers(transport),
 });
 const info = $derived(sessions.byId.get(session));
 </script>

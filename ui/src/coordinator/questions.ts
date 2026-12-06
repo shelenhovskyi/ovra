@@ -165,7 +165,8 @@ export function answeredByYou(
       );
       if (later) continue;
       const settings = question.body.settings ?? [];
-      const applied = entry.body.text.startsWith("Applied:");
+      // A site for the task's browser alone ends with the task: only the project's list has an Undo.
+      const applied = entry.body.text.startsWith("Applied:") && !entry.body.text.includes("in this task's browser");
       const sites =
         applied && settings.length > 0 && settings.every((c) => c.key === "site")
           ? settings.flatMap((c) => (c.key === "site" ? [c.site] : []))

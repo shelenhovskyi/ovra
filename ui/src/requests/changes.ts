@@ -38,8 +38,15 @@ export function requestTitle(changes: readonly SettingsChange[], now: Now): stri
   return rest.length === 0 ? first : `${first} and ${rest.length} more`;
 }
 
-/** A change in Settings' words, with the risk sentence when it loosens security. */
-export function describe(change: SettingsChange, now: Now): ChangeLine {
+/** What allowing a site for the whole project risks. */
+export const WIDE_RISK = "Commands in every task of this project can then reach it.";
+
+/**
+ * A change in Settings' words, with the risk sentence when it loosens security. A site goes to
+ * the asking task's browser alone unless `wide` (owner's Mac check, 2026-12-06): the whole
+ * project's list is the card's second choice.
+ */
+export function describe(change: SettingsChange, now: Now, wide = false): ChangeLine {
   switch (change.key) {
     case "task_access":
       return {
@@ -58,10 +65,9 @@ export function describe(change: SettingsChange, now: Now): ChangeLine {
       };
     case "site": {
       const site = change.site.port === undefined ? change.site.host : `${change.site.host}:${change.site.port}`;
-      return {
-        text: `Network: allow ${site}`,
-        risk: "Commands in every task of this project can then reach it.",
-      };
+      return wide
+        ? { text: `Network: allow ${site}`, risk: WIDE_RISK }
+        : { text: `Network: allow ${site} in this task's browser`, risk: null };
     }
     case "model":
       return { text: `This task's model: ${MODEL_NAMES[change.model]}`, risk: null };
@@ -102,8 +108,13 @@ function levelRisk(level: AccessLevel, here: Here): string {
   return riskSentence(level, here, true) ?? "The agent then does more without asking.";
 }
 
-/** Makes `changes` as the person, in order; throws at the first refusal, with how many were made. */
-export async function apply(transport: Transport, session: SessionInfo, changes: SettingsChange[]): Promise<void> {
+/** Makes `changes` as the person, in order; throws at the first refusal, with how many were made. Sites go to the task's browser alone unless `wide`. */
+export async function apply(
+  transport: Transport,
+  session: SessionInfo,
+  changes: SettingsChange[],
+  wide = false,
+): Promise<void> {
   let policy: ProjectPolicy | null = null;
   const projectPolicy = async (): Promise<ProjectPolicy> => {
     if (!policy) {
@@ -115,7 +126,7 @@ export async function apply(transport: Transport, session: SessionInfo, changes:
   let made = 0;
   try {
     for (const change of changes) {
-      await applyOne(transport, session, change, projectPolicy);
+      await applyOne(transport, session, change, projectPolicy, wide);
       made++;
     }
   } catch (err) {
@@ -130,6 +141,7 @@ async function applyOne(
   session: SessionInfo,
   change: SettingsChange,
   projectPolicy: () => Promise<ProjectPolicy>,
+  wide: boolean,
 ): Promise<void> {
   const level = { model: session.model, effort: session.effort, context: session.context_size };
   switch (change.key) {
@@ -149,6 +161,10 @@ async function applyOne(
       return;
     }
     case "site": {
+      if (!wide) {
+        await transport.call({ method: "browser.allow_site", params: { session: session.id, site: change.site } });
+        return;
+      }
       const now = await transport.call({ method: "netproxy.get_allowlist", params: { project: session.project } });
       const hosts = now.data.project.hosts;
       const site = change.site;

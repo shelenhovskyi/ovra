@@ -7,11 +7,19 @@ import type { AgentSessions } from "../agents/sessions.svelte";
 import { stillWorks } from "../agents/status";
 import type { ApprovalQueue } from "../approvals/queue.svelte";
 import type { TaskBoards } from "../board/boards.svelte";
+import type { SessionBrowsers } from "../browser/browser.svelte";
 import type { ReviewInbox } from "../inbox/reviews.svelte";
 import { askedInAnswer, type FooterBox, footerBox, RESULT_MS } from "./footer";
 import type { OpenTask } from "./open-task.svelte";
 
-type Stores = { sessions: AgentSessions; approvals: ApprovalQueue; boards: TaskBoards; inbox: ReviewInbox };
+type Stores = {
+  sessions: AgentSessions;
+  approvals: ApprovalQueue;
+  boards: TaskBoards;
+  inbox: ReviewInbox;
+  /** The sites the agent browsers wait to open: the task's own is asked here as in the Coordinator's list. */
+  browsers: SessionBrowsers;
+};
 
 export class SheetFooter {
   /** The person's last answer in the footer, and where the task was then. */
@@ -63,6 +71,7 @@ export class SheetFooter {
       interrupted: current.interrupted ?? false,
       idleAtQuit: current.idle_at_quit ?? false,
       approval: approvals.pending.find((r) => r.session === current.id) ?? null,
+      site: this.#s.browsers.asks.find((a) => a.session === current.id) ?? null,
       // A part's request is answered in its conversation on the side's Parts tab: the task's footer says which wait.
       partsAsk: [
         ...new Set(

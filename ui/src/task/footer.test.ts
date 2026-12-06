@@ -4,6 +4,7 @@ import type { PermissionRequest } from "../lib/protocol/permissions";
 import { askedInAnswer, type FooterKind, type FooterState, footerBox, RESULT_MS } from "./footer";
 
 const request: PermissionRequest = { id: "q1", session: "s1", project: "p1", tool: "Bash", input: {}, title: null };
+const site = { page: "pg1", session: "s1", origin: "https://www.example.com" };
 const question = {
   id: "b1",
   author: { kind: "coordinator" as const },
@@ -43,6 +44,9 @@ describe("footer", () => {
       [{ status: idle }, "composer"],
       [{ approval: request, question, signedOut: "Signed out" }, "approval"],
       [{ question, signedOut: "Signed out" }, "question"],
+      // A site the task's browser waits to open is asked here with Allow and Deny, before its board's questions.
+      [{ approval: request, site }, "approval"],
+      [{ site, question }, "site"],
       // A part's request is answered on the side's Parts tab: the task says which parts wait.
       [{ partsAsk: ["w1"], signedOut: "Signed out", decision: review("r1") }, "parts-ask"],
       [{ approval: request, partsAsk: ["w1"] }, "approval"],

@@ -1,6 +1,7 @@
 // Mirrors crates/core/src/protocol/browser.rs: the agent browser.
 
 import type { SessionId } from "./agents";
+import type { AllowedHost } from "./netproxy";
 
 export type PageId = string;
 
@@ -76,6 +77,8 @@ export type BrowserRequest =
   | { method: "browser.attach"; params: { page: PageId; picks: Pick[] } }
   /** `script`: the answer is about running a script on a page the person typed into. */
   | { method: "browser.answer_navigation"; params: { page: PageId; origin: string; allow: boolean; script?: boolean } }
+  /** The person allows a site for the session's agent browser alone: it loads without asking, its commands never reach it. */
+  | { method: "browser.allow_site"; params: { session: SessionId; site: AllowedHost } }
   /** The last few screenshots the session's agent took, oldest first, without images. */
   | { method: "browser.shots"; params: { session: SessionId } }
   | { method: "browser.shot"; params: { session: SessionId; id: number } }

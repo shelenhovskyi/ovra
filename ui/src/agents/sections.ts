@@ -49,8 +49,14 @@ export interface Report {
   sections: Section[];
 }
 
-/** `text` as a report, or null when it is not one. */
-export function reportSections(text: string): Report | null {
+/**
+ * `text` as a report, or null when it is not one. `asks` are what the agent
+ * asked the person on Ovra's own cards (its board questions, its settings
+ * requests, the sites its browser waits to open): a Needs you item that says
+ * one of them again is left out, and the section with it when none is left,
+ * so one ask shows once, with its buttons (glossary, "Say each thing once").
+ */
+export function reportSections(text: string, asks: readonly string[] = []): Report | null {
   const lines = text.split(/\r?\n/);
   const heads: { at: number; title: string }[] = [];
   let fence: string | null = null;
@@ -90,7 +96,9 @@ export function reportSections(text: string): Report | null {
       intro = [intro, body].filter(Boolean).join("\n\n");
       return;
     }
-    sections.push({ title: head.title, ...lineOf(body, needs ? "question" : "item"), text: body, needs });
+    const kept = needs ? withoutAsked(body, asks) : body;
+    if (kept === "") return;
+    sections.push({ title: head.title, ...lineOf(kept, needs ? "question" : "item"), text: kept, needs });
   });
   return { intro, status, sections };
 }
@@ -222,4 +230,53 @@ export function needsItems(body: string): NeedsItem[] {
     const details = [after, item.more.join("\n").trim()].filter(Boolean).join("\n\n");
     return { n: i + 1, title, details, text };
   });
+}
+
+/** Words too common to tell two asks apart, and the words every permission ask uses. */
+const COMMON = new Set(
+  "about after allow allowed approve adding again asked before could from have into just like list need needs once only page please should site that their them then there these this through want what when which will with would your".split(
+    " ",
+  ),
+);
+
+/** The words of `text` that tell what it is about: lower case, four letters or more, hosts kept whole. */
+function askWords(text: string): Set<string> {
+  const words = text
+    .toLowerCase()
+    .split(/[^a-z0-9.-]+/)
+    .map((w) => w.replace(/^[.-]+|[.-]+$/g, ""));
+  return new Set(words.filter((w) => w.length >= 4 && !COMMON.has(w)));
+}
+
+/** A host name in a set of words: it has a dot and ends in letters. */
+const isHost = (word: string) => /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(word);
+
+/**
+ * Whether a Needs you item says `ask` again: it names a host the ask names,
+ * or most of its words (two at least) are the ask's.
+ */
+function repeatsAsk(item: string, ask: string): boolean {
+  const mine = askWords(item);
+  const theirs = askWords(ask);
+  const shared = [...mine].filter((w) => theirs.has(w));
+  if (shared.some(isHost)) return true;
+  return shared.length >= 2 && shared.length >= mine.size * 0.6;
+}
+
+/** A Needs you body without the list items that say one of `asks` again; "" when no item is left. */
+function withoutAsked(body: string, asks: readonly string[]): string {
+  if (asks.length === 0) return body;
+  const items = needsItems(body);
+  if (items.length === 0) return asks.some((ask) => repeatsAsk(plain(body), ask)) ? "" : body;
+  const gone = new Set(items.filter((item) => asks.some((ask) => repeatsAsk(item.text, ask))).map((item) => item.n));
+  if (gone.size === 0) return body;
+  if (gone.size === items.length) return "";
+  // Each top-level item with the lines under it; words before the first stay.
+  let n = 0;
+  const kept: string[] = [];
+  for (const line of body.split("\n")) {
+    if (/^(?:[-*+]|\d{1,3}[.)])[ \t]+\S/.test(line)) n++;
+    if (!gone.has(n)) kept.push(line);
+  }
+  return kept.join("\n").trim();
 }

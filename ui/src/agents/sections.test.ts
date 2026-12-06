@@ -153,3 +153,18 @@ it("drops a Needs you that says nothing waits, its notes joining the result", ()
     "Checked all three flows.\n\nNothing needs a decision. Two things to be aware of:\n\n- the phone sleeps\n- logs are long",
   );
 });
+
+it("leaves out a Needs you item that an Ovra card already asks, and keeps the others", () => {
+  const text =
+    "The branch is dev.\n\n## Needs you\n\n1. Approve adding example.com to the network list.\n2. Pick a name for the release branch.";
+  const card = "Network: allow You asked me to open https://example.com and the browser can't reach it. example.com";
+  const report = reportSections(text, [card]);
+  expect(report?.sections.map((s) => s.text)).toEqual(["2. Pick a name for the release branch."]);
+  // Every item asked on a card: no Needs you at all, only the result.
+  const one = "The branch is dev.\n\n## Needs you\n\n1. Approve adding example.com to the network list.";
+  expect(reportSections(one, [card])?.sections).toEqual([]);
+  // A site the browser waits to open counts too; an unrelated ask does not.
+  expect(reportSections(one, ["https://example.com"])?.sections).toEqual([]);
+  expect(reportSections(one, ["Which test runner should the project use?"])?.sections).toHaveLength(1);
+  expect(reportSections(one)?.sections).toHaveLength(1);
+});
