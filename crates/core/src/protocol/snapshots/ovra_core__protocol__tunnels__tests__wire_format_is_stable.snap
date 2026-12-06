@@ -1,0 +1,45 @@
+---
+source: crates/core/src/protocol/tunnels.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Tunnels(TunnelsRequest::List { project: project() }),\n    Request::Tunnels(TunnelsRequest::Close\n    { project: project(), id: TunnelId(\"1\".into()) }),], \"responses\":\n    [Response::Tunnels(TunnelsResponse::List(vec![TunnelInfo\n    {\n        id: TunnelId(\"1\".into()), project: project(), server:\n        ServerId(\"p/web\".into()), name: \"web\".into(), url:\n        \"https://quiet-fox.trycloudflare.com\".into(), session:\n        SessionId(\"s\".into()), opened_ms: 5,\n    }]))], \"events\":\n    [Event::Tunnels(TunnelsEvent::Changed { project: project() })],\n})"
+---
+{
+  "events": [
+    {
+      "data": {
+        "project": "p"
+      },
+      "type": "tunnels.changed"
+    }
+  ],
+  "requests": [
+    {
+      "method": "tunnels.list",
+      "params": {
+        "project": "p"
+      }
+    },
+    {
+      "method": "tunnels.close",
+      "params": {
+        "id": "1",
+        "project": "p"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": [
+        {
+          "id": "1",
+          "name": "web",
+          "opened_ms": 5,
+          "project": "p",
+          "server": "p/web",
+          "session": "s",
+          "url": "https://quiet-fox.trycloudflare.com"
+        }
+      ],
+      "type": "tunnels.list"
+    }
+  ]
+}

@@ -42,6 +42,7 @@ pub mod ssh;
 pub mod stats;
 pub mod team;
 pub mod terminals;
+pub mod tunnels;
 
 use serde::{Deserialize, Serialize};
 
@@ -81,6 +82,7 @@ pub enum Request {
     Stats(stats::StatsRequest),
     Simulator(simulator::SimulatorRequest),
     Db(db::DbRequest),
+    Tunnels(tunnels::TunnelsRequest),
     Ext(ext::ExtRequest),
     Team(team::TeamRequest),
     Logs(logs::LogsRequest),
@@ -121,6 +123,7 @@ pub enum Response {
     Stats(stats::StatsResponse),
     Simulator(simulator::SimulatorResponse),
     Db(db::DbResponse),
+    Tunnels(tunnels::TunnelsResponse),
     Ext(ext::ExtResponse),
     Team(team::TeamResponse),
     Logs(logs::LogsResponse),
@@ -166,6 +169,7 @@ pub enum Event {
     Ext(ext::ExtEvent),
     Team(team::TeamEvent),
     Db(db::DbEvent),
+    Tunnels(tunnels::TunnelsEvent),
 }
 
 /// An error returned instead of a [`Response`].
@@ -254,6 +258,12 @@ impl From<review::ReviewEvent> for Event {
 impl From<board::BoardEvent> for Event {
     fn from(e: board::BoardEvent) -> Self {
         Self::Board(e)
+    }
+}
+
+impl From<tunnels::TunnelsEvent> for Event {
+    fn from(e: tunnels::TunnelsEvent) -> Self {
+        Self::Tunnels(e)
     }
 }
 
