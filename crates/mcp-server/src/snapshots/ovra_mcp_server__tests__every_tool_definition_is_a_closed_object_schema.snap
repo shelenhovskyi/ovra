@@ -3038,5 +3038,44 @@ expression: tools
       "type": "object"
     },
     "name": "profile_run"
+  },
+  {
+    "description": "A public https link to one of your running dev servers, for webhooks or a phone outside the network. Asks the person unless they turned public links on.",
+    "group": "tunnel",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "server": {
+          "description": "Its name in .ovra/servers.json.",
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "server"
+      ],
+      "type": "object"
+    },
+    "name": "tunnel_open"
+  },
+  {
+    "description": "Closes the public link to that server.",
+    "group": "tunnel",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "server": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "server"
+      ],
+      "type": "object"
+    },
+    "name": "tunnel_close"
   }
 ]

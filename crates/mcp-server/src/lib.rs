@@ -18,6 +18,7 @@ mod logs;
 mod servers;
 mod simulator;
 mod terminals;
+mod tunnel;
 
 use ovra_core::Core;
 use ovra_core::services::{BoxFuture, IdeTools, ToolCaller, ToolRole};
@@ -94,7 +95,7 @@ const SHARED_TOOLS: [&str; 48] = [
 /// Tools only a worker may call: a coordinator has no changes of its own
 /// to push, runs no commands (in a terminal neither), and hands simulator
 /// (ADR 0023) and database work (`docs/specs/databases.md`) to a worker.
-const WORKER_TOOLS: [&str; 38] = [
+const WORKER_TOOLS: [&str; 40] = [
     "push",
     "run_long",
     "simulator_list",
@@ -133,6 +134,8 @@ const WORKER_TOOLS: [&str; 38] = [
     "ext_try",
     "ext_logs",
     "profile_run",
+    "tunnel_open",
+    "tunnel_close",
 ];
 
 /// The IDE tools server.
@@ -238,6 +241,10 @@ impl IdeServer {
                 {
                     answer.map(|text| vec![json!({"type": "text", "text": text})])
                 } else if let Some(answer) = db::call(&core, caller, name, arguments.clone()).await
+                {
+                    answer.map(|text| vec![json!({"type": "text", "text": text})])
+                } else if let Some(answer) =
+                    tunnel::call(&core, caller, name, arguments.clone()).await
                 {
                     answer.map(|text| vec![json!({"type": "text", "text": text})])
                 } else {

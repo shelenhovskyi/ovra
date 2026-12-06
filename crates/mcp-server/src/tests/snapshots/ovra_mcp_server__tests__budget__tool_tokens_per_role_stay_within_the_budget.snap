@@ -10,7 +10,7 @@ lead: instructions 243
   browser: tools 31, at start 292, on search 6373
   logs: tools 1, at start 8, on search 319
   total at start 2499, all 13922
-worker: instructions 451
+worker: instructions 479
   board: tools 7, at start 252, on search 1925
   ovra: tools 4, at start 37, on search 2078
   git: tools 1, at start 6, on search 399
@@ -24,4 +24,5 @@ worker: instructions 451
   database: tools 6, at start 45, on search 766
   extensions: tools 3, at start 22, on search 477
   profiler: tools 1, at start 8, on search 193
-  total at start 1416, all 18755
+  tunnel: tools 2, at start 17, on search 225
+  total at start 1461, all 19008
