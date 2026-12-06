@@ -12,6 +12,7 @@ use crate::Core;
 use crate::protocol::agents::SessionId;
 use crate::protocol::audit::{AuditEvent, NavigationBy};
 use crate::protocol::browser::{BrowserEvent, PageId};
+use crate::protocol::netproxy::AllowedHost;
 use crate::protocol::{ErrorCode, ProtocolError};
 
 use super::{Result, emit_pages, page_not_found};
@@ -128,7 +129,62 @@ pub(super) fn answer(
         ask.send_replace(Some(allow));
         session.clone()
     };
+    // One Allow is enough: the browser's door of the netproxy lets it reach
+    // that exact host and port too, for this session's browser only.
+    if let (true, false, Some(site)) = (allow, script, super::site_of(&origin)) {
+        core.sessions().net_allow_browser(&session, site);
+    }
     audit(core, &session, asked, allow, NavigationBy::Person);
+    Ok(())
+}
+
+/// The person allowed `site` for `session`'s browser alone, from an
+/// agent's request (`browser.allow_site`): its origins load without asking
+/// again, and the browser's door of the netproxy reaches it.
+pub(super) fn allow_site(core: &Core, session: &SessionId, site: AllowedHost) -> Result<()> {
+    let checked = crate::netproxy::parse_host(&site.host)
+        .map_err(|why| ProtocolError::new(ErrorCode::BadRequest, why))?;
+    let local = checked == "localhost" || checked.ends_with(".localhost");
+    if checked != site.host || site.port == Some(0) || local {
+        return Err(ProtocolError::new(
+            ErrorCode::BadRequest,
+            "a site is a lowercase host name or a public address and a port",
+        ));
+    }
+    core.sessions().find(session, |_| ())?;
+    let host = if site.host.contains(':') {
+        format!("[{}]", site.host)
+    } else {
+        site.host.clone()
+    };
+    let origins: Vec<String> = match site.port {
+        None => vec![format!("https://{host}"), format!("http://{host}")],
+        Some(443) => vec![format!("https://{host}")],
+        Some(80) => vec![format!("http://{host}")],
+        Some(port) => vec![
+            format!("https://{host}:{port}"),
+            format!("http://{host}:{port}"),
+        ],
+    };
+    let waiting: Vec<watch::Sender<Option<bool>>> = {
+        let mut st = core.browser_state().lock();
+        let pages = st.sessions.entry(session.clone()).or_default();
+        origins
+            .iter()
+            .filter_map(|origin| {
+                let asked: Asked = (false, origin.clone());
+                pages.answers.insert(asked.clone(), true);
+                pages.asks.remove(&asked)
+            })
+            .collect()
+    };
+    for ask in waiting {
+        ask.send_replace(Some(true));
+    }
+    core.sessions().net_allow_browser(session, site);
+    for origin in origins {
+        audit(core, session, (false, origin), true, NavigationBy::Person);
+    }
     Ok(())
 }
 

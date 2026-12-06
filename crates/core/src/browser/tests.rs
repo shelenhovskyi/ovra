@@ -27,6 +27,7 @@ pub(super) struct Fx {
     pub(super) audit: Arc<MemoryAudit>,
     pub(super) agent: Arc<ScriptedAgent>,
     pub(super) fs: Arc<MemoryFs>,
+    pub(super) net: Arc<FakeNetProxy>,
 }
 
 /// Project `p1` defining server `web` on 5173, every service fake. Its
@@ -50,12 +51,13 @@ async fn fx_as(sandboxed: bool, netproxy: bool) -> Fx {
     }
     let (browser, dev) = (Arc::default(), Arc::new(FakeDevServers::default()));
     let audit = Arc::new(MemoryAudit::default());
+    let net = Arc::new(FakeNetProxy::default());
     let mut core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
         .fs(fs.clone())
         .agents(agent.clone());
     if netproxy {
-        core = core.netproxy(Arc::new(FakeNetProxy::default()));
+        core = core.netproxy(net.clone());
     }
     let core = core
         .dev_servers(dev.clone())
@@ -80,6 +82,7 @@ async fn fx_as(sandboxed: bool, netproxy: bool) -> Fx {
         audit,
         agent,
         fs,
+        net,
     }
 }
 
@@ -168,15 +171,23 @@ async fn a_page_opens_behind_the_agents_netproxy_and_reports_to_every_front_end(
     let page = open(&f.core, "http://localhost:5173/").await;
     let page = page.unwrap_or_else(|e| panic!("{e}")).id;
     assert_eq!(next(&mut rx, listed).await, ["pg1"]);
-    // The browser shares the agent's netproxy and nothing of the project.
+    // The browser goes through its own door of the agent's netproxy, with
+    // none of its secrets, and sees nothing of the project.
     let agent = super::lock(&f.agent.started)[0].sandbox.clone();
     let started = super::lock(&f.browser.started).clone();
     let [(session, profile)] = started.as_slice() else {
         panic!("{started:?}");
     };
     assert_eq!(session.0, "s1");
-    assert_eq!(profile.network, agent.network);
-    assert!(matches!(profile.network, ProfileNetwork::Proxy { .. }));
+    assert!(matches!(agent.network, ProfileNetwork::Proxy { .. }));
+    assert_eq!(
+        profile.network,
+        ProfileNetwork::Proxy {
+            address: "fake-browser:s1".into(),
+            ca_bundle: None,
+            variables: Vec::new(),
+        }
+    );
     assert_eq!(profile.kind, crate::services::ProfileKind::Browser);
     let seen = std::iter::once(&profile.work_dir)
         .chain(&profile.read)
@@ -365,6 +376,119 @@ async fn other_origins_ask_the_person_once_per_session() {
       }
     ]
     "#);
+}
+
+/// One Allow covers the site: the browser's door reaches that exact host
+/// and port, and the agent's own proxy never does (owner's Mac check,
+/// 2026-12-06).
+#[tokio::test]
+async fn an_allowed_origin_opens_the_browsers_door_to_that_host_alone() {
+    let f = fx(true).await;
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let opening = tokio::spawn(async move { open(&core, "https://www.example.com/a").await });
+    let (page, origin) = next(&mut rx, asked).await;
+    let allow = json!({"method": "browser.answer_navigation", "params": {
+        "page": page, "origin": origin, "allow": true}});
+    ok(&f.core, allow).await;
+    assert!(opening.await.ok().and_then(Result::ok).is_some());
+    let s1 = crate::protocol::agents::SessionId("s1".into());
+    let browsers = super::lock(&f.net.browsers).clone();
+    let sites: Vec<(String, Option<u16>)> = browsers
+        .get(&s1)
+        .map(|s| s.iter().map(|h| (h.host.clone(), h.port)).collect())
+        .unwrap_or_default();
+    assert_eq!(sites, [("www.example.com".to_owned(), Some(443))]);
+    // The agent's own list is the project's: nothing was added there.
+    let running = super::lock(&f.net.running);
+    assert_eq!(running.get(&s1).map(|r| r.0.hosts.len()), Some(0));
+}
+
+/// Apply on an agent's site request for its browser: the browser opens it
+/// without asking again, through its door alone.
+#[tokio::test]
+async fn a_site_allowed_for_the_browser_loads_without_another_ask() {
+    let f = fx(true).await;
+    let allow = json!({"method": "browser.allow_site", "params": {
+        "session": "s1", "site": {"host": "example.com", "port": 443}}});
+    ok(&f.core, allow).await;
+    assert!(open(&f.core, "https://example.com/").await.is_ok());
+    let s1 = crate::protocol::agents::SessionId("s1".into());
+    let sites = super::lock(&f.net.browsers)
+        .get(&s1)
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(sites.len(), 1);
+    // A host that is no public name, or not as the list keeps it, is refused.
+    let wrong = json!({"method": "browser.allow_site", "params": {
+        "session": "s1", "site": {"host": "127.0.0.1", "port": 443}}});
+    assert_eq!(code(call(&f.core, wrong).await), ErrorCode::BadRequest);
+    let upper = json!({"method": "browser.allow_site", "params": {
+        "session": "s1", "site": {"host": "Example.com"}}});
+    assert_eq!(code(call(&f.core, upper).await), ErrorCode::BadRequest);
+    // The person's Apply, in the log as their Allow.
+    insta::assert_json_snapshot!(navigations(&f), @r#"
+    [
+      {
+        "allowed": true,
+        "by": "person",
+        "kind": "browser_navigation",
+        "origin": "https://example.com"
+      }
+    ]
+    "#);
+}
+
+/// A page the netproxy kept out says why, so the agent does not blame the
+/// person's internet.
+#[test]
+fn a_tunnel_failure_says_what_the_netproxy_refused() {
+    let site = |o: &str| super::site_of(o).map(|s| (s.host, s.port));
+    assert_eq!(
+        site("https://example.com"),
+        Some(("example.com".into(), Some(443)))
+    );
+    assert_eq!(
+        site("http://example.com:8080"),
+        Some(("example.com".into(), Some(8080)))
+    );
+    assert_eq!(site("http://localhost:5173"), None);
+    assert_eq!(site("file://x"), None);
+}
+
+#[tokio::test]
+async fn a_page_that_could_not_load_names_the_netproxys_reason() {
+    let f = fx(true).await;
+    assert!(open(&f.core, "about:blank").await.is_ok());
+    let s1 = crate::protocol::agents::SessionId("s1".into());
+    let failed = || {
+        ProtocolError::new(
+            ErrorCode::Internal,
+            "could not load https://example.com/: net::ERR_TUNNEL_CONNECTION_FAILED",
+        )
+    };
+    let said = super::unreachable(&f.core, &s1, "https://example.com/", failed()).message;
+    assert!(said.contains("did not refuse it"), "{said}");
+    super::refused(
+        &f.core,
+        &s1,
+        "example.com:443",
+        "the host resolves to a loopback, private or link-local address",
+    );
+    let said = super::unreachable(&f.core, &s1, "https://example.com/", failed()).message;
+    assert!(said.contains("refused example.com:443"), "{said}");
+    assert!(
+        said.contains("internet connection is not the problem"),
+        "{said}"
+    );
+    let other = ProtocolError::new(
+        ErrorCode::Internal,
+        "could not load x: net::ERR_NAME_NOT_RESOLVED",
+    );
+    assert_eq!(
+        super::unreachable(&f.core, &s1, "https://x/", other.clone()),
+        other
+    );
 }
 
 #[tokio::test(start_paused = true)]

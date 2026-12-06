@@ -26,6 +26,7 @@ use crate::protocol::browser::{
     BrowserAvailability, BrowserEvent, BrowserRefusal, BrowserRequest, BrowserResponse,
     FrameMetadata, InputEvent, PageId, PageInfo, Pick,
 };
+use crate::protocol::netproxy::AllowedHost;
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::{
     BoxFuture, Browser, BrowserSink, ProfileNetwork, SandboxProfile, SandboxStatus,
@@ -89,7 +90,13 @@ struct Pages {
     picks: Vec<(PageId, Pick)>,
     /// Picks its messages carried, the latest last.
     sent: Vec<(PageId, Pick)>,
+    /// What the session's netproxy refused last (`host:port`, why), the
+    /// latest last: what a page that could not load is told.
+    refused: Vec<(String, String)>,
 }
+
+/// The refusals a session's pages keep for their errors.
+const REFUSALS_KEPT: usize = 8;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -241,6 +248,10 @@ pub(crate) async fn handle(core: &Core, request: BrowserRequest) -> Result<Respo
             navigation::answer(core, &page, origin, allow, script)?;
             return Ok(Response::Ok(OkResponse::Ok));
         }
+        BrowserRequest::AllowSite { session, site } => {
+            navigation::allow_site(core, &session, site)?;
+            return Ok(Response::Ok(OkResponse::Ok));
+        }
         BrowserRequest::Shots { session } => {
             BrowserResponse::Shots(core.browser_state().lock().shots.of(&session))
         }
@@ -288,7 +299,16 @@ pub(crate) async fn open(
             format!("width and height are 1 to {MAX_SIDE}"),
         ));
     }
-    let profile = profile(core, session)?;
+    let mut profile = profile(core, session)?;
+    // Its own door of the session's netproxy: the sites the person allowed
+    // this browser reach it, and the agent's commands never do.
+    if let Some(door) = core.sessions().net_browser(session).await? {
+        profile.network = ProfileNetwork::Proxy {
+            address: door.address,
+            ca_bundle: door.ca_bundle,
+            variables: Vec::new(),
+        };
+    }
     {
         let mut st = state.lock();
         let pages = st.sessions.entry(session.clone()).or_default();
@@ -492,6 +512,97 @@ impl BrowserSink for Sink {
             }
         })
     }
+}
+
+/// The netproxy refused `host` (`host:port`) for `why` on `session`'s
+/// proxy or its browser's door: kept while the session has a browser, for
+/// [`unreachable`].
+pub(crate) fn refused(core: &Core, session: &SessionId, host: &str, why: &str) {
+    let mut st = core.browser_state().lock();
+    if let Some(pages) = st.sessions.get_mut(session) {
+        pages.refused.push((host.to_owned(), why.to_owned()));
+        let over = pages.refused.len().saturating_sub(REFUSALS_KEPT);
+        pages.refused.drain(..over);
+    }
+}
+
+/// A page of `session` that could not load through the netproxy says why,
+/// as the netproxy said it, so the agent asks for the site rather than
+/// telling the person to check their internet. Other errors stay as they are.
+pub(crate) fn unreachable(
+    core: &Core,
+    session: &SessionId,
+    url: &str,
+    err: ProtocolError,
+) -> ProtocolError {
+    let tunnel = [
+        "ERR_TUNNEL_CONNECTION_FAILED",
+        "ERR_PROXY_CONNECTION_FAILED",
+    ];
+    if !tunnel.iter().any(|t| err.message.contains(t)) {
+        return err;
+    }
+    let host = origin(url);
+    let host = host.split_once("://").map_or(host.as_str(), |(_, h)| h);
+    let host = host
+        .rsplit_once(':')
+        .map_or(host, |(h, _)| h)
+        .to_ascii_lowercase();
+    let why = {
+        let st = core.browser_state().lock();
+        st.sessions.get(session).and_then(|pages| {
+            pages
+                .refused
+                .iter()
+                .rev()
+                .find(|(at, _)| at.rsplit_once(':').map_or(at.as_str(), |(h, _)| h) == host)
+                .cloned()
+        })
+    };
+    let said = match why {
+        Some((at, why)) if why.contains("allowlist") => format!(
+            "Ovra's network filter refused {at}: {why}. Opening it asks the person to allow the site for your browser; \
+             the internet connection is fine."
+        ),
+        Some((at, why)) => format!(
+            "Ovra's network filter refused {at}: {why}. On this network the name points to this machine or the \
+             local network, which agents never reach; the internet connection is not the problem."
+        ),
+        None => {
+            "The site could not be reached from this computer: its name did not resolve or the \
+                 network did not answer. Ovra's network filter did not refuse it."
+                .to_owned()
+        }
+    };
+    ProtocolError::new(err.code, format!("{} {said}", err.message))
+}
+
+/// The site a navigation's `origin` (`scheme://host[:port]`) names, as the
+/// netproxy lists it: the host and its port, the scheme's when none is
+/// given. None for an origin that is no public http or https host.
+pub(crate) fn site_of(origin: &str) -> Option<AllowedHost> {
+    let (scheme, rest) = origin.split_once("://")?;
+    let default = match scheme {
+        "https" => 443,
+        "http" => 80,
+        _ => return None,
+    };
+    // `[::1]:8080`, `host:8080` or a bare host.
+    let (host, port) = match rest.rsplit_once(':') {
+        Some((host, port)) if !host.ends_with(':') && port.bytes().all(|b| b.is_ascii_digit()) => {
+            (host, port.parse::<u16>().ok()?)
+        }
+        _ => (rest, default),
+    };
+    let host = crate::netproxy::parse_host(host).ok()?;
+    // This machine is the session's servers' (loopback grants), never a site.
+    if host == "localhost" || host.ends_with(".localhost") {
+        return None;
+    }
+    Some(AllowedHost {
+        host,
+        port: Some(port),
+    })
 }
 
 /// `scheme://host[:port]` of a URL, as the browser names origins.

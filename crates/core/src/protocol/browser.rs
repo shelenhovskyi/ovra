@@ -229,6 +229,15 @@ pub enum BrowserRequest {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         script: bool,
     },
+    /// The person allows `site` for the session's agent browser alone, from
+    /// an agent's settings request: its origins load without asking, and
+    /// the browser's door of the netproxy reaches that host and port (both
+    /// 443 and 80 without one). The agent's commands never do. Answers `ok`.
+    #[serde(rename = "browser.allow_site")]
+    AllowSite {
+        session: SessionId,
+        site: crate::protocol::netproxy::AllowedHost,
+    },
     /// The screenshots the session's agent took with `browser_screenshot`
     /// and `browser_sizes`,
     /// the last few, oldest first, without their images: what the person

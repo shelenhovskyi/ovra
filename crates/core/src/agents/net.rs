@@ -3,10 +3,10 @@
 //! project's allowlist changes.
 
 use crate::protocol::agents::SessionId;
-use crate::protocol::netproxy::Allowlist;
+use crate::protocol::netproxy::{AllowedHost, Allowlist};
 use crate::protocol::projects::ProjectId;
 use crate::protocol::{ErrorCode, ProtocolError};
-use crate::services::{EventSink, NetReporter, ProfileNetwork, ProjectStore, Secrets};
+use crate::services::{EventSink, NetReporter, NetStarted, ProfileNetwork, ProjectStore, Secrets};
 
 use super::{Sessions, lock};
 
@@ -149,6 +149,22 @@ impl Sessions {
             variables: Vec::new(),
         };
         Ok((network, NetOnce(Some((net.clone(), id.clone())))))
+    }
+
+    /// The door of `session`'s proxy for its agent browser, or `None` where
+    /// sessions' network is open.
+    pub(crate) async fn net_browser(&self, session: &SessionId) -> Result<Option<NetStarted>> {
+        match &self.net {
+            Some(net) => net.browser(session).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// Lets `session`'s agent browser alone reach `site`.
+    pub(crate) fn net_allow_browser(&self, session: &SessionId, site: AllowedHost) {
+        if let Some(net) = &self.net {
+            net.allow_browser(session, site);
+        }
     }
 
     /// Called under the sessions' lock when a session ends.

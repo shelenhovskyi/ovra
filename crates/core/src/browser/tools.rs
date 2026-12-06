@@ -95,7 +95,8 @@ impl Core {
         url: String,
         size: Option<(u32, u32)>,
     ) -> Result<PageInfo> {
-        super::open(self, &caller.session, url, size).await
+        let opened = super::open(self, &caller.session, url.clone(), size).await;
+        opened.map_err(|e| super::unreachable(self, &caller.session, &url, e))
     }
 
     /// The caller's open page, as it is now.
@@ -114,8 +115,13 @@ impl Core {
         page: &PageId,
         action: PageAction,
     ) -> Result<PageInfo> {
-        self.browser_page(caller, page)?;
-        self.browser_state().browser.act(page, action).await?;
+        let shown = self.browser_page(caller, page)?;
+        let url = match &action {
+            PageAction::Navigate { url } => url.clone(),
+            _ => shown.url,
+        };
+        let acted = self.browser_state().browser.act(page, action).await;
+        acted.map_err(|e| super::unreachable(self, &caller.session, &url, e))?;
         self.browser_page(caller, page)
     }
 
