@@ -12,7 +12,8 @@ export type SessionId = string;
  * A provider (ADR 0011). `claude`: the user's installed Claude Code (ADR 0006);
  * `gemini`: Gemini CLI and `codex`: Codex (through `codex-acp`), both over ACP.
  */
-export type AgentKind = "claude" | "gemini" | "codex";
+/** `claude_cloud`: a Claude cloud session started with `claude --cloud`, for template parts only (ADR 0034). */
+export type AgentKind = "claude" | "gemini" | "codex" | "claude_cloud";
 
 /** A provider the runtime can start sessions of (`agents.providers`). */
 export type ProviderInfo = {

@@ -30,7 +30,12 @@ export const KIND_NAMES: Record<CatalogKind, string> = {
   mcp_server: "Tool server",
 };
 
-export const AGENT_NAMES: Record<AgentKind, string> = { claude: "Claude", gemini: "Gemini", codex: "Codex" };
+export const AGENT_NAMES: Record<AgentKind, string> = {
+  claude: "Claude",
+  gemini: "Gemini",
+  codex: "Codex",
+  claude_cloud: "Claude in the cloud",
+};
 
 const FIELD_LABELS: Record<string, string> = {
   tools: "Tools",

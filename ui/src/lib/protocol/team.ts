@@ -62,6 +62,8 @@ export type Setup = {
   computer: Computer;
   /** The person's "Agents at once" when set; left out, the computer level's. */
   agents_at_once?: number;
+  /** Parts may run in Claude's cloud (ADR 0034); left out when off. */
+  cloud?: boolean;
 };
 
 export type TeamRequest =
@@ -70,6 +72,8 @@ export type TeamRequest =
   | { method: "team.remove_template"; params: { project: ProjectId; place: Place; name: string } }
   | { method: "team.set_steps"; params: { project: ProjectId; steps: Steps } }
   | { method: "team.set_pace"; params: { project: ProjectId; pace: Pace } }
+  /** Refused unless the project's origin is on github.com. */
+  | { method: "team.set_cloud"; params: { project: ProjectId; on: boolean } }
   | { method: "team.set_computer"; params: { computer: Computer } };
 
 export type TeamResponse = { type: "team.setup"; data: Setup };

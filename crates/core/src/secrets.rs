@@ -17,7 +17,12 @@ const MAX_VALUE: usize = 16 * 1024;
 
 /// Every provider whose own hosts no secret is sent to. A new provider
 /// goes here and in [`own_host`].
-const PROVIDERS: [AgentKind; 3] = [AgentKind::Claude, AgentKind::Gemini, AgentKind::Codex];
+const PROVIDERS: [AgentKind; 4] = [
+    AgentKind::Claude,
+    AgentKind::Gemini,
+    AgentKind::Codex,
+    AgentKind::ClaudeCloud,
+];
 
 /// Domains `claude` itself talks to; the proxy must never decrypt them
 /// (ADR 0006). Their subdomains are refused too, and so are the cloud
@@ -319,7 +324,7 @@ fn host_ok(host: &str) -> Result<(), &'static str> {
 /// ADR 0011). Their subdomains count too.
 fn own_host(agent: AgentKind, name: &str, labels: &[&str]) -> Option<&'static str> {
     let own = match agent {
-        AgentKind::Claude => {
+        AgentKind::Claude | AgentKind::ClaudeCloud => {
             let claude = CLAUDE_DOMAINS
                 .iter()
                 .any(|d| name == *d || name.ends_with(&format!(".{d}")));
@@ -340,7 +345,9 @@ fn own_host(agent: AgentKind, name: &str, labels: &[&str]) -> Option<&'static st
             .any(|d| name == *d || name.ends_with(&format!(".{d}"))),
     };
     own.then_some(match agent {
-        AgentKind::Claude => "Claude's own hosts carry its login; a secret is never sent to them",
+        AgentKind::Claude | AgentKind::ClaudeCloud => {
+            "Claude's own hosts carry its login; a secret is never sent to them"
+        }
         AgentKind::Gemini => "Gemini's own hosts carry its login; a secret is never sent to them",
         AgentKind::Codex => "Codex's own hosts carry its login; a secret is never sent to them",
     })

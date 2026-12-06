@@ -500,3 +500,50 @@ async fn saving_a_template_never_trusts_a_project_that_was_not() {
         Some(ProjectAgentConfig::default())
     );
 }
+
+#[tokio::test]
+async fn parts_in_the_cloud_are_on_only_for_a_project_on_github() {
+    let forge = Arc::new(crate::fakes::MemoryForge::default());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .fs(Arc::new(MemoryFs::default()))
+        .forge(forge.clone())
+        .build();
+    let added = core
+        .handle(Request::Projects(ProjectsRequest::Add {
+            root: ROOT.into(),
+        }))
+        .await;
+    let Ok(Response::Projects(ProjectsResponse::Project(project))) = added else {
+        panic!("{added:?}");
+    };
+    let project = project.id;
+    let set = |on| TeamRequest::SetCloud {
+        project: project.clone(),
+        on,
+    };
+    assert!(!get(&core, &project).await.cloud, "off by default");
+    send(&core, set(true)).await.expect("ok");
+    assert!(get(&core, &project).await.cloud);
+    send(&core, set(false)).await.expect("ok");
+    assert!(!get(&core, &project).await.cloud);
+
+    forge.gh.lock().expect("lock").host = Some("gitlab.com".into());
+    assert_eq!(send(&core, set(true)).await, Err(ErrorCode::Conflict));
+    assert!(!get(&core, &project).await.cloud);
+    // Turning it off never asks where the project lives.
+    send(&core, set(false)).await.expect("ok");
+}
+
+#[test]
+fn a_cloud_template_only_builds() {
+    let cloud = |does| Template {
+        agent: AgentKind::ClaudeCloud,
+        does,
+        ..template("x")
+    };
+    assert!(super::checked(cloud(Does::Builds)).is_ok());
+    for does in [Does::Plans, Does::Checks, Does::Researches] {
+        assert!(super::checked(cloud(does)).is_err(), "{does:?}");
+    }
+}

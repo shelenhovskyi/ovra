@@ -7,7 +7,12 @@ import type { AgentKind, AgentSetup, ProviderInfo } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 
 /** What each provider is called until `agents.providers` answers, or if it fails. */
-const FALLBACK: Record<AgentKind, string> = { claude: "Claude", gemini: "Gemini", codex: "Codex" };
+const FALLBACK: Record<AgentKind, string> = {
+  claude: "Claude",
+  gemini: "Gemini",
+  codex: "Codex",
+  claude_cloud: "Claude in the cloud",
+};
 
 /** A provider's usual name, for places that do not ask the runtime. */
 export function providerName(id: AgentKind): string {

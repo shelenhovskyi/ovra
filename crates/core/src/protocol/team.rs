@@ -144,6 +144,9 @@ pub struct Setup {
     /// (shown as Custom); `None` follows the level.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agents_at_once: Option<u32>,
+    /// Parts may run in Claude's cloud (ADR 0034).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cloud: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,6 +176,11 @@ pub enum TeamRequest {
     /// Answers `ok`.
     #[serde(rename = "team.set_pace")]
     SetPace { project: ProjectId, pace: Pace },
+    /// Lets `project`'s parts run in Claude's cloud, or not (ADR 0034).
+    /// Refused for a project whose `origin` is not on github.com. Answers
+    /// `ok`.
+    #[serde(rename = "team.set_cloud")]
+    SetCloud { project: ProjectId, on: bool },
     /// For every project. Answers `ok`.
     #[serde(rename = "team.set_computer")]
     SetComputer { computer: Computer },
@@ -253,6 +261,7 @@ mod tests {
                 }),
                 Request::Team(TeamRequest::SetSteps { project: project.clone(), steps: steps.clone() }),
                 Request::Team(TeamRequest::SetPace { project: project.clone(), pace: Pace::Max }),
+                Request::Team(TeamRequest::SetCloud { project: project.clone(), on: true }),
                 Request::Team(TeamRequest::SetComputer { computer: Computer::Light }),
             ],
             "responses": [Response::Team(TeamResponse::Setup(Setup {
@@ -268,6 +277,7 @@ mod tests {
                 pace: Pace::Economy,
                 computer: Computer::Most,
                 agents_at_once: Some(4),
+                cloud: true,
             }))],
             "events": [
                 Event::from(TeamEvent::Changed { project: Some(project) }),

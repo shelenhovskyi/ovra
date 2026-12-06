@@ -827,7 +827,7 @@ pub(crate) fn sees_images(ctx: &Ctx<'_>, agent: AgentKind) -> bool {
 /// The program `agent` runs, as people type it.
 fn program(agent: AgentKind) -> &'static str {
     match agent {
-        AgentKind::Claude => "claude",
+        AgentKind::Claude | AgentKind::ClaudeCloud => "claude",
         AgentKind::Gemini => "gemini",
         AgentKind::Codex => "codex-acp",
     }

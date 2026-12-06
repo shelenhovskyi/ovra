@@ -393,3 +393,36 @@ async fn a_fallback_keeps_the_access_of_the_template_the_lead_named() {
     assert_eq!(started(&f)[1].agent, AgentKind::Claude);
     assert_eq!(access_of(&f, "s2").await, Some(AccessLevel::EditFiles));
 }
+
+#[tokio::test]
+async fn a_cloud_template_runs_here_while_the_projects_switch_is_off() {
+    let f = team_fx().await;
+    save(
+        &f,
+        json!({"name": "far", "agent": "claude_cloud", "instructions": "Tests first."}),
+    )
+    .await;
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    f.core
+        .spawn_agent_at(
+            &boss,
+            "w",
+            None,
+            "x",
+            false,
+            Pick {
+                asked: None,
+                template: Some("far"),
+            },
+        )
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let part = &started(&f)[1];
+    assert_eq!(part.agent, AgentKind::Claude);
+    assert!(part.prompt.contains("Tests first."));
+    assert_eq!(
+        ovra_notes(&f),
+        ["far runs on Claude: Claude in the cloud is off for this project"]
+    );
+}

@@ -78,7 +78,7 @@ pub(crate) async fn for_part(
         if runs.agent == AgentKind::Claude {
             break;
         }
-        let Some(problem) = not_ready(core, runs.agent).await else {
+        let Some(problem) = not_ready(core, project, runs.agent).await else {
             break;
         };
         why.get_or_insert(problem);
@@ -90,7 +90,7 @@ pub(crate) async fn for_part(
             _ => runs = claude_as(first),
         }
     }
-    if runs.agent != AgentKind::Claude && not_ready(core, runs.agent).await.is_some() {
+    if runs.agent != AgentKind::Claude && not_ready(core, project, runs.agent).await.is_some() {
         runs = claude_as(first);
     }
     let fell_back = why.map(|why| {
@@ -130,7 +130,7 @@ pub(crate) async fn for_check(core: &Core, project: &ProjectId) -> Result<Option
     let mut runs = first.clone();
     let mut fell_back = None;
     if runs.agent != AgentKind::Claude
-        && let Some(why) = not_ready(core, runs.agent).await
+        && let Some(why) = not_ready(core, project, runs.agent).await
     {
         fell_back = Some(format!(
             "{} runs on Claude: {} {why}",
@@ -278,7 +278,21 @@ fn claude_as(template: &Template) -> Template {
 }
 
 /// Why `agent` cannot take a part now, or `None` when it can.
-async fn not_ready(core: &Core, agent: AgentKind) -> Option<String> {
+async fn not_ready(core: &Core, project: &ProjectId, agent: AgentKind) -> Option<String> {
+    // A cloud part needs the project's switch, then Claude's own program
+    // and sign-in (ADR 0034).
+    let agent = if agent == AgentKind::ClaudeCloud {
+        let on = core
+            .project_store()
+            .agent_settings()
+            .is_ok_and(|s| s.cloud.contains(project));
+        if !on {
+            return Some("is off for this project".into());
+        }
+        AgentKind::Claude
+    } else {
+        agent
+    };
     let path = core
         .project_store()
         .agent_settings()
@@ -324,6 +338,7 @@ fn agent_name(agent: AgentKind) -> &'static str {
         AgentKind::Claude => "Claude",
         AgentKind::Gemini => "Gemini",
         AgentKind::Codex => "Codex",
+        AgentKind::ClaudeCloud => "Claude in the cloud",
     }
 }
 

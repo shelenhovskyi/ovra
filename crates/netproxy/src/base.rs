@@ -7,13 +7,18 @@ use crate::rules::Rule;
 
 /// Every provider with a base list. A new provider goes here and in
 /// [`rules`].
-pub(crate) const PROVIDERS: [AgentKind; 3] =
-    [AgentKind::Claude, AgentKind::Gemini, AgentKind::Codex];
+pub(crate) const PROVIDERS: [AgentKind; 4] = [
+    AgentKind::Claude,
+    AgentKind::Gemini,
+    AgentKind::Codex,
+    AgentKind::ClaudeCloud,
+];
 
 /// The base rules of `agent` for the environment `var` reads.
 pub(crate) fn rules(agent: AgentKind, var: &dyn Fn(&str) -> Option<String>) -> Vec<Rule> {
     match agent {
-        AgentKind::Claude => claude(var),
+        // A cloud part's `claude --cloud` reaches what Claude does.
+        AgentKind::Claude | AgentKind::ClaudeCloud => claude(var),
         AgentKind::Gemini => gemini(var),
         AgentKind::Codex => codex(var),
     }

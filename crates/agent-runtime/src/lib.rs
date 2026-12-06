@@ -311,8 +311,9 @@ impl AgentRuntime for ClaudeCli {
     fn tool_call(&self, agent: AgentKind, name: &str, input: &serde_json::Value) -> ToolCall {
         match agent {
             AgentKind::Claude => tools::tool(name, input.clone()).call,
-            // Another provider's sessions never ran here.
-            AgentKind::Gemini | AgentKind::Codex => ToolCall::default(),
+            // Another provider's sessions never ran here, and a cloud
+            // session's tools run in the cloud.
+            AgentKind::Gemini | AgentKind::Codex | AgentKind::ClaudeCloud => ToolCall::default(),
         }
     }
 
@@ -483,7 +484,7 @@ impl AgentRuntime for ClaudeCli {
 fn claude_only(agent: AgentKind) -> Result<()> {
     match agent {
         AgentKind::Claude => Ok(()),
-        AgentKind::Gemini | AgentKind::Codex => Err(ProtocolError::new(
+        AgentKind::Gemini | AgentKind::Codex | AgentKind::ClaudeCloud => Err(ProtocolError::new(
             ErrorCode::Unavailable,
             "Ovra installs Claude plugins only",
         )),

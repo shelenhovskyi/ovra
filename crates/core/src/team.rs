@@ -119,11 +119,41 @@ pub(crate) async fn handle(core: &Core, request: TeamRequest) -> Result<Response
             changed(core, Some(project));
             Ok(ok())
         }
+        TeamRequest::SetCloud { project, on } => {
+            let root = core.root(&project)?;
+            if on {
+                on_github(core, root).await?;
+            }
+            crate::agents::change_settings(core.project_store(), |s| {
+                if on {
+                    s.cloud.insert(project.clone());
+                } else {
+                    s.cloud.remove(&project);
+                }
+                Ok(())
+            })?;
+            changed(core, Some(project));
+            Ok(ok())
+        }
         TeamRequest::SetComputer { computer } => {
             crate::orchestration::set_computer(core, computer)?;
             changed(core, None);
             Ok(ok())
         }
+    }
+}
+
+/// Refused unless `root`'s `origin` is on github.com: Claude's cloud
+/// sessions clone from GitHub and push back only there (ADR 0034).
+pub(crate) async fn on_github(core: &Core, root: PathBuf) -> Result<()> {
+    let status = core.forge().status(root, "origin".into()).await?;
+    if status.host.as_deref() == Some("github.com") {
+        Ok(())
+    } else {
+        Err(ProtocolError::new(
+            ErrorCode::Conflict,
+            "parts run in the cloud only for a project whose origin is on github.com",
+        ))
     }
 }
 
@@ -176,6 +206,7 @@ pub(crate) async fn setup(core: &Core, project: &ProjectId) -> Result<Setup> {
         pace: settings.pace.get(project).copied().unwrap_or_default(),
         computer: settings.computer,
         agents_at_once: settings.max_working,
+        cloud: settings.cloud.contains(project),
     })
 }
 
@@ -365,6 +396,9 @@ pub(crate) fn checked(mut template: Template) -> Result<Template> {
     }
     if template.does == Does::Plans && template.agent != AgentKind::Claude {
         return Err(bad("only Claude plans tasks for now"));
+    }
+    if template.agent == AgentKind::ClaudeCloud && template.does != Does::Builds {
+        return Err(bad("a cloud template only does parts that change files"));
     }
     if template.does == Does::Plans && template.access.is_some() {
         return Err(bad("a template that plans runs at its task's access"));

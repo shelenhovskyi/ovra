@@ -981,7 +981,8 @@ fn every_provider_has_a_base_list() {
     let next = |agent: AgentKind| match agent {
         AgentKind::Claude => Some(AgentKind::Gemini),
         AgentKind::Gemini => Some(AgentKind::Codex),
-        AgentKind::Codex => None,
+        AgentKind::Codex => Some(AgentKind::ClaudeCloud),
+        AgentKind::ClaudeCloud => None,
     };
     let mut agent = Some(AgentKind::default());
     while let Some(this) = agent {
