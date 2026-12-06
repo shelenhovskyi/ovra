@@ -98,6 +98,7 @@ function onclick(event: MouseEvent): void {
 <div
   class="md"
   data-testid="agent-text"
+  data-copy-body
   bind:this={root}
   {onclick}
   onauxclick={(event) => {

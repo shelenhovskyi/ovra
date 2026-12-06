@@ -48,7 +48,7 @@ const parts = $derived(
       data-testid="sent-quote"
       data-find-skip
       onclick={(event) => onquote(quote, event.currentTarget)}>{quote}</button
-    >{:else}<span class="quote" data-testid="sent-quote">{quote}</span>{/if}{/if}<p>
+    >{:else}<span class="quote" data-testid="sent-quote">{quote}</span>{/if}{/if}<p data-copy-pre>
   {#each parts as part, n (n)}
     {#if "text" in part}{part.text}{:else}
       {@const item = items.find((i) => i.label === part.token.label)}

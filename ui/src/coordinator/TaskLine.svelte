@@ -35,6 +35,7 @@ const said = $derived(label ?? (word ? WORD[word] : null));
   {#if before}<span class="visually-hidden">{before} </span>{/if}<button
     type="button"
     class="line"
+    data-copy-text
     title={said ? `${title} · ${said}` : title}
     aria-expanded={expanded}
     {onclick}

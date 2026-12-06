@@ -14,6 +14,8 @@
 import { tick, untrack } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import AgentText from "../agents/AgentText.svelte";
+import CopyMessage from "../agents/CopyMessage.svelte";
+import { conversationCopy } from "../agents/copy-menu";
 import { markdownFileName, markdownOf } from "../agents/export";
 import FindBar from "../agents/FindBar.svelte";
 import { ConversationFind, findHere, listenForFind } from "../agents/find.svelte";
@@ -106,6 +108,11 @@ const entries = $derived(earlier ? all : fresh.now);
 const firstRuns = $derived(entries[0]?.id === all[0]?.id ? runs.filter((r) => r.after_seq === 0) : []);
 /** Commands run after a line not here yet: at the end. */
 const lastRuns = $derived(runs.filter((r) => r.after_seq > (entries.at(-1)?.id ?? 0)));
+/** The Markdown a message was written in, for Copy as Markdown: the person's words and the Coordinator's answers. */
+function sourceOf(key: string): string | null {
+  const entry = entries.find((e) => String(e.id) === key);
+  return entry && (entry.kind === "you" || entry.kind === "reply") ? entry.text : null;
+}
 const canUndo = $derived(
   fresh.fresh !== null && undoable !== null && fresh.fresh.id > undoable && !fresh.now.some((e) => e.kind === "you"),
 );
@@ -625,7 +632,7 @@ export function focus(): void {
         <SetupNote />
       </div>
       <!-- A log holds the list: a list itself cannot be a log (its items would lose their list). -->
-      <div role="log" aria-label="Conversation with the Coordinator" bind:this={talk}>
+      <div role="log" aria-label="Conversation with the Coordinator" bind:this={talk} {@attach (el) => conversationCopy(el, sourceOf)}>
         <ol class="talk">
           <li class="said">
             <!-- The page is the Coordinator's: its greeting needs no name above it, but a screen reader hears who speaks. -->
@@ -677,28 +684,31 @@ export function focus(): void {
                 {/if}
               </li>
             {:else if entry.kind === "you"}
-              <li class="you" data-entry={entry.id} tabindex="-1" in:rise>
+              <li class="you" data-entry={entry.id} data-copy-message={entry.id} tabindex="-1" in:rise>
                 <span class="visually-hidden">{"You: "}</span><SentText text={entry.text} onquote={showQuote} />
               </li>
             {:else if entry.kind === "reply"}
-              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-reply" in:rise>
-                <p class="who">Coordinator</p>
+              <li class="said" data-entry={entry.id} data-copy-message={entry.id} tabindex="-1" data-testid="coordinator-reply" in:rise>
+                <p class="who" data-copy-skip>Coordinator</p>
                 <AgentText text={entry.text} onlink={openLink} />
                 <!-- After the answer, so it reads in order; drawn over its first line's end, shown on hover or focus. -->
-                <button
-                  type="button"
-                  class="btn quiet sm reply-to"
-                  data-find-skip
-                  data-testid="reply-message"
-                  title="Reply to this message"
-                  onclick={() => replyTo(plainChat(entry.text), entry.text)}><Icon name="reply" small />Reply</button
-                >
+                <span class="acts" data-copy-skip>
+                  <CopyMessage {sourceOf} />
+                  <button
+                    type="button"
+                    class="btn quiet sm"
+                    data-find-skip
+                    data-testid="reply-message"
+                    title="Reply to this message"
+                    onclick={() => replyTo(plainChat(entry.text), entry.text)}><Icon name="reply" small />Reply</button
+                  >
+                </span>
               </li>
             {:else if entry.kind === "started"}
               {@const session = entry.session}
               {@const lead = leads.get(entry.id)}
               <li class="said" class:line={!lead} data-entry={entry.id} tabindex="-1" in:rise>
-                <p class="who">Coordinator</p>
+                <p class="who" data-copy-skip>Coordinator</p>
                 {#if lead}<p class="lead">{lead}</p>{/if}
                 <TaskLine
                   title={titleOf(session)}
@@ -710,12 +720,12 @@ export function focus(): void {
             {:else if entry.kind === "forwarded"}
               {@const session = entry.session}
               <li class="said" data-entry={entry.id} tabindex="-1">
-                <p class="who">Coordinator</p>
+                <p class="who" data-copy-skip>Coordinator</p>
                 <p>Passed on to {@render name(session)}.</p>
               </li>
             {:else if entry.kind === "answered"}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-answered" in:rise>
-                <p class="who">Coordinator</p>
+                <p class="who" data-copy-skip>Coordinator</p>
                 {#each entry.answers ?? [] as sent, i (i)}
                   <p>Answered {@render name(sent.session)}: "{sent.question}" {sent.answer}.</p>
                 {/each}
@@ -726,7 +736,7 @@ export function focus(): void {
             {:else if entry.kind === "decided"}
               {@const session = entry.session}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-decided" in:rise>
-                <p class="who">Coordinator</p>
+                <p class="who" data-copy-skip>Coordinator</p>
                 <p>Answered {@render name(session)} by your rule: "{entry.question}" {entry.answer}.</p>
                 <p class="said-text">
                   "{entry.rule}"
@@ -737,7 +747,7 @@ export function focus(): void {
               {@const went = entry.sessions ?? []}
               {@const left = entry.not_resumed ?? []}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-resumed" in:rise>
-                <p class="who">Coordinator</p>
+                <p class="who" data-copy-skip>Coordinator</p>
                 {#if went.length === 1 && went[0]}
                   {@const session = went[0]}
                   <p>Continued {@render name(session)}.</p>
@@ -761,7 +771,7 @@ export function focus(): void {
               </li>
             {:else if entry.kind === "proposed"}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-proposed" in:rise>
-                <p class="who">Coordinator</p>
+                <p class="who" data-copy-skip>Coordinator</p>
                 <p>This needs a task. Shall I start it?</p>
               </li>
             {:else if entry.kind === "report"}
@@ -769,7 +779,7 @@ export function focus(): void {
               {#if items}
               {@const view = reportView(items, entry.working ?? [], titleOf)}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-report">
-                <p class="who">Coordinator</p>
+                <p class="who" data-copy-skip>Coordinator</p>
                 {#if view.rows.length > 1}<p class="lead">{view.lead}</p>{/if}
                 <ul class="lines">
                   {#each view.rows as row (row.item.task)}
@@ -803,7 +813,7 @@ export function focus(): void {
             {:else if entry.message === NOT_NOW}
               {@const begun = entries.some((e) => e.kind === "started" && e.reply_to === entry.reply_to)}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-not-now">
-                <p class="who">Coordinator</p>
+                <p class="who" data-copy-skip>Coordinator</p>
                 <p>
                   Not started.{#if !begun}
                     <button type="button" class="btn quiet sm" onclick={() => void start(entry.reply_to)}>Start</button>{/if}
@@ -811,7 +821,7 @@ export function focus(): void {
               </li>
             {:else}
               <li class="said" data-entry={entry.id} tabindex="-1">
-                <p class="who">Coordinator</p>
+                <p class="who" data-copy-skip>Coordinator</p>
                 <p>Could not start it: {entry.message}</p>
               </li>
             {/if}
@@ -822,7 +832,7 @@ export function focus(): void {
           {#if thinking}
             <!-- Not read out: the answer that follows is (one action, one announcement). -->
             <li class="said" data-testid="coordinator-thinking" aria-hidden="true" in:rise={{ y: 0 }}>
-              <p class="who">Coordinator</p>
+              <p class="who" data-copy-skip>Coordinator</p>
               {#if streaming}
                 <AgentText text={streaming.text} streaming onlink={openLink} />
               {:else}
@@ -841,9 +851,18 @@ export function focus(): void {
   <ReplyPoint root={talk} onreply={replyTo} />
 {/if}
 
-<!-- A task named in a line: its title opens it, no button of its own beside every line. -->
-{#snippet name(session: string)}<button type="button" class="name" onclick={() => workspace.openTask(session)}
-    >{titleOf(session)}</button
+<!-- A task named in a line: its title opens it, no button of its own beside every line. Words of the
+     line, not a control: a selection takes them as it takes the rest (a <button> is a box apart in WebKit). -->
+{#snippet name(session: string)}<span
+    role="button"
+    tabindex="0"
+    class="name"
+    onclick={() => workspace.openTask(session)}
+    onkeydown={(event) => {
+      if (event.code !== "Enter" && event.code !== "Space") return;
+      event.preventDefault();
+      workspace.openTask(session);
+    }}>{titleOf(session)}</span
   >{/snippet}
 
 <!-- What waits for the person now: always the conversation's last message. -->
@@ -972,21 +991,25 @@ export function focus(): void {
     font: var(--t-body);
   }
   /* Reply to an answer: over its first line's end, shown while the answer is hovered. */
-  li:has(> .reply-to) {
+  li:has(> .acts) {
     position: relative;
   }
-  .reply-to {
+  .acts {
     position: absolute;
     top: 0;
     right: 0;
     z-index: 1;
+    display: flex;
+    gap: var(--sp-1);
+    opacity: 0;
+  }
+  .acts > :global(.btn) {
     gap: var(--sp-1);
     background: var(--s2);
     box-shadow: 0 0 0 1px var(--separator);
-    opacity: 0;
   }
-  li:hover > .reply-to,
-  .reply-to:focus-visible {
+  li:hover > .acts,
+  .acts:focus-within {
     opacity: 1;
   }
   /* On its own page every line that is not the person's is the Coordinator's: its name is only read out. */
@@ -997,6 +1020,8 @@ export function focus(): void {
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+    -webkit-user-select: none;
+    user-select: none;
   }
   .you {
     align-self: flex-end;
@@ -1064,6 +1089,11 @@ export function focus(): void {
   }
   .name:hover {
     text-decoration: underline;
+  }
+  .name:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--r-xs);
   }
   .remembered.gone {
     text-decoration: line-through;

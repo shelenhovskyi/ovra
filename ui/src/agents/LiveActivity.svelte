@@ -67,6 +67,8 @@ const step = $derived(line ? liveStep(status, messages, partial !== "", root) : 
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+    -webkit-user-select: none;
+    user-select: none;
   }
   .stuck {
     font-size: var(--fs-ui);

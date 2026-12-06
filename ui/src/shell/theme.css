@@ -368,6 +368,9 @@ select:not(:where(.bare, .bare *)) {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+  /* Out of a selection: WebKit paints a selected hidden label as a wide block over the lines around it. */
+  -webkit-user-select: none;
+  user-select: none;
 }
 /* Every switcher between a few choices (tabs of a panel, a radio group of
    words) is one segmented control, as in macOS: the choices sit on one sunken

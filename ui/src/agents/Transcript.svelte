@@ -13,7 +13,9 @@ import type { AgentMessage, AgentStatus, MessageFrom, Stuck, ToolCall } from "..
 import Icon from "../shell/Icon.svelte";
 import AgentText from "./AgentText.svelte";
 import { briefOf } from "./brief";
+import CopyMessage from "./CopyMessage.svelte";
 import { turnsOf } from "./checkpoints";
+import { conversationCopy } from "./copy-menu";
 import { isAuthFailure, isInterrupt, withoutEchoes } from "./errors";
 import LiveActivity from "./LiveActivity.svelte";
 import { plainChat } from "./markdown";
@@ -219,6 +221,11 @@ const from = $derived(
   Math.min(Math.max(0, start - FIRST - (older.head === head ? older.count : 0)), Math.max(0, shown.length - FIRST)),
 );
 const drawn = $derived(from > 0 ? shown.slice(from) : shown);
+/** The Markdown the message at `key` (its index in `shown`) was written in, for Copy as Markdown. */
+function sourceOf(key: string): string | null {
+  const entry = shown[Number(key)];
+  return entry?.kind === "message" && "text" in entry.message ? entry.message.text : null;
+}
 
 /** The items Ovra sent with the person's message at `i`: its context note, just after it. */
 function contextNote(i: number): string | undefined {
@@ -547,6 +554,7 @@ const LITERAL: ReadonlySet<string> = new Set([
   bind:this={box}
   {onscroll}
   data-testid="transcript"
+  {@attach (el) => conversationCopy(el, sourceOf)}
 >
 <ol class="entries">
   {#if from > 0}
@@ -610,6 +618,7 @@ const LITERAL: ReadonlySet<string> = new Set([
         class:sub={sub !== ""}
         class:undone={isUndone(turn)}
         class:mine={message.kind === "user_text" && message.from === "person"}
+        data-copy-message={message.kind === "user_text" || message.kind === "assistant_text" ? i : undefined}
       >
         {#if message.kind === "user_text"}
           {@const brief = briefOf(message.text, message.from === "coordinator" || message.from === "ovra")}
@@ -677,17 +686,20 @@ const LITERAL: ReadonlySet<string> = new Set([
             onsend={sub ? undefined : onsendanswers}
             onreply={sub || !onreply ? undefined : replyTo}
           />
-          {#if onreply && !sub}
-            <!-- After the answer, so it reads in order; drawn at the answer's top right, shown on hover or focus. -->
-            <button
-              type="button"
-              class="btn quiet sm reply"
-              data-find-skip
-              data-testid="reply-message"
-              title="Reply to this message"
-              onclick={() => replyTo(plainChat(message.text), message.text)}><Icon name="reply" small />Reply</button
-            >
-          {/if}
+          <!-- After the answer, so it reads in order; drawn at the answer's top right, shown on hover or focus. -->
+          <span class="acts" data-copy-skip>
+            <CopyMessage {sourceOf} />
+            {#if onreply && !sub}
+              <button
+                type="button"
+                class="btn quiet sm"
+                data-find-skip
+                data-testid="reply-message"
+                title="Reply to this message"
+                onclick={() => replyTo(plainChat(message.text), message.text)}><Icon name="reply" small />Reply</button
+              >
+            {/if}
+          </span>
         {:else if message.kind === "compacted"}
           {@const text = compactedText(message, agent)}
           <span class="divider" title={text.title} data-testid="context-compacted" data-forgets>{text.line}</span>
@@ -803,18 +815,22 @@ const LITERAL: ReadonlySet<string> = new Set([
   }
   /* Above the answer's top right corner, in the room between entries, on a
      ground of its own: never over the answer's words (owner, 2026-12-06). */
-  .reply {
+  .acts {
     position: absolute;
     top: 0;
     right: 0;
+    display: flex;
+    gap: var(--sp-1);
     transform: translateY(calc(-100% + var(--sp-1)));
+    opacity: 0;
+  }
+  .acts > :global(.btn) {
     gap: var(--sp-1);
     background: var(--s2);
     box-shadow: var(--card-shadow);
-    opacity: 0;
   }
-  .assistant_text:hover > .reply,
-  .reply:focus-visible {
+  .assistant_text:hover > .acts,
+  .acts:focus-within {
     opacity: 1;
   }
   .user_text:hover .back,
@@ -917,6 +933,8 @@ const LITERAL: ReadonlySet<string> = new Set([
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+    -webkit-user-select: none;
+    user-select: none;
   }
   summary {
     cursor: pointer;
