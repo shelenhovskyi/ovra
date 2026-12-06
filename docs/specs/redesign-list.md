@@ -28,6 +28,13 @@ One window, two fixed places and an optional third:
    first, never re-sorted). A split task shows only the parts that wait plus
    "N more parts", all parts when it is selected. Bottom: Earlier tasks,
    Settings. No "New task" button, no All/Needs filter.
+   Since 2026-12-06 (owner): a row is a glyph and the title only; the state
+   word is in the tooltip and read to screen readers, as the glyph's shape
+   says it and the open task's header shows it ("Starts after Keep" alone
+   stays on the open row). Two or more finished tasks of a block (Kept,
+   Discarded, No changes, Stopped; never Failed, never the open one, never a
+   task a live one follows) fold into one "N done" row at the block's foot,
+   which opens in place; each block remembers that.
 2. **Centre: exactly one thing.** Either the Coordinator page or one task.
    Fixed header (title, state in words, access chip, Stop), the conversation,
    a fixed dock at the bottom with the one next thing (type, answer, allow,

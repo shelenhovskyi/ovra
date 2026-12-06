@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Card } from "../home/cards";
-import { arrange, keepSame, nest, placeOf, toEarlier, waits } from "./groups";
+import { arrange, foldDone, keepSame, nest, placeOf, toEarlier, waits } from "./groups";
 
 const HOUR = 3_600_000;
 
@@ -118,4 +118,24 @@ it("keeps a follower that needs the person in Needs you", () => {
     other: ["a", "b"],
     under: new Set(),
   });
+});
+
+it("folds finished tasks that wait for nothing, not the open one, an anchor, a failed one or one alone", () => {
+  const fin = (id: string, word: Card["word"], patch: Partial<Card> = {}) =>
+    card(id, { word, column: "finished", ...patch });
+  const cards = [
+    card("live"),
+    fin("kept", "kept"),
+    fin("gone", "discarded"),
+    fin("none", "no-changes"),
+    fin("stop", "stopped"),
+    fin("fail", "failed"),
+    fin("open", "kept"),
+    fin("anchor", "kept"),
+    card("next", { follows: "anchor" }),
+  ];
+  expect(foldDone(cards, "open", null)).toEqual(["kept", "gone", "none", "stop"]);
+  // Held: one that finished since stays a row until the person leaves the list.
+  expect(foldDone(cards, "open", new Set(["kept", "gone", "none"]))).toEqual(["kept", "gone", "none"]);
+  expect(foldDone([card("live"), fin("kept", "kept")], null, null)).toEqual([]);
 });

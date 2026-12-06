@@ -1,8 +1,10 @@
 <script lang="ts">
 // One task in the list, on one line: a glyph and the whole title. The state
-// is the glyph's (its shape says which ask: a dot, a "?", a check); its word
-// shows only on the open row, and is read to screen readers and in the
-// tooltip with its time (owner, 2026-12-04, design-leads 1A). Its parts are in
+// is the glyph's (its shape says which ask: a dot, a "?", a filled check for
+// ready, an outlined one for done); its word is read to screen readers and in
+// the tooltip with its time, and the open task's header says it, so the row
+// keeps its width for the title (owner, 2026-12-06). Only "Starts after Keep",
+// which no glyph says, shows on the open row. Its parts are in
 // the side's Parts tab (docs/specs/several-projects.md, S3); the glyph says the
 // most urgent of the task and its parts.
 import { untrack } from "svelte";
@@ -76,7 +78,7 @@ $effect.pre(() => {
   <StatusGlyph kind={glyph.kind} still={glyph.still} {enter} />
   <span class="text">
     <span class="title">{card.title}</span>
-    <span class="state" class:visually-hidden={selected !== card.id || (!warm && card.after === null)}
+    <span class="state" class:visually-hidden={selected !== card.id || card.after === null}
       >{card.after ?? WORD[card.word]}</span
     >
   </span>

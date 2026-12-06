@@ -161,3 +161,27 @@ export function nest(
     });
   return { needs: place(groups.needs), other: place(groups.other), under };
 }
+
+/** The words of a finished task that waits for nothing; a failed one stays a row. */
+const DONE_WORDS: ReadonlySet<Word> = new Set(["kept", "discarded", "no-changes", "stopped"]);
+
+/**
+ * The tasks of a block that go into its "N done" row (owner, 2026-12-06,
+ * variant A): finished ones that wait for nothing, in the order drawn. Not
+ * the open task, nor one a live task follows (it stays the follower's
+ * anchor). Held (`was` not null): only those already folded, so a task that
+ * finishes while the person is in the list stays a row until they leave. One
+ * alone stays a row: a "1 done" row saves nothing.
+ */
+export function foldDone(
+  cards: readonly Card[],
+  open: SessionId | null,
+  was: ReadonlySet<SessionId> | null,
+): SessionId[] {
+  const done = (c: Card) => c.needs === null && DONE_WORDS.has(c.word);
+  const anchors = new Set(cards.filter((c) => !done(c) && c.follows !== null).map((c) => c.follows));
+  const ids = cards
+    .filter((c) => done(c) && c.id !== open && !anchors.has(c.id) && (was === null || was.has(c.id)))
+    .map((c) => c.id);
+  return ids.length >= 2 ? ids : [];
+}

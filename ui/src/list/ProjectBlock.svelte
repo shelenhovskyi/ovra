@@ -21,7 +21,8 @@ import Icon from "../shell/Icon.svelte";
 import { projectTitle } from "../shell/open-projects.svelte";
 import ProjectMark from "../shell/ProjectMark.svelte";
 import ProjectName from "../shell/ProjectName.svelte";
-import { type Arrangement, arrange, nest, type Place, placeOf, toEarlier } from "./groups";
+import { doneRows } from "./done-rows.svelte";
+import { type Arrangement, arrange, foldDone, nest, type Place, placeOf, toEarlier } from "./groups";
 import Row from "./Row.svelte";
 import { urgent } from "./urgent";
 
@@ -89,7 +90,21 @@ const followsOf = (id: SessionId) => byId.get(id)?.follows ?? null;
 const nested = $derived(nest(shown, followsOf));
 const under = $derived(nested.under);
 const needs = $derived(nested.needs.flatMap((id) => byId.get(id) ?? []));
-const other = $derived(nested.other.flatMap((id) => byId.get(id) ?? []));
+const others = $derived(nested.other.flatMap((id) => byId.get(id) ?? []));
+/**
+ * Finished tasks fold into one "N done" row under the others (owner,
+ * 2026-12-06, variant A); the person opens it in place. While held, only the
+ * ones folded before stay folded, so no row leaves under the pointer.
+ */
+let wasFolded: Set<SessionId> = new Set();
+const inDone = $derived.by(() => {
+  const ids = new Set(foldDone(others, openTask, held ? wasFolded : null));
+  wasFolded = ids;
+  return ids;
+});
+const other = $derived(others.filter((c) => !inDone.has(c.id)));
+const done = $derived(others.filter((c) => inDone.has(c.id)));
+const doneOpen = $derived(doneRows.isOpen(project.id));
 /** The folded block's one glyph: its most urgent task's. */
 const top = $derived(urgent(all));
 
@@ -161,7 +176,8 @@ const rowsKey = $derived(
   [
     selected,
     folded,
-    ...[...needs, "|", ...other].map((c) => (typeof c === "string" ? c : `${c.id}:${c.parts.length}`)),
+    doneOpen,
+    ...[...needs, "|", ...other, "|", ...done].map((c) => (typeof c === "string" ? c : `${c.id}:${c.parts.length}`)),
   ].join(),
 );
 $effect.pre(() => {
@@ -257,6 +273,22 @@ $effect(() => {
             {onopen}
             {onmenu}
           />{/each}
+      {/if}
+      {#if done.length > 0}
+        <button
+          type="button"
+          class="done"
+          data-row="done:{project.id}"
+          tabindex="-1"
+          aria-expanded={doneOpen}
+          onclick={() => doneRows.toggle(project.id)}
+          ><span class="chevron" aria-hidden="true"><Icon name="chevron" small /></span><span class="count"
+            >{done.length} done</span
+          ></button
+        >
+        {#if doneOpen}
+          {#each done as card (card.id)}<Row {card} {selected} {now} {stop} {onopen} {onmenu} />{/each}
+        {/if}
       {/if}
       <!-- No tasks: nothing under the Coordinator row says so; the empty list does. -->
     </div>
@@ -384,7 +416,32 @@ $effect(() => {
     color: var(--text-2);
     transition: transform var(--dur-2, 0.15s) var(--ease-out, ease);
   }
-  .fold[aria-expanded="false"] .chevron {
+  /* The "N done" row: a row's size and inset, its chevron where the rows' glyphs stand. */
+  .done {
+    display: flex;
+    flex: none;
+    gap: var(--sp-3);
+    align-items: center;
+    width: 100%;
+    min-height: var(--row);
+    padding: var(--sp-1) var(--sp-3);
+    color: var(--text-2);
+    font: var(--t-body);
+    text-align: start;
+    background: transparent;
+    border: 0;
+    border-radius: var(--r-sm);
+    cursor: pointer;
+  }
+  .done:hover {
+    background: var(--s2);
+  }
+  .done .chevron {
+    justify-content: center;
+    width: 14px;
+  }
+  .fold[aria-expanded="false"] .chevron,
+  .done[aria-expanded="false"] .chevron {
     transform: rotate(-90deg);
   }
   .more {

@@ -5,6 +5,7 @@ import { coordinatorBox } from "../coordinator/dock.svelte";
 import { review } from "../inbox/fake-review";
 import { openProjects, resetOpenProjects } from "../shell/open-projects.svelte";
 import { Workspace } from "../shell/workspace.svelte";
+import { doneRows } from "./done-rows.svelte";
 import TestHost from "./TestHost.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -16,6 +17,7 @@ afterEach(() => {
   // Archived and closed rows are remembered there: other files share this window.
   localStorage.clear();
   resetOpenProjects();
+  doneRows.reset();
 });
 
 async function settle() {
@@ -107,6 +109,9 @@ it("gives each row a menu and lists the tasks in Search or run", async () => {
     target.querySelector(`[data-row="${row}"]`)?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     return contextMenu.open?.entries.map((e) => (e === "separator" ? e : e.label));
   };
+  // Finished tasks are under the "N done" row.
+  target.querySelector<HTMLElement>('[data-row="done:p1"]')?.click();
+  await settle();
   // A working task can be stopped, a finished one archived.
   expect(labels("s1")).toEqual(["Open", "Stop"]);
   expect(labels("s2")).toEqual(["Open", "Archive"]);
@@ -240,4 +245,44 @@ it("shows no block head while one project is open", async () => {
   await settle();
   expect(target.querySelector(".block .head")).toBeNull();
   expect(text(".foot .grow")).toEqual(["Open a folder…", "Earlier tasks"]);
+});
+
+it("folds finished tasks into one N done row that opens in place and is remembered", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the login form", { state: "working" });
+  core.addSession("p1", "Write the notes", { state: "stopped" });
+  core.addSession("p1", "Rename the loader", { state: "stopped" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+
+  const line = target.querySelector<HTMLElement>('[data-row="done:p1"]');
+  expect(line?.textContent?.trim()).toBe("2 done");
+  expect(line?.getAttribute("aria-expanded")).toBe("false");
+  expect(text("[data-row] .title")).toEqual(["Coordinator", "Fix the login form"]);
+
+  line?.click();
+  await settle();
+  expect(line?.getAttribute("aria-expanded")).toBe("true");
+  expect(text("[data-row] .title")).toEqual([
+    "Coordinator",
+    "Fix the login form",
+    "Write the notes",
+    "Rename the loader",
+  ]);
+  expect(localStorage.getItem("ovra.list.done_open")).toBe('["p1"]');
+
+  // The open task stays a row of its own while it is open.
+  line?.click();
+  workspace.selected = "s2";
+  await settle();
+  expect(target.querySelector('[data-row="done:p1"]')).toBeNull();
+  expect(text("[data-row] .title")).toEqual([
+    "Coordinator",
+    "Fix the login form",
+    "Write the notes",
+    "Rename the loader",
+  ]);
 });

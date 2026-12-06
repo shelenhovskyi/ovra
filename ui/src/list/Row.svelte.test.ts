@@ -78,20 +78,24 @@ it("draws no part rows: parts are in the side's Parts tab", () => {
   expect(target.querySelectorAll("[data-row]")).toHaveLength(1);
 });
 
-it("shows a task's word only on the open row while it waits, and a question's own glyph", () => {
+it("keeps a task's word for screen readers and the tooltip, even open, and gives a question its own glyph", () => {
   const shown = show({ card: card("kept", null) });
   const state = () => target.querySelector(".row.task .state");
   const hidden = () => state()?.classList.contains("visually-hidden");
   expect(state()?.textContent).toBe("Kept");
   expect(hidden()).toBe(true);
+  shown.card = card("ready-for-review", null);
+  shown.selected = shown.card.id;
+  flushSync();
+  // The glyph says it: the title keeps the row's width (owner, 2026-12-06).
+  expect(hidden()).toBe(true);
+  expect(target.querySelector(".row.task [data-status]")?.getAttribute("data-status")).toBe("ready");
+  expect(target.querySelector(".row.task")?.getAttribute("title")).toContain("Ready for review");
   shown.card = card("asks-you", null);
   flushSync();
   expect(state()?.textContent).toBe("Asks you");
   expect(hidden()).toBe(true);
   expect(target.querySelector(".row.task [data-status]")?.getAttribute("data-status")).toBe("asks");
-  shown.selected = shown.card.id;
-  flushSync();
-  expect(hidden()).toBe(false);
 });
 
 it("says how far the task's plan is, and nothing without one", () => {
