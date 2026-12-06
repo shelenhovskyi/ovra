@@ -424,9 +424,10 @@ async fn an_agents_terminal_gives_rows_that_scrolled_off() {
     let screen = pty.screen(&id, 5).expect("screen");
     assert!(!screen.running);
     let rows: Vec<&str> = screen.text.lines().collect();
-    // 24 rows on screen (9 to done, then the cursor's empty row, cut),
-    // 5 above them.
-    assert_eq!(rows.first().copied(), Some("4"), "{rows:?}");
+    // More than the 24 rows on screen: 5 above them. Whether the
+    // cursor's row under "done" is on screen yet decides the first.
+    assert!(rows.len() > 24, "{rows:?}");
+    assert!(matches!(rows.first().copied(), Some("4" | "5")), "{rows:?}");
     assert_eq!(rows.last().copied(), Some("done"));
     pty.close(&id).expect("close");
 }
