@@ -34,12 +34,13 @@ $effect(() => {
 
 <span class="state" class:visually-hidden={said && !time} data-testid="task-state" title={shown.line}>
   <span class="word" data-word={shown.word}
-    ><StatusGlyph kind={glyph.kind} still={glyph.still} /><span>{word}{#if time}<span class="time">{time}</span>{/if}</span></span
+    ><StatusGlyph kind={glyph.kind} still={glyph.still} /><span class="words">{word}{#if time}<span class="time">{time}</span>{/if}</span></span
   >
 </span>
 
 <style>
   .state {
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: var(--sp-3);
@@ -57,10 +58,21 @@ $effect(() => {
   .time {
     white-space: pre;
   }
-  /* A sheet beside the board: how long it waits gives way to the title (it is on the card and in the tooltip). */
-  @container sheet-head (max-width: 900px) {
+  /* A narrower centre: how long it waits gives way to the title (it is in the tooltip). */
+  @container centre (max-width: 900px) {
     .time {
       display: none;
+    }
+  }
+  /* A narrow centre (a laptop with the side open): the glyph alone, its word
+     in the tooltip and still read out; the title keeps the room. */
+  @container centre (max-width: 720px) {
+    .words {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
     }
   }
   /* Warm only while the task waits for the person (P0-3 rule). */

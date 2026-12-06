@@ -36,10 +36,10 @@ let {
   /** Whose scroll the body keeps: "coordinator" or a session id. */
   place: string;
   title?: Snippet;
-  /** Where the page sits, before the title: "Coordinator ›" and the task a part belongs to. */
+  /** The way back, before the title: a chevron to the Coordinator, or to the task a part belongs to. */
   trail?: Snippet;
   actions?: Snippet;
-  /** After the title, on its row: state, repositories, links; under it on a narrow centre. */
+  /** After the title, on its row: state, repositories, links; icons only on a narrow centre. */
   meta?: Snippet;
   /** What opens the side ("Changes 30"), at the frame's top right. */
   corner?: Snippet;
@@ -129,31 +129,15 @@ const headingId = `centre-title-${++centres}`;
     gap: var(--gap-ctl);
     min-width: 0;
   }
-  /* The facts sit after the title, quieter; they give way before the title does. */
+  /* The facts sit after the title, quieter, never cut: on a narrow centre
+     they turn to icons (TaskState, TaskCentre) and the title gives way. */
   .meta {
-    flex: 0 4 auto;
+    flex: none;
     margin-right: auto;
     overflow: hidden;
     color: var(--text-2);
     font: var(--t-small);
     white-space: nowrap;
-  }
-  /* On a narrow centre the facts take their own line under the title, and wrap there, never cut. */
-  @container centre (max-width: 560px) {
-    .r1:has(.meta) {
-      flex-wrap: wrap;
-      row-gap: var(--sp-1);
-    }
-    .r1:has(.meta) .title {
-      flex: 1 1 0;
-    }
-    .meta {
-      flex-wrap: wrap;
-      order: 1;
-      flex-basis: 100%;
-      row-gap: var(--sp-1);
-      white-space: normal;
-    }
   }
   .title {
     flex: 0 1 auto;
@@ -164,10 +148,10 @@ const headingId = `centre-title-${++centres}`;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* The way back sits before the title, quieter, and gives way first on a narrow centre. */
+  /* The way back sits before the title, quieter, and stays whole (a chevron on a task's page). */
   .trail {
     display: flex;
-    flex: 0 3 auto;
+    flex: none;
     align-items: center;
     gap: var(--sp-1);
     min-width: 0;

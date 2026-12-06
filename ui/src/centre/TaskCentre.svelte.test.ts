@@ -70,7 +70,7 @@ it("shows the task with its state, Stop and the side's button in the header, the
   sessions.roles.delete("w1");
   flushSync();
 
-  // The "Coordinator" crumb before the title opens the Coordinator conversation at the person's line.
+  // The chevron before the title opens the Coordinator conversation at the person's line.
   document.querySelector<HTMLButtonElement>("[data-testid=crumb-coordinator]")?.click();
   expect([workspace.selected, coordinatorThread(core).shown]).toEqual(["coordinator", 1]);
   workspace.openTask("s1");
@@ -324,7 +324,7 @@ it("offers Try it in the dock while the task's changes wait for a decision, when
   expect(tryIt()).toBeNull();
 });
 
-it("leads a part's page back through its task to the Coordinator", async () => {
+it("leads a part's page back to its task with one chevron", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Fix the export", { state: "working" });
   core.addSession("p1", "fix-csv", { state: "working" });
@@ -337,13 +337,14 @@ it("leads a part's page back through its task to the Coordinator", async () => {
   app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s2" } });
   await settle();
 
-  const crumbs = [...document.querySelectorAll("nav[aria-label=Breadcrumb] button")].map((b) => b.textContent);
-  expect(crumbs).toEqual(["Coordinator", "Fix the export"]);
+  // One chevron back, to the nearest step up: the part's task, then the Coordinator.
+  const back = () =>
+    [...document.querySelectorAll("nav[aria-label=Breadcrumb] button")].map((b) => b.getAttribute("aria-label"));
+  expect(back()).toEqual(["Back to Fix the export"]);
   document.querySelector<HTMLButtonElement>("[data-testid=crumb-task]")?.click();
   expect(workspace.selected).toBe("s1");
-  // Without the person's line to go back to, the Coordinator crumb opens its page.
-  document.querySelector<HTMLButtonElement>("[data-testid=crumb-coordinator]")?.click();
-  expect(workspace.selected).toBe("coordinator");
+  // Its own way to the Coordinator is the task's chevron, not a second crumb here.
+  expect(document.querySelector("[data-testid=crumb-coordinator]")).toBeNull();
 });
 
 it("stands Undo beside Discarded in the header, where Discard's line says it is", async () => {

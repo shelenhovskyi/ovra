@@ -87,7 +87,7 @@ const whole = $derived(
   role?.kind === "worker" && role.coordinator ? (sessions.byId.get(role.coordinator) ?? null) : null,
 );
 const messages = $derived(sessions.transcripts.get(session) ?? []);
-// The "Coordinator" crumb: the person's line in the Coordinator conversation that started this task.
+// Where the back chevron goes: the person's line in the Coordinator conversation that started this task.
 $effect(() => {
   if (info) coordinator.watch(info.project);
 });
@@ -252,31 +252,40 @@ function show(tab: SideTab): void {
 {:else}
   <Centre label={info.title} place={session}>
     {#snippet trail()}
-      <!-- Coordinator > task > part: back to the person's line that started the task, or to the task a part belongs to. -->
-      <button
-        type="button"
-        class="crumb"
-        data-testid="crumb-coordinator"
-        title={fromLine ? "Your message in the Coordinator conversation" : undefined}
-        onclick={() => (fromLine ? coordinator.show(workspace, fromLine.id) : workspace.openCoordinator())}
-        >Coordinator</button
-      ><span aria-hidden="true">›</span>
+      <!-- One step back, as a chevron: to the task a part belongs to, else to the person's line in the Coordinator
+           conversation that started the task (or its page). The header's column is narrow; the title keeps it. -->
       {#if whole}
         {@const up = whole}
-        <button type="button" class="crumb" data-testid="crumb-task" title={up.title} onclick={() => workspace.openTask(up.id)}
-          >{up.title}</button
-        ><span aria-hidden="true">›</span>
+        <button
+          type="button"
+          class="btn quiet icon sm"
+          aria-label={`Back to ${up.title}`}
+          title={`Back to ${up.title}`}
+          data-testid="crumb-task"
+          onclick={() => workspace.openTask(up.id)}><Icon name="chevron-left" small /></button
+        >
+      {:else}
+        {@const back = fromLine ? "Back to your message in the Coordinator conversation" : "Back to the Coordinator"}
+        <button
+          type="button"
+          class="btn quiet icon sm"
+          aria-label={back}
+          title={back}
+          data-testid="crumb-coordinator"
+          onclick={() => (fromLine ? coordinator.show(workspace, fromLine.id) : workspace.openCoordinator())}
+          ><Icon name="chevron-left" small /></button
+        >
       {/if}
     {/snippet}
     {#snippet actions()}
       {#if stoppable}
         <button
           type="button"
-          class="btn sm"
+          class="btn sm stop"
           title="Stops this step; you can reply"
           disabled={task.busy}
           data-testid="task-stop"
-          onclick={() => void task.interrupt(info.id)}><Icon name="stop" small />Stop</button
+          onclick={() => void task.interrupt(info.id)}><Icon name="stop" small /><span class="label">Stop</span></button
         >
       {/if}
       <TaskMore
@@ -305,13 +314,13 @@ function show(tab: SideTab): void {
       <!-- Nothing asks at Bypass: said in red where the task is read, and one press away from changing it. -->
       {#if info.access === "bypass"}
         <button type="button" class="bypass" title={BYPASS_MARK} data-testid="task-bypass" onclick={() => (accessOpen = true)}
-          ><Icon name="shield-alert" small />Bypass</button
+          ><Icon name="shield-alert" small /><span class="label">Bypass</span></button
         >
       {/if}
       <!-- A lead runs in the folder but its parts change copies: only a task that changes the folder itself says so. -->
       {#if info.mode === "direct" && role?.kind !== "coordinator"}
         <span class="folder" data-testid="task-in-folder" title="This task changes your project folder itself, not a copy"
-          ><Icon name="folder" small />In your folder</span
+          ><Icon name="folder" small /><span class="label">In your folder</span></span
         >
       {/if}
     {/snippet}
@@ -369,20 +378,22 @@ function show(tab: SideTab): void {
 {/if}
 
 <style>
-  /* The way back before the title: plain text that lights up under the pointer. */
-  .crumb {
-    min-width: 0;
-    padding: 0;
-    overflow: hidden;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .crumb:hover {
-    color: var(--text);
+  /* A narrow centre (a laptop with the side open): the title keeps the room.
+     The state is its glyph (TaskState), Stop and the facts their icons; each
+     word stays in its tooltip and is still read out. */
+  @container centre (max-width: 720px) {
+    .label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    :global(:is(.btn, #kit)).stop {
+      width: var(--ctl-sm);
+      padding: 0;
+    }
   }
   /* Warm: no copy stands between this task and the person's files. */
   /* Where it works, not a state: in the quiet colour, with a folder (owner, 2026-12-04, design-leads 2A). */
