@@ -21,11 +21,19 @@ const CUT: &str = "- (cut at 64 KiB: snapshot a ref, or pass a smaller depth, fo
 pub(crate) struct Refs {
     /// Ref to the element's `backendNodeId`.
     nodes: HashMap<String, i64>,
+    /// Ref to the element's name, or its role without one, for the person
+    /// watching (`Browser::locate`).
+    names: HashMap<String, String>,
     /// The number the next snapshot's first ref gets.
     next: u64,
 }
 
 impl Refs {
+    /// What the element of `target` is called; empty for an unknown ref.
+    pub(crate) fn name(&self, target: &str) -> &str {
+        self.names.get(target).map_or("", String::as_str)
+    }
+
     pub(crate) fn resolve(&self, target: &str) -> Result<i64> {
         self.nodes.get(target).copied().ok_or_else(|| {
             ProtocolError::new(
@@ -65,6 +73,7 @@ pub(crate) fn render(
         )
     })?;
     refs.nodes.clear();
+    refs.names.clear();
     let mut walk = Walk {
         by_id,
         depth: depth.map_or(usize::MAX, |d| d as usize),
@@ -171,6 +180,8 @@ impl<'a> Walk<'a, '_> {
             self.text.push_str(&line);
             if let (Some(r), Some(backend)) = (r, backend) {
                 self.refs.next += 1;
+                let called = if name.is_empty() { role } else { name };
+                self.refs.names.insert(r.clone(), called.to_owned());
                 self.refs.nodes.insert(r, backend);
             }
         }
@@ -233,6 +244,8 @@ pub(crate) mod tests {
         let text = render(&nodes(), None, None, &mut refs).expect("render");
         insta::assert_snapshot!(text);
         assert_eq!(refs.resolve("e6").ok(), Some(20));
+        assert_eq!(refs.name("e6"), "Help");
+        assert_eq!(refs.name("e99"), "");
     }
 
     #[test]

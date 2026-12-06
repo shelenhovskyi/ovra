@@ -381,6 +381,24 @@ pub enum BrowserEvent {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         script: bool,
     },
+    /// An agent is about to act on a page, for the person watching it:
+    /// `caption` says what in a few words ("Clicks Sign in", the name from
+    /// the page), `at` where, in CSS pixels of the viewport, when known.
+    #[serde(rename = "browser.acting")]
+    Acting {
+        page: PageId,
+        session: SessionId,
+        caption: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<Spot>,
+    },
+}
+
+/// A point in CSS pixels of the page's viewport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Spot {
+    pub x: i32,
+    pub y: i32,
 }
 
 #[cfg(test)]
@@ -477,6 +495,12 @@ mod tests {
                     session: SessionId("s1".into()),
                     origin: "https://example.com".into(),
                     script: false,
+                }),
+                Event::from(BrowserEvent::Acting {
+                    page: page(),
+                    session: SessionId("s1".into()),
+                    caption: "Clicks Sign in".into(),
+                    at: Some(Spot { x: 640, y: 212 }),
                 }),
             ],
             "audit": [

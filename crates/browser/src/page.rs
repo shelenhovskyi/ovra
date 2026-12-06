@@ -7,7 +7,7 @@ use std::time::Duration;
 use ovra_core::protocol::agents::SessionId;
 use ovra_core::protocol::browser::{FrameMetadata, InputEvent, PageId, PageInfo};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{BrowserSink, PageAction, Result};
+use ovra_core::services::{BrowserSink, Located, PageAction, Result};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use tokio::time::Instant;
@@ -485,6 +485,14 @@ impl Page {
 
     fn node(&self, target: &str) -> Result<i64> {
         lock(&self.state).refs.resolve(target)
+    }
+
+    /// Where `target` is, scrolled into view, and what it is called.
+    pub(crate) async fn locate(&self, target: &str) -> Result<Located> {
+        let backend = self.node(target)?;
+        let name = lock(&self.state).refs.name(target).to_owned();
+        let (x, y) = self.center(backend).await?;
+        Ok(Located { x, y, name })
     }
 
     pub(crate) async fn act(&self, action: PageAction) -> Result<()> {

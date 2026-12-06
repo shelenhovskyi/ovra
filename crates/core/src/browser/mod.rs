@@ -7,6 +7,7 @@
 //! loopback grants apply to it as to the agent. Nothing here calls the service with the lock held:
 //! it may report through the sink at once.
 
+mod acting;
 mod navigation;
 mod picks;
 mod recordings;

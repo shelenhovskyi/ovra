@@ -576,3 +576,47 @@ async fn a_pages_console_is_a_source_of_the_tasks_log_until_it_closes() {
     assert!(f.core.browser_close(&me, &page).await.is_ok());
     assert!(read(0).sources.iter().any(|s| s.id == id && s.ended));
 }
+
+#[tokio::test]
+async fn the_person_watching_sees_what_the_agent_does_and_where() {
+    let f = fx(true).await;
+    ready_web(&f).await;
+    let me = caller("s1");
+    let page = open(&f.core, "http://localhost:5173/").await;
+    let page = page.unwrap_or_else(|e| panic!("{e}")).id;
+    f.browser.with_page(&page, |p| {
+        let button = crate::services::Located {
+            x: 40,
+            y: 12,
+            name: "Sign in".into(),
+        };
+        p.located.insert("e3".into(), button);
+    });
+    let mut rx = f.core.subscribe();
+    let acting = |e: crate::protocol::Event| match e {
+        crate::protocol::Event::Browser(crate::protocol::browser::BrowserEvent::Acting {
+            caption,
+            at,
+            ..
+        }) => Some((caption, at.map(|s| (s.x, s.y)))),
+        _ => None,
+    };
+    let click = || PageAction::Click {
+        target: "e3".into(),
+        button: crate::protocol::browser::MouseButton::Left,
+        double: false,
+        modifiers: 0,
+    };
+
+    // Nobody watches: the caption alone, without asking where.
+    assert!(f.core.browser_act(&me, &page, click()).await.is_ok());
+    assert_eq!(next(&mut rx, acting).await, ("Clicks".into(), None));
+
+    let watch = json!({"method": "browser.screencast", "params": {"page": page, "on": true}});
+    ok(&f.core, watch).await;
+    assert!(f.core.browser_act(&me, &page, click()).await.is_ok());
+    assert_eq!(
+        next(&mut rx, acting).await,
+        ("Clicks Sign in".into(), Some((40, 12)))
+    );
+}

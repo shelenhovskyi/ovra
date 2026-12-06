@@ -1676,6 +1676,16 @@ pub trait BrowserSink: Send + Sync + Debug {
     fn navigation(&self, page: &PageId, origin: String) -> BoxFuture<'_, bool>;
 }
 
+/// Where an element of a page is and what it is called, for the person
+/// watching the agent (`browser.acting`): its middle in CSS pixels of the
+/// viewport, and its accessible name, or its role without one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Located {
+    pub x: i32,
+    pub y: i32,
+    pub name: String,
+}
+
 /// What an agent does on a page. `target` is a ref of the page's latest
 /// [`Browser::snapshot`] (`e12`, `f2e7`); an older ref fails.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2034,6 +2044,17 @@ pub trait Browser: Send + Sync + Debug {
         depth: Option<u32>,
     ) -> BoxFuture<'_, Result<String>>;
     fn act(&self, page: &PageId, action: PageAction) -> BoxFuture<'_, Result<()>>;
+    /// Where `target` (a ref of the latest snapshot) is now, scrolled into
+    /// view, and its name. Services that cannot tell refuse.
+    fn locate(&self, page: &PageId, target: &str) -> BoxFuture<'_, Result<Located>> {
+        let _ = (page, target);
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "cannot locate elements",
+            ))
+        })
+    }
     /// Up to `limit` console messages numbered above `since`.
     fn console(&self, page: &PageId, since: u64, limit: usize) -> Result<Vec<ConsoleEntry>>;
     /// Up to `limit` requests numbered above `since`.

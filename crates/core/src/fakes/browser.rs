@@ -9,7 +9,7 @@ use crate::protocol::browser::{BrowserRefusal, FrameMetadata, InputEvent, PageId
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
     AuditFinding, BoxFuture, Browser, BrowserSink, Conditions, ConsoleEntry, ElementRef, Inspected,
-    NetworkEntry, PageAction, PageMetrics, RequestDetail, Result, Route, SandboxProfile,
+    Located, NetworkEntry, PageAction, PageMetrics, RequestDetail, Result, Route, SandboxProfile,
     SandboxStatus, StorageKind, StorageOp,
 };
 
@@ -74,6 +74,8 @@ pub struct FakePage {
     /// What `storage` keeps, one map for every kind, and every op it got.
     pub stored: BTreeMap<String, String>,
     pub storage_ops: Vec<StorageOp>,
+    /// What `locate` answers, by ref; any other ref is not found.
+    pub located: BTreeMap<String, Located>,
 }
 
 /// `scheme://host[:port]` of a URL.
@@ -225,6 +227,7 @@ impl Browser for FakeBrowser {
                 conditions: Conditions::default(),
                 stored: BTreeMap::new(),
                 storage_ops: Vec::new(),
+                located: BTreeMap::new(),
             };
             lock(&self.pages).insert(id, page);
             sink.page(info.clone());
@@ -307,6 +310,14 @@ impl Browser for FakeBrowser {
             }
             self.change(&page, |p| p.actions.push(action))
         })
+    }
+
+    fn locate(&self, page: &PageId, target: &str) -> BoxFuture<'_, Result<Located>> {
+        let found = self
+            .page(page)
+            .and_then(|p| p.located.get(target).cloned())
+            .ok_or_else(|| not_found(format!("ref {target}")));
+        Box::pin(async move { found })
     }
 
     fn console(&self, page: &PageId, since: u64, limit: usize) -> Result<Vec<ConsoleEntry>> {
