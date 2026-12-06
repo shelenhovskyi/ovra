@@ -61,6 +61,10 @@ pub(crate) struct State {
     refused: Mutex<HashSet<(SessionId, DeviceId)>>,
     /// Devices Instruments records now: one recording at a time.
     profiling: Mutex<HashSet<DeviceId>>,
+    /// Devices whose log lines go into task logs.
+    following: Mutex<follow::Followed>,
+    /// Counts streams started, to tell them apart.
+    streams: std::sync::atomic::AtomicU64,
 }
 
 impl State {
@@ -99,6 +103,11 @@ impl State {
                 shared.remove(device);
             }
         }
+    }
+
+    fn generation(&self) -> u64 {
+        self.streams
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     }
 
     fn agents_booted(&self) -> MutexGuard<'_, HashMap<DeviceId, ProjectId>> {
@@ -176,11 +185,13 @@ pub(crate) async fn handle(
             service.boot(&device).await?;
             if let Some(project) = &project {
                 core.simulator_state().share(&device, Some(project));
+                core.follow_device(&device, project, None);
             }
             Ok(Response::Ok(OkResponse::Ok))
         }
         SimulatorRequest::Shutdown { device } => {
             service.shutdown(&device).await?;
+            core.unfollow_device(&device);
             core.simulator_state().share(&device, None);
             core.simulator_state().agents_booted().remove(&device);
             Ok(Response::Ok(OkResponse::Ok))
@@ -368,6 +379,7 @@ impl Core {
         }
         self.simulators().boot(device).await?;
         state.share(device, Some(&caller.project));
+        self.follow_device(device, &caller.project, Some(&caller.session));
         state
             .agents_booted()
             .insert(device.clone(), caller.project.clone());
@@ -401,6 +413,7 @@ impl Core {
         let acting = state.acting(device);
         let _acting = acting.lock().await;
         self.simulators().shutdown(device).await?;
+        self.unfollow_device(device);
         state.share(device, None);
         state.agents_booted().remove(device);
         Ok(())
@@ -664,6 +677,7 @@ impl Core {
         let state = self.simulator_state();
         let ours = |state: &State| state.shared_with(&caller.project).contains(&device.id);
         if ours(state) {
+            self.follow_device(&device.id, &caller.project, Some(&caller.session));
             return Ok(());
         }
         let gate = state
@@ -675,6 +689,7 @@ impl Core {
             .clone();
         let _gate = gate.lock().await;
         if ours(state) {
+            self.follow_device(&device.id, &caller.project, Some(&caller.session));
             return Ok(());
         }
         let key = (caller.session.clone(), device.id.clone());
@@ -710,6 +725,7 @@ impl Core {
             return Err(refused());
         }
         state.share(&device.id, Some(&caller.project));
+        self.follow_device(&device.id, &caller.project, Some(&caller.session));
         Ok(())
     }
 
@@ -804,6 +820,7 @@ async fn agent_may(
     Ok(found)
 }
 
+mod follow;
 pub(crate) mod look;
 mod profile;
 mod xcode;

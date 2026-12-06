@@ -78,5 +78,8 @@ second while `logs_read` waits. A `Pull` keeps its own place, so a line
 is handed over once.
 
 Sources today: dev servers (push), page consoles (pull), long runs
-(pull). Next: simulator and emulators, compose containers, extensions'
+(pull), simulators (push: one `log stream` a device in use, written to
+the log of each session that uses it, or of the project when started
+from the Simulator tab; a new crash report as one red line). Next:
+emulators, compose containers, extensions'
 `log_sources`, OpenTelemetry spans.

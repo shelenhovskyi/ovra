@@ -62,6 +62,15 @@ version.
   fix" (puts a line naming `simulator_crashes` in the Coordinator's field
   for the person to send) and a dismiss button.
 
+A simulator in use also writes into the task's log (the side's Logs tab
+and `logs_read`, `docs/specs/logs.md`): one `simctl spawn <udid> log
+stream --style ndjson --level default` of its installed apps a device,
+written to the log of each session that boots or uses it, or of the
+project when the tab started it; error and fault lines are red, a new
+crash report (looked for every 5 s) is one red line "Demo crashed:
+EXC_CRASH (SIGABRT) at <first frame>". Shutting it down, or the stream
+ending, ends those sources; their lines stay.
+
 Not for the phone companion.
 
 ## Agent tools
