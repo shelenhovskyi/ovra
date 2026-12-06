@@ -36,3 +36,5 @@ layout of `docs/specs/redesign-board.md`):
   widen it (accepted).
 - [0033](0033-agent-templates-and-who-does-what.md) Agent templates and
   who does what (accepted).
+- [0034](0034-plan-and-memory.md) Plan and memory: notes and a plan the
+  Coordinator keeps, the person corrects (accepted).
