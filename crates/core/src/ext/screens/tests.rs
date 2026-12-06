@@ -372,3 +372,19 @@ async fn a_screen_goes_when_its_extension_or_file_is_no_longer_as_it_opened() {
         "its file is behind a link"
     );
 }
+
+#[tokio::test]
+async fn a_screen_gets_the_settings_the_person_set() {
+    let t = setup(false).await;
+    t.core.set_screens(ScreensHere::On);
+    for (key, value) in [("sep", json!(";")), ("plain", json!(true))] {
+        t.call(
+            "ext.set_setting",
+            json!({"id": ID, "key": key, "value": value}),
+        )
+        .await;
+    }
+    let n = t.open(None).await;
+    let ready = t.core.screen_ready(n).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(ready["settings"], json!({"plain": true, "sep": ";"}));
+}

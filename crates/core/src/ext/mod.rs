@@ -5,12 +5,14 @@
 //! linters. Only `handle` and `run` call services; the rest is pure.
 
 mod accepted;
+mod commands;
 pub(crate) mod handle;
 mod manifest;
 mod reach;
 pub(crate) mod run;
 pub mod screen;
 mod screens;
+mod settings;
 mod tools;
 mod words;
 

@@ -9,6 +9,7 @@ use super::{AcceptedExt, Manifest, adds_reach, sentences};
 use crate::Core;
 use crate::protocol::ext::{ExtEvent, ExtRequest, ExtResponse, ExtRow, ExtState, Inspected};
 use crate::protocol::projects::ProjectId;
+use crate::protocol::terminals::TerminalsResponse;
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::{ExtFolder, ExtListed, Extensions};
 
@@ -60,6 +61,20 @@ pub(crate) async fn handle(core: &Core, request: ExtRequest) -> Result<Response,
         ExtRequest::Viewers { project, path } => {
             let offered = super::screens::viewers(core, &project, &path).await?;
             return Ok(Response::Ext(ExtResponse::Viewers(offered)));
+        }
+        ExtRequest::Commands { project } => {
+            let listed = super::commands::commands(core, &project).await;
+            return Ok(Response::Ext(ExtResponse::Commands(listed)));
+        }
+        ExtRequest::Run {
+            project,
+            ext,
+            index,
+            line,
+            size,
+        } => {
+            let id = super::commands::run(core, &project, &ext, index, &line, size).await?;
+            return Ok(Response::Terminals(TerminalsResponse::Opened { id }));
         }
         request => request,
     };
@@ -133,11 +148,13 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
             // An update keeps where the person turned it off; one that
             // brings more was read and pressed again, so it keeps them too.
             // "Run without the sandbox" is asked again with more reach.
-            let (on, off_in, unsandboxed) = accepted.extensions.remove(&id).map_or(
-                (true, Default::default(), unsandboxed),
+            // Settings values stay; those the update no longer fits read
+            // as its defaults.
+            let (on, off_in, unsandboxed, values) = accepted.extensions.remove(&id).map_or(
+                (true, Default::default(), unsandboxed, Default::default()),
                 |p| {
                     let kept = p.unsandboxed && !adds_reach(&p.manifest, &added.manifest);
-                    (p.on, p.off_in, unsandboxed || kept)
+                    (p.on, p.off_in, unsandboxed || kept, p.values)
                 },
             );
             accepted.extensions.insert(
@@ -148,6 +165,7 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
                     on,
                     off_in,
                     unsandboxed,
+                    values,
                 },
             );
             service.set_accepted(&accepted)?;
@@ -181,11 +199,17 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
             Ok((ok(), true))
         }
         ExtRequest::Set { id, on } => {
-            change(service, &id, |ext| ext.on = on)?;
+            change(service, &id, |ext| {
+                ext.on = on;
+                Ok(())
+            })?;
             Ok((ok(), true))
         }
         ExtRequest::SetUnsandboxed { id, on } => {
-            change(service, &id, |ext| ext.unsandboxed = on)?;
+            change(service, &id, |ext| {
+                ext.unsandboxed = on;
+                Ok(())
+            })?;
             Ok((ok(), true))
         }
         ExtRequest::SetHere { id, project, on } => {
@@ -195,21 +219,24 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
                 } else {
                     ext.off_in.insert(project);
                 }
+                Ok(())
             })?;
             Ok((ok(), true))
         }
-        ExtRequest::Commands { .. } | ExtRequest::Run { .. } | ExtRequest::SetSetting { .. } => {
-            Err(ProtocolError::new(
-                ErrorCode::Unavailable,
-                "palette commands and settings are not built yet",
-            ))
+        ExtRequest::SetSetting { id, key, value } => {
+            change(service, &id, |ext| {
+                super::settings::set(&ext.manifest, &mut ext.values, &key, value)
+            })?;
+            Ok((ok(), true))
         }
-        ExtRequest::Format { .. } | ExtRequest::Lint { .. } | ExtRequest::Viewers { .. } => {
-            Err(ProtocolError::new(
-                ErrorCode::Internal,
-                "formatting and linting run on their own",
-            ))
-        }
+        ExtRequest::Format { .. }
+        | ExtRequest::Lint { .. }
+        | ExtRequest::Viewers { .. }
+        | ExtRequest::Commands { .. }
+        | ExtRequest::Run { .. } => Err(ProtocolError::new(
+            ErrorCode::Internal,
+            "formatting and linting run on their own",
+        )),
     }
 }
 
@@ -229,7 +256,7 @@ fn absolute(folder: &str) -> Result<&Path, ProtocolError> {
 fn change(
     service: &dyn Extensions,
     id: &str,
-    edit: impl FnOnce(&mut AcceptedExt),
+    edit: impl FnOnce(&mut AcceptedExt) -> Result<(), ProtocolError>,
 ) -> Result<(), ProtocolError> {
     let mut accepted = service.accepted()?;
     let listed = service.list().into_iter().find(|l| l.id == id);
@@ -245,7 +272,7 @@ fn change(
             "its files changed since it was added; add it again first",
         ));
     }
-    edit(ext);
+    edit(ext)?;
     service.set_accepted(&accepted)
 }
 
@@ -284,6 +311,9 @@ fn list(
             match read {
                 Ok(folder) => {
                     let m = folder.manifest;
+                    let settings = record
+                        .map(|r| super::settings::form(&m, &r.values))
+                        .unwrap_or_default();
                     ExtRow {
                         needs_sandbox: no_sandbox && sandboxed(&m),
                         unsandboxed: record.is_some_and(|r| r.unsandboxed),
@@ -297,7 +327,7 @@ fn list(
                         off_here,
                         state,
                         problem: None,
-                        settings: Vec::new(),
+                        settings,
                     }
                 }
                 Err(problem) => ExtRow {

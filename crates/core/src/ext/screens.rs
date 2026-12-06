@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use super::screen::{MAX_MESSAGE, Served, route, theme_ok};
 use super::tools::files_match;
-use super::{Manifest, Viewer, handle, viewer_may_open};
+use super::{AcceptedExt, Viewer, handle, viewer_may_open};
 use crate::Core;
 use crate::path::RelPath;
 use crate::protocol::ext::{ExtEvent, ExtViewer, ScreensOff};
@@ -115,10 +115,10 @@ impl Core {
         if !theme_ok(&theme) {
             return Err(ProtocolError::new(ErrorCode::BadRequest, "not a theme"));
         }
-        let Some((hash, manifest, viewer)) = offered(self, project, path)
+        let Some((accepted, viewer)) = offered(self, project, path)
             .await?
             .into_iter()
-            .find(|(_, m, _)| m.id == ext)
+            .find(|(a, _)| a.manifest.id == ext)
         else {
             return Err(ProtocolError::new(
                 ErrorCode::Forbidden,
@@ -151,11 +151,8 @@ impl Core {
                 "the file is too large",
             ));
         }
-        let settings: serde_json::Map<String, Value> = manifest
-            .settings
-            .iter()
-            .filter_map(|s| Some((s.key.clone(), s.default.clone()?)))
-            .collect();
+        let settings = super::settings::values(&accepted.manifest, &accepted.values);
+        let hash = accepted.hash;
         let ready = json!({
             "file": { "path": path, "text": text },
             "theme": theme,
@@ -241,7 +238,7 @@ impl Core {
             let offers = offered(self, &project, &path).await.unwrap_or_default();
             let still = offers
                 .into_iter()
-                .any(|(hash, m, v)| (m.id, hash, v.entry, v.writes) == seen);
+                .any(|(a, v)| (a.manifest.id, a.hash, v.entry, v.writes) == seen);
             if !still {
                 gone.push(n);
             }
@@ -277,14 +274,11 @@ fn no_screen() -> ProtocolError {
 /// The extensions whose screens may open in `project`, read off the
 /// async threads: it hashes their files. Any project, trusted or not: a
 /// screen sees only the one file it opened.
-async fn screens_on(core: &Core, project: &ProjectId) -> Vec<(String, Manifest)> {
+async fn screens_on(core: &Core, project: &ProjectId) -> Vec<AcceptedExt> {
     let (core, project) = (core.clone(), project.clone());
     tokio::task::spawn_blocking(move || handle::on_here(&core, &project))
         .await
         .unwrap_or_default()
-        .into_iter()
-        .map(|ext| (ext.hash, ext.manifest))
-        .collect()
 }
 
 /// `ext.viewers`: the screens offered for the file at `path`.
@@ -296,8 +290,8 @@ pub(crate) async fn viewers(
     Ok(offered(core, project, path)
         .await?
         .into_iter()
-        .map(|(_, m, v)| ExtViewer {
-            ext: m.id,
+        .map(|(a, v)| ExtViewer {
+            ext: a.manifest.id,
             title: v.title,
         })
         .collect())
@@ -311,7 +305,7 @@ async fn offered(
     core: &Core,
     project: &ProjectId,
     path: &str,
-) -> Result<Vec<(String, Manifest, Viewer)>, ProtocolError> {
+) -> Result<Vec<(AcceptedExt, Viewer)>, ProtocolError> {
     let rel = RelPath::parse(path)?;
     let root = core.root(project)?;
     if core.screens_here() != ScreensHere::On || !viewer_may_open(path) {
@@ -343,10 +337,11 @@ async fn offered(
     Ok(screens_on(core, project)
         .await
         .into_iter()
-        .filter_map(|(hash, mut m)| {
-            let at = m.viewers.iter().position(|v| files_match(&v.files, name))?;
-            let viewer = m.viewers.swap_remove(at);
-            Some((hash, m, viewer))
+        .filter_map(|mut a| {
+            let viewers = &mut a.manifest.viewers;
+            let at = viewers.iter().position(|v| files_match(&v.files, name))?;
+            let viewer = viewers.swap_remove(at);
+            Some((a, viewer))
         })
         .collect())
 }

@@ -32,4 +32,7 @@ pub struct AcceptedExt {
     /// sandbox. Cleared by an update that brings more.
     #[serde(default)]
     pub unsandboxed: bool,
+    /// The values the person set in its settings form, by key.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<String, serde_json::Value>,
 }

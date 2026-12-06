@@ -26,7 +26,7 @@ const LINT_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// The extensions on in `project` (see [`handle::on_in`]), read off the
 /// async threads: it hashes their files.
-async fn on_in(core: &Core, project: &ProjectId) -> Vec<AcceptedExt> {
+pub(super) async fn on_in(core: &Core, project: &ProjectId) -> Vec<AcceptedExt> {
     let (core, project) = (core.clone(), project.clone());
     tokio::task::spawn_blocking(move || handle::on_in(&core, &project))
         .await

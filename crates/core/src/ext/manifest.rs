@@ -17,6 +17,8 @@ const MAX_FILES: usize = 32;
 const MAX_ARGS: usize = 64;
 /// One argument, at most, in bytes.
 const MAX_ARG: usize = 1024;
+/// A text setting, at most, in bytes.
+const MAX_TEXT_SETTING: usize = 1000;
 /// Hosts a background extension names at most.
 const MAX_HOSTS: usize = 16;
 /// The only placeholder, and only in formatters' and linters' arguments.
@@ -628,26 +630,32 @@ fn check_settings(settings: &[Setting]) -> Checked {
                 return Err(refuse(&format!("{at}.choices"), "named twice"));
             }
         }
-        if let Some(default) = &s.default {
-            let fits = match s.kind {
-                SettingKind::Text => default
-                    .as_str()
-                    .is_some_and(|t| t.len() <= 1000 && !t.chars().any(hidden)),
-                SettingKind::Number => default.is_number(),
-                SettingKind::Switch => default.is_boolean(),
-                SettingKind::Choice => default
-                    .as_str()
-                    .is_some_and(|d| s.choices.iter().any(|c| c == d)),
-            };
-            if !fits {
-                return Err(refuse(
-                    &format!("{at}.default"),
-                    "does not fit the field's type",
-                ));
-            }
+        if s.default.as_ref().is_some_and(|d| !s.fits(d)) {
+            return Err(refuse(
+                &format!("{at}.default"),
+                "does not fit the field's type",
+            ));
         }
     }
     Ok(())
+}
+
+impl Setting {
+    /// Whether `value` fits this field: its default, or a value the person
+    /// set. Text is at most 1,000 bytes with no control, direction or
+    /// invisible characters.
+    pub fn fits(&self, value: &serde_json::Value) -> bool {
+        match self.kind {
+            SettingKind::Text => value
+                .as_str()
+                .is_some_and(|t| t.len() <= MAX_TEXT_SETTING && !t.chars().any(hidden)),
+            SettingKind::Number => value.is_number(),
+            SettingKind::Switch => value.is_boolean(),
+            SettingKind::Choice => value
+                .as_str()
+                .is_some_and(|v| self.choices.iter().any(|c| c == v)),
+        }
+    }
 }
 
 fn check_background(b: &Background) -> Checked {

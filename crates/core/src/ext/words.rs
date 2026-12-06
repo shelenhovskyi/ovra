@@ -69,7 +69,7 @@ pub fn sentences(m: &Manifest) -> Vec<String> {
 /// A command line as the person would type it; `${file}` reads as
 /// `<file>`. An argument of anything but plain ASCII is quoted, and every
 /// character outside it written as `\u{..}`, so what is shown is what runs.
-fn line(program: &str, args: &[String]) -> String {
+pub(super) fn line(program: &str, args: &[String]) -> String {
     let mut words = vec![program.to_owned()];
     for arg in args {
         let arg = arg.replace("${file}", "<file>");
