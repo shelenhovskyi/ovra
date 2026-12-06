@@ -333,7 +333,9 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
   `ANTHROPIC_API_KEY`, `GH_TOKEN` and the like never reach it.
 - Events (v1): `file.saved` (the project's name and the saved file's
   path in it), `task.started` and `task.ended` (the project's name, the
-  task's title, how it ended). Events from untrusted projects and from
+  task's title, how it ended: `done` after each finished turn of the
+  task's lead with no part still working, so one task can send it more
+  than once). Events from untrusted projects and from
   task copies are never sent. The install sentences say what is sent and
   where ("Sends the project's name and the saved file's path to
   api.wakatime.com when you save a file"). One JSON event on
