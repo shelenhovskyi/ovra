@@ -221,6 +221,9 @@ it("answers each request of the parts in the task's footer, one row each", async
     true,
   ]);
   expect(buttons(rows()[0])).toEqual(["Details", "Deny", "Allow once"]);
+  // One primary: the first row's Allow; the rest are plain until they move up.
+  const primaries = () => rows().map((r) => r.querySelectorAll("button.primary").length);
+  expect(primaries()).toEqual([1, 0]);
   const press = (row: HTMLElement | undefined, label: string) =>
     [...(row?.querySelectorAll("button") ?? [])].find((b) => b.textContent === label)?.click();
   // Not armed yet: a press meant for something else never answers.

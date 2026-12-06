@@ -2,7 +2,8 @@
 // What the task's footer says while its parts ask for approval (owner,
 // 2026-12-04): each request is answered right here, Deny or Allow once, in
 // one line with the part's name and what it asks; Details opens the part's
-// full card on the side's Parts tab. Past SHOWN requests the rest are a
+// full card on the side's Parts tab. Only the first row's Allow is the
+// primary, so the eye lands on one (Paper round, item 3). Past SHOWN requests the rest are a
 // count and Open Parts. Always allow and Deny with a reason stay on the
 // full card.
 
@@ -77,7 +78,7 @@ async function answer(request: PermissionRequest, allow: boolean): Promise<void>
 </script>
 
 <div class="card" data-testid="task-parts-ask" data-one={asks.length === 1 ? "" : undefined}>
-  {#each shown as request (request.id)}
+  {#each shown as request, at (request.id)}
     {@const what = toolAsk(request)}
     {@const away = runsAway(request, sessions.byId.get(request.session)?.mode, workspace.project)}
     {@const risk = riskOf(request)}
@@ -95,7 +96,8 @@ async function answer(request: PermissionRequest, allow: boolean): Promise<void>
         >
         <button
           type="button"
-          class="btn primary sm"
+          class="btn sm"
+          class:primary={at === 0}
           aria-disabled={!armed.has(request.id)}
           onclick={() => void answer(request, true)}>{allowLabel({ kind: "tool", request })}</button
         >
