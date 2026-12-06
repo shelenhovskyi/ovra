@@ -893,6 +893,35 @@ it("hides the rail buttons the person unchecks, never the last one, and still sh
   expect(new HiddenTabs(storage).ids).toEqual([]);
 });
 
+it("names its panel by the rail button that shows it, Git and Commands too", () => {
+  const transport: Transport = {
+    call: (() => new Promise(() => {})) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  agentSessions(transport).byId.set("t3", {
+    id: "t3",
+    project: "p1",
+    title: "Fix login",
+    status: { state: "working" },
+  } as unknown as SessionInfo);
+  const workspace = new Workspace();
+  workspace.openTask("t3");
+  workspace.setSide({ open: true, tab: "changes", scope: "project" });
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  flushSync();
+  const name = () => {
+    const panel = target.querySelector("[role=tabpanel]");
+    return document.getElementById(panel?.getAttribute("aria-labelledby") ?? "")?.textContent?.trim();
+  };
+  expect(name()).toBe("Git");
+  workspace.setSide({ tab: "terminal", scope: "task" });
+  flushSync();
+  expect(name()).toBe("Commands");
+  target.remove();
+});
+
 it("chooses its buttons from a right-click on the rail", () => {
   const transport: Transport = {
     call: (() => new Promise(() => {})) as unknown as Transport["call"],

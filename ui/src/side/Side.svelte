@@ -691,7 +691,7 @@ $effect(() => {
 {/snippet}
 
 {#snippet body()}
-  <div class="body" role="tabpanel" id="{ids}-panel" aria-labelledby="{ids}-{tab}" data-testid="side-body" data-scroll-fallback>
+  <div class="body" role="tabpanel" id="{ids}-panel" aria-labelledby="{ids}-{current?.id}" data-testid="side-body" data-scroll-fallback>
     {#if tab === "parts" && talkingInfo}
       {@render partBack()}
       {#key talkingInfo.id}<PartChat session={talkingInfo} />{/key}

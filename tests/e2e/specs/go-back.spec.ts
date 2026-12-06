@@ -30,11 +30,12 @@ test("Go back and Go forward walk the window's places on keys, a mouse's side bu
 
   await page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: "Earlier tasks" }).click();
   await expect(earlier).toBeVisible();
-  // The side opens on Changes, then shows Files: each tab is a place too.
+  // The side opens on the project's changes, then shows Files: each tab is a place too.
+  await page.getByTestId("side-tab-git").click();
   await openSide(page, { tab: "files", width: "side" });
 
   await page.keyboard.press("ControlOrMeta+BracketLeft");
-  await expect(side.getByRole("tabpanel", { name: "Changes" })).toBeVisible();
+  await expect(side.getByRole("tabpanel", { name: "Git" })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+BracketLeft");
   await expect(side).toBeHidden();
   await expect(earlier).toBeVisible();
@@ -45,7 +46,7 @@ test("Go back and Go forward walk the window's places on keys, a mouse's side bu
   await sideButton(page, 4);
   await expect(earlier).toBeVisible();
   await page.keyboard.press("ControlOrMeta+BracketRight");
-  await expect(side.getByRole("tabpanel", { name: "Changes" })).toBeVisible();
+  await expect(side.getByRole("tabpanel", { name: "Git" })).toBeVisible();
 
   await page.mouse.move(400, 300);
   await swipe(page, -30);
