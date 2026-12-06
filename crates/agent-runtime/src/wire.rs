@@ -42,6 +42,14 @@ pub(crate) enum Incoming {
         /// `default` or `auto`.
         permission_mode: Option<String>,
     },
+    /// `system/permission_denied`: the CLI refused the call `tool_use_id`;
+    /// `classifier` when Claude's auto mode check stopped it, for
+    /// `reason` (ADR 0032).
+    Denied {
+        tool_use_id: String,
+        classifier: bool,
+        reason: String,
+    },
     /// `conversation_reset`: a new conversation started in the process
     /// (`/clear`, a fresh context after plan mode), whose session id the
     /// next `system/init` gives.
@@ -232,6 +240,17 @@ pub(crate) fn parse(line: &str) -> Incoming {
                 }
             }
             Some("background_tasks_changed") => Incoming::Background(background(&v)),
+            Some("permission_denied") => match str_field(&v, "tool_use_id") {
+                Some(tool_use_id) => Incoming::Denied {
+                    tool_use_id,
+                    classifier: str_field(&v, "decision_reason_type").as_deref()
+                        == Some("classifier"),
+                    reason: str_field(&v, "decision_reason")
+                        .or_else(|| str_field(&v, "message"))
+                        .unwrap_or_default(),
+                },
+                None => Incoming::Ignored,
+            },
             _ => Incoming::Ignored,
         },
         "assistant" | "user" => Incoming::Messages(messages(&v)),
@@ -850,6 +869,33 @@ mod tests {
         );
         assert_eq!(super::limit_reset_in("a|b"), None);
         assert_eq!(super::limit_reset_in("exit code|1"), None);
+    }
+
+    /// As claude 2.1.337 writes it (`emitPermissionDenied`).
+    #[test]
+    fn a_call_auto_mode_stopped_names_its_tool_use_and_why() {
+        let line = r#"{"type":"system","subtype":"permission_denied","tool_name":"Bash",
+            "tool_use_id":"toolu_1","decision_reason_type":"classifier",
+            "decision_reason_code":"x","decision_reason":"Force push to main",
+            "message":"Blocked","uuid":"u","session_id":"s"}"#;
+        assert_eq!(
+            parse(line),
+            Incoming::Denied {
+                tool_use_id: "toolu_1".into(),
+                classifier: true,
+                reason: "Force push to main".into(),
+            }
+        );
+        let rule = r#"{"type":"system","subtype":"permission_denied","tool_use_id":"toolu_2",
+            "decision_reason_type":"rule","message":"Denied by a rule"}"#;
+        assert_eq!(
+            parse(rule),
+            Incoming::Denied {
+                tool_use_id: "toolu_2".into(),
+                classifier: false,
+                reason: "Denied by a rule".into(),
+            }
+        );
     }
 
     #[test]

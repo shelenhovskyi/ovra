@@ -123,7 +123,7 @@ pub struct Choices {
 pub enum SettingsChange {
     /// The asking task's access level (`agents.set_access`).
     TaskAccess { level: AccessLevel },
-    /// The project's level for new tasks; never Full access or Bypass.
+    /// The project's level for new tasks; never Auto, Full access or Bypass.
     NewTasksAccess { level: AccessLevel },
     /// A rule added to the project's rules; its `from_approval` and
     /// `added_ms` are the core's.
@@ -147,6 +147,10 @@ pub enum SettingsChange {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         write: bool,
     },
+    /// One call Claude's auto mode stopped, run once (ADR 0032): the
+    /// person's approval of that exact `action`, which Claude stopped for
+    /// `reason`. Only Ovra asks for one; applying it changes no setting.
+    Once { action: String, reason: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

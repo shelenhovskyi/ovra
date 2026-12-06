@@ -522,6 +522,52 @@ it("shows a refused settings request on its card, and Not now answers Not applie
   expect(core.sent("board.answer")[0]?.params).toMatchObject({ task: "t1", question: "b1", text: "Not applied." });
 });
 
+it("offers Just this once for a call Claude's check stopped, and answers with the person's approval", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Push the fix", { state: "idle" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  core.boards.set("t1", [
+    {
+      id: "b1",
+      author: { kind: "coordinator" },
+      body: {
+        kind: "question",
+        to: { kind: "person" },
+        text: "Claude's check stopped a command.",
+        must_answer: true,
+        settings: [{ key: "once", action: "git push --force origin main", reason: "Force push to main" }],
+      },
+    },
+  ]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  taskBoards(core).watch("t1");
+  vi.useFakeTimers();
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: lead.id } });
+  await settle();
+  await settle();
+  const yes = document.querySelector<HTMLButtonElement>("[data-testid=settings-apply]");
+  expect(yes?.textContent).toBe("Just this once");
+  expect(document.querySelector("[data-testid=settings-decline]")?.textContent).toBe("No");
+  await settle(ARM_MS);
+  yes?.click();
+  await settle();
+  await settle();
+  expect(core.sent("board.answer")[0]?.params).toMatchObject({
+    task: "t1",
+    question: "b1",
+    text: "Applied: I approve this exact action: `git push --force origin main`.",
+  });
+});
+
 it("offers no Apply for a settings request once its task stopped", async () => {
   const core = new FakeAgentCore();
   const lead = core.addSession("p1", "Run the tests", { state: "stopped" });

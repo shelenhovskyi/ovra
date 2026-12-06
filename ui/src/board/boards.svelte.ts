@@ -37,11 +37,12 @@ export class TaskBoards {
       (e) => e.body.kind === "question" && e.body.to.kind === "person" && !answered.has(e.id),
     );
     // Parts that ask for the very same settings show as one request: one
-    // Apply answers them all (the core answers the twins).
+    // Apply answers them all (the core answers the twins). A call run once
+    // is one part's own, in its own copy: each shows.
     const asked = new Set<string>();
     return open.filter((e) => {
       const settings = e.body.kind === "question" ? e.body.settings : undefined;
-      if (!settings?.length) return true;
+      if (!settings?.length || settings.some((s) => s.key === "once")) return true;
       const key = JSON.stringify(settings);
       if (asked.has(key)) return false;
       asked.add(key);

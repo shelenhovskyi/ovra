@@ -47,7 +47,11 @@ async function send(event: SubmitEvent): Promise<void> {
     {#if lines.more}<p class="more">{lines.more}</p>{/if}
     {#if body.settings?.length}
       <!-- Settings change on the computer only: the phone never widens what an agent may do. -->
-      <p class="fine">This asks to change a setting. Answer it on your computer.</p>
+      <p class="fine">
+        {body.settings.some((s) => s.key === "once")
+          ? "Claude's check stopped a step. Answer it on your computer."
+          : "This asks to change a setting. Answer it on your computer."}
+      </p>
     {:else if done.length > 0}
       <div class="options">
         {#each done as label, i (i)}

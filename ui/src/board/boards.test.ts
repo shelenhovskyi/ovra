@@ -54,4 +54,19 @@ describe("task boards", () => {
     await new Promise((resolve) => setImmediate(resolve));
     expect(boards.openForPerson("t1").map((e) => e.id)).toEqual(["b1", "b3"]);
   });
+
+  it("shows each part's call Claude's check stopped on its own, however alike", async () => {
+    const core = new FakeAgentCore();
+    const once = [{ key: "once" as const, action: "git push --force", reason: "Force push" }];
+    const ask = (id: string, name: string): BoardEntry => ({
+      id,
+      author: { kind: "worker", name },
+      body: { kind: "question", to: { kind: "person" }, text: "Stopped.", settings: once, must_answer: true },
+    });
+    core.boards.set("t1", [ask("b1", "button"), ask("b2", "server")]);
+    const boards = new TaskBoards(core);
+    boards.watch("t1");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(boards.openForPerson("t1").map((e) => e.id)).toEqual(["b1", "b2"]);
+  });
 });

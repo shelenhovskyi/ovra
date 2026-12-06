@@ -100,6 +100,29 @@ There is no tool for the agent to ask for a switch on its own. A card
 comes only from a call that was actually stopped, so a tricked agent
 cannot keep asking the person to turn switches on.
 
+First cut (step 3a): a classifier block reaches Ovra as the
+`system/permission_denied` line (`tool_use_id`, `decision_reason_type`
+`classifier`, `decision_reason`), which carries no input; Ovra matches
+the id to the call its hook left to the classifier. The card is a
+settings question on the task's board (`SettingsChange::Once { action,
+reason }`, posted only by Ovra, never by an agent), so it shows wherever
+board questions show, with Just this once and No. Each action is asked
+once per agent session in this run of Ovra, never answered for another part's same call. Only a
+one-line ASCII action without a backtick or `<` gets a card, so the card
+shows exactly what the answer approves and nothing can end its code
+span; a contained command's block gets none. Not yet: Turn on, the
+30-minute refusal, the agent's own description line, the activity-log
+line, sessions outside a task, an answer in words through the
+Coordinator (refused: only the card answers), telling a `hard_deny` block apart
+(`decision_reason_code`), and the phone (it says to answer on the
+computer; the core refuses a phone's approval). The approval reaches
+the asking agent as the person's own message, built by the core from
+the stored action, in the same message as the board's answer, never
+only as a board entry another agent could imitate. It stays in the conversation,
+so auto mode may let that exact action through again in the same run;
+and a slightly changed command is a new card (bounded by the board's
+per-agent limits).
+
 ## Switches
 
 All off by default, listed in Settings > Access in groups, each with when

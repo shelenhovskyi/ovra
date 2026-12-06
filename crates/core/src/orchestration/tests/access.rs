@@ -443,3 +443,134 @@ async fn below_bypass_a_request_for_sites_still_asks_the_person() {
     };
     assert_eq!(open_for_person, [asked.id]);
 }
+
+/// The calls Ovra asked the person to run once, on `core`'s task board.
+fn once_asked(core: &Core) -> Vec<(String, String)> {
+    use crate::protocol::board::{EntryBody, SettingsChange};
+    let boss = caller("s1", ToolRole::Coordinator);
+    let (all, _) = core.board_read(&boss, 0).unwrap_or_else(|e| panic!("{e}"));
+    all.iter()
+        .filter_map(|e| match &e.body {
+            EntryBody::Question { choices, .. } => Some(&choices.settings),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|s| match s {
+            SettingsChange::Once { action, reason } => Some((action.clone(), reason.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_call_claudes_check_stopped_is_put_to_the_person_once() {
+    let f = fx_in_sandbox(say()).await;
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "split the work"}});
+    ok(&f.core, start).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    assert!(f.core.spawn_agent(&boss, "w", "x", false).await.is_ok());
+    assert!(f.core.spawn_agent(&boss, "v", "y", false).await.is_ok());
+    let level = json!({"method": "agents.set_access", "params": {
+        "session": "s2", "level": "auto", "run_waiting": []}});
+    ok(&f.core, level).await;
+    let part = part(&f.core, "s2");
+    part.auto_mode(true);
+    let push = crate::fakes::tool("Bash", json!({"command": "git push --force origin main"}));
+    assert_eq!(
+        part.before_tool(Some("toolu_1"), &push).await,
+        crate::agents::BeforeTool::Proceed
+    );
+    // A call the hook never left to the classifier is not Ovra's to ask.
+    part.blocked("toolu_9", "Force push".into());
+    assert!(once_asked(&f.core).is_empty());
+    part.blocked("toolu_1", "Force push to the default branch".into());
+    assert_eq!(
+        once_asked(&f.core),
+        [(
+            "git push --force origin main".to_owned(),
+            "Force push to the default branch".to_owned()
+        )]
+    );
+    // Stopped again: asked once.
+    assert_eq!(
+        part.before_tool(Some("toolu_2"), &push).await,
+        crate::agents::BeforeTool::Proceed
+    );
+    part.blocked("toolu_2", "Force push".into());
+    assert_eq!(once_asked(&f.core).len(), 1);
+    // Another part stopped on the same call is asked on its own: one
+    // answer never runs it in another copy.
+    let level = json!({"method": "agents.set_access", "params": {
+        "session": "s3", "level": "auto", "run_waiting": []}});
+    ok(&f.core, level).await;
+    let other = self::part(&f.core, "s3");
+    other.auto_mode(true);
+    assert_eq!(
+        other.before_tool(Some("toolu_3"), &push).await,
+        crate::agents::BeforeTool::Proceed
+    );
+    other.blocked("toolu_3", "Force push to the default branch".into());
+    assert_eq!(once_asked(&f.core).len(), 2);
+    let open = |core: Core| async move {
+        let list = ok(
+            &core,
+            json!({"method": "board.list", "params": {"task": "t1"}}),
+        )
+        .await;
+        let Response::Board(crate::protocol::board::BoardResponse::Entries {
+            open_for_person, ..
+        }) = list
+        else {
+            panic!("unexpected {list:?}");
+        };
+        open_for_person
+    };
+    let asked = open(f.core.clone()).await;
+    assert_eq!(asked.len(), 2);
+    let answer = json!({"method": "board.answer", "params": {"task": "t1", "question": asked[0],
+        "text": "Applied: I approve this exact action: `git push --force origin main`."}});
+    // Words the person typed to the Coordinator never answer it.
+    let task = crate::protocol::orchestration::TaskId("t1".into());
+    assert!(
+        crate::orchestration::board::answer_in_words(&f.core, &task, &asked[0], "Applied: yes")
+            .is_err()
+    );
+    // Nor does the phone run it: that is the computer's card.
+    let phone = f.core.connect_phone("Pixel");
+    let request: crate::protocol::Request =
+        serde_json::from_value(answer.clone()).unwrap_or_else(|e| panic!("{e}"));
+    assert!(phone.handle(request).await.is_err());
+    ok(&f.core, answer).await;
+    assert_eq!(open(f.core.clone()).await, [asked[1].clone()]);
+    // The asker hears the approval as the person's own words; the other
+    // part hears nothing of it.
+    let approval = "I approve this exact action: `git push --force origin main`";
+    let approved = |said: Vec<AgentMessage>| {
+        said.iter().any(|m| {
+            matches!(m, AgentMessage::UserText { text, from: MessageFrom::Person } if text == approval)
+        })
+    };
+    let said = transcript(&f.core, "s2").await;
+    assert!(approved(said.clone()));
+    // In the same message as the board's answer.
+    let at = said
+        .iter()
+        .position(|m| matches!(m, AgentMessage::UserText { text, .. } if text == approval))
+        .unwrap_or(0);
+    assert!(
+        matches!(&said[at + 1], AgentMessage::UserText { text, from: MessageFrom::Ovra } if text.contains("Applied: I approve")),
+        "{said:?}"
+    );
+    assert!(!approved(transcript(&f.core, "s3").await));
+    // An agent asks for no such call itself.
+    let once = crate::protocol::board::SettingsChange::Once {
+        action: "rm -rf /".into(),
+        reason: "none".into(),
+    };
+    assert!(
+        f.core
+            .board_request_settings(&caller("s2", ToolRole::Worker), vec![once], "run it")
+            .is_err()
+    );
+}

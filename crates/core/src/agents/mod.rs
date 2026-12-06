@@ -7,6 +7,7 @@ pub(crate) mod accounts;
 mod answer;
 mod aside;
 pub(crate) mod background;
+mod blocked;
 mod claude_deny;
 mod crossing;
 pub(crate) mod edit;
@@ -185,6 +186,12 @@ struct Session {
     /// Folders Ovra asked the person to let this session's task use, in
     /// this run of Ovra (`crossing`): each is asked once.
     asked_folders: Vec<crate::protocol::agents::BoundaryGrant>,
+    /// The latest calls the hook left to Claude's auto mode, by tool use
+    /// id, so a call it stops can be put to the person (`blocked`).
+    classified: std::collections::VecDeque<(String, ToolRequest)>,
+    /// Actions Ovra asked the person to run once, in this run of Ovra
+    /// (`blocked`): each is asked once.
+    asked_once: Vec<String>,
     /// Its turn ended while work it left in the background ran: what a
     /// finished turn sets off (the coordinator hears, the review opens) waits
     /// until that work ends too (`background`).
@@ -323,6 +330,8 @@ impl Sessions {
                 partial: String::new(),
                 stopped_note: None,
                 asked_folders: Vec::new(),
+                classified: std::collections::VecDeque::new(),
+                asked_once: Vec::new(),
             };
             // What a go-back restored is kept with the checkpoints, if it
             // still can be undone.
@@ -436,6 +445,8 @@ impl Sessions {
             partial: String::new(),
             stopped_note: None,
             asked_folders: Vec::new(),
+            classified: std::collections::VecDeque::new(),
+            asked_once: Vec::new(),
         };
         let _ = self.store.save(&session.stored());
         list.push(session);
@@ -1593,8 +1604,14 @@ impl AgentHost {
             if auto_mode && matches!(verdict, BeforeTool::Proceed) {
                 match &decided {
                     Ok(Some((PolicyAction::Auto, rule)))
-                        if rule == crate::policy::access::CLASSIFIER_RULE
-                            || rule == crate::policy::full::CONTAINED_RULE => {}
+                        if rule == crate::policy::access::CLASSIFIER_RULE =>
+                    {
+                        if let Some(id) = id {
+                            self.classified(id, tool);
+                        }
+                    }
+                    Ok(Some((PolicyAction::Auto, rule)))
+                        if rule == crate::policy::full::CONTAINED_RULE => {}
                     Ok(Some((PolicyAction::Deny, _))) | Err(()) => {}
                     _ => verdict = BeforeTool::Ask(Self::OVRA_DECIDES.to_owned()),
                 }

@@ -48,7 +48,7 @@ export type Choices = {
  */
 export type SettingsChange =
   | { key: "task_access"; level: AccessLevel }
-  /** Never `full_access` or `bypass`. */
+  /** Never `auto`, `full_access` or `bypass`. */
   | { key: "new_tasks_access"; level: AccessLevel }
   | { key: "rule"; rule: PolicyRule }
   | { key: "site"; site: AllowedHost }
@@ -57,7 +57,9 @@ export type SettingsChange =
   | { key: "agent_limit"; limit: number }
   | { key: "server"; server: ServerDef }
   /** A folder beyond the task's boundary; only Ovra asks for one, when the sandbox refused a command it. */
-  | { key: "folder"; path: string; write?: boolean };
+  | { key: "folder"; path: string; write?: boolean }
+  /** One call Claude's auto mode stopped, run once; only Ovra asks for one, and applying it changes no setting. */
+  | { key: "once"; action: string; reason: string };
 
 export type EntryBody =
   /** A worker takes these paths (relative, globs allowed). */

@@ -262,6 +262,14 @@ impl Driver {
                 trigger,
                 tokens_before,
             }),
+            // Claude's auto mode stopped a call: the core may ask the
+            // person to run it once (ADR 0032).
+            Incoming::Denied {
+                tool_use_id,
+                classifier: true,
+                reason,
+            } => self.host.blocked(&tool_use_id, reason),
+            Incoming::Denied { .. } => {}
             Incoming::Cleared => {
                 self.cleared = true;
                 self.host.message(AgentMessage::Cleared);

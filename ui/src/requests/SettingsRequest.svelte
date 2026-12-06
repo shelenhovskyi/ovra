@@ -50,6 +50,9 @@ const lines = $derived(
   ),
 );
 
+/** Only calls Claude's check stopped: the buttons say what they do to that call. */
+const once = $derived(changes.every((c) => c.key === "once"));
+
 /** The asking task stopped: nothing it asked for is needed until it goes on, so Apply changes nothing. */
 const ended = $derived(isEnded(session.status));
 
@@ -76,7 +79,7 @@ function errorText(err: unknown): string {
 <ul class="changes" data-testid="settings-request">
   {#each lines as line, i (i)}
     <li class:risk={line.risk !== null} data-testid="settings-change">
-      <span>{line.text}</span>
+      <span class="text">{line.text}</span>
       {#if line.risk}<span class="why">{line.risk}</span>{/if}
     </li>
   {/each}
@@ -90,14 +93,14 @@ function errorText(err: unknown): string {
     disabled={busy || applying || ended}
     aria-disabled={!armed}
     data-testid="settings-apply"
-    onclick={() => void yes()}>Apply</button
+    onclick={() => void yes()}>{once ? "Just this once" : "Apply"}</button
   >
   <button
     type="button"
     class="btn quiet sm"
     disabled={busy || applying}
     data-testid="settings-decline"
-    onclick={() => void onanswer(NOT_APPLIED)}>Not now</button
+    onclick={() => void onanswer(NOT_APPLIED)}>{once ? "No" : "Not now"}</button
   >
 </span>
 
@@ -117,6 +120,11 @@ function errorText(err: unknown): string {
   /* A change that loosens security says so in red, with what it risks. */
   .risk {
     color: var(--danger);
+  }
+  /* A command runs as written: its spaces show as they are. */
+  .text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .ended {
     margin: 0;

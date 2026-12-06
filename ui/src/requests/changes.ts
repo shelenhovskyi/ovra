@@ -12,7 +12,12 @@ import { ruleLabel } from "../policy/rules";
 import { addServer } from "../servers/config";
 
 /** One change as the card shows it; `risk` is said in red under a change that loosens security. */
-export type ChangeLine = { text: string; risk: string | null };
+export type ChangeLine = {
+  text: string;
+  risk: string | null;
+  /** What the agent reads for it once applied, when not `text`. */
+  answer?: string;
+};
 
 const OUTSIDE: AccessLevel[] = ["auto", "full_access", "bypass"];
 const ORDER: AccessLevel[] = ["ask_first", "edit_files", "work_alone", "auto", "full_access", "bypass"];
@@ -76,6 +81,14 @@ export function describe(change: SettingsChange, now: Now): ChangeLine {
       return change.write
         ? { text: `Let this task change ${change.path}`, risk: "Its commands can then change and delete files there." }
         : { text: `Let this task read ${change.path}`, risk: null };
+    case "once":
+      // The answer is the person's approval of that exact action, which Claude's auto mode takes
+      // as their intent (ADR 0032); the core sends only one line of ASCII without a backtick.
+      return {
+        text: `Run once: ${change.action}`,
+        risk: change.reason ? `Claude's check stopped it: ${change.reason}` : "Claude's check stopped it.",
+        answer: `I approve this exact action: \`${change.action}\``,
+      };
   }
 }
 
@@ -172,6 +185,9 @@ async function applyOne(
         params: { session: session.id, path: change.path, write: change.write ?? false },
       });
       return;
+    case "once":
+      // Nothing to change: the answer itself lets it run.
+      return;
   }
 }
 
@@ -193,7 +209,7 @@ export class AppliedSome extends Error {
 
 /** The answer the agent reads once the changes are made: only this one starts with "Applied:". */
 export function appliedAnswer(lines: ChangeLine[]): string {
-  return `Applied: ${lines.map((l) => l.text).join("; ")}.`;
+  return `Applied: ${lines.map((l) => l.answer ?? l.text).join("; ")}.`;
 }
 
 export const NOT_APPLIED = "Not applied.";

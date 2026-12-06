@@ -54,6 +54,11 @@ group("a settings request", () => {
     );
     expect(bare.risk).toContain("no sandbox");
     expect(describe({ key: "task_access", level: "bypass" }, now).risk).toContain("Nothing asks");
+    // A call Claude's check stopped: the answer is the person's approval of that exact action.
+    const once = describe({ key: "once", action: "git push --force", reason: "Force push" }, now);
+    expect(appliedAnswer([once])).toBe("Applied: I approve this exact action: `git push --force`.");
+    expect(once.text).toBe("Run once: git push --force");
+    expect(once.risk).toBe("Claude's check stopped it: Force push");
     expect(describe({ key: "task_access", level: "auto" }, now).risk).toContain("Claude's check");
     const full = { ...now, session: { access: "full_access" as const } };
     expect(describe({ key: "task_access", level: "auto" }, full).risk).toContain("Claude's check");

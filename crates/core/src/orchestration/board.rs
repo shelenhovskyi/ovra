@@ -350,7 +350,19 @@ pub(super) fn handle(core: &Core, request: BoardRequest, by: &DecidedBy) -> Resu
             text,
         } => {
             let seat = person(core, &task, by)?;
-            let entry = answer(core, &seat, &question, &text)?;
+            let entry = match once_action(core, &task, &question) {
+                Some(action) => {
+                    // Only the card on the computer applies settings,
+                    // and runs a stopped call once (ADR 0014, 0032).
+                    if matches!(by, DecidedBy::Phone { .. }) && text.starts_with("Applied:") {
+                        return Err(forbidden(
+                            "a call Claude's check stopped is answered on the computer",
+                        ));
+                    }
+                    answer_once(core, &seat, &question, &text, &action)?
+                }
+                None => answer(core, &seat, &question, &text)?,
+            };
             // Parts that asked for the very same settings get the same
             // answer: the person applied them once, for all of them.
             for twin in settings_twins(core, &seat.task.id, &question) {
@@ -444,7 +456,7 @@ pub(crate) fn take_recommended(core: &Core, now: u64) {
             Ok(())
         });
         if let Ok((_, index)) = added {
-            deliver(core, &seat.task, index, false);
+            deliver(core, &seat.task, index, false, None);
         }
     }
 }
@@ -518,7 +530,65 @@ pub(super) fn answer_in_words(
     text: &str,
 ) -> Result<()> {
     let seat = person(core, task, &DecidedBy::Person)?;
+    // The Coordinator picks which question the person's words answer: a
+    // call run once is the person's own press on its card (ADR 0032).
+    if once_action(core, task, question).is_some() {
+        return Err(forbidden(
+            "a call Claude's check stopped is answered on its card",
+        ));
+    }
     answer(core, &seat, question, text).map(|_| ())
+}
+
+/// The action of `question` on `task`'s board, when it asks the person to
+/// run one call Claude's auto mode stopped.
+fn once_action(core: &Core, task: &TaskId, question: &EntryId) -> Option<String> {
+    entries_of(core, task)
+        .iter()
+        .find(|e| &e.id == question)
+        .and_then(|e| match &e.body {
+            EntryBody::Question { choices, .. } => choices.settings.iter().find_map(|s| match s {
+                SettingsChange::Once { action, .. } => Some(action.clone()),
+                _ => None,
+            }),
+            _ => None,
+        })
+}
+
+/// The person's answer to `question`, which asks to run once the call
+/// `action` Claude's auto mode stopped. When they let it run, its asker
+/// hears, in the same message as the answer, the approval of that exact
+/// action as the person's own words, built here from the stored action,
+/// outside every board mark: auto mode takes it as their intent when the
+/// agent tries again (ADR 0032), and no board entry can read as it.
+fn answer_once(
+    core: &Core,
+    seat: &Seat,
+    question: &EntryId,
+    text: &str,
+    action: &str,
+) -> Result<BoardEntry> {
+    let asker = entries_of(core, &seat.task.id)
+        .iter()
+        .find(|e| &e.id == question)
+        .and_then(|e| match &e.author {
+            Author::Coordinator => Some(seat.task.coordinator.clone()),
+            Author::Worker { name } => worker_session(&seat.task, name),
+            Author::Person | Author::Ovra => None,
+        });
+    let approved = text.starts_with("Applied:");
+    let held = asker.as_ref().filter(|_| approved);
+    let entry = answer_holding(core, seat, question, text, held)?;
+    if let Some(asker) = held {
+        let words = format!("I approve this exact action: `{action}`");
+        // The board's answer, held above, goes with these words.
+        let _ = agents::send(
+            &core.agents_ctx(),
+            asker.clone(),
+            vec![(words, MessageFrom::Person)],
+        );
+    }
+    Ok(entry)
 }
 
 /// Answers the person's open `question` on `task` with its option
@@ -552,7 +622,7 @@ pub(super) fn answer_by_rule(
         }
         Ok(())
     })?;
-    deliver(core, &seat.task, index, false);
+    deliver(core, &seat.task, index, false, None);
     Ok(picked)
 }
 
@@ -593,13 +663,26 @@ pub(super) fn record(core: &Core, task: &TaskId, text: String) {
 }
 
 fn answer(core: &Core, seat: &Seat, question: &EntryId, text: &str) -> Result<BoardEntry> {
+    answer_holding(core, seat, question, text, None)
+}
+
+/// [`answer`], leaving the answer for `held` waiting on its board instead
+/// of sending it now: the caller sends that session a message that takes
+/// it along.
+fn answer_holding(
+    core: &Core,
+    seat: &Seat,
+    question: &EntryId,
+    text: &str,
+    held: Option<&SessionId>,
+) -> Result<BoardEntry> {
     check_text(text, false)?;
     let body = EntryBody::Answer {
         question: question.clone(),
         text: text.to_owned(),
     };
     // Checked under the lock that adds it: two answers at once give one.
-    add_checked(core, seat, body, false, |board| {
+    add_holding(core, seat, body, held, |board| {
         let asked = board
             .entries
             .iter()
@@ -632,6 +715,32 @@ fn add_checked(
     urgent: bool,
     check: impl FnOnce(&Board) -> Result<()>,
 ) -> Result<BoardEntry> {
+    add_delivered(core, seat, body, check, |index| {
+        deliver(core, &seat.task, index, urgent, None);
+    })
+}
+
+/// [`add_checked`] for a person's answer, not urgent, held for `held`
+/// ([`deliver`]).
+fn add_holding(
+    core: &Core,
+    seat: &Seat,
+    body: EntryBody,
+    held: Option<&SessionId>,
+    check: impl FnOnce(&Board) -> Result<()>,
+) -> Result<BoardEntry> {
+    add_delivered(core, seat, body, check, |index| {
+        deliver(core, &seat.task, index, false, held);
+    })
+}
+
+fn add_delivered(
+    core: &Core,
+    seat: &Seat,
+    body: EntryBody,
+    check: impl FnOnce(&Board) -> Result<()>,
+    deliver: impl FnOnce(usize),
+) -> Result<BoardEntry> {
     let (entry, index) = push(core, seat, body, |board| {
         check(board)?;
         if seat.author != Author::Person {
@@ -639,7 +748,7 @@ fn add_checked(
         }
         Ok(())
     })?;
-    deliver(core, &seat.task, index, urgent);
+    deliver(index);
     Ok(entry)
 }
 
@@ -759,8 +868,9 @@ fn now_ms() -> u64 {
 /// Queues entry `index` for the agents it concerns and gives every one
 /// that works now what waits for it. An idle coordinator gets it now too
 /// when it is `urgent` for it; an idle worker only the person's answer to
-/// its own question.
-fn deliver(core: &Core, task: &tasks::Entry, index: usize, urgent: bool) {
+/// its own question. `held` gets it only with the next message its caller
+/// sends it.
+fn deliver(core: &Core, task: &tasks::Entry, index: usize, urgent: bool, held: Option<&SessionId>) {
     let entries = entries_of(core, &task.id);
     let Some(entry) = entries.get(index) else {
         return;
@@ -780,18 +890,24 @@ fn deliver(core: &Core, task: &tasks::Entry, index: usize, urgent: bool) {
                 .push(index);
             state.save(&guard);
         }
+        // A held entry goes with the message its caller sends that session.
+        let send = held != Some(&session);
         let running = core
             .sessions()
             .find(&session, |s| !s.status().is_ended())
             .unwrap_or(false);
         if working(core, &session) {
-            flush(core, &session);
+            if send {
+                flush(core, &session);
+            }
         } else if wake && running {
             // Its turn's end tells the coordinator: the person set it going.
             if task.workers.iter().any(|w| w.session == session) {
                 super::lead::woken_by_answer(core, &session);
             }
-            flush(core, &session);
+            if send {
+                flush(core, &session);
+            }
         }
     }
 }
@@ -1256,7 +1372,7 @@ fn sites_not_needed(
         text: SITES_NOT_NEEDED.to_owned(),
     };
     let (_, index) = push(core, &ovra, body, |_| Ok(()))?;
-    deliver(core, &seat.task, index, false);
+    deliver(core, &seat.task, index, false, None);
     Ok(question)
 }
 
@@ -1266,9 +1382,37 @@ fn sites_not_needed(
 /// The core checked the folder (`agents::grants::checked`).
 pub(crate) fn ask_for_folder(
     core: &Core,
-    (session, project): (&SessionId, &ProjectId),
+    asker: (&SessionId, &ProjectId),
     folder: BoundaryGrant,
     reason: &str,
+) -> Option<Result<BoardEntry>> {
+    let change = SettingsChange::Folder {
+        path: folder.path,
+        write: folder.write,
+    };
+    ovra_asks(core, asker, change, reason)
+}
+
+/// Asks the person, on the task's board, to run once one call Claude's
+/// auto mode stopped (ADR 0032), as `session`, so the answer reaches it;
+/// `None` for a session outside a task.
+pub(crate) fn ask_once(
+    core: &Core,
+    asker: (&SessionId, &ProjectId),
+    action: String,
+    reason: String,
+    text: &str,
+) -> Option<Result<BoardEntry>> {
+    ovra_asks(core, asker, SettingsChange::Once { action, reason }, text)
+}
+
+/// A settings question only Ovra posts, on the board of `session`'s task,
+/// in its name.
+fn ovra_asks(
+    core: &Core,
+    (session, project): (&SessionId, &ProjectId),
+    change: SettingsChange,
+    text: &str,
 ) -> Option<Result<BoardEntry>> {
     let role = if tasks::of_worker(core, session).is_some() {
         ToolRole::Worker
@@ -1281,11 +1425,7 @@ pub(crate) fn ask_for_folder(
         project: project.clone(),
         role,
     };
-    let change = SettingsChange::Folder {
-        path: folder.path,
-        write: folder.write,
-    };
-    Some(seat(core, &caller).and_then(|seat| settings_question(core, &seat, vec![change], reason)))
+    Some(seat(core, &caller).and_then(|seat| settings_question(core, &seat, vec![change], text)))
 }
 
 /// Refuses a settings request Settings itself could not make, or one that
@@ -1310,7 +1450,7 @@ fn check_settings(changes: &[SettingsChange]) -> Result<()> {
         match change {
             SettingsChange::NewTasksAccess { level } if level.outside_sandbox() => {
                 return Err(bad(
-                    "Full access and Bypass for new tasks are set in Settings only; ask for the task's own level",
+                    "Auto, Full access and Bypass for new tasks are set in Settings only; ask for the task's own level",
                 ));
             }
             SettingsChange::Rule { rule } => {
@@ -1372,6 +1512,11 @@ fn check_settings(changes: &[SettingsChange]) -> Result<()> {
             SettingsChange::Folder { .. } => {
                 return Err(bad(
                     "Ovra asks for a folder itself when the sandbox keeps a command out of it",
+                ));
+            }
+            SettingsChange::Once { .. } => {
+                return Err(bad(
+                    "Ovra asks the person itself when Claude's check stops a call",
                 ));
             }
             SettingsChange::AgentLimit { limit: n } if !limit.contains(n) => {
@@ -1955,12 +2100,21 @@ fn settings_twins(core: &Core, task: &TaskId, question: &EntryId) -> Vec<EntryId
     let Some(board) = state.boards.get(task) else {
         return Vec::new();
     };
+    // A call run once is one agent's call, in its own copy: never answered
+    // for another (ADR 0032).
     let settings_of = |e: &BoardEntry| match &e.body {
         EntryBody::Question {
             to: Recipient::Person,
             choices,
             ..
-        } if !choices.settings.is_empty() => Some(choices.settings.clone()),
+        } if !choices.settings.is_empty()
+            && !choices
+                .settings
+                .iter()
+                .any(|s| matches!(s, SettingsChange::Once { .. })) =>
+        {
+            Some(choices.settings.clone())
+        }
         _ => None,
     };
     let Some(wanted) = board
