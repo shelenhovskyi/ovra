@@ -223,7 +223,7 @@ impl AgentRuntime for AgentRuntimes {
         }
     }
 
-    /// Claude's runtime starts its cloud sessions (ADR 0034).
+    /// Claude's runtime starts its cloud sessions (ADR 0035).
     fn cloud_start(&self, start: CloudStart) -> BoxFuture<'_, Result<CloudSession>> {
         match self.of(AgentKind::Claude) {
             Some(runtime) => runtime.cloud_start(start),

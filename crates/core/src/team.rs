@@ -144,7 +144,7 @@ pub(crate) async fn handle(core: &Core, request: TeamRequest) -> Result<Response
 }
 
 /// Refused unless `root`'s `origin` is on github.com: Claude's cloud
-/// sessions clone from GitHub and push back only there (ADR 0034).
+/// sessions clone from GitHub and push back only there (ADR 0035).
 pub(crate) async fn on_github(core: &Core, root: PathBuf) -> Result<()> {
     let status = core.forge().status(root, "origin".into()).await?;
     if status.host.as_deref() == Some("github.com") {

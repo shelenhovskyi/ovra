@@ -745,7 +745,7 @@ fn alive(
 /// `terminal`: whether the session starts in a terminal.
 fn check_can(ctx: &Ctx<'_>, asked: Asked<'_>, terminal: bool) -> Result<()> {
     // Claude in the cloud is not a provider of its own: the core runs a
-    // worker part through the person's `claude --cloud` (ADR 0034).
+    // worker part through the person's `claude --cloud` (ADR 0035).
     if asked.agent == AgentKind::ClaudeCloud {
         let part = asked.mode == SessionMode::Isolated
             && asked.tools == Some(ToolRole::Worker)
@@ -1711,7 +1711,7 @@ async fn run(
     };
     sessions.find(id, |s| s.set_spec(base))?;
     // A cloud part runs on Anthropic's machines; the core drives it
-    // (ADR 0034).
+    // (ADR 0035).
     let started = match (spec.agent, sessions.core()) {
         (AgentKind::ClaudeCloud, Some(core)) => {
             crate::orchestration::start_cloud(&core, spec, host.clone())

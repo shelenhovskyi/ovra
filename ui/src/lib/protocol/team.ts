@@ -62,7 +62,7 @@ export type Setup = {
   computer: Computer;
   /** The person's "Agents at once" when set; left out, the computer level's. */
   agents_at_once?: number;
-  /** Parts may run in Claude's cloud (ADR 0034); left out when off. */
+  /** Parts may run in Claude's cloud (ADR 0035); left out when off. */
   cloud?: boolean;
 };
 

@@ -1,4 +1,4 @@
-//! Parts in Claude's cloud (ADR 0034, `docs/specs/cloud-parts.md`).
+//! Parts in Claude's cloud (ADR 0035, `docs/specs/cloud-parts.md`).
 
 use super::*;
 use std::time::Duration;

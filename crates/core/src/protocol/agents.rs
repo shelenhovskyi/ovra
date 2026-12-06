@@ -31,7 +31,7 @@ pub enum AgentKind {
     /// The user's installed Codex, through Zed's `codex-acp`, over ACP.
     Codex,
     /// A Claude cloud session that the user's installed Claude Code starts
-    /// with `--cloud`; its work comes back as a branch (ADR 0034).
+    /// with `--cloud`; its work comes back as a branch (ADR 0035).
     ClaudeCloud,
 }
 
@@ -950,7 +950,7 @@ pub struct AgentSettings {
     pub pace: std::collections::BTreeMap<ProjectId, super::team::Pace>,
     /// How much of the computer agents use, for every project.
     pub computer: super::team::Computer,
-    /// Projects whose parts may run in Claude's cloud (ADR 0034); off for
+    /// Projects whose parts may run in Claude's cloud (ADR 0035); off for
     /// every other.
     pub cloud: std::collections::BTreeSet<ProjectId>,
     /// What of the person's own environment agents without a sandbox get

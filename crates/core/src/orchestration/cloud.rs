@@ -1,4 +1,4 @@
-//! Parts in Claude's cloud (ADR 0034, `docs/specs/cloud-parts.md`). A
+//! Parts in Claude's cloud (ADR 0035, `docs/specs/cloud-parts.md`). A
 //! part whose template runs `claude_cloud` gets its own copy as every part
 //! does; Ovra pushes the copy's base to `origin` on the copy's branch, the
 //! person's `claude --cloud` starts a session there, and a watcher brings
@@ -167,7 +167,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 /// The project, branch and base snapshot of a part of a task with a lead;
-/// never a solo task's one worker (ADR 0034).
+/// never a solo task's one worker (ADR 0035).
 fn part_of(core: &Core, session: &SessionId) -> Option<(ProjectId, String, String)> {
     let guard = core.orchestration_state().lock();
     guard.tasks.iter().filter(|t| !t.solo).find_map(|t| {

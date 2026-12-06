@@ -144,7 +144,7 @@ pub struct Setup {
     /// (shown as Custom); `None` follows the level.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agents_at_once: Option<u32>,
-    /// Parts may run in Claude's cloud (ADR 0034).
+    /// Parts may run in Claude's cloud (ADR 0035).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cloud: bool,
 }
@@ -176,7 +176,7 @@ pub enum TeamRequest {
     /// Answers `ok`.
     #[serde(rename = "team.set_pace")]
     SetPace { project: ProjectId, pace: Pace },
-    /// Lets `project`'s parts run in Claude's cloud, or not (ADR 0034).
+    /// Lets `project`'s parts run in Claude's cloud, or not (ADR 0035).
     /// Refused for a project whose `origin` is not on github.com. Answers
     /// `ok`.
     #[serde(rename = "team.set_cloud")]

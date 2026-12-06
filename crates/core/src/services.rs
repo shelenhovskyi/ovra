@@ -2311,7 +2311,7 @@ pub trait AgentRuntime: Send + Sync + Debug {
         })
     }
     /// Starts a Claude cloud session (`claude --cloud`) for the GitHub
-    /// remote and branch of `start.cwd` (ADR 0034); returns its id once
+    /// remote and branch of `start.cwd` (ADR 0035); returns its id once
     /// the CLI printed it. The session runs on Anthropic's machines.
     fn cloud_start(&self, start: CloudStart) -> BoxFuture<'_, Result<CloudSession>> {
         let _ = start;

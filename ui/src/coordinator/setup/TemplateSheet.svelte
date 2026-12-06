@@ -68,7 +68,7 @@ const agents = $derived([
 ]);
 const claude = $derived(agent === "claude");
 const inCloud = $derived(agent === "claude_cloud");
-// A part in the cloud only builds (ADR 0034).
+// A part in the cloud only builds (ADR 0035).
 const doesChoices = $derived(
   claude ? DOES : inCloud ? DOES.filter(([d]) => d === "builds") : DOES.filter(([d]) => d !== "plans"),
 );

@@ -1,4 +1,4 @@
-//! Claude cloud sessions for parts (ADR 0034, `docs/specs/cloud-parts.md`):
+//! Claude cloud sessions for parts (ADR 0035, `docs/specs/cloud-parts.md`):
 //! the person's own `claude --cloud` starts one for the GitHub remote and
 //! branch of the part's copy, and `claude -p --cloud <id>` queues messages
 //! into it. Neither runs an agent here: the session works on Anthropic's

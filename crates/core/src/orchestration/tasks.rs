@@ -600,7 +600,7 @@ pub(crate) async fn start_solo(
         after,
     } = solo;
     agents::check_text(&prompt)?;
-    // Only a lead's part goes to the cloud, never one agent alone (ADR 0034).
+    // Only a lead's part goes to the cloud, never one agent alone (ADR 0035).
     if agent == crate::protocol::agents::AgentKind::ClaudeCloud {
         return Err(ProtocolError::new(
             ErrorCode::BadRequest,

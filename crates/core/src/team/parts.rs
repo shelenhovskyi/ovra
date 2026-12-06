@@ -280,7 +280,7 @@ fn claude_as(template: &Template) -> Template {
 /// Why `agent` cannot take a part now, or `None` when it can.
 async fn not_ready(core: &Core, project: &ProjectId, agent: AgentKind) -> Option<String> {
     // A cloud part needs the project's switch, then Claude's own program
-    // and sign-in (ADR 0034).
+    // and sign-in (ADR 0035).
     let agent = if agent == AgentKind::ClaudeCloud {
         let on = core
             .project_store()
