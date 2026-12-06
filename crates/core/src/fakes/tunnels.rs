@@ -13,6 +13,8 @@ use super::lock;
 #[derive(Default)]
 pub struct FakeTunnels {
     pub fail: Mutex<Option<String>>,
+    /// The program stops as soon as it gave its link.
+    pub end_at_once: Mutex<bool>,
     pub open: Mutex<BTreeMap<TunnelId, u16>>,
     pub closed: Mutex<Vec<TunnelId>>,
     ended: Mutex<BTreeMap<TunnelId, Box<dyn FnOnce() + Send>>>,
@@ -47,6 +49,10 @@ impl Tunnels for FakeTunnels {
         Box::pin(async move {
             if let Some(why) = lock(&self.fail).clone() {
                 return Err(ProtocolError::new(ErrorCode::Unavailable, why));
+            }
+            if *lock(&self.end_at_once) {
+                ended();
+                return Ok(format!("https://t{}.example.test", id.0));
             }
             lock(&self.open).insert(id.clone(), port);
             lock(&self.ended).insert(id.clone(), ended);

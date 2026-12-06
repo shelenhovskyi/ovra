@@ -285,6 +285,14 @@ async fn bypass_opens_without_a_card_and_research_or_planning_never_do() {
     let opened = f.core.tunnel_open(&bypass, "web").await;
     assert!(opened.is_ok(), "{opened:?}");
     super::stop_session(&f, &bypass.session.0).await;
+    // Bypass skips the card, never the person's deny.
+    rule(&f, PolicyAction::Deny);
+    let denied = agent(&f, json!({"access": "bypass"})).await;
+    assert_eq!(
+        code(f.core.tunnel_open(&denied, "web").await),
+        ErrorCode::Forbidden
+    );
+    super::stop_session(&f, &denied.session.0).await;
 
     rule(&f, PolicyAction::Auto);
     for extra in [json!({"mode": "research"}), json!({"plan_first": true})] {
@@ -323,4 +331,19 @@ async fn a_server_in_the_sandbox_gets_no_link() {
         ErrorCode::Unavailable
     );
     assert!(f.tunnels.open.lock().is_ok_and(|o| o.is_empty()));
+}
+
+#[tokio::test]
+async fn a_program_that_ends_before_its_link_is_kept_leaves_nothing() {
+    let (f, _) = web_on_host().await;
+    rule(&f, PolicyAction::Auto);
+    if let Ok(mut at_once) = f.tunnels.end_at_once.lock() {
+        *at_once = true;
+    }
+    let me = agent(&f, json!({})).await;
+    assert_eq!(
+        code(f.core.tunnel_open(&me, "web").await),
+        ErrorCode::Conflict
+    );
+    assert!(links(&f).await.is_empty());
 }

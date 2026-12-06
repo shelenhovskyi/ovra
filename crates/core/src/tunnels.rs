@@ -92,6 +92,7 @@ impl Core {
         // Before the server is read, so no change after it goes unseen.
         let changes = crate::servers::changes(self);
         let server = self.tunnel_server(caller, name).await?;
+        self.tunnel_may_ask(caller)?;
         if let Some(open) = self.tunnel_of(&server) {
             return Ok(open);
         }
@@ -250,6 +251,18 @@ impl Core {
     /// `PublicLink` deny rule refuses, an ask rule asks, an allow rule (the
     /// switch) opens; otherwise the person is asked.
     async fn tunnel_may_open(&self, caller: &ToolCaller, server: &ServerInfo) -> Result<()> {
+        self.tunnel_may_ask(caller)?;
+        let host = AgentHost::new(
+            caller.session.clone(),
+            caller.project.clone(),
+            self.sessions().clone(),
+            self.sink(),
+        );
+        self.tunnel_decide(caller, server, &host).await
+    }
+
+    /// Research and planning sessions never open or reuse a link.
+    fn tunnel_may_ask(&self, caller: &ToolCaller) -> Result<()> {
         let (research, planning) = self.sessions().find(&caller.session, |s| {
             let info = s.info();
             (info.mode == SessionMode::Research, info.planning)
@@ -262,15 +275,15 @@ impl Core {
                 "Plan first: the person has not approved your plan yet, so Ovra opens no public link",
             ));
         }
-        let host = AgentHost::new(
-            caller.session.clone(),
-            caller.project.clone(),
-            self.sessions().clone(),
-            self.sink(),
-        );
-        if host.task_level(self) == Some(AccessLevel::Bypass) {
-            return Ok(());
-        }
+        Ok(())
+    }
+
+    async fn tunnel_decide(
+        &self,
+        caller: &ToolCaller,
+        server: &ServerInfo,
+        host: &AgentHost,
+    ) -> Result<()> {
         let rules = self
             .project_store()
             .policy(&caller.project)
@@ -286,7 +299,10 @@ impl Core {
                 "the project's policy refuses public links (PublicLink): ask the person if one is needed",
             ));
         }
-        if !has(PolicyAction::Ask) && has(PolicyAction::Auto) {
+        // Bypass skips the card, never the person's own deny.
+        if host.task_level(self) == Some(AccessLevel::Bypass)
+            || (!has(PolicyAction::Ask) && has(PolicyAction::Auto))
+        {
             return Ok(());
         }
         let tool = ToolRequest {
@@ -358,17 +374,17 @@ impl Core {
 
     /// The link's program stopped by itself.
     fn tunnel_ended(&self, id: &TunnelId) {
-        let known = self
-            .tunnel_state()
-            .lock()
-            .open
-            .iter()
-            .any(|o| &o.info.id == id);
+        let known = {
+            let mut inner = self.tunnel_state().lock();
+            let known = inner.open.iter().any(|o| &o.info.id == id);
+            if !known {
+                // Not recorded yet: `tunnel_open` sees this and gives up.
+                inner.ended.insert(id.clone());
+            }
+            known
+        };
         if known {
             self.tunnel_forget(id, "program");
-        } else {
-            // Not recorded yet: `tunnel_open` sees this and gives up.
-            self.tunnel_state().lock().ended.insert(id.clone());
         }
     }
 
