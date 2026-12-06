@@ -57,30 +57,24 @@ it("shows one pane at a time, the editor beside it, a changed file's diff in its
   await settle();
   const $ = (selector: string) => target.querySelector<HTMLElement>(selector);
   const shown = () => [...target.querySelectorAll<HTMLElement>(".pane:not([hidden])")].map((pane) => pane.id);
-  const selected = () => $("[role=tab][aria-selected=true]")?.textContent;
 
-  expect(selected()).toBe("Files");
   expect(shown()).toEqual(["code-pane-files"]);
   expect(target.querySelector("[role=tree]")?.textContent).toContain("a.ts");
-
-  // A tab press shows its pane, and opens the Code sheet where it was not open.
-  $("#code-pane-tab-search")?.click();
-  flushSync();
+  // No Files | Search row: the files' own bar has Search, and Search has the way back.
+  expect($("[role=tablist][aria-label='Code panes']")).toBeNull();
+  expect($(".side-head")).toBeNull();
+  $("[aria-label='Search in files']")?.click();
+  await settle();
   expect(shown()).toEqual(["code-pane-search"]);
   expect(workspace.place.sheet).toEqual({ kind: "code" });
-  // Arrows move along the tabs as a tab list does, and wrap. Git is the side's own Changes tab, not one of them.
-  $("#code-pane-tab-search")?.dispatchEvent(
-    new KeyboardEvent("keydown", { key: "ArrowRight", code: "ArrowRight", bubbles: true }),
-  );
+  $("[data-testid=code-back-files]")?.click();
   flushSync();
-  expect(selected()).toBe("Files");
-  expect(document.activeElement?.id).toBe("code-pane-tab-files");
-  expect($("#code-pane-tab-git")).toBeNull();
-  // Git shows alone, with no tab row over it.
+  expect(shown()).toEqual(["code-pane-files"]);
+  // Git shows alone, with no row over it.
   workspace.sidebar = "git";
   flushSync();
   expect(shown()).toEqual(["code-pane-git"]);
-  expect($(".side-head")?.hidden).toBe(true);
+  expect($(".side-head")).toBeNull();
   workspace.sidebar = "files";
   flushSync();
 
@@ -110,14 +104,9 @@ it("shows one pane at a time, the editor beside it, a changed file's diff in its
   workspace.closeSheet();
   expect(workspace.place.sheet).toEqual({ kind: "task", session: "s1", tab: "conversation" });
 
-  // The footer's Terminal goes to the terminal's one place, the side's Terminal tab on the project; there the
-  // Code shows only its terminals.
-  const terminal = [...target.querySelectorAll<HTMLButtonElement>("[data-testid=code-footer] button")].find(
-    (b) => b.textContent === "Terminal",
-  );
-  terminal?.click();
-  flushSync();
-  expect(workspace.side).toMatchObject({ open: true, tab: "terminal", scope: "project" });
+  // No Terminal in the footer: the terminal has its own place on the side's rail; there the Code shows only
+  // its terminals.
+  expect($("[data-testid=code-footer]")?.textContent).not.toContain("Terminal");
   const sheet = $("[data-testid=code-sheet]");
   expect(sheet?.classList.contains("terminal-view")).toBe(false);
   codeHost.view = "terminal";

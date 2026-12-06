@@ -8,7 +8,7 @@
 import { tick, untrack } from "svelte";
 import { showCode } from "../code/show";
 import { forgetTabs, modeOf, renameTabs, tabs } from "../editor/open-files.svelte";
-import { registerCommand } from "../keys/commands";
+import { listCommands, registerCommand } from "../keys/commands";
 import { useOvra } from "../shell/context";
 import FileTree from "./FileTree.svelte";
 import FolderBrowser from "./FolderBrowser.svelte";
@@ -81,6 +81,7 @@ $effect(() => {
       onreveal={() => (workspace.sidebar = "files")}
       onmoved={(from, to) => renameTabs(workspace, from, to)}
       ontrashed={(paths) => forgetTabs(workspace, paths)}
+      onsearch={() => void listCommands().find((command) => command.id === "search.show")?.run()}
     />
   {/key}
 {:else}

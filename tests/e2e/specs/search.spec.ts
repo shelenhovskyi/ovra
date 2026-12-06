@@ -46,7 +46,7 @@ test("Mod+Shift+F searches the project's files and opens a result at its match; 
   await expect.poll(() => page.evaluate(() => document.getSelection()?.toString()), { intervals: [25] }).toBe("needle");
 
   // The tree is one click away and kept its state.
-  await page.getByRole("tablist", { name: "Code panes" }).getByRole("tab", { name: "Files" }).click();
+  await page.getByTestId("code-back-files").click();
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
   await expect(search).toBeHidden();
 

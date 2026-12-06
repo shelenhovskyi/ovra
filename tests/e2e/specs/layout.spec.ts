@@ -85,10 +85,9 @@ test("the window never scrolls, the list holds still as the side opens and widen
   expect(overAt[0]).toBeLessThanOrEqual(listAt[0] ?? 0);
   await expectNoScroll(page);
   // An icon-only button centres its icon, whichever panel styles it (Search's filter toggle).
-  const panes = over.getByRole("tablist", { name: "Code panes" });
-  await panes.getByRole("tab", { name: "Search" }).click();
+  await over.getByRole("button", { name: "Search in files" }).click();
   expect(await iconOffset(over.getByRole("button", { name: "Files to include or exclude" }))).toBeLessThan(0.5);
-  await panes.getByRole("tab", { name: "Files" }).click();
+  await over.getByTestId("code-back-files").click();
   await page.keyboard.press("Escape");
   await expect(over).toBeHidden();
   await expect(side.getByRole("button", { name: "Expand the side" })).toBeVisible();

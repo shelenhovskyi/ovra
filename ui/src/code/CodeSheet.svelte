@@ -3,9 +3,10 @@
 // whole project as it is on disk. On the left Files, Search and Git (the
 // existing panels, one shown at a time); on the right the editor area with
 // today's tabs and split, or the diff of a changed file (K1a). Under the
-// editor a drawer with the terminals and the problems, and a footer with the
-// Terminal button, the file's facts, the problem count and the language
-// servers (K1b). The sheet's frame draws the header and Close; this is its body.
+// editor a drawer with the terminals and the problems, and a footer with
+// the file's facts, the problem count and the language servers (K1b); the
+// terminal has its own place on the side's rail.
+// Files and Search share one place: the files' Search button opens Search, whose Files button goes back. The sheet's frame draws the header and Close; this is its body.
 //
 // Mount it once per window and hide it while another sheet shows: it holds
 // the panels' state and their commands (Mod+Shift+F, Ctrl+Shift+G and the
@@ -37,34 +38,8 @@ const PANES: { id: SidebarView; name: string }[] = [
   { id: "search", name: "Search" },
   { id: "git", name: "Git" },
 ];
-/**
- * The pane tabs over the files: Files and Search. Git is the side's own
- * Changes tab, so it shows alone, without a row that would repeat the side's tabs.
- */
-const TABBED = PANES.filter((pane) => pane.id !== "git");
-
 /** The git diff shown instead of the open file, if it is of this project. */
 const gitDiff = $derived(workspace.gitDiff?.project === workspace.project?.id ? workspace.gitDiff : null);
-
-const tabButtons: Partial<Record<SidebarView, HTMLButtonElement>> = {};
-
-/** Arrows move between the pane tabs and show the pane, as a tab list does. */
-function onTabKeydown(event: KeyboardEvent, index: number): void {
-  const step = { ArrowRight: 1, ArrowLeft: -1 }[event.code];
-  const to =
-    event.code === "Home"
-      ? 0
-      : event.code === "End"
-        ? TABBED.length - 1
-        : step
-          ? (index + step + TABBED.length) % TABBED.length
-          : null;
-  const pane = to === null ? undefined : TABBED[to]?.id;
-  if (!pane) return;
-  event.preventDefault();
-  showCode(workspace, pane);
-  tabButtons[pane]?.focus();
-}
 
 /**
  * While this sheet lies over a task, Ask in this task and Mention in this
@@ -133,31 +108,20 @@ function resizeGroups(width: number): void {
 
 <div class="code" class:terminal-view={terminalView} class:bare data-testid="code-sheet">
   <section class="side" aria-label="Project files, search and git">
-    <div class="side-head" hidden={workspace.sidebar === "git"}>
-      <div class="panes" role="tablist" aria-label="Code panes">
-        {#each TABBED as pane, index (pane.id)}
-          {@const selected = workspace.sidebar === pane.id}
-          <button
-            type="button"
-            role="tab"
-            id="code-pane-tab-{pane.id}"
-            aria-selected={selected}
-            aria-controls="code-pane-{pane.id}"
-            tabindex={selected ? 0 : -1}
-            bind:this={tabButtons[pane.id]}
-            onclick={() => showCode(workspace, pane.id)}
-            onkeydown={(event) => onTabKeydown(event, index)}>{pane.name}</button
-          >
-        {/each}
+    <!-- Search's way back to the files; the files' own bar has the Search button. -->
+    {#if workspace.sidebar === "search"}
+      <div class="side-head">
+        <button type="button" class="btn quiet sm" data-testid="code-back-files" onclick={() => showCode(workspace, "files")}
+          ><Icon name="chevron-left" small />Files</button
+        >
       </div>
-    </div>
+    {/if}
     <!-- All three stay mounted: they keep their state and own their commands. -->
     {#each PANES as pane (pane.id)}
       <div
         class="pane"
-        role="tabpanel"
         id="code-pane-{pane.id}"
-        aria-labelledby="code-pane-tab-{pane.id}"
+        aria-label={pane.name}
         data-scroll-fallback
         hidden={workspace.sidebar !== pane.id}
       >
@@ -225,13 +189,6 @@ function resizeGroups(width: number): void {
       <ProblemsDock />
     </div>
     <div class="foot" data-testid="code-footer">
-      <button
-        type="button"
-        class="btn quiet sm"
-        title="The project's terminal (Ctrl+`)"
-        onclick={() => workspace.setSide({ open: true, tab: "terminal", scope: "project" })}
-        ><Icon name="terminal" small />Terminal</button
-      >
       <span class="spacer"></span>
       <ProblemCounts />
       <!-- The open file's facts, while it is what the editor shows. -->
@@ -280,9 +237,6 @@ function resizeGroups(width: number): void {
   .bare > .side {
     border: 0;
   }
-  .side-head[hidden] {
-    display: none;
-  }
   .code {
     flex: 1;
     display: grid;
@@ -313,30 +267,6 @@ function resizeGroups(width: number): void {
   .side-head {
     flex: none;
     padding: var(--sp-2) var(--sp-2) var(--sp-1);
-  }
-  .panes {
-    display: flex;
-    gap: var(--sp-1);
-  }
-  .panes button {
-    flex: 1;
-    height: var(--ctl-sm);
-    padding: 0 var(--sp-3);
-    font: inherit;
-    font-size: var(--fs-ui);
-    color: var(--text-2);
-    background: none;
-    border: 0;
-    border-radius: var(--r-control);
-  }
-  .panes button:hover {
-    color: var(--text);
-    background: var(--btn-h);
-  }
-  .panes button[aria-selected="true"] {
-    font-weight: 600;
-    color: var(--text);
-    background: var(--btn);
   }
   .pane {
     flex: 1;
@@ -420,6 +350,10 @@ function resizeGroups(width: number): void {
     color: var(--text-2);
     background: var(--s1);
     border-top: 1px solid var(--separator);
+  }
+  /* Nothing to say about the file (no problems, no facts, no servers): no empty bar. */
+  .foot:not(:has(> :not(.spacer))) {
+    display: none;
   }
   .spacer {
     flex: 1;

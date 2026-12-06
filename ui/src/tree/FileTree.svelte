@@ -67,6 +67,7 @@ let {
   onreveal,
   onmoved,
   ontrashed,
+  onsearch,
 }: {
   transport: Transport;
   project: ProjectId;
@@ -82,6 +83,8 @@ let {
   /** A file or folder was renamed or moved by the person. */
   onmoved?: (from: string, to: string) => void;
   ontrashed?: (paths: string[]) => void;
+  /** Search in the files: the button that takes the search's place beside New file (the side has no Search tab). */
+  onsearch?: () => void;
 } = $props();
 
 const ROW_HEIGHT = 32;
@@ -807,6 +810,11 @@ function onkeydown(e: KeyboardEvent): void {
 <div class="panel">
   <div class="toolbar" {oncontextmenu} role="presentation">
     <span class="title" aria-hidden="true">Files</span>
+    {#if onsearch}
+      <button type="button" class="icon" onclick={onsearch} aria-label="Search in files" title="Search in files">
+        <Icon name="search" small />
+      </button>
+    {/if}
     <button
       type="button"
       class="icon"
