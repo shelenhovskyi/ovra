@@ -109,6 +109,33 @@ pub(crate) fn read(folder: &Path, into: Option<&Path>) -> Result<ExtFolder> {
     })
 }
 
+/// Refuses `folder` unless it is below `root`, every folder on the way
+/// (from `root`'s child to `folder` itself) a real folder and not a link,
+/// and it resolves to the same place as `root` with its path joined on.
+pub(crate) fn inside(root: &Path, folder: &Path) -> Result<()> {
+    let outside = || refuse("the folder is not inside yours, or a link is on the way to it");
+    let rest = folder.strip_prefix(root).map_err(|_| outside())?;
+    let mut at = root.to_path_buf();
+    let mut parts = 0;
+    for part in rest.components() {
+        let std::path::Component::Normal(name) = part else {
+            return Err(outside());
+        };
+        at.push(name);
+        parts += 1;
+        let meta = fs::symlink_metadata(&at).map_err(|e| io_error(&at, &e))?;
+        if !meta.is_dir() {
+            return Err(outside());
+        }
+    }
+    let real_root = fs::canonicalize(root).map_err(|e| io_error(root, &e))?;
+    let real = fs::canonicalize(folder).map_err(|e| io_error(folder, &e))?;
+    if parts == 0 || real != real_root.join(rest) {
+        return Err(outside());
+    }
+    Ok(())
+}
+
 /// The bytes of the one file `rel` in `folder`: no link on the way or at
 /// the end, a plain file with one name, at most [`MAX_BYTES`].
 pub(crate) fn read_one(folder: &Path, rel: &str) -> Result<Vec<u8>> {

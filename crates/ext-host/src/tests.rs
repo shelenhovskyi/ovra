@@ -266,6 +266,35 @@ fn links_and_special_files_are_refused_anywhere_in_the_tree() {
     assert_eq!(refusal(&t, &socket), "s is not a file or folder");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_draft_is_read_only_inside_its_root_with_no_link_on_the_way() {
+    use std::os::unix::fs::symlink;
+    let t = Test::new();
+    let root = t.folder("copy", &[("README.md", "")]);
+    let elsewhere = t.csv("elsewhere", "1.0.0");
+    let draft = t.folder(
+        "copy/.ovra/extensions/acme",
+        &[("ovra-extension.json", &manifest("1"))],
+    );
+    assert!(t.host.inspect_draft(&root, &draft).is_ok());
+    // Its own root, one outside it, one through `..`: refused.
+    let refused = |folder: &Path| {
+        t.host
+            .inspect_draft(&root, folder)
+            .map(|_| ())
+            .map_err(|e| e.message)
+    };
+    assert!(refused(&root).is_err());
+    assert!(refused(&elsewhere).is_err());
+    assert!(refused(&root.join("..").join("elsewhere")).is_err());
+    // A link in the copy to a folder elsewhere, as the folder or on the way.
+    ok(symlink(&elsewhere, root.join("x")));
+    assert!(refused(&root.join("x")).is_err());
+    ok(symlink(t.data.parent().unwrap_or(&t.data), root.join("up")));
+    assert!(refused(&root.join("up").join("elsewhere")).is_err());
+}
+
 fn accepted_one(added: ExtFolder) -> Accepted {
     let mut accepted = Accepted::default();
     accepted.extensions.insert(
@@ -278,6 +307,7 @@ fn accepted_one(added: ExtFolder) -> Accepted {
             unsandboxed: false,
             failures: 0,
             values: Default::default(),
+            draft: None,
         },
     );
     accepted

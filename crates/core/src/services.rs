@@ -313,6 +313,10 @@ pub struct ExtListed {
 pub trait Extensions: Send + Sync + Debug {
     /// Reads the manifest and hashes the files of `folder` without copying.
     fn inspect(&self, folder: &Path) -> Result<ExtFolder>;
+    /// [`Extensions::inspect`] for an agent's draft: `folder` must be
+    /// inside `root` (an agent's own folder), with no link on the way from
+    /// `root` to it, so a draft never names a folder elsewhere.
+    fn inspect_draft(&self, root: &Path, folder: &Path) -> Result<ExtFolder>;
     /// Copies `folder` in through a staging folder and puts it in place in
     /// one step, replacing the extension with its id. Refused unless the
     /// copy's hash is `expect`, the hash the person saw.
@@ -3555,6 +3559,9 @@ impl KeepAwake for Unavailable {
 
 impl Extensions for Unavailable {
     fn inspect(&self, _: &Path) -> Result<ExtFolder> {
+        self.err()
+    }
+    fn inspect_draft(&self, _: &Path, _: &Path) -> Result<ExtFolder> {
         self.err()
     }
     fn add(&self, _: &Path, _: &str) -> Result<ExtFolder> {

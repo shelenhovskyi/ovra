@@ -138,6 +138,11 @@ impl Extensions for ExtHost {
         tree::read(folder, None)
     }
 
+    fn inspect_draft(&self, root: &Path, folder: &Path) -> Result<ExtFolder> {
+        tree::inside(root, folder)?;
+        tree::read(folder, None)
+    }
+
     fn add(&self, folder: &Path, expect: &str) -> Result<ExtFolder> {
         let stage = self.aside(STAGING)?;
         let added = self.copy_in(folder, expect, &stage);

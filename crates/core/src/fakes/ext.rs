@@ -23,6 +23,8 @@ pub struct FakeExtensions {
     accepted: Mutex<Accepted>,
     /// The files of each added extension, for `read_file`.
     files: Mutex<BTreeMap<String, Files>>,
+    /// Paths that are links (`put_link`), for `inspect_draft`.
+    links: Mutex<Vec<PathBuf>>,
 }
 
 impl FakeExtensions {
@@ -33,6 +35,11 @@ impl FakeExtensions {
             .map(|(name, bytes)| ((*name).to_owned(), bytes.to_vec()))
             .collect();
         lock(&self.folders).insert(path.into(), files);
+    }
+
+    /// Makes `path` a link: a draft read through it is refused.
+    pub fn put_link(&self, path: impl Into<PathBuf>) {
+        lock(&self.links).push(path.into());
     }
 
     /// Puts `read` in Ovra's extensions folder as `id`, as if its files
@@ -69,6 +76,22 @@ impl FakeExtensions {
 
 impl Extensions for FakeExtensions {
     fn inspect(&self, folder: &Path) -> Result<ExtFolder> {
+        self.read(folder)
+    }
+
+    fn inspect_draft(&self, root: &Path, folder: &Path) -> Result<ExtFolder> {
+        let inside = folder.strip_prefix(root).is_ok_and(|rest| {
+            !rest.as_os_str().is_empty()
+                && !lock(&self.links)
+                    .iter()
+                    .any(|link| link.starts_with(root) && folder.starts_with(link))
+        });
+        if !inside {
+            return Err(ProtocolError::new(
+                ErrorCode::BadRequest,
+                "the folder is not inside yours, or a link is on the way to it",
+            ));
+        }
         self.read(folder)
     }
 
