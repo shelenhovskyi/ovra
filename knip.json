@@ -2,7 +2,11 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["examples/extensions/*/view/*.js", "tests/security/screens/hostile/view/*.js"]
+      "entry": [
+        "examples/extensions/*/view/*.js",
+        "examples/extensions/*/*.js",
+        "tests/security/screens/hostile/view/*.js"
+      ]
     },
     "ui": {
       "project": ["src/**/*.{ts,svelte}"],
