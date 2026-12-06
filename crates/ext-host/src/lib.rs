@@ -32,10 +32,34 @@ pub struct ExtHost {
 impl ExtHost {
     /// Opens `<data_dir>/extensions/`, emptying what was staged or removed
     /// in an earlier run; what cannot be emptied is logged and left for the
-    /// next start.
+    /// next start. A removal is final then: the data folder
+    /// `<data_dir>/ext-data/<id>/` of an extension removed and not added
+    /// again goes too, so a later one with the same id inherits nothing.
     pub fn open(data_dir: &Path) -> std::io::Result<Self> {
         let dir = data_dir.join("extensions");
         fs::create_dir_all(&dir)?;
+        let host = Self { dir };
+        // Older copies sit under names no id can take (no dot).
+        let removed = fs::read_dir(host.dir.join(REMOVED)).into_iter().flatten();
+        for name in removed.flatten().map(|e| e.file_name()) {
+            let Some(id) = name.to_str().filter(|n| n.contains('.')) else {
+                continue;
+            };
+            if !host
+                .child(id)
+                .is_ok_and(|c| !Self::is_there(&c).unwrap_or(true))
+            {
+                continue;
+            }
+            let data = data_dir.join("ext-data").join(id);
+            match fs::remove_dir_all(&data) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    tracing::warn!("could not remove {}: {e}", data.display());
+                }
+                _ => {}
+            }
+        }
+        let dir = host.dir;
         for aside in [STAGING, REMOVED] {
             let aside = dir.join(aside);
             match fs::remove_dir_all(&aside) {

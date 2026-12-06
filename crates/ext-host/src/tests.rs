@@ -155,7 +155,16 @@ fn staged_and_removed_copies_are_gone_at_the_next_start() {
     t.add(&t.csv("v1", "1.2.0"));
     ok(t.host.remove(ID));
     ok(fs::create_dir_all(t.ext(".staging/9-9/view")));
+    // Its data goes with it; another's, and that of one added again, stay.
+    let data = |id: &str| t.data.join("ext-data").join(id);
+    for id in [ID, "acme.kept", "acme.back"] {
+        ok(fs::create_dir_all(data(id).join("tmp")));
+    }
+    ok(fs::create_dir_all(t.ext(".removed/acme.back")));
+    ok(fs::create_dir_all(t.ext("acme.back")));
     let again = ok(ExtHost::open(&t.data));
+    assert!(!data(ID).exists());
+    assert!(data("acme.kept").is_dir() && data("acme.back").is_dir());
     assert!(!t.ext(".removed").exists());
     assert!(!t.ext(".staging").exists());
     assert_eq!(

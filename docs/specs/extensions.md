@@ -383,7 +383,10 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
   turned off, "Off in this project" (in that project), a failed hash
   check and a project losing trust do the same.
   An Undo line follows ("CSV table removed · Undo"); the folder goes to
-  `<data>/extensions/.removed/` until the next start.
+  `<data>/extensions/.removed/` until the next start. When that folder
+  is purged the removal is final and its data folder
+  `<data>/ext-data/<id>/` goes too, so a later extension with the same id
+  inherits no tokens.
 - **Per project:** on in every trusted project, with "Off in this project"
   on its page. Levels 2 and 3 and the background need a trusted project;
   a screen (level 4) works in any project, since it sees only the opened
