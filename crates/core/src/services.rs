@@ -55,6 +55,7 @@ use crate::protocol::simulator::{
     SimProfileQuery, SimScreen, SimSetting, SimTree,
 };
 use crate::protocol::terminals::{TermSize, TerminalCommand, TerminalId};
+use crate::protocol::tunnels::TunnelId;
 use crate::protocol::{ErrorCode, Event, ProtocolError};
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -468,6 +469,23 @@ pub trait Databases: Send + Sync + Debug {
     /// database runs: a Postgres superuser or member of the server-file
     /// roles, a MySQL user with FILE or SUPER. SQLite: never.
     fn privileged<'a>(&'a self, db: &'a FoundDb) -> BoxFuture<'a, Result<bool>>;
+}
+
+/// Public links to a port on this computer through the person's own
+/// `cloudflared` or `ngrok` (implemented by `ovra-tunnel`;
+/// `docs/specs/tunnels.md`). The core decides who may open one.
+pub trait Tunnels: Send + Sync + Debug {
+    /// Opens a link to `http://localhost:<port>` and answers its public
+    /// `https://` URL. `ended` runs once if the link's program stops on its
+    /// own later; not after [`Self::close`].
+    fn open<'a>(
+        &'a self,
+        id: &'a TunnelId,
+        port: u16,
+        ended: Box<dyn FnOnce() + Send>,
+    ) -> BoxFuture<'a, Result<String>>;
+    /// Closes the link; an unknown id does nothing.
+    fn close(&self, id: &TunnelId);
 }
 
 /// Shells in pseudo-terminals (implemented by `ovra-pty`).
@@ -3725,6 +3743,18 @@ impl Databases for Unavailable {
     fn privileged<'a>(&'a self, _: &'a FoundDb) -> BoxFuture<'a, Result<bool>> {
         self.later()
     }
+}
+
+impl Tunnels for Unavailable {
+    fn open<'a>(
+        &'a self,
+        _: &'a TunnelId,
+        _: u16,
+        _: Box<dyn FnOnce() + Send>,
+    ) -> BoxFuture<'a, Result<String>> {
+        self.later()
+    }
+    fn close(&self, _: &TunnelId) {}
 }
 
 impl Simulators for Unavailable {

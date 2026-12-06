@@ -7,8 +7,8 @@ use serde_json::json;
 
 use crate::Core;
 use crate::fakes::{
-    FakeDevServers, FakeNetProxy, MemoryAudit, MemoryFs, MemoryProjects, MemoryWorktrees,
-    ScriptedAgent, Step,
+    FakeDevServers, FakeNetProxy, FakeTunnels, MemoryAudit, MemoryFs, MemoryProjects,
+    MemoryWorktrees, ScriptedAgent, Step,
 };
 use crate::protocol::agents::{AgentStatus, AgentsEvent, AgentsResponse, SessionId};
 use crate::protocol::audit::{AuditEvent, AuditRange};
@@ -34,6 +34,7 @@ struct Fx {
     wt: Arc<MemoryWorktrees>,
     audit: Arc<MemoryAudit>,
     agent: Arc<ScriptedAgent>,
+    tunnels: Arc<FakeTunnels>,
 }
 
 /// Project `p1` at [`ROOT`] defining `web` and `api`, every service fake.
@@ -55,7 +56,9 @@ async fn fx_in(mode: &str, dev: FakeDevServers) -> Fx {
     let (dev, net) = (Arc::new(dev), Arc::new(FakeNetProxy::default()));
     let audit = Arc::new(MemoryAudit::default());
     let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("on it")]]));
+    let tunnels = Arc::new(FakeTunnels::default());
     let core = Core::builder(mode)
+        .tunnels(tunnels.clone())
         .projects(Arc::new(MemoryProjects::default()))
         .fs(fs.clone())
         .agents(agent.clone())
@@ -78,6 +81,7 @@ async fn fx_in(mode: &str, dev: FakeDevServers) -> Fx {
         wt,
         audit,
         agent,
+        tunnels,
     }
 }
 
@@ -689,6 +693,7 @@ async fn without_a_servers_service_starts_are_unavailable() {
 }
 
 mod tools;
+mod tunnels;
 
 #[tokio::test]
 async fn steps_run_once_in_the_work_dirs_pod_and_its_proxy_ends_after() {

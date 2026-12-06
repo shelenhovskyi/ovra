@@ -28,6 +28,7 @@ mod orchestration;
 pub mod path;
 pub mod plugin_parts;
 mod policy;
+mod tunnels;
 pub use policy::decide_in_hook;
 mod power;
 mod pr;
