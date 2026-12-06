@@ -90,8 +90,10 @@ must do) and ADR 0011 (`ProviderLists`).
   instead (writable, made when it signs in); the person signs in once for
   sandboxed agents (owner's choice, 2026-11-27). It saves that file as
   `.credentials.json.tmp.<8 hex digits>` renamed over it, under a lock
-  folder `.storage-write.lock`: that name is writable too, and the folder
-  may be made, removed or renamed into place, but no file inside it is
+  folder `.storage-write.lock`, and refreshes its token under a lock
+  folder `.oauth_refresh.lock` (without it the token expires: seen on the
+  owner's Mac 2026-12-06). Those names are writable too, and the folders
+  may be made, removed or renamed into place, but no file inside them is
   writable (owner's choice, 2026-12-03). No other file gets such a
   sibling. A broker outside the sandbox that hands `claude` only its own
   item would pass its token through Ovra, which ADR 0006 forbids.

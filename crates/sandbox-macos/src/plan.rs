@@ -124,9 +124,10 @@ const BROWSER_APPS: [(&str, &str); 3] = [
 /// exist.
 const LOGIN_FILES: [&str; 1] = [".credentials.json"];
 
-/// The folder `claude` makes in its configuration folder as a lock before
-/// it saves its login there, and removes after (`proper-lockfile`).
-const LOGIN_LOCK: &str = ".storage-write.lock";
+/// The folders `claude` makes in its configuration folder as locks before
+/// it saves its login there or refreshes its token, and removes after
+/// (`proper-lockfile`).
+const LOGIN_LOCKS: [&str; 2] = [".storage-write.lock", ".oauth_refresh.lock"];
 
 /// Secrets inside readable folders of the home folder (a toolchain's).
 const SECRETS: [&str; 3] = ["credentials", "credentials.toml", "credentials.json"];
@@ -837,7 +838,8 @@ impl Plan {
             }
             if login {
                 self.write_siblings.push(file.clone());
-                self.write_dirs.push(config.join(LOGIN_LOCK));
+                self.write_dirs
+                    .extend(LOGIN_LOCKS.iter().map(|lock| config.join(lock)));
             }
             self.write_files.push(file);
         }

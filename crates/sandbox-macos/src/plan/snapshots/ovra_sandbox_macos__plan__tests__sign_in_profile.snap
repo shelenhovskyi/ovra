@@ -114,6 +114,7 @@ expression: "root.profile_text(&plan).replace(&key, \"SIGN-IN-KEY\")"
       (literal "ROOT/home/.claude-work/.credentials.json")
       (literal "ROOT/home/.claude-work/history.jsonl")
       (regex #"^ROOT/[hH][oO][mM][eE]/[.][cC][lL][aA][uU][dD][eE]-[wW][oO][rR](k|K|K)/[.][cC][rR][eE][dD][eE][nN][tT][iI][aA][lL](s|S|ſ)[.][jJ](s|S|ſ)[oO][nN][.]tmp[.][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]$")
+      (require-all (literal "ROOT/home/.claude-work/.oauth_refresh.lock") (vnode-type DIRECTORY))
       (require-all (literal "ROOT/home/.claude-work/.storage-write.lock") (vnode-type DIRECTORY)))
     (require-not (require-any
       (regex #"^ROOT/[dD][aA][tT][aA]/(s|S|ſ)[iI][gG][nN]-[iI][nN]/(.*/)?[.][gG][iI][tT](/.*)?$")

@@ -350,7 +350,13 @@ fn only_claudes_missing_login_file_becomes_writable() {
     let plan = Plan::agent(&setup, &root.profile(), &root.line()).unwrap();
     assert!(plan.write_files.contains(&config.join(".credentials.json")));
     assert_eq!(plan.write_siblings, [config.join(".credentials.json")]);
-    assert_eq!(plan.write_dirs, [config.join(".storage-write.lock")]);
+    assert_eq!(
+        plan.write_dirs,
+        [
+            config.join(".oauth_refresh.lock"),
+            config.join(".storage-write.lock")
+        ]
+    );
     // A link (or a folder) in its place is never given.
     std::os::unix::fs::symlink(root.dir("elsewhere"), config.join(".credentials.json")).unwrap();
     let plan = Plan::agent(&setup, &root.profile(), &root.line()).unwrap();
@@ -367,7 +373,13 @@ fn only_claudes_missing_login_file_becomes_writable() {
     profile.agent_state = claude_state(Some(work.clone()));
     let plan = Plan::agent(&setup, &profile, &root.line()).unwrap();
     assert!(plan.write_files.contains(&work.join(".credentials.json")));
-    assert_eq!(plan.write_dirs, [work.join(".storage-write.lock")]);
+    assert_eq!(
+        plan.write_dirs,
+        [
+            work.join(".oauth_refresh.lock"),
+            work.join(".storage-write.lock")
+        ]
+    );
     // Another provider's missing login file stays out.
     static OTHER: ProviderLists = ProviderLists {
         name: "Other",
@@ -432,7 +444,13 @@ fn a_sign_in_adds_only_a_loopback_listener() {
     // lock, and nothing of the person's projects.
     assert!(plan.write.contains(&work_dir));
     assert!(plan.write_files.contains(&config.join(".credentials.json")));
-    assert_eq!(plan.write_dirs, [config.join(".storage-write.lock")]);
+    assert_eq!(
+        plan.write_dirs,
+        [
+            config.join(".oauth_refresh.lock"),
+            config.join(".storage-write.lock")
+        ]
+    );
     assert!(
         !plan
             .write
