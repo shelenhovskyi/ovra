@@ -168,3 +168,18 @@ async fn a_session_in_the_project_folder_starts_with_the_copies_folder_made() {
         asked()
     );
 }
+
+#[tokio::test]
+async fn the_git_history_every_copy_shares_counts_apart_once_there_are_copies() {
+    let f = fx(say()).await;
+    let objects = PathBuf::from(ROOT).join(".git").join("objects");
+    f.wt.put(&objects, "pack/one.pack", &"x".repeat(5000));
+    assert_eq!(copies(&f.core, "orchestration.copies").await.history, None);
+
+    let _worker = solo_task(&f).await;
+    let now = copies(&f.core, "orchestration.copies").await;
+    assert_eq!(
+        now.history.map(|h| (h.bytes, h.complete)),
+        Some((5000, true))
+    );
+}

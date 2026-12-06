@@ -111,6 +111,8 @@ export type Copies = {
   disk: DiskUsage | null;
   /** Tasks whose agents all stopped that still have a copy: the ones Clean up ends. */
   stopped: number;
+  /** The project's git history, which every copy reads and none holds again; absent without copies. */
+  history?: DiskUsage;
 };
 
 /** A project's copy made and set up ahead, which the next task takes (docs/specs/ready-copy.md). */

@@ -29,6 +29,8 @@ pub(super) async fn base(core: &Core, project: &ProjectId, worktrees_dir: &Path)
 
 /// How long counting all of a project's copies may walk.
 const BUDGET: Duration = Duration::from_secs(3);
+/// How long counting the git history they share may walk.
+const HISTORY_BUDGET: Duration = Duration::from_secs(1);
 
 /// The project's tasks whose agents all stopped and that still have a copy,
 /// by coordinator; then every copy still on disk.
@@ -68,6 +70,10 @@ fn find(core: &Core, project: &ProjectId) -> (Vec<SessionId>, Vec<PathBuf>) {
 pub(super) async fn view(core: &Core, project: &ProjectId) -> Result<Copies> {
     core.project_store().get(project)?;
     let (stopped, dirs) = find(core, project);
+    let history = match dirs.is_empty() {
+        true => None,
+        false => history(core, project).await,
+    };
     let disk = match core.orchestration_state().worktrees_dir {
         None => None,
         Some(_) => Some(count(core, dirs).await),
@@ -75,7 +81,17 @@ pub(super) async fn view(core: &Core, project: &ProjectId) -> Result<Copies> {
     Ok(Copies {
         disk,
         stopped: u32::try_from(stopped.len()).unwrap_or(u32::MAX),
+        history,
     })
+}
+
+/// The project's `.git/objects`: git keeps it once and every copy reads it
+/// from there, so no copy's own size holds it. A project whose `.git` is a
+/// file (a worktree or submodule itself) has no such folder and counts none.
+async fn history(core: &Core, project: &ProjectId) -> Option<DiskUsage> {
+    let objects = core.root(project).ok()?.join(".git").join("objects");
+    let usage = core.worktrees().usage(objects, HISTORY_BUDGET).await.ok()?;
+    (usage.bytes > 0).then_some(usage)
 }
 
 async fn count(core: &Core, dirs: Vec<PathBuf>) -> DiskUsage {

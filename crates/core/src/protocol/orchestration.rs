@@ -396,6 +396,11 @@ pub struct Copies {
     /// Tasks whose agents all stopped that still have a copy: the ones
     /// Clean up ends.
     pub stopped: u32,
+    /// The project's git history (`.git/objects`), which every copy reads
+    /// and none holds again; `None` without copies or when the project's
+    /// `.git` is not its own folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history: Option<DiskUsage>,
 }
 
 /// A project's copy made and set up ahead, which the next task takes
