@@ -28,3 +28,10 @@ git = { max-threads = 2 }
 [[profile.default.overrides]]
 filter = "package(ovra-worktree)"
 test-group = "git"
+
+# CI (`NEXTEST_PROFILE=ci`) tries a failed test once more. A test that
+# passes only on its second try is reported FLAKY in the run's summary and
+# in junit.xml (`flakyFailure`): it is a bug to fix, never a test to skip
+# (docs/testing.md). Locally a failure stays a failure.
+[profile.ci]
+retries = 1

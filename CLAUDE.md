@@ -228,6 +228,9 @@ The suite must stay fast; slow tests are bugs.
   Vitest after 1 s, Playwright after 10 s.
 - No `sleep` or fixed waits: use fake clocks (`tokio::time::pause`,
   `vi.useFakeTimers`) and wait on conditions.
+- A flaky test is a bug: find its cause and fix it, never skip, ignore or
+  loosen it. CI retries a failed Rust test once and marks it FLAKY
+  (`docs/testing.md`).
 - Test logic at the lowest level that can catch the bug: unit tests first,
   integration tests for crate seams, e2e only for user-visible flows.
 - Use fakes instead of real processes, network or agents. Share expensive

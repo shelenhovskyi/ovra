@@ -5,7 +5,7 @@ Usage: check_test_budgets.py SUITE [SUITE...]   (suites: rust, ui, ui-budget, e2
 Budgets live in scripts/test-budgets.json. Always prints the slowest tests so
 growth is visible before it becomes a failure. The rust and ui suites are
 measured in CPU time per test, so load from other work on the machine does not
-fail them: rust from target/nextest/default/cpu/<run>.tsv (written by
+fail them: rust from target/nextest/<profile>/cpu/<run>.tsv (written by
 scripts/test-cpu.sh, a nextest wrapper script), ui from `meta.cpuMs` (written
 by ui/src/test-setup.ts). The e2e suite is measured in wall time. A budget
 with `reports` takes each test's median over several runs (ui-budget), and a
@@ -14,6 +14,7 @@ that checks it for real.
 """
 
 import json
+import os
 import pathlib
 import statistics
 import sys
@@ -30,7 +31,8 @@ def rust(report):
     wall_only = sys.platform == "win32"  # the wrapper is a bash script
     if wall_only:
         CLOCKS["rust"] = "wall time"
-    cpu = {}  # nextest retries are off: one line per test
+    # One line per try: a test retried (the `ci` profile) keeps its last.
+    cpu = {}
     if cpu_file.exists():
         for line in cpu_file.read_text().splitlines():
             binary, test, ms = line.split("\t")
@@ -92,7 +94,8 @@ def check(suite):
     budget = BUDGETS[suite]
     runs = []
     for name in budget.get("reports") or [budget["report"]]:
-        report = ROOT / name
+        # nextest's profile (NEXTEST_PROFILE, `ci` in CI) names its folder.
+        report = ROOT / name.format(profile=os.environ.get("NEXTEST_PROFILE") or "default")
         if not report.exists():
             print(f"test-budget[{suite}]: report {name} missing", file=sys.stderr)
             return False

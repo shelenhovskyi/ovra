@@ -1,0 +1,40 @@
+# Flaky tests
+
+A test that sometimes fails on the same code is a bug, in the test or in
+Ovra. Find the cause and fix it. Never skip, ignore, quarantine or loosen a
+test to make CI green, and never add a sleep or a longer timeout to hide a
+race.
+
+## How CI shows them
+
+- Rust: CI runs nextest with the `ci` profile (`.config/nextest.toml`,
+  `NEXTEST_PROFILE=ci`), which tries a failed test once more. A test that
+  passed only on its second try is marked `FLAKY` in the run's summary and
+  as `flakyFailure` in `junit.xml`. The run stays green, so the rest of
+  the suite still reports, but the flaky test still has to be fixed.
+- Locally `just test` uses the default profile: a failure is a failure.
+
+## Finding the cause
+
+1. Read the failure in the CI log: the assertion's values usually name
+   the race (a millisecond apart, one row more, two events swapped).
+2. Run the one test many times. A flake that shows once in a few hundred
+   runs often shows under load: run several copies at once, for example
+   `seq 800 | xargs -P 16 -I{} <test binary> <test name> -q`.
+3. Count failures before and after the fix on the same machine.
+
+## Causes found so far
+
+- **Two clocks.** The core read the wall clock, and so did the test, a
+  moment apart. Under `tokio::time::pause` only tokio's clock stands
+  still. Check a wall-clock value against the span the test read before
+  and after, or give the code a clock the test controls.
+- **Order across spawned tasks.** Work handed to `spawn_blocking` or
+  `tokio::spawn` one item at a time can finish out of order. Code that
+  must keep order (events for extensions) keeps it itself.
+- **The OS adds output.** A pseudo-terminal echoes what is written into
+  it, even the newline and end-of-file portable-pty writes when its writer
+  is dropped. A terminal's input stays open until the terminal is closed.
+- **UI state read after its owner went away.** Svelte's `derived_inert`
+  warning fails e2e tests (`tests/e2e/test.ts`): a callback ran after the
+  component that owned its derived was destroyed.

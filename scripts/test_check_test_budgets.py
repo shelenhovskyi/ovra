@@ -3,10 +3,12 @@
 import contextlib
 import io
 import json
+import os
 import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import check_test_budgets as budgets  # noqa: E402
@@ -158,6 +160,26 @@ class RustSuite(unittest.TestCase):
         self.check()
         self.assertFalse(old.exists())
         self.assertTrue((pathlib.Path(self.dir.name) / "cpu" / "run1.tsv").exists())
+
+    def test_a_retried_test_counts_its_last_try(self):
+        nextest_report(
+            self.dir.name,
+            [("core", "flaky", 60), ("core", "flaky", 20)],
+            ("core", "flaky", 0.02, "<flakyFailure/>"),
+        )
+        ok, out, err = self.check()
+        self.assertTrue(ok, err)
+        self.assertIn("1 tests, 20 ms CPU time", out)
+
+    def test_reads_the_report_of_nextests_profile(self):
+        budgets.BUDGETS = {"rust": {"report": "{profile}/junit.xml", "total_ms": 100, "per_test_ms": 50}}
+        ci = pathlib.Path(self.dir.name) / "ci"
+        ci.mkdir()
+        nextest_report(ci, [("core", "t", 5)], ("core", "t", 0.01, ""))
+        with mock.patch.dict(os.environ, {"NEXTEST_PROFILE": "ci"}):
+            ok, out, err = self.check()
+        self.assertTrue(ok, err)
+        self.assertIn("1 tests, 5 ms", out)
 
 
 if __name__ == "__main__":
