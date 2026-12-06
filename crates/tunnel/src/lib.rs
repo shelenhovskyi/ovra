@@ -336,11 +336,14 @@ async fn watch(
     let drain = async { while read.recv().await.is_some() {} };
     tokio::select! {
         _ = child.wait() => {
-            // What a wrapper started goes with it. The group's id is not
-            // reused while any of it lives.
-            kill_group(group);
-            open.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
-            ended();
+            // Taken first, so a concurrent close no longer kills the group.
+            let ours = open.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
+            if ours.is_some() {
+                // What a wrapper started goes with it. The group's id is not
+                // reused while any of it lives.
+                kill_group(group);
+                ended();
+            }
         }
         _ = stopped => {
             kill_group(child.id());

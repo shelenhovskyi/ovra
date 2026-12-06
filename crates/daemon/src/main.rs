@@ -261,12 +261,28 @@ async fn serve() -> anyhow::Result<()> {
         }
     });
     axum::serve(listener, app)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
+        .with_graceful_shutdown(async move {
+            quit_signal().await;
+            tunnels.close_all();
         })
         .await?;
-    tunnels.close_all();
     Ok(())
+}
+
+/// Ctrl-C, or (on Unix) SIGTERM from `kill` or a service manager.
+async fn quit_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        if let Ok(mut term) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = term.recv() => {}
+            }
+            return;
+        }
+    }
+    let _ = tokio::signal::ctrl_c().await;
 }
 
 /// The services headless mode and `--stdio` share: everything but the
