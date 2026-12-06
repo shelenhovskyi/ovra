@@ -85,7 +85,8 @@ fn workspace_path(plist: &Path) -> Option<String> {
     (value.starts_with('/') && plain).then_some(value)
 }
 
-#[cfg(test)]
+// Xcode records absolute Unix paths, which a Windows temp folder is not.
+#[cfg(all(test, unix))]
 mod tests {
     use super::drop_derived;
     use crate::tests::put;

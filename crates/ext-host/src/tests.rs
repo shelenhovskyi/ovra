@@ -338,6 +338,11 @@ fn names_that_differ_only_in_case_are_refused() {
     let t = Test::new();
     let folder = t.csv("v1", "1.2.0");
     ok(fs::write(folder.join("view/Index.html"), ""));
+    // A file system that folds case (macOS, Windows) holds one name: nothing to refuse.
+    if names(&folder.join("view")) < 2 {
+        assert!(t.host.inspect(&folder).is_ok());
+        return;
+    }
     let refused = refusal(&t, &folder);
     assert!(
         refused.ends_with("two names that differ only in case"),
