@@ -19,6 +19,7 @@ use crate::origin::origin;
 use crate::snapshot::{self, Refs};
 
 mod audit;
+mod data;
 mod element;
 mod metrics;
 mod more;
@@ -92,6 +93,8 @@ struct State {
     /// origin they were set on: they end when the page leaves it.
     routes: Vec<ovra_core::services::Route>,
     routes_origin: Option<String>,
+    /// What the agent made the page believe, as the person's marks.
+    conditions: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -154,7 +157,7 @@ impl Page {
             session: self.owner.clone(),
             url: state.url.clone(),
             title: state.title.clone(),
-            conditions: Vec::new(),
+            conditions: state.conditions.clone(),
         }
     }
 

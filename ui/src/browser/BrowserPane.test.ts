@@ -438,6 +438,18 @@ describe("the agent browser", () => {
     expect(core.sent("browser.console")).toHaveLength(reads);
   });
 
+  it("marks the page while the agent's conditions hold", async () => {
+    const core = await setup();
+    const mark = () => $("[data-testid=browser-conditions]")?.textContent;
+    expect(mark()).toBeUndefined();
+    core.pages("s1", [{ ...PAGE, conditions: ["Slow 3G", "Dark"] }]);
+    await settle();
+    expect(mark()).toBe("Slow 3G · Dark");
+    core.pages("s1", [PAGE]);
+    await settle();
+    expect(mark()).toBeUndefined();
+  });
+
   it("stops hit tests when the pane hides in pick mode", async () => {
     const core = await setup();
     button("Pick")?.click();

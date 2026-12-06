@@ -111,6 +111,13 @@ impl Session {
         lock(&self.pages).clone()
     }
 
+    /// Tells the sink how an open page is now.
+    pub(crate) fn report(&self, page: &Page) {
+        if page.is_open() {
+            self.sink.page(page.info());
+        }
+    }
+
     pub(crate) fn page(&self, id: &PageId) -> Option<Arc<Page>> {
         lock(&self.pages).iter().find(|p| p.id == *id).cloned()
     }

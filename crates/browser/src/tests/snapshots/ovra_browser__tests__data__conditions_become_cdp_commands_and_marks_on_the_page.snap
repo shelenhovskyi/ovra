@@ -1,0 +1,21 @@
+---
+source: crates/browser/src/tests/data.rs
+expression: "s.sent(&[\"Network.\", \"Emulation.\", \"Browser.\"])"
+---
+[
+    "Network.emulateNetworkConditions {\"downloadThroughput\":50000.0,\"latency\":2000.0,\"offline\":false,\"uploadThroughput\":50000.0}",
+    "Emulation.setCPUThrottlingRate {\"rate\":4}",
+    "Emulation.setEmulatedMedia {\"features\":[{\"name\":\"prefers-color-scheme\",\"value\":\"dark\"},{\"name\":\"prefers-reduced-motion\",\"value\":\"reduce\"}]}",
+    "Emulation.setLocaleOverride {}",
+    "Emulation.setLocaleOverride {\"locale\":\"de-DE\"}",
+    "Emulation.setTimezoneOverride {\"timezoneId\":\"Asia/Tokyo\"}",
+    "Emulation.setGeolocationOverride {\"accuracy\":10,\"latitude\":50.5,\"longitude\":30.5}",
+    "Browser.grantPermissions {\"origin\":\"http://localhost:5173\",\"permissions\":[\"geolocation\"]}",
+    "Network.emulateNetworkConditions {\"downloadThroughput\":-1.0,\"latency\":0.0,\"offline\":false,\"uploadThroughput\":-1.0}",
+    "Emulation.setCPUThrottlingRate {\"rate\":1}",
+    "Emulation.setEmulatedMedia {\"features\":[{\"name\":\"prefers-color-scheme\",\"value\":\"\"},{\"name\":\"prefers-reduced-motion\",\"value\":\"\"}]}",
+    "Emulation.setLocaleOverride {}",
+    "Emulation.setTimezoneOverride {\"timezoneId\":\"\"}",
+    "Emulation.clearGeolocationOverride {}",
+    "Browser.resetPermissions {}",
+]

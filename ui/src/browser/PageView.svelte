@@ -370,6 +370,11 @@ $effect(() => {
       onclick={togglePick}>Pick</button
     >
     <span class="mode" class:controlling role="status" data-testid="browser-mode">{modeText}</span>
+    {#if page.conditions?.length}
+      <span class="conditions" title="The agent set these for this page" data-testid="browser-conditions"
+        >{page.conditions.join(" · ")}</span
+      >
+    {/if}
   </div>
   <!-- The page itself: keys and the pointer go to it while the person controls it, so it is an
        `application` that takes focus, which Svelte counts as non-interactive. -->
@@ -421,6 +426,14 @@ $effect(() => {
   }
   .mode,
   .waiting {
+    color: var(--text-2);
+    font-size: var(--fs-ui);
+  }
+  .conditions {
+    margin-inline-start: auto;
+    padding: 0 var(--sp-2);
+    border-radius: var(--radius-sm);
+    background: var(--s2);
     color: var(--text-2);
     font-size: var(--fs-ui);
   }

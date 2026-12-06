@@ -203,6 +203,28 @@ async fn chrome(mut peer: Peer, script: Script) {
             "Page.getLayoutMetrics" => {
                 json!({"cssVisualViewport": {"pageX": 0, "pageY": 100}, "cssContentSize": {"width": 1280, "height": 3000}})
             }
+            "Emulation.setTimezoneOverride" if m.params["timezoneId"] == "Foo/Bar" => {
+                let error = json!({"code": -32000, "message": "Invalid timezone ID"});
+                peer.write(json!({"id": m.id, "error": error})).await;
+                continue;
+            }
+            "Network.getResponseBody" => json!({ "body": "[1,2]", "base64Encoded": false }),
+            "Network.getRequestPostData" => json!({ "postData": "AAEC", "base64Encoded": true }),
+            "Network.getCookies" => json!({ "cookies": [
+                {"name": "sid", "value": "s3cret", "domain": "localhost", "path": "/", "expires": -1, "httpOnly": true, "secure": false, "sameSite": "Lax"},
+                {"name": "theme", "value": "dark", "domain": "localhost", "path": "/", "expires": -1, "httpOnly": false, "secure": false},
+            ]}),
+            "Network.setCookie" => json!({ "success": true }),
+            "DOMStorage.getDOMStorageItems" => {
+                json!({ "entries": [["cart", "[1]"], ["user", "a"]] })
+            }
+            "IndexedDB.requestDatabaseNames" => json!({ "databaseNames": ["shop"] }),
+            "IndexedDB.requestDatabase" => {
+                json!({ "databaseWithObjectStores": { "objectStores": [{"name": "items"}] } })
+            }
+            "IndexedDB.requestData" => json!({ "objectStoreDataEntries": [
+                {"primaryKey": {"type": "number", "value": 1}, "value": {"type": "object", "description": "Object"}},
+            ], "hasMore": false }),
             "Page.captureScreenshot" => {
                 json!({ "data": base64::engine::general_purpose::STANDARD.encode("png!") })
             }
@@ -732,6 +754,7 @@ fn profile_folders_get_random_private_names() {
     }
 }
 
+mod data;
 mod more;
 
 #[tokio::test]

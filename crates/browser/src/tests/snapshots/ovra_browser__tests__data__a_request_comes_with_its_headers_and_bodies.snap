@@ -1,0 +1,52 @@
+---
+source: crates/browser/src/tests/data.rs
+expression: whole
+---
+RequestDetail {
+    entry: NetworkEntry {
+        n: 1,
+        method: "POST",
+        url: "http://localhost:5173/api",
+        status: Some(
+            201,
+        ),
+        error: None,
+    },
+    resource: "Fetch",
+    sender: "http://localhost:5173/",
+    request_headers: [
+        (
+            "Content-Type",
+            "application/json",
+        ),
+    ],
+    response_headers: [
+        (
+            "content-type",
+            "application/json",
+        ),
+    ],
+    mime_type: "application/json",
+    started_ms: Some(
+        1765044000500,
+    ),
+    took_ms: Some(
+        250,
+    ),
+    request_body: Some(
+        Body {
+            text: "{\"a\":1}",
+            bytes: 7,
+            binary: false,
+            cut: false,
+        },
+    ),
+    response_body: Some(
+        Body {
+            text: "[1,2]",
+            bytes: 5,
+            binary: false,
+            cut: false,
+        },
+    ),
+}

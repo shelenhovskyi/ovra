@@ -15,8 +15,9 @@ use ovra_core::protocol::agents::SessionId;
 use ovra_core::protocol::browser::{BrowserRefusal, InputEvent, PageId, PageInfo, Pick};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
-    AuditFinding, BoxFuture, Browser, BrowserSink, ConsoleEntry, ElementRef, Inspected,
-    NetworkEntry, PageAction, PageMetrics, Result, Route, Sandbox, SandboxProfile, SandboxStatus,
+    AuditFinding, BoxFuture, Browser, BrowserSink, Conditions, ConsoleEntry, ElementRef, Inspected,
+    NetworkEntry, PageAction, PageMetrics, RequestDetail, Result, Route, Sandbox, SandboxProfile,
+    SandboxStatus, StorageOp,
 };
 
 mod cdp;
@@ -349,6 +350,33 @@ impl Browser for ChromiumBrowser {
     fn metrics(&self, page: &PageId) -> BoxFuture<'_, Result<PageMetrics>> {
         let page = self.page(page);
         Box::pin(async move { page?.metrics().await })
+    }
+
+    fn request(&self, page: &PageId, n: u64, bodies: bool) -> BoxFuture<'_, Result<RequestDetail>> {
+        let page = self.page(page);
+        Box::pin(async move { page?.request(n, bodies).await })
+    }
+
+    fn conditions(&self, page: &PageId, conditions: Conditions) -> BoxFuture<'_, Result<()>> {
+        let sessions: Vec<Arc<Session>> = lock(&self.sessions).values().cloned().collect();
+        let found = sessions
+            .iter()
+            .find_map(|s| s.page(page).map(|p| (s.clone(), p)))
+            .ok_or_else(|| {
+                ProtocolError::new(ErrorCode::NotFound, format!("page {} not found", page.0))
+            });
+        Box::pin(async move {
+            let (session, page) = found?;
+            page.conditions(conditions).await?;
+            // The person sees the marks on Preview.
+            session.report(&page);
+            Ok(())
+        })
+    }
+
+    fn storage(&self, page: &PageId, op: StorageOp) -> BoxFuture<'_, Result<String>> {
+        let page = self.page(page);
+        Box::pin(async move { page?.storage(op).await })
     }
 
     fn eval(&self, page: &PageId, script: String) -> BoxFuture<'_, Result<String>> {

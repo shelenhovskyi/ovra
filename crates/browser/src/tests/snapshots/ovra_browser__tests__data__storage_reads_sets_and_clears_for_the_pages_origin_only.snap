@@ -1,0 +1,33 @@
+---
+source: crates/browser/src/tests/data.rs
+expression: "(read, s.sent(&[\"Network.\", \"DOMStorage.\", \"IndexedDB.\", \"Storage.\"]))"
+---
+(
+    [
+        "[{\"domain\":\"localhost\",\"expires\":-1,\"http_only\":false,\"name\":\"theme\",\"path\":\"/\",\"same_site\":null,\"secure\":false,\"value\":\"dark\"}]",
+        "{\"cart\":\"[1]\",\"user\":\"a\"}",
+        "{\"shop\":[\"items\"]}",
+        "{\"more\":false,\"records\":[{\"key\":\"1\",\"value\":\"Object\"}]}",
+        "",
+        "",
+        "",
+        "",
+    ],
+    [
+        "Network.getCookies {\"urls\":[\"http://localhost:5173/\"]}",
+        "DOMStorage.enable {}",
+        "DOMStorage.getDOMStorageItems {\"storageId\":{\"isLocalStorage\":true,\"securityOrigin\":\"http://localhost:5173\"}}",
+        "IndexedDB.enable {}",
+        "IndexedDB.requestDatabaseNames {\"securityOrigin\":\"http://localhost:5173\"}",
+        "IndexedDB.requestDatabase {\"databaseName\":\"shop\",\"securityOrigin\":\"http://localhost:5173\"}",
+        "IndexedDB.enable {}",
+        "IndexedDB.requestData {\"databaseName\":\"shop\",\"indexName\":\"\",\"objectStoreName\":\"items\",\"pageSize\":50,\"securityOrigin\":\"http://localhost:5173\",\"skipCount\":0}",
+        "Network.setCookie {\"name\":\"k\",\"url\":\"http://localhost:5173/\",\"value\":\"v\"}",
+        "DOMStorage.enable {}",
+        "DOMStorage.setDOMStorageItem {\"key\":\"k\",\"storageId\":{\"isLocalStorage\":false,\"securityOrigin\":\"http://localhost:5173\"},\"value\":\"v\"}",
+        "Network.getCookies {\"urls\":[\"http://localhost:5173/\"]}",
+        "Network.deleteCookies {\"domain\":\"localhost\",\"name\":\"sid\",\"path\":\"/\"}",
+        "Network.deleteCookies {\"domain\":\"localhost\",\"name\":\"theme\",\"path\":\"/\"}",
+        "Storage.clearDataForOrigin {\"origin\":\"http://localhost:5173\",\"storageTypes\":\"indexeddb\"}",
+    ],
+)
