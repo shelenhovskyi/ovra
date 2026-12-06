@@ -154,6 +154,24 @@ fn failed_turn(core: &Core, error: &str) {
 
 const BUSY: &str = "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\"}}";
 
+/// Fails the idle session's turn with `BUSY` and checks that the retry it
+/// announces ends `wait` after the failure. The core reads the wall clock
+/// itself, which the paused test clock does not hold still, so its reading
+/// can be a millisecond past the test's: the end is checked against the
+/// clock read before the failure and after the event.
+async fn busy_retry(core: &Core, rx: &mut broadcast::Receiver<Event>, wait: u64) {
+    let before = now_ms();
+    failed_turn(core, BUSY);
+    let (until_ms, retry) = retry_event(rx).await;
+    let after = now_ms();
+    assert!(retry);
+    let until_ms = until_ms.expect("a retry has an end");
+    assert!(
+        (before + wait..=after + wait).contains(&until_ms),
+        "the retry ends at {until_ms}, not {wait} ms after the failure ({before}..={after})"
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_turn_the_busy_service_failed_is_tried_again_by_itself() {
     let core = core_with(ScriptedAgent::new(vec![vec![], vec![Step::Say("back")]]));
@@ -162,11 +180,7 @@ async fn a_turn_the_busy_service_failed_is_tried_again_by_itself() {
     ok(&core, start("go")).await;
     until(&mut rx, AgentStatus::Idle).await;
 
-    let before = now_ms();
-    failed_turn(&core, BUSY);
-    let (until_ms, retry) = retry_event(&mut rx).await;
-    assert!(retry);
-    assert_eq!(until_ms, Some(before + RETRY_AFTER_MS[0]));
+    busy_retry(&core, &mut rx, RETRY_AFTER_MS[0]).await;
     assert!(sessions(&core).await[0].wait_retry);
 
     tokio::time::advance(std::time::Duration::from_millis(RETRY_AFTER_MS[0])).await;
@@ -189,9 +203,7 @@ async fn tries_wait_longer_each_time_and_stop_after_the_last() {
     until(&mut rx, AgentStatus::Idle).await;
 
     for wait in RETRY_AFTER_MS {
-        let before = now_ms();
-        failed_turn(&core, BUSY);
-        assert_eq!(retry_event(&mut rx).await, (Some(before + wait), true));
+        busy_retry(&core, &mut rx, wait).await;
         // The person's Don't retry ends this wait; the next failure counts on.
         ok(
             &core,
