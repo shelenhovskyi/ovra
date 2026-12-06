@@ -52,10 +52,12 @@ import Side from "../side/Side.svelte";
 import { registerStatsCommands } from "../stats/commands";
 import { Connection } from "./connection.svelte";
 import { provideOvra } from "./context";
+import { registerGoBack } from "./go-back.svelte";
 import { rememberedProject, rememberProject, restoreProject } from "./last-project";
 import { listDrawer } from "./list-drawer.svelte";
 import { openProjects, showProject } from "./open-projects.svelte";
 import Splitter from "./Splitter.svelte";
+import SwipeHint from "./SwipeHint.svelte";
 import {
   CENTRE_MIN,
   dragList,
@@ -384,6 +386,12 @@ $effect(() => {
     registerViewSheets(workspace),
     registerStatsCommands(workspace),
     registerZoomCommands(!!transport.setZoom),
+    registerGoBack(workspace, {
+      shows: (view) =>
+        blocks.list.some((p) => p.id === view.project) &&
+        (view.selected === "coordinator" || sessions.byId.has(view.selected)),
+      showProject: (project) => showProject(transport, workspace, project),
+    }),
     registerCommand({
       id: "agents.history",
       title: "Earlier tasks",
@@ -403,6 +411,7 @@ $effect(() => {
 <!-- Registers Agent browser (Mod+Shift+B); the pane shows in the centre. -->
 <BrowserButton trigger={false} />
 <div class="list-shell" data-testid="list-shell">
+  <SwipeHint />
   {#if transport.remote}<LinkBanner remote={transport.remote} />{/if}
   <TopBar />
   <div

@@ -84,6 +84,11 @@ Settings > Agents > **Keep changes** switches to keeping each one yourself.
 [Keep, Discard and Undo](keep-and-undo.md) says what each choice does to
 your files.
 
+To go back to where you were (the Coordinator, a task, a tab of the side),
+swipe right with two fingers on a trackpad, press your mouse's back button,
+or press Cmd+[ (Ctrl+[). Swipe left, the forward button or Cmd+] (Ctrl+])
+goes forward again. Over an open file they walk the places in your files.
+
 ## When something goes wrong
 
 - **No sandbox** in a task's header means its commands run as you, without

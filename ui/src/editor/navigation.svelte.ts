@@ -38,11 +38,15 @@ function show(workspace: Target, place: Place): void {
   else workspace.openFile(path, mode);
 }
 
-/** A mouse's back and forward buttons. */
-const BUTTONS: Record<number, "back" | "forward"> = { 3: "back", 4: "forward" };
+/**
+ * Where the file's places are: over it a mouse's side buttons and a swipe go
+ * back and forward through them, elsewhere through the window's places
+ * (shell/go-back.svelte.ts).
+ */
+export const FILE_AREA = "#ovra-tabpanel";
 
-/** Records the places the window shows and registers Go back and Go forward; returns a function that stops. */
-export function registerNavigation(workspace: Target, target: Window = window): () => void {
+/** Records the places the window shows and registers Go back and Go forward in files; returns a function that stops. */
+export function registerNavigation(workspace: Target): () => void {
   const histories = new Map<ProjectId, NavigationHistory>();
   /** The open project's history; null on the start screen. */
   let active: NavigationHistory | null = null;
@@ -70,27 +74,17 @@ export function registerNavigation(workspace: Target, target: Window = window): 
   };
   const back = go("back");
   const forward = go("forward");
-  // The buttons also mean the browser's Back and Forward in a browser tab: never that.
-  const onButton = (event: MouseEvent): void => {
-    const direction = BUTTONS[event.button];
-    if (!direction) return;
-    event.preventDefault();
-    if (event.type === "mouseup" && !target.document.querySelector("[aria-modal='true']"))
-      (direction === "back" ? back : forward)();
-  };
-  target.addEventListener("mousedown", onButton);
-  target.addEventListener("mouseup", onButton);
   const unregister = [
     registerCommand({
       id: "editor.go_back",
-      title: "Go back",
+      title: "Go back in files",
       keys: BACK_KEYS,
       keywords: ["navigate", "previous location", "history"],
       run: back,
     }),
     registerCommand({
       id: "editor.go_forward",
-      title: "Go forward",
+      title: "Go forward in files",
       keys: FORWARD_KEYS,
       keywords: ["navigate", "next location", "history"],
       run: forward,
@@ -99,8 +93,6 @@ export function registerNavigation(workspace: Target, target: Window = window): 
   return () => {
     stop();
     if (report === visit) report = null;
-    target.removeEventListener("mousedown", onButton);
-    target.removeEventListener("mouseup", onButton);
     for (const off of unregister) off();
   };
 }

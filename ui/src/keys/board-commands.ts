@@ -3,7 +3,7 @@
 // areas that run them agree with each other and with Settings > Keyboard. The
 // area that owns a command registers it with `registerBoardCommand`:
 // `needs.next` in needs/, the `review.*` ones in review/, the `sheet.*` ones
-// in sheet/, `side.toggle` and `side.expand` in side/.
+// in sheet/, `side.toggle` and `side.expand` in side/, `go.*` in shell/go-back.svelte.ts.
 // Keys that stay with the commands they have: Mod+N `agents.new_session` (in
 // the list layout, the "Tell the Coordinator" box), Mod+K `palette.search`,
 // Mod+, `settings.open`. Esc is not a command: `escapeInnermost` below.
@@ -12,6 +12,9 @@ import type { Workspace } from "../shell/workspace.svelte";
 import { type Command, registerCommand } from "./commands";
 
 export const BOARD_COMMANDS = {
+  // In the editor Mod+[ and Mod+] indent, as in other editors; files keep their own Go back keys.
+  "go.back": { title: "Go back", keys: "Mod+[", category: "Go" },
+  "go.forward": { title: "Go forward", keys: "Mod+]", category: "Go" },
   "needs.next": { title: "Next task that needs you", keys: "Mod+J", category: "Go" },
   "needs.next_part": { title: "Next part of this task that needs you", keys: "Alt+J", category: "Go" },
   "review.keep": { title: "Keep changes", keys: "Mod+Shift+K", where: "Review", category: "Review" },

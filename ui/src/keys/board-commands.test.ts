@@ -22,6 +22,8 @@ it("binds the board's commands by physical key, with stand-ins in a browser tab"
     ["sheet.close", undefined],
     ["review.discard", undefined],
     ["side.expand", "Mod+Shift+Enter"],
+    ["go.back", "Mod+["],
+    ["go.forward", "Mod+]"],
     ["review.keep", "Mod+Shift+K"],
     ["review.next_file", "Alt+ArrowDown"],
     ["needs.next_part", "Alt+J"],
@@ -39,6 +41,7 @@ it("binds the board's commands by physical key, with stand-ins in a browser tab"
   keydown({ key: "\u0412", code: "KeyD", metaKey: true, shiftKey: true });
   keydown({ key: "ArrowDown", code: "ArrowDown", altKey: true });
   keydown({ key: "ArrowUp", code: "ArrowUp", altKey: true });
+  keydown({ key: "\u0445", code: "BracketLeft", metaKey: true });
   // Not Keep: no bare letters, and Mod+K is the palette's.
   keydown({ key: "k", code: "KeyK" });
   keydown({ key: "k", code: "KeyK", metaKey: true });
@@ -49,6 +52,7 @@ it("binds the board's commands by physical key, with stand-ins in a browser tab"
     "review.show_changes",
     "review.next_file",
     "review.prev_file",
+    "go.back",
   ]);
   uninstall();
 

@@ -119,24 +119,11 @@ describe("navigation", () => {
     expect(workspace.openPath).toBe("a.ts");
   });
 
-  it("goes back and forward on the mouse's side buttons and on Alt+Left and Alt+Right", () => {
+  it("goes back and forward on Alt+Left and Alt+Right", () => {
     const workspace = setup();
     cleanups.push(installKeybindings(window, false, false));
     open(workspace, "a.ts");
     open(workspace, "b.ts");
-    const mouse = (button: number) => {
-      const down = new MouseEvent("mousedown", { button, bubbles: true, cancelable: true });
-      const up = new MouseEvent("mouseup", { button, bubbles: true, cancelable: true });
-      document.body.dispatchEvent(down);
-      document.body.dispatchEvent(up);
-      flushSync();
-      return down.defaultPrevented && up.defaultPrevented;
-    };
-    expect(mouse(3)).toBe(true);
-    expect(workspace.openPath).toBe("a.ts");
-    expect(mouse(4)).toBe(true);
-    expect(workspace.openPath).toBe("b.ts");
-    expect(mouse(0)).toBe(false);
     const key = (code: string) =>
       document.body.dispatchEvent(
         new KeyboardEvent("keydown", { key: code, code, altKey: true, bubbles: true, cancelable: true }),
