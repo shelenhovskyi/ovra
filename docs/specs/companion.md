@@ -123,10 +123,16 @@ Task (workers, Keep and its Undo, Approve plan), Coordinator (the
 project's conversation, a box to tell it something, Start or Not now on a
 task it proposed; a task it starts from the phone runs at the project's
 level, but never at Bypass: Full access then, Auto once it lands; ADR
-0032), Computer (keep awake, agents against the cap, Forget this phone).
+0032), Computer (keep awake, agents against the cap, Stop all tasks,
+notifications and quiet hours, Forget this phone).
 From the phone the Coordinator box takes plain text only: the task gets
-the project's level (capped as above) and account, whatever the request
-names. A phone message that asks the Coordinator to go on with stopped
+the project's level (capped as above) and account. The phone may ask for a
+level (its "Ask first" button asks for Ask first); the task gets the lower
+of that and the capped level, so a phone can make a task ask more, never
+less (`companion::lower`). Start on a proposal takes the capped level, as
+on the computer, where the box's choices are not kept for a proposal
+either. Stop all tasks is `agents.stop` for each session that works or
+waits, which the phone could already do one by one. A phone message that asks the Coordinator to go on with stopped
 work continues each session at its own level, Bypass included, as on the
 computer (ADR 0032, item 17): the person gave that level at the computer,
 and going on raises nothing. The Coordinator's own follow-up after a
@@ -139,8 +145,8 @@ and `mobile.webmanifest`. The phone's own requests are answered by the
 listener and never reach the core, so they live in `crates/remote`
 (`src/phone.rs`) and `ui/src/mobile/phone.svelte.ts`, not in the protocol:
 `phone.forget` (this device only, then the socket closes), `phone.push_key`
-(`{key}`, the VAPID public key) and `phone.push_subscribe {subscription |
-null}`. After an answer the phone shows the same agent's next request,
+(`{key}`, the VAPID public key), `phone.push_subscribe {subscription |
+null}` and `phone.quiet {quiet?}` (quiet hours, section 6). After an answer the phone shows the same agent's next request,
 never another agent's. Home does not use Focus's view model yet
 (follow-up).
 
@@ -160,6 +166,16 @@ and `review` from `review.requested`, which the core emits once per
 `request_review` (never from `review.changed`, which comes for every file
 change, Keep and Discard too). Home lists that work
 under Ready for review; its task screen has Keep.
+
+Quiet hours (2026-12-06): a phone keeps a nightly window without pushes
+on the computer, per device, with `phone.quiet {quiet: {from, to, offset}
+| null}` (minutes after the phone's midnight, and its minutes east of
+UTC; without `quiet` it answers the window kept). The computer holds
+them because a browser must show every push it gets, so silence has to
+start at the sender. The phone sends its offset again whenever it loads,
+so the window follows a new time zone or summer time. In the window no
+push goes; once it ends, one push says what came first, unless the phone
+was opened since or is open now.
 
 Home Screen: on an iPhone, push works only in the Home Screen app, and
 that app keeps its own storage, apart from Safari's, so a pairing made in

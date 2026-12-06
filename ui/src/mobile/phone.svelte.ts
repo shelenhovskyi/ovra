@@ -3,6 +3,7 @@
 // this only reads it back.
 
 import { SvelteMap } from "svelte/reactivity";
+import { isBusy } from "../agents/status";
 import { ApprovalQueue } from "../approvals/queue.svelte";
 import { changeNote } from "../coordinator/questions";
 import { type CoordinatorThreads, coordinatorThread } from "../coordinator/thread.svelte";
@@ -34,9 +35,28 @@ export type PushSubscriptionJson = { endpoint: string; keys: { p256dh: string; a
 type PhoneRequest =
   | { method: "phone.forget" }
   | { method: "phone.push_key" }
-  | { method: "phone.push_subscribe"; params: { subscription: PushSubscriptionJson | null } };
+  | { method: "phone.push_subscribe"; params: { subscription: PushSubscriptionJson | null } }
+  | { method: "phone.quiet"; params?: { quiet: QuietHours | null } };
 
-type PhoneResult<R extends PhoneRequest> = R extends { method: "phone.push_key" } ? { key: string } : null;
+type PhoneResult<R extends PhoneRequest> = R extends { method: "phone.push_key" }
+  ? { key: string }
+  : R extends { method: "phone.quiet"; params: object }
+    ? null
+    : R extends { method: "phone.quiet" }
+      ? { quiet: QuietHours | null }
+      : null;
+
+/**
+ * A nightly window without pushes, in minutes after the phone's own
+ * midnight; `offset` is the phone's minutes east of UTC, which the computer
+ * needs to know when that is.
+ */
+export type QuietHours = { from: number; to: number; offset: number };
+
+/** This phone's minutes east of UTC now. */
+export function utcOffset(date = new Date()): number {
+  return -date.getTimezoneOffset();
+}
 
 export function errorText(err: unknown): string {
   if (err instanceof CoreError) return err.error.message;
@@ -60,6 +80,8 @@ export class Phone {
   readonly boards = new SvelteMap<TaskId, BoardEntry[]>();
   /** Each project's Coordinator conversation, as the desktop keeps it; loaded once its screen opens. */
   readonly coordinator: CoordinatorThreads;
+  /** This phone's quiet hours, as the computer keeps them; `undefined` until read. */
+  quiet = $state<QuietHours | null | undefined>(undefined);
   error = $state<string | null>(null);
   loaded = $state(false);
 
@@ -102,6 +124,7 @@ export class Phone {
       this.tasks = lists.flatMap((l) => l.tasks);
       this.reviews = lists.flatMap((l) => l.reviews);
       for (const id of this.transcripts.keys()) void this.loadTranscript(id);
+      void this.loadQuiet();
       this.error = null;
       this.loaded = true;
     } catch (err) {
@@ -205,9 +228,19 @@ export class Phone {
     if (!entries.some((e) => e.id === entry.id)) this.boards.set(task, [...entries, entry]);
   }
 
-  /** Tells `project`'s Coordinator `text`: it answers, or starts a task for it (never at Bypass from a phone). */
-  tell(project: ProjectId, text: string): Promise<boolean> {
-    return this.run(() => this.transport.call({ method: "coordinator.send", params: { project, text } }));
+  /**
+   * Tells `project`'s Coordinator `text`: it answers, or starts a task for
+   * it (never at Bypass from a phone). With `askFirst` the task asks before
+   * each step; the computer never lets a phone ask for more than the
+   * project gives.
+   */
+  tell(project: ProjectId, text: string, askFirst = false): Promise<boolean> {
+    return this.run(() =>
+      this.transport.call({
+        method: "coordinator.send",
+        params: askFirst ? { project, text, access: "ask_first" } : { project, text },
+      }),
+    );
   }
 
   /** Starts the task the Coordinator proposed for the person's line `reply_to`. */
@@ -252,6 +285,37 @@ export class Phone {
   /** Ends the session. */
   stop(session: SessionId): Promise<boolean> {
     return this.run(() => this.transport.call({ method: "agents.stop", params: { session } }));
+  }
+
+  /** Ends every session that works or waits now, in every project; how many, or null when one did not stop. */
+  async stopAll(): Promise<number | null> {
+    const busy = this.sessions.filter((s) => isBusy(s.status));
+    const results = await Promise.allSettled(
+      busy.map((s) => this.transport.call({ method: "agents.stop", params: { session: s.id } })),
+    );
+    const failed = results.find((r) => r.status === "rejected");
+    this.error = failed ? errorText(failed.reason) : null;
+    return failed ? null : busy.length;
+  }
+
+  /** Reads the quiet hours, and moves them with the phone when its time zone or summer time changed. */
+  private async loadQuiet(): Promise<void> {
+    try {
+      const { quiet } = await this.phoneCall({ method: "phone.quiet" });
+      this.quiet = quiet;
+      if (quiet && quiet.offset !== utcOffset()) await this.setQuiet({ ...quiet, offset: utcOffset() });
+    } catch {
+      // An older computer without quiet hours: the switch stays hidden.
+      this.quiet = undefined;
+    }
+  }
+
+  /** Keeps `quiet` on the computer, or turns quiet hours off with null. */
+  setQuiet(quiet: QuietHours | null): Promise<boolean> {
+    return this.run(async () => {
+      await this.phoneCall({ method: "phone.quiet", params: { quiet } });
+      this.quiet = quiet;
+    });
   }
 
   setMode(mode: KeepAwakeMode): Promise<boolean> {

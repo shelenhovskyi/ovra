@@ -17,7 +17,7 @@ import ApprovalCard from "./ApprovalCard.svelte";
 import CoordinatorScreen from "./Coordinator.svelte";
 import { memoryStore } from "./identity";
 import { pairLink } from "./pair";
-import { Phone } from "./phone.svelte";
+import { Phone, utcOffset } from "./phone.svelte";
 import { pushSupport } from "./push";
 import QuestionCard from "./QuestionCard.svelte";
 import { parseRoute } from "./route";
@@ -542,4 +542,42 @@ it("tells the Coordinator, starts what it proposed, keeps work, undoes it and ap
   flushSync();
   expect(target.querySelector("[data-testid=plan-ready]")).toBeNull();
   target.remove();
+});
+
+it("stops every working task, asks a task to ask first, and moves quiet hours with the phone's clock", async () => {
+  const { transport, sent } = fake([
+    session("a", "working"),
+    session("b", "idle"),
+    session("c", "waiting_for_approval"),
+  ]);
+  // Set an hour east of here, as after a flight or a change to summer time.
+  let kept: unknown = { from: 23 * 60, to: 8 * 60, offset: utcOffset() + 60 };
+  const core = transport.call;
+  transport.call = ((request: Request) => {
+    if ((request.method as string) !== "phone.quiet") return core(request);
+    sent.push(request);
+    const asked = (request as unknown as { params?: { quiet: unknown } }).params;
+    if (!asked) return Promise.resolve({ quiet: kept });
+    kept = asked.quiet;
+    return Promise.resolve(null);
+  }) as Transport["call"];
+  const phone = new Phone(transport);
+  await vi.waitFor(() => expect(phone.quiet).toEqual({ from: 23 * 60, to: 8 * 60, offset: utcOffset() }));
+  expect(kept).toEqual(phone.quiet);
+
+  expect(await phone.stopAll()).toBe(2);
+  expect(sent.filter((r) => r.method === "agents.stop").map((r) => r.params)).toEqual([
+    { session: "a" },
+    { session: "c" },
+  ]);
+
+  await phone.tell("p1", "Fix the login", true);
+  expect(sent.at(-1)).toEqual({
+    method: "coordinator.send",
+    params: { project: "p1", text: "Fix the login", access: "ask_first" },
+  });
+
+  expect(await phone.setQuiet(null)).toBe(true);
+  expect(kept).toBeNull();
+  expect(phone.quiet).toBeNull();
 });
