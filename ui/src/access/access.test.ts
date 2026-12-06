@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { callLine, verbOf } from "../audit/describe";
-import type { AuditEntry, DecidedBy, SessionInfo } from "../lib/protocol";
+import type { AuditEntry, DecidedBy, ExtRow, SessionInfo } from "../lib/protocol";
 import { byReason, didAlone } from "./did-alone";
 import {
   hereOf,
@@ -20,6 +20,7 @@ import {
   alsoRuns,
   confirmLabel,
   didAloneLead,
+  extensionsLeave,
   type Here,
   leaves,
   levelLine,
@@ -149,6 +150,35 @@ describe("words", () => {
       "Agents' commands reach only the sites under Network and the agent's company. Ovra refuses the rest and logs it. A task with Full access can reach any site.",
     );
     expect(sites(MAC)).toBe("This Mac has no sandbox, so an agent's command can reach any site.");
+  });
+
+  it("list each background extension on here with its hosts and events", () => {
+    const row: ExtRow = {
+      id: "acme.time",
+      name: "Time",
+      version: "1",
+      description: "",
+      sentences: [],
+      on: true,
+      off_here: false,
+      state: "ready",
+      needs_sandbox: false,
+      unsandboxed: false,
+    };
+    expect(
+      extensionsLeave([
+        { ...row, background: { events: ["file.saved", "task.ended"], hosts: ["api.wakatime.com"] } },
+        { ...row, id: "acme.quiet", name: "Quiet", background: { events: ["task.started"], hosts: [] } },
+        { ...row, id: "acme.off", name: "Off", on: false, background: { events: ["task.started"], hosts: [] } },
+        { ...row, id: "acme.csv", name: "CSV" },
+      ]),
+    ).toEqual([
+      {
+        title: "Extension Time",
+        line: "Sends what happened to api.wakatime.com when you save a file or when a task ends.",
+      },
+      { title: "Extension Quiet", line: "Gets what happened when a task starts. In the sandbox it reaches no site." },
+    ]);
   });
 
   it("say what saved answers do", () => {

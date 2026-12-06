@@ -177,7 +177,7 @@ function line(row: ExtRow): string {
 {/snippet}
 
 <!-- Without a sandbox an extension's programs run only by this choice; the risk is said where it is made. -->
-{#snippet runWithout(checked: boolean, change: (on: boolean) => void)}
+{#snippet runWithout(checked: boolean, wide: boolean, change: (on: boolean) => void)}
   <div class="xrow">
     <label class="text" for="ext-unsandboxed">Run without the sandbox</label>
     <input
@@ -190,7 +190,9 @@ function line(row: ExtRow): string {
     />
   </div>
   <p class="note" data-testid="ext-needs-sandbox">
-    Its programs run with your rights: they can read and change your files, .env included, and use the network.
+    {wide
+      ? "Its program runs with your rights: it can read and change your files, .env included, and reach any site."
+      : "Its programs run with your rights: they can read and change your files, .env included, and use the network."}
     Or turn on the sandbox in <button type="button" class="link" onclick={() => openSettings("access")}>Access</button>.
   </p>
 {/snippet}
@@ -201,7 +203,7 @@ function line(row: ExtRow): string {
     {#if page.state === "ready"}
       {@render brings(page.sentences, page.description)}
       {#if page.needs_sandbox}
-        {@render runWithout(page.unsandboxed, (on) => void setUnsandboxed(ext, on))}
+        {@render runWithout(page.unsandboxed, !!page.background, (on) => void setUnsandboxed(ext, on))}
       {/if}
       {#if page.screens_off}
         <p class="note" data-testid="ext-screens-off">
@@ -239,7 +241,7 @@ function line(row: ExtRow): string {
     <div class="box" data-testid="ext-picked">
       {@render brings(seen.sentences, seen.description)}
       {#if seen.needs_sandbox}
-        {@render runWithout(picked.unsandboxed, (on) => {
+        {@render runWithout(picked.unsandboxed, !!seen.background, (on) => {
           if (picked) picked.unsandboxed = on;
         })}
       {/if}

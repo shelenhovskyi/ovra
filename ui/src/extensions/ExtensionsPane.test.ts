@@ -228,6 +228,23 @@ it("the Add sheet offers Run without the sandbox, off until the person turns it 
   expect(t.sent("ext.add")).toEqual([{ folder: "/home/a/csv", hash: "ab12", unsandboxed: true }]);
 });
 
+it("a background command's risk is wider: it can reach any site", async () => {
+  const background = { events: ["file.saved" as const], hosts: ["api.wakatime.com"] };
+  const wide =
+    "Its program runs with your rights: it can read and change your files, .env included, and reach any site. Or turn on the sandbox in Access.";
+  const said = (t: ReturnType<typeof show>) =>
+    t.q("[data-testid=ext-needs-sandbox]")?.textContent?.replace(/\s+/g, " ").trim();
+  const page = show({ rows: [{ ...CSV, needs_sandbox: true, background }] });
+  await settle();
+  await page.click("[data-ext='acme.csv-table'] .open");
+  expect(said(page)).toBe(wide);
+  cleanup?.();
+  const add = show({ rows: [], seen: { ...SEEN, needs_sandbox: true, background } });
+  await settle();
+  await add.click("[data-testid=ext-add-folder]");
+  expect(said(add)).toBe(wide);
+});
+
 it("an extension's page is titled by Settings, one way back, and keeps the focus", async () => {
   const { settings } = await import("../settings/panes.svelte");
   const t = show();

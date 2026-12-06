@@ -5,7 +5,7 @@
 // says "never" or "nothing" about a check Ovra makes on what the agent names
 // when no sandbox backs it.
 
-import type { AccessLevel } from "../lib/protocol";
+import type { AccessLevel, ExtEventName, ExtRow } from "../lib/protocol";
 
 /** Where the agents run: in a sandbox the core trusts, or not; `computer` names the machine ("this Mac"). */
 export type Here = { sandbox: boolean; computer: string };
@@ -193,6 +193,33 @@ export function leaves(here: Here): { title: string; line: string }[] {
       line: "It asks your project's git remote for new commits now and then. It sends no usage data.",
     },
   ];
+}
+
+const EXT_WHEN: Record<ExtEventName, string> = {
+  "file.saved": "when you save a file",
+  "task.started": "when a task starts",
+  "task.ended": "when a task ends",
+};
+
+/** "a", "a and b", "a, b and c". */
+function joined(items: string[], and: string): string {
+  return items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} ${and} ${items[items.length - 1]}`;
+}
+
+/** Below "What leaves this computer": each background extension on here, with its hosts and events. */
+export function extensionsLeave(rows: ExtRow[]): { title: string; line: string }[] {
+  return rows.flatMap((row) => {
+    const bg = row.background;
+    if (!bg || !row.on || row.off_here) return [];
+    const when = joined(
+      bg.events.map((e) => EXT_WHEN[e]),
+      "or",
+    );
+    const line = bg.hosts.length
+      ? `Sends what happened to ${joined(bg.hosts, "and")} ${when}.`
+      : `Gets what happened ${when}. In the sandbox it reaches no site.`;
+    return [{ title: `Extension ${row.name}`, line }];
+  });
 }
 
 /** Under that list where no sandbox backs it. */

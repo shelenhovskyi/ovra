@@ -31,13 +31,22 @@ it("on a Mac without a sandbox: says so, asks for the yes to levels apart from s
   core.suggested.add("p1");
   const sandbox = { state: "unavailable", reason: "The macOS sandbox has not been tested yet." };
   const report = { agents: [], git: { state: "skipped" }, gh: { state: "skipped" }, sandbox };
+  const time = {
+    id: "acme.time",
+    name: "Time",
+    on: true,
+    off_here: false,
+    background: { events: ["file.saved"], hosts: ["api.wakatime.com"] },
+  };
   const transport: Transport = {
     call: ((request: Request): Promise<unknown> =>
       request.method.startsWith("policy.")
         ? core.call(request)
         : request.method === "setup.check"
           ? Promise.resolve({ type: "setup.report", data: report })
-          : new Promise(() => {})) as unknown as Transport["call"],
+          : request.method === "ext.list"
+            ? Promise.resolve({ type: "ext.list", data: [time] })
+            : new Promise(() => {})) as unknown as Transport["call"],
     onEvent: (listener) => core.onEvent(listener),
     onStatus: (listener) => core.onStatus(listener),
   };
@@ -64,6 +73,7 @@ it("on a Mac without a sandbox: says so, asks for the yes to levels apart from s
   expect($("access-everything-else")?.textContent).toContain("Everything else on this computer");
   // What leaves the computer is said once, with what no sandbox means for sites (LAW-1).
   expect($("access-leaves")?.textContent).toContain("It asks your project's git remote for new commits now and then.");
+  expect($("access-leaves")?.textContent).toContain("Sends what happened to api.wakatime.com when you save a file.");
   expect($("access-leaves")?.textContent).toContain(
     "This Mac has no sandbox, so an agent's command can reach any site.",
   );

@@ -11,7 +11,7 @@
 import { untrack } from "svelte";
 import { announce } from "../kit/announce.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
-import type { AccessLevel, PersonEnvSwitches } from "../lib/protocol";
+import type { AccessLevel, ExtRow, PersonEnvSwitches } from "../lib/protocol";
 import { foldersOf } from "../policy/folders";
 import { ProjectPolicy, reason } from "../policy/policy.svelte";
 import { openSettings } from "../settings/commands";
@@ -29,6 +29,7 @@ import {
   commandsReach,
   commandsRow,
   EVERYTHING_ELSE,
+  extensionsLeave,
   LEVEL_NAMES,
   leaves,
   levelsSwitch,
@@ -121,6 +122,18 @@ $effect(() =>
     );
   }),
 );
+
+/** Extensions, for the background ones among what leaves this computer. */
+let exts = $state<ExtRow[]>([]);
+$effect(() => {
+  const project = workspace.project?.id;
+  untrack(() => {
+    void transport.call({ method: "ext.list", params: project ? { project } : {} }).then(
+      ({ data }) => (exts = data),
+      () => undefined,
+    );
+  });
+});
 
 async function setEnv(change: Partial<PersonEnvSwitches>): Promise<void> {
   if (!env) return;
@@ -283,7 +296,7 @@ function log(): void {
     <details data-testid="access-leaves">
       <summary><h3>What leaves this computer</h3></summary>
       <div class="box">
-        {#each leaves(here) as row (row.title)}
+        {#each [...leaves(here), ...extensionsLeave(exts)] as row (row.title)}
           <div class="row"><span class="text"><strong>{row.title}</strong><span class="line">{row.line}</span></span></div>
         {/each}
       </div>
