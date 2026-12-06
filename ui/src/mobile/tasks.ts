@@ -35,6 +35,8 @@ export type TaskSource = {
 export type PhoneTask = {
   /** The session the task's screen opens on: its coordinator, or its one agent. */
   lead: SessionId;
+  /** The project it works in. */
+  project: string | undefined;
   task: Task | null;
   /** The lead first, then its workers. */
   sessions: SessionId[];
@@ -142,6 +144,14 @@ export function phrase(status: AgentStatus): string {
   }
 }
 
+/** "+12 −3 · 2 files": what a task changed. */
+export function changes(reviews: readonly ReviewItem[]): string {
+  const changed = reviews.flatMap((r) => r.files);
+  const added = changed.reduce((n, f) => n + f.additions, 0);
+  const removed = changed.reduce((n, f) => n + f.deletions, 0);
+  return `+${added} −${removed} · ${files(changed.length)}`;
+}
+
 /** "1 file" or "4 files". */
 export function files(count: number): string {
   return count === 1 ? "1 file" : `${count} files`;
@@ -173,19 +183,17 @@ function build(source: TaskSource, lead: SessionId, ids: SessionId[], task: Task
   const over = shown === "kept" || shown === "discarded" || shown === "no-changes";
   return {
     lead,
+    project: leadInfo?.project ?? task?.project,
     task,
     sessions: ids,
     title: leadInfo?.title || "Task",
     kind,
     word: shown,
     needs,
-    note: withProject(
-      source,
+    note:
       !asking.length && questions.length
         ? `${questions.length} ${questions.length === 1 ? "question" : "questions"}`
         : note(kind, asking, reviews, kinds),
-      leadInfo?.project ?? task?.project,
-    ),
     code: kind === "needs-you" && first ? verbAndObject(describeTool(first.tool, first.input, first.call)).object : "",
     asking,
     reviews,
@@ -208,14 +216,12 @@ function note(
     case "working": {
       const busy = kinds.filter((x) => x.kind === "working");
       if (kinds.length > 1) return `${busy.length} of ${kinds.length} working`;
-      return busy[0] ? phrase(busy[0].s.status) : "Working";
+      // The row's word already says "Working": the note adds only what differs.
+      const said = busy[0] ? phrase(busy[0].s.status) : "";
+      return said === "Working" ? "" : said;
     }
-    case "ready": {
-      const changed = reviews.flatMap((r) => r.files);
-      const added = changed.reduce((n, f) => n + f.additions, 0);
-      const removed = changed.reduce((n, f) => n + f.deletions, 0);
-      return `+${added} −${removed} · ${files(changed.length)}`;
-    }
+    case "ready":
+      return changes(reviews);
     case "failed": {
       const failed = kinds.find((x) => x.kind === "failed");
       return failed ? phrase(failed.s.status) : "Failed";
@@ -224,12 +230,4 @@ function note(
       // The word says it: Kept, Discarded or Stopped.
       return "";
   }
-}
-
-/** The project's name is added only when the phone sees more than one. */
-function withProject(source: TaskSource, text: string, project: string | undefined): string {
-  if (source.projects.length < 2 || !project) return text;
-  const name = source.projects.find((p) => p.id === project)?.name;
-  if (!name) return text;
-  return text ? `${text} · ${name}` : name;
 }

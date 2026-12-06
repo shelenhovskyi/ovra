@@ -2,6 +2,9 @@
 // The phone app: pairs once, then connects with its key and shows the
 // screen the URL's hash names.
 import { onDestroy } from "svelte";
+import { waitingTasks } from "../needs/queue";
+import Ask from "./Ask.svelte";
+import { loadSeen, saveSeen, seenNow } from "./away";
 import Computer from "./Computer.svelte";
 import Coordinator from "./Coordinator.svelte";
 import Home from "./Home.svelte";
@@ -10,9 +13,13 @@ import Pair from "./Pair.svelte";
 import { pairLink, pairSecret } from "./pair";
 import { Phone } from "./phone.svelte";
 import { homeScreen as browserHomeScreen } from "./push";
-import { parseRoute } from "./route";
+import Review from "./Review.svelte";
+import { parseRoute, tabOf } from "./route";
 import { connectPhone, type RawSocket, socketUrl } from "./socket";
+import TabBar from "./TabBar.svelte";
 import Task from "./Task.svelte";
+import Tasks from "./Tasks.svelte";
+import { phoneNeeds, phoneTasks } from "./tasks";
 
 let {
   store,
@@ -90,21 +97,55 @@ async function paired(next: Identity): Promise<void> {
 }
 
 const route = $derived(parseRoute(hash));
+const tab = $derived(tabOf(route));
+
+/** What was ready or over when the app was last put away, for "Since you left". */
+let seen = $state(loadSeen());
+$effect(() => {
+  const current = phone;
+  if (!current) return;
+  const hide = () => {
+    if (document.visibilityState !== "hidden" || !current.loaded) return;
+    seen = seenNow(phoneTasks(current), Date.now());
+    saveSeen(seen);
+  };
+  document.addEventListener("visibilitychange", hide);
+  return () => document.removeEventListener("visibilitychange", hide);
+});
+
+// The app fills what the keyboard leaves of the screen: the reply box stays
+// above it, and the page itself never scrolls (each screen scrolls its body).
+$effect(() => {
+  const view = window.visualViewport;
+  if (!view) return;
+  const root = document.documentElement;
+  const resize = () => {
+    root.style.setProperty("--vvh", `${view.height}px`);
+    root.style.setProperty("--vvtop", `${view.offsetTop}px`);
+  };
+  resize();
+  view.addEventListener("resize", resize);
+  view.addEventListener("scroll", resize);
+  return () => {
+    view.removeEventListener("resize", resize);
+    view.removeEventListener("scroll", resize);
+  };
+});
 </script>
 
 <main>
   {#if identity === "loading"}
     <p class="center" role="status">Loading…</p>
   {:else if secret && (identity === null || identity === "gone")}
-    <Pair
+    <div class="page"><Pair
       {origin}
       {secret}
       {post}
       onPaired={paired}
       homeScreenFirst={homeScreen.appleMobile && !homeScreen.standalone}
-    />
+    /></div>
   {:else if identity === null || identity === "gone"}
-    <section class="center" aria-labelledby="unpaired">
+    <section class="page center" aria-labelledby="unpaired">
       <h1 id="unpaired">{identity === "gone" ? "This phone is no longer paired" : "Pair this phone first"}</h1>
       <p>On your computer, open Settings, then Phone, and choose Add a phone. Scan the code with this phone's camera.</p>
       {#if homeScreen.standalone && homeScreen.appleMobile}
@@ -119,25 +160,46 @@ const route = $derived(parseRoute(hash));
   {:else if phone}
     {#if route.screen === "task"}
       <Task {phone} session={route.session} />
+    {:else if route.screen === "ask"}
+      <Ask {phone} request={route.request} />
+    {:else if route.screen === "review"}
+      <Review {phone} session={route.session} />
+    {:else if route.screen === "tasks"}
+      <Tasks {phone} />
     {:else if route.screen === "coordinator"}
       <Coordinator {phone} project={route.project} />
     {:else if route.screen === "computer"}
       <Computer {phone} name={identity.name} onForgotten={forgotten} />
     {:else}
-      <Home {phone} />
+      <Home {phone} {seen} />
     {/if}
+    {#if tab}<TabBar current={tab} waiting={waitingTasks(phoneNeeds(phone))} />{/if}
   {/if}
 </main>
 
 <style>
+  /* The whole of what the keyboard leaves visible, and no more. */
   main {
+    position: fixed;
+    inset: var(--vvtop, 0) 0 auto;
+    height: var(--vvh, 100dvh);
     max-width: 560px;
     margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+  }
+  /* Pairing and the screens before it scroll as one page. */
+  .page {
+    flex: 1;
+    overflow-y: auto;
     padding: max(var(--sp-4), env(safe-area-inset-top)) var(--sp-4) max(var(--sp-6), env(safe-area-inset-bottom));
   }
   .center {
     text-align: center;
     padding-top: 20vh;
+  }
+  [role="status"].center {
+    margin: auto;
   }
   .center p {
     margin-inline: auto;

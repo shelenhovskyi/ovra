@@ -65,13 +65,21 @@ it("shows a task with workers as one row, led by its coordinator, that needs you
 
 it("says how many of a task's agents work, and what a lone agent does", () => {
   const src = source({
-    sessions: [session("c", "idle"), session("w1", "working"), session("w2", "idle"), session("solo", "queued")],
+    sessions: [
+      session("c", "idle"),
+      session("w1", "working"),
+      session("w2", "idle"),
+      session("solo", "queued"),
+      session("lone", "working"),
+    ],
     tasks: [task("t", "c", ["w1", "w2"])],
   });
-  // A coordinator that waits for its workers works while one of them does.
+  // A coordinator that waits for its workers works while one of them does;
+  // a lone working agent's word says it all, never "Working · Working".
   expect(phoneTasks(src).map((r) => [r.lead, r.word, r.note])).toEqual([
     ["c", "working", "1 of 3 working"],
     ["solo", "queued", "Waiting for a free slot"],
+    ["lone", "working", ""],
   ]);
 });
 
@@ -85,10 +93,10 @@ it("counts changes to review as needing you, with their size, and finishes kept 
   const groups = groupTasks(phoneTasks(src));
   // A failed task waits for the person too: the phone counts what the computer counts.
   expect(groups.needs.map((r) => [r.lead, r.word, r.note])).toEqual([
-    ["w", "ready-for-review", "+3 −1 · 2 files · name-p1"],
-    ["broke", "failed", "Failed: no space left · name-p2"],
+    ["w", "ready-for-review", "+3 −1 · 2 files"],
+    ["broke", "failed", "Failed: no space left"],
   ]);
-  expect(groups.finished.map((r) => [r.lead, r.word, r.note])).toEqual([["kept", "kept", "name-p1"]]);
+  expect(groups.finished.map((r) => [r.lead, r.word, r.note])).toEqual([["kept", "kept", ""]]);
   expect(phoneNeeds(src).map((n) => n.kind)).toEqual(["failed", "review"]);
   expect(groups.working).toEqual([]);
 });

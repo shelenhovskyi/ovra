@@ -3,13 +3,27 @@
 // Deny and Allow. Allow once only: "Always allow" changes the project's rules
 // and stays on the computer (ADR 0014). Both buttons wait ARM_MS after the
 // request and the card appear, so the tap that opened the task cannot answer it.
-import { onDestroy } from "svelte";
+import { onDestroy, type Snippet } from "svelte";
 import { describeTool, verbAndObject } from "../approvals/describe";
 import { ARM_MS } from "../approvals/queue.svelte";
 import type { PermissionRequest } from "../lib/protocol";
 import type { Phone } from "./phone.svelte";
 
-let { phone, request, who }: { phone: Phone; request: PermissionRequest; who?: string } = $props();
+let {
+  phone,
+  request,
+  who,
+  head,
+  brief,
+}: {
+  phone: Phone;
+  request: PermissionRequest;
+  who?: string;
+  /** A line above it: what kind of card and whose project, on Needs you. */
+  head?: Snippet;
+  /** Short, in a list: the title opens the request in full here, and its details wait there. */
+  brief?: string;
+} = $props();
 
 const summary = $derived(describeTool(request.tool, request.input, request.call));
 const what = $derived(verbAndObject(summary));
@@ -39,10 +53,12 @@ function answer(decision: "allow" | "deny"): void {
 </script>
 
 <article class="card" aria-labelledby="ask-{request.id}" data-testid="approval">
+  {#if head}{@render head()}{/if}
   {#if who}<p class="fine">{who}</p>{/if}
-  <h2 id="ask-{request.id}">{what.verb}{#if what.object}{" "}<code>{what.object}</code>{/if}</h2>
+  {#snippet title()}{what.verb}{#if what.object}{" "}<code>{what.object}</code>{/if}{/snippet}
+  <h2 id="ask-{request.id}">{#if brief}<a href={brief}>{@render title()}</a>{:else}{@render title()}{/if}</h2>
   {#if request.reason}<p class="fine">{request.reason.text}</p>{/if}
-  {#each details as detail (detail.label)}
+  {#each brief ? [] : details as detail (detail.label)}
     {#if detail.label === "description"}
       <!-- The agent's own words on what it runs, under the title as on the computer. -->
       <p class="prose">{detail.text}</p>
@@ -75,10 +91,12 @@ function answer(decision: "allow" | "deny"): void {
       <button type="button" class="btn" aria-disabled={!armed} onclick={() => answer("deny")}>Deny</button>
       <button type="button" class="btn primary" aria-disabled={!armed} onclick={() => answer("allow")}>Allow</button>
     </div>
-    <div class="more">
-      <button type="button" class="btn quiet sm" onclick={() => (denying = true)}>Deny and explain…</button>
-      <span class="fine">Always allow is on your computer.</span>
-    </div>
+    {#if !brief}
+      <div class="more">
+        <button type="button" class="btn quiet sm" onclick={() => (denying = true)}>Deny and explain…</button>
+        <span class="fine">Always allow is on your computer.</span>
+      </div>
+    {/if}
   {/if}
 </article>
 
@@ -93,6 +111,10 @@ function answer(decision: "allow" | "deny"): void {
     font: var(--t-title2);
     margin: 0;
     overflow-wrap: anywhere;
+  }
+  h2 a {
+    color: inherit;
+    text-decoration: none;
   }
   h2 code {
     font-family: var(--mono);

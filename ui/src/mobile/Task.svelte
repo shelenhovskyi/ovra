@@ -15,12 +15,15 @@ import Icon from "../shell/Icon.svelte";
 import Steps from "../task/Steps.svelte";
 import Answered from "./Answered.svelte";
 import ApprovalCard from "./ApprovalCard.svelte";
+import Compose from "./Compose.svelte";
 import { renderPhoneChat } from "./chat";
 import Header from "./Header.svelte";
 import { lines } from "./lines";
+import Mark from "./Mark.svelte";
 import type { Phone } from "./phone.svelte";
 import QuestionCard from "./QuestionCard.svelte";
 import { href } from "./route";
+import Screen from "./Screen.svelte";
 import TaskNote from "./TaskNote.svelte";
 import { files, phrase, taskOf } from "./tasks";
 
@@ -75,8 +78,14 @@ $effect(() => {
   if (phone.status === "open" && !phone.transcripts.has(id)) void phone.loadTranscript(id);
 });
 
-async function send(event: SubmitEvent): Promise<void> {
-  event.preventDefault();
+/** A part opened from its task goes back to it; a task goes back to the list. */
+const back = $derived.by(() => {
+  const lead = phone.tasks.find((t) => t.workers.some((w) => w.session === id))?.coordinator;
+  return lead && lead !== id ? href({ screen: "task", session: lead }) : href({ screen: "tasks" });
+});
+const project = $derived(task?.project ? phone.project(task.project) : undefined);
+
+async function send(): Promise<void> {
   const reply = text.trim();
   if (!reply || sending) return;
   sending = true;
@@ -100,15 +109,29 @@ function who(requestSession: string): string | undefined {
   {/if}
 {/snippet}
 
-<Header title={session?.title ?? "Task"} status={phone.status} end={stop} />
+{#snippet where()}
+  {#if project}<Mark projects={phone.projects} id={project.id} /><span class="where">{project.name}</span>{/if}
+{/snippet}
 
+{#snippet top()}
+  <Header title={session?.title ?? "Task"} status={phone.status} {back} backLabel={where} end={stop}>
+    {#snippet sub()}
+      {#if session && task}
+        <span class="state" data-testid="agent-state">
+          <StatusGlyph {...WORD_GLYPH[task.word]} />
+          <span>{WORD[task.word]}{#if task.note && task.word !== "ready-for-review"}{" · "}<TaskNote {task} />{/if}</span>
+        </span>
+      {/if}
+    {/snippet}
+  </Header>
+{/snippet}
+
+{#snippet foot()}
+  <Compose label="Reply" placeholder="Reply…" busy={sending} bind:value={text} onsend={() => void send()} />
+{/snippet}
+
+<Screen {top} foot={session && !isEnded(session.status) ? foot : undefined} stick>
 {#if session && task}
-  <p class="state" data-testid="agent-state">
-    <StatusGlyph {...WORD_GLYPH[task.word]} />
-    <!-- The note already ends in the project's name when the phone sees more than one. -->
-    <span>{WORD[task.word]}{#if task.note && task.word !== "ready-for-review"}{" · "}<TaskNote {task} />{/if}</span>
-  </p>
-
   {#if plan.length > 0}
     <div class="card plan"><Steps steps={plan} working={planWorks} {over} /></div>
   {/if}
@@ -225,32 +248,27 @@ function who(requestSession: string): string | undefined {
 
   {#if phone.error}<p class="error" role="alert">{phone.error}</p>{/if}
 
-  {#if !isEnded(session.status)}
-    <form class="compose bare" onsubmit={send}>
-      <textarea aria-label="Reply" placeholder="Reply…" rows="2" bind:value={text}></textarea>
-      <button type="submit" class="btn primary" aria-disabled={sending || !text.trim()}>Send</button>
-    </form>
-  {/if}
 {:else if phone.loaded}
   <p role="status">This task is not on your computer any more.</p>
 {/if}
+</Screen>
 
 <style>
-  /* The line wraps rather than cutting the command or the project off. */
+  /* The line wraps rather than cutting the command off. */
   .state {
     display: flex;
     align-items: baseline;
     gap: var(--sp-2);
-    margin: 0 0 var(--sp-4);
-    color: var(--text-2);
     min-width: 0;
   }
   .state span {
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .card {
-    margin-bottom: var(--sp-3);
+  .where {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   /* Steps draw their own rows; the card gives them the sheet. */
   .plan {
@@ -274,10 +292,7 @@ function who(requestSession: string): string | undefined {
     align-items: center;
     gap: var(--sp-2);
     color: var(--text-2);
-    margin: 0 0 var(--sp-3);
-  }
-  :global([data-testid="approval"]) {
-    margin-bottom: var(--sp-3);
+    margin: 0;
   }
   .row {
     display: flex;
@@ -308,7 +323,7 @@ function who(requestSession: string): string | undefined {
   .log {
     list-style: none;
     padding: 0;
-    margin: var(--sp-5) 0;
+    margin: var(--sp-2) 0 0;
     display: grid;
     gap: var(--sp-3);
   }
@@ -357,40 +372,5 @@ function who(requestSession: string): string | undefined {
   .md :global(pre) {
     white-space: pre-wrap;
     font: 400 0.8125rem / 1.125rem var(--mono);
-  }
-  .compose {
-    position: sticky;
-    bottom: max(var(--sp-3), env(safe-area-inset-bottom));
-    display: flex;
-    align-items: flex-end;
-    gap: var(--sp-2);
-    padding: var(--sp-2);
-    background: var(--s1);
-    /* A layer above the conversation and Parts that scroll under it, not their last row. */
-    box-shadow: var(--card-shadow);
-    border-radius: var(--r-lg);
-  }
-  /* The desk under the box, so the conversation does not show beneath it;
-     it starts below the box's 1 px ring so the bottom corners keep their edge. */
-  .compose::after {
-    content: "";
-    position: absolute;
-    inset: calc(100% + 1px) 0 auto;
-    height: max(var(--sp-3), env(safe-area-inset-bottom));
-    background: var(--s0);
-  }
-  .compose textarea {
-    border: 0;
-    background: transparent;
-    resize: none;
-    padding: var(--sp-2) var(--sp-3);
-  }
-  .compose textarea:focus {
-    outline: none;
-  }
-  .compose:focus-within {
-    box-shadow:
-      0 0 0 1px var(--accent),
-      var(--card-shadow);
   }
 </style>

@@ -3,9 +3,12 @@
 // against the limit, notifications, and Forget this phone.
 import { onMount } from "svelte";
 import type { KeepAwakeMode } from "../lib/protocol";
+import { waitingTasks } from "../needs/queue";
 import Header from "./Header.svelte";
 import { errorText, type Phone } from "./phone.svelte";
 import { browserPushSupport, pushOn, turnPushOff, turnPushOn, unsubscribeHere } from "./push";
+import Screen from "./Screen.svelte";
+import { groupTasks, phoneNeeds, phoneTasks } from "./tasks";
 
 let { phone, name, onForgotten }: { phone: Phone; name: string; onForgotten: () => void } = $props();
 
@@ -29,6 +32,15 @@ const working = $derived(
     return c && (c.working > 0 || c.queued > 0) ? [{ project, c }] : [];
   }),
 );
+
+const counts = $derived.by(() => {
+  const groups = groupTasks(phoneTasks(phone));
+  return [
+    { label: "waiting", n: waitingTasks(phoneNeeds(phone)) },
+    { label: "working", n: groups.working.length },
+    { label: phone.projects.length === 1 ? "project" : "projects", n: phone.projects.length },
+  ];
+});
 
 onMount(() => {
   pushOn().then(
@@ -66,7 +78,19 @@ async function forget(): Promise<void> {
 }
 </script>
 
-<Header title="Computer" status={phone.status} />
+{#snippet top()}
+  <Header title="Computer" status={phone.status} />
+{/snippet}
+
+<Screen {top}>
+<section class="card connected" aria-label="This computer">
+  <p class="state" class:on={phone.status === "open"}>{phone.status === "open" ? "Connected" : "Not connected"}</p>
+  <dl class="counts">
+    {#each counts as { label, n } (label)}
+      <div><dt>{label}</dt><dd>{n}</dd></div>
+    {/each}
+  </dl>
+</section>
 
 {#if phone.error}<p class="error" role="alert">{phone.error}</p>{/if}
 
@@ -135,8 +159,36 @@ async function forget(): Promise<void> {
   {/if}
   {#if forgetError}<p class="error" role="alert">{forgetError}</p>{/if}
 </section>
+</Screen>
 
 <style>
+  .state {
+    margin: 0;
+    font: 600 1.0625rem / 1.375rem var(--font);
+    color: var(--text-2);
+  }
+  .state.on {
+    color: var(--ok);
+  }
+  .counts {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--sp-3);
+    margin: 0;
+  }
+  .counts div {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  dd {
+    margin: 0;
+    font: 700 1.375rem / 1.75rem var(--font);
+    font-variant-numeric: tabular-nums;
+  }
+  dt {
+    font: var(--t-small);
+    color: var(--text-2);
+  }
   .choice {
     display: flex;
     align-items: center;

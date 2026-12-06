@@ -1,6 +1,9 @@
 <script lang="ts">
-// A screen's title, with a round Back button on every screen but Home, an
-// optional control at the end, and the connection state when it is not open.
+// A screen's bar. A tab's screen has its title large on its own line, with an
+// optional control beside it. A screen opened from a tab has a Back chevron
+// (with what it goes back to, such as the project) and its control on the
+// first line, then its title, wrapping rather than cut, and one status line.
+// The connection state shows only when it is not open.
 import type { Snippet } from "svelte";
 import type { ConnectionStatus } from "../lib/transport";
 import Icon from "../shell/Icon.svelte";
@@ -8,9 +11,19 @@ import Icon from "../shell/Icon.svelte";
 let {
   title,
   status,
-  back = true,
+  back,
+  backLabel,
+  sub,
   end,
-}: { title: string; status: ConnectionStatus; back?: boolean; end?: Snippet } = $props();
+}: {
+  title: string;
+  status: ConnectionStatus;
+  /** Where Back goes; none on a tab's own screen. */
+  back?: string;
+  backLabel?: Snippet;
+  sub?: Snippet;
+  end?: Snippet;
+} = $props();
 
 const offline = $derived(
   status === "open"
@@ -23,53 +36,84 @@ const offline = $derived(
 );
 </script>
 
-<header>
-  {#if back}<a class="btn icon back" href="#/" aria-label="Back"><Icon name="chevron" /></a>{/if}
-  <h1 class:sub={back}>{title}</h1>
-  {#if end}<div class="end">{@render end()}</div>{/if}
+<header class:pushed={!!back}>
+  {#if back}
+    <div class="line">
+      <a class="back" href={back}><Icon name="chevron" /><span class="sr">Back{" "}</span>{#if backLabel}{@render backLabel()}{/if}</a>
+      {#if end}<div class="end">{@render end()}</div>{/if}
+    </div>
+    <h1>{title}</h1>
+  {:else}
+    <div class="line">
+      <h1>{title}</h1>
+      {#if end}<div class="end">{@render end()}</div>{/if}
+    </div>
+  {/if}
+  {#if sub}<p class="sub">{@render sub()}</p>{/if}
 </header>
 {#if offline}<p class="offline" role="status" data-testid="connection">{offline}</p>{/if}
 
 <style>
   header {
+    display: grid;
+    gap: var(--sp-1);
+  }
+  .line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    min-height: 44px;
+  }
+  h1 {
+    margin: 0;
+    font: 700 1.75rem / 2.125rem var(--font);
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+  }
+  .pushed h1 {
+    font: 700 1.1875rem / 1.5rem var(--font);
+    letter-spacing: 0;
+    padding-inline: var(--sp-1);
+  }
+  .sub {
+    margin: 0;
+    padding-inline: var(--sp-1);
+    font: 500 0.8125rem / 1.125rem var(--font);
+    color: var(--text-2);
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    min-height: 48px;
-    margin-bottom: var(--sp-3);
-  }
-  h1 {
-    font: var(--t-title1);
-    margin: 0;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  /* A screen's own name is short and always whole. */
-  h1:not(.sub) {
-    flex: none;
-  }
-  /* A task's title can be long: smaller, on up to two lines. */
-  h1.sub {
-    font: var(--t-title2);
-    white-space: normal;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
   }
   .back {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: 44px;
     margin-inline-start: calc(-1 * var(--sp-2));
+    padding-inline: var(--sp-1) var(--sp-2);
+    color: var(--accent);
+    font: 500 0.9375rem / 1.25rem var(--font);
+    text-decoration: none;
+    min-width: 0;
   }
   .back :global(.icon) {
     transform: rotate(90deg);
+    flex: none;
   }
   .end {
-    margin-inline-start: auto;
     display: flex;
     gap: var(--sp-2);
     flex: none;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .offline {
     background: var(--warn-soft);
@@ -77,6 +121,6 @@ const offline = $derived(
     padding: var(--sp-2) var(--sp-4);
     border-radius: var(--r-control);
     font: var(--t-small);
-    margin: 0 0 var(--sp-3);
+    margin: var(--sp-2) 0 0;
   }
 </style>

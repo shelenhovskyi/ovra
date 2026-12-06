@@ -117,13 +117,14 @@ test("pair a phone, answer an agent's requests, reply and stop it", async ({ pag
   await expect(page).toHaveURL(/#\/$/);
   await page.getByRole("textbox", { name: "Name of this phone" }).fill("Test phone");
   await page.getByRole("button", { name: "Pair" }).tap();
-  await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
   await expect.poll(() => listener.signed, { intervals: [25] }).toEqual(["c1"]);
 
-  const row = page.getByTestId("needs-you").getByRole("link").filter({ hasText: title });
+  // Needs you shows the request as a card, its task named above it.
+  const card = page.getByTestId("approval").filter({ hasText: title });
   // Commands are in mono, so `ls` never reads as "Is".
-  await expect(row.locator("code")).toHaveText("ls -la");
-  await row.tap();
+  await expect(card.getByRole("heading", { name: "Run ls -la" }).locator("code")).toHaveText("ls -la");
+  await card.getByRole("link", { name: title }).tap();
   // Requests show inside the task, one card each; Always allow stays on the computer.
   const approval = page.getByTestId("approval");
   await expect(approval.getByRole("heading", { name: "Run ls -la" })).toBeVisible();

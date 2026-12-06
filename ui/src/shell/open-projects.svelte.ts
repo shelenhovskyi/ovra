@@ -163,4 +163,4 @@ export function projectTitle(project: { name: string; parent?: string }): string
 }
 
 /** Hues far enough apart to tell up to eight projects by colour. */
-const HUES = [35, 200, 290, 145, 330, 80, 245, 5];
+export const HUES = [35, 200, 290, 145, 330, 80, 245, 5];

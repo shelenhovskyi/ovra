@@ -283,6 +283,9 @@ it("reads routes and where push works", () => {
   expect(parseRoute("#/computer")).toEqual({ screen: "computer" });
   expect(parseRoute("#/coordinator")).toEqual({ screen: "coordinator" });
   expect(parseRoute("#/coordinator/p1")).toEqual({ screen: "coordinator", project: "p1" });
+  expect(parseRoute("#/tasks")).toEqual({ screen: "tasks" });
+  expect(parseRoute("#/ask/r1")).toEqual({ screen: "ask", request: "r1" });
+  expect(parseRoute("#/review/s1")).toEqual({ screen: "review", session: "s1" });
   expect(parseRoute("#/approval/r1")).toEqual({ screen: "home" });
   expect(parseRoute("#pair=x")).toEqual({ screen: "home" });
   const env = { serviceWorker: true, pushManager: true, notification: true, standalone: false, appleMobile: true };
@@ -462,8 +465,15 @@ it("says a task's state once: the project named once and the command in mono", a
   app = mount(TaskScreen, { target, props: { phone, session: "a" } });
   flushSync();
   const state = target.querySelector("[data-testid=agent-state]");
-  expect(state?.textContent?.replace(/\s+/g, " ").trim()).toBe("Wants approval · Run ls -la · demo");
+  expect(state?.textContent?.replace(/\s+/g, " ").trim()).toBe("Wants approval · Run ls -la");
   expect(state?.querySelector("code")?.textContent).toBe("ls -la");
+  // The project is named once, beside Back, with its mark.
+  const back = target.querySelector("a.back");
+  expect([back?.getAttribute("href"), back?.querySelector(".mark")?.textContent, back?.textContent]).toEqual([
+    "#/tasks",
+    "DE",
+    "Back DEdemo",
+  ]);
   target.remove();
 });
 

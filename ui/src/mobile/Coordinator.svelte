@@ -6,10 +6,13 @@
 import { coordinatorRows } from "../coordinator/export";
 import { openProposals, sinceFresh } from "../coordinator/thread.svelte";
 import Icon from "../shell/Icon.svelte";
+import Compose from "./Compose.svelte";
 import { renderPhoneChat } from "./chat";
 import Header from "./Header.svelte";
+import Mark from "./Mark.svelte";
 import type { Phone } from "./phone.svelte";
 import { href } from "./route";
+import Screen from "./Screen.svelte";
 
 let { phone, project: asked }: { phone: Phone; project?: string } = $props();
 
@@ -35,8 +38,7 @@ $effect(() => {
   };
 });
 
-async function send(event: SubmitEvent): Promise<void> {
-  event.preventDefault();
+async function send(): Promise<void> {
   const said = text.trim();
   if (!said || sending || !project) return;
   sending = true;
@@ -49,16 +51,28 @@ function pick(event: Event): void {
 }
 </script>
 
-<Header title="Coordinator" status={phone.status} />
+{#snippet top()}
+  <Header title="Coordinator" status={phone.status}>
+    {#snippet sub()}
+      {#if phone.projects.length > 1}
+        <Mark projects={phone.projects} id={project} />
+        <select class="project bare" aria-label="Project" value={project} onchange={pick}>
+          {#each phone.projects as p (p.id)}
+            <option value={p.id}>{p.name}</option>
+          {/each}
+        </select>
+      {:else if phone.project(project)}
+        <Mark projects={phone.projects} id={project} />{phone.project(project)?.name}
+      {/if}
+    {/snippet}
+  </Header>
+{/snippet}
 
-{#if phone.projects.length > 1}
-  <select class="project" aria-label="Project" value={project} onchange={pick}>
-    {#each phone.projects as p (p.id)}
-      <option value={p.id}>{p.name}</option>
-    {/each}
-  </select>
-{/if}
+{#snippet foot()}
+  <Compose label="Message" placeholder="Tell the Coordinator…" busy={sending} bind:value={text} onsend={() => void send()} />
+{/snippet}
 
+<Screen {top} foot={project ? foot : undefined} stick>
 {#if phone.loaded && !project}
   <p class="empty">Add a project on your computer first.</p>
 {:else}
@@ -95,17 +109,20 @@ function pick(event: Event): void {
   </ol>
 
   {#if phone.error}<p class="error" role="alert">{phone.error}</p>{/if}
-
-  <form class="compose" onsubmit={send}>
-    <textarea aria-label="Message" placeholder="Tell the Coordinator…" rows="2" bind:value={text}></textarea>
-    <button type="submit" class="btn primary" aria-disabled={sending || !text.trim()}>Send</button>
-  </form>
 {/if}
+</Screen>
 
 <style>
+  /* The project's name, opening the list of projects: a word, not a field. */
   .project {
-    width: 100%;
-    margin-bottom: var(--sp-3);
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    /* A taller target than the line it sits in. */
+    padding: var(--sp-3) 0;
+    margin-block: calc(-1 * var(--sp-3));
   }
   .empty {
     color: var(--text-2);
@@ -115,7 +132,7 @@ function pick(event: Event): void {
   .log {
     list-style: none;
     padding: 0;
-    margin: var(--sp-3) 0 var(--sp-5);
+    margin: 0;
     display: grid;
     gap: var(--sp-3);
   }
@@ -157,30 +174,5 @@ function pick(event: Event): void {
   }
   .error {
     color: var(--danger);
-  }
-  .compose {
-    position: sticky;
-    bottom: max(var(--sp-3), env(safe-area-inset-bottom));
-    display: flex;
-    align-items: flex-end;
-    gap: var(--sp-2);
-    padding: var(--sp-2);
-    background: var(--s1);
-    box-shadow: var(--card-shadow);
-    border-radius: var(--r-lg);
-  }
-  .compose textarea {
-    border: 0;
-    background: transparent;
-    resize: none;
-    padding: var(--sp-2) var(--sp-3);
-  }
-  .compose textarea:focus {
-    outline: none;
-  }
-  .compose:focus-within {
-    box-shadow:
-      0 0 0 1px var(--accent),
-      var(--card-shadow);
   }
 </style>

@@ -6,14 +6,25 @@
 // tap that opened the task cannot answer it. A question without options
 // takes an answer in words, sent to the board; one with options takes one
 // too under "Other", as the computer's question cards do.
-import { onDestroy } from "svelte";
+import { onDestroy, type Snippet } from "svelte";
 import { ARM_MS } from "../approvals/queue.svelte";
 import type { BoardEntry, TaskId } from "../lib/protocol";
 import { askLines } from "../needs/ask";
 import Icon from "../shell/Icon.svelte";
 import type { Phone } from "./phone.svelte";
 
-let { phone, task, entry }: { phone: Phone; task: TaskId; entry: BoardEntry } = $props();
+let {
+  phone,
+  task,
+  entry,
+  head,
+}: {
+  phone: Phone;
+  task: TaskId;
+  entry: BoardEntry;
+  /** A line above it: what kind of card and whose project, on Needs you. */
+  head?: Snippet;
+} = $props();
 
 const body = $derived(entry.body.kind === "question" ? entry.body : null);
 const options = $derived(body?.options ?? []);
@@ -48,6 +59,7 @@ async function send(event: SubmitEvent): Promise<void> {
 
 {#if body}
   <article class="card" aria-labelledby="q-{task}-{entry.id}" data-testid="question">
+    {#if head}{@render head()}{/if}
     <h2 id="q-{task}-{entry.id}">{lines.title}</h2>
     {#if lines.more}<p class="more">{lines.more}</p>{/if}
     {#if body.settings?.length}
