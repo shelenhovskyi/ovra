@@ -135,6 +135,7 @@ pub(super) async fn once_spec(
             hidden: true,
             keys: Vec::new(),
         },
+        helpers: Default::default(),
     };
     Ok((spec, proxy))
 }

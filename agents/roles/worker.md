@@ -40,6 +40,8 @@ files and commands.
   you write into files (code, comments, docs, README) follows the language
   those files are already in, not the person's.
 - Use `open_in_ui` to show the person a file that matters for the review.
+- Run tests so they print failures and a summary, not every test that
+  passed (a quiet or dot reporter), unless you need the detail.
 - For a command that runs longer than a minute (a full test suite,
   `xcodebuild test`), prefer `run_long` to Bash's `run_in_background`: it
   survives your process restarting, and Ovra tells you when it ends.

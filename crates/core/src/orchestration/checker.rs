@@ -5,7 +5,8 @@
 //! read-only, no web). Keep waits for it, the person's and Ovra's; Ovra
 //! keeps the changes by itself only once it found nothing in these very
 //! files. Anything else goes to the task's lead and holds the item for the
-//! person.
+//! person. The project's Pace skips it in Economy and runs Ovra's own
+//! check in Max when the step names no template.
 
 use super::{auto_keep, board, results, review};
 use crate::Core;
@@ -119,7 +120,12 @@ async fn start(
     if entry.mode != SessionMode::Isolated || entry.state != ReviewState::Open {
         return Gate::NotSet;
     }
+    // The project's Pace (`docs/specs/coordinator-setup.md` §4): Economy
+    // skips the step, Max runs Ovra's own check when the project sets none.
+    let pace = super::pace::of(core, &entry.project);
     let part = match crate::team::parts::for_check(core, &entry.project).await {
+        _ if pace == crate::protocol::team::Pace::Economy => return Gate::NotSet,
+        Ok(None) if pace == crate::protocol::team::Pace::Max => super::pace::checker(),
         Ok(None) => return Gate::NotSet,
         Ok(Some(part)) => part,
         Err(why) => return refused(core, entry, why, files, before),
@@ -253,7 +259,7 @@ async fn launch(
         agent: part.agent,
         mode: SessionMode::Research,
         prompt: prompt(entry.summary.as_deref(), &files),
-        context: Some(crate::context::Context {
+        context: (!part.note.is_empty()).then(|| crate::context::Context {
             text: part.note.clone(),
             images: Vec::new(),
         }),

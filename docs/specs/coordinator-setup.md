@@ -139,16 +139,29 @@ uses ("Codex uses your ChatGPT plan").
 Per project, kept with the person's settings (`AgentSettings.pace`).
 Standard is today's behaviour and the default.
 
-|                         | Economy                                   | Standard | Max                                                                |
-| ----------------------- | ----------------------------------------- | -------- | ------------------------------------------------------------------ |
-| Parts at once, per task | at most 2                                 | as now   | up to Computer's limit                                             |
-| Parts' model            | capped at Sonnet, effort at most medium   | as now   | the lead is told to use Opus and high effort on hard parts         |
-| Context                 | `compact_early` unless the lead asks else | as now   | as now                                                             |
-| Check before Keep       | skipped                                   | as set   | runs with the default checker (Claude, read-only) when none is set |
-| The lead is told        | split little, prefer one part             | as now   | split into parallel parts where files allow                        |
+|                          | Economy                                                          | Standard                 | Max                                         |
+| ------------------------ | ---------------------------------------------------------------- | ------------------------ | ------------------------------------------- |
+| Parts at once, per task  | at most 2                                                        | as now                   | up to Computer's limit                      |
+| Lead, when no one set it | Sonnet, medium                                                   | the account's default    | Opus, high                                  |
+| Parts' model             | capped at Sonnet, effort at most medium                          | as the lead asks         | at least Sonnet and high effort             |
+| Claude's own subagents   | Haiku (`CLAUDE_CODE_SUBAGENT_MODEL`)                             | Claude's default         | Claude's default                            |
+| Advisor (`--advisor`)    | none                                                             | Opus for parts on Sonnet | Opus for every part                         |
+| Context                  | `compact_early` unless the lead asks else                        | as now                   | as now                                      |
+| Check before Keep        | skipped                                                          | as set                   | runs with the default checker (Opus, high)  |
+| Tests                    | only the ones the change touches; the full suite once at the end | as the lead says         | the full suite in every part                |
+| The lead is told         | split little, prefer one part                                    | as now                   | split into parallel parts where files allow |
 
-The caps are enforced in the core (`part_level` with a pace cap, the
-task's working parts in `slots`); the rest is role text. The page says
+Every Claude session of a task also gets `--fallback-model` one step down
+(Opus or the account's default to Sonnet, Sonnet to Haiku) for an
+overloaded model; a usage limit is shared by all models, so it does not
+help there. A level the person, Settings or a template chose stays as
+chosen. A long run (`run_long`) that passed gives its agent only the
+end of its output (1,500 bytes) outside Max. Research from 2026-12-06 behind these rows (prices, what each saves):
+`/mnt/project-files/ovra/pace-levers/index.html`.
+
+The levels, helpers and caps are enforced in the core
+(`orchestration/pace.rs` with `part_level`, the task's working parts in
+`slots`, the launch flags in `agent-runtime`); the rest is role text. The page says
 under Max once: "Uses your plan about 3× faster". No numbers of tokens or
 money (owner, 2026-11-25).
 

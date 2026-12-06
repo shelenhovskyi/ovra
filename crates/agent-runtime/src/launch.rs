@@ -110,9 +110,9 @@ pub(crate) fn spawnable(line: &CommandLine) -> Command {
 }
 
 use ovra_core::no_prompts::NO_PROMPTS_ENV;
-use ovra_core::protocol::agents::SessionMode;
+use ovra_core::protocol::agents::{AgentModel, SessionMode};
 use ovra_core::protocol::levels::{AgentContext, COMPACT_EARLY_TOKENS, Level, model_arg};
-use ovra_core::services::{AgentSpec, AgentState, CommandLine, SandboxProfile, ToolRole};
+use ovra_core::services::{AgentSpec, AgentState, CommandLine, Helpers, SandboxProfile, ToolRole};
 
 use crate::claude_lists::CLAUDE_LISTS;
 
@@ -330,8 +330,43 @@ pub(crate) fn level_args(level: Level) -> Vec<OsString> {
         args.push("--autocompact".to_owned());
         args.push(COMPACT_EARLY_TOKENS.to_string());
     }
+    // One step down while the model is overloaded or gone; Claude goes back
+    // on the next turn. Not for a limit, which every model shares.
+    let fallback = match level.model {
+        Some(AgentModel::Haiku) => None,
+        Some(AgentModel::Sonnet) => Some(AgentModel::Haiku),
+        Some(AgentModel::Opus) | None => Some(AgentModel::Sonnet),
+    };
+    if let Some(model) = fallback {
+        args.push("--fallback-model".to_owned());
+        args.push(model.alias().to_owned());
+    }
     args.into_iter().map(OsString::from).collect()
 }
+
+/// `--advisor` for the model the project's Pace gives the session's
+/// advisor ([`Helpers::advisor`]).
+pub(crate) fn helper_args(helpers: Helpers) -> Vec<OsString> {
+    helpers
+        .advisor
+        .map(|model| vec![OsString::from("--advisor"), OsString::from(model.alias())])
+        .unwrap_or_default()
+}
+
+/// `line` with `CLAUDE_CODE_SUBAGENT_MODEL` for the model the project's
+/// Pace gives Claude's own subagents ([`Helpers::subagents`]).
+pub(crate) fn with_helper_env(mut line: CommandLine, helpers: Helpers) -> CommandLine {
+    if let Some(model) = helpers.subagents {
+        line.env.push((
+            OsString::from(SUBAGENT_MODEL_VAR),
+            Some(OsString::from(model.alias())),
+        ));
+    }
+    line
+}
+
+/// The model of Claude's own subagents that name none.
+pub(crate) const SUBAGENT_MODEL_VAR: &str = "CLAUDE_CODE_SUBAGENT_MODEL";
 
 /// `args` with the project's own MCP servers the person turned on
 /// (`docs/specs/project-mcp.md`) added to its `--mcp-config`, next to
@@ -572,7 +607,7 @@ pub(crate) mod tests {
     #[test]
     fn the_command_line_keeps_the_safe_defaults() {
         let new = line_text(&Conversation::New("0b8e…".into()), false);
-        insta::assert_snapshot!(new, @r#"-p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --permission-prompt-tool stdio --permission-mode default --setting-sources user --strict-mcp-config --mcp-config {"mcpServers":{}} --append-system-prompt <task> --session-id 0b8e…"#);
+        insta::assert_snapshot!(new, @r#"-p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --permission-prompt-tool stdio --permission-mode default --setting-sources user --strict-mcp-config --mcp-config {"mcpServers":{}} --append-system-prompt <task> --session-id 0b8e… --fallback-model sonnet"#);
         let resume = line_text(
             &Conversation::Resume {
                 id: "abc".into(),
@@ -580,7 +615,7 @@ pub(crate) mod tests {
             },
             false,
         );
-        assert!(resume.ends_with("--setting-sources user --strict-mcp-config --mcp-config {\"mcpServers\":{}} --append-system-prompt <task> --resume abc --fork-session"));
+        assert!(resume.ends_with("--setting-sources user --strict-mcp-config --mcp-config {\"mcpServers\":{}} --append-system-prompt <task> --resume abc --fork-session --fallback-model sonnet"));
         assert!(!TASK_PROMPT.contains('\n'));
         assert!(!resume.contains("--bare"));
     }
@@ -748,6 +783,35 @@ pub(crate) mod tests {
         for flag in ["--model", "--effort", "--autocompact"] {
             assert!(!account.iter().any(|a| a == flag), "{flag}");
         }
+        // One step down while a model is overloaded; none below Haiku.
+        assert_eq!(value(&long, "--fallback-model").as_deref(), Some("haiku"));
+        assert_eq!(
+            value(&account, "--fallback-model").as_deref(),
+            Some("sonnet")
+        );
+        let haiku = with(Level {
+            model: Some(AgentModel::Haiku),
+            ..Level::default()
+        });
+        assert_eq!(value(&haiku, "--fallback-model"), None);
+    }
+
+    #[test]
+    fn the_pace_sets_the_advisor_and_the_subagents_model() {
+        use ovra_core::protocol::agents::AgentModel;
+        let helpers = Helpers {
+            subagents: Some(AgentModel::Haiku),
+            advisor: Some(AgentModel::Opus),
+        };
+        assert_eq!(helper_args(helpers), ["--advisor", "opus"]);
+        assert!(helper_args(Helpers::default()).is_empty());
+        let base = || line(Path::new("claude"), Vec::new(), Path::new("/w"), None);
+        let set = (
+            OsString::from(SUBAGENT_MODEL_VAR),
+            Some(OsString::from("haiku")),
+        );
+        assert!(with_helper_env(base(), helpers).env.contains(&set));
+        assert_eq!(with_helper_env(base(), Helpers::default()).env, base().env);
     }
 
     #[test]
@@ -825,6 +889,7 @@ pub(crate) mod tests {
             terminal: false,
             policy: None,
             person_env: Default::default(),
+            helpers: Default::default(),
             outside_sandbox: false,
             contain_commands: false,
             auto_mode: false,

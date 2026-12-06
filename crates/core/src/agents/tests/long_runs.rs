@@ -242,6 +242,22 @@ async fn a_long_run_outlives_its_agents_process_and_its_end_resumes_the_agent() 
 }
 
 #[tokio::test]
+async fn a_passed_run_gives_its_agent_only_the_end_of_its_output() {
+    let fx = fx_with(false, None, vec![vec![], vec![], vec![]]).await;
+    run_long(&fx.core, "allow")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let mut rx = fx.core.subscribe();
+    let output = format!("{}\n40 passed", "ok test\n".repeat(1_000));
+    fx.runs.end("ovra-run-1", Some(0), &output);
+    until(&mut rx, AgentStatus::Idle).await;
+    let note = last_ovra_note(&transcript(&fx.core).await).unwrap_or_default();
+    assert!(note.contains("The end of its output"), "{note}");
+    assert!(note.contains("40 passed"));
+    assert!(note.len() < 2_000, "{}", note.len());
+}
+
+#[tokio::test]
 async fn the_persons_stop_stops_long_runs_without_a_note() {
     let fx = fx(false).await;
     run_long(&fx.core, "allow")

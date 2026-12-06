@@ -563,6 +563,20 @@ pub struct AgentSpec {
     /// What of the person's own environment a session that runs without a
     /// sandbox gets (`docs/specs/person-env.md`).
     pub person_env: PersonEnv,
+    /// Models for what runs beside a Claude session's own: its built-in
+    /// subagents and its advisor (the project's Pace,
+    /// `docs/specs/coordinator-setup.md` §4). Default leaves both to Claude.
+    pub helpers: Helpers,
+}
+
+/// [`AgentSpec::helpers`]: `None` leaves each to Claude's own setting.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Helpers {
+    /// `CLAUDE_CODE_SUBAGENT_MODEL`: the model of Claude's own subagents
+    /// (Explore and the like) that name none.
+    pub subagents: Option<crate::protocol::agents::AgentModel>,
+    /// `--advisor`: the stronger model Claude consults at hard steps.
+    pub advisor: Option<crate::protocol::agents::AgentModel>,
 }
 
 /// The person's own environment for a session that runs without a sandbox

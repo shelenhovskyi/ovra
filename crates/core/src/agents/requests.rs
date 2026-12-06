@@ -1663,6 +1663,14 @@ async fn run(
         && !target.terminal
         && mode != SessionMode::Research
         && launch.tools != Some(ToolRole::Coordinator);
+    // What runs beside a task's Claude session: its own subagents and its
+    // advisor, by the project's Pace (`docs/specs/coordinator-setup.md` §4).
+    let helpers = match &core {
+        Some(core) if agent == AgentKind::Claude && !target.terminal => {
+            crate::orchestration::pace_helpers(core, &project, mode, launch.tools, level)
+        }
+        _ => Default::default(),
+    };
     let spec = AgentSpec {
         session: id.clone(),
         agent,
@@ -1694,6 +1702,7 @@ async fn run(
         terminal: target.terminal,
         policy,
         person_env,
+        helpers,
     };
     // A side question branches from what this run started with, in the
     // sandbox: it only answers.

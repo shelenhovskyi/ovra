@@ -402,7 +402,8 @@ async fn start(
     // Workers need a snapshot of the checkout; find out now, not when the
     // coordinator's first spawn fails out of sight.
     needs_git(core, &project, "Split into parts").await?;
-    let context = with_pace(super::pace::of(core, &project), context);
+    let pace = super::pace::of(core, &project);
+    let context = with_pace(pace, context);
     let (mut level, mut pick) = with.levels.first();
     // The project's team as data for the lead, and its template's level
     // when no one set the task's (ADR 0033).
@@ -426,6 +427,9 @@ async fn start(
             }
         }
     }
+    // Without a choice, the pace sets the lead's own level (and so its
+    // parts', unless it asks them another).
+    let (level, pick) = super::pace::lead(pace, (level, pick));
     let new = NewSession {
         no_web: false,
         level,

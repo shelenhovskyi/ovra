@@ -80,6 +80,20 @@ async fn economy_runs_two_parts_at_sonnet_medium_and_tells_the_lead() {
         context: AgentContext::CompactEarly,
     };
     assert_eq!(levels, [held, held]);
+    // The lead no one set runs at the ceiling, and Claude's own subagents
+    // on Haiku everywhere; no advisor in Economy.
+    let specs = f
+        .agent
+        .started
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_default();
+    assert_eq!(specs[0].level.model, Some(AgentModel::Sonnet));
+    assert_eq!(specs[0].level.effort, Some(AgentEffort::Medium));
+    for spec in &specs {
+        assert_eq!(spec.helpers.subagents, Some(AgentModel::Haiku));
+        assert_eq!(spec.helpers.advisor, None);
+    }
     let third = f.core.spawn_agent(&boss, "three", "x", false).await;
     let err = third.err().map(|e| e.message).unwrap_or_default();
     assert!(err.contains("already runs 2 workers"), "{err}");
@@ -97,13 +111,31 @@ async fn max_runs_parts_up_to_the_computers_limit() {
         let spawned = f.core.spawn_agent(&boss, name, "x", false).await;
         assert!(spawned.is_ok(), "{name}: {spawned:?}");
     }
-    let asked = f
+    let (lead, part) = f
         .agent
         .started
         .lock()
-        .map(|s| s[1].level)
+        .map(|s| (s[0].level, s[1].level))
         .unwrap_or_default();
-    assert_eq!(asked, Level::default(), "Max leaves the part's level alone");
+    let opus_high = Level {
+        model: Some(AgentModel::Opus),
+        effort: Some(AgentEffort::High),
+        context: AgentContext::Auto,
+    };
+    assert_eq!(lead, opus_high, "Max runs a lead no one set on Opus, high");
+    assert_eq!(
+        part, opus_high,
+        "a part the lead asks nothing of follows it"
+    );
+    let helpers = f
+        .agent
+        .started
+        .lock()
+        .map(|s| (s[0].helpers, s[1].helpers))
+        .unwrap_or_default();
+    assert_eq!(helpers.0.advisor, None, "the lead consults no advisor");
+    assert_eq!(helpers.1.advisor, Some(AgentModel::Opus));
+    assert_eq!(helpers.1.subagents, None);
 }
 
 #[tokio::test]

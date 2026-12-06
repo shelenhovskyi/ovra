@@ -391,14 +391,20 @@ async fn ended(core: &Core, id: &str, code: Option<i32>) {
     else {
         return;
     };
-    let host = AgentHost::new(run.session.clone(), project, sessions.clone(), core.sink());
+    let host = AgentHost::new(
+        run.session.clone(),
+        project.clone(),
+        sessions.clone(),
+        core.sink(),
+    );
     if let Some(changed) = changed {
         host.background_changed(changed);
     }
     if run.quiet {
         return;
     }
-    let tail = core.long_runs().tail(&run.log, TAIL_BYTES);
+    let pace = crate::orchestration::pace_of(core, &project);
+    let tail = core.long_runs().tail(&run.log, tail_bytes(code, pace));
     let note = note(&run, code, tail.ok());
     let ctx = core.agents_ctx();
     let parts = vec![(note, MessageFrom::Ovra)];
@@ -415,6 +421,20 @@ async fn ended(core: &Core, id: &str, code: Option<i32>) {
         requests::send(&ctx, run.session.clone(), parts)
     };
 }
+
+/// How much of a run's output its agent reads: a run that passed needs only
+/// its summary, unless the project's Pace is Max; a failed or stopped run
+/// gives all of [`TAIL_BYTES`] (`docs/specs/coordinator-setup.md` §4).
+fn tail_bytes(code: Option<i32>, pace: crate::protocol::team::Pace) -> usize {
+    if code == Some(0) && pace != crate::protocol::team::Pace::Max {
+        PASSED_TAIL_BYTES
+    } else {
+        TAIL_BYTES
+    }
+}
+
+/// The end of a passed run's output its agent reads: its summary.
+const PASSED_TAIL_BYTES: usize = 1_500;
 
 /// What the agent is told when a run ended. The first line is the one the
 /// person reads in the transcript.
@@ -513,4 +533,19 @@ fn forbidden(message: &str) -> ProtocolError {
 
 fn unavailable(message: &str) -> ProtocolError {
     ProtocolError::new(ErrorCode::Unavailable, message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::team::Pace;
+
+    #[test]
+    fn only_a_passed_run_outside_max_is_cut_to_its_summary() {
+        assert_eq!(tail_bytes(Some(0), Pace::Standard), PASSED_TAIL_BYTES);
+        assert_eq!(tail_bytes(Some(0), Pace::Economy), PASSED_TAIL_BYTES);
+        assert_eq!(tail_bytes(Some(0), Pace::Max), TAIL_BYTES);
+        assert_eq!(tail_bytes(Some(1), Pace::Economy), TAIL_BYTES);
+        assert_eq!(tail_bytes(None, Pace::Standard), TAIL_BYTES);
+    }
 }

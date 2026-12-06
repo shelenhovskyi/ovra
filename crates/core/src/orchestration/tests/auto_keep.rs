@@ -438,6 +438,61 @@ fn checks_started(f: &Fx) -> usize {
         .unwrap_or_default()
 }
 
+async fn set_pace(f: &Fx, pace: &str) {
+    ok(
+        &f.core,
+        json!({"method": "team.set_pace", "params": {"project": "p1", "pace": pace}}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn max_checks_before_keep_on_opus_when_the_project_names_no_checker() {
+    let f = fx(vec![vec![Step::Say("No problems found.")]]).await;
+    set_auto_keep(&f.core, true).await;
+    set_pace(&f, "max").await;
+    worker(&f, &[("b.rs", "new\n")]).await;
+    let mut rx = f.core.subscribe();
+    ask_for_review(&f).await;
+    assert_eq!(decided(&f.core, &mut rx).await.state, ReviewState::Approved);
+    let started = f
+        .agent
+        .started
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_default();
+    let check = started
+        .iter()
+        .find(|s| {
+            s.prompt
+                .contains("Check these changes before they are kept")
+        })
+        .unwrap_or_else(|| panic!("no check started"));
+    assert_eq!(check.mode, SessionMode::Research);
+    assert_eq!(
+        check.level.model,
+        Some(crate::protocol::agents::AgentModel::Opus)
+    );
+    assert_eq!(
+        check.level.effort,
+        Some(crate::protocol::levels::AgentEffort::High)
+    );
+    assert!(!check.prompt.contains("<template"), "{}", check.prompt);
+}
+
+#[tokio::test]
+async fn economy_keeps_without_the_check_before_keep() {
+    let f = fx(say()).await;
+    set_auto_keep(&f.core, true).await;
+    set_checker(&f).await;
+    set_pace(&f, "economy").await;
+    worker(&f, &[("b.rs", "new\n")]).await;
+    let mut rx = f.core.subscribe();
+    ask_for_review(&f).await;
+    assert_eq!(decided(&f.core, &mut rx).await.state, ReviewState::Approved);
+    assert_eq!(checks_started(&f), 0);
+}
+
 #[tokio::test]
 async fn a_check_before_keep_waits_for_a_research_place() {
     let f = fx(vec![vec![Step::Say("No problems found.")]]).await;

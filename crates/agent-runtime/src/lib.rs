@@ -536,11 +536,13 @@ async fn session(
         )
         .into_iter()
         .chain(launch::add_dirs(&spec.add_dirs))
+        .chain(launch::helper_args(spec.helpers))
         .chain(plugin_settings(&spec))
         .collect(),
         &spec.cwd,
         spec.config_dir.as_deref(),
     );
+    let line = launch::with_helper_env(line, spec.helpers);
     // A session no sandbox contains gets a temporary folder of its own
     // (`TMPDIR`), removed when it exits; full access lets it work there
     // unasked (ADR 0019).

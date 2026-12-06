@@ -1132,11 +1132,13 @@ impl crate::services::LongRuns for FakeLongRuns {
         Ok(())
     }
 
-    fn tail(&self, log: &Path, _: usize) -> Result<(String, bool)> {
-        Ok((
-            lock(&self.logs).get(log).cloned().unwrap_or_default(),
-            false,
-        ))
+    fn tail(&self, log: &Path, max: usize) -> Result<(String, bool)> {
+        let all = lock(&self.logs).get(log).cloned().unwrap_or_default();
+        let mut from = all.len().saturating_sub(max);
+        while !all.is_char_boundary(from) {
+            from += 1;
+        }
+        Ok((all[from..].to_owned(), from > 0))
     }
 
     fn read_at(&self, log: &Path, from: u64, max: usize) -> Result<Vec<u8>> {

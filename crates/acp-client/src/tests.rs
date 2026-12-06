@@ -777,6 +777,7 @@ fn spec() -> AgentSpec {
         terminal: false,
         policy: None,
         person_env: Default::default(),
+        helpers: Default::default(),
         outside_sandbox: false,
         contain_commands: false,
         auto_mode: false,
