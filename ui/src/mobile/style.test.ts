@@ -47,7 +47,7 @@ it("tints your own messages in ink on the phone's desk", () => {
 });
 
 it("in the dark theme brightens secondary text and sheet edges for reading outdoors", () => {
-  const dark = mobile.slice(mobile.indexOf("@media not (prefers-color-scheme: light)"));
+  const dark = mobile.slice(mobile.indexOf(`html:root[data-scheme="dark"]`));
   expect(dark).toMatch(/--text-2: #d2cdc5/);
   expect(dark).toMatch(/--island-ring: 0 0 0 1px rgba\(255, 245, 230, 0\.22\)/);
 });

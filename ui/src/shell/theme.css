@@ -79,51 +79,51 @@
   --attr: #dba5e2;
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    --page: #e9e7e2;
-    --s0: #ebe9e4;
-    --s1: #ffffff;
-    --s2: #fbfaf8;
-    --s3: #f1efeb;
-    --s4: #e6e3dd;
-    --scrim: rgba(232, 230, 225, 0.62);
-    --text: #1c1b19;
-    --text-2: #5b5751;
-    --text-3: #89847c;
-    --accent: #2f45c5;
-    --accent-soft: rgba(47, 69, 197, 0.09);
-    --accent-ink: #ffffff;
-    --waits-fill: #b86200;
-    --warn: #8a4b00;
-    --warn-soft: rgba(170, 100, 10, 0.12);
-    --ok: #006b55;
-    --ok-soft: rgba(0, 107, 85, 0.09);
-    --danger-soft: rgba(140, 13, 51, 0.08);
-    --danger: #8c0d33;
-    --btn: #ebe8e2;
-    --btn-h: #dfdbd4;
-    --sel: #efece7;
-    --sel-focus: rgba(47, 69, 197, 0.1);
-    --separator: rgba(40, 30, 10, 0.11);
-    --ctl-edge: rgba(40, 30, 10, 0.5);
-    --seg-track: rgba(40, 30, 10, 0.07);
-    --seg-thumb: #ffffff;
-    --menu: rgba(255, 255, 255, 0.92);
-    --selection-text: rgba(47, 69, 197, 0.18);
-    --shadow: 0 24px 60px -24px rgba(50, 40, 20, 0.3), 0 0 0 1px rgba(40, 30, 10, 0.08);
-    --card-shadow: 0 16px 40px -18px rgba(50, 40, 20, 0.28), 0 0 0 1px rgba(40, 30, 10, 0.09);
-    /* White sheets on the warm desk: a hairline and a breath of shadow, as
-       the sheets and the editor share one white and differ by edge, not tone. */
-    --island-ring: 0 1px 3px rgba(40, 30, 10, 0.07), 0 0 0 1px rgba(40, 30, 10, 0.09);
-    --kw: #3346b8;
-    --ty: #0d6e64;
-    --str: #3c6e1e;
-    --num: #9a5410;
-    --com: #6b665e;
-    --fn: #24221e;
-    --attr: #8e3a8a;
-  }
+/* The light scheme: data-scheme is set by look/scheme.svelte.ts, from the
+   system or from Settings > General > Appearance. */
+:root[data-scheme="light"] {
+  --page: #e9e7e2;
+  --s0: #ebe9e4;
+  --s1: #ffffff;
+  --s2: #fbfaf8;
+  --s3: #f1efeb;
+  --s4: #e6e3dd;
+  --scrim: rgba(232, 230, 225, 0.62);
+  --text: #1c1b19;
+  --text-2: #5b5751;
+  --text-3: #89847c;
+  --accent: #2f45c5;
+  --accent-soft: rgba(47, 69, 197, 0.09);
+  --accent-ink: #ffffff;
+  --waits-fill: #b86200;
+  --warn: #8a4b00;
+  --warn-soft: rgba(170, 100, 10, 0.12);
+  --ok: #006b55;
+  --ok-soft: rgba(0, 107, 85, 0.09);
+  --danger-soft: rgba(140, 13, 51, 0.08);
+  --danger: #8c0d33;
+  --btn: #ebe8e2;
+  --btn-h: #dfdbd4;
+  --sel: #efece7;
+  --sel-focus: rgba(47, 69, 197, 0.1);
+  --separator: rgba(40, 30, 10, 0.11);
+  --ctl-edge: rgba(40, 30, 10, 0.5);
+  --seg-track: rgba(40, 30, 10, 0.07);
+  --seg-thumb: #ffffff;
+  --menu: rgba(255, 255, 255, 0.92);
+  --selection-text: rgba(47, 69, 197, 0.18);
+  --shadow: 0 24px 60px -24px rgba(50, 40, 20, 0.3), 0 0 0 1px rgba(40, 30, 10, 0.08);
+  --card-shadow: 0 16px 40px -18px rgba(50, 40, 20, 0.28), 0 0 0 1px rgba(40, 30, 10, 0.09);
+  /* White sheets on the warm desk: a hairline and a breath of shadow, as
+     the sheets and the editor share one white and differ by edge, not tone. */
+  --island-ring: 0 1px 3px rgba(40, 30, 10, 0.07), 0 0 0 1px rgba(40, 30, 10, 0.09);
+  --kw: #3346b8;
+  --ty: #0d6e64;
+  --str: #3c6e1e;
+  --num: #9a5410;
+  --com: #6b665e;
+  --fn: #24221e;
+  --attr: #8e3a8a;
 }
 
 :root {
@@ -241,10 +241,8 @@
   accent-color: var(--accent);
   scrollbar-color: var(--s4) transparent;
 }
-@media (prefers-color-scheme: light) {
-  :root {
-    color-scheme: light;
-  }
+:root[data-scheme="light"] {
+  color-scheme: light;
 }
 /* Increased contrast: secondary text moves toward --text, --text-3 takes
    the old --text-2, and control edges get stronger. The hairlines are the
@@ -261,8 +259,8 @@
     --shadow: 0 24px 64px -20px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 245, 230, 0.4);
   }
 }
-@media (prefers-contrast: more) and (prefers-color-scheme: light) {
-  :root {
+@media (prefers-contrast: more) {
+  :root[data-scheme="light"] {
     --text-2: #3b3833;
     --text-3: #5b5751;
     --separator: rgba(40, 30, 10, 0.5);
@@ -439,7 +437,7 @@ details[open] > summary:not(:has(> .chevron, > .turn, > .icon))::before,
     background: CanvasText;
   }
 }
-/* The system turned light or dark (shell/scheme-fade.ts): colours fade, nothing moves. */
+/* The window turned light or dark or took another theme (shell/scheme-fade.ts): colours fade, nothing moves. */
 html[data-scheme-fade] *,
 html[data-scheme-fade] {
   transition:
@@ -691,10 +689,8 @@ select {
   --accent-ink: #1c0a1b;
 }
 
-@media (prefers-color-scheme: light) {
-  :root[data-remote] {
-    --accent: #8e3589;
-    --accent-soft: rgba(142, 53, 137, 0.1);
-    --accent-ink: #ffffff;
-  }
+:root[data-remote][data-scheme="light"] {
+  --accent: #8e3589;
+  --accent-soft: rgba(142, 53, 137, 0.1);
+  --accent-ink: #ffffff;
 }

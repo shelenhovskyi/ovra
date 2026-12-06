@@ -237,3 +237,21 @@ Media queries:
   disclosure `chevron-right`.
 - Meaning comes from the status dot or the word, never from icon tint alone.
   The one coloured icon is the warning shield in `--warn`.
+
+## Themes
+
+Paper (`ui/src/shell/theme.css`) is the base look. A theme is data, never
+CSS: colour tokens for the dark and the light scheme, plus corners, density,
+fonts and text size (`ui/src/look/themes.ts`). `look/look.svelte.ts` sets
+`data-scheme` on `<html>` (the system's scheme, or Light or Dark from
+Settings > General) and lays the chosen theme over theme.css in one
+`<style id="ovra-theme">`; its rules carry `[data-theme]` and so outrank
+theme.css. Tints, menu fill, edges and shadows follow the colours a theme
+sets unless it sets them itself. Code that copies tokens (terminal, editor,
+diagrams) listens with `onLookChange`, never to the system's media query.
+
+A theme file (`*.ovra-theme.json`, `look/file.ts`) keeps only known colour
+tokens with colour values and font names of plain characters, so a file or
+an agent's answer can change only how Ovra looks. `look/checks.ts` holds a
+theme to the rules theme.test.ts holds Paper to (4.5:1 text, 3:1 icons,
+state colours apart for colour-blind eyes); Fix moves only what fails.

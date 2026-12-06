@@ -5,6 +5,8 @@
 // cannot change the security settings, the theme or its CSS. A block that
 // does not parse stays as its source, with a quiet line saying so.
 
+import { look } from "../look/look.svelte";
+
 type Mermaid = {
   initialize(config: Record<string, unknown>): void;
   render(id: string, text: string): Promise<{ svg: string }>;
@@ -51,7 +53,7 @@ export function useMermaid(load: () => Promise<Mermaid>): void {
 }
 
 function dark(): boolean {
-  return typeof matchMedia !== "function" || !matchMedia("(prefers-color-scheme: light)").matches;
+  return look.scheme === "dark";
 }
 
 async function library(want: "dark" | "neutral"): Promise<Mermaid> {

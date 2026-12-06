@@ -101,10 +101,8 @@ body {
 /* A phone is read outdoors: in the dark theme secondary text is brighter and
    sheets have a clear edge, so glare does not wash them into the desk
    (Paper round, item 6). The computer keeps its quieter values. */
-@media not (prefers-color-scheme: light) {
-  html:root {
-    --text-2: #d2cdc5;
-    --island-ring: 0 0 0 1px rgba(255, 245, 230, 0.22);
-    --card-shadow: 0 16px 40px -16px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 245, 230, 0.22);
-  }
+html:root[data-scheme="dark"] {
+  --text-2: #d2cdc5;
+  --island-ring: 0 0 0 1px rgba(255, 245, 230, 0.22);
+  --card-shadow: 0 16px 40px -16px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 245, 230, 0.22);
 }

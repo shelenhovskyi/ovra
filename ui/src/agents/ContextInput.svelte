@@ -7,6 +7,7 @@ import { flip } from "svelte/animate";
 import { duration } from "../kit/motion";
 import type { ContextWhat, ProjectId } from "../lib/protocol";
 import { CoreError, type WindowDrop } from "../lib/transport";
+import { onLookChange } from "../look/look.svelte";
 import { projectFiles } from "../palette/files";
 import { rank } from "../palette/fuzzy";
 import { recentFiles } from "../palette/recent-files.svelte";
@@ -281,20 +282,19 @@ $effect(() => {
   layer.dataset.testid = "context-pills";
   box.before(layer);
   // A field with its own ground would hide the pills under it: the layer takes the ground,
-  // read again when the system turns light or dark, once the window's fade has settled.
+  // read again when the colours change, once the window's fade has settled.
   const ground = () => {
     box.classList.remove("ctx-over");
     layer.style.backgroundColor = getComputedStyle(box).backgroundColor;
     box.classList.add("ctx-over");
   };
   ground();
-  const scheme = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
   let settle: ReturnType<typeof setTimeout> | undefined;
   const turned = () => {
     clearTimeout(settle);
     settle = setTimeout(ground, FADE_MS + 60);
   };
-  scheme?.addEventListener("change", turned);
+  const offLook = onLookChange(turned);
   const place = () => {
     const style = getComputedStyle(box);
     for (const key of COPIED) layer.style.setProperty(key, style.getPropertyValue(key));
@@ -325,7 +325,7 @@ $effect(() => {
   mirror = layer;
   return () => {
     sizes?.disconnect();
-    scheme?.removeEventListener("change", turned);
+    offLook();
     clearTimeout(settle);
     box.removeEventListener("scroll", scroll);
     box.classList.remove("ctx-over");

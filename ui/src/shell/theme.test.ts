@@ -2,82 +2,23 @@
 // change cannot quietly drop below the spec's 4.5:1 (docs/specs/quiet-style.md).
 import { readdirSync, readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
+import { CVD, deltaE, lightness, over, parse, type Rgba, ratio, simulate } from "../look/colour";
+import { PAPER } from "../look/themes";
 
 // Read from disk: Vitest does not load CSS, not even with `?raw`.
 const css = readFileSync(`${import.meta.dirname}/theme.css`, "utf8");
-
-type Rgba = [number, number, number, number];
 
 function tokens(block: string): Record<string, string> {
   return Object.fromEntries([...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]?.trim()]));
 }
 
-const lightAt = css.indexOf("@media (prefers-color-scheme: light)");
+const lightAt = css.indexOf(':root[data-scheme="light"] {');
 const dark = tokens(css.slice(0, lightAt));
-const light = { ...dark, ...tokens(css.slice(lightAt, css.indexOf("\n:root {", lightAt))) };
+const light = { ...dark, ...tokens(css.slice(lightAt, css.indexOf("\n}", lightAt))) };
 /** The tokens a media block sets, after `start`. */
 const block = (start: string) => tokens(css.slice(css.indexOf(start), css.indexOf("}\n}", css.indexOf(start))));
 const contrastDark = { ...dark, ...block("@media (prefers-contrast: more) {") };
-const contrastLight = { ...light, ...block("@media (prefers-contrast: more) and (prefers-color-scheme: light)") };
-
-function parse(value: string | undefined): Rgba {
-  if (value?.startsWith("#")) return [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16)).concat(1) as Rgba;
-  const rgba = value
-    ?.match(/^rgba\(([^)]+)\)$/)?.[1]
-    ?.split(",")
-    .map(Number);
-  if (rgba?.length !== 4) throw new Error(`not a colour: ${value}`);
-  return rgba as Rgba;
-}
-
-const channel = (c: number) => (c / 255 <= 0.03928 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
-const luminance = ([r, g, b]: Rgba) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-const mix = (top: number, under: number, alpha: number) => top * alpha + under * (1 - alpha);
-const over = ([r, g, b, a]: Rgba, [R, G, B]: Rgba): Rgba => [mix(r, R, a), mix(g, G, a), mix(b, B, a), 1];
-
-function ratio(a: Rgba, b: Rgba): number {
-  const [x, y] = [luminance(a), luminance(b)];
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-}
-
-// Colour vision deficiencies (Machado, Oliveira and Fernandes 2009, severity 1), in linear RGB.
-const CVD: Record<string, number[][] | null> = {
-  normal: null,
-  protan: [
-    [0.152286, 1.052583, -0.204868],
-    [0.114503, 0.786281, 0.099216],
-    [-0.003882, -0.048116, 1.051998],
-  ],
-  deutan: [
-    [0.367322, 0.860646, -0.227968],
-    [0.280085, 0.672501, 0.047413],
-    [-0.01182, 0.04294, 0.968881],
-  ],
-  tritan: [
-    [1.255528, -0.076749, -0.178779],
-    [-0.078411, 0.930809, 0.147602],
-    [0.004733, 0.691367, 0.3039],
-  ],
-};
-const unlinear = (l: number) => 255 * (l <= 0.0031308 ? 12.92 * l : 1.055 * l ** (1 / 2.4) - 0.055);
-function simulate(colour: Rgba, m: number[][] | null): Rgba {
-  if (!m) return colour;
-  const lin = colour.slice(0, 3).map(channel);
-  const mixed = (row: number[]) => row.reduce((sum, k, i) => sum + k * (lin[i] ?? 0), 0);
-  const out = m.map((row) => unlinear(Math.min(1, Math.max(0, mixed(row)))));
-  return [out[0] ?? 0, out[1] ?? 0, out[2] ?? 0, 1];
-}
-/** CIE L*a*b* (D65). */
-function lab(colour: Rgba): [number, number, number] {
-  const [r, g, b] = colour.slice(0, 3).map(channel) as [number, number, number];
-  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
-  const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
-  const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
-  const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
-  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
-}
-const lightness = (colour: Rgba) => lab(colour)[0];
-const deltaE = (a: Rgba, b: Rgba) => Math.hypot(...lab(a).map((v, i) => v - (lab(b)[i] ?? 0)));
+const contrastLight = { ...light, ...block('@media (prefers-contrast: more) {\n  :root[data-scheme="light"]') };
 
 const SURFACES = ["s0", "s1", "s2", "s3", "s4"];
 const TEXT = ["text", "text-2", "accent", "warn", "ok", "danger"];
@@ -189,7 +130,7 @@ describe.each([
 describe("a remote machine's accent", () => {
   const remoteAt = css.indexOf(":root[data-remote] {");
   const remoteDark = { ...dark, ...tokens(css.slice(remoteAt, css.indexOf("}", remoteAt))) };
-  const lightRemoteAt = css.indexOf(":root[data-remote] {", remoteAt + 1);
+  const lightRemoteAt = css.indexOf(':root[data-remote][data-scheme="light"] {');
   const remoteLight = { ...light, ...tokens(css.slice(lightRemoteAt, css.indexOf("}", lightRemoteAt))) };
 
   it.each([
@@ -205,6 +146,17 @@ describe("a remote machine's accent", () => {
     check("accent-ink on accent", ratio(c("accent-ink"), c("accent")));
     expect(low).toEqual([]);
     expect(theme.accent).not.toBe(own.accent);
+  });
+});
+
+describe("Paper in look/themes.ts", () => {
+  it.each([
+    ["dark", dark],
+    ["light", light],
+  ] as const)("has the %s colours of theme.css", (scheme, css) => {
+    const resolved = (name: string): string => css[name]?.match(/^var\(--([\w-]+)\)$/)?.[1] ?? name;
+    const fromCss = Object.fromEntries(Object.keys(PAPER[scheme]).map((k) => [k, css[resolved(resolved(k))]]));
+    expect(PAPER[scheme]).toEqual(fromCss);
   });
 });
 

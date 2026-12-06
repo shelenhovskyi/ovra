@@ -1,26 +1,29 @@
-// When the system turns light or dark, the window fades between the two
-// instead of changing its whole brightness in one frame (a sudden flip of
+// When the window turns light or dark or takes another theme, it fades
+// between the two instead of changing its whole brightness in one frame (a sudden flip of
 // the whole screen hurts people with photosensitivity or migraine). Colours
 // only, nothing moves, so it stays with reduced motion too.
+
+import { beforeLookChange } from "../look/look.svelte";
 
 /** How long the colours take to settle. */
 export const FADE_MS = 250;
 
-/** Fades the window's colours on each change of the system's light or dark scheme. */
-export function fadeSchemeChanges(root: HTMLElement = document.documentElement): () => void {
-  if (typeof matchMedia !== "function") return () => {};
-  const query = matchMedia("(prefers-color-scheme: dark)");
+/** Fades the window's colours on each change of its look (`beforeLookChange`). */
+export function fadeSchemeChanges(
+  root: HTMLElement = document.documentElement,
+  before: (f: () => void) => () => void = beforeLookChange,
+): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const change = (): void => {
-    // Set while the media query reports its change, before the next style
-    // update: the new colours start their transition from the old ones.
+    // Set just before the new look is drawn: the new colours start their
+    // transition from the old ones.
     root.dataset.schemeFade = "";
     clearTimeout(timer);
     timer = setTimeout(() => delete root.dataset.schemeFade, FADE_MS + 50);
   };
-  query.addEventListener("change", change);
+  const off = before(change);
   return () => {
-    query.removeEventListener("change", change);
+    off();
     clearTimeout(timer);
   };
 }

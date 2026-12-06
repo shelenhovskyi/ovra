@@ -8,6 +8,7 @@ import { Terminal } from "@xterm/xterm";
 import { tick, untrack } from "svelte";
 import { inBrowserTab, isApple } from "../keys/shortcut";
 import { motionReduced } from "../kit/motion";
+import { onLookChange } from "../look/look.svelte";
 import { projectFiles } from "../palette/files";
 import { useOvra } from "../shell/context";
 import { copySelection, pasteClipboard } from "./clipboard";
@@ -188,12 +189,10 @@ $effect(() =>
 
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => refit());
     observer?.observe(host);
-    // The tokens change with the system's light or dark theme.
-    const scheme = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: light)") : null;
-    const recolour = () => (t.options.theme = colours());
-    scheme?.addEventListener("change", recolour);
+    // The tokens change with light or dark and with the theme.
+    const offLook = onLookChange(() => (t.options.theme = colours()));
     return () => {
-      scheme?.removeEventListener("change", recolour);
+      offLook();
       observer?.disconnect();
       detach();
       for (const sub of subs) sub.dispose();

@@ -2,22 +2,16 @@
 // the Quiet style. The table (about 40 KB gzipped) loads on first use, so the
 // tree's first paint does not wait for it: rows show an empty slot until then.
 
+import { look } from "../../look/look.svelte";
+
 type Data = typeof import("./data")["default"];
 
 let data = $state<Data | null>(null);
 let loading: Promise<void> | null = null;
-let light = $state(false);
 
 /** Starts loading the table once; rows render plain until it arrives. */
 export function loadIcons(): Promise<void> {
   if (!loading) {
-    const query = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: light)") : null;
-    if (query) {
-      light = query.matches;
-      query.addEventListener("change", (e) => {
-        light = e.matches;
-      });
-    }
     loading = import("./data").then((m) => {
       data = m.default;
     });
@@ -61,7 +55,7 @@ export function iconUrl(name: string, kind: "file" | "dir" | "symlink", open: bo
   const icons = data;
   if (!icons) return null;
   const icon = iconName(icons, name, kind, open);
-  const variant = light && Object.hasOwn(icons.light, icon) ? "light" : "svg";
+  const variant = look.scheme === "light" && Object.hasOwn(icons.light, icon) ? "light" : "svg";
   const key = `${variant}:${icon}`;
   let url = urls.get(key);
   if (!url) {

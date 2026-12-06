@@ -1,11 +1,12 @@
 // Editor colours from the theme tokens (ui/src/shell/theme.css), so the dark
-// and light themes both follow the system. The tree-sitter capture classes
+// and light schemes and every theme reach the editor. The tree-sitter capture classes
 // (`tok-<capture>`) are styled in theme.css, shared with the viewers.
 
 import { EditorView } from "@codemirror/view";
+import { look } from "../look/look.svelte";
 
 /** Picks CodeMirror's own dark or light defaults for the parts not styled here. */
-const dark = typeof matchMedia !== "function" || !matchMedia("(prefers-color-scheme: light)").matches;
+const dark = look.scheme === "dark";
 
 const tint = (percent: number) => `color-mix(in srgb, var(--accent) ${percent}%, transparent)`;
 

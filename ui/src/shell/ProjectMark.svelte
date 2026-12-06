@@ -30,11 +30,9 @@ const hue = $derived(openProjects().hue(project.id));
     height: 18px;
     font-size: 10px;
   }
-  @media (prefers-color-scheme: light) {
-    .pmark {
-      color: oklch(0.45 0.13 var(--hue));
-      background: oklch(0.6 0.13 var(--hue) / 0.16);
-    }
+  :global(:root[data-scheme="light"]) .pmark {
+    color: oklch(0.45 0.13 var(--hue));
+    background: oklch(0.6 0.13 var(--hue) / 0.16);
   }
   @media (forced-colors: active) {
     .pmark {

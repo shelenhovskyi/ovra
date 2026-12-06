@@ -1,6 +1,7 @@
 import { mount } from "svelte";
 import "./shell/theme.css";
 import { connect } from "./lib/transport";
+import { startLook } from "./look/look.svelte";
 import ListShell from "./shell/ListShell.svelte";
 import { fadeSchemeChanges } from "./shell/scheme-fade";
 
@@ -13,5 +14,6 @@ if (transport.remote) {
   document.documentElement.dataset.remote = "";
   document.title = `Ovra on ${transport.remote.machine.name}`;
 }
+startLook();
 fadeSchemeChanges();
 mount(ListShell, { target, props: { transport } });
