@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentPrefs } from "../agents/prefs.svelte";
+import { settings } from "../settings/panes.svelte";
 import { FADE_MS } from "../shell/scheme-fade";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
@@ -128,9 +129,18 @@ it("offers Claude's commands: /model picks this task's model, and a command runs
   Reflect.deleteProperty(Element.prototype, "scrollIntoView");
   expect([...target.querySelectorAll('[data-testid="slash-group"]')].map((g) => g.textContent?.trim())).toEqual([
     "Claude",
-    "Templates",
     "This project Loads once you trust it Trust…",
   ]);
+  // With no templates yet, one quiet last line says where they come from; it is not a row.
+  expect(target.querySelector('[data-testid="slash-no-templates"]')?.textContent?.trim()).toBe(
+    "No templates yet Make one…",
+  );
+  expect(options().map((o) => o.querySelector(".name")?.textContent)).not.toContain("Task templates…");
+  // Templates live in Settings > Extras.
+  target.querySelector<HTMLButtonElement>('[data-testid="slash-no-templates"] button')?.click();
+  await settle();
+  expect(settings.pane).toBe("extras");
+  expect(field.value).toBe("");
 
   // /model lists the models; a pick sets the task's model and leaves the box empty.
   await type("/mod");

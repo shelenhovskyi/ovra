@@ -52,11 +52,14 @@ one may.
        newer built-ins show too. Interactive ones (`/config`, `/login`,
        `/help`, `/doctor`, ...) and ones Ovra has its own place for
        (`/rename`, `/mcp`, `/agents`, `/resume`, ...) stay out.
-   - while the person has no templates, **Task templates…**, which opens
-     Settings > Agents where they are made.
+   - while the person has no templates, a last line under the list, not a
+     row: "No templates yet · Make one…", which opens Settings > Extras
+     where they are made.
+   - Each row is one line, no icon: the name, then what it does in quieter
+     text; the highlighted row shows its whole description, up to three lines.
 3. **Templates** are the person's own: a name and a text, kept in the
    page's storage with the other agent preferences (`agentPrefs.templates`),
-   for every project. Settings > Agents > Task templates lists them, renames,
+   for every project. Settings > Extras > Task templates lists them, renames,
    edits and deletes them, and adds new ones. No variables or per-project
    templates: project commands already cover what a team shares.
 4. **Run settings.** For Claude, one button by Start (sliders icon, or what

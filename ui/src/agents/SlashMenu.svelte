@@ -10,7 +10,6 @@ import { listCommands } from "../keys/commands";
 import type { ProjectId } from "../lib/protocol";
 import { openSettings } from "../settings/commands";
 import { useOvra } from "../shell/context";
-import Icon from "../shell/Icon.svelte";
 import { agentPrefs } from "./prefs.svelte";
 import {
   applyRow,
@@ -73,15 +72,7 @@ let spot = $state({ left: 0, bottom: 0, width: 280 });
 let found = $state<SlashCommand[] | null>(null);
 let loading = $state(false);
 
-type Row = SlashRow | { key: "settings"; kind: "settings"; group: "templates"; label: string; detail: string };
-
-const SETTINGS_ROW: Row = {
-  key: "settings",
-  kind: "settings",
-  group: "templates",
-  label: "Task templates…",
-  detail: "Save texts you use often, in Settings",
-};
+type Row = SlashRow;
 
 /** Claude's own commands for this box; usage ones only with usage displays on. */
 const own = $derived(withCommands ? builtIns(place, agentPrefs.showResources) : []);
@@ -105,12 +96,18 @@ const rows = $derived.by((): Row[] => {
     const builtIn = own.find((b) => b.name === command);
     return builtIn ? argRows(builtIn, query) : [];
   }
-  const listed: Row[] = slashRows(query, { templates: agentPrefs.templates, commands: offered, builtIns: own, aside });
-  // With no templates yet, the menu says where they come from, in the templates' place.
-  if (agentPrefs.templates.length > 0 || query !== "") return listed;
-  const at = listed.findIndex((r) => "group" in r && r.group === "project");
-  return at < 0 ? [...listed, SETTINGS_ROW] : [...listed.slice(0, at), SETTINGS_ROW, ...listed.slice(at)];
+  return slashRows(query, { templates: agentPrefs.templates, commands: offered, builtIns: own, aside });
 });
+
+/** With no templates yet, the menu's last line says where they come from. */
+const noTemplates = $derived(query === "" && command === null && agentPrefs.templates.length === 0);
+
+function makeTemplate(): void {
+  const typed = query;
+  query = null;
+  if (typed !== null) value = value.slice(1 + typed.length);
+  openSettings("extras");
+}
 
 /** The rows in runs of one group, each under its name; a command's words have none. */
 const groups = $derived.by(() => {
@@ -261,11 +258,6 @@ function choose(row: Row): void {
   if (typed === null) return;
   query = null;
   command = null;
-  if (row.kind === "settings") {
-    value = value.slice(1 + typed.length);
-    openSettings("agents");
-    return;
-  }
   const next = applyRow(row, value, typed);
   // Ovra does it here (`/model opus` in a new task): the words leave the box.
   const done = row.kind === "arg" && onpick?.(row.command, row.arg) === true;
@@ -285,13 +277,16 @@ function choose(row: Row): void {
 {#if open}
   <div
     class="slash-menu"
-    id="{id}-menu"
-    role="listbox"
-    aria-label={command === null ? "Templates and commands" : `Choices for /${command}`}
     data-testid="slash-menu"
     style:left="{spot.left}px"
     style:bottom="{spot.bottom}px"
     style:width="{spot.width}px"
+  >
+  <div
+    class="list"
+    id="{id}-menu"
+    role="listbox"
+    aria-label={command === null ? "Templates and commands" : `Choices for /${command}`}
   >
     {#if rows.length === 0}
       <div class="none" role="option" aria-selected="false" aria-disabled="true" data-testid="slash-menu-empty">
@@ -305,7 +300,7 @@ function choose(row: Row): void {
             <span>{GROUP_LABELS[part.group]}</span>
             {#if part.group === "project" && untrusted}
               <span class="note" title="Its commands and skills load once you trust the project">
-                <Icon name="shield" small />Loads once you trust it
+                Loads once you trust it
                 <button type="button" class="link" onpointerdown={(event) => event.preventDefault()} onclick={trust}
                   >Trust…</button
                 >
@@ -325,62 +320,64 @@ function choose(row: Row): void {
               choose(row);
             }}
             onpointermove={() => (active = i)}
+            title={row.label}
           >
-            <Icon
-              name={row.kind === "template"
-                ? "file"
-                : row.kind === "settings"
-                  ? "settings"
-                  : row.kind === "aside"
-                    ? "text"
-                    : row.kind === "arg"
-                      ? "chevron-right"
-                      : "terminal"}
-              small
-            />
-            <span class="text">
-              <span class="name">{row.label}</span>
-              <span class="detail">{row.detail}</span>
-            </span>
+            <span class="name">{row.label}</span>
+            <span class="detail">{row.detail}</span>
           </div>
         {/each}
       </div>
     {/each}
   </div>
+    {#if noTemplates}
+      <div class="foot" data-testid="slash-no-templates">
+        No templates yet
+        <button type="button" class="link" onpointerdown={(event) => event.preventDefault()} onclick={makeTemplate}
+          >Make one…</button
+        >
+      </div>
+    {/if}
+  </div>
 {/if}
 
 <style>
+  /* One line a row: the name, then what it does, quiet; no icons (owner 2026-12-06, variant A). */
   .slash-menu {
     position: fixed;
     z-index: 20;
+    display: flex;
+    flex-direction: column;
     max-width: 480px;
     max-height: 360px;
-    overflow-y: auto;
-    padding: var(--sp-2);
+    overflow: hidden;
     background: var(--s4);
     border-radius: var(--radius-lg);
     box-shadow: var(--card-shadow);
+  }
+  .list {
+    min-height: 0;
+    overflow-y: auto;
+    padding: var(--sp-1);
   }
   .group {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    padding: var(--sp-2) var(--sp-2) var(--sp-1);
+    padding: var(--sp-2) var(--sp-2) 2px;
     font-size: var(--fs-ui-sm);
-    opacity: 0.7;
+    color: var(--text-2);
   }
   [role="group"]:first-child .group {
     padding-top: var(--sp-1);
   }
   .group .note {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
     min-width: 0;
     margin-left: auto;
+    overflow: hidden;
     white-space: nowrap;
+    text-overflow: ellipsis;
   }
-  .group .link {
+  .link {
     padding: 0;
     color: var(--accent);
     background: none;
@@ -390,42 +387,36 @@ function choose(row: Row): void {
   }
   .row {
     display: flex;
-    align-items: flex-start;
-    gap: var(--sp-2);
+    align-items: baseline;
+    gap: var(--sp-3);
     min-width: 0;
     padding: var(--sp-1) var(--sp-2);
     border-radius: var(--radius);
     cursor: default;
-  }
-  .row > :global(svg) {
-    flex: none;
-    margin-top: 2px;
   }
   .row[aria-selected="true"] {
     background: var(--sel-focus);
   }
   .none {
     padding: var(--sp-1) var(--sp-2);
-    opacity: 0.7;
+    color: var(--text-2);
   }
-  .text {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-width: 0;
-  }
+  /* A long name keeps room for what it does; the row's tooltip has it whole. */
   .name {
+    flex: none;
+    max-width: 60%;
     overflow: hidden;
     font-weight: 500;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
   .detail {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
-    font-size: var(--fs-ui-sm);
+    color: var(--text-2);
     white-space: nowrap;
     text-overflow: ellipsis;
-    opacity: 0.7;
   }
   /* The highlighted row tells its whole story, up to three lines. */
   .row[aria-selected="true"] .detail {
@@ -434,5 +425,13 @@ function choose(row: Row): void {
     -webkit-line-clamp: 3;
     line-clamp: 3;
     -webkit-box-orient: vertical;
+  }
+  .foot {
+    display: flex;
+    flex: none;
+    gap: var(--sp-1);
+    padding: var(--sp-1) calc(var(--sp-1) + var(--sp-2)) var(--sp-2);
+    font-size: var(--fs-ui-sm);
+    color: var(--text-2);
   }
 </style>
