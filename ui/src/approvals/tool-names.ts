@@ -92,6 +92,8 @@ const OVRA: Record<string, string> = {
   db_snapshot: "Take a database snapshot",
   db_restore: "Restore a database",
   profile_run: "Profile a command",
+  tunnel_open: "Open a public link",
+  tunnel_close: "Close a public link",
 };
 
 function str(input: unknown, key: string): string | undefined {

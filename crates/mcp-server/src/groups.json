@@ -57,5 +57,10 @@
     "name": "profiler",
     "prefix": "profile_",
     "about": "Profile a command: where its CPU time goes, by function."
+  },
+  {
+    "name": "tunnel",
+    "prefix": "tunnel_",
+    "about": "Public https links to your dev servers (webhooks, phones): open, close."
   }
 ]

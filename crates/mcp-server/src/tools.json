@@ -2376,5 +2376,36 @@
       "required": ["page_id"],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "tunnel_open",
+    "group": "tunnel",
+    "description": "A public https link to one of your running dev servers, for webhooks or a phone outside the network. Asks the person unless they turned public links on.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "server": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Its name in .ovra/servers.json."
+        }
+      },
+      "required": ["server"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "tunnel_close",
+    "group": "tunnel",
+    "description": "Closes the public link to that server.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "server": { "type": "string", "minLength": 1, "maxLength": 100 }
+      },
+      "required": ["server"],
+      "additionalProperties": false
+    }
   }
 ]
