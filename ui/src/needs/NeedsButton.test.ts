@@ -287,3 +287,19 @@ it("counts a task the Coordinator proposed, and its row opens the Coordinator", 
   expect(workspace.selected).toBe("coordinator");
   expect(target.querySelector("[data-testid=needs-list]")).toBeNull();
 });
+
+it("stays while the side covers the whole window, as Tasks, even with nothing waiting or working", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  expect(target.querySelector("[data-testid=needs-button]")).toBeNull();
+  workspace.setSide({ open: true, width: "full" });
+  await settle();
+  const button = target.querySelector<HTMLButtonElement>("[data-testid=needs-button]");
+  expect(words(button)).toBe("Tasks");
+  expect(button?.getAttribute("aria-label")).toBeNull();
+  workspace.setSide({ width: "side" });
+  await settle();
+  expect(target.querySelector("[data-testid=needs-button]")).toBeNull();
+});

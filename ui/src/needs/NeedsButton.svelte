@@ -7,8 +7,9 @@
 // Dots before the words (owner, 2026-12-06, variant D): each task that waits,
 // then each that works (`dots.ts`). While the side lies over the whole
 // window the list and the conversation are covered, so the button stays
-// while anything works and opens the tasks themselves (`TasksPanel`) instead
-// of the list of what waits.
+// there always (owner, 2026-12-06: any task or the Coordinator must be one
+// press away) and opens the tasks themselves (`TasksPanel`) instead of the
+// list of what waits; with no dots and nothing waiting it reads "Tasks".
 import { untrack } from "svelte";
 import { taskMark } from "../access/levels";
 import { agentSessions } from "../agents/sessions.svelte";
@@ -192,9 +193,9 @@ $effect(() =>
 );
 </script>
 
-<!-- Shown when something waits (or its list is open), and while the side covers the list also when something works. -->
+<!-- Shown when something waits (or its list is open), and always while the side covers the list. -->
 <div class="anchor">
-  {#if count > 0 || opened || tasksPanel.open || (full && shown.dots.length > 0)}
+  {#if count > 0 || opened || tasksPanel.open || full}
   <button
     type="button"
     class="btn needs"
@@ -202,13 +203,13 @@ $effect(() =>
     data-testid="needs-button"
     aria-expanded={opened !== null || tasksPanel.open}
     aria-haspopup="dialog"
-    aria-label={count > 0 ? undefined : "Tasks"}
+    aria-label={count > 0 || shown.dots.length === 0 ? undefined : "Tasks"}
     onclick={toggle}
     >{#if shown.dots.length > 0}<span class="dots" class:spaced={count > 0} data-testid="needs-dots" aria-hidden="true"
         >{#each shown.dots as dot (dot.id)}<StatusGlyph kind={dot.kind} still={dot.still} />{/each}{#if shown.more > 0}<span
             class="more">+{shown.more}</span
           >{/if}</span
-      >{/if}{#if count > 0}Needs you · <span class="count"
+      >{/if}{#if count === 0 && shown.dots.length === 0}Tasks{/if}{#if count > 0}Needs you · <span class="count"
       >{#key count}<span class="n" class:rolled class:rose>{count}</span>{/key}</span
     >{/if}{#key bumps}{#if bumps > 0}<span class="glow" aria-hidden="true"></span>{/if}{/key}</button
   >
