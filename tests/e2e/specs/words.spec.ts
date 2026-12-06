@@ -24,11 +24,12 @@ import { expect, loadProject, openSide, test } from "../test";
 // computer without one shows, or that come when the setup check answers, are
 // left out, so the same copy passes or fails everywhere (Coordinator 81,
 // Access 78 on 2026-12-02). After the calm cleanup the same evening they
-// said 35, 78, 69, 34 and 18.
+// said 35, 78, 69, 34 and 18. Access went to 77 on 2026-12-06 with a
+// new level (Auto, ADR 0032) and the "Your environment" group.
 const BUDGET = {
   "coordinator page": 40,
   "settings agents": 85,
-  "settings access": 75,
+  "settings access": 77,
   "settings rules": 40,
   "git panel": 20,
 };
