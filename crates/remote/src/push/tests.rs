@@ -528,3 +528,15 @@ fn every_kind_of_push_is_the_same_size() {
         "the padding is dropped"
     );
 }
+
+#[test]
+fn a_card_answered_on_the_computer_only_never_pushes() {
+    assert_eq!(kind_of(&permission_requested()), Some(Kind::Approval));
+    let draft = serde_json::from_value(json!({
+        "id": "p2", "session": "s1", "project": "pr1", "tool": "mcp__ovra__ext_try",
+        "input": {}, "title": "Hello (draft) wants to",
+    }))
+    .expect("request");
+    let draft = Event::Permissions(PermissionsEvent::Requested(Box::new(draft)));
+    assert_eq!(kind_of(&draft), None);
+}

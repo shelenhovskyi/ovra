@@ -130,6 +130,8 @@ impl Kind {
 /// Discard too.
 fn kind_of(event: &Event) -> Option<Kind> {
     match event {
+        // A card the phone cannot answer is not pushed to it.
+        Event::Permissions(PermissionsEvent::Requested(r)) if ovra_core::desktop_only(r) => None,
         Event::Permissions(PermissionsEvent::Requested(_)) => Some(Kind::Approval),
         Event::Review(ReviewEvent::Requested { .. }) => Some(Kind::Review),
         Event::Agents(AgentsEvent::Status {

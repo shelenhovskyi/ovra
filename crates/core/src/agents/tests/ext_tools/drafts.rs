@@ -5,7 +5,7 @@
 use super::*;
 use crate::protocol::agents::SessionId;
 use crate::protocol::permissions::{PermissionRequest, PermissionsEvent};
-use crate::services::{ToolCaller, ToolRole};
+use crate::services::{Extensions as _, ToolCaller, ToolRole};
 
 const DRAFT: &str = ".ovra/extensions/acme.hello";
 
@@ -365,4 +365,82 @@ async fn a_draft_brings_no_background_or_screens_yet() {
             .is_err_and(|e| e.message.contains("side_tab")),
         "{refused:?}"
     );
+}
+
+#[tokio::test]
+async fn more_reach_in_the_same_words_shows_everything_it_brings() {
+    let fx = fx(true).await;
+    put(&fx, "acme.hello", greet(false));
+    assert!(try_it(&fx, None, "allow").await.0.is_ok());
+    let mut tools = greet(false);
+    tools[0]["description"] = json!("Says hello, louder.");
+    put(&fx, "acme.hello", tools);
+    let (result, asked) = try_it(&fx, None, "allow").await;
+    assert!(result.is_ok());
+    let text = asked
+        .first()
+        .and_then(|r| r.reason.as_ref())
+        .map(|r| r.text.clone())
+        .unwrap_or_default();
+    assert!(
+        text.starts_with("What it brings changed. It now:\n") && text.contains("greet"),
+        "{text}"
+    );
+}
+
+fn place_draft() -> crate::ext::Draft {
+    crate::ext::Draft {
+        folder: draft_folder().into(),
+        root: crate::test_path!("/work/a").into(),
+        project: ProjectId("p1".into()),
+        session: SessionId("s1".into()),
+    }
+}
+
+#[tokio::test]
+async fn an_unasked_reload_is_refused_once_the_person_turned_the_draft_off() {
+    let fx = fx(true).await;
+    put(&fx, "acme.hello", greet(false));
+    assert!(try_it(&fx, None, "allow").await.0.is_ok());
+    let read = fx
+        .ext
+        .inspect_draft(
+            std::path::Path::new(crate::test_path!("/work/a")),
+            std::path::Path::new(&draft_folder()),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+    ok(
+        &fx.core,
+        json!({"method": "ext.set_here",
+            "params": {"id": "acme.hello", "project": "p1", "on": false}}),
+    )
+    .await;
+    let refused = fx.core.make_live(&read, place_draft(), false).await;
+    assert_eq!(refused.map_err(|e| e.code), Err(ErrorCode::Conflict));
+    assert!(!draft_on(&fx));
+}
+
+#[tokio::test]
+async fn another_draft_taking_the_id_does_not_read_the_earlier_runs() {
+    let fx = fx(true).await;
+    put(&fx, "acme.hello", greet(false));
+    assert!(try_it(&fx, Some("greet"), "allow").await.0.is_ok());
+    let read = fx
+        .ext
+        .inspect_draft(
+            std::path::Path::new(crate::test_path!("/work/a")),
+            std::path::Path::new(&draft_folder()),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+    let other = crate::ext::Draft {
+        session: SessionId("s2".into()),
+        ..place_draft()
+    };
+    assert!(fx.core.make_live(&read, other, true).await.is_ok());
+    let logs = fx
+        .core
+        .ext_logs(&worker(), DRAFT)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(logs, "Nothing of this draft ran yet.");
 }

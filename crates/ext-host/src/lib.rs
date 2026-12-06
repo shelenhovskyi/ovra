@@ -140,7 +140,11 @@ impl Extensions for ExtHost {
 
     fn inspect_draft(&self, root: &Path, folder: &Path) -> Result<ExtFolder> {
         tree::inside(root, folder)?;
-        tree::read(folder, None)
+        let read = tree::read(folder, None)?;
+        // A link put on the way while it was read: what was read may be
+        // elsewhere.
+        tree::inside(root, folder)?;
+        Ok(read)
     }
 
     fn add(&self, folder: &Path, expect: &str) -> Result<ExtFolder> {

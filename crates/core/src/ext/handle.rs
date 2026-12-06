@@ -130,8 +130,8 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
     match request {
         ExtRequest::List { project } => {
             let screens = core.screens_here();
-            let rows = list(service, project.as_ref(), Bare::of(core), screens)?;
-            Ok((Response::Ext(ExtResponse::List(rows)), false))
+            let (rows, reloaded) = list(service, project.as_ref(), Bare::of(core), screens)?;
+            Ok((Response::Ext(ExtResponse::List(rows)), reloaded))
         }
         ExtRequest::Inspect { folder } => {
             let bare = Bare::of(core);
@@ -173,7 +173,13 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
             // "Run without the sandbox" is asked again with more reach.
             // Settings values stay; those the update no longer fits read
             // as its defaults.
-            let (on, off_in, unsandboxed, values) = accepted.extensions.remove(&id).map_or(
+            // A draft's choices were for one project: the person's Add
+            // starts afresh.
+            let prior = accepted
+                .extensions
+                .remove(&id)
+                .filter(|p| p.draft.is_none());
+            let (on, off_in, unsandboxed, values) = prior.map_or(
                 (true, Default::default(), unsandboxed, Default::default()),
                 |p| {
                     let kept = p.unsandboxed && !adds_reach(&p.manifest, &added.manifest);
@@ -357,12 +363,12 @@ fn list(
     project: Option<&ProjectId>,
     bare: Bare,
     screens: super::screens::ScreensHere,
-) -> Result<Vec<ExtRow>, ProtocolError> {
-    let (all, listed, _) = fresh(service).ok_or_else(|| {
+) -> Result<(Vec<ExtRow>, bool), ProtocolError> {
+    let (all, listed, reloaded) = fresh(service).ok_or_else(|| {
         ProtocolError::new(ErrorCode::Unavailable, "Ovra cannot read its extensions")
     })?;
     let accepted = all.extensions;
-    Ok(listed
+    let rows = listed
         .into_iter()
         .map(|ExtListed { id, read }| {
             let record = accepted.get(&id);
@@ -416,7 +422,8 @@ fn list(
                 },
             }
         })
-        .collect())
+        .collect();
+    Ok((rows, reloaded))
 }
 
 /// What Ovra's extensions folder holds, then each live draft as read

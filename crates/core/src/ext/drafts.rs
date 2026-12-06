@@ -280,7 +280,12 @@ impl Core {
     /// Records the draft as live, unless its files changed since the
     /// person read them. Without `asked`, only while the record still
     /// allows it unasked: on, not off here, nothing more.
-    async fn make_live(&self, read: &ExtFolder, draft: Draft, asked: bool) -> Result<()> {
+    pub(crate) async fn make_live(
+        &self,
+        read: &ExtFolder,
+        draft: Draft,
+        asked: bool,
+    ) -> Result<()> {
         let worker = self.clone();
         let read = read.clone();
         let changed = tokio::task::spawn_blocking(move || {
@@ -301,6 +306,15 @@ impl Core {
                 ));
             }
             let ours = earlier.filter(|e| ours(e, &draft.folder, &draft.session));
+            if ours.is_none() {
+                // Another draft took the id here: its runs are not this one's.
+                state
+                    .recent
+                    .0
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&(draft.project.clone(), read.manifest.id.clone()));
+            }
             if !asked
                 && !ours
                     .as_ref()

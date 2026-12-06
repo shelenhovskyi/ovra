@@ -50,6 +50,7 @@ mod stats;
 mod team;
 pub mod untrusted;
 
+pub use crate::companion::desktop_only;
 pub use crate::context::names_secret;
 pub use crate::core::{Client, Core, CoreBuilder};
 pub use crate::orchestration::{

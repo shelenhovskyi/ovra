@@ -232,7 +232,7 @@ pub(crate) fn allows(request: &Request) -> bool {
 
 /// Whether `request` is answered on the computer only: a draft
 /// extension's card (`ext_try`).
-pub(crate) fn desktop_only(request: &PermissionRequest) -> bool {
+pub fn desktop_only(request: &PermissionRequest) -> bool {
     request.tool == format!("{}ext_try", crate::orchestration::IDE_TOOL_PREFIX)
 }
 
