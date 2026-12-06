@@ -405,7 +405,7 @@ snapshot. A ref from an older snapshot fails with "take a new snapshot".
 | `browser_har`        | `page_id`, `since?`, `limit?` -> HAR 1.2 without bodies     |
 | `browser_conditions` | `page_id`, network, cpu, theme, motion, locale, zone, place |
 | `browser_storage`    | `page_id`, `action`, `kind`, `key?`, `value?`               |
-| `browser_profile`    | `page_id`, `kind` (`cpu`, `heap`), `seconds?` (1-30, 3)    |
+| `browser_profile`    | `page_id`, `kind` (`cpu`, `heap`), `seconds?` (1-30, 3)     |
 
 At most 4 pages per session. Every role gets them.
 
