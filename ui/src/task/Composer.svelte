@@ -225,10 +225,10 @@ function onkeydown(event: KeyboardEvent): void {
     font-family: var(--mono);
     font-size: 13px;
   }
+  /* The kit's primary fill, in the command's colour: its rule outranks a class, so the colours it reads change. */
   .send.run {
-    color: var(--page);
-    background: var(--warn);
-    border-color: var(--warn);
+    --accent: var(--warn);
+    --accent-ink: var(--page);
   }
   .mode {
     display: inline-flex;

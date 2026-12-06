@@ -457,11 +457,11 @@ export function focus(): void {
   .grow {
     flex: 1;
   }
-  .run {
+  /* The kit's primary fill, in the command's colour: its rule outranks a class, so the colours it reads change. */
+  .btn.run {
+    --accent: var(--warn);
+    --accent-ink: var(--page);
     gap: var(--sp-1);
-    color: var(--page);
-    background: var(--warn);
-    border-color: var(--warn);
   }
   textarea {
     display: block;
