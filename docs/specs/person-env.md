@@ -25,7 +25,10 @@ environment Ovra runs with, except:
   `CLAUDE_CONFIG_DIR`, as a session's account folder comes on its own
   line), but those Ovra keeps on purpose (`CLAUDE_CODE_USE_BEDROCK` and the
   other provider switches, `CLAUDE_CODE_GIT_BASH_PATH`). `ANTHROPIC_*` is
-  kept as before: it says where usage is billed.
+  kept as before: it says where usage is billed. The person's own
+  `CLAUDE_CODE_*` settings (`CLAUDE_CODE_MAX_OUTPUT_TOKENS`, client
+  certificates) stay out too, as in a sandbox; one a gateway needs is
+  added to the provider's list by its whole name.
 - Ovra's own variables, every name that starts with `OVRA_` (its bridge
   tokens, its test switches), but the fake agent's fixture.
 - The markers of a Claude Code session Ovra may run inside

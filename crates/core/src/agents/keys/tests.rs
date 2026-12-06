@@ -506,9 +506,11 @@ async fn without_a_sandbox_a_key_goes_as_its_variable() {
     assert_eq!(keys(&env), [("GH_TOKEN", "ghp_value")]);
     // A side question's copy holds no value.
     assert!(base.keys.is_empty());
-    // Nor does a bypass session's.
+    // Bypass runs as the person, its commands too, even where a sandbox
+    // works: it gets them.
     let (bypass, _) = person_env(
         Start {
+            sandbox: true,
             access: Some("bypass"),
             ..PLAIN
         },
