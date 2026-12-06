@@ -17,9 +17,52 @@ const plan: Step[] = [
   { text: "Test it all", state: "next" },
 ];
 
+/** Opens the folded plan, as a press on its line does. */
+function unfold(): HTMLButtonElement {
+  const fold = target.querySelector<HTMLButtonElement>("[data-testid=task-steps-fold]");
+  if (!fold) throw new Error("no fold");
+  fold.click();
+  flushSync();
+  return fold;
+}
+
+it("folds the plan to the step at hand and how many are done, and opens it on a press", () => {
+  app = mount(Steps, { target, props: { steps: plan, working: true } });
+  flushSync();
+  const fold = target.querySelector<HTMLButtonElement>("[data-testid=task-steps-fold]");
+  expect(fold?.getAttribute("aria-expanded")).toBe("false");
+  expect(fold?.textContent?.replace(/\s+/g, " ").trim()).toBe("Fix the button, now 1 of 3 , 1 of 3 done");
+  expect(target.querySelector("ol")).toBeNull();
+  unfold();
+  expect(fold?.getAttribute("aria-expanded")).toBe("true");
+  expect(target.querySelector("ol")?.id).toBe(fold?.getAttribute("aria-controls"));
+  unfold();
+  expect(target.querySelector("ol")).toBeNull();
+});
+
+it("folds a plan with nothing begun to its first step, and a finished one to one line", () => {
+  const fresh: Step[] = plan.map((step) => ({ ...step, state: "next" }));
+  app = mount(Steps, { target, props: { steps: fresh, working: false } });
+  flushSync();
+  expect(target.querySelector(".fold")?.textContent).toContain("Check the sign-in on the server");
+  unmount(app);
+  app = mount(Steps, { target, props: { steps: plan, working: false, over: true } });
+  flushSync();
+  expect(target.querySelector(".fold")?.textContent?.trim()).toBe("All 3 steps done");
+  expect(target.querySelector(".fold .glyph.done")).not.toBeNull();
+});
+
+it("shows a plan of one step as it is, with nothing to fold", () => {
+  app = mount(Steps, { target, props: { steps: plan.slice(1, 2), working: true } });
+  flushSync();
+  expect(target.querySelector(".fold")).toBeNull();
+  expect(target.querySelectorAll("li")).toHaveLength(1);
+});
+
 it("lists the plan with a check, the turning ring and a dashed ring", () => {
   app = mount(Steps, { target, props: { steps: plan, working: true } });
   flushSync();
+  unfold();
   const rows = [...target.querySelectorAll("li")];
   expect(rows.map((li) => li.textContent?.trim())).toEqual([
     "Check the sign-in on the server, done",
@@ -36,11 +79,13 @@ it("lists the plan with a check, the turning ring and a dashed ring", () => {
 it("stills the step at hand while the task does not work", () => {
   app = mount(Steps, { target, props: { steps: plan, working: false } });
   flushSync();
-  expect(target.querySelectorAll(".glyph.still")).toHaveLength(2);
+  unfold();
+  expect(target.querySelectorAll("li .glyph.still")).toHaveLength(2);
 });
 
 it("reads every step as done once the task's work is kept or discarded", () => {
   app = mount(Steps, { target, props: { steps: plan, working: false, over: true } });
   flushSync();
+  unfold();
   expect([...target.querySelectorAll("li")].map((li) => li.dataset.state)).toEqual(["done", "done", "done"]);
 });
