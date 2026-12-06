@@ -465,3 +465,38 @@ fn a_template_that_plans_has_no_access_of_its_own() {
     let err = super::checked(planner).expect_err("refused");
     assert!(err.message.contains("access"), "{}", err.message);
 }
+
+#[tokio::test]
+async fn saving_a_template_never_trusts_a_project_that_was_not() {
+    let agent = Arc::new(ScriptedAgent::new(Vec::new()));
+    let (core, project, _) = fixture_with(&[], agent.clone()).await;
+    let save = |project: ProjectId| TeamRequest::SaveTemplate {
+        project,
+        place: Place::Project,
+        template: template("builder"),
+    };
+    // Untrusted: it stays so.
+    send(&core, save(project.clone())).await.expect("ok");
+    assert_eq!(
+        core.project_store().trusted_config(&project).expect("ok"),
+        None
+    );
+    // Trusted, then changed by a pull: the old record stands.
+    trust(&core, &project);
+    agent.config.lock().expect("ok").fingerprint = "pulled".into();
+    send(&core, save(project.clone())).await.expect("ok");
+    send(
+        &core,
+        TeamRequest::RemoveTemplate {
+            project: project.clone(),
+            place: Place::Project,
+            name: "builder".into(),
+        },
+    )
+    .await
+    .expect("ok");
+    assert_eq!(
+        core.project_store().trusted_config(&project).expect("ok"),
+        Some(ProjectAgentConfig::default())
+    );
+}

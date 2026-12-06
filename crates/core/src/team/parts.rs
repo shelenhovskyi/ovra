@@ -105,7 +105,11 @@ pub(crate) async fn for_part(
         template: runs.name.clone(),
         agent: runs.agent,
         level: level_of(&runs),
-        access: runs.access,
+        // Never above the template the lead named, whatever ran instead.
+        access: match (first.access, runs.access) {
+            (Some(a), Some(b)) => Some(lower(a, b)),
+            (a, b) => a.or(b),
+        },
         note: note(&runs),
         fell_back,
     }))
@@ -158,7 +162,12 @@ pub(crate) async fn for_lead(core: &Core, project: &ProjectId) -> Option<Lead> {
     if let Some(default) = &setup.steps.parts {
         text.push_str(&format!("Default for parts: {default}.\n"));
     }
-    for exception in &setup.steps.exceptions {
+    for exception in setup
+        .steps
+        .exceptions
+        .iter()
+        .filter(|e| usable.iter().any(|t| t.name == e.template && builds(t)))
+    {
         text.push_str(&format!(
             "For {}: {}.\n",
             inside(&exception.when),

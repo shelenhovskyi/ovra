@@ -357,3 +357,39 @@ async fn the_leads_template_sets_its_level_and_instructions() {
             .contains("<template name=\"planner\">\nSplit by folder.\n</template>")
     );
 }
+
+#[tokio::test]
+async fn a_fallback_keeps_the_access_of_the_template_the_lead_named() {
+    let f = team_fx().await;
+    f.agent
+        .setups
+        .lock()
+        .map(|mut s| s.insert(AgentKind::Codex, SetupState::NotFound))
+        .unwrap_or_else(|e| panic!("{e}"));
+    save(
+        &f,
+        json!({"name": "careful", "agent": "codex", "access": "edit_files", "fallback": "fast"}),
+    )
+    .await;
+    save(&f, json!({"name": "fast"})).await;
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "split the work", "access": "work_alone"}});
+    ok(&f.core, start).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    f.core
+        .spawn_agent_at(
+            &boss,
+            "w",
+            None,
+            "x",
+            false,
+            Pick {
+                asked: None,
+                template: Some("careful"),
+            },
+        )
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(started(&f)[1].agent, AgentKind::Claude);
+    assert_eq!(access_of(&f, "s2").await, Some(AccessLevel::EditFiles));
+}

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use crate::Core;
 use crate::path::RelPath;
-use crate::protocol::agents::{AgentKind, AgentSettings};
+use crate::protocol::agents::{AgentKind, AgentSettings, ProjectAgentConfig};
 use crate::protocol::fs::FileBody;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::team::{
@@ -55,7 +55,7 @@ pub(crate) async fn handle(core: &Core, request: TeamRequest) -> Result<Response
                 }
                 Place::Project => {
                     let root = core.root(&project)?;
-                    let held = trust_holds(core, &project, &root).await;
+                    let held = held_trust(core, &project, &root).await;
                     write_project(core, root.clone(), &template).await?;
                     keep_trust(core, &project, root, held).await?;
                     changed(core, Some(project));
@@ -81,7 +81,7 @@ pub(crate) async fn handle(core: &Core, request: TeamRequest) -> Result<Response
                     check_name(&name)?;
                     let root = core.root(&project)?;
                     let rel = rel_of(&name)?;
-                    let held = trust_holds(core, &project, &root).await;
+                    let held = held_trust(core, &project, &root).await;
                     match core.fs_service().trash(root.clone(), vec![rel]).await {
                         Err(e) if e.code != ErrorCode::NotFound => return Err(e),
                         _ => {}
@@ -142,7 +142,10 @@ pub(crate) async fn setup(core: &Core, project: &ProjectId) -> Result<Setup> {
     let settings = core.project_store().agent_settings()?;
     let trusted = core.project_store().trusted_config(project)?.is_some();
     let held = trust_holds(core, project, &root).await;
-    let mut templates = project_templates(core, root).await;
+    let mut templates = project_templates(core, root.clone()).await;
+    // Read under the trust checked before and after: a file changed
+    // meanwhile is not used.
+    let held = held && trust_holds(core, project, &root).await;
     if !held {
         let why = if trusted {
             "Used once you trust this project's changed settings."
@@ -180,22 +183,38 @@ pub(crate) async fn setup(core: &Core, project: &ProjectId) -> Result<Setup> {
 /// included, are still exactly what they trusted: a pulled commit can
 /// change a template after the person trusted the project.
 async fn trust_holds(core: &Core, project: &ProjectId, root: &std::path::Path) -> bool {
-    let Ok(Some(trusted)) = core.project_store().trusted_config(project) else {
-        return false;
-    };
+    held_trust(core, project, root).await.is_some()
+}
+
+/// The person's trust record of `project` while it holds.
+async fn held_trust(
+    core: &Core,
+    project: &ProjectId,
+    root: &std::path::Path,
+) -> Option<ProjectAgentConfig> {
+    let trusted = core.project_store().trusted_config(project).ok()??;
     let current = core
         .agents_ctx()
         .runtime
         .project_config(root.to_path_buf())
         .await;
-    current.is_ok_and(|c| c.fingerprint == trusted.fingerprint)
+    current
+        .is_ok_and(|c| c.fingerprint == trusted.fingerprint)
+        .then_some(trusted)
 }
 
 /// The person changed a template of a project whose trust `held` before:
 /// what they wrote themselves stays trusted.
-async fn keep_trust(core: &Core, project: &ProjectId, root: PathBuf, held: bool) -> Result<()> {
-    if held {
-        let current = core.agents_ctx().runtime.project_config(root).await?;
+async fn keep_trust(
+    core: &Core,
+    project: &ProjectId,
+    root: PathBuf,
+    held: Option<ProjectAgentConfig>,
+) -> Result<()> {
+    let Some(held) = held else { return Ok(()) };
+    let current = core.agents_ctx().runtime.project_config(root).await?;
+    // The person withdrew or changed trust meanwhile: theirs stands.
+    if core.project_store().trusted_config(project)? == Some(held) {
         core.project_store().set_trusted(project, Some(current))?;
     }
     Ok(())
