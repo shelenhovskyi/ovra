@@ -71,6 +71,7 @@ fn kind(event: &AuditEvent) -> &'static str {
         AuditEvent::CoordinatorStartedTask { .. } => "coordinator_started_task",
         AuditEvent::PersonCommand { .. } => "person_command",
         AuditEvent::CheckRan { .. } => "check_ran",
+        AuditEvent::ExtensionFailed { .. } => "extension_failed",
     }
 }
 

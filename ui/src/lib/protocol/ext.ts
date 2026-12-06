@@ -33,7 +33,15 @@ export type ExtRow = {
   problem?: string;
   /** Its settings form; left out when it has none. */
   settings?: ExtSetting[];
+  /** What its background command gets and where it may send it; only for one that brings one. */
+  background?: ExtBackground;
 };
+
+/** An event a background command runs on. */
+export type ExtEventName = "file.saved" | "task.started" | "task.ended";
+
+/** An extension's background command: the events it runs on and the hosts it may reach. */
+export type ExtBackground = { events: ExtEventName[]; hosts: string[] };
 
 /** One field of an extension's settings form; `value` is the person's, else the default, else null. */
 export type ExtSetting = {
@@ -88,6 +96,8 @@ export type ExtInspected = {
   asks: boolean;
   /** As `ExtRow.needs_sandbox`: the Add sheet offers "Run without the sandbox". */
   needs_sandbox: boolean;
+  /** As `ExtRow.background`. */
+  background?: ExtBackground;
 };
 
 export type ExtRequest =

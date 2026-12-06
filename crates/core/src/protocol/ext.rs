@@ -216,6 +216,20 @@ pub struct ExtRow {
     /// Its settings form.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settings: Vec<ExtSetting>,
+    /// What its background command gets and where it may send it; only
+    /// for one that brings one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<ExtBackground>,
+}
+
+/// An extension's background command, for Access > What leaves this
+/// computer and for the wider risk of "Run without the sandbox".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtBackground {
+    /// The events it runs on.
+    pub events: Vec<crate::ext::Event>,
+    /// The hosts it may reach, as the person accepted them.
+    pub hosts: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -275,6 +289,9 @@ pub struct Inspected {
     /// As [`ExtRow::needs_sandbox`]: the Add sheet offers "Run without
     /// the sandbox".
     pub needs_sandbox: bool,
+    /// As [`ExtRow::background`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<ExtBackground>,
 }
 
 #[cfg(test)]
@@ -297,6 +314,10 @@ mod tests {
             unsandboxed: true,
             screens_off: Some(ScreensOff::App),
             problem: None,
+            background: Some(ExtBackground {
+                events: vec![crate::ext::Event::FileSaved, crate::ext::Event::TaskEnded],
+                hosts: vec!["api.wakatime.com".into()],
+            }),
             settings: vec![
                 ExtSetting {
                     key: "delimiter".into(),
@@ -328,6 +349,7 @@ mod tests {
             screens_off: None,
             problem: Some("view/x is a link".into()),
             settings: Vec::new(),
+            background: None,
         };
         let p1 = ProjectId("p1".into());
         insta::assert_json_snapshot!(serde_json::json!({
@@ -367,6 +389,7 @@ mod tests {
                     replaces: Some("1.2.0".into()),
                     asks: false,
                     needs_sandbox: true,
+                    background: None,
                 })),
                 Response::Ext(ExtResponse::Formatted(Some("x = 1\n".into()))),
                 Response::Ext(ExtResponse::Formatted(None)),

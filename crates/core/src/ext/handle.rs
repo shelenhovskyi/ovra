@@ -7,7 +7,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use super::{AcceptedExt, Manifest, adds_reach, sentences};
 use crate::Core;
-use crate::protocol::ext::{ExtEvent, ExtRequest, ExtResponse, ExtRow, ExtState, Inspected};
+use crate::protocol::ext::{
+    ExtBackground, ExtEvent, ExtRequest, ExtResponse, ExtRow, ExtState, Inspected,
+};
 use crate::protocol::projects::ProjectId;
 use crate::protocol::terminals::TerminalsResponse;
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
@@ -112,13 +114,12 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
         .unwrap_or_else(PoisonError::into_inner);
     match request {
         ExtRequest::List { project } => {
-            let no_sandbox = core.language_servers().sandbox().is_none();
             let screens = core.screens_here();
-            let rows = list(service, project.as_ref(), no_sandbox, screens)?;
+            let rows = list(service, project.as_ref(), Bare::of(core), screens)?;
             Ok((Response::Ext(ExtResponse::List(rows)), false))
         }
         ExtRequest::Inspect { folder } => {
-            let no_sandbox = core.language_servers().sandbox().is_none();
+            let bare = Bare::of(core);
             let read = service.inspect(absolute(&folder)?)?;
             let prior = service.accepted()?.extensions.remove(&read.manifest.id);
             let m = &read.manifest;
@@ -132,7 +133,8 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
                     hash: read.hash.clone(),
                     replaces: prior.as_ref().map(|p| p.manifest.version.clone()),
                     asks: prior.is_none_or(|p| adds_reach(&p.manifest, m)),
-                    needs_sandbox: no_sandbox && sandboxed(m),
+                    needs_sandbox: bare.needs(m),
+                    background: background(m),
                 })),
                 false,
             ))
@@ -284,17 +286,43 @@ fn state_of(read: Option<&Result<ExtFolder, String>>, accepted: Option<&Accepted
     }
 }
 
-/// Whether `m` brings programs, which run without a sandbox only by the
-/// person's choice. A background run is left out until it is built (E5),
-/// which asks with its own, wider sentence.
-fn sandboxed(m: &Manifest) -> bool {
-    !m.languages.is_empty() || !m.formatters.is_empty() || !m.linters.is_empty()
+/// Where no sandbox can hold an extension's programs now: its language
+/// servers, formatters and linters, or its background command.
+#[derive(Debug, Clone, Copy)]
+struct Bare {
+    tools: bool,
+    background: bool,
+}
+
+impl Bare {
+    fn of(core: &Core) -> Self {
+        let service = core.language_servers();
+        Self {
+            tools: service.sandbox().is_none(),
+            background: service.background_sandbox().is_none(),
+        }
+    }
+
+    /// Whether some of `m`'s programs run only by the person's "Run
+    /// without the sandbox".
+    fn needs(self, m: &Manifest) -> bool {
+        let tools = !m.languages.is_empty() || !m.formatters.is_empty() || !m.linters.is_empty();
+        (self.tools && tools) || (self.background && m.background.is_some())
+    }
+}
+
+/// What `m`'s background command gets and where it may send it.
+fn background(m: &Manifest) -> Option<ExtBackground> {
+    m.background.as_ref().map(|b| ExtBackground {
+        events: b.events.clone(),
+        hosts: b.hosts.clone(),
+    })
 }
 
 fn list(
     service: &dyn Extensions,
     project: Option<&ProjectId>,
-    no_sandbox: bool,
+    bare: Bare,
     screens: super::screens::ScreensHere,
 ) -> Result<Vec<ExtRow>, ProtocolError> {
     let accepted = service.accepted()?.extensions;
@@ -315,7 +343,8 @@ fn list(
                         .map(|r| super::settings::form(&m, &r.values))
                         .unwrap_or_default();
                     ExtRow {
-                        needs_sandbox: no_sandbox && sandboxed(&m),
+                        background: background(&m),
+                        needs_sandbox: bare.needs(&m),
                         unsandboxed: record.is_some_and(|r| r.unsandboxed),
                         screens_off: screens.off().filter(|_| !m.viewers.is_empty()),
                         sentences: sentences(&m),
@@ -346,6 +375,7 @@ fn list(
                     screens_off: None,
                     problem: Some(problem),
                     settings: Vec::new(),
+                    background: None,
                 },
             }
         })

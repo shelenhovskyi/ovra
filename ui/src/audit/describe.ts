@@ -394,6 +394,14 @@ export function describe(entry: AuditEntry): Described {
         raw: null,
         tone: "plain",
       };
+    case "extension_failed":
+      return {
+        title: `Extension ${event.name} failed${event.turned_off ? " and is off" : ""}`,
+        detail: `${event.reason.charAt(0).toUpperCase()}${event.reason.slice(1)}.${event.turned_off ? " It failed five times in a row. Turn it on in Settings > Extras > Extensions." : ""}`,
+        input: null,
+        raw: null,
+        tone: "warn",
+      };
     case "person_command":
       return {
         title: "You ran a command",

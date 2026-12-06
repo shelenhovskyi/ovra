@@ -280,6 +280,24 @@ group("describe", () => {
     expect([shows("commands", ran), shows("decisions", ran)]).toEqual([true, true]);
   });
 
+  it("says when an extension's background command failed and when it turned off", () => {
+    const failed = {
+      kind: "extension_failed",
+      ext: "acme.time",
+      name: "Time",
+      reason: "it exited with code 1",
+    } as const;
+    expect(line(failed)).toMatchObject({
+      title: "Extension Time failed",
+      detail: "It exited with code 1.",
+      tone: "warn",
+    });
+    expect(line({ ...failed, turned_off: true })).toMatchObject({
+      title: "Extension Time failed and is off",
+      detail: "It exited with code 1. It failed five times in a row. Turn it on in Settings > Extras > Extensions.",
+    });
+  });
+
   it("filters to commands, files, the person's decisions and refusals", () => {
     const allowed = entry(1, bash(true));
     const refused = entry(2, bash(false));

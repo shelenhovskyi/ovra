@@ -86,7 +86,9 @@ export type AuditEvent =
   /** The person ran `command` with `!` in a task's reply box, in its sandbox where there is one; without secret-looking words, cut to 4 KiB. */
   | { kind: "person_command"; command: string }
   /** The check before review started `command` where the task works (without a sandbox where there is none). */
-  | { kind: "check_ran"; command: string };
+  | { kind: "check_ran"; command: string }
+  /** An extension's background command failed, in Ovra's words; `turned_off` after five failures in a row. */
+  | { kind: "extension_failed"; ext: string; name: string; reason: string; turned_off?: boolean };
 
 /** Never file contents; other inputs redacted and cut to 4 KiB. */
 export type AuditInput = { kind: "file"; path: string; sha256: string | null } | { kind: "json"; text: string };

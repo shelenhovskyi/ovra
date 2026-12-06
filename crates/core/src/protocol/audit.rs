@@ -201,6 +201,16 @@ pub enum AuditEvent {
     CheckRan {
         command: String,
     },
+    /// An extension's background command failed (`docs/specs/extensions.md`);
+    /// `turned_off` after five failures in a row. `reason` is Ovra's own
+    /// words, never the command's output.
+    ExtensionFailed {
+        ext: String,
+        name: String,
+        reason: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        turned_off: bool,
+    },
 }
 
 /// What kind of entry a board entry is.

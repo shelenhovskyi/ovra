@@ -265,6 +265,8 @@ export function rowOf(entry: AuditEntry): Row {
     case "server_started":
     case "server_stopped":
       return row("server", describe(entry).title);
+    case "extension_failed":
+      return row("shield-alert", describe(entry).title, { tone: "warn" });
   }
   return row("info", describe(entry).title);
 }
