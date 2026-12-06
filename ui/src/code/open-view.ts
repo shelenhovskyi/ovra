@@ -25,7 +25,7 @@ function lineOf(node: Node | null): number | null {
 }
 
 /** Keeps the page's selection inside the side (not in an editor, which keeps its own). */
-export function noteSelection(doc: Document, path: () => string | null): void {
+function noteSelection(doc: Document, path: () => string | null): void {
   const sel = doc.getSelection();
   if (!sel || sel.rangeCount === 0) return;
   const at = sel.anchorNode instanceof Element ? sel.anchorNode : sel.anchorNode?.parentElement;
@@ -43,7 +43,7 @@ export function noteSelection(doc: Document, path: () => string | null): void {
 }
 
 /** The first and last line of `view` on screen. */
-export function editorLines(view: EditorView): [number, number] {
+function editorLines(view: EditorView): [number, number] {
   const box = view.scrollDOM.getBoundingClientRect();
   const doc = view.state.doc;
   const top = view.lineBlockAtHeight(Math.max(0, box.top - view.documentTop));
@@ -52,7 +52,7 @@ export function editorLines(view: EditorView): [number, number] {
 }
 
 /** The first and last row with a line number on screen inside `root`. */
-export function rowLines(root: Element): [number, number] | null {
+function rowLines(root: Element): [number, number] | null {
   const rows = root.querySelectorAll<HTMLElement>("[data-line]");
   if (rows.length === 0) return null;
   const box = root.getBoundingClientRect();
