@@ -7,20 +7,20 @@ lead: instructions 243
   board: tools 7, at start 252, on search 1925
   ovra: tools 4, at start 37, on search 2078
   servers: tools 5, at start 42, on search 748
-  browser: tools 30, at start 282, on search 6256
+  browser: tools 31, at start 292, on search 6373
   logs: tools 1, at start 8, on search 319
-  total at start 2489, all 13805
+  total at start 2499, all 13922
 worker: instructions 427
   board: tools 7, at start 252, on search 1925
   ovra: tools 4, at start 37, on search 2078
   git: tools 1, at start 6, on search 399
   shell: tools 1, at start 7, on search 273
   servers: tools 5, at start 42, on search 748
-  browser: tools 30, at start 282, on search 6256
+  browser: tools 31, at start 292, on search 6373
   logs: tools 1, at start 8, on search 319
   simulator: tools 20, at start 197, on search 3527
   terminal: tools 4, at start 32, on search 777
   app: tools 2, at start 17, on search 237
   database: tools 6, at start 45, on search 766
   extensions: tools 3, at start 22, on search 477
-  total at start 1374, all 18421
+  total at start 1384, all 18538
