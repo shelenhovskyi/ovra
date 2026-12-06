@@ -21,6 +21,7 @@ mod repo;
 #[cfg(test)]
 mod tests;
 mod usage;
+mod xcode;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -248,6 +249,9 @@ fn remove(root: &Path, dir: &Path, included: &[IncludedFile]) -> Result<()> {
                 ),
             ));
         }
+    }
+    if let Some(derived) = xcode::derived_data() {
+        xcode::drop_derived(dir, &derived);
     }
     git::forget(dir);
     // The session is over: its uncommitted files go, its branch stays. The

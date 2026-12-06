@@ -39,7 +39,7 @@ The same file Claude Code and Codex read, so one file serves all three.
   a line **and** git ignores it. Tracked files already come from git.
 - Ovra copies before the setup command, outside the sandbox, from the main
   checkout into the new worktree. It never follows a symlink (a link is
-  skipped and named in the log), never copies anything under `.git`, and
+  skipped and named in the log, except as below), never copies anything under `.git`, and
   never writes outside the worktree.
 - A file is copied as a copy-on-write clone where the file system can
   (`clonefile` on APFS, `FICLONE` on btrfs and XFS; block cloning on ReFS
@@ -55,6 +55,17 @@ The same file Claude Code and Codex read, so one file serves all three.
   Worktrees live in Ovra's data folder, so cloning works only when that
   is on the same volume as the project; otherwise folders are skipped
   and the log says why.
+- Without a `.worktreeinclude` (owner, 2026-12-06), Ovra clones the
+  ignored folders named `node_modules`, `target`, `.build` and `Pods` at
+  any depth, so a copy starts warm without a file the person writes. Only
+  whole ignored folders, only as copy-on-write clones, and nothing is
+  reported when the volume cannot clone: the person named nothing. A
+  `.worktreeinclude` replaces this list entirely. `.venv` is not on it:
+  a virtual environment holds absolute paths of the folder it was made in.
+- Links inside a cloned folder are made again, unread, when they are
+  relative, their `..` come only at the start and do not climb above the
+  worktree, and no part is `.git` (`node_modules/.bin`, pnpm's layout,
+  workspace packages). Other links are skipped and named.
 - `.worktreeinclude` joins the protected paths (`PROTECTED_IN_WORK_DIR`):
   an agent in the main checkout could otherwise add `.env` to it and
   read the result in its next worker. This only narrows access.
@@ -179,7 +190,13 @@ Added:
   in it, its build output goes in the background (`Worktrees::drop_built`):
   ignored folders named `.build`, `target`, `DerivedData`, `.next`,
   `.nuxt`, `.svelte-kit`, `.turbo`, `.gradle` or `.parcel-cache`, never
-  ones `.worktreeinclude` copied in and never through a link. Dependencies
+  ones a `.worktreeinclude` copied in (the warm clones made without one
+  go like any build output) and never through a link.
+- Xcode builds a copy's project into a folder of its own under
+  `~/Library/Developer/Xcode/DerivedData`, named after the copy's path.
+  When build output goes and when the copy is removed, Ovra removes the
+  folders there whose `info.plist` names a project inside the copy, and
+  no other (owner, 2026-12-06). Dependencies
   (`node_modules`, `.venv`, `Pods`) stay, so the task can go on; a build
   makes the rest again.
 - Leftovers: a folder under `<data>/worktrees/<project>` that no task

@@ -23,6 +23,13 @@ use crate::git::{self, Git};
 
 const LIST: &str = ".worktreeinclude";
 
+/// Folders cloned into a new worktree when the project has no
+/// `.worktreeinclude`, so a copy starts warm: dependencies and build
+/// output, never hand-made files. Only ever cloned, and skipped without a
+/// word where the volume cannot clone.
+#[cfg(unix)]
+const WARM: &str = "node_modules/\ntarget/\n.build/\nPods/\n";
+
 /// The most bytes plain (not cloned) copies may take in all.
 #[cfg(unix)]
 const PLAIN_CAP: u64 = 256 << 20;
@@ -222,17 +229,22 @@ fn copy_in(root: &Path, dir: &Path, cap: u64, clone: Clone) -> Result<Included> 
             .map_err(|e| git::internal(format!("cannot open {}: {e}", path.display())))
     };
     let from = top(root)?;
-    let list = match openat(&from, LIST, unix::SOURCE, Mode::empty()) {
-        Ok(fd) => io::read_to_string(File::from(fd)),
-        Err(Errno::NOENT) => return Ok(included),
+    let (list, warm) = match openat(&from, LIST, unix::SOURCE, Mode::empty()) {
+        Ok(fd) => (io::read_to_string(File::from(fd)), false),
+        Err(Errno::NOENT) => (Ok(WARM.to_owned()), true),
         Err(Errno::LOOP) => {
             included.skipped.push(skip(LIST, SYMLINK));
             return Ok(included);
         }
-        Err(e) => Err(e.into()),
+        Err(e) => (Err(e.into()), false),
     };
     let list = list.map_err(|e| git::internal(format!("cannot read {LIST}: {e}")))?;
-    let paths = listed(root, &list)?;
+    let mut paths = listed(root, &list)?;
+    if warm {
+        // Whole folders only: the ignored parts of a folder git does not
+        // ignore as a whole may be hand-made.
+        paths.retain(|p| p.ends_with('/'));
+    }
     let mut copy = unix::Copy {
         from,
         to: top(dir)?,
@@ -256,6 +268,10 @@ fn copy_in(root: &Path, dir: &Path, cap: u64, clone: Clone) -> Result<Included> 
             copy.file(path);
         }
     }
+    if warm {
+        // The person named nothing, so nothing left out is news to them.
+        included.skipped.clear();
+    }
     Ok(included)
 }
 
@@ -274,7 +290,10 @@ mod unix {
     use std::path::Path;
 
     use ovra_core::services::{Included, IncludedFile};
-    use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags, fstat, mkdirat, openat, unlinkat};
+    use rustix::fs::{
+        AtFlags, Dir, FileType, Mode, OFlags, fstat, mkdirat, openat, readlinkat, symlinkat,
+        unlinkat,
+    };
     use rustix::io::Errno;
 
     use super::{Clone, NO_CLONE, SYMLINK, hash, skip};
@@ -309,6 +328,29 @@ mod unix {
         /// Learned from the first clone tried.
         pub(super) can_clone: Option<bool>,
         pub(super) out: &'a mut Included,
+    }
+
+    /// Whether the link at `path` (relative to the worktree) with `target`
+    /// leads to a place in the worktree outside every `.git`: relative,
+    /// its `..` only at the start and not above the worktree. With `..`
+    /// only before the folders it names, every folder it climbs is a real
+    /// one Ovra walked, so other links on its way cannot lead it out.
+    pub(super) fn inside(path: &str, target: &str) -> bool {
+        if target.is_empty() || target.starts_with('/') || target.contains('\0') {
+            return false;
+        }
+        let mut depth = path.split('/').count().saturating_sub(1);
+        let mut named = false;
+        for part in target.split('/') {
+            match part {
+                "" | "." => {}
+                ".." if named || depth == 0 => return false,
+                ".." => depth -= 1,
+                part if part.eq_ignore_ascii_case(".git") => return false,
+                _ => named = true,
+            }
+        }
+        true
     }
 
     /// Why a path could not be opened, for people.
@@ -422,6 +464,7 @@ mod unix {
                             Ok((sub_from, sub_to))
                         })
                         .map(|(sub_from, sub_to)| self.walk(&sub_from, &sub_to, &inner)),
+                    Ok(FileType::Symlink) => self.link(from, to, &name, &inner).map(Ok),
                     Ok(_) => self.copy(from, to, &name, &inner, true).map(Ok),
                     Err(e) => Err(e),
                 };
@@ -433,6 +476,27 @@ mod unix {
                 }
             }
             Ok(())
+        }
+
+        /// Makes the link `name` in a cloned folder again in `to` (`path`
+        /// names it) when [`inside`] says where it leads stays in the
+        /// worktree: package managers' own links (`.bin`, pnpm's layout).
+        /// What it leads to is never opened.
+        fn link(
+            &mut self,
+            from: &OwnedFd,
+            to: &OwnedFd,
+            name: &str,
+            path: &str,
+        ) -> Result<(), Errno> {
+            let target = readlinkat(from, name, Vec::new())?;
+            match target.into_string() {
+                Ok(target) if inside(path, &target) => symlinkat(target.as_str(), to, name),
+                _ => {
+                    self.out.skipped.push(skip(path, SYMLINK));
+                    Ok(())
+                }
+            }
         }
 
         /// Copies the regular file `name` from `from` into `to` (`path`
@@ -581,6 +645,20 @@ mod tests {
         let outside = repo.tmp.path().join("outside.txt");
         symlink(&outside, root.join("link.env")).unwrap_or_else(|e| panic!("{e}"));
         symlink(&outside, root.join("node_modules/pkg/link.js")).unwrap_or_else(|e| panic!("{e}"));
+        // Links as package managers make them, and ones that lead out of
+        // the worktree or into `.git`.
+        for (link, target) in [
+            ("node_modules/.bin/tool", "../pkg/index.js"),
+            ("node_modules/up", "../../outside.txt"),
+            ("node_modules/odd", "pkg/../../outside.txt"),
+            ("node_modules/git", "../.git/config"),
+        ] {
+            let link = root.join(link);
+            if let Some(folder) = link.parent() {
+                fs::create_dir_all(folder).unwrap_or_else(|e| panic!("{e}"));
+            }
+            symlink(target, link).unwrap_or_else(|e| panic!("{e}"));
+        }
         let w = GitWorktrees::new();
         let (_, wt) = repo.worker(&w).await;
         (repo, wt)
@@ -607,10 +685,45 @@ mod tests {
         let mut file = File::open(wt.join(".env")).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(super::hash(&mut file).ok().as_ref(), Some(hash));
 
-        // Without the list nothing happens.
+        // Without the list only folders are cloned, and this volume cannot.
         fs::remove_file(repo.root.join(".worktreeinclude")).unwrap_or_else(|e| panic!("{e}"));
         let none = copy_in(&repo.root, &wt, 1 << 20, no_clone);
         assert_eq!(none.ok(), Some(Included::default()));
+    }
+
+    #[tokio::test]
+    async fn without_a_list_dependency_and_build_folders_are_cloned() {
+        let (repo, wt) = setup("").await;
+        fs::remove_file(repo.root.join(".worktreeinclude")).unwrap_or_else(|e| panic!("{e}"));
+        // Named like build output, but not ignored: work, not a cache.
+        crate::tests::put(&repo.root, "ui/target/debug/app", "bin\n");
+        let included = copy_in(&repo.root, &wt, 1 << 20, fake_clone);
+        let included = included.unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(copied(&included), [("node_modules/", 3)]);
+        // Nothing the person did not name is reported as left out.
+        assert_eq!(skipped(&included), []);
+        assert!(!wt.join(".env").exists());
+        assert!(!wt.join("config/db.local").exists());
+        assert!(!wt.join("ui/target").exists());
+    }
+
+    #[test]
+    fn a_link_is_made_again_only_when_it_stays_in_the_worktree() {
+        use super::unix::inside;
+        for (path, target, ok) in [
+            ("node_modules/.bin/vite", "../vite/bin/vite.js", true),
+            ("node_modules/a", ".pnpm/a@1/node_modules/a", true),
+            ("ui/node_modules/@x/y", "../../../packages/y", true),
+            ("node_modules/a", "..", true),
+            ("node_modules/a", "../..", false),
+            ("node_modules/a", "/etc/passwd", false),
+            ("node_modules/a", "b/../../..", false),
+            ("node_modules/a", "../.git/hooks", false),
+            ("node_modules/a", "../x/.GIT", false),
+            ("node_modules/a", "", false),
+        ] {
+            assert_eq!(inside(path, target), ok, "{path} -> {target}");
+        }
     }
 
     #[tokio::test]
@@ -625,14 +738,20 @@ mod tests {
         assert_eq!(
             skipped(&included),
             [
+                ("node_modules/git", SYMLINK),
+                ("node_modules/odd", SYMLINK),
                 ("node_modules/pkg/.git", "under .git"),
-                ("node_modules/pkg/link.js", SYMLINK)
+                ("node_modules/pkg/link.js", SYMLINK),
+                ("node_modules/up", SYMLINK),
             ]
         );
         assert_eq!(
             read(&wt, "node_modules/pkg/index.js").as_deref(),
             Some("js\n")
         );
+        let tool = fs::read_link(wt.join("node_modules/.bin/tool"));
+        assert_eq!(tool.ok(), Some("../pkg/index.js".into()));
+        assert_eq!(read(&wt, "node_modules/.bin/tool").as_deref(), Some("js\n"));
         assert!(!wt.join("node_modules/pkg/.git").exists());
     }
 
