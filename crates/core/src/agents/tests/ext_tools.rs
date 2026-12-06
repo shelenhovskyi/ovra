@@ -8,7 +8,6 @@ use crate::protocol::projects::ProjectId;
 use crate::services::ProjectStore;
 
 const PICKED: &str = crate::test_path!("/picked/firebase");
-const PICKED_2: &str = crate::test_path!("/picked/firebase-2");
 
 fn manifest(program: &str) -> serde_json::Value {
     json!({
@@ -37,8 +36,25 @@ struct Fx {
 }
 
 async fn fx(trusted: bool) -> Fx {
+    fx_with(trusted, false).await
+}
+
+/// `sandboxed`: the agent reports running in the (fake) sandbox.
+async fn fx_with(trusted: bool, sandboxed: bool) -> Fx {
     let runs = Arc::new(FakeLongRuns::default());
-    let agent = Arc::new(ScriptedAgent::new(vec![vec![]]));
+    let agent = ScriptedAgent::new(vec![vec![]]);
+    if sandboxed {
+        *agent
+            .sandbox
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            Some(crate::protocol::agents::SandboxReport {
+                name: "fake".into(),
+                network: crate::protocol::agents::SandboxNetwork::Open,
+                gaps: Vec::new(),
+            });
+    }
+    let agent = Arc::new(agent);
     let store = Arc::new(MemoryProjects::default());
     let ext = Arc::new(FakeExtensions::default());
     ext.put_folder(
@@ -54,6 +70,7 @@ async fn fx(trusted: bool) -> Fx {
         .agents(agent.clone())
         .long_runs(runs.clone())
         .extensions(ext.clone())
+        .sandbox(Arc::new(crate::fakes::FakeSandbox::available()))
         .data_dir(std::path::PathBuf::from(crate::test_path!("/data")))
         .build();
     project(&core).await;
@@ -335,41 +352,128 @@ async fn a_folder_changed_since_add_runs_nothing() {
             .map(|s| s.is_empty())
             .unwrap_or(false)
     );
-    let _ = PICKED_2;
 }
 
 #[tokio::test]
 async fn only_an_extension_s_reading_tool_runs_unasked() {
     let fx = fx(true).await;
-    let p1 = ProjectId("p1".into());
-    assert!(crate::ext::agent_side::reads(
-        &fx.core,
-        &p1,
-        "mcp__ext_acme_firebase__emulator_logs"
-    ));
-    assert!(!crate::ext::agent_side::reads(
-        &fx.core,
-        &p1,
-        "mcp__ext_acme_firebase__deploy"
-    ));
-    assert!(!crate::ext::agent_side::reads(
-        &fx.core,
-        &p1,
-        "mcp__ext_acme_firebase_mcp__emulator_logs"
-    ));
-    assert!(!crate::ext::agent_side::reads(
-        &fx.core,
-        &p1,
-        "mcp__other__emulator_logs"
-    ));
+    let reads = |session: &str, tool: &str| {
+        crate::ext::agent_side::reads(
+            &fx.core,
+            &crate::protocol::agents::SessionId(session.into()),
+            &ProjectId("p1".into()),
+            tool,
+        )
+    };
+    assert!(reads("s1", "mcp__ext_acme_firebase__emulator_logs"));
+    assert!(!reads("s1", "mcp__ext_acme_firebase__deploy"));
+    assert!(!reads("s1", "mcp__ext_acme_firebase_mcp__emulator_logs"));
+    assert!(!reads("s1", "mcp__other__emulator_logs"));
+    // Another session, or none: nothing runs unasked.
+    assert!(!reads("s9", "mcp__ext_acme_firebase__emulator_logs"));
     ok(
         &fx.core,
         json!({"method": "ext.set_here", "params": {"id": "acme.firebase", "project": "p1", "on": false}}),
     )
     .await;
-    assert!(!crate::ext::agent_side::reads(
-        &fx.core,
-        &p1,
-        "mcp__ext_acme_firebase__emulator_logs"
+    assert!(!reads("s1", "mcp__ext_acme_firebase__emulator_logs"));
+}
+
+/// Whether `session`'s call of `name` with `input` is asked: answered
+/// Deny when it is.
+async fn asked(core: &Core, name: &str, input: serde_json::Value) -> bool {
+    use crate::protocol::permissions::Decision;
+    let mut rx = core.subscribe();
+    let asking = host(core);
+    let request = crate::fakes::tool(name, input);
+    let answer = tokio::spawn(async move { asking.ask(request, None, None).await });
+    loop {
+        if answer.is_finished() {
+            let decision = answer.await.unwrap_or_else(|e| panic!("{e}")).decision;
+            assert_eq!(decision, Decision::Allow, "{name}");
+            return false;
+        }
+        if let Ok(Event::Permissions(PermissionsEvent::Requested(r))) = rx.try_recv() {
+            let deny = json!({"method": "permissions.answer",
+                "params": {"id": r.id.0, "decision": "deny"}});
+            ok(core, deny).await;
+            let _ = answer.await;
+            return true;
+        }
+        tokio::task::yield_now().await;
+    }
+}
+
+#[tokio::test]
+async fn a_reading_tool_runs_unasked_but_not_on_a_key_and_others_ask() {
+    let fx = fx(true).await;
+    host(&fx.core).status(AgentStatus::Working);
+    assert!(
+        !asked(
+            &fx.core,
+            "mcp__ext_acme_firebase__emulator_logs",
+            json!({"lines": 3})
+        )
+        .await
+    );
+    let key = crate::test_path!("/work/a/.env");
+    assert!(
+        asked(
+            &fx.core,
+            "mcp__ext_acme_firebase__emulator_logs",
+            json!({"lines": key})
+        )
+        .await
+    );
+    assert!(
+        asked(
+            &fx.core,
+            "mcp__ext_acme_firebase__deploy",
+            json!({"target": "staging"})
+        )
+        .await
+    );
+}
+
+#[tokio::test]
+async fn in_the_sandbox_a_tool_is_wrapped_and_one_naming_its_folder_refused() {
+    let fx = fx_with(true, true).await;
+    let (text, error) = tool(&fx, "emulator_logs", json!({})).await;
+    assert!(error && text.contains("the sandbox hides"), "{text}");
+    let (text, error) = tool(&fx, "deploy", json!({"target": "staging"})).await;
+    assert!(!error, "{text}");
+    let started = fx
+        .runs
+        .started
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_default();
+    assert_eq!(started.len(), 1);
+    assert!(
+        started[0]
+            .1
+            .env
+            .iter()
+            .any(|(name, _)| name == "OVRA_FAKE_SANDBOX")
+    );
+}
+
+#[test]
+fn coordinators_research_and_other_agents_get_no_extension_tools() {
+    use crate::ext::agent_side::gets_tools;
+    use crate::protocol::agents::AgentKind;
+    use crate::services::ToolRole;
+    assert!(gets_tools(AgentKind::Claude, SessionMode::Direct, None));
+    assert!(gets_tools(
+        AgentKind::Claude,
+        SessionMode::Direct,
+        Some(ToolRole::Worker)
     ));
+    assert!(!gets_tools(
+        AgentKind::Claude,
+        SessionMode::Direct,
+        Some(ToolRole::Coordinator)
+    ));
+    assert!(!gets_tools(AgentKind::Claude, SessionMode::Research, None));
+    assert!(!gets_tools(AgentKind::Gemini, SessionMode::Direct, None));
 }

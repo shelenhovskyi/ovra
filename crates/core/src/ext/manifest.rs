@@ -515,7 +515,7 @@ pub fn input_fits(kind: InputKind, value: &str) -> bool {
     ok && match kind {
         InputKind::String => true,
         InputKind::Number => {
-            !value.is_empty()
+            value.chars().any(|c| c.is_ascii_digit())
                 && value.chars().all(|c| c.is_ascii_digit() || c == '.')
                 && value.matches('.').count() <= 1
         }

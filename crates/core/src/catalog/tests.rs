@@ -382,7 +382,17 @@ fn names_kinds_and_urls_ovra_refuses() {
     use serde_json::json;
     let stdio = json!({"command": "x"});
     for name in [
-        "ovra", "Ovra", "ovra_", "ovra__x", "ovrax", "a__b", "a b", "", "é",
+        "ovra",
+        "Ovra",
+        "ovra_",
+        "ovra__x",
+        "ovrax",
+        "a__b",
+        "a b",
+        "",
+        "é",
+        "ext_acme_x",
+        "EXT_x",
     ] {
         assert!(servers::blocked(name, &stdio).is_some(), "{name}");
     }

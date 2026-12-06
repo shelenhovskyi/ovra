@@ -379,7 +379,10 @@ notebooks become extensions instead of Ovra code.
   itself; `tools.json` does not change. A tool runs its program with its
   arguments, no shell, in the caller's working folder, as the caller's
   own commands run: in the sandbox where they run in it, with the
-  person's rights where they do not. `${<input>}` is the only placeholder
+  person's rights where they do not, and then never a line the person's
+  own Claude settings deny. Every sandbox hides Ovra's data, so a tool
+  whose line names `${ext}` refuses to run in one (a later sandbox grant
+  may read that one folder). `${<input>}` is the only placeholder
   and stands for a whole argument; `${ext}` names the extension's folder.
   An input value is at most 1,000 bytes, holds no control or invisible
   character and cannot start with `-`. Output: stdout and stderr, at most
@@ -415,7 +418,8 @@ notebooks become extensions instead of Ovra code.
   emulators:start` in the project's folder when you start it."; "Adds the
   side tab "Firebase". It sees no file."
 - Reach: a new tool, server, source or tab; any change to a program,
-  argument or input; `reads` turned on; a changed tab entry.
+  argument, input or a tool's description (agents read it as the tool's
+  own words); `reads` turned on; a changed tab entry.
 
 ## Install, update, remove
 

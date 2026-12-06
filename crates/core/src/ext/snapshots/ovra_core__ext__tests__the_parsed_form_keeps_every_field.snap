@@ -109,5 +109,9 @@ expression: "parse(&full()).expect(\"good\")"
     "hosts": [
       "api.wakatime.com"
     ]
-  }
+  },
+  "agent_tools": [],
+  "agent_server": null,
+  "log_sources": [],
+  "side_tab": null
 }

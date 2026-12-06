@@ -95,11 +95,11 @@ pub(crate) async fn for_session(core: &Core, project: &ProjectId) -> Vec<Project
     servers
 }
 
-/// Whether `tool` (`mcp__ext_<..>__<name>`) is a reading tool of an
-/// extension on in `project`, as the person accepted it: it then runs
-/// unasked. Reads only what the person accepted, not the files; the call
-/// checks those.
-pub(crate) fn reads(core: &Core, project: &ProjectId, tool: &str) -> bool {
+/// Whether `tool` (`mcp__ext_<..>__<name>`) is a reading tool `session`
+/// may call: of an extension on in `project` (trusted, its files the ones
+/// accepted), for a session that gets extensions' tools. It then runs
+/// unasked. Hashes the extension's files: only for such a name.
+pub(crate) fn reads(core: &Core, session: &SessionId, project: &ProjectId, tool: &str) -> bool {
     let Some((server, name)) = tool
         .strip_prefix(crate::policy::MCP_PREFIX)
         .and_then(|t| t.split_once("__"))
@@ -109,17 +109,30 @@ pub(crate) fn reads(core: &Core, project: &ProjectId, tool: &str) -> bool {
     if !server.starts_with(SERVER_PREFIX) || server.ends_with(OWN_SUFFIX) {
         return false;
     }
-    let Ok(accepted) = core.ext().service().accepted() else {
+    if !session_gets_tools(core, session, project) {
         return false;
-    };
-    accepted.extensions.values().any(|e| {
-        e.on && !e.off_in.contains(project)
-            && server_name(&e.manifest.id) == server
+    }
+    super::handle::on_in(core, project).into_iter().any(|e| {
+        server_name(&e.manifest.id) == server
             && e.manifest
                 .agent_tools
                 .iter()
                 .any(|t| t.name == name && t.reads)
     })
+}
+
+/// Whether `session` runs in `project` and gets extensions' tools.
+fn session_gets_tools(core: &Core, session: &SessionId, project: &ProjectId) -> bool {
+    core.sessions()
+        .find(session, |s| {
+            let info = s.info();
+            let role = s.spec().and_then(|spec| spec.tools);
+            info.project == *project
+                && !s.stopping()
+                && !s.status().is_ended()
+                && gets_tools(info.agent, info.mode, role)
+        })
+        .unwrap_or(false)
 }
 
 /// Answers one JSON-RPC message `session` sent to `server`; `None` for a
@@ -207,18 +220,7 @@ async fn extension(
     project: &ProjectId,
     server: &str,
 ) -> Result<AcceptedExt, String> {
-    let allowed = core
-        .sessions()
-        .find(session, |s| {
-            let info = s.info();
-            let role = s.spec().and_then(|spec| spec.tools);
-            info.project == *project
-                && !s.stopping()
-                && !s.status().is_ended()
-                && gets_tools(info.agent, info.mode, role)
-        })
-        .unwrap_or(false);
-    if !allowed {
+    if !session_gets_tools(core, session, project) {
         return Err("this session gets no extension tools".to_owned());
     }
     on_in(core, project)
@@ -249,7 +251,8 @@ async fn call(
     let folder = folder(core, &ext.manifest.id).ok_or("Ovra keeps no data here")?;
     let args = fill(&tool.run, &values, &folder);
     let origin = format!("{} {}", ext.manifest.name, tool.name);
-    let (code, output, cut) = run(core, session, &tool.run.program, args)
+    let own_files = tool.run.args.iter().any(|a| a.contains(EXT_PLACEHOLDER));
+    let (code, output, cut) = run(core, session, &tool.run.program, args, own_files)
         .await
         .map_err(|e| e.message)?;
     let status = match code {
@@ -324,17 +327,36 @@ fn fill(run: &Run, values: &BTreeMap<String, String>, folder: &Path) -> Vec<OsSt
         .collect()
 }
 
+/// The project of `session`.
+fn spec_project(
+    core: &Core,
+    session: &SessionId,
+) -> Result<ProjectId, crate::protocol::ProtocolError> {
+    core.sessions()
+        .find(session, |s| s.info().project)
+        .map_err(|_| {
+            crate::protocol::ProtocolError::new(
+                crate::protocol::ErrorCode::Conflict,
+                "the session is not running",
+            )
+        })
+}
+
 type RunResult = Result<(Option<i32>, String, bool), crate::protocol::ProtocolError>;
 
 /// Runs `program` with `args` for `session` as its own commands run: in
-/// its folder, inside the sandbox where they are put there. Waits for the
-/// end, at most [`TOOL_TIMEOUT`]: the exit code, the end of the output and
-/// whether it was cut.
+/// its folder, inside the sandbox where they are put there, and outside
+/// it only when the person's own Claude settings do not deny it. Waits
+/// for the end, at most [`TOOL_TIMEOUT`]: the exit code, the end of the
+/// output and whether it was cut. `own_files`: the line names the
+/// extension's folder, which every sandbox hides with Ovra's data, so it
+/// does not run in one.
 pub(crate) async fn run(
     core: &Core,
     session: &SessionId,
     program: &str,
     args: Vec<OsString>,
+    own_files: bool,
 ) -> RunResult {
     use crate::protocol::{ErrorCode, ProtocolError};
     let conflict = |m: &str| ProtocolError::new(ErrorCode::Conflict, m);
@@ -347,6 +369,31 @@ pub(crate) async fn run(
         .map_err(|_| conflict("the session is not running"))?;
     let cwd = cwd.ok_or_else(|| conflict("the session's folder is not known"))?;
     let spec = spec.ok_or_else(|| conflict("the session's settings are not known"))?;
+    let wrap = reported.is_some() || spec.contain_commands;
+    if wrap && own_files {
+        return Err(unavailable(
+            "this tool reads the extension's own files, which the sandbox hides; \
+             it runs only where the task's commands run outside the sandbox",
+        ));
+    }
+    if !wrap {
+        // Outside the sandbox, nothing the person's own Claude settings deny.
+        let mut folders = vec![spec.cwd.clone()];
+        if let Ok(root) = core.root(&spec_project(core, session)?) {
+            folders.push(root);
+        }
+        let account = core.agent_runtime().account_dir(spec.config_dir.clone());
+        let shown: Vec<String> = args
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        let command = super::words::line(program, &shown);
+        if let Some(refused) =
+            crate::agents::claude_deny::refusal(core, account, &folders, &command).await
+        {
+            return Err(refused);
+        }
+    }
     let line = CommandLine {
         program: PathBuf::from(program),
         args,
@@ -355,7 +402,7 @@ pub(crate) async fn run(
     };
     // Where the session's commands are in the sandbox, so is this: the
     // agent runs in it, or each of its commands is put there.
-    let line = if reported.is_some() || spec.contain_commands {
+    let line = if wrap {
         let profile = SandboxProfile {
             agent_state: None,
             ..spec.sandbox

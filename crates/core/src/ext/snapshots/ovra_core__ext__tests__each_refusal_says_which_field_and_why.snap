@@ -2,7 +2,7 @@
 source: crates/core/src/ext/tests.rs
 expression: "report.join(\"\\n\")"
 ---
-unknown key: ovra-extension.json: unknown field `permissions`, expected one of `id`, `name`, `version`, `description`, `languages`, `formatters`, `linters`, `viewers`, `commands`, `settings`, `background` at line 1 column 773
+unknown key: ovra-extension.json: unknown field `permissions`, expected one of `id`, `name`, `version`, `description`, `languages`, `formatters`, `linters`, `viewers`, `commands`, `settings`, `background`, `agent_tools`, `agent_server`, `log_sources`, `side_tab` at line 1 column 773
 unknown nested key: ovra-extension.json: unknown field `sandbox`, expected one of `title`, `files`, `entry`, `writes` at line 1 column 1026
 no dot in id: id: must be publisher.name
 upper case id: id: each part is 1 to 40 of a-z, 0-9 and -

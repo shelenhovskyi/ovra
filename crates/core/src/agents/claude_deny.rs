@@ -27,7 +27,7 @@ const PROJECT_FILES: [&str; 2] = [".claude/settings.json", ".claude/settings.loc
 /// person's Claude settings names it, or a settings file could not be
 /// read. `account` is the account's folder, `folders` where the project's
 /// settings are (the session's folder and the project's root).
-pub(super) async fn refusal(
+pub(crate) async fn refusal(
     core: &Core,
     account: Option<PathBuf>,
     folders: &[PathBuf],

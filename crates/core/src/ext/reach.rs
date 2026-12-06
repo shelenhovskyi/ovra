@@ -39,9 +39,14 @@ pub fn adds_reach(accepted: &Manifest, new: &Manifest) -> bool {
         || (new.side_tab.is_some() && new.side_tab != accepted.side_tab)
 }
 
-/// Only the description may change quietly, and `reads` may go off.
+/// Only `reads` may change quietly, and only to off: the description
+/// reaches agents as the tool's own words, so it is read again.
 fn agent_tool(a: &AgentTool, n: &AgentTool) -> bool {
-    a.name == n.name && a.run == n.run && a.inputs == n.inputs && (a.reads || !n.reads)
+    a.name == n.name
+        && a.description == n.description
+        && a.run == n.run
+        && a.inputs == n.inputs
+        && (a.reads || !n.reads)
 }
 
 /// Whether every pattern of `new` was in `accepted`.

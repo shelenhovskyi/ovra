@@ -8,7 +8,7 @@ mod answer;
 mod aside;
 pub(crate) mod background;
 mod blocked;
-mod claude_deny;
+pub(crate) mod claude_deny;
 mod crossing;
 pub(crate) mod edit;
 mod from_terminal;
@@ -1360,7 +1360,9 @@ impl AgentHost {
         // person allowed its exact line with the extension (ADR 0031,
         // amendment 2026-12-06). Its input still asks about keys, Ovra's
         // data and agents' settings, as another MCP tool's does.
-        if decided.is_none() && crate::ext::agent_side::reads(&core, &self.project, &tool.name) {
+        if decided.is_none()
+            && crate::ext::agent_side::reads(&core, &self.session, &self.project, &tool.name)
+        {
             let copies = crate::orchestration::led_copies(&core, &self.session);
             let project_copies = core
                 .root(&self.project)
