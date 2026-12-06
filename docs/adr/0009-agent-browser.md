@@ -79,3 +79,14 @@ in a takeover, so `browser_request` and `browser_storage` ask as
 read while they typed there. For a request that is the page's origin, the
 origin of the document that sent it and the one it went to, since the page
 may have moved on after a login.
+
+## Amendment (2026-12-06): stacks in the original sources
+
+Errors and warnings a page logs keep their stack (ten calls), and each call
+is looked up in its script's source map, so an agent and the person see
+`src/cart.ts:41` instead of a bundle's line; the console strip under Preview
+opens that file in the editor. For this the page's `Debugger` domain is on,
+with every pause skipped (`Debugger.setSkipAllPauses`), so a page's
+`debugger` statement never stops it. Maps are read through the browser
+itself (`Network.loadNetworkResource`, without credentials), so through the
+session's network rules, at most 16 MiB each and 32 per page.

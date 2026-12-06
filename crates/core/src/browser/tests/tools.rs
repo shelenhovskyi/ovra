@@ -239,6 +239,7 @@ async fn the_person_reads_the_errors_and_warnings_a_page_logged() {
                 n,
                 level: level.into(),
                 text: format!("line {n}"),
+                stack: Vec::new(),
             });
         }
     });

@@ -222,11 +222,13 @@ async fn what_a_page_shows_reaches_the_agent_as_data_and_images() {
                 n: 1,
                 level: "log".into(),
                 text: "hello".into(),
+                stack: Vec::new(),
             },
             ConsoleEntry {
                 n: 2,
                 level: "error".into(),
                 text: "<b>boom</b>".into(),
+                stack: Vec::new(),
             },
         ];
         p.network = vec![

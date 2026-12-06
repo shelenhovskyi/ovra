@@ -180,3 +180,45 @@ async fn an_agent_uses_the_pages_storage_within_its_rules() {
         })
     );
 }
+
+#[tokio::test]
+async fn console_lines_carry_their_stack_in_the_original_files() {
+    use ovra_core::protocol::browser::{SourcePlace, StackFrame};
+    let (core, browser) = browsing().await;
+    run(
+        &core,
+        "browser_open",
+        json!({"url": "http://localhost:5173/"}),
+    )
+    .await;
+    let frame = |function: &str, source: Option<SourcePlace>| StackFrame {
+        function: function.into(),
+        url: "http://localhost:5173/assets/app.js".into(),
+        line: 2,
+        column: 3,
+        source,
+    };
+    browser.with_page(&PageId("pg1".into()), |p| {
+        p.console = vec![ovra_core::services::ConsoleEntry {
+            n: 1,
+            level: "error".into(),
+            text: "Error: no cart".into(),
+            stack: vec![
+                frame(
+                    "add",
+                    Some(SourcePlace {
+                        path: "src/cart.ts".into(),
+                        line: 41,
+                        column: 5,
+                    }),
+                ),
+                frame("", None),
+            ],
+        }];
+    });
+    let read = parsed(&run(&core, "browser_console", json!({"page_id": "pg1"})).await);
+    assert_eq!(
+        read["messages"],
+        "<untrusted origin=\"http://localhost:5173\">1 [error] Error: no cart\n    at add (src/cart.ts:41:5)\n    at http://localhost:5173/assets/app.js:2:3</untrusted>"
+    );
+}

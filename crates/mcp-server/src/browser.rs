@@ -554,9 +554,32 @@ fn console(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Val
     let lines: Vec<String> = found
         .iter()
         .filter(|e| level.is_none_or(|l| e.level == l))
-        .map(|e| format!("{} [{}] {}", e.n, e.level, e.text))
+        .map(|e| {
+            let mut line = format!("{} [{}] {}", e.n, e.level, e.text);
+            for frame in e.stack.iter().take(STACK_SHOWN) {
+                line.push_str("\n    at ");
+                line.push_str(&at(frame));
+            }
+            line
+        })
         .collect();
     entries(core, caller, &page, "messages", &lines, next)
+}
+
+/// The calls of a stack `browser_console` shows, innermost first.
+const STACK_SHOWN: usize = 5;
+
+/// One call as `function (src/cart.ts:42:7)`: the original file where a
+/// source map says it, else the script as it ran.
+fn at(frame: &ovra_core::protocol::browser::StackFrame) -> String {
+    let place = match &frame.source {
+        Some(s) => format!("{}:{}:{}", s.path, s.line, s.column),
+        None => format!("{}:{}:{}", frame.url, frame.line, frame.column),
+    };
+    match frame.function.as_str() {
+        "" => place,
+        name => format!("{name} ({place})"),
+    }
 }
 
 fn network(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {

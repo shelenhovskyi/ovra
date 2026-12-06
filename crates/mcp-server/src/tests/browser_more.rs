@@ -223,6 +223,7 @@ async fn an_action_answers_the_errors_the_page_logged_since_the_last_one() {
         n,
         level: level.into(),
         text: text.into(),
+        stack: Vec::new(),
     };
     browser.with_page(&PageId("pg1".into()), |p| {
         p.console = vec![

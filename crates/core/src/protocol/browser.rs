@@ -274,6 +274,33 @@ pub struct ConsoleLine {
     /// `error` or `warning`.
     pub level: String,
     pub text: String,
+    /// Where it was logged or thrown, innermost first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stack: Vec<StackFrame>,
+}
+
+/// One call of a stack a page logged, as the browser ran it. Lines and
+/// columns count from 1. All of it comes from the page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StackFrame {
+    #[serde(default)]
+    pub function: String,
+    pub url: String,
+    pub line: u32,
+    pub column: u32,
+    /// The original file, by the script's source map, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<SourcePlace>,
+}
+
+/// A place in a script's original source: `path` is as the source map
+/// names it, made relative (`src/cart.ts`) where it looks like a file of
+/// the project served as it is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourcePlace {
+    pub path: String,
+    pub line: u32,
+    pub column: u32,
 }
 
 /// A recording an agent made of a page of its browser.
@@ -435,7 +462,7 @@ mod tests {
                     frames: vec![RecordedFrame { ms: 0, jpeg: "/9j/4A==".into() }],
                 }),
                 Response::Browser(BrowserResponse::Console {
-                    lines: vec![ConsoleLine { n: 3, level: "error".into(), text: "x is not defined".into() }],
+                    lines: vec![ConsoleLine { n: 3, level: "error".into(), text: "x is not defined".into(), stack: Vec::new() }],
                 }),
             ],
             "events": [

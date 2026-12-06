@@ -115,6 +115,18 @@ export interface ConsoleLine {
   n: number;
   level: "error" | "warning";
   text: string;
+  /** Where it was logged or thrown, innermost first. */
+  stack?: StackFrame[];
+}
+
+/** One call of a logged stack; lines and columns from 1. */
+export interface StackFrame {
+  function: string;
+  url: string;
+  line: number;
+  column: number;
+  /** The original file by the script's source map; `path` relative where it looks like the project's. */
+  source?: { path: string; line: number; column: number };
 }
 
 export type BrowserResponse =

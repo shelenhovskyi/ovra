@@ -34,6 +34,7 @@ pub(super) fn problems(
             n: e.n,
             level: e.level,
             text: e.text,
+            stack: e.stack,
         })
         .collect();
     Ok(lines[lines.len().saturating_sub(PROBLEMS_SHOWN)..].to_vec())

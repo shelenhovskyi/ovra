@@ -1704,6 +1704,9 @@ pub struct ConsoleEntry {
     /// `log`, `info`, `warning`, `error` or `debug`.
     pub level: String,
     pub text: String,
+    /// Where it was logged or thrown, innermost first; for errors and
+    /// warnings only.
+    pub stack: Vec<crate::protocol::browser::StackFrame>,
 }
 
 /// One request the page made, numbered from 1 per page.
