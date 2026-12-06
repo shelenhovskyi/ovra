@@ -488,6 +488,7 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .keep_awake(Arc::new(ovra_power::SystemKeepAwake::default()))
         .extensions(Arc::new(ovra_ext_host::ExtHost::open(&data_dir)?))
         .simulators(Arc::new(ovra_simulator::XcodeSimulators::new()))
+        .databases(Arc::new(ovra_db::PersonDatabases))
         .worktrees_dir(data_dir.join("worktrees"))
         .data_dir(data_dir.clone())
         .ide_tools(Arc::new(IdeServer::new()))

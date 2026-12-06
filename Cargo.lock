@@ -3609,6 +3609,7 @@ dependencies = [
  "ovra-agent-runtime",
  "ovra-browser",
  "ovra-core",
+ "ovra-db",
  "ovra-ext-host",
  "ovra-forge",
  "ovra-fs-index",
@@ -3685,6 +3686,7 @@ dependencies = [
  "ovra-agent-runtime",
  "ovra-browser",
  "ovra-core",
+ "ovra-db",
  "ovra-ext-host",
  "ovra-forge",
  "ovra-fs-index",
@@ -3714,6 +3716,18 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "ovra-db"
+version = "0.1.0"
+dependencies = [
+ "ovra-core",
+ "percent-encoding",
+ "rusqlite",
+ "tempfile",
+ "tokio",
+ "url",
 ]
 
 [[package]]

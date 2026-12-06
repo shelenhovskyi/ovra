@@ -1,0 +1,23 @@
+[package]
+name = "ovra-db"
+description = "The work dir's databases through the person's own psql and mysql, and SQLite files (implements ovra_core::services::Databases; docs/specs/databases.md)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+ovra-core.workspace = true
+percent-encoding = "=2.3.2"
+url = "=2.5.9"
+rusqlite = { version = "=0.41.1", features = ["bundled", "backup", "hooks", "limits"] }
+tokio = { workspace = true, features = ["fs", "io-util", "process", "rt", "time"] }
+
+[dev-dependencies]
+ovra-core = { workspace = true, features = ["fakes"] }
+tempfile = "=3.27.0"
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+[lints]
+workspace = true

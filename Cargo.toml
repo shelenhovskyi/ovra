@@ -34,6 +34,7 @@ ovra-resources = { path = "crates/resources" }
 ovra-power = { path = "crates/power" }
 ovra-ext-host = { path = "crates/ext-host" }
 ovra-simulator = { path = "crates/simulator" }
+ovra-db = { path = "crates/db" }
 ovra-remote = { path = "crates/remote" }
 ovra-ssh = { path = "crates/ssh" }
 ovra-acp-client = { path = "crates/acp-client" }

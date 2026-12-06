@@ -231,6 +231,7 @@ async fn serve() -> anyhow::Result<()> {
                 .context("opening the extensions folder")?,
         ))
         .simulators(simulators(&args))
+        .databases(Arc::new(ovra_db::PersonDatabases))
         .remote(remote)
         .build();
     if let Some(server) = restore {
