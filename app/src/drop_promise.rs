@@ -50,7 +50,18 @@ pub(crate) fn rescue(
     into: &Path,
     done: impl FnOnce(Vec<PathBuf>) + Send + 'static,
 ) -> bool {
-    if !paths.iter().any(|p| refused(p)) {
+    // A drag that carries only promises (the screenshot thumbnail on newer
+    // macOS) reaches the window with no paths at all.
+    let promised_only = paths.is_empty();
+    if !promised_only && !paths.iter().any(|p| refused(p)) {
+        return false;
+    }
+    // SAFETY: `NSPasteboardNameDrag` is a constant AppKit defines; this
+    // runs on the main thread at the drop, where the drag's pasteboard
+    // still holds what was dropped.
+    let pasteboard = NSPasteboard::pasteboardWithName(unsafe { NSPasteboardNameDrag });
+    // A text or link drag has no paths either: leave the last rescue alone.
+    if promised_only && promises(&pasteboard).is_empty() && image_kind(&pasteboard).is_none() {
         return false;
     }
     let _ = fs::remove_dir_all(into);
@@ -59,10 +70,9 @@ pub(crate) fn rescue(
     }
     let log = Log::new(into);
     let mut out = paths.to_vec();
-    // SAFETY: `NSPasteboardNameDrag` is a constant AppKit defines; this
-    // runs on the main thread at the drop, where the drag's pasteboard
-    // still holds what was dropped.
-    let pasteboard = NSPasteboard::pasteboardWithName(unsafe { NSPasteboardNameDrag });
+    if promised_only {
+        return promised(&pasteboard, into, log, done);
+    }
     for (at, path) in paths.iter().enumerate() {
         if !refused(path) {
             continue;
@@ -205,6 +215,10 @@ fn receive(
                 }
             }
             log.line(&format!("promises gave {} files: {got:?}", got.len()));
+            // Nothing was dropped by path: the promises are the drop.
+            if paths.is_empty() {
+                out = got;
+            }
             let _ = &into;
             done(out);
         }
@@ -265,6 +279,51 @@ fn receive(
         log.line("waited for promises");
         end();
     });
+}
+
+/// A drop with no paths: what its promises write into `into`, else a PNG or
+/// JPEG the pasteboard carries. Returns `false` when it carries neither.
+fn promised(
+    pasteboard: &NSPasteboard,
+    into: &Path,
+    log: Log,
+    done: impl FnOnce(Vec<PathBuf>) + Send + 'static,
+) -> bool {
+    let receivers = promises(pasteboard);
+    log.line(&format!("no paths, {} promises", receivers.len()));
+    if !receivers.is_empty() {
+        receive(
+            receivers,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            into.to_path_buf(),
+            log,
+            done,
+        );
+        return true;
+    }
+    let extension = if image_kind(pasteboard) == Some("public.jpeg") {
+        "jpg"
+    } else {
+        "png"
+    };
+    let paths = [into.join(format!("Dropped image.{extension}"))];
+    let mut out = paths.to_vec();
+    image_data(pasteboard, &paths, &[0], &mut out, into, &log);
+    if out[0].exists() {
+        done(out);
+        true
+    } else {
+        false
+    }
+}
+
+/// The kind of image data the pasteboard carries, if any.
+fn image_kind(pasteboard: &NSPasteboard) -> Option<&'static str> {
+    ["public.png", "public.jpeg"]
+        .into_iter()
+        .find(|kind| pasteboard.dataForType(&NSString::from_str(kind)).is_some())
 }
 
 /// Try 3: the only refused file, when the pasteboard carries a PNG or JPEG.
