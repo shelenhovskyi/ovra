@@ -37,11 +37,12 @@ struct Fx {
 }
 
 async fn fx(trusted: bool) -> Fx {
-    fx_with(trusted, false).await
+    fx_with(trusted, false, None).await
 }
 
 /// `sandboxed`: the agent reports running in the (fake) sandbox.
-async fn fx_with(trusted: bool, sandboxed: bool) -> Fx {
+/// `access`: the task's level, the default when `None`.
+async fn fx_with(trusted: bool, sandboxed: bool, access: Option<&str>) -> Fx {
     let runs = Arc::new(FakeLongRuns::default());
     let agent = ScriptedAgent::new(vec![vec![]]);
     if sandboxed {
@@ -89,7 +90,11 @@ async fn fx_with(trusted: bool, sandboxed: bool) -> Fx {
     }
     add(&core, PICKED).await;
     let mut rx = core.subscribe();
-    ok(&core, start("build it")).await;
+    let mut begin = start("build it");
+    if let Some(access) = access {
+        begin["params"]["access"] = json!(access);
+    }
+    ok(&core, begin).await;
     until(&mut rx, AgentStatus::Idle).await;
     Fx {
         core,
@@ -440,7 +445,7 @@ async fn a_reading_tool_runs_unasked_but_not_on_a_key_and_others_ask() {
 
 #[tokio::test]
 async fn in_the_sandbox_a_tool_is_wrapped_and_one_naming_its_folder_refused() {
-    let fx = fx_with(true, true).await;
+    let fx = fx_with(true, true, None).await;
     let (text, error) = tool(&fx, "emulator_logs", json!({})).await;
     assert!(error && text.contains("the sandbox hides"), "{text}");
     let (text, error) = tool(&fx, "deploy", json!({"target": "staging"})).await;
@@ -501,5 +506,50 @@ async fn outside_the_sandbox_a_tool_the_person_s_claude_settings_deny_never_runs
             .lock()
             .map(|s| s.is_empty())
             .unwrap_or(false)
+    );
+}
+
+#[tokio::test]
+async fn with_each_command_contained_the_person_s_denies_still_count() {
+    // Full access with a working sandbox: the agent runs outside it and
+    // each of its commands inside.
+    let fx = fx_with(true, false, Some("full_access")).await;
+    let specs = fx
+        .agent
+        .started
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_default();
+    assert!(specs[0].contain_commands);
+    let root = std::path::Path::new(crate::test_path!("/work/a"));
+    fx.fs.put(
+        root,
+        ".claude/settings.json",
+        r#"{"permissions": {"deny": ["Bash(firebase deploy:*)"]}}"#,
+    );
+    let (text, error) = tool(&fx, "deploy", json!({"target": "staging"})).await;
+    assert!(error && text.contains("firebase deploy"), "{text}");
+    assert!(
+        fx.runs
+            .started
+            .lock()
+            .map(|s| s.is_empty())
+            .unwrap_or(false)
+    );
+    fx.fs.put(root, ".claude/settings.json", "{}");
+    let (text, error) = tool(&fx, "deploy", json!({"target": "other"})).await;
+    assert!(!error, "{text}");
+    let started = fx
+        .runs
+        .started
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_default();
+    assert!(
+        started[0]
+            .1
+            .env
+            .iter()
+            .any(|(name, _)| name == "OVRA_FAKE_SANDBOX")
     );
 }
