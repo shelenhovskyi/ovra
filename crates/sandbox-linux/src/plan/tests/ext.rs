@@ -57,7 +57,23 @@ fn a_background_run_reads_its_folder_and_writes_only_its_data() {
             &outer,
         )
         .unwrap();
-    insta::assert_snapshot!(root.show(&line));
+    // The system's private folders, those that exist here.
+    let private: Vec<String> = super::super::ext::PRIVATE
+        .iter()
+        .filter_map(|p| std::fs::canonicalize(p).ok())
+        .filter(|p| p.is_dir())
+        .map(|p| format!("--tmpfs {}", p.display()))
+        .collect();
+    let shown = root.show(&line);
+    for hidden in &private {
+        assert!(shown.lines().any(|l| l == hidden), "{hidden}");
+    }
+    let shown: String = shown
+        .lines()
+        .filter(|l| !private.iter().any(|p| p == l))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    insta::assert_snapshot!(shown);
 }
 
 #[test]

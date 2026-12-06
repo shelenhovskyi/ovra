@@ -2,8 +2,8 @@
 //! (`docs/specs/extensions.md`, "Background extensions"): the system
 //! read-only, its folder and the interpreter's install folders read-only,
 //! its own data folder the only writable one besides private temporary
-//! folders, nothing of the home folder or of any project, and the network
-//! only through its own netproxy.
+//! folders, nothing of any home folder, of [`PRIVATE`] or of any project,
+//! and the network only through its own netproxy.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -14,6 +14,19 @@ use ovra_core::services::{ExtProfile, ProfileNetwork, Result};
 use super::server::NEVER_READ;
 use super::{Kind, Mount, NEVER_BOUND, Plan, real};
 use crate::{Setup, invalid};
+
+/// System folders that hold people's or services' files, hidden from a
+/// background run besides every home folder: a run needs none of them,
+/// and a `read` folder in one is bound back.
+pub(crate) const PRIVATE: [&str; 7] = [
+    "/home",
+    "/root",
+    "/srv",
+    "/opt",
+    "/var/mail",
+    "/var/spool",
+    "/var/log",
+];
 
 impl Plan {
     /// The sandbox of one background run. Refuses an open network or a
@@ -103,6 +116,19 @@ impl Plan {
             kind: Kind::Ext { data: own.clone() },
         };
         plan.hide(setup, &home);
+        // Every person's home: the folder that holds this one, when it is
+        // a `home` folder somewhere else than `/home`.
+        let homes = home.parent().filter(|p| p.ends_with("home"));
+        let private = PRIVATE.iter().map(Path::new).chain(homes);
+        for path in private.filter_map(|p| real(p).ok()) {
+            let covered = plan
+                .mounts
+                .iter()
+                .any(|m| matches!(m, Mount::Tmpfs(t) if path.starts_with(t)));
+            if path.is_dir() && !covered {
+                plan.mounts.push(Mount::Tmpfs(path));
+            }
+        }
         for project in projects {
             let covered = plan
                 .mounts

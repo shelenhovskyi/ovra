@@ -304,9 +304,11 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
   enforced; the cleared environment, the events and the cut-off still
   apply. Without the choice, nothing runs.
 - Profile: readable are the extension's folder, the interpreter's
-  install folders and the system's libraries; writable is its own data
-  folder; nothing else of the home folder and nothing of any project (an
-  event says what it needs). The network goes through its own netproxy
+  install folders (bound back where they sit in a hidden folder) and the
+  system read-only, without homes, `/root`, `/srv`, `/opt`, mail, spool,
+  logs, `/tmp`, `/run`, `/mnt`, `/media`, projects and Ovra's data;
+  writable is its own data folder; nothing of any project (an event says
+  what it needs). The network goes through its own netproxy
   with exactly the `hosts` it named: DNS names, port 443 only, no
   wildcards, checked against resolved addresses (no loopback, no private
   addresses) as agents' proxies are, and only after the person accepted

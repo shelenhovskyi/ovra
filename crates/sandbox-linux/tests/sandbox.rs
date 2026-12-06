@@ -1020,6 +1020,13 @@ fn a_background_run_writes_only_its_data_and_reaches_only_its_proxy() {
     let Some(sandbox) = sandbox(&home, vec![data.clone()]) else {
         return;
     };
+    // An interpreter installed in `/opt`, which it reads alone there.
+    let installed = fs::read_dir("/opt")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .find(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.file_name().to_string_lossy().into_owned());
     let socket = root.0.join("proxy.sock");
     let proxy = UnixListener::bind(&socket).unwrap();
     let echo = std::thread::spawn(move || {
@@ -1035,7 +1042,14 @@ fn a_background_run_writes_only_its_data_and_reaches_only_its_proxy() {
          read a project: cat {project}/.env
          write its folder: touch {folder}/made
          read other extensions: cat {data}/extensions/acme.other/x.js
-         read the accepted list: cat {data}/extensions/.accepted.json",
+         read the accepted list: cat {data}/extensions/.accepted.json
+         read other homes: find /home -type f | grep -vqx '{helper}'
+         list private system folders: ls -A /srv /root /var/mail /var/spool /var/log | grep -qv -e '^/' -e '^$'
+         list other installs: ls -A /opt | grep -qvx '{opt}'
+         read its interpreter: test -z '{opt}' || test -d '/opt/{opt}'",
+        opt = installed.as_deref().unwrap_or_default(),
+        // Its helper, bound wherever it is.
+        helper = fs::canonicalize(HELPER).unwrap().display(),
         folder = folder.display(),
         own = own.display(),
         home = home.display(),
@@ -1056,7 +1070,10 @@ fn a_background_run_writes_only_its_data_and_reaches_only_its_proxy() {
     };
     let profile = ovra_core::services::ExtProfile {
         folder: folder.clone(),
-        read: Vec::new(),
+        read: installed
+            .iter()
+            .map(|i| Path::new("/opt").join(i))
+            .collect(),
         data_dir: own.clone(),
         hide: vec![project.clone()],
         network: ProfileNetwork::Proxy {
@@ -1092,11 +1109,13 @@ fn a_background_run_writes_only_its_data_and_reaches_only_its_proxy() {
         out.starts_with(
             "read its folder: yes\nwrite its data: yes\nread the home folder: no\n\
              read a project: no\nwrite its folder: no\nread other extensions: no\n\
-             read the accepted list: no\n"
+             read the accepted list: no\nread other homes: no\n\
+             list private system folders: no\nlist other installs: no\n\
+             read its interpreter: yes\n"
         ),
         "{out}"
     );
-    let env = out.lines().nth(7).unwrap_or_default();
+    let env = out.lines().nth(11).unwrap_or_default();
     for name in env.split_whitespace() {
         assert!(
             [
