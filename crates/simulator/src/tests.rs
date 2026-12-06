@@ -817,6 +817,120 @@ async fn a_held_finger_moves_with_its_token_and_is_always_lifted() {
     panic!("not lifted");
 }
 
+/// AXe stopped input because its screen view was not ready: the stop is
+/// cleared and the step goes again once; a down that is stopped twice
+/// says so, a move goes on as a new finger with the new token, an up has
+/// nothing left to lift.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_touch_stopped_after_a_boot_goes_again_once() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use ovra_core::protocol::ErrorCode;
+    use ovra_core::protocol::simulator::TouchPhase;
+
+    use super::serve::Serves;
+    use super::touch::Touches;
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let hid = std::env::temp_dir().join(format!("axe-hid-retry-{}", std::process::id()));
+    std::fs::create_dir_all(&hid).unwrap_or_else(|e| panic!("{e}"));
+    let phone = id();
+    let record = serde_json::json!({
+        "simulatorUDID": phone.as_str(),
+        "reason": "uncertainInputCleanup",
+        "diagnostic": "interrupted(reason: FBSimulatorControl.FBSimulatorHIDInterruption.observationUnavailable(\"Native observation feed is stale or not initialized; staleSources=display\"), cleanup: FBSimulatorControl.FBSimulatorHIDCleanupOutcome.notNeeded)",
+    });
+    std::fs::write(dir.path().join("record"), record.to_string()).unwrap_or_else(|e| panic!("{e}"));
+    let (axe, log, stops) = (
+        dir.path().join("axe"),
+        dir.path().join("lines"),
+        dir.path().join("stops"),
+    );
+    let stop = |n: u8| std::fs::write(&stops, n.to_string()).unwrap_or_else(|e| panic!("{e}"));
+    stop(0);
+    let quarantine = hid.join("q-v3.sock.quarantine.json");
+    let body = format!(
+        r#"#!/bin/sh
+echo '{{"didError":false,"data":{{"result":{{"ready":true}}}}}}'
+d=0
+while read -r line; do
+  echo "$line" >> '{log}'
+  n=$(cat '{stops}')
+  case "$line" in
+    touch*) if [ "$n" -gt 0 ]; then
+        echo $((n-1)) > '{stops}'
+        cp '{record}' '{quarantine}'
+        echo '{{"didError":true,"error":{{"code":"quarantined","message":"Device input is quarantined; nothing was sent. Check the simulator, then delete {quarantine} to allow input again."}}}}'
+        continue
+      fi;;
+  esac
+  case "$line" in
+    displays*) echo '{{"didError":false,"data":{{"result":{{"activeScreen":{{"id":1,"uuid":"E2EF-55"}}}}}}}}';;
+    *--contact-token*) echo '{{"didError":false,"data":{{"result":{{}}}}}}';;
+    *--down*) d=$((d+1)); echo "{{\"didError\":false,\"data\":{{\"result\":{{\"token\":\"AB-$d\"}}}}}}";;
+    *) echo '{{"didError":false,"data":{{"result":{{}}}}}}';;
+  esac
+done
+"#,
+        log = log.display(),
+        stops = stops.display(),
+        record = dir.path().join("record").display(),
+        quarantine = quarantine.display(),
+    );
+    std::fs::write(&axe, body).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::set_permissions(&axe, std::fs::Permissions::from_mode(0o755))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let serves = std::sync::Arc::new(Serves::default());
+    let touches = Touches::with_idle(std::time::Duration::from_secs(60));
+    let size = (400.0, 800.0);
+    let step = |phase, y| touches.touch(&serves, &axe, &phone, phase, (5_000, y), size);
+    let code = |r: ovra_core::services::Result<()>| r.map_err(|e| e.code);
+    // A down stopped once goes again; a move stopped once goes on as a new
+    // finger, whose token the next move carries; an up stopped is done.
+    stop(1);
+    assert_eq!(code(step(TouchPhase::Down, 0).await), Ok(()));
+    stop(1);
+    assert_eq!(code(step(TouchPhase::Move, 1_000).await), Ok(()));
+    assert_eq!(code(step(TouchPhase::Move, 2_000).await), Ok(()));
+    stop(1);
+    assert_eq!(code(step(TouchPhase::Up, 2_000).await), Ok(()));
+    let none = code(step(TouchPhase::Move, 2_000).await);
+    assert_eq!(none, Err(ErrorCode::Conflict));
+    // Stopped twice: one retry, then the person is told to touch again.
+    stop(2);
+    assert_eq!(
+        code(step(TouchPhase::Down, 0).await),
+        Err(ErrorCode::Conflict)
+    );
+    assert_eq!(code(step(TouchPhase::Down, 0).await), Ok(()));
+    stop(2);
+    let moved = code(step(TouchPhase::Move, 1_000).await);
+    assert_eq!(moved, Err(ErrorCode::Conflict));
+    let none = code(step(TouchPhase::Move, 2_000).await);
+    assert_eq!(none, Err(ErrorCode::Conflict));
+    assert!(!quarantine.exists());
+    let lines = std::fs::read_to_string(&log).unwrap_or_default();
+    let s = "--input-mode selected --screen-id 1 --screen-uuid E2EF-55";
+    assert_eq!(
+        lines.lines().collect::<Vec<_>>(),
+        [
+            "displays".to_owned(),
+            format!("touch -x 200.0 -y 0.0 --down {s}"),
+            format!("touch -x 200.0 -y 0.0 --down {s}"),
+            format!("touch -x 200.0 -y 80.0 --down --contact-token AB-1 {s}"),
+            format!("touch -x 200.0 -y 80.0 --down {s}"),
+            format!("touch -x 200.0 -y 160.0 --down --contact-token AB-2 {s}"),
+            format!("touch -x 200.0 -y 160.0 --up --contact-token AB-2 {s}"),
+            format!("touch -x 200.0 -y 0.0 --down {s}"),
+            format!("touch -x 200.0 -y 0.0 --down {s}"),
+            format!("touch -x 200.0 -y 0.0 --down {s}"),
+            format!("touch -x 200.0 -y 80.0 --down --contact-token AB-3 {s}"),
+            format!("touch -x 200.0 -y 80.0 --down {s}"),
+        ]
+    );
+    let _ = std::fs::remove_dir_all(&hid);
+}
+
 #[test]
 fn axe_tokens_and_screens_are_plain_words() {
     use serde_json::json;
@@ -1041,4 +1155,54 @@ mod profile {
         let read = crate::read_export(&path, SimProfileKind::Leaks, "a", 1 << 10, later());
         assert!(read.is_ok());
     }
+}
+
+/// AXe's input stop after a boot (its screen view not ready, nothing
+/// held) is cleared; any other stop, or one for another device or outside
+/// AXe's folder, stays.
+#[test]
+fn only_axes_stop_that_held_nothing_is_cleared() {
+    use super::touch::clear_stale_stop;
+    let tmp = std::env::temp_dir().join(format!("axe-hid-test-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp).unwrap_or_else(|e| panic!("{e}"));
+    let phone = id();
+    let record = |name: &str, udid: &str, cleanup: &str| {
+        let path = tmp.join(name);
+        let body = serde_json::json!({
+            "simulatorUDID": udid,
+            "reason": "uncertainInputCleanup",
+            "diagnostic": format!("interrupted(reason: FBSimulatorControl.FBSimulatorHIDInterruption.observationUnavailable(\"Native observation feed is stale or not initialized; staleSources=display; generation=0\"), cleanup: FBSimulatorControl.FBSimulatorHIDCleanupOutcome.{cleanup})"),
+        });
+        std::fs::write(&path, body.to_string()).unwrap_or_else(|e| panic!("{e}"));
+        let said = format!(
+            "Device input is quarantined; nothing was sent. Check the simulator, then delete {} to allow input again.",
+            path.display()
+        );
+        (path, said)
+    };
+    let (stale, said) = record("a-v3.sock.quarantine.json", phone.as_str(), "notNeeded");
+    assert!(clear_stale_stop(&said, &phone));
+    assert!(!stale.exists());
+    let (held, said) = record("b-v3.sock.quarantine.json", phone.as_str(), "failed");
+    assert!(!clear_stale_stop(&said, &phone));
+    assert!(held.exists());
+    let (other, said) = record("c-v3.sock.quarantine.json", "0000-OTHER", "notNeeded");
+    assert!(!clear_stale_stop(&said, &phone));
+    assert!(other.exists());
+    let (named, said) = record("d.json", phone.as_str(), "notNeeded");
+    assert!(!clear_stale_stop(&said, &phone));
+    assert!(named.exists());
+    // A link named like AXe's record to a file elsewhere is not followed.
+    #[cfg(unix)]
+    {
+        let away = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let (target, said) = record("e-v3.sock.quarantine.json", phone.as_str(), "notNeeded");
+        let moved = away.path().join("e-v3.sock.quarantine.json");
+        std::fs::rename(&target, &moved).unwrap_or_else(|e| panic!("{e}"));
+        std::os::unix::fs::symlink(&moved, &target).unwrap_or_else(|e| panic!("{e}"));
+        assert!(!clear_stale_stop(&said, &phone));
+        assert!(moved.exists());
+    }
+    assert!(!clear_stale_stop("Device input is quarantined", &phone));
+    let _ = std::fs::remove_dir_all(&tmp);
 }

@@ -171,13 +171,26 @@ impl Touches {
                     .await
             }
         };
+        // AXe stops all input when its view of the screen was not ready at
+        // a step (right after a boot); a stop that held nothing is cleared
+        // and the step goes again, as a new finger where it was.
+        let stopped = |answer: &std::result::Result<Value, Failed>| match answer {
+            Err(Failed::Refused(said)) => clear_stale_stop(said, device),
+            _ => false,
+        };
         match phase {
             TouchPhase::Down => {
                 // A finger still down (its up never came) is lifted first.
                 if let Some(old) = held.token.take() {
                     let _ = send(true, Some(old)).await;
                 }
-                let answer = send(false, None).await;
+                let mut answer = send(false, None).await;
+                if stopped(&answer) {
+                    answer = send(false, None).await;
+                    if stopped(&answer) {
+                        return Err(not_ready());
+                    }
+                }
                 let token = answer.as_ref().ok().and_then(token);
                 match (answer, token) {
                     (Ok(_), Some(token)) => {
@@ -194,7 +207,21 @@ impl Touches {
                         "no finger is down on the simulator",
                     ));
                 };
-                match send(false, Some(token.clone())).await {
+                let answer = send(false, Some(token.clone())).await;
+                if stopped(&answer) {
+                    // The old contact is gone: a new one goes on from here.
+                    let again = send(false, None).await;
+                    if stopped(&again) {
+                        held.token = None;
+                        return Err(not_ready());
+                    }
+                    held.token = again.as_ref().ok().and_then(self::token);
+                    return match (again, &held.token) {
+                        (Ok(_), Some(_)) => Ok(()),
+                        (again, _) => Err(failed(again.err())),
+                    };
+                }
+                match answer {
                     Ok(_) => Ok(()),
                     Err(e) => {
                         held.token = None;
@@ -207,7 +234,11 @@ impl Touches {
                 let Some(token) = held.token.take() else {
                     return Ok(());
                 };
-                match send(true, Some(token.clone())).await {
+                let answer = send(true, Some(token.clone())).await;
+                if stopped(&answer) {
+                    return Ok(());
+                }
+                match answer {
                     Ok(_) => Ok(()),
                     Err(e) => {
                         let lifted = lift(axe, device, point, size, &token, screen.as_ref()).await;
@@ -217,6 +248,62 @@ impl Touches {
             }
         }
     }
+}
+
+/// AXe stopped input twice in a row: the next touch clears it again.
+fn not_ready() -> ProtocolError {
+    ProtocolError::new(
+        ErrorCode::Conflict,
+        "the simulator's screen is not ready yet: touch again",
+    )
+}
+
+/// Clears AXe's input stop named in `said` when it is one Ovra's own touch
+/// caused and that held nothing: its record is AXe's (a `.sock.quarantine.json`
+/// in `axe-hid-*` of this user's temporary folder), for `device`, because
+/// AXe's view of the screen was not ready yet, and AXe says no cleanup was
+/// needed. Any other stop stays: it may have left input half done.
+pub(crate) fn clear_stale_stop(said: &str, device: &DeviceId) -> bool {
+    let Some(path) = said
+        .split_once("delete ")
+        .and_then(|(_, rest)| rest.split_once(" to allow input again"))
+        .map(|(path, _)| Path::new(path).to_path_buf())
+    else {
+        return false;
+    };
+    let tmp = std::env::temp_dir()
+        .canonicalize()
+        .unwrap_or_else(|_| std::env::temp_dir());
+    let Ok(real) = path.canonicalize() else {
+        return false;
+    };
+    let ours = real.starts_with(&tmp)
+        && real
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with("axe-hid-"))
+        && real
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.ends_with(".sock.quarantine.json"));
+    if !ours || std::fs::metadata(&real).map_or(true, |m| m.len() > 65_536) {
+        return false;
+    }
+    let Some(record) = std::fs::read(&real)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+    else {
+        return false;
+    };
+    let diagnostic = record["diagnostic"].as_str().unwrap_or("");
+    let stale = record["simulatorUDID"].as_str() == Some(device.as_str())
+        && record["reason"] == "uncertainInputCleanup"
+        && diagnostic.contains("observationUnavailable")
+        && diagnostic.contains("staleSources=display")
+        && diagnostic
+            .ends_with("cleanup: FBSimulatorControl.FBSimulatorHIDCleanupOutcome.notNeeded)");
+    stale && std::fs::remove_file(&real).is_ok()
 }
 
 /// Lifts a contact whose serve died, with AXe on its own: a contact left
