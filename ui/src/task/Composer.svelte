@@ -100,7 +100,7 @@ function onkeydown(event: KeyboardEvent): void {
   />
   <SideAnswers {asides} session={session.id} {onlink} />
   <form
-    class="box"
+    class="box bare"
     class:command
     onsubmit={(event) => {
       event.preventDefault();
@@ -189,7 +189,7 @@ function onkeydown(event: KeyboardEvent): void {
     gap: var(--sp-2);
     padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
     background: var(--s1);
-    border: 1px solid var(--separator);
+    border: 1px solid var(--ctl-edge);
     border-radius: var(--r-xl);
   }
   .box:focus-within,

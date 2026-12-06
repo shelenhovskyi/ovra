@@ -180,6 +180,8 @@ describe.each([
         }
     // The waiting dot and the ready dot differ in lightness, so they part in greyscale too.
     check("waits-fill to accent in L*", Math.abs(lightness(c("waits-fill")) - lightness(c("accent"))), 8);
+    // Waiting and error part in lightness in the dark, where tritan eyes see both as pink.
+    if (theme === dark) check("warn to danger in L*", Math.abs(lightness(c("warn")) - lightness(c("danger"))), 15);
     expect(low).toEqual([]);
   });
 });
@@ -234,5 +236,13 @@ describe("type", () => {
     const html = css.match(/\nhtml \{([^}]*)\}/)?.[1] ?? "";
     expect(html).toMatch(/font-size:\s*100%/);
     expect(css.match(/\nhtml,\nbody \{([^}]*)\}/)?.[1] ?? "").not.toMatch(/font:/);
+  });
+});
+
+describe("fields", () => {
+  it("edge every field at --ctl-edge unless it sits bare inside a framed box", () => {
+    const at = css.indexOf("textarea:not(:where(.bare, .bare *))");
+    expect(at).toBeGreaterThan(0);
+    expect(css.slice(at, css.indexOf("}", at))).toMatch(/box-shadow: inset 0 0 0 1px var\(--ctl-edge\)/);
   });
 });

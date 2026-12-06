@@ -30,8 +30,10 @@
   --accent: #8a9cff;
   --accent-soft: rgba(138, 156, 255, 0.14);
   --accent-ink: #0c1236;
-  --warn: #f0ad55;
-  --warn-soft: rgba(240, 173, 85, 0.13);
+  /* Lighter than --danger by 16 L*, so waiting and error part in lightness
+     too, where tritan eyes see both as pink (Paper round, item 5). */
+  --warn: #f5c27a;
+  --warn-soft: rgba(245, 194, 122, 0.13);
   --ok: #6fe3d6;
   --ok-soft: rgba(111, 227, 214, 0.12);
   --danger-soft: rgba(255, 107, 152, 0.13);
@@ -265,11 +267,18 @@
     --shadow: 0 24px 60px -24px rgba(50, 40, 20, 0.3), 0 0 0 1px rgba(40, 30, 10, 0.5);
   }
 }
-/* Increased contrast: every field and button shows its own edge, not only a fill. */
+/* Every field shows its own edge at 3:1, not only a fill (owner, 2026-12-05,
+   Paper round item 1). A field drawn inside a framed box of its own (the
+   composers, the find bar) is `.bare`: the box carries the edge. */
+input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"]):not(
+  :where(.bare, .bare *)
+),
+textarea:not(:where(.bare, .bare *)),
+select:not(:where(.bare, .bare *)) {
+  box-shadow: inset 0 0 0 1px var(--ctl-edge);
+}
+/* Increased contrast: every button shows its own edge too. */
 @media (prefers-contrast: more) {
-  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"]),
-  textarea,
-  select,
   :is(.btn, #kit):not(.primary, :disabled, [aria-disabled="true"]) {
     box-shadow: inset 0 0 0 1px var(--ctl-edge);
   }

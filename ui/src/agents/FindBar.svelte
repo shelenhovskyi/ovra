@@ -47,6 +47,7 @@ function onkeydown(event: KeyboardEvent): void {
   <div class="find" role="search" aria-label={label} data-find-skip data-testid="conversation-find">
     <Icon name="search" small />
     <input
+      class="bare"
       type="text"
       placeholder="Find"
       aria-label={label}

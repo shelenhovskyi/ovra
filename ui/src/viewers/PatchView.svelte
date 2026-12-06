@@ -139,7 +139,7 @@ const SIGN = { context: " ", added: "+", removed: "-" } as const;
       {#if files.length > 1}
         <label>
           Go to file
-          <select onchange={(e) => jump(Number(e.currentTarget.value))}>
+          <select class="bare" onchange={(e) => jump(Number(e.currentTarget.value))}>
             {#each files as file, f (f)}
               <option value={f}>{fileName(file)} (+{stats[f]?.added} −{stats[f]?.removed})</option>
             {/each}

@@ -158,7 +158,7 @@ export function focus(): void {
 </script>
 
 <form
-  class="box"
+  class="box bare"
   onsubmit={(event) => {
     event.preventDefault();
     void start();
@@ -361,7 +361,7 @@ export function focus(): void {
     gap: var(--sp-3);
     padding: var(--pad-panel);
     background: var(--s2);
-    border: 1px solid var(--separator);
+    border: 1px solid var(--ctl-edge);
     border-radius: var(--r-lg);
   }
   .box:focus-within {
