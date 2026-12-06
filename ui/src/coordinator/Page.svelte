@@ -279,12 +279,20 @@ $effect(() => {
 // The page opens at the bottom and new lines show there; a line asked for ("From your message") is
 // brought into view and focused instead.
 let drawn = 0;
+/** The project whose lines `drawn` counts: another project's conversation opens at its own end. */
+let drawnFor: string | null = null;
 /** The person's latest line already brought into view. */
 let lastMine = 0;
 $effect(() => {
   // What waits is the last line: its rows count as lines too.
   const count = entries.length + rows.length + asked.length + decidedRows.length;
   const shown = threads.shown;
+  const id = project?.id ?? null;
+  if (id !== drawnFor) {
+    drawnFor = id;
+    drawn = 0;
+    follows = true;
+  }
   // A chat opens at its latest lines, and moves only when a new one comes, unless the person
   // scrolled up to read; their own line always brings the view down.
   const first = drawn === 0;
@@ -531,7 +539,7 @@ export function focus(): void {
   <MemoryPage {project} />
 {:else if project}
   {@const decides = threads.decides(project.id)}
-  <Centre label="Coordinator" heard place="coordinator">
+  <Centre label="Coordinator" heard place="coordinator:{project?.id ?? ''}">
     {#snippet actions()}
       <!-- How much it decides alone (ADR 0028), only when it is not Balanced: it opens the setup page. -->
       {#if decides !== "balanced"}
