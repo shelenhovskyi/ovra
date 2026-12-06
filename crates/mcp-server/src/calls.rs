@@ -66,6 +66,22 @@ struct Push {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ExtFolder {
+    folder: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExtTry {
+    folder: String,
+    tool: Option<String>,
+    command: Option<String>,
+    #[serde(default)]
+    input: Option<Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RunLong {
     command: String,
     description: String,
@@ -320,6 +336,26 @@ pub(crate) async fn call(
             core.run_long(caller, &command, &description)
                 .await
                 .map_err(failed)
+        }
+        "ext_check" => {
+            let ExtFolder { folder } = parse(arguments)?;
+            core.ext_check(caller, &folder).await.map_err(failed)
+        }
+        "ext_try" => {
+            let ExtTry {
+                folder,
+                tool,
+                command,
+                input,
+            } = parse(arguments)?;
+            let input = input.unwrap_or_else(|| Value::Object(serde_json::Map::new()));
+            core.ext_try(caller, &folder, tool.as_deref(), command.as_deref(), input)
+                .await
+                .map_err(failed)
+        }
+        "ext_logs" => {
+            let ExtFolder { folder } = parse(arguments)?;
+            core.ext_logs(caller, &folder).await.map_err(failed)
         }
         "start_task" => {
             let StartTask { project, task } = parse(arguments)?;

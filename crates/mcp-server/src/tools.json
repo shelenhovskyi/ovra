@@ -2172,5 +2172,75 @@
       "required": ["db", "snapshot"],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "ext_check",
+    "group": "extensions",
+    "description": "Check an extension draft (a folder with ovra-extension.json) and see what the person will read. Runs nothing.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Relative to yours, e.g. .ovra/extensions/acme.x"
+        }
+      },
+      "required": ["folder"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ext_try",
+    "group": "extensions",
+    "description": "Make your extension draft live in this project and try it: tool (with input) runs one of its agent tools, command a palette command. The person allows it once, again when it does more.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Relative to yours, e.g. .ovra/extensions/acme.x"
+        },
+        "tool": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "An agent_tools name."
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A commands title."
+        },
+        "input": {
+          "type": "object",
+          "description": "The tool's inputs."
+        }
+      },
+      "required": ["folder"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ext_logs",
+    "group": "extensions",
+    "description": "Output of your extension draft's last runs.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Relative to yours, e.g. .ovra/extensions/acme.x"
+        }
+      },
+      "required": ["folder"],
+      "additionalProperties": false
+    }
   }
 ]

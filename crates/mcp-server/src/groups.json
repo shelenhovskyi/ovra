@@ -47,5 +47,10 @@
     "name": "database",
     "prefix": "db_",
     "about": "The work dir's databases (Postgres, MySQL, SQLite): tables, read rows, change local data, snapshots."
+  },
+  {
+    "name": "extensions",
+    "prefix": "ext_",
+    "about": "Build an Ovra extension and try it live: check a draft, run its tools and commands, read its logs."
   }
 ]

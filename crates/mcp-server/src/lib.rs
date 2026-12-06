@@ -93,7 +93,7 @@ const SHARED_TOOLS: [&str; 47] = [
 /// Tools only a worker may call: a coordinator has no changes of its own
 /// to push, runs no commands (in a terminal neither), and hands simulator
 /// (ADR 0023) and database work (`docs/specs/databases.md`) to a worker.
-const WORKER_TOOLS: [&str; 34] = [
+const WORKER_TOOLS: [&str; 37] = [
     "push",
     "run_long",
     "simulator_list",
@@ -128,6 +128,9 @@ const WORKER_TOOLS: [&str; 34] = [
     "db_exec",
     "db_snapshot",
     "db_restore",
+    "ext_check",
+    "ext_try",
+    "ext_logs",
 ];
 
 /// The IDE tools server.

@@ -115,8 +115,10 @@ const DB_TOOLS: [&str; 6] = [
 ];
 
 /// Other tools only a worker may call: a coordinator runs no commands,
-/// long ones (`docs/specs/long-runs.md`) and ones in a terminal neither.
-const WORKER_TOOLS: [&str; 7] = [
+/// long ones (`docs/specs/long-runs.md`) and ones in a terminal neither,
+/// and makes no extension drafts (`docs/specs/extensions.md`, "Live
+/// extensions").
+const WORKER_TOOLS: [&str; 10] = [
     "run_long",
     "term_open",
     "term_send",
@@ -124,6 +126,9 @@ const WORKER_TOOLS: [&str; 7] = [
     "term_close",
     "app_reload",
     "app_devtools",
+    "ext_check",
+    "ext_try",
+    "ext_logs",
 ];
 
 /// Decides a call of the IDE tool `name` (without the prefix) by `session`.
@@ -252,6 +257,10 @@ mod tests {
         assert_eq!(call(ToolRole::Worker, "app_reload"), Ok(()));
         assert!(call(ToolRole::Coordinator, "app_reload").is_err());
         assert!(call(ToolRole::Coordinator, "app_devtools").is_err());
+        for name in ["ext_check", "ext_try", "ext_logs"] {
+            assert_eq!(call(ToolRole::Worker, name), Ok(()));
+            assert!(call(ToolRole::Coordinator, name).is_err());
+        }
     }
 
     #[test]

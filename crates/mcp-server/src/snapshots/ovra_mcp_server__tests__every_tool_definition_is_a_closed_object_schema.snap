@@ -2903,5 +2903,81 @@ expression: tools
       "type": "object"
     },
     "name": "db_restore"
+  },
+  {
+    "description": "Check an extension draft (a folder with ovra-extension.json) and see what the person will read. Runs nothing.",
+    "group": "extensions",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "folder": {
+          "description": "Relative to yours, e.g. .ovra/extensions/acme.x",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "folder"
+      ],
+      "type": "object"
+    },
+    "name": "ext_check"
+  },
+  {
+    "description": "Make your extension draft live in this project and try it: tool (with input) runs one of its agent tools, command a palette command. The person allows it once, again when it does more.",
+    "group": "extensions",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "description": "A commands title.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "folder": {
+          "description": "Relative to yours, e.g. .ovra/extensions/acme.x",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+        },
+        "input": {
+          "description": "The tool's inputs.",
+          "type": "object"
+        },
+        "tool": {
+          "description": "An agent_tools name.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "folder"
+      ],
+      "type": "object"
+    },
+    "name": "ext_try"
+  },
+  {
+    "description": "Output of your extension draft's last runs.",
+    "group": "extensions",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "folder": {
+          "description": "Relative to yours, e.g. .ovra/extensions/acme.x",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "folder"
+      ],
+      "type": "object"
+    },
+    "name": "ext_logs"
   }
 ]
