@@ -66,7 +66,7 @@ fn internal(message: String) -> ProtocolError {
 /// The run's command. On Windows a bare program name (an extension's
 /// agent tool) is looked up as `open_command` does, and a batch file
 /// found is refused: `cmd.exe` would read its arguments again.
-fn command(line: &CommandLine) -> Result<CommandBuilder> {
+pub(crate) fn command(line: &CommandLine) -> Result<CommandBuilder> {
     let path = match ovra_core::child_path::login() {
         Some(path) => path.to_owned(),
         None => ovra_core::child_path::absolute(std::env::var_os("PATH")),

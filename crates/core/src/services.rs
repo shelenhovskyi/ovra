@@ -417,6 +417,27 @@ pub trait TerminalService: Send + Sync + Debug {
             "this computer's terminals run only shells",
         ))
     }
+    /// Like [`Self::open_command`], for an agent's command (`line`, already
+    /// in the sandbox when it must be): it gets only the environment a
+    /// long run gets, never Ovra's own variables. Services that cannot
+    /// refuse.
+    fn open_agent(&self, line: CommandLine, size: TermSize, sink: EventSink) -> Result<TerminalId> {
+        let _ = (line, size, sink);
+        Err(ProtocolError::new(
+            ErrorCode::Unavailable,
+            "this computer has no terminals for agents",
+        ))
+    }
+    /// What the terminal shows now, as text, with `history` lines that
+    /// scrolled off above it. Answers for an ended terminal until it is
+    /// closed. Services that cannot refuse.
+    fn screen(&self, id: &TerminalId, history: usize) -> Result<TermScreen> {
+        let _ = history;
+        Err(ProtocolError::new(
+            ErrorCode::Unavailable,
+            format!("terminal {} cannot show its screen here", id.0),
+        ))
+    }
     fn input(&self, id: &TerminalId, data: &str) -> Result<()>;
     fn resize(&self, id: &TerminalId, size: TermSize) -> Result<()>;
     /// Ends the shell if it still runs, and forgets the terminal;
@@ -435,6 +456,22 @@ pub trait TerminalService: Send + Sync + Debug {
     fn commands(&self) -> Vec<TerminalCommand> {
         Vec::new()
     }
+}
+
+/// What a terminal shows ([`TerminalService::screen`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TermScreen {
+    /// Its rows, trailing spaces and empty rows at the end cut, history
+    /// first.
+    pub text: String,
+    /// The cursor's row and column on the screen, from 0.
+    pub cursor: (u16, u16),
+    /// The `seq` of the last output it shows, to tell when output stops.
+    pub seq: u64,
+    /// The program shows its own full screen (a TUI), with no history.
+    pub alternate: bool,
+    /// Its command still runs.
+    pub running: bool,
 }
 
 /// What a long run calls once it ends, with its exit code.

@@ -25,7 +25,7 @@ use std::thread;
 
 use ovra_core::protocol::terminals::{CommandNow, TermSize, TerminalCommand, TerminalId};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{CommandLine, EventSink, Result, TerminalService};
+use ovra_core::services::{CommandLine, EventSink, Result, TermScreen, TerminalService};
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
 pub use crate::long_runs::LongRunner;
@@ -169,6 +169,7 @@ impl Pty {
         cwd: PathBuf,
         size: TermSize,
         sink: EventSink,
+        output: Scrollback,
     ) -> Result<TerminalId> {
         if !cwd.is_dir() {
             return Err(ProtocolError::new(
@@ -206,7 +207,7 @@ impl Pty {
             self.run
         ));
         let killer = child.clone_killer();
-        let output = Arc::new(Mutex::new(Scrollback::default()));
+        let output = Arc::new(Mutex::new(output));
         self.terminals().insert(
             id.clone(),
             Terminal {
@@ -256,7 +257,7 @@ impl Pty {
 
 impl TerminalService for Pty {
     fn open(&self, cwd: PathBuf, size: TermSize, sink: EventSink) -> Result<TerminalId> {
-        self.spawn(self.command(), cwd, size, sink)
+        self.spawn(self.command(), cwd, size, sink, Scrollback::default())
     }
 
     /// Runs `command` itself, with only the absolute folders of the login
@@ -289,7 +290,31 @@ impl TerminalService for Pty {
                 None => cmd.env_remove(name),
             }
         }
-        self.spawn(cmd, command.cwd, size, sink)
+        self.spawn(cmd, command.cwd, size, sink, Scrollback::default())
+    }
+
+    /// Runs `line` as a long run would, with what it knows of its
+    /// environment, and keeps its screen for the agent to read.
+    fn open_agent(&self, line: CommandLine, size: TermSize, sink: EventSink) -> Result<TerminalId> {
+        let cmd = long_runs::command(&line)?;
+        self.spawn(cmd, line.cwd, size, sink, Scrollback::with_screen(size))
+    }
+
+    fn screen(&self, id: &TerminalId, history: usize) -> Result<TermScreen> {
+        let (output, running) = self
+            .terminals()
+            .get(id)
+            .map(|t| (Arc::clone(&t.output), t.session.is_some()))
+            .ok_or_else(|| not_open(id))?;
+        let screen = lock(&output).screen(history);
+        screen
+            .map(|screen| TermScreen { running, ..screen })
+            .ok_or_else(|| {
+                ProtocolError::new(
+                    ErrorCode::Unavailable,
+                    format!("terminal {} keeps no screen", id.0),
+                )
+            })
     }
 
     fn input(&self, id: &TerminalId, data: &str) -> Result<()> {
@@ -300,6 +325,10 @@ impl TerminalService for Pty {
     }
 
     fn resize(&self, id: &TerminalId, size: TermSize) -> Result<()> {
+        let output = self.terminals().get(id).map(|t| Arc::clone(&t.output));
+        if let Some(output) = output {
+            lock(&output).resize(size);
+        }
         self.with_session(id, |s| {
             s.master
                 .resize(pty_size(size))

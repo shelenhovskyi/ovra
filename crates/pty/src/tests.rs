@@ -31,10 +31,11 @@ async fn next_any(rx: &mut Receiver<Event>, id: &TerminalId) -> TerminalsEvent {
     loop {
         match rx.recv().await {
             Ok(Event::Terminals(e)) => {
-                let (TerminalsEvent::Output { id: of, .. }
+                if let TerminalsEvent::Output { id: of, .. }
                 | TerminalsEvent::Exited { id: of, .. }
-                | TerminalsEvent::Command { id: of, .. }) = &e;
-                if of == id {
+                | TerminalsEvent::Command { id: of, .. } = &e
+                    && of == id
+                {
                     return e;
                 }
             }
@@ -362,5 +363,70 @@ async fn tells_which_command_runs_in_the_foreground_and_when_it_ends() {
     pty.input(&id, "\x04").expect("end of input");
     assert_eq!(command(&mut rx, &id).await, None);
     assert!(pty.commands().is_empty(), "back at the prompt");
+    pty.close(&id).expect("close");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_agents_terminal_shows_its_screen_as_text_without_ovras_variables() {
+    let pty = Pty::default();
+    let core = Core::new("test");
+    let mut rx = core.subscribe();
+    // A full-screen program draws on its own screen; `cat` then echoes keys.
+    let command = ovra_core::services::CommandLine {
+        program: PathBuf::from("/bin/sh"),
+        args: vec![
+            "-c".into(),
+            // Cargo sets it for this process; the agent's command must not see it.
+            "printf 'one\\ntwo\\n\\033[?1049h\\033[Htop %s' \"${CARGO_MANIFEST_DIR:-clean}\"; cat"
+                .into(),
+        ],
+        env: Vec::new(),
+        cwd: here(),
+    };
+    let id = pty.open_agent(command, SIZE, core.sink()).expect("open");
+    output_until(&mut rx, &id, "clean").await;
+    let screen = pty.screen(&id, 10).expect("screen");
+    assert_eq!(screen.text, "top clean");
+    assert!(screen.alternate && screen.running);
+    assert_eq!(screen.cursor, (0, 9));
+    pty.input(&id, "hi\r").expect("type");
+    output_until(&mut rx, &id, "hi").await;
+    let screen = pty.screen(&id, 0).expect("screen");
+    assert!(screen.text.starts_with("top clean"), "{screen:?}");
+    pty.resize(&id, TermSize { cols: 40, rows: 5 })
+        .expect("resize");
+    pty.close(&id).expect("close");
+    // A person's terminal keeps no screen.
+    let shell = pty.open(here(), SIZE, core.sink()).expect("open");
+    assert_eq!(
+        pty.screen(&shell, 0).expect_err("no screen").code,
+        ErrorCode::Unavailable
+    );
+    pty.close(&shell).expect("close");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_agents_terminal_gives_rows_that_scrolled_off() {
+    let pty = Pty::default();
+    let core = Core::new("test");
+    let mut rx = core.subscribe();
+    let line = ovra_core::services::CommandLine {
+        program: PathBuf::from("/bin/sh"),
+        args: vec!["-c".into(), "seq 1 30; echo done".into()],
+        env: Vec::new(),
+        cwd: here(),
+    };
+    let id = pty.open_agent(line, SIZE, core.sink()).expect("open");
+    output_until(&mut rx, &id, "done").await;
+    exit_code(&mut rx, &id).await;
+    let screen = pty.screen(&id, 5).expect("screen");
+    assert!(!screen.running);
+    let rows: Vec<&str> = screen.text.lines().collect();
+    // 24 rows on screen (9 to done, then the cursor's empty row, cut),
+    // 5 above them.
+    assert_eq!(rows.first().copied(), Some("4"), "{rows:?}");
+    assert_eq!(rows.last().copied(), Some("done"));
     pty.close(&id).expect("close");
 }

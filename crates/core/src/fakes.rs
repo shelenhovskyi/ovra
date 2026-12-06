@@ -1152,6 +1152,30 @@ impl TerminalService for EchoTerminals {
         Ok(id)
     }
 
+    fn open_agent(&self, line: CommandLine, size: TermSize, sink: EventSink) -> Result<TerminalId> {
+        self.open_command(line, size, sink)
+    }
+
+    /// The echoed input's last `rows` lines, the cursor after it.
+    fn screen(&self, id: &TerminalId, history: usize) -> Result<crate::services::TermScreen> {
+        self.with(id, |t| {
+            let lines: Vec<&str> = t.output.split(['\r', '\n']).collect();
+            let keep = usize::from(t.size.rows) + history;
+            let shown = &lines[lines.len().saturating_sub(keep)..];
+            let last = shown.last().map_or(0, |l| l.chars().count());
+            crate::services::TermScreen {
+                text: shown.join("\n").trim_end().to_owned(),
+                cursor: (
+                    u16::try_from(shown.len().saturating_sub(1)).unwrap_or(u16::MAX),
+                    u16::try_from(last).unwrap_or(u16::MAX),
+                ),
+                seq: t.seq,
+                alternate: false,
+                running: true,
+            }
+        })
+    }
+
     fn open(&self, cwd: PathBuf, size: TermSize, sink: EventSink) -> Result<TerminalId> {
         let mut opened = lock(&self.opened);
         *opened += 1;
