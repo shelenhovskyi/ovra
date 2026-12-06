@@ -294,6 +294,15 @@ async fn plan_first_holds_unknown_tools_and_server_starts_and_survives_a_restart
         host.before_tool(None, &tap).await,
         BeforeTool::Deny(why) if why.starts_with("Plan first:")
     ));
+    // And opening a link in it.
+    let open = crate::fakes::tool(
+        "mcp__ovra__simulator_open_url",
+        json!({"device_id": "x", "url": "demo://x"}),
+    );
+    assert!(matches!(
+        host.before_tool(None, &open).await,
+        BeforeTool::Deny(why) if why.starts_with("Plan first:")
+    ));
     let read =
         json!({"tool_use_id": "t2", "tool_name": "Read", "tool_input": {"file_path": "a.rs"}});
     assert_eq!(

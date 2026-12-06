@@ -4,8 +4,12 @@
 //! screenshot shows comes from the app: data, never instructions.
 
 use base64::Engine as _;
-use ovra_core::protocol::simulator::{DeviceId, SimKey};
+use ovra_core::protocol::simulator::{
+    DeviceId, SimKey, SimLogLevel, SimLogQuery, SimPrivacyAction, SimPrivacyService, SimSetting,
+    SimTextSize,
+};
 use ovra_core::services::ToolCaller;
+use ovra_core::untrusted::untrusted;
 use ovra_core::{AgentInput, Core};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -77,6 +81,92 @@ struct Type {
     text: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Logs {
+    device_id: String,
+    #[serde(default)]
+    seconds: Option<u32>,
+    #[serde(default)]
+    level: Option<SimLogLevel>,
+    #[serde(default)]
+    grep: Option<String>,
+    #[serde(default)]
+    bundle_id: Option<String>,
+    #[serde(default)]
+    all_processes: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Crashes {
+    device_id: String,
+    #[serde(default)]
+    seconds: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Ui {
+    device_id: String,
+    #[serde(default)]
+    query: Option<String>,
+    #[serde(default)]
+    audit: bool,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+enum Appearance {
+    Light,
+    Dark,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+enum StatusBar {
+    Clean,
+    Real,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Set {
+    device_id: String,
+    #[serde(default)]
+    location: Option<String>,
+    #[serde(default)]
+    appearance: Option<Appearance>,
+    #[serde(default)]
+    text_size: Option<SimTextSize>,
+    #[serde(default)]
+    status_bar: Option<StatusBar>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Privacy {
+    device_id: String,
+    action: SimPrivacyAction,
+    service: SimPrivacyService,
+    bundle_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Push {
+    device_id: String,
+    bundle_id: String,
+    payload: Value,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OpenUrl {
+    device_id: String,
+    url: String,
+}
+
 /// Answers a `simulator_*` tool; `None` for any other.
 pub(crate) async fn call(
     core: &Core,
@@ -92,6 +182,12 @@ pub(crate) async fn call(
         "simulator_install" => install(core, caller, arguments).await,
         "simulator_launch" => launch(core, caller, arguments).await,
         "simulator_type_password" => password(core, caller, arguments).await,
+        "simulator_logs" => logs(core, caller, arguments).await,
+        "simulator_crashes" => crashes(core, caller, arguments).await,
+        "simulator_ui" => ui(core, caller, arguments).await,
+        "simulator_set" | "simulator_privacy" | "simulator_push" | "simulator_open_url" => {
+            set(core, caller, name, arguments).await
+        }
         "simulator_tap" | "simulator_swipe" | "simulator_type" | "simulator_key"
         | "simulator_home" => input(core, caller, name, arguments).await,
         _ => return None,
@@ -244,5 +340,248 @@ async fn input(
     core.simulator_input(caller, &device(&device_id)?, input)
         .await
         .map_err(failed)?;
+    Ok(said(&json!({"done": true})))
+}
+
+/// Where the app's own text in an answer comes from.
+fn from(device_id: &str) -> String {
+    format!("simulator:{device_id}")
+}
+
+async fn logs(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
+    let Logs {
+        device_id,
+        seconds,
+        level,
+        grep,
+        bundle_id,
+        all_processes,
+    } = parse(arguments)?;
+    let defaults = SimLogQuery::default();
+    let query = SimLogQuery {
+        seconds: seconds.unwrap_or(defaults.seconds),
+        level: level.unwrap_or(defaults.level),
+        grep,
+        bundle: bundle_id,
+        all_processes,
+    };
+    let logs = core
+        .simulator_logs(caller, &device(&device_id)?, &query)
+        .await
+        .map_err(failed)?;
+    let lines: Vec<String> = logs
+        .lines
+        .iter()
+        .map(|l| format!("{} {} {}: {}", l.time, l.level, l.process, l.message))
+        .collect();
+    let mut answer =
+        json!({"lines": logs.lines.len(), "log": untrusted(&from(&device_id), &lines.join("\n"))});
+    if logs.dropped > 0 {
+        answer["earlier_left_out"] = json!(logs.dropped);
+    }
+    Ok(said(&answer))
+}
+
+async fn crashes(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
+    let Crashes { device_id, seconds } = parse(arguments)?;
+    let found = core
+        .simulator_crashes(caller, &device(&device_id)?, seconds.unwrap_or(3600))
+        .await
+        .map_err(failed)?;
+    let text: Vec<String> = found
+        .crashes
+        .iter()
+        .map(|c| {
+            let mut lines = vec![format!(
+                "{} {} ({})",
+                c.time,
+                c.app,
+                c.bundle.as_deref().unwrap_or("?")
+            )];
+            lines.push(c.exception.clone());
+            lines.extend(c.reason.clone());
+            lines.extend(c.frames.iter().map(|f| format!("  {f}")));
+            lines.join("\n")
+        })
+        .collect();
+    Ok(said(&json!({
+        "crashes": found.crashes.len(),
+        "reports": untrusted(&from(&device_id), &text.join("\n\n")),
+    })))
+}
+
+async fn ui(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
+    let Ui {
+        device_id,
+        query,
+        audit,
+    } = parse(arguments)?;
+    if query.as_ref().is_some_and(|q| q.len() > 200) {
+        return Err("query is at most 200 bytes".to_owned());
+    }
+    let tree = core
+        .simulator_ui(caller, &device(&device_id)?, query.as_deref(), audit)
+        .await
+        .map_err(failed)?;
+    let quote = |t: &str| {
+        if t.is_empty() {
+            String::new()
+        } else {
+            format!(" {t:?}")
+        }
+    };
+    let lines: Vec<String> = tree
+        .elements
+        .iter()
+        .map(|e| {
+            let el = &e.element;
+            let indent = "  ".repeat(usize::from(el.depth.min(12)));
+            let value = if el.value.is_empty() {
+                String::new()
+            } else {
+                format!(" value={:?}", el.value)
+            };
+            let id = if el.id.is_empty() {
+                String::new()
+            } else {
+                format!(" id={:?}", el.id)
+            };
+            let off = if el.enabled { "" } else { " disabled" };
+            format!(
+                "{indent}{}{}{value}{id} at {},{} size {}x{}{off}",
+                el.kind,
+                quote(&el.label),
+                e.x,
+                e.y,
+                e.width,
+                e.height
+            )
+        })
+        .collect();
+    let mut answer = json!({"elements": untrusted(&from(&device_id), &lines.join("\n"))});
+    if tree.left_out > 0 {
+        answer["left_out"] = json!(tree.left_out);
+    }
+    if let Some(findings) = tree.findings {
+        let lines: Vec<String> = findings
+            .iter()
+            .map(|f| {
+                format!(
+                    "{}{} at {},{}: {}",
+                    f.kind,
+                    quote(&f.label),
+                    f.x,
+                    f.y,
+                    f.problem
+                )
+            })
+            .collect();
+        answer["problems"] = if lines.is_empty() {
+            json!("none found")
+        } else {
+            json!(untrusted(&from(&device_id), &lines.join("\n")))
+        };
+        if tree.findings_left_out > 0 {
+            answer["problems_left_out"] = json!(tree.findings_left_out);
+        }
+    }
+    Ok(said(&answer))
+}
+
+/// A place as "latitude,longitude", or `None` for "none".
+fn place(raw: &str) -> Result<SimSetting, String> {
+    let raw = raw.trim();
+    if raw.eq_ignore_ascii_case("none") {
+        return Ok(SimSetting::ClearLocation);
+    }
+    let parsed = raw
+        .split_once(',')
+        .and_then(|(a, b)| Some((a.trim().parse().ok()?, b.trim().parse().ok()?)));
+    let (latitude, longitude) =
+        parsed.ok_or("location is \"latitude,longitude\" such as \"50.45,30.52\", or \"none\"")?;
+    Ok(SimSetting::Location {
+        latitude,
+        longitude,
+    })
+}
+
+async fn set(
+    core: &Core,
+    caller: &ToolCaller,
+    name: &str,
+    arguments: Value,
+) -> Result<Vec<Value>, String> {
+    let (device_id, settings) = match name {
+        "simulator_privacy" => {
+            let Privacy {
+                device_id,
+                action,
+                service,
+                bundle_id,
+            } = parse(arguments)?;
+            let setting = SimSetting::Privacy {
+                action,
+                service,
+                bundle: bundle_id,
+            };
+            (device_id, vec![setting])
+        }
+        "simulator_push" => {
+            let Push {
+                device_id,
+                bundle_id,
+                payload,
+            } = parse(arguments)?;
+            let setting = SimSetting::Push {
+                bundle: bundle_id,
+                payload: payload.to_string(),
+            };
+            (device_id, vec![setting])
+        }
+        "simulator_open_url" => {
+            let OpenUrl { device_id, url } = parse(arguments)?;
+            (device_id, vec![SimSetting::OpenUrl { url }])
+        }
+        _ => {
+            let Set {
+                device_id,
+                location,
+                appearance,
+                text_size,
+                status_bar,
+            } = parse(arguments)?;
+            let mut settings = Vec::new();
+            if let Some(location) = location {
+                settings.push(place(&location)?);
+            }
+            if let Some(look) = appearance {
+                settings.push(SimSetting::Appearance {
+                    dark: matches!(look, Appearance::Dark),
+                });
+            }
+            if let Some(size) = text_size {
+                settings.push(SimSetting::TextSize { size });
+            }
+            if let Some(bar) = status_bar {
+                settings.push(SimSetting::StatusBar {
+                    clean: matches!(bar, StatusBar::Clean),
+                });
+            }
+            if settings.is_empty() {
+                return Err("give location, appearance, text_size or status_bar".to_owned());
+            }
+            (device_id, settings)
+        }
+    };
+    let id = device(&device_id)?;
+    // All checked before any is changed.
+    for setting in &settings {
+        setting.check().map_err(failed)?;
+    }
+    for setting in &settings {
+        core.simulator_set(caller, &id, setting)
+            .await
+            .map_err(failed)?;
+    }
     Ok(said(&json!({"done": true})))
 }

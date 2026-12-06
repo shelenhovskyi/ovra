@@ -46,6 +46,17 @@ version.
   `times` 1 to 50) or `home`. Positions
   are ten-thousandths of the screen's width and height (0..=10000).
 
+- `simulator.crashes {device, seconds?}` -> `simulator.crashes {crashes}`:
+  `.ips` reports in `~/Library/Logs/DiagnosticReports` from the last
+  `seconds` (3600) whose `procPath` is an app on that simulator, newest
+  first, at most 5, each with the exception, the reason (termination and
+  app specific information) and the crashed thread's app frames (20).
+  The tab reads the last 10 minutes every 3 s while it shows; a crash
+  that was not there when it opened shows as one red line under the
+  screen, "Demo crashed: EXC_BREAKPOINT (SIGTRAP)", with "Ask the agent to
+  fix" (puts a line naming `simulator_crashes` in the Coordinator's field
+  for the person to send) and a dismiss button.
+
 Not for the phone companion.
 
 ## Agent tools
@@ -70,6 +81,27 @@ whose each is (`free`, `this_project`, `this_projects_agents`,
 `someone_else`); `simulator_shutdown` stops only one the project's agents
 booted. The tab asks every 3 s what runs, so a simulator an agent starts
 shows up.
+
+Looking (any session, research too): `simulator_logs {seconds?, level?,
+grep?, bundle_id?, all_processes?}`: `log show --style ndjson` inside the
+simulator, the last `seconds` (300, at most a week), `level` `error`,
+`default`, `info` or `debug`; without `bundle_id` only installed apps'
+processes (`processImagePath CONTAINS "/Containers/Bundle/Application/"`),
+with it the app's bundle folder from `simctl get_app_container`; at most
+the latest 300 lines, each message at most 500 characters.
+`simulator_crashes` as the request above. `simulator_ui {query?,
+audit?}`: `axe describe-ui` as one line per element, its kind, label,
+value, id and middle in pixels of the agent's latest screenshot (one is
+taken when it has none), at most 200; `audit` adds problems: an element a
+person acts on with no label, one under 44 by 44 points, text ending in an
+ellipsis. Changing (not while planning): `simulator_set {location?,
+appearance?, text_size?, status_bar?}` (`simctl location set|clear`, `ui
+appearance`, `ui content_size`, `status_bar override|clear`; the clean bar
+is 9:41, full Wi-Fi, cellular and battery), `simulator_privacy {action,
+service, bundle_id}`, `simulator_push {bundle_id, payload}` (the payload
+on standard input) and `simulator_open_url {url}` (a scheme first, never
+`file:`). Their text (log lines, crash reasons, labels) reaches the agent
+inside `<untrusted>`.
 
 ## Later
 
@@ -111,3 +143,15 @@ The crate's real paths run only on macOS and are not covered by CI.
    refused and nothing is typed. If AXe names a secure field otherwise
    than `SecureTextField`, `AXSecureTextField` or "secure text field" in
    `describe-ui --point`, fix `parse::password_field`.
+9. Logs and crashes: an app that prints with `Logger` or `print` shows its
+   lines in `simulator_logs` (check that `log show --style ndjson --last
+   300s` works inside the simulator and that `processImagePath` holds
+   `/Containers/Bundle/Application/`); a `fatalError` shows in
+   `simulator_crashes` with its message and the app's frames.
+10. `simulator_ui` on a login screen lists its fields and buttons with
+    points that `simulator_tap` hits; `audit` finds an icon button without
+    a label.
+11. `simulator_set` dark, a place and a clean status bar show in the tab;
+    a place in the south or west (`-33.86,151.21`, a value starting with
+    `-`) is taken, not read as an option;
+    `simulator_open_url` with the app's scheme opens it.

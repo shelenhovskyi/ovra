@@ -74,6 +74,23 @@ the app running in Apple's iOS Simulator beside the conversation. Options
     the person allows it like a key, without the agent seeing the value;
     no tool shuts a simulator down or reads its files.
     Every call is audited like other IDE tools.
+  - Amended 2026-12-06 (owner took items 8 to 11 of the agent tools
+    list): `simulator_logs` reads `log show` inside the simulator, only
+    installed apps' processes unless the agent asks for all of them;
+    `simulator_crashes` reads `.ips` reports in the person's
+    `~/Library/Logs/DiagnosticReports`, only plain files of apps on that
+    simulator (their `procPath`), cut to the crash and the app's frames;
+    `simulator_ui` returns the screen's accessibility tree and simple
+    checks; all three only look, so a research session may call them, and
+    their text reaches the agent inside `<untrusted>`. `simulator_set`
+    (location, appearance, text size, status bar), `simulator_privacy`,
+    `simulator_push` and `simulator_open_url` change the simulator only,
+    with checked values (enums, a bundle id, a URL with a scheme that is
+    not `file:`); a planning session cannot call them.
+    `simulator_open_url` with an http(s) URL opens the simulator's Safari
+    on the direct network, the reach already accepted under Consequences,
+    now in one call instead of taps. No clipboard tool: the simulator
+    shares the Mac's.
 
 ## Consequences
 
