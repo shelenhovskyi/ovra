@@ -146,6 +146,8 @@ function ovraTool(name: string, input: Record<string, unknown>): Said | null {
     case "server_list":
     case "server_logs":
       return { icon: "server", lead: name === "server_list" ? "Listed servers" : "Read server logs", quiet: true };
+    case "logs_read":
+      return { icon: "server", lead: "Read the logs", quiet: true };
     case "browser_open":
     case "browser_navigate":
       return { icon: "globe", lead: "Opened", code: str(input.url), quiet: !str(input.url) };

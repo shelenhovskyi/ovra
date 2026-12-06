@@ -60,7 +60,16 @@ export type Place = { sheet: SheetTarget | null; settings: SettingsGroup | null 
 export type Selected = "coordinator" | SessionId;
 
 /** The side's tabs; Parts only for a task with parts (docs/specs/several-projects.md, S3). */
-export type SideTab = "parts" | "changes" | "files" | "terminal" | "preview" | "simulator" | "activity" | "monitor";
+export type SideTab =
+  | "parts"
+  | "changes"
+  | "files"
+  | "terminal"
+  | "preview"
+  | "simulator"
+  | "logs"
+  | "activity"
+  | "monitor";
 
 /**
  * The side beside the centre: closed until the person opens it, then one for

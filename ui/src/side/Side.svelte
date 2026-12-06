@@ -53,6 +53,7 @@ import AgentTerminalPane from "../terminal/AgentTerminalPane.svelte";
 import { agentTerminals } from "../terminal/agent-terminals.svelte";
 import AgentCommands from "./AgentCommands.svelte";
 import { keepChangesWidth } from "./changes-width";
+import Logs from "./Logs.svelte";
 import Monitor from "./Monitor.svelte";
 import {
   changeCount,
@@ -120,9 +121,36 @@ $effect(() => {
   const timer = setInterval(() => void findSimulators(of), SIMULATORS_EVERY_MS);
   return () => clearInterval(timer);
 });
+/** Whether the task (or the project) has a log source: its Logs tab shows only then (docs/specs/logs.md). */
+let logs = $state(false);
+async function findLogs(of: string | null, task: SessionId | null): Promise<void> {
+  if (!of) return;
+  let found = false;
+  try {
+    const params = task ? { project: of, session: task, limit: 1 } : { project: of, limit: 1 };
+    found = (await transport.call({ method: "logs.read", params })).data.sources.length > 0;
+  } catch {
+    // An older core: no tab.
+  }
+  if (mounted && of === project && task === (info?.id ?? null)) logs = found;
+}
+$effect(() => {
+  const [of, task] = [project, info?.id ?? null];
+  if (!side.open) return;
+  untrack(() => void findLogs(of, task));
+});
+// A server that starts, or a run an agent leaves, may be the first source.
+$effect(() =>
+  transport.onEvent((event) => {
+    if (logs || !workspace.side.open) return;
+    if (event.type === "servers.status" || event.type === "agents.background") {
+      void findLogs(project, info?.id ?? null);
+    }
+  }),
+);
 /** The task's parts, for its Parts tab: each one's conversation beside the task (docs/specs/several-projects.md, S3). */
 const parts = $derived(info ? sessions.workers(info.id) : []);
-const tabs = $derived(sideTabs(selected, showsTab(simulator), parts.length > 0, agentPrefs.showResources));
+const tabs = $derived(sideTabs(selected, showsTab(simulator), parts.length > 0, agentPrefs.showResources, logs));
 const tab = $derived<SideTab>(tabs.some((t) => t.id === side.tab) ? side.tab : "changes");
 /** The part the Parts tab shows: the one picked, else the first that waits for the person, else one at work. */
 const talking = $derived.by(() => {
@@ -612,6 +640,8 @@ $effect(() => {
       {:else}
         <div class="pad"><ServersPanel /></div>
       {/if}
+    {:else if tab === "logs" && project}
+      <div class="pad held"><Logs {project} session={scope === "task" ? (info?.id ?? null) : null} /></div>
     {:else if tab === "monitor"}
       <div class="pad"><Monitor info={scope === "task" ? info : null} {project} /></div>
     {:else if tab === "simulator" && simulator}

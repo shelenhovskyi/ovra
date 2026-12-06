@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, loadProject, test } from "../test";
+import { expect, loadProject, openSide, test } from "../test";
 
 test("the servers view opens with its shortcut, and a defined server starts from Settings", async ({ page }) => {
   const url = process.env.OVRA_URL;
@@ -36,4 +36,33 @@ test("the servers view opens with its shortcut, and a defined server starts from
   // The view lists it as started too.
   await page.keyboard.press("ControlOrMeta+Alt+KeyS");
   await expect(view.getByRole("button", { name: "Show web", exact: true })).toBeVisible();
+});
+
+test("what a server wrote shows in the side's Logs, its errors in red", async ({ page }) => {
+  const url = process.env.OVRA_URL;
+  if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
+  const dir = mkdtempSync(join(tmpdir(), "ovra-logs-"));
+  writeFileSync(join(dir, "README.md"), "readme\n");
+  mkdirSync(join(dir, ".ovra"));
+  // An unknown preset writes an error and exits with code 1.
+  writeFileSync(
+    join(dir, ".ovra/servers.json"),
+    JSON.stringify({ servers: [{ name: "api", command: ["broken"], port: 5174 }] }),
+  );
+  await loadProject(page, dir, url);
+  await page.keyboard.press("ControlOrMeta+K");
+  await page.keyboard.insertText(">dev servers");
+  await page.getByRole("option", { name: /Settings\s*Servers/ }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("button", { name: "Start api", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+
+  const side = await openSide(page, { tab: "logs", width: "side" });
+  const logs = side.getByTestId("side-logs");
+  await expect(logs.getByText("fake starting")).toBeVisible();
+  await expect(logs.locator("li.error")).toHaveCount(2);
+  await expect(logs.locator("li.error").last()).toContainText("Exited with code 1");
+  await logs.getByTestId("logs-errors").click();
+  await expect(logs.getByText("fake starting")).toBeHidden();
 });

@@ -1,6 +1,5 @@
 ---
 source: crates/core/src/protocol/logs.rs
-assertion_line: 145
 expression: "serde_json::json!({\n    \"requests\":\n    [Request::Logs(LogsRequest::Read\n    {\n        project: ProjectId(\"p1\".into()), session:\n        Some(SessionId(\"s1\".into())), query: LogQuery\n        {\n            source: Some(\"server:srv1\".into()), level:\n            Some(LogLevel::Warning), grep: Some(\"error\".into()), since:\n            Some(6), limit: Some(50),\n        },\n    }),\n    Request::Logs(LogsRequest::Read\n    {\n        project: ProjectId(\"p1\".into()), session: None, query:\n        LogQuery::default(),\n    }),], \"responses\": [Response::Logs(LogsResponse::Page(page))],\n})"
 ---
 {

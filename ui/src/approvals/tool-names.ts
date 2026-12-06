@@ -25,6 +25,7 @@ const OVRA: Record<string, string> = {
   server_stop: "Stop a dev server",
   server_restart: "Restart a dev server",
   server_logs: "Read a dev server's output",
+  logs_read: "Read the task's logs",
   browser_open: "Open a page",
   browser_navigate: "Go to another page",
   browser_click: "Click on the page",

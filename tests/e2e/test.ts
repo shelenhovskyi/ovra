@@ -232,7 +232,7 @@ export async function loadProject(
 
 /** Where the new window's side shows: its tab and its width (Side beside the centre; Full over the window). */
 export type SideAt = {
-  tab: "changes" | "files" | "terminal" | "preview" | "activity";
+  tab: "changes" | "files" | "terminal" | "preview" | "logs" | "activity";
   width: "side" | "full";
 };
 

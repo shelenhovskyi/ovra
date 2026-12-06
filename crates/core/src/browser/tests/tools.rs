@@ -526,7 +526,9 @@ async fn a_picture_the_agent_made_is_kept_for_the_person_like_its_screenshots() 
         let refused = f.core.show_image(&me, path, caption).await;
         assert!(refused.is_err(), "{path} {caption:?}");
     }
+}
 
+#[tokio::test]
 async fn a_pages_console_is_a_source_of_the_tasks_log_until_it_closes() {
     use crate::protocol::logs::{LogLevel, LogQuery};
     let f = fx(true).await;
