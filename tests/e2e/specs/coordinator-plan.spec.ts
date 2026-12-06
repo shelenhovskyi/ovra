@@ -12,13 +12,19 @@ test("the Coordinator's plan shows as lines, a file, a ring and a metro line", a
   const centre = page.getByTestId("centre-place");
   const field = centre.getByRole("textbox", { name: "Tell the Coordinator what to do" });
   // The fake Coordinator answers a bracketed word with that word: one label each.
-  for (const label of ["PLAN goal: Ship the beta", "PLAN stop: Sign in", "PLAN stop: Billing", "PLAN done: Sign in"]) {
+  // Each answer adds one planned line; the next message waits for it, as the
+  // line before it is already visible.
+  const planned = centre.getByTestId("coordinator-planned");
+  const labels = ["PLAN goal: Ship the beta", "PLAN stop: Sign in", "PLAN stop: Billing", "PLAN done: Sign in"];
+  for (const [i, label] of labels.entries()) {
     await field.fill(`[${label}] go`);
     await field.press("Enter");
-    await expect(centre.getByTestId("coordinator-planned").last()).toBeVisible();
+    await expect(planned).toHaveCount(i + 1);
   }
-  await expect(centre.getByTestId("coordinator-planned").last()).toContainText("Done: “Sign in”");
-  expect(readFileSync(join(dir, ".ovra/plan.md"), "utf8")).toContain("## Billing (now)");
+  await expect(planned.last()).toContainText("Done: “Sign in”");
+  await expect
+    .poll(() => readFileSync(join(dir, ".ovra/plan.md"), "utf8"), { intervals: [25] })
+    .toContain("## Billing (now)");
 
   const ring = page.getByTestId("plan-ring");
   await expect(ring).toHaveText("1/2");
