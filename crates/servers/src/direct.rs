@@ -654,9 +654,9 @@ mod windows_tests {
     #[tokio::test]
     async fn a_slow_steps_whole_tree_ends_at_its_timeout() {
         let dir = std::env::temp_dir();
-        // A cmd.exe under a name no other program has, started by cmd.exe,
-        // waiting on a signal that never comes: no network, console or input
-        // (a copied PING.EXE exited at once on the CI runner).
+        // A cmd.exe under a name no other program has, started by cmd.exe by
+        // its whole path (steps never look in the work dir), waiting on a
+        // signal that never comes.
         let id = rand::random::<u64>();
         let image = format!("ovra-wait-{id:016x}.exe");
         std::fs::copy(system32("cmd.exe"), dir.join(&image)).expect("test setup");
@@ -664,7 +664,11 @@ mod windows_tests {
             program: system32("cmd.exe"),
             args: vec![
                 "/c".into(),
-                format!("{image} /d /c waitfor /t 30 ovra-never-{id:016x}").into(),
+                format!(
+                    "{} /d /c waitfor /t 30 ovra-never-{id:016x}",
+                    dir.join(&image).display()
+                )
+                .into(),
             ],
             env: Vec::new(),
             cwd: dir.clone(),
