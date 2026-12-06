@@ -874,7 +874,8 @@ pub struct ServerSpec {
 }
 
 /// A language server an extension names (`docs/specs/extensions.md`,
-/// level 2). Unlike Ovra's own, it runs only through the sandbox.
+/// level 2). Unlike Ovra's own, it runs without a sandbox only when
+/// `unsandboxed` says the person allowed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExtServer {
     /// The extension's id.
@@ -885,6 +886,10 @@ pub struct ExtServer {
     pub language: String,
     pub files: Vec<String>,
     pub server: crate::ext::Server,
+    /// Whether it may run without a sandbox when there is none: the
+    /// person turned on "Run without the sandbox" for its extension. A
+    /// sandbox, when there is one, is always used.
+    pub unsandboxed: bool,
 }
 
 /// A server that started.
@@ -919,6 +924,11 @@ pub struct ToolRun {
     pub input: String,
     /// When it is cut off.
     pub timeout: Duration,
+    /// Whether it may run without a sandbox when there is none: Ovra's
+    /// own tools, or an extension's whose "Run without the sandbox" the
+    /// person turned on. The service refuses to run it unsandboxed
+    /// otherwise; a sandbox, when there is one, is always used.
+    pub unsandboxed: bool,
 }
 
 /// What a formatter or linter wrote.
@@ -942,15 +952,18 @@ pub trait LanguageServers: Send + Sync + Debug {
     /// The sandbox servers run in; `None` when they run unsandboxed.
     fn sandbox(&self) -> Option<String>;
     /// Starts the server for `spec.language` in the project root, through
-    /// the sandbox. `not_found` when no server is known or installed for
-    /// the language; an error when the sandbox is available but cannot
-    /// wrap the server. Each message the server writes goes to
+    /// the sandbox. Without one, Ovra's own run unsandboxed (ADR 0007),
+    /// an extension's only when [`ExtServer::unsandboxed`]. `not_found`
+    /// when no server is known or installed for the language; an error
+    /// when the sandbox is available but cannot wrap the server. Each message the server writes goes to
     /// [`ServerHost::message`] in order, held back while
     /// [`ServerHost::busy`]; [`ServerHost::exited`] comes once, last.
     fn start(&self, spec: ServerSpec, host: ServerHost) -> BoxFuture<'_, Result<StartedServer>>;
-    /// Runs a formatter or linter once, only through the sandbox
-    /// (`unavailable` without one), with the project readable, its own
-    /// cache folder writable and no network. `not_found` when the program
+    /// Runs a formatter or linter once through the sandbox, with the
+    /// project readable, its own cache folder writable and no network.
+    /// Without a sandbox it runs unsandboxed only when `run.unsandboxed`
+    /// (`unavailable` otherwise), with the environment of an unsandboxed
+    /// server. `not_found` when the program
     /// is not installed; `unavailable` when it was cut off at
     /// `run.timeout`.
     fn run_tool(&self, run: ToolRun) -> BoxFuture<'_, Result<ToolOutput>>;

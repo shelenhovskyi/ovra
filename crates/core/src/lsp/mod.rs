@@ -138,21 +138,31 @@ pub(crate) fn stop_project(core: &Core, project: &ProjectId) {
 }
 
 /// Stops each server an extension named that is no longer on in its
-/// project: switched off, off there or removed. Runs after an `ext.*`
+/// project (switched off, off there or removed), or that runs without a
+/// sandbox after its "Run without the sandbox" was turned off. Runs after an `ext.*`
 /// request changes that state; an extension changed on disk is caught at
 /// the next start or request, when its hash no longer matches.
 pub(crate) async fn stop_turned_off(core: &Core) {
-    let named: Vec<(ServerId, ProjectId, String)> = core
+    let named: Vec<(ServerId, ProjectId, String, bool)> = core
         .lsp_servers()
         .lock()
         .servers
         .values()
-        .filter_map(|e| Some((e.info.id.clone(), e.info.project.clone(), e.ext.clone()?)))
+        .filter_map(|e| {
+            let sandboxed = e.info.sandbox.is_some();
+            Some((
+                e.info.id.clone(),
+                e.info.project.clone(),
+                e.ext.clone()?,
+                sandboxed,
+            ))
+        })
         .collect();
-    for (id, project, ext) in named {
-        if !crate::ext::run::ids_on_in(core, &project)
-            .await
-            .contains(&ext)
+    for (id, project, ext, sandboxed) in named {
+        let on = crate::ext::run::on_ids(core, &project).await;
+        if !on
+            .get(&ext)
+            .is_some_and(|&unsandboxed| sandboxed || unsandboxed)
         {
             stop(core, &id);
         }
@@ -253,11 +263,13 @@ async fn start(
         // Noted before the check below: a later turn-off stops it.
         entry.ext.clone_from(&started.ext);
     }
-    // Its extension may have been turned off while the service started it.
+    // Its extension may have been turned off, or its "Run without the
+    // sandbox", while the service started it.
     if let Some(ext) = &started.ext
-        && !crate::ext::run::ids_on_in(core, &project)
+        && !crate::ext::run::on_ids(core, &project)
             .await
-            .contains(ext)
+            .get(ext)
+            .is_some_and(|&unsandboxed| started.sandbox.is_some() || unsandboxed)
     {
         stop(core, &id);
         process.stop();

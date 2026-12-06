@@ -10,7 +10,7 @@ use crate::protocol::ext::{ExtDiagnostic, ExtResponse};
 use crate::protocol::lsp::LspResponse;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::{ErrorCode, ProtocolError, Request, Response};
-use crate::services::{ProjectStore, ToolOutput};
+use crate::services::{Extensions, ProjectStore, ToolOutput};
 use crate::test_path;
 
 const ROOT: &str = test_path!("/work/a");
@@ -20,6 +20,7 @@ struct Test {
     core: Core,
     store: Arc<MemoryProjects>,
     servers: Arc<FakeLanguageServers>,
+    ext: Arc<FakeExtensions>,
 }
 
 fn output(stdout: &str, success: bool) -> crate::services::Result<ToolOutput> {
@@ -56,12 +57,13 @@ async fn setup(trusted: bool, sandbox: bool) -> Test {
     let core = Core::builder("test")
         .projects(store.clone())
         .lsp(servers.clone())
-        .extensions(ext)
+        .extensions(ext.clone())
         .build();
     let t = Test {
         core,
         store,
         servers,
+        ext,
     };
     t.call(json!({"method": "projects.add", "params": {"root": ROOT}}))
         .await
@@ -89,6 +91,17 @@ impl Test {
         };
         let p1 = ProjectId("p1".into());
         assert!(self.store.set_trusted(&p1, Some(config)).is_ok());
+    }
+
+    /// The person's "Run without the sandbox" for Zig.
+    fn choose(&self, unsandboxed: bool) {
+        let mut accepted = self.ext.accepted().unwrap_or_else(|e| panic!("{e}"));
+        if let Some(zig) = accepted.extensions.get_mut("acme.zig") {
+            zig.unsandboxed = unsandboxed;
+        }
+        self.ext
+            .set_accepted(&accepted)
+            .unwrap_or_else(|e| panic!("{e}"));
     }
 
     async fn call(&self, json: Value) -> Result<Response, ProtocolError> {
@@ -120,24 +133,75 @@ impl Test {
 }
 
 #[tokio::test]
-async fn nothing_runs_for_an_untrusted_project_or_without_the_sandbox() {
-    for (trusted, sandbox, refusal) in [
-        (false, true, ErrorCode::Forbidden),
-        (true, false, ErrorCode::Unavailable),
-    ] {
-        let t = setup(trusted, sandbox).await;
+async fn nothing_runs_for_an_untrusted_project() {
+    for sandbox in [true, false] {
+        let t = setup(false, sandbox).await;
+        t.choose(true);
         t.servers.tool("black", output("x = 1\n", true));
-        t.servers.tool("ruff", output("{}", false));
+        t.servers
+            .tool("zlint", output("src/a.zig:2:3: error: bad\n", false));
         let code = t.format("src/app.py").await.map_err(|e| e.code);
-        assert_eq!(code, Err(refusal));
-        assert_eq!(t.lint("src/app.py").await, []);
+        assert_eq!(code, Err(ErrorCode::Forbidden));
+        assert_eq!(t.lint("src/a.zig").await, []);
         assert_eq!(t.servers.runs(), []);
+    }
+}
+
+#[tokio::test]
+async fn without_the_sandbox_ovra_s_tools_run_and_an_extension_s_only_by_choice() {
+    for (sandbox, choice) in [(true, false), (true, true), (false, false), (false, true)] {
+        let t = setup(true, sandbox).await;
+        t.choose(choice);
+        t.servers.tool("black", output("x = 1\n", true));
+        t.servers.tool("zig", output("const x = 1;\n", true));
+        t.servers
+            .tool("zlint", output("src/a.zig:2:3: error: bad\n", false));
+        let case = format!("sandbox {sandbox}, choice {choice}");
+        // Ovra's own, like its language servers (ADR 0007).
+        let own = t.format("src/app.py").await;
+        assert_eq!(own, Ok(Some("x = 1\n".into())), "{case}");
+        let runs = sandbox || choice;
+        let zig = t.format("src/a.zig").await.map_err(|e| e.message);
+        let found = t.lint("src/a.zig").await.len();
+        if runs {
+            assert_eq!(zig, Ok(Some("const x = 1;\n".into())), "{case}");
+            assert_eq!(found, 1, "{case}");
+        } else {
+            let why = "Zig runs only with the sandbox or with Run without the sandbox on";
+            assert_eq!(zig, Err(why.into()), "{case}");
+            assert_eq!(found, 0, "{case}");
+        }
+        // The service is told what may run unsandboxed; it uses the
+        // sandbox whenever there is one.
+        let allowed: Vec<(String, bool)> = t
+            .servers
+            .runs()
+            .into_iter()
+            .map(|r| (r.program, r.unsandboxed))
+            .collect();
+        let mut want = vec![("ruff".into(), true), ("black".into(), true)];
+        if runs {
+            want.extend([("zig".into(), choice), ("zlint".into(), choice)]);
+        }
+        assert_eq!(allowed, want, "{case}");
+
+        let start = json!({"method": "lsp.start", "params": {"project": "p1", "language": "zig"}});
+        let started = t.call(start).await.map(|_| ()).map_err(|e| e.code);
+        let want = if runs {
+            Ok(())
+        } else {
+            Err(ErrorCode::Unavailable)
+        };
+        assert_eq!(started, want, "{case}");
+        let offered: Vec<bool> = t.servers.offered().iter().map(|s| s.unsandboxed).collect();
+        assert_eq!(offered, [choice], "{case}");
+
         let rows = t.call(json!({"method": "ext.list", "params": {}})).await;
         let Ok(Response::Ext(ExtResponse::List(rows))) = rows else {
             panic!("unexpected {rows:?}");
         };
-        // The page says so where it is the sandbox that is missing.
-        assert_eq!(rows[0].needs_sandbox, !sandbox);
+        // The page offers the choice where it is the sandbox that is missing.
+        assert_eq!(rows[0].needs_sandbox, !sandbox, "{case}");
     }
 }
 
@@ -183,18 +247,22 @@ async fn the_first_installed_formatter_formats_through_the_service() {
 
 #[tokio::test]
 async fn a_known_formatter_that_is_not_installed_says_how_to_install_it() {
-    let t = setup(true, true).await;
-    let missing = t
-        .format("src/app.py")
-        .await
-        .map_err(|e| (e.code, e.message));
-    assert_eq!(
-        missing,
-        Err((
-            ErrorCode::NotFound,
-            "Ruff is not installed. To install it, run: pipx install ruff".into()
-        ))
-    );
+    // With the sandbox and without it, where Ovra's own run unsandboxed.
+    for sandbox in [true, false] {
+        let t = setup(true, sandbox).await;
+        let missing = t
+            .format("src/app.py")
+            .await
+            .map_err(|e| (e.code, e.message));
+        assert_eq!(
+            missing,
+            Err((
+                ErrorCode::NotFound,
+                "Ruff is not installed. To install it, run: pipx install ruff".into()
+            )),
+            "sandbox {sandbox}"
+        );
+    }
 }
 
 #[tokio::test]

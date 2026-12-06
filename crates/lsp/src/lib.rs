@@ -93,8 +93,10 @@ impl LanguageServers for Servers {
         Box::pin(async move {
             let path = ovra_core::child_path::or_inherited(std::env::var_os("PATH"));
             let (sandbox, caches) = (self.sandbox.clone(), self.caches.clone());
+            let outer: Vec<OsString> = std::env::vars_os().map(|(name, _)| name).collect();
             let (line, run) = tokio::task::spawn_blocking(move || {
-                tool::line(sandbox.as_ref(), &caches, &run, path.as_deref()).map(|line| (line, run))
+                tool::line(sandbox.as_ref(), &caches, &run, path.as_deref(), outer)
+                    .map(|line| (line, run))
             })
             .await
             .map_err(|e| ProtocolError::new(ErrorCode::Internal, e.to_string()))??;
@@ -125,12 +127,15 @@ impl Servers {
     fn ready(&self, spec: &ServerSpec, path: Option<&std::ffi::OsStr>) -> Result<Ready> {
         let (def, program, ext) = pick(&self.defs, spec, path)?;
         let status = self.sandbox.status();
-        // An extension's server runs only through the sandbox.
-        if ext.is_some() && matches!(status, SandboxStatus::Unavailable { .. }) {
+        // An extension's server runs unsandboxed only when the person
+        // allowed it.
+        if ext.is_some_and(|e| !e.unsandboxed)
+            && matches!(status, SandboxStatus::Unavailable { .. })
+        {
             return Err(ProtocolError::new(
                 ErrorCode::Unavailable,
                 format!(
-                    "{} comes from an extension: it runs only with the sandbox on",
+                    "{} runs only with the sandbox or with Run without the sandbox on",
                     def.name
                 ),
             ));
@@ -166,7 +171,10 @@ impl Servers {
                 })?;
                 (line, Some(name))
             }
-            // Without a sandbox, only the names it needs.
+            // Without a sandbox, only the names it needs. Built here, not
+            // through `Sandbox::wrap_server`, which refuses files to hide:
+            // nothing can hide the project's secrets without a sandbox, and
+            // an extension's server gets here only by the person's choice.
             SandboxStatus::Unavailable { .. } => {
                 let outer = std::env::vars_os().map(|(name, _)| name);
                 (env::unsandboxed(line, outer, cfg!(windows)), None)
@@ -554,11 +562,12 @@ mod tests {
                 args: Vec::new(),
                 install: String::new(),
             },
+            unsandboxed: false,
         }
     }
 
     #[test]
-    fn an_extension_s_server_comes_after_ovra_s_and_only_in_the_sandbox() {
+    fn an_extension_s_server_comes_after_ovra_s_and_runs_unsandboxed_only_if_allowed() {
         let dir = tempfile::tempdir().expect("tmp");
         let path = std::env::join_paths([dir.path()]).expect("join");
         let mut with_ext = spec("rust");
@@ -609,6 +618,20 @@ mod tests {
         let servers = Servers::with_known(off.clone(), caches.clone(), vec![]);
         let code = servers.ready(&with_ext, Some(&path)).err().map(|e| e.code);
         assert_eq!(code, Some(ErrorCode::Unavailable));
+        // Unless the person let the extension run without it.
+        let mut allowed = with_ext.clone();
+        allowed.extra[0].unsandboxed = true;
+        let ready = servers.ready(&allowed, Some(&path)).expect("ready");
+        assert_eq!(
+            (ready.sandbox.as_deref(), ready.ext.as_deref()),
+            (None, Some("acme.zig"))
+        );
+        assert_eq!(ready.line.cwd, allowed.root);
+        assert!(off.servers.lock().expect("lock").is_empty());
+        // With a sandbox it is used all the same.
+        let servers = Servers::with_known(sandbox.clone(), caches.clone(), vec![]);
+        let ready = servers.ready(&allowed, Some(&path)).expect("ready");
+        assert_eq!(ready.sandbox.as_deref(), Some("fake"));
         // Ovra's own keeps ADR 0007's fallback.
         let servers = Servers::with_known(off, caches, vec![own]);
         let ready = servers.ready(&with_ext, Some(&path)).expect("ready");

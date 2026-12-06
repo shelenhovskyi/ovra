@@ -17,7 +17,9 @@ use crate::services::{
 /// and `not_found` for any other. The test reads what the core sent each
 /// server and makes it say things. Formatters and linters are the
 /// programs given an output with [`FakeLanguageServers::tool`]; any other
-/// is not installed.
+/// is not installed. Without a sandbox (`sandbox: None`) it refuses what
+/// the real service refuses: an extension's server or a tool the core did
+/// not allow to run unsandboxed.
 #[derive(Debug)]
 pub struct FakeLanguageServers {
     pub known: Vec<KnownServer>,
@@ -141,9 +143,15 @@ impl LanguageServers for FakeLanguageServers {
             let (name, ext) = own
                 .or_else(|| {
                     let e = spec.extra.first()?;
-                    Some((e.server.program.clone(), Some(e.ext.clone())))
+                    Some((e.server.program.clone(), Some(e.clone())))
                 })
                 .ok_or_else(|| not_found(format!("a language server for {}", spec.language)))?;
+            // Like the real service: an extension's runs unsandboxed only
+            // where the core allowed it.
+            if self.sandbox.is_none() && ext.as_ref().is_some_and(|e| !e.unsandboxed) {
+                return Err(sandbox_only(&name));
+            }
+            let ext = ext.map(|e| e.ext);
             let server = FakeServer {
                 spec,
                 host,
@@ -164,7 +172,11 @@ impl LanguageServers for FakeLanguageServers {
         Box::pin(async move {
             let out = lock(&self.tools).get(&run.program).cloned();
             let program = run.program.clone();
+            let refused = self.sandbox.is_none() && !run.unsandboxed;
             lock(&self.runs).push(run);
+            if refused {
+                return Err(sandbox_only(&program));
+            }
             out.unwrap_or_else(|| Err(not_found(program)))
         })
     }
@@ -176,6 +188,13 @@ impl LanguageServers for FakeLanguageServers {
     fn forget_ext(&self, ext: &str) {
         lock(&self.forgotten_exts).push(ext.to_owned());
     }
+}
+
+fn sandbox_only(name: &str) -> crate::protocol::ProtocolError {
+    crate::protocol::ProtocolError::new(
+        crate::protocol::ErrorCode::Unavailable,
+        format!("{name} runs only with the sandbox or with Run without the sandbox on"),
+    )
 }
 
 /// One fake server: records what it was sent, says what the test tells it.

@@ -1,14 +1,17 @@
 //! Level 2 at work (`docs/specs/extensions.md`): `ext.format`, `ext.lint`
 //! and the language servers extensions name. Only for a trusted project,
-//! only what is on there, and formatters and linters only through the
-//! sandbox; the [`LanguageServers`](crate::services::LanguageServers)
+//! only what is on there, and through the sandbox when there is one;
+//! without it Ovra's own tools run unsandboxed (as its servers do, ADR
+//! 0007) and an extension's only where the person turned on "Run without
+//! the sandbox". The [`LanguageServers`](crate::services::LanguageServers)
 //! service runs them.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use super::tools::{BUILTIN, Checked, MAX_FINDINGS, builtin, files_match, parse, substitute};
-use super::{Manifest, handle};
+use super::{AcceptedExt, Manifest, handle};
 use crate::Core;
 use crate::path::RelPath;
 use crate::protocol::ext::ExtDiagnostic;
@@ -23,7 +26,7 @@ const LINT_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// The extensions on in `project` (see [`handle::on_in`]), read off the
 /// async threads: it hashes their files.
-async fn on_in(core: &Core, project: &ProjectId) -> Vec<Manifest> {
+async fn on_in(core: &Core, project: &ProjectId) -> Vec<AcceptedExt> {
     let (core, project) = (core.clone(), project.clone());
     tokio::task::spawn_blocking(move || handle::on_in(&core, &project))
         .await
@@ -40,28 +43,36 @@ pub(crate) async fn servers(
     on_in(core, project)
         .await
         .into_iter()
-        .flat_map(|m| {
-            m.languages
-                .into_iter()
-                .enumerate()
-                .map(move |(index, l)| ExtServer {
-                    ext: m.id.clone(),
-                    index,
-                    language: l.language,
-                    files: l.files,
-                    server: l.server,
-                })
-        })
+        .flat_map(
+            |AcceptedExt {
+                 manifest: m,
+                 unsandboxed,
+                 ..
+             }| {
+                m.languages
+                    .into_iter()
+                    .enumerate()
+                    .map(move |(index, l)| ExtServer {
+                        ext: m.id.clone(),
+                        index,
+                        language: l.language,
+                        files: l.files,
+                        server: l.server,
+                        unsandboxed,
+                    })
+            },
+        )
         .filter(|s| language.is_none_or(|l| s.language == l))
         .collect()
 }
 
-/// The ids of the extensions on in `project`.
-pub(crate) async fn ids_on_in(core: &Core, project: &ProjectId) -> Vec<String> {
+/// The extensions on in `project`, by id, each with whether it may run
+/// without a sandbox.
+pub(crate) async fn on_ids(core: &Core, project: &ProjectId) -> BTreeMap<String, bool> {
     on_in(core, project)
         .await
         .into_iter()
-        .map(|m| m.id)
+        .map(|e| (e.manifest.id, e.unsandboxed))
         .collect()
 }
 
@@ -113,20 +124,32 @@ impl Target {
             args: substitute(args, &self.abs),
             input: text.to_owned(),
             timeout: FORMAT_TIMEOUT,
+            unsandboxed: false,
         }
     }
 }
 
-/// Ovra's own extension first, then each one on in the project.
-async fn applying(core: &Core, project: &ProjectId) -> Vec<Manifest> {
-    let mut all = vec![builtin().clone()];
+/// Ovra's own extension first, then each one on in the project, each
+/// with whether its tools may run without a sandbox: Ovra's own may, like
+/// its servers (ADR 0007); an extension's where the person allowed it.
+async fn applying(core: &Core, project: &ProjectId) -> Vec<(Manifest, bool)> {
+    let mut all = vec![(builtin().clone(), true)];
     all.extend(
         on_in(core, project)
             .await
             .into_iter()
-            .filter(|m| m.id != BUILTIN),
+            .filter(|e| e.manifest.id != BUILTIN)
+            .map(|e| (e.manifest, e.unsandboxed)),
     );
     all
+}
+
+/// Why an extension's programs do not run here.
+fn sandbox_only(name: &str) -> ProtocolError {
+    ProtocolError::new(
+        ErrorCode::Unavailable,
+        format!("{name} runs only with the sandbox or with Run without the sandbox on"),
+    )
 }
 
 /// `ext.format`: the first formatter installed for the file, or `None`
@@ -145,19 +168,18 @@ pub(crate) async fn format(
         ));
     };
     let service = core.language_servers();
-    if service.sandbox().is_none() {
-        return Err(ProtocolError::new(
-            ErrorCode::Unavailable,
-            "formatters run only with the sandbox on",
-        ));
-    }
+    let no_sandbox = service.sandbox().is_none();
     let mut missing = None;
-    for m in applying(core, project).await {
+    for (m, unsandboxed) in applying(core, project).await {
         for (i, f) in m.formatters.iter().enumerate() {
             if !files_match(&f.files, &file.name) {
                 continue;
             }
-            let run = file.run(format!("{}.formatter{i}", m.id), &f.program, &f.args, text);
+            if no_sandbox && !unsandboxed {
+                return Err(sandbox_only(&m.name));
+            }
+            let mut run = file.run(format!("{}.formatter{i}", m.id), &f.program, &f.args, text);
+            run.unsandboxed = unsandboxed;
             let failed = |why: &str| {
                 Err(ProtocolError::new(
                     ErrorCode::Unavailable,
@@ -209,22 +231,24 @@ pub(crate) async fn lint(
         return Ok(Vec::new());
     };
     let service = core.language_servers();
-    if service.sandbox().is_none() {
-        return Ok(Vec::new());
-    }
+    let no_sandbox = service.sandbox().is_none();
     let checked = Checked {
         rel: file.rel.as_str(),
         abs: &file.abs,
         uri: &file.uri,
     };
     let mut found = Vec::new();
-    for m in applying(core, project).await {
+    for (m, unsandboxed) in applying(core, project).await {
+        if no_sandbox && !unsandboxed {
+            continue;
+        }
         for (i, l) in m.linters.iter().enumerate() {
             if !files_match(&l.files, &file.name) {
                 continue;
             }
             let mut run = file.run(format!("{}.linter{i}", m.id), &l.program, &l.args, text);
             run.timeout = LINT_TIMEOUT;
+            run.unsandboxed = unsandboxed;
             if let Ok(out) = service.run_tool(run).await {
                 found.extend(parse(l.output, &out.stdout, out.cut, checked, &l.name));
             }

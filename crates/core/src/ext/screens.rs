@@ -279,9 +279,12 @@ fn no_screen() -> ProtocolError {
 /// screen sees only the one file it opened.
 async fn screens_on(core: &Core, project: &ProjectId) -> Vec<(String, Manifest)> {
     let (core, project) = (core.clone(), project.clone());
-    tokio::task::spawn_blocking(move || handle::on_here_hashed(&core, &project))
+    tokio::task::spawn_blocking(move || handle::on_here(&core, &project))
         .await
         .unwrap_or_default()
+        .into_iter()
+        .map(|ext| (ext.hash, ext.manifest))
+        .collect()
 }
 
 /// `ext.viewers`: the screens offered for the file at `path`.

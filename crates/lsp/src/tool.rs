@@ -1,7 +1,8 @@
 //! One run of a formatter or linter (`docs/specs/extensions.md`, level 2):
-//! a bare program from the absolute entries of `PATH`, only through the
-//! sandbox with a server's profile that hides the project's secrets, the
-//! file's text on stdin, its stdout up to a cap, cut off at a timeout.
+//! a bare program from the absolute entries of `PATH`, through the sandbox
+//! with a server's profile that hides the project's secrets (unsandboxed,
+//! with nothing hidden, only where the core allowed it), the file's text on
+//! stdin, its stdout up to a cap, cut off at a timeout.
 
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
@@ -18,19 +19,26 @@ use tokio::process::Command;
 
 use crate::known;
 
-/// The sandboxed command line of `run`, with `path` as `PATH`. Nothing
-/// runs without a sandbox, and nothing but a bare name found on `PATH`.
-/// Looks through the project for secrets: call it off the async threads.
+/// The command line of `run`, with `path` as `PATH`: through the sandbox
+/// when there is one, else unsandboxed only when `run.unsandboxed`, with
+/// `outer` (Ovra's environment) cut down as for an unsandboxed server.
+/// Nothing but a bare name found on `PATH`. Looks through the project for
+/// secrets when sandboxed: call it off the async threads.
 pub(crate) fn line(
     sandbox: &dyn Sandbox,
     caches: &Path,
     run: &ToolRun,
     path: Option<&OsStr>,
+    outer: impl IntoIterator<Item = OsString>,
 ) -> Result<CommandLine> {
-    if let SandboxStatus::Unavailable { .. } = sandbox.status() {
+    let sandboxed = matches!(sandbox.status(), SandboxStatus::Available { .. });
+    if !sandboxed && !run.unsandboxed {
         return Err(ProtocolError::new(
             ErrorCode::Unavailable,
-            format!("{} runs only with the sandbox on", run.program),
+            format!(
+                "{} runs only with the sandbox or with Run without the sandbox on",
+                run.program
+            ),
         ));
     }
     let bare = Path::new(&run.program);
@@ -67,6 +75,13 @@ pub(crate) fn line(
         ],
         cwd: run.root.clone(),
     };
+    if !sandboxed {
+        // Built here, not through `Sandbox::wrap_server`, which refuses a
+        // profile with files to hide: without a sandbox nothing can hide
+        // the project's secrets, and the person allowed this run knowing
+        // its program can read them.
+        return Ok(crate::env::unsandboxed(line, outer, cfg!(windows)));
+    }
     let profile = ServerProfile {
         project: run.root.clone(),
         cache_dir: cache,

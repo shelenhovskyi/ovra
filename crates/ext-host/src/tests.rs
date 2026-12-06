@@ -266,6 +266,7 @@ fn accepted_one(added: ExtFolder) -> Accepted {
             manifest: added.manifest,
             on: true,
             off_in: Default::default(),
+            unsandboxed: false,
         },
     );
     accepted

@@ -137,6 +137,7 @@ fn answer(core: &Core, request: ExtRequest) -> Result<(Response, bool), Protocol
                     manifest: added.manifest,
                     on,
                     off_in,
+                    unsandboxed: false,
                 },
             );
             service.set_accepted(&accepted)?;
@@ -298,11 +299,11 @@ fn list(
         .collect())
 }
 
-/// The manifests of the extensions on in `project` now: their switch is
-/// on, they are not off there, their files are the ones the person added
-/// and the project is trusted. Levels 2 and 3 and background runs ask
-/// this. It hashes every extension's files: call it off the async threads.
-pub(crate) fn on_in(core: &Core, project: &ProjectId) -> Vec<Manifest> {
+/// The extensions on in `project` now: their switch is on, they are not
+/// off there, their files are the ones the person added and the project
+/// is trusted. Levels 2 and 3 and background runs ask this. It hashes
+/// every extension's files: call it off the async threads.
+pub(crate) fn on_in(core: &Core, project: &ProjectId) -> Vec<AcceptedExt> {
     if !core.project_store().get(project).is_ok_and(|p| p.trusted) {
         return Vec::new();
     }
@@ -311,15 +312,7 @@ pub(crate) fn on_in(core: &Core, project: &ProjectId) -> Vec<Manifest> {
 
 /// [`on_in`] for any project, trusted or not: for screens (level 4),
 /// which see only the one file they opened.
-pub(crate) fn on_here(core: &Core, project: &ProjectId) -> Vec<Manifest> {
-    on_here_hashed(core, project)
-        .into_iter()
-        .map(|(_, m)| m)
-        .collect()
-}
-
-/// [`on_here`] with each extension's hash.
-pub(crate) fn on_here_hashed(core: &Core, project: &ProjectId) -> Vec<(String, Manifest)> {
+pub(crate) fn on_here(core: &Core, project: &ProjectId) -> Vec<AcceptedExt> {
     let service = core.ext().service.as_ref();
     let Ok(accepted) = service.accepted() else {
         return Vec::new();
@@ -335,7 +328,7 @@ pub(crate) fn on_here_hashed(core: &Core, project: &ProjectId) -> Vec<(String, M
         .filter(|(id, ext)| {
             ext.on && !ext.off_in.contains(project) && hashes.get(id) == Some(&ext.hash)
         })
-        .map(|(_, ext)| (ext.hash, ext.manifest))
+        .map(|(_, ext)| ext)
         .collect()
 }
 

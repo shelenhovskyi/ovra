@@ -264,7 +264,12 @@ async fn on_in_a_project_needs_the_switch_trust_and_the_same_files() {
         .await;
     let seen = t.add(V1).await;
     let id = "acme.csv-table";
-    let on = |t: &Test| -> Vec<String> { on_in(&t.core, &p1).into_iter().map(|m| m.id).collect() };
+    let on = |t: &Test| -> Vec<String> {
+        on_in(&t.core, &p1)
+            .into_iter()
+            .map(|e| e.manifest.id)
+            .collect()
+    };
     assert!(on(&t).is_empty(), "an untrusted project");
 
     let config = ProjectAgentConfig {

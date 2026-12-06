@@ -28,4 +28,8 @@ pub struct AcceptedExt {
     /// Projects where it is off ("Off in this project").
     #[serde(default)]
     pub off_in: BTreeSet<ProjectId>,
+    /// "Run without the sandbox": its programs may run where there is no
+    /// sandbox. Cleared by an update that brings more.
+    #[serde(default)]
+    pub unsandboxed: bool,
 }
