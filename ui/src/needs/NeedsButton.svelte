@@ -223,6 +223,8 @@ $effect(() =>
       </Popover>
     </div>
   {:else if tasksPanel.open}
+    <!-- The panel lies above the work, and shows it (owner, 2026-12-06): the window behind dims a little. -->
+    <div class="dim" aria-hidden="true"></div>
     <div class="place tasks" {@attach inside}>
       <Popover label="Tasks" onclose={close}>
         <TasksPanel onclose={close} />
@@ -306,6 +308,22 @@ $effect(() =>
   }
   .place.tasks {
     width: auto;
+  }
+  .place.tasks :global(.popover) {
+    box-shadow: var(--shadow);
+  }
+  .dim {
+    position: fixed;
+    z-index: 29;
+    inset: 0;
+    background: color-mix(in srgb, var(--scrim) 45%, transparent);
+    pointer-events: none;
+    animation: dim-in var(--dur-2) var(--ease-out);
+  }
+  @keyframes dim-in {
+    from {
+      opacity: 0;
+    }
   }
   .list {
     max-height: 70vh;

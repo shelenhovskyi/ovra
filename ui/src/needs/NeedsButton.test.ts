@@ -299,7 +299,13 @@ it("stays while the side covers the whole window, as Tasks, even with nothing wa
   const button = target.querySelector<HTMLButtonElement>("[data-testid=needs-button]");
   expect(words(button)).toBe("Tasks");
   expect(button?.getAttribute("aria-label")).toBeNull();
+  // Open, the tasks lie above the work, which dims behind them.
+  button?.click();
+  await settle();
+  expect(target.querySelector("[data-testid=tasks-panel]")).not.toBeNull();
+  expect(target.querySelector(".dim")).not.toBeNull();
   workspace.setSide({ width: "side" });
   await settle();
   expect(target.querySelector("[data-testid=needs-button]")).toBeNull();
+  expect(target.querySelector(".dim")).toBeNull();
 });
