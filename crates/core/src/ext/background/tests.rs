@@ -303,7 +303,7 @@ async fn saves_during_a_run_go_to_the_next_run_together() {
         .get("acme.beat")
         .map(Vec::len);
     assert_eq!(waiting, Some(2));
-    gate.add_permits(2);
+    gate.add_permits(1);
     let jobs = t.ran(2).await;
     assert_eq!(jobs.len(), 2);
     let second: Value = serde_json::from_slice(&jobs[1].input).unwrap_or_default();
@@ -453,6 +453,33 @@ async fn files_changed_behind_its_back_skip_the_next_run() {
     t.ext
         .put_installed("acme.beat", changed.ok_or_else(String::new));
     gate.add_permits(2);
+    assert_eq!(t.ran(1).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_run_waits_for_its_extension_s_turn() {
+    let t = setup(&["file.saved"], true).await;
+    t.trust();
+    // A cut-off run whose command is still being killed holds the turn.
+    let turn = t
+        .core
+        .ext()
+        .background
+        .queue()
+        .turns
+        .entry("acme.beat".into())
+        .or_default()
+        .clone();
+    let held = turn.lock_owned().await;
+    t.save("a").await;
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    assert!(
+        t.servers.jobs().is_empty(),
+        "no run before the turn is free"
+    );
+    drop(held);
     assert_eq!(t.ran(1).await.len(), 1);
 }
 
