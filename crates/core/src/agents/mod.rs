@@ -973,12 +973,19 @@ impl SessionView<'_> {
         self.session.info.named = true;
         self.save();
     }
+    /// The person's kind for it (`agents.set_kind`).
+    fn set_kind(&mut self, kind: String) {
+        self.session.info.kind = Some(kind);
+        self.session.info.kind_chosen = true;
+        self.save();
+    }
     /// Whether Ovra should ask the agent to name it now: once, as its
-    /// first turn starts, unless it is named or runs in a terminal.
-    /// Returns what to ask with: the run's spec and the first message.
+    /// first turn starts, unless it has a name and a kind or runs in a
+    /// terminal. Returns what to ask with: the run's spec and the first message.
     fn wants_name(&mut self) -> Option<(AgentSpec, String)> {
         let session = &mut *self.session;
-        if session.info.named || session.info.terminal || session.asked_name {
+        let has_kind = session.info.kind.is_some() || session.info.kind_chosen;
+        if (session.info.named && has_kind) || session.info.terminal || session.asked_name {
             return None;
         }
         let ask = session.transcript.first_ask()?.trim().to_owned();
@@ -986,13 +993,23 @@ impl SessionView<'_> {
         session.asked_name = true;
         (!ask.is_empty()).then_some((spec, ask))
     }
-    /// The agent's name for it, unless the person named it meanwhile.
-    fn suggested_title(&mut self, title: String) -> bool {
-        if self.session.info.named {
-            return false;
+    /// The agent's name and kind for it, each unless the person chose it
+    /// meanwhile (or it had a name from the start). Returns which changed.
+    fn suggested(&mut self, title: String, kind: String) -> (bool, bool) {
+        let info = &mut self.session.info;
+        let named = !info.named && !title.is_empty();
+        if named {
+            info.title = title;
+            info.named = true;
         }
-        self.set_title(title);
-        true
+        let kinded = !info.kind_chosen && info.kind.as_deref() != Some(&kind);
+        if kinded {
+            info.kind = Some(kind);
+        }
+        if named || kinded {
+            self.save();
+        }
+        (named, kinded)
     }
     /// Enters or leaves plan first (`docs/specs/plan-first.md`).
     fn set_planning(&mut self, planning: bool) {

@@ -436,6 +436,18 @@ pub(crate) async fn agents(
                 });
             Ok(OK)
         }
+        AgentsRequest::SetKind { session, kind } => {
+            if !crate::protocol::agents::TASK_KINDS.contains(&kind.as_str()) {
+                return Err(ProtocolError::new(
+                    ErrorCode::BadRequest,
+                    "not a kind of task",
+                ));
+            }
+            sessions.find(&session, |s| s.set_kind(kind.clone()))?;
+            ctx.sink
+                .emit(crate::protocol::agents::AgentsEvent::Kind { session, kind });
+            Ok(OK)
+        }
         AgentsRequest::Interrupt { session } => {
             let (process, project, stopping) =
                 sessions.find(&session, |s| (s.process(), s.info().project, s.stopping()))?;
@@ -926,6 +938,8 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         status: status.clone(),
         title: named.clone().unwrap_or_else(|| task_title(&new.prompt)),
         named: named.is_some(),
+        kind: None,
+        kind_chosen: false,
         usage: TurnUsage::default(),
         resumable: false,
         billing: None,

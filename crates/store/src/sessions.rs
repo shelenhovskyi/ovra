@@ -164,6 +164,8 @@ mod tests {
                 status: AgentStatus::Idle,
                 title: format!("task {id}"),
                 named: false,
+                kind: None,
+                kind_chosen: false,
                 usage: TurnUsage::default(),
                 resumable: false,
                 billing: None,

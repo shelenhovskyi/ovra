@@ -977,6 +977,8 @@ export class AgentSessions {
       this.patch(event.data.session, { planning: event.data.planning });
     } else if (event.type === "agents.renamed") {
       this.patch(event.data.session, { title: event.data.title });
+    } else if (event.type === "agents.kind") {
+      this.patch(event.data.session, { kind: event.data.kind });
     } else if (event.type === "agents.level") {
       const { level, pick } = event.data;
       this.patch(event.data.session, {

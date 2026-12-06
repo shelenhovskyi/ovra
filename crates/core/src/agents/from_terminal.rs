@@ -99,6 +99,8 @@ pub(super) async fn take(ctx: &Ctx<'_>, project: &ProjectId, id: &str) -> Result
         title: task_title(&conversation.title),
         // Its name came with it: Ovra does not ask the agent for another.
         named: true,
+        kind: None,
+        kind_chosen: false,
         usage: TurnUsage::default(),
         resumable: false,
         billing: None,

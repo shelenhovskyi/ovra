@@ -73,6 +73,7 @@ pub(crate) fn allows(request: &Request) -> bool {
             // The phone shows tasks and answers them; names are made on
             // the computer.
             | AgentsRequest::Rename { .. }
+            | AgentsRequest::SetKind { .. }
             // Side questions have no place in the phone's task view yet.
             | AgentsRequest::Aside { .. }
             // Usage displays are a Settings choice of the computer's.
@@ -246,6 +247,7 @@ pub(crate) fn shows(event: &Event) -> bool {
             | AgentsEvent::PlanWait { .. } => true,
             AgentsEvent::ResearchLimitChanged(_)
             | AgentsEvent::TerminalChanged { .. }
+            | AgentsEvent::Kind { .. }
             | AgentsEvent::Screen { .. }
             | AgentsEvent::TextDelta { .. } => false,
         },

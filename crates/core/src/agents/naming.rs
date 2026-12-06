@@ -6,14 +6,16 @@
 
 use super::requests::title;
 use crate::Core;
-use crate::protocol::agents::{AgentModel, AgentsEvent, SessionId};
+use crate::protocol::agents::{AgentModel, AgentsEvent, SessionId, TASK_KINDS};
 use crate::protocol::levels::Level;
 
-/// What the agent is told; the person's request follows it.
+/// What the agent is told; the kinds and the person's request follow it.
 const PROMPT: &str = "Name the task that starts with the request below, for a list of tasks: \
 two to six words, in the language the request is written in, saying what it is about. \
 Keep that very language: a request in Ukrainian gets a Ukrainian name, never a Russian one. \
-Reply with the name alone, without quotes or a full stop.";
+Reply with the name alone on the first line, without quotes or a full stop. \
+On the second line reply with the one word from this list that best says what kind of work it is \
+(\"other\" if none fits):";
 
 /// How much of the request goes with it.
 const MAX_ASK: usize = 4000;
@@ -30,7 +32,10 @@ pub(super) fn name_once(core: &Core, session: &SessionId) {
         .char_indices()
         .nth(MAX_ASK)
         .map_or(ask.as_str(), |(at, _)| &ask[..at]);
-    spec.prompt = format!("{PROMPT}\n\n<request>\n{cut}\n</request>");
+    spec.prompt = format!(
+        "{PROMPT} {}\n\n<request>\n{cut}\n</request>",
+        TASK_KINDS.join(", ")
+    );
     spec.level = Level {
         model: Some(AgentModel::Haiku),
         ..Level::default()
@@ -59,20 +64,45 @@ pub(super) fn name_once(core: &Core, session: &SessionId) {
             }
         };
         let name = cleaned(&answer);
+        let kind = kind_of(&answer);
         let Some(core) = core.upgrade() else { return };
-        if name.is_empty() {
-            return;
-        }
-        if let Ok(true) = core
+        let Ok((named, kinded)) = core
             .sessions()
-            .find(&session, |s| s.suggested_title(name.clone()))
-        {
+            .find(&session, |s| s.suggested(name.clone(), kind.to_owned()))
+        else {
+            return;
+        };
+        if named {
             core.sink().emit(AgentsEvent::Renamed {
-                session,
+                session: session.clone(),
                 title: name,
             });
         }
+        if kinded {
+            core.sink().emit(AgentsEvent::Kind {
+                session,
+                kind: kind.to_owned(),
+            });
+        }
     });
+}
+
+/// The kind on the answer's second line, "other" for a word not in `TASK_KINDS`.
+fn kind_of(answer: &str) -> &'static str {
+    let word = answer
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .nth(1)
+        .unwrap_or("");
+    let word = word
+        .trim()
+        .trim_matches(|c: char| !c.is_alphanumeric())
+        .to_ascii_lowercase();
+    TASK_KINDS
+        .iter()
+        .find(|k| **k == word)
+        .copied()
+        .unwrap_or("other")
 }
 
 /// The answer's first line, without quotes or a full stop.
@@ -84,7 +114,15 @@ fn cleaned(answer: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::cleaned;
+    use super::{cleaned, kind_of};
+
+    #[test]
+    fn the_kind_is_the_second_line_when_it_is_one_of_the_list() {
+        assert_eq!(kind_of("Fix the login page\nbug"), "bug");
+        assert_eq!(kind_of("Fix the login page\n\n  \"Tests.\""), "tests");
+        assert_eq!(kind_of("Fix the login page\nsomething"), "other");
+        assert_eq!(kind_of("Fix the login page"), "other");
+    }
 
     #[test]
     fn a_name_is_one_line_without_quotes_or_a_full_stop() {

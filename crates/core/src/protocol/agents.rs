@@ -151,6 +151,75 @@ impl AgentStatus {
     }
 }
 
+/// The kinds of work a task can be, for its icon in the task list: the
+/// agent that names a task picks one, the person can change it. "other"
+/// fits anything else. The UI draws one icon per word (`ui/src/list/kinds.ts`).
+pub const TASK_KINDS: &[&str] = &[
+    "feature",
+    "bug",
+    "refactor",
+    "cleanup",
+    "remove",
+    "upgrade",
+    "migration",
+    "deps",
+    "research",
+    "question",
+    "plan",
+    "idea",
+    "review",
+    "tests",
+    "docs",
+    "writing",
+    "release",
+    "deploy",
+    "build",
+    "ci",
+    "git",
+    "merge",
+    "settings",
+    "config",
+    "scripts",
+    "code",
+    "types",
+    "speed",
+    "memory",
+    "monitoring",
+    "logs",
+    "security",
+    "auth",
+    "ui",
+    "dashboard",
+    "design",
+    "styles",
+    "text",
+    "images",
+    "accessibility",
+    "translation",
+    "mobile",
+    "desktop",
+    "database",
+    "data",
+    "api",
+    "network",
+    "email",
+    "notifications",
+    "users",
+    "payments",
+    "chat",
+    "schedule",
+    "calendar",
+    "files",
+    "backup",
+    "containers",
+    "ai",
+    "maps",
+    "shop",
+    "game",
+    "math",
+    "other",
+];
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionInfo {
     pub id: SessionId,
@@ -165,6 +234,13 @@ pub struct SessionInfo {
     /// first turn: Ovra no longer names it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub named: bool,
+    /// What kind of work it is, one word of `TASK_KINDS`, for its icon in
+    /// the task list; `None` until the agent that names it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// The person chose `kind` (`agents.set_kind`): Ovra no longer picks it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kind_chosen: bool,
     /// The sum of every finished turn's usage.
     pub usage: TurnUsage,
     /// Whether `agents.resume` can continue it: it ended and the agent
@@ -1350,6 +1426,11 @@ pub enum AgentsRequest {
     /// line is blank. Answers `ok`; clients hear `agents.renamed`.
     #[serde(rename = "agents.rename")]
     Rename { session: SessionId, title: String },
+    /// Sets what kind of work the task is (`SessionInfo::kind`), one word
+    /// of `TASK_KINDS`; Ovra no longer picks it. Refused (`bad_request`)
+    /// for any other word. Answers `ok`; clients hear `agents.kind`.
+    #[serde(rename = "agents.set_kind")]
+    SetKind { session: SessionId, kind: String },
     /// Continues an ended session, also one from before a restart, with a
     /// new prompt. Answers `agents.session`.
     #[serde(rename = "agents.resume")]
@@ -1647,6 +1728,9 @@ pub enum AgentsEvent {
     /// The person renamed the task (`SessionInfo::title`).
     #[serde(rename = "agents.renamed")]
     Renamed { session: SessionId, title: String },
+    /// The task's kind changed (`SessionInfo::kind`).
+    #[serde(rename = "agents.kind")]
+    Kind { session: SessionId, kind: String },
     /// Ovra will continue the session by itself at `until_ms`, or no longer
     /// will (`None`): `SessionInfo::plan_wait_ms`.
     #[serde(rename = "agents.plan_wait")]

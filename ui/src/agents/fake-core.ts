@@ -506,6 +506,14 @@ export class FakeAgentCore implements Transport {
         this.emit({ type: "agents.renamed", data: { session: info.id, title } });
         return { type: "ok" };
       }
+      case "agents.set_kind": {
+        const info = this.sessions.find((s) => s.id === request.params.session);
+        if (!info) throw new CoreError({ code: "not_found", message: "no such task" });
+        info.kind = request.params.kind;
+        info.kind_chosen = true;
+        this.emit({ type: "agents.kind", data: { session: info.id, kind: info.kind } });
+        return { type: "ok" };
+      }
       case "browser.shot":
         return { type: "browser.shot", data: { png: "AA==" } };
       case "agents.send":

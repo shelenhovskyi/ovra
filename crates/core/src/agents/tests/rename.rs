@@ -143,3 +143,57 @@ async fn a_runtime_that_cannot_name_leaves_the_first_sentence() {
     let info = &sessions(&core).await[0];
     assert_eq!((info.title.as_str(), info.named), ("Go on with it", false));
 }
+
+async fn kind_heard(rx: &mut tokio::sync::broadcast::Receiver<Event>) -> String {
+    loop {
+        match Core::next_event(rx).await {
+            Some(Event::Agents(AgentsEvent::Kind { kind, .. })) => return kind,
+            Some(_) => {}
+            None => panic!("core closed before the kind"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_agent_that_names_a_task_also_says_its_kind() {
+    let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("hi")]]));
+    *agent.once.lock().expect("lock") = Some("Fix login page\nBug.".into());
+    let core = core_of(&agent);
+    project(&core).await;
+    let mut rx = core.subscribe();
+    ok(&core, start("the login page breaks")).await;
+    assert_eq!(kind_heard(&mut rx).await, "bug");
+    let info = &sessions(&core).await[0];
+    assert_eq!(
+        (info.kind.as_deref(), info.kind_chosen),
+        (Some("bug"), false)
+    );
+    let asked = agent.asked_once.lock().expect("lock").clone();
+    assert!(asked[0].prompt.contains("feature, bug, refactor"));
+}
+
+#[tokio::test]
+async fn a_word_off_the_list_is_other_and_the_person_s_kind_stays() {
+    let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Use {
+        tool: "Bash",
+        input: json!({"command": "ls"}),
+    }]]));
+    *agent.once.lock().expect("lock") = Some("Agent name\nspaceship".into());
+    let core = core_of(&agent);
+    project(&core).await;
+    let mut rx = core.subscribe();
+    ok(&core, start("go")).await;
+    assert_eq!(kind_heard(&mut rx).await, "other");
+
+    let set = |kind: &str| json!({"method": "agents.set_kind", "params": {"session": "s1", "kind": kind}});
+    assert_eq!(code(&core, set("spaceship")).await, ErrorCode::BadRequest);
+    ok(&core, set("tests")).await;
+    assert_eq!(kind_heard(&mut rx).await, "tests");
+    let info = &sessions(&core).await[0];
+    assert_eq!(
+        (info.kind.as_deref(), info.kind_chosen),
+        (Some("tests"), true)
+    );
+    let gone = json!({"method": "agents.set_kind", "params": {"session": "s9", "kind": "bug"}});
+    assert_eq!(code(&core, gone).await, ErrorCode::NotFound);
+}

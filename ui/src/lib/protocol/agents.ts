@@ -84,6 +84,73 @@ export type AgentCapacity = {
   waiting: SessionId[];
 };
 
+/** The kinds of work a task can be (core: `TASK_KINDS`), in its order; "other" fits anything else. */
+export type TaskKind =
+  | "other"
+  | "feature"
+  | "bug"
+  | "refactor"
+  | "cleanup"
+  | "remove"
+  | "upgrade"
+  | "migration"
+  | "deps"
+  | "research"
+  | "question"
+  | "plan"
+  | "idea"
+  | "review"
+  | "tests"
+  | "docs"
+  | "writing"
+  | "release"
+  | "deploy"
+  | "build"
+  | "ci"
+  | "git"
+  | "merge"
+  | "settings"
+  | "config"
+  | "scripts"
+  | "code"
+  | "types"
+  | "speed"
+  | "memory"
+  | "monitoring"
+  | "logs"
+  | "security"
+  | "auth"
+  | "ui"
+  | "dashboard"
+  | "design"
+  | "styles"
+  | "text"
+  | "images"
+  | "accessibility"
+  | "translation"
+  | "mobile"
+  | "desktop"
+  | "database"
+  | "data"
+  | "api"
+  | "network"
+  | "email"
+  | "notifications"
+  | "users"
+  | "payments"
+  | "chat"
+  | "schedule"
+  | "calendar"
+  | "files"
+  | "backup"
+  | "containers"
+  | "ai"
+  | "maps"
+  | "shop"
+  | "game"
+  | "math"
+  | "other";
+
 export type SessionInfo = {
   id: SessionId;
   project: ProjectId;
@@ -94,6 +161,10 @@ export type SessionInfo = {
   title: string;
   /** The person named it (`agents.rename`) or the agent did after its first turn; absent when false. */
   named?: boolean;
+  /** What kind of work it is, one of `TaskKind`, for its icon in the list; absent until the naming agent says. */
+  kind?: TaskKind;
+  /** The person chose `kind` (`agents.set_kind`); absent when false. */
+  kind_chosen?: boolean;
   /** The sum of every finished turn's usage. */
   usage: TurnUsage;
   /** Whether `agents.resume` can continue it: it ended and the agent reported its own id. */
@@ -542,6 +613,8 @@ export type AgentsRequest =
   /** Lets a planning session change files and tells it to go ahead; `conflict` while a turn runs. */
   | { method: "agents.approve_plan"; params: { session: SessionId } }
   | { method: "agents.rename"; params: { session: SessionId; title: string } }
+  /** Sets the task's kind for good; `bad_request` for a word not in `TaskKind`. */
+  | { method: "agents.set_kind"; params: { session: SessionId; kind: TaskKind } }
   | { method: "agents.resume"; params: { session: SessionId; prompt: string } }
   /** The project's conversations with Claude Ovra did not start, newest first; those taken in are left out. */
   | { method: "agents.from_terminal"; params: { project: ProjectId } }
@@ -703,6 +776,8 @@ export type AgentsEvent =
   /** The session entered or left plan first (`SessionInfo.planning`). */
   | { type: "agents.planning"; data: { session: SessionId; planning: boolean } }
   | { type: "agents.renamed"; data: { session: SessionId; title: string } }
+  /** The task's kind changed (`SessionInfo.kind`). */
+  | { type: "agents.kind"; data: { session: SessionId; kind: TaskKind } }
   /** The session's model, effort or context, or who set them, changed (`agents.set_level`). */
   | { type: "agents.level"; data: { session: SessionId; level: Level; pick?: LevelPick } }
   /** Ovra continues the session by itself at `until_ms`, or no longer will (absent). */
