@@ -443,12 +443,30 @@ pub(crate) async fn set_server(
     name: &str,
     on: bool,
 ) -> Result<(), ProtocolError> {
+    set_server_as(core, project, name, on, None).await
+}
+
+/// [`set_server`], turning on only when the server is `expected` as read
+/// right now, so what is pinned is what the person's press was for.
+pub(crate) async fn set_server_as(
+    core: &Core,
+    project: &ProjectId,
+    name: &str,
+    on: bool,
+    expected: Option<&Value>,
+) -> Result<(), ProtocolError> {
     let current = definitions(core, core.root(project)?).await;
     let definition = current.get(name);
     if on {
         let definition = definition.ok_or_else(|| {
             ProtocolError::new(ErrorCode::NotFound, format!("{FILE} has no server {name}"))
         })?;
+        if expected.is_some_and(|e| e != definition) {
+            return Err(ProtocolError::new(
+                ErrorCode::Conflict,
+                format!("{FILE}'s server {name} changed meanwhile: look at it in Skills and tools"),
+            ));
+        }
         if let Some(why) = blocked(name, definition) {
             return Err(ProtocolError::new(ErrorCode::BadRequest, why));
         }
