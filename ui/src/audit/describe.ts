@@ -389,7 +389,7 @@ export function describe(entry: AuditEntry): Described {
     case "check_ran":
       return {
         title: "The check ran",
-        detail: "Before review, in the task's copy.",
+        detail: "Before review, where the task works.",
         input: event.command,
         raw: null,
         tone: "plain",

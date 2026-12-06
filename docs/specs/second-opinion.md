@@ -47,8 +47,8 @@ The reviewer is a research session (ADR 0013), with two changes.
    mode"): the session is in an isolated worktree and cannot write it.
    What holds it, since an ACP agent runs some tools without asking:
    - the sandbox shows the work dir read-only and the network is the usual
-     netproxy allowlist; where there is no sandbox it runs without one,
-     held by the rest of this list (`docs/specs/auto-level.md`, default 6);
+     netproxy allowlist; on a Mac with its sandbox off it runs without
+     one, held by the rest of this list (`docs/specs/auto-level.md`, default 6);
    - its own read-only mode: Gemini starts with `--approval-mode plan`
      (it falls back to its default, which asks, where plan is off or the
      folder is untrusted) and `--allowed-mcp-server-names` set to a name

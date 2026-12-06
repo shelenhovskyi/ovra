@@ -216,10 +216,15 @@ fn source_ok(source: &str) -> bool {
     part(parts.next()) && part(parts.next()) && parts.next().is_none()
 }
 
+/// Where a plugin may install from: a folder inside its marketplace, a
+/// GitHub, git or https source, or a command shown to the person first
+/// (`docs/specs/auto-level.md`, default 11). Package managers run the
+/// package's own scripts unseen; unknown kinds are not reviewed.
+const SOURCE_KINDS: [&str; 5] = ["github", "git", "url", "git-subdir", "command"];
+
 /// The `available` entries of `claude plugin list --available --json`;
-/// `installed` are the account's own user-scope installs. Every source
-/// `claude` installs from is offered; a `command` source shows the command
-/// it runs (`docs/specs/auto-level.md`, default 11).
+/// `installed` are the account's own user-scope installs. A `command`
+/// source shows the command it runs.
 fn available(json: &Value, installed: &[String]) -> Vec<MarketPlugin> {
     json.get("available")
         .and_then(Value::as_array)
@@ -238,11 +243,26 @@ fn available(json: &Value, installed: &[String]) -> Vec<MarketPlugin> {
                     .map(ovra_core::plugin_parts::without_login),
                 None => None,
             };
+            let kind = match source {
+                None | Some(Value::String(_)) => "path",
+                Some(s) => s.get("source").and_then(Value::as_str).unwrap_or("unknown"),
+            };
             let command = source
-                .filter(|s| s.get("source").and_then(Value::as_str) == Some("command"))
+                .filter(|_| kind == "command")
                 .and_then(|s| s.get("command"))
                 .and_then(Value::as_str)
                 .map(str::to_owned);
+            let why = if kind != "path" && !SOURCE_KINDS.contains(&kind) {
+                Some(format!(
+                    "It installs from a {kind} source, which Ovra does not use."
+                ))
+            } else if kind == "command" && !command.as_deref().is_some_and(shows_plainly) {
+                Some("Its install command cannot be shown plainly.".to_owned())
+            } else if !plugin_id(&id) {
+                Some("Its name is not one Ovra passes on.".to_owned())
+            } else {
+                None
+            };
             Some(MarketPlugin {
                 installed: installed.contains(&id),
                 name: text("name").unwrap_or_else(|| id.split('@').next().unwrap_or(&id).into()),
@@ -250,13 +270,22 @@ fn available(json: &Value, installed: &[String]) -> Vec<MarketPlugin> {
                 version: text("version"),
                 source: shown,
                 command,
-                blocked: (!plugin_id(&id))
-                    .then(|| "Its name is not one Ovra passes on.".to_owned()),
+                blocked: why,
                 id,
                 marketplace,
             })
         })
         .collect()
+}
+
+/// Whether `command` reads as it runs: not empty, and without control,
+/// bidirectional or invisible characters that could hide part of it.
+fn shows_plainly(command: &str) -> bool {
+    !command.trim().is_empty()
+        && !command.chars().any(|c| {
+            (c.is_control() && c != '\n' && c != '\t')
+                || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
+        })
 }
 
 /// The marketplaces in the account's `plugins/known_marketplaces.json`,
@@ -529,9 +558,8 @@ mod tests {
         assert_eq!(found[2].name, "c");
         assert!(found[2].blocked.is_none());
         assert!(found[3].blocked.is_some());
-        assert!(found[4].blocked.is_none());
-        assert_eq!(found[4].source.as_deref(), Some("d"));
-        assert_eq!(found[4].command, None);
+        // A package's own install scripts would run unseen.
+        assert!(found[4].blocked.is_some());
     }
 
     #[test]
@@ -682,6 +710,19 @@ echo \"$*\" >> \"$CLAUDE_CONFIG_DIR/ran\"\n\
                 format!("plugin install x@m --scope user --json --accept-command {SHA}"),
             ]
         );
+    }
+
+    #[test]
+    fn unknown_kinds_and_hidden_command_text_are_not_offered() {
+        let listed = json!({"available": [
+            {"pluginId": "a@m", "marketplaceName": "m", "source": {"source": "pip", "package": "a"}},
+            {"pluginId": "b@m", "marketplaceName": "m", "source": {"source": "future"}},
+            {"pluginId": "c@m", "marketplaceName": "m",
+             "source": {"source": "command", "command": "make \u{202e}evil"}},
+            {"pluginId": "d@m", "marketplaceName": "m", "source": {"source": "command"}}
+        ]});
+        let found = available(&listed, &[]);
+        assert!(found.iter().all(|p| p.blocked.is_some()), "{found:?}");
     }
 
     #[test]

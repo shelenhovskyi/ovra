@@ -28,11 +28,15 @@ struct Fx {
 }
 
 async fn fx() -> Fx {
+    fx_with(FakeDevServers::default()).await
+}
+
+async fn fx_with(dev: FakeDevServers) -> Fx {
     let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("on it")]]));
     let wt = Arc::new(MemoryWorktrees::default());
     wt.put(ROOT, "a.rs", "one\n");
     let fs = Arc::new(MemoryFs::default());
-    let dev = Arc::new(FakeDevServers::default());
+    let dev = Arc::new(dev);
     let core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
         .fs(fs.clone())
@@ -249,6 +253,19 @@ async fn a_failed_step_keeps_the_worker_from_starting_until_it_is_skipped() {
     );
     assert_eq!(started(&f), 2);
     assert_eq!(f.dev.setups.lock().map(|s| s.len()).unwrap_or_default(), 1);
+}
+
+/// Setup steps never run without a sandbox, even where pods may: unlike
+/// the person's `!` commands and the check, the owner has not said so.
+#[tokio::test]
+async fn without_a_sandbox_setup_steps_do_not_run() {
+    let mut dev = FakeDevServers::default();
+    dev.no_sandbox = true;
+    let f = fx_with(dev).await;
+    setup_file(&f, "w", SETUP);
+    let refused = f.core.spawn_agent(&boss(), "w", "do it", false).await;
+    assert!(refused.is_err());
+    assert_eq!(f.dev.setups.lock().map(|s| s.len()).unwrap_or_default(), 0);
 }
 
 #[tokio::test]

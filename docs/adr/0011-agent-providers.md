@@ -87,10 +87,12 @@ Agent SDK, which ADR 0006 avoids.
   call but reading, and stopped when they run anything else unasked. Never
   in the main checkout.
   Amended 2026-12-05 (ADR 0032, `docs/specs/auto-level.md`, defaults 5 and
-  6): where there is no sandbox (macOS with it off, Windows) they run
-  without one, in their own copy or for a second opinion only, in their
-  own asking or read-only mode, with the person's environment but Claude's
-  login. Ovra's IDE tools reach them through the bridge on any Unix there.
+  6): on a Mac with its sandbox off they run without one, in their own
+  copy or for a second opinion only, in their own asking or read-only
+  mode, with the person's environment but every `ANTHROPIC_` and `CLAUDE`
+  variable. Ovra's IDE tools reach them through the bridge there.
+  Elsewhere they still run only inside the sandbox: Claude's login is a
+  plain file there.
 - First new provider: Gemini CLI through the generic ACP adapter; Codex
   next.
 

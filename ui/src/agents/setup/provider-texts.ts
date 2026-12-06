@@ -32,6 +32,9 @@ export function rulesLine(id: AgentKind, name: string): string | undefined {
   return file ? `In a project, ${name} follows the rules in ${file}.` : undefined;
 }
 
+/** The core's "runs only inside the sandbox, which is not available here" (acp-client). */
+const SANDBOX_ONLY = /runs only inside the sandbox/;
+
 /** One line on `setup`, and what to do about it when something is wrong. */
 export function providerState(
   id: AgentKind,
@@ -52,7 +55,9 @@ export function providerState(
       return { line: `${name} is not installed.`, ...(texts ? { fix: texts.install } : {}) };
     case "broken":
       // The core's reason is for Setup check; here one short line says it.
-      return { line: `${name} could not be checked.`, detail: setup.state.message };
+      return SANDBOX_ONLY.test(setup.state.message)
+        ? { line: `${name} needs the sandbox, which is not available here yet.` }
+        : { line: `${name} could not be checked.`, detail: setup.state.message };
     default:
       return { line: `${name} needs an update.` };
   }

@@ -492,6 +492,7 @@ async fn set_up(core: &Core, project: &ProjectId, root: &Path, mut copy: Ahead) 
                 copy.dir.clone(),
                 lines,
                 Arc::new(Quiet),
+                false,
             )
             .await;
             matches!(end, Ok(SetupEnd::Done))

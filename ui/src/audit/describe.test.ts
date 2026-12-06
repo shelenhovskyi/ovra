@@ -264,6 +264,12 @@ group("describe", () => {
     ]);
   });
 
+  it("shows the check's command under Commands", () => {
+    const ran = entry(9, { kind: "check_ran", command: "just check" });
+    expect(describe(ran)).toMatchObject({ title: "The check ran", input: "just check", tone: "plain" });
+    expect([shows("commands", ran), shows("decisions", ran)]).toEqual([true, false]);
+  });
+
   it("shows the person's own commands as theirs, under Commands", () => {
     const ran = entry(9, { kind: "person_command", command: "pnpm test auth" });
     expect(describe(ran)).toMatchObject({
