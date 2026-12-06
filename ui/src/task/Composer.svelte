@@ -224,7 +224,8 @@ function onkeydown(event: KeyboardEvent): void {
     min-width: 0;
     min-height: var(--ctl);
     max-height: 40vh;
-    padding: var(--sp-2) 0;
+    /* One line is as tall as the buttons: the box is no taller than its row. */
+    padding: var(--sp-1) 0;
     font: var(--t-body);
     color: var(--text);
     background: none;

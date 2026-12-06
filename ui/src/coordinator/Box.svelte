@@ -358,8 +358,8 @@ export function focus(): void {
   .box {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-3);
-    padding: var(--pad-panel);
+    gap: var(--sp-2);
+    padding: var(--sp-3);
     background: var(--s2);
     border: 1px solid var(--ctl-edge);
     border-radius: var(--r-lg);

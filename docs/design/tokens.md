@@ -108,6 +108,10 @@ same width: 768 px (48rem), about 110 characters of 15 px text a line.
   1360, so the side keeps room; the centre gives way first.
 - When the frame is narrower than the column, the text fills it with
   `--pad-panel` on each side and nothing widens.
+- The reply box sits `--sp-2` from the island's foot and from the
+  conversation, not `--pad-panel`, and a one-line box is no taller than its
+  buttons plus `--sp-2` round them. Owner, 2026-12-06: as close to the edge
+  as in the Claude app.
 
 ## Radii (concentric)
 

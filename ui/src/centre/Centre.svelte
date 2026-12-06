@@ -205,13 +205,15 @@ const headingId = `centre-title-${++centres}`;
     }
   }
   /* The live line, a review's servers and the footer, each --sp-2 apart: the
-     live line never sits on the composer's edge. */
+     live line never sits on the composer's edge. The reply box keeps close to
+     the island's foot and the conversation, as in the Claude app (owner,
+     2026-12-06): --sp-2 above and below, not --pad-panel. */
   .dock .col {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    padding-top: var(--sp-3);
-    padding-bottom: var(--pad-panel);
+    padding-top: var(--sp-2);
+    padding-bottom: var(--sp-2);
   }
   /* Forced colours drop the shadow that lifts the centre off the window. */
   @media (forced-colors: active) {
