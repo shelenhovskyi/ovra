@@ -19,7 +19,7 @@ ruff), languages Ovra's table does not know, screens for files that are not
 text (`.ipynb`, `.csv`, `.excalidraw`, `.drawio`), and small helpers that
 react to Ovra's events (time tracking, a message to a chat when a task
 ends). An extension gives Ovra data; Ovra draws it and runs what it names
-in the sandbox.
+in the sandbox, or, where there is none, only as the person chose.
 
 ## What an extension is
 
@@ -59,13 +59,13 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
 
 ## The four levels and the background
 
-| Level                  | Brings                                                                  | Runs                                                                        | Where the person sees it                                                                          |
-| ---------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| 1. Agent side          | skills, commands, subagents, hooks, MCP servers                         | through the agent                                                           | Claude plugins (`plugins.md`) and the project's MCP servers. Ovra extensions bring none of these. |
-| 2. Languages and tools | `languages` (a language server for file names), `formatters`, `linters` | programs found on `PATH`, never shipped; an extension's only in the sandbox | Side > Files: diagnostics in the editor, "Format file" in the palette, format on save             |
-| 3. Inserts             | `commands` (palette entries), `settings` (a form Ovra draws)            | a program in a new terminal, no shell, its line shown before the press      | the palette; Settings > Extras > Extensions > the extension                                       |
-| 4. Own screen          | `viewers` bound to file names                                           | the extension's HTML and JavaScript in its own isolated webview             | Side > Files, in place of the text editor for that file                                           |
-| Background             | `background`: events it wants and hosts it may reach                    | the extension's own command, only in the sandbox                            | nowhere on screen; a line in Activity when it fails, and in Access > What leaves this computer    |
+| Level                  | Brings                                                                  | Runs                                                                                                            | Where the person sees it                                                                          |
+| ---------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 1. Agent side          | skills, commands, subagents, hooks, MCP servers                         | through the agent                                                                                               | Claude plugins (`plugins.md`) and the project's MCP servers. Ovra extensions bring none of these. |
+| 2. Languages and tools | `languages` (a language server for file names), `formatters`, `linters` | programs found on `PATH`, never shipped; an extension's in the sandbox, without one only by the person's choice | Side > Files: diagnostics in the editor, "Format file" in the palette, format on save             |
+| 3. Inserts             | `commands` (palette entries), `settings` (a form Ovra draws)            | a program in a new terminal, no shell, its line shown before the press                                          | the palette; Settings > Extras > Extensions > the extension                                       |
+| 4. Own screen          | `viewers` bound to file names                                           | the extension's HTML and JavaScript in its own isolated webview                                                 | Side > Files, in place of the text editor for that file                                           |
+| Background             | `background`: events it wants and hosts it may reach                    | the extension's own command, in the sandbox, without one only by the person's choice                            | nowhere on screen; a line in Activity when it fails, and in Access > What leaves this computer    |
 
 ### Level 2: languages and tools
 
@@ -123,15 +123,28 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
   extension's language server is looked through when it starts, so a
   secret file made later stays readable to it until it starts again. A bare name on
   `PATH` is still any program (`node -e ...`), so **language servers,
-  formatters and linters an extension names run only through the
-  sandbox.** Where there is none (a Mac with the sandbox off, Linux
-  without bubblewrap), the extension's page says "Runs only with the
-  sandbox on" and links to the switch in Settings > Access. Only the
-  language servers of the built-in `ovra.languages`, which Ovra reviews,
-  keep ADR 0007's unsandboxed fallback; its formatters and linters, like
-  every extension's, run only through the sandbox (they load the
-  project's own config on every save). A run is cut off after 5 s (formatter) or 15 s
-  (linter); output over 4 MiB is dropped.
+  formatters and linters an extension names run through the sandbox
+  whenever there is one.** Where there is none (a Mac with the sandbox
+  off, Linux without bubblewrap), they run only when the person turned
+  on "Run without the sandbox" on the extension's page or at Add (owner,
+  2026-12-05). The switch shows only then, with its risk at that moment:
+  "Its programs run with your rights: they can read and change your
+  files and use the network. Or turn on the sandbox in Access." It is
+  off by default, kept per extension, and cleared by an update that
+  brings more (see Update). Turning it off stops the extension's
+  unsandboxed language servers. Without it, "Format file" says "<name>
+  runs only with the sandbox or with Run without the sandbox on" and its
+  linters add nothing. The built-in `ovra.languages`, which Ovra
+  reviews, needs no choice: its language servers keep ADR 0007's
+  unsandboxed fallback, and its formatters and linters run unsandboxed
+  in the same way. Unsandboxed runs keep every other rule: a trusted
+  project, a bare name on the absolute entries of `PATH`, no `.bat` or
+  `.cmd`, the text on stdin, the project as the working folder, stderr
+  dropped, and the environment of an unsandboxed server (only the
+  sandbox's list of names, caches and temporary files in the entry's
+  cache folder). The core allows each unsandboxed run explicitly;
+  `crates/lsp` refuses one it did not. A run is cut off after 5 s
+  (formatter) or 15 s (linter); output over 4 MiB is dropped.
 - Ovra's own table (`crates/lsp/src/known.rs`) becomes the built-in
   extension `ovra.languages` in the same format, plus formatters and
   linters for the common languages. A language server an extension names
@@ -279,9 +292,14 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
 ```
 
 - The only level that runs the extension's own code as a process. It runs
-  **only in the sandbox**: where there is none (a Mac with the sandbox off,
-  Linux without bubblewrap) the extension's page says "Runs only with the
-  sandbox on" and links to the switch in Settings > Access. Nothing runs.
+  **in the sandbox** whenever there is one. Where there is none (a Mac
+  with the sandbox off, Linux without bubblewrap) it runs only with the
+  same per-extension "Run without the sandbox" as level 2, and the risk
+  said at that switch is wider: "Its program runs with your rights: it
+  can read and change your files and reach any site." Without a sandbox
+  the profile below, the cleared home and the `hosts` limit cannot be
+  enforced; the cleared environment, the events and the cut-off still
+  apply. Without the choice, nothing runs.
 - Profile: readable are the extension's folder, the interpreter's
   install folders and the system's libraries; writable is its own data
   folder; nothing else of the home folder and nothing of any project (an
@@ -329,7 +347,10 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
   ("Shows .csv files you open. It sees only that file." / "Sends data to
   api.wakatime.com when you save a file."), and Add copies the folder into
   `<data>/extensions/<id>/`. That press is the consent; there is no second
-  dialog. Nothing is downloaded and no install script runs.
+  dialog. Nothing is downloaded and no install script runs. Without a
+  sandbox, an extension that brings programs (level 2 or background)
+  shows "Run without the sandbox" under its sentences, off; turned on
+  there, it is set with the Add.
 - **Copying** goes into a staging folder, never follows a symlink
   anywhere in the tree, refuses FIFOs and devices, counts the limits while
   it copies, then renames into place in one step. Ovra records a hash of
@@ -344,9 +365,10 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
   field: a changed `program` or argument (level 2, level 3 and language
   servers), a wider `files`, a new entry of any list, a
   new host or event, a changed `interpreter` or `entry`, a viewer that now
-  writes), the new sentences are shown and the press is needed again;
+  writes), the new sentences are shown and the press is needed again,
+  and "Run without the sandbox" is cleared and asked again with them;
   otherwise it replaces with one line "Replaces CSV table 1.2.0 with
-  1.3.0".
+  1.3.0" and keeps the choice.
 - **Remove** acts at once: background runs, its language servers and
   running formatters or linters stop, and its screens close. The switch
   turned off, "Off in this project" (in that project), a failed hash
@@ -377,7 +399,8 @@ A folder with `ovra-extension.json` at its top. Nothing else is required.
 
 - `crates/core/src/ext/`: manifest parsing and checks (pure), sentences,
   the event fold, `protocol/ext.rs` (`ext.list`, `ext.inspect`,
-  `ext.add`, `ext.remove`, `ext.undo_remove`, `ext.set`, `ext.settings`,
+  `ext.add`, `ext.remove`, `ext.undo_remove`, `ext.set`,
+  `ext.set_unsandboxed`, `ext.settings`,
   `ext.format`, `ext.lint`; event `ext.changed`) and its `.ts` twin.
 - Trait `Extensions` in `services.rs` (folder copy, listing and
   storage only), fake in `fakes.rs`, real one in a new crate
@@ -419,7 +442,7 @@ netproxy).
 | E3a | Per-engine spike                         | which switch cuts WebRTC and lookups in each child webview; Tauri multi-webview with its own data store and capability on 3 OSes                                    | S    |
 | E3  | Level 4                                  | protocol, served path and policy, child webview and capability, bridge, "Table \| Text"; example `examples/extensions/csv-table`; security tests below on 3 OSes    | M x3 |
 | E4  | Level 3                                  | palette commands into the terminal; settings form                                                                                                                   | S    |
-| E5  | Background                               | events, sandbox-only runs, per-extension netproxy, Activity line, What leaves this computer                                                                         | M    |
+| E5  | Background                               | events, runs in the sandbox (or by "Run without the sandbox"), per-extension netproxy, Activity line, What leaves this computer                                     | M    |
 
 Not in v1, each its own later spec: a debugger (first an agent tool over
 DAP, then a small screen), notebook kernels (a `.ipynb` screen shows and

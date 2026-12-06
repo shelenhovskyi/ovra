@@ -52,9 +52,11 @@ Claude plugins (`docs/specs/plugins.md`) and project MCP servers.
   `.ipynb` (without a kernel) and drawing files. A debugger and notebook
   kernels need their own specs.
 - On a Mac with the sandbox off (the default), an extension's language
-  servers, formatters, linters and background command do not run; its
-  page says so and links to the switch. Palette commands work there;
-  screens work where the security tests pass on that OS's webview.
+  servers, formatters, linters and background command run only by the
+  person's per-extension "Run without the sandbox" (amendment below);
+  its page offers it with the risk and links to the sandbox switch.
+  Palette commands work there; screens work where the security tests
+  pass on that OS's webview.
 - Extension folders are hashed at Add and checked before each use; a
   folder changed behind Ovra's back stays off.
 - The screen webview, its capability and bridge, the served path's policy, the manifest checks and
@@ -65,3 +67,24 @@ Claude plugins (`docs/specs/plugins.md`) and project MCP servers.
   and extension language servers run through `LanguageServers` in
   `crates/lsp`, which reuses the language servers' sandbox profile,
   cache folders and `forget`.
+
+## Amendment (2026-12-05)
+
+Owner 2026-12-05: extension programs may run without a sandbox by the
+person's per-extension choice; Ovra's own built-in tools run unsandboxed
+like ADR 0007 servers.
+
+- Where there is no sandbox, an extension's language servers,
+  formatters, linters and background command run only when the person
+  turned on "Run without the sandbox" for it, on its page or at Add,
+  with the risk said at that moment. It is off by default and cleared by
+  an update that adds reach. Where there is a sandbox, it is always
+  used, whatever the choice.
+- The formatters and linters of the built-in `ovra.languages` run
+  unsandboxed where there is no sandbox, as its language servers do.
+- An unsandboxed run keeps every other rule (trusted project, bare name
+  on `PATH`, no batch files, the unsandboxed servers' environment list,
+  timeouts and caps). The core allows each unsandboxed run explicitly,
+  and `crates/lsp` refuses one it did not allow.
+- The Decision's "only through the sandbox" and "only in the platform
+  sandbox, never without one" read with this amendment.
