@@ -207,6 +207,11 @@ pub enum ReviewCheckState {
     /// It could not run here (no sandbox for it, for example); `detail`
     /// says why.
     NotRun,
+    /// It would run on this computer as the person, with no sandbox, for a
+    /// task below Auto, and the person has not let this command run yet:
+    /// `review.run_check` with the command runs it, and lets it run by
+    /// itself from then on (`docs/specs/review-check.md`).
+    Asks,
 }
 
 /// One run of the project's check, its output in `review.check_log`.
@@ -402,8 +407,15 @@ pub enum ReviewRequest {
     /// Runs the project's check again for an open item, now if its agent
     /// is not working, else once its turn ends. Answers `ok`; the item's
     /// `review.changed` follows.
+    /// With `command`, the one the person saw on an item that `asks`: it
+    /// lets that command run without a sandbox in this project from then
+    /// on; refused when the check changed since.
     #[serde(rename = "review.run_check")]
-    RunCheck { id: ReviewId },
+    RunCheck {
+        id: ReviewId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        command: Option<String>,
+    },
     /// What the agent's changes in the item do to the project's tests and
     /// checks. Answers `review.warnings`.
     #[serde(rename = "review.warnings")]

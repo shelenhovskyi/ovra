@@ -9,7 +9,7 @@ import { reportOf } from "../agents/report";
 import { clean, sessionSummary } from "../agents/summary";
 import type { AgentMessage, ReviewItem, SessionId } from "../lib/protocol";
 
-export type CheckResult = "passed" | "failed" | "running" | "not_run";
+export type CheckResult = "passed" | "failed" | "running" | "not_run" | "asks";
 
 export type CheckRow = {
   command: string;
@@ -20,6 +20,8 @@ export type CheckRow = {
   text: string;
   /** The project's own check (Ovra ran it), not one the agent ran. */
   project: boolean;
+  /** The item whose check waits for the person to let `command` run (`asks`). */
+  item?: ReviewItem["id"];
 };
 
 export type ReviewSummary = {
@@ -107,6 +109,7 @@ const WORDS: Record<CheckResult, string> = {
   failed: "Failed",
   running: "Running",
   not_run: "Not run",
+  asks: "Waits for you",
 };
 
 function projectCheck(item: ReviewItem): CheckRow | null {
@@ -116,7 +119,8 @@ function projectCheck(item: ReviewItem): CheckRow | null {
   if (check.detail && (check.state === "failed" || check.state === "not_run")) text += `: ${check.detail}`;
   if (check.stale && check.state !== "running") text += ", on earlier files";
   if (check.slow) text += ` · ${took(check.slow.took_secs)}, usually ${took(check.slow.usual_secs)}`;
-  return { command: check.command, about: null, result: check.state, text, project: true };
+  const row: CheckRow = { command: check.command, about: null, result: check.state, text, project: true };
+  return check.state === "asks" ? { ...row, item: item.id } : row;
 }
 
 /** `40 s`, `2 min`, `1 h 5 min`: how long a check took. */

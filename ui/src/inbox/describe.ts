@@ -407,12 +407,14 @@ function checkState(check: ReviewCheck): string {
       return check.detail ? `Check failed: ${check.detail}` : "Check failed";
     case "not_run":
       return check.detail ? `Check not run: ${check.detail}` : "Check not run";
+    case "asks":
+      return "Check waits for you";
   }
 }
 
 /** Whether the person may run the check again: it did not pass on these files. */
 export function canRunAgain(check: ReviewCheck): boolean {
-  return check.state !== "running" && (check.stale === true || check.state !== "passed");
+  return check.state !== "running" && check.state !== "asks" && (check.stale === true || check.state !== "passed");
 }
 
 /**

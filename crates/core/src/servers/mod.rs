@@ -282,6 +282,15 @@ async fn list(core: &Core, place: &Place) -> ServerList {
 /// (`docs/specs/worktree-setup.md`): builds the pod's spec, starts its
 /// netproxy if no server runs there, calls [`DevServers::setup`], and ends
 /// the netproxy afterwards unless a server of that pod runs by then.
+/// Whether [`run_steps`] would run steps here without a sandbox, as the
+/// person: no sandbox, pods may run without one, not a remote machine.
+pub(crate) fn steps_run_bare(core: &Core) -> bool {
+    let servers = core.dev_servers();
+    matches!(servers.dev.status(), SandboxStatus::Unavailable { .. })
+        && servers.dev.runs_unsandboxed()
+        && !core.on_remote_machine()
+}
+
 /// Where there is no sandbox and pods may run without one, the steps run
 /// there as the person's own terminal would: the person's `!` commands,
 /// the check before review and a work dir's setup

@@ -231,10 +231,14 @@ export class ReviewInbox {
     return data.frames;
   }
 
-  /** Runs the project's check again for the item; its line follows the core's change. */
-  async runCheck(id: ReviewId): Promise<void> {
+  /**
+   * Runs the project's check again for the item; its line follows the core's change.
+   * With `command`, the one the person saw: it may run on this computer as them from then on.
+   */
+  async runCheck(id: ReviewId, command?: string): Promise<void> {
     try {
-      await this.transport.call({ method: "review.run_check", params: { id } });
+      const params = command === undefined ? { id } : { id, command };
+      await this.transport.call({ method: "review.run_check", params });
     } catch (err) {
       this.error = message(err);
     }

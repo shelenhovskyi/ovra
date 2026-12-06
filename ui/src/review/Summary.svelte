@@ -40,11 +40,12 @@ function openNamed(href: string): void {
   if (file) review.show(file.key);
 }
 const warnings = $derived(review.items.map(gitWarning).filter((w): w is string => w !== null));
-const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
+const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus" | "warning"> = {
   passed: "check",
   failed: "error",
   running: "clock",
   not_run: "minus",
+  asks: "warning",
 };
 </script>
 
@@ -73,6 +74,14 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
     {#if summary.checks.length > 0}
       <ul class="checks" aria-label="Checks">
         {#each summary.checks as check (check.command)}
+          {#if check.item !== undefined}
+            {@const item = check.item}
+            <li class="asks" data-result="asks" data-testid="check-asks">
+              <Icon name="warning" small />
+              <span>The check runs on this computer as you, with no sandbox: <code class="whole">{check.command}</code></span>
+              <button type="button" class="btn sm" onclick={() => void review.inbox.runCheck(item, check.command)}>Run it</button>
+            </li>
+          {:else}
           <li data-result={check.result}>
             <Icon name={GLYPH[check.result]} small />
             {#if check.about}
@@ -82,6 +91,7 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
             {/if}
             <span class="result">{check.text}</span>
           </li>
+          {/if}
         {/each}
       </ul>
     {:else if summary.checked !== null}
@@ -192,6 +202,11 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
   code {
     font-family: var(--mono);
     font-size: var(--fs-ui-sm);
+  }
+  /* What would run as the person shows whole. */
+  .asks code.whole {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .result {
     color: var(--text-2);

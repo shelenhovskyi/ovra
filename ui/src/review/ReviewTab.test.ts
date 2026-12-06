@@ -161,6 +161,15 @@ describe("a task's Review tab", () => {
     expect(Object.fromEntries(marks)).toEqual({ "plan.md": false, "README.md": true });
   });
 
+  it("shows a check that would run as the person whole, and runs the command seen on Run it", async () => {
+    const command = "pnpm test --reporter dot && node scripts/check-everything-in-the-project.mjs";
+    const { core } = await setup(review("r1", { check: { state: "asks", command } }));
+    expect(text("check-asks")).toContain(command);
+    named("Run it")?.click();
+    await settle();
+    expect(core.sent("review.run_check").map((c) => c.params)).toEqual([{ id: "r1", command }]);
+  });
+
   it("opens on the summary, walks the files with Alt+Down, marks one read, keeps with the keys once and undoes", async () => {
     const { core, task, workspace } = await setup(
       review("r1", {

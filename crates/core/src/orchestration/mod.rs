@@ -148,6 +148,9 @@ struct State {
     /// Each worker's latest check before review ([`check`]); not saved.
     checks: BTreeMap<SessionId, check::Run>,
     checks_made: u64,
+    /// Checks the person let run without a sandbox, per project, as the
+    /// words they run ([`check`]); for this run of Ovra.
+    checks_allowed: BTreeSet<(ProjectId, Vec<String>)>,
     /// Each project's latest passed check times ([`check`]).
     check_times: BTreeMap<ProjectId, check::Times>,
     /// Each project's copy made ahead ([`ready`]).

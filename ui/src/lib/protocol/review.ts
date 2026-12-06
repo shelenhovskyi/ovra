@@ -118,8 +118,11 @@ export type Behind = {
   merges?: boolean;
 };
 
-/** `not_run`: it could not run here (no sandbox for it, for example); `detail` says why. */
-export type ReviewCheckState = "running" | "passed" | "failed" | "not_run";
+/**
+ * `not_run`: it could not run here (no sandbox for it, for example); `detail` says why.
+ * `asks`: it would run on this computer as the person and waits for `review.run_check` with its command.
+ */
+export type ReviewCheckState = "running" | "passed" | "failed" | "not_run" | "asks";
 
 /** One run of the project's check (`.ovra/check.json`); its output comes from `review.check_log`. */
 export type ReviewCheck = {
@@ -220,7 +223,7 @@ export type ReviewRequest =
   /** The last lines of the item's check output. */
   | { method: "review.check_log"; params: { id: ReviewId } }
   /** Runs the project's check again for an open item (once its agent's turn ends). Answers `ok`. */
-  | { method: "review.run_check"; params: { id: ReviewId } }
+  | { method: "review.run_check"; params: { id: ReviewId; command?: string } }
   /** What the agent's changes do to the project's tests and checks. */
   | { method: "review.warnings"; params: { id: ReviewId } }
   /**

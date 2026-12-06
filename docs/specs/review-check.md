@@ -43,7 +43,14 @@ finds out only after Keep.
   without one (macOS with its sandbox off), it runs there with the
   person's rights, as the agent's own commands do at Auto
   (`docs/specs/auto-level.md`, default 2). Each run is an Activity line
-  ("Check ran", its command).
+  ("Check ran", its command). Agents can write `.ovra/check.json` and what
+  it runs, so for a task below Auto the check first `asks`: the review
+  shows the whole command ("The check runs on this computer as you, with
+  no sandbox") with Run it, which sends `review.run_check` with the
+  command seen. That command then runs by itself in that project for the
+  rest of this run of Ovra; a changed command asks again, and a command
+  with hidden characters cannot be let run (owner 2026-12-06). Not from
+  the phone.
 - **A person's own agents.** A session the person started (one agent here,
   in the main checkout, or one agent in its own copy) has nobody to ask for
   review: its check runs when a turn ends with changes by the agent that no

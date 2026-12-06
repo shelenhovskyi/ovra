@@ -658,13 +658,16 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
             let lines = super::check::log(core, &entry.session, &id)?;
             Ok(Response::Review(ReviewResponse::CheckLog { lines }))
         }
-        ReviewRequest::RunCheck { id } => {
+        ReviewRequest::RunCheck { id, command } => {
             let entry = find(core, &id)?;
             check_open(&entry)?;
             if super::tasks::cleaned(core, &entry.session) {
                 return Err(conflict("this agent's copy was removed"));
             }
-            super::check::start(core, &entry).await;
+            match command {
+                Some(seen) => super::check::allow(core, &entry, &seen).await?,
+                None => super::check::start(core, &entry).await,
+            }
             Ok(Response::Ok(OkResponse::Ok))
         }
         ReviewRequest::Warnings { id } => {

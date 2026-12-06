@@ -276,6 +276,10 @@ pub(super) async fn start(core: &Core, entry: &Entry) {
             *s.status() == AgentStatus::Idle || s.status().is_ended()
         })
         .unwrap_or(true);
+    let asks = match &def {
+        Ok(Some(def)) => must_ask(core, entry, def),
+        _ => false,
+    };
     let cleared = if !matches!(def, Ok(Some(_))) {
         let saved = match &def {
             Err(_) => Some(Saved {
@@ -313,6 +317,16 @@ pub(super) async fn start(core: &Core, entry: &Entry) {
         };
         let (new, launch_now) = match def {
             Ok(None) => (None, None),
+            Ok(Some(def)) if asks => {
+                let command = def.command.join(" ");
+                let asks = ReviewCheckState::Asks;
+                let detail =
+                    Some("it would run on this computer as you, with no sandbox".to_owned());
+                (
+                    Some(run(command, asks, detail, VecDeque::new(), def.found, None)),
+                    None,
+                )
+            }
             Ok(Some(def)) => {
                 let command = def.command.join(" ");
                 let found = def.found;
@@ -354,6 +368,71 @@ pub(super) async fn start(core: &Core, entry: &Entry) {
     if let Some((def, generation)) = launch_now {
         launch(core, entry, def, generation);
     }
+}
+
+/// Whether `def` would run for `entry` on this computer as the person, with
+/// no sandbox, for a task below Auto, and the person has not let it run in
+/// this project yet (`docs/specs/review-check.md`, "Without a sandbox").
+/// Agents can write `.ovra/check.json` and what it runs, so below Auto the
+/// person sees the command once first.
+fn must_ask(core: &Core, entry: &Entry, def: &Def) -> bool {
+    if !crate::servers::steps_run_bare(core) {
+        return false;
+    }
+    let level = core
+        .sessions()
+        .find(&entry.session, |s| s.info().access)
+        .ok()
+        .flatten();
+    if level.is_some_and(crate::protocol::policy::AccessLevel::outside_sandbox) {
+        return false;
+    }
+    let state = core.orchestration_state();
+    let allowed = state
+        .lock()
+        .checks_allowed
+        .contains(&(entry.project.clone(), def.command.clone()));
+    !allowed
+}
+
+/// Lets the check `seen` run without a sandbox in `entry`'s project, when it
+/// is the project's check now; then runs it as [`start`] does.
+pub(super) async fn allow(core: &Core, entry: &Entry, seen: &str) -> Result<(), ProtocolError> {
+    let root = core.root(&entry.project)?;
+    let def = read(core.fs_service(), &root).await;
+    let Ok(Some(def)) = def else {
+        return Err(ProtocolError::new(
+            ErrorCode::Conflict,
+            "the project has no check to run now",
+        ));
+    };
+    if !shows_plainly(seen) {
+        return Err(ProtocolError::new(
+            ErrorCode::BadRequest,
+            "the check's command cannot be shown plainly: change it in .ovra/check.json",
+        ));
+    }
+    if def.command.join(" ") != seen {
+        return Err(ProtocolError::new(
+            ErrorCode::Conflict,
+            "the check changed since you saw it: look at it again",
+        ));
+    }
+    core.orchestration_state()
+        .lock()
+        .checks_allowed
+        .insert((entry.project.clone(), def.command));
+    start(core, entry).await;
+    Ok(())
+}
+
+/// Whether `command` reads as it runs: no control, bidirectional or
+/// invisible characters that could hide part of it.
+fn shows_plainly(command: &str) -> bool {
+    !command.chars().any(|c| {
+        c.is_control()
+            || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
+    })
 }
 
 /// Runs `def` for `entry` in the background as run `generation`.
@@ -571,7 +650,8 @@ fn changed(core: &Core, entry: &Entry) {
     });
 }
 
-/// What `entry`'s item shows of its latest check: a run in progress, else
+/// What `entry`'s item shows of its latest check: a run in progress or one
+/// that asks the person, else
 /// the saved result, stale when the workspace's look `now` is not the one
 /// it judged.
 pub(super) async fn view(
@@ -582,11 +662,9 @@ pub(super) async fn view(
     {
         let state = core.orchestration_state();
         let guard = state.lock();
-        if let Some(run) = guard
-            .checks
-            .get(&entry.session)
-            .filter(|r| r.review == entry.id && r.unfinished())
-        {
+        if let Some(run) = guard.checks.get(&entry.session).filter(|r| {
+            r.review == entry.id && (r.unfinished() || r.state == ReviewCheckState::Asks)
+        }) {
             return Some(Box::new(ReviewCheck {
                 state: run.state,
                 command: run.command.clone(),

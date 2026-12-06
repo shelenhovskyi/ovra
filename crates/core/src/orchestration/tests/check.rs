@@ -157,11 +157,32 @@ async fn without_a_sandbox_the_check_runs_where_pods_may() {
     let me = worker(&f, &mut rx).await;
     let mut audit = f.core.subscribe();
     assert!(f.core.request_review(&me, None, "done").await.is_ok());
-    let done = settled(&f.core, &mut rx).await.map(|c| c.state);
+    // Below Auto the person sees the command first: nothing ran.
+    let asks = settled(&f.core, &mut rx)
+        .await
+        .map(|c| (c.state, c.command));
+    assert_eq!(
+        asks,
+        Some((ReviewCheckState::Asks, "just check".to_owned()))
+    );
+    assert_eq!(f.dev.setups.lock().map(|s| s.len()).unwrap_or(1), 0);
+    for other in ["just  check", "just check --fix", "just\u{202e} check"] {
+        let run = json!({"method": "review.run_check", "params": {"id": "r1", "command": other}});
+        assert!(call(&f.core, run).await.is_err(), "{other}");
+    }
+    let run =
+        json!({"method": "review.run_check", "params": {"id": "r1", "command": "just check"}});
+    ok(&f.core, run).await;
+    let done = passes(&f, &mut rx, 1).await.map(|c| c.state);
+    assert_eq!(done, Some(ReviewCheckState::Passed));
+    // Let once, it runs by itself from then on.
+    let again = json!({"method": "review.run_check", "params": {"id": "r1"}});
+    ok(&f.core, again).await;
+    let done = passes(&f, &mut rx, 2).await.map(|c| c.state);
     assert_eq!(done, Some(ReviewCheckState::Passed));
     let setups = f.dev.setups.lock().map(|s| s.clone()).unwrap_or_default();
     assert!(
-        matches!(&setups[..], [(pod, _)] if pod.unsandboxed),
+        matches!(&setups[..], [(a, _), (b, _)] if a.unsandboxed && b.unsandboxed),
         "{setups:?}"
     );
     // Activity shows what ran.
@@ -180,6 +201,25 @@ async fn without_a_sandbox_the_check_runs_where_pods_may() {
     };
     let ran = tokio::time::timeout(std::time::Duration::from_secs(2), ran).await;
     assert_eq!(ran.ok().flatten().as_deref(), Some("just check"));
+}
+
+#[tokio::test]
+async fn without_a_sandbox_a_task_at_auto_runs_the_check_unasked() {
+    let mut dev = FakeDevServers::default();
+    dev.no_sandbox = true;
+    let f = checked_on(
+        Some(r#"{"command": ["just", "check"]}"#),
+        ScriptedAgent::new(say()),
+        dev,
+    )
+    .await;
+    let mut rx = f.core.subscribe();
+    let me = worker(&f, &mut rx).await;
+    let set = json!({"method": "agents.set_access", "params": {"session": "s2", "level": "auto"}});
+    ok(&f.core, set).await;
+    assert!(f.core.request_review(&me, None, "done").await.is_ok());
+    let done = passes(&f, &mut rx, 1).await.map(|c| c.state);
+    assert_eq!(done, Some(ReviewCheckState::Passed));
 }
 
 #[tokio::test]
