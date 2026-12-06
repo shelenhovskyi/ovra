@@ -345,10 +345,16 @@ async fn agents_start_their_own_and_ask_before_using_a_running_one() {
         code(core.simulator_shutdown(&mine, &iphone()).await),
         Err(ErrorCode::Forbidden)
     );
-    assert_eq!(code(core.simulator_shutdown(&mine, &ipad).await), Ok(()));
+    // Given to p2, the iPad is no longer p1's agents' to stop either.
     assert_eq!(
-        code(core.simulator_screenshot(&theirs, &ipad).await),
-        Err(ErrorCode::Conflict)
+        code(core.simulator_shutdown(&mine, &ipad).await),
+        Err(ErrorCode::Forbidden)
+    );
+    // A research session neither stops nor boots one.
+    let reader = agent_in(&core, true, "p2").await;
+    assert_eq!(
+        code(core.simulator_shutdown(&reader, &ipad).await),
+        Err(ErrorCode::Forbidden)
     );
     // Each agent taps in its own screenshot's pixels.
     let other = ToolCaller {

@@ -87,6 +87,11 @@ impl State {
         match project {
             Some(project) => {
                 shared.insert(device.clone(), project.clone());
+                drop(shared);
+                // Given to another project, it is no longer the booting
+                // project's agents' to shut down.
+                self.agents_booted()
+                    .retain(|d, p| d != device || p == project);
             }
             None => {
                 shared.remove(device);
@@ -371,7 +376,9 @@ impl Core {
             return Ok(());
         }
         let state = self.simulator_state();
-        if state.agents_booted().get(device) != Some(&caller.project) {
+        let booted_by_us = state.agents_booted().get(device) == Some(&caller.project);
+        let ours = state.shared().get(device) == Some(&caller.project);
+        if !(booted_by_us && ours) {
             return Err(ProtocolError::new(
                 ErrorCode::Forbidden,
                 format!(
