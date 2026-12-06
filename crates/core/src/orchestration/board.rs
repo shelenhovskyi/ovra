@@ -1599,7 +1599,7 @@ fn check_settings(changes: &[SettingsChange]) -> Result<()> {
                     return Err(bad("a rule is plain text"));
                 }
             }
-            SettingsChange::Site { site } => {
+            SettingsChange::Site { site, .. } => {
                 if crate::netproxy::parse_host(&site.host).as_deref() != Ok(site.host.as_str()) {
                     return Err(bad("a site is a lowercase host name or a public address"));
                 }

@@ -6,6 +6,7 @@
 import type { BoardEntry, Choices, SessionId, TaskId } from "../lib/protocol";
 import type { AllowedHost } from "../lib/protocol/netproxy";
 import type { Need } from "../needs/queue";
+import { IN_BROWSER } from "../requests/changes";
 
 /** One question as its row reads it. */
 export type Row = {
@@ -166,7 +167,7 @@ export function answeredByYou(
       if (later) continue;
       const settings = question.body.settings ?? [];
       // A site for the task's browser alone ends with the task: only the project's list has an Undo.
-      const applied = entry.body.text.startsWith("Applied:") && !entry.body.text.includes("in this task's browser");
+      const applied = entry.body.text.startsWith("Applied:") && !entry.body.text.includes(IN_BROWSER);
       const sites =
         applied && settings.length > 0 && settings.every((c) => c.key === "site")
           ? settings.flatMap((c) => (c.key === "site" ? [c.site] : []))

@@ -129,6 +129,9 @@ group("a settings request", () => {
     expect(hosts).toEqual([{ host: "docs.rs" }]);
     await apply(transport, session, [{ key: "site", site: { host: "registry.npmjs.org" } }], true);
     expect(hosts).toEqual([{ host: "docs.rs" }, { host: "registry.npmjs.org" }]);
+    // A site the agent's commands need goes on the project's list on Apply itself.
+    await apply(transport, session, [{ key: "site", site: { host: "pypi.org" }, commands: true }]);
+    expect(hosts.map((h) => h.host)).toEqual(["docs.rs", "registry.npmjs.org", "pypi.org"]);
     // The model changes; the task's effort stays.
     const level = sent.find((r) => r.method === "agents.set_level");
     expect(level?.params).toEqual({ session: "s1", level: { model: "sonnet", effort: "high", context: undefined } });

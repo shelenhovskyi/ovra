@@ -537,7 +537,7 @@ impl NetProxy for NetProxies {
                 // Never the session's secrets: a page could read what they add.
                 bound: None,
                 grants: tokio::sync::watch::Sender::new(running.net.grants.borrow().clone()),
-                tunnels_only: false,
+                tunnels_only: running.net.tunnels_only,
             });
             let task = tokio::spawn(accept(
                 listener,

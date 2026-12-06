@@ -535,6 +535,17 @@ pub(crate) fn unreachable(
     url: &str,
     err: ProtocolError,
 ) -> ProtocolError {
+    let at = origin(url);
+    if err.code == ErrorCode::Forbidden && navigation::waits(core, session, &at) {
+        return ProtocolError::new(
+            ErrorCode::Conflict,
+            format!(
+                "The person has not answered yet: a card in the task asks them to let your browser \
+                 open {at}. This is not a denial. Work on what does not need the page, or end your \
+                 turn; open it again once they answer."
+            ),
+        );
+    }
     let tunnel = [
         "ERR_TUNNEL_CONNECTION_FAILED",
         "ERR_PROXY_CONNECTION_FAILED",
@@ -542,37 +553,26 @@ pub(crate) fn unreachable(
     if !tunnel.iter().any(|t| err.message.contains(t)) {
         return err;
     }
-    let host = origin(url);
-    let host = host.split_once("://").map_or(host.as_str(), |(_, h)| h);
-    let host = host
-        .rsplit_once(':')
-        .map_or(host, |(h, _)| h)
-        .to_ascii_lowercase();
-    let why = {
+    // The netproxy names what it refused as `host:port`.
+    let at = site_of(&origin(url)).map(|s| format!("{}:{}", s.host, s.port.unwrap_or(443)));
+    let why = at.and_then(|at| {
         let st = core.browser_state().lock();
-        st.sessions.get(session).and_then(|pages| {
-            pages
-                .refused
-                .iter()
-                .rev()
-                .find(|(at, _)| at.rsplit_once(':').map_or(at.as_str(), |(h, _)| h) == host)
-                .cloned()
-        })
-    };
+        let pages = st.sessions.get(session)?;
+        pages.refused.iter().rev().find(|(h, _)| *h == at).cloned()
+    });
     let said = match why {
-        Some((at, why)) if why.contains("allowlist") => format!(
-            "Ovra's network filter refused {at}: {why}. Opening it asks the person to allow the site for your browser; \
-             the internet connection is fine."
+        Some((at, why)) if why.contains("loopback, private or link-local") => format!(
+            "Ovra's network filter refused {at}: {why}. On this network the name points to this \
+             machine or the local network, which agents never reach; the internet connection is \
+             not the problem."
         ),
         Some((at, why)) => format!(
-            "Ovra's network filter refused {at}: {why}. On this network the name points to this machine or the \
-             local network, which agents never reach; the internet connection is not the problem."
+            "Ovra's network filter refused {at}: {why}. Ask the person for the site with \
+             request_settings_change; the internet connection is not the problem."
         ),
-        None => {
-            "The site could not be reached from this computer: its name did not resolve or the \
-                 network did not answer. Ovra's network filter did not refuse it."
-                .to_owned()
-        }
+        None => "The site could not be reached from this computer: its name did not resolve or \
+                 the network did not answer. Ovra's network filter did not refuse it."
+            .to_owned(),
     };
     ProtocolError::new(err.code, format!("{} {said}", err.message))
 }

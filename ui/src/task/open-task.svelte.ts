@@ -517,21 +517,25 @@ export class OpenTask {
     return role?.kind === "coordinator" ? role.task : null;
   });
   /**
-   * What the open lead asked on cards with buttons: its settings requests and
-   * its questions with options or an action, open or answered, and the sites its
-   * browser waits to open. Its answers' Needs you leaves these out. A plain
-   * question is not one: the core puts the lead's own Needs you on the board as one.
+   * What the open lead asked on cards with buttons: its open settings requests
+   * and questions with options or an action, the sites of the ones answered (a
+   * Needs you item about one is that card again), and the sites its browser
+   * waits to open. Its answers' Needs you leaves these out. A plain question is
+   * not one: the core puts the lead's own Needs you on the board as one.
    */
   readonly asks = $derived.by((): string[] => {
     const id = this.current?.id;
     if (!id) return [];
     const sites = this.#d.browsers.asks.filter((a) => a.session === id).map((a) => a.origin);
-    const entries = this.board ? (this.#d.boards.entries.get(this.board) ?? []) : [];
+    const { boards } = this.#d;
+    const entries = this.board ? (boards.entries.get(this.board) ?? []) : [];
+    const open = new Set(this.board ? boards.openForPerson(this.board).map((e) => e.id) : []);
     const carded = entries.flatMap((e) => {
       if (e.author.kind !== "coordinator" || e.body.kind !== "question") return [];
       const { text, title, options, done, settings } = e.body;
-      if (!settings?.length && !options?.length && !done) return [];
       const hosts = (settings ?? []).flatMap((c) => (c.key === "site" ? [c.site.host] : []));
+      if (!open.has(e.id)) return hosts;
+      if (!settings?.length && !options?.length && !done) return [];
       return [[title ?? "", text, ...hosts].join(" ")];
     });
     return [...carded, ...sites];

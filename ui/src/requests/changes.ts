@@ -40,11 +40,13 @@ export function requestTitle(changes: readonly SettingsChange[], now: Now): stri
 
 /** What allowing a site for the whole project risks. */
 export const WIDE_RISK = "Commands in every task of this project can then reach it.";
+/** How a site for the asking task's browser alone is said: its Applied answer has no Undo. */
+export const IN_BROWSER = "in this task's browser";
 
 /**
  * A change in Settings' words, with the risk sentence when it loosens security. A site goes to
- * the asking task's browser alone unless `wide` (owner's Mac check, 2026-12-06): the whole
- * project's list is the card's second choice.
+ * the asking task's browser alone unless its commands need it or `wide` (owner's Mac check,
+ * 2026-12-06): for a browser's site the whole project's list is the card's second choice.
  */
 export function describe(change: SettingsChange, now: Now, wide = false): ChangeLine {
   switch (change.key) {
@@ -65,9 +67,9 @@ export function describe(change: SettingsChange, now: Now, wide = false): Change
       };
     case "site": {
       const site = change.site.port === undefined ? change.site.host : `${change.site.host}:${change.site.port}`;
-      return wide
+      return wide || change.commands
         ? { text: `Network: allow ${site}`, risk: WIDE_RISK }
-        : { text: `Network: allow ${site} in this task's browser`, risk: null };
+        : { text: `Network: allow ${site} ${IN_BROWSER}`, risk: null };
     }
     case "model":
       return { text: `This task's model: ${MODEL_NAMES[change.model]}`, risk: null };
@@ -161,7 +163,7 @@ async function applyOne(
       return;
     }
     case "site": {
-      if (!wide) {
+      if (!wide && !change.commands) {
         await transport.call({ method: "browser.allow_site", params: { session: session.id, site: change.site } });
         return;
       }

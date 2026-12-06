@@ -55,7 +55,7 @@ let error = $state<string | null>(null);
 const now = $derived({ session, newTasks: policy.rules ? policy.newTasks : null, here: computer.here });
 const lines = $derived(changes.map((change) => describe(change, now)));
 /** A site goes to the task's browser alone; the whole project's list is the second choice. */
-const sites = $derived(changes.some((c) => c.key === "site"));
+const sites = $derived(changes.some((c) => c.key === "site" && !c.commands));
 
 /** Only calls Claude's check stopped: the buttons say what they do to that call. */
 const once = $derived(changes.every((c) => c.key === "once"));

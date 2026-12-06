@@ -132,8 +132,13 @@ pub enum SettingsChange {
     /// A rule added to the project's rules; its `from_approval` and
     /// `added_ms` are the core's.
     Rule { rule: Box<PolicyRule> },
-    /// A host added to the project's network list.
-    Site { site: AllowedHost },
+    /// A site: for the asking task's browser alone, or with `commands` on
+    /// the project's network list, which its commands need.
+    Site {
+        site: AllowedHost,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        commands: bool,
+    },
     /// The asking task's model.
     Model { model: AgentModel },
     /// The asking task's effort.

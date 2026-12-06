@@ -426,6 +426,25 @@ async fn a_site_allowed_for_the_browser_loads_without_another_ask() {
     let upper = json!({"method": "browser.allow_site", "params": {
         "session": "s1", "site": {"host": "Example.com"}}});
     assert_eq!(code(call(&f.core, upper).await), ErrorCode::BadRequest);
+    // A task that ended takes no more answers: its browser state stays gone.
+    let mut rx = f.core.subscribe();
+    ok(
+        &f.core,
+        json!({"method": "agents.stop", "params": {"session": "s1"}}),
+    )
+    .await;
+    let s1 = crate::protocol::agents::SessionId("s1".into());
+    while !f
+        .core
+        .sessions()
+        .find(&s1, |s| s.info().status.is_ended())
+        .unwrap_or(true)
+    {
+        next(&mut rx, Some).await;
+    }
+    let late = json!({"method": "browser.allow_site", "params": {
+        "session": "s1", "site": {"host": "example.org"}}});
+    assert_eq!(code(call(&f.core, late).await), ErrorCode::Conflict);
     // The person's Apply, in the log as their Allow.
     insta::assert_json_snapshot!(navigations(&f), @r#"
     [
@@ -481,6 +500,20 @@ async fn a_page_that_could_not_load_names_the_netproxys_reason() {
         said.contains("internet connection is not the problem"),
         "{said}"
     );
+    // Another port's refusal is not this one's; a wrong port is no local address.
+    super::refused(
+        &f.core,
+        &s1,
+        "example.com:80",
+        "port 80 is not allowed for this host",
+    );
+    let said = super::unreachable(&f.core, &s1, "https://example.com/", failed()).message;
+    assert!(said.contains("refused example.com:443"), "{said}");
+    let at80 = || ProtocolError::new(ErrorCode::Internal, "net::ERR_TUNNEL_CONNECTION_FAILED");
+    let said = super::unreachable(&f.core, &s1, "http://example.com/", at80()).message;
+    assert!(said.contains("port 80 is not allowed"), "{said}");
+    assert!(said.contains("Ask the person for the site"), "{said}");
+    assert!(!said.contains("local network"), "{said}");
     let other = ProtocolError::new(
         ErrorCode::Internal,
         "could not load x: net::ERR_NAME_NOT_RESOLVED",
@@ -492,7 +525,7 @@ async fn a_page_that_could_not_load_names_the_netproxys_reason() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_navigation_nobody_answers_is_refused_in_time() {
+async fn a_navigation_nobody_answers_waits_on_the_card_and_opens_after_the_answer() {
     let f = fx(true).await;
     // Not a grant: no server runs on that port, and `localhost.` is not `localhost`.
     for url in ["http://localhost:5173/", "http://localhost.:5173/"] {
@@ -502,8 +535,26 @@ async fn a_navigation_nobody_answers_is_refused_in_time() {
             "{url}"
         );
     }
-    let by: Vec<_> = navigations(&f).iter().map(|n| n["by"].clone()).collect();
-    assert_eq!(by, [json!("no_answer"), json!("no_answer")]);
+    // The agent hears that the person has not answered, not a denial, and the card stays.
+    let caller = crate::services::ToolCaller {
+        session: crate::protocol::agents::SessionId("s1".into()),
+        project: ProjectId("p1".into()),
+        role: crate::services::ToolRole::Worker,
+    };
+    let waiting = f
+        .core
+        .browser_open(&caller, "https://example.com/".into(), None)
+        .await;
+    let message = waiting.as_ref().err().map(|e| (e.code, e.message.clone()));
+    assert!(
+        matches!(&message, Some((ErrorCode::Conflict, m)) if m.contains("has not answered yet")),
+        "{message:?}"
+    );
+    assert!(navigations(&f).is_empty(), "no answer is no denial");
+    let answer = json!({"method": "browser.answer_navigation", "params": {
+        "page": "pg3", "origin": "https://example.com", "allow": true}});
+    ok(&f.core, answer).await;
+    assert!(open(&f.core, "https://example.com/").await.is_ok());
 }
 
 #[tokio::test]

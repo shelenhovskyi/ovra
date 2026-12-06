@@ -53,7 +53,8 @@ export type SettingsChange =
   /** Never `auto`, `full_access` or `bypass`. */
   | { key: "new_tasks_access"; level: AccessLevel }
   | { key: "rule"; rule: PolicyRule }
-  | { key: "site"; site: AllowedHost }
+  /** For the asking task's browser alone, or with `commands` on the project's network list. */
+  | { key: "site"; site: AllowedHost; commands?: boolean }
   | { key: "model"; model: AgentModel }
   | { key: "effort"; effort: AgentEffort }
   | { key: "agent_limit"; limit: number }

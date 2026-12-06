@@ -234,7 +234,7 @@ export function needsItems(body: string): NeedsItem[] {
 
 /** Words too common to tell two asks apart, and the words every permission ask uses. */
 const COMMON = new Set(
-  "about after allow allowed approve adding again asked before could from have into just like list need needs once only page please should site that their them then there these this through want what when which will with would your".split(
+  "about after allow allowed http https approve adding again asked before could from have into just like list need needs once only page please should site that their them then there these this through want what when which will with would your".split(
     " ",
   ),
 );

@@ -474,6 +474,7 @@ mod tests {
             serde_json::json!({"method": "browser.input", "params": {"page": "pg1", "event": {"kind": "key_up", "key": "Enter", "code": "Enter", "modifiers": 0}}}),
             serde_json::json!({"method": "browser.pick", "params": {"page": "pg1", "x": 3, "y": 4, "up": 1}}),
             serde_json::json!({"method": "browser.answer_navigation", "params": {"page": "pg1", "origin": "https://example.com", "allow": false}}),
+            serde_json::json!({"method": "browser.allow_site", "params": {"session": "s1", "site": {"host": "example.com", "port": 443}}}),
             serde_json::json!({"method": "browser.shots", "params": {"session": "s1"}}),
             serde_json::json!({"method": "browser.shot", "params": {"session": "s1", "id": 2}}),
         ];

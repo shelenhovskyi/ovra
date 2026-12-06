@@ -168,3 +168,14 @@ it("leaves out a Needs you item that an Ovra card already asks, and keeps the ot
   expect(reportSections(one, ["Which test runner should the project use?"])?.sections).toHaveLength(1);
   expect(reportSections(one)?.sections).toHaveLength(1);
 });
+
+it("keeps a Needs you item that names a card's host but asks something else", () => {
+  const text = "Done.\n\n## Needs you\n\n1. Review the release notes before I publish them to the team.";
+  // An answered site card leaves only its host: an item about that host alone is that card again.
+  expect(reportSections(text, ["example.com"])?.sections).toHaveLength(1);
+  const site = "Done.\n\n## Needs you\n\n1. Allow example.com for the browser.";
+  expect(reportSections(site, ["example.com"])?.sections).toEqual([]);
+  // A full origin shares no words through its scheme.
+  const other = "Done.\n\n## Needs you\n\n1. Pick the https certificate the server should use.";
+  expect(reportSections(other, ["https://example.com"])?.sections).toHaveLength(1);
+});

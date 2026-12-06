@@ -1,8 +1,11 @@
 //! Which origins a session's browser may load. A granted server of the
 //! session (`http://localhost:P` or `http://127.0.0.1:P` while its grant
 //! holds) loads at once; any other origin asks the person once per session
-//! and waits for `browser.answer_navigation`, refused when nobody answers
-//! in time. Every answer is kept for the session and audited.
+//! and waits a little for `browser.answer_navigation`. Without an answer by
+//! then the navigation is refused but the ask stays on the person's card:
+//! the agent hears that the person has not answered yet, not a denial, and
+//! opens the page again once they answer. Every answer is kept for the
+//! session and audited.
 
 use std::time::Duration;
 
@@ -17,9 +20,10 @@ use crate::protocol::{ErrorCode, ProtocolError};
 
 use super::{Result, emit_pages, page_not_found};
 
-/// How long a navigation waits for the person (the browser itself waits
-/// longer).
-pub(super) const ASK_TIMEOUT: Duration = Duration::from_secs(120);
+/// How long a navigation waits for the person before the agent hears that
+/// the card still waits (owner's Mac check, 2026-12-06: two minutes of
+/// waiting looked like a slow agent).
+pub(super) const ASK_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Whether the session's browser may load `origin` (`scheme://host[:port]`).
 pub(super) async fn decide(
@@ -91,17 +95,8 @@ async fn ask(
         Ok(Ok(answer)) => answer.unwrap_or(false),
         // The session ended: its asks went with it.
         Ok(Err(_)) => false,
-        Err(_) => {
-            let gave_up = first && {
-                let mut st = core.browser_state().lock();
-                let pages = st.sessions.get_mut(session);
-                pages.is_some_and(|p| p.asks.remove(&asked).is_some())
-            };
-            if gave_up {
-                audit(core, session, asked, false, NavigationBy::NoAnswer);
-            }
-            false
-        }
+        // Not answered yet: the ask stays on the card, for the next try.
+        Err(_) => false,
     }
 }
 
@@ -151,7 +146,15 @@ pub(super) fn allow_site(core: &Core, session: &SessionId, site: AllowedHost) ->
             "a site is a lowercase host name or a public address and a port",
         ));
     }
-    core.sessions().find(session, |_| ())?;
+    let ended = core
+        .sessions()
+        .find(session, |s| s.info().status.is_ended())?;
+    if ended {
+        return Err(ProtocolError::new(
+            ErrorCode::Conflict,
+            "the session has ended",
+        ));
+    }
     let host = if site.host.contains(':') {
         format!("[{}]", site.host)
     } else {
@@ -186,6 +189,15 @@ pub(super) fn allow_site(core: &Core, session: &SessionId, site: AllowedHost) ->
         audit(core, session, (false, origin), true, NavigationBy::Person);
     }
     Ok(())
+}
+
+/// Whether the person's card for opening `origin` in `session`'s browser
+/// still waits for an answer.
+pub(super) fn waits(core: &Core, session: &SessionId, origin: &str) -> bool {
+    let st = core.browser_state().lock();
+    st.sessions
+        .get(session)
+        .is_some_and(|p| p.asks.contains_key(&(false, origin.to_owned())))
 }
 
 /// Ends the session's browser and refuses what its pages wait for.
