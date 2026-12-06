@@ -366,3 +366,17 @@ async fn a_refused_call_leaves_every_parts_copy_as_it_was() {
     let items = items.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(items[0].state, ReviewState::Approved);
 }
+
+#[tokio::test]
+async fn a_lead_cannot_keep_what_the_check_before_keep_did_not_pass() {
+    let f = fx(say()).await;
+    ok(
+        &f.core,
+        json!({"method": "team.set_steps", "params": {"project": "p1", "steps": {"checks": "gone"}}}),
+    )
+    .await;
+    ready(&f).await;
+    lead_hears(&f, "keep w", MessageFrom::Person).await;
+    refused(settle(&f, "s2", Settle::Keep).await);
+    assert_eq!(f.wt.files(ROOT).get("b.rs"), None);
+}

@@ -36,6 +36,8 @@ pub(super) struct Running {
     template: String,
     /// The item's files as the check read them ([`review::listed`]).
     files: Option<String>,
+    /// Its turn ended; it holds the item until its answer is recorded.
+    finishing: bool,
 }
 
 /// How a check ended, on which files.
@@ -158,6 +160,7 @@ async fn start(
                 part: entry.session.clone(),
                 template: part.template.clone(),
                 files: files.clone(),
+                finishing: false,
             },
         );
         (task, name, claim)
@@ -218,7 +221,17 @@ async fn start(
             Gate::Waits
         }
         Err(e) => {
+            // The part worked again meanwhile: nothing to record.
+            let mine = core
+                .orchestration_state()
+                .lock()
+                .checkers
+                .get(&entry.id)
+                .is_some_and(|r| r.claim == claim);
             unclaim();
+            if !mine {
+                return Gate::Waits;
+            }
             refused(core, entry, e.message, files, before)
         }
     }
@@ -345,6 +358,32 @@ pub(super) fn start_waiting(core: &Core, only: Option<&SessionId>) {
     });
 }
 
+/// Whether `entry` may be kept as its `files` are now: the project sets no
+/// check before Keep, or one found nothing in these very files. Starts
+/// nothing.
+pub(super) fn passed(core: &Core, entry: &review::Entry, files: Option<&String>) -> bool {
+    let set = core
+        .project_store()
+        .agent_settings()
+        .map(|s| {
+            s.team
+                .get(&entry.project)
+                .is_some_and(|t| t.checks.is_some())
+        })
+        .unwrap_or(true);
+    if !set {
+        return true;
+    }
+    let state = core.orchestration_state();
+    let guard = state.lock();
+    !guard.checkers.contains_key(&entry.id)
+        && files.is_some()
+        && guard
+            .checked
+            .get(&entry.id)
+            .is_some_and(|c| c.found == Found::Nothing && c.files.as_ref() == files)
+}
+
 /// Whether a check of `review` runs: Keep waits for it.
 pub(super) fn running(state: &super::State, review: &ReviewId) -> bool {
     state.checkers.contains_key(review)
@@ -363,12 +402,15 @@ pub(super) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
     let done = {
         let state = core.orchestration_state();
         let mut guard = state.lock();
-        let id = guard
+        // It stays claimed until [`finish`] recorded its answer.
+        guard
             .checkers
-            .iter()
-            .find(|(_, r)| r.session.as_ref() == Some(session))
-            .map(|(id, _)| id.clone());
-        id.and_then(|id| guard.checkers.remove(&id).map(|r| (id, r)))
+            .iter_mut()
+            .find(|(_, r)| r.session.as_ref() == Some(session) && !r.finishing)
+            .map(|(id, r)| {
+                r.finishing = true;
+                (id.clone(), r.clone())
+            })
     };
     let research = core
         .sessions()
@@ -397,15 +439,40 @@ fn finish(core: &Core, session: &SessionId, status: &AgentStatus, id: ReviewId, 
     };
     let core = core.clone();
     runtime.spawn(async move {
-        let Ok(entry) = review::find(&core, &id) else {
+        // Its claim goes in the same lock as its answer is recorded, so no
+        // other check of these files starts in between.
+        let release = |record: Option<Checked>| {
+            let state = core.orchestration_state();
+            let mut guard = state.lock();
+            if guard
+                .checkers
+                .get(&id)
+                .is_some_and(|r| r.claim == run.claim)
+            {
+                guard.checkers.remove(&id);
+                if let Some(record) = record {
+                    // A problem found in these files stands.
+                    let stands = guard
+                        .checked
+                        .get(&id)
+                        .is_some_and(|c| c.files == record.files && c.found == Found::Problems);
+                    if !stands {
+                        guard.checked.insert(id.clone(), record);
+                    }
+                }
+            }
+        };
+        let open = review::find(&core, &id)
+            .ok()
+            .filter(|e| e.state == ReviewState::Open);
+        // Decided meanwhile: nothing is left to tell.
+        let Some(entry) = open else {
+            release(None);
             return;
         };
-        // Decided meanwhile: nothing is left to tell.
-        if entry.state != ReviewState::Open {
-            return;
-        }
         let now = review::listed(&core, &entry, None).await.ok().map(|l| l.1);
         if now.as_ref() != Some(&run.files) {
+            release(None);
             auto_keep::consider(&core, &run.part);
             return;
         }
@@ -415,13 +482,10 @@ fn finish(core: &Core, session: &SessionId, status: &AgentStatus, id: ReviewId, 
         } else {
             Found::Problems
         };
-        core.orchestration_state().lock().checked.insert(
-            id,
-            Checked {
-                found,
-                files: run.files,
-            },
-        );
+        release(Some(Checked {
+            found,
+            files: run.files.clone(),
+        }));
         if !clean {
             let name =
                 crate::provenance::escaped(&worker_name(&core, &run.part).unwrap_or_default());
@@ -497,17 +561,25 @@ fn worker_name(core: &Core, part: &SessionId) -> Option<String> {
         .map(|w| w.name.clone())
 }
 
+/// Tells `part`'s lead; a task without one shows it on its board, where
+/// the person reads the task.
 fn tell_lead(core: &Core, part: &SessionId, text: &str) {
-    let lead = {
+    let task = {
         let state = core.orchestration_state();
         let guard = state.lock();
         guard
             .tasks
             .iter()
-            .find(|t| !t.solo && t.workers.iter().any(|w| &w.session == part))
-            .map(|t| t.coordinator.clone())
+            .find(|t| t.workers.iter().any(|w| &w.session == part))
+            .map(|t| (t.solo, t.id.clone(), t.coordinator.clone()))
     };
-    let Some(lead) = lead else { return };
+    let Some((solo, task, lead)) = task else {
+        return;
+    };
+    if solo {
+        board::record(core, &task, text.to_owned());
+        return;
+    }
     // A lead that is stopping or gone simply misses the note.
     let _ = crate::agents::send(
         &core.agents_ctx(),
