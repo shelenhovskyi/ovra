@@ -227,3 +227,25 @@ fn where_saved_answers_do_not_count_the_offer_needs_them_turned_on() {
     let refused = offer(&Policy::default(), "Bash", &install, Path::new(WORK), None);
     assert!(!refused.needs_saved_answers && refused.exact.is_none());
 }
+
+#[test]
+fn an_mcp_tool_offers_itself_and_its_server_but_never_ovras_own() {
+    let offered = |tool: &str| {
+        let call = crate::fakes::tool(tool, json!({"x": 1})).call;
+        let offer = offer(
+            &Policy::default(),
+            tool,
+            &call,
+            Path::new(WORK),
+            Some(&proxy()),
+        );
+        let rule = |r: Option<PolicyRule>| r.map_or("-".to_owned(), |r| super::super::text(&r));
+        format!("{} / {}", rule(offer.exact), rule(offer.prefix))
+    };
+    assert_eq!(
+        offered("mcp__xcode__DeviceInteractionStartSession"),
+        "mcp__xcode__DeviceInteractionStartSession / mcp__xcode"
+    );
+    assert_eq!(offered("mcp__ovra__spawn_agent"), "- / -");
+    assert_eq!(offered("SomeNewTool"), "- / -");
+}

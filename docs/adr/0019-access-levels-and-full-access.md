@@ -172,3 +172,32 @@ loading a project's agent settings.
 
 Auto (`docs/specs/auto-level.md`) is the default level; see ADR 0032 for
 what it changes here.
+
+## Amended 2026-12-06: tools Ovra does not know
+
+Under the owner's standing principle (2026-12-05: do not impose security;
+allow what Claude's auto mode allows, put the rest behind a choice the
+person can make once), at Full access and at Auto before Claude's
+classifier decides:
+
+- **Another MCP server's tool that only reads runs unasked.** Its name's
+  first verb is a reading one (`get`, `list`, `read`, `search`, `find`,
+  `describe`, `show`, `view`, `lookup`, `inspect`, `count`), no word of it
+  may change something or hand out a key (`set`, `delete`, `send`,
+  `secret`, `token`, ...), and every text in its input, taken as a path,
+  passes the "Always asks" path checks (keys, Ovra's data, agents'
+  settings, stricter folders). The name is the server's own claim; a
+  server that lies about it is trusted as far as its install was.
+- **Any other MCP tool offers "Always allow"**: the tool
+  (`mcp__xcode__Build`), or every tool of its server (`mcp__xcode`,
+  Claude's syntax; never `mcp__ovra`). The rule is the project's, shown
+  and removed in Settings > Access > Rules.
+- **A Full access (or Auto) task counts the project's saved rules without
+  saved answers on**: the person already chose to run that task outside
+  any sandbox. Not across repositories, nor on a remote machine. Lower
+  levels keep `saved_answers` as before.
+- **The rest of the "Always asks" list never offers "Always allow"**, and
+  its reason on the card says it asks every time and why (keys, a push,
+  `gh`/`hub`/`glab`, `git clean -x`, Ovra's rules and agents' settings, a
+  command that leaves the folder, Perl's `<>`, shell startup files). A
+  folder rule keeps its own offer and points to Settings.

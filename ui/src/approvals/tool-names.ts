@@ -92,7 +92,7 @@ export function ovraToolAction(name: string, input: unknown): string | null {
 }
 
 /** `redmine` → `Redmine`; claude.ai's connectors (`claude_ai_Gmail`) lose their prefix. */
-function serverName(server: string): string {
+export function serverLabel(server: string): string {
   const words = server
     .replace(/^claude_ai_/, "")
     .replace(/[_-]+/g, " ")
@@ -105,5 +105,5 @@ export function mcpToolAction(tool: string): string | null {
   const [prefix, server, ...rest] = tool.split("__");
   const name = rest.join(" ").replace(/[_-]+/g, " ").trim();
   if (prefix !== "mcp" || !server || !name) return null;
-  return `Use ${name} (${serverName(server)})`;
+  return `Use ${name} (${serverLabel(server)})`;
 }

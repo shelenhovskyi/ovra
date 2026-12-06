@@ -17,6 +17,7 @@ import {
   USE_SIMULATOR_TOOL,
 } from "./describe";
 import { pathScopes } from "./scope";
+import { serverLabel } from "./tool-names";
 
 /** What a box asks about: a permission request, or a site the agent's browser wants to open. */
 export type Asked = { kind: "tool"; request: PermissionRequest } | { kind: "site"; ask: NavigationAsk };
@@ -142,8 +143,10 @@ export function identical(pending: readonly PermissionRequest[], request: Permis
 export type AlwaysOffer = {
   label: string;
   rule: PolicyRule;
-  /** The core's prefix rule for a command: a second choice in the menu, always named a prefix rule. */
+  /** The core's wider rule: a second choice in the menu (a command's prefix rule, every tool of an MCP server). */
   prefix: PolicyRule | null;
+  /** The menu's words for the two choices, when they are not a command's. */
+  menu?: { exact: string; wider: string; hint: string };
   /** One line beside it on what it means, or empty. */
   note: string;
   /**
@@ -187,6 +190,23 @@ export function alwaysOffer(request: PermissionRequest, where: string): AlwaysOf
   const push = request.tool === PUSH_TOOL && rule.match ? pushScope(rule.match) : null;
   if (push)
     return { label: `Always allow pushes to ${push.branches} on ${push.remote}`, rule, prefix: null, note: "", optIn };
+  const server = mcpServer(rule.tool);
+  if (server !== null && rule.tool === request.tool) {
+    const wider = request.always_prefix?.tool === `mcp__${server}` ? request.always_prefix : null;
+    const name = serverLabel(server);
+    return {
+      label: `Always allow this tool in ${place}`,
+      rule,
+      prefix: wider,
+      note: "",
+      optIn,
+      menu: {
+        exact: "Exactly this tool",
+        wider: `Every ${name} tool`,
+        hint: `Also the other tools ${name} has, now and later.`,
+      },
+    };
+  }
   if (request.call?.kind === "execute") {
     // Only an exact rule may be called "exactly this command" (ROUND-3 rule 5).
     if (rule.tool !== "Bash" || !rule.exact) return null;
@@ -201,6 +221,13 @@ export function alwaysOffer(request: PermissionRequest, where: string): AlwaysOf
   if (!rule.match || pathScopes(request.input, request.cwd ?? null).some((scope) => scope.scope !== "inside"))
     return null;
   return { label: `Always allow ${rule.match} in ${place}`, rule, prefix: null, note: "", optIn };
+}
+
+/** The server of another MCP server's tool id (`mcp__xcode__Build` → `xcode`); null for Ovra's own and other names. */
+function mcpServer(tool: string): string | null {
+  const [prefix, server, ...rest] = tool.split("__");
+  if (prefix !== "mcp" || !server || server === "ovra" || rest.join("__") === "") return null;
+  return server;
 }
 
 const REFUSED: Record<AlwaysRefused, string> = {
@@ -247,6 +274,10 @@ export function savedText(offer: AlwaysOffer, prefix: boolean, where: string): s
 
 function savedRule(offer: AlwaysOffer, prefix: boolean, where: string): string {
   const place = where || "this project";
+  if (offer.menu)
+    return prefix && offer.prefix
+      ? `Allowed and saved: ${offer.menu.wider.charAt(0).toLowerCase()}${offer.menu.wider.slice(1)} now runs in ${place} without asking.`
+      : `Allowed and saved: this tool now runs in ${place} without asking.`;
   if (prefix && offer.prefix)
     return `Allowed and saved as a prefix rule: anything that starts with "${offer.prefix.match}" now runs in ${place} without asking.`;
   if (offer.rule.tool === "Bash" && offer.rule.exact)

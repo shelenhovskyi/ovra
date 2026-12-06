@@ -15,7 +15,8 @@ use crate::protocol::policy::{Policy, PolicyAction, PolicyRule};
 pub(crate) struct Offer {
     /// The narrowest rule ([`super::always_rule`]).
     pub(crate) exact: Option<PolicyRule>,
-    /// A `Bash` rule for every command that starts like this one.
+    /// A `Bash` rule for every command that starts like this one, or a
+    /// rule for every tool of an MCP tool's server.
     pub(crate) prefix: Option<PolicyRule>,
     /// Why a command gets neither.
     pub(crate) refused: Option<AlwaysRefused>,
@@ -64,8 +65,15 @@ pub(crate) fn offer(
     let exact = super::always_rule(policy, tool, call, work_dir, sandbox);
     let prefix = exact
         .as_ref()
-        .filter(|r| r.tool == "Bash")
-        .and_then(|_| prefix_rule(call, work_dir));
+        .and_then(|r| match super::mcp_server(&r.tool) {
+            // Every tool of the MCP server, as Claude writes it (`mcp__xcode`).
+            Some(server) => Some(PolicyRule {
+                tool: format!("mcp__{server}"),
+                ..r.clone()
+            }),
+            None if r.tool == "Bash" => prefix_rule(call, work_dir),
+            None => None,
+        });
     Offer {
         exact,
         prefix,

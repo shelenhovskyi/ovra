@@ -1792,3 +1792,42 @@ async fn the_core_dates_new_rules_and_keeps_the_dates_of_kept_ones() {
     assert_eq!(second[0].added_ms, Some(dated));
     assert!(second[1].added_ms.is_some_and(|ms| ms >= dated));
 }
+
+#[test]
+fn a_server_rule_covers_that_servers_tools_only() {
+    let policy = Policy {
+        saved_answers: Some(true),
+        rules: vec![
+            rule("mcp__xcode", None, PolicyAction::Auto),
+            rule("mcp__github__merge_pull_request", None, PolicyAction::Deny),
+            rule("mcp__github", None, PolicyAction::Auto),
+        ],
+        ..Policy::default()
+    };
+    let judge = |tool: &str| match decide(&policy, tool, &json!({}), Path::new(WORK), None) {
+        Some((action, rule)) => format!("{tool}: {action:?} {rule}"),
+        None => format!("{tool}: ask"),
+    };
+    let said: Vec<String> = [
+        "mcp__xcode__BuildProject",
+        "mcp__xcode2__BuildProject",
+        "mcp__xcodex__BuildProject",
+        "mcp__github__merge_pull_request",
+        "mcp__github__get_me",
+        "mcp__ovra__spawn_agent",
+    ]
+    .iter()
+    .map(|t| judge(t))
+    .collect();
+    insta::assert_snapshot!(said.join("\n"), @r"
+    mcp__xcode__BuildProject: Auto mcp__xcode
+    mcp__xcode2__BuildProject: ask
+    mcp__xcodex__BuildProject: ask
+    mcp__github__merge_pull_request: Deny mcp__github__merge_pull_request
+    mcp__github__get_me: Auto mcp__github
+    mcp__ovra__spawn_agent: ask
+    ");
+    // Never a rule for all of Ovra's own tools.
+    assert!(check(&rule("mcp__ovra", None, PolicyAction::Auto)).is_err());
+    assert!(check(&rule("mcp__xcode", None, PolicyAction::Auto)).is_ok());
+}

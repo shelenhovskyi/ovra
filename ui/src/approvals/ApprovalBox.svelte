@@ -508,7 +508,7 @@ function pageKeydown(event: KeyboardEvent): void {
                       class="item"
                       onkeydown={held}
                       onclick={() => pressAlways(false)}
-                      >Exactly this command</button
+                      >{offer.menu?.exact ?? "Exactly this command"}</button
                     >
                     <button
                       type="button"
@@ -517,9 +517,11 @@ function pageKeydown(event: KeyboardEvent): void {
                       data-testid="approval-always-prefix"
                       onkeydown={held}
                       onclick={() => pressAlways(true)}
-                      ><span class="cut">Prefix rule: anything that starts with <code>{offer.prefix.match}</code></span><span
-                        class="hint">Wider than this one command. Runs whatever this project's scripts say.</span
-                      ></button
+                      >{#if offer.menu}<span class="cut">{offer.menu.wider}</span><span class="hint"
+                          >{offer.menu.hint}</span
+                        >{:else}<span class="cut">Prefix rule: anything that starts with <code>{offer.prefix.match}</code></span
+                        ><span class="hint">Wider than this one command. Runs whatever this project's scripts say.</span
+                        >{/if}</button
                     >
                   </div>
                 </Popover>

@@ -643,10 +643,161 @@ async fn at_full_access_the_box_says_ovras_reason_not_the_agents() {
     );
     insta::assert_snapshot!(said.join("\n"), @r#"
     TMP=$(mktemp -d); unzip -q /Users/me/Downloads/a.zip -d "$TMP/a": This names /Users/me/Downloads, which your folder rule keeps Read only. Full access keeps folder rules; change it in Settings > Access > Folders.
-    git push origin main: Full access still asks before a push.
-    gh pr list: Full access still asks before gh, hub or glab: they act with your login.
-    cd .. && ls: Full access still asks when a command leaves the task's folder first: Ovra cannot tell which files it then names.
+    git push origin main: A push asks every time, even with Full access: others see it.
+    gh pr list: gh, hub and glab ask every time, even with Full access: they act with your login.
+    cd .. && ls: A command that leaves the task's folder first asks every time, even with Full access: Ovra cannot tell which files it then names.
     "#);
+}
+
+#[tokio::test]
+async fn at_full_access_an_mcp_tool_is_allowed_for_good_and_a_reading_one_runs() {
+    // No sandbox and saved answers off: the person's Full access is
+    // enough for a saved rule to count in the task.
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .terminals(Arc::new(EchoTerminals::default()))
+        .agents(Arc::new(ScriptedAgent::default()))
+        .build();
+    project(&core).await;
+    let mut rx = core.subscribe();
+    let mut begin = start("x");
+    begin["params"]["access"] = json!("full_access");
+    ok(&core, begin).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    host(&core).status(AgentStatus::Working);
+    let session = || {
+        json!({"deviceIdentifier": "B8B3487A-9BB7-461C-BC42-B9997782EB6A",
+            "sessionIdentifier": "Sim Tools Probe"})
+    };
+    // A tool that only reads, by its name, runs; one that reads a key asks.
+    for (name, input, allowed) in [
+        ("mcp__xcode__XcodeListWindows", json!({}), true),
+        (
+            "mcp__github__get_file_contents",
+            json!({"path": "src/a.rs"}),
+            true,
+        ),
+        (
+            "mcp__fs__read_file",
+            json!({"path": "/Users/me/.ssh/id_ed25519"}),
+            false,
+        ),
+        ("mcp__github__get_and_delete", json!({}), false),
+    ] {
+        let mut rx = core.subscribe();
+        let asking = host(&core);
+        let request = crate::fakes::tool(name, input);
+        let answer = tokio::spawn(async move { asking.ask(request, None, None).await });
+        if allowed {
+            assert_eq!(
+                answer.await.unwrap_or_else(|e| panic!("{e}")).decision,
+                Decision::Allow,
+                "{name}"
+            );
+            continue;
+        }
+        let request = loop {
+            if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+                Core::next_event(&mut rx).await
+            {
+                break r;
+            }
+        };
+        let deny = json!({"method": "permissions.answer",
+            "params": {"id": request.id.0, "decision": "deny"}});
+        ok(&core, deny).await;
+        assert_eq!(
+            answer.await.unwrap_or_else(|e| panic!("{e}")).decision,
+            Decision::Deny,
+            "{name}"
+        );
+    }
+    // One that may change something asks, and offers the tool and its server.
+    let mut rx = core.subscribe();
+    let asking = host(&core);
+    let call = crate::fakes::tool("mcp__xcode__DeviceInteractionStartSession", session());
+    let answer = tokio::spawn(async move { asking.ask(call, None, None).await });
+    let request = loop {
+        if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+            Core::next_event(&mut rx).await
+        {
+            break r;
+        }
+    };
+    let text = |r: Option<crate::protocol::policy::PolicyRule>| {
+        r.map(|r| crate::policy::text(&r)).unwrap_or_default()
+    };
+    insta::assert_snapshot!(format!(
+        "{} / {} / saved answers needed: {} / {}",
+        text(request.always.clone()),
+        text(request.always_prefix.clone()),
+        request.always_needs_saved_answers,
+        request.reason.clone().map(|r| r.text).unwrap_or_default(),
+    ), @"mcp__xcode__DeviceInteractionStartSession / mcp__xcode / saved answers needed: false / Full access asks about a tool Ovra does not know.");
+    let always = json!({"method": "permissions.answer",
+        "params": {"id": request.id.0, "decision": "allow", "always": true, "prefix": true}});
+    ok(&core, always).await;
+    assert_eq!(
+        answer.await.unwrap_or_else(|e| panic!("{e}")).decision,
+        Decision::Allow
+    );
+    // The server's other tools now run, in this task, without asking.
+    let other = crate::fakes::tool("mcp__xcode__DeviceInteractionTap", session());
+    assert_eq!(
+        host(&core).ask(other, None, None).await.decision,
+        Decision::Allow
+    );
+    let get = json!({"method": "policy.get", "params": {"project": "p1"}});
+    let Response::Policy(PolicyResponse::Policy(policy)) = ok(&core, get).await else {
+        panic!("not a policy");
+    };
+    let rules: Vec<String> = policy.rules.iter().map(crate::policy::text).collect();
+    assert_eq!(rules, ["mcp__xcode"]);
+    // Saved answers stay off: the rule counts in Full access tasks only.
+    assert!(!policy.saved_answers());
+}
+
+#[tokio::test]
+async fn at_full_access_the_always_asks_list_offers_no_always_allow() {
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .terminals(Arc::new(EchoTerminals::default()))
+        .agents(Arc::new(ScriptedAgent::default()))
+        .build();
+    project(&core).await;
+    let mut rx = core.subscribe();
+    let mut begin = start("x");
+    begin["params"]["access"] = json!("full_access");
+    ok(&core, begin).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    host(&core).status(AgentStatus::Working);
+    let mut offered = Vec::new();
+    for (name, input) in [
+        ("Bash", json!({"command": "git push origin main"})),
+        (
+            "Edit",
+            json!({"file_path": ".claude/settings.json", "new_string": "{}"}),
+        ),
+        ("Bash", json!({"command": "cd .. && make"})),
+    ] {
+        let mut rx = core.subscribe();
+        let asking = host(&core);
+        let call = crate::fakes::tool(name, input);
+        let answer = tokio::spawn(async move { asking.ask(call, None, None).await });
+        let request = loop {
+            if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+                Core::next_event(&mut rx).await
+            {
+                break r;
+            }
+        };
+        offered.push((request.always.is_some(), request.always_prefix.is_some()));
+        let deny = json!({"method": "permissions.answer",
+            "params": {"id": request.id.0, "decision": "deny"}});
+        ok(&core, deny).await;
+        let _ = answer.await;
+    }
+    assert_eq!(offered, [(false, false); 3]);
 }
 
 /// A session started at `level` by a core whose sandbox is `sandbox`,

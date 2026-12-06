@@ -351,15 +351,15 @@ fn each_question_at_full_access_says_why() {
     })
     .collect();
     insta::assert_snapshot!(lines.join("\n"), @r#"
-    Read {"file_path":".env"}: Full access still asks before keys and passwords.
-    Bash {"command":"git push"}: Full access still asks before a push.
-    Bash {"command":"gh pr list"}: Full access still asks before gh, hub or glab: they act with your login.
-    Edit {"file_path":".claude/settings.json"}: Full access still asks before Ovra's own rules and data and the agent's settings.
-    Bash {"command":"sqlite3 /home/me/.local/share/ovra/ovra.db"}: Full access still asks before Ovra's own rules and data and the agent's settings.
+    Read {"file_path":".env"}: Keys and passwords ask every time, even with Full access: an agent could send them anywhere.
+    Bash {"command":"git push"}: A push asks every time, even with Full access: others see it.
+    Bash {"command":"gh pr list"}: gh, hub and glab ask every time, even with Full access: they act with your login.
+    Edit {"file_path":".claude/settings.json"}: Ovra's rules and data and the agent's settings ask every time, even with Full access: a change there could stop these questions.
+    Bash {"command":"sqlite3 /home/me/.local/share/ovra/ovra.db"}: Ovra's rules and data and the agent's settings ask every time, even with Full access: a change there could stop these questions.
     Bash {"command":"unzip /data/ro/a.zip -d /tmp/x"}: This names /data/ro, which your folder rule keeps Read only. Full access keeps folder rules; change it in Settings > Access > Folders.
     Edit {"file_path":"/data/ask/a.txt"}: This names /data/ask, which your folder rule keeps Read, ask before writing. Full access keeps folder rules; change it in Settings > Access > Folders.
-    Bash {"command":"cd /elsewhere && make"}: Full access still asks when a command leaves the task's folder first: Ovra cannot tell which files it then names.
-    Bash {}: Full access still asks about a tool Ovra does not know.
+    Bash {"command":"cd /elsewhere && make"}: A command that leaves the task's folder first asks every time, even with Full access: Ovra cannot tell which files it then names.
+    Bash {}: Full access asks about a tool Ovra does not know.
     "#);
 }
 
@@ -1081,4 +1081,98 @@ fn a_change_to_a_shell_startup_file_outside_the_folder_asks() {
     // Reading one, or one in the project, is no start of anything.
     assert!(runs("Read", json!({"file_path": "/home/me/.zshrc"})));
     assert!(runs("Edit", json!({"file_path": "scripts/.bashrc"})));
+}
+
+#[test]
+fn an_mcp_tool_that_only_reads_runs_by_its_name_and_input() {
+    let policy = Policy::default();
+    let guard = Guard {
+        policy: &policy,
+        data_dir: None,
+        project_copies: None,
+        copies: &[],
+    };
+    let reads = |tool: &str, input: serde_json::Value| {
+        super::mcp_reads_only(&guard, tool, &input, Path::new(WORK))
+    };
+    for (tool, input) in [
+        ("mcp__xcode__XcodeListWindows", json!({})),
+        (
+            "mcp__github__get_file_contents",
+            json!({"path": "src/a.rs"}),
+        ),
+        (
+            "mcp__github__search_issues",
+            json!({"q": "is:open label:bug"}),
+        ),
+        ("mcp__redmine__get_issue", json!({"id": 42})),
+        ("mcp__ci__get_workflow_run", json!({"run_id": 7})),
+        ("mcp__xcode__GetBuildLog", json!({"tabIdentifier": "w1"})),
+    ] {
+        assert!(reads(tool, input), "{tool}");
+    }
+    for (tool, input) in [
+        // May change something, or no reading word first.
+        ("mcp__xcode__DeviceInteractionStartSession", json!({})),
+        ("mcp__xcode__BuildProject", json!({})),
+        ("mcp__github__create_issue", json!({})),
+        ("mcp__github__get_and_delete", json!({})),
+        ("mcp__github__listAndUpdate", json!({})),
+        ("mcp__vault__get_secret", json!({"name": "db"})),
+        ("mcp__auth__GetAccessToken", json!({})),
+        // A key, the agent's settings, or input too large to check.
+        (
+            "mcp__fs__read_file",
+            json!({"path": "/Users/me/.ssh/id_ed25519"}),
+        ),
+        (
+            "mcp__fs__read_file",
+            json!({"path": ".claude/settings.local.json"}),
+        ),
+        ("mcp__fs__read_file", json!({"paths": vec!["a"; 100]})),
+        // Ovra's own tools and other names are not another server's.
+        ("mcp__ovra__list_agents", json!({})),
+        ("list_files", json!({})),
+        ("mcp__xcode", json!({})),
+    ] {
+        assert!(!reads(tool, input), "{tool}");
+    }
+}
+
+#[test]
+fn a_tools_name_splits_into_words() {
+    let words = |name: &str| super::name_words(name).join(" ");
+    assert_eq!(words("XcodeListWindows"), "xcode list windows");
+    assert_eq!(words("getHTTPLog"), "get http log");
+    assert_eq!(words("get_file-contents2"), "get file contents2");
+    assert_eq!(words("v2List"), "v2 list");
+}
+
+#[test]
+fn only_a_tool_ovra_does_not_know_and_a_folder_rule_offer_always_allow() {
+    use super::Asks;
+    let offered: Vec<bool> = [
+        Asks::Key,
+        Asks::Push,
+        Asks::Forge,
+        Asks::CleansIgnored,
+        Asks::Settings,
+        Asks::LeavesFolder,
+        Asks::PerlOpens,
+        Asks::ShellStartup,
+        Asks::Unknown,
+        Asks::Folder {
+            folder: "/x".into(),
+            read_only: true,
+        },
+    ]
+    .iter()
+    .map(Asks::always_offered)
+    .collect();
+    assert_eq!(
+        offered,
+        [
+            false, false, false, false, false, false, false, false, true, true
+        ]
+    );
 }

@@ -197,6 +197,30 @@ const PROTECTED_BRANCH_PREFIXES: [&str; 3] = ["release/", "release-", "hotfix/"]
 /// Ovra's own branches for agents' work: "Always allow" covers them all.
 const AGENT_BRANCHES: &str = "ovra/";
 
+/// How Claude names another MCP server's tools: `mcp__<server>__<tool>`.
+pub(crate) const MCP_PREFIX: &str = "mcp__";
+
+/// The server of an MCP tool `mcp__<server>__<tool>`, or `None` for any
+/// other name, and for Ovra's own tools, which policies never decide.
+pub(crate) fn mcp_server(tool: &str) -> Option<&str> {
+    if tool.starts_with(crate::orchestration::IDE_TOOL_PREFIX) {
+        return None;
+    }
+    let (server, name) = tool.strip_prefix(MCP_PREFIX)?.split_once("__")?;
+    (!server.is_empty() && !name.is_empty()).then_some(server)
+}
+
+/// Whether a rule for `rule_tool` covers a call of `tool`: the same name,
+/// or a rule for a whole MCP server (`mcp__xcode`, Claude's syntax) and one
+/// of that server's tools.
+fn covers(rule_tool: &str, tool: &str) -> bool {
+    rule_tool == tool
+        || rule_tool
+            .strip_prefix(MCP_PREFIX)
+            .is_some_and(|server| !server.is_empty() && !server.contains("__"))
+            && mcp_server(tool).is_some_and(|s| format!("{MCP_PREFIX}{s}") == rule_tool)
+}
+
 /// Held while a `policy.set` compares and stores. One lock for every
 /// project and core: changes are rare and quick.
 static SETTING: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -297,7 +321,10 @@ pub(crate) fn check(rule: &PolicyRule) -> Result<(), ProtocolError> {
     if rule.tool.trim().is_empty() || rule.tool.trim() != rule.tool {
         return bad("the tool name is empty or has spaces around it");
     }
-    if rule.tool.starts_with(crate::orchestration::IDE_TOOL_PREFIX) {
+    // `mcp__ovra` would name every one of Ovra's tools.
+    if rule.tool.starts_with(crate::orchestration::IDE_TOOL_PREFIX)
+        || rule.tool == crate::orchestration::IDE_TOOL_PREFIX.trim_end_matches('_')
+    {
         return bad("Ovra's own tools follow their role's rules, not policies");
     }
     if rule.tool == keys::KEY_TOOL {
@@ -391,6 +418,18 @@ pub(crate) fn always_rule(
     // A read or search outside the folder: reading the folder it names.
     if let Some(rule) = folders::offered(call, work_dir) {
         return Some(rule);
+    }
+    // Another MCP server's tool: the tool itself, whatever its input
+    // (Claude's rules take no match for one either).
+    if mcp_server(tool).is_some() {
+        return Some(PolicyRule {
+            tool: tool.to_owned(),
+            pattern: None,
+            action: PolicyAction::Auto,
+            exact: false,
+            from_approval: true,
+            added_ms: None,
+        });
     }
     let (_, kind, _) = MATCHED_TOOLS
         .iter()
@@ -849,7 +888,7 @@ pub(crate) fn decide(
         policy
             .rules
             .iter()
-            .filter(|r| r.action == action && r.tool == tool)
+            .filter(|r| r.action == action && covers(&r.tool, tool))
             .find(|r| matches(r, call, work_dir, action))
             .map(|r| (action, text(r)))
     };
@@ -927,7 +966,7 @@ pub(crate) fn decide_across(
         policy
             .rules
             .iter()
-            .filter(|r| r.action == action && r.tool == tool)
+            .filter(|r| r.action == action && covers(&r.tool, tool))
             .find(|r| matches(r, call, dir, action))
             .map(|r| (action, text(r)))
     };

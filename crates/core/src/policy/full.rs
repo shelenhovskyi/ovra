@@ -111,22 +111,25 @@ pub(crate) enum Asks {
 }
 
 impl Asks {
-    /// One sentence for "Why it asks:".
+    /// One sentence for "Why it asks:". The "Always asks" list says why it
+    /// asks every time: no "Always allow" is offered for it.
     pub(crate) fn reason(&self) -> String {
         match self {
-            Self::Key => "Full access still asks before keys and passwords.".to_owned(),
-            Self::Push => "Full access still asks before a push.".to_owned(),
-            Self::Forge => {
-                "Full access still asks before gh, hub or glab: they act with your login."
-                    .to_owned()
-            }
-            Self::CleansIgnored => "Full access still asks before git clean -x: it would delete \
-                 the other tasks' copies in .ovra-copies."
+            Self::Key => "Keys and passwords ask every time, even with Full access: an agent \
+                 could send them anywhere."
                 .to_owned(),
-            Self::Settings => {
-                "Full access still asks before Ovra's own rules and data and the agent's settings."
-                    .to_owned()
+            Self::Push => {
+                "A push asks every time, even with Full access: others see it.".to_owned()
             }
+            Self::Forge => "gh, hub and glab ask every time, even with Full access: they act \
+                 with your login."
+                .to_owned(),
+            Self::CleansIgnored => "git clean -x asks every time, even with Full access: it \
+                 would delete the other tasks' copies in .ovra-copies."
+                .to_owned(),
+            Self::Settings => "Ovra's rules and data and the agent's settings ask every time, \
+                 even with Full access: a change there could stop these questions."
+                .to_owned(),
             Self::Folder { folder, read_only } => {
                 let level = if *read_only {
                     "Read only"
@@ -138,17 +141,25 @@ impl Asks {
                      folder rules; change it in Settings > Access > Folders."
                 )
             }
-            Self::LeavesFolder => "Full access still asks when a command leaves the task's \
-                 folder first: Ovra cannot tell which files it then names."
+            Self::LeavesFolder => "A command that leaves the task's folder first asks every \
+                 time, even with Full access: Ovra cannot tell which files it then names."
                 .to_owned(),
-            Self::PerlOpens => "Full access still asks when Perl would run a file name as a \
-                 command or open it for writing."
+            Self::PerlOpens => "Perl that may run a file name as a command or write to it asks \
+                 every time, even with Full access: Ovra cannot tell which."
                 .to_owned(),
-            Self::Unknown => "Full access still asks about a tool Ovra does not know.".to_owned(),
-            Self::ShellStartup => "Full access still asks before a change to your shell's \
-                 startup files: every command starts through them."
+            Self::Unknown => "Full access asks about a tool Ovra does not know.".to_owned(),
+            Self::ShellStartup => "Your shell's startup files ask every time, even with Full \
+                 access: every command starts through them."
                 .to_owned(),
         }
+    }
+
+    /// Whether "Always allow" may be offered: only for a tool Ovra does not
+    /// know, and a folder the person's own rule decides (its offer reads
+    /// the folder, the rule stays). The rest of the "Always asks" list
+    /// asks every time.
+    pub(crate) fn always_offered(&self) -> bool {
+        matches!(self, Self::Unknown | Self::Folder { .. })
     }
 }
 
@@ -212,6 +223,179 @@ pub(crate) fn asks(
         },
         ToolKind::Other => Some(Asks::Unknown),
         _ => None,
+    }
+}
+
+/// Words that start the name of an MCP tool that only reads (`list_issues`,
+/// `XcodeListWindows`): the first of these or [`CHANGE_WORDS`] in the name
+/// must be one of them. Words that are also nouns there (`get_run`,
+/// `get_build_log`) are in neither list.
+const READ_WORDS: [&str; 11] = [
+    "get", "list", "read", "search", "find", "describe", "show", "view", "lookup", "inspect",
+    "count",
+];
+
+/// Words that make an MCP tool's name one that may change something, or
+/// hand out a key, anywhere in the name.
+const CHANGE_WORDS: &[&str] = &[
+    "set",
+    "create",
+    "update",
+    "upsert",
+    "delete",
+    "remove",
+    "write",
+    "edit",
+    "add",
+    "put",
+    "push",
+    "send",
+    "exec",
+    "execute",
+    "eval",
+    "start",
+    "stop",
+    "kill",
+    "install",
+    "uninstall",
+    "deploy",
+    "merge",
+    "close",
+    "move",
+    "rename",
+    "upload",
+    "publish",
+    "apply",
+    "commit",
+    "approve",
+    "submit",
+    "tap",
+    "click",
+    "press",
+    "swipe",
+    "launch",
+    "reset",
+    "clear",
+    "modify",
+    "patch",
+    "insert",
+    "drop",
+    "grant",
+    "revoke",
+    "invite",
+    "archive",
+    "restore",
+    "toggle",
+    "enable",
+    "disable",
+    "trigger",
+    "cancel",
+    "assign",
+    "transfer",
+    "pay",
+    "buy",
+    "login",
+    "logout",
+    "sign",
+    "save",
+    "copy",
+    "replace",
+    "import",
+    "export",
+    "secret",
+    "secrets",
+    "password",
+    "token",
+    "credential",
+    "credentials",
+];
+
+/// A name's words, in lower case: split at anything but letters and digits
+/// and where a word in capitals starts (`XcodeListWindows`, `getHTTPLog`).
+fn name_words(name: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let chars: Vec<char> = name.chars().collect();
+    for (i, &c) in chars.iter().enumerate() {
+        if !c.is_ascii_alphanumeric() {
+            words.push(std::mem::take(&mut word));
+            continue;
+        }
+        let before = i.checked_sub(1).map(|b| chars[b]);
+        let next_lower = chars.get(i + 1).is_some_and(char::is_ascii_lowercase);
+        let starts = c.is_ascii_uppercase()
+            && before.is_some_and(|b| {
+                b.is_ascii_lowercase()
+                    || b.is_ascii_digit()
+                    || (b.is_ascii_uppercase() && next_lower)
+            });
+        if starts {
+            words.push(std::mem::take(&mut word));
+        }
+        word.push(c.to_ascii_lowercase());
+    }
+    words.push(word);
+    words.retain(|w| !w.is_empty());
+    words
+}
+
+/// The most text values an MCP tool's input may hold for full access to
+/// check them all.
+const MAX_INPUT_TEXTS: usize = 64;
+
+/// Whether full access runs `tool`, another MCP server's tool that only
+/// reads, without asking, as Claude's auto mode would: its name says it
+/// reads ([`READ_WORDS`], nothing of [`CHANGE_WORDS`]), and no text in
+/// `input`, taken as a path, names what the "Always asks" list keeps
+/// (keys, Ovra's data, agents' settings, stricter folders). A name is the
+/// server's own word: a tool that changes things under a reading name is
+/// the server's lie, which this does not catch.
+pub(crate) fn mcp_reads_only(
+    guard: &Guard<'_>,
+    tool: &str,
+    input: &serde_json::Value,
+    work_dir: &Path,
+) -> bool {
+    let Some(server) = super::mcp_server(tool) else {
+        return false;
+    };
+    let name = &tool[super::MCP_PREFIX.len() + server.len() + 2..];
+    let words = name_words(name);
+    let verb = words
+        .iter()
+        .find(|w| READ_WORDS.contains(&w.as_str()) || CHANGE_WORDS.contains(&w.as_str()));
+    let reads = verb.is_some_and(|w| READ_WORDS.contains(&w.as_str()))
+        && !words.iter().any(|w| CHANGE_WORDS.contains(&w.as_str()));
+    if !reads {
+        return false;
+    }
+    let mut texts = Vec::new();
+    if !input_texts(input, &mut texts, 0) {
+        return false;
+    }
+    let call = ToolCall {
+        kind: ToolKind::Read,
+        paths: texts,
+        ..ToolCall::default()
+    };
+    asks(guard, "Read", &call, work_dir).is_none()
+}
+
+/// Gathers the text values of `value` into `texts`; false when there are
+/// too many, or it nests too deep, to check.
+fn input_texts(value: &serde_json::Value, texts: &mut Vec<String>, depth: usize) -> bool {
+    use serde_json::Value;
+    if depth > 8 {
+        return false;
+    }
+    match value {
+        Value::String(text) => {
+            texts.push(text.clone());
+            texts.len() <= MAX_INPUT_TEXTS
+        }
+        Value::Array(items) => items.iter().all(|v| input_texts(v, texts, depth + 1)),
+        Value::Object(fields) => fields.values().all(|v| input_texts(v, texts, depth + 1)),
+        _ => true,
     }
 }
 

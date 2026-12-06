@@ -1291,7 +1291,7 @@ impl AgentHost {
         &self,
         tool: &ToolRequest,
         in_hook: bool,
-    ) -> Result<(Decided, Option<String>), ()> {
+    ) -> Result<(Decided, Option<crate::policy::full::Asks>), ()> {
         let core = self.sessions.core().ok_or(())?;
         let (cwd, sandbox, mode, access, auto_mode) = self
             .sessions
@@ -1308,11 +1308,19 @@ impl AgentHost {
             .map_err(|_| ())?;
         let policy = core.project_store().policy(&self.project).map_err(|_| ())?;
         // The task's level, not the project's, says what runs unasked.
-        let policy = crate::policy::access::for_task(policy, access);
+        let mut policy = crate::policy::access::for_task(policy, access);
         let cwd = cwd.ok_or(())?;
         // A worker across repositories: each linked copy's own rules too.
         let linked = crate::orchestration::linked_projects(&core, &self.session);
         let across = !linked.is_empty();
+        let full_like = matches!(access, Some(AccessLevel::FullAccess | AccessLevel::Auto));
+        // A task the person gave Full access (or Auto) already runs without a
+        // sandbox: their saved rules ("Always allow") count there as with
+        // saved answers on, so a tool full access asks about can be allowed
+        // for good (`docs/specs/unsandboxed-rules.md`).
+        if full_like && !across && !core.on_remote_machine() {
+            policy.saved_answers = Some(true);
+        }
         let decided = if linked.is_empty() {
             crate::policy::decide(&policy, &tool.name, &tool.call, &cwd, sandbox.as_ref())
         } else {
@@ -1352,7 +1360,6 @@ impl AgentHost {
         // Auto (ADR 0032): Claude's classifier decides what no rule of the
         // person does, once the runtime said it runs in auto mode; until
         // then, and for agents without it, Auto decides as Full access.
-        let full_like = matches!(access, Some(AccessLevel::FullAccess | AccessLevel::Auto));
         let classifier = access == Some(AccessLevel::Auto) && auto_mode;
         let contained = in_hook
             && full_like
@@ -1432,18 +1439,29 @@ impl AgentHost {
                 project_copies: project_copies.as_deref(),
                 copies: &copies,
             };
-            return Ok(
-                match crate::policy::full::asks(&guard, &tool.name, &tool.call, &cwd) {
-                    None => (
-                        Some((
-                            PolicyAction::Auto,
-                            crate::policy::full::FULL_ACCESS_RULE.to_owned(),
-                        )),
-                        None,
-                    ),
-                    Some(why) => (None, Some(why.reason())),
-                },
-            );
+            let why = crate::policy::full::asks(&guard, &tool.name, &tool.call, &cwd)
+                // Another MCP server's tool that only reads runs, as in
+                // Claude's auto mode.
+                .filter(|why| {
+                    !(*why == crate::policy::full::Asks::Unknown
+                        && tool.call.kind == ToolKind::Other
+                        && crate::policy::full::mcp_reads_only(
+                            &guard,
+                            &tool.name,
+                            &tool.input,
+                            &cwd,
+                        ))
+                });
+            return Ok(match why {
+                None => (
+                    Some((
+                        PolicyAction::Auto,
+                        crate::policy::full::FULL_ACCESS_RULE.to_owned(),
+                    )),
+                    None,
+                ),
+                Some(why) => (None, Some(why)),
+            });
         }
         Ok((decided, None))
     }
@@ -2069,12 +2087,22 @@ impl AgentHost {
         }
         // The policy as it is now: "Also without a sandbox" decides whether
         // a rule is offered at all.
-        let policy = self
+        let mut policy = self
             .sessions
             .core()
             .and_then(|core| core.project_store().policy(&self.project).ok());
+        // Full access asks: the task's saved rules count without saved
+        // answers (`Self::policy_and_why`), and the "Always asks" list
+        // offers no rule at all.
+        let offered = full_asks
+            .as_ref()
+            .is_none_or(crate::policy::full::Asks::always_offered);
+        if let Some(policy) = policy.as_mut().filter(|_| full_asks.is_some()) {
+            policy.saved_answers = Some(true);
+        }
         let always = |cwd: Option<&Path>, sandbox: Option<&SandboxReport>| {
-            let (Some(policy), Some(cwd)) = (policy.as_ref(), cwd.filter(|_| open)) else {
+            let (Some(policy), Some(cwd)) = (policy.as_ref(), cwd.filter(|_| open && offered))
+            else {
                 return Offer::default();
             };
             crate::policy::offer::offer(policy, &tool.name, &tool.call, cwd, sandbox)
@@ -2086,7 +2114,10 @@ impl AgentHost {
             }),
             // At full access the agent's own reason ("a variable can't be
             // checked") is not why it asks: the "Always asks" list is.
-            (_, Some(text)) => Some(PermissionReason { text, kind: None }),
+            (_, Some(why)) => Some(PermissionReason {
+                text: why.reason(),
+                kind: None,
+            }),
             _ => reason,
         };
         self.ask_person(&tool, title, reason, always).await

@@ -98,4 +98,4 @@ WebFetch {"prompt":"x","url":"https://github.com/x"} => -
 WebFetch {"prompt":"x","url":"https://8.8.8.8/"} => -
 WebFetch {"prompt":"x","url":"https://docs.rs@evil.com/"} => -
 WebSearch {"query":"serde"} => -
-mcp__github__create_issue {} => -
+mcp__github__create_issue {} => mcp__github__create_issue

@@ -186,3 +186,39 @@ it("names the running simulator an agent asks to use, and the build it asks to r
   expect(boxText(run).head).toBe("Wants to run its build in the simulator");
   expect(allowLabel(run)).toBe("Allow for this task");
 });
+
+it("offers another MCP server's tool, or every tool of that server", () => {
+  const always = { tool: "mcp__xcode__DeviceInteractionStartSession", action: "auto" as const };
+  const server = { tool: "mcp__xcode", action: "auto" as const };
+  const asked = tool(
+    "mcp__xcode__DeviceInteractionStartSession",
+    { deviceIdentifier: "B8B3" },
+    {
+      always,
+      always_prefix: server,
+    },
+  );
+  const offer = alwaysOffer(asked.request, "equip_iOS");
+  expect(offer).toEqual({
+    label: "Always allow this tool in equip_iOS",
+    rule: always,
+    prefix: server,
+    note: "",
+    optIn: false,
+    menu: {
+      exact: "Exactly this tool",
+      wider: "Every Xcode tool",
+      hint: "Also the other tools Xcode has, now and later.",
+    },
+  });
+  if (!offer) throw new Error("no offer");
+  expect(savedText(offer, false, "equip_iOS")).toBe(
+    "Allowed and saved: this tool now runs in equip_iOS without asking.",
+  );
+  expect(savedText(offer, true, "equip_iOS")).toBe(
+    "Allowed and saved: every Xcode tool now runs in equip_iOS without asking.",
+  );
+  // Ovra's own tools never get one.
+  const own = tool("mcp__ovra__spawn_agent", {}, { always: { tool: "mcp__ovra__spawn_agent", action: "auto" } });
+  expect(alwaysOffer(own.request, "")).toBeNull();
+});
