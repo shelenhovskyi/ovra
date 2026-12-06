@@ -54,6 +54,8 @@ pub(super) async fn pod(
     let mut profile = crate::agents::profile(&project, mode, &place.dir, network, Vec::new());
     profile.expose = defs.iter().map(|d| d.port).collect();
     profile.kind = crate::services::ProfileKind::Pod;
+    // A server writes no extension drafts: only the agent of the copy.
+    profile.drafts = false;
     profile.work_env = crate::orchestration::work_env(core, &place.dir);
     Ok(PodSpec {
         project: place.project.clone(),

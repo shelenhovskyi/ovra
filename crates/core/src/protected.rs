@@ -94,6 +94,11 @@ pub const RUNS_AS_PERSON_IN_HOME: [&str; 22] = [
 /// read-only for sessions in the project folder.
 pub const COPIES_DIR: &str = ".ovra-copies";
 
+/// The one folder under a protected one an agent may write, in its own
+/// task copy only ([`crate::services::SandboxProfile::drafts`]): its
+/// extension drafts. Nothing in it runs until the person allows it.
+pub const DRAFTS_IN_WORK_DIR: &str = ".ovra/extensions";
+
 /// Paths under a session's `work_dir` that stay read-only: agent
 /// configuration and code that tools run on their own. `**/` matches any
 /// folder, `*` one name. A folder covers everything in it.
@@ -215,6 +220,28 @@ pub(crate) fn is_protected(path: &str) -> bool {
 /// of [`MARKED_IN_REVIEW`].
 pub(crate) fn is_marked(path: &str) -> bool {
     is_protected(path) || matches(&MARKED_IN_REVIEW, path)
+}
+
+/// Whether `path`, relative to a work dir, is a file of an extension
+/// draft (under [`DRAFTS_IN_WORK_DIR`]) that names nothing marked itself:
+/// what a worker may change in its own task copy although `.ovra` is
+/// protected (owner, 2026-12-06). Each name is compared as the sandboxes
+/// compare it, so `.OVRA/Extensions` counts too.
+pub(crate) fn in_drafts(path: &str) -> bool {
+    let segments: Vec<&str> = path
+        .split('/')
+        .filter(|s| !s.is_empty() && *s != ".")
+        .collect();
+    let [ovra, extensions, rest @ ..] = segments.as_slice() else {
+        return false;
+    };
+    !rest.is_empty()
+        && ovra.eq_ignore_ascii_case(".ovra")
+        && extensions.eq_ignore_ascii_case("extensions")
+        && !rest
+            .iter()
+            .any(|s| *s == ".." || s.eq_ignore_ascii_case(".git"))
+        && !is_marked(&rest.join("/"))
 }
 
 /// [`changes`] for a shell word that may hold wildcards (`*`, `?`, `[`,

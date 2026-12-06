@@ -374,6 +374,7 @@ fn profile(core: &Core, session: &SessionId) -> Result<SandboxProfile> {
             grants: Vec::new(),
             work_dir: PathBuf::new(),
             work_dir_read_only: false,
+            drafts: false,
             read: Vec::new(),
             write: Vec::new(),
             expose: Vec::new(),

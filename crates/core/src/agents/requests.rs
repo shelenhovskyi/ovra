@@ -1443,6 +1443,8 @@ pub(crate) fn profile(
         grants: Vec::new(),
         work_dir: cwd.to_path_buf(),
         work_dir_read_only: mode == SessionMode::Research,
+        // Its own task copy: where it builds extension drafts.
+        drafts: mode == SessionMode::Isolated && cwd != Path::new(&project.root),
         read: match mode {
             SessionMode::Isolated => vec![PathBuf::from(&project.root).join(".git")],
             // A second opinion in a worker's worktree reads its history too.

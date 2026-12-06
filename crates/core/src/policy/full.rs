@@ -78,6 +78,10 @@ pub(crate) struct Guard<'a> {
     /// The copies of the parts of the task the session coordinates: the
     /// task's own work, which it may read unasked.
     pub(crate) copies: &'a [PathBuf],
+    /// The session works in its own task copy, where it may change its
+    /// extension drafts (`protected::in_drafts`) unasked, as the sandbox
+    /// lets it (owner, 2026-12-06).
+    pub(crate) drafts: bool,
 }
 
 /// Why full access asks about something: the "Always asks" list, or a
@@ -666,7 +670,11 @@ fn always_asks(
         || (changes
             && inside
                 .as_deref()
-                .is_some_and(|p| !p.is_empty() && protected(p)))
+                .is_some_and(|p| {
+                    !p.is_empty()
+                        && protected(p)
+                        && !(guard.drafts && !path.is_glob() && crate::protected::in_drafts(p))
+                }))
         || (removes
             && [guard.data_dir, guard.project_copies]
                 .into_iter()

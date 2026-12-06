@@ -1351,6 +1351,9 @@ impl AgentHost {
         // The task's level, not the project's, says what runs unasked.
         let policy = crate::policy::access::for_task(policy, access);
         let cwd = cwd.ok_or(())?;
+        // Its own task copy: where it may change its extension drafts.
+        let drafts =
+            mode == SessionMode::Isolated && core.root(&self.project).is_ok_and(|root| cwd != root);
         // A worker across repositories: each linked copy's own rules too.
         let linked = crate::orchestration::linked_projects(&core, &self.session);
         let across = !linked.is_empty();
@@ -1402,6 +1405,7 @@ impl AgentHost {
                 data_dir: core.data_dir(),
                 project_copies: project_copies.as_deref(),
                 copies: &copies,
+                drafts,
             };
             if let Some(why) = crate::policy::full::mcp_input_asks(&guard, &tool.input, &cwd) {
                 return Ok((None, Some(why)));
@@ -1430,6 +1434,7 @@ impl AgentHost {
                 data_dir: core.data_dir(),
                 project_copies: project_copies.as_deref(),
                 copies: &copies,
+                drafts,
             };
             if let Some(why) = crate::policy::full::mcp_input_asks(&guard, &tool.input, &cwd) {
                 return Ok((None, Some(why)));
@@ -1522,6 +1527,7 @@ impl AgentHost {
                 data_dir: core.data_dir(),
                 project_copies: project_copies.as_deref(),
                 copies: &copies,
+                drafts,
             };
             let why = match crate::policy::full::asks(&guard, &tool.name, &tool.call, &cwd) {
                 // Another MCP server's tool: its input asks as the "Always

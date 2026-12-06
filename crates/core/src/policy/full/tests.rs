@@ -20,6 +20,7 @@ fn runs_with(policy: &Policy, tool: &str, input: serde_json::Value) -> bool {
         data_dir: None,
         project_copies: None,
         copies: &[],
+        drafts: false,
     };
     allows(&guard, tool, &call, Path::new(WORK))
 }
@@ -155,6 +156,7 @@ fn ovras_own_data_asks_but_the_sessions_own_copy_in_it_runs() {
         data_dir: Some(data),
         project_copies: None,
         copies: &[],
+        drafts: false,
     };
     let runs = |tool: &str, input: serde_json::Value| {
         let call = crate::fakes::tool(tool, input).call;
@@ -187,6 +189,7 @@ fn a_data_folder_with_a_space_asks_quoted_escaped_or_by_its_name() {
         data_dir: Some(data),
         project_copies: None,
         copies: &[],
+        drafts: false,
     };
     let runs = |command: &str| {
         let call = crate::fakes::tool("Bash", bash(command)).call;
@@ -242,6 +245,7 @@ fn removing_a_folder_that_holds_ovras_data_or_a_stricter_folder_asks() {
         data_dir: Some(data),
         project_copies: None,
         copies: &[],
+        drafts: false,
     };
     let work = Path::new("/Users/me/code/app");
     let runs = |tool: &str, input: serde_json::Value| {
@@ -280,6 +284,7 @@ fn a_command_that_names_its_own_copy_by_its_full_path_stays_in_it() {
         data_dir: Some(data),
         project_copies: None,
         copies: &[],
+        drafts: false,
     };
     let asks = |command: &str| {
         let call = crate::fakes::tool("Bash", bash(command)).call;
@@ -328,6 +333,7 @@ fn each_question_at_full_access_says_why() {
         data_dir: Some(data),
         project_copies: None,
         copies: &[],
+        drafts: false,
     };
     let lines: Vec<String> = [
         ("Read", json!({"file_path": ".env"})),
@@ -373,6 +379,7 @@ fn a_folder_that_holds_ovras_data_still_asks_for_it_by_a_relative_path() {
         data_dir: Some(data),
         project_copies: None,
         copies: &[],
+        drafts: false,
     };
     // A project opened at the home folder.
     let home = Path::new("/home/me");
@@ -398,6 +405,7 @@ fn a_coordinator_reads_its_parts_copies_but_not_the_rest_of_ovras_data() {
         data_dir: Some(data),
         project_copies: None,
         copies: &copies,
+        drafts: false,
     };
     let in_part = |name: &str| part.join(name).to_string_lossy().into_owned();
     let runs = |tool: &str, input: serde_json::Value| {
@@ -464,6 +472,7 @@ fn a_file_written_through_a_quoted_heredoc_is_text_not_paths() {
         data_dir: Some(data),
         project_copies: None,
         copies: &[],
+        drafts: false,
     };
     let runs = |command: &str| {
         let call = crate::fakes::tool("Bash", bash(command)).call;
@@ -520,6 +529,7 @@ fn only_a_calls_first_path_in_a_parts_copy_places_its_paths_from_there() {
         data_dir: Some(data),
         project_copies: None,
         copies: &copies,
+        drafts: false,
     };
     // A project opened at the home folder.
     let home = Path::new("/Users/me");
@@ -555,6 +565,7 @@ fn a_sed_or_perl_substitution_is_text_not_paths() {
         data_dir: Some(data),
         project_copies: None,
         copies: &[],
+        drafts: false,
     };
     let asks = |command: &str| {
         let call = crate::fakes::tool("Bash", bash(command)).call;
@@ -618,6 +629,7 @@ fn asks(command: &str) -> Option<super::Asks> {
         data_dir: None,
         project_copies: None,
         copies: &[],
+        drafts: false,
     };
     super::asks(&guard, "Bash", &call, Path::new(WORK))
 }
@@ -748,6 +760,7 @@ fn a_programs_code_is_checked_without_its_brackets_as_wildcards() {
         data_dir: Some(data),
         project_copies: None,
         copies: &[],
+        drafts: false,
     };
     let asks = |command: &str| {
         let call = crate::fakes::tool("Bash", bash(command)).call;
@@ -850,6 +863,7 @@ fn the_command_corpus_runs_everyday_work_and_asks_before_the_rest() {
             data_dir: Some(data),
             project_copies: copies,
             copies: &[],
+            drafts: false,
         };
         let asks = |command: &str| {
             let call = crate::fakes::tool("Bash", bash(command)).call;
@@ -915,6 +929,7 @@ fn copies_in_the_project_ask_as_ovras_data_does_but_for_the_own_and_led_ones() {
                 data_dir: None,
                 project_copies: Some(copies_dir.as_path()),
                 copies,
+                drafts: false,
             };
             allows(&guard, "Read", &call, work_dir)
         };
@@ -1034,6 +1049,7 @@ fn a_temporary_folder_that_may_hold_ovras_data_is_left_asked_about() {
         data_dir: Some(data),
         project_copies: None,
         copies: &[],
+        drafts: false,
     };
     let asks = |command: &str| {
         let call = crate::fakes::tool("Bash", bash(command)).call;
@@ -1058,6 +1074,7 @@ fn a_cd_to_a_temporary_folder_with_a_stricter_folder_rule_asks() {
         data_dir: None,
         project_copies: None,
         copies: &[],
+        drafts: false,
     };
     let call = crate::fakes::tool("Bash", bash("cd /tmp && rm -rf ro")).call;
     assert!(super::asks(&guard, "Bash", &call, Path::new(WORK)).is_some());
@@ -1091,6 +1108,7 @@ fn an_mcp_tool_that_only_reads_runs_by_its_name_and_input() {
         data_dir: None,
         project_copies: None,
         copies: &[],
+        drafts: false,
     };
     let reads = |tool: &str, input: serde_json::Value| {
         super::mcp_name_reads(tool)
@@ -1187,4 +1205,55 @@ fn only_a_tool_ovra_does_not_know_and_a_folder_rule_offer_always_allow() {
             false, false, false, false, false, false, false, false, false, true, true
         ]
     );
+}
+
+#[test]
+fn a_worker_in_its_own_copy_changes_its_extension_drafts_unasked() {
+    let policy = Policy::default();
+    let runs_in = |drafts: bool, tool: &str, input: serde_json::Value| {
+        let call = crate::fakes::tool(tool, input).call;
+        let guard = Guard {
+            policy: &policy,
+            data_dir: None,
+            project_copies: None,
+            copies: &[],
+            drafts,
+        };
+        allows(&guard, tool, &call, Path::new(WORK))
+    };
+    let draft = json!({"file_path": ".ovra/extensions/firebase/ovra-extension.json"});
+    assert!(runs_in(true, "Write", draft.clone()));
+    assert!(runs_in(
+        true,
+        "Bash",
+        bash("mkdir -p .ovra/extensions/firebase/bin")
+    ));
+    // Elsewhere (the project's own folder, a direct session) it asks.
+    assert!(!runs_in(false, "Write", draft));
+    for (tool, input) in [
+        // The rest of Ovra's folder, and the drafts folder itself.
+        ("Write", json!({"file_path": ".ovra/servers.json"})),
+        ("Bash", bash("rm -rf .ovra/extensions")),
+        // Names marked anywhere stay marked inside a draft.
+        (
+            "Write",
+            json!({"file_path": ".ovra/extensions/x/CLAUDE.md"}),
+        ),
+        (
+            "Write",
+            json!({"file_path": ".ovra/extensions/x/.claude/settings.json"}),
+        ),
+        (
+            "Write",
+            json!({"file_path": ".ovra/extensions/x/.git/hooks/pre-commit"}),
+        ),
+        (
+            "Write",
+            json!({"file_path": ".ovra/extensions/../servers.json"}),
+        ),
+        // A wildcard may reach past the drafts.
+        ("Bash", bash("touch .ovra/*/x")),
+    ] {
+        assert!(!runs_in(true, tool, input.clone()), "{tool} {input}");
+    }
 }

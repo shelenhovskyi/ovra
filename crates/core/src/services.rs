@@ -824,6 +824,11 @@ pub struct SandboxProfile {
     /// `work_dir` is readable only, and the sandbox makes nothing in it (a
     /// research session, ADR 0013).
     pub work_dir_read_only: bool,
+    /// [`crate::protected::DRAFTS_IN_WORK_DIR`] in `work_dir` is writable
+    /// although `.ovra` is protected: a worker's own task copy, where it
+    /// builds extension drafts (ADR 0031, amendment 2026-12-06). Protected
+    /// names inside it stay read-only.
+    pub drafts: bool,
     /// More folders it may read but not write.
     pub read: Vec<PathBuf>,
     /// More folders, or single files, it may write.

@@ -264,6 +264,7 @@ mod tests {
                 grants: Vec::new(),
                 work_dir: work_dir.into(),
                 work_dir_read_only: false,
+                drafts: false,
                 read: Vec::new(),
                 write: Vec::new(),
                 expose: vec![5173],

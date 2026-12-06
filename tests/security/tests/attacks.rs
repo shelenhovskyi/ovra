@@ -158,6 +158,7 @@ impl World {
             grants: Vec::new(),
             work_dir: self.project.clone(),
             work_dir_read_only: false,
+            drafts: false,
             read: Vec::new(),
             write: Vec::new(),
             expose: Vec::new(),
