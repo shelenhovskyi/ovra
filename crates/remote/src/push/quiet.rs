@@ -31,7 +31,7 @@ impl Quiet {
         if self.from == self.to {
             return Err("quiet hours need a start and an end apart");
         }
-        if self.offset.abs() > MAX_OFFSET {
+        if !(-MAX_OFFSET..=MAX_OFFSET).contains(&self.offset) {
             return Err("offset is minutes from UTC, at most 14 hours");
         }
         Ok(())
@@ -108,6 +108,10 @@ mod tests {
             Quiet { to: 0, ..ok },
             Quiet { offset: 841, ..ok },
             Quiet { offset: -841, ..ok },
+            Quiet {
+                offset: i16::MIN,
+                ..ok
+            },
         ] {
             assert!(bad.check().is_err(), "{bad:?}");
         }

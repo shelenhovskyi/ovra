@@ -504,6 +504,7 @@ async fn a_phone_keeps_its_own_quiet_hours() {
         (2, json!({"from": 1380, "to": 1380, "offset": 0})),
         (3, json!({"from": 1440, "to": 480, "offset": 0})),
         (4, json!({"from": 1380, "to": 480, "offset": 900})),
+        (9, json!({"from": 1380, "to": 480, "offset": -32768})),
         (
             5,
             json!({"from": 1380, "to": 480, "offset": 0, "device": "other"}),

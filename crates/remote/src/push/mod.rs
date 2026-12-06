@@ -270,10 +270,7 @@ pub(crate) async fn run(
                 .filter(|(d, _)| {
                     let quiet = d.quiet.is_some_and(|q| q.covers(now_ms));
                     if quiet {
-                        held.entry(d.id.clone()).or_insert(Held {
-                            kind,
-                            at_ms: now_ms,
-                        });
+                        hold(&mut held, d, kind, now_ms);
                     }
                     !quiet
                 })
@@ -281,8 +278,25 @@ pub(crate) async fn run(
                 .filter(|(id, _)| throttle.take(id, kind, now))
                 .collect()
         };
+        // A push now says something waits: none is owed after the quiet.
+        for (device, _) in &due {
+            held.remove(device);
+        }
         for (device, sub) in due {
             tokio::spawn(deliver(shared.clone(), vapid.clone(), device, sub, kind));
+        }
+    }
+}
+
+/// Holds `kind` for `device` in its quiet hours. `at_ms` is the newest
+/// event, so a phone opened between two of them still hears of the second;
+/// the kind is the first one the phone has not seen.
+fn hold(held: &mut HashMap<String, Held>, device: &crate::devices::Stored, kind: Kind, at_ms: u64) {
+    let seen = |h: &Held| device.seen_at_ms.is_some_and(|s| s >= h.at_ms);
+    match held.get_mut(&device.id) {
+        Some(h) if !seen(h) => h.at_ms = at_ms,
+        _ => {
+            held.insert(device.id.clone(), Held { kind, at_ms });
         }
     }
 }

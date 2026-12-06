@@ -321,6 +321,72 @@ async fn a_phone_opened_during_quiet_hours_gets_no_push_after() {
     s.stop.cancel();
 }
 
+#[tokio::test(start_paused = true)]
+async fn what_comes_after_the_phone_was_opened_in_quiet_hours_still_pushes_after() {
+    let (away, here) = (Phone::new(), Phone::new());
+    let s = setup(&away, &here);
+    s.shared
+        .lock()
+        .devices
+        .set_quiet("away", Some(quiet_now()))
+        .expect("quiet");
+    s.core.emit(permission_requested());
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    let opened = crate::now_ms();
+    s.shared.lock().devices.seen("away", opened);
+    // The next event comes after the opening, in wall time.
+    while crate::now_ms() <= opened {
+        std::thread::yield_now();
+    }
+    s.core.emit(failed());
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    s.shared
+        .lock()
+        .devices
+        .set_quiet("away", None)
+        .expect("quiet");
+    tokio::time::advance(QUIET_CHECK).await;
+    let sent = s.recorder.wait_for(1).await;
+    assert_eq!(
+        away.read(&sent[0].body)["kind"],
+        "failed",
+        "what came after"
+    );
+    s.stop.cancel();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_push_after_quiet_hours_owes_none_for_the_night() {
+    let (away, here) = (Phone::new(), Phone::new());
+    let s = setup(&away, &here);
+    s.shared
+        .lock()
+        .devices
+        .set_quiet("away", Some(quiet_now()))
+        .expect("quiet");
+    s.core.emit(permission_requested());
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    s.shared
+        .lock()
+        .devices
+        .set_quiet("away", None)
+        .expect("quiet");
+    s.core.emit(failed());
+    s.recorder.wait_for(1).await;
+    tokio::time::advance(QUIET_CHECK * 2).await;
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(s.recorder.sent().len(), 1);
+    s.stop.cancel();
+}
+
 #[test]
 fn throttle_allows_30_pushes_an_hour() {
     let mut throttle = Throttle::default();
