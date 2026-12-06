@@ -540,6 +540,7 @@ async fn a_pages_console_is_a_source_of_the_tasks_log_until_it_closes() {
         n,
         level: level.into(),
         text: format!("line {n}"),
+        stack: Vec::new(),
     };
     f.browser.with_page(&page, |p| {
         p.console.extend([console(1, "log"), console(2, "error")]);
