@@ -49,7 +49,14 @@ async function settle(): Promise<void> {
 }
 
 function show(
-  opts: { rows?: ExtRow[]; seen?: ExtInspected; picker?: boolean; project?: boolean; refuse?: string } = {},
+  opts: {
+    rows?: ExtRow[];
+    seen?: ExtInspected;
+    picker?: boolean;
+    project?: boolean;
+    refuse?: string;
+    refuseSetting?: string;
+  } = {},
 ) {
   const calls: Request[] = [];
   const listeners = new Set<(event: CoreEvent) => void>();
@@ -63,6 +70,10 @@ function show(
         case "ext.inspect":
           if (opts.refuse) return Promise.reject(new CoreError({ code: "bad_request", message: opts.refuse }));
           return Promise.resolve({ type: "ext.inspected", data: opts.seen ?? SEEN });
+        case "ext.set_setting":
+          if (opts.refuseSetting)
+            return Promise.reject(new CoreError({ code: "bad_request", message: opts.refuseSetting }));
+          return Promise.resolve({ type: "ok" });
         case "projects.folders":
           return Promise.resolve({ type: "projects.folders", data: { path: "/home/a", parent: "/home", folders: [] } });
         default:
@@ -277,4 +288,59 @@ it("an extension's page says where its screens work", async () => {
   t.setRows([CSV]);
   await settle();
   expect(t.q("[data-testid=ext-screens-off]")).toBeNull();
+});
+
+const FIELDS: ExtRow["settings"] = [
+  { key: "sep", title: "Separator", type: "text", value: "," },
+  { key: "rows", title: "Rows shown", type: "number", value: null },
+  { key: "header", title: "First row is a header", type: "switch", value: false },
+  { key: "quote", title: "Quote", type: "choice", choices: ["Double", "Single"], value: "Double" },
+];
+
+it("draws the settings form on the extension's page and keeps each value", async () => {
+  const t = show({ rows: [{ ...CSV, settings: FIELDS }] });
+  await settle();
+  expect(t.q("[data-setting]")).toBeNull();
+  await t.click("[data-ext='acme.csv-table'] .open");
+  const field = <T extends HTMLElement>(key: string, control = "input") =>
+    t.q<T>(`[data-setting='${key}'] ${control}`) as T;
+  expect([...t.target.querySelectorAll("[data-setting] label")].map((l) => l.textContent)).toEqual([
+    "Separator",
+    "Rows shown",
+    "First row is a header",
+    "Quote",
+  ]);
+  expect(field<HTMLInputElement>("sep").value).toBe(",");
+  expect(field<HTMLInputElement>("rows").value).toBe("");
+  expect(field<HTMLInputElement>("header").checked).toBe(false);
+  expect(field<HTMLSelectElement>("quote", "select").value).toBe("Double");
+
+  const change = (el: HTMLInputElement | HTMLSelectElement, value: string) => {
+    el.value = value;
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  change(field("sep"), ";");
+  change(field("rows"), "40");
+  change(field("rows"), "");
+  field<HTMLInputElement>("header").click();
+  change(field("quote", "select"), "Single");
+  await settle();
+  expect(t.sent("ext.set_setting")).toEqual([
+    { id: CSV.id, key: "sep", value: ";" },
+    { id: CSV.id, key: "rows", value: 40 },
+    { id: CSV.id, key: "header", value: true },
+    { id: CSV.id, key: "quote", value: "Single" },
+  ]);
+});
+
+it("says why a value was not kept and shows the kept one again", async () => {
+  const t = show({ rows: [{ ...CSV, settings: FIELDS }], refuseSetting: '"Separator" does not take that value' });
+  await settle();
+  await t.click("[data-ext='acme.csv-table'] .open");
+  const sep = t.q<HTMLInputElement>("[data-setting='sep'] input") as HTMLInputElement;
+  sep.value = "x".repeat(2000);
+  sep.dispatchEvent(new Event("change", { bubbles: true }));
+  await settle();
+  expect(t.q("[data-setting='sep'] [role=alert]")?.textContent).toBe('"Separator" does not take that value.');
+  expect(sep.value).toBe(",");
 });

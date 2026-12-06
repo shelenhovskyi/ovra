@@ -12,6 +12,7 @@ import { openSettings } from "../settings/commands";
 import { settings } from "../settings/panes.svelte";
 import { useOvra } from "../shell/context";
 import FolderBrowser from "../tree/FolderBrowser.svelte";
+import ExtSettings from "./ExtSettings.svelte";
 import { FolderInspector } from "./folder-inspector.svelte";
 import { parts, sentence } from "./said";
 
@@ -207,6 +208,7 @@ function line(row: ExtRow): string {
           {page.screens_off === "app" ? "Screens work in the Ovra app." : "Screens are not ready on this system yet."}
         </p>
       {/if}
+      {#if page.settings?.length}<ExtSettings id={page.id} fields={page.settings} />{/if}
     {:else}
       <p class="note">{line(page)}</p>
     {/if}
