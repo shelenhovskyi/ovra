@@ -126,7 +126,10 @@ look starts it again. "No problems found" lets auto-keep go on; any other
 answer, or a check that could not run (its template gone, research agents
 off), goes to the task's lead as an Ovra message (the answer as untrusted
 data) and holds the item for the person ("the check before Keep did not
-pass").
+pass"). A check starts only once the part's turn ended, and its answer
+counts only when the files did not change while it read them. The
+person's Keep waits only while a check runs, not while one waits for a
+place.
 
 Billing: the template's sheet says once which plan a non-Claude agent
 uses ("Codex uses your ChatGPT plan").

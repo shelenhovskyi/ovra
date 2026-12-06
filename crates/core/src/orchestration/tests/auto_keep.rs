@@ -525,10 +525,47 @@ async fn a_clean_check_counts_only_for_the_files_it_read() {
     );
     assert_eq!(checks_started(&f), 2);
     // The person's Keep waits for it too.
-    let refused = call(
-        &f.core,
-        json!({"method": "review.approve", "params": {"id": entry.id.0, "commit": null}}),
-    )
-    .await;
+    let refused = call(&f.core, approval(&f.core, &entry.id.0, json!(null)).await).await;
     assert_eq!(code(refused), ErrorCode::Conflict);
+}
+
+/// Parts and their lead say `say()`; every other session (the checker)
+/// plays `checker`.
+async fn fx_checker(checker: Vec<Vec<Step>>) -> Fx {
+    let agent = ScriptedAgent::new(checker)
+        .for_role(ToolRole::Coordinator, say())
+        .for_role(ToolRole::Worker, say());
+    fx_of(agent, None).await
+}
+
+#[tokio::test]
+async fn a_checker_that_says_what_it_reads_first_still_found_nothing() {
+    let f = fx_checker(vec![vec![
+        Step::Say("I'll read the changed files."),
+        Step::Say("No problems found."),
+    ]])
+    .await;
+    set_auto_keep(&f.core, true).await;
+    set_checker(&f).await;
+    worker(&f, &[("b.rs", "new\n")]).await;
+    let mut rx = f.core.subscribe();
+    ask_for_review(&f).await;
+    assert_eq!(decided(&f.core, &mut rx).await.state, ReviewState::Approved);
+}
+
+#[tokio::test]
+async fn a_checker_that_fails_at_once_holds_the_part_and_frees_keep() {
+    let f = fx_checker(vec![vec![Step::Fail("no plan left")]]).await;
+    set_auto_keep(&f.core, true).await;
+    set_checker(&f).await;
+    worker(&f, &[("b.rs", "new\n")]).await;
+    let mut rx = f.core.subscribe();
+    ask_for_review(&f).await;
+    let item = held(&f.core, &mut rx, Held::Checker).await;
+    // Nothing runs any more: the person's Keep goes through.
+    ok(&f.core, approval(&f.core, &item.id.0, json!(null)).await).await;
+    assert_eq!(
+        f.wt.files(ROOT).get("b.rs").map(String::as_str),
+        Some("new\n")
+    );
 }

@@ -200,7 +200,7 @@ pub(crate) fn set_research_limit(core: &Core, limit: u32) -> Result<AgentLimit, 
     let view = research_view_of(limit);
     core.emit(AgentsEvent::ResearchLimitChanged(view));
     // Checks before Keep that waited for a place may start.
-    super::checker::start_waiting(core);
+    super::checker::start_waiting(core, None);
     Ok(view)
 }
 
@@ -324,8 +324,12 @@ impl Drop for Reservation {
                 }
             }
         }
-        // A start that failed frees its place for a waiting worker.
+        // A start that failed frees its place for a waiting worker, or a
+        // check before Keep.
         start_queued(&self.core, &self.project);
+        if self.research {
+            super::checker::start_waiting(&self.core, None);
+        }
     }
 }
 

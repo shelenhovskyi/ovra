@@ -26,6 +26,9 @@ const NONE: &str = "No problems found";
 /// A check that runs, or starts.
 #[derive(Debug, Clone)]
 pub(super) struct Running {
+    /// Which start made it: a launch that returns after its claim went
+    /// stops what it launched.
+    claim: u64,
     /// The checker's session; `None` while it starts.
     session: Option<SessionId>,
     /// The part it reads.
@@ -42,11 +45,14 @@ pub(super) struct Checked {
     files: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Found {
     Nothing,
-    /// Problems, or it could not run or finish: the person decides.
+    /// Problems, or it could not finish: the person decides.
     Problems,
+    /// It could not run, for this reason; tried again at the next look,
+    /// and the lead hears a new reason only.
+    Refused(String),
 }
 
 /// What the check before Keep says of an item's files now.
@@ -65,27 +71,32 @@ pub(super) enum Gate {
 /// The gate for `entry`'s `files` ([`review::listed`]'s fingerprint),
 /// starting a check when none judged these files and none runs.
 pub(super) async fn gate(core: &Core, entry: &review::Entry, files: Option<&String>) -> Gate {
-    {
+    let before = {
         let state = core.orchestration_state();
         let mut guard = state.lock();
         if guard.checkers.contains_key(&entry.id) {
             return Gate::Waits;
         }
         match guard.checked.get(&entry.id) {
-            Some(c) if c.files.as_ref() == files && files.is_some() => {
+            Some(c)
+                if c.files.as_ref() == files
+                    && files.is_some()
+                    && !matches!(c.found, Found::Refused(_)) =>
+            {
                 return match c.found {
                     Found::Nothing => Gate::Passed,
-                    Found::Problems => Gate::Held,
+                    _ => Gate::Held,
                 };
             }
-            // Judged other files: it looks again.
-            Some(_) => {
-                guard.checked.remove(&entry.id);
-            }
-            None => {}
+            // Judged other files, or could not run: it looks again.
+            Some(_) => guard.checked.remove(&entry.id).and_then(|c| match c.found {
+                Found::Refused(why) => Some(why),
+                _ => None,
+            }),
+            None => None,
         }
-    }
-    start(core, entry, files.cloned()).await
+    };
+    start(core, entry, files.cloned(), before).await
 }
 
 /// Starts the check of `entry` as it is now, when its agent asks for review.
@@ -95,16 +106,28 @@ pub(super) async fn begin(core: &Core, entry: &review::Entry) {
     }
 }
 
-async fn start(core: &Core, entry: &review::Entry, files: Option<String>) -> Gate {
+/// Starts a check; `before` is why the last one could not run, so the lead
+/// does not hear the same reason twice.
+async fn start(
+    core: &Core,
+    entry: &review::Entry,
+    files: Option<String>,
+    before: Option<String>,
+) -> Gate {
     if entry.mode != SessionMode::Isolated || entry.state != ReviewState::Open {
         return Gate::NotSet;
     }
     let part = match crate::team::parts::for_check(core, &entry.project).await {
         Ok(None) => return Gate::NotSet,
         Ok(Some(part)) => part,
-        Err(why) => return refused(core, entry, &why, files),
+        Err(why) => return refused(core, entry, why, files, before),
     };
-    let (task, name) = {
+    // A part still at work may change what the checker reads: its turn's
+    // end looks again ([`on_status`]).
+    if review::busy(core, &entry.session) {
+        return Gate::Waits;
+    }
+    let (task, name, claim) = {
         let state = core.orchestration_state();
         let mut guard = state.lock();
         let Some(task) = guard
@@ -125,29 +148,36 @@ async fn start(core: &Core, entry: &review::Entry, files: Option<String>) -> Gat
         if guard.checkers.contains_key(&entry.id) || guard.checked.contains_key(&entry.id) {
             return Gate::Waits;
         }
+        guard.checker_claims += 1;
+        let claim = guard.checker_claims;
         guard.checkers.insert(
             entry.id.clone(),
             Running {
+                claim,
                 session: None,
                 part: entry.session.clone(),
                 template: part.template.clone(),
                 files: files.clone(),
             },
         );
-        (task, name)
+        (task, name, claim)
     };
     let unclaim = || {
-        core.orchestration_state().lock().checkers.remove(&entry.id);
+        let state = core.orchestration_state();
+        let mut guard = state.lock();
+        if guard
+            .checkers
+            .get(&entry.id)
+            .is_some_and(|r| r.claim == claim)
+        {
+            guard.checkers.remove(&entry.id);
+        }
     };
     let room = super::slots::capacity(core, &entry.project);
     if room.research_limit == 0 {
         unclaim();
-        return refused(
-            core,
-            entry,
-            "research agents are turned off in Settings",
-            files,
-        );
+        let why = "research agents are turned off in Settings".to_owned();
+        return refused(core, entry, why, files, before);
     }
     if room.research_working >= room.research_limit {
         // It starts when a research place frees ([`start_waiting`]).
@@ -160,15 +190,22 @@ async fn start(core: &Core, entry: &review::Entry, files: Option<String>) -> Gat
         Ok(session) => {
             let mut guard = state.lock();
             match guard.checkers.get_mut(&entry.id) {
-                Some(run) => {
-                    run.session = Some(session);
+                Some(run) if run.claim == claim => {
+                    run.session = Some(session.clone());
                     drop(guard);
                     if let Some(why) = part.fell_back {
                         board::record(core, &task, why);
                     }
+                    // It may have ended before it was recorded.
+                    let status = core.sessions().find(&session, |s| s.status().clone());
+                    if let Ok(status) = status
+                        && (status == AgentStatus::Idle || status.is_ended())
+                    {
+                        on_status(core, &session, &status);
+                    }
                 }
                 // The part worked again meanwhile: this check is stale.
-                None => {
+                _ => {
                     drop(guard);
                     let _ = crate::agents::stop(&core.agents_ctx(), session);
                 }
@@ -182,7 +219,7 @@ async fn start(core: &Core, entry: &review::Entry, files: Option<String>) -> Gat
         }
         Err(e) => {
             unclaim();
-            refused(core, entry, &e.message, files)
+            refused(core, entry, e.message, files, before)
         }
     }
 }
@@ -230,17 +267,27 @@ async fn launch(
         .map(|info| info.id)
 }
 
-/// Not checked is not passed: the person decides, and the lead hears why.
-fn refused(core: &Core, entry: &review::Entry, why: &str, files: Option<String>) -> Gate {
+/// Not checked is not passed: the person decides, and the lead hears why,
+/// once per reason.
+fn refused(
+    core: &Core,
+    entry: &review::Entry,
+    why: String,
+    files: Option<String>,
+    before: Option<String>,
+) -> Gate {
     core.orchestration_state().lock().checked.insert(
         entry.id.clone(),
         Checked {
-            found: Found::Problems,
+            found: Found::Refused(why.clone()),
             files,
         },
     );
-    let name = worker_name(core, &entry.session).unwrap_or_default();
-    let why = crate::provenance::escaped(why);
+    if before.as_ref() == Some(&why) {
+        return Gate::Held;
+    }
+    let name = crate::provenance::escaped(&worker_name(core, &entry.session).unwrap_or_default());
+    let why = crate::provenance::escaped(&why);
     tell_lead(
         core,
         &entry.session,
@@ -250,9 +297,12 @@ fn refused(core: &Core, entry: &review::Entry, why: &str, files: Option<String>)
 }
 
 /// Looks again at the items that wait, in the background: a research
-/// place may have freed.
-pub(super) fn start_waiting(core: &Core) {
+/// place may have freed, or a part ended its turn. `only`: that part's.
+pub(super) fn start_waiting(core: &Core, only: Option<&SessionId>) {
     let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    let Ok(settings) = core.project_store().agent_settings() else {
         return;
     };
     let waiting: Vec<SessionId> = {
@@ -262,18 +312,32 @@ pub(super) fn start_waiting(core: &Core) {
             .reviews
             .iter()
             .filter(|r| {
-                r.requested
+                only.is_none_or(|s| s == &r.session)
+                    && r.requested
                     && r.state == ReviewState::Open
                     && r.mode == SessionMode::Isolated
+                    && settings
+                        .team
+                        .get(&r.project)
+                        .is_some_and(|steps| steps.checks.is_some())
                     && !guard.checkers.contains_key(&r.id)
-                    && !guard.checked.contains_key(&r.id)
+                    && guard
+                        .checked
+                        .get(&r.id)
+                        .is_none_or(|c| matches!(c.found, Found::Refused(_)))
             })
             .map(|r| r.session.clone())
             .collect()
     };
+    if waiting.is_empty() {
+        return;
+    }
     let core = core.clone();
     runtime.spawn(async move {
         for session in waiting {
+            if review::busy(&core, &session) {
+                continue;
+            }
             if let Some(entry) = review::of_session(&core, &session) {
                 begin(&core, &entry).await;
             }
@@ -287,7 +351,7 @@ pub(super) fn running(state: &super::State, review: &ReviewId) -> bool {
 }
 
 /// Follows `session`: a checker that ended its turn reports; a part that
-/// works again is judged anew next time.
+/// works again is judged anew, once its turn ended.
 pub(super) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) {
     if *status == AgentStatus::Working {
         forget(core, session);
@@ -314,20 +378,43 @@ pub(super) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
         finish(core, session, status, id, run);
     }
     if research {
-        start_waiting(core);
+        start_waiting(core, None);
+    } else if *status == AgentStatus::Idle {
+        start_waiting(core, Some(session));
     }
 }
 
+/// Records what the checker said, for the files it read: when they
+/// changed while it read them, the next look checks again.
 fn finish(core: &Core, session: &SessionId, status: &AgentStatus, id: ReviewId, run: Running) {
     let words = results::turn_words(core, session).unwrap_or_default();
-    let clean = *status == AgentStatus::Idle && says_nothing(&words);
-    let found = if clean {
-        Found::Nothing
-    } else {
-        Found::Problems
+    let answered = *status == AgentStatus::Idle;
+    if !status.is_ended() {
+        let _ = crate::agents::stop(&core.agents_ctx(), session.clone());
+    }
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
     };
-    let open = review::find(core, &id).is_ok_and(|e| e.state == ReviewState::Open);
-    if open {
+    let core = core.clone();
+    runtime.spawn(async move {
+        let Ok(entry) = review::find(&core, &id) else {
+            return;
+        };
+        // Decided meanwhile: nothing is left to tell.
+        if entry.state != ReviewState::Open {
+            return;
+        }
+        let now = review::listed(&core, &entry, None).await.ok().map(|l| l.1);
+        if now.as_ref() != Some(&run.files) {
+            auto_keep::consider(&core, &run.part);
+            return;
+        }
+        let clean = answered && says_nothing(&words);
+        let found = if clean {
+            Found::Nothing
+        } else {
+            Found::Problems
+        };
         core.orchestration_state().lock().checked.insert(
             id,
             Checked {
@@ -335,35 +422,27 @@ fn finish(core: &Core, session: &SessionId, status: &AgentStatus, id: ReviewId, 
                 files: run.files,
             },
         );
-    }
-    if !status.is_ended() {
-        let _ = crate::agents::stop(&core.agents_ctx(), session.clone());
-    }
-    // Decided meanwhile: nothing is left to tell.
-    if !open {
-        return;
-    }
-    if !clean {
-        let name = worker_name(core, &run.part).unwrap_or_default();
-        let answer: String = words.chars().take(MAX_ANSWER).collect();
-        let what = if answer.trim().is_empty() {
-            "ended without an answer".to_owned()
-        } else {
-            format!(
-                "found problems; check them before the part's work is kept:\n{}",
-                crate::untrusted::untrusted("check before keep", &answer)
-            )
-        };
-        tell_lead(
-            core,
-            &run.part,
-            &format!(
-                "The check before Keep of worker {name} by {} {what}",
-                run.template
-            ),
-        );
-    }
-    auto_keep::consider(core, &run.part);
+        if !clean {
+            let name =
+                crate::provenance::escaped(&worker_name(&core, &run.part).unwrap_or_default());
+            let template = crate::provenance::escaped(&run.template);
+            let answer: String = words.chars().take(MAX_ANSWER).collect();
+            let what = if answer.trim().is_empty() {
+                "ended without an answer".to_owned()
+            } else {
+                format!(
+                    "found problems; check them before the part's work is kept:\n{}",
+                    crate::untrusted::untrusted("check before keep", &answer)
+                )
+            };
+            tell_lead(
+                &core,
+                &run.part,
+                &format!("The check before Keep of worker {name} by {template} {what}"),
+            );
+        }
+        auto_keep::consider(&core, &run.part);
+    });
 }
 
 /// Drops what is known of `part`'s checks: it changes its files again.
@@ -391,9 +470,20 @@ fn forget(core: &Core, part: &SessionId) {
     }
 }
 
+/// Its last paragraph says it found nothing, and it lists no problem
+/// (an agent often says what it will read first).
 fn says_nothing(words: &str) -> bool {
-    let line = words.trim().trim_end_matches('.');
-    line.eq_ignore_ascii_case(NONE)
+    let last = words.trim().rsplit("\n\n").next().unwrap_or("");
+    let lists = words.lines().any(|line| {
+        let line = line
+            .trim_start()
+            .trim_start_matches(['-', '*'])
+            .trim_start();
+        ["[high]", "[medium]", "[low]"]
+            .iter()
+            .any(|tag| line.to_ascii_lowercase().starts_with(tag))
+    });
+    !lists && last.trim().trim_end_matches('.').eq_ignore_ascii_case(NONE)
 }
 
 fn worker_name(core: &Core, part: &SessionId) -> Option<String> {
