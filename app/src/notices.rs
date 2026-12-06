@@ -38,6 +38,9 @@ pub(crate) enum NoticeCall {
     Close {
         tag: String,
     },
+    /// Opens Ovra's page in the system's notification settings: where the
+    /// person allows them after saying no, or after an older build was refused.
+    Settings,
 }
 
 /// One notification. A later one with the same tag replaces it.
@@ -180,7 +183,7 @@ pub(crate) async fn run(call: NoticeCall) -> Result<Option<&'static str>, String
     {
         Ok(match call {
             NoticeCall::Permission | NoticeCall::Request => Some("unsupported"),
-            NoticeCall::Show(_) | NoticeCall::Close { .. } => None,
+            NoticeCall::Show(_) | NoticeCall::Close { .. } | NoticeCall::Settings => None,
         })
     }
 }
@@ -215,6 +218,9 @@ mod tests {
                 ask: Some("p1".to_owned()),
             })
         );
+        let settings: NoticeCall =
+            serde_json::from_str(r#"{"kind":"settings"}"#).expect("settings");
+        assert_eq!(settings, NoticeCall::Settings);
         let close: NoticeCall =
             serde_json::from_str(r#"{"kind":"close","tag":"need:s1"}"#).expect("close");
         assert_eq!(

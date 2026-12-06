@@ -32,9 +32,14 @@ async function onchange(event: Event & { currentTarget: HTMLInputElement }): Pro
     {#if permission === "unsupported"}
       <span class="hint">Not available here.</span>
     {:else if notifyPrefs.system && permission === "denied"}
-      <span class="hint" data-testid="notifications-blocked">Allow them for Ovra in your system's settings.</span>
+      <span class="hint" data-testid="notifications-blocked">Blocked in the system's settings.</span>
     {/if}
   </span>
+  {#if notifyPrefs.system && permission === "denied" && system.openSettings}
+    <button type="button" class="btn sm" onclick={() => system.openSettings?.()} data-testid="notifications-settings"
+      >Allow</button
+    >
+  {/if}
   <!-- A page asks only from a click: on, but never asked. -->
   {#if notifyPrefs.system && permission === "default" && !system.asksItself}
     <button type="button" class="btn sm" onclick={() => void ask()}>Allow</button>

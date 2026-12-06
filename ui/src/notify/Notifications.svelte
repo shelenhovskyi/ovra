@@ -74,6 +74,27 @@ const told = new Set<string>();
 /** The tags shown, with what each said. */
 const sent = new Map<string, string>();
 let askedOnce = false;
+/** Said once ever: the system blocks Ovra's notifications, with one press to its settings. */
+const BLOCKED_SAID = "ovra.notify.blocked-said";
+
+function sayBlocked(system: SystemNotifications): void {
+  try {
+    if (localStorage.getItem(BLOCKED_SAID)) return;
+    localStorage.setItem(BLOCKED_SAID, "1");
+  } catch {
+    return;
+  }
+  notifier.notify(
+    {
+      key: "system-permission",
+      level: "attention",
+      text: "The system blocks Ovra's notifications.",
+      action: { label: "Allow", run: () => system.openSettings?.() },
+    },
+    "Ovra",
+    false,
+  );
+}
 
 /** As a card would: never within `ARM_MS` of the request's arrival. */
 function answerFromNotice(id: PermissionId, decision: Decision): void {
@@ -121,7 +142,11 @@ function tell(notices: NeedNotice[]): void {
     });
     return;
   }
-  if (system.permission() !== "granted") return;
+  if (system.permission() !== "granted") {
+    if (fresh.length > 0 && system.permission() === "denied" && system.openSettings && notifyPrefs.system)
+      sayBlocked(system);
+    return;
+  }
   // In front, a changed one is only taken back: no banner over Ovra.
   if (system.inForeground()) {
     for (const notice of changed) {

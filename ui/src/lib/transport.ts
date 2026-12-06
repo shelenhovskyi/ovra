@@ -158,6 +158,8 @@ export interface AppNotices {
   /** Rejects with what the system said when it refused. */
   show(notice: AppNotice): Promise<void>;
   close(tag: string): Promise<void>;
+  /** Opens Ovra's page in the system's notification settings. */
+  settings(): Promise<void>;
   onPressed(listener: (pressed: NoticePressed) => void): () => void;
 }
 
@@ -505,6 +507,7 @@ function appNotices(
     request: () => call<NoticePermission>({ kind: "request" }),
     show: (notice) => call<void>({ kind: "show", ...notice }),
     close: (tag) => call<void>({ kind: "close", tag }),
+    settings: () => call<void>({ kind: "settings" }),
     onPressed: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

@@ -30,6 +30,8 @@ export interface SystemNotifications {
   inForeground(): boolean;
   /** The system asks the person on its own, without a click: Ovra asks when something first needs them. */
   asksItself?: boolean;
+  /** Opens the system's notification settings at Ovra's page, where the app can. */
+  openSettings?(): void;
 }
 
 const KEY = "ovra.notify.prefs";
@@ -206,6 +208,14 @@ export class AppSystemNotifications implements SystemNotifications {
     return inForeground();
   }
 
+  openSettings(): void {
+    // Read again once the person is back from the settings.
+    void this.notices.settings().then(
+      () => this.refresh(),
+      () => {},
+    );
+  }
+
   private pressed({ tag, ask, action }: NoticePressed): void {
     const shown = this.shown.get(tag);
     if (!shown) return;
@@ -234,6 +244,7 @@ function wanted(system: SystemNotifications): SystemNotifications {
     get asksItself() {
       return system.asksItself;
     },
+    ...(system.openSettings ? { openSettings: () => system.openSettings?.() } : {}),
   };
 }
 

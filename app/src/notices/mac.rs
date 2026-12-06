@@ -164,6 +164,22 @@ pub(super) async fn run(call: NoticeCall) -> Result<Option<&'static str>, String
                 _ => Ok(None),
             }
         }
+        NoticeCall::Settings => {
+            // Asked first: an app that never asked has no page there to open.
+            if let Some(got) = request() {
+                let _ = got.await;
+            }
+            let id = NSBundle::mainBundle()
+                .bundleIdentifier()
+                .map_or_else(|| "dev.ovra.app".to_owned(), |id| id.to_string());
+            std::process::Command::new("/usr/bin/open")
+                .arg(format!(
+                    "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id={id}"
+                ))
+                .status()
+                .map_err(|err| format!("Ovra could not open the system's settings: {err}"))?;
+            Ok(None)
+        }
         NoticeCall::Close { tag } => {
             let identifier = shown().remove(&tag);
             if let (Some(identifier), Some(center)) = (identifier, center()) {

@@ -18,6 +18,7 @@ function app(permission: NoticePermission) {
     close: async (tag) => {
       closed.push(tag);
     },
+    settings: async () => {},
     onPressed: (listener) => {
       press = listener;
       return () => {};

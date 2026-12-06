@@ -539,4 +539,39 @@ describe("Notifications", () => {
     expect(shown).toHaveLength(told);
     expect(closed).toEqual(["needs:s1"]);
   });
+  it("says once, ever, that the system blocks the notifications, with one press to its settings", async () => {
+    localStorage.removeItem("ovra.notify.blocked-said");
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "working" });
+    const opened = vi.fn();
+    const system: SystemNotifications = {
+      asksItself: true,
+      permission: () => "denied",
+      request: async () => "denied",
+      show: () => {},
+      close: () => {},
+      inForeground: () => false,
+      openSettings: opened,
+    };
+    app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace(), system } });
+    await settle();
+    core.ask(bash("perm1"));
+    await new Promise((resolve) => setTimeout(resolve));
+    await settle();
+    const blocked = () =>
+      [...target.querySelectorAll("[data-testid=toast]")].filter((t) => t.textContent?.includes("blocks"));
+    // Behind the request's own toast until it is answered.
+    core.emit({ type: "permissions.resolved", data: { id: "perm1", decision: "allow" } });
+    await settle();
+    expect(blocked()).toHaveLength(1);
+    blocked()[0]?.querySelector<HTMLButtonElement>("button")?.click();
+    expect(opened).toHaveBeenCalledOnce();
+    unmount(app);
+    app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace(), system } });
+    await settle();
+    core.ask({ ...bash("perm2"), input: { command: "pwd" } });
+    await new Promise((resolve) => setTimeout(resolve));
+    await settle();
+    expect(blocked()).toHaveLength(0);
+  });
 });
