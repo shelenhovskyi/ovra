@@ -172,6 +172,7 @@ export class ThemeAgent {
     const first = this.first;
     this.first = null;
     if (!read.theme && first) {
+      if (read.words) this.lines = [...this.lines, { who: "agent", text: read.words }];
       this.show(first.theme, first.words);
       return;
     }

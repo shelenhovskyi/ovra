@@ -93,6 +93,20 @@ it("asks the agent once to fix a theme that fails the checks, then fixes the res
   agent.dispose();
 });
 
+it("ends the draft once another theme is chosen, so Keep keeps nothing", async () => {
+  const { transport, emit } = fake();
+  const agent = new ThemeAgent(transport, "p1");
+  await agent.send("Blue");
+  emit(say('```json\n{"name":"Blue","dark":{"accent":"#a0b4ff"},"light":{"accent":"#2a3fb0"}}\n```'));
+  emit(end);
+  expect(agent.shown).toBe(true);
+  look.choose("dusk");
+  expect(agent.shown).toBe(false);
+  expect(agent.keep()).toBeNull();
+  expect(look.chosen.id).toBe("dusk");
+  agent.dispose();
+});
+
 it("says so when the answer holds no theme", async () => {
   const { transport, emit } = fake();
   const agent = new ThemeAgent(transport, "p1");

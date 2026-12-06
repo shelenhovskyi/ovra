@@ -34,7 +34,8 @@ describe("a theme of one's own", () => {
     expect(css).not.toContain('data-scheme="light"');
     expect(css).toContain("--r-control: 4px;");
     expect(css).toContain("font-size: 110%;");
-    expect(css).toContain("@media (prefers-contrast: more)");
+    const more = css.slice(css.indexOf("@media (prefers-contrast: more)"));
+    for (const ring of ["--island-ring:", "--card-shadow:", "--shadow:", "--text-2:"]) expect(more).toContain(ring);
     expect(themeCss(orange, { remote: true })).not.toContain("--accent:");
   });
 
