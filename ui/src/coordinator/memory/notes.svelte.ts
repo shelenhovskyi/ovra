@@ -77,9 +77,16 @@ export function coordinatorNotes(transport: Transport): CoordinatorNotes {
   return found;
 }
 
-/** Whether "What it remembers" is open in place of the Coordinator's conversation. */
+/** Whether the Plan and memory page is open in place of the Coordinator's conversation, and which half shows. */
 class MemoryPlace {
   open = $state(false);
+  /** With a plan, the page opens on it; Memory is the other half. */
+  view = $state<"plan" | "memory">("plan");
+
+  show(view: "plan" | "memory"): void {
+    this.view = view;
+    this.open = true;
+  }
 }
 
 export const memoryPage = new MemoryPlace();

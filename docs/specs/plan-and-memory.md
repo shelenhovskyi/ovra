@@ -110,6 +110,12 @@ something to show.
   line, labelled "old → new". Older stretches fold into one stop with
   counts ("Foundations · 7 · 3 changed · 4 tried") that opens on press.
 - Narrow windows and the phone draw the same line top to bottom.
+- Built first (2026-12-06): goal and Done means with Edit (opens the
+  file), Needs your hands, the line with done stops folded past three,
+  ideas not taken as a count on their stop, the picked stop's tasks and
+  ideas, and the ring as a button of its own beside the row (a button
+  cannot sit inside the row's). Changed decisions as lanes wait for a
+  label that records them.
 - The Coordinator row in the list shows a small ring and "2/5" while a
   plan exists; pressing the ring opens Plan.
 - Not built: dates, estimates, percentages, dragging, a separate decisions

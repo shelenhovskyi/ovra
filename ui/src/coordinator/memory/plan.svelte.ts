@@ -7,6 +7,7 @@ import type { Transport } from "../../lib/transport";
 
 export class CoordinatorPlans {
   readonly #plans = new SvelteMap<ProjectId, Plan>();
+  readonly #watched = new Set<ProjectId>();
 
   constructor(private readonly transport: Transport) {
     transport.onEvent((event) => this.apply(event));
@@ -15,6 +16,13 @@ export class CoordinatorPlans {
   /** `project`'s plan; null until loaded. */
   plan(project: ProjectId): Plan | null {
     return this.#plans.get(project) ?? null;
+  }
+
+  /** Loads `project`'s plan once; events keep it current. */
+  watch(project: ProjectId): void {
+    if (this.#watched.has(project)) return;
+    this.#watched.add(project);
+    this.load(project).catch(() => this.#watched.delete(project));
   }
 
   async load(project: ProjectId): Promise<void> {

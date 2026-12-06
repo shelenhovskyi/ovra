@@ -301,3 +301,30 @@ it("folds finished tasks into one N done row that opens in place and is remember
     "Rename the loader",
   ]);
 });
+
+it("shows a kept plan's ring on the Coordinator row, which opens the plan", async () => {
+  const { memoryPage } = await import("../coordinator/memory/notes.svelte");
+  const core = new FakeAgentCore();
+  core.plans.set("p1", {
+    on: true,
+    goal: "Ship",
+    stops: [
+      { title: "A", state: "done" },
+      { title: "B", state: "now" },
+    ],
+  });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const ring = target.querySelector<HTMLButtonElement>("[data-testid=plan-ring]");
+  expect(ring?.getAttribute("aria-label")).toBe("Plan: 1 of 2 stops done");
+  expect(ring?.textContent?.trim()).toBe("1/2");
+  ring?.click();
+  expect(memoryPage.open).toBe(true);
+  memoryPage.open = false;
+  // Off: no ring.
+  await core.call({ method: "coordinator.set_plan", params: { project: "p1", on: false } });
+  await settle();
+  expect(target.querySelector("[data-testid=plan-ring]")).toBeNull();
+});

@@ -96,14 +96,14 @@ $effect(() =>
 $effect(() =>
   registerCommand({
     id: "coordinator.memory",
-    title: "What the Coordinator remembers",
+    title: "Plan and memory",
     category: "Coordinator",
-    keywords: ["memory", "notes", "forget"],
+    keywords: ["plan", "goal", "stops", "memory", "notes", "forget", "remembers"],
     run: () => {
       if (!project) return;
       setupPage.open = false;
       workspace.openCoordinator();
-      memoryPage.open = true;
+      memoryPage.show("plan");
     },
   }),
 );

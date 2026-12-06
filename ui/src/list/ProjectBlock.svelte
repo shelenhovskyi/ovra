@@ -8,6 +8,7 @@ import { untrack } from "svelte";
 import { autoArchive } from "../agents/archive.svelte";
 import { agentPrefs } from "../agents/prefs.svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
+import PlanRing from "../coordinator/memory/PlanRing.svelte";
 import { coordinatorThread, startedAgain } from "../coordinator/thread.svelte";
 import { finishedAt, known } from "../home/archive";
 import type { Card } from "../home/cards";
@@ -229,6 +230,7 @@ $effect(() => {
           <span class="visually-hidden">{WORD[top]}</span>
         {/if}
       </button>
+      {#if !folded}<PlanRing project={project.id} onopen={() => oncoordinator?.()} />{/if}
       <button type="button" class="more" aria-label="More for {project.name}" title="More" onclick={(event) => onheadmenu(event)}
         ><Icon name="more" small /></button
       >

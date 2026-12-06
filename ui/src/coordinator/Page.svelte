@@ -47,6 +47,7 @@ import { coordinatorBox } from "./dock.svelte";
 import { coordinatorBlocks } from "./export";
 import MemoryPage from "./memory/MemoryPage.svelte";
 import { coordinatorNotes, memoryPage } from "./memory/notes.svelte";
+import { coordinatorPlans } from "./memory/plan.svelte";
 import Proposal from "./Proposal.svelte";
 import Questions from "./Questions.svelte";
 import { answeredByYou, decided } from "./questions";
@@ -67,10 +68,13 @@ const sessions = agentSessions(transport);
 const needs = liveNeeds(transport);
 const reviews = reviewInbox(transport);
 const notes = coordinatorNotes(transport);
-/** Where the plan is kept (the core's `plan::FILE`): its Change opens it until the Plan page exists. */
-const PLAN_FILE = ".ovra/plan.md";
 
 const project = $derived(workspace.project);
+const plans = coordinatorPlans(transport);
+const keepsPlan = $derived(project ? plans.plan(project.id)?.on === true : false);
+$effect(() => {
+  if (project) plans.watch(project.id);
+});
 const all = $derived(project ? threads.entries(project.id) : []);
 /** The person started over: the lines before stay, folded, until they ask for them. */
 const fresh = $derived(sinceFresh(all));
@@ -456,10 +460,8 @@ function more(): void {
       },
     },
     {
-      label: "What it remembers",
-      run: () => {
-        memoryPage.open = true;
-      },
+      label: keepsPlan ? "Plan and memory" : "What it remembers",
+      run: () => memoryPage.show(keepsPlan ? "plan" : "memory"),
     },
     { label: "New conversation", disabled: fresh.now.length === 0, run: () => void startOver() },
     { label: "Find in conversation", keys: "Mod+F", run: () => void find.show() },
@@ -607,7 +609,7 @@ export function focus(): void {
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-planned" in:rise>
                 <p class="said-text">
                   Plan: {entry.text}
-                  <button type="button" class="name" onclick={() => workspace.openFile(PLAN_FILE)}>Change</button>
+                  <button type="button" class="name" onclick={() => memoryPage.show("plan")}>Change</button>
                 </p>
               </li>
             {:else if entry.kind === "remembered"}

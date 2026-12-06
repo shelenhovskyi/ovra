@@ -11,8 +11,11 @@ import UndoLine from "../../kit/UndoLine.svelte";
 import type { MemoryKind, Note, Project } from "../../lib/protocol";
 import { useOvra } from "../../shell/context";
 import Icon from "../../shell/Icon.svelte";
+import Chips from "../setup/Chips.svelte";
 import { coordinatorThread } from "../thread.svelte";
 import { coordinatorNotes, memoryPage } from "./notes.svelte";
+import PlanLine from "./PlanLine.svelte";
+import { coordinatorPlans } from "./plan.svelte";
 
 const { project }: { project: Project } = $props();
 const { transport, workspace } = useOvra();
@@ -22,6 +25,14 @@ const threads = coordinatorThread(transport);
 const KIND: Record<MemoryKind, string> = { preference: "Preference", decision: "Decision", fact: "Fact" };
 
 const notes = $derived(store.notes(project.id));
+const plans = coordinatorPlans(transport);
+const plan = $derived(plans.plan(project.id));
+/** Without a plan the page is only what it remembers. */
+const showsPlan = $derived(plan?.on === true && memoryPage.view === "plan");
+const VIEWS = [
+  ["plan", "Plan", "The goal, the stops on the way and what was not taken"],
+  ["memory", "Memory", "What the Coordinator remembers in every conversation"],
+] as const;
 let editing = $state<number | null>(null);
 let draft = $state("");
 let forgotten = $state<Note | null>(null);
@@ -34,6 +45,7 @@ $effect(() => {
     store.load(id).catch(() => {
       error = "Could not load what it remembers.";
     });
+    plans.load(id).catch(() => {});
   });
 });
 
@@ -118,7 +130,7 @@ function key(event: KeyboardEvent): void {
 <svelte:window onkeydown={key} />
 
 <div class="memory" bind:this={frame}>
-  <Centre label="What it remembers" place="coordinator-memory">
+  <Centre label={plan?.on ? "Plan" : "What it remembers"} place="coordinator-memory">
     {#snippet trail()}
       <button type="button" class="btn quiet sm" data-testid="memory-back" onclick={back}
         ><Icon name="chevron-left" small />Coordinator</button
@@ -126,6 +138,19 @@ function key(event: KeyboardEvent): void {
     {/snippet}
     {#snippet body()}
       <div class="page" data-testid="memory-page">
+        {#if plan?.on}
+          <Chips
+            label="Show"
+            testid="memory-views"
+            choices={VIEWS}
+            value={memoryPage.view}
+            line={false}
+            onpick={(v) => (memoryPage.view = v)}
+          />
+        {/if}
+        {#if showsPlan && plan}
+          <PlanLine {project} {plan} />
+        {:else}
         {#if forgotten}<UndoLine text="Forgot “{forgotten.text}”." onundo={() => void undo()} testid="memory-undo" />{/if}
         {#if error}<p class="error" role="alert">{error}</p>{/if}
         {#if notes.length === 0}
@@ -173,6 +198,7 @@ function key(event: KeyboardEvent): void {
         <button type="button" class="btn quiet sm rules" onclick={() => workspace.openFile(RULES_FILE)}
           ><Icon name="rules" small />Rules every agent reads: {RULES_FILE}</button
         >
+        {/if}
       </div>
     {/snippet}
   </Centre>

@@ -113,3 +113,50 @@ it("lists the notes newest first from More, edits, forgets with Undo and makes a
   expect(memoryPage.open).toBe(false);
   expect(workspace.selected).toBe("coordinator");
 });
+
+it("with a plan, opens on its line: the goal, the stops with now ringed, a stop's tasks and what was not taken", async () => {
+  const core = new FakeAgentCore();
+  core.plans.set("p1", {
+    on: true,
+    goal: "Ship the beta",
+    done_means: "Ten people use it",
+    stops: [
+      { title: "Sign in", state: "done" },
+      {
+        title: "Billing",
+        state: "now",
+        tasks: [{ task: "t3", title: "Add the plans page" }],
+        not_taken: [{ what: "Invoices by mail", why: "Nobody asked" }],
+      },
+      { title: "Launch", state: "next" },
+    ],
+  });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  target.querySelector<HTMLButtonElement>("[data-testid=coordinator-more]")?.click();
+  flushSync();
+  const items = contextMenu.open?.entries.filter((e): e is MenuItem => !!e && e !== "separator") ?? [];
+  closeContextMenu();
+  await items.find((i) => i.label === "Plan and memory")?.run();
+  await settle();
+  expect(target.querySelector("[data-testid=centre] h2")?.textContent?.trim()).toBe("Plan");
+  const view = target.querySelector("[data-testid=plan-view]");
+  expect(view?.textContent).toContain("Ship the beta");
+  expect(view?.textContent).toContain("Done means: Ten people use it");
+  const stops = [...target.querySelectorAll("[data-testid=plan-stop]")];
+  expect(stops.map((s) => s.querySelector(".title")?.textContent)).toEqual(["Sign in", "Billing", "Launch"]);
+  expect(stops[1]?.getAttribute("aria-current")).toBe("step");
+  const detail = () => target.querySelector("[data-testid=plan-detail]")?.textContent ?? "";
+  expect(detail()).toContain("Add the plans page");
+  expect(detail()).toContain("Not taken: Invoices by mail. Nobody asked");
+  (stops[2] as HTMLButtonElement).click();
+  flushSync();
+  expect(detail()).toContain("No tasks here yet.");
+  // Memory is the other half.
+  target.querySelectorAll<HTMLButtonElement>("[data-testid=memory-views] [role=radio]")[1]?.click();
+  flushSync();
+  expect(target.querySelector("[data-testid=plan-view]")).toBeNull();
+  expect(target.textContent).toContain("Nothing yet.");
+});

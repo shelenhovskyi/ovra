@@ -10,6 +10,7 @@ import { isBusy, isEnded } from "../agents/status";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { coordinatorBox } from "../coordinator/dock.svelte";
+import PlanRing from "../coordinator/memory/PlanRing.svelte";
 import { type Card, cards, factsOf } from "../home/cards";
 import { listCommands } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
@@ -306,6 +307,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
         {#if coordinator.text}<span class="status" class:fresh={coordinator.fresh}>{coordinator.text}</span>{/if}
       </span>
     </button>
+    {#if workspace.project}<PlanRing project={workspace.project.id} onopen={() => workspace.openCoordinator()} />{/if}
   </div>{/if}
   <div class="body">
     {#each projects as project (project.id)}<ProjectBlock
@@ -358,8 +360,16 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     min-height: 0;
   }
   .head {
+    position: relative;
     flex: none;
     padding: var(--sp-2) var(--sp-2) 0;
+  }
+  /* The plan's ring sits on the row's end, a button of its own. */
+  .head > :global(.ring) {
+    position: absolute;
+    top: calc(var(--sp-2) + 50%);
+    right: calc(var(--sp-2) + var(--sp-2));
+    transform: translateY(-50%);
   }
   .coordinator {
     position: relative;

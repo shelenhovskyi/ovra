@@ -6,6 +6,7 @@ import { listCommands } from "../keys/commands";
 import type { ReviewItem } from "../lib/protocol";
 import { closeContextMenu, contextMenu, type MenuItem } from "../menu/context-menu.svelte";
 import { Workspace } from "../shell/workspace.svelte";
+import { memoryPage } from "./memory/notes.svelte";
 import { quickBox } from "./quick.svelte";
 import { setupPage } from "./setup/team.svelte";
 import TestHost from "./TestHost.svelte";
@@ -837,17 +838,18 @@ it("says what came while the person was away from Ovra itself, from when they la
   );
 });
 
-it("says each change of the plan in the conversation, and Change opens the plan's file", async () => {
+it("says each change of the plan in the conversation, and Change opens the plan", async () => {
   const core = new FakeAgentCore();
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
-  const open = vi.spyOn(workspace, "openFile");
   core.say("p1", { kind: "planned", text: "Added the stop “Login”" });
   await settle();
   const line = target.querySelector("[data-testid=coordinator-planned]");
   expect(line?.textContent).toContain("Plan: Added the stop “Login”");
   line?.querySelector("button")?.click();
-  expect(open).toHaveBeenCalledWith(".ovra/plan.md");
+  expect(memoryPage.open).toBe(true);
+  expect(memoryPage.view).toBe("plan");
+  memoryPage.open = false;
 });
