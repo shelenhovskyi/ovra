@@ -2,9 +2,12 @@
 //! finds the servers Ovra knows on `PATH`, starts them through the
 //! sandbox, and frames their JSON-RPC messages. Trust, URIs and the
 //! requests a server makes are the core's (`crates/core/src/lsp/`).
+//! It also runs extensions' background commands (`background.rs`), which
+//! reuse its program search and unsandboxed rules.
 //! Contract: `ovra_core::services::LanguageServers`; fake:
 //! `ovra_core::fakes::FakeLanguageServers`.
 
+mod background;
 mod env;
 mod frame;
 mod known;
@@ -20,8 +23,9 @@ use ovra_core::protocol::lsp::KnownServer;
 use ovra_core::protocol::projects::ProjectId;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
-    BoxFuture, CommandLine, ExtServer, LanguageServers, ProfileNetwork, Result, Sandbox,
-    SandboxStatus, ServerHost, ServerProfile, ServerSpec, StartedServer, ToolOutput, ToolRun,
+    BACKGROUND_TIMEOUT, BackgroundJob, BoxFuture, CommandLine, ExtServer, LanguageServers,
+    ProfileNetwork, Result, Sandbox, SandboxStatus, ServerHost, ServerProfile, ServerSpec,
+    StartedServer, ToolOutput, ToolRun,
 };
 
 pub use crate::known::ServerDef;
@@ -101,6 +105,28 @@ impl LanguageServers for Servers {
             .await
             .map_err(|e| ProtocolError::new(ErrorCode::Internal, e.to_string()))??;
             tool::output(&line, run.input, run.timeout, &run.program).await
+        })
+    }
+
+    fn background_sandbox(&self) -> Option<String> {
+        self.sandbox.wraps_ext().then(|| self.sandbox()).flatten()
+    }
+
+    fn run_background(&self, job: BackgroundJob) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move {
+            let path = ovra_core::child_path::or_inherited(std::env::var_os("PATH"));
+            let sandbox = self.sandbox.clone();
+            let outer: Vec<OsString> = std::env::vars_os().map(|(name, _)| name).collect();
+            let home = std::env::home_dir().ok_or_else(|| {
+                ProtocolError::new(ErrorCode::Unavailable, "no home folder is known")
+            })?;
+            let (line, input) = tokio::task::spawn_blocking(move || {
+                background::line(sandbox.as_ref(), &job, path.as_deref(), &home, outer)
+                    .map(|line| (line, job.input))
+            })
+            .await
+            .map_err(|e| ProtocolError::new(ErrorCode::Internal, e.to_string()))??;
+            background::run(&line, input, BACKGROUND_TIMEOUT).await
         })
     }
 

@@ -8,8 +8,8 @@ use super::{lock, not_found};
 use crate::protocol::lsp::KnownServer;
 use crate::protocol::projects::ProjectId;
 use crate::services::{
-    BoxFuture, ExtServer, LanguageServers, Result, RunningServer, ServerHost, ServerSpec,
-    StartedServer, ToolOutput, ToolRun,
+    BackgroundJob, BoxFuture, ExtServer, LanguageServers, Result, RunningServer, ServerHost,
+    ServerSpec, StartedServer, ToolOutput, ToolRun,
 };
 
 /// Starts a [`FakeServer`] for every language in `known` that has a path,
@@ -24,6 +24,14 @@ use crate::services::{
 pub struct FakeLanguageServers {
     pub known: Vec<KnownServer>,
     pub sandbox: Option<String>,
+    /// The sandbox background runs go in; `None`: they run only where the
+    /// core allowed them unsandboxed.
+    pub background_sandbox: Option<String>,
+    jobs: Mutex<Vec<BackgroundJob>>,
+    /// Why every background run fails, when set.
+    job_fails: Mutex<Option<String>>,
+    /// Background runs wait for a permit when set.
+    job_gate: Mutex<Option<Arc<tokio::sync::Semaphore>>>,
     started: Mutex<Vec<FakeServer>>,
     forgotten: Mutex<Vec<ProjectId>>,
     forgotten_exts: Mutex<Vec<String>>,
@@ -52,6 +60,10 @@ impl FakeLanguageServers {
         Self {
             known,
             sandbox: Some("fake".into()),
+            background_sandbox: Some("fake".into()),
+            jobs: Mutex::default(),
+            job_fails: Mutex::default(),
+            job_gate: Mutex::default(),
             started: Mutex::default(),
             forgotten: Mutex::default(),
             forgotten_exts: Mutex::default(),
@@ -83,6 +95,24 @@ impl FakeLanguageServers {
     pub fn hold_starts(&self) -> Arc<tokio::sync::Semaphore> {
         let gate = Arc::new(tokio::sync::Semaphore::new(0));
         *lock(&self.gate) = Some(gate.clone());
+        gate
+    }
+
+    /// Every background run so far, first first, also those refused.
+    pub fn jobs(&self) -> Vec<BackgroundJob> {
+        lock(&self.jobs).clone()
+    }
+
+    /// Makes every later background run fail with `why`, or succeed.
+    pub fn fail_jobs(&self, why: Option<&str>) {
+        *lock(&self.job_fails) = why.map(str::to_owned);
+    }
+
+    /// Makes every later background run wait, once recorded, until the
+    /// test adds a permit to the returned semaphore.
+    pub fn hold_jobs(&self) -> Arc<tokio::sync::Semaphore> {
+        let gate = Arc::new(tokio::sync::Semaphore::new(0));
+        *lock(&self.job_gate) = Some(gate.clone());
         gate
     }
 
@@ -178,6 +208,32 @@ impl LanguageServers for FakeLanguageServers {
                 return Err(sandbox_only(&program));
             }
             out.unwrap_or_else(|| Err(not_found(program)))
+        })
+    }
+
+    fn background_sandbox(&self) -> Option<String> {
+        self.background_sandbox.clone()
+    }
+
+    fn run_background(&self, job: BackgroundJob) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move {
+            let refused = self.background_sandbox.is_none() && !job.unsandboxed;
+            let ext = job.ext.clone();
+            lock(&self.jobs).push(job);
+            if refused {
+                return Err(sandbox_only(&ext));
+            }
+            let gate = lock(&self.job_gate).clone();
+            if let Some(gate) = gate {
+                let _ = gate.acquire().await;
+            }
+            match lock(&self.job_fails).clone() {
+                Some(why) => Err(crate::protocol::ProtocolError::new(
+                    crate::protocol::ErrorCode::Unavailable,
+                    why,
+                )),
+                None => Ok(()),
+            }
         })
     }
 
