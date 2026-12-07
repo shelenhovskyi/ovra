@@ -22,13 +22,6 @@ use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_s
 
 use crate::lock;
 
-/// What of Ovra's environment a run keeps: a command of an agent gets no
-/// more than it needs to run, never Ovra's own variables. The line's own
-/// variables (the sandbox's) apply after these.
-const KEPT_ENV: [&str; 8] = [
-    "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR",
-];
-
 /// How long the end waits for the last output to reach the log, once the
 /// command ended; a process it left behind may keep the terminal open.
 const LAST_OUTPUT: Duration = Duration::from_secs(2);
@@ -80,7 +73,7 @@ pub(crate) fn command(line: &CommandLine) -> Result<CommandBuilder> {
     cmd.args(&line.args);
     cmd.cwd(&line.cwd);
     cmd.env_clear();
-    for name in KEPT_ENV {
+    for name in ovra_core::child_path::KEPT_ENV {
         if let Some(value) = std::env::var_os(name) {
             cmd.env(name, value);
         }

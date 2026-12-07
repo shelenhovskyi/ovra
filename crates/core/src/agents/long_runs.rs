@@ -232,13 +232,16 @@ impl Core {
         description: &str,
         interactive: bool,
     ) -> Result<(CommandLine, AgentHost)> {
-        self.agent_command_as(caller, command, description, interactive, None)
-            .await
+        let (line, host, _) = self
+            .agent_command_as(caller, command, description, interactive, None)
+            .await?;
+        Ok((line, host))
     }
 
     /// [`Core::agent_command`] for `command`, but what runs is the shell
     /// line `runs`: a program that runs `command` itself, such as a debug
-    /// adapter told to launch it (`docs/specs/debugger.md`).
+    /// adapter told to launch it (`docs/specs/debugger.md`). The flag says
+    /// whether it runs in the sandbox.
     pub(crate) async fn agent_command_as(
         &self,
         caller: &ToolCaller,
@@ -246,7 +249,7 @@ impl Core {
         description: &str,
         interactive: bool,
         runs: Option<&str>,
-    ) -> Result<(CommandLine, AgentHost)> {
+    ) -> Result<(CommandLine, AgentHost, bool)> {
         let (command, description) = (command.trim(), description.trim());
         if command.is_empty() || command.len() > MAX_COMMAND {
             return Err(bad("the command is empty or too long"));
@@ -323,7 +326,8 @@ impl Core {
         };
         // Where the session's commands run in the sandbox, so does this:
         // the agent itself runs in it, or each of its commands is put there.
-        let line = if reported.is_some() || contained.is_some() {
+        let boxed = reported.is_some() || contained.is_some();
+        let line = if boxed {
             // A contained command gets the task's grants, as the session's
             // own contained shell call does.
             let profile = spec
@@ -345,7 +349,7 @@ impl Core {
         } else {
             line
         };
-        Ok((line, host))
+        Ok((line, host, boxed))
     }
 }
 

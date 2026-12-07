@@ -41,6 +41,8 @@ fn a_message_without_a_length_or_too_large_ends_the_stream() {
             .flatten(),
         None
     );
+    let endless = vec![b'x'; 4096];
+    assert_eq!(read_message(&mut Cursor::new(endless)).ok().flatten(), None);
 }
 
 #[derive(Default)]
@@ -71,9 +73,21 @@ async fn an_adapters_own_request_is_refused_and_stopping_ends_it() {
         ended: Mutex::new(Some(tx)),
         ..Sink::default()
     });
+    // A variable of this process that is not one an agent's command keeps.
+    let own = std::env::vars()
+        .map(|(name, _)| name)
+        .find(|n| {
+            n != "PATH"
+                && !ovra_core::child_path::KEPT_ENV.contains(&n.as_str())
+                && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
+        .unwrap_or_else(|| "CARGO".to_owned());
     let line = CommandLine {
         program: "/bin/sh".into(),
-        args: vec!["-c".into(), "echo started >&2; exec cat".into()],
+        args: vec![
+            "-c".into(),
+            format!("echo \"started ${{{own}-without}}\" >&2; exec cat").into(),
+        ],
         env: vec![("OVRA_SECRET_TEST".into(), None)],
         cwd: std::env::temp_dir(),
     };
@@ -84,7 +98,8 @@ async fn an_adapters_own_request_is_refused_and_stopping_ends_it() {
     let err = answer.err().map(|e| e.message);
     assert_eq!(err.as_deref(), Some("Ovra does not do this for a debugger"));
     adapters.stop("d1");
-    assert_eq!(rx.await.ok().as_deref(), Some("started\n"));
+    // Ovra's own variables stay with Ovra.
+    assert_eq!(rx.await.ok().as_deref(), Some("started without\n"));
     let after = adapters.request("d1", "threads", json!({})).await;
     assert_eq!(after.err().map(|e| e.code), Some(ErrorCode::NotFound));
     assert!(lock(&sink.events).is_empty());
