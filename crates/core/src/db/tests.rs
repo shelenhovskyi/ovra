@@ -393,3 +393,36 @@ async fn a_snapshot_goes_back_only_to_the_database_it_came_from() {
     assert_eq!(undo.err(), Some(ErrorCode::Conflict));
     assert!(dbs.restores.lock().is_ok_and(|r| r.is_empty()));
 }
+
+#[tokio::test]
+async fn the_persons_own_change_to_a_local_database_is_snapshotted_first() {
+    let (core, dbs) = fixture().await;
+    let run = |sql: &str| json!({"method": "db.run", "params": {"project": "p1", "db": "env:DATABASE_URL", "sql": sql}});
+    assert!(call(&core, run("select 1")).await.is_ok());
+    assert!(dbs.snapshots.lock().is_ok_and(|s| s.is_empty()));
+    assert!(call(&core, run("delete from t")).await.is_ok());
+    assert_eq!(dbs.snapshots.lock().map(|s| s.len()).unwrap_or_default(), 1);
+    let history = call(
+        &core,
+        json!({"method": "db.history", "params": {"project": "p1"}}),
+    )
+    .await;
+    let Ok(Response::Db(DbResponse::History(history))) = history else {
+        panic!("{history:?}");
+    };
+    // Newest first: the change, then the snapshot it can be undone to.
+    let actions: Vec<_> = history.entries.iter().map(|e| e.action).collect();
+    assert_eq!(
+        actions,
+        [DbAction::Change, DbAction::Snapshot, DbAction::Read]
+    );
+    assert_eq!(
+        history.snapshots.first().and_then(|s| s.label.clone()),
+        Some("Before your statement".to_owned())
+    );
+    // A remote database is not copied first.
+    let remote = json!({"method": "db.run", "params": {"project": "p1",
+        "db": "env:PROD_DATABASE_URL", "sql": "delete from t"}});
+    assert!(call(&core, remote).await.is_ok());
+    assert_eq!(dbs.snapshots.lock().map(|s| s.len()).unwrap_or_default(), 1);
+}

@@ -686,7 +686,6 @@ pub(crate) async fn handle(core: &Core, request: DbRequest) -> Result<Response> 
             let dir = core.db_person_dir(&project, session.as_ref())?;
             let found = core.db_found(&dir, &db).await?;
             let reads = sql::check(found.info.kind, &sql, true).is_ok();
-            let answer = core.databases().run(&found, &sql, MAX_ROWS, !reads).await;
             let action = if reads {
                 DbAction::Read
             } else {
@@ -698,6 +697,14 @@ pub(crate) async fn handle(core: &Core, request: DbRequest) -> Result<Response> 
                 dir: &dir,
                 who: DbWho::Person,
             };
+            // A change to a local database is snapshotted first, so the
+            // person can undo it from the Data tab. A failed snapshot is in
+            // the history and does not stop their statement.
+            if !reads && found.info.local {
+                let label = Some("Before your statement".to_owned());
+                let _ = core.db_take(&place, &found, label, true).await;
+            }
+            let answer = core.databases().run(&found, &sql, MAX_ROWS, !reads).await;
             core.db_note(&place, &db, action, &sql, noted(&answer), None);
             Ok(Response::Db(DbResponse::Rows(answer?)))
         }

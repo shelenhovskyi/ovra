@@ -164,8 +164,10 @@ Simulator tab). It lists the agent's statements of the task, newest first,
 each with its result table (or "N rows changed", or its error), and the
 databases found as a one-line chip row to choose from. The person can run
 a statement of their own from a field at the top: theirs is never
-checked or asked about, they are the person. Snapshot lines show there
-with Undo.
+checked or asked about, they are the person. Before one of theirs that
+is not a plain read runs on a local database, Ovra takes a snapshot
+("Before your statement"), so it can be undone like an agent's (persona
+round 12, 7A). Snapshot lines show there with Undo.
 
 ## Protocol
 
