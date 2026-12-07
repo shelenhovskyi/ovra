@@ -87,6 +87,13 @@ async fn serves_the_folders_files_with_the_live_script_in_pages() {
         "not a page: no live script"
     );
 
+    let head = get(&base, "HEAD", &format!("/{t}/site/index.html"), None).await;
+    assert!(head.starts_with("HTTP/1.1 200") && !head.contains("Slides"));
+    assert!(
+        get(&base, "GET", &format!("/{t}/.ovra/live.js"), None)
+            .await
+            .contains("location.reload")
+    );
     // Under a sandbox: no scripts, Ovra's neither, and its own origin.
     let boxed = pages.serve(dir.path().to_owned(), false).await.unwrap();
     assert_ne!(port(&boxed), port(&base));
@@ -107,14 +114,6 @@ async fn serves_the_folders_files_with_the_live_script_in_pages() {
             .await
             .starts_with("HTTP/1.1 404"),
         "another folder's token"
-    );
-
-    let head = get(&base, "HEAD", &format!("/{t}/site/index.html"), None).await;
-    assert!(head.starts_with("HTTP/1.1 200") && !head.contains("Slides"));
-    assert!(
-        get(&base, "GET", &format!("/{t}/.ovra/live.js"), None)
-            .await
-            .contains("location.reload")
     );
 }
 
@@ -204,4 +203,50 @@ async fn the_version_of_a_pages_folder_changes_with_its_files() {
     let ignored = version().await;
     std::fs::write(dir.path().join("site/.cache"), "x").unwrap();
     assert_eq!(ignored, version().await, "dot names do not count");
+}
+
+#[tokio::test]
+async fn a_folder_only_tightens_and_its_pages_reach_no_name_without_scripts() {
+    let dir = tempfile::tempdir().unwrap();
+    site(dir.path());
+    std::fs::write(
+        dir.path().join("site/hints.html"),
+        "<link rel=stylesheet href=a.css><LINK rel=\"preconnect\" href=\"https://x.example\">\
+         <link rel=dns-prefetch href=//y.example><link rel=\"pre&#99;onnect\" href=https://z.example>\
+         <link href=b.css rel='stylesheet'><meta charset=utf-8>\
+         <META HTTP-EQUIV=refresh content=\"0;url=http://localhost:9/x\"><p>ok</p>",
+    )
+    .unwrap();
+    let pages = Pages::default();
+    let open = pages.serve(dir.path().to_owned(), true).await.unwrap();
+    let page = format!("/{}/site/index.html", token(&open));
+    assert!(
+        get(&open, "GET", &page, None)
+            .await
+            .starts_with("HTTP/1.1 200")
+    );
+    // An agent of the project now runs in a sandbox: the address with scripts goes.
+    let closed = pages.serve(dir.path().to_owned(), false).await.unwrap();
+    assert!(
+        get(&open, "GET", &page, None)
+            .await
+            .starts_with("HTTP/1.1 404")
+    );
+    let hints = get(
+        &closed,
+        "GET",
+        &format!("/{}/site/hints.html", token(&closed)),
+        None,
+    )
+    .await;
+    assert!(hints.contains("X-DNS-Prefetch-Control: off\r\n"), "{hints}");
+    assert!(
+        hints.ends_with(
+            "<link rel=stylesheet href=a.css><link href=b.css rel='stylesheet'><meta charset=utf-8><p>ok</p>"
+        ),
+        "{hints}"
+    );
+    // Asked for with the web again (no sandbox any more): a new address, never the old one.
+    let again = pages.serve(dir.path().to_owned(), true).await.unwrap();
+    assert_ne!(again, open);
 }

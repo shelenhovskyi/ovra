@@ -315,17 +315,21 @@ the page in its work dir (a part's copy, else the project), served by
   too (on Windows the canonical path must stay in the work dir, checked
   before the open). Files up to 32 MiB; an answer not read in 30 s is
   dropped.
-- Where an agent of the project runs in a sandbox that limits its
-  network, a page runs **no script**, reaches only
-  its listener (`script-src 'none'`, `connect-src 'none'`) and shows
-  only in the app's frame, whose CSP (`frame-src http://localhost:*`)
-  keeps its navigations on this computer: a script could navigate its
-  frame or open a WebRTC or DNS side channel, which no CSP covers, and so
-  take what the agent wrote past its netproxy. No reload, no Point at,
-  no "Open in browser" or "New window" there, and in a browser tab the
-  page does not show. Running its scripts there would weaken the sandbox:
-  the owner's call. Elsewhere the agents reach the web
-  themselves, and so may a page (`https:` too).
+- Where this computer has a sandbox for agents, or an agent of the
+  project ran in one that limits its network, a page runs **no script**,
+  reaches only its listener (`script-src 'none'`, `connect-src 'none'`)
+  and shows only in the app's frame, whose CSP (`frame-src
+  http://localhost:*`) keeps its navigations on this computer: a script
+  could navigate its frame or open a WebRTC or DNS side channel, which no
+  CSP covers, and so take what the agent wrote past its netproxy. Its
+  HTML loses every `<link>` but a plain `rel=stylesheet` or `rel=icon`
+  (`dns-prefetch`, `preconnect`) and every `<meta http-equiv>` (a
+  refresh), and each answer says `X-DNS-Prefetch-Control: off`. No
+  reload, no Point at, no "Open in browser" or "New window", and in a
+  browser tab the page does not show. A folder only tightens: once asked
+  for this way, its address with scripts stops answering. Running scripts
+  there would weaken the sandbox: the owner's call. Elsewhere the agents
+  reach the web themselves, and so may a page (`https:` too).
 - With scripts, HTML gets one script of Ovra's at its end
   (`pages/live.js`): it reloads the page when the files of its folder
   change (a fingerprint of names, sizes and times at

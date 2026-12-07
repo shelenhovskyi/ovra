@@ -70,8 +70,8 @@ type Sites = Arc<Mutex<HashMap<String, Site>>>;
 /// otherwise read another folder's frame, its token and its storage).
 #[derive(Debug)]
 pub struct StaticPages {
-    /// Each folder served and its address.
-    served: tokio::sync::Mutex<Vec<(Site, String)>>,
+    /// Each folder served, its address and the token map its listener reads.
+    served: tokio::sync::Mutex<Vec<(Site, String, Sites)>>,
     /// Connections of all folders at once.
     room: Arc<tokio::sync::Semaphore>,
 }
@@ -100,17 +100,26 @@ impl StaticPages {
             })?;
         let site = Site { root, open_web };
         let mut served = self.served.lock().await;
-        if let Some((_, url)) = served.iter().find(|(s, _)| *s == site) {
+        // A folder only ever tightens: asked for without the web, its
+        // address with scripts stops answering, wherever it is still open
+        // (a frame that reloads, the person's browser).
+        if !open_web {
+            served.retain(|(s, _, sites)| {
+                let looser = s.root == site.root && s.open_web;
+                if looser {
+                    lock(sites).clear();
+                }
+                !looser
+            });
+        }
+        if let Some((_, url, _)) = served.iter().find(|(s, _, _)| *s == site) {
             return Ok(url.clone());
         }
         let token = format!("{:032x}", rand::random::<u128>());
-        let port = start(
-            Arc::new(Mutex::new(HashMap::from([(token.clone(), site.clone())]))),
-            self.room.clone(),
-        )
-        .await?;
+        let sites = Arc::new(Mutex::new(HashMap::from([(token.clone(), site.clone())])));
+        let port = start(sites.clone(), self.room.clone()).await?;
         let url = format!("http://localhost:{port}/{token}/");
-        served.push((site, url.clone()));
+        served.push((site, url.clone(), sites));
         Ok(url)
     }
 }
@@ -130,6 +139,8 @@ async fn start(sites: Sites, room: Arc<tokio::sync::Semaphore>) -> Result<u16> {
     tokio::spawn(async move {
         loop {
             let Ok((stream, _)) = listener.accept().await else {
+                // Out of file handles, say: no busy loop while it lasts.
+                tokio::time::sleep(Duration::from_millis(100)).await;
                 continue;
             };
             let Ok(permit) = room.clone().try_acquire_owned() else {
@@ -372,20 +383,26 @@ fn file(site: &Site, parts: &[String], script: &str, asked: &str) -> Answer {
         Some(Opened::Dir) => return redirect(format!("{asked}/")),
         None => return not_found(),
     };
-    let Ok(meta) = file.metadata() else {
-        return not_found();
-    };
-    if meta.len() > MAX_FILE {
-        return Answer::plain(413, "too large for Preview");
-    }
     let mut body = Vec::new();
-    if file.read_to_end(&mut body).is_err() {
+    // Read up to the cap, past it only by a byte: a file that grows meanwhile stays out too.
+    if (&mut file)
+        .take(MAX_FILE + 1)
+        .read_to_end(&mut body)
+        .is_err()
+    {
         return not_found();
+    }
+    if body.len() as u64 > MAX_FILE {
+        return Answer::plain(413, "too large for Preview");
     }
     let name = parts.last().map(String::as_str).unwrap_or_default();
     let kind = kind(name);
-    if kind.starts_with("text/html") && site.open_web {
-        body.extend_from_slice(format!("\n<script src=\"{script}\"></script>\n").as_bytes());
+    if kind.starts_with("text/html") {
+        if site.open_web {
+            body.extend_from_slice(format!("\n<script src=\"{script}\"></script>\n").as_bytes());
+        } else {
+            body = without_hints(&body);
+        }
     }
     Answer {
         status: 200,
@@ -491,6 +508,60 @@ fn version(root: &Path, parts: &[String]) -> Answer {
     }
 }
 
+/// `html` without what makes the browser reach elsewhere by itself, which
+/// no CSP covers: a `<link>` that is not a plain `rel=stylesheet` or
+/// `rel=icon` (`dns-prefetch`, `preconnect` and the like, or one with a
+/// character reference that could spell another `rel`), and any
+/// `<meta http-equiv>` (a refresh to another address on this computer).
+fn without_hints(html: &[u8]) -> Vec<u8> {
+    let lower = html.to_ascii_lowercase();
+    let mut out = Vec::with_capacity(html.len());
+    let mut at = 0;
+    loop {
+        let next = [b"<link".as_slice(), b"<meta".as_slice()]
+            .iter()
+            .filter_map(|tag| find(&lower[at..], tag))
+            .min();
+        let Some(found) = next else { break };
+        let start = at + found;
+        let end = find(&lower[start..], b">").map_or(html.len(), |e| start + e + 1);
+        out.extend_from_slice(&html[at..start]);
+        let tag = &lower[start..end];
+        let keep = if tag.starts_with(b"<link") {
+            plain_link(tag)
+        } else {
+            find(tag, b"http-equiv").is_none()
+        };
+        if keep {
+            out.extend_from_slice(&html[start..end]);
+        }
+        at = end;
+    }
+    out.extend_from_slice(&html[at..]);
+    out
+}
+
+fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    hay.windows(needle.len()).position(|w| w == needle)
+}
+
+fn plain_link(tag: &[u8]) -> bool {
+    let Ok(tag) = std::str::from_utf8(tag) else {
+        return false;
+    };
+    if tag.contains('&') {
+        return false;
+    }
+    let rels: Vec<&str> = tag
+        .split(|c: char| c.is_whitespace() || c == '<' || c == '>' || c == '/')
+        .filter_map(|word| word.strip_prefix("rel="))
+        .collect();
+    matches!(
+        rels.as_slice(),
+        [rel] if ["stylesheet", "\"stylesheet\"", "'stylesheet'", "icon", "\"icon\"", "'icon'"].contains(rel)
+    )
+}
+
 fn head_of(answer: &Answer) -> Vec<u8> {
     let reason = match answer.status {
         200 => "OK",
@@ -506,6 +577,7 @@ fn head_of(answer: &Answer) -> Vec<u8> {
         "HTTP/1.1 {} {reason}\r\nContent-Type: {}\r\nContent-Length: {}\r\n\
          Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\
          Referrer-Policy: no-referrer\r\nCross-Origin-Resource-Policy: same-origin\r\n\
+         X-DNS-Prefetch-Control: off\r\n\
          Connection: close\r\n",
         answer.status,
         answer.kind,

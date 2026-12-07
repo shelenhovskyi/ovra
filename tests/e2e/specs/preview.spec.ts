@@ -2,11 +2,17 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clickWhenArmed, expect, loadProject, stopAgents, test } from "../test";
+import { callCore, clickWhenArmed, expect, loadProject, stopAgents, test } from "../test";
 
 // A task's own web page in Preview without a dev server (`servers.page`): the
 // daemon serves it for real. Tasks that start with "Site" write
 // site/index.html. An agent's own `open_in_ui` of a page is in the unit tests.
+
+function daemonUrl(): string {
+  const url = process.env.OVRA_URL;
+  if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
+  return url;
+}
 test.afterEach(({ page }) => stopAgents(page));
 
 test("the page a task made shows in Preview with one press, reloads when it changes, and Point at fills the reply", async ({
@@ -31,6 +37,16 @@ test("the page a task made shows in Preview with one press, reloads when it chan
   await expect(line).toContainText("site/index.html");
   await line.getByRole("button", { name: "Open preview" }).click();
   const frame = page.getByTestId("host-frame");
+  // Where this machine has a sandbox for agents, the page runs no script and shows in the app only: never in a tab.
+  const project = await page.evaluate(() => localStorage.getItem("ovra.project"));
+  const [answer] = (await callCore(daemonUrl(), [
+    { method: "servers.page", params: { project, path: "site/index.html" } },
+  ])) as { scripts: boolean }[];
+  if (!answer?.scripts) {
+    await expect(frame).toContainText("their pages show in the Ovra app only");
+    await expect(frame.locator("iframe")).toHaveCount(0);
+    return;
+  }
   await expect(frame.locator("iframe")).toHaveAttribute(
     "src",
     /^http:\/\/localhost:\d+\/[0-9a-f]{32}\/site\/index\.html$/,

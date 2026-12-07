@@ -9,7 +9,7 @@ use crate::protocol::agents::SandboxNetwork;
 use crate::protocol::agents::SessionId;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::{ErrorCode, ProtocolError};
-use crate::services::Result;
+use crate::services::{Result, SandboxStatus};
 
 /// Where the page at `raw` (relative to the work dir, `.html` or `.htm`)
 /// of `work_dir` (a worker's copy, else the project) shows, and whether
@@ -30,13 +30,18 @@ pub(crate) async fn page(
     let place = super::place(core, project, work_dir)?;
     let servers = core.dev_servers();
     // A page runs scripts and reaches the web only where the project's
-    // agents reach it themselves. Where one runs in a sandbox that limits
-    // its network, a script could navigate or signal its way past it.
-    let open_web = !core.sessions().list(project).iter().any(|s| {
+    // agents reach it themselves: no sandbox is there for them and none of
+    // them ran in one that limits its network. Under a sandbox a script
+    // could navigate or signal its way past the netproxy.
+    let sandbox = core
+        .sandbox()
+        .is_some_and(|s| matches!(s.status(), SandboxStatus::Available { .. }));
+    let limited = core.sessions().list(project).iter().any(|s| {
         s.sandbox
             .as_ref()
             .is_some_and(|b| b.network != SandboxNetwork::Open)
     });
+    let open_web = !sandbox && !limited;
     let base = servers.dev.pages(place.dir, open_web).await?;
     Ok((format!("{base}{}", encode(&path)), open_web))
 }
