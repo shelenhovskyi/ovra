@@ -1296,8 +1296,6 @@ fn push_rules_take_a_remote_and_a_branch_or_every_branch_below_one() {
 #[test]
 fn push_rules_decide_pushes_and_never_a_tool_of_that_name() {
     use super::{PushTarget, decide_push, protected_branch};
-    let contained = sandboxed(SandboxNetwork::Blocked);
-    let open = sandboxed(SandboxNetwork::Open);
     let policy = Policy {
         quiet: false,
         ask_commands: false,
@@ -1317,25 +1315,24 @@ fn push_rules_decide_pushes_and_never_a_tool_of_that_name() {
         suggested: false,
         levels: Vec::new(),
     };
-    let judge = |remote: &str, branch: &str, sandbox: Option<&SandboxReport>| {
+    let judge = |remote: &str, branch: &str| {
         let target = PushTarget {
             remote,
             branch,
             protected: protected_branch(branch, Some("trunk-of-team")),
         };
-        match decide_push(&policy, &target, sandbox) {
+        match decide_push(&policy, &target) {
             Some((action, rule)) => format!("{action:?} {rule}"),
             None => "ask".to_owned(),
         }
     };
-    let c = Some(&contained);
-    assert_eq!(judge("origin", "ovra/t1/w", c), "Auto Push(origin ovra/*)");
+    assert_eq!(judge("origin", "ovra/t1/w"), "Auto Push(origin ovra/*)");
     assert_eq!(
-        judge("origin", "ovra/secret/w", c),
+        judge("origin", "ovra/secret/w"),
         "Deny Push(origin ovra/secret/*)"
     );
-    assert_eq!(judge("origin", "team", c), "Ask Push(origin team)");
-    assert_eq!(judge("origin", "feature", c), "Auto Push");
+    assert_eq!(judge("origin", "team"), "Ask Push(origin team)");
+    assert_eq!(judge("origin", "feature"), "Auto Push");
     // Wide rules never push to a shared branch without asking.
     for shared in [
         "main",
@@ -1345,12 +1342,19 @@ fn push_rules_decide_pushes_and_never_a_tool_of_that_name() {
         "hotfix/x",
         "trunk-of-team",
     ] {
-        assert_eq!(judge("origin", shared, c), "ask", "{shared}");
+        assert_eq!(judge("origin", shared), "ask", "{shared}");
     }
-    // `auto` counts only where the sandbox limits the network.
-    assert_eq!(judge("origin", "ovra/t1/w", Some(&open)), "ask");
-    assert_eq!(judge("origin", "ovra/t1/w", None), "ask");
-    assert_eq!(judge("upstream", "ovra/t1/w", None), "ask");
+    // Another remote is not the rule's.
+    let ovra_only = Policy {
+        rules: policy.rules[..1].to_vec(),
+        ..policy.clone()
+    };
+    let upstream = PushTarget {
+        remote: "upstream",
+        branch: "ovra/t1/w",
+        protected: false,
+    };
+    assert_eq!(decide_push(&ovra_only, &upstream), None);
 
     // A rule that names the shared branch exactly does push to it.
     let named = Policy {
@@ -1372,40 +1376,45 @@ fn push_rules_decide_pushes_and_never_a_tool_of_that_name() {
         branch: "main",
         protected: true,
     };
-    assert!(decide_push(&named, &main, c).is_some());
+    assert!(decide_push(&named, &main).is_some());
 
     // An agent's own tool named `Push` is not decided by push rules.
     let call = crate::protocol::agents::ToolCall::default();
     assert_eq!(
-        super::decide(&policy, super::PUSH_TOOL, &call, Path::new("/w"), c),
+        super::decide(
+            &policy,
+            super::PUSH_TOOL,
+            &call,
+            Path::new("/w"),
+            Some(&sandboxed(SandboxNetwork::Blocked))
+        ),
         None
     );
 }
 
 #[test]
-fn always_allow_offers_ovras_branches_and_never_another_one() {
+fn always_allow_offers_ovras_branches_or_the_one_shared_branch() {
     use super::{PushTarget, always_push};
-    let contained = sandboxed(SandboxNetwork::Proxy);
     let offered = |branch: &str, protected: bool| {
         let target = PushTarget {
             remote: "origin",
             branch,
             protected,
         };
-        always_push(&target, Some(&contained)).map(|r| text(&r))
+        always_push(&target).map(|r| text(&r))
     };
     assert_eq!(
         offered("ovra/t1/w", false).as_deref(),
         Some("Push(origin ovra/*)")
     );
-    assert_eq!(offered("fix-login", false), None);
-    assert_eq!(offered("main", true), None);
-    let target = PushTarget {
-        remote: "origin",
-        branch: "fix-login",
-        protected: false,
-    };
-    assert_eq!(always_push(&target, None), None);
+    // A shared or another branch: the switch for that branch alone.
+    assert_eq!(offered("main", true).as_deref(), Some("Push(origin main)"));
+    assert_eq!(
+        offered("fix-login", true).as_deref(),
+        Some("Push(origin fix-login)")
+    );
+    // Never Ovra's branches as a set from another one of them.
+    assert_eq!(offered("ovra/t1/other", true), None);
 }
 
 #[test]
@@ -1569,7 +1578,7 @@ fn a_hook_that_decides_alone_keeps_deny_and_ask_rules_only() {
 }
 
 #[test]
-fn pushes_and_keys_still_need_the_sandbox_and_linked_rules_their_own_choice() {
+fn keys_still_need_the_sandbox_and_linked_rules_their_own_choice() {
     let on = Policy {
         unsandboxed: true,
         saved_answers: None,

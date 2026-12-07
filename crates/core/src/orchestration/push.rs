@@ -9,7 +9,7 @@ use super::{Result, conflict, forbidden, publish, review};
 use crate::Core;
 use crate::agents::{AgentHost, ToolRequest};
 use crate::policy::{self, PUSH_TOOL};
-use crate::protocol::agents::{Agreed, SandboxNetwork, SessionMode, ToolCall};
+use crate::protocol::agents::{Agreed, SessionMode, ToolCall};
 use crate::protocol::audit::{AuditEvent, DecidedBy};
 use crate::protocol::orchestration::{PushPlan, PushedFile};
 use crate::protocol::permissions::Decision;
@@ -22,6 +22,9 @@ use crate::services::{ToolCaller, ToolRole};
 const MAX_TITLE: usize = 72;
 /// The longest commit message.
 const MAX_MESSAGE: usize = 20_000;
+/// How the activity log names a push to the task's own branch that its
+/// level let go out without asking.
+const OWN_BRANCH_RULE: &str = "The task's own branch";
 
 /// A worker's push, kept on its item: what went where, from which
 /// snapshot of its worktree.
@@ -505,11 +508,11 @@ async fn approved(core: &Core, caller: &ToolCaller, plan: &PushPlan) -> Result<(
         call: ToolCall::default(),
         written: None,
     };
-    let (sandbox, access, agreed) = core
+    let (access, agreed) = core
         .sessions()
         .find(&caller.session, |s| {
             let info = s.info();
-            (info.sandbox, info.access, info.agreed)
+            (info.access, info.agreed)
         })
         .map_err(|_| conflict("the session ended"))?;
     let target = plan.target();
@@ -518,7 +521,7 @@ async fn approved(core: &Core, caller: &ToolCaller, plan: &PushPlan) -> Result<(
     let decided = read
         .as_ref()
         .ok()
-        .and_then(|p| policy::decide_push(p, &target, sandbox.as_ref()));
+        .and_then(|p| policy::decide_push(p, &target));
     let ask_rule = matches!(decided, Some((PolicyAction::Ask, _)));
     let record = |allowed: bool, by: DecidedBy| {
         crate::audit::tool_decided(
@@ -544,21 +547,32 @@ async fn approved(core: &Core, caller: &ToolCaller, plan: &PushPlan) -> Result<(
         }
         _ => {}
     }
-    // The person agreed this task pushes its parts' own branches
-    // (`docs/specs/agreements.md`); a deny or ask rule still holds, and
-    // a shared branch or a pull request's asks as before.
-    // As an `auto` push rule, only where the sandbox holds the network.
-    let contained = sandbox
-        .as_ref()
-        .is_some_and(|s| s.network != SandboxNetwork::Open);
-    if read.is_ok()
-        && contained
-        && !ask_rule
-        && !target.protected
-        && agreed.contains(&Agreed::PushBranch)
-    {
-        let rule = crate::policy::AGREED_RULE.to_owned();
-        let _ = record(true, DecidedBy::Policy { rule }).await;
+    // The task's own branch, from Auto up, or where the person agreed
+    // this task pushes its parts' own branches (`docs/specs/agreements.md`),
+    // with or without a sandbox: a deny or ask rule still holds, and a
+    // shared branch, another branch or a pull request's asks as before.
+    // A remote machine asks: its git pushes with that machine's login.
+    let own = read.is_ok() && !ask_rule && !target.protected && !core.on_remote_machine();
+    let level = access.filter(|a| (AccessLevel::Auto..AccessLevel::Bypass).contains(a));
+    let by = match level {
+        Some(level) => Some((OWN_BRANCH_RULE, Some(level))),
+        None => agreed
+            .contains(&Agreed::PushBranch)
+            .then_some((crate::policy::AGREED_RULE, None)),
+    };
+    if let (true, Some((rule, level))) = (own, by) {
+        let _ = crate::audit::tool_decided(
+            core,
+            &caller.project,
+            Some(&caller.session),
+            &tool,
+            true,
+            DecidedBy::Policy {
+                rule: rule.to_owned(),
+            },
+            crate::audit::Detail { level, note: None },
+        )
+        .await;
         return Ok(());
     }
     // Bypass (ADR 0024): nothing asks, a push neither; but only once the
@@ -587,9 +601,7 @@ async fn approved(core: &Core, caller: &ToolCaller, plan: &PushPlan) -> Result<(
         core.sink(),
     );
     let title = format!("Push to {}/{}", plan.remote, plan.branch);
-    let always = |_: Option<&std::path::Path>, sandbox: Option<&_>| {
-        policy::always_push(&target, sandbox).into()
-    };
+    let always = |_: Option<&std::path::Path>, _: Option<&_>| policy::always_push(&target).into();
     let answer = host.ask_person(&tool, Some(title), None, always).await;
     if answer.decision == Decision::Allow {
         return Ok(());

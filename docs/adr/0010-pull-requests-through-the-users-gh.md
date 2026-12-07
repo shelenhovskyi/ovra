@@ -51,7 +51,12 @@ installed and signed in to, as ADR 0006 does for `claude`.
   runs the push as the person, after the person's Allow on an approval
   card or a `Push(<remote> <branch>)` rule the person added; never forced,
   never with protected files, and protected branches ask unless a rule
-  names them exactly.
+  names them exactly. Amended 2026-12-07 on the owner's approval
+  ("security off" list, item 2): a push to the task's own branch goes out
+  without a card from Auto up; `Push` rules, "Always allow" and the
+  `push_branch` agreement count without a sandbox too; "Always allow" on a
+  push to a protected branch offers the rule for that branch alone (the
+  switch for `main`). Force push still does not exist for agents.
 - A new crate, `crates/forge`, implements the `Forge` service trait. It is
   the only place that starts processes using the person's GitHub login;
   it is security code and needs an independent reviewer agent's verdict.

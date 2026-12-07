@@ -159,7 +159,7 @@ environment reaches the agent, except Claude's own login variables (ADR
 0006); 10 the person's own MCP servers from `~/.claude.json` load, each
 can be turned off; 11 a plugin that installs by a command installs on the
 person's press, with the command shown; 12 `localhost`, except Ovra's own
-ports; 13 push to the task's own branch; 15 Seatbelt is a trusted sandbox;
+ports; 13 push to the task's own branch (2026-12-07, `docs/specs/agent-push.md`); 15 Seatbelt is a trusted sandbox;
 16 schedules run at Auto; 17 the Coordinator continues a stopped task at
 its own level; 18 remote machines at Auto; 19 the phone starts tasks (at
 Auto); 20 the phone keeps work and approves plans. Each lands as its own

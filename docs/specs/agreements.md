@@ -33,8 +33,8 @@ The tool `propose_agreement` (MCP, every role, loads on search) takes 1 to
   list: `simulator_install`, `simulator_launch` (the build runs as the
   person, outside the sandbox).
 - `push_branch`: Ovra's `push` to each part's own branch
-  (`ovra/<task>/<name>`), as an `auto` push rule only where the sandbox
-  holds the network. A shared branch, a pull request's branch and a
+  (`ovra/<task>/<name>`), as an `auto` push rule, with or without a
+  sandbox (from Auto up the task's own branch needs no agreement). A shared branch, a pull request's branch and a
   project's `ask` or `deny` rule still decide as before.
 
 Anything else (levels, rules, models, commands, edits) is refused with the

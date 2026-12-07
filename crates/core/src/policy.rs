@@ -769,7 +769,8 @@ fn added(
             let plan: PushPlan = serde_json::from_value(request.input.clone()).map_err(|_| {
                 ProtocolError::new(ErrorCode::BadRequest, "this push request is unreadable")
             })?;
-            decide_push(&policy, &plan.target(), None)
+            // An auto rule that now matches allows the push as it would.
+            decide_push(&policy, &plan.target()).filter(|(action, _)| *action != PolicyAction::Auto)
         }
         keys::KEY_TOOL => {
             let name = request.input["key"].as_str().ok_or_else(|| {
@@ -1282,13 +1283,15 @@ fn push_pattern(pattern: &str) -> Option<(&str, &str, bool)> {
 pub(crate) const AGREED_RULE: &str = "Agreed in this task";
 
 /// What `policy` says about an agent's push to `target`, as [`decide`]
-/// does for tool calls: `deny` wins, then `ask`, then `auto`, which counts
-/// only in a sandboxed session with a limited network. A protected branch
-/// is pushed to without asking only by a rule that names it exactly.
+/// does for tool calls: `deny` wins, then `ask`, then `auto`. Unlike a
+/// tool call's, an `auto` push rule counts without a sandbox too: Ovra
+/// itself builds and sends the push, never forced and without protected
+/// files, so no sandbox stands between it and the remote anyway (ADR
+/// 0010). A protected branch is pushed to without asking only by a rule
+/// that names it exactly.
 pub(crate) fn decide_push(
     policy: &Policy,
     target: &PushTarget<'_>,
-    sandbox: Option<&SandboxReport>,
 ) -> Option<(PolicyAction, String)> {
     let matching = |action: PolicyAction| {
         policy
@@ -1298,14 +1301,9 @@ pub(crate) fn decide_push(
             .find(|r| push_matches(r, target, action))
             .map(|r| (action, text(r)))
     };
-    if let Some(decided) = matching(PolicyAction::Deny).or_else(|| matching(PolicyAction::Ask)) {
-        return Some(decided);
-    }
-    let contained = sandbox.is_some_and(|s| s.network != SandboxNetwork::Open);
-    if contained {
-        return matching(PolicyAction::Auto);
-    }
-    None
+    matching(PolicyAction::Deny)
+        .or_else(|| matching(PolicyAction::Ask))
+        .or_else(|| matching(PolicyAction::Auto))
 }
 
 fn push_matches(rule: &PolicyRule, target: &PushTarget<'_>, action: PolicyAction) -> bool {
@@ -1323,24 +1321,26 @@ fn push_matches(rule: &PolicyRule, target: &PushTarget<'_>, action: PolicyAction
     }
 }
 
-/// The rule "Always allow" offers for a push no rule decided: Ovra's agent
-/// branches on the remote, which lets each worker push to its own. None
-/// for a protected or another branch, or where `auto` never counts.
-pub(crate) fn always_push(
-    target: &PushTarget<'_>,
-    sandbox: Option<&SandboxReport>,
-) -> Option<PolicyRule> {
-    if target.protected || !sandbox.is_some_and(|s| s.network != SandboxNetwork::Open) {
+/// The rule "Always allow" offers for a push no rule decided, with or
+/// without a sandbox. For the worker's own branch, Ovra's agent branches
+/// on the remote (`Push(origin ovra/*)`), which lets each worker push to
+/// its own. For a protected branch or another one, the switch for that
+/// branch alone (`Push(origin main)`): the only way such a push stops
+/// asking, turned on by the person's press on the card that names it.
+pub(crate) fn always_push(target: &PushTarget<'_>) -> Option<PolicyRule> {
+    // Only a worker's own branch is `ovra/<task>/<name>`; under `ovra/`,
+    // another worker's branch is refused before a card and another one
+    // gets no rule, so no switch can reach Ovra's branches as a set.
+    let pattern = if !target.protected && target.branch.starts_with(AGENT_BRANCHES) {
+        format!("{} {AGENT_BRANCHES}*", target.remote)
+    } else if target.protected && !target.branch.starts_with(AGENT_BRANCHES) {
+        format!("{} {}", target.remote, target.branch)
+    } else {
         return None;
-    }
-    // Only a worker's own branch is offered one, and that is always
-    // Ovra's `ovra/<task>/<name>`.
-    if !target.branch.starts_with(AGENT_BRANCHES) {
-        return None;
-    }
+    };
     let rule = PolicyRule {
         tool: PUSH_TOOL.to_owned(),
-        pattern: Some(format!("{} {AGENT_BRANCHES}*", target.remote)),
+        pattern: Some(pattern),
         action: PolicyAction::Auto,
         exact: false,
         from_approval: true,

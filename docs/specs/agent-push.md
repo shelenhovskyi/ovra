@@ -80,8 +80,16 @@ Rules for pushes use the pseudo-tool `Push` in the project's policy, with a
 match `<remote> <branch>`, where the branch may end in `/*` for every
 branch below it: `Push(origin ovra/*)`, `Push(origin feature-x)`. Without a
 match a rule covers every push. As for other tools, `deny` wins, then
-`ask`, then `auto`, and `auto` counts only in a sandboxed session whose
-network is limited (every worker on Linux and macOS).
+`ask`, then `auto`. Unlike other tools' rules, an `auto` push rule counts
+with or without a sandbox (owner, 2026-12-07): Ovra builds and sends the
+push itself, never forced and never with protected files, so a sandbox
+never stood between the push and the remote.
+
+- **The task's own branch from Auto up**: at Auto and Full access a push to
+  the worker's own `ovra/<task>/<name>` goes out without a card (activity
+  log: "The task's own branch"), as auto mode lets an agent push its own
+  branch. A project's `ask` or `deny` rule still decides first; a remote
+  machine still asks; Bypass already asked nothing.
 
 - **Protected branches** always ask unless a rule names them exactly: a
   rule ending in `/*` or without a match never pushes to them without
@@ -94,15 +102,18 @@ network is limited (every worker on Linux and macOS).
 - **Other branches than the worker's own** are treated like protected
   ones: a wide rule pushes only to the worker's own `ovra/<task>/<name>`.
   Another live worker's branch, or the branch of another item's pull
-  request, is refused outright. "Always allow" is never offered for them; only the person can
-  write such a rule, in Settings.
+  request, is refused outright.
 - **The item's own pull request branch** counts as protected too: people
   may have read or approved the pull request, or turned on auto-merge, so
   a wide rule never pushes new code into it without a card.
-- **What "Always allow" offers**: `Push(<remote> ovra/*)`, which lets
-  each worker push to its own branch. Never for a protected branch or
-  another branch. The card says it in words: "Always allow pushes to ovra/… on
-  origin".
+- **What "Always allow" offers**, with or without a sandbox: for the
+  worker's own branch `Push(<remote> ovra/*)`, which lets each worker push
+  to its own. For a protected branch or another branch outside `ovra/`, the
+  switch for that one branch, `Push(<remote> main)`: the only way a push to
+  `main` stops asking, turned on by the person's press on the card that
+  names it. Never for another branch under `ovra/`. The card says it in
+  words: "Always allow pushes to ovra/… on origin", "Always allow pushes
+  to main on origin".
 - **Force push** does not exist for agents, with or without a rule.
 - An agent tool that happens to be named `Push` is never decided by these
   rules.

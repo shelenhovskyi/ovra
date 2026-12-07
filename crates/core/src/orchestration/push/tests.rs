@@ -200,18 +200,30 @@ async fn always_allow_adds_a_rule_and_the_next_push_builds_on_the_last() {
 }
 
 #[tokio::test]
-async fn a_shared_branch_always_asks_and_offers_no_rule() {
-    let f = fx().await;
+async fn a_shared_branch_asks_until_its_own_switch_is_on() {
+    let f = fx_in(vec![vec![Step::Say("done")]], None).await;
     let wide = json!({"method": "policy.set", "params": {"project": "p1",
         "policy": {"rules": [{"tool": "Push", "action": "auto"}]}}});
     ok(&f.core, wide).await;
-    let (request, pushed) = answered(&f, Some("main"), "allow").await;
+    let (request, pushed) = answered(&f, Some("main"), "always").await;
     let shown = plan(&request);
     assert!(shown.protected_branch && !shown.new_branch);
-    assert_eq!(request.always, None);
+    // The switch names main alone, without a sandbox too.
+    assert_eq!(
+        request.always.as_ref().map(crate::policy::text).as_deref(),
+        Some("Push(origin main)")
+    );
+    assert!(!request.always_needs_saved_answers);
     assert!(pushed.is_ok(), "{pushed:?}");
     // A fast-forward of main.
     assert_eq!(lock(&f.forge.pushed)[0].2, "main");
+    f.wt.put(dir(), "c.rs", "three\n");
+    let again = f
+        .core
+        .push_work(&caller(ToolRole::Worker), args(Some("main")))
+        .await;
+    assert!(again.is_ok(), "{again:?}");
+    assert_eq!(lock(&f.forge.pushed).len(), 2);
 }
 
 #[tokio::test]
@@ -276,7 +288,7 @@ async fn protected_files_coordinators_and_bad_names_are_refused_before_asking() 
 }
 
 #[tokio::test]
-async fn a_rule_pushes_only_to_the_workers_own_branch_and_only_where_contained() {
+async fn a_rule_pushes_only_to_the_workers_own_branch_with_or_without_a_sandbox() {
     let f = fx().await;
     ok(&f.core, allow_ovra_branches()).await;
     // Another branch under ovra/ asks, and offers no rule.
@@ -285,12 +297,65 @@ async fn a_rule_pushes_only_to_the_workers_own_branch_and_only_where_contained()
     assert_eq!(request.always, None);
     assert!(pushed.is_ok(), "{pushed:?}");
 
-    let open = fx_on(SandboxNetwork::Open).await;
-    ok(&open.core, allow_ovra_branches()).await;
-    let (request, pushed) = answered(&open, None, "allow").await;
-    assert!(plan(&request).own_branch);
-    assert_eq!(request.always, None);
-    assert!(pushed.is_ok(), "{pushed:?}");
+    for open in [
+        fx_on(SandboxNetwork::Open).await,
+        fx_in(vec![vec![Step::Say("done")]], None).await,
+    ] {
+        ok(&open.core, allow_ovra_branches()).await;
+        let pushed = open
+            .core
+            .push_work(&caller(ToolRole::Worker), args(None))
+            .await;
+        assert!(pushed.is_ok(), "{pushed:?}");
+        assert_eq!(lock(&open.forge.pushed).len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn from_auto_up_the_task_s_own_branch_goes_out_unasked() {
+    let f = fx_in(vec![vec![Step::Say("done")]], None).await;
+    // Below Auto, the card as before, with its Always allow.
+    let (request, _) = answered(&f, None, "deny").await;
+    assert_eq!(
+        request.always.as_ref().map(crate::policy::text).as_deref(),
+        Some("Push(origin ovra/*)")
+    );
+    for level in ["auto", "full_access"] {
+        let set = json!({"method": "agents.set_access",
+            "params": {"session": "s2", "level": level}});
+        ok(&f.core, set).await;
+        f.wt.put(dir(), "c.rs", &format!("{level}\n"));
+        let pushed = f
+            .core
+            .push_work(&caller(ToolRole::Worker), args(None))
+            .await;
+        assert!(pushed.is_ok(), "{level}: {pushed:?}");
+    }
+    assert_eq!(lock(&f.forge.pushed).len(), 2);
+    let range = crate::protocol::audit::AuditRange::default();
+    let events = f.audit.list(&ProjectId("p1".into()), range, 100);
+    assert!(events.unwrap_or_default().iter().any(|e| matches!(
+        &e.event,
+        AuditEvent::ToolDecided { tool, allowed: true, by: crate::protocol::audit::DecidedBy::Policy { rule }, .. }
+            if tool == "Push" && rule == super::OWN_BRANCH_RULE
+    )));
+    // main, another branch and a pull request's still ask.
+    let (request, shared) = answered(&f, Some("main"), "deny").await;
+    assert!(plan(&request).protected_branch);
+    assert!(shared.is_err());
+    let (request, other) = answered(&f, Some("fix-login"), "deny").await;
+    assert!(!plan(&request).own_branch);
+    assert!(other.is_err());
+    // And a project's ask rule wins over the level.
+    let ask = json!({"method": "policy.set", "params": {"project": "p1",
+        "policy": {"rules": [{"tool": "Push", "match": "origin ovra/*", "action": "ask"}]}}});
+    ok(&f.core, ask).await;
+    let up = json!({"method": "agents.set_access",
+        "params": {"session": "s2", "level": "auto"}});
+    ok(&f.core, up).await;
+    f.wt.put(dir(), "d.rs", "four\n");
+    let (request, _) = answered(&f, None, "deny").await;
+    assert_eq!(request.title.as_deref(), Some("Push to origin/ovra/t1/w"));
 }
 
 #[tokio::test]
@@ -541,14 +606,16 @@ async fn an_agreed_push_to_the_part_s_own_branch_asks_no_one() {
 }
 
 #[tokio::test]
-async fn an_agreed_push_from_an_open_network_still_asks() {
+async fn an_agreed_push_from_an_open_network_asks_no_one_either() {
     let f = fx_on(SandboxNetwork::Open).await;
     let agree = json!({"method": "agents.agree", "params": {
         "session": "s2", "item": {"key": "push_branch"}}});
     ok(&f.core, agree).await;
-    let (request, pushed) = answered(&f, None, "deny").await;
-    assert_eq!(request.tool, "Push");
-    assert!(pushed.is_err());
+    let pushed = f
+        .core
+        .push_work(&caller(ToolRole::Worker), args(None))
+        .await;
+    assert!(pushed.is_ok(), "{pushed:?}");
 }
 
 /// The worker's `commit` tool: the Keep commits with its message, then
