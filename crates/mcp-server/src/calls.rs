@@ -92,6 +92,8 @@ struct RunLong {
 struct StartTask {
     project: String,
     task: String,
+    #[serde(default)]
+    separate: bool,
 }
 
 #[derive(Deserialize)]
@@ -367,14 +369,24 @@ pub(crate) async fn call(
                 .map_err(failed)
         }
         "start_task" => {
-            let StartTask { project, task } = parse(arguments)?;
+            let StartTask {
+                project,
+                task,
+                separate,
+            } = parse(arguments)?;
             let started = core
-                .start_task_elsewhere(caller, &project, &task)
+                .start_task_elsewhere(caller, &project, &task, separate)
                 .await
                 .map_err(failed)?;
+            let told = if separate {
+                ""
+            } else {
+                " When its agent ends its turn, Ovra sends you its answer: go on with your \
+                 work, or wait for it if you need it."
+            };
             Ok(format!(
                 "Started task {} in {}. It works in its own copy of that project; the person \
-                 reviews and keeps its changes there.",
+                 reviews and keeps its changes there.{told}",
                 started.task.id.0, started.project
             ))
         }

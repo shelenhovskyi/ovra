@@ -1734,7 +1734,7 @@ fn check_agreement(core: &Core, project: &ProjectId, items: &[SettingsChange]) -
 /// Whether `path` is or holds a person's home folder (`/home/me`,
 /// `/Users/me`, `C:\Users\me`, `/root`): the sandbox refuses such a grant,
 /// so every command of the task would fail with it.
-fn holds_a_home(path: &std::path::Path) -> bool {
+pub(super) fn holds_a_home(path: &std::path::Path) -> bool {
     let names: Vec<String> = path
         .components()
         .filter_map(|c| match c {

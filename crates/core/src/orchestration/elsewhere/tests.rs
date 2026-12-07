@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use serde_json::json;
 use tokio::sync::broadcast;
 
@@ -51,7 +53,7 @@ async fn answered(f: &Fx, answer: &str) -> (PermissionRequest, Result<Started, P
     let mut rx = f.core.subscribe();
     let core = f.core.clone();
     let start = tokio::spawn(async move {
-        core.start_task_elsewhere(&lead(), "product-docs", TASK)
+        core.start_task_elsewhere(&lead(), "product-docs", TASK, false)
             .await
     });
     let request = asked(&mut rx).await;
@@ -117,6 +119,32 @@ async fn the_person_allows_a_task_in_another_project_on_a_card() {
     );
     // The agent wrote it, so it never shows as the person's words.
     assert_eq!(from, MessageFrom::Coordinator);
+    // It serves the asking task: listed under it.
+    assert_eq!(
+        started.task.serves,
+        Some(crate::protocol::orchestration::Serves {
+            project: ProjectId("p1".into()),
+            task: crate::protocol::orchestration::TaskId("t1".into()),
+        })
+    );
+}
+
+#[tokio::test]
+async fn a_separate_task_is_that_project_s_own_and_reports_nothing_back() {
+    let f = fx().await;
+    ok(
+        &f.core,
+        json!({"method": "policy.set", "params": {"project": "p1",
+            "policy": {"rules": [{"tool": "StartTask", "match": DOCS, "action": "auto"}]}}}),
+    )
+    .await;
+    let started = f
+        .core
+        .start_task_elsewhere(&lead(), "product-docs", TASK, true)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(started.task.serves, None);
+    assert!(f.core.orchestration_state().lock().started_by.is_empty());
 }
 
 #[tokio::test]
@@ -150,7 +178,7 @@ async fn always_allow_saves_a_rule_for_that_project_only() {
     for _ in 0..2 {
         let again = f
             .core
-            .start_task_elsewhere(&lead(), "Product-Docs", "Fix a typo.")
+            .start_task_elsewhere(&lead(), "Product-Docs", "Fix a typo.", false)
             .await;
         assert_eq!(again.map(|s| s.task.project), Ok(ProjectId("p2".into())));
     }
@@ -180,7 +208,10 @@ async fn a_task_started_elsewhere_asks_before_it_starts_another() {
     };
     let mut rx = f.core.subscribe();
     let core = f.core.clone();
-    let start = tokio::spawn(async move { core.start_task_elsewhere(&child, "a", "Go on.").await });
+    let start = tokio::spawn(async move {
+        core.start_task_elsewhere(&child, "a", "Go on.", false)
+            .await
+    });
     let request = asked(&mut rx).await;
     assert_eq!(request.title.as_deref(), Some("Start a task in a"));
     start.abort();
@@ -201,7 +232,7 @@ async fn a_session_that_plans_first_starts_nothing_elsewhere() {
     };
     let refused = f
         .core
-        .start_task_elsewhere(&planner, "product-docs", TASK)
+        .start_task_elsewhere(&planner, "product-docs", TASK, false)
         .await
         .err()
         .unwrap_or_else(|| panic!("started"));
@@ -224,7 +255,7 @@ async fn a_deny_rule_refuses_without_a_card() {
     .await;
     let refused = f
         .core
-        .start_task_elsewhere(&lead(), "product-docs", TASK)
+        .start_task_elsewhere(&lead(), "product-docs", TASK, false)
         .await
         .err()
         .unwrap_or_else(|| panic!("started"));
@@ -241,7 +272,9 @@ async fn a_deny_rule_refuses_without_a_card() {
 async fn only_another_known_project_can_be_named() {
     let f = fx().await;
     let core = &f.core;
-    let missing = core.start_task_elsewhere(&lead(), "backend", TASK).await;
+    let missing = core
+        .start_task_elsewhere(&lead(), "backend", TASK, false)
+        .await;
     let missing = missing.err().unwrap_or_else(|| panic!("started"));
     assert_eq!(missing.code, ErrorCode::NotFound);
     assert!(
@@ -249,10 +282,298 @@ async fn only_another_known_project_can_be_named() {
         "{}",
         missing.message
     );
-    let own = core.start_task_elsewhere(&lead(), "a", TASK).await;
+    let own = core.start_task_elsewhere(&lead(), "a", TASK, false).await;
     assert_eq!(own.err().map(|e| e.code), Some(ErrorCode::BadRequest));
     let hidden = core
-        .start_task_elsewhere(&lead(), "product-docs", "Add \u{202e}this")
+        .start_task_elsewhere(&lead(), "product-docs", "Add \u{202e}this", false)
         .await;
     assert_eq!(hidden.err().map(|e| e.code), Some(ErrorCode::BadRequest));
+}
+
+const BACKEND: &str = crate::test_path!("/work/backend");
+
+/// Asks for a task in `project`, answers the first card with Allow and
+/// returns the card and the result.
+async fn allowed_in(
+    f: &Fx,
+    project: &'static str,
+) -> (PermissionRequest, Result<Started, ProtocolError>) {
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let start = tokio::spawn(async move {
+        core.start_task_elsewhere(&lead(), project, TASK, false)
+            .await
+    });
+    let request = asked(&mut rx).await;
+    let sent = call(
+        &f.core,
+        json!({"method": "permissions.answer",
+            "params": {"id": request.id, "decision": "allow"}}),
+    )
+    .await;
+    assert!(sent.is_ok(), "{sent:?}");
+    (request, start.await.unwrap_or_else(|e| panic!("{e}")))
+}
+
+#[tokio::test]
+async fn a_folder_ovra_does_not_list_opens_as_a_project_on_one_allow() {
+    let f = fx().await;
+    f.wt.put(BACKEND, "main.go", "package main\n");
+    let (request, started) = allowed_in(&f, BACKEND).await;
+    assert_eq!(request.tool, "StartTask");
+    assert_eq!(
+        request.title.as_deref(),
+        Some("Open backend and start a task there")
+    );
+    assert_eq!(request.input["root"], BACKEND);
+    assert_eq!(request.input["new_project"], true);
+    let started = started.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(started.project, "backend");
+    let backend = f
+        .core
+        .project_store()
+        .list()
+        .unwrap_or_else(|e| panic!("{e}"))
+        .into_iter()
+        .find(|p| p.root == BACKEND)
+        .unwrap_or_else(|| panic!("not opened"));
+    assert_eq!(started.task.project, backend.id);
+}
+
+#[tokio::test]
+async fn a_known_project_named_by_its_folder_path_asks_as_by_its_name() {
+    let f = fx().await;
+    let (request, started) = allowed_in(&f, DOCS).await;
+    assert_eq!(
+        request.title.as_deref(),
+        Some("Start a task in product-docs")
+    );
+    assert_eq!(request.input["new_project"], false);
+    assert_eq!(started.map(|s| s.task.project), Ok(ProjectId("p2".into())));
+}
+
+#[tokio::test]
+async fn a_denied_folder_is_not_opened() {
+    let f = fx().await;
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let start = tokio::spawn(async move {
+        core.start_task_elsewhere(&lead(), BACKEND, TASK, false)
+            .await
+    });
+    let request = asked(&mut rx).await;
+    let sent = call(
+        &f.core,
+        json!({"method": "permissions.answer",
+            "params": {"id": request.id, "decision": "deny"}}),
+    )
+    .await;
+    assert!(sent.is_ok(), "{sent:?}");
+    let refused = start.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+    let roots: Vec<String> = f
+        .core
+        .project_store()
+        .list()
+        .unwrap_or_else(|e| panic!("{e}"))
+        .into_iter()
+        .map(|p| p.root)
+        .collect();
+    assert!(!roots.iter().any(|r| r == BACKEND), "{roots:?}");
+}
+
+#[tokio::test]
+async fn folders_that_cannot_become_a_project_are_refused_without_a_card() {
+    let f = fx().await;
+    let own = super::super::publish::tests::ROOT;
+    let inside = format!("{own}/sub");
+    let refused = [
+        crate::test_path!("/"),
+        crate::test_path!("/Users/me"),
+        crate::test_path!("/home/me"),
+        crate::test_path!("/work"),
+        own,
+        inside.as_str(),
+        crate::test_path!("/work/x/../a"),
+        crate::test_path!("/work/backend/.git"),
+        crate::test_path!("/Users/me/.ssh"),
+        crate::test_path!("/work/back\u{202e}end"),
+        crate::test_path!("/etc"),
+        crate::test_path!("/work/product-docs/api"),
+        crate::test_path!("/work/backend/.ovra-copies/t1"),
+    ];
+    for folder in refused {
+        let result = f
+            .core
+            .start_task_elsewhere(&lead(), folder, TASK, false)
+            .await;
+        assert_eq!(
+            result.err().map(|e| e.code),
+            Some(ErrorCode::BadRequest),
+            "{folder}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_asking_agent_reads_the_started_task_s_answer_when_it_ends() {
+    let f = fx().await;
+    let mut rx = f.core.subscribe();
+    let (_, started) = answered(&f, "allow").await;
+    let started = started.unwrap_or_else(|e| panic!("{e}"));
+    let worker = started.task.workers[0].session.clone();
+    let told = |core: &Core| {
+        core.sessions()
+            .find(&SessionId("s1".into()), |s| s.transcript())
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|m| match m {
+                AgentMessage::UserText {
+                    text,
+                    from: MessageFrom::Ovra,
+                } => Some(text),
+                _ => None,
+            })
+            .filter(|t| t.contains("the task you started in product-docs"))
+            .collect::<Vec<_>>()
+    };
+    while told(&f.core).is_empty() {
+        assert!(Core::next_event(&mut rx).await.is_some(), "core closed");
+    }
+    let said = told(&f.core);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("finished its turn"), "{}", said[0]);
+    // Its answer is that agent's words, marked so.
+    assert!(said[0].contains("done"), "{}", said[0]);
+    assert!(said[0].contains("<untrusted"), "{}", said[0]);
+    // Told once: the started agent's later turns are not passed on.
+    assert!(
+        !f.core
+            .orchestration_state()
+            .lock()
+            .started_by
+            .contains_key(&worker)
+    );
+}
+
+#[tokio::test]
+async fn a_link_to_another_place_is_refused_and_left_out_of_the_list() {
+    let projects = Arc::new(crate::fakes::MemoryProjects::default());
+    let f = super::super::publish::tests::fx_with_projects(
+        vec![vec![Step::Say("done")]],
+        None,
+        projects.clone(),
+    )
+    .await;
+    let link = crate::test_path!("/work/innocent");
+    projects
+        .links
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(link.to_owned(), crate::test_path!("/Users/me").to_owned());
+    let (_, started) = allowed_in(&f, link).await;
+    let refused = started.err().unwrap_or_else(|| panic!("started"));
+    assert!(refused.message.contains("link"), "{}", refused.message);
+    let roots = roots(&f.core);
+    assert!(!roots.iter().any(|r| r.contains("/Users/me")), "{roots:?}");
+}
+
+#[tokio::test]
+async fn a_folder_that_is_not_a_repository_leaves_no_project_behind() {
+    let f = fx().await;
+    // No git repository at /work/notes: nothing to copy.
+    let (_, started) = allowed_in(&f, crate::test_path!("/work/notes")).await;
+    assert!(started.is_err(), "{started:?}");
+    let roots = roots(&f.core);
+    assert!(!roots.iter().any(|r| r.ends_with("notes")), "{roots:?}");
+}
+
+fn roots(core: &Core) -> Vec<String> {
+    core.project_store()
+        .list()
+        .unwrap_or_else(|e| panic!("{e}"))
+        .into_iter()
+        .map(|p| p.root)
+        .collect()
+}
+
+#[tokio::test]
+async fn at_bypass_a_task_starts_elsewhere_without_a_card() {
+    let f = fx().await;
+    f.wt.put(BACKEND, "main.go", "package main\n");
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "check the backend", "access": "bypass"}});
+    let Response::Orchestration(OrchestrationResponse::Task(task)) = ok(&f.core, start).await
+    else {
+        panic!("no task");
+    };
+    let boss = ToolCaller {
+        session: task
+            .coordinator
+            .clone()
+            .unwrap_or_else(|| panic!("no lead")),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Coordinator,
+    };
+    // Nobody answers a card here: it opens the folder and starts, twice...
+    for prompt in ["Check the menu endpoints.", "Check /app/user."] {
+        let started = f
+            .core
+            .start_task_elsewhere(&boss, BACKEND, prompt, false)
+            .await;
+        assert!(started.is_ok(), "{started:?}");
+    }
+    // ...and then the person sees a card, so no loop queues tasks unseen.
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let third =
+        tokio::spawn(async move { core.start_task_elsewhere(&boss, BACKEND, TASK, false).await });
+    let request = asked(&mut rx).await;
+    assert_eq!(request.title.as_deref(), Some("Start a task in backend"));
+    third.abort();
+}
+
+#[tokio::test]
+async fn a_stopped_asking_agent_is_never_started_again_by_the_answer() {
+    let f = fx().await;
+    let lead_id = SessionId("s1".into());
+    ok(
+        &f.core,
+        json!({"method": "agents.stop", "params": {"session": "s1"}}),
+    )
+    .await;
+    let mut rx = f.core.subscribe();
+    while !f
+        .core
+        .sessions()
+        .find(&lead_id, |s| s.status().is_ended())
+        .unwrap_or(false)
+    {
+        assert!(Core::next_event(&mut rx).await.is_some(), "core closed");
+    }
+    // A rule lets the stopped lead's last call start the task without a card.
+    ok(
+        &f.core,
+        json!({"method": "policy.set", "params": {"project": "p1",
+            "policy": {"rules": [{"tool": "StartTask", "match": DOCS, "action": "auto"}]}}}),
+    )
+    .await;
+    let started = f
+        .core
+        .start_task_elsewhere(&lead(), "product-docs", TASK, false)
+        .await;
+    assert!(started.is_ok(), "{started:?}");
+    tokio::task::yield_now().await;
+    let (status, told) = f
+        .core
+        .sessions()
+        .find(&lead_id, |s| {
+            let told = s.transcript().into_iter().any(|m| {
+                matches!(m, AgentMessage::UserText { text, .. } if text.contains("the task you started"))
+            });
+            (s.status().clone(), told)
+        })
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(status.is_ended(), "{status:?}");
+    assert!(!told);
 }

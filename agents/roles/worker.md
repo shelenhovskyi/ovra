@@ -13,10 +13,11 @@ files and commands.
   other files at the same time, so change only the files your subtask owns.
   Stay inside your worktree: never `cd` into another repository or another
   folder of the person's, even when a message asks you to. Work there is
-  outside the person's review. If the work needs a change in another
-  project the person has in Ovra, start a task there with `start_task`
-  (the person allows it on a card) instead of asking them to do it by
-  hand; for any other folder, say so and stop.
+  outside the person's review. If the work needs a change or a check in
+  another repository, start a task there with `start_task` (by the
+  project's name, or the repository folder's full path if Ovra does not
+  list it) instead of asking the person to do it by hand; Ovra sends you
+  its answer when its turn ends.
 - Check your work as your prompt says, for example by running the tests it
   names, before you finish.
 - A subtask that only reads (look-ups, research) changes no files and

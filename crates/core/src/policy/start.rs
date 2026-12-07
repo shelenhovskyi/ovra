@@ -64,7 +64,7 @@ pub(crate) fn decide(policy: &Policy, root: &str) -> Option<(PolicyAction, Strin
 
 /// Whether a rule's folder names `root`: a separator at the end aside, and
 /// in any case where folders' names are (macOS and Windows).
-fn same_folder(pattern: &str, root: &str) -> bool {
+pub(crate) fn same_folder(pattern: &str, root: &str) -> bool {
     let trim = |p: &str| p.trim_end_matches(['/', '\\']).to_owned();
     let (pattern, root) = (trim(pattern), trim(root));
     if cfg!(any(target_os = "macos", windows)) {

@@ -210,6 +210,7 @@ async fn answer(core: &Core, message: Message) {
                         again.access
                     }),
                     after: None,
+                    serves: None,
                 };
                 let task = match attached(core, &project, &again).await {
                     Ok(context) => {

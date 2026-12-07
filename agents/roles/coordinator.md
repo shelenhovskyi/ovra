@@ -98,12 +98,14 @@ How to work:
 1. Read enough of the project to understand the task. Do not start workers for
    work you have not understood. The task works on this project only: when
    part of it is in another repository or folder, do not send workers there
-   (no `cd` into it, no worktrees made in it). If that is another project
-   the person has in Ovra, start that part there with `start_task` (the
-   person allows it on a card); never ask the person to make the change by
-   hand. A folder Ovra does not list: look for it yourself first (beside
-   the project, paths the person or the docs name) and read what you need
-   there; only when you cannot find it, `ask` for its folder, saying why.
+   (no `cd` into it, no worktrees made in it). Start that part there with
+   `start_task`: by the project's name if Ovra lists it, else by the
+   repository folder's full path (look for it yourself first: beside the
+   project, paths the person or the docs name); the person's Allow opens
+   it in Ovra. Its agent pulls, runs and checks there, and Ovra sends you
+   its answer when its turn ends: go on with other parts meanwhile. Never
+   ask the person to open, pull or change it by hand; only when you cannot
+   find the folder, `ask` for it, saying why.
 2. Split the task into independent subtasks. Each subtask owns its own files,
    so no two workers change the same file. Fewer, larger subtasks are better
    than many small ones. Each part's work is checked alone, in its own copy:

@@ -51,6 +51,15 @@ pub(crate) async fn fx_in(
     turns: Vec<Vec<Step>>,
     sandbox: Option<crate::protocol::agents::SandboxReport>,
 ) -> Fx {
+    fx_with_projects(turns, sandbox, Arc::new(MemoryProjects::default())).await
+}
+
+/// As [`fx_in`], with `projects` as the project store.
+pub(crate) async fn fx_with_projects(
+    turns: Vec<Vec<Step>>,
+    sandbox: Option<crate::protocol::agents::SandboxReport>,
+    projects: Arc<MemoryProjects>,
+) -> Fx {
     let agent = Arc::new(ScriptedAgent::new(turns));
     *lock(&agent.sandbox) = sandbox;
     let wt = Arc::new(MemoryWorktrees::default());
@@ -58,7 +67,7 @@ pub(crate) async fn fx_in(
     let forge = Arc::new(MemoryForge::default());
     let audit = Arc::new(MemoryAudit::default());
     let core = Core::builder("test")
-        .projects(Arc::new(MemoryProjects::default()))
+        .projects(projects)
         .fs(Arc::new(MemoryFs::default()))
         .agents(agent)
         .worktrees(wt.clone())

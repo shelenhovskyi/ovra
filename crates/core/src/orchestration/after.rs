@@ -401,6 +401,7 @@ async fn again(core: &Core, entry: &tasks::Entry) -> Result<Task> {
         repos: Vec::new(),
         access,
         after: None,
+        serves: None,
     };
     let task = tasks::start_solo(core, entry.project.clone(), prompt, None, solo).await?;
     drop_task(core, entry, &worker.session).await;

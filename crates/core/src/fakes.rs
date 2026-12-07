@@ -102,6 +102,8 @@ pub struct MemoryProjects {
     servers: Mutex<BTreeMap<ProjectId, ServerPins>>,
     /// Projects ever added, so ids are never reused.
     added: Mutex<u64>,
+    /// Where `add` finds a folder really is, as a link would point.
+    pub links: Mutex<BTreeMap<String, String>>,
 }
 
 impl ProjectStore for MemoryProjects {
@@ -114,6 +116,7 @@ impl ProjectStore for MemoryProjects {
     fn add(&self, root: &Path) -> Result<Project> {
         let mut state = lock(&self.state);
         let root = root.to_string_lossy().into_owned();
+        let root = lock(&self.links).get(&root).cloned().unwrap_or(root);
         if let Some(existing) = state.0.iter().find(|p| p.root == root) {
             return Ok(existing.clone());
         }

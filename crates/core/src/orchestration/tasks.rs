@@ -64,6 +64,9 @@ pub(super) struct Entry {
     /// The lead's plan (`set_steps`).
     #[serde(default)]
     pub(super) steps: Vec<Step>,
+    /// The task of another project an agent started this one for.
+    #[serde(default)]
+    pub(super) serves: Option<crate::protocol::orchestration::Serves>,
     /// Workers that could not start, latest attempt per name.
     #[serde(default)]
     failed: Vec<FailedWorker>,
@@ -215,6 +218,7 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
                         repos,
                         access,
                         after,
+                        serves: None,
                     };
                     start_solo(core, project, prompt, context, solo).await
                 } else {
@@ -481,6 +485,7 @@ async fn start(
             after_done: false,
             prompt: None,
             steps: Vec::new(),
+            serves: None,
         };
         state.tasks.push(entry.clone());
         orchestration.save(&state);
@@ -612,6 +617,8 @@ pub(crate) struct Solo {
     pub(crate) access: Option<AccessLevel>,
     /// The solo task it follows (`docs/specs/task-after-task.md`).
     pub(crate) after: Option<After>,
+    /// The task of another project an agent started it for (`start_task`).
+    pub(crate) serves: Option<crate::protocol::orchestration::Serves>,
 }
 
 /// Starts one agent of `agent`'s provider in its own worktree, without a
@@ -634,6 +641,7 @@ pub(crate) async fn start_solo(
         repos,
         access,
         after,
+        serves,
     } = solo;
     agents::check_text(&prompt)?;
     // Only a lead's part goes to the cloud, never one agent alone (ADR 0035).
@@ -711,6 +719,7 @@ pub(crate) async fn start_solo(
             after,
             after_done: false,
             steps: Vec::new(),
+            serves,
         };
         guard.tasks.push(entry.clone());
         (entry, queued, port)
@@ -1002,6 +1011,7 @@ pub(super) fn view(core: &Core, entry: &Entry) -> Task {
             after::standing(core, &guard, entry)
         }),
         steps: entry.steps.clone(),
+        serves: entry.serves.clone(),
     }
 }
 

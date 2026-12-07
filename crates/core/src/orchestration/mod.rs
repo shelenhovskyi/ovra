@@ -145,6 +145,10 @@ struct State {
     /// rule, and the sessions such starts made ([`elsewhere`]); not saved.
     by_rule: BTreeMap<SessionId, u32>,
     started_elsewhere: BTreeSet<SessionId>,
+    /// The session that started each of those sessions' tasks, and that
+    /// session's project's name, told once when the started one ends
+    /// its turn ([`elsewhere::on_status`]); not saved.
+    started_by: BTreeMap<SessionId, (SessionId, String)>,
     /// Places a person's starts took while their sessions are set up
     /// ([`slots::reserve`]); not saved.
     reserved: BTreeMap<ProjectId, usize>,
@@ -353,6 +357,9 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
     check::on_status(core, session, status);
     checker::on_status(core, session, status);
     lead::on_status(core, session);
+    if *status == AgentStatus::Idle || status.is_ended() {
+        elsewhere::on_status(core, session);
+    }
     if status.is_ended() {
         lead::take_asked(core, session);
     }

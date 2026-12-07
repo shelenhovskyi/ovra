@@ -1234,6 +1234,23 @@ impl Core {
         Ok(project)
     }
 
+    /// Adds the folder at `root` to the person's projects, as their own
+    /// `projects.add` does, for a `start_task` the person allowed.
+    pub(crate) fn add_project_for_task(
+        &self,
+        root: &std::path::Path,
+    ) -> Result<crate::protocol::projects::Project, ProtocolError> {
+        let project = self.add_project(root)?;
+        self.emit_projects_changed();
+        Ok(project)
+    }
+
+    /// Tells clients the project list changed, after a `start_task` took
+    /// back a project it opened.
+    pub(crate) fn projects_changed_for_task(&self) {
+        self.emit_projects_changed();
+    }
+
     fn emit_projects_changed(&self) {
         let open = lock(&self.inner.open).keys().cloned().collect();
         self.emit(ProjectsEvent::Changed { open });
