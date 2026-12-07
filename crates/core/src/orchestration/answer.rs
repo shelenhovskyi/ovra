@@ -350,6 +350,7 @@ async fn answer(core: &Core, message: Message) {
             why,
             level,
             brief: Brief { said, brief },
+            steps,
         }) => {
             // A stricter level the person's own words asked for.
             let access = kept_level(core, &project, level, access);
@@ -390,7 +391,13 @@ async fn answer(core: &Core, message: Message) {
             if let (Ok(_), Some(text)) = (&task, said) {
                 coordinator::say(core, &project, Said::Reply { reply_to, text });
             }
+            let started = task.is_ok();
             coordinator::started(core, &project, reply_to, &task, None);
+            // Other readings of the ask, one press each, below the task's
+            // line.
+            if started {
+                offer(core, &project, reply_to, steps);
+            }
         }
     }
 }
@@ -507,6 +514,9 @@ struct NoAnswer {
     /// What the task needs from the conversation before this message, in
     /// the Coordinator's words, and its sentence for the person ([`brief`]).
     brief: Brief,
+    /// Other readings of the message, offered as next steps once the task
+    /// started ([`next_steps`]).
+    steps: Vec<String>,
 }
 
 impl From<String> for NoAnswer {
@@ -515,6 +525,7 @@ impl From<String> for NoAnswer {
             why,
             level: None,
             brief: Brief::default(),
+            steps: Vec::new(),
         }
     }
 }
@@ -626,13 +637,15 @@ async fn answered(
             .map(|(task, session)| Answer::PassOn(task, session))
             .ok_or_else(|| "the Coordinator named no task it could pass the message on to".into());
     }
-    parsed(&answer)
-        .map(|text| Answer::Reply(text, proposed, steps))
-        .ok_or_else(|| NoAnswer {
+    match parsed(&answer) {
+        Some(reply) => Ok(Answer::Reply(reply, proposed, steps)),
+        None => Err(NoAnswer {
             why: "the Coordinator chose a task for it".into(),
             level: asked_level(&answer, text),
             brief: brief(&answer),
-        })
+            steps,
+        }),
+    }
 }
 
 /// The most of the Coordinator's brief a task gets, in characters.

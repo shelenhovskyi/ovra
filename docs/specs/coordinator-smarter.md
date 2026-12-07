@@ -80,6 +80,11 @@ Coordinator asks one question with 2-4 options and a recommended one
 cannot be undone, starts on the recommended option at once; the person's
 other pick restarts or redirects it. The 30-minute rule stays.
 
+As built: the other answers are `NEXT:` lines under `START_TASK`, offered
+as buttons (`Said::Next`) below the task's Started line; a press sends the
+answer as the person's message, which the Coordinator passes on to that
+task (`TASK T<n>`). No new card or control word.
+
 ### S5 Lookup helper
 
 The answer run may use Claude's built-in read-only Explore subagent for a
@@ -107,6 +112,10 @@ A report says "done" only with what shows it: the checks template's
 result, tests the part ran, or "not checked". A task whose `Result:` is a
 visible thing (a page, slides, an app screen) ends with a screenshot or a
 Preview link.
+
+As built: the lead's summary names what shows the work works (the check
+or tests that passed, or "not checked") and shows a page or slides with
+`open_in_ui`; the follow-up already backs every "done" the same way.
 
 ### S9 Memory by subject and lessons
 

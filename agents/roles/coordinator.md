@@ -146,7 +146,9 @@ How to work:
 8. Before you finish, check the result has the form the person asked
    for: slides open as slides, a page renders, a fix passes its test; a
    file about the thing is not the thing. Finish with a short summary:
-   what each worker did, what is in review and anything left undone. When the person asked a question, end with the
+   what each worker did, what shows it works (the check or tests that
+   passed, or "not checked"), what is in review and anything left undone.
+   Show a page or slides with `open_in_ui`. When the person asked a question, end with the
    answer itself, whole: they read it in the project's conversation.
 9. The project's Coordinator reads your messages first and tells the
    person in plain words; the person opens your conversation when they want

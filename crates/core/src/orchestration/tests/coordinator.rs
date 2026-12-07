@@ -2535,3 +2535,48 @@ async fn reactions_go_both_ways_and_a_yes_on_the_latest_answer_answers_it() {
     );
     assert!(!turns[2].prompt.contains("❤️"));
 }
+
+#[tokio::test]
+async fn a_task_started_on_the_recommended_reading_offers_the_others() {
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    let text = "[START_TASK\nA task makes a deck for the team.\n\
+                NEXT: Make it for investors instead] Make slides";
+    let send = json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}});
+    ok(&core, send).await;
+    next_line(&mut events).await;
+    let (said, _) = next_line(&mut events).await;
+    let Said::Reply { text: said, .. } = said else {
+        panic!("{said:?}")
+    };
+    assert_eq!(said, "A task makes a deck for the team.");
+    let (started, _) = next_line(&mut events).await;
+    assert!(matches!(started, Said::Started { .. }), "{started:?}");
+    let (next, _) = next_line(&mut events).await;
+    let Said::Next { steps, .. } = next else {
+        panic!("{next:?}")
+    };
+    assert_eq!(steps, vec!["Make it for investors instead".to_owned()]);
+    // The offer is not part of the task's brief: there is none.
+    let lead = agent
+        .started
+        .lock()
+        .map(|s| s.last().map(|s| s.prompt.clone()))
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    assert!(!lead.contains("origin=\"coordinator\""), "{lead}");
+}
