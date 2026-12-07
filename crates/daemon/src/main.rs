@@ -1133,13 +1133,13 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
             .collect(),
     ]);
     // Tasks that start with "Follow" say twelve long lines, then write a new
-    // one every 100 ms for four seconds, streaming each: the person
+    // one every 100 ms for eight seconds, streaming each: the person
     // scrolls while text comes in (tasks.spec, "scrolling up while text
     // streams in").
     let follow = ScriptedAgent::new(vec![
         (0..12)
             .map(|i| Step::Say(LONG_LINES[i % LONG_LINES.len()]))
-            .chain((0..40).flat_map(|i| {
+            .chain((0..80).flat_map(|i| {
                 [
                     Step::Wait(100),
                     Step::Stream(LONG_LINES[i % LONG_LINES.len()]),

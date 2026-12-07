@@ -369,7 +369,7 @@ $effect(() => {
   const grew = count > drawn;
   drawn = count;
   // The person's newest line, even when an answer to it came in the same moment.
-  const last = entries.findLast((e) => e.kind === "you");
+  const last = entries.filter((e) => e.kind === "you").at(-1);
   const mine = last !== undefined && last.id > lastMine;
   if (mine) lastMine = last.id;
   if ((!grew || !(first || (follower?.following ?? true) || mine)) && shown === null) return;

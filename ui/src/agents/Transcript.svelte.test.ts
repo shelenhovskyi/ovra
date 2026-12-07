@@ -728,3 +728,21 @@ it("leaves the person reading up while the answer to their message streams in", 
   flushSync();
   expect(log.scrollTop).toBe(780);
 });
+
+it("leaves the person reading up when the same messages come again", () => {
+  const props = $state<{ messages: AgentMessage[] }>({
+    messages: [{ kind: "user_text", text: "Fix it", from: "person" }],
+  });
+  app = mount(Transcript, { target: document.body, props });
+  flushSync();
+  const log = document.querySelector<HTMLElement>("[role=log]");
+  if (!log) throw new Error("no log");
+  Object.defineProperty(log, "scrollHeight", { value: 1000 });
+  Object.defineProperty(log, "clientHeight", { value: 200 });
+  log.scrollTop = 500;
+  log.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+  log.dispatchEvent(new Event("scroll"));
+  props.messages = [...props.messages];
+  flushSync();
+  expect(log.scrollTop).toBe(500);
+});

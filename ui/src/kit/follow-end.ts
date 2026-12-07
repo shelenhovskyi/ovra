@@ -61,9 +61,11 @@ export function followEnd(box: HTMLElement, changed: (following: boolean) => voi
   };
 
   const onwheel = (event: WheelEvent) => {
+    held = false;
     if (!event.ctrlKey && event.deltaY < 0 && !innerScrollsUp(event.target, box)) up();
   };
   const onkeydown = (event: KeyboardEvent) => {
+    held = false;
     if (typing(event.target) || event.altKey || event.ctrlKey || event.metaKey) return;
     if (UP_KEYS.has(event.key) || (event.key === " " && event.shiftKey)) up();
   };
