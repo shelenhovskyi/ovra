@@ -435,6 +435,7 @@ impl Client {
                         "this is not available from a phone",
                     ));
                 }
+                crate::companion::checked(&self.core, &request)?;
                 DecidedBy::Phone {
                     device: device.clone(),
                 }
@@ -610,7 +611,7 @@ impl Core {
                 always: true,
                 prefix,
                 saved_answers,
-            }) => crate::policy::answer_always(self, &id, answer, prefix, saved_answers)
+            }) => crate::policy::answer_always(self, &id, answer, prefix, saved_answers, by)
                 .map(|()| Response::Ok(OkResponse::Ok)),
             Request::Permissions(r) => agents::handle_permissions(&self.agents_ctx(), r, by),
             Request::Review(r) => Box::pin(orchestration::review(self, r)).await,

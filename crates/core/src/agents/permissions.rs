@@ -173,10 +173,10 @@ pub(crate) struct Taken {
 }
 
 impl Taken {
-    /// Passes the answer of the person at the computer ("Always allow" is
-    /// never a phone's) to the waiting agent.
-    pub(crate) fn answer(self, answer: PermissionAnswer) {
+    /// Passes the answer of `by`, the person at the computer or their
+    /// phone, to the waiting agent.
+    pub(crate) fn answer(self, answer: PermissionAnswer, by: DecidedBy) {
         // The agent may have stopped waiting; then the answer has no effect.
-        let _ = self.tx.send((answer, DecidedBy::Person, None));
+        let _ = self.tx.send((answer, by, None));
     }
 }

@@ -2580,6 +2580,34 @@ fn list_item(line: &str) -> Option<&str> {
 }
 
 /// Questions for the person without an answer yet.
+/// Whether an open question for the person on the board of `session`'s
+/// task, or of any task with `None`, asks for a change `wanted` accepts:
+/// what a phone may apply as the person's press (ADR 0014, amendment
+/// 2026-12-07).
+pub(crate) fn person_asked(
+    core: &Core,
+    session: Option<&SessionId>,
+    wanted: impl Fn(&SettingsChange) -> bool,
+) -> bool {
+    let state = core.orchestration_state();
+    let state = state.lock();
+    state
+        .tasks
+        .iter()
+        .filter(|t| {
+            session.is_none_or(|s| &t.coordinator == s || t.workers.iter().any(|w| &w.session == s))
+        })
+        .filter_map(|t| state.boards.get(&t.id))
+        .any(|board| {
+            let open = open_for_person(&board.entries);
+            board.entries.iter().any(|e| {
+                open.contains(&e.id)
+                    && matches!(&e.body, EntryBody::Question { choices, .. }
+                        if choices.settings.iter().any(&wanted))
+            })
+        })
+}
+
 fn open_for_person(entries: &[BoardEntry]) -> Vec<EntryId> {
     entries
         .iter()

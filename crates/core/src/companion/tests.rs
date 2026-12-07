@@ -59,6 +59,19 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "coordinator.send", "params": {"project": "p1", "text": "x"}}),
         json!({"method": "coordinator.start", "params": {"project": "p1", "reply_to": 1}}),
         json!({"method": "coordinator.not_now", "params": {"project": "p1", "reply_to": 1}}),
+        // Since 2026-12-07: Discard and its Undo, "Always allow" (never
+        // for a key, `checked`), how much the Coordinator decides, and
+        // what an agent asked for on its board (orchestration/tests/phone.rs).
+        json!({"method": "review.reject", "params": {"id": "v1"}}),
+        json!({"method": "review.undo_reject", "params": {"id": "v1"}}),
+        json!({"method": "permissions.answer", "params": {"id": "r1", "decision": "allow", "always": true}}),
+        json!({"method": "coordinator.set_decides", "params": {"project": "p1", "decides": "alone"}}),
+        json!({"method": "agents.set_access", "params": {"session": "s1", "level": "work_alone"}}),
+        json!({"method": "agents.grant", "params": {"session": "s1", "path": "/d"}}),
+        json!({"method": "agents.revoke", "params": {"session": "s1", "path": "/d"}}),
+        json!({"method": "agents.agree", "params": {"session": "s1", "item": {"key": "push_branch"}}}),
+        json!({"method": "agents.set_limit", "params": {"limit": 4}}),
+        json!({"method": "browser.allow_site", "params": {"session": "s1", "site": {"host": "docs.rs"}}}),
     ];
     for value in allowed {
         assert!(allows(&request(value.clone())), "{value} should be allowed");
@@ -68,9 +81,13 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "setup.sandbox", "params": {"on": false}}),
         // The computer's folders stay on the computer.
         json!({"method": "projects.folders", "params": {}}),
-        json!({"method": "permissions.answer", "params": {"id": "r1", "decision": "allow", "always": true}}),
+        // Saved answers change what every rule of the project means.
         json!({"method": "permissions.answer", "params": {
             "id": "r1", "decision": "allow", "saved_answers": true}}),
+        json!({"method": "permissions.answer", "params": {
+            "id": "r1", "decision": "allow", "always": true, "saved_answers": true}}),
+        // The agent's browser itself is the computer's.
+        json!({"method": "browser.open", "params": {"session": "s1", "url": "https://docs.rs"}}),
         json!({"method": "agents.start", "params": {
             "project": "p1", "agent": "claude", "mode": "direct", "prompt": "x"}}),
         json!({"method": "agents.resume", "params": {"session": "s1", "prompt": "x"}}),
@@ -87,14 +104,6 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
             "context": [{"kind": "file", "path": ".env", "confirmed": true}]}}),
         json!({"method": "agents.queue", "params": {"session": "s1", "text": "then",
             "context": [{"kind": "file", "path": ".env", "confirmed": true}]}}),
-        // Access changes on the computer only (ADR 0019), lowering too.
-        json!({"method": "agents.set_access", "params": {"session": "s1", "level": "ask_first"}}),
-        // So are a task's folders beyond its boundary, taking one back too.
-        json!({"method": "agents.grant", "params": {"session": "s1", "path": "/d"}}),
-        json!({"method": "agents.revoke", "params": {"session": "s1", "path": "/d"}}),
-        // And what a task agreed to: only the person's Agree on the computer.
-        json!({"method": "agents.agree", "params": {"session": "s1", "item": {"key": "push_branch"}}}),
-        json!({"method": "agents.set_limit", "params": {"limit": 8}}),
         json!({"method": "projects.add", "params": {"root": "/"}}),
         json!({"method": "projects.create", "params": {"parent": "/", "name": "x"}}),
         json!({"method": "projects.trust", "params": {"id": "p1", "trusted": true}}),
@@ -105,8 +114,7 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "netproxy.get_allowlist", "params": p}),
         json!({"method": "review.diff", "params": {"id": "v1", "path": "a"}}),
         json!({"method": "review.file", "params": {"id": "v1", "path": "a"}}),
-        // Discard, a commit and protected files stay on the computer.
-        json!({"method": "review.reject", "params": {"id": "v1"}}),
+        // A commit and protected files stay on the computer.
         json!({"method": "review.approve", "params": {"id": "v1", "commit": "msg"}}),
         json!({"method": "review.approve", "params": {
             "id": "v1", "commit": null, "include_protected": true}}),
@@ -124,13 +132,11 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "shell.list", "params": {"session": "s1"}}),
         json!({"method": "schedules.run_now", "params": {"id": "sc1"}}),
         json!({"method": "schedules.set_enabled", "params": {"enabled": true}}),
-        // Tasks start through the Coordinator, with plain text only; how
-        // much it decides is set at the computer.
+        // Tasks start through the Coordinator, with plain text only.
         json!({"method": "orchestration.start", "params": {"project": "p1", "prompt": "x",
             "from_coordinator": true}}),
         json!({"method": "coordinator.send", "params": {"project": "p1", "text": "x",
             "context": [{"kind": "file", "path": ".env", "confirmed": true}]}}),
-        json!({"method": "coordinator.set_decides", "params": {"project": "p1", "decides": "alone"}}),
         json!({"method": "coordinator.start_over", "params": p}),
         json!({"method": "coordinator.undo_start_over", "params": {"project": "p1", "id": 1}}),
         // Other notes and the 30-minute rule stay on the computer.
@@ -294,7 +300,7 @@ fn pixel() -> DecidedBy {
 }
 
 #[tokio::test]
-async fn a_phone_answers_without_always_and_its_answers_are_recorded_as_its_own() {
+async fn a_phone_answers_and_its_answers_are_recorded_as_its_own() {
     let (_core, phone, log) = waiting().await;
     let id = match phone
         .handle(request(json!({"method": "permissions.pending"})))
@@ -303,10 +309,11 @@ async fn a_phone_answers_without_always_and_its_answers_are_recorded_as_its_own(
         Ok(Response::Permissions(PermissionsResponse::Pending(p))) => p[0].id.0.clone(),
         other => panic!("unexpected {other:?}"),
     };
-    let always = request(json!({"method": "permissions.answer", "params": {
-        "id": id, "decision": "allow", "always": true}}));
+    // Turning saved answers on is the computer's.
+    let saved = request(json!({"method": "permissions.answer", "params": {
+        "id": id, "decision": "allow", "always": true, "saved_answers": true}}));
     assert_eq!(
-        phone.handle(always).await.err().map(|e| e.code),
+        phone.handle(saved).await.err().map(|e| e.code),
         Some(ErrorCode::Forbidden)
     );
     phone
@@ -316,6 +323,83 @@ async fn a_phone_answers_without_always_and_its_answers_are_recorded_as_its_own(
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(decided_by(&log).await, pixel());
+}
+
+/// "Always allow" from a phone adds the request's own rule as the phone's,
+/// and never a key's (ADR 0014, amendment 2026-12-07).
+#[tokio::test]
+async fn a_phone_always_allows_a_command_but_never_a_key() {
+    use crate::agents::AgentHost;
+    use crate::protocol::agents::{SandboxNetwork, SandboxReport};
+    use crate::protocol::permissions::PermissionsEvent;
+
+    let log = Arc::new(MemoryAudit::default());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(ScriptedAgent::new(vec![vec![Step::Say("hi")]])))
+        .audit(log.clone())
+        .build();
+    let root = crate::test_path!("/w");
+    for value in [
+        json!({"method": "projects.add", "params": {"root": root}}),
+        json!({"method": "agents.start", "params": {
+            "project": "p1", "agent": "claude", "mode": "direct", "prompt": "x"}}),
+    ] {
+        core.handle(request(value))
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+    }
+    let host = AgentHost::new(
+        SessionId("s1".into()),
+        ProjectId("p1".into()),
+        core.inner_sessions(),
+        core.sink(),
+    );
+    host.sandboxed(Some(SandboxReport {
+        name: "test".into(),
+        network: SandboxNetwork::Proxy,
+        gaps: Vec::new(),
+    }));
+    let phone = core.connect_phone("Pixel");
+    let mut rx = core.subscribe();
+    for (tool, input, allowed) in [
+        ("UseKey", json!({"key": "github"}), false),
+        ("Bash", json!({"command": "npm test"}), true),
+    ] {
+        let asking = host.clone();
+        let call = crate::fakes::tool(tool, input);
+        let answered = tokio::spawn(async move { asking.ask(call, None, None).await });
+        let id = loop {
+            if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+                Core::next_event(&mut rx).await
+            {
+                // A key's own request is the proxy's; the refusal does
+                // not depend on the rule it offers.
+                assert!(!allowed || r.always.is_some(), "{tool} offers no rule");
+                break r.id.0;
+            }
+        };
+        let always = request(json!({"method": "permissions.answer", "params": {
+            "id": id, "decision": "allow", "always": true}}));
+        let result = phone.handle(always).await;
+        if allowed {
+            result.unwrap_or_else(|e| panic!("{e}"));
+            answered.await.unwrap_or_else(|e| panic!("{e}"));
+        } else {
+            assert_eq!(result.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+            answered.abort();
+        }
+    }
+    let added: Vec<_> = log
+        .list(&ProjectId("p1".into()), Default::default(), 100)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .into_iter()
+        .filter_map(|e| match e.event {
+            AuditEvent::RuleAdded { rule, by } => Some((rule.tool, by)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(added, [("Bash".to_owned(), pixel())]);
 }
 
 #[tokio::test]

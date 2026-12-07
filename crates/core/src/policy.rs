@@ -633,7 +633,7 @@ fn program(word: &str) -> Vec<String> {
     }
 }
 
-/// "Always allow" on the pending request `id`: takes the request, so no
+/// "Always allow" on the pending request `id`, as `by`: takes the request, so no
 /// other answer can come between, adds the rule it offers to its project's
 /// policy, then answers it. Refuses, adding nothing, when the request is
 /// no longer pending, offers no rule, or a project rule now asks about or
@@ -646,6 +646,7 @@ pub(crate) fn answer_always(
     answer: PermissionAnswer,
     prefix: bool,
     saved_answers: bool,
+    by: DecidedBy,
 ) -> Result<(), ProtocolError> {
     let bad = |why: &str| Err(ProtocolError::new(ErrorCode::BadRequest, why));
     if answer.decision != Decision::Allow {
@@ -684,7 +685,7 @@ pub(crate) fn answer_always(
                 "this rule counts only with saved answers on; nothing was added"
             },
         )),
-        (Some(rule), Some(cwd)) => added(core, request, rule, Path::new(cwd)).err(),
+        (Some(rule), Some(cwd)) => added(core, request, rule, Path::new(cwd), &by).err(),
         _ => Some(ProtocolError::new(
             ErrorCode::BadRequest,
             "this request offers no rule to always allow",
@@ -697,7 +698,7 @@ pub(crate) fn answer_always(
         return Err(refused);
     }
     let decision = answer.decision;
-    taken.answer(answer);
+    taken.answer(answer, by);
     core.emit(PermissionsEvent::Resolved {
         id: id.clone(),
         decision,
@@ -742,6 +743,7 @@ fn added(
     request: &PermissionRequest,
     rule: &PolicyRule,
     cwd: &Path,
+    by: &DecidedBy,
 ) -> Result<(), ProtocolError> {
     let store = core.project_store();
     let mut policy = store.policy(&request.project)?;
@@ -810,7 +812,7 @@ fn added(
     if new_rule {
         let event = AuditEvent::RuleAdded {
             rule,
-            by: DecidedBy::Person,
+            by: by.clone(),
         };
         crate::audit::record(core, &request.project, Some(&request.session), event);
     }

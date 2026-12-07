@@ -53,7 +53,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-pub(crate) use board::{ask_for_folder, ask_once, claimed_write, take_recommended};
+pub(crate) use board::{ask_for_folder, ask_once, claimed_write, person_asked, take_recommended};
 pub use elsewhere::Started;
 pub use ide::{OUTPUT_CHARS, Output, OutputQuery, Pick, WorkerState};
 pub(crate) use policy::{IDE_TOOL_PREFIX, decide};

@@ -3,8 +3,11 @@
 //! domains a phone may use, so a new method there fails to compile until
 //! someone decides; other domains are refused as a whole.
 
-use crate::protocol::agents::{AgentsEvent, AgentsRequest};
-use crate::protocol::board::{BoardEvent, BoardRequest};
+use crate::Core;
+use crate::policy::keys::KEY_TOOL;
+use crate::protocol::agents::{AgentsEvent, AgentsRequest, Agreed, SessionId};
+use crate::protocol::board::{BoardEvent, BoardRequest, SettingsChange};
+use crate::protocol::browser::BrowserRequest;
 use crate::protocol::coordinator::{CoordinatorEvent, CoordinatorRequest};
 use crate::protocol::info::{InfoEvent, InfoRequest};
 use crate::protocol::orchestration::{OrchestrationEvent, OrchestrationRequest};
@@ -13,7 +16,7 @@ use crate::protocol::policy::AccessLevel;
 use crate::protocol::power::{PowerEvent, PowerRequest};
 use crate::protocol::projects::ProjectsRequest;
 use crate::protocol::review::{ReviewEvent, ReviewRequest};
-use crate::protocol::{Event, Request};
+use crate::protocol::{ErrorCode, Event, ProtocolError, Request};
 
 /// Whether a phone may send `request`.
 pub(crate) fn allows(request: &Request) -> bool {
@@ -42,6 +45,16 @@ pub(crate) fn allows(request: &Request) -> bool {
                 context.is_empty()
             }
             AgentsRequest::List { .. }
+            // What an agent asked the person for on its task's board, and
+            // only that ([`checked`]): a settings request's change or an
+            // agreement's item (ADR 0014, amendment 2026-12-07).
+            | AgentsRequest::SetAccess { .. }
+            | AgentsRequest::Grant { .. }
+            | AgentsRequest::Agree { .. }
+            | AgentsRequest::SetLevel { .. }
+            | AgentsRequest::SetLimit { .. }
+            // Taking a folder back only narrows a task.
+            | AgentsRequest::Revoke { .. }
             // Approving a plan lets the agent change files in its own
             // copy, which Keep still decides on (ADR 0032, item 20).
             | AgentsRequest::ApprovePlan { .. }
@@ -65,12 +78,6 @@ pub(crate) fn allows(request: &Request) -> bool {
             // Past tasks of every project stay on the computer.
             | AgentsRequest::History { .. }
             | AgentsRequest::Start { .. }
-            // Access is changed on the computer only (ADR 0019).
-            | AgentsRequest::SetAccess { .. }
-            | AgentsRequest::Grant { .. }
-            | AgentsRequest::Revoke { .. }
-            | AgentsRequest::Agree { .. }
-            | AgentsRequest::SetLevel { .. }
             // The phone shows tasks and answers them; names are made on
             // the computer.
             | AgentsRequest::Rename { .. }
@@ -91,7 +98,6 @@ pub(crate) fn allows(request: &Request) -> bool {
             | AgentsRequest::FromTerminal { .. }
             | AgentsRequest::TakeFromTerminal { .. }
             | AgentsRequest::ContinueInTerminal { .. }
-            | AgentsRequest::SetLimit { .. }
             | AgentsRequest::ResearchLimit
             | AgentsRequest::SetResearchLimit { .. }
             // The terminal start changes who asks: only on the computer.
@@ -110,12 +116,10 @@ pub(crate) fn allows(request: &Request) -> bool {
         },
         Request::Permissions(r) => match r {
             PermissionsRequest::Pending => true,
-            // "Always allow" changes the project's policy: only on the computer.
-            PermissionsRequest::Answer {
-                always,
-                saved_answers,
-                ..
-            } => !always && !saved_answers,
+            // "Always allow" adds the request's own narrow rule, but never
+            // for a key ([`checked`]); turning the project's saved answers
+            // on changes what every rule means: only on the computer.
+            PermissionsRequest::Answer { saved_answers, .. } => !saved_answers,
         },
         Request::Orchestration(r) => match r {
             OrchestrationRequest::List { .. } => true,
@@ -135,21 +139,23 @@ pub(crate) fn allows(request: &Request) -> bool {
             // Keep, and its Undo, from the phone (ADR 0032, item 20): without
             // a commit message, and without the protected files a keep
             // copies only on the person's own choice at the computer.
-            // Discard stays on the computer.
             ReviewRequest::Approve {
                 commit,
                 include_protected,
                 ..
             } => commit.is_none() && !include_protected,
-            ReviewRequest::List { .. } | ReviewRequest::UndoKeep { .. } => true,
+            // Discard keeps what it drops for its Undo (ADR 0014, amendment
+            // 2026-12-07).
+            ReviewRequest::List { .. }
+            | ReviewRequest::UndoKeep { .. }
+            | ReviewRequest::Reject { .. }
+            | ReviewRequest::UndoReject { .. } => true,
             ReviewRequest::Diff { .. }
             | ReviewRequest::LastStep { .. }
             | ReviewRequest::File { .. }
             | ReviewRequest::CheckLog { .. }
             | ReviewRequest::RunCheck { .. }
             | ReviewRequest::Warnings { .. }
-            | ReviewRequest::Reject { .. }
-            | ReviewRequest::UndoReject { .. }
             | ReviewRequest::Resolve { .. }
             | ReviewRequest::Take { .. }
             | ReviewRequest::UndoTake { .. }
@@ -180,10 +186,12 @@ pub(crate) fn allows(request: &Request) -> bool {
             CoordinatorRequest::History { .. }
             | CoordinatorRequest::Read { .. }
             | CoordinatorRequest::Start { .. }
-            | CoordinatorRequest::NotNow { .. } => true,
+            | CoordinatorRequest::NotNow { .. }
+            // How much it decides alone stays below the access the person
+            // set at the computer (ADR 0028).
+            | CoordinatorRequest::SetDecides { .. } => true,
             CoordinatorRequest::StartOver { .. }
             | CoordinatorRequest::UndoStartOver { .. }
-            | CoordinatorRequest::SetDecides { .. }
             // What the Coordinator remembers is seen and changed at the
             // computer (ADR 0034).
             | CoordinatorRequest::Notes { .. }
@@ -207,7 +215,6 @@ pub(crate) fn allows(request: &Request) -> bool {
         // A command runs on the computer: only the person there types one
         // (docs/specs/person-commands.md).
         | Request::Shell(_)
-        | Request::Browser(_)
         | Request::Pr(_)
         | Request::Context(_)
         | Request::Remote(_)
@@ -218,6 +225,8 @@ pub(crate) fn allows(request: &Request) -> bool {
         | Request::Schedules(_)
         // The week and its look back are read and acted on at the computer.
         | Request::Stats(_) => false,
+        // A site for one task's browser, as its agent asked ([`checked`]).
+        Request::Browser(r) => matches!(r, BrowserRequest::AllowSite { .. }),
         // The simulator runs on the computer, for the person there.
         | Request::Simulator(_) => false,
         // Databases are read and changed at the computer.
@@ -233,6 +242,84 @@ pub(crate) fn allows(request: &Request) -> bool {
         Request::Profiles(_) => false,
         Request::Net(_) => false,
     }
+}
+
+/// The checks of what [`allows`] lets a phone send that need the core's
+/// state: an "Always allow" never for a key or a request answered on the
+/// computer only, and a setting only as an open question for the person
+/// on the task's board asks for it, never Full access or Bypass.
+pub(crate) fn checked(core: &Core, request: &Request) -> Result<(), ProtocolError> {
+    let ok = match request {
+        Request::Permissions(PermissionsRequest::Answer {
+            id, always: true, ..
+        }) => !core
+            .sessions()
+            .permissions
+            .pending()
+            .iter()
+            .any(|r| &r.id == id && (r.tool == KEY_TOOL || desktop_only(r))),
+        Request::Agents(AgentsRequest::SetAccess { session, level, .. }) => {
+            phone_level(*level, core.on_remote_machine())
+                && asked(
+                    core,
+                    session,
+                    |c| matches!(c, SettingsChange::TaskAccess { level: l } if l == level),
+                )
+        }
+        Request::Agents(AgentsRequest::Grant {
+            session,
+            path,
+            write,
+        }) => asked(
+            core,
+            session,
+            |c| matches!(c, SettingsChange::Folder { path: p, write: w } if p == path && (*w || !write)),
+        ),
+        Request::Agents(AgentsRequest::Agree { session, item }) => {
+            asked(core, session, |c| match (c, item) {
+                (SettingsChange::OvraTool { name }, Agreed::OvraTool { name: n }) => name == n,
+                (SettingsChange::PushBranch, Agreed::PushBranch) => true,
+                _ => false,
+            })
+        }
+        Request::Agents(AgentsRequest::SetLevel { session, level }) => {
+            asked(core, session, |c| match c {
+                SettingsChange::Model { model } => level.model == Some(*model),
+                SettingsChange::Effort { effort } => level.effort == Some(*effort),
+                _ => false,
+            })
+        }
+        Request::Agents(AgentsRequest::SetLimit { limit }) => crate::orchestration::person_asked(
+            core,
+            None,
+            |c| matches!(c, SettingsChange::AgentLimit { limit: l } if l == limit),
+        ),
+        Request::Browser(BrowserRequest::AllowSite { session, site }) => asked(
+            core,
+            session,
+            |c| matches!(c, SettingsChange::Site { site: s, commands: false } if s == site),
+        ),
+        _ => true,
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err(ProtocolError::new(
+            ErrorCode::Forbidden,
+            "this is answered on the computer only",
+        ))
+    }
+}
+
+fn asked(core: &Core, session: &SessionId, wanted: impl Fn(&SettingsChange) -> bool) -> bool {
+    crate::orchestration::person_asked(core, Some(session), wanted)
+}
+
+/// Whether a phone may set a task to `level`: never Full access or Bypass,
+/// which the person turns on at the computer, and nothing [`capped`] lowers.
+fn phone_level(level: AccessLevel, remote: bool) -> bool {
+    !matches!(level, AccessLevel::FullAccess | AccessLevel::Bypass)
+        && capped(level, remote) == level
 }
 
 /// Whether `request` is answered on the computer only: a draft
