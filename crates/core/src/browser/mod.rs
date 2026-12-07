@@ -78,6 +78,9 @@ struct Pages {
     asks: BTreeMap<navigation::Asked, watch::Sender<Option<bool>>>,
     /// Origins the person typed on: a script there asks them first.
     typed: BTreeSet<String>,
+    /// Ovra typed one of the project's keys on one of its pages (a script's
+    /// `secret()`): what its tools answer is cleaned of the keys' values.
+    typed_key: bool,
     /// Keys the person pressed, counted: a script that ran while they
     /// typed sees what they typed.
     keys: u64,
@@ -222,35 +225,8 @@ pub(crate) async fn handle(core: &Core, request: BrowserRequest) -> Result<Respo
         BrowserRequest::Input { page, event } => {
             let session = owner(core, &page)?;
             // What the person types may be a password: scripts ask from now on.
-            let mut unroute = Vec::new();
             if matches!(event, InputEvent::KeyDown { .. }) {
-                let mut st = core.browser_state().lock();
-                if let Some(pages) = st.sessions.get_mut(&session) {
-                    let at = pages
-                        .open
-                        .iter()
-                        .find(|p| p.id == page)
-                        .map(|p| origin(&p.url));
-                    if let Some(at) = at {
-                        // Routes set before were never asked about here,
-                        // on any of the session's pages of this origin.
-                        let allowed = pages.answers.get(&(true, at.clone())) == Some(&true);
-                        if pages.typed.insert(at.clone()) && !allowed {
-                            unroute = pages
-                                .open
-                                .iter()
-                                .filter(|p| origin(&p.url) == at)
-                                .map(|p| p.id.clone())
-                                .collect();
-                        }
-                    }
-                    pages.keys += 1;
-                }
-            }
-            for page in &unroute {
-                // The browser forgets its routes before it tells Chromium,
-                // so a failure here still answers nothing: the key goes on.
-                let _ = browser.route(page, Vec::new()).await;
+                typed_on(core, &session, &page).await;
             }
             browser.input(&page, event).await?;
             return Ok(Response::Ok(OkResponse::Ok));
@@ -651,6 +627,42 @@ pub(crate) fn site_of(origin: &str) -> Option<AllowedHost> {
         host,
         port: Some(port),
     })
+}
+
+/// Someone typed on `page` of `session`: its origin counts as typed on,
+/// so scripts there ask first, and routes set before on that origin end.
+pub(super) async fn typed_on(core: &Core, session: &SessionId, page: &PageId) {
+    let mut unroute = Vec::new();
+    {
+        let mut st = core.browser_state().lock();
+        if let Some(pages) = st.sessions.get_mut(session) {
+            let at = pages
+                .open
+                .iter()
+                .find(|p| p.id == *page)
+                .map(|p| origin(&p.url));
+            if let Some(at) = at {
+                // Routes set before were never asked about here, on any of
+                // the session's pages of this origin.
+                let allowed = pages.answers.get(&(true, at.clone())) == Some(&true);
+                if pages.typed.insert(at.clone()) && !allowed {
+                    unroute = pages
+                        .open
+                        .iter()
+                        .filter(|p| origin(&p.url) == at)
+                        .map(|p| p.id.clone())
+                        .collect();
+                }
+            }
+            pages.keys += 1;
+        }
+    }
+    let browser = core.browser_state().browser.clone();
+    for page in &unroute {
+        // The browser forgets its routes before it tells Chromium, so a
+        // failure here still answers nothing: the key goes on.
+        let _ = browser.route(page, Vec::new()).await;
+    }
 }
 
 /// `scheme://host[:port]` of a URL, as the browser names origins.

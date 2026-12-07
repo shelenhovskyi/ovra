@@ -111,6 +111,75 @@ impl Core {
             .ok_or_else(|| page_not_found(page))
     }
 
+    /// Whether a key bound to `host` may be typed on the caller's `page`:
+    /// only on that very host, over HTTPS (`code::secret`).
+    pub(crate) fn browser_may_type_key(
+        &self,
+        caller: &ToolCaller,
+        page: &PageId,
+        host: &str,
+    ) -> Result<()> {
+        let shown = self.browser_page(caller, page)?;
+        if super::origin(&shown.url) == format!("https://{host}") {
+            return Ok(());
+        }
+        Err(ProtocolError::new(
+            ErrorCode::Forbidden,
+            format!(
+                "this key goes only to a page of https://{host}, not to {}",
+                super::origin(&shown.url)
+            ),
+        ))
+    }
+
+    /// A key was typed on the caller's `page`: as if the person typed it,
+    /// and the session's browser tools answer without the keys' values.
+    pub(crate) async fn browser_typed_key(&self, caller: &ToolCaller, page: &PageId) {
+        if let Some(pages) = self
+            .browser_state()
+            .lock()
+            .sessions
+            .get_mut(&caller.session)
+        {
+            pages.typed_key = true;
+        }
+        super::typed_on(self, &caller.session, page).await;
+    }
+
+    /// What a browser tool answers the caller (MCP content items), without
+    /// the project's keys' values once Ovra typed one of them in its
+    /// browser; unchanged before that.
+    pub async fn browser_clean(
+        &self,
+        caller: &ToolCaller,
+        items: Vec<serde_json::Value>,
+    ) -> Vec<serde_json::Value> {
+        let typed = self
+            .browser_state()
+            .lock()
+            .sessions
+            .get(&caller.session)
+            .is_some_and(|pages| pages.typed_key);
+        if !typed {
+            return items;
+        }
+        let known = crate::audit::secret_values(self, &caller.project).await;
+        let clean = |text: &str| match known.as_deref() {
+            Some(known) => crate::audit::without_known(text, known),
+            // The values could not be read: drop what looks like one.
+            None => crate::audit::redact_text(text),
+        };
+        items
+            .into_iter()
+            .map(|mut item| {
+                if let Some(text) = item["text"].as_str() {
+                    item["text"] = serde_json::Value::String(clean(text));
+                }
+                item
+            })
+            .collect()
+    }
+
     /// `browser_navigate`, `browser_click`, `browser_type`,
     /// `browser_press_key` and `browser_wait_for`; answers the page after.
     pub async fn browser_act(

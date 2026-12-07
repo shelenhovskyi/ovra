@@ -39,6 +39,10 @@ fn scriptable(server: &IdeServer, role: ToolRole) -> impl Iterator<Item = &Value
         .filter(|tool| ovra_core::callable_from_code(tool["name"].as_str().unwrap_or("")))
 }
 
+/// `secret()`, found with `browser_type`: the core gives it to a script
+/// that may type (`docs/specs/code-mode.md`).
+const SECRET_LINE: &str = "secret(*, name: str)  # A handle for the project's key name; Ovra types the key only as the whole text of browser_type on a page of the key's own site.";
+
 /// One line per tool that matches `words`: a group's name, or every word
 /// in the tool's name or description.
 pub(crate) fn find_api(server: &IdeServer, role: ToolRole, words: &str) -> String {
@@ -57,6 +61,10 @@ pub(crate) fn find_api(server: &IdeServer, role: ToolRole, words: &str) -> Strin
         })
         .map(signature)
         .collect();
+    let mut lines = lines;
+    if lines.iter().any(|l| l.starts_with("browser_type(")) {
+        lines.push(SECRET_LINE.to_owned());
+    }
     if lines.is_empty() {
         let mut groups: Vec<&str> = scriptable(server, role)
             .filter_map(|t| t["group"].as_str())

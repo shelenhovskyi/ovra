@@ -3,6 +3,7 @@
 //! the activity log and keeps the project's secrets out of what comes back.
 
 mod filter;
+mod secret;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -156,6 +157,11 @@ impl Core {
             })
             .cloned()
             .collect();
+        // A key's handle is for typing it on its own site.
+        let mut functions = functions;
+        if functions.iter().any(|f| f == secret::TYPES_IT) {
+            functions.push(secret::SECRET.to_owned());
+        }
         let recording = Recording {
             core: self,
             caller,
@@ -261,6 +267,9 @@ impl CodeHost for Recording<'_> {
                     "{name} cannot be called from code; call it directly"
                 ));
             }
+            if name == secret::SECRET {
+                return secret::handle(self.core, self.caller, &arguments).await;
+            }
             let request = ToolRequest {
                 name: format!("{}{name}", crate::orchestration::IDE_TOOL_PREFIX),
                 input: arguments.clone(),
@@ -283,7 +292,18 @@ impl CodeHost for Recording<'_> {
                 waits: Arc::default(),
             };
             let waits = call.waits.clone();
-            let answer = FROM_CODE.scope(call, self.host.call(name, arguments)).await;
+            let answer = FROM_CODE
+                .scope(call, async {
+                    // A key's handle becomes its value only here, after
+                    // the call was decided and recorded with the handle.
+                    let arguments = if secret::holds_handle(&arguments) {
+                        secret::put_in(self.core, self.caller, name, arguments).await?
+                    } else {
+                        arguments
+                    };
+                    self.host.call(name, arguments).await
+                })
+                .await;
             if waits.load(Ordering::Relaxed) {
                 // Each tool words its refusal for the person's "no".
                 return Err(NEEDS_THE_PERSON.to_owned());

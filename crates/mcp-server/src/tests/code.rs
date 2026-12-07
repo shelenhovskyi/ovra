@@ -32,6 +32,14 @@ fn find_api_gives_one_python_line_per_matching_tool() {
         words.lines().any(|l| l.starts_with("browser_click(")),
         "{words}"
     );
+    // secret() comes with browser_type, and only with it.
+    let typing = crate::code::find_api(&server(), ToolRole::Worker, "browser type");
+    assert!(typing.lines().any(|l| l.starts_with("secret(")), "{typing}");
+    let clicks = crate::code::find_api(&server(), ToolRole::Worker, "click element");
+    assert!(
+        !clicks.lines().any(|l| l.starts_with("secret(")),
+        "{clicks}"
+    );
     // Tools a script cannot call are never offered.
     for missing in ["push", "term_open", "run_code", "ask"] {
         let all = crate::code::find_api(&server(), ToolRole::Worker, missing);

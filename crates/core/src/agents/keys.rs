@@ -95,7 +95,10 @@ impl AgentHost {
             .entry(key.clone())
             .or_default()
             .clone();
-        let mut unanswered = gate.lock().await;
+        // A script's call does not wait behind another call's card.
+        let Some(mut unanswered) = crate::code::lock_gate(&gate, &self.session).await else {
+            return false;
+        };
         if let Ok(Some(answer)) = self.sessions.find(&self.session, |s| s.key_answer(secret)) {
             return answer;
         }

@@ -64,6 +64,18 @@ Ovra and is refused.
   itself (a click, a redirect, the page's own script, a frame) to a new origin still
   shows its card and waits up to 20 s, then is refused as unanswered. Work a call hands to its own tasks (a long run's process
   asking for a key later) asks as usual.
+- Keys (owner, 2026-12-07: "only login on the key's site"). A script
+  that may call `browser_type` also gets `secret(name="NAME")`, which
+  returns a handle (`<ovra-secret:NAME>`) for the project's key `NAME`,
+  never its value. Ovra puts the value in place of the handle only when
+  the handle is the whole `text` of a `browser_type`, on a page of the
+  key's own host over HTTPS, and the session may use the key without
+  asking (a `UseKey` rule or its earlier Allow); else the call is refused.
+  A handle anywhere else is refused before the call runs. The call is
+  logged with the handle. Then the page's origin counts as typed on by
+  the person (scripts there ask, routes end), and every browser tool of
+  the session answers without the project's keys' values. A screenshot
+  of a field that is not a password field still shows what was typed.
 - Images (screenshots) a call returns are kept and sent with the result;
   the script sees a short placeholder for each.
 - The result and printed text are cut to 20,000 characters and the
@@ -146,9 +158,6 @@ new reach. `db_query` has SQL's own `WHERE`.
 
 ## Not now
 
-- Secret handles (`secret("NAME")` substituted by Ovra in a call's
-  arguments, never seen by the script): next step, after the first
-  measurements.
 - Each call from code as its own row in the task conversation: the
   activity log lists them; the conversation shows the `run_code` row.
 - The person's own MCP servers from code (Ovra as their gateway).

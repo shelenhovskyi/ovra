@@ -28,6 +28,7 @@ pub(super) struct Fx {
     pub(super) agent: Arc<ScriptedAgent>,
     pub(super) fs: Arc<MemoryFs>,
     pub(super) net: Arc<FakeNetProxy>,
+    pub(super) secrets: Arc<crate::fakes::MemorySecrets>,
 }
 
 /// Project `p1` defining server `web` on 5173, every service fake. Its
@@ -52,6 +53,7 @@ async fn fx_as(sandboxed: bool, netproxy: bool) -> Fx {
     let (browser, dev) = (Arc::default(), Arc::new(FakeDevServers::default()));
     let audit = Arc::new(MemoryAudit::default());
     let net = Arc::new(FakeNetProxy::default());
+    let secrets = Arc::new(crate::fakes::MemorySecrets::default());
     let mut core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
         .fs(fs.clone())
@@ -63,6 +65,8 @@ async fn fx_as(sandboxed: bool, netproxy: bool) -> Fx {
         .dev_servers(dev.clone())
         .browser(Arc::clone(&browser) as Arc<dyn crate::services::Browser>)
         .audit(audit.clone())
+        .code(Arc::new(crate::fakes::FakeCodeRunner::default()))
+        .secrets(secrets.clone())
         .build();
     ok(
         &core,
@@ -83,6 +87,7 @@ async fn fx_as(sandboxed: bool, netproxy: bool) -> Fx {
         agent,
         fs,
         net,
+        secrets,
     }
 }
 
@@ -688,4 +693,5 @@ async fn picks_go_with_the_next_message_as_data_from_their_page() {
 }
 
 mod data;
+mod secret;
 mod tools;

@@ -278,7 +278,11 @@ async fn dispatch(
         answer.map(|text| vec![json!({"type": "text", "text": text})])
     };
     if let Some(answer) = browser::call(core, caller, name, arguments.clone()).await {
-        answer
+        // A key Ovra typed on a page never comes back in what it reads.
+        match answer {
+            Ok(items) => Ok(core.browser_clean(caller, items).await),
+            Err(error) => Err(error),
+        }
     } else if let Some(answer) = simulator::call(core, caller, name, arguments.clone()).await {
         answer
     } else if let Some(answer) = terminals::call(core, caller, name, arguments.clone()).await {

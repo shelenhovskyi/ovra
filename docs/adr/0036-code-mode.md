@@ -61,3 +61,12 @@ refused when it comes to that (`code::from_code`, checked in
 never gets more than the agent's own call would unasked; only a
 navigation a page starts itself (a click, a redirect, the page's own script, a frame)
 to a new origin can still wait up to 20 s for the browser's own card.
+
+## Amendment (2026-12-07): keys
+
+The owner chose that a script may type a project key only to log in on
+the key's own site: `secret("NAME")` gives a handle, and Ovra swaps it for
+the value only as the whole text of `browser_type` on an HTTPS page of
+that key's host, when the session may use the key without asking. The
+page then counts as typed on by the person, and the session's browser
+tools answer without the keys' values.
