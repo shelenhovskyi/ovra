@@ -51,8 +51,11 @@ let {
     max-width: 60ch;
     margin: 0;
   }
+  /* The first run fills the window: centred, its own ground stood as an empty island down to the edge. */
   .start {
+    align-items: stretch;
     justify-content: flex-start;
+    padding: 0;
     overflow: auto;
     text-align: start;
   }
