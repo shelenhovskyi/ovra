@@ -19,7 +19,13 @@ export type Said =
   /** The task for the person's line `reply_to` could not start, in words for people. */
   | { kind: "not_started"; reply_to: number; message: string }
   /** Tasks it started settled (docs/specs/coordinator-lead.md): what each came to, and those still working. */
-  | { kind: "report"; items: ReportItem[]; working?: SessionId[] }
+  | {
+      kind: "report";
+      items: ReportItem[];
+      working?: SessionId[];
+      /** More settings held it back (daily reports, quiet hours): it counts as read, and the next digest names it. */
+      quiet?: boolean;
+    }
   /** The person's line `reply_to` was passed on, unchanged, to the running task led by `session`. */
   | { kind: "forwarded"; reply_to: number; task: TaskId; session: SessionId }
   /** The person's line `reply_to` asked to go on with stopped or failed work: the sessions continued, each at its own access level, and those that could not, with why. */
@@ -37,7 +43,11 @@ export type Said =
   /** The Coordinator changed the project's plan (ADR 0034): what changed, in the person's words. */
   | { kind: "planned"; text: string }
   /** A task it started still works after `hours` (More settings, "Check in after"): it asks once whether to go on. */
-  | { kind: "check_in"; task: TaskId; session: SessionId; hours: number };
+  | { kind: "check_in"; task: TaskId; session: SessionId; hours: number }
+  /** The lead of a task the Coordinator started finished step `done` of `of` (Reports: Each step). */
+  | { kind: "step"; task: TaskId; session: SessionId; step: string; done: number; of: number }
+  /** Once a day, or when quiet hours end: `settled` tasks were reported quietly since the last one, `waiting` of them need the person. */
+  | { kind: "digest"; settled: number; waiting: number };
 
 /** A project's plan, kept in `.ovra/plan.md` while the person keeps one (ADR 0034). */
 export type Plan = {

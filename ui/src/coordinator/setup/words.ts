@@ -3,7 +3,7 @@
 // line shows under the picked one only, and as its tooltip.
 
 import { providerName } from "../../agents/providers.svelte";
-import type { AfterKeep, Computer, Decides, Does, More, Pace, Template } from "../../lib/protocol";
+import type { AfterKeep, Computer, Decides, Does, More, Pace, Reports, Template } from "../../lib/protocol";
 
 export type Choice<T extends string> = readonly [T, string, string];
 
@@ -97,6 +97,27 @@ export function switchesTo(templates: readonly Template[]): Template[] {
   return templates.filter((t) => (t.does ?? "builds") === "builds" && (t.agent ?? "claude") !== "claude");
 }
 
+/** "Reports" (More settings): when the Coordinator says how tasks go. */
+export const REPORTS: readonly Choice<Reports>[] = [
+  ["steps", "Each step", "Also a line each time a task finishes a step of its plan."],
+  ["ends", "When a task ends", "A line when a task settles: done, waiting for you, or failed."],
+  [
+    "daily",
+    "Once a day",
+    "Finished work counts as read; one line at 9:00, or when quiet hours end, says what came. What needs you comes at once.",
+  ],
+];
+
+/** "Quiet hours" (More settings). */
+export const QUIET: readonly Choice<"off" | "on">[] = [
+  ["off", "Off", "Questions and reports come when they happen."],
+  [
+    "on",
+    "On",
+    "In these hours only what must be answered reaches your phone; the rest waits for one line when they end.",
+  ],
+];
+
 /** What More settings (`team.set_more`) changes from the default, in the folded row's words. */
 export function moreDiffers(more: More): string[] {
   const done = more.done_means?.length ?? 0;
@@ -104,6 +125,8 @@ export function moreDiffers(more: More): string[] {
     ...(more.leave_for_me ? [`Leaves ${more.leave_for_me}% of plan`] : []),
     ...(more.after_keep === "commit" ? ["Commits after Keep"] : []),
     ...(more.at_limit ? [`Switches at Claude's limit`] : []),
+    ...(more.reports === "steps" ? ["Reports each step"] : more.reports === "daily" ? ["Reports once a day"] : []),
+    ...(more.quiet ? [`Quiet ${more.quiet.from}–${more.quiet.to}`] : []),
     ...(more.check_in_after ? [`Checks in after ${more.check_in_after} h`] : []),
     ...(done > 0 ? [done === 1 ? "1 line of done" : `${done} lines of done`] : []),
     ...(more.model === "opus" ? ["Answers on Opus"] : []),

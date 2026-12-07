@@ -31,6 +31,13 @@ function blockOf(entry: CoordinatorEntry, title: (session: SessionId) => string,
       return { who: "You", text: "_Started a new conversation._" };
     case "check_in":
       return { who: "Coordinator", text: `Still on "${title(entry.session)}" after ${entry.hours} h. Keep going?` };
+    case "step":
+      return {
+        who: "Coordinator",
+        text: `"${title(entry.session)}" finished step ${entry.done} of ${entry.of}: ${entry.step}`,
+      };
+    case "digest":
+      return { who: "Coordinator", text: digestText(entry.settled, entry.waiting) };
     case "planned":
       return { who: "Coordinator", text: `_Plan: ${entry.text}_` };
     case "remembered":
@@ -76,4 +83,11 @@ function blockOf(entry: CoordinatorEntry, title: (session: SessionId) => string,
       return { who: "Coordinator", text: `${lead}${rows.join("\n")}${working}` };
     }
   }
+}
+
+/** The digest line: how many tasks settled quietly, and how many of them wait. */
+export function digestText(settled: number, waiting: number): string {
+  const tasks = settled === 1 ? "1 task settled" : `${settled} tasks settled`;
+  const wait = waiting === 1 ? "1 waits for you" : `${waiting} wait for you`;
+  return waiting === 0 ? `Since my last word, ${tasks}.` : `Since my last word, ${tasks}; ${wait}.`;
 }

@@ -4,7 +4,7 @@
 // they do in their tooltips; the folded row above names what differs.
 import type { More, ProjectId, Template } from "../../lib/protocol";
 import Chips from "./Chips.svelte";
-import { AFTER_KEEP, atLimit, CHECK_IN, LEAVE, OWN_MODEL, switchesTo } from "./words";
+import { AFTER_KEEP, atLimit, CHECK_IN, LEAVE, OWN_MODEL, QUIET, REPORTS, switchesTo } from "./words";
 
 const {
   project,
@@ -20,6 +20,22 @@ const {
 
 /** Only these can take over parts; a row with only "Wait" is not shown. */
 const switches = $derived(switchesTo(templates));
+
+/**
+ * `patch` with the person's time zone, which the daily report and quiet
+ * hours read; dropped once neither is on.
+ */
+function zoned(patch: Partial<More>): Partial<More> {
+  const next = { ...more, ...patch };
+  const needs = next.reports === "daily" || next.quiet !== undefined;
+  return { ...patch, time_zone: needs ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined };
+}
+
+/** The other end of quiet hours, kept when one time changes; an empty field leaves them. */
+function setQuiet(end: "from" | "to", time: string): void {
+  if (!more.quiet || time === "") return;
+  onchange(project, zoned({ quiet: { ...more.quiet, [end]: time } }));
+}
 
 /** The lines as the person typed them, one per line; empty lines are dropped. */
 function lines(text: string): string[] {
@@ -80,6 +96,48 @@ function lines(text: string): string[] {
   </div>
 {/if}
 
+<div class="mrow">
+  <span class="name">Reports</span>
+  <Chips
+    label="Reports"
+    testid="setup-reports"
+    choices={REPORTS}
+    value={more.reports ?? "ends"}
+    line={false}
+    onpick={(r) => onchange(project, zoned({ reports: r === "ends" ? undefined : r }))}
+  />
+</div>
+
+<div class="mrow">
+  <span class="name">Quiet hours</span>
+  <span class="quiet">
+    {#if more.quiet}
+      <input
+        type="time"
+        aria-label="Quiet from"
+        data-testid="setup-quiet-from"
+        value={more.quiet.from}
+        onchange={(e) => setQuiet("from", e.currentTarget.value)}
+      />–<input
+        type="time"
+        aria-label="Quiet until"
+        data-testid="setup-quiet-to"
+        value={more.quiet.to}
+        onchange={(e) => setQuiet("to", e.currentTarget.value)}
+      />
+    {/if}
+    <Chips
+      label="Quiet hours"
+      testid="setup-quiet"
+      choices={QUIET}
+      value={more.quiet ? "on" : "off"}
+      line={false}
+      onpick={(q) =>
+        onchange(project, zoned({ quiet: q === "on" ? { from: "22:00", to: "08:00" } : undefined }))}
+    />
+  </span>
+</div>
+
 <label class="done">
   <span class="name">Done means</span>
   <textarea
@@ -126,6 +184,18 @@ function lines(text: string): string[] {
     .done textarea {
       border: 1px solid ButtonText;
     }
+  }
+  .quiet {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+  }
+  .quiet input {
+    padding: var(--sp-1) var(--sp-2);
+    color: var(--text);
+    background: var(--s3);
+    border: 0;
+    border-radius: var(--r-control);
   }
   .mrow {
     display: grid;

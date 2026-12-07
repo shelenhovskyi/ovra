@@ -72,6 +72,12 @@ export type Setup = {
 export type AfterKeep = "nothing" | "commit";
 
 /** The Coordinator's More settings for one project (spec section 6); each left out is the default. */
+/** When the Coordinator says how its tasks go: also each step, when a task settles (default), or finished work once a day. */
+export type Reports = "steps" | "ends" | "daily";
+
+/** `HH:MM` each; `to` before `from` spans midnight. */
+export type QuietHours = { from: string; to: string };
+
 export type More = {
   /** 10, 20 or 30 percent of the plan's five-hour window. */
   leave_for_me?: number;
@@ -84,6 +90,11 @@ export type More = {
   after_keep?: AfterKeep;
   /** The Coordinator's own answers; left out is Sonnet. */
   model?: AgentModel;
+  reports?: Reports;
+  /** Quiet hours in `time_zone`: news that can wait counts as read and reaches no phone. */
+  quiet?: QuietHours;
+  /** The person's IANA time zone, for the daily report and quiet hours. */
+  time_zone?: string;
 };
 
 export type TeamRequest =

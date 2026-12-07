@@ -222,7 +222,19 @@ project with the person's settings; the default is not kept):
   instead, and the board says so. A template not ready falls back as
   usual; running parts are not moved. The row shows only once such a
   template exists.
-- Not yet: Reports and Quiet hours.
+- Reports: Each step (a `Said::Step` line when the lead of a task the
+  Coordinator started finishes a step of its `set_steps` plan, not the
+  last one, which the task's report covers), When a task ends (default),
+  Once a day (a report of only finished work is written with `quiet`: it
+  counts as read). Quiet hours (`HH:MM` to `HH:MM` in `More.time_zone`,
+  which the UI sends): every report but one of an approval or a failure
+  is quiet, a lead's steps are not said, and a board question that is
+  not `must_answer` pushes to no phone. One `Said::Digest` line ("Since
+  my last word, 3 tasks settled; 1 waits for you.") comes when quiet
+  hours end, else at 09:00 in the person's zone. The digest's timer is
+  in memory: after a restart the next quiet report sets it again.
+  Desktop notifications are unchanged: they show only while the window
+  is not in front, and the person is at the computer.
 
 ## 7. In words
 

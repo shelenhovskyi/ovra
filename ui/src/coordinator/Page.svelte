@@ -53,7 +53,7 @@ import Answered from "./Answered.svelte";
 import Box from "./Box.svelte";
 import Decided from "./Decided.svelte";
 import { coordinatorBox } from "./dock.svelte";
-import { coordinatorBlocks } from "./export";
+import { coordinatorBlocks, digestText } from "./export";
 import MemoryPage from "./memory/MemoryPage.svelte";
 import { coordinatorNotes, memoryPage } from "./memory/notes.svelte";
 import { coordinatorPlans } from "./memory/plan.svelte";
@@ -701,6 +701,20 @@ export function focus(): void {
                       >Stop</button
                     >{/if}
                 </p>
+              </li>
+            {:else if entry.kind === "step"}
+              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-step" in:rise>
+                <p class="who">Coordinator</p>
+                <p class="said-text">
+                  <button type="button" class="name" onclick={() => workspace.openTask(entry.session)}
+                    >{titleOf(entry.session)}</button
+                  >: {entry.step} ({entry.done} of {entry.of}).
+                </p>
+              </li>
+            {:else if entry.kind === "digest"}
+              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-digest" in:rise>
+                <p class="who">Coordinator</p>
+                <p class="said-text">{digestText(entry.settled, entry.waiting)}</p>
               </li>
             {:else if entry.kind === "remembered"}
               {@const kept = keptNotes.some((n) => n.id === entry.note)}

@@ -406,3 +406,32 @@ it("has no row for Claude's limit while Wait is all there is", async () => {
   expect(target.querySelector("[data-testid=setup-at-limit]")).toBeNull();
   expect(target.querySelector("[data-testid=setup-leave]")).not.toBeNull();
 });
+
+it("reports once a day and keeps quiet hours in the person's own time zone", async () => {
+  const { core } = await show();
+  setupPage.open = true;
+  await settle();
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-reports] [role=radio]")[2]?.click();
+  await settle();
+  expect(core.sent("team.set_more")[0]?.params.more).toEqual({ reports: "daily", time_zone: zone });
+  target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-quiet] [role=radio]")[1]?.click();
+  await settle();
+  expect(core.sent("team.set_more")[1]?.params.more).toEqual({
+    reports: "daily",
+    quiet: { from: "22:00", to: "08:00" },
+    time_zone: zone,
+  });
+  fill(target.querySelector<HTMLInputElement>("[data-testid=setup-quiet-from]"), "23:30");
+  await settle();
+  expect(core.sent("team.set_more")[2]?.params.more.quiet).toEqual({ from: "23:30", to: "08:00" });
+  const folded = target.querySelector("[data-testid=setup-more] summary")?.textContent;
+  expect(folded).toContain("Reports once a day");
+  expect(folded).toContain("Quiet 23:30–08:00");
+  // Back to the defaults: the zone goes too.
+  target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-reports] [role=radio]")[1]?.click();
+  await settle();
+  target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-quiet] [role=radio]")[0]?.click();
+  await settle();
+  expect(JSON.parse(JSON.stringify(core.sent("team.set_more")[4]?.params.more))).toEqual({});
+});

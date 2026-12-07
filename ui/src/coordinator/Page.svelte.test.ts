@@ -953,6 +953,24 @@ it("asks once about a task still working after the check-in hours, with Stop whi
   expect(target.querySelector("[data-testid=coordinator-check-in] button")).toBeNull();
 });
 
+it("says each finished step with the task's name, and the digest of what settled quietly", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  const lead = core.addSession("p1", "Export", { state: "working" });
+  await settle();
+  core.say("p1", { kind: "step", task: "t1", session: lead.id, step: "Add the button", done: 1, of: 3 });
+  core.say("p1", { kind: "digest", settled: 3, waiting: 1 });
+  await settle();
+  expect(target.querySelector("[data-testid=coordinator-step]")?.textContent).toContain(
+    "Export: Add the button (1 of 3).",
+  );
+  expect(target.querySelector("[data-testid=coordinator-digest]")?.textContent).toContain(
+    "Since my last word, 3 tasks settled; 1 waits for you.",
+  );
+});
+
 it("a stopped command offers to put it in the side's Terminal, typed for the person's Enter, in the same folder", async () => {
   const core = new FakeAgentCore();
   const workspace = new Workspace();
