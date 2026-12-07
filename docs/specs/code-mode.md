@@ -93,7 +93,8 @@ Ovra and is refused.
   the page's origin is checked again right before typing. Code the agent
   serves itself (a dev server, a deploy) is not counted: a key bound to
   such a host can be read back by it, and so can a key site that writes
-  the password to its own console or page in a changed form. `secret()` itself is not logged:
+  the password to its own console or page in a changed form (also seen
+  by a lead reading that log after the worker's session ended). `secret()` itself is not logged:
   it shows only whether a key of that name exists.
 - Images (screenshots) a call returns are kept and sent with the result;
   the script sees a short placeholder for each.

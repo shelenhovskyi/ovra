@@ -531,3 +531,27 @@ async fn a_snapshot_where_a_key_was_typed_hides_the_fields_values() {
         )
     );
 }
+
+#[test]
+fn a_name_ending_like_a_value_does_not_hide_the_real_one() {
+    let tree = "- textbox \"Pw [value=\" [value=\"hunter2\"] [ref=e3]\n- textbox [value=\"a\\\"]b\"] [ref=e4]";
+    assert_eq!(
+        super::super::tools::tests_without_values(tree),
+        "- textbox \"Pw [value=\" [value hidden] [ref=e3]\n- textbox [value hidden] [ref=e4]"
+    );
+}
+
+#[tokio::test]
+async fn a_secret_type_with_an_odd_field_leaves_no_way_to_type_unasked() {
+    let (f, page) = world("https://api.github.com/login", true).await;
+    let odd = format!(
+        "browser_type {}",
+        json!({"page_id": page.0, "ref": "e1", "text": "<ovra-secret:github>", "x": 1})
+    );
+    let refused = run(&f, &odd).await;
+    assert!(
+        refused.as_ref().is_err_and(|e| e.contains("takes no x")),
+        "{refused:?}"
+    );
+    assert!(typed(&f, &page).is_empty());
+}

@@ -944,29 +944,52 @@ impl Core {
     }
 }
 
-/// A snapshot without the fields' values (`[value="..."]`).
+/// A snapshot without the fields' values (`[value="..."]`), read line by
+/// line past each element's quoted name, which the page writes.
 fn without_values(tree: &str) -> String {
-    const MARK: &str = " [value=\"";
-    let mut out = String::with_capacity(tree.len());
-    let mut rest = tree;
+    tree.split('\n')
+        .map(line_without_value)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The end (just past the closing quote) of the quoted string at the
+/// start of `text`, as the snapshot escapes it.
+fn quoted_end(text: &str) -> Option<usize> {
+    let mut escaped = false;
+    for (i, c) in text.char_indices().skip(1) {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '"' => return Some(i + 1),
+            _ => {}
+        }
+    }
+    None
+}
+
+fn line_without_value(line: &str) -> String {
+    const MARK: &str = " [value=";
+    // Past the name, if there is one: `- role "name" [states]...`.
+    let states = line.find(" [").unwrap_or(line.len());
+    let start = match line.find('"') {
+        Some(at) if at < states => quoted_end(&line[at..]).map(|end| at + end),
+        _ => Some(0),
+    };
+    let Some(start) = start else {
+        return line.to_owned();
+    };
+    let (head, mut rest) = line.split_at(start);
+    let mut out = head.to_owned();
     while let Some(at) = rest.find(MARK) {
         out.push_str(&rest[..at]);
         let value = &rest[at + MARK.len()..];
-        let mut escaped = false;
-        let mut end = value.len();
-        for (i, c) in value.char_indices() {
-            match c {
-                _ if escaped => escaped = false,
-                '\\' => escaped = true,
-                '"' => {
-                    end = i;
-                    break;
-                }
-                _ => {}
-            }
-        }
+        let Some(end) = quoted_end(value) else {
+            out.push_str(" [value hidden]");
+            return out;
+        };
         out.push_str(" [value hidden]");
-        rest = value[end..].strip_prefix("\"]").unwrap_or(&value[end..]);
+        rest = value[end..].strip_prefix(']').unwrap_or(&value[end..]);
     }
     out.push_str(rest);
     out
@@ -1025,4 +1048,9 @@ fn with_escaped(
         }
     }
     all
+}
+
+#[cfg(test)]
+pub(super) fn tests_without_values(tree: &str) -> String {
+    without_values(tree)
 }

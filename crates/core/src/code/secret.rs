@@ -75,6 +75,15 @@ pub(super) async fn put_in(
     {
         return Err(only());
     }
+    // Checked here, not only by the tool: a call that fails after the
+    // page is marked for the key would leave that mark for other typing.
+    if let Some(fields) = arguments.as_object()
+        && let Some((odd, _)) = fields
+            .iter()
+            .find(|(k, _)| !["page_id", "ref", "text", "submit"].contains(&k.as_str()))
+    {
+        return Err(format!("{TYPES_IT} takes no {odd}"));
+    }
     let page = PageId(
         arguments["page_id"]
             .as_str()
