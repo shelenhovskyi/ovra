@@ -64,6 +64,8 @@ struct Setup {
     work: tempfile::TempDir,
     sink: Arc<Sink>,
     reports: UnboundedReceiver<String>,
+    /// Whether the test's sandbox is there (`Identity(true)`).
+    sandboxed: bool,
 }
 
 fn setup() -> Setup {
@@ -77,6 +79,7 @@ fn setup_with(sandbox: Identity) -> Setup {
 }
 
 fn setup_in(sandbox: Identity, pods: &Path) -> Setup {
+    let sandboxed = sandbox.0;
     let data = tempfile::tempdir_in(pods).expect("data dir");
     let work = tempfile::tempdir().expect("work dir");
     let servers = PodServers::new(Arc::new(sandbox), data.path().into())
@@ -88,6 +91,7 @@ fn setup_in(sandbox: Identity, pods: &Path) -> Setup {
         work,
         sink: Arc::new(Sink(tx)),
         reports,
+        sandboxed,
     }
 }
 
@@ -112,7 +116,9 @@ impl Setup {
                 forward: Vec::new(),
                 network: ProfileNetwork::Blocked,
             },
-            unsandboxed: false,
+            // A Mac's sandbox never holds a pod, so where there is one the
+            // core runs pods as the person there (owner 2026-12-07).
+            unsandboxed: self.sandboxed && cfg!(target_os = "macos"),
         }
     }
 
