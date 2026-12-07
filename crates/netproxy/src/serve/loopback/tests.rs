@@ -115,6 +115,8 @@ struct Proxy {
     heads: Arc<Mutex<Vec<String>>>,
     dials: Arc<AtomicUsize>,
     events: broadcast::Receiver<Event>,
+    /// What the proxy reported as passed.
+    passed: Arc<Mutex<Vec<ovra_core::services::NetRecord>>>,
     _core: Core,
 }
 
@@ -122,6 +124,10 @@ fn proxy(base: Vec<Rule>, project: &[&str]) -> Proxy {
     let core = Core::new("test");
     let events = core.subscribe();
     let host = Arc::new(HostNet::default());
+    let passed: Arc<Mutex<Vec<ovra_core::services::NetRecord>>> = Arc::default();
+    let into = passed.clone();
+    let reporter = NetReporter::new(ProjectId("p1".into()), SessionId("s1".into()), core.sink())
+        .watch_passed(move |r| lock(&into).push(r.clone()));
     let project = project
         .iter()
         .map(|h| AllowedHost {
@@ -139,7 +145,7 @@ fn proxy(base: Vec<Rule>, project: &[&str]) -> Proxy {
                 base: base.into(),
                 project,
             }),
-            reporter: NetReporter::new(ProjectId("p1".into()), SessionId("s1".into()), core.sink()),
+            reporter,
             bound: None,
             grants: watch::Sender::new(Arc::default()),
             tunnels_only: false,
@@ -148,6 +154,7 @@ fn proxy(base: Vec<Rule>, project: &[&str]) -> Proxy {
         heads: Arc::default(),
         dials: Arc::default(),
         events,
+        passed,
         _core: core,
     }
 }
@@ -261,6 +268,28 @@ async fn a_granted_get_reaches_the_pod_as_one_request() {
     "#);
     assert!(lock(&p.host.connected).is_empty(), "never a host port");
     assert!(p.refused().is_empty(), "allowed requests are not logged");
+    // Both are rows of the Network tab, with what passed each way.
+    while lock(&p.passed).len() < 2 {
+        tokio::task::yield_now().await;
+    }
+    let mut rows: Vec<_> = lock(&p.passed)
+        .iter()
+        .map(|r| (r.method.clone(), r.path.clone(), r.status, r.port))
+        .collect();
+    rows.sort();
+    assert_eq!(
+        rows,
+        [
+            (Some("GET".into()), Some("/app?x=1".into()), Some(200), 5173),
+            (Some("POST".into()), Some("/api".into()), Some(200), 5173),
+        ]
+    );
+    let post = lock(&p.passed)
+        .iter()
+        .find(|r| r.method.as_deref() == Some("POST"))
+        .cloned();
+    let expected = "POST /api HTTP/1.1\r\nContent-Length: 2\r\nHost: 127.0.0.1:5173\r\nConnection: close\r\n\r\nhi".len() as u64;
+    assert_eq!(post.and_then(|r| r.sent), Some(expected));
 }
 
 #[tokio::test]

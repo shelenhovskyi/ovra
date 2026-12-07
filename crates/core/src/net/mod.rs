@@ -24,10 +24,21 @@ type Result<T> = std::result::Result<T, ProtocolError>;
 const PER_SESSION: usize = 2000;
 /// Requests a page without `since` gets: the latest.
 const LAST: usize = 200;
-/// Hosts, paths and reasons are cut to this many characters.
+/// Paths and reasons are cut to this many characters; hosts and methods
+/// to [`MAX_NAME`].
 const MAX_TEXT: usize = 2048;
-/// Browser requests read at once per page.
+const MAX_NAME: usize = 256;
+/// Browser requests read at once per page, and reads at most per pull.
 const BROWSER_BATCH: usize = 500;
+const BROWSER_ROUNDS: usize = 4;
+/// Requests a page of the agent browser keeps.
+const BROWSER_KEPT: u64 = 1000;
+/// Requests kept in all; past it the sessions written to longest ago go
+/// first, whole. Small in tests, so passing it is cheap.
+#[cfg(not(test))]
+const ALL: usize = 40_000;
+#[cfg(test)]
+const ALL: usize = 5_000;
 
 #[derive(Debug, Default)]
 pub(crate) struct Net {
@@ -38,6 +49,8 @@ pub(crate) struct Net {
 struct Inner {
     last: u64,
     rings: BTreeMap<(ProjectId, SessionId), VecDeque<NetRequest>>,
+    /// Requests in all rings.
+    count: usize,
     pages: BTreeMap<PageId, Page>,
 }
 
@@ -56,6 +69,31 @@ fn cut(text: &str) -> String {
     text.chars().take(MAX_TEXT).collect()
 }
 
+fn name(text: &str) -> String {
+    text.chars().take(MAX_NAME).collect()
+}
+
+/// A row for an ended request of a page; `None` for one that is not
+/// HTTP (`data:`, `blob:`).
+fn browser_row(session: &SessionId, entry: &crate::services::NetworkEntry) -> Option<NetRequest> {
+    let (host, port, path) = split_url(&entry.url)?;
+    Some(NetRequest {
+        id: 0,
+        at_ms: crate::agents::now_ms(),
+        session: session.clone(),
+        from: NetFrom::Browser,
+        method: Some(name(&entry.method)),
+        host: name(&host),
+        port,
+        path: Some(cut(&path)),
+        status: entry.status,
+        sent: None,
+        received: None,
+        ms: None,
+        error: entry.error.as_deref().map(cut),
+    })
+}
+
 impl Net {
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
@@ -68,8 +106,8 @@ impl Net {
             at_ms: crate::agents::now_ms(),
             session: session.clone(),
             from: NetFrom::Proxy,
-            method: record.method.as_deref().map(cut),
-            host: cut(&record.host),
+            method: record.method.as_deref().map(name),
+            host: name(&record.host),
             port: record.port,
             path: record.path.as_deref().map(cut),
             status: record.status,
@@ -97,55 +135,76 @@ impl Net {
 
     /// Takes the ended requests of the pages `owners` covers.
     fn pull(&self, core: &Core, owners: &Owners) {
-        let pages: Vec<(PageId, u64)> = self
+        let pages: Vec<PageId> = self
             .lock()
             .pages
             .iter()
             .filter(|(_, p)| owners.has(&p.project, Some(&p.session)))
-            .map(|(id, p)| (id.clone(), p.pending.first().map_or(p.seen, |n| n - 1)))
+            .map(|(id, _)| id.clone())
             .collect();
-        for (page, from) in pages {
-            let Ok(entries) = core.browser_state().network(&page, from, BROWSER_BATCH) else {
-                continue;
+        for page in pages {
+            self.pull_page(core, &page);
+        }
+    }
+
+    /// Takes `page`'s new requests that ended, and those seen running
+    /// before that ended since. New ones are read from where the last read
+    /// stopped, so a request that never ends holds nothing up.
+    pub(crate) fn pull_page(&self, core: &Core, page: &PageId) {
+        let Some((seen, oldest_pending)) = self
+            .lock()
+            .pages
+            .get(page)
+            .map(|p| (p.seen, p.pending.first().copied()))
+        else {
+            return;
+        };
+        let browser = core.browser_state();
+        let mut entries = Vec::new();
+        if let Some(first) = oldest_pending
+            && let Ok(batch) = browser.network(page, first - 1, BROWSER_BATCH)
+        {
+            entries.extend(batch.into_iter().filter(|e| e.n <= seen));
+        }
+        let mut from = seen;
+        for _ in 0..BROWSER_ROUNDS {
+            let Ok(batch) = browser.network(page, from, BROWSER_BATCH) else {
+                break;
             };
-            let mut inner = self.lock();
-            let Some(known) = inner.pages.get_mut(&page) else {
+            let full = batch.len() == BROWSER_BATCH;
+            from = batch.last().map_or(from, |e| e.n);
+            entries.extend(batch);
+            if !full {
+                break;
+            }
+        }
+        let mut inner = self.lock();
+        let Some(known) = inner.pages.get_mut(page) else {
+            return;
+        };
+        let (project, session) = (known.project.clone(), known.session.clone());
+        let mut rows = Vec::new();
+        for entry in entries {
+            let fresh = entry.n > known.seen || known.pending.contains(&entry.n);
+            if !fresh {
                 continue;
-            };
-            let (project, session) = (known.project.clone(), known.session.clone());
-            let mut rows = Vec::new();
-            for entry in entries {
-                let done = entry.status.is_some() || entry.error.is_some();
-                let fresh = entry.n > known.seen || known.pending.contains(&entry.n);
-                if !fresh {
-                    continue;
-                }
-                known.seen = known.seen.max(entry.n);
-                if !done {
-                    known.pending.insert(entry.n);
-                    continue;
-                }
-                known.pending.remove(&entry.n);
-                let (host, port, path) = split_url(&entry.url);
-                rows.push(NetRequest {
-                    id: 0,
-                    at_ms: crate::agents::now_ms(),
-                    session: session.clone(),
-                    from: NetFrom::Browser,
-                    method: Some(cut(&entry.method)),
-                    host: cut(&host),
-                    port,
-                    path: Some(cut(&path)),
-                    status: entry.status,
-                    sent: None,
-                    received: None,
-                    ms: None,
-                    error: entry.error.as_deref().map(cut),
-                });
             }
-            for row in rows {
-                inner.keep(&project, row);
+            known.seen = known.seen.max(entry.n);
+            if entry.status.is_none() && entry.error.is_none() {
+                known.pending.insert(entry.n);
+                continue;
             }
+            known.pending.remove(&entry.n);
+            if let Some(row) = browser_row(&session, &entry) {
+                rows.push(row);
+            }
+        }
+        // The browser keeps its latest requests only: older running ones
+        // are gone from it and never end here.
+        let kept_from = known.seen.saturating_sub(BROWSER_KEPT);
+        known.pending.retain(|n| *n > kept_from);
+        for row in rows {
+            inner.keep(&project, row);
         }
     }
 
@@ -178,34 +237,57 @@ impl Inner {
             .or_default();
         if ring.len() >= PER_SESSION {
             ring.pop_front();
+            self.count -= 1;
         }
         ring.push_back(row);
+        self.count += 1;
+        while self.count > ALL {
+            // The ring whose newest request is oldest: a session long done.
+            let Some(stale) = self
+                .rings
+                .iter()
+                .min_by_key(|(_, ring)| ring.back().map_or(0, |r| r.id))
+                .map(|(key, _)| key.clone())
+            else {
+                break;
+            };
+            if let Some(ring) = self.rings.remove(&stale) {
+                self.count -= ring.len();
+            }
+        }
     }
 }
 
-/// Host, port and path with query of an `http(s)://` URL; the scheme's
-/// port when none is named.
-fn split_url(url: &str) -> (String, u16, String) {
-    let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
-    let slash = rest.find('/').unwrap_or(rest.len());
-    let (authority, path) = rest.split_at(slash);
+/// Host, port and path with query of an `http(s)` or `ws(s)` URL; the
+/// scheme's port when none is named. `None` for other schemes.
+fn split_url(url: &str) -> Option<(String, u16, String)> {
+    let (scheme, rest) = url.split_once("://")?;
+    let default = match scheme {
+        "http" | "ws" => 80,
+        "https" | "wss" => 443,
+        _ => return None,
+    };
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, path) = rest.split_at(end);
     let authority = authority.rsplit_once('@').map_or(authority, |(_, a)| a);
-    let default = if scheme == "https" || scheme == "wss" {
-        443
+    // `[::1]:8080`: the port follows the bracket.
+    let (host, port) = match authority.strip_prefix('[') {
+        Some(inside) => match inside.split_once(']') {
+            Some((ip, after)) => (format!("[{ip}]"), after.strip_prefix(':')),
+            None => (authority.to_owned(), None),
+        },
+        None => match authority.rsplit_once(':') {
+            Some((host, port)) => (host.to_owned(), Some(port)),
+            None => (authority.to_owned(), None),
+        },
+    };
+    let port = port.and_then(|p| p.parse().ok()).unwrap_or(default);
+    let path = if path.starts_with('/') {
+        path.to_owned()
     } else {
-        80
+        format!("/{path}")
     };
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, port)) if !host.ends_with(']') || authority.starts_with('[') => {
-            match port.parse() {
-                Ok(port) => (host, port),
-                Err(_) => (authority, default),
-            }
-        }
-        _ => (authority, default),
-    };
-    let path = if path.is_empty() { "/" } else { path };
-    (host.to_owned(), port, path.to_owned())
+    Some((host, port, path))
 }
 
 impl Core {

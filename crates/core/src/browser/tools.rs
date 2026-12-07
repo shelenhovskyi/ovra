@@ -573,6 +573,8 @@ impl Core {
     /// `browser_close`: closes one of the caller's pages.
     pub async fn browser_close(&self, caller: &ToolCaller, page: &PageId) -> Result<()> {
         self.browser_page(caller, page)?;
+        // What it asked for until now is kept.
+        self.net().pull_page(self, page);
         self.browser_state().browser.close(page).await
     }
 }

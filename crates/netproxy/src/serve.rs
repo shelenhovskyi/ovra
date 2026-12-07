@@ -224,12 +224,17 @@ async fn handle(client: &mut impl Stream, shared: &Shared, session: &SessionNet)
     }
     let (up, down) = (Tally::default(), Tally::default());
     let result = if request.connect {
-        client
-            .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
-            .await?;
-        client.write_all(&early).await?;
-        server.write_all(&rest).await?;
-        relay(client, &mut server, IDLE_TIMEOUT, [&up, &down]).await
+        let opened = async {
+            client
+                .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                .await?;
+            client.write_all(&early).await?;
+            down.add(&early);
+            server.write_all(&rest).await?;
+            up.add(&rest);
+            relay(client, &mut server, IDLE_TIMEOUT, [&up, &down]).await
+        };
+        opened.await
     } else {
         let upstream = shared.upstream.server(&request.host, false);
         let head = request.head(upstream, false);
@@ -247,6 +252,7 @@ async fn handle(client: &mut impl Stream, shared: &Shared, session: &SessionNet)
     if !request.connect {
         done.status = down.status();
     }
+    done.error = result.as_ref().err().map(ToString::to_string);
     session.reporter.passed(done);
     result
 }
@@ -300,15 +306,21 @@ impl Tally {
         self.bytes.load(Ordering::Relaxed)
     }
 
-    /// The status of an HTTP answer that started this way.
+    /// The status of an HTTP answer that started this way: `HTTP/1.x NNN`
+    /// and a space or the end. A `100 Continue` before the answer counts
+    /// as the status.
     fn status(&self) -> Option<u16> {
         let first = self
             .first
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let line = std::str::from_utf8(&first).ok()?;
-        let rest = line.strip_prefix("HTTP/1.")?;
-        rest.get(2..5)?.parse().ok()
+        let code = first.strip_prefix(b"HTTP/1.")?.get(2..5)?;
+        let after = first.get(12).copied();
+        if !code.iter().all(u8::is_ascii_digit) || after.is_some_and(|b| b != b' ') {
+            return None;
+        }
+        code.iter()
+            .try_fold(0u16, |n, d| Some(n * 10 + u16::from(d - b'0')))
     }
 }
 
@@ -770,4 +782,24 @@ pub(crate) async fn respond(
     );
     client.write_all(head.as_bytes()).await?;
     client.write_all(body.as_bytes()).await
+}
+
+#[cfg(test)]
+mod status_tests {
+    use super::Tally;
+
+    #[test]
+    fn a_status_is_three_digits_after_the_version() {
+        let status = |first: &[u8]| {
+            let tally = Tally::default();
+            tally.add(first);
+            tally.status()
+        };
+        assert_eq!(status(b"HTTP/1.1 200 OK\r\n"), Some(200));
+        assert_eq!(status(b"HTTP/1.0 404 \xc3\xa9"), Some(404));
+        assert_eq!(status(b"HTTP/1.1 204"), Some(204));
+        assert_eq!(status(b"HTTP/1.1 2000"), None);
+        assert_eq!(status(b"SSH-2.0-OpenSSH"), None);
+        assert_eq!(status(b""), None);
+    }
 }

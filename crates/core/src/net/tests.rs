@@ -11,16 +11,22 @@ fn urls_split_into_host_port_and_path() {
     let parts = |url: &str| split_url(url);
     assert_eq!(
         parts("http://localhost:5173/api?x=1"),
-        ("localhost".into(), 5173, "/api?x=1".into())
+        Some(("localhost".into(), 5173, "/api?x=1".into()))
     );
     assert_eq!(
         parts("https://user:pw@example.com"),
-        ("example.com".into(), 443, "/".into())
+        Some(("example.com".into(), 443, "/".into()))
     );
     assert_eq!(
         parts("http://[::1]:8080/a"),
-        ("[::1]".into(), 8080, "/a".into())
+        Some(("[::1]".into(), 8080, "/a".into()))
     );
+    assert_eq!(
+        parts("http://a.com?x=1"),
+        Some(("a.com".into(), 80, "/?x=1".into()))
+    );
+    assert_eq!(parts("data:text/plain,hi"), None);
+    assert_eq!(parts("blob:http://a.com/x"), None);
 }
 
 fn record(host: &str, status: Option<u16>) -> NetRecord {
@@ -115,4 +121,19 @@ fn a_netproxys_reporter_hands_passed_requests_and_refusals_to_the_core() {
             ("evil.example", 443, Some("not on the list"))
         ]
     );
+}
+
+#[test]
+fn past_the_total_the_session_written_to_longest_ago_goes_whole() {
+    let net = Net::default();
+    let p = ProjectId("p".into());
+    for session in ["old", "mid", "new"] {
+        for _ in 0..PER_SESSION {
+            net.record(&p, &SessionId(session.into()), record("a.test", Some(200)));
+        }
+    }
+    let page = net.page(&Owners::all_of(&p), Some(0));
+    let sessions: std::collections::BTreeSet<&str> =
+        page.requests.iter().map(|r| r.session.0.as_str()).collect();
+    assert_eq!(sessions.into_iter().collect::<Vec<_>>(), ["mid", "new"]);
 }

@@ -1499,12 +1499,15 @@ pub struct NetReporter {
     /// Whether the person lets the session use a key; `None` refuses.
     consent: Option<KeyConsent>,
     /// Where passed requests go besides the core: tests of netproxies.
+    #[cfg(feature = "fakes")]
     watch: Option<PassedWatch>,
 }
 
+#[cfg(feature = "fakes")]
 #[derive(Clone)]
 struct PassedWatch(Arc<dyn Fn(&NetRecord) + Send + Sync>);
 
+#[cfg(feature = "fakes")]
 impl Debug for PassedWatch {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("PassedWatch")
@@ -1559,12 +1562,14 @@ impl NetReporter {
                 left_out: 0,
             })),
             consent: None,
+            #[cfg(feature = "fakes")]
             watch: None,
         }
     }
 
     /// Also hands each passed request to `watch`, for tests of netproxies
     /// that have no core behind the reporter.
+    #[cfg(feature = "fakes")]
     pub fn watch_passed(mut self, watch: impl Fn(&NetRecord) + Send + Sync + 'static) -> Self {
         self.watch = Some(PassedWatch(Arc::new(watch)));
         self
@@ -1614,6 +1619,7 @@ impl NetReporter {
     /// The proxy let a request through and it ended: kept for the task's
     /// Network tab, in memory only.
     pub fn passed(&self, record: NetRecord) {
+        #[cfg(feature = "fakes")]
         if let Some(watch) = &self.watch {
             (watch.0)(&record);
         }
@@ -1627,6 +1633,21 @@ impl NetReporter {
     /// most 30 a minute for one session. The first refusal after a full
     /// minute says how many were left out.
     pub fn refused(&self, host: &str, reason: &str) {
+        // Every refusal is a row of the Network tab, whose ring bounds
+        // them; only the audit log and the events are limited.
+        if let Some(core) = self.core.as_ref().and_then(|c| c.upgrade()) {
+            let (name, port) = match host.rsplit_once(':') {
+                Some((name, port)) => (name, port.parse().unwrap_or(0)),
+                None => (host, 0),
+            };
+            let row = NetRecord {
+                host: name.to_owned(),
+                port,
+                error: Some(reason.chars().take(MAX_REFUSAL_TEXT).collect()),
+                ..NetRecord::default()
+            };
+            core.net().record(&self.project, &self.session, row);
+        }
         let left_out = {
             let mut window = self
                 .limit
@@ -1662,17 +1683,6 @@ impl NetReporter {
         let (host, reason) = (cut(host), cut(reason));
         let (host, reason) = (host.as_str(), reason.as_str());
         if let Some(core) = self.core.as_ref().and_then(|c| c.upgrade()) {
-            let (name, port) = match host.rsplit_once(':') {
-                Some((name, port)) => (name, port.parse().unwrap_or(0)),
-                None => (host, 0),
-            };
-            let row = NetRecord {
-                host: name.to_owned(),
-                port,
-                error: Some(reason.to_owned()),
-                ..NetRecord::default()
-            };
-            core.net().record(&self.project, &self.session, row);
             crate::browser::refused(&core, &self.session, host, reason);
             crate::audit::record(
                 &core,

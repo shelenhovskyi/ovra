@@ -1255,3 +1255,30 @@ async fn what_passes_is_reported_plain_http_in_full_and_tunnels_by_host() {
     // A refusal is reported as one, not as passed.
     assert_eq!(p.refused().len(), 1);
 }
+
+#[tokio::test]
+async fn a_host_that_cannot_be_reached_is_a_failed_row() {
+    let fake = web().name("down.example", &["93.184.216.40"]);
+    let mut p = proxy(fake, rules(&[("down.example", None)]), Upstream::default());
+    let seen: Arc<Mutex<Vec<ovra_core::services::NetRecord>>> = Arc::default();
+    let into = seen.clone();
+    let reporter = p
+        .net
+        .reporter
+        .clone()
+        .watch_passed(move |r| lock(&into).push(r.clone()));
+    p.net = Arc::new(SessionNet {
+        rules: RwLock::new(rules(&[("down.example", None)])),
+        reporter,
+        bound: None,
+        grants: tokio::sync::watch::Sender::new(Arc::default()),
+        tunnels_only: false,
+    });
+    let (head, _) = p.ask("CONNECT down.example:443 HTTP/1.1\r\n\r\n").await;
+    assert!(head.starts_with("HTTP/1.1 502"), "{head}");
+    let rows = lock(&seen).clone();
+    assert_eq!(rows.len(), 1);
+    assert_eq!((rows[0].host.as_str(), rows[0].port), ("down.example", 443));
+    assert!(rows[0].error.is_some());
+    assert!(p.refused().is_empty());
+}

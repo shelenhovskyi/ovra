@@ -433,11 +433,7 @@ pub(crate) fn task_owners(core: &Core, project: &ProjectId, session: &SessionId)
 /// `task_owners`), any other session its own, and the project's own
 /// sources only when it works in the main checkout itself, as with
 /// `server_logs` and `browser_console`.
-pub(crate) fn agent_owners(
-    core: &Core,
-    project: &ProjectId,
-    session: &SessionId,
-) -> Result<Owners> {
+fn agent_owners(core: &Core, project: &ProjectId, session: &SessionId) -> Result<Owners> {
     if crate::orchestration::leads_a_task(core, session) {
         return task_owners(core, project, session);
     }

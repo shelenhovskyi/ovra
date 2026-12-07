@@ -154,11 +154,17 @@ async fn exchange(
         let head = request.head(None, false);
         let (up, down) = (Tally::default(), Tally::default());
         up.add(&head);
+        up.add(
+            &rest[..rest
+                .len()
+                .min(usize::try_from(request.body).unwrap_or(usize::MAX))],
+        );
         let result = one_request(client, server, &head, rest, request.body, [&up, &down]).await;
         let mut done = record(request, started);
         done.sent = Some(up.bytes());
         done.received = Some(down.bytes());
         done.status = down.status();
+        done.error = result.as_ref().err().map(ToString::to_string);
         reporter.passed(done);
         return result;
     }
@@ -178,8 +184,18 @@ async fn exchange(
         && response.code == Some(101);
     if switched {
         server.write_all(rest).await?;
+        // A WebSocket: reported once it ends, as its upgrade and the
+        // bytes that passed.
+        let started = Instant::now();
         let (up, down) = (Tally::default(), Tally::default());
-        return relay(client, &mut server, IDLE_TIMEOUT, [&up, &down]).await;
+        let result = relay(client, &mut server, IDLE_TIMEOUT, [&up, &down]).await;
+        let mut done = record(request, started);
+        done.status = Some(101);
+        done.sent = Some(up.bytes());
+        done.received = Some(down.bytes());
+        done.error = result.as_ref().err().map(ToString::to_string);
+        reporter.passed(done);
+        return result;
     }
     // Refused: the answer goes back, and the client's next bytes (its close
     // or a second request) end the connection.

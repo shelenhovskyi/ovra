@@ -58,7 +58,7 @@ pub struct NetPage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "method", content = "params")]
 pub enum NetRequestMsg {
-    /// Answers `net.page`: the requests of a task (`session` = its lead or
+    /// Answered by `net.page`: the requests of a task (`session` = its lead or
     /// its one worker), or of the whole project without `session`, after
     /// `since`, oldest first; without `since`, the last 200.
     #[serde(rename = "net.requests")]

@@ -81,7 +81,10 @@ These tools are in the `network` group and load on search:
 
 ## Limits
 
-- At most 2,000 requests per task and bodies of at most 64 KiB each (16 MiB
-  for a task in all). Older requests are dropped first.
-- Nothing is written to disk, and nothing is kept past the session's end
-  plus one hour.
+- At most 2,000 requests per session and 40,000 in all; past that the
+  session written to longest ago goes first, whole. Bodies (step 2) at most
+  64 KiB each.
+- Nothing is written to disk.
+- A page's requests are read when the tab or an agent reads, and once more
+  before Ovra closes the page. A request that never ends (a stream) holds
+  up no other; one the browser no longer keeps is forgotten.

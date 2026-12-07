@@ -199,6 +199,7 @@ pub(crate) async fn handle(core: &Core, request: BrowserRequest) -> Result<Respo
         }
         BrowserRequest::Close { page } => {
             owner(core, &page)?;
+            core.net().pull_page(core, &page);
             browser.close(&page).await?;
             return Ok(Response::Ok(OkResponse::Ok));
         }
@@ -532,6 +533,9 @@ impl BrowserSink for Sink {
 
     fn closed(&self, page: &PageId) {
         if let Some(core) = self.core.upgrade() {
+            // What it asked for until it closed is kept, where the browser
+            // still answers (a page that closed by itself).
+            core.net().pull_page(&core, page);
             let mut st = core.browser_state().lock();
             // What it recorded until it closed is kept.
             st.recordings.stop(page);

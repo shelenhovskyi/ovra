@@ -735,3 +735,38 @@ async fn a_pages_requests_join_the_tasks_network_once_they_end() {
     assert_eq!(paths(&f.core).len(), 3);
     assert_eq!(paths(&f.core)[2], ("/api/2".into(), Some(201)));
 }
+
+#[tokio::test]
+async fn a_request_that_never_ends_holds_up_no_other_and_a_closed_page_keeps_its_rows() {
+    let f = fx(true).await;
+    ready_web(&f).await;
+    let me = caller("s1");
+    let page = open(&f.core, "http://localhost:5173/").await;
+    let page = page.unwrap_or_else(|e| panic!("{e}")).id;
+    let entry = |n: u64, status: Option<u16>| crate::services::NetworkEntry {
+        n,
+        method: "GET".into(),
+        url: format!("http://localhost:5173/{n}"),
+        status,
+        error: None,
+    };
+    let project = ProjectId("p1".into());
+    let s1 = SessionId("s1".into());
+    let count = |core: &crate::Core| {
+        let page = core.net_page(&project, Some(&s1), Some(0));
+        page.unwrap_or_else(|e| panic!("{e}")).requests.len()
+    };
+    // A stream that stays open, then many more.
+    f.browser
+        .with_page(&page, |p| p.network.push(entry(1, None)));
+    assert_eq!(count(&f.core), 0);
+    f.browser.with_page(&page, |p| {
+        p.network.extend((2..=700).map(|n| entry(n, Some(200))));
+    });
+    assert_eq!(count(&f.core), 699);
+    // Ones that end after the last read are still taken once the page closes.
+    f.browser
+        .with_page(&page, |p| p.network.push(entry(701, Some(200))));
+    assert!(f.core.browser_close(&me, &page).await.is_ok());
+    assert_eq!(count(&f.core), 700);
+}

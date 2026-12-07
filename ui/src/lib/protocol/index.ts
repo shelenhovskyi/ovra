@@ -23,6 +23,7 @@ import type { GitRequest, GitResponse, GitResponseFor } from "./git";
 import type { InfoEvent, InfoRequest, InfoResponse } from "./info";
 import type { LogsRequest, LogsResponse, LogsResponseFor } from "./logs";
 import type { LspEvent, LspRequest, LspResponse } from "./lsp";
+import type { NetRequestMsg, NetResponse } from "./net";
 import type { NetproxyEvent, NetproxyRequest, NetproxyResponse } from "./netproxy";
 import type { OpenRequest } from "./open";
 import type { OrchestrationEvent, OrchestrationRequest, OrchestrationResponse } from "./orchestration";
@@ -70,6 +71,7 @@ export type * from "./lsp";
 // `servers.ts` and `lsp.ts` both have `ServerId` and `ServerInfo`; the index
 // exports the language servers' and names the managed servers' apart.
 export type { ServerId, ServerInfo } from "./lsp";
+export type * from "./net";
 export type * from "./netproxy";
 export type * from "./open";
 export type * from "./orchestration";
@@ -114,6 +116,7 @@ export type Request =
   | GitRequest
   | LspRequest
   | LogsRequest
+  | NetRequestMsg
   | ServersRequest
   | BrowserRequest
   | PrRequest
@@ -153,6 +156,7 @@ export type Response =
   | GitResponse
   | LspResponse
   | LogsResponse
+  | NetResponse
   | ServersResponse
   | BrowserResponse
   | PrResponse
@@ -468,4 +472,6 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                                                             ? ProfilesResponseFor<R["method"]>
                                                             : R extends DesktopRequest
                                                               ? DesktopResponseFor<R["method"]>
-                                                              : never;
+                                                              : R extends NetRequestMsg
+                                                                ? NetResponse
+                                                                : never;
