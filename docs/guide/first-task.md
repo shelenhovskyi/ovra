@@ -47,7 +47,10 @@ it runs in the project's folder (in a task's box, in the task's folder),
 its output shows in the conversation, and the agent gets it with your next
 message. Up brings back earlier commands.
 
-The Coordinator answers quick questions itself. For work, it starts a task:
+The Coordinator answers quick questions itself. When the project's access is
+Auto or above, it also does small work itself, in your folder, the way your
+own Claude Code does: a file, a command, a web search. For bigger work it
+starts a task:
 the task shows up in the list, and the conversation says it started. A
 bigger task is split among **agents** that work at the same time, each in its
 own copy of the project. [How a task runs](task-modes.md) has the details.

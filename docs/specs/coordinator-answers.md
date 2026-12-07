@@ -1,5 +1,9 @@
 # The Coordinator answers quick asks itself
 
+> Amended 2026-12-07: where a task would run as Auto, the Coordinator
+> acts itself (`coordinator-acts.md`); the read-only turn below holds at
+> other levels.
+
 Status: built (2026-12-02). Owner's ask: "simple questions the Coordinator
 must answer itself, like Claude Projects does".
 

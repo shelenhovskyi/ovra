@@ -18,7 +18,8 @@ think.
 
 - **One window, every project.** Each open project is a block in the task
   list, and its **Coordinator** comes first. Tell the Coordinator what you
-  want (Cmd+N or Ctrl+N from anywhere). It answers quick questions itself,
+  want (Cmd+N or Ctrl+N from anywhere). It answers quick questions itself
+  and, at Auto and above, does small work itself as Claude Code would. It
   starts tasks, splits big ones among **agents**, follows them, answers their
   questions and asks you only what it cannot decide.
 - **Agents work in their own copies.** Each agent gets a git worktree in the

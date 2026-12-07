@@ -160,10 +160,12 @@ async fn answer(core: &Core, message: Message) {
         account,
         phone,
     } = message;
+    let acts = acts_itself(core, &project, access, phone);
     let how = How {
         agent,
         levels,
         account,
+        acts,
     };
     match answered(core, &project, reply_to, &text, &context, &how).await {
         Ok(Answer::Reply(answer, changes, steps)) => {
@@ -358,6 +360,7 @@ async fn answer(core: &Core, message: Message) {
                 agent,
                 levels,
                 account,
+                ..
             } = how;
             let with = tasks::Split {
                 agent,
@@ -418,6 +421,51 @@ struct How {
     agent: AgentKind,
     levels: TaskLevels,
     account: Option<String>,
+    /// The Coordinator does the work itself ([`acts_itself`]).
+    acts: bool,
+}
+
+/// What a Coordinator that acts ([`acts_itself`]) is told, in `<tools>`.
+const ACTS: &str = "<tools>\nYou can act here: write and change files, run commands and tests, search \
+     the web, use skills and start your own subagents, in the project's folder, as Claude Code \
+     does in auto mode. Claude may refuse a risky call; nobody can approve one in this \
+     conversation.\n</tools>\n";
+
+/// `prompt` with [`ACTS`] just before the person's message; what comes
+/// before the message is escaped, so its tag is the first.
+fn acting(prompt: String) -> String {
+    match prompt.find("<message>\n") {
+        Some(at) => format!("{}{ACTS}{}", &prompt[..at], &prompt[at..]),
+        None => format!("{ACTS}{prompt}"),
+    }
+}
+
+/// Whether the Coordinator acts itself on this message, as the person's own
+/// Claude Code does in auto mode (`docs/specs/coordinator-acts.md`, owner
+/// 2026-12-07): writes files, runs commands, searches the web, uses skills
+/// and its own subagents in the project's folder. Only where a task the
+/// message starts would run as Auto: the level the person chose for it, or
+/// the project's, reads as Auto (Bypass too), on this computer, and not
+/// above what a phone may start. Else it only reads, as before.
+fn acts_itself(core: &Core, project: &ProjectId, access: Option<AccessLevel>, phone: bool) -> bool {
+    if core.on_remote_machine() {
+        return false;
+    }
+    let level = access.or_else(|| {
+        core.project_store()
+            .policy(project)
+            .ok()
+            .map(|p| crate::policy::access::level(&p))
+    });
+    let level = if phone {
+        level.map(|l| crate::companion::capped(l, false))
+    } else {
+        level
+    };
+    let unsandboxed = crate::agents::no_working_sandbox(core);
+    level.is_some_and(|l| {
+        l == AccessLevel::Bypass || crate::policy::access::reads_as_auto(l, unsandboxed)
+    })
 }
 
 /// What the Coordinator does with a message it does not start a task for.
@@ -1077,10 +1125,19 @@ async fn conversed(
         else {
             return Ok(None);
         };
+        let prompt = if how.acts { acting(prompt) } else { prompt };
         let partial = streamed(core, project, reply_to);
         let id = resume.as_ref().map(|k| k.id.clone());
         match crate::agents::coordinator_converse(
-            &ctx, project, account, prompt, level, partial, id,
+            &ctx,
+            Some(core),
+            project,
+            account,
+            prompt,
+            level,
+            partial,
+            id,
+            how.acts,
         )
         .await
         {

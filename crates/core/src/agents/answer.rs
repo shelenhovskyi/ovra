@@ -1,7 +1,8 @@
 //! The Coordinator's own answer to the person (`docs/specs/coordinator-
 //! answers.md`): one `claude -p` in the project's main checkout that only
 //! reads (`Read`, `Grep`, `Glob`), in a read-only sandbox whose network
-//! reaches Claude's own hosts alone. No session, nothing kept.
+//! reaches Claude's own hosts alone. No session, nothing kept. Where a task
+//! would run as Auto, the kept turn acts instead (`docs/specs/coordinator-acts.md`).
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -37,19 +38,45 @@ pub(crate) async fn ask(
 
 /// [`ask`] in the project Coordinator's kept conversation (ADR 0028): goes
 /// on with `resume` when set, else starts one. The same read-only sandbox
-/// and tools; only the conversation is kept.
+/// and tools, unless it `acts` (`docs/specs/coordinator-acts.md`): then it
+/// works in the project's folder as the person's own Claude Code does in
+/// auto mode, outside the sandbox, with the person's environment (no keys)
+/// and the MCP servers a task there would get.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn converse(
     ctx: &Ctx<'_>,
+    core: Option<&crate::Core>,
     project: &ProjectId,
     account: Option<&str>,
     prompt: String,
     level: Level,
     partial: crate::services::Partial,
     resume: Option<String>,
+    acts: bool,
 ) -> Result<crate::services::Conversed> {
     let (mut spec, _proxy) =
         once_spec(ctx, "coordinator-answer", project, account, prompt, level).await?;
     spec.resume = resume;
+    if acts {
+        spec.mode = SessionMode::Direct;
+        spec.outside_sandbox = true;
+        spec.auto_mode = true;
+        spec.no_web = false;
+        spec.person_env =
+            super::requests::person_env(ctx, None, project, AgentKind::Claude, true).await;
+        if let Some(core) = core {
+            let mut servers = crate::catalog::servers::for_session(core, project).await;
+            let own = crate::catalog::servers::own_for_session(
+                core,
+                project,
+                spec.config_dir.clone(),
+                &servers,
+            )
+            .await;
+            servers.extend(own);
+            spec.servers = servers;
+        }
+    }
     ctx.runtime.converse(spec, partial).await
 }
 

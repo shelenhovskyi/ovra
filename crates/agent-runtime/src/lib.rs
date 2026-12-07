@@ -393,7 +393,15 @@ impl AgentRuntime for ClaudeCli {
         partial: ovra_core::services::Partial,
     ) -> BoxFuture<'_, Result<ovra_core::services::Conversed>> {
         let executable = spec.executable.clone().or_else(|| self.executable.clone());
-        let args = aside::kept_args(spec.level, spec.resume.as_deref());
+        let acting = aside::acts(&spec);
+        let args = aside::kept_args(spec.level, spec.resume.as_deref(), acting);
+        // One that acts gets the servers the core passed: the project's that
+        // are on and the person's own (`docs/specs/coordinator-acts.md`).
+        let args = if acting {
+            launch::with_servers(args, &spec)
+        } else {
+            args
+        };
         Box::pin(aside::run_kept(
             executable,
             self.sandbox.clone(),

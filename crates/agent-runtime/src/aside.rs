@@ -25,6 +25,24 @@ const PROMPT: &str = include_str!("../../../agents/roles/aside.md").trim_ascii_e
 /// How long an answer may take before Ovra gives up on it.
 const TIMEOUT: Duration = Duration::from_secs(180);
 
+/// How long a Coordinator's turn that acts ([`acts`]) may take: it may
+/// write files, run commands and start its own subagents.
+const ACTING_TIMEOUT: Duration = Duration::from_secs(20 * 60);
+
+/// The built-in tools of a Coordinator's turn that acts: what Claude Code
+/// has in the person's own sessions, but its question tool (nobody answers
+/// one in `-p`). `ToolSearch` loads the tools that wait for a search.
+pub(crate) const ACTING_TOOLS: &str = "Read,Grep,Glob,Write,Edit,NotebookEdit,Bash,WebSearch,WebFetch,Skill,Agent,TodoWrite,ToolSearch";
+
+/// Whether `spec` is a Coordinator's turn that acts as Claude Code does in
+/// auto mode (`docs/specs/coordinator-acts.md`): the core asks for it with
+/// a session in the project's folder, outside the sandbox, at Auto.
+pub(crate) fn acts(spec: &AgentSpec) -> bool {
+    spec.auto_mode
+        && spec.outside_sandbox
+        && spec.mode == ovra_core::protocol::agents::SessionMode::Direct
+}
+
 /// How much of the answer's output Ovra reads.
 const MAX_OUTPUT: u64 = 1 << 20;
 
@@ -198,6 +216,7 @@ async fn stream(
     args: Vec<OsString>,
     partial: Partial,
 ) -> Result<(Option<String>, bool, String)> {
+    let limit = if acts(&spec) { ACTING_TIMEOUT } else { TIMEOUT };
     let run = async {
         let (mut child, stdout, stderr) = spawn(executable, sandbox, spec, args).await?;
         let mut err = String::new();
@@ -234,7 +253,7 @@ async fn stream(
             .map_err(|e| failed(format!("claude did not exit cleanly: {e}")))?;
         Ok((result, exit.success(), err))
     };
-    tokio::time::timeout(TIMEOUT, run)
+    tokio::time::timeout(limit, run)
         .await
         .map_err(|_| failed("the agent took too long to answer"))?
 }
@@ -319,10 +338,24 @@ pub(crate) fn streaming_lookup_args(level: Level) -> Vec<OsString> {
 
 /// [`streaming_lookup_args`] in a conversation that is kept (ADR 0028):
 /// without `--no-session-persistence`, going on with `resume` when set.
-/// The tools stay the ones that read.
-pub(crate) fn kept_args(level: Level, resume: Option<&str>) -> Vec<OsString> {
+/// The tools stay the ones that read, unless it `acting`: then it gets
+/// [`ACTING_TOOLS`] in Claude's own auto mode, which decides each call
+/// (`docs/specs/coordinator-acts.md`).
+pub(crate) fn kept_args(level: Level, resume: Option<&str>, acting: bool) -> Vec<OsString> {
     let mut args = streaming_lookup_args(level);
     args.retain(|a| a != "--no-session-persistence");
+    if acting {
+        if let Some(tools) = args.iter().position(|a| a == "--tools")
+            && let Some(list) = args.get_mut(tools + 1)
+        {
+            *list = OsString::from(ACTING_TOOLS);
+        }
+        if let Some(mode) = args.iter().position(|a| a == "--permission-mode")
+            && let Some(value) = args.get_mut(mode + 1)
+        {
+            *value = OsString::from("auto");
+        }
+    }
     if let Some(id) = resume {
         let at = args
             .iter()
@@ -370,13 +403,13 @@ mod tests {
                 .map(|a| a.to_string_lossy().into_owned())
                 .collect()
         };
-        let new = text(kept_args(Level::default(), None));
+        let new = text(kept_args(Level::default(), None, false));
         assert!(
             !new.iter()
                 .any(|a| a == "--no-session-persistence" || a == "--resume")
         );
         assert_eq!(new[new.len() - 2..], ["--tools", "Read,Grep,Glob"]);
-        let next = text(kept_args(Level::default(), Some("c1")));
+        let next = text(kept_args(Level::default(), Some("c1"), false));
         let at = next.iter().position(|a| a == "--resume");
         assert_eq!(
             at.and_then(|at| next.get(at + 1)).map(String::as_str),
@@ -394,6 +427,29 @@ mod tests {
         let got = kept(result, "Hi".into());
         assert_eq!(got.conversation.as_deref(), Some("c2"));
         assert!(got.context_tokens >= 20_000, "{got:?}");
+    }
+
+    #[test]
+    fn a_coordinator_turn_that_acts_gets_claude_code_s_tools_in_auto_mode() {
+        let args: Vec<String> = kept_args(Level::default(), Some("c1"), true)
+            .into_iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        let after = |flag: &str| {
+            let at = args.iter().position(|a| a == flag);
+            at.and_then(|at| args.get(at + 1)).map(String::as_str)
+        };
+        assert_eq!(after("--tools"), Some(ACTING_TOOLS));
+        assert_eq!(after("--permission-mode"), Some("auto"));
+        assert_eq!(after("--resume"), Some("c1"));
+        assert!(!ACTING_TOOLS.contains("AskUserQuestion"));
+        for flag in [
+            "--bare",
+            "--permission-prompt-tool",
+            "--dangerously-skip-permissions",
+        ] {
+            assert!(!args.iter().any(|a| a == flag), "{flag}");
+        }
     }
 
     #[test]

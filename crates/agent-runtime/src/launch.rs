@@ -263,9 +263,11 @@ pub(crate) fn session_args(
         },
     ];
     match ide {
+        // The person's skills too (owner 2026-12-07,
+        // `docs/specs/coordinator-acts.md`).
         Some(ToolRole::Coordinator) => args.extend([
             "--tools",
-            "Read,Grep,Glob,ToolSearch",
+            "Read,Grep,Glob,ToolSearch,Skill",
             "--append-system-prompt",
             COORDINATOR_PROMPT,
         ]),
@@ -382,12 +384,10 @@ pub(crate) const SUBAGENT_MODEL_VAR: &str = "CLAUDE_CODE_SUBAGENT_MODEL";
 /// (`docs/specs/project-mcp.md`) added to its `--mcp-config`, next to
 /// `ovra`, and their tools that are off passed as `--disallowedTools`.
 /// `--strict-mcp-config` stays, so nothing else in `.mcp.json` loads. A
-/// research session or a coordinator gets none, whatever the core passed.
+/// research session gets none, whatever the core passed; a task's lead
+/// gets them as its workers do (owner 2026-12-07).
 pub(crate) fn with_servers(mut args: Vec<OsString>, spec: &AgentSpec) -> Vec<OsString> {
-    if spec.servers.is_empty()
-        || spec.mode == SessionMode::Research
-        || spec.tools == Some(ToolRole::Coordinator)
-    {
+    if spec.servers.is_empty() || spec.mode == SessionMode::Research {
         return args;
     }
     let Some(at) = args.iter().position(|a| a == "--mcp-config") else {
@@ -747,7 +747,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             after(ToolRole::Coordinator, "--tools").as_deref(),
-            Some("Read,Grep,Glob,ToolSearch")
+            Some("Read,Grep,Glob,ToolSearch,Skill")
         );
     }
 
@@ -1027,16 +1027,22 @@ pub(crate) mod tests {
             line.contains("--disallowedTools AskUserQuestion --append-system-prompt"),
             "{line}"
         );
-        // Nothing to add, a coordinator and a research session: unchanged.
+        // Nothing to add and a research session: unchanged.
         let mut none = worker.clone();
         none.servers.clear();
-        let mut coordinator = worker.clone();
-        coordinator.tools = Some(ToolRole::Coordinator);
         let mut research = worker.clone();
         research.mode = SessionMode::Research;
-        for spec in [none, coordinator, research] {
+        for spec in [none, research] {
             assert_eq!(as_text(with_servers(base(), &spec)), as_text(base()));
         }
+        // A task's lead gets them as its workers do (owner 2026-12-07).
+        let mut lead = worker.clone();
+        lead.tools = Some(ToolRole::Coordinator);
+        assert!(
+            as_text(with_servers(base(), &lead))
+                .join(" ")
+                .contains("\"docs\"")
+        );
     }
 
     #[test]

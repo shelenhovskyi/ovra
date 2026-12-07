@@ -744,6 +744,63 @@ async fn the_projects_rules_files_go_with_every_message() {
     assert!(prompt.contains("x\n[cut]\n</rules>\n"));
 }
 
+/// At a level that reads as Auto the Coordinator works itself, as the
+/// person's own Claude Code does in auto mode (`docs/specs/coordinator-acts.md`).
+#[tokio::test]
+async fn the_coordinator_acts_itself_where_tasks_would_run_as_auto() {
+    let wt = Arc::new(MemoryWorktrees::default());
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let p1 = ProjectId("p1".into());
+    let asked = |agent: &ScriptedAgent| {
+        agent
+            .answered_once
+            .lock()
+            .map(|a| a.clone())
+            .unwrap_or_default()
+    };
+    let mut events = core.subscribe();
+    let ask = async |text: &str, events: &mut tokio::sync::broadcast::Receiver<Event>| {
+        ok(
+            &core,
+            json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}}),
+        )
+        .await;
+        next_line(events).await;
+        next_line(events).await;
+    };
+    // Ask first: it only reads, and is not told it can act.
+    ask("Which branch?", &mut events).await;
+    let spec = asked(&agent).pop().unwrap_or_else(|| panic!("no answer"));
+    assert!(!spec.auto_mode && !spec.outside_sandbox);
+    assert_eq!(spec.mode, crate::protocol::agents::SessionMode::Research);
+    assert!(!spec.prompt.contains("<tools>\nYou can act"));
+
+    let mut policy = core.project_store().policy(&p1).unwrap_or_default();
+    (policy.full_access, policy.auto) = (true, true);
+    core.project_store()
+        .set_policy(&p1, &policy)
+        .unwrap_or_else(|e| panic!("{e}"));
+    ask("Which file is longest?", &mut events).await;
+    let spec = asked(&agent).pop().unwrap_or_else(|| panic!("no answer"));
+    assert!(spec.auto_mode && spec.outside_sandbox && !spec.no_web);
+    assert_eq!(spec.mode, crate::protocol::agents::SessionMode::Direct);
+    assert!(spec.person_env.keys.is_empty());
+    let tools = spec.prompt.find("<tools>\nYou can act here");
+    let message = spec.prompt.find("<message>\nWhich file is longest?");
+    assert!(tools.is_some() && tools < message, "{}", spec.prompt);
+}
+
 #[tokio::test]
 async fn the_coordinator_answers_tasks_questions_from_the_persons_words() {
     use crate::protocol::board::{Author, Choices, EntryBody};

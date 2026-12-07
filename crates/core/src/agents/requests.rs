@@ -1566,7 +1566,7 @@ pub(super) fn needs_missing_sandbox(core: &crate::Core) -> bool {
 /// for a sandbox that is not there and do not run. A core built without
 /// a sandbox service keeps the levels' own rules. Said of the computer,
 /// never of one run: a run outside the sandbox reports none.
-pub(super) fn no_working_sandbox(core: &crate::Core) -> bool {
+pub(crate) fn no_working_sandbox(core: &crate::Core) -> bool {
     core.sandbox()
         .is_some_and(|s| !matches!(s.status(), crate::services::SandboxStatus::Available { .. }))
         && core.runs_without_sandbox()
@@ -1808,13 +1808,11 @@ async fn run(
         sandbox.read.push(git.clone());
     }
     sessions.find(id, |s| s.set_network(sandbox.network.clone()))?;
-    // The project's own MCP servers the person turned on: not for a
-    // coordinator, which only directs workers, nor a research session, which
-    // only reads (`docs/specs/project-mcp.md`).
+    // The project's own MCP servers the person turned on, for a task's
+    // lead too (owner 2026-12-07); not for a research session, which only
+    // reads (`docs/specs/project-mcp.md`).
     let servers = match &core {
-        Some(core)
-            if mode != SessionMode::Research && launch.tools != Some(ToolRole::Coordinator) =>
-        {
+        Some(core) if mode != SessionMode::Research => {
             let mut servers = crate::catalog::servers::for_session(core, &project).await;
             // The person's own, as in their own sessions
             // (`docs/specs/person-env.md`).
@@ -1842,11 +1840,9 @@ async fn run(
     // turns on only in the sessions that get the project's servers
     // (`docs/specs/plugins.md`).
     let plugins = match &core {
-        Some(core) if agent == AgentKind::Claude => crate::catalog::plugins::for_session(
-            core,
-            &project,
-            mode != SessionMode::Research && launch.tools != Some(ToolRole::Coordinator),
-        ),
+        Some(core) if agent == AgentKind::Claude => {
+            crate::catalog::plugins::for_session(core, &project, mode != SessionMode::Research)
+        }
         _ => Default::default(),
     };
     // A terminal session's hook decides from the policy alone; one that
@@ -1993,7 +1989,7 @@ async fn run(
 /// keys to the netproxy or turned a key off (`UseKey` deny). Keys only for
 /// a Claude task session that runs `unsandboxed`; a key that cannot be
 /// read is left out.
-async fn person_env(
+pub(super) async fn person_env(
     ctx: &Ctx<'_>,
     core: Option<&crate::Core>,
     project: &ProjectId,
