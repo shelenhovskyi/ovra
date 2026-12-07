@@ -480,15 +480,15 @@ pub(crate) async fn agents(
             path,
             write,
         } => {
-            super::grants::change(ctx, &session, &path, Some(write))?;
+            super::grants::change(ctx, &session, &path, Some(write), &by)?;
             Ok(OK)
         }
         AgentsRequest::Revoke { session, path } => {
-            super::grants::change(ctx, &session, &path, None)?;
+            super::grants::change(ctx, &session, &path, None, &by)?;
             Ok(OK)
         }
         AgentsRequest::Agree { session, item } => {
-            super::grants::agree(ctx, &session, item)?;
+            super::grants::agree(ctx, &session, item, &by)?;
             Ok(OK)
         }
         AgentsRequest::SetLevel { session, level } => {

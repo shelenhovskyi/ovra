@@ -2579,7 +2579,6 @@ fn list_item(line: &str) -> Option<&str> {
         .map(str::trim_start)
 }
 
-/// Questions for the person without an answer yet.
 /// Whether an open question for the person on the board of `session`'s
 /// task, or of any task with `None`, asks for a change `wanted` accepts:
 /// what a phone may apply as the person's press (ADR 0014, amendment
@@ -2608,6 +2607,7 @@ pub(crate) fn person_asked(
         })
 }
 
+/// Questions for the person without an answer yet.
 fn open_for_person(entries: &[BoardEntry]) -> Vec<EntryId> {
     entries
         .iter()

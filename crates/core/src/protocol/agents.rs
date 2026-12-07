@@ -1370,7 +1370,8 @@ pub enum AgentsRequest {
     /// Adds `item` of an agreement the person accepted to `session`'s task
     /// (its coordinator and every part, or the session alone outside a
     /// task): from now on it runs without asking (`SessionInfo::agreed`).
-    /// Only the person, on the computer. Answers `ok`.
+    /// Only the person: on the computer, or on a paired phone what an
+    /// open question on the task's board asks for (ADR 0014). Answers `ok`.
     #[serde(rename = "agents.agree")]
     Agree { session: SessionId, item: Agreed },
     /// Sets the model, effort and context of `session`'s task: its

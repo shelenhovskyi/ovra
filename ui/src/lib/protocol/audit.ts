@@ -32,14 +32,17 @@ export type AuditEvent =
     }
   | { kind: "trust_changed"; trusted: boolean; fingerprint: string | null }
   | { kind: "policy_changed"; policy: Policy }
-  /** The person set the entry's session to `level` (ADR 0019), from `from` (null: the project's). */
-  | { kind: "access_changed"; from: AccessLevel | null; level: AccessLevel }
+  /**
+   * The person set the entry's session to `level` (ADR 0019), from `from` (null: the project's). Here
+   * and in the next three, `phone` names the paired phone that made the change (ADR 0014).
+   */
+  | { kind: "access_changed"; from: AccessLevel | null; level: AccessLevel; phone?: string }
   /** The person let the task use `path` beyond its boundary (`agents.grant`). */
-  | { kind: "granted"; path: string; write?: boolean }
+  | { kind: "granted"; path: string; write?: boolean; phone?: string }
   /** The person took `path` back from the task (`agents.revoke`). */
-  | { kind: "revoked"; path: string }
+  | { kind: "revoked"; path: string; phone?: string }
   /** The person accepted `item` of an agreement for the task (`agents.agree`). */
-  | { kind: "agreed"; item: Agreed }
+  | { kind: "agreed"; item: Agreed; phone?: string }
   /** `by` added `rule` from an approval ("Always allow"); the entry's session is the one that asked. */
   | { kind: "rule_added"; rule: PolicyRule; by: DecidedBy }
   | {

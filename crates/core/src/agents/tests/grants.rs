@@ -65,10 +65,12 @@ async fn a_grant_reaches_the_next_command_until_it_is_taken_back() {
         .unwrap_or_default()
         .into_iter()
         .filter_map(|e| match e.event {
-            crate::protocol::audit::AuditEvent::Granted { path, write } => {
+            crate::protocol::audit::AuditEvent::Granted { path, write, .. } => {
                 Some(format!("granted {path} {write}"))
             }
-            crate::protocol::audit::AuditEvent::Revoked { path } => Some(format!("revoked {path}")),
+            crate::protocol::audit::AuditEvent::Revoked { path, .. } => {
+                Some(format!("revoked {path}"))
+            }
             _ => None,
         })
         .collect();

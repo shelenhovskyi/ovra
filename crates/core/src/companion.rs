@@ -258,8 +258,15 @@ pub(crate) fn checked(core: &Core, request: &Request) -> Result<(), ProtocolErro
             .pending()
             .iter()
             .any(|r| &r.id == id && (r.tool == KEY_TOOL || desktop_only(r))),
-        Request::Agents(AgentsRequest::SetAccess { session, level, .. }) => {
-            phone_level(*level, core.on_remote_machine())
+        // Waiting requests are answered each on its own card, where keys
+        // and the computer's own cards are refused: never run from here.
+        Request::Agents(AgentsRequest::SetAccess {
+            session,
+            level,
+            run_waiting,
+        }) => {
+            run_waiting.is_empty()
+                && phone_level(*level, core.on_remote_machine())
                 && asked(
                     core,
                     session,
@@ -282,11 +289,26 @@ pub(crate) fn checked(core: &Core, request: &Request) -> Result<(), ProtocolErro
                 _ => false,
             })
         }
+        // Only the asked field may differ from the task's level now.
         Request::Agents(AgentsRequest::SetLevel { session, level }) => {
-            asked(core, session, |c| match c {
-                SettingsChange::Model { model } => level.model == Some(*model),
-                SettingsChange::Effort { effort } => level.effort == Some(*effort),
-                _ => false,
+            let now = core
+                .sessions()
+                .find(session, |s| {
+                    let info = s.info();
+                    (info.model, info.effort, info.context_size)
+                })
+                .ok();
+            now.is_some_and(|(model, effort, context)| {
+                level.context == context
+                    && asked(core, session, |c| match c {
+                        SettingsChange::Model { model: m } => {
+                            level.model == Some(*m) && level.effort == effort
+                        }
+                        SettingsChange::Effort { effort: e } => {
+                            level.effort == Some(*e) && level.model == model
+                        }
+                        _ => false,
+                    })
             })
         }
         Request::Agents(AgentsRequest::SetLimit { limit }) => crate::orchestration::person_asked(

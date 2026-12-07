@@ -57,6 +57,10 @@ pub enum AuditEvent {
     AccessChanged {
         from: Option<AccessLevel>,
         level: AccessLevel,
+        /// The paired phone that made the change (ADR 0014); none at the
+        /// computer. So for `Granted`, `Revoked` and `Agreed`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        phone: Option<String>,
     },
     /// The person let the entry's task use `path` beyond its boundary
     /// (`agents.grant`), writable with `write`.
@@ -64,15 +68,21 @@ pub enum AuditEvent {
         path: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         write: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        phone: Option<String>,
     },
     /// The person took `path` back from the entry's task (`agents.revoke`).
     Revoked {
         path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        phone: Option<String>,
     },
     /// The person accepted `item` of an agreement for the entry's task
     /// (`agents.agree`).
     Agreed {
         item: super::agents::Agreed,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        phone: Option<String>,
     },
     /// `by` added `rule` to the policy from an approval ("Always allow");
     /// the entry's session is the one that asked.
@@ -300,6 +310,16 @@ pub enum DecidedBy {
     Role,
     /// The session ended or stopped while the call waited.
     SessionEnded,
+}
+
+impl DecidedBy {
+    /// The phone's name, when a paired phone decided.
+    pub(crate) fn phone(&self) -> Option<String> {
+        match self {
+            Self::Phone { device } => Some(device.clone()),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

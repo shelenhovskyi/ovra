@@ -281,7 +281,7 @@ fn levels_changed(
         .unwrap_or_default()
         .into_iter()
         .filter_map(|e| match e.event {
-            AuditEvent::AccessChanged { from, level } => {
+            AuditEvent::AccessChanged { from, level, .. } => {
                 Some((e.session.map(|s| s.0).unwrap_or_default(), from, level))
             }
             _ => None,

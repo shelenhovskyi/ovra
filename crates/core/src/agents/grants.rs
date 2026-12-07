@@ -10,7 +10,7 @@ use std::path::{Component, Path, PathBuf};
 use super::requests::Ctx;
 use crate::protected::{AGENT_STATE_IN_HOME, COPIES_DIR, KEYS_IN_HOME, RUNS_AS_PERSON_IN_HOME};
 use crate::protocol::agents::{Agreed, BoundaryGrant, SessionId};
-use crate::protocol::audit::AuditEvent;
+use crate::protocol::audit::{AuditEvent, DecidedBy};
 use crate::protocol::{ErrorCode, ProtocolError};
 
 /// The most grants a task holds: each is a folder of the profile.
@@ -24,6 +24,7 @@ pub(super) fn change(
     session: &SessionId,
     path: &str,
     write: Option<bool>,
+    by: &DecidedBy,
 ) -> Result<(), ProtocolError> {
     let sessions = ctx.sessions;
     let core = sessions
@@ -76,8 +77,12 @@ pub(super) fn change(
         Some(write) => AuditEvent::Granted {
             path: path.clone(),
             write,
+            phone: by.phone(),
         },
-        None => AuditEvent::Revoked { path: path.clone() },
+        None => AuditEvent::Revoked {
+            path: path.clone(),
+            phone: by.phone(),
+        },
     };
     // One line for the task, on the session the person changed it from.
     if !told.is_empty() {
@@ -91,7 +96,12 @@ pub(super) fn change(
 
 /// Adds `item` of an agreement the person accepted to `session`'s task,
 /// on every session of it, as [`change`] adds a grant.
-pub(super) fn agree(ctx: &Ctx<'_>, session: &SessionId, item: Agreed) -> Result<(), ProtocolError> {
+pub(super) fn agree(
+    ctx: &Ctx<'_>,
+    session: &SessionId,
+    item: Agreed,
+    by: &DecidedBy,
+) -> Result<(), ProtocolError> {
     let sessions = ctx.sessions;
     let core = sessions
         .core()
@@ -115,7 +125,15 @@ pub(super) fn agree(ctx: &Ctx<'_>, session: &SessionId, item: Agreed) -> Result<
             .collect::<Vec<_>>())
     })?;
     if !told.is_empty() {
-        crate::audit::record(&core, &project, Some(session), AuditEvent::Agreed { item });
+        crate::audit::record(
+            &core,
+            &project,
+            Some(session),
+            AuditEvent::Agreed {
+                item,
+                phone: by.phone(),
+            },
+        );
     }
     for event in told {
         ctx.sink.emit(event);

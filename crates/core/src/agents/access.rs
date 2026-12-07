@@ -58,7 +58,11 @@ pub(super) fn set(
     })?;
     for (id, from, level, told) in changed {
         ctx.sink.emit(told);
-        let event = AuditEvent::AccessChanged { from, level };
+        let event = AuditEvent::AccessChanged {
+            from,
+            level,
+            phone: by.phone(),
+        };
         crate::audit::record(&core, &project, Some(&id), event);
     }
     for id in run_waiting {
@@ -91,7 +95,11 @@ pub(crate) fn clamp(ctx: &Ctx<'_>, core: &crate::Core, project: &ProjectId, leve
         });
         if let Ok(Some((from, told))) = set {
             ctx.sink.emit(told);
-            let event = AuditEvent::AccessChanged { from, level };
+            let event = AuditEvent::AccessChanged {
+                from,
+                level,
+                phone: None,
+            };
             crate::audit::record(core, project, Some(&info.id), event);
         }
     }

@@ -57,12 +57,30 @@ async fn a_phone_applies_only_what_an_open_question_asks_for() {
             "{refused}"
         );
     }
+    // Waiting requests are never run from here: each has its own card.
+    let run = json!({"method": "agents.set_access", "params": {
+        "session": "s1", "level": "work_alone", "run_waiting": ["r1"]}});
+    assert_eq!(code(phone_call(&phone, run).await), ErrorCode::Forbidden);
     for allowed in [grant(false), push, access("work_alone")] {
         assert!(
             phone_call(&phone, allowed.clone()).await.is_ok(),
             "{allowed}"
         );
     }
+    // Logged as the phone's.
+    let phones: Vec<_> = audited(&f)
+        .into_iter()
+        .filter_map(|(_, e)| match e {
+            AuditEvent::Granted { phone, .. }
+            | AuditEvent::Agreed { phone, .. }
+            | AuditEvent::AccessChanged { phone, .. } => Some(phone),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        phones.len() >= 3 && phones.iter().all(|p| p.as_deref() == Some("Pixel")),
+        "{phones:?}"
+    );
     // Answered, the question asks for nothing more.
     let answer = json!({"method": "board.answer", "params": {
         "task": "t1", "question": asked.id.0, "text": "Applied"}});
@@ -93,4 +111,50 @@ async fn a_phone_never_sets_full_access_or_bypass_even_when_asked() {
             "{level}"
         );
     }
+}
+
+#[tokio::test]
+async fn a_phone_changes_only_the_asked_part_of_a_level() {
+    let f = fx_in_sandbox(say()).await;
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "x"}});
+    ok(&f.core, start).await;
+    let lead = caller("s1", ToolRole::Coordinator);
+    let phone = f.core.connect_phone("Pixel");
+    let settings = items(json!([{"key": "effort", "effort": "high"}]));
+    assert!(f.core.board_request_settings(&lead, settings, "x").is_ok());
+    let level = |level: serde_json::Value| json!({"method": "agents.set_level", "params": {"session": "s1", "level": level}});
+    let limit = |n: u32| json!({"method": "agents.set_limit", "params": {"limit": n}});
+    let site = json!({"method": "browser.allow_site", "params": {
+        "session": "s1", "site": {"host": "docs.rs"}}});
+    for refused in [
+        // The asked effort with another model or context.
+        level(json!({"effort": "high", "model": "haiku"})),
+        level(json!({"effort": "high", "context": "long"})),
+        // Not asked for.
+        limit(5),
+        site.clone(),
+    ] {
+        assert_eq!(
+            code(phone_call(&phone, refused.clone()).await),
+            ErrorCode::Forbidden,
+            "{refused}"
+        );
+    }
+    assert!(
+        phone_call(&phone, level(json!({"effort": "high"})))
+            .await
+            .is_ok()
+    );
+    let more = items(
+        json!([{"key": "agent_limit", "limit": 5}, {"key": "site", "site": {"host": "docs.rs"}}]),
+    );
+    assert!(f.core.board_request_settings(&lead, more, "x").is_ok());
+    assert!(phone_call(&phone, limit(5)).await.is_ok());
+    assert_eq!(
+        code(phone_call(&phone, limit(6)).await),
+        ErrorCode::Forbidden
+    );
+    // Let through by the companion; the fake core may refuse it otherwise.
+    assert_ne!(code(phone_call(&phone, site).await), ErrorCode::Forbidden);
 }
