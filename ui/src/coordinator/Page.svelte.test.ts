@@ -953,6 +953,31 @@ it("asks once about a task still working after the check-in hours, with Stop whi
   expect(target.querySelector("[data-testid=coordinator-check-in] button")).toBeNull();
 });
 
+it("shows setup changes said in words as one card the person applies once", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const card = core.say("p1", {
+    kind: "settings",
+    reply_to: 1,
+    changes: [{ key: "pace", pace: "max" }, { key: "quiet", quiet: { from: "22:00", to: "08:00" } }, { key: "parts" }],
+  });
+  await settle();
+  const shown = () => target.querySelector("[data-testid=coordinator-settings]");
+  expect([...(shown()?.querySelectorAll("li") ?? [])].map((l) => l.textContent)).toEqual([
+    "Pace: Max",
+    "Quiet hours: 22:00–08:00",
+    "Does the parts: Claude",
+  ]);
+  shown()?.querySelector("button")?.click();
+  await settle();
+  expect(core.sent("coordinator.apply_settings")[0]?.params).toMatchObject({ project: "p1", id: card.id });
+  expect(shown()?.querySelector("button")).toBeNull();
+  expect(shown()?.textContent).toContain("Applied.");
+});
+
 it("says each finished step with the task's name, and the digest of what settled quietly", async () => {
   const core = new FakeAgentCore();
   const workspace = new Workspace();

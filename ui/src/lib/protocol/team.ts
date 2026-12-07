@@ -2,6 +2,7 @@
 // works (ADR 0033, docs/specs/coordinator-setup.md).
 
 import type { AgentKind, AgentModel } from "./agents";
+import type { Decides } from "./coordinator";
 import type { AgentEffort } from "./levels";
 import type { AccessLevel } from "./policy";
 import type { ProjectId } from "./projects";
@@ -72,6 +73,21 @@ export type Setup = {
 export type AfterKeep = "nothing" | "commit" | "push" | "pull_request";
 
 /** The Coordinator's More settings for one project (spec section 6); each left out is the default. */
+/** One change the Coordinator proposes in words (`SET` lines); applied only by the person's Apply. */
+export type Setting =
+  | { key: "decides"; decides: Decides }
+  | { key: "pace"; pace: Pace }
+  | { key: "computer"; computer: Computer }
+  | { key: "parts"; template?: string }
+  | { key: "checks"; template?: string }
+  | { key: "reports"; reports: Reports }
+  | { key: "quiet"; quiet?: QuietHours }
+  | { key: "check_in"; hours?: number }
+  | { key: "leave_for_me"; percent?: number }
+  | { key: "after_keep"; after_keep: AfterKeep }
+  | { key: "at_limit"; template?: string }
+  | { key: "model"; model?: AgentModel };
+
 /** When the Coordinator says how its tasks go: also each step, when a task settles (default), or finished work once a day. */
 export type Reports = "steps" | "ends" | "daily";
 

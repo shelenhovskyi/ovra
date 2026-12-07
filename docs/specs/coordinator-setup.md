@@ -256,11 +256,18 @@ project with the person's settings; the default is not kept):
 
 ## 7. In words
 
-`request_settings_change` gains keys `pace`, `team_step` and `template`.
-The Coordinator shows the change as the usual card; Apply writes it. A
-template proposed in words shows its instructions in full on the card.
-Never by words: a template whose access is above the task's level (there
-is none), or anything the card's rules already refuse.
+Built: the project Coordinator answers with labels, not tools, so a
+change in words is a `SET <key> <value>` line at the end of its answer
+(keys `pace`, `computer`, `decides`, `parts`, `checks`, `reports`,
+`quiet`, `check_in`, `leave_for_me`, `after_keep`, `at_limit`, `model`;
+at most eight). Ovra keeps them as one `Said::Settings` line after the
+reply, shown as a card with Apply. `coordinator.apply_settings {project,
+id, time_zone}` makes them all as the setup page would (steps and More
+settings first, so a refusal changes nothing), once, and writes
+`Said::Applied`. The Coordinator never changes a setting itself;
+`tools.json` is unchanged. The phone cannot apply them. Not yet: a
+template made in words (its instructions in full on the card), and the
+same keys for a task's lead through `request_settings_change`.
 
 ## Protocol
 

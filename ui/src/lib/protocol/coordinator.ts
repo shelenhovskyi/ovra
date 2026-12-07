@@ -7,6 +7,7 @@ import type { TaskId } from "./orchestration";
 import type { AccessLevel } from "./policy";
 import type { ProjectId } from "./projects";
 import type { ReviewState } from "./review";
+import type { Setting } from "./team";
 
 /** What one line of the Coordinator conversation says. */
 export type Said =
@@ -44,6 +45,10 @@ export type Said =
   | { kind: "planned"; text: string }
   /** A task it started still works after `hours` (More settings, "Check in after"): it asks once whether to go on. */
   | { kind: "check_in"; task: TaskId; session: SessionId; hours: number }
+  /** The Coordinator proposed setup changes in answer to line `reply_to`; nothing changes until `coordinator.apply_settings`. */
+  | { kind: "settings"; reply_to: number; changes: Setting[] }
+  /** The person applied the proposal on line `settings`. */
+  | { kind: "applied"; settings: number }
   /** The lead of a task the Coordinator started finished step `done` of `of` (Reports: Each step). */
   | { kind: "step"; task: TaskId; session: SessionId; step: string; done: number; of: number }
   /** Once a day, or when quiet hours end: `settled` tasks were reported quietly since the last one, `waiting` of them need the person. */
@@ -180,6 +185,8 @@ export type CoordinatorRequest =
   | { method: "coordinator.start"; params: { project: ProjectId; reply_to: number } }
   /** "Not now" on the proposed task: a `not_started` line; `coordinator.start` still starts it. */
   | { method: "coordinator.not_now"; params: { project: ProjectId; reply_to: number } }
+  /** Applies the changes proposed on line `id`, once; `time_zone` for quiet hours. */
+  | { method: "coordinator.apply_settings"; params: { project: ProjectId; id: number; time_zone?: string } }
   /** What the Coordinator remembers, newest first. */
   | { method: "coordinator.notes"; params: { project: ProjectId } }
   /** The person's own words for note `id`; the next message starts a new conversation. */

@@ -7,6 +7,7 @@ import type { Said } from "../agents/export";
 import { WORD } from "../kit/status";
 import type { CoordinatorEntry, ReportItem, SessionId } from "../lib/protocol";
 import { keptWords, reportView, shownReports } from "./report";
+import { settingWords } from "./setup/words";
 
 export function coordinatorBlocks(entries: readonly CoordinatorEntry[], title: (session: SessionId) => string): Said[] {
   return coordinatorRows(entries, title).map((row) => row.said);
@@ -36,6 +37,10 @@ function blockOf(entry: CoordinatorEntry, title: (session: SessionId) => string,
         who: "Coordinator",
         text: `"${title(entry.session)}" finished step ${entry.done} of ${entry.of}: ${entry.step}`,
       };
+    case "settings":
+      return { who: "Coordinator", text: entry.changes.map(settingWords).join("; ") };
+    case "applied":
+      return { who: "You", text: "_Applied the changes._" };
     case "digest":
       return { who: "Coordinator", text: digestText(entry.settled, entry.waiting) };
     case "planned":

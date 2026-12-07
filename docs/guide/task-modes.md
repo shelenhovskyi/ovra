@@ -65,6 +65,10 @@ per project:
   check before Keep reads against them) and
   **Its own model** (the Coordinator answers on Sonnet or Opus).
 
+You can also ask the Coordinator in words ("go faster", "quiet after
+10 pm", "let Codex write the code"): it answers with the change on a card,
+and nothing changes until you press Apply.
+
 While a check before Keep reads a part's changes, Keep says so and waits.
 
 The Coordinator also keeps short notes of your preferences, decisions and

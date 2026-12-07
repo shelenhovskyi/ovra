@@ -3,7 +3,7 @@
 // line shows under the picked one only, and as its tooltip.
 
 import { providerName } from "../../agents/providers.svelte";
-import type { AfterKeep, Computer, Decides, Does, More, Pace, Reports, Template } from "../../lib/protocol";
+import type { AfterKeep, Computer, Decides, Does, More, Pace, Reports, Setting, Template } from "../../lib/protocol";
 
 export type Choice<T extends string> = readonly [T, string, string];
 
@@ -139,4 +139,34 @@ export function moreDiffers(more: More): string[] {
     ...(done > 0 ? [done === 1 ? "1 line of done" : `${done} lines of done`] : []),
     ...(more.model === "opus" ? ["Answers on Opus"] : []),
   ];
+}
+
+/** One proposed change (`SET` line) as the card says it: "Pace: Max". */
+export function settingWords(change: Setting): string {
+  switch (change.key) {
+    case "decides":
+      return `Decides: ${labelOf(DECIDES, change.decides)}`;
+    case "pace":
+      return `Pace: ${labelOf(PACE, change.pace)}`;
+    case "computer":
+      return `Computer: ${labelOf(COMPUTER, change.computer)}`;
+    case "parts":
+      return `Does the parts: ${change.template ?? "Claude"}`;
+    case "checks":
+      return `Checks before Keep: ${change.template ?? "nobody"}`;
+    case "reports":
+      return `Reports: ${labelOf(REPORTS, change.reports)}`;
+    case "quiet":
+      return change.quiet ? `Quiet hours: ${change.quiet.from}–${change.quiet.to}` : "Quiet hours: Off";
+    case "check_in":
+      return `Check in after: ${change.hours ? `${change.hours} h` : "Off"}`;
+    case "leave_for_me":
+      return `Leave for me: ${change.percent ? `${change.percent}%` : "Off"}`;
+    case "after_keep":
+      return `After Keep: ${labelOf(AFTER_KEEP, change.after_keep)}`;
+    case "at_limit":
+      return `When Claude hits its limit: ${change.template ?? "Wait"}`;
+    case "model":
+      return `Its own model: ${change.model === "opus" ? "Opus" : "Sonnet"}`;
+  }
 }

@@ -64,7 +64,7 @@ import { keptWords, reportView, shownReports, sinceWords } from "./report";
 import SetupNote from "./SetupNote.svelte";
 import SetupPage from "./setup/SetupPage.svelte";
 import { setupPage } from "./setup/team.svelte";
-import { DECIDES, labelOf } from "./setup/words";
+import { DECIDES, labelOf, settingWords } from "./setup/words";
 import TaskLine from "./TaskLine.svelte";
 import { coordinatorThread, firstUnread, NOT_NOW, openProposals, sinceFresh } from "./thread.svelte";
 import WaitRow from "./WaitRow.svelte";
@@ -430,6 +430,21 @@ function titleOf(session: string): string {
 }
 
 /** Stops the task a check-in asked about (More settings, "Check in after"). */
+/** Proposals the person applied, by their line. */
+const applied = $derived(new Set(all.flatMap((e) => (e.kind === "applied" ? [e.settings] : []))));
+let applyError = $state<string | null>(null);
+
+async function applySettings(id: number): Promise<void> {
+  applyError = null;
+  if (!project) return;
+  const time_zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  try {
+    await transport.call({ method: "coordinator.apply_settings", params: { project: project.id, id, time_zone } });
+  } catch (e) {
+    applyError = e instanceof Error ? e.message : String(e);
+  }
+}
+
 function stopTask(task: string): void {
   void transport.call({ method: "orchestration.stop", params: { task } }).catch(() => {});
 }
@@ -711,6 +726,22 @@ export function focus(): void {
                   >: {entry.step} ({entry.done} of {entry.of}).
                 </p>
               </li>
+            {:else if entry.kind === "settings"}
+              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-settings" in:rise>
+                <p class="who" data-copy-skip>Coordinator</p>
+                <ul class="lines">
+                  {#each entry.changes as change (change.key)}<li>{settingWords(change)}</li>{/each}
+                </ul>
+                {#if applied.has(entry.id)}
+                  <p class="said-text">Applied.</p>
+                {:else}
+                  <p>
+                    <button type="button" class="btn sm" onclick={() => void applySettings(entry.id)}>Apply</button>
+                  </p>
+                  {#if applyError}<p class="said-text" role="alert">{applyError}</p>{/if}
+                {/if}
+              </li>
+            {:else if entry.kind === "applied"}
             {:else if entry.kind === "digest"}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-digest" in:rise>
                 <p class="who">Coordinator</p>
