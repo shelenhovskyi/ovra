@@ -11,6 +11,7 @@
 // is on screen are read. Mod+F finds words in the conversation; More copies
 // or saves it as Markdown, and opens "Set up the Coordinator" (setup/) in
 // place of the conversation.
+
 import { tick, untrack } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import AgentText from "../agents/AgentText.svelte";
@@ -57,6 +58,7 @@ import { coordinatorBlocks, digestText } from "./export";
 import MemoryPage from "./memory/MemoryPage.svelte";
 import { coordinatorNotes, memoryPage } from "./memory/notes.svelte";
 import { coordinatorPlans } from "./memory/plan.svelte";
+import { ofProject } from "./of-project";
 import Proposal from "./Proposal.svelte";
 import Questions from "./Questions.svelte";
 import { answeredByYou, decided } from "./questions";
@@ -135,7 +137,8 @@ const thinkingSince = $derived.by(() => {
   const ids = project ? threads.answering(project.id) : [];
   return entries.find((e) => ids.includes(e.id))?.at_ms;
 });
-const inProject = (lead: string) => sessions.byId.get(lead)?.project === project?.id;
+/** A task of this project, or one an agent started elsewhere for one of its tasks: its asks show here too. */
+const inProject = (lead: string) => ofProject(project?.id, sessions.byId.get(lead), sessions.roles.get(lead));
 const waiting = $derived(project ? waits(needs.list, inProject) : []);
 /** What answers given in the rows did, by task, until the page goes; a task that waits again drops it. */
 const answered = new SvelteMap<string, Said & { key: string }>();

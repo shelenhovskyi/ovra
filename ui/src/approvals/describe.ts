@@ -2,8 +2,9 @@
 // transcripts and notifications, by the call's kind (any agent's). Unknown
 // tools show their raw input.
 
+import { LEVEL_NAMES } from "../access/words";
 import { spawnedTitle } from "../agents/part-title";
-import type { PushPlan, ToolCall } from "../lib/protocol";
+import type { AccessLevel, PushPlan, ToolCall } from "../lib/protocol";
 import { mcpToolAction, ovraToolAction } from "./tool-names";
 
 type Detail = { label: string; text: string };
@@ -98,6 +99,8 @@ export function describeTool(
       // A folder not yet in Ovra opens as a project on Allow (`docs/specs/tasks-in-other-projects.md`).
       const opens = (input as { new_project?: unknown } | null)?.new_project === true;
       const root = str(input, "root");
+      const asked = str(input, "access");
+      const level = asked !== undefined && asked in LEVEL_NAMES ? (asked as AccessLevel) : null;
       return {
         action: opens ? `Open ${project} and start a task there` : `Start a task in ${project}`,
         object: "",
@@ -106,7 +109,7 @@ export function describeTool(
           ...(opens && root !== undefined ? [{ label: "folder", text: root }] : []),
           {
             label: "what happens",
-            text: `${opens ? `${project} joins your projects. ` : ""}One agent works on it in its own copy of ${project}. You keep or discard its changes there.`,
+            text: `${opens ? `${project} joins your projects. ` : ""}One agent works on it in its own copy of ${project}${level ? ` at ${LEVEL_NAMES[level]}` : ""}. You keep or discard its changes there.`,
           },
         ],
       };

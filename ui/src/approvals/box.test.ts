@@ -14,6 +14,7 @@ import {
   sameRule,
   savedText,
   uncontainedLine,
+  whereShown,
 } from "./box";
 import { claudeCall } from "./claude-calls";
 import { KEY_TOOL, RUN_BUILD_TOOL, START_TASK_TOOL, USE_SIMULATOR_TOOL } from "./describe";
@@ -175,11 +176,24 @@ it("shows a task for another project whole, and offers Always allow for that pro
 });
 
 it("says a folder not yet in Ovra opens as a project on Allow, and names the folder", () => {
-  const input = { project: "backend", root: "/w/backend", from: "ios", prompt: "Check the API.", new_project: true };
+  const input = {
+    project: "backend",
+    root: "/w/backend",
+    from: "ios",
+    prompt: "Check the API.",
+    new_project: true,
+    access: "auto",
+  };
   const text = boxText(tool(START_TASK_TOOL, input, { cwd: "/w/ios" }));
   expect(text.code.split("\n")[0]).toBe("Open backend and start a task there");
   expect(text.code).toContain("/w/backend");
   expect(text.code).toContain("backend joins your projects.");
+  expect(text.code).toContain("own copy of backend at Auto.");
+  // Not "in ios": that is the asking task's folder, not the new task's.
+  expect(whereShown(tool(START_TASK_TOOL, input, { cwd: "/w/ios" }), "your folder ios", "ios")).toBe("");
+  expect(whereShown(tool(USE_SIMULATOR_TOOL, {}, { call: undefined }), "your folder ios", "ios")).toBe(
+    "your folder ios",
+  );
 });
 
 it("names the running simulator an agent asks to use, and the build it asks to run there", () => {

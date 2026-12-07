@@ -44,6 +44,7 @@ import {
   resultText,
   sameRule,
   savedText,
+  whereShown,
 } from "./box";
 import { ARM_MS, approvalQueue } from "./queue.svelte";
 
@@ -88,6 +89,7 @@ const ALLOW = parseShortcut("Mod+Enter", apple);
 const DENY = parseShortcut("Mod+Backspace", apple);
 
 const text = $derived(boxText(asked));
+const shownWhere = $derived(whereShown(asked, runs, where));
 const key = $derived(asked.kind === "tool" ? toolKey(asked.request.id) : siteKey(asked.ask));
 let sending = $state(false);
 let answered = $state<Decision | null>(null);
@@ -379,7 +381,7 @@ function pageKeydown(event: KeyboardEvent): void {
   <div class="top">
     <span class="head" class:waits={answered === null && !gone}>{answered === null && !gone ? text.head : text.past}</span>
     {#if same > 1}<span class="where" title="{same} identical requests, answered one at a time">× {same}</span>{/if}
-    {#if runs || where}<span class="where" data-testid="approval-runs"><Cut text="in {runs || where}" /></span>{/if}
+    {#if shownWhere}<span class="where" data-testid="approval-runs"><Cut text="in {shownWhere}" /></span>{/if}
     {#if asked.kind === "tool" && answered === null && !gone && !explaining}
       <span class="grow"></span>
       <button type="button" class="btn quiet sm" data-testid="approval-explain" aria-disabled={!armed} onclick={() => void explain()}

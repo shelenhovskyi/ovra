@@ -310,3 +310,11 @@ export function uncontainedLine(session: Pick<SessionInfo, "sandbox" | "sandbox_
       return null;
   }
 }
+
+/**
+ * Where the box says the request runs: `runs`, else `where`. A task for another project names that project in its
+ * action, so it shows neither: the asking task's folder would read as the new task's.
+ */
+export function whereShown(asked: Asked, runs: string, where: string): string {
+  return asked.kind === "tool" && asked.request.tool === START_TASK_TOOL ? "" : runs || where;
+}
