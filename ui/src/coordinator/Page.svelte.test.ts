@@ -43,10 +43,10 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   await settle();
   // An opened project leaves the focus nowhere: the box takes it, so typing goes there.
   expect(document.activeElement?.id).toBe("coordinator-dock");
-  // The selected Coordinator row names the page: its title is only read out.
+  // The page names itself as its list row does: the project, then "Coordinator".
   const title = target.querySelector("[data-testid=centre] h2");
-  expect(title?.textContent?.trim()).toBe("Coordinator");
-  expect(title?.classList.contains("visually-hidden")).toBe(true);
+  expect(title?.textContent?.replace(/\s+/g, " ").trim()).toBe("demo Coordinator");
+  expect(title?.classList.contains("visually-hidden")).toBe(false);
 
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Add a health check endpoint");
   await settle();
@@ -835,11 +835,15 @@ it("says when it kept a task's work itself, its check passed, with Undo", async 
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   void reviewInbox(core).show("p1");
   await settle();
+  core.say("p1", { kind: "started", reply_to: 1, task: "t1", session: lead.id });
   core.say("p1", {
     kind: "report",
     items: [{ task: "t1", session: lead.id, outcome: { state: "done", decided: "approved" }, kept: ["a.rs"] }],
   });
   await settle();
+  // Right under its Started line the report adds only what the task put into the project, not its title again.
+  expect(target.querySelectorAll('[data-testid="coordinator-task"]')).toHaveLength(1);
+  expect(target.querySelector('[data-testid="report-kept"]')).not.toBeNull();
   const line = target.querySelector('[data-testid="report-decided"]');
   expect(line?.textContent?.replace(/\s+/g, " ").trim()).toBe("Decided: kept it, its check passed. Undo");
   line?.querySelector("button")?.click();

@@ -46,6 +46,8 @@ import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
+import { projectTitle } from "../shell/open-projects.svelte";
+import ProjectName from "../shell/ProjectName.svelte";
 import CommandRuns from "../task/CommandRuns.svelte";
 import { taskCommands } from "../task/commands.svelte";
 import { peeking, peeks } from "../viewers/peek.svelte";
@@ -60,7 +62,7 @@ import { coordinatorPlans } from "./memory/plan.svelte";
 import Proposal from "./Proposal.svelte";
 import Questions from "./Questions.svelte";
 import { answeredByYou, decided } from "./questions";
-import { keptWords, reportView, shownReports, sinceWords } from "./report";
+import { keptWords, reportView, shownReports, sinceWords, startedAbove } from "./report";
 import SetupNote from "./SetupNote.svelte";
 import SetupPage from "./setup/SetupPage.svelte";
 import { setupPage } from "./setup/team.svelte";
@@ -152,6 +154,8 @@ const proposals = $derived(openProposals(entries));
 const asked = $derived(project ? needs.list.filter((n) => n.what === "question" && inProject(n.lead)) : []);
 /** One row per task across the reports, in the latest that names it; what needs the person is in the rows of what waits. */
 const reports = $derived(shownReports(entries));
+/** Tasks whose Started line is right above a report: there it adds only what they did, not their title again. */
+const beside = $derived(startedAbove(entries));
 const boards = taskBoards(transport);
 const approvals = approvalQueue(transport);
 /** Each task's word now, as the task list says it: the lines under the Coordinator's own follow it. */
@@ -629,7 +633,11 @@ export function focus(): void {
   <MemoryPage {project} />
 {:else if project}
   {@const decides = threads.decides(project.id)}
-  <Centre label="Coordinator" heard place="coordinator:{project?.id ?? ''}">
+  <Centre label="{projectTitle(project)} Coordinator" place="coordinator:{project?.id ?? ''}">
+    {#snippet title()}
+      <!-- As its list row says it: the project's name, then "Coordinator", quiet (owner, 2026-12-07: the page lost its name). -->
+      <span class="page-name"><ProjectName {project} /> <span class="role">Coordinator</span></span>
+    {/snippet}
     {#snippet actions()}
       <!-- How much it decides alone (ADR 0028), only when it is not Balanced: it opens the setup page. -->
       {#if decides !== "balanced"}
@@ -855,19 +863,21 @@ export function focus(): void {
               {@const items = reports.get(entry.id)}
               {#if items}
               {@const view = reportView(items, entry.working ?? [], titleOf)}
-              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-report">
+              {@const above = beside.get(entry.id)}
+              {@const under = view.working.length === 0 && view.rows.every((r) => above?.has(r.item.session))}
+              <li class="said" class:line={under} data-entry={entry.id} tabindex="-1" data-testid="coordinator-report">
                 <p class="who" data-copy-skip>Coordinator</p>
-                {#if view.rows.length > 1}<p class="lead">{view.lead}</p>{/if}
+                {#if view.rows.length > 1 && !under}<p class="lead">{view.lead}</p>{/if}
                 <ul class="lines">
                   {#each view.rows as row (row.item.task)}
                     {@const kept = keptWords(row.item.kept)}
                     {@const auto = keptForYou(row.item.task)}
                     <li>
-                      <TaskLine
-                        title={titleOf(row.item.session)}
-                        word={wordNow(row.item.session, row.key)}
-                        onclick={() => workspace.openTask(row.item.session)}
-                      />
+                      {#if !above?.has(row.item.session)}<TaskLine
+                          title={titleOf(row.item.session)}
+                          word={wordNow(row.item.session, row.key)}
+                          onclick={() => workspace.openTask(row.item.session)}
+                        />{/if}
                       {#if kept}<p class="said-text" data-testid="report-kept">{kept}</p>{/if}
                       {#if auto.length > 0}
                         <p class="said-text" data-testid="report-decided">
@@ -1008,6 +1018,18 @@ export function focus(): void {
   }
   .waits-now > p {
     margin: 0;
+  }
+  .page-name {
+    display: inline-flex;
+    gap: var(--sp-2);
+    align-items: baseline;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .role {
+    flex: none;
+    color: var(--text-2);
+    font-weight: 400;
   }
   .more {
     position: relative;

@@ -336,7 +336,8 @@ $effect(() => {
     align-items: center;
     gap: var(--sp-3);
     min-width: 0;
-    padding: var(--sp-1) var(--sp-2);
+    /* No inset on the right: the name runs right up to the ring or the chevron. */
+    padding: var(--sp-1) 0 var(--sp-1) var(--sp-2);
     color: var(--text);
     text-align: start;
     background: transparent;
@@ -410,11 +411,12 @@ $effect(() => {
     display: inline-flex;
     flex: none;
   }
+  /* As narrow as a pointer target may be (24 px), so the chevron stands close to the name. */
   .fold {
     display: grid;
     flex: none;
     place-items: center;
-    width: var(--row);
+    width: 24px;
     height: var(--row);
     color: var(--text-2);
     background: transparent;

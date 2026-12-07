@@ -96,13 +96,7 @@ function counts(groups: Record<Group, number>): string {
  * shown.
  */
 export function shownReports(entries: readonly CoordinatorEntry[]): Map<number, ReportItem[]> {
-  const above = new Map<number, Set<SessionId>>();
-  let started = new Set<SessionId>();
-  for (const entry of entries) {
-    if (entry.kind === "started") started.add(entry.session);
-    else if (entry.kind === "report") above.set(entry.id, new Set(started));
-    else started = new Set();
-  }
+  const above = startedAbove(entries);
   const later = new Set<SessionId>();
   const out = new Map<number, ReportItem[]>();
   for (let n = entries.length - 1; n >= 0; n--) {
@@ -116,6 +110,21 @@ export function shownReports(entries: readonly CoordinatorEntry[]): Map<number, 
     if (rows.length > 0) out.set(entry.id, rows);
   }
   return out;
+}
+
+/**
+ * The tasks whose Started line sits right above each report, by entry id: their
+ * row there shows no title again, only what they put into the project.
+ */
+export function startedAbove(entries: readonly CoordinatorEntry[]): Map<number, Set<SessionId>> {
+  const above = new Map<number, Set<SessionId>>();
+  let started = new Set<SessionId>();
+  for (const entry of entries) {
+    if (entry.kind === "started") started.add(entry.session);
+    else if (entry.kind === "report") above.set(entry.id, new Set(started));
+    else started = new Set();
+  }
+  return above;
 }
 
 export function reportView(

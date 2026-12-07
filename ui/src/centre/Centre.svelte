@@ -21,7 +21,6 @@ import { keepPlace } from "./scroll";
 
 let {
   label,
-  heard = false,
   place,
   title,
   trail,
@@ -33,8 +32,6 @@ let {
 }: {
   /** The page's name, for screen readers and for the header when there is no `title`. */
   label: string;
-  /** The title is only read out: the selected row already shows it (the Coordinator's page). */
-  heard?: boolean;
   /** Whose scroll the body keeps: "coordinator" or a session id. */
   place: string;
   title?: Snippet;
@@ -58,7 +55,7 @@ const headingId = `centre-title-${++centres}`;
     <div class="col">
       <div class="rows">
         {#if trail}<nav class="trail" aria-label="Breadcrumb">{@render trail()}</nav>{/if}
-        <h2 id={headingId} class="title" class:visually-hidden={heard} title={label} tabindex="-1">
+        <h2 id={headingId} class="title" title={label} tabindex="-1">
           {#if title}{@render title()}{:else}{label}{/if}
         </h2>
         {#if meta}<div class="meta" data-testid="centre-meta">{@render meta()}</div>{/if}
