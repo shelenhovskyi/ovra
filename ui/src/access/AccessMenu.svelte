@@ -415,9 +415,12 @@ function focusBox(node: HTMLElement): void {
   .risk .quiet {
     padding: 0;
   }
-  /* Cancel and the yes on one line, right-aligned: the yes is two or three words. */
+  /* Cancel and the yes on one line, right-aligned: the yes is two or three words.
+     With "Turn on the sandbox" too (a Mac with the sandbox off) they wrap, never
+     leaving the box. */
   .buttons {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: var(--btn-gap);
