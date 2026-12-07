@@ -4,10 +4,11 @@
 // tool output. What the person wrote, what Claude says and errors stay in
 // full; each tool call is a one-line step that opens for its details, and
 // reads and searches in a row fold into one group (`steps.ts`). It follows
-// new messages only while scrolled to within 60 px of the end.
+// new messages until the person moves up, and again once they are back at the end.
 import { type Snippet, tick, untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { describeTool } from "../approvals/describe";
+import { type FollowEnd, followEnd } from "../kit/follow-end";
 import NewLine from "../kit/NewLine.svelte";
 import { plainError } from "../kit/plain-error";
 import { aheadText } from "../kit/time";
@@ -351,8 +352,6 @@ $effect(() => {
 });
 $effect(() => () => voice.stop());
 
-/** Scrolled further than this from the end, new messages no longer pull the view down. */
-const FOLLOW_PX = 60;
 /** The person scrolled up to read: "Jump to latest" brings the view back. */
 let detached = $state(false);
 /** Scrolled down from the top: the top line fades out under what sits above, never cut through its letters. */
@@ -368,10 +367,22 @@ function onscroll(): void {
   if (!box) return;
   if (from > 0 && box.scrollTop < EARLIER_PX) showEarlier();
   faded = box.scrollTop > 0;
-  const away = box.scrollHeight - box.scrollTop - box.clientHeight > FOLLOW_PX;
-  if (away && !detached) seen = shown.length;
-  detached = away;
 }
+
+/** Follows the end until the person moves up, by any means; again once they are back at the end. */
+let follower: FollowEnd | null = null;
+$effect(() => {
+  if (!box) return;
+  const f = followEnd(box, (following) => {
+    if (!following) seen = untrack(() => shown.length);
+    detached = !following;
+  });
+  follower = f;
+  return () => {
+    f.destroy();
+    if (follower === f) follower = null;
+  };
+});
 
 // Older entries the person asked for stay, and so does all of it while they read up.
 $effect(() => {
@@ -382,10 +393,9 @@ $effect(() => {
 
 function jump(): void {
   if (!box) return;
-  box.scrollTop = box.scrollHeight;
+  follower?.toEnd();
   // The button goes away: focus moves to the log it scrolled, not to the page.
   box.focus({ preventScroll: true });
-  detached = false;
 }
 
 // Follow new messages, and the text that streams in, unless scrolled away.
@@ -393,13 +403,15 @@ function jump(): void {
 // Keyed by what changes the end, not by the status object: every activity
 // of the agent brings a new one, and each follow costs a layout of the log.
 const end = $derived(`${messages.length} ${partial.length} ${status?.state ?? ""}`);
+/** The person's latest message already brought into view: their reply's streaming text is not theirs. */
+let lastSent: AgentMessage | undefined;
 $effect(() => {
   void [end, tail];
   const last = messages[messages.length - 1];
-  const sent = last?.kind === "user_text" && last.from === "person";
-  if (!box || (!sent && untrack(() => detached))) return;
-  box.scrollTop = box.scrollHeight;
-  detached = false;
+  const sent = last?.kind === "user_text" && last.from === "person" && last !== lastSent;
+  if (sent) lastSent = last;
+  if (sent) follower?.toEnd();
+  else follower?.keep();
 });
 
 // A card opening under the log makes it shorter without a scroll: keep the end in view.
@@ -407,7 +419,7 @@ $effect(() => {
   if (!box || typeof ResizeObserver === "undefined") return;
   const log = box;
   const observer = new ResizeObserver(() => {
-    if (!untrack(() => detached)) log.scrollTop = log.scrollHeight;
+    if (follower?.following) log.scrollTop = log.scrollHeight;
   });
   observer.observe(log);
   return () => observer.disconnect();

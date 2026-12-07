@@ -262,6 +262,38 @@ test("a working agent's text streams under a live line; a reply waits for its st
   await expect(transcript.getByTestId("streaming-text")).toHaveCount(0);
 });
 
+// The owner's scroll broke while an agent wrote: each bit of text pulled the view back down under
+// their trackpad. A move up stops following at once; back at the end, it follows again.
+test("scrolling up while text streams in stays where the person put it, and follows again at the end", async ({
+  page,
+}) => {
+  await openProject(page, "ovra-tasks-follow-");
+  // The fake agent writes a new line every 100 ms for prompts that start with "Follow".
+  await startInFolder(page, "Follow the stream");
+  const log = page.getByRole("main", { name: "Task" }).getByTestId("transcript");
+  const measure = () =>
+    log.evaluate((b) => ({ gap: b.scrollHeight - b.scrollTop - b.clientHeight, height: b.scrollHeight }));
+  await expect
+    .poll(async () => (await measure()).height - (await log.evaluate((b) => b.clientHeight)))
+    .toBeGreaterThan(400);
+  await expect.poll(async () => (await measure()).gap).toBeLessThanOrEqual(2);
+
+  // A few pixels up, as a trackpad moves: what comes in next leaves the view where it is.
+  await log.hover();
+  await page.mouse.wheel(0, -30);
+  await expect(page.getByTestId("jump-to-latest")).toBeVisible();
+  const before = await measure();
+  await expect.poll(async () => (await measure()).height).toBeGreaterThan(before.height + 200);
+  expect((await measure()).gap).toBeGreaterThan(200);
+
+  // Back down to the end: it follows again.
+  await page.mouse.wheel(0, 100000);
+  await expect(page.getByTestId("jump-to-latest")).toBeHidden();
+  const back = await measure();
+  await expect.poll(async () => (await measure()).height).not.toBe(back.height);
+  await expect.poll(async () => (await measure()).gap).toBeLessThanOrEqual(2);
+});
+
 test("a command the agent left in the background shows above the box until the person stops it", async ({ page }) => {
   await openProject(page, "ovra-tasks-background-");
   // The fake agent ends its turn with the tests running in the background for prompts that start with "Background".

@@ -4,6 +4,7 @@
 // bar and the keyboard. A conversation (`stick`) opens at its newest line and
 // follows new ones while the person is at the bottom.
 import type { Snippet } from "svelte";
+import { followEnd } from "../kit/follow-end";
 
 let {
   top,
@@ -14,31 +15,26 @@ let {
 
 let body = $state<HTMLElement>();
 let inner = $state<HTMLElement>();
-/** Within this many px of the end counts as at the end. */
-const NEAR = 48;
-let atEnd = true;
-
-function onscroll(): void {
-  if (body) atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < NEAR;
-}
-
 $effect(() => {
   if (!stick || !body || !inner) return;
   const box = body;
-  box.scrollTop = box.scrollHeight;
-  if (typeof ResizeObserver === "undefined") return;
-  const follow = new ResizeObserver(() => {
-    if (atEnd) box.scrollTop = box.scrollHeight;
-  });
+  // Follows the end until the person moves up (a finger, wheel or keys), again once back at the end.
+  const follower = followEnd(box);
+  follower.toEnd();
+  if (typeof ResizeObserver === "undefined") return () => follower.destroy();
+  const follow = new ResizeObserver(() => follower.keep());
   follow.observe(inner);
   follow.observe(box);
-  return () => follow.disconnect();
+  return () => {
+    follow.disconnect();
+    follower.destroy();
+  };
 });
 </script>
 
 <div class="screen">
   <div class="top">{@render top()}</div>
-  <div class="body" bind:this={body} {onscroll} data-testid="screen-body">
+  <div class="body" bind:this={body} data-testid="screen-body">
     <div class="inner" bind:this={inner}>{@render children()}</div>
   </div>
   {#if foot}<div class="foot">{@render foot()}</div>{/if}

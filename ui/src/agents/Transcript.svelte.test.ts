@@ -32,7 +32,7 @@ it("stops following once scrolled up, offers Jump to latest, and Retry on a turn
   flushSync();
   const log = document.querySelector<HTMLElement>("[role=log]");
   expect(log?.getAttribute("aria-label")).toBe("Transcript");
-  // jsdom lays nothing out: give the log a height; 40 px from the end still follows.
+  // jsdom lays nothing out: give the log a height. A scroll down keeps following; one up leaves.
   if (!log) throw new Error("no log");
   Object.defineProperty(log, "scrollHeight", { value: 1000 });
   Object.defineProperty(log, "clientHeight", { value: 200 });
@@ -68,6 +68,7 @@ it("counts new messages in words while scrolled up, and follows again once the p
   Object.defineProperty(log, "scrollHeight", { value: 1000 });
   Object.defineProperty(log, "clientHeight", { value: 200 });
   log.scrollTop = 100;
+  log.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
   log.dispatchEvent(new Event("scroll"));
   flushSync();
   props.messages = [...props.messages, { kind: "assistant_text", text: "Done." }];
@@ -406,6 +407,7 @@ it("drops the oldest drawn entries while it follows the end, never while the per
   Object.defineProperty(log, "scrollHeight", { value: 1000 });
   Object.defineProperty(log, "clientHeight", { value: 100 });
   log.scrollTop = 500;
+  log.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
   log.dispatchEvent(new Event("scroll"));
   props.messages = [...props.messages, ...said(161, 80)];
   flushSync();
@@ -706,4 +708,23 @@ it("draws New above the first message the person had not seen, until they write 
   props.messages = [...props.messages, { kind: "user_text", text: "Thanks", from: "person" }];
   flushSync();
   expect(line()).toBeNull();
+});
+
+it("leaves the person reading up while the answer to their message streams in", () => {
+  const props = $state<{ messages: AgentMessage[]; partial: string }>({
+    messages: [{ kind: "user_text", text: "Fix it", from: "person" }],
+    partial: "Reading",
+  });
+  app = mount(Transcript, { target: document.body, props });
+  flushSync();
+  const log = document.querySelector<HTMLElement>("[role=log]");
+  if (!log) throw new Error("no log");
+  Object.defineProperty(log, "scrollHeight", { value: 1000 });
+  Object.defineProperty(log, "clientHeight", { value: 200 });
+  log.scrollTop = 780;
+  log.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+  log.dispatchEvent(new Event("scroll"));
+  props.partial = "Reading the code first";
+  flushSync();
+  expect(log.scrollTop).toBe(780);
 });

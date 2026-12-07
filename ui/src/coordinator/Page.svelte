@@ -37,6 +37,7 @@ import { cards, factsOf } from "../home/cards";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { isApple } from "../keys/shortcut";
 import { focusLost } from "../kit/focus-lost";
+import { type FollowEnd, followEnd } from "../kit/follow-end";
 import { rise } from "../kit/motion";
 import NewLine from "../kit/NewLine.svelte";
 import Pulse from "../kit/Pulse.svelte";
@@ -317,18 +318,20 @@ const newAt = $derived.by(() => {
   return at;
 });
 
-/** Scrolled further than this from the end, new lines and growing cards no longer pull the view down. */
-const FOLLOW_PX = 60;
-/** At the end of the conversation: what comes or grows there stays in view. Scrolled up to read, it is left alone. */
-let follows = true;
+/**
+ * At the end of the conversation: what comes or grows there stays in view. The moment the person
+ * moves up to read (wheel, keys, scroll bar), it is left alone, until they are back at the end.
+ */
+let follower: FollowEnd | null = null;
 $effect(() => {
   const body = scroller;
   if (!body) return;
-  const onscroll = () => {
-    follows = body.scrollHeight - body.scrollTop - body.clientHeight <= FOLLOW_PX;
+  const f = followEnd(body);
+  follower = f;
+  return () => {
+    f.destroy();
+    if (follower === f) follower = null;
   };
-  body.addEventListener("scroll", onscroll, { passive: true });
-  return () => body.removeEventListener("scroll", onscroll);
 });
 
 // A card that opens or grows at the end (an approval with its Allow and Deny) keeps the end in view.
@@ -337,7 +340,7 @@ $effect(() => {
   const log = talk;
   if (!body || !log || typeof ResizeObserver === "undefined") return;
   const observer = new ResizeObserver(() => {
-    if (follows) body.scrollTop = body.scrollHeight;
+    follower?.keep();
   });
   observer.observe(log);
   return () => observer.disconnect();
@@ -358,7 +361,6 @@ $effect(() => {
   if (id !== drawnFor) {
     drawnFor = id;
     drawn = 0;
-    follows = true;
   }
   // A chat opens at its latest lines, and moves only when a new one comes, unless the person
   // scrolled up to read; their own line always brings the view down.
@@ -368,7 +370,7 @@ $effect(() => {
   const last = entries[entries.length - 1];
   const mine = last?.kind === "you" && last.id !== lastMine;
   if (mine) lastMine = last.id;
-  if ((!grew || !(first || follows || mine)) && shown === null) return;
+  if ((!grew || !(first || (follower?.following ?? true) || mine)) && shown === null) return;
   void tick().then(() => {
     if (shown !== null) {
       const line = scroller?.querySelector<HTMLElement>(`[data-entry="${shown}"]`);
@@ -376,9 +378,8 @@ $effect(() => {
       threads.shown = null;
       line.scrollIntoView?.({ block: "center" });
       line.focus();
-    } else if (scroller) {
-      scroller.scrollTop = scroller.scrollHeight;
-      follows = true;
+    } else {
+      follower?.toEnd();
     }
   });
 });

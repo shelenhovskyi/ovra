@@ -1132,6 +1132,21 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
             })
             .collect(),
     ]);
+    // Tasks that start with "Follow" say twelve long lines, then write a new
+    // one every 100 ms for twenty seconds, streaming each: the person
+    // scrolls while text comes in (tasks.spec, "scrolling up while text
+    // streams in").
+    let follow = ScriptedAgent::new(vec![
+        (0..12)
+            .map(|i| Step::Say(LONG_LINES[i % LONG_LINES.len()]))
+            .chain((0..200).flat_map(|i| {
+                [
+                    Step::Wait(100),
+                    Step::Stream(LONG_LINES[i % LONG_LINES.len()]),
+                ]
+            }))
+            .collect(),
+    ]);
     // Tasks that start with "Scroll" have a very long conversation of rich
     // Markdown (code, tables, lists) to measure scrolling
     // (tests/e2e/ux/smooth.ts); a reply makes it answer every 100 ms for
@@ -1386,6 +1401,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
         harsh,
         split,
         long,
+        follow,
         scroll,
         huge,
         git_actions,
@@ -1509,6 +1525,8 @@ struct FakeAgent {
     split: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Long".
     long: ovra_core::fakes::ScriptedAgent,
+    /// For tasks that start with "Follow".
+    follow: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Scroll".
     scroll: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Huge".
@@ -1569,6 +1587,9 @@ impl AgentRuntime for FakeAgent {
         }
         if spec.prompt.starts_with("Long") {
             return self.long.start(spec, host);
+        }
+        if spec.prompt.starts_with("Follow") {
+            return self.follow.start(spec, host);
         }
         if spec.prompt.starts_with("Scroll") {
             return self.scroll.start(spec, host);
