@@ -313,6 +313,7 @@ async function openExternal() {
       class="content"
       bind:this={content}
       tabindex="-1"
+      data-page-keys="a"
       onkeydown={(event) => (isMenuKey(event) ? openMenu(event) : selectAll(event) || ontyping(event))}
       oncontextmenu={openMenu}
     >

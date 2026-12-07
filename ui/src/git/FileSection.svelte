@@ -276,6 +276,7 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
             type="button"
             class="name"
             data-row
+            data-page-keys="c"
             data-path={file.path}
             tabindex={file.path === stop ? 0 : -1}
             title={`${file.from ? `${file.from} → ${file.path}` : file.path} (${CHANGE_LETTER[what]}: ${CHANGE_LABEL[what]})`}

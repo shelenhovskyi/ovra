@@ -906,6 +906,7 @@ function onkeydown(e: KeyboardEvent): void {
     aria-activedescendant={activeIndex >= 0 ? rowId(activeIndex) : undefined}
     tabindex="0"
     data-testid="file-tree"
+    data-page-keys="acvxz"
     bind:this={viewport}
     bind:clientHeight={height}
     onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}

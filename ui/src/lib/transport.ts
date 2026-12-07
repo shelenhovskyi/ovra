@@ -76,8 +76,8 @@ export interface Transport {
   setZoom?(scale: number): Promise<void>;
   /**
    * Which editing keys (letters of `acvxz`, with Command) the focused
-   * element leaves to the system's Edit menu (`app/src/edit_keys.rs`): a
-   * text field's paste works only that way. Absent in a browser tab.
+   * place leaves to the system's Edit menu (`app/src/edit_keys.rs`): copy
+   * and paste of text work only that way. Absent in a browser tab.
    */
   setEditKeys?(keys: string): Promise<void>;
   /**

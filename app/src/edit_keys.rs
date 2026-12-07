@@ -1,12 +1,12 @@
-//! The editing keys a window's page leaves to macOS while a text field has
-//! focus: ⌘A ⌘C ⌘V ⌘X ⌘Z and ⇧⌘Z go to the Edit menu, which pastes, copies
-//! and undoes in the field as in any Mac app.
+//! The editing keys a window's page leaves to macOS: ⌘A ⌘C ⌘V ⌘X ⌘Z and
+//! ⇧⌘Z go to the Edit menu, which copies selected text and pastes, cuts and
+//! undoes in a field as in any Mac app.
 //!
 //! `command_keys.rs` hands Command keys to the page first, so the file tree
-//! and the terminal get ⌘C and ⌘V. In a text field that broke the system's
-//! paste: the page saw ⌘V and nothing pasted. The page now says, as focus
-//! moves (`ovra_edit_keys`), which of these letters the field leaves to the
-//! system, and those skip the page.
+//! and the terminal get ⌘C and ⌘V. Elsewhere that broke the system's copy
+//! and paste: the page saw the key and nothing happened. The page now says,
+//! as focus moves (`ovra_edit_keys`), which of these letters the focused
+//! place leaves to the system, and those skip the page.
 
 use std::collections::HashMap;
 use std::sync::Mutex;

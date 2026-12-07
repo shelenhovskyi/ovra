@@ -317,6 +317,7 @@ $effect(() => () => {
         return () => stage.removeEventListener("wheel", wheel);
       }}
       onkeydown={key}
+      data-page-keys="a"
     >
       {#if screen}
         <img

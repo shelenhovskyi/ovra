@@ -18,63 +18,61 @@ describe("editKeysFor", () => {
     for (const el of box.children) expect(editKeysFor(el), el.outerHTML).toBe("acvxz");
   });
 
-  it("keeps the keys of the rest of the page for the page", () => {
-    const box = add('<div role="tree" tabindex="0"></div><button>Go</button><input type="checkbox">');
-    for (const el of box.children) expect(editKeysFor(el), el.outerHTML).toBe("");
-    expect(editKeysFor(null)).toBe("");
+  it("leaves them to the system on the rest of the page too, where selected text is copied", () => {
+    const box = add('<button>Go</button><div tabindex="0">A conversation</div><input type="checkbox">');
+    for (const el of box.children) expect(editKeysFor(el), el.outerHTML).toBe("acvxz");
+    expect(editKeysFor(null)).toBe("acvxz");
   });
 
-  it("leaves paste only in the terminal and cut, copy and paste in the code editor", () => {
+  it("keeps the letters a place handles on the page for the page", () => {
     const box = add(
-      '<div class="xterm"><textarea></textarea></div><div class="cm-editor"><div class="cm-content" contenteditable="true"></div><div class="cm-panels"><input type="text"></div></div>',
+      '<div role="tree" data-page-keys="acvxz"><div role="treeitem" tabindex="0"></div><input type="text"></div>' +
+        '<button data-page-keys="c">changed.ts</button>',
     );
-    expect(editKeysFor(box.querySelector(".xterm textarea"))).toBe("v");
+    expect(editKeysFor(box.querySelector("[role=treeitem]"))).toBe("");
+    // Renaming a file in the tree is typing in a field.
+    expect(editKeysFor(box.querySelector("[role=tree] input"))).toBe("acvxz");
+    expect(editKeysFor(box.querySelector("button"))).toBe("avxz");
+  });
+
+  it("keeps the terminal's copy and the code editor's select all and undo on the page", () => {
+    const box = add(
+      '<div class="xterm"><textarea></textarea></div>' +
+        '<div class="cm-editor"><div class="cm-content" contenteditable="true"></div><div class="cm-panels"><input type="text"></div></div>',
+    );
+    expect(editKeysFor(box.querySelector(".xterm textarea"))).toBe("avxz");
     expect(editKeysFor(box.querySelector(".cm-content"))).toBe("cvx");
     // Its find field is a text field like any other.
     expect(editKeysFor(box.querySelector(".cm-panels input"))).toBe("acvxz");
-  });
-
-  it("keeps a field's keys while the window is in the background", () => {
-    const box = add("<textarea></textarea>");
-    const area = box.firstElementChild as HTMLElement;
-    const sent: string[] = [];
-    area.focus();
-    const off = installEditKeys(window, (keys) => sent.push(keys));
-    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
-    area.blur();
-    hasFocus.mockRestore();
-    off();
-    expect(sent).toEqual(["acvxz"]);
   });
 });
 
 describe("installEditKeys", () => {
   it("says the keys as focus moves, once per change", () => {
-    const box = add('<textarea></textarea><input type="text"><button>Go</button>');
-    const [area, input, button] = [...box.children] as HTMLElement[];
+    const box = add('<textarea></textarea><div tabindex="0" data-page-keys="acvxz"></div><button>Go</button>');
+    const [area, tree, button] = [...box.children] as HTMLElement[];
     const sent: string[] = [];
     const off = installEditKeys(window, (keys) => sent.push(keys));
     area?.focus();
-    input?.focus();
+    tree?.focus();
     button?.focus();
-    area?.focus();
-    area?.blur();
-    input?.focus();
+    tree?.focus();
+    tree?.blur();
     off();
-    area?.focus();
-    expect(sent).toEqual(["", "acvxz", "", "acvxz", "", "acvxz"]);
+    tree?.focus();
+    expect(sent).toEqual(["acvxz", "", "acvxz", "", "acvxz"]);
   });
 
-  it("keeps a field's keys while the window is in the background", () => {
-    const box = add("<textarea></textarea>");
-    const area = box.firstElementChild as HTMLElement;
+  it("keeps the place's keys while the window is in the background", () => {
+    const box = add('<div tabindex="0" data-page-keys="acvxz"></div>');
+    const tree = box.firstElementChild as HTMLElement;
     const sent: string[] = [];
-    area.focus();
+    tree.focus();
     const off = installEditKeys(window, (keys) => sent.push(keys));
     const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
-    area.blur();
+    tree.blur();
     hasFocus.mockRestore();
     off();
-    expect(sent).toEqual(["acvxz"]);
+    expect(sent).toEqual([""]);
   });
 });

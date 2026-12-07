@@ -13,8 +13,8 @@
 //! it reaches the menu bar as before (WebKit does not take a key it is
 //! re-sending).
 //!
-//! Editing keys a focused text field leaves to the system skip the page
-//! (`edit_keys.rs`): WebKit pastes only through the Edit menu.
+//! Editing keys the focused place leaves to the system skip the page
+//! (`edit_keys.rs`): WebKit copies and pastes only through the Edit menu.
 //!
 //! Only Ovra's own windows (the main window and remote machines' windows,
 //! which load Ovra's page) get this: a preview window shows a page an agent
