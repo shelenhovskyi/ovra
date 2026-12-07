@@ -187,8 +187,13 @@ pub enum Held {
     Git,
     /// The project's check has not passed on these very files.
     Check,
-    /// It deletes, skips or weakens a test (`review.warnings`).
-    Tests,
+    /// It deletes, skips or weakens a test or a check (`review.warnings`):
+    /// the first such warning, naming the file and the rule; `None` in an
+    /// item Ovra looked at before it said which.
+    Tests {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        warning: Option<ReviewWarning>,
+    },
     /// These files changed in the project too and do not merge cleanly.
     Clash { files: Vec<String> },
     /// The check before Keep found problems or could not finish (ADR 0033).

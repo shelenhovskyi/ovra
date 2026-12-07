@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::orchestration::auto_keep;
-use crate::protocol::review::Held;
+use crate::protocol::review::{Held, ReviewWarning, ReviewWarningKind};
 
 /// A task whose one idle worker, `s2`, wrote `files` in its copy; answers
 /// the copy's folder.
@@ -154,7 +154,15 @@ async fn what_needs_the_persons_eyes_waits_for_them() {
         ),
         (
             &[("tests/a_test.rs", "#[ignore]\n#[test]\nfn a() {}\n")],
-            Held::Tests,
+            Held::Tests {
+                warning: Some(ReviewWarning {
+                    kind: ReviewWarningKind::TestSkipped,
+                    path: "tests/a_test.rs".into(),
+                    line: Some(1),
+                    old: false,
+                    text: Some("#[ignore]".into()),
+                }),
+            },
         ),
     ];
     for (files, held) in cases {

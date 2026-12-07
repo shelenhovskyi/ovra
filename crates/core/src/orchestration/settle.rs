@@ -348,7 +348,7 @@ async fn settles(
     // The check before Keep, when the project sets one, found nothing in
     // these very files (ADR 0033).
     let passed = passed && super::checker::passed(core, entry, look.fingerprint.as_ref());
-    if !passed || super::warnings::hold(&super::warnings::of(core, entry).await?) {
+    if !passed || super::warnings::holding(&super::warnings::of(core, entry).await?).is_some() {
         return Ok(Err(
             "it has warnings or a check that has not passed; the person decides in Review",
         ));

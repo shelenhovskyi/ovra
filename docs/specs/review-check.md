@@ -112,7 +112,10 @@ test, removed assertions (more removed than added), skipped or `only`
 tests, silenced lint, type or compiler checks (`eslint-disable`,
 `@ts-ignore`, `#[allow(`, `# noqa`, ...), and changed check config (CI
 workflows, `justfile`, lint, type and test runner config). Test files are
-found by the usual names. At most three line warnings per file and kind.
+found by the usual names. The bare JavaScript runner calls (`fit(`,
+`xit(`, `xdescribe(`) count outside a test file only with a name string
+first, since a page's own `fit()` takes none; every other skip counts in
+any file. At most three line warnings per file and kind.
 Reviews shows them as a quiet "Look closer" list under the check line; a
 press opens that file's diff. Nothing blocks Keep: changing a test on
 purpose is normal work. The lines come from the agent and are shown as

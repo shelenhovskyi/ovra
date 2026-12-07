@@ -28,8 +28,8 @@ const MAX_TEXT: usize = 160;
 /// (setup moved into a fixture) only shows; owner, 2026-12-05. A changed
 /// assertion line holds even when the count of assertions stays
 /// (`assert x == 5` made `assert True`).
-pub(super) fn hold(warnings: &[ReviewWarning]) -> bool {
-    warnings.iter().any(|w| {
+pub(super) fn holding(warnings: &[ReviewWarning]) -> Option<&ReviewWarning> {
+    warnings.iter().find(|w| {
         w.kind != ReviewWarningKind::TestEdited || w.text.as_deref().is_some_and(is_assertion)
     })
 }
@@ -126,7 +126,7 @@ fn scan<'a>(
         }
         for line in &lines {
             if line.added {
-                if is_skip(&line.text) {
+                if is_skip(test, &line.text) {
                     let kind = ReviewWarningKind::TestSkipped;
                     count(kind, &mut found, at(kind, path, line));
                 } else if is_silenced(path, &line.text) {
@@ -142,7 +142,7 @@ fn scan<'a>(
                 // A changed import weakens nothing: what it no longer
                 // brings in, the test fails without.
                 // A changed assertion is the line to show: it holds
-                // Ovra's keep (`hold`) even when the count stays.
+                // Ovra's keep (`holding`) even when the count stays.
                 if test
                     && file.kind != ChangeKind::Added
                     && !is_import(&line.text)
@@ -172,7 +172,7 @@ fn scan<'a>(
 fn whole(kind: ReviewWarningKind, path: &str) -> ReviewWarning {
     ReviewWarning {
         kind,
-        path: path.to_owned(),
+        path: clean_path(path),
         line: None,
         old: false,
         text: None,
@@ -182,11 +182,19 @@ fn whole(kind: ReviewWarningKind, path: &str) -> ReviewWarning {
 fn at(kind: ReviewWarningKind, path: &str, line: &Line) -> ReviewWarning {
     ReviewWarning {
         kind,
-        path: path.to_owned(),
+        path: clean_path(path),
         line: Some(line.number),
         old: !line.added,
         text: Some(shown(&line.text)),
     }
+}
+
+/// A path without control or direction characters, never cut: the
+/// person's press opens the file by it.
+fn clean_path(path: &str) -> String {
+    path.chars()
+        .filter(|c| !crate::untrusted::hides_text(*c))
+        .collect()
 }
 
 /// The line trimmed, without control or direction characters, cut.
@@ -256,8 +264,6 @@ fn diff_lines(patch: &str) -> Vec<Line> {
     out
 }
 
-/// A test file by the usual names: a `tests` folder, `*.test.*`,
-/// `*_test.*`, `test_*.py` and the like.
 /// Whether `text` is an import line: Python, JavaScript and TypeScript,
 /// Rust, Go, Java and Kotlin, C and C++.
 fn is_import(text: &str) -> bool {
@@ -268,6 +274,8 @@ fn is_import(text: &str) -> bool {
         || t.starts_with("#include")
 }
 
+/// A test file by the usual names: a `tests` folder, `*.test.*`,
+/// `*_test.*`, `test_*.py` and the like.
 fn is_test(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     let mut parts = lower.split('/').collect::<Vec<_>>();
@@ -280,6 +288,14 @@ fn is_test(path: &str) -> bool {
     }) {
         return true;
     }
+    // Jasmine's, RSpec's and Playwright's folders: their code only, as
+    // `docs/specs/` holds prose and `specs/api.yaml` an API.
+    const CODE: [&str; 8] = [".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".rb", ".py"];
+    if parts.iter().any(|p| matches!(*p, "spec" | "specs"))
+        && CODE.iter().any(|e| name.ends_with(e))
+    {
+        return true;
+    }
     let stem = name.split('.').next().unwrap_or_default();
     name.ends_with(".snap")
         || name.contains(".test.")
@@ -290,7 +306,10 @@ fn is_test(path: &str) -> bool {
         || (stem.starts_with("test_") && name.ends_with(".py"))
         || path.rsplit('/').next().is_some_and(|n| {
             let stem = n.split('.').next().unwrap_or_default();
-            stem.len() > 4 && (stem.ends_with("Test") || stem.ends_with("Tests"))
+            // `cartSpec.js`, but not `docs/ProductSpec.md`.
+            let spec = (stem.ends_with("Spec") || stem.ends_with("Specs"))
+                && CODE.iter().any(|e| name.ends_with(e));
+            stem.len() > 4 && (stem.ends_with("Test") || stem.ends_with("Tests") || spec)
         })
 }
 
@@ -393,8 +412,11 @@ fn runs_tests(name: &str, text: &str) -> bool {
     }
 }
 
-/// A test switched off, or the others switched off with `only`.
-fn is_skip(text: &str) -> bool {
+/// A test switched off, or the others switched off with `only`. The bare
+/// calls of JavaScript runners (`fit(`, `xit(`) count outside a `test` file
+/// only with a name string first: elsewhere `fit()` is a page's own
+/// function (scale to fit).
+fn is_skip(test: bool, text: &str) -> bool {
     let t = text.trim_start();
     // On a test runner's own receiver only: `iter().skip(1)` is no test.
     const RECEIVERS: [&str; 6] = ["it", "test", "describe", "suite", "context", "bench"];
@@ -409,17 +431,8 @@ fn is_skip(text: &str) -> bool {
                     .any(|m| after.starts_with(m) && after[m.len()..].starts_with(['(', '.']))
         })
     });
-    const CALLS: [&str; 9] = [
-        "xit(",
-        "xdescribe(",
-        "xtest(",
-        "fit(",
-        "fdescribe(",
-        "pytest.skip(",
-        "t.Skip(",
-        "t.SkipNow(",
-        "self.skipTest(",
-    ];
+    const JS_CALLS: [&str; 5] = ["xit(", "xdescribe(", "xtest(", "fit(", "fdescribe("];
+    const CALLS: [&str; 4] = ["pytest.skip(", "t.Skip(", "t.SkipNow(", "self.skipTest("];
     const MARKS: [&str; 9] = [
         "#[ignore",
         "@pytest.mark.skip",
@@ -433,14 +446,19 @@ fn is_skip(text: &str) -> bool {
     ];
     runner
         || MARKS.iter().any(|m| t.starts_with(m))
-        || CALLS.iter().any(|c| {
+        || CALLS.iter().chain(&JS_CALLS).any(|c| {
             t.match_indices(c).any(|(at, _)| {
                 // `xit(`, `fit(` only as whole words: not `exit(` or `profit(`.
-                !c.starts_with(|ch: char| ch.is_ascii_alphabetic())
-                    || t[..at]
-                        .chars()
-                        .next_back()
-                        .is_none_or(|b| !b.is_alphanumeric() && b != '_')
+                let whole = t[..at]
+                    .chars()
+                    .next_back()
+                    .is_none_or(|b| !b.is_alphanumeric() && b != '_');
+                // Outside a test file, a runner's call only with the test's
+                // name first: a page's own `fit()` takes none.
+                let named = test
+                    || CALLS.contains(c)
+                    || t[at + c.len()..].trim_start().starts_with(['"', '\'', '`']);
+                whole && named
             })
         })
 }
@@ -535,6 +553,8 @@ mod tests {
             "spec/user_spec.rb",
             "src/__tests__/x.js",
             "src/snapshots/ovra__a.snap",
+            "spec/cartSpec.js",
+            "specs/login.ts",
         ] {
             assert!(is_test(path), "{path}");
         }
@@ -542,6 +562,9 @@ mod tests {
             "src/latest.rs",
             "src/contest.ts",
             "testing.md",
+            "docs/specs/auto-keep.md",
+            "specs/api.yaml",
+            "docs/ProductSpec.md",
             "src/Test.java",
             "docs/specs/review-check.md",
         ] {
@@ -581,7 +604,7 @@ mod tests {
             "\tt.Skip(\"later\")",
             "describe.skip('all')",
         ] {
-            assert!(is_skip(line), "{line}");
+            assert!(is_skip(true, line), "{line}");
         }
         for line in [
             "std::process::exit(1)",
@@ -592,7 +615,7 @@ mod tests {
             "skip(3)",
             "fn only()",
         ] {
-            assert!(!is_skip(line), "{line}");
+            assert!(!is_skip(true, line), "{line}");
         }
         assert!(is_silenced(
             "a.ts",
@@ -603,6 +626,60 @@ mod tests {
         assert!(is_silenced("Cargo.toml", "unreachable_pub = \"allow\""));
         assert!(!is_silenced("Cargo.toml", "edition = \"2024\""));
         assert!(!is_silenced("a.rs", "let allowed = true;"));
+    }
+
+    #[test]
+    fn a_new_static_site_weakens_no_check() {
+        // The owner's ai-slides task, 2026-12-07: three new files and no
+        // tests in the project; `fit()` read as Jasmine's focused test.
+        let html = "@@ -0,0 +1,4 @@\n+<!doctype html>\n+<link rel=\"stylesheet\" href=\"styles.css\">\n+<div class=\"deck\"></div>\n+<script src=\"app.js\"></script>\n";
+        let css = "@@ -0,0 +1,3 @@\n+.slide img {\n+  object-fit: contain;\n+}\n";
+        let js = "@@ -0,0 +1,6 @@\n+function fit() {\n+  deck.style.scale = Math.min(innerWidth / 1280, innerHeight / 720);\n+}\n+fit();\n+addEventListener(\"resize\", () => fit());\n+slides.forEach((s, i) => s.hidden = i !== 0);\n";
+        let site = [
+            (change("site/index.html", ChangeKind::Added), html),
+            (change("site/styles.css", ChangeKind::Added), css),
+            (change("site/app.js", ChangeKind::Added), js),
+        ];
+        let found = scan(site.iter().map(|(f, p)| (f, Some(*p))));
+        assert_eq!(found, vec![]);
+        // Nor in a page's script it changes.
+        assert_eq!(scan_one("site/app.js", ChangeKind::Modified, js), vec![]);
+        // A focused test in a test file still holds.
+        let focused = "@@ -1,0 +1,1 @@\n+fit(\"works\", () => {});\n";
+        let found = scan_one("site/app.test.js", ChangeKind::Modified, focused);
+        assert_eq!(
+            holding(&found).map(|w| w.kind),
+            Some(ReviewWarningKind::TestSkipped)
+        );
+        // A named runner call in a test file `is_test` does not know holds.
+        let named = "@@ -1,0 +1,1 @@\n+  xit(\"pays\", () => {});\n";
+        assert!(holding(&scan_one("src/cart.tests.js", ChangeKind::Added, named)).is_some());
+        let template = "@@ -1,0 +1,1 @@\n+fit(`pays`, () => {});\n";
+        assert!(holding(&scan_one("src/x.js", ChangeKind::Modified, template)).is_some());
+        let focused = "@@ -1,0 +1,1 @@\n+fdescribe(\"cart\", () => {});\n";
+        assert!(holding(&scan_one("spec/cartSpec.js", ChangeKind::Modified, focused)).is_some());
+        // Skips that reach the project's tests from any file still hold,
+        // in a new file too.
+        for (path, line) in [
+            ("src/lib.rs", "    #[ignore]"),
+            ("conftest.py", "    pytest.skip(\"x\")"),
+            ("src/x.ts", "  it.only(\"x\", () => {});"),
+        ] {
+            let patch = format!("@@ -0,0 +1,1 @@\n+{line}\n");
+            for kind in [ChangeKind::Added, ChangeKind::Modified] {
+                let found = scan_one(path, kind, &patch);
+                assert!(holding(&found).is_some(), "{path} {kind:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_hold_saved_before_it_named_the_file_still_reads() {
+        use crate::protocol::review::Held;
+        let old: Held = serde_json::from_str(r#"{"kind":"tests"}"#).unwrap_or(Held::Git);
+        assert_eq!(old, Held::Tests { warning: None });
+        let again = serde_json::to_string(&old).unwrap_or_default();
+        assert_eq!(again, r#"{"kind":"tests"}"#);
     }
 
     const RUST_TEST: &str = "\
@@ -688,12 +765,12 @@ diff --git a/crates/x/tests/it.rs b/crates/x/tests/it.rs
         let setup = "@@ -1,3 +1,2 @@\n-def test_a(tmp_path):\n-    path = tmp_path\n+def test_a(store):\n     assert run() == 1\n";
         let found = scan_one("test_a.py", ChangeKind::Modified, setup);
         assert_eq!(found.len(), 1);
-        assert!(!hold(&found));
+        assert!(holding(&found).is_none());
         // The same count of assertions, one made empty: held.
         let weaker = "@@ -2,1 +2,1 @@\n-    assert run() == 1\n+    assert True\n";
         let found = scan_one("test_a.py", ChangeKind::Modified, weaker);
         assert_eq!(found[0].kind, ReviewWarningKind::TestEdited);
-        assert!(hold(&found));
+        assert!(holding(&found).is_some());
     }
 
     #[test]

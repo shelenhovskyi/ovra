@@ -111,7 +111,8 @@ export type Held =
   | { kind: "protected" }
   | { kind: "git" }
   | { kind: "check" }
-  | { kind: "tests" }
+  /** The first warning that held it; absent in an item looked at before Ovra said which. */
+  | { kind: "tests"; warning?: ReviewWarning }
   | { kind: "clash"; files: string[] }
   | { kind: "checker" };
 

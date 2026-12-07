@@ -40,7 +40,9 @@ Anything else waits for the person exactly as before. When the item itself
 is the reason (protected files, git settings, a check that has not passed,
 a weakened test, files the project changed too that do not merge), the
 core says which in `ReviewItem::held`, and the decision bar's line names it:
-"Not kept automatically: cart.js changed in your project too." The
+"Not kept automatically: cart.js changed in your project too." A weakened
+test or check names the file, line and rule: "Not kept automatically:
+tests/a_test.rs:1 skips a test." The
 person's Keep needs no look at the changes first (owner, 2026-12-03):
 "Show changes" stands beside it, and Undo takes it back. Keep and commit,
 which cannot be undone, still waits until the changes were on screen. A task in the

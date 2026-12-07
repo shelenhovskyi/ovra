@@ -146,8 +146,10 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<Opti
     if let Ok(main) = core.worktrees().look(root.clone()).await {
         behind::fill(core, entry, &mut item, &root, &main).await;
     }
-    if super::warnings::hold(&super::warnings::of(core, entry).await?) {
-        return Ok(Some(Held::Tests));
+    if let Some(w) = super::warnings::holding(&super::warnings::of(core, entry).await?) {
+        return Ok(Some(Held::Tests {
+            warning: Some(w.clone()),
+        }));
     }
     let mut fingerprint = fingerprint;
     if let Some(behind) = item.behind.as_ref().filter(|b| !b.clashes.is_empty()) {

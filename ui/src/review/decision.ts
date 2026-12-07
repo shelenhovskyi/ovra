@@ -2,7 +2,7 @@
 // R4a, R4b): what Keep does, why it waits, and what a decided review says.
 
 import { STATE_LABEL } from "../inbox/describe";
-import type { FileChange, Held, ReviewItem } from "../lib/protocol";
+import type { FileChange, Held, ReviewItem, ReviewWarning, ReviewWarningKind } from "../lib/protocol";
 import { readLine, type TaskReview } from "./model";
 
 /** From this many files a change is big: the bar says how many were read. */
@@ -60,6 +60,22 @@ const HELD: Record<Exclude<Held["kind"], "clash">, string> = {
   checker: "the check before Keep did not pass",
 };
 
+/** What a warning that held Ovra's keep did, after its file. */
+const DID: Record<ReviewWarningKind, string> = {
+  test_deleted: "deletes a test",
+  test_edited: "changes an assertion",
+  assertion_removed: "removes an assertion",
+  test_skipped: "skips a test",
+  check_silenced: "turns off a lint or type check",
+  check_config: "changes how the project is checked",
+};
+
+/** `site/app.js:4 skips a test`: the file, the line and the rule. */
+function warningWhy(w: ReviewWarning): string {
+  const place = w.line === undefined ? w.path : `${w.path}:${w.line}${w.old ? " (removed)" : ""}`;
+  return `${place} ${DID[w.kind]}`;
+}
+
 /**
  * Why Ovra did not keep these changes by itself (docs/specs/auto-keep.md),
  * else null: the first open item's reason.
@@ -68,7 +84,8 @@ export function heldLine(items: readonly ReviewItem[]): string | null {
   const held = items.find((i) => i.state === "open" && i.held)?.held;
   if (!held) return null;
   let why: string;
-  if (held.kind !== "clash") why = HELD[held.kind];
+  if (held.kind === "tests" && held.warning) why = warningWhy(held.warning);
+  else if (held.kind !== "clash") why = HELD[held.kind];
   else {
     const [one, two, ...rest] = held.files;
     const which = rest.length > 0 || !one ? `${held.files.length} files` : two ? `${one} and ${two}` : one;

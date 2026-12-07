@@ -192,6 +192,14 @@ describe("the decision bar's words", () => {
     expect(heldLine([review("a", { held: { kind: "tests" } })])).toBe(
       "Not kept automatically: it deletes, skips or weakens a test or a check.",
     );
+    const skipped = { kind: "test_skipped", path: "site/app.test.js", line: 4, text: "fit('x')" } as const;
+    expect(heldLine([review("a", { held: { kind: "tests", warning: skipped } })])).toBe(
+      "Not kept automatically: site/app.test.js:4 skips a test.",
+    );
+    const config = { kind: "check_config", path: "tsconfig.json" } as const;
+    expect(heldLine([review("a", { held: { kind: "tests", warning: config } })])).toBe(
+      "Not kept automatically: tsconfig.json changes how the project is checked.",
+    );
     expect(heldLine([review("a", { held: { kind: "checker" } })])).toBe(
       "Not kept automatically: the check before Keep did not pass.",
     );
