@@ -18,6 +18,20 @@ use crate::services::ToolRole;
 /// free place waits for one ([`go_on_waiting`]); one that cannot go on for
 /// another reason stays cut off, and the person's Continue says why.
 pub(crate) async fn go_on(core: &Core) {
+    // No turn that began a merge outlives a quit: its marked files go back.
+    let merging: Vec<SessionId> = {
+        let state = core.orchestration_state();
+        let guard = state.lock();
+        guard
+            .reviews
+            .iter()
+            .filter(|e| e.merging.is_some())
+            .map(|e| e.session.clone())
+            .collect()
+    };
+    for session in &merging {
+        super::merge::turn_over(core, session);
+    }
     let mut cut: Vec<(SessionId, bool)> = core
         .sessions()
         .take_cut_at_load()

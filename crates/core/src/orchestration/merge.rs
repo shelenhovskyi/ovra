@@ -213,6 +213,11 @@ pub(super) fn turn_over(core: &Core, session: &crate::protocol::agents::SessionI
         let Some(waiting) = entry.merging.clone() else {
             return;
         };
+        // A next turn may have started another merge meanwhile.
+        let still = review::find(&core, &entry.id).ok().and_then(|e| e.merging);
+        if still.as_ref() != Some(&waiting) {
+            return;
+        }
         if let Err(e) = put_back(&core, &entry, &waiting).await {
             tracing::warn!("putting back a merge left waiting: {}", e.message);
             return;

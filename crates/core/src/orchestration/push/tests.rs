@@ -645,6 +645,35 @@ async fn a_kept_commit_the_person_asked_for_goes_out_on_the_folders_branch() {
         matches!(&none, Err(m) if m.contains("committed nothing")),
         "{none:?}"
     );
+    // The branch moved while the card waited (the Keep was undone): the
+    // allowed push sends nothing.
+    let root = std::path::PathBuf::from(super::super::publish::tests::ROOT);
+    f.wt.put(root.clone(), "c.rs", "three\n");
+    let next = crate::services::Worktrees::snapshot(&*f.wt, root.clone()).await;
+    let next = next.unwrap_or_default();
+    f.wt.delete(root, "c.rs");
+    *lock(&git.status) = Some(status(&next));
+    let mut later = entry.clone();
+    later.wants = later.wants.map(|w| crate::orchestration::review::Wants {
+        committed: Some(next.clone()),
+        ..w
+    });
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let pushing = tokio::spawn(async move { super::folder_push(&core, &later).await });
+    let request = asked(&mut rx).await;
+    *lock(&git.status) = Some(status("undone"));
+    let allow = json!({"method": "permissions.answer",
+        "params": {"id": request.id, "decision": "allow"}});
+    assert!(call(&f.core, allow).await.is_ok());
+    let moved = pushing
+        .await
+        .unwrap_or_else(|e| panic!("{e}"))
+        .map_err(|e| e.message);
+    assert!(
+        matches!(&moved, Err(m) if m.contains("while the card waited")),
+        "{moved:?}"
+    );
     // A name that could fake a row on the card is refused before it.
     let root = std::path::PathBuf::from(super::super::publish::tests::ROOT);
     f.wt.put(root.clone(), "x\u{202e}sr.b", "\n");
