@@ -198,7 +198,7 @@ impl Pods {
         let layer = *self.layer.get_or_init(crate::confine::available);
         #[cfg(not(target_os = "linux"))]
         let layer = false;
-        with_layer(self.sandbox.status(), layer)
+        pods_status(self.sandbox.status(), layer, POD_SANDBOX)
     }
 
     pub(crate) fn start(
@@ -252,7 +252,7 @@ impl Pods {
         if !pod.unsandboxed {
             return self.sandboxed();
         }
-        match self.sandbox.status() {
+        match self.status() {
             SandboxStatus::Unavailable { .. } if UNSANDBOXED => Ok(()),
             _ => Err(ProtocolError::new(
                 ErrorCode::Unavailable,
@@ -262,7 +262,7 @@ impl Pods {
     }
 
     fn sandboxed(&self) -> Result<()> {
-        match self.sandbox.status() {
+        match self.status() {
             SandboxStatus::Unavailable { reason } => Err(ProtocolError::new(
                 ErrorCode::Unavailable,
                 format!("servers run only in a sandbox: {reason}"),
@@ -546,6 +546,24 @@ impl Drop for Lease {
 const NO_LAYER: &str = "servers may make, remove or rename entries in their pod's folder";
 
 /// `status` with [`NO_LAYER`] among its gaps unless the layer holds.
+/// Whether this system's sandbox can hold a pod: not the macOS one, whose
+/// servers would listen on the Mac's own loopback (no network namespace).
+/// There, with the sandbox on as off, pods run as the person where they
+/// may ([`UNSANDBOXED`]): the person's `!` commands and setup steps work
+/// either way (owner 2026-12-07).
+const POD_SANDBOX: bool = !cfg!(target_os = "macos");
+
+/// The sandbox's `status` as pods see it: unavailable where it cannot hold
+/// one (`holds` false).
+fn pods_status(status: SandboxStatus, layer: bool, holds: bool) -> SandboxStatus {
+    match status {
+        SandboxStatus::Available { .. } if !holds => SandboxStatus::Unavailable {
+            reason: "this system's sandbox cannot hold servers yet".into(),
+        },
+        status => with_layer(status, layer),
+    }
+}
+
 fn with_layer(mut status: SandboxStatus, layer: bool) -> SandboxStatus {
     if let SandboxStatus::Available { gaps, .. } = &mut status
         && !layer
@@ -943,6 +961,25 @@ mod tests {
             reason: "no".into(),
         };
         assert_eq!(with_layer(none.clone(), false), none);
+    }
+
+    #[test]
+    fn a_sandbox_that_cannot_hold_pods_leaves_them_to_run_as_the_person() {
+        let seatbelt = SandboxStatus::Available {
+            name: "seatbelt".into(),
+            gaps: Vec::new(),
+        };
+        assert!(matches!(
+            pods_status(seatbelt.clone(), false, false),
+            SandboxStatus::Unavailable { .. }
+        ));
+        assert!(matches!(
+            pods_status(seatbelt, true, true),
+            SandboxStatus::Available { .. }
+        ));
+        // Only the macOS sandbox cannot, and only there may pods run bare.
+        assert_eq!(POD_SANDBOX, !cfg!(target_os = "macos"));
+        assert_eq!(!POD_SANDBOX, UNSANDBOXED);
     }
 
     #[test]

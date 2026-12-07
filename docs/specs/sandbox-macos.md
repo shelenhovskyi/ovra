@@ -132,7 +132,11 @@ must do) and ADR 0011 (`ProviderLists`).
   whatever the switch says.
 - **Refused for now:** server pods (macOS has no network namespace, so a
   pod's servers would listen on the Mac's loopback), and `forward` ports
-  are left out (an agent cannot reach its work dir's servers).
+  are left out (an agent cannot reach its work dir's servers). Pods then
+  run as the person, as with the sandbox off (owner 2026-12-07): the
+  person's `!` commands, the check before review and a copy's setup work
+  with the sandbox on too, and an agent starts a server only where it
+  could with the sandbox off.
 
 ## Known gaps
 
