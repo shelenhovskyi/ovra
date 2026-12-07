@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { expect, loadProject, test } from "../test";
 
 // A Markdown file in the side's Files keeps to its pane: a long code span, a
-// long link and a wide table wrap, and a long code line scrolls inside its
-// own block. Nothing pushes the preview wider than the pane.
+// long link, a wide table and a long line of a plain block wrap. Nothing
+// pushes the preview wider than the pane, and nothing scrolls sideways.
 test("a Markdown preview in the side keeps to its pane's width", async ({ page }) => {
   const dir = mkdtempSync(join(tmpdir(), "ovra-md-width-"));
   const long = "testTheSystemDialogReadsNorwegianOnANorwegianDevice".repeat(2);
@@ -41,10 +41,10 @@ test("a Markdown preview in the side keeps to its pane's width", async ({ page }
       pane: scroller.clientWidth,
       wide: scroller.scrollWidth,
       out,
-      preScrolls: pre.scrollWidth > pre.clientWidth,
+      preScrolls: pre.scrollWidth > pre.clientWidth + 1,
     };
   });
   expect(at.wide).toBeLessThanOrEqual(at.pane);
   expect(at.out).toBe(0);
-  expect(at.preScrolls).toBe(true);
+  expect(at.preScrolls).toBe(false);
 });

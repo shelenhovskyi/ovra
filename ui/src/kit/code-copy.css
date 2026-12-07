@@ -26,3 +26,22 @@
 .md-code:has(> pre.diagram) > .code-copy {
   display: none;
 }
+
+/* A block of plain text wraps its lines; a block of code does once "Show all"
+   under it is pressed, which also drops its height limit. The button shows
+   only while the block holds more than its box shows, or is open. */
+.md-code:is([data-wrap], [data-open]) > pre:not(.diagram) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.md-code[data-open] > pre:not(.diagram) {
+  max-height: none;
+}
+.md-code > .code-all {
+  display: none;
+}
+.md-code:is([data-more], [data-open]) > .code-all {
+  display: flex;
+  width: fit-content;
+  margin: var(--sp-1) 0 0 auto;
+}

@@ -6,9 +6,10 @@ import { expect, loadProject, stopAgents, test } from "../test";
 
 // The new window's centre keeps a task's conversation to one reading column
 // (docs/design/tokens.md, "Reading width"): the title, the text and the dock
-// start and end on one line, a wide code block scrolls inside the column, and
-// a wide table wraps inside it. A code block's Copy button copies it whole.
-test("a task's conversation keeps to the reading column; wide code scrolls inside it", async ({ page }) => {
+// start and end on one line, a wide block keeps inside the column (plain text
+// wraps, code wraps on Show all), and a wide table wraps inside it. A code
+// block's Copy button copies it whole.
+test("a task's conversation keeps to the reading column; wide blocks wrap inside it", async ({ page }) => {
   const dir = mkdtempSync(join(tmpdir(), "ovra-reading-"));
   writeFileSync(join(dir, "README.md"), "teh readme\n");
   const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
@@ -53,15 +54,18 @@ test("a task's conversation keeps to the reading column; wide code scrolls insid
     expect(at.prose.right).toBeLessThanOrEqual(at.text.right);
     expect(at.title).toEqual(at.text);
     expect(at.dock).toEqual(at.text);
-    // The code block's lines are longer than the column: it keeps to the
-    // column all the same (owner, 2026-12-06) and scrolls inside itself.
+    // The blocks' lines are longer than the column: they keep to the column
+    // all the same (owner, 2026-12-06) and never scroll sideways (owner,
+    // 2026-12-07). Plain text wraps; code keeps its lines until Show all.
     expect({ left: at.code.left, right: at.code.right }).toEqual(at.text);
-    expect(
-      await centre
-        .locator(".md > .md-code > pre")
-        .first()
-        .evaluate((pre) => pre.scrollWidth > pre.clientWidth),
-    ).toBe(true);
+    const wide = (pre: HTMLElement) => pre.scrollWidth > pre.clientWidth;
+    const [text, code] = [centre.locator(".md > .md-code").nth(0), centre.locator(".md > .md-code").nth(1)];
+    expect(await text.locator("pre").evaluate(wide)).toBe(false);
+    await expect(text.getByRole("button", { name: "Show all" })).toBeHidden();
+    expect(await code.locator("pre").evaluate(wide)).toBe(true);
+    await code.getByRole("button", { name: "Show all" }).click();
+    await expect(code.getByRole("button", { name: "Show less" })).toBeVisible();
+    expect(await code.locator("pre").evaluate(wide)).toBe(false);
     // A table never leaves the text's column: its cells wrap instead.
     expect(at.table).toEqual(at.text);
 

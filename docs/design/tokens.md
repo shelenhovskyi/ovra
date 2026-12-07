@@ -101,8 +101,11 @@ same width: 768 px (48rem), about 110 characters of 15 px text a line.
   start and end on one line.
 - Code blocks, tables and a step's output keep to the same column. Owner,
   2026-12-06: a code block reaching past the text's right edge read as text
-  that slipped out of the column. A longer line scrolls inside its own box,
-  and a shadow at the box's edge says more is there.
+  that slipped out of the column. Owner, 2026-12-07: nobody scrolls a block
+  sideways to read it. A plain-text block (no language, `text`, `md`) wraps
+  its lines; a code block keeps them, a shadow at the box's edge says more
+  is there, and "Show all" under it wraps them and drops the height limit
+  (`viewers/code-copy.ts`). A step's output still scrolls inside its box.
 - With the side open, `ListShell`'s `--col-w` is the centre's column:
   `--read-w` on windows over 1600 px, 640 px up to 1600 and 520 px up to
   1360, so the side keeps room; the centre gives way first.
