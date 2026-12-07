@@ -33,7 +33,11 @@ pub(crate) fn refused(rule: &PolicyRule) -> Option<&'static str> {
 
 /// An absolute path without `.`/`..` parts or characters that hide text.
 fn folder_ok(folder: &str) -> bool {
-    (folder.starts_with('/') || std::path::Path::new(folder).is_absolute())
+    // A device or verbatim path (`\\?\C:\w`) would never match the same
+    // folder written plainly, so a Deny in it could miss.
+    let device = folder.starts_with(r"\\?\") || folder.starts_with(r"\\.\");
+    !device
+        && (folder.starts_with('/') || std::path::Path::new(folder).is_absolute())
         && !folder
             .split(['/', '\\'])
             .any(|part| part == "." || part == "..")
@@ -62,10 +66,15 @@ pub(crate) fn decide(policy: &Policy, root: &str) -> Option<(PolicyAction, Strin
         .or_else(|| matching(PolicyAction::Auto))
 }
 
-/// Whether a rule's folder names `root`: a separator at the end aside, and
-/// in any case where folders' names are (macOS and Windows).
+/// Whether a rule's folder names `root`: separators read as the system
+/// reads them (`C:/w` is `C:\w` on Windows), doubled, `.` or last ones
+/// aside, as `agents::grants::clean` leaves a path; and in any case where
+/// folders' names are (macOS and Windows). `..` is never resolved.
 pub(crate) fn same_folder(pattern: &str, root: &str) -> bool {
-    let trim = |p: &str| p.trim_end_matches(['/', '\\']).to_owned();
+    let trim = |p: &str| {
+        let clean: std::path::PathBuf = std::path::Path::new(p).components().collect();
+        clean.to_string_lossy().into_owned()
+    };
     let (pattern, root) = (trim(pattern), trim(root));
     if cfg!(any(target_os = "macos", windows)) {
         pattern.to_lowercase() == root.to_lowercase()
@@ -112,6 +121,47 @@ mod tests {
         assert!(refused(&rule(Some("/w/docs/"), PolicyAction::Deny)).is_some());
         // Asking or refusing for every project is fine.
         assert_eq!(refused(&rule(None, PolicyAction::Deny)), None);
+    }
+
+    #[test]
+    fn one_folder_written_two_ways_is_the_same() {
+        assert!(same_folder("/w/docs/", "/w/docs"));
+        assert!(same_folder("/w//docs", "/w/./docs"));
+        assert!(!same_folder("/w/x/../docs", "/w/docs"));
+        assert!(!same_folder("/w/docs", "/w/docs2"));
+    }
+
+    #[test]
+    fn a_deny_written_another_way_still_wins() {
+        let policy = Policy {
+            rules: vec![
+                rule(Some("/w//docs"), PolicyAction::Deny),
+                rule(Some("/w/docs"), PolicyAction::Auto),
+            ],
+            ..Policy::default()
+        };
+        assert_eq!(
+            decide(&policy, "/w/docs/").map(|d| d.0),
+            Some(PolicyAction::Deny)
+        );
+        assert!(refused(&rule(Some(r"\\?\C:\w"), PolicyAction::Deny)).is_some());
+        assert!(refused(&rule(Some(r"\\.\C:\w"), PolicyAction::Auto)).is_some());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn on_windows_either_separator_names_the_folder() {
+        assert!(same_folder("C:/work/docs", r"C:\work\docs"));
+        assert!(same_folder(r"c:\Work\Docs\", "C:/work/docs"));
+        assert!(!same_folder("C:/work/docs", r"D:\work\docs"));
+        let policy = Policy {
+            rules: vec![rule(Some("C:/work/docs"), PolicyAction::Auto)],
+            ..Policy::default()
+        };
+        assert_eq!(
+            decide(&policy, r"C:\work\docs").map(|d| d.0),
+            Some(PolicyAction::Auto)
+        );
     }
 
     #[test]
