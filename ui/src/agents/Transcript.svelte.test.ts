@@ -100,6 +100,21 @@ it("keeps Retry on a turn's error when only the turn's end follows it", () => {
   expect(retries()).toHaveLength(1);
 });
 
+it("says why a session failed when its transcript does not, in plain words, once", () => {
+  const props = $state<{ messages: AgentMessage[]; status: AgentStatus }>({
+    messages: [{ kind: "user_text", text: "Fix the build", from: "person" }],
+    status: { state: "failed", message: "API Error: 529 Overloaded" },
+  });
+  app = mount(Transcript, { target: document.body, props });
+  flushSync();
+  const failures = () => [...document.querySelectorAll("[data-testid=session-failure]")].map((e) => e.textContent);
+  expect(failures()).toEqual(["Error Claude's servers are busy right now."]);
+  // A transcript that ends with the error says it itself.
+  props.messages = [...props.messages, { kind: "error", message: "API Error: 529 Overloaded" }];
+  flushSync();
+  expect(failures()).toEqual([]);
+});
+
 it("says the person stopped a turn, as no error and with no Retry", () => {
   const usage = { input_tokens: 40_000, output_tokens: 3_600, cost_micro_usd: null };
   app = mount(Transcript, {

@@ -9,6 +9,7 @@ import { type Snippet, tick, untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { describeTool } from "../approvals/describe";
 import NewLine from "../kit/NewLine.svelte";
+import { plainError } from "../kit/plain-error";
 import { aheadText } from "../kit/time";
 import type { AgentMessage, AgentStatus, MessageFrom, Stuck, ToolCall } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
@@ -436,6 +437,9 @@ const lastError = $derived.by(() => {
   return entry?.kind === "message" && entry.message.kind === "error" && !isInterrupt(entry.message) ? entry : undefined;
 });
 
+/** Why the session failed, when its transcript does not end with that error itself. */
+const failure = $derived(status?.state === "failed" && !lastError ? status.message : null);
+
 /** Details that are literal text (commands, paths, edited strings): shown in mono, as in the request box. */
 const LITERAL: ReadonlySet<string> = new Set([
   "command",
@@ -761,6 +765,13 @@ const LITERAL: ReadonlySet<string> = new Set([
       </li>
     {/if}
   {/each}
+  {#if failure}
+    <!-- The session failed before its transcript said why (at start, or a resume Ovra tried): say it here, not only in a toast. -->
+    <li class="error" data-testid="session-failure">
+      <span class="who">Error</span>
+      <p title={failure}>{isAuthFailure(failure) ? "Account signed out" : plainError(failure)}</p>
+    </li>
+  {/if}
   {#if status}<LiveActivity {agent} {status} {messages} {partial} {root} {stuck} {onlink} line={live} />{/if}
   {#if tail}<li class="tail">{@render tail()}</li>{/if}
 </ol>
