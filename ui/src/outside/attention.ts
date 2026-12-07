@@ -54,7 +54,11 @@ export function attentionOf(
       key: first.key,
       project: project(lead),
       title: title(lead),
-      line: all.length > 1 ? manyLine(all) : (ask?.line ?? rowText(first).line),
+      // The menu has no Failed mark beside the line, so the line says it.
+      line:
+        all.length > 1
+          ? manyLine(all)
+          : (ask?.line ?? (first.kind === "failed" ? `Failed: ${rowText(first).line}` : rowText(first).line)),
       state: first.kind === "review" ? "review" : "needs",
       // The request spelled out, when the row's words do not already say it.
       ask: ask ? (ask.whole && ask.whole !== ask.line ? ask.whole : ask.line) : null,
