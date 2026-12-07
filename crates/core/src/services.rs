@@ -763,7 +763,7 @@ pub struct AgentSpec {
     /// `outside_sandbox`; a runtime without such a mode ignores it, and
     /// Ovra then decides as at Full access.
     pub auto_mode: bool,
-    /// A research session without `WebSearch` ([`SessionInfo::no_web`]).
+    /// A research session without the web ([`SessionInfo::no_web`]).
     pub no_web: bool,
     /// The model, effort and context to ask for ([`SessionInfo::model`],
     /// `effort`, `context_size`); defaults for the account's.

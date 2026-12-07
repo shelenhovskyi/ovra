@@ -463,6 +463,9 @@ async fn run(core: &Core, schedule: &Schedule, context: Option<crate::context::C
                     room.research_working, room.research_limit
                 ));
             }
+            // An event's text (an issue, a CI log) is other people's: it
+            // never meets the web (ADR 0013).
+            let no_web = context.is_some();
             let new = NewSession {
                 project,
                 agent: draft.agent,
@@ -476,7 +479,7 @@ async fn run(core: &Core, schedule: &Schedule, context: Option<crate::context::C
                 account: None,
                 queued: false,
                 preparing: false,
-                no_web: false,
+                no_web,
                 level: Default::default(),
                 pick: None,
                 plan_first: false,

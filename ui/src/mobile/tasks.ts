@@ -71,7 +71,7 @@ const ORDER: StatusKind[] = ["needs-you", "working", "ready", "failed", "done"];
 
 /**
  * A session a panel started to read its answer (Reviews' "Explain these
- * changes", the Git panel's summaries): research without web search, which
+ * changes", the Git panel's summaries): research without the web, which
  * nothing else starts. The desktop leaves them out of its list too.
  */
 function isHelper(session: SessionInfo): boolean {

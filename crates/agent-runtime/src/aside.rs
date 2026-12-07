@@ -33,12 +33,13 @@ const MAX_OUTPUT: u64 = 1 << 20;
 /// user's own settings and no MCP server. `--tools` comes last: if a
 /// shell drops an empty value, `claude` refuses the missing one instead
 /// of starting with every tool.
-/// A side question may open the files it is asked about ([`READ_TOOLS`]):
+/// A side question may open the files it is asked about ([`READ_TOOLS`])
+/// unless `reads` is false:
 /// `-p` has no one to ask, so a read Claude Code would ask about (a file
 /// outside the folder) is refused, and the session's sandbox keeps the work
 /// dir read-only. Without `id`, the question starts a new conversation,
 /// carries its own instructions and gets no tool (`ask_once`).
-pub(crate) fn args(id: Option<&str>, level: Level) -> Vec<OsString> {
+pub(crate) fn args(id: Option<&str>, level: Level, reads: bool) -> Vec<OsString> {
     let mut args = vec![
         "-p",
         "--output-format",
@@ -61,7 +62,11 @@ pub(crate) fn args(id: Option<&str>, level: Level) -> Vec<OsString> {
     let mut args: Vec<OsString> = args.into_iter().map(OsString::from).collect();
     args.extend(crate::launch::settings_args(serde_json::json!({})));
     args.extend(crate::launch::level_args(level));
-    let tools = if id.is_some() { READ_TOOLS } else { "" };
+    let tools = if id.is_some() && reads {
+        READ_TOOLS
+    } else {
+        ""
+    };
     args.extend(["--tools", tools].map(OsString::from));
     args
 }
@@ -76,12 +81,15 @@ fn failed(message: impl Into<String>) -> ProtocolError {
 /// Asks `spec.prompt` in a branch of `spec.resume`, or in a new
 /// conversation without it, with `executable` or the `claude` found on the
 /// system.
+/// A side question whose spec carries a policy reads nothing: the core
+/// passes one only when a project rule asks about or refuses reads, which
+/// this `claude -p` would never show it.
 pub(crate) async fn answer(
     executable: Option<PathBuf>,
     sandbox: Arc<dyn Sandbox>,
     spec: AgentSpec,
 ) -> Result<String> {
-    let args = args(spec.resume.as_deref(), spec.level);
+    let args = args(spec.resume.as_deref(), spec.level, spec.policy.is_none());
     run(executable, sandbox, spec, args).await
 }
 
@@ -91,7 +99,7 @@ pub(crate) async fn answer(
 /// prompt carries its own instructions. `-p` has no one to ask, so a call
 /// Claude Code would ask about (a file outside the folder) is refused.
 pub(crate) fn lookup_args(level: Level) -> Vec<OsString> {
-    let mut args = args(None, level);
+    let mut args = args(None, level, false);
     let empty = args.pop();
     debug_assert_eq!(empty.as_deref(), Some(std::ffi::OsStr::new("")));
     args.push(OsString::from(READ_TOOLS));
@@ -390,7 +398,7 @@ mod tests {
 
     #[test]
     fn a_side_question_branches_with_read_tools_and_no_saved_session() {
-        let plain: Vec<String> = args(Some("c1"), Level::default())
+        let plain: Vec<String> = args(Some("c1"), Level::default(), true)
             .into_iter()
             .map(|a| a.to_string_lossy().into_owned())
             .collect();
@@ -419,7 +427,9 @@ mod tests {
                 .any(|a| a == "--bare" || a == "--permission-prompt-tool")
         );
         assert!(!PROMPT.contains('\n'));
-        let with_model = args(Some("c1"), haiku());
+        let with_model = args(Some("c1"), haiku(), true);
+        let held = args(Some("c1"), Level::default(), false);
+        assert_eq!(held[held.len() - 2..], ["--tools", ""]);
         assert!(with_model.windows(2).any(|w| w[0] == "--model"));
     }
 
@@ -432,7 +442,7 @@ mod tests {
 
     #[test]
     fn a_question_on_its_own_starts_nothing_that_is_kept() {
-        let once: Vec<String> = args(None, haiku())
+        let once: Vec<String> = args(None, haiku(), true)
             .into_iter()
             .map(|a| a.to_string_lossy().into_owned())
             .collect();

@@ -281,8 +281,9 @@ pub struct SessionInfo {
     /// no turn started since.
     #[serde(default)]
     pub can_undo_go_back: bool,
-    /// A research session started without `WebSearch` (`agents.start`'s
-    /// `no_web`): it only reads the project.
+    /// A research session without the web (`WebSearch`, `WebFetch`):
+    /// started with `agents.start`'s `no_web`, or given other people's
+    /// text since. It only reads the project.
     #[serde(default)]
     pub no_web: bool,
     /// The model it asked for; `None` runs the account's default.
@@ -1346,8 +1347,9 @@ pub enum AgentsRequest {
         /// What the person added with `@`; it follows the prompt as Ovra's.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         context: Vec<ContextItem>,
-        /// Research only: no `WebSearch` either, for prompts that carry
-        /// other people's text (ADR 0013).
+        /// Research only: no web (`WebSearch`, `WebFetch`), for prompts
+        /// that carry other people's text (ADR 0013). An `Issue` or `Check`
+        /// context item sets it by itself.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         no_web: bool,
         /// Claude only: the model to ask for; `None` runs the account's

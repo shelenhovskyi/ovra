@@ -630,6 +630,8 @@ async fn a_new_labelled_issue_starts_research_once_with_its_text_as_untrusted_co
         (info.mode, info.schedule.as_deref()),
         (SessionMode::Research, Some("Watch"))
     );
+    // The issue is other people's text: no web with it (ADR 0013).
+    assert!(info.no_web);
     let prompt = lock(&f.agent.started)
         .last()
         .map(|s| s.prompt.clone())

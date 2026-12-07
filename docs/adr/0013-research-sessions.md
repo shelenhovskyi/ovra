@@ -34,8 +34,11 @@ reader uses no disk and runs no builds. ADR 0005 knows only two modes,
   reaches Anthropic anyway). Every call is in the audit log; a `deny`
   rule turns either off. A start with `no_web` drops both for one
   session: Ovra's own features whose prompts carry other people's text
-  (the git panel's commit bodies and diffs, issues) use it, since that
-  text could steer a page read to a URL that carries the project out.
+  (the git panel's commit bodies and diffs) use it, since that text could
+  steer a page read to a URL that carries the project out. The core sets
+  it by itself for text from GitHub: a start or a message with an `Issue`
+  or `Check` context item (the session loses the web from then on), and
+  an event schedule's run.
 - Only the user's own Claude settings load (`--setting-sources user`), even
   in a trusted project: a project hook would run outside the tool list,
   and research has no review that would show what it changed.

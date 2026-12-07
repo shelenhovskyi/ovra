@@ -9,6 +9,7 @@ use std::sync::Arc;
 use super::requests::Ctx;
 use super::{Sessions, check_text};
 use crate::protocol::agents::SessionId;
+use crate::protocol::policy::{Policy, PolicyAction};
 use crate::protocol::{ErrorCode, ProtocolError};
 
 type Result<T> = std::result::Result<T, ProtocolError>;
@@ -16,8 +17,9 @@ type Result<T> = std::result::Result<T, ProtocolError>;
 /// Answers `question` about `session`'s task.
 pub(crate) async fn ask(ctx: &Ctx<'_>, session: &SessionId, question: String) -> Result<String> {
     check_text(&question)?;
-    let (agent, alive, spec, conversation) = ctx.sessions.find(session, |s| {
+    let (project, agent, alive, spec, conversation) = ctx.sessions.find(session, |s| {
         (
+            s.info().project,
             s.info().agent,
             s.process().is_some() && !s.stopping() && !s.status().is_ended(),
             s.spec(),
@@ -61,6 +63,15 @@ pub(crate) async fn ask(ctx: &Ctx<'_>, session: &SessionId, question: String) ->
     spec.sandbox.more_work_dirs.clear();
     spec.sandbox.forward.clear();
     spec.sandbox.expose.clear();
+    // Its reads never reach Ovra (`-p` with no hook): where a project rule
+    // asks about or refuses a read, it reads nothing. The runtime takes a
+    // policy here as that sign; an unreadable one holds too.
+    let policy = ctx.projects.policy(&project);
+    spec.policy = match policy {
+        Ok(policy) if !holds_reads(&policy) => None,
+        Ok(policy) => Some(policy),
+        Err(_) => Some(Policy::default()),
+    };
     // Dropping the runtime's future ends its process.
     tokio::select! {
         answer = ctx.runtime.aside(spec) => answer,
@@ -69,6 +80,15 @@ pub(crate) async fn ask(ctx: &Ctx<'_>, session: &SessionId, question: String) ->
             "the task was stopped before the agent answered",
         )),
     }
+}
+
+/// Whether a deny or ask rule covers a tool that reads files.
+fn holds_reads(policy: &Policy) -> bool {
+    const READS: [&str; 5] = ["Read", "Grep", "Glob", "NotebookRead", "LS"];
+    policy
+        .rules
+        .iter()
+        .any(|r| r.action != PolicyAction::Auto && READS.contains(&r.tool.as_str()))
 }
 
 /// One side question at a time per session, until dropped.

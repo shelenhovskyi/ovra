@@ -53,8 +53,38 @@ async fn a_side_question_is_answered_while_the_turn_goes_on() {
     assert!(spec.servers.is_empty() && spec.images.is_empty() && spec.add_dirs.is_empty());
     assert!(spec.sandbox.work_dir_read_only);
     assert!(spec.sandbox.write.is_empty() && spec.sandbox.forward.is_empty());
+    // No rule holds reads: it may read the project.
+    assert_eq!(spec.policy, None);
     // Another one may follow once the first is answered.
     ok(&core, aside("and then?")).await;
+}
+
+#[tokio::test]
+async fn a_rule_about_reads_leaves_a_side_question_without_them() {
+    let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Use {
+        tool: "Bash",
+        input: json!({"command": "ls"}),
+    }]]));
+    let core = core_of(&agent);
+    project(&core).await;
+    ok(
+        &core,
+        json!({"method": "policy.set", "params": {"project": "p1", "policy": {"rules": [
+            {"tool": "Read", "match": ".env", "action": "deny"}]}}}),
+    )
+    .await;
+    let mut rx = core.subscribe();
+    ok(&core, start("go")).await;
+    until(&mut rx, AgentStatus::WaitingForApproval).await;
+    ok(&core, aside("what is in .env?")).await;
+    let asides = agent
+        .asides
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    // The policy goes with it: the runtime then gives it no tool, since
+    // its reads would never reach Ovra.
+    assert!(asides[0].policy.is_some());
 }
 
 #[tokio::test]

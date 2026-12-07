@@ -823,6 +823,15 @@ impl SessionView<'_> {
     pub(crate) fn info(&self) -> SessionInfo {
         self.session.info()
     }
+    /// Takes the web from a research session that got other people's text
+    /// (ADR 0013): the core refuses its web tools from now on, whatever
+    /// its runtime still offers, and a resume starts it without them.
+    pub(crate) fn drop_web(&mut self) {
+        if self.session.info.mode == SessionMode::Research && !self.session.info.no_web {
+            self.session.info.no_web = true;
+            self.save();
+        }
+    }
     pub(crate) fn status(&self) -> &AgentStatus {
         &self.session.info.status
     }

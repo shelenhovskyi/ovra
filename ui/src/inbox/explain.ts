@@ -90,7 +90,7 @@ export function diffsSection(
 /**
  * Asks for plain words on what changed and why: a few lines on the whole,
  * one line per file. The agent's diffs are other text than the person's,
- * so the session runs without web search (`no_web`).
+ * so the session runs without the web (`no_web`).
  */
 export function explainPrompt(
   item: ReviewItem,

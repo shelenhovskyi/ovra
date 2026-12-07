@@ -1,6 +1,6 @@
 <script lang="ts">
 // One press for every tool server of a trusted project's .mcp.json that
-// was never turned on (docs/specs/project-mcp.md, "Turn on all"), as
+// is off (docs/specs/project-mcp.md, "Turn on all"), as
 // Claude Code asks once. It lists what each server runs or reaches before
 // the press. A server that changed since it was turned on stays off here:
 // it is turned on again in Skills and instructions, one by one, after a
@@ -28,7 +28,7 @@ let busy = $state(false);
 let error = $state("");
 let latest = 0;
 
-/** Off and never turned on: not changed since a press, not blocked. */
+/** Off: not changed since a press (those are looked at one by one), not blocked. */
 const fresh = $derived(servers.filter((s) => s.server && !s.server.on && !s.server.changed && !s.server.blocked));
 const names = $derived(fresh.map((s) => s.name).join("\n"));
 const shown = $derived(!!project?.trusted && fresh.length > 0 && skipped[project.id] !== names);
@@ -108,7 +108,7 @@ function what(item: CatalogItem): string {
         type="button"
         class="btn sm primary"
         disabled={busy}
-        title="Agents in this project get their tools, inside the agent's sandbox where one runs. A host a server reaches goes on the project's network list. A server that changes in .mcp.json turns off again."
+        title="Agents in this project get their tools, inside the agent's sandbox where one runs. Every tool call still asks you first. A host a server reaches goes on the project's network list. A server that changes in .mcp.json turns off again."
         data-testid="servers-all-on"
         onclick={turnOnAll}>Turn on all</button
       >

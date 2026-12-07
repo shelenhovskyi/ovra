@@ -254,6 +254,8 @@ pub(crate) async fn agents(
             access,
         } => {
             let (level, pick) = levels.with_model(model).first();
+            // Other people's text never meets the web (ADR 0013).
+            let no_web = no_web || (mode == SessionMode::Research && others_text(&context));
             if let Some(level) = access {
                 crate::policy::access::check(ctx.sessions.core().as_ref(), level)?;
             }
@@ -266,7 +268,7 @@ pub(crate) async fn agents(
             if no_web && mode != SessionMode::Research {
                 return Err(ProtocolError::new(
                     ErrorCode::BadRequest,
-                    "only a research session can be started without web search",
+                    "only a research session can be started without the web",
                 ));
             }
             if mode == SessionMode::Isolated {
@@ -743,7 +745,7 @@ pub(crate) struct NewSession {
     /// The Claude account ([`crate::protocol::agents::Account::id`]);
     /// `None` uses the project's.
     pub(crate) account: Option<String>,
-    /// A research session without `WebSearch`.
+    /// A research session without the web (`WebSearch`, `WebFetch`).
     pub(crate) no_web: bool,
     /// The model, effort and context to ask for; Claude only.
     pub(crate) level: Level,
@@ -2081,6 +2083,18 @@ pub(crate) async fn trust(
     ctx.projects.set_trusted(project, Some(current))
 }
 
+/// Whether `context` carries text other people wrote (a GitHub issue, a CI
+/// log), which a research session reads without the web (ADR 0013).
+pub(crate) fn others_text(context: &[crate::protocol::context::ContextItem]) -> bool {
+    use crate::protocol::context::ContextWhat;
+    context.iter().any(|c| {
+        matches!(
+            c.what,
+            ContextWhat::Issue { .. } | ContextWhat::Check { .. }
+        )
+    })
+}
+
 /// The person's `text` with what they added with `@` and the elements they
 /// picked in the session's browser, in Ovra's words, and the images; the
 /// number of picks if any went with it (the last part).
@@ -2091,6 +2105,9 @@ async fn person_parts(
     context: &[crate::protocol::context::ContextItem],
 ) -> Result<(Parts, Vec<AgentImage>, Option<usize>)> {
     let sessions = ctx.sessions;
+    if others_text(context) {
+        sessions.find(session, |s| s.drop_web())?;
+    }
     let core = sessions.core();
     let added = match &core {
         Some(core) => {
