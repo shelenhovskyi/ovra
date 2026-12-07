@@ -8,6 +8,7 @@ use crate::fakes::Step;
 use crate::protocol::agents::{AgentMessage, MessageFrom, SessionId};
 use crate::protocol::orchestration::OrchestrationResponse;
 use crate::protocol::permissions::{PermissionRequest, PermissionsEvent};
+use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::{ErrorCode, Event, ProtocolError, Response};
 use crate::services::{ToolCaller, ToolRole};
@@ -515,21 +516,39 @@ async fn at_bypass_a_task_starts_elsewhere_without_a_card() {
         project: ProjectId("p1".into()),
         role: ToolRole::Coordinator,
     };
-    // Nobody answers a card here: it opens the folder and starts, twice...
-    for prompt in ["Check the menu endpoints.", "Check /app/user."] {
-        let started = f
-            .core
-            .start_task_elsewhere(&boss, BACKEND, prompt, false)
-            .await
-            .unwrap_or_else(|e| panic!("{e}"));
-        // At the asking task's level, not the new project's own.
-        let access = f
-            .core
+    // Nobody answers a card here: it opens the folder and starts, twice:
+    // first at the level a new project gets (Edit files in this core,
+    // Auto in the app)...
+    let level = |started: &Started| {
+        f.core
             .sessions()
-            .find(&started.task.workers[0].session, |s| s.info().access);
-        // Bypass itself never crosses to another repository: at most Auto.
-        assert_eq!(access, Ok(Some(crate::protocol::policy::AccessLevel::Auto)));
-    }
+            .find(&started.task.workers[0].session, |s| s.info().access)
+    };
+    let first = f
+        .core
+        .start_task_elsewhere(&boss, BACKEND, "Check the menu endpoints.", false)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(level(&first), Ok(Some(AccessLevel::EditFiles)));
+    // ...then, with the person's Bypass there too, at most Auto: Bypass
+    // never crosses to another repository by itself.
+    let mut policy = f
+        .core
+        .project_store()
+        .policy(&first.task.project)
+        .unwrap_or_else(|e| panic!("{e}"));
+    policy.full_access = true;
+    policy.bypass = true;
+    f.core
+        .project_store()
+        .set_policy(&first.task.project, &policy)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let second = f
+        .core
+        .start_task_elsewhere(&boss, BACKEND, "Check /app/user.", false)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(level(&second), Ok(Some(AccessLevel::Auto)));
     // ...and then the person sees a card, so no loop queues tasks unseen.
     let mut rx = f.core.subscribe();
     let core = f.core.clone();
@@ -625,8 +644,116 @@ async fn an_allowed_task_runs_at_the_asking_task_s_level_and_the_card_says_which
         .core
         .sessions()
         .find(&started.task.workers[0].session, |s| s.info().access);
-    assert_eq!(
-        access,
-        Ok(Some(crate::protocol::policy::AccessLevel::EditFiles))
-    );
+    assert_eq!(access, Ok(Some(AccessLevel::EditFiles)));
+}
+
+#[tokio::test]
+async fn a_project_set_to_ask_first_keeps_its_level_for_a_task_another_starts() {
+    let f = fx().await;
+    let docs = ProjectId("p2".into());
+    let mut policy = f
+        .core
+        .project_store()
+        .policy(&docs)
+        .unwrap_or_else(|e| panic!("{e}"));
+    policy.quiet = false;
+    policy.full_access = false;
+    policy.auto = false;
+    f.core
+        .project_store()
+        .set_policy(&docs, &policy)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "check the docs", "access": "work_alone"}});
+    let Response::Orchestration(OrchestrationResponse::Task(task)) = ok(&f.core, start).await
+    else {
+        panic!("no task");
+    };
+    let boss = ToolCaller {
+        session: task
+            .coordinator
+            .clone()
+            .unwrap_or_else(|| panic!("no lead")),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Coordinator,
+    };
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let start = tokio::spawn(async move {
+        core.start_task_elsewhere(&boss, "product-docs", TASK, false)
+            .await
+    });
+    let request = asked(&mut rx).await;
+    assert_eq!(request.input["access"], "ask_first");
+    let sent = call(
+        &f.core,
+        json!({"method": "permissions.answer",
+            "params": {"id": request.id, "decision": "allow"}}),
+    )
+    .await;
+    assert!(sent.is_ok(), "{sent:?}");
+    let started = start
+        .await
+        .unwrap_or_else(|e| panic!("{e}"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(started.task.project, docs);
+    let access = f
+        .core
+        .sessions()
+        .find(&started.task.workers[0].session, |s| s.info().access);
+    assert_eq!(access, Ok(Some(AccessLevel::AskFirst)));
+}
+
+#[tokio::test]
+async fn a_folder_the_person_adds_while_the_card_waits_keeps_its_level() {
+    let f = fx().await;
+    f.wt.put(BACKEND, "main.go", "package main\n");
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let start = tokio::spawn(async move {
+        core.start_task_elsewhere(&lead(), BACKEND, TASK, false)
+            .await
+    });
+    let request = asked(&mut rx).await;
+    assert_eq!(request.input["new_project"], true);
+    // The person adds the folder by hand and sets it to Ask first.
+    let Response::Projects(crate::protocol::projects::ProjectsResponse::Project(added)) = ok(
+        &f.core,
+        json!({"method": "projects.add", "params": {"root": BACKEND}}),
+    )
+    .await
+    else {
+        panic!("no project");
+    };
+    let mut policy = f
+        .core
+        .project_store()
+        .policy(&added.id)
+        .unwrap_or_else(|e| panic!("{e}"));
+    policy.quiet = false;
+    policy.full_access = false;
+    policy.auto = false;
+    f.core
+        .project_store()
+        .set_policy(&added.id, &policy)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let sent = call(
+        &f.core,
+        json!({"method": "permissions.answer",
+            "params": {"id": request.id, "decision": "allow"}}),
+    )
+    .await;
+    assert!(sent.is_ok(), "{sent:?}");
+    let started = start
+        .await
+        .unwrap_or_else(|e| panic!("{e}"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(started.task.project, added.id);
+    let access = f
+        .core
+        .sessions()
+        .find(&started.task.workers[0].session, |s| s.info().access);
+    assert_eq!(access, Ok(Some(AccessLevel::AskFirst)));
+    // The person's project stays.
+    assert!(f.core.project_store().get(&added.id).is_ok());
 }

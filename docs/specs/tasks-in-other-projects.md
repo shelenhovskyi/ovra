@@ -80,11 +80,14 @@ then the backend task's findings never came back to the lead. Owner:
    asking task counts as working in the list (no decision bar). Roles tell the new task's
    prompt to say what to send back.
 9. **The asking task's level.** The new task runs at the access level of
-   the session that started it, at most Auto (the default for new
-   projects), not its project's default, so it asks no other questions
-   than the task the person started; the card names the level. Full
-   access and Bypass never cross to another repository by themselves,
-   nor from a phone's Allow.
+   the session that started it, so it asks no other questions than the
+   task the person started, but never above Auto (the default for new
+   projects) nor above the level its own project gives new tasks: a
+   project the person set to Ask first keeps asking, checked again after
+   the Allow. An asking session with no level gives its project's, at
+   most Auto. The card names the level; after it, the level can only
+   drop. Full access and Bypass never cross to another repository by
+   themselves, nor from a phone's Allow.
    Its questions and approvals also show on the asking project's
    Coordinator page.
 10. **Listed under the asking task.** Unless `separate`, the task carries

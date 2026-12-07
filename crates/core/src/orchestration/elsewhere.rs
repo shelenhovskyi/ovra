@@ -19,7 +19,7 @@ use crate::protocol::audit::DecidedBy;
 use crate::protocol::orchestration::{Serves, Task};
 use crate::protocol::permissions::Decision;
 use crate::protocol::policy::{AccessLevel, PolicyAction};
-use crate::protocol::projects::Project;
+use crate::protocol::projects::{Project, ProjectId};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::ToolCaller;
 use std::path::{Path, PathBuf};
@@ -82,13 +82,18 @@ impl Core {
         // The asking task's level, so the person meets in the new task no
         // other questions than in theirs; at most Auto, the default for new
         // projects: Full access and Bypass never cross to another
-        // repository by themselves (nor from a phone's Allow).
+        // repository by themselves (nor from a phone's Allow). Nor above
+        // the level the person gave that project's new tasks.
         let access = self
             .sessions()
             .find(&caller.session, |s| s.info().access)
             .ok()
             .flatten()
             .map(|level| level.min(AccessLevel::Auto));
+        let access = match &target {
+            Target::Project(project) => at_most_its_own(self, &project.id, access)?,
+            Target::Folder(_) => access,
+        };
         if let Some(level) = access {
             crate::policy::access::check(Some(self), level)?;
         }
@@ -109,6 +114,19 @@ impl Core {
         let (target, added) = match target {
             Target::Project(project) => (project, false),
             Target::Folder(folder) => opened(self, caller, &folder)?,
+        };
+        // Again after the card: a folder just opened takes the level new
+        // projects get, and the person may have lowered a project's (or
+        // added the folder themselves) while the card waited.
+        let access = match at_most_its_own(self, &target.id, access) {
+            Ok(access) => access,
+            Err(error) => {
+                if added {
+                    let _ = self.project_store().remove(&target.id);
+                    self.projects_changed_for_task();
+                }
+                return Err(error);
+            }
         };
         let allowed = if by_rule {
             "a rule or the access level the person chose allowed it"
@@ -516,6 +534,17 @@ async fn approved(
     Err(forbidden(format!(
         "the person did not allow a task in {name}{why}; nothing was started"
     )))
+}
+
+/// `access` lowered to the level the person gave `project`'s new tasks;
+/// with none (the asker has no level), that level, at most Auto.
+fn at_most_its_own(
+    core: &Core,
+    project: &ProjectId,
+    access: Option<AccessLevel>,
+) -> Result<Option<AccessLevel>> {
+    let own = crate::policy::access::level(&core.project_store().policy(project)?);
+    Ok(Some(access.unwrap_or(AccessLevel::Auto).min(own)))
 }
 
 /// A session changed state: if it is a task an agent started elsewhere
