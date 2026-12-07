@@ -102,7 +102,9 @@ function components(query, maxDepth) {
     const at = text(place) ? ` (${cut(place, 120)})` : "";
     // Control characters would cost six bytes each as JSON: spaces instead.
     // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what it removes.
-    const line = cut(`${head}${at}${propsOf(props)}`.replace(/[\u0000-\u001f\u007f]/g, " "), LINE);
+    const raw = `${head}${at}${propsOf(props)}`.replace(/[\u0000-\u001f\u007f]/g, " ");
+    // Well formed before it is costed: a lone half becomes 3 bytes.
+    const line = cut(raw, LINE).toWellFormed();
     const size = cost(line) + 2;
     if (bytes + size > MAX_BYTES) {
       full = true;

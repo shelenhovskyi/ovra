@@ -918,8 +918,10 @@ at.child = leaf;
 document.getElementById("deep")["__reactFiber$y"] = leaf;
 // Names that cost more as JSON than they look: CJK, control characters,
 // and an emoji where a cut falls.
-const wide = { $options: { name: "\u5168".repeat(70) + "\u0001\u0002" }, $props: { s: "a".repeat(36) + "\ud83d\ude00tail" }, $children: [] };
+const wide = { $options: { name: "\u5168".repeat(70) + "\u0001\u0002" }, $props: { s: "a".repeat(35) + "\ud83d\ude00tail" }, $children: [] };
 kids.unshift({ $options: { name: "Wide" }, $children: Array.from({ length: 900 }, () => ({ ...wide })) });
+const lone = { $options: { name: "\udc00".repeat(80) }, $children: [] };
+kids.unshift({ $options: { name: "Lone halves" }, $children: Array.from({ length: 100 }, () => ({ ...lone })) });
 </script>"#;
 
 #[tokio::test(flavor = "multi_thread")]
@@ -968,7 +970,7 @@ async fn the_real_chromium_component_reader_holds_against_a_hostile_page() {
         "{}",
         all.chars().rev().take(200).collect::<String>()
     );
-    assert!(all.contains("a...") && !all.contains('\u{1}'));
+    assert!(all.contains("aa...") && !all.contains("a\u{FFFD}") && !all.contains('\u{1}'));
     let needle = browser
         .eval(&page, read("needle", 100))
         .await

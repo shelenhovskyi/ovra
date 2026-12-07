@@ -683,3 +683,17 @@ async fn the_component_tree_is_a_fixed_script_guarded_as_one() {
     let refused = running.await.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Forbidden));
 }
+
+#[tokio::test]
+async fn a_component_list_that_does_not_parse_is_an_error() {
+    let f = fx(true).await;
+    ready_web(&f).await;
+    let me = caller("s1");
+    let page = open(&f.core, "http://localhost:5173/").await;
+    let page = page.unwrap_or_else(|e| panic!("{e}")).id;
+    let read = f
+        .core
+        .browser_components(&me, &page, Some("unreadable"), 5)
+        .await;
+    assert_eq!(read.err().map(|e| e.code), Some(ErrorCode::Internal));
+}

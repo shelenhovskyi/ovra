@@ -514,8 +514,13 @@ impl Browser for FakeBrowser {
         let answer = if script.starts_with("throw") {
             Err(ProtocolError::new(ErrorCode::BadRequest, script.clone()))
         } else if script.starts_with("// The page's component tree") {
-            // `browser_components`' script answers a string.
-            Ok(r#""react\nApp""#.to_owned())
+            // `browser_components`' script answers a string, unless asked
+            // for "unreadable".
+            Ok(if script.contains(r#"components("unreadable""#) {
+                "not json".to_owned()
+            } else {
+                r#""react\nApp""#.to_owned()
+            })
         } else {
             Ok(script.len().to_string())
         };
