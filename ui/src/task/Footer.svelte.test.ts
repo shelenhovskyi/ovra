@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
+import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { browserPicks } from "../browser/picks.svelte";
@@ -9,8 +10,10 @@ import { change, review } from "../inbox/fake-review";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { CoreError } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
+import { handleOpenTerminalIn, type OpenIn } from "../terminal/open-in";
 import { RESULT_MS } from "./footer";
 import { SheetFooter } from "./sheet-footer.svelte";
+import { CHECK_MS } from "./sign-in.svelte";
 import TestHost from "./TestHost.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -609,4 +612,73 @@ it("offers no Apply for a settings request once its task stopped", async () => {
   apply?.click();
   await settle();
   expect(core.sent("netproxy.set_allowlist")).toHaveLength(0);
+});
+
+it("signs a signed-out task in with one press: a terminal runs Claude's own sign-in, no command to copy", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix it", { state: "idle" });
+  core.transcripts.set("s1", [
+    { kind: "user_text", text: "Fix it", from: "person" },
+    { kind: "error", message: "Invalid API key · Please run /login" },
+  ]);
+  const [own] = core.accounts;
+  if (own) own.setup = { ...own.setup, state: { state: "signed_out" } };
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  await agentSessions(core).show("p1");
+  await agentSessions(core).loadTranscript("s1");
+  await claudeAccounts(core).load("p1");
+  const opened: [string, OpenIn | undefined][] = [];
+  const stop = handleOpenTerminalIn((cwd, more) => void opened.push([cwd, more]));
+  vi.useFakeTimers();
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+
+  const card = document.querySelector("[data-testid=task-signed-out]");
+  expect(card?.textContent).not.toContain("Copy");
+  const button = [...(card?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Sign in");
+  button?.click();
+  await settle();
+  stop();
+  expect(opened).toEqual([["", { run: "claude auth login" }]]);
+  expect(workspace.side).toMatchObject({ open: true, tab: "terminal" });
+  expect(button?.textContent).toBe("Waiting for sign-in…");
+});
+
+it("stops waiting for a sign-in once the person starts the task again with another account", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix it", { state: "idle" });
+  core.transcripts.set("s1", [
+    { kind: "user_text", text: "Fix it", from: "person" },
+    { kind: "error", message: "Invalid API key · Please run /login" },
+  ]);
+  const [own] = core.accounts;
+  if (own) own.setup = { ...own.setup, state: { state: "signed_out" } };
+  core.accounts.push({
+    account: { provider: "claude", id: "work", name: "Work", config_dir: "/home/me/.claude-work" },
+    setup: { ...core.setup },
+  });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  await agentSessions(core).show("p1");
+  await agentSessions(core).loadTranscript("s1");
+  await claudeAccounts(core).load("p1");
+  const stop = handleOpenTerminalIn(() => {});
+  vi.useFakeTimers();
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+  const buttons = () => [...document.querySelectorAll<HTMLButtonElement>("[data-testid=task-signed-out] button")];
+  buttons()
+    .find((b) => b.textContent === "Sign in")
+    ?.click();
+  await settle();
+  buttons()
+    .find((b) => b.textContent === "Use Work")
+    ?.click();
+  await settle();
+  stop();
+  // The default account signs in later: the request the other account took is not sent again.
+  if (own) own.setup = { ...own.setup, state: { state: "ready" } };
+  await settle(CHECK_MS * 2);
+  expect(core.sent("agents.send")).toEqual([]);
 });

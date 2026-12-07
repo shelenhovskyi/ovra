@@ -11,7 +11,6 @@ import PlanBar from "../agents/PlanBar.svelte";
 import { taskPrompt } from "../agents/report";
 import { agentSessions } from "../agents/sessions.svelte";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
-import { signInCommand } from "../agents/setup/claude-texts";
 import WorkerSetup from "../agents/WorkerSetup.svelte";
 import ApprovalBox from "../approvals/ApprovalBox.svelte";
 import { runsIn } from "../approvals/runs-in";
@@ -28,11 +27,13 @@ import type { OpenReview } from "../review/open-review.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { sidePick } from "../side/pick.svelte";
+import { openTerminalIn } from "../terminal/open-in";
 import Composer from "./Composer.svelte";
 import { DECIDES, ENDED, type FooterKind, RESULT_MS, WITH_COMPOSER } from "./footer";
 import type { OpenTask } from "./open-task.svelte";
 import PartsAsk from "./PartsAsk.svelte";
 import type { SheetFooter } from "./sheet-footer.svelte";
+import { SignIn } from "./sign-in.svelte";
 
 let {
   task,
@@ -55,6 +56,17 @@ const { transport, workspace } = useOvra();
 const sessions = agentSessions(transport);
 const boards = taskBoards(transport);
 const accounts = claudeAccounts(transport);
+// A signed-out account signs in with one press, and the task goes on by itself.
+const signIn = new SignIn(accounts, (command) => {
+  openTerminalIn("", { run: command });
+  workspace.setSide({ open: true, tab: "terminal", scope: "project" });
+});
+// The wait belongs to the task and the card it was pressed on: another task, or the card gone, ends it.
+$effect(() => {
+  void session.id;
+  void box.kind;
+  return () => signIn.stop();
+});
 
 let composer = $state<Composer>();
 let answer = $state("");
@@ -196,10 +208,6 @@ async function reply(entry: BoardEntry, text: string): Promise<void> {
       else land();
     });
   }
-}
-
-function copy(value: string): void {
-  navigator.clipboard?.writeText(value).catch(() => {});
 }
 </script>
 
@@ -359,22 +367,32 @@ function copy(value: string): void {
         onanswer={resultLine}
       />
     {:else if box.kind === "signed-out"}
-      {@const command = signInCommand(accounts.state(session.account)?.account.config_dir ?? null)}
       <div class="card" role="alert" data-testid="task-signed-out">
         <p class="ask">{accounts.name(session.account)} account signed out</p>
-        {#if task.fallback}
-          {@const use = task.fallback.account}
-          <span class="buttons">
-            <button type="button" class="btn primary" disabled={task.busy} onclick={() => again(use.id)}
-              >Use {use.name}</button
+        <span class="buttons">
+          {#if task.fallback}
+            {@const use = task.fallback.account}
+            <button type="button" class="btn primary" disabled={task.busy} onclick={() => {
+                signIn.stop();
+                again(use.id);
+              }}>Use {use.name}</button
             >
-          </span>
-        {/if}
-        <p class="line">{task.fallback ? "Or sign in" : "Sign in"} from a terminal, then send your message again:</p>
-        <p class="command">
-          <code>{command}</code>
-          <button type="button" class="btn quiet sm" onclick={() => copy(command)}>Copy</button>
-        </p>
+          {/if}
+          <button
+            type="button"
+            class="btn"
+            class:primary={!task.fallback}
+            title={signIn.command(session.account) ?? undefined}
+            aria-disabled={signIn.busy}
+            onclick={() => {
+              // The send is taken at the press, so a wait never sends another task's request.
+              const goOn = task.askAgain;
+              void signIn.start(session.account, () => goOn?.());
+            }}
+            >{signIn.busy ? "Waiting for sign-in…" : "Sign in"}</button
+          >
+        </span>
+        {#if signIn.error}<p class="line" role="alert">{signIn.error}</p>{/if}
       </div>
     {:else if box.kind === "setup-failed" && failedSetup}
       <WorkerSetup session={failedSetup.id} setup={failedSetup.setup} />
@@ -597,8 +615,7 @@ function copy(value: string): void {
     }
   }
   .ask,
-  .line,
-  .command {
+  .line {
     margin: 0;
   }
   .ask {
@@ -607,12 +624,6 @@ function copy(value: string): void {
   .line {
     font: var(--t-small);
     color: var(--text-2);
-  }
-  .command {
-    display: flex;
-    align-items: center;
-    gap: var(--btn-gap);
-    font: var(--t-small);
   }
   .buttons {
     display: flex;

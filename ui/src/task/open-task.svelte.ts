@@ -436,15 +436,18 @@ export class OpenTask {
   });
 
   /** Retry on the error that ended the turn: the last request again, as a reply or by resuming. */
-  readonly retryTurn = $derived.by(() => {
+  readonly retryTurn = $derived(this.signedOut ? undefined : this.askAgain);
+
+  /** The last request again, as a reply or by resuming: also once a signed-out account is signed in. */
+  get askAgain(): (() => void) | undefined {
     const id = this.current?.id;
     const body = this.lastAsk;
-    if (!id || !body || this.signedOut || this.busy) return undefined;
+    if (!id || !body || this.busy) return undefined;
     const { sessions } = this.#d;
     if (this.canReply) return () => void this.run(() => sessions.send(id, body));
     if (this.current?.resumable) return () => void this.run(() => sessions.resume(id, body));
     return undefined;
-  });
+  }
 
   /**
    * Going back to an earlier turn (`docs/specs/checkpoints.md`): for direct

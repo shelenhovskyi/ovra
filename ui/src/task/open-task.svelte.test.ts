@@ -13,6 +13,7 @@ import type { AgentStatus } from "../lib/protocol";
 import { MAX_QUEUED } from "../lib/protocol/agents";
 import { taskCommands } from "./commands.svelte";
 import { OpenTask, partSetup } from "./open-task.svelte";
+import { CHECK_MS, GIVE_UP_MS, SignIn } from "./sign-in.svelte";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -246,6 +247,69 @@ it("says the account is signed out, offers another signed-in one, and no retry",
   expect(task.signedOut).toBe("Invalid API key · Please run /login");
   expect(task.fallback?.account.id).toBe("work");
   expect(task.retryTurn).toBeUndefined();
+});
+
+/** A task whose default account signed out, with the person's last request. */
+async function signedOut(state: "signed_out" | "signed_out_in_sandbox") {
+  const core = session({ state: "idle" });
+  core.transcripts.set("s1", [
+    { kind: "user_text", text: "Fix it", from: "person" },
+    { kind: "error", message: "Invalid API key · Please run /login" },
+  ]);
+  const [own] = core.accounts;
+  if (own) own.setup = { ...own.setup, state: { state } };
+  const opened = await openTask(core);
+  await claudeAccounts(core).load("p1");
+  return { core, ...opened };
+}
+
+it("signs in with one press in a terminal, then asks the last request again by itself", async () => {
+  const { core, task } = await signedOut("signed_out");
+  const terminal = vi.fn();
+  const signIn = new SignIn(claudeAccounts(core), terminal);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    expect(signIn.command(null)).toBe("claude auth login");
+    void signIn.start(null, () => task.askAgain?.());
+    expect(terminal).toHaveBeenCalledWith("claude auth login");
+    expect(signIn.busy).toBe(true);
+    // Not signed in yet: Ovra checks again and waits.
+    await vi.advanceTimersByTimeAsync(CHECK_MS);
+    expect(core.sent("agents.send")).toEqual([]);
+    const [own] = core.accounts;
+    if (own) own.setup = { ...own.setup, state: { state: "ready" } };
+    await vi.advanceTimersByTimeAsync(CHECK_MS);
+    await settle();
+    expect(signIn.busy).toBe(false);
+    expect(core.sent("agents.send").map((c) => c.params.text)).toEqual(["Fix it"]);
+  } finally {
+    signIn.stop();
+    vi.useRealTimers();
+  }
+});
+
+it("gives up checking after ten minutes, and signs a sandboxed account in through Ovra", async () => {
+  const { core, task } = await signedOut("signed_out");
+  const signIn = new SignIn(claudeAccounts(core), () => {});
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    void signIn.start(null, () => task.askAgain?.());
+    await vi.advanceTimersByTimeAsync(GIVE_UP_MS + CHECK_MS);
+    expect(signIn.busy).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(core.sent("agents.send")).toEqual([]);
+
+  const sandboxed = await signedOut("signed_out_in_sandbox");
+  const terminal = vi.fn();
+  const inOvra = new SignIn(claudeAccounts(sandboxed.core), terminal);
+  expect(inOvra.command(null)).toBeNull();
+  await inOvra.start(null, () => sandboxed.task.askAgain?.());
+  await settle();
+  expect(terminal).not.toHaveBeenCalled();
+  expect(sandboxed.core.sent("agents.sign_in").map((c) => c.params)).toEqual([{ account: "default" }]);
+  expect(sandboxed.core.sent("agents.send").map((c) => c.params.text)).toEqual(["Fix it"]);
 });
 
 /** A direct session with two turns to go back to. */
