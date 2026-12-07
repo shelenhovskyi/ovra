@@ -8,6 +8,6 @@
     "build": "astro build"
   },
   "devDependencies": {
-    "astro": "7.4.13"
+    "astro": "7.4.14"
   }
 }
