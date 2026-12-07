@@ -1433,3 +1433,56 @@ fn touches_become_steps_of_one_finger() {
     };
     assert_eq!(steps(&typed), None);
 }
+
+/// Only AXe helpers written as Ovra writes them, and left to launchd by
+/// an Ovra that quit, are ended at start.
+#[test]
+fn finds_only_ovras_left_behind_axe_helpers() {
+    let ps = format!(
+        "  101     1 /opt/homebrew/bin/axe serve --udid {ID}\n\
+         \x20 102     1 /opt/homebrew/bin/axe stream-video --udid {ID} --format raw --fps 30\n\
+         \x20 103   900 /opt/homebrew/bin/axe serve --udid {ID}\n\
+         \x20 104     1 /opt/homebrew/bin/axe stream-video --udid {ID} --format mjpeg --fps 30\n\
+         \x20 105     1 /opt/homebrew/bin/axe hid-broker --selected --udid {ID}\n\
+         \x20 106     1 /usr/bin/python3 axe serve --udid {ID}\n\
+         \x20 107     1 axe serve --udid {ID}\n"
+    );
+    assert_eq!(super::reap::left_behind(&ps), ["101", "102", "107"]);
+}
+
+/// A stream that stops sending (AXe hung) is ended, and the next frame
+/// asked for starts a new one.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_silent_stream_is_ended_and_started_again() {
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::time::{Duration, Instant};
+
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let axe = dir.path().join("axe");
+    let count = dir.path().join("count");
+    let body = format!(
+        "#!/bin/sh\necho x >> '{}'\n{}\nexec sleep 5\n",
+        count.display(),
+        raw_frame(9, 19)
+    );
+    std::fs::write(&axe, body).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::set_permissions(&axe, std::fs::Permissions::from_mode(0o755))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let streams = super::stream::Streams::with_silent(Duration::from_millis(100));
+    let started = || {
+        std::fs::read_to_string(&count)
+            .unwrap_or_default()
+            .lines()
+            .count()
+    };
+    assert!(streams.frame(&axe, &id(), 0).await.is_some());
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while started() < 2 && Instant::now() < deadline {
+        // Each ask after the first frame waits for a newer one, then the
+        // stream is found ended and a new one starts.
+        let _ = streams.frame(&axe, &id(), 1).await;
+    }
+    assert_eq!(started(), 2);
+    streams.forget(&id());
+}

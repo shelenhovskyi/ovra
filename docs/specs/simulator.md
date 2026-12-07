@@ -59,6 +59,12 @@ version.
   when that path cannot be reached (another Xcode, no SimulatorKit) do
   they go through AXe, and only then is AXe's input kept warm. Keys and
   text stay with AXe (Xcode 27 takes no keyboard input from that client).
+- AXe helpers are Ovra's to end: a stream that sends nothing for 5 s is
+  ended (AXe sends frames also on a still screen) and the next ask starts
+  a new one; at the tab's first use, `axe serve` and `axe stream-video`
+  that an earlier Ovra left to launchd (parent 1, exactly Ovra's command
+  lines) are killed, as they hold the device ("Another AXe command is
+  using the simulator") and can hang its shutdown.
 - `simulator.window {device}` -> ok: the running device in Simulator.app.
 - `simulator.install_axe {}` -> ok once AXe installed by the person's
   Homebrew starts; an error saying why otherwise.

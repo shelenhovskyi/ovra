@@ -22,7 +22,7 @@ use tokio::process::{Child, ChildStdout, Command};
 use tokio::sync::watch;
 
 /// The most frames a second AXe is asked for (an upper limit to it).
-const FPS: &str = "30";
+pub(crate) const FPS: &str = "30";
 /// A stream no frame was asked of for this long stops: the tab closed or
 /// the window hides.
 const IDLE: Duration = Duration::from_secs(3);
@@ -35,6 +35,9 @@ const FIRST: Duration = Duration::from_secs(2);
 /// After a stream ended without a frame, the device goes without one this
 /// long instead of starting one for every frame.
 const RETRY_AFTER: Duration = Duration::from_secs(30);
+/// AXe sends frames also while nothing moves; a stream that sent none for
+/// this long hangs and is ended (the next ask starts a new one).
+const SILENT: Duration = Duration::from_secs(5);
 /// A bigger frame is not a frame: the stream is read no further.
 const MAX_FRAME: usize = 16 << 20;
 
@@ -54,6 +57,8 @@ struct Stream {
     asked: Mutex<Instant>,
     /// When it started.
     started: Instant,
+    /// When AXe last sent a frame, the same picture again included.
+    heard: Mutex<Instant>,
     /// Set when its process ended or is to end.
     ended: Arc<AtomicBool>,
 }
@@ -66,12 +71,27 @@ struct Slot {
 }
 
 /// One stream per device, started by the first frame asked for.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Streams {
     slots: Mutex<HashMap<DeviceId, Slot>>,
+    /// A stream silent this long is ended ([`SILENT`]).
+    silent: Duration,
+}
+
+impl Default for Streams {
+    fn default() -> Self {
+        Self::with_silent(SILENT)
+    }
 }
 
 impl Streams {
+    pub(crate) fn with_silent(silent: Duration) -> Self {
+        Self {
+            slots: Mutex::default(),
+            silent,
+        }
+    }
+
     /// A frame of `device` newer than `after` from `axe`'s stream, waiting
     /// up to [`WAIT`] for one; the latest again when none came. `None`
     /// when there is no stream or it has sent nothing yet.
@@ -138,7 +158,7 @@ impl Streams {
         if slot.failed.is_some_and(|at| at.elapsed() < RETRY_AFTER) {
             return None;
         }
-        let stream = start(axe, device)?;
+        let stream = start(axe, device, self.silent)?;
         slot.stream = Some(stream.clone());
         Some(stream)
     }
@@ -156,7 +176,7 @@ fn shown(frame: &Frame) -> SimFrame {
 
 /// Starts `axe stream-video` for `device` and the tasks that read it and
 /// stop it once no frame is asked for.
-fn start(axe: &Path, device: &DeviceId) -> Option<Arc<Stream>> {
+fn start(axe: &Path, device: &DeviceId, silent: Duration) -> Option<Arc<Stream>> {
     let path: OsString = ovra_core::child_path::absolute(std::env::var_os("PATH"));
     let mut child = Command::new(axe)
         .args(args(device))
@@ -173,10 +193,11 @@ fn start(axe: &Path, device: &DeviceId) -> Option<Arc<Stream>> {
         latest: watch::Sender::new(None),
         asked: Mutex::new(Instant::now()),
         started: Instant::now(),
+        heard: Mutex::new(Instant::now()),
         ended: Arc::new(AtomicBool::new(false)),
     });
     tokio::spawn(read(out, stream.clone()));
-    tokio::spawn(watch_idle(child, stream.clone()));
+    tokio::spawn(watch_idle(child, stream.clone(), silent));
     Some(stream)
 }
 
@@ -214,6 +235,7 @@ async fn read(mut out: ChildStdout, stream: Arc<Stream>) {
         if out.read_exact(&mut jpeg).await.is_err() {
             break;
         }
+        *stream.heard.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
         if jpeg == last {
             continue;
         }
@@ -237,12 +259,12 @@ async fn read(mut out: ChildStdout, stream: Arc<Stream>) {
 }
 
 /// Ends the process once frames are no longer asked for, the stream was
-/// forgotten or it ended by itself.
-async fn watch_idle(mut child: Child, stream: Arc<Stream>) {
+/// forgotten, it ended by itself or it hangs (nothing for [`SILENT`]).
+async fn watch_idle(mut child: Child, stream: Arc<Stream>, silent: Duration) {
     loop {
         tokio::select! {
             _ = child.wait() => break,
-            () = tokio::time::sleep(Duration::from_millis(500)) => {}
+            () = tokio::time::sleep(Duration::from_millis(500).min(silent)) => {}
         }
         let idle = stream
             .asked
@@ -250,7 +272,13 @@ async fn watch_idle(mut child: Child, stream: Arc<Stream>) {
             .unwrap_or_else(PoisonError::into_inner)
             .elapsed()
             >= IDLE;
-        if idle || stream.ended.load(Ordering::Relaxed) {
+        let silent = stream
+            .heard
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .elapsed()
+            >= silent;
+        if idle || silent || stream.ended.load(Ordering::Relaxed) {
             break;
         }
     }

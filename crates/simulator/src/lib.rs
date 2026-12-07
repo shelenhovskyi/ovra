@@ -9,6 +9,7 @@ mod hid;
 mod look;
 mod parse;
 mod profile;
+mod reap;
 mod serve;
 mod stream;
 mod touch;
@@ -34,7 +35,7 @@ use tokio::io::AsyncWriteExt as _;
 use tokio::process::Command;
 
 /// The system's `ps`, at its fixed place.
-const PS: &str = "/bin/ps";
+pub(crate) const PS: &str = "/bin/ps";
 /// Xcode's own launcher, at its fixed place.
 const XCRUN: &str = "/usr/bin/xcrun";
 /// Says which Xcode is in use.
@@ -105,6 +106,8 @@ pub struct XcodeSimulators {
     warm: warm::Warm,
     /// Touches straight through SimulatorKit, AXe's path the fallback.
     hid: hid::Hid,
+    /// Set once AXe helpers an earlier Ovra left running were looked for.
+    reaped: std::sync::Once,
 }
 
 impl XcodeSimulators {
@@ -342,6 +345,13 @@ impl Simulators for XcodeSimulators {
     fn frame<'a>(&'a self, device: &'a DeviceId, after: u64) -> BoxFuture<'a, Result<SimFrame>> {
         Box::pin(async move {
             if let Some(axe) = self.working_axe().await {
+                // Before this Ovra's first helper: an earlier one's would
+                // refuse it the device.
+                let mut first = false;
+                self.reaped.call_once(|| first = true);
+                if first {
+                    reap::reap().await;
+                }
                 // Only AXe's input waits after a pause; touches that go
                 // straight through SimulatorKit need no warming.
                 if !self.hid.works(device) {
