@@ -11,6 +11,7 @@ check:
     cargo clippy --workspace --exclude ovra-app --all-targets --all-features -- -D warnings
     scripts/check-english.sh
     python3 scripts/check_crate_graph.py
+    python3 scripts/check_case_names.py
     python3 scripts/check_spacing.py
     pnpm exec biome check .
     pnpm --filter @ovra/ui check
