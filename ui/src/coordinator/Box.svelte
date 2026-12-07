@@ -22,6 +22,7 @@ import type { How } from "../home/new-task.svelte";
 import Popover from "../kit/Popover.svelte";
 import RunSettings from "../levels/RunSettings.svelte";
 import type { AgentKind, Project, SessionId } from "../lib/protocol";
+import { ProjectPolicy } from "../policy/policy.svelte";
 import { settings as settingsPane } from "../settings/panes.svelte";
 import { settingsWindow } from "../settings/window.svelte";
 import { useOvra } from "../shell/context";
@@ -90,6 +91,39 @@ const HOW: Way[] = [
   { id: "research", label: "Research only", line: "Reads, changes nothing", icon: "search" },
 ];
 
+/** Whether the chosen agent works in the folder: held by Ovra's rules, or only once the project allows it. */
+const canFolder = $derived.by(() => {
+  const can = agents.info(composer.agent)?.capabilities;
+  return { enforced: can?.enforced_policy === true, whenAllowed: can?.folder_when_allowed === true };
+});
+/** The project's switch for agents Ovra's rules do not hold (`AgentsInFolder`), read only when it matters. */
+const policy = new ProjectPolicy(transport);
+$effect(() => () => policy.dispose());
+const folderSwitch = $derived(
+  composer.agent !== "claude" && composer.runs === "folder" && !canFolder.enforced && canFolder.whenAllowed,
+);
+$effect(() => {
+  if (folderSwitch && policy.project !== project.id) void policy.show(project.id);
+});
+/** The folder waits for the person's yes: the agent there follows only its own asking. */
+const folderAsk = $derived(
+  folderSwitch &&
+    policy.project === project.id &&
+    policy.rules !== null &&
+    !policy.rules.some((r) => r.tool === "AgentsInFolder" && r.action === "auto"),
+);
+let folderError = $state<string | null>(null);
+
+async function allowFolder(): Promise<void> {
+  const rules = policy.rules ?? [];
+  folderError = null;
+  try {
+    await policy.save([...rules, { tool: "AgentsInFolder", action: "auto" }], rules);
+  } catch (err) {
+    folderError = errorText(err);
+  }
+}
+
 /** The ways the chosen agent can run: only Claude coordinates and researches. */
 const ways = $derived(
   HOW.filter(
@@ -97,7 +131,7 @@ const ways = $derived(
       (h.id !== "coordinator" || composer.repos.length === 0) &&
       (composer.agent === "claude" ||
         h.id === "solo" ||
-        (h.id === "folder" && agents.info(composer.agent)?.capabilities.enforced_policy === true)),
+        (h.id === "folder" && (canFolder.enforced || canFolder.whenAllowed))),
   ),
 );
 const way = $derived(HOW.find((h) => h.id === composer.runs) ?? COORDINATOR);
@@ -165,6 +199,7 @@ async function runCommand(): Promise<void> {
 
 async function start(): Promise<void> {
   if (command !== null) return runCommand();
+  if (folderAsk) return;
   const title = composer.text.trim().split("\n")[0] ?? "";
   // "" when the Coordinator was told: it answers or starts a task itself.
   const session = await composer.start();
@@ -249,6 +284,14 @@ export function focus(): void {
         (commandRuns
           ? "Another command runs here: stop it or wait for it."
           : "Runs in the project's folder.")}
+    </p>
+  {:else if folderAsk}
+    <p class="note" role={folderError ? "alert" : undefined}>
+      <span
+        >{folderError ??
+          `In your folder ${agents.name(composer.agent)} follows only its own asking, not Ovra's rules.`}</span
+      >
+      <button type="button" class="btn sm" onclick={() => void allowFolder()}>Allow in this project</button>
     </p>
   {:else if blocker}
     <p class="note">
@@ -423,7 +466,7 @@ export function focus(): void {
     </div>
     <SeesToggle />
     {#if composer.agent === "claude"}<RunSettings {composer} />{/if}
-    <button type="submit" class="btn primary" disabled={!composer.canStart}>Start</button>
+    <button type="submit" class="btn primary" disabled={!composer.canStart || folderAsk}>Start</button>
     {/if}
   </div>
 </form>

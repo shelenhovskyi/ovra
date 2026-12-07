@@ -42,6 +42,7 @@ pub(crate) const CAPABILITIES: Capabilities = Capabilities {
     billing: false,
     accounts: true,
     images: false,
+    folder_when_allowed: false,
 };
 
 /// How long Claude may take to run its first hook. It is the proof that

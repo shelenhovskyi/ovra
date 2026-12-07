@@ -68,9 +68,9 @@ pub(crate) use answer::ask as answer_once;
 pub(crate) use answer::{branch as coordinator_branch, converse as coordinator_converse};
 pub(crate) use permissions::Permissions;
 pub(crate) use requests::{
-    Ctx, INTERRUPTED_NOTE, NewSession, Parts, agents as handle_agents, can_plan_first, check_model,
-    check_text, permissions as handle_permissions, profile, resume, sees_images, send, start,
-    start_queued, stop, stop_project, trust,
+    AGENTS_IN_FOLDER, Ctx, INTERRUPTED_NOTE, NewSession, Parts, agents as handle_agents,
+    can_plan_first, check_model, check_text, permissions as handle_permissions, profile, resume,
+    sees_images, send, start, start_queued, stop, stop_project, trust,
 };
 pub(crate) use transcript::MAX_TEXT_BYTES;
 pub(crate) use usage::plan as plan_usage;

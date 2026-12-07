@@ -19,6 +19,7 @@ export const KNOWN_TOOLS = [
   "StartTask",
   "PublicLink",
   "DatabaseChanges",
+  "AgentsInFolder",
   ...FOLDER_TOOLS,
 ];
 
@@ -100,6 +101,8 @@ export function matchHint(tool: string): string {
     return "Another project's folder, by its full path. Auto lets this project's agents start tasks there without asking; each task still works in its own copy and waits for your Keep.";
   if (name === "PublicLink")
     return "Takes no match: the rule covers every server of the project. Auto lets agents open public links without asking; anyone with a link reaches its server until it closes.";
+  if (name === "AgentsInFolder")
+    return "Takes no match. Auto lets agents that Ovra's rules do not hold, such as Gemini and Codex on a Mac without the sandbox, work in your folder; there only their own asking holds them.";
   if (name === "DatabaseChanges")
     return "One remote database as Ovra shows it, such as postgres://app@db.example.com:5432/app. Auto lets agents read and change it without asking; Deny refuses agents that database.";
   if (FOLDER_TOOLS.includes(name))

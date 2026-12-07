@@ -49,6 +49,8 @@ export type Capabilities = {
   accounts: boolean;
   /** Sees images sent with a message (pasted screenshots). */
   images: boolean;
+  /** Without `enforced_policy`, still works in the project's folder once the project's `AgentsInFolder` rule lets it. */
+  folder_when_allowed?: boolean;
 };
 
 /** ADR 0005: `direct` works in the main checkout, `isolated` in a worktree (phase 3). */

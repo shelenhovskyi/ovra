@@ -854,6 +854,12 @@ fn what_acp_sessions_cannot_do_is_refused() {
         unsupported(&fake, &direct, true),
         Some("work in the project's folder without a sandbox; it works on its own copy")
     );
+    // The project's switch let it work there: the core says so.
+    let allowed = AgentSpec {
+        outside_sandbox: true,
+        ..direct
+    };
+    assert_eq!(unsupported(&fake, &allowed, true), None);
     let refused: Vec<_> = [research, tools, resume, account, repos]
         .iter()
         .map(|spec| unsupported(&fake, spec, false))

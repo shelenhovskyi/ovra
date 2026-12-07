@@ -55,6 +55,14 @@ macOS sandbox (see "Open question").
    no direct session; one without `ide_tools` and `read_only_role` no
    coordinator; research and other accounts only where the capabilities
    say so. Each refusal names the provider and what to do instead.
+   Exception (2026-12-07, owner's pick): where agents run without a
+   sandbox (a Mac with its sandbox off), an ACP provider reports
+   `folder_when_allowed`, and a direct session starts once the project's
+   switch is on: the `AgentsInFolder` auto rule, which the task box turns
+   on with "Allow in this project" beside the sentence that only the
+   agent's own asking holds it there. The core then starts it with
+   `outside_sandbox`. Linux and Windows wait: there Claude's sign-in is a
+   plain file such an agent could read.
 3. **One agent in its own copy.** `orchestration.start` takes `agent`
    (default `claude`) and `solo`: a solo task has no coordinator and one
    worker, `agent`, started at once in a worktree on branch

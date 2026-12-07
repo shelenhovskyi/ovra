@@ -818,7 +818,7 @@ fn alive(
 /// a read-only role it does not coordinate, and without accounts it runs
 /// only with its own default sign-in.
 /// `terminal`: whether the session starts in a terminal.
-fn check_can(ctx: &Ctx<'_>, asked: Asked<'_>, terminal: bool) -> Result<()> {
+fn check_can(ctx: &Ctx<'_>, project: &ProjectId, asked: Asked<'_>, terminal: bool) -> Result<()> {
     // Claude in the cloud is not a provider of its own: the core runs a
     // worker part through the person's `claude --cloud` (ADR 0035).
     if asked.agent == AgentKind::ClaudeCloud {
@@ -828,6 +828,7 @@ fn check_can(ctx: &Ctx<'_>, asked: Asked<'_>, terminal: bool) -> Result<()> {
         return if part {
             check_can(
                 ctx,
+                project,
                 Asked {
                     agent: AgentKind::Claude,
                     ..asked
@@ -860,11 +861,21 @@ fn check_can(ctx: &Ctx<'_>, asked: Asked<'_>, terminal: bool) -> Result<()> {
             ));
         }
         (SessionMode::Direct, Some(ToolRole::Coordinator)) => {}
-        (SessionMode::Direct, _) if !can.enforced_policy => {
-            return refused(format!(
-                "{name} works only in its own copy of the project, because Ovra cannot enforce \
-                 its rules there; choose Separate copy"
-            ));
+        (SessionMode::Direct, _)
+            if !can.enforced_policy
+                && !(can.folder_when_allowed && folder_allowed(ctx.projects, project)) =>
+        {
+            return refused(if can.folder_when_allowed {
+                format!(
+                    "{name} works in your folder only once you allow it for this project: \
+                     only its own asking holds it there, not Ovra's rules"
+                )
+            } else {
+                format!(
+                    "{name} works only in its own copy of the project, because Ovra cannot \
+                     enforce its rules there; choose Separate copy"
+                )
+            });
         }
         // Only in a worker's own copy, which it cannot write: never the
         // main checkout (`docs/specs/second-opinion.md`).
@@ -882,6 +893,27 @@ fn check_can(ctx: &Ctx<'_>, asked: Asked<'_>, terminal: bool) -> Result<()> {
     }
     Ok(())
 }
+
+/// The project's switch "Let other agents work in the folder": an
+/// `AgentsInFolder` auto rule and no deny rule (item 12 of the 2026-12-07
+/// list; `docs/specs/more-agents.md`).
+pub(crate) fn folder_allowed(projects: &dyn ProjectStore, project: &ProjectId) -> bool {
+    let rules = projects
+        .policy(project)
+        .map(|p| p.rules)
+        .unwrap_or_default();
+    let has = |action| {
+        rules
+            .iter()
+            .any(|r| r.tool == AGENTS_IN_FOLDER && r.action == action)
+    };
+    has(crate::protocol::policy::PolicyAction::Auto)
+        && !has(crate::protocol::policy::PolicyAction::Deny)
+}
+
+/// The project rule that lets an agent whose policy Ovra cannot enforce
+/// work in the project's folder, where its runtime can.
+pub(crate) const AGENTS_IN_FOLDER: &str = "AgentsInFolder";
 
 /// Plan first is a person's task for one agent; whether its provider
 /// holds it is checked once the start read its settings.
@@ -1277,12 +1309,12 @@ pub(super) async fn prepare(
             // In a terminal Claude can do what any agent without an
             // enforced policy can (ADR 0011).
             if terminal {
-                check_can(ctx, asked, terminal)?;
+                check_can(ctx, project, asked, terminal)?;
             }
             accounts::choose(&settings, project, account)?
         }
         other => {
-            check_can(ctx, asked, terminal)?;
+            check_can(ctx, project, asked, terminal)?;
             accounts::Chosen {
                 id: None,
                 executable: settings.path(other).map(str::to_owned),
@@ -1869,7 +1901,12 @@ async fn run(
         trusted: target.trusted,
         resume,
         sandbox,
-        outside_sandbox,
+        // An agent whose policy Ovra cannot enforce is in the folder only
+        // by the project's switch (`check_can`), as the person.
+        outside_sandbox: outside_sandbox
+            || (agent != AgentKind::Claude
+                && mode == SessionMode::Direct
+                && folder_allowed(ctx.projects, &project)),
         contain_commands,
         auto_mode,
         no_web,

@@ -199,6 +199,7 @@ const CLAUDE: Capabilities = Capabilities {
     billing: true,
     accounts: true,
     images: true,
+    folder_when_allowed: false,
 };
 
 /// An account's own folder: its `CLAUDE_CONFIG_DIR`, else `~/.claude`.

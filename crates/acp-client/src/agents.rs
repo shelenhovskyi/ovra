@@ -27,6 +27,7 @@ const ACP: Capabilities = Capabilities {
     billing: false,
     accounts: false,
     images: false,
+    folder_when_allowed: false,
 };
 
 /// How a known agent is checked and how it says it needs a sign-in.

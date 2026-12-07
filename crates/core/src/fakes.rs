@@ -1669,6 +1669,7 @@ impl AgentRuntime for ScriptedAgent {
             billing: true,
             accounts: true,
             images: true,
+            folder_when_allowed: false,
         };
         let mut providers = vec![ProviderInfo {
             id: AgentKind::Claude,

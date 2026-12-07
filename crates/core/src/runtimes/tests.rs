@@ -116,6 +116,44 @@ async fn a_provider_without_an_enforced_policy_works_only_in_its_own_copy() {
 }
 
 #[tokio::test]
+async fn the_projects_switch_lets_an_agent_without_an_enforced_policy_into_the_folder() {
+    let mut info = gemini();
+    info.capabilities.folder_when_allowed = true;
+    let claude = Arc::new(ScriptedAgent::new(Vec::new()));
+    let gemini = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("hello")]]).as_provider(info));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(AgentRuntimes::new(vec![claude, gemini.clone()])))
+        .build();
+    call(
+        &core,
+        json!({"method": "projects.add", "params": {"root": crate::test_path!("/work/a")}}),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    let err = refused(call(&core, start("gemini", "direct")).await);
+    assert!(
+        err.message.contains("allow it for this project"),
+        "{}",
+        err.message
+    );
+    let rule = json!({"tool": crate::agents::AGENTS_IN_FOLDER, "action": "auto"});
+    call(
+        &core,
+        json!({"method": "policy.set", "params": {"project": "p1", "policy": {"rules": [rule]}}}),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    call(&core, start("gemini", "direct"))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let started = gemini.started.lock().map(|s| s.clone()).unwrap_or_default();
+    assert_eq!(started.len(), 1);
+    // It runs as the person: the runtime then lets it into the folder.
+    assert!(started[0].outside_sandbox);
+}
+
+#[tokio::test]
 async fn an_unknown_provider_is_refused_and_its_setup_is_broken() {
     let claude = Arc::new(ScriptedAgent::new(Vec::new()));
     let core = Core::builder("test")

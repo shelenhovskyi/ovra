@@ -84,6 +84,11 @@ pub struct Capabilities {
     /// Sees images sent with a message (pasted screenshots).
     #[serde(default)]
     pub images: bool,
+    /// Without [`Self::enforced_policy`], still works in the project's
+    /// folder once the project's switch lets it (the `AgentsInFolder`
+    /// rule): only its own asking holds it there.
+    #[serde(default)]
+    pub folder_when_allowed: bool,
 }
 
 /// Where the agent works (ADR 0005).

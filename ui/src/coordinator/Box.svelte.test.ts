@@ -313,3 +313,59 @@ it("signs a signed-out Claude in from the box with one press, and the box takes 
     vi.useRealTimers();
   }
 });
+
+it("lets an agent Ovra's rules do not hold into the folder only once the project allows it", async () => {
+  const rules: { tool: string; action: string }[] = [];
+  const core = new FakeAgentCore();
+  const call = core.call.bind(core);
+  core.call = (async (request: { method: string; params?: { policy?: { rules: typeof rules } } }) => {
+    if (request.method === "policy.get")
+      return {
+        type: "policy.policy",
+        data: { rules: [...rules], quiet: false, ask_commands: false, unsandboxed: true },
+      };
+    if (request.method === "policy.set") {
+      rules.splice(0, rules.length, ...(request.params?.policy?.rules ?? []));
+      return {
+        type: "policy.policy",
+        data: { rules: [...rules], quiet: false, ask_commands: false, unsandboxed: true },
+      };
+    }
+    return call(request as never);
+  }) as typeof core.call;
+  const [claude] = core.providers;
+  if (!claude) throw new Error("no Claude");
+  core.providers = [
+    claude,
+    {
+      id: "gemini",
+      name: "Gemini",
+      capabilities: { ...claude.capabilities, enforced_policy: false, folder_when_allowed: true },
+    },
+  ];
+  core.setups = { gemini: { ...core.setup, state: { state: "ready" } } };
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  chip(/^Agent:/)?.click();
+  await settle();
+  [...target.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')]
+    .find((b) => b.textContent?.includes("Gemini"))
+    ?.click();
+  await settle();
+  chip(/^How it runs/)?.click();
+  await settle();
+  [...target.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')]
+    .find((b) => b.textContent?.includes("In my folder"))
+    ?.click();
+  await settle();
+  expect(target.textContent).toContain("In your folder Gemini follows only its own asking, not Ovra's rules.");
+  expect(chips().find((b) => b.textContent === "Start")?.disabled).toBe(true);
+  [...target.querySelectorAll<HTMLButtonElement>("button")]
+    .find((b) => b.textContent === "Allow in this project")
+    ?.click();
+  await settle();
+  expect(rules).toEqual([{ tool: "AgentsInFolder", action: "auto" }]);
+  expect(target.textContent).not.toContain("follows only its own asking");
+});

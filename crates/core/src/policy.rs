@@ -356,6 +356,9 @@ pub(crate) fn check(rule: &PolicyRule) -> Result<(), ProtocolError> {
             ),
         };
     }
+    if rule.tool == crate::agents::AGENTS_IN_FOLDER && (rule.pattern.is_some() || rule.exact) {
+        return bad("an AgentsInFolder rule has no match: it covers every agent of the project");
+    }
     if rule.tool == crate::desktop::DESKTOP_APPS && (rule.pattern.is_some() || rule.exact) {
         return bad("a DesktopApps rule has no match: it covers every app agents launch");
     }

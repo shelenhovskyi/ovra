@@ -110,13 +110,18 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 impl AgentRuntime for AcpAgents {
     /// The agents it describes. None has an enforced policy, whatever its
     /// descriptor says: ACP has no hook that holds in an agent's auto
-    /// modes, so the agent alone decides when to ask (ADR 0011).
+    /// modes, so the agent alone decides when to ask (ADR 0011). Where
+    /// agents run without a sandbox ([`UNSANDBOXED`]), one works in the
+    /// project's folder once the project's switch lets it.
     fn providers(&self) -> Vec<ProviderInfo> {
+        let folder =
+            UNSANDBOXED && matches!(self.sandbox.status(), SandboxStatus::Unavailable { .. });
         self.agents
             .iter()
             .map(|a| {
                 let mut info = a.info.clone();
                 info.capabilities.enforced_policy = false;
+                info.capabilities.folder_when_allowed = folder;
                 info
             })
             .collect()
@@ -441,9 +446,10 @@ fn version(out: &str) -> Option<String> {
 fn unsupported(agent: &AcpAgent, spec: &AgentSpec, unsandboxed: bool) -> Option<&'static str> {
     if spec.mode == SessionMode::Research && research(agent, spec).is_none() {
         Some("run research sessions")
-    } else if unsandboxed && spec.mode == SessionMode::Direct {
+    } else if unsandboxed && spec.mode == SessionMode::Direct && !spec.outside_sandbox {
         // Without a sandbox nothing holds it to Ovra's answers: only its
-        // own copy, or reading.
+        // own copy, or reading, unless the project's switch let it work
+        // in the folder (the core then sets `outside_sandbox`).
         Some("work in the project's folder without a sandbox; it works on its own copy")
     } else if spec.tools.is_some() && !cfg!(unix) {
         Some("use Ovra's IDE tools here")
