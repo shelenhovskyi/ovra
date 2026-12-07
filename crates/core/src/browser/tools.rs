@@ -181,22 +181,8 @@ impl Core {
         caller: &ToolCaller,
         items: Vec<serde_json::Value>,
     ) -> Vec<serde_json::Value> {
-        let typed = self
-            .browser_state()
-            .lock()
-            .sessions
-            .get(&caller.session)
-            .is_some_and(|pages| !pages.keyed.is_empty());
-        if !typed {
+        let Some(clean) = self.key_cleaner(caller).await else {
             return items;
-        }
-        let known = crate::audit::secret_values(self, &caller.project)
-            .await
-            .map(|known| with_escaped(&known));
-        let clean = |text: &str| match known.as_deref() {
-            Some(known) => crate::audit::without_known(text, known),
-            // The values could not be read: drop what looks like one.
-            None => crate::audit::redact_text(text),
         };
         items
             .into_iter()
@@ -207,6 +193,28 @@ impl Core {
                 item
             })
             .collect()
+    }
+
+    /// What takes the project's keys' values out of a text for the caller,
+    /// once Ovra typed one of them in its browser; `None` before that.
+    pub(crate) async fn key_cleaner(&self, caller: &ToolCaller) -> Option<impl Fn(&str) -> String> {
+        let typed = self
+            .browser_state()
+            .lock()
+            .sessions
+            .get(&caller.session)
+            .is_some_and(|pages| !pages.keyed.is_empty());
+        if !typed {
+            return None;
+        }
+        let known = crate::audit::secret_values(self, &caller.project)
+            .await
+            .map(|known| with_escaped(&known));
+        Some(move |text: &str| match known.as_deref() {
+            Some(known) => crate::audit::without_known(text, known),
+            // The values could not be read: drop what looks like one.
+            None => crate::audit::redact_text(text),
+        })
     }
 
     /// `browser_navigate`, `browser_click`, `browser_type`,
@@ -326,15 +334,7 @@ impl Core {
         full_page: bool,
     ) -> Result<(Vec<u8>, Option<u64>)> {
         let info = self.browser_page(caller, page)?;
-        // A key Ovra typed there may show: a picture asks as a script does.
-        let origin = super::origin(&info.url);
-        let keyed = self
-            .browser_state()
-            .lock()
-            .sessions
-            .get(&caller.session)
-            .is_some_and(|pages| pages.keyed.contains(&origin));
-        if keyed && !navigation::script_allowed(self, &caller.session, page, origin.clone()).await {
+        if let Some(origin) = self.picture_refused(caller, page, &info).await {
             return Err(ProtocolError::new(
                 ErrorCode::Forbidden,
                 format!("a key was typed on {origin} and the person did not allow scripts there"),
@@ -346,6 +346,27 @@ impl Core {
         let info = self.browser_page(caller, page).unwrap_or(info);
         let id = state.lock().shots.keep(&caller.session, info, &png);
         Ok((png, id))
+    }
+
+    /// The origin of `page` (shown as `info`) when a picture of it is
+    /// refused: a key Ovra typed there may show, so a picture asks as a
+    /// script does. `None` when it may be taken.
+    async fn picture_refused(
+        &self,
+        caller: &ToolCaller,
+        page: &PageId,
+        info: &PageInfo,
+    ) -> Option<String> {
+        let origin = super::origin(&info.url);
+        let keyed = self
+            .browser_state()
+            .lock()
+            .sessions
+            .get(&caller.session)
+            .is_some_and(|pages| pages.keyed.contains(&origin));
+        let allowed =
+            !keyed || navigation::script_allowed(self, &caller.session, page, origin.clone()).await;
+        (!allowed).then_some(origin)
     }
 
     /// `browser_record`: starts recording `page`, or stops and keeps the
@@ -411,7 +432,17 @@ impl Core {
             .or_else(|| sent.as_ref().map(|(p, _)| p.clone()))
             .ok_or_else(|| ProtocolError::new(ErrorCode::BadRequest, "name the page_id"))?;
         let live = match self.browser_page(caller, &page) {
-            Ok(_) => self.browser_state().browser.inspect(&page, element).await,
+            Ok(info) => {
+                // Its picture may show a key typed there, as a screenshot may.
+                let refused = self.picture_refused(caller, &page, &info).await.is_some();
+                let found = self.browser_state().browser.inspect(&page, element).await;
+                found.map(|mut found| {
+                    if refused {
+                        found.png.clear();
+                    }
+                    found
+                })
+            }
             Err(e) => Err(e),
         };
         match (live, sent) {
@@ -440,8 +471,12 @@ impl Core {
     ) -> Result<String> {
         self.ran_own_code(caller, page);
         let browser = self.browser_state().browser.clone();
-        self.where_typed(caller, page, Vec::new(), || browser.eval(page, script))
-            .await
+        let answer = self
+            .where_typed(caller, page, Vec::new(), || browser.eval(page, script))
+            .await;
+        // It may have run where the page went meanwhile.
+        self.ran_own_code(caller, page);
+        answer
     }
 
     /// The agent's own code runs on `page`: no key is typed on its origin
@@ -638,11 +673,21 @@ impl Core {
                 ..
             }
         );
+        // What the agent sets there, the site's own code reads: in effect
+        // a script of the agent's, as routes are.
+        let sets = matches!(op, StorageOp::Set { .. });
+        if sets {
+            self.ran_own_code(caller, page);
+        }
         let before = crate::browser::origin(&self.browser_page(caller, page)?.url);
         let browser = self.browser_state().browser.clone();
         let read = self
             .where_typed(caller, page, Vec::new(), || browser.storage(page, op))
-            .await?;
+            .await;
+        if sets {
+            self.ran_own_code(caller, page);
+        }
+        let read = read?;
         // It moved meanwhile: what was read or set may be another origin's,
         // which was never asked about.
         let after = crate::browser::origin(&self.browser_page(caller, page)?.url);
@@ -694,7 +739,10 @@ impl Core {
         {
             return Err(refused());
         }
-        self.browser_state().browser.route(page, routes).await?;
+        let routed = self.browser_state().browser.route(page, routes).await;
+        // They may hold where the page went meanwhile.
+        self.ran_own_code(caller, page);
+        routed?;
         // The person typed there meanwhile, unasked: the routes go again.
         let (typed_after, allowed) = typed(self);
         if typed_after && !typed_before && allowed != Some(true) {
@@ -767,8 +815,27 @@ impl Core {
     }
 }
 
-/// `known` with each value as it reads inside a JSON string, and inside a
-/// JSON string held in another (a request body shown as JSON).
+/// `value` as `encodeURIComponent` writes it, or as a form body does
+/// (`form`: a space as `+`); `audit` already knows the strict
+/// percent-encoded forms.
+fn url_encoded(value: &str, form: bool) -> String {
+    use std::fmt::Write as _;
+    let plain: &[u8] = if form { b"*-._" } else { b"!'()*-._~" };
+    value.bytes().fold(String::new(), |mut out, b| {
+        if b.is_ascii_alphanumeric() || plain.contains(&b) {
+            out.push(char::from(b));
+        } else if form && b == b' ' {
+            out.push('+');
+        } else {
+            let _ = write!(out, "%{b:02X}");
+        }
+        out
+    })
+}
+
+/// `known` with each value as it reads inside a JSON string, inside a
+/// JSON string held in another (a request body shown as JSON), and as a
+/// URL or a form body carries it.
 fn with_escaped(
     known: &[crate::protocol::secrets::SecretValue],
 ) -> Vec<crate::protocol::secrets::SecretValue> {
@@ -780,7 +847,9 @@ fn with_escaped(
     for value in known {
         let once = inner(value.expose());
         let twice = inner(&once);
-        for form in [once, twice] {
+        let url = url_encoded(value.expose(), false);
+        let form = url_encoded(value.expose(), true);
+        for form in [once, twice, url, form] {
             if form != value.expose() {
                 all.push(crate::protocol::secrets::SecretValue::new(form));
             }

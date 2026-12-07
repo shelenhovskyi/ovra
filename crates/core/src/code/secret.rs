@@ -96,10 +96,10 @@ pub(super) async fn put_in(
         ));
     }
     let value = value(core, caller, &secret).await?;
-    core.browser_typed_key(caller, &page).await;
     // Again, right before it is typed: the page may have moved meanwhile.
     core.browser_may_type_key(caller, &page, &secret.host)
         .map_err(|e| e.message)?;
+    core.browser_typed_key(caller, &page).await;
     arguments["text"] = Value::String(value.expose().to_owned());
     Ok(arguments)
 }

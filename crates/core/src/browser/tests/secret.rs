@@ -276,9 +276,124 @@ async fn a_key_inside_json_inside_json_is_cleaned_too() {
     let items = vec![json!({"type": "text", "text": body})];
     let cleaned = f.core.browser_clean(&me(), items).await;
     let text = cleaned[0]["text"].as_str().unwrap_or_default();
-    assert!(
-        !text.contains("b\\\\\\\"") && !text.contains("a\\\\\\\"b"),
-        "{text}"
-    );
+    let once = serde_json::to_string("a\"b\\c").unwrap_or_default();
+    let twice = serde_json::to_string(&once).unwrap_or_default();
+    let twice = &twice[1..twice.len() - 1];
+    assert!(text.contains("[redacted]") && !twice.contains("[redacted]"));
+    assert!(!text.contains(twice) && !text.contains("a\\\"b"), "{text}");
     assert!(text.contains("[redacted]"), "{text}");
+}
+
+#[tokio::test]
+async fn a_picture_of_an_element_a_key_was_typed_on_asks_too() {
+    use crate::services::ElementRef;
+    let (f, page) = world("https://api.github.com/login", true).await;
+    *crate::browser::lock(&f.browser.element) =
+        serde_json::from_value(super::pick("live", "")).ok();
+    let element = ElementRef::Ref("e1".into());
+    let before = f
+        .core
+        .browser_inspect(&me(), Some(page.clone()), element)
+        .await;
+    assert!(before.is_ok_and(|found| !found.png.is_empty()));
+    assert!(run(&f, &type_key(&page)).await.is_ok());
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let p = page.clone();
+    let inspect = tokio::spawn(async move {
+        core.browser_inspect(&me(), Some(p), ElementRef::Ref("e1".into()))
+            .await
+    });
+    let asked = next(&mut rx, script_asked).await;
+    let deny = json!({"method": "browser.answer_navigation", "params": {
+        "page": page, "origin": asked, "allow": false, "script": true}});
+    ok(&f.core, deny).await;
+    let found = inspect.await.unwrap_or_else(|e| panic!("{e}"));
+    // The element, without its picture.
+    assert!(found.is_ok_and(|found| found.png.is_empty()));
+}
+
+#[tokio::test]
+async fn a_key_in_a_url_or_a_form_body_is_cleaned_too() {
+    let (f, page) = world("https://api.github.com/login", true).await;
+    let odd = SecretInfo {
+        simulator: false,
+        name: "odd".into(),
+        host: "api.github.com".into(),
+        header: "Authorization".into(),
+        prefix: String::new(),
+        variable: None,
+    };
+    let p1 = ProjectId("p1".into());
+    f.secrets
+        .set(&p1, odd, SecretValue::new("a b+c/d!"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(run(&f, &type_key(&page)).await.is_ok());
+    for form in ["?k=a%20b%2Bc%2Fd!", "k=a+b%2Bc%2Fd%21"] {
+        let items = vec![json!({"type": "text", "text": form})];
+        let cleaned = f.core.browser_clean(&me(), items).await;
+        assert_eq!(
+            cleaned[0]["text"]
+                .as_str()
+                .map(|t| t.contains("[redacted]")),
+            Some(true),
+            "{form}: {cleaned:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_log_reads_a_pages_console_without_the_key() {
+    use crate::protocol::logs::LogQuery;
+    let (f, page) = world("https://api.github.com/login", true).await;
+    assert!(run(&f, &type_key(&page)).await.is_ok());
+    f.browser.with_page(&page, |p| {
+        p.console.push(crate::services::ConsoleEntry {
+            n: 1,
+            level: "log".into(),
+            text: format!("token {KEY}"),
+            stack: Vec::new(),
+        });
+    });
+    let read = |grep: Option<&str>| {
+        let query = LogQuery {
+            grep: grep.map(str::to_owned),
+            ..LogQuery::default()
+        };
+        let core = f.core.clone();
+        async move {
+            let page = core
+                .logs_read(&me(), &query, std::time::Duration::ZERO)
+                .await;
+            page.unwrap_or_else(|e| panic!("{e}"))
+                .entries
+                .into_iter()
+                .map(|e| e.text)
+                .collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(read(None).await, ["token [redacted]"]);
+    // A search for part of the key finds nothing.
+    assert!(read(Some("ghp_v")).await.is_empty());
+}
+
+#[tokio::test]
+async fn no_key_is_typed_where_the_agent_set_storage() {
+    use crate::services::{StorageKind, StorageOp};
+    let (f, page) = world("https://api.github.com/login", true).await;
+    let set = StorageOp::Set {
+        kind: StorageKind::LocalStorage,
+        key: "k".into(),
+        value: "v".into(),
+    };
+    let done = f.core.browser_storage(&me(), &page, set).await;
+    assert!(done.is_ok(), "{done:?}");
+    let refused = run(&f, &type_key(&page)).await;
+    assert!(
+        refused
+            .as_ref()
+            .is_err_and(|e| e.contains("your own code ran on https://api.github.com")),
+        "{refused:?}"
+    );
+    assert!(typed(&f, &page).is_empty());
 }

@@ -25,6 +25,32 @@ impl Core {
         query: &LogQuery,
         wait: Duration,
     ) -> Result<LogsPage> {
+        let mut page = self.logs_read_raw(caller, query, wait).await?;
+        // A page's console may show a key Ovra typed there.
+        if let Some(clean) = self.key_cleaner(caller).await {
+            let grep = query
+                .grep
+                .as_deref()
+                .filter(|g| !g.is_empty())
+                .map(str::to_lowercase);
+            for entry in &mut page.entries {
+                entry.text = clean(&entry.text);
+            }
+            // A line the key alone matched would tell the key apart.
+            if let Some(grep) = grep {
+                page.entries
+                    .retain(|e| e.text.to_lowercase().contains(&grep));
+            }
+        }
+        Ok(page)
+    }
+
+    async fn logs_read_raw(
+        &self,
+        caller: &ToolCaller,
+        query: &LogQuery,
+        wait: Duration,
+    ) -> Result<LogsPage> {
         let read = || self.agent_logs_page(&caller.project, &caller.session, query);
         let first = read()?;
         if !first.entries.is_empty() || wait.is_zero() {
