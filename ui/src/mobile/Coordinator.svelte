@@ -172,6 +172,8 @@ function pick(event: Event): void {
     padding: 0;
     margin: 0;
     display: grid;
+    /* A track no wider than the screen: a wide table scrolls in its own box. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-3);
   }
   .log li {
@@ -202,13 +204,6 @@ function pick(event: Event): void {
   .buttons {
     display: flex;
     gap: var(--btn-gap);
-  }
-  .md :global(p) {
-    margin: 0 0 var(--sp-2);
-  }
-  .md :global(pre) {
-    white-space: pre-wrap;
-    font: 400 0.8125rem / 1.125rem var(--mono);
   }
   .error {
     color: var(--danger);

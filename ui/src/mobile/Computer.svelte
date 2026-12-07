@@ -121,7 +121,7 @@ async function forget(): Promise<void> {
 
 {#if phone.error}<p class="error" role="alert">{phone.error}</p>{/if}
 
-<section aria-labelledby="awake">
+<section class="group" aria-labelledby="awake">
   <h2 class="group-title" id="awake">Keep awake</h2>
   {#if phone.power}
     <div class="island" role="radiogroup" aria-labelledby="awake">
@@ -132,27 +132,33 @@ async function forget(): Promise<void> {
         </label>
       {/each}
     </div>
-    <p class="fine note">
+    <p class="fine">
       {phone.power.problem ?? (phone.power.awake ? "The computer stays awake now." : "The computer may sleep now.")}
     </p>
   {/if}
 </section>
 
-{#if working.length > 0}
-  <section aria-labelledby="agents">
+{#if working.length > 0 || stopped}
+  <section class="group" aria-labelledby="agents">
     <h2 class="group-title" id="agents">Agents</h2>
-    <ul class="island" data-testid="capacity">
-      {#each working as { project, c } (project.id)}
-        <li class="choice">
-          <span>{project.name}</span>
-          <span class="fine">{c.working} of {c.limit} working{c.queued > 0 ? `, ${c.queued} waiting` : ""}</span>
-        </li>
-      {/each}
-    </ul>
+    {#if working.length > 0}
+      <ul class="island" data-testid="capacity">
+        {#each working as { project, c } (project.id)}
+          <li class="choice">
+            <span>{project.name}</span>
+            <span class="fine">{c.working} of {c.limit} working{c.queued > 0 ? `, ${c.queued} waiting` : ""}</span>
+          </li>
+        {/each}
+      </ul>
+      <button type="button" class="btn danger" disabled={stopping} data-testid="stop-all" onclick={() => void stopAll()}
+        >Stop all tasks</button
+      >
+    {/if}
+    {#if stopped}<p class="fine" role="status">{stopped}</p>{/if}
   </section>
 {/if}
 
-<section aria-labelledby="notifications">
+<section class="group" aria-labelledby="notifications">
   <h2 class="group-title" id="notifications">Notifications</h2>
   {#if support === "ready"}
     <ul class="island">
@@ -163,17 +169,17 @@ async function forget(): Promise<void> {
         </label>
       </li>
     </ul>
-    <p class="fine note">They say only that something waits, never what, and pass through your phone maker's push service.</p>
+    <p class="fine">They say only that something waits, never what, and pass through your phone maker's push service.</p>
   {:else if support === "add_to_home_screen"}
-    <p class="fine note">To get notifications, tap Share, then Add to Home Screen, and open Ovra from there. It pairs again with a new code from the computer.</p>
+    <p class="fine">To get notifications, tap Share, then Add to Home Screen, and open Ovra from there. It pairs again with a new code from the computer.</p>
   {:else}
-    <p class="fine note">This browser cannot show notifications.</p>
+    <p class="fine">This browser cannot show notifications.</p>
   {/if}
   {#if pushError}<p class="error" role="alert">{pushError}</p>{/if}
 </section>
 
 {#if notifying && phone.quiet !== undefined}
-  <section aria-labelledby="quiet">
+  <section class="group" aria-labelledby="quiet">
     <h2 class="group-title" id="quiet">Quiet hours</h2>
     <ul class="island">
       <li>
@@ -192,24 +198,17 @@ async function forget(): Promise<void> {
   </section>
 {/if}
 
-{#if working.length > 0}
-  <button type="button" class="btn danger wide" disabled={stopping} data-testid="stop-all" onclick={() => void stopAll()}
-    >Stop all tasks</button
-  >
-{/if}
-{#if stopped}<p class="fine note" role="status">{stopped}</p>{/if}
-
-<section aria-labelledby="this-phone">
+<section class="group" aria-labelledby="this-phone">
   <h2 class="group-title" id="this-phone">This phone</h2>
-  <p class="fine note">Paired as {name}.</p>
+  <p class="fine">Paired as {name}.</p>
   {#if confirming}
-    <p class="note">After this, the phone cannot reach Ovra until you pair it again.</p>
+    <p>After this, the phone cannot reach Ovra until you pair it again.</p>
     <div class="actions">
       <button type="button" class="btn" onclick={() => (confirming = false)}>Cancel</button>
       <button type="button" class="btn danger" onclick={() => void forget()}>Forget</button>
     </div>
   {:else}
-    <button type="button" class="btn danger wide" onclick={() => (confirming = true)}>Forget this phone</button>
+    <button type="button" class="btn danger" onclick={() => (confirming = true)}>Forget this phone</button>
   {/if}
   {#if forgetError}<p class="error" role="alert">{forgetError}</p>{/if}
 </section>
@@ -249,37 +248,19 @@ async function forget(): Promise<void> {
     justify-content: space-between;
     gap: var(--sp-3);
     min-height: 48px;
-    padding: 0 var(--sp-4);
-  }
-  .choice input {
-    width: 22px;
-    height: 22px;
-    accent-color: var(--accent);
-    flex: none;
+    padding: 0 var(--pad-panel);
   }
   .time {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
   }
-  .choice .time input {
-    width: auto;
-    height: auto;
-  }
-  .note {
-    margin: var(--sp-2) var(--sp-4) 0;
-  }
   .error {
     color: var(--danger);
-  }
-  .wide {
-    width: 100%;
-    margin-top: var(--sp-3);
   }
   .actions {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: var(--sp-3);
-    margin-top: var(--sp-3);
+    gap: var(--btn-gap);
   }
 </style>

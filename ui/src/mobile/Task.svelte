@@ -208,35 +208,37 @@ function who(requestSession: string): string | undefined {
   {/if}
 
   {#if workers.length > 0 || task.task?.failed?.length}
-    <h2 class="group-title">Parts</h2>
-    <ul class="island" data-testid="workers">
-      {#each workers as worker (worker.session)}
-        {@const info = phone.session(worker.session)}
-        {@const waits = task.reviews.some((r) => r.session === worker.session)}
-        {@const asks = task.asking.some((r) => r.session === worker.session)}
-        <li>
-          <a class="row" href={href({ screen: "task", session: worker.session })}>
-            <StatusGlyph
-              kind={asks ? "needs-you" : info ? statusKind(info.status, waits) : "done"}
-              still={!!info && isStill(info.status)}
-            />
+    <section class="group" aria-labelledby="parts-title">
+      <h2 class="group-title" id="parts-title">Parts</h2>
+      <ul class="island" data-testid="workers">
+        {#each workers as worker (worker.session)}
+          {@const info = phone.session(worker.session)}
+          {@const waits = task.reviews.some((r) => r.session === worker.session)}
+          {@const asks = task.asking.some((r) => r.session === worker.session)}
+          <li>
+            <a class="row" href={href({ screen: "task", session: worker.session })}>
+              <StatusGlyph
+                kind={asks ? "needs-you" : info ? statusKind(info.status, waits) : "done"}
+                still={!!info && isStill(info.status)}
+              />
+              <span class="text">
+                <span class="title" title={worker.name}>{partTitle(worker.name, info)}</span>
+                <span class="note">{worker.waiting ?? (info ? phrase(info.status) : "")}</span>
+              </span>
+            </a>
+          </li>
+        {/each}
+        {#each task.task?.failed ?? [] as failed (failed.name)}
+          <li class="row">
+            <StatusGlyph kind="failed" />
             <span class="text">
-              <span class="title" title={worker.name}>{partTitle(worker.name, info)}</span>
-              <span class="note">{worker.waiting ?? (info ? phrase(info.status) : "")}</span>
+              <span class="title">{failed.name}</span>
+              <span class="note">Did not start: {failed.reason}</span>
             </span>
-          </a>
-        </li>
-      {/each}
-      {#each task.task?.failed ?? [] as failed (failed.name)}
-        <li class="row">
-          <StatusGlyph kind="failed" />
-          <span class="text">
-            <span class="title">{failed.name}</span>
-            <span class="note">Did not start: {failed.reason}</span>
-          </span>
-        </li>
-      {/each}
-    </ul>
+          </li>
+        {/each}
+      </ul>
+    </section>
   {/if}
 
   <ol class="log" aria-label="Conversation">
@@ -346,6 +348,8 @@ function who(requestSession: string): string | undefined {
     padding: 0;
     margin: var(--sp-2) 0 0;
     display: grid;
+    /* A track no wider than the screen: a wide table scrolls in its own box. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-3);
   }
   .log li {
@@ -386,12 +390,5 @@ function who(requestSession: string): string | undefined {
   }
   .error {
     color: var(--danger);
-  }
-  .md :global(p) {
-    margin: 0 0 var(--sp-2);
-  }
-  .md :global(pre) {
-    white-space: pre-wrap;
-    font: 400 0.8125rem / 1.125rem var(--mono);
   }
 </style>

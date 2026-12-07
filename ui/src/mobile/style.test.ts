@@ -66,3 +66,9 @@ it("names every place in the tab bar in words, not an icon alone", () => {
   for (const label of ["Needs you", "Tasks", "Coordinator", "Computer"]) expect(bar).toContain(`label: "${label}"`);
   expect(bar).toMatch(/<span>\{label\}<\/span>/);
 });
+
+it("draws radios and switches itself, so iOS shows no black disc for an unchosen one", () => {
+  expect(rule(mobile, ':where(input[type="radio"], input[role="switch"])')).toContain("appearance: none");
+  expect(rule(mobile, ':where(input[type="radio"]:checked)')).toContain("var(--accent)");
+  expect(rule(mobile, ':where(input[type="radio"], input[role="switch"]):focus-visible')).toContain("outline:");
+});

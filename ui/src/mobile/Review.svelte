@@ -93,15 +93,17 @@ async function decide(work: () => Promise<boolean>): Promise<void> {
       <p class="card">{task.reviews[0].summary}</p>
     {/if}
     {#if files.length > 0}
-      <h2 class="group-title">Files</h2>
-      <ul class="island" data-testid="files">
-        {#each files as file (file.path)}
-          <li>
-            <span class="path">{file.path}</span>
-            <span class="count"><span class="add">+{file.additions}</span> <span class="del">−{file.deletions}</span></span>
-          </li>
-        {/each}
-      </ul>
+      <section class="group" aria-labelledby="files-title">
+        <h2 class="group-title" id="files-title">Files</h2>
+        <ul class="island" data-testid="files">
+          {#each files as file (file.path)}
+            <li>
+              <span class="path">{file.path}</span>
+              <span class="count"><span class="add">+{file.additions}</span> <span class="del">−{file.deletions}</span></span>
+            </li>
+          {/each}
+        </ul>
+      </section>
     {/if}
   {:else if phone.loaded}
     <p role="status">This task is not on your computer any more.</p>

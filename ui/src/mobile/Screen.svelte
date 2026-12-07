@@ -68,7 +68,8 @@ $effect(() => {
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
-    padding: var(--sp-4) var(--sp-4) var(--sp-5);
+    /* The last block ends well clear of the tab bar or reply box under it. */
+    padding: var(--sp-4) var(--pad-panel) var(--sp-6);
   }
   .foot {
     flex: none;
@@ -77,8 +78,10 @@ $effect(() => {
     border-top: 1px solid var(--separator);
   }
   /* The last thing on the page keeps clear of the home bar; a tab bar under it does that itself. */
-  .screen:last-child .foot,
-  .screen:last-child:not(:has(.foot)) .inner {
+  .screen:last-child .foot {
     padding-bottom: max(var(--sp-3), env(safe-area-inset-bottom));
+  }
+  .screen:last-child:not(:has(.foot)) .inner {
+    padding-bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px));
   }
 </style>
