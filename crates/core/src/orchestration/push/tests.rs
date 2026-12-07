@@ -794,11 +794,11 @@ async fn on_a_remote_machine_the_task_s_own_branch_still_asks() {
     let agree = json!({"method": "agents.agree", "params": {
         "session": "s2", "item": {"key": "push_branch"}}});
     ok(&f.core, agree).await;
-    // Auto is refused there today; the push's own guard holds if that
-    // changes, and this line then has to change with it.
+    // Auto is given there since 2026-12-07 (ADR 0016 amendment); the
+    // push's own guard still asks.
     let auto = json!({"method": "agents.set_access",
         "params": {"session": "s2", "level": "auto"}});
-    assert!(call(&f.core, auto).await.is_err());
+    ok(&f.core, auto).await;
     let (request, pushed) = answered(&f, None, "deny").await;
     assert_eq!(request.tool, "Push");
     assert!(pushed.is_err());

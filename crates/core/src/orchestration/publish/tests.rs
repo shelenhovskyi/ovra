@@ -107,6 +107,12 @@ async fn fx_full(
     let core = match git {
         Some(git) => core.git(git),
         None => core,
+    };
+    // A remote machine starts no agent without its sandbox (ADR 0016).
+    let core = if mode == "remote" {
+        core.sandbox(Arc::new(crate::fakes::FakeSandbox::available()))
+    } else {
+        core
     }
     .build();
     ok(
