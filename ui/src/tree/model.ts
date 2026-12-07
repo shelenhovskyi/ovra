@@ -335,7 +335,9 @@ export class TreeModel {
   /** Stale listings with rows on screen, and expanded folders not loaded yet whose own row is on screen. */
   private due(): string[] {
     const view = this.view;
-    const stale = [...this.stale].filter((d) => this.isShown(d) && (!view || view.dirs.has(d)));
+    // An empty tree has no rows on screen, yet its root is shown: files that appear there must list.
+    const onScreen = (d: string) => !view || view.dirs.has(d) || (d === "" && view.rows.size === 0);
+    const stale = [...this.stale].filter((d) => this.isShown(d) && onScreen(d));
     const unloaded = [...this.expanded].filter(
       (d) =>
         !this.dirs.has(d) &&

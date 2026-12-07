@@ -205,6 +205,18 @@ describe("TreeModel restore", () => {
   });
 });
 
+describe("TreeModel in an empty folder", () => {
+  it("lists files that appear in it although no row is on screen", async () => {
+    const { core, model, names } = setup([]);
+    await model.start();
+    await model.setView(new Set()); // nothing to show yet
+    expect(names()).toEqual([]);
+    core.dirs.set("", [{ name: "slides.md", kind: "file", ignored: false, git: "untracked" }]);
+    await model.invalidatePaths(["slides.md"]);
+    expect(names()).toEqual(["slides.md"]);
+  });
+});
+
 describe("TreeModel with the core disconnected", () => {
   it("does not retry a failed folder in a loop, and retries after expand or resync", async () => {
     const { core, model } = setup(["src/a.ts"]);
