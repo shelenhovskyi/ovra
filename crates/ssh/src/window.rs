@@ -238,6 +238,7 @@ mod tests {
                 "allow-ovra-call",
                 "allow-ovra-subscribe",
                 "allow-ovra-pick-folder",
+                "allow-ovra-pick-app",
                 "allow-ovra-import-drop",
                 "allow-ovra-drag-out",
                 "allow-ovra-copy-files",

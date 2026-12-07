@@ -55,6 +55,13 @@ describe("file items", () => {
     await addToGitignore(kept.host, "a", false);
     expect(kept.calls.filter((c) => c.method === "fs.write_file")).toHaveLength(1);
 
+    const broken = fake(() => {
+      throw refused("not_found", "no such file");
+    });
+    await addToGitignore(broken.host, "x\n*", false);
+    expect(broken.failures).toEqual(["Could not add it to .gitignore: its name has a line break"]);
+    expect(broken.calls.some((c) => c.method === "fs.write_file")).toBe(false);
+
     const locked = fake(() => {
       throw refused("forbidden", ".gitignore is read-only");
     });
@@ -81,6 +88,14 @@ describe("file items", () => {
     );
     await openWithApp(chosen.host, "a.html");
     expect(chosen.calls).toEqual([]);
+    const failing = fake(
+      () => ({ type: "ok" }),
+      async () => {
+        throw new Error("The app dialog failed");
+      },
+    );
+    await openWithApp(failing.host, "a.html");
+    expect(failing.failures).toEqual(["Could not open a.html: The app dialog failed"]);
     pick = "/Applications/Safari.app";
     await openWithApp(chosen.host, "a.html");
     expect(chosen.calls).toEqual([

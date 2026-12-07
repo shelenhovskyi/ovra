@@ -873,6 +873,18 @@ it("stops an agent action cleanly, hears a failure before the start answers, and
   expect(text("[data-testid=git-announce]")).toBe("Made 1 commit.");
 });
 
+it("offers no other app for an untracked folder, and ignores it as a folder", async () => {
+  const core = new FakeGitCore();
+  core.status = repo({ files: [changed("out/", { unstaged: "untracked" })] });
+  await setup(core);
+  const button = $("[data-testid=git-changes] [data-path='out/']");
+  button?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+  const labels = contextMenu.open?.entries.map((e) => (e === "separator" ? "|" : e.label)) ?? [];
+  expect(labels).not.toContain("Open in default app");
+  expect(labels).toContain("Add to .gitignore");
+  closeContextMenu(false);
+});
+
 it("copies a changed file, its path or its relative path, and drags the file itself out", async () => {
   const handed: [string, string, string[]][] = [];
   transport.filesOut = {

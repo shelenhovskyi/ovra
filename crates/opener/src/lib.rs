@@ -123,6 +123,23 @@ fn runs(path: &RelPath) -> ProtocolError {
     )
 }
 
+/// Apps that run the files they open as programs or scripts, whatever their
+/// type or exec bit. Open with… never hands a file to them.
+const RUNNERS: &[&str] = &[
+    "Python Launcher.app",
+    "Terminal.app",
+    "iTerm.app",
+    "Script Editor.app",
+    "Automator.app",
+    "Automator Application Stub.app",
+    "Installer.app",
+    "Ghostty.app",
+    "Warp.app",
+    "Alacritty.app",
+    "kitty.app",
+    "WezTerm.app",
+];
+
 /// `open -a <app> <file>` on macOS, for an app bundle (`*.app` folder) the
 /// person picked. The bundle, with links resolved, must lie in one of
 /// `folders` and not in the project `root`; other platforms cannot name an
@@ -164,6 +181,20 @@ fn with_app(
         .iter()
         .filter_map(|f| std::fs::canonicalize(f).ok())
         .any(|f| real.starts_with(f));
+    let runner = real.file_name().is_some_and(|n| {
+        RUNNERS
+            .iter()
+            .any(|r| n.to_string_lossy().eq_ignore_ascii_case(r))
+    });
+    if runner {
+        return Err(ProtocolError::new(
+            ErrorCode::Forbidden,
+            format!(
+                "{} runs what it opens, so Ovra does not hand files to it",
+                app.display()
+            ),
+        ));
+    }
     if in_project || !installed {
         return Err(ProtocolError::new(
             ErrorCode::Forbidden,
@@ -475,6 +506,15 @@ mod tests {
                 Some(ErrorCode::Forbidden)
             );
         }
+        // Apps that run what they open.
+        dir(&apps.join("Python 3.13/Python Launcher.app"));
+        let launcher = apps.join("Python 3.13/Python Launcher.app");
+        assert_eq!(refused(&launcher), Some(ErrorCode::Forbidden));
+        dir(&apps.join("Utilities/Terminal.app"));
+        assert_eq!(
+            refused(&apps.join("Utilities/Terminal.app")),
+            Some(ErrorCode::Forbidden)
+        );
         let elsewhere = with_app(Platform::Unix, &app, file, &project, &folders);
         assert_eq!(
             elsewhere.err().map(|e| e.code),
