@@ -35,8 +35,8 @@ to start that work itself.
    card comes back. A session planning first is refused. A refusal by a
    rule does not name the rule; the audit log does.
 4. **The task.** One agent in its own copy of that project (a solo task,
-   with that project's account and the asking task's level, item 9), started as if the
-   person started it there: same queue and agent limit, same review and
+   with that project's account and the asking task's level, item 9),
+   started as if the person started it there: same queue and agent limit, same review and
    Keep. Its first message is the agent's prompt, then Ovra's note of
    which project's agent started it and whether the person or their rule
    allowed it, and is marked as an agent's words, never the person's.
