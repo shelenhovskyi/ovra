@@ -167,7 +167,8 @@ impl Turns {
     }
 }
 
-/// Resolves once the person pressed Stop after `stops` was taken.
+/// Resolves once the person pressed Stop after `stops` was taken; at
+/// once when they did and it was not looked at yet.
 pub(super) async fn stopped(mut stops: tokio::sync::watch::Receiver<u64>) {
     // The sender lives as long as the queue; were it gone, never.
     if stops.changed().await.is_err() {
@@ -175,22 +176,38 @@ pub(super) async fn stopped(mut stops: tokio::sync::watch::Receiver<u64>) {
     }
 }
 
+/// The person's Stop for `project` from now on: taken when their line is
+/// written, before its answer is spawned, so a Stop pressed at once counts.
+pub(super) fn stops_of(core: &Core, project: &ProjectId) -> tokio::sync::watch::Receiver<u64> {
+    core.orchestration_state().answers.of(project).stops()
+}
+
 /// Answers the person's line `message.reply_to`, or starts its task. Ovra
 /// shutting down meanwhile drops it; the next start says so in the
 /// conversation ([`coordinator::Log::close_unanswered`]). The person's
-/// Stop, while it waits or while `claude` writes the answer, leaves the
-/// line without one.
-pub(super) async fn reply(core: &crate::core::WeakCore, message: Message) {
+/// Stop since `stops` was taken ([`stops_of`]), while it waits or while
+/// `claude` writes the answer, leaves the line without one.
+pub(super) async fn reply(
+    core: &crate::core::WeakCore,
+    message: Message,
+    stops: tokio::sync::watch::Receiver<u64>,
+) {
     let Some(turns) = core
         .upgrade()
         .map(|c| c.orchestration_state().answers.of(&message.project))
     else {
         return;
     };
-    let stops = turns.stops();
-    let _turn = tokio::select! {
-        turn = turns.lock() => turn,
-        () = stopped(stops.clone()) => {
+    // A Stop ready with the lock wins: the stopped turn ahead of it frees
+    // the lock as the Stop comes.
+    let turn = tokio::select! {
+        biased;
+        () = stopped(stops.clone()) => None,
+        turn = turns.lock() => Some(turn),
+    };
+    let _turn = match turn {
+        Some(turn) if !stops.has_changed().unwrap_or(false) => turn,
+        _ => {
             if let Some(core) = core.upgrade() {
                 coordinator::answered_by_what_follows(&core, &message.project, message.reply_to);
             }
@@ -219,18 +236,14 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
         levels,
         account,
         acts,
+        stops,
     };
-    // Only writing the answer stops: what it then starts or says is done
-    // whole, so no task starts halfway.
-    let answer = tokio::select! {
-        answer = answered(core, &project, reply_to, &text, &context, &how) => answer,
-        () = stopped(stops) => {
+    match answered(core, &project, reply_to, &text, &context, &how).await {
+        // The person stopped it while `claude` wrote it.
+        Ok(Answer::Stopped) => {
             tracing::info!(project = %project.0, "the person stopped the Coordinator's answer");
             coordinator::answered_by_what_follows(core, &project, reply_to);
-            return;
         }
-    };
-    match answer {
         Ok(Answer::Reply(answer, changes, steps, lesson)) => {
             coordinator::say(
                 core,
@@ -494,6 +507,8 @@ struct How {
     account: Option<String>,
     /// The Coordinator does the work itself ([`acts_itself`]).
     acts: bool,
+    /// The person's Stop ([`stopped`]).
+    stops: tokio::sync::watch::Receiver<u64>,
 }
 
 /// What a Coordinator that acts ([`acts_itself`]) is told, in `<tools>`.
@@ -574,6 +589,8 @@ enum Answer {
     Say(Box<board::OpenQuestion>),
     /// A reaction on the person's line says it all: no line of its own.
     Reacted,
+    /// The person stopped it before `claude` was done.
+    Stopped,
 }
 
 /// Why the message becomes a task, and the access level the person's own
@@ -619,9 +636,14 @@ async fn answered(
     if how.agent != AgentKind::Claude {
         return Err("only Claude answers in the Coordinator conversation".into());
     }
-    let answer = conversed(core, project, reply_to, text, context, how)
-        .await?
-        .ok_or_else(|| "an item added with @ could not be read".to_owned())?;
+    // Only writing the answer stops: what follows is done whole, so no
+    // task starts and no plan changes halfway.
+    let answer = tokio::select! {
+        biased;
+        () = stopped(how.stops.clone()) => return Ok(Answer::Stopped),
+        answer = conversed(core, project, reply_to, text, context, how) => answer,
+    };
+    let answer = answer?.ok_or_else(|| "an item added with @ could not be read".to_owned())?;
     let (answer, labels) = answer;
     let (answer, notes) = remembered(&answer);
     let (answer, lesson) = lesson(&answer);

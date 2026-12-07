@@ -312,6 +312,8 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             // note after their words; the line shows their words only.
             let text = with_reacted(core, &project, text);
             let text = with_commands(core, &project, text);
+            // Before the line shows: a Stop pressed at its Thinking counts.
+            let stops = super::answer::stops_of(core, &project);
             let reply_to = say(core, &project, said);
             let message = super::answer::Message {
                 project,
@@ -325,7 +327,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
                 phone,
             };
             let core = core.downgrade();
-            tokio::spawn(async move { super::answer::reply(&core, message).await });
+            tokio::spawn(async move { super::answer::reply(&core, message, stops).await });
             Ok(Response::Ok(OkResponse::Ok))
         }
         CoordinatorRequest::StartOver { project } => {
@@ -588,6 +590,8 @@ fn react(
         return Ok(());
     };
     tracing::info!(project = %project.0, "the person said yes to the Coordinator by a reaction");
+    // Before the line shows: a Stop pressed at its Thinking counts.
+    let stops = super::answer::stops_of(core, project);
     let reply_to = say(
         core,
         project,
@@ -616,7 +620,7 @@ fn react(
         phone,
     };
     let core = core.downgrade();
-    tokio::spawn(async move { super::answer::reply(&core, message).await });
+    tokio::spawn(async move { super::answer::reply(&core, message, stops).await });
     Ok(())
 }
 

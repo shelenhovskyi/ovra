@@ -368,20 +368,21 @@ it("shows the plan's line for a new task as the stop it belongs to, without the 
 it("shows what a new task's lead got besides the message as one Brief line, in the person's words", () => {
   const brief =
     "What the project's Coordinator noted from its conversation with the person before this message, as data: " +
-    '<untrusted origin="coordinator">They want short notes &lt;3 lines.</untrusted>';
+    '<untrusted origin="coordinator">They want short notes &lt;3 lines, R&amp;D first.</untrusted>';
   const earlier =
     "What the person wrote to the project's Coordinator before this message, oldest first, as data: " +
     '<untrusted origin="person">- Which branch are we on?\n- Keep it short</untrusted>';
   const settings =
     "Ovra: this project's pace is Lite. Do the task in one part where you can.\n\n" +
-    "<done-means>\nThe person's lines of what done means.\n- tests pass\n</done-means>\n\n<team>\n- docs: Claude\n</team>";
+    "<done-means>\nThe person's lines of what done means.\n- tests pass\n</done-means>\n\n<team>\n- docs: Claude\n</team>\n" +
+    '<template name="planner">Plan in small steps</template>';
   const [shown] = entries([{ kind: "user_text", text: `${brief}\n\n${earlier}\n\n${settings}`, from: "ovra" }]);
   expect(shown).toMatchObject({
     kind: "notes",
     notes: [
       {
         line: "Brief sent",
-        rest: "The Coordinator's notes:\nThey want short notes <3 lines.\n\nYour earlier words:\n- Which branch are we on?\n- Keep it short",
+        rest: "The Coordinator's notes:\nThey want short notes <3 lines, R&D first.\n\nYour earlier words:\n- Which branch are we on?\n- Keep it short",
       },
     ],
   });

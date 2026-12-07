@@ -61,6 +61,7 @@ const SETTINGS_NOTES = [
   /^Ovra: this project's pace is .*$/m,
   /<done-means>[\s\S]*?<\/done-means>/,
   /<team>[\s\S]*?<\/team>/,
+  /<template name="[^"]*">[\s\S]*?<\/template>/g,
 ];
 /** How the notes a new task's lead gets with its first message begin. */
 const START_NOTES = [
@@ -78,16 +79,22 @@ const START_NOTES = [
  * meant for the agent dropped.
  */
 function readable(text: string): string {
+  // The settings come after the quoted words: words that only look like them stay.
+  const end = text.lastIndexOf("</untrusted>");
+  const cut = end < 0 ? 0 : end + "</untrusted>".length;
+  let after = text.slice(cut);
+  for (const settings of SETTINGS_NOTES) after = after.replace(settings, "");
   const plan = planLine(text);
-  let out = text
+  let out = (text.slice(0, cut) + after)
     .replace(BRIEF_NOTE, (_, brief: string) => `The Coordinator's notes:\n${brief.trim()}`)
     .replace(EARLIER_NOTE, (_, words: string) => `Your earlier words:\n${words.trim()}`);
   if (plan) out = out.replace(PLAN_NOTE, plan);
-  for (const settings of SETTINGS_NOTES) out = out.replace(settings, "");
   return out
     .replace(/<untrusted origin="[^"]*">/g, "")
     .replace(/<\/untrusted>/g, "")
     .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

@@ -31,6 +31,8 @@ pub(super) fn after_report(core: &Core, project: &ProjectId) {
     let Ok(runtime) = tokio::runtime::Handle::try_current() else {
         return;
     };
+    // The person's Stop from now on ends it, as it ends their answers.
+    let stops = answer::stops_of(core, project);
     let (core, project) = (core.downgrade(), project.clone());
     runtime.spawn(async move {
         let Some(turns) = core
@@ -39,12 +41,14 @@ pub(super) fn after_report(core: &Core, project: &ProjectId) {
         else {
             return;
         };
-        // The person's Stop ends it as it ends their answers.
-        let stops = turns.stops();
         let _turn = tokio::select! {
-            turn = turns.lock() => turn,
+            biased;
             () = answer::stopped(stops.clone()) => return,
+            turn = turns.lock() => turn,
         };
+        if stops.has_changed().unwrap_or(false) {
+            return;
+        }
         if let Some(core) = core.upgrade() {
             follow(&core, &project, stops).await;
         }
@@ -79,6 +83,8 @@ async fn follow(core: &Core, project: &ProjectId, stops: tokio::sync::watch::Rec
     };
     let ctx = core.agents_ctx();
     let said = tokio::select! {
+        biased;
+        () = answer::stopped(stops) => return,
         said = crate::agents::answer_once(
             &ctx,
             project,
@@ -87,7 +93,6 @@ async fn follow(core: &Core, project: &ProjectId, stops: tokio::sync::watch::Rec
             Default::default(),
             Box::new(|_| {}),
         ) => said,
-        () = answer::stopped(stops) => return,
     };
     let Ok(said) = said else {
         return;
