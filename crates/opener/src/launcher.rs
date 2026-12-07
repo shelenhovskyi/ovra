@@ -65,14 +65,15 @@ pub(crate) fn may_run(file: &Path) -> bool {
     }
 }
 
+/// Whether `file` has an exec bit (never on Windows, which has none).
 #[cfg(unix)]
-fn is_executable(file: &Path) -> bool {
+pub(crate) fn is_executable(file: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(file).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
 }
 
 #[cfg(not(unix))]
-fn is_executable(_: &Path) -> bool {
+pub(crate) fn is_executable(_: &Path) -> bool {
     false
 }
 

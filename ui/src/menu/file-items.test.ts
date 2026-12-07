@@ -24,6 +24,8 @@ describe("file items", () => {
     expect(ignoreLine("dist", true)).toBe("/dist/");
     expect(ignoreLine("a/notes #1 [draft].md", false)).toBe("/a/notes \\#1 \\[draft\\].md");
     expect(ignoreLine("!keep ", false)).toBe("/\\!keep\\ ");
+    expect(ignoreLine("out/", true)).toBe("/out/");
+    expect(ignoreLine("x\n*", false)).toBeNull();
   });
 
   it("adds a line once, on a line of its own", () => {

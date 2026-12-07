@@ -180,18 +180,20 @@ function onpointerdown(event: PointerEvent, file: StatusFile): void {
 function rowMenu(file: StatusFile, i: number): MenuEntry[] {
   const what = change(file);
   const there = what !== "deleted";
+  // An untracked folder git lists whole, as `out/`.
+  const folder = file.path.endsWith("/");
   return [
     kind !== "conflicts" && { label: "Show diff", run: () => primary(file) },
     there && { label: "Open file", keys: "O", run: () => onopen(file.path) },
-    ...(there ? openElsewhereItems(host, file.path) : []),
+    ...(there && !folder ? openElsewhereItems(host, file.path) : []),
     there && revealItem(host, file.path, revealLabel()),
     "separator",
-    there && taskItem([file.path], () => false),
+    there && taskItem([file.path], () => folder),
     "separator",
     kind === "changes" && !simple && { label: "Stage", keys: "S", disabled: model.busy, run: () => stage(file, i) },
     kind === "conflicts" && { label: "Mark resolved", keys: "S", disabled: model.busy, run: () => stage(file, i) },
     kind === "staged" && { label: "Unstage", keys: "U", disabled: model.busy, run: () => unstage(file, i) },
-    what === "untracked" && ignoreItem(host, file.path, false),
+    what === "untracked" && ignoreItem(host, file.path, folder),
     "separator",
     ...copyItems(file),
     "separator",

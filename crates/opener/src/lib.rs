@@ -68,7 +68,12 @@ impl Opener for SystemOpener {
 
     fn open_with(&self, root: &Path, path: &RelPath, app: &Path) -> Result<()> {
         let file = handed_over(root, path)?;
-        let plan = with_app(Platform::current(), app, &file)?;
+        // The picked app may be one that runs what it opens (Terminal, Script
+        // Editor): a file with an exec bit is a program there, whatever its type.
+        if launcher::is_executable(&file) {
+            return Err(runs(path));
+        }
+        let plan = with_app(Platform::current(), app, &file, root, &app_folders())?;
         launch_first(&[plan], spawn_detached)
     }
 }
@@ -77,10 +82,36 @@ impl Opener for SystemOpener {
 /// when an app could run it as a program: only an editor gets those.
 fn handed_over(root: &Path, path: &RelPath) -> Result<PathBuf> {
     let file = inside(root, path)?;
-    if launcher::may_run(&file) {
+    if could_run(&file) {
         return Err(runs(path));
     }
     Ok(file)
+}
+
+/// Whether the default handler might run `file`, judged by its own name and
+/// by the name of the file its links lead to: `README.md` linked to
+/// `install.command` is a program to `open`.
+fn could_run(file: &Path) -> bool {
+    launcher::may_run(file)
+        || std::fs::canonicalize(file).is_ok_and(|real| launcher::may_run(&real))
+}
+
+/// The folders whose apps Open with… may start: the system's and the
+/// person's Applications folders, never a project or a task copy, so a page
+/// cannot start an app bundle an agent wrote.
+fn app_folders() -> Vec<PathBuf> {
+    let mut folders: Vec<PathBuf> = [
+        "/Applications",
+        "/System/Applications",
+        "/System/Library/CoreServices/Applications",
+    ]
+    .into_iter()
+    .map(PathBuf::from)
+    .collect();
+    if let Some(home) = std::env::var_os("HOME") {
+        folders.push(Path::new(&home).join("Applications"));
+    }
+    folders
 }
 
 fn runs(path: &RelPath) -> ProtocolError {
@@ -93,26 +124,58 @@ fn runs(path: &RelPath) -> ProtocolError {
 }
 
 /// `open -a <app> <file>` on macOS, for an app bundle (`*.app` folder) the
-/// person picked; other platforms cannot name an app this way.
-fn with_app(platform: Platform, app: &Path, file: &Path) -> Result<Invocation> {
+/// person picked. The bundle, with links resolved, must lie in one of
+/// `folders` and not in the project `root`; other platforms cannot name an
+/// app this way.
+fn with_app(
+    platform: Platform,
+    app: &Path,
+    file: &Path,
+    root: &Path,
+    folders: &[PathBuf],
+) -> Result<Invocation> {
     if platform != Platform::Macos {
         return Err(ProtocolError::new(
             ErrorCode::Unavailable,
             "choosing an app is supported on macOS only",
         ));
     }
+    let not_an_app = || {
+        ProtocolError::new(
+            ErrorCode::BadRequest,
+            format!("{} is not an app", app.display()),
+        )
+    };
     let bundle = app
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("app"));
-    if !app.is_absolute() || !bundle || !app.is_dir() {
+    if !app.is_absolute() || !bundle {
+        return Err(not_an_app());
+    }
+    let real = std::fs::canonicalize(app).map_err(|_| not_an_app())?;
+    let real_bundle = real
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("app"));
+    if !real.is_dir() || !real_bundle {
+        return Err(not_an_app());
+    }
+    let in_project = std::fs::canonicalize(root).is_ok_and(|r| real.starts_with(r));
+    let installed = folders
+        .iter()
+        .filter_map(|f| std::fs::canonicalize(f).ok())
+        .any(|f| real.starts_with(f));
+    if in_project || !installed {
         return Err(ProtocolError::new(
-            ErrorCode::BadRequest,
-            format!("{} is not an app", app.display()),
+            ErrorCode::Forbidden,
+            format!(
+                "{} is not in an Applications folder, so Ovra does not start it",
+                app.display()
+            ),
         ));
     }
     Ok(Invocation {
         program: "open".into(),
-        args: vec!["-a".into(), app.into(), file.into()],
+        args: vec!["-a".into(), real.into(), file.into()],
     })
 }
 
@@ -183,7 +246,7 @@ const HANDLERS: &[&str] = &[
 /// `plan` without the default handler when that would run `file` as a
 /// program; refused when no editor is left to open it.
 fn safe(mut plan: Vec<Invocation>, file: &Path, path: &RelPath) -> Result<Vec<Invocation>> {
-    if launcher::may_run(file) {
+    if could_run(file) {
         plan.retain(|i| !HANDLERS.contains(&editor_name(&i.program).as_str()));
         if plan.is_empty() {
             return Err(runs(path));
@@ -374,33 +437,72 @@ mod tests {
     }
 
     #[test]
-    fn opens_with_an_app_bundle_on_macos_only() {
+    fn opens_with_an_installed_app_bundle_on_macos_only() {
         let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
-        let app = tmp.path().join("Preview.app");
-        std::fs::create_dir(&app).unwrap_or_else(|e| panic!("{e}"));
+        let dir = |p: &Path| std::fs::create_dir_all(p).unwrap_or_else(|e| panic!("{e}"));
+        let (apps, project) = (tmp.path().join("Applications"), tmp.path().join("p"));
+        let app = apps.join("Preview.app");
+        dir(&app);
+        dir(&project.join("build/Evil.app"));
+        let real_apps = std::fs::canonicalize(&apps).unwrap_or_else(|e| panic!("{e}"));
+        let folders = [apps.clone()];
         let file = Path::new("/p/a.html");
-        let plan = with_app(Platform::Macos, &app, file).unwrap_or_else(|e| panic!("{e}"));
+        let with = |app: &Path| with_app(Platform::Macos, app, file, &project, &folders);
+        let plan = with(&app).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(plan.program, "open");
-        assert_eq!(
-            plan.args,
-            [
-                "-a".into(),
-                app.clone().into_os_string(),
-                file.as_os_str().to_owned()
-            ]
-        );
-        let refused = |app: &Path| with_app(Platform::Macos, app, file).err().map(|e| e.code);
-        assert_eq!(
-            refused(&tmp.path().join("Gone.app")),
-            Some(ErrorCode::BadRequest)
-        );
-        assert_eq!(refused(tmp.path()), Some(ErrorCode::BadRequest));
+        let given = real_apps.join("Preview.app").into_os_string();
+        assert_eq!(plan.args, ["-a".into(), given, file.as_os_str().to_owned()]);
+        let refused = |app: &Path| with(app).err().map(|e| e.code);
+        assert_eq!(refused(&apps.join("Gone.app")), Some(ErrorCode::BadRequest));
+        assert_eq!(refused(&apps), Some(ErrorCode::BadRequest));
         assert_eq!(
             refused(Path::new("Preview.app")),
             Some(ErrorCode::BadRequest)
         );
-        let elsewhere = with_app(Platform::Unix, &app, file).err().map(|e| e.code);
-        assert_eq!(elsewhere, Some(ErrorCode::Unavailable));
+        // An app an agent built in the project, or anywhere outside the Applications folders.
+        let built = project.join("build/Evil.app");
+        assert_eq!(refused(&built), Some(ErrorCode::Forbidden));
+        dir(&tmp.path().join("Downloads/Other.app"));
+        let downloaded = tmp.path().join("Downloads/Other.app");
+        assert_eq!(refused(&downloaded), Some(ErrorCode::Forbidden));
+        #[cfg(unix)]
+        {
+            // A link in Applications to the project's app is judged where it leads.
+            std::os::unix::fs::symlink(&built, apps.join("Linked.app"))
+                .unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(
+                refused(&apps.join("Linked.app")),
+                Some(ErrorCode::Forbidden)
+            );
+        }
+        let elsewhere = with_app(Platform::Unix, &app, file, &project, &folders);
+        assert_eq!(
+            elsewhere.err().map(|e| e.code),
+            Some(ErrorCode::Unavailable)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_disguised_as_a_document_is_judged_by_its_target() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let root = tmp.path();
+        std::fs::write(root.join("install.command"), "x").unwrap_or_else(|e| panic!("{e}"));
+        std::os::unix::fs::symlink(root.join("install.command"), root.join("README.md"))
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            code(handed_over(root, &rel("README.md"))),
+            Some(ErrorCode::Forbidden)
+        );
+        // An exec bit makes a document a program to an app that runs what it opens.
+        let notes = root.join("notes.md");
+        std::fs::write(&notes, "x").unwrap_or_else(|e| panic!("{e}"));
+        std::fs::set_permissions(&notes, std::fs::Permissions::from_mode(0o755))
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert!(handed_over(root, &rel("notes.md")).is_ok());
+        let refused = SystemOpener::new().open_with(root, &rel("notes.md"), Path::new("/A.app"));
+        assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Forbidden));
     }
 
     #[test]

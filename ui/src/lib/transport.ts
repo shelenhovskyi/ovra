@@ -365,7 +365,12 @@ function appFilesOut(
   return {
     dragOut: (project, paths) => send("ovra_drag_out", project, paths),
     copyFiles: (project, paths) => send("ovra_copy_files", project, paths),
-    pickApp: () => ready.then((invoke) => invoke<string | null>("ovra_pick_app")),
+    pickApp: () =>
+      ready
+        .then((invoke) => invoke<string | null>("ovra_pick_app"))
+        .catch((err: unknown) => {
+          throw err instanceof Error ? err : new Error(String(err));
+        }),
     onDragOut: (listener) => {
       outListeners.add(listener);
       return () => outListeners.delete(listener);

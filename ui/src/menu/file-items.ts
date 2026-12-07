@@ -17,9 +17,10 @@ export type FileHost = {
 
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-/** The core's words when it refused, else `fallback`. */
+/** The core's or the app's words when they refused, else `fallback`. */
 function why(err: unknown, fallback: string): string {
-  return err instanceof CoreError ? `${fallback}: ${err.error.message}` : fallback;
+  if (err instanceof CoreError) return `${fallback}: ${err.error.message}`;
+  return err instanceof Error && err.message !== "" ? `${fallback}: ${err.message}` : fallback;
 }
 
 /** Opens `path` in the system's default app for its type (`open.default`). */
@@ -83,8 +84,14 @@ export function copyNameItem(
   };
 }
 
-/** The `.gitignore` line for `path`: anchored at the project folder, a folder with a trailing slash. */
-export function ignoreLine(path: string, dir: boolean): string {
+/**
+ * The `.gitignore` line for `path`: anchored at the project folder, a folder
+ * with a trailing slash. Null for a name with a line break, which would add
+ * lines of its own (`x` and `*`).
+ */
+export function ignoreLine(path: string, dir: boolean): string | null {
+  if (/[\r\n]/.test(path)) return null;
+  path = path.replace(/\/$/, "");
   const escaped = path.replace(/[\\*?[\]!#]/g, (c) => `\\${c}`).replace(/^ | $/g, (c) => `\\${c}`);
   return `/${escaped}${dir ? "/" : ""}`;
 }
@@ -110,7 +117,9 @@ export async function addToGitignore(host: FileHost, path: string, dir: boolean)
     } catch (err) {
       if (!(err instanceof CoreError && err.code === "not_found")) throw err;
     }
-    const next = withLine(text, ignoreLine(path, dir));
+    const line = ignoreLine(path, dir);
+    if (line === null) throw new Error("its name has a line break");
+    const next = withLine(text, line);
     if (next === text) return;
     await transport.call({
       method: "fs.write_file",
