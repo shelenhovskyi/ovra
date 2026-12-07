@@ -14,7 +14,7 @@ use crate::services::{BoxFuture, CodeHost, CodeLimits, CodeOutcome, ToolCaller};
 /// Tools a script never calls: they wait for the person (or may ask them
 /// each time), steer the task, or run code themselves. The agent calls
 /// them directly. Reading a database asks once per database, then not.
-const NOT_FROM_CODE: [&str; 20] = [
+const NOT_FROM_CODE: [&str; 19] = [
     "ask",
     "answer",
     "push",
@@ -34,7 +34,6 @@ const NOT_FROM_CODE: [&str; 20] = [
     "run_long",
     "profile_run",
     "run_code",
-    "find_api",
 ];
 
 /// How far one script may go.

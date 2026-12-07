@@ -3394,5 +3394,23 @@ expression: tools
       "type": "object"
     },
     "name": "desktop_close"
+  },
+  {
+    "description": "Run Python that calls Ovra's tools as functions with keyword arguments, e.g. browser_click(ref=\"e1\"); find_api(\"browser\") lists them. Returns the last expression.",
+    "group": "shell",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "maxLength": 20000,
+          "type": "string"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    },
+    "name": "run_code"
   }
 ]

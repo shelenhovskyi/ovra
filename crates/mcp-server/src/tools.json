@@ -2563,5 +2563,18 @@
       "required": ["app"],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "run_code",
+    "group": "shell",
+    "description": "Run Python that calls Ovra's tools as functions with keyword arguments, e.g. browser_click(ref=\"e1\"); find_api(\"browser\") lists them. Returns the last expression.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 20000 }
+      },
+      "required": ["code"],
+      "additionalProperties": false
+    }
   }
 ]

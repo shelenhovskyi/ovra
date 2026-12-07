@@ -10,11 +10,11 @@ lead: instructions 248
   browser: tools 31, at start 292, on search 6373
   logs: tools 1, at start 8, on search 319
   total at start 2514, all 14467
-worker: instructions 522
+worker: instructions 524
   board: tools 7, at start 252, on search 1925
   ovra: tools 5, at start 47, on search 2618
   git: tools 1, at start 6, on search 399
-  shell: tools 1, at start 7, on search 273
+  shell: tools 2, at start 14, on search 395
   servers: tools 5, at start 42, on search 748
   browser: tools 32, at start 303, on search 6570
   logs: tools 1, at start 8, on search 319
@@ -26,4 +26,4 @@ worker: instructions 522
   profiler: tools 1, at start 8, on search 193
   tunnel: tools 2, at start 17, on search 225
   desktop: tools 7, at start 65, on search 857
-  total at start 1590, all 20645
+  total at start 1599, all 20769

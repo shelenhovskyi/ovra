@@ -12,6 +12,7 @@ mod board;
 mod browser;
 mod browser_data;
 mod calls;
+mod code;
 mod db;
 mod desktop;
 mod diff;
@@ -97,7 +98,7 @@ const SHARED_TOOLS: [&str; 49] = [
 /// Tools only a worker may call: a coordinator has no changes of its own
 /// to push, runs no commands (in a terminal neither), and hands simulator
 /// (ADR 0023) and database work (`docs/specs/databases.md`) to a worker.
-const WORKER_TOOLS: [&str; 48] = [
+const WORKER_TOOLS: [&str; 49] = [
     "push",
     "run_long",
     "simulator_list",
@@ -146,6 +147,7 @@ const WORKER_TOOLS: [&str; 48] = [
     "desktop_key",
     "desktop_screenshot",
     "desktop_close",
+    "run_code",
 ];
 
 /// The IDE tools server.
@@ -163,7 +165,7 @@ impl IdeServer {
     }
 
     /// The tools `role` may see and call, with their groups.
-    fn grouped_for(&self, role: ToolRole) -> impl Iterator<Item = &Value> {
+    pub(crate) fn grouped_for(&self, role: ToolRole) -> impl Iterator<Item = &Value> {
         self.tools.iter().filter(move |tool| {
             let name = tool["name"].as_str().unwrap_or("");
             match role {
@@ -235,36 +237,11 @@ impl IdeServer {
                 let result = if !known {
                     Err(format!("unknown tool: {name}"))
                 } else if let Some(answer) =
-                    browser::call(&core, caller, name, arguments.clone()).await
-                {
-                    answer
-                } else if let Some(answer) =
-                    simulator::call(&core, caller, name, arguments.clone()).await
-                {
-                    answer
-                } else if let Some(answer) =
-                    terminals::call(&core, caller, name, arguments.clone()).await
-                {
-                    answer.map(|text| vec![json!({"type": "text", "text": text})])
-                } else if let Some(answer) =
-                    logs::call(&core, caller, name, arguments.clone()).await
-                {
-                    answer.map(|text| vec![json!({"type": "text", "text": text})])
-                } else if let Some(answer) = db::call(&core, caller, name, arguments.clone()).await
-                {
-                    answer.map(|text| vec![json!({"type": "text", "text": text})])
-                } else if let Some(answer) =
-                    tunnel::call(&core, caller, name, arguments.clone()).await
-                {
-                    answer.map(|text| vec![json!({"type": "text", "text": text})])
-                } else if let Some(answer) =
-                    desktop::call(&core, caller, name, arguments.clone()).await
+                    code::call(self, &core, caller, name, arguments.clone()).await
                 {
                     answer
                 } else {
-                    calls::call(&core, caller, name, arguments)
-                        .await
-                        .map(|text| vec![json!({"type": "text", "text": text})])
+                    dispatch(&core, caller, name, arguments).await
                 };
                 Ok(match result {
                     Ok(content) => json!({"content": content}),
@@ -277,6 +254,35 @@ impl IdeServer {
                 json!({"code": METHOD_NOT_FOUND, "message": format!("unknown method: {method}")}),
             ),
         }
+    }
+}
+
+/// Runs one of Ovra's tools for `caller`, as a direct call or a script's.
+async fn dispatch(
+    core: &Core,
+    caller: &ToolCaller,
+    name: &str,
+    arguments: Value,
+) -> Result<Vec<Value>, String> {
+    let text = |answer: Result<String, String>| {
+        answer.map(|text| vec![json!({"type": "text", "text": text})])
+    };
+    if let Some(answer) = browser::call(core, caller, name, arguments.clone()).await {
+        answer
+    } else if let Some(answer) = simulator::call(core, caller, name, arguments.clone()).await {
+        answer
+    } else if let Some(answer) = terminals::call(core, caller, name, arguments.clone()).await {
+        text(answer)
+    } else if let Some(answer) = logs::call(core, caller, name, arguments.clone()).await {
+        text(answer)
+    } else if let Some(answer) = db::call(core, caller, name, arguments.clone()).await {
+        text(answer)
+    } else if let Some(answer) = tunnel::call(core, caller, name, arguments.clone()).await {
+        text(answer)
+    } else if let Some(answer) = desktop::call(core, caller, name, arguments.clone()).await {
+        answer
+    } else {
+        text(calls::call(core, caller, name, arguments).await)
     }
 }
 
