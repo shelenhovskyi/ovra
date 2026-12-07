@@ -400,7 +400,7 @@ expression: tools
     "name": "show_image"
   },
   {
-    "description": "Show the person a file, a worker, a review or one of your ready dev servers (its page opens in your task's Preview) in Ovra. Changes nothing. Show a server only when the person should look at it now, such as a visual change; otherwise they open it themselves.",
+    "description": "Show the person a file, a worker, a review, or a ready dev server or .html page of yours (opens in your task's Preview) in Ovra. Changes nothing. Show a page only when the person should look at it now, such as a visual change.",
     "group": "ovra",
     "inputSchema": {
       "additionalProperties": false,

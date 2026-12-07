@@ -322,7 +322,7 @@
   {
     "name": "open_in_ui",
     "group": "ovra",
-    "description": "Show the person a file, a worker, a review or one of your ready dev servers (its page opens in your task's Preview) in Ovra. An .html path without a line opens that page of your work dir in your task's Preview, no server needed. Changes nothing. Show a server or page only when the person should look at it now, such as a visual change; otherwise they open it themselves.",
+    "description": "Show the person a file, a worker, a review, or a ready dev server or .html page of yours (opens in your task's Preview) in Ovra. Changes nothing. Show a page only when the person should look at it now, such as a visual change.",
     "inputSchema": {
       "type": "object",
       "properties": {
