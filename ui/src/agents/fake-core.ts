@@ -855,6 +855,8 @@ export class FakeAgentCore implements Transport {
       case "team.set_pace":
         this.team = { ...this.team, pace: request.params.pace };
         return { type: "ok" };
+      case "agents.limit":
+        return { type: "agents.limit", data: { limit: this.team.agents_at_once ?? 3, default: 3, min: 1, max: 8 } };
       case "team.set_computer":
         this.team = { ...this.team, computer: request.params.computer };
         return { type: "ok" };

@@ -47,7 +47,7 @@ per project:
   part). Max uses your plan about three times faster.
 - **Computer**: **Light**, **Balanced** or **Most of it**: how many agents
   run at once and how much memory and CPU they may take before new parts
-  wait.
+  wait. **Custom…** sets your own number of agents at once.
 - **Who does what**: which agent template plans, builds and checks, for
   example "Claude plans, Codex writes the code, Gemini checks it".
 - **Agents**: the templates themselves: agent, model and effort, what it

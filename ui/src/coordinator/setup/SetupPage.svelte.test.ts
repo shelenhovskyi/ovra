@@ -68,7 +68,7 @@ it("opens from the first item of More in place of the conversation, and goes bac
   expect(target.querySelector("#coordinator-dock")).toBeNull();
   // Empty: today's behaviour, Claude plans and does the parts; no check row until a checker exists.
   expect(chips("setup-pace-chips")).toEqual(["Economy", "[Standard]", "Max"]);
-  expect(chips("setup-computer-chips")).toEqual(["Light", "[Balanced]", "Most of it"]);
+  expect(chips("setup-computer-chips")).toEqual(["Light", "[Balanced]", "Most of it", "Custom…"]);
   const steps = target.querySelector("[data-testid=setup-steps]");
   expect([...(steps?.querySelectorAll("label") ?? [])].map((l) => l.textContent)).toEqual([
     "Plans and splits",
@@ -103,8 +103,9 @@ it("sets the project's pace and the computer's share; a number of the person's o
   setupPage.open = true;
   await settle();
   expect(chips("setup-computer-chips")).toEqual(["Light", "Balanced", "Most of it", "[Custom: 5]"]);
-  // More settings names only what differs.
-  expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("Agents at once: 5");
+  // One control: the number sits under Computer, not again in More settings.
+  expect(target.querySelectorAll("[data-testid=agent-limit]")).toHaveLength(1);
+  expect(target.querySelector("[data-testid=setup-more] [data-testid=agent-limit]")).toBeNull();
   byText("Max")?.click();
   await settle();
   expect(core.sent("team.set_pace")[0]?.params).toEqual({ project: "p1", pace: "max" });
@@ -113,6 +114,20 @@ it("sets the project's pace and the computer's share; a number of the person's o
   byText("Light")?.click();
   await settle();
   expect(core.sent("team.set_computer")[0]?.params).toEqual({ computer: "light" });
+});
+
+it("shows the number of agents at once only once Custom is picked", async () => {
+  const core = new FakeAgentCore();
+  await show(core);
+  setupPage.open = true;
+  await settle();
+  expect(chips("setup-computer-chips")).toEqual(["Light", "[Balanced]", "Most of it", "Custom…"]);
+  expect(target.querySelector("[data-testid=agent-limit]")).toBeNull();
+  byText("Custom…")?.click();
+  await settle();
+  expect(chips("setup-computer-chips")).toEqual(["Light", "Balanced", "Most of it", "[Custom…]"]);
+  expect(target.querySelector("[data-testid=agent-limit] input")).not.toBeNull();
+  expect(core.sent("team.set_computer")).toEqual([]);
 });
 
 it("sends parts to the cloud only once turned on, and says why it stays off", async () => {
@@ -244,7 +259,7 @@ it("makes templates from the project's Claude subagents", async () => {
   expect(byText("Use from .claude/agents")).toBeUndefined();
 });
 
-it("sets how many agents work at once in More settings and shows what the core kept", async () => {
+it("sets how many agents work at once under Custom and shows what the core kept", async () => {
   const core = new FakeAgentCore();
   const sent: number[] = [];
   let limit = { limit: 3, default: 3, min: 1, max: 8 };
@@ -262,6 +277,8 @@ it("sets how many agents work at once in More settings and shows what the core k
   }) as typeof core.call;
   await show(core);
   setupPage.open = true;
+  await settle();
+  byText("Custom…")?.click();
   await settle();
   const field = () => target.querySelector<HTMLInputElement>("[data-testid=agent-limit] input");
   expect(field()?.value).toBe("3");

@@ -30,15 +30,16 @@ const keepsPlan = $derived(plans.plan(project.id)?.on ?? false);
 
 const setup = $derived(teams.setup(project.id));
 const own = $derived(setup ? custom(setup) : null);
-const computers = $derived<readonly Choice<string>[]>(
-  own === null ? COMPUTER : [...COMPUTER, ["custom", `Custom: ${own}`, `${own} agents at once, set in More settings.`]],
-);
-/** What More settings changes from the default, named on its folded row. */
-const differs = $derived([
-  ...(own === null ? [] : [`Agents at once: ${own}`]),
-  ...(keepsPlan ? ["Keeps a plan"] : []),
-  ...moreDiffers(setup?.more ?? {}),
+/** One control for agents at once: the levels, or Custom with the person's own number under it. */
+const computers = $derived<readonly Choice<string>[]>([
+  ...COMPUTER,
+  ["custom", own === null ? "Custom…" : `Custom: ${own}`, "Your own number of agents at once."],
 ]);
+/** Custom was picked here: its number field shows before a number of its own was kept. */
+let customOpen = $state(false);
+const showsCustom = $derived(own !== null || customOpen);
+/** What More settings changes from the default, named on its folded row. */
+const differs = $derived([...(keepsPlan ? ["Keeps a plan"] : []), ...moreDiffers(setup?.more ?? {})]);
 
 /** The template in the sheet: a listed one, "new", or none. */
 let sheet = $state<Listed | "new" | null>(null);
@@ -151,11 +152,13 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
               label="Computer"
               testid="setup-computer-chips"
               choices={computers}
-              value={own === null ? setup.computer : "custom"}
+              value={showsCustom ? "custom" : setup.computer}
               onpick={(c) => {
+                customOpen = c === "custom";
                 if (c !== "custom") void run(teams.setComputer(project.id, c as typeof setup.computer));
               }}
             />
+            {#if showsCustom}<AgentLimitField />{/if}
           </section>
           <section aria-labelledby="setup-who">
             <h3 id="setup-who">Who does what</h3>
@@ -212,7 +215,6 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
               >More settings{#if differs.length > 0}<span class="differs">{differs.join(" · ")}</span>{/if}</summary
             >
             <div class="more-body">
-              <AgentLimitField />
               <label class="keep" title="The Coordinator keeps the goal, the stops on the way and what was not taken in .ovra/plan.md">
                 <input
                   type="checkbox"
