@@ -62,8 +62,11 @@ pub(crate) async fn converse(
         spec.outside_sandbox = true;
         spec.auto_mode = true;
         spec.no_web = false;
-        spec.person_env =
-            super::requests::person_env(ctx, None, project, AgentKind::Claude, true).await;
+        // The keys a long run's commands keep are a task session's; the
+        // Coordinator's turn keeps none of its own.
+        spec.person_env = super::requests::person_env(ctx, None, project, AgentKind::Claude, true)
+            .await
+            .0;
         if let Some(core) = core {
             let mut servers = crate::catalog::servers::for_session(core, project).await;
             let own = crate::catalog::servers::own_for_session(
