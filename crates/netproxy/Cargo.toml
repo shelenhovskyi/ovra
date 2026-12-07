@@ -12,7 +12,7 @@ ovra-core.workspace = true
 httparse = "=1.10.1"
 rand.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
-rcgen = "=0.14.10"
+rcgen = "=0.14.11"
 rustls-native-certs = "=0.8.5"
 time = "=0.3.55"
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }

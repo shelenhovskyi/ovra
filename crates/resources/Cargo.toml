@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 ovra-core.workspace = true
-sysinfo = { version = "=0.38.4", default-features = false, features = ["system"] }
+sysinfo = { version = "=0.40.5", default-features = false, features = ["system"] }
 
 [lints]
 workspace = true

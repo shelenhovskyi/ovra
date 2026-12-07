@@ -11,15 +11,15 @@ publish = false
 ovra-core.workspace = true
 ovra-transport.workspace = true
 axum.workspace = true
-base64 = "=0.22.1"
+base64 = "=0.23.1"
 futures-util.workspace = true
 http-body-util = "=0.1.5"
 hyper = { version = "=1.13.0", default-features = false, features = ["client", "http1", "server"] }
 hyper-util = { version = "=0.1.21", default-features = false, features = ["service", "tokio"] }
-if-addrs = "=0.13.4"
-qrcode = { version = "=0.14.1", default-features = false, features = ["svg"] }
+if-addrs = "=0.15.0"
+qrcode = { version = "=0.15.0", default-features = false, features = ["svg"] }
 rand.workspace = true
-rcgen = "=0.14.10"
+rcgen = "=0.14.11"
 ring = "=0.17.14"
 rustls-native-certs = "=0.8.5"
 serde.workspace = true

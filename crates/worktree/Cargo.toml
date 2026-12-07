@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 ovra-core.workspace = true
-sha2 = "=0.10.9"
+sha2 = "=0.11.3"
 tokio = { workspace = true, features = ["rt", "sync"] }
 
 [target.'cfg(unix)'.dependencies]
