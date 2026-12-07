@@ -5,20 +5,27 @@
 //! the first input after about a second without input wait 0.3 to 6 s;
 //! this path answered every touch in under 1 ms, after any pause, on the
 //! owner's Mac (2026-12-07). SimulatorKit is private and can change with
-//! Xcode: when it cannot be reached, input goes through AXe as before.
+//! Xcode: when a device's touches cannot go this way, they go through AXe
+//! as before, and this way is not tried for that device for [`RETRY`].
 //! Keys and text stay with AXe: Xcode 27 no longer takes keyboard input
 //! from this client.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use ovra_core::protocol::simulator::{DeviceId, SCREEN_SPAN, SimInput, TouchPhase};
+use tokio::time::Instant;
 
-/// A finger held with no step for this long is lifted: the page that held
-/// it went away.
-const IDLE: Duration = Duration::from_secs(10);
+use crate::touch::IDLE;
+
+/// After a device's touches could not go this way, AXe carries them this
+/// long before this way is tried again.
+pub(crate) const RETRY: Duration = Duration::from_secs(30);
+/// How long a tap's finger stays down: iOS can miss a down and up sent
+/// together (serve-sim holds 40 ms too).
+pub(crate) const TAP_HOLD: Duration = Duration::from_millis(40);
 /// A swipe's moves, spread over [`SWIPE`], so iOS sees a flick.
 const SWIPE_MOVES: u16 = 12;
 const SWIPE: Duration = Duration::from_millis(240);
@@ -48,7 +55,7 @@ fn at(x: u16, y: u16, up: bool, after: Duration) -> Step {
 pub(crate) fn steps(input: &SimInput) -> Option<Vec<Step>> {
     let now = Duration::ZERO;
     Some(match *input {
-        SimInput::Tap { x, y } => vec![at(x, y, false, now), at(x, y, true, now)],
+        SimInput::Tap { x, y } => vec![at(x, y, false, now), at(x, y, true, TAP_HOLD)],
         SimInput::Touch { phase, x, y } => vec![at(x, y, phase == TouchPhase::Up, now)],
         SimInput::Swipe {
             from_x,
@@ -83,78 +90,109 @@ pub(crate) enum Sent {
     Part,
 }
 
+#[derive(Debug, Default)]
+struct Device {
+    /// Whether the last touch went through here.
+    works: bool,
+    /// Not tried until then, after a touch that did not go through.
+    skip_until: Option<Instant>,
+    /// The step that last went, so an idle lift knows none came since.
+    last: u64,
+}
+
 /// The touch path of every device, with the finger each one holds.
 #[derive(Debug)]
 pub(crate) struct Hid {
     sender: platform::Sender,
-    /// Counts steps per device, so an idle lift knows no step came since.
-    held: std::sync::Arc<Mutex<HashMap<DeviceId, u64>>>,
-    /// Whether a touch went through here since Ovra started.
-    works: AtomicBool,
+    devices: Arc<Mutex<HashMap<DeviceId, Device>>>,
+    /// Numbers every step of every device, across reboots.
+    steps: Arc<AtomicU64>,
 }
 
 impl Default for Hid {
     fn default() -> Self {
         Self {
             sender: platform::Sender::start(),
-            held: std::sync::Arc::default(),
-            works: AtomicBool::new(false),
+            devices: Arc::default(),
+            steps: Arc::default(),
         }
     }
 }
 
 impl Hid {
+    fn device<T>(&self, device: &DeviceId, f: impl FnOnce(&mut Device) -> T) -> T {
+        let mut devices = self.devices.lock().unwrap_or_else(PoisonError::into_inner);
+        f(devices.entry(device.clone()).or_default())
+    }
+
     /// Sends `steps` to `device`, each after its pause.
     pub(crate) async fn send(&self, device: &DeviceId, steps: &[Step]) -> Sent {
-        for (i, step) in steps.iter().enumerate() {
+        let skip = self.device(device, |d| d.skip_until.is_some_and(|t| Instant::now() < t));
+        if skip {
+            return Sent::Nothing;
+        }
+        let mut last = None;
+        for step in steps {
             if !step.after.is_zero() {
                 tokio::time::sleep(step.after).await;
             }
             if !self.sender.touch(device, *step).await {
-                return if i == 0 { Sent::Nothing } else { Sent::Part };
+                self.device(device, |d| {
+                    d.works = false;
+                    d.skip_until = Some(Instant::now() + RETRY);
+                });
+                return match last {
+                    None => Sent::Nothing,
+                    Some(last) => {
+                        self.note(device, last);
+                        Sent::Part
+                    }
+                };
             }
+            last = Some(*step);
         }
-        if let Some(last) = steps.last() {
-            self.note(device, *last);
+        self.device(device, |d| d.works = true);
+        if let Some(last) = last {
+            self.note(device, last);
         }
-        self.works.store(true, Ordering::Relaxed);
         Sent::All
     }
 
-    /// Whether touches go through here (so AXe's input need not be kept
-    /// warm for them).
-    pub(crate) fn works(&self) -> bool {
-        self.works.load(Ordering::Relaxed)
+    /// Whether `device`'s touches go through here (so AXe's input need not
+    /// be kept warm for them).
+    pub(crate) fn works(&self, device: &DeviceId) -> bool {
+        self.device(device, |d| d.works)
     }
 
-    /// Lifts a finger left down if no step comes in [`IDLE`].
+    /// Lifts a finger `last` left down if no step comes in [`IDLE`].
     fn note(&self, device: &DeviceId, last: Step) {
-        let count = {
-            let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-            let count = held.entry(device.clone()).or_default();
-            *count += 1;
-            *count
-        };
+        let number = self.steps.fetch_add(1, Ordering::Relaxed) + 1;
+        self.device(device, |d| d.last = number);
         if last.up {
             return;
         }
-        let (held, sender, device) = (self.held.clone(), self.sender.clone(), device.clone());
+        let (devices, sender, device) = (self.devices.clone(), self.sender.clone(), device.clone());
         tokio::spawn(async move {
             tokio::time::sleep(IDLE).await;
-            let still = held
+            let still = devices
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .get(&device)
-                == Some(&count);
+                .is_some_and(|d| d.last == number);
             if still {
-                sender.touch(&device, Step { up: true, ..last }).await;
+                let up = Step {
+                    up: true,
+                    after: Duration::ZERO,
+                    ..last
+                };
+                sender.touch(&device, up).await;
             }
         });
     }
 
     /// Forgets a device shut down: its client went with its boot.
     pub(crate) fn forget(&self, device: &DeviceId) {
-        self.held
+        self.devices
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(device);
@@ -162,7 +200,49 @@ impl Hid {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+/// Answers from a script, for tests: each touch takes the next answer
+/// (none left: not sent) and the sent ones are kept.
+#[cfg(test)]
+mod platform {
+    use std::collections::VecDeque;
+    use std::sync::{Arc, Mutex, PoisonError};
+
+    use ovra_core::protocol::simulator::DeviceId;
+
+    use super::Step;
+
+    #[derive(Debug, Clone, Default)]
+    pub(crate) struct Sender {
+        pub(crate) answers: Arc<Mutex<VecDeque<bool>>>,
+        pub(crate) sent: Arc<Mutex<Vec<Step>>>,
+    }
+
+    impl Sender {
+        pub(super) fn start() -> Self {
+            Self::default()
+        }
+
+        pub(super) async fn touch(&self, _device: &DeviceId, step: Step) -> bool {
+            let answer = self
+                .answers
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .pop_front()
+                .unwrap_or(false);
+            if answer {
+                self.sent
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(step);
+            }
+            answer
+        }
+
+        pub(super) fn forget(&self, _device: &DeviceId) {}
+    }
+}
+
+#[cfg(all(not(test), not(target_os = "macos")))]
 mod platform {
     use ovra_core::protocol::simulator::DeviceId;
 
@@ -185,6 +265,98 @@ mod platform {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(all(not(test), target_os = "macos"))]
 #[path = "hid_mac.rs"]
 mod platform;
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use ovra_core::protocol::simulator::DeviceId;
+
+    use super::{Hid, IDLE, RETRY, Sent, Step};
+
+    fn phone() -> DeviceId {
+        DeviceId::parse("A1B2C3D4-0000-4000-8000-000000000001").unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    fn step(up: bool) -> Step {
+        Step {
+            up,
+            x: 0.5,
+            y: 0.5,
+            after: Duration::ZERO,
+        }
+    }
+
+    fn answer(hid: &Hid, answers: &[bool]) {
+        hid.sender
+            .answers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend(answers);
+    }
+
+    fn sent(hid: &Hid) -> Vec<bool> {
+        let sent = hid
+            .sender
+            .sent
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        sent.iter().map(|s| s.up).collect()
+    }
+
+    async fn settle() {
+        for _ in 0..5 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_device_that_takes_nothing_goes_to_axe_for_a_while() {
+        let hid = Hid::default();
+        assert_eq!(hid.send(&phone(), &[step(false)]).await, Sent::Nothing);
+        assert!(!hid.works(&phone()));
+        // Not even tried meanwhile: the answer waiting stays.
+        answer(&hid, &[true]);
+        assert_eq!(hid.send(&phone(), &[step(true)]).await, Sent::Nothing);
+        tokio::time::sleep(RETRY).await;
+        assert_eq!(hid.send(&phone(), &[step(true)]).await, Sent::All);
+        assert!(hid.works(&phone()));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_finger_left_down_is_lifted_unless_a_step_comes() {
+        let hid = Hid::default();
+        answer(&hid, &[true, true, true]);
+        assert_eq!(hid.send(&phone(), &[step(false)]).await, Sent::All);
+        tokio::time::sleep(IDLE / 2).await;
+        assert_eq!(hid.send(&phone(), &[step(false)]).await, Sent::All);
+        tokio::time::sleep(IDLE / 2 + Duration::from_millis(1)).await;
+        settle().await;
+        assert_eq!(
+            sent(&hid),
+            [false, false],
+            "the second step put off the lift"
+        );
+        tokio::time::sleep(IDLE / 2).await;
+        settle().await;
+        assert_eq!(sent(&hid), [false, false, true]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_device_that_stops_part_way_has_its_finger_lifted() {
+        let hid = Hid::default();
+        answer(&hid, &[true, false]);
+        assert_eq!(
+            hid.send(&phone(), &[step(false), step(false)]).await,
+            Sent::Part
+        );
+        assert!(!hid.works(&phone()));
+        answer(&hid, &[true]);
+        tokio::time::sleep(IDLE + Duration::from_millis(1)).await;
+        settle().await;
+        assert_eq!(sent(&hid), [false, true]);
+    }
+}

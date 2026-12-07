@@ -344,7 +344,7 @@ impl Simulators for XcodeSimulators {
             if let Some(axe) = self.working_axe().await {
                 // Only AXe's input waits after a pause; touches that go
                 // straight through SimulatorKit need no warming.
-                if !self.hid.works() {
+                if !self.hid.works(device) {
                     self.warm.keep(&self.serves, axe.clone(), device);
                 }
                 if let Some(frame) = self.streams.frame(&axe, device, after).await {

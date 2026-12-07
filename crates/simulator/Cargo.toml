@@ -22,7 +22,7 @@ libc = "=0.2.191"
 block2 = "=0.6.2"
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["macros", "rt"] }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 
 # As the workspace, but unsafe code is denied rather than forbidden: the
 # SimulatorKit touch path (src/hid_mac.rs) allows it there alone.

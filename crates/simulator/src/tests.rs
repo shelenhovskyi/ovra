@@ -1408,7 +1408,7 @@ fn touches_become_steps_of_one_finger() {
     };
     assert_eq!(
         steps(&SimInput::Tap { x: 5000, y: 2500 }),
-        Some(vec![step(false, 0.5, 0.25, 0), step(true, 0.5, 0.25, 0)])
+        Some(vec![step(false, 0.5, 0.25, 0), step(true, 0.5, 0.25, 40)])
     );
     let up = SimInput::Touch {
         phase: TouchPhase::Up,

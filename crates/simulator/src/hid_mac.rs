@@ -1,7 +1,9 @@
 //! The SimulatorKit side of [`super`], on its own thread: every Objective-C
 //! object here is made, used and dropped on that thread. Private classes
 //! and functions are looked up by name at run time (nothing links against
-//! them), so a Mac or Xcode without them only finds nothing.
+//! them), and every private message is sent only to an object that says
+//! it answers it: an Xcode that renamed one finds nothing (and touches go
+//! through AXe) instead of raising an exception that would end Ovra.
 #![allow(unsafe_code)]
 
 use std::collections::HashMap;
@@ -18,7 +20,9 @@ use super::Step;
 /// The guest answers a sent touch in well under 1 ms; one that takes this
 /// long went nowhere.
 const ACK: Duration = Duration::from_secs(1);
-/// Touch messages for the main screen.
+/// Touch messages for the main screen (a foldable "iPhone Duo" takes
+/// another target, serve-sim's 0x40000001: not handled, so its touches go
+/// nowhere and then through AXe).
 const TARGET: u32 = 0x32;
 /// `NSEventType` values the message builder takes.
 const DOWN: i32 = 1;
@@ -57,10 +61,25 @@ fn sel(name: &CStr) -> Id {
     unsafe { sel_registerName(name.as_ptr()) }
 }
 
+/// Whether `receiver` (an object, or a class for its class methods)
+/// answers `name`; false for nil.
+fn responds(receiver: Id, name: &CStr) -> bool {
+    if receiver.is_null() {
+        return false;
+    }
+    // SAFETY: `respondsToSelector:` is NSObject's, which every object and
+    // class here descends from; it takes a selector and answers a BOOL.
+    unsafe {
+        let call: unsafe extern "C" fn(Id, Id, Id) -> i8 =
+            std::mem::transmute(objc_msgSend as *const ());
+        call(receiver, sel(c"respondsToSelector:"), sel(name)) != 0
+    }
+}
+
 /// `[receiver selector]` answering an object (or nil).
 fn send0(receiver: Id, name: &CStr) -> Id {
-    if receiver.is_null() {
-        return receiver;
+    if !responds(receiver, name) {
+        return std::ptr::null_mut();
     }
     // SAFETY: `objc_msgSend` called with the prototype of a method that
     // takes no arguments and answers an object, which every selector
@@ -74,8 +93,8 @@ fn send0(receiver: Id, name: &CStr) -> Id {
 
 /// `[receiver selector:argument]` answering an object (or nil).
 fn send1(receiver: Id, name: &CStr, argument: Id) -> Id {
-    if receiver.is_null() {
-        return receiver;
+    if !responds(receiver, name) {
+        return std::ptr::null_mut();
     }
     // SAFETY: as in `send0`, for one object (or pointer) argument.
     unsafe {
@@ -87,8 +106,8 @@ fn send1(receiver: Id, name: &CStr, argument: Id) -> Id {
 
 /// `[receiver selector:a error:&error]` answering an object (or nil).
 fn send_error(receiver: Id, name: &CStr, argument: Id) -> Id {
-    if receiver.is_null() {
-        return receiver;
+    if !responds(receiver, name) {
+        return std::ptr::null_mut();
     }
     let mut error: Id = std::ptr::null_mut();
     // SAFETY: as in `send0`, for an object argument and an `NSError **`.
@@ -179,8 +198,8 @@ fn device(dev: &str, udid: &str) -> Id {
         ns_string(dev),
     );
     let set = {
-        if context.is_null() {
-            return context;
+        if !responds(context, c"defaultDeviceSetWithError:") {
+            return std::ptr::null_mut();
         }
         let mut error: Id = std::ptr::null_mut();
         // SAFETY: as in `send0`, for an `NSError **` argument.
@@ -191,8 +210,8 @@ fn device(dev: &str, udid: &str) -> Id {
         }
     };
     let devices = send0(set, c"devices");
-    if devices.is_null() {
-        return devices;
+    if !responds(devices, c"count") || !responds(devices, c"objectAtIndex:") {
+        return std::ptr::null_mut();
     }
     // SAFETY: `count` on an NSArray answers an NSUInteger.
     let count = unsafe {
@@ -224,6 +243,20 @@ fn client(dev: &str, udid: &str) -> Option<Id> {
     }
     // SAFETY: looking the class up by its Swift-mangled name.
     let class = unsafe { objc_getClass(c"_TtC12SimulatorKit24SimDeviceLegacyHIDClient".as_ptr()) };
+    // SAFETY: `instancesRespondToSelector:` is NSObject's class method.
+    let can_init = !class.is_null()
+        && unsafe {
+            let call: unsafe extern "C" fn(Id, Id, Id) -> i8 =
+                std::mem::transmute(objc_msgSend as *const ());
+            call(
+                class,
+                sel(c"instancesRespondToSelector:"),
+                sel(c"initWithDevice:error:"),
+            ) != 0
+        };
+    if !can_init {
+        return None;
+    }
     let made = send0(class, c"alloc");
     let client = send_error(made, c"initWithDevice:error:", device);
     (!client.is_null()).then_some(client)
@@ -233,9 +266,23 @@ fn release(object: Id) {
     send0(object, c"release");
 }
 
-/// Hands one touch to `client` and waits for the guest's answer: whether
-/// it took it.
-fn send_touch(client: Id, queue: Id, mouse: MouseFn, step: Step) -> bool {
+/// What the guest said to a touch.
+#[derive(PartialEq)]
+enum Answer {
+    Took,
+    /// An error: the client is stale (the device rebooted).
+    Refused,
+    /// No answer in time: the touch may still land, so it is not sent again.
+    Silent,
+}
+
+const SEND: &CStr = c"sendWithMessage:freeWhenDone:completionQueue:completion:";
+
+/// Hands one touch to `client` and waits for the guest's answer.
+fn send_touch(client: Id, queue: Id, mouse: MouseFn, step: Step) -> Answer {
+    if !responds(client, SEND) {
+        return Answer::Refused;
+    }
     let point = CgPoint {
         x: step.x,
         y: step.y,
@@ -245,7 +292,7 @@ fn send_touch(client: Id, queue: Id, mouse: MouseFn, step: Step) -> bool {
     // with `freeWhenDone` the client frees it.
     let message = unsafe { mouse(&point, std::ptr::null(), TARGET, kind, 1.0, 1.0, 0) };
     if message.is_null() {
-        return false;
+        return Answer::Refused;
     }
     let (said, heard) = mpsc::channel::<bool>();
     let done = RcBlock::new(move |error: *mut c_void| {
@@ -260,14 +307,18 @@ fn send_touch(client: Id, queue: Id, mouse: MouseFn, step: Step) -> bool {
             std::mem::transmute(objc_msgSend as *const ());
         call(
             client,
-            sel(c"sendWithMessage:freeWhenDone:completionQueue:completion:"),
+            sel(SEND),
             message,
             true,
             queue,
             RcBlock::as_ptr(&done).cast(),
         );
     }
-    heard.recv_timeout(ACK).unwrap_or(false)
+    match heard.recv_timeout(ACK) {
+        Ok(true) => Answer::Took,
+        Ok(false) => Answer::Refused,
+        Err(_) => Answer::Silent,
+    }
 }
 
 enum Job {
@@ -275,7 +326,8 @@ enum Job {
     Forget(DeviceId),
 }
 
-/// Sends jobs to the SimulatorKit thread, started on first use.
+/// Sends jobs to the SimulatorKit thread, which loads SimulatorKit at the
+/// first touch.
 #[derive(Debug, Clone)]
 pub(super) struct Sender {
     jobs: mpsc::Sender<Job>,
@@ -302,7 +354,13 @@ impl Sender {
         {
             return false;
         }
-        heard.await.unwrap_or(false)
+        // A thread stuck in SimulatorKit (a device shutting down can hold
+        // its lock for seconds) holds up this touch no longer than this.
+        tokio::time::timeout(3 * ACK, heard)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or(false)
     }
 
     pub(super) fn forget(&self, device: &DeviceId) {
@@ -310,12 +368,17 @@ impl Sender {
     }
 }
 
+/// What the first touch loads: Xcode's folder, the message builder and a
+/// serial dispatch queue for the clients' answers, kept for the life of
+/// the thread.
+struct Loaded {
+    dev: String,
+    mouse: Option<MouseFn>,
+    queue: Id,
+}
+
 fn run(inbox: &mpsc::Receiver<Job>) {
-    let dev = developer_dir();
-    let mouse = load(&dev);
-    // SAFETY: a serial dispatch queue for the clients' answers, kept for
-    // the life of the thread.
-    let queue = unsafe { dispatch_queue_create(c"ovra.simulator-hid".as_ptr(), std::ptr::null()) };
+    let mut loaded: Option<Loaded> = None;
     let mut clients: HashMap<DeviceId, Id> = HashMap::new();
     while let Ok(job) = inbox.recv() {
         // SAFETY: pairs with the pop below; objects autoreleased by the
@@ -328,6 +391,16 @@ fn run(inbox: &mpsc::Receiver<Job>) {
                 }
             }
             Job::Touch(device, step, said) => {
+                let Loaded { dev, mouse, queue } = loaded.get_or_insert_with(|| {
+                    let dev = developer_dir();
+                    let mouse = load(&dev);
+                    // SAFETY: a serial queue with a NUL-terminated label.
+                    let queue = unsafe {
+                        dispatch_queue_create(c"ovra.simulator-hid".as_ptr(), std::ptr::null())
+                    };
+                    Loaded { dev, mouse, queue }
+                });
+                let (dev, queue) = (dev.as_str(), *queue);
                 let sent = mouse.is_some_and(|mouse| {
                     // A client from an earlier boot fails: one new client
                     // and one more try.
@@ -337,13 +410,15 @@ fn run(inbox: &mpsc::Receiver<Job>) {
                         }
                         let client = match clients.get(&device) {
                             Some(client) => *client,
-                            None => match client(&dev, device.as_str()) {
+                            None => match client(dev, device.as_str()) {
                                 Some(made) => *clients.entry(device.clone()).or_insert(made),
                                 None => return false,
                             },
                         };
-                        if send_touch(client, queue, mouse, step) {
-                            return true;
+                        match send_touch(client, queue, mouse, step) {
+                            Answer::Took => return true,
+                            Answer::Silent => return false,
+                            Answer::Refused => {}
                         }
                     }
                     false
