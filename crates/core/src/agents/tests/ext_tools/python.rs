@@ -341,7 +341,7 @@ async fn a_draft_tool_let_run_unasked_never_runs_as_a_program_under_its_name() {
 }
 
 #[tokio::test]
-async fn a_draft_s_reading_tool_runs_unasked_only_for_its_own_session() {
+async fn a_draft_s_reading_tool_is_never_unasked_for_another_session() {
     use crate::services::Extensions as _;
     let (fx, _, _) = python_fx("", "").await;
     let root = std::path::Path::new(crate::test_path!("/work/a"));
