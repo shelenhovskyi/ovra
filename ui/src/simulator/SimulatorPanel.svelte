@@ -6,8 +6,8 @@
 import {
   type DeviceId,
   SCREEN_SPAN,
+  type SimFrame,
   type SimInput,
-  type SimScreen,
   type SimulatorStatus,
 } from "../lib/protocol/simulator";
 import { CoreError } from "../lib/transport";
@@ -25,7 +25,8 @@ const device = $derived(shownDevice(status));
 const deviceId = $derived(device?.id ?? null);
 /** Whether the project's agents may use the shown simulator (ADR 0023). */
 const shared = $derived(!!device && status.shared.includes(device.id));
-let screen = $state<SimScreen | null>(null);
+/** The frame shown: its image, decoded before it shows, so the screen never blanks between frames. */
+let screen = $state<{ src: string; width: number; height: number } | null>(null);
 let error = $state<string | null>(null);
 /** Why the screen is not showing; it stays in the stage, not under it. */
 let screenError = $state<string | null>(null);
@@ -37,8 +38,8 @@ const waiting = $derived(
 let starting = $state<DeviceId | null>(null);
 
 /**
- * Time between screenshots: a new one is asked for only after the last came. With AXe a frame takes ~30 ms on a Mac,
- * so this sets the frame rate (~15 a second); without it simctl's ~400 ms does.
+ * Pause between screenshots when there is no stream (no AXe, or its stream failed): simctl's ~400 ms then sets the
+ * frame rate. A stream needs none: the core answers as soon as a new frame comes, so the tab asks again at once.
  */
 const EVERY_MS = 30;
 
@@ -48,6 +49,16 @@ function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** Decodes `frame` off the main thread where the page can, then shows it. */
+async function show(frame: SimFrame, current: () => boolean): Promise<void> {
+  const src = `data:${frame.mime};base64,${frame.image}`;
+  const image = new Image();
+  image.src = src;
+  // A frame that does not decode here still goes to the img, as before.
+  await image.decode?.().catch(() => undefined);
+  if (current()) screen = { src, width: frame.width, height: frame.height };
+}
+
 $effect(() => {
   const id = deviceId;
   screen = null;
@@ -55,19 +66,24 @@ $effect(() => {
   if (!id) return;
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The frame shown last: the core answers only a newer one, or this again after a while. */
+  let after = 0;
   const next = async (): Promise<void> => {
+    let streaming = false;
     if (document.visibilityState === "visible") {
       try {
-        const shot = await transport.call({ method: "simulator.screen", params: { device: id } });
+        const frame = (await transport.call({ method: "simulator.frame", params: { device: id, after } })).data;
         if (stopped) return;
-        screen = shot.data;
+        streaming = frame.seq > 0;
+        if (!streaming || frame.seq !== after) await show(frame, () => !stopped);
+        after = frame.seq;
         screenError = null;
       } catch (err) {
         if (stopped) return;
         screenError = message(err);
       }
     }
-    if (!stopped) timer = setTimeout(() => void next(), EVERY_MS);
+    if (!stopped) timer = setTimeout(() => void next(), streaming ? 0 : EVERY_MS);
   };
   void next();
   return () => {
@@ -305,7 +321,7 @@ $effect(() => () => {
       {#if screen}
         <img
           bind:this={shown}
-          src="data:image/png;base64,{screen.png}"
+          src={screen.src}
           alt=""
           style:width={fit ? `${Math.floor(screen.width * fit)}px` : undefined}
           style:height={fit ? `${Math.floor(screen.height * fit)}px` : undefined}

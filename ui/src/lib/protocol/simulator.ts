@@ -28,8 +28,17 @@ export type SimulatorStatus = {
   xcode_tools_on: boolean;
 };
 
-/** A screenshot: `png` is base64, `width` and `height` are pixels. */
-export type SimScreen = { png: string; width: number; height: number };
+/**
+ * A frame for the Simulator tab: `image` is base64 of `mime`, `width` and `height` are pixels. `seq` counts a stream's
+ * frames; 0 means a screenshot without a stream, so the tab asks again after a pause.
+ */
+export type SimFrame = {
+  image: string;
+  mime: "image/png" | "image/jpeg";
+  width: number;
+  height: number;
+  seq: number;
+};
 
 /** Positions are ten-thousandths of the screen's width and height. */
 export const SCREEN_SPAN = 10_000;
@@ -70,16 +79,23 @@ export type SimulatorRequest =
   /** With `project`, that project's agents may use it from then on. */
   | { method: "simulator.boot"; params: { device: DeviceId; project?: string } }
   | { method: "simulator.shutdown"; params: { device: DeviceId } }
-  | { method: "simulator.screen"; params: { device: DeviceId } }
+  /** A frame newer than `after` as soon as it comes, else the latest again after a short wait. */
+  | { method: "simulator.frame"; params: { device: DeviceId; after?: number } }
   /** Shows it in Xcode's Simulator window too. */
   | { method: "simulator.window"; params: { device: DeviceId } }
   /** Installs AXe with the person's Homebrew; answers ok once it works. */
   | { method: "simulator.install_axe"; params: Record<string, never> }
   | { method: "simulator.input"; params: { device: DeviceId; input: SimInput } }
   /** Adds `xcode` (xcrun mcpbridge) to the project's .mcp.json if missing and turns it on, or off. */
-  | { method: "simulator.use_xcode_tools"; params: { project: string; on: boolean } }
+  | {
+      method: "simulator.use_xcode_tools";
+      params: { project: string; on: boolean };
+    }
   /** `seconds` back, 3600 when left out. */
-  | { method: "simulator.crashes"; params: { device: DeviceId; seconds?: number } };
+  | {
+      method: "simulator.crashes";
+      params: { device: DeviceId; seconds?: number };
+    };
 
 /** A crash report of an app on the simulator, cut down. */
 export type SimCrash = {
@@ -95,13 +111,13 @@ export type SimCrash = {
 
 export type SimulatorResponse =
   | { type: "simulator.status"; data: SimulatorStatus }
-  | { type: "simulator.screen"; data: SimScreen }
+  | { type: "simulator.frame"; data: SimFrame }
   | { type: "simulator.crashes"; data: { crashes: SimCrash[] } };
 
 export type SimulatorResponseFor<M extends SimulatorRequest["method"]> = M extends "simulator.status"
   ? Extract<SimulatorResponse, { type: "simulator.status" }>
-  : M extends "simulator.screen"
-    ? Extract<SimulatorResponse, { type: "simulator.screen" }>
+  : M extends "simulator.frame"
+    ? Extract<SimulatorResponse, { type: "simulator.frame" }>
     : M extends "simulator.crashes"
       ? Extract<SimulatorResponse, { type: "simulator.crashes" }>
       : { type: "ok" };

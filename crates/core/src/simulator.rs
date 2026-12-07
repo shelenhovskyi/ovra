@@ -196,10 +196,10 @@ pub(crate) async fn handle(
             core.simulator_state().agents_booted().remove(&device);
             Ok(Response::Ok(OkResponse::Ok))
         }
-        SimulatorRequest::Screen { device } => service
-            .screen(&device)
+        SimulatorRequest::Frame { device, after } => service
+            .frame(&device, after)
             .await
-            .map(|screen| Response::Simulator(SimulatorResponse::Screen(screen))),
+            .map(|frame| Response::Simulator(SimulatorResponse::Frame(frame))),
         SimulatorRequest::Window { device } => {
             service.window(&device).await?;
             Ok(Response::Ok(OkResponse::Ok))

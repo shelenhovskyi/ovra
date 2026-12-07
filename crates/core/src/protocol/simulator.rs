@@ -33,9 +33,16 @@ pub enum SimulatorRequest {
     /// answers `ok` once it works, or an error saying why not.
     #[serde(rename = "simulator.install_axe")]
     InstallAxe {},
-    /// The running simulator's screen now. Answers `simulator.screen`.
-    #[serde(rename = "simulator.screen")]
-    Screen { device: DeviceId },
+    /// The running simulator's latest frame for the Simulator tab: one
+    /// newer than `after` (a frame's `seq`) as soon as it comes, else, after
+    /// a short wait, the latest again. Frames flow only while asked for.
+    /// Answers `simulator.frame`.
+    #[serde(rename = "simulator.frame")]
+    Frame {
+        device: DeviceId,
+        #[serde(default)]
+        after: u64,
+    },
     /// Shows the running simulator in Xcode's Simulator window too, for
     /// what is easier there (signing in, the keyboard). Answers `ok`.
     #[serde(rename = "simulator.window")]
@@ -65,8 +72,8 @@ pub enum SimulatorRequest {
 pub enum SimulatorResponse {
     #[serde(rename = "simulator.status")]
     Status(SimulatorStatus),
-    #[serde(rename = "simulator.screen")]
-    Screen(SimScreen),
+    #[serde(rename = "simulator.frame")]
+    Frame(SimFrame),
     #[serde(rename = "simulator.crashes")]
     Crashes(SimCrashes),
 }
@@ -157,6 +164,39 @@ pub struct SimScreen {
     pub png: String,
     pub width: u32,
     pub height: u32,
+}
+
+/// A frame of a running simulator's screen: `image` is base64 of `mime`,
+/// `width` and `height` are pixels. `seq` counts the frames of a stream;
+/// 0 means there is no stream and the frame is a screenshot, so the tab
+/// asks again after a pause.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SimFrame {
+    pub image: String,
+    pub mime: SimImage,
+    pub width: u32,
+    pub height: u32,
+    pub seq: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SimImage {
+    #[serde(rename = "image/png")]
+    Png,
+    #[serde(rename = "image/jpeg")]
+    Jpeg,
+}
+
+impl From<SimScreen> for SimFrame {
+    fn from(screen: SimScreen) -> Self {
+        Self {
+            image: screen.png,
+            mime: SimImage::Png,
+            width: screen.width,
+            height: screen.height,
+            seq: 0,
+        }
+    }
 }
 
 /// The most a position can be: positions are ten-thousandths of the
@@ -650,7 +690,6 @@ mod tests {
                 Request::Simulator(SimulatorRequest::Status { project: Some(ProjectId("p".into())) }),
                 Request::Simulator(SimulatorRequest::Boot { device: device(), project: Some(ProjectId("p".into())) }),
                 Request::Simulator(SimulatorRequest::Shutdown { device: device() }),
-                Request::Simulator(SimulatorRequest::Screen { device: device() }),
                 Request::Simulator(SimulatorRequest::Window { device: device() }),
                 Request::Simulator(SimulatorRequest::InstallAxe {}),
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Tap { x: 5000, y: 10_000 } }),
@@ -661,6 +700,7 @@ mod tests {
                 Request::Simulator(SimulatorRequest::Crashes { device: device(), seconds: 3600 }),
                 Request::Simulator(SimulatorRequest::UseXcodeTools { project: ProjectId("p".into()), on: true }),
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Touch { phase: TouchPhase::Move, x: 1, y: 2 } }),
+                Request::Simulator(SimulatorRequest::Frame { device: device(), after: 7 }),
             ],
             "responses": [
                 Response::Simulator(SimulatorResponse::Status(SimulatorStatus {
@@ -672,7 +712,7 @@ mod tests {
                     },
                     mobile: true, shared: vec![device()], xcode_tools_on: false,
                 })),
-                Response::Simulator(SimulatorResponse::Screen(SimScreen { png: "iVBO".into(), width: 1179, height: 2556 })),
+                Response::Simulator(SimulatorResponse::Frame(SimFrame { image: "/9j/".into(), mime: SimImage::Jpeg, width: 1179, height: 2556, seq: 8 })),
                 Response::Simulator(SimulatorResponse::Crashes(SimCrashes { crashes: vec![SimCrash { id: "App-2026-12-06-180001.ips".into(), time: "2026-12-06 18:00:01.00 +0000".into(), app: "App".into(), bundle: Some("com.example.app".into()), exception: "EXC_BREAKPOINT (SIGTRAP)".into(), reason: None, frames: vec!["App ContentView.body.getter + 120".into()] }] })),
             ],
         }));

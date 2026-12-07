@@ -125,7 +125,7 @@ async fn without_xcode_nothing_shows_and_nothing_is_read() {
 #[tokio::test]
 async fn boot_then_screen_and_input() {
     let (core, _, sims) = fixture(&[], FakeSimulators::mac()).await;
-    let screen = json!({"method": "simulator.screen", "params": {"device": IPHONE}});
+    let screen = json!({"method": "simulator.frame", "params": {"device": IPHONE}});
     assert_eq!(
         call(&core, screen.clone()).await.err(),
         Some(ErrorCode::Conflict)
@@ -138,7 +138,7 @@ async fn boot_then_screen_and_input() {
     assert_eq!(boot, Ok(Response::Ok(OkResponse::Ok)));
     assert!(matches!(
         call(&core, screen).await,
-        Ok(Response::Simulator(SimulatorResponse::Screen(s))) if s.width == 9
+        Ok(Response::Simulator(SimulatorResponse::Frame(s))) if s.width == 9 && s.seq == 0
     ));
     let tap = json!({"method": "simulator.input", "params": {"device": IPHONE, "input": {"kind": "tap", "x": 5000, "y": 2500}}});
     assert_eq!(call(&core, tap).await, Ok(Response::Ok(OkResponse::Ok)));
@@ -157,7 +157,7 @@ async fn boot_then_screen_and_input() {
     assert_eq!(sims.windows.lock().map(|w| w.len()).ok(), Some(1));
     let down = json!({"method": "simulator.shutdown", "params": {"device": IPHONE}});
     assert_eq!(call(&core, down).await, Ok(Response::Ok(OkResponse::Ok)));
-    let screen = json!({"method": "simulator.screen", "params": {"device": IPHONE}});
+    let screen = json!({"method": "simulator.frame", "params": {"device": IPHONE}});
     assert_eq!(call(&core, screen).await.err(), Some(ErrorCode::Conflict));
     assert_eq!(call(&core, window).await.err(), Some(ErrorCode::Conflict));
 }

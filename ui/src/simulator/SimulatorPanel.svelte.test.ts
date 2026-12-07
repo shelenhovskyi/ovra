@@ -21,6 +21,8 @@ afterEach(() => {
 });
 
 const PNG = "iVBORw0KGgo=";
+/** A screenshot without a stream: the tab asks again after a pause. */
+const SCREENSHOT = { image: PNG, mime: "image/png", width: 9, height: 19, seq: 0 };
 const running = (): SimulatorStatus => ({
   available: true,
   touch: true,
@@ -37,10 +39,7 @@ it("keeps the screen and its refresh when a new status says the same", async () 
   const transport: Transport = {
     call: ((request: { method: string }) => {
       if (request.method !== "simulator.crashes") methods.push(request.method);
-      return Promise.resolve({
-        type: "simulator.screen",
-        data: { png: PNG, width: 9, height: 19 },
-      });
+      return Promise.resolve({ type: "simulator.frame", data: SCREENSHOT });
     }) as unknown as Transport["call"],
     onEvent: () => () => {},
   };
@@ -53,15 +52,41 @@ it("keeps the screen and its refresh when a new status says the same", async () 
   await vi.advanceTimersByTimeAsync(0);
   flushSync();
   expect(document.querySelector('[data-testid="simulator-screen"]')).not.toBeNull();
-  expect(methods).toEqual(["simulator.screen"]);
+  expect(methods).toEqual(["simulator.frame"]);
 
   // Side asks again every few seconds: an equal answer leaves the screen as it is.
   props.status = running();
   flushSync();
   expect(document.querySelector('[data-testid="simulator-screen"]')).not.toBeNull();
-  expect(methods).toEqual(["simulator.screen"]);
+  expect(methods).toEqual(["simulator.frame"]);
   await vi.advanceTimersByTimeAsync(30);
-  expect(methods).toEqual(["simulator.screen", "simulator.screen"]);
+  expect(methods).toEqual(["simulator.frame", "simulator.frame"]);
+});
+
+it("asks a stream for the frame after the one it shows, at once", async () => {
+  vi.useFakeTimers();
+  const asked: number[] = [];
+  let seq = 0;
+  const transport: Transport = {
+    call: ((request: { method: string; params?: { after?: number } }) => {
+      if (request.method !== "simulator.frame") return Promise.resolve({ type: "ok" });
+      asked.push(request.params?.after ?? 0);
+      // A still screen: the second frame comes again for the third ask.
+      seq = Math.min(seq + 1, 2);
+      return Promise.resolve({
+        type: "simulator.frame",
+        data: { ...SCREENSHOT, mime: "image/jpeg", image: `/9j/${seq}`, seq },
+      });
+    }) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  app = mount(TestHost, { target: document.body, props: { transport, workspace: new Workspace(), status: running() } });
+  for (let i = 0; i < 3; i++) await vi.advanceTimersByTimeAsync(1);
+  flushSync();
+  expect(asked.slice(0, 3)).toEqual([0, 1, 2]);
+  expect(document.querySelector('[data-testid="simulator-screen"]')?.getAttribute("src")).toBe(
+    "data:image/jpeg;base64,/9j/2",
+  );
 });
 
 it("says in the stage why the screen does not show, without the error code", async () => {
@@ -90,7 +115,7 @@ it("installs AXe in the tab and says when taps work", async () => {
   const transport: Transport = {
     call: ((request: { method: string }) => {
       if (request.method === "simulator.install_axe") return new Promise((ok) => (done = () => ok({ type: "ok" })));
-      return Promise.resolve({ type: "simulator.screen", data: { png: PNG, width: 9, height: 19 } });
+      return Promise.resolve({ type: "simulator.frame", data: SCREENSHOT });
     }) as unknown as Transport["call"],
     onEvent: () => () => {},
   };
@@ -121,10 +146,7 @@ it("passes Backspace on as a key after the text typed before it", async () => {
         if (request.params?.input?.kind === "text") return new Promise((done) => (typing = () => done({ type: "ok" })));
         return Promise.resolve({ type: "ok" });
       }
-      return Promise.resolve({
-        type: "simulator.screen",
-        data: { png: PNG, width: 9, height: 19 },
-      });
+      return Promise.resolve({ type: "simulator.frame", data: SCREENSHOT });
     }) as unknown as Transport["call"],
     onEvent: () => () => {},
   };
@@ -162,7 +184,7 @@ it("shows a crash that comes while the tab shows and hands it to the Coordinator
     call: ((request: { method: string }) => {
       if (request.method === "simulator.crashes")
         return Promise.resolve({ type: "simulator.crashes", data: { crashes: reports } });
-      return Promise.resolve({ type: "simulator.screen", data: { png: PNG, width: 9, height: 19 } });
+      return Promise.resolve({ type: "simulator.frame", data: SCREENSHOT });
     }) as unknown as Transport["call"],
     onEvent: () => () => {},
   };
@@ -201,7 +223,7 @@ it("drags a held finger live: down, moves, up, instead of one swipe after releas
       if (request.method === "simulator.input") return Promise.resolve({ type: "ok" });
       if (request.method === "simulator.crashes")
         return Promise.resolve({ type: "simulator.crashes", data: { crashes: [] } });
-      return Promise.resolve({ type: "simulator.screen", data: { png: PNG, width: 9, height: 19 } });
+      return Promise.resolve({ type: "simulator.frame", data: SCREENSHOT });
     }) as unknown as Transport["call"],
     onEvent: () => () => {},
   };
@@ -232,7 +254,7 @@ it("sends a click as one tap and puts a finger down only for a long press", asyn
       if (request.method === "simulator.input") return Promise.resolve({ type: "ok" });
       if (request.method === "simulator.crashes")
         return Promise.resolve({ type: "simulator.crashes", data: { crashes: [] } });
-      return Promise.resolve({ type: "simulator.screen", data: { png: PNG, width: 9, height: 19 } });
+      return Promise.resolve({ type: "simulator.frame", data: SCREENSHOT });
     }) as unknown as Transport["call"],
     onEvent: () => () => {},
   };

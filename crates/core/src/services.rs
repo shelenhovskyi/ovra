@@ -52,7 +52,7 @@ use crate::protocol::search::{SearchId, SearchQuery};
 use crate::protocol::secrets::{SecretInfo, SecretStoreStatus, SecretValue};
 use crate::protocol::servers::{ServerId, ServerReady, ServerStatus};
 use crate::protocol::simulator::{
-    DeviceId, SimCrash, SimFound, SimInput, SimLogLine, SimLogQuery, SimLogs, SimProfile,
+    DeviceId, SimCrash, SimFound, SimFrame, SimInput, SimLogLine, SimLogQuery, SimLogs, SimProfile,
     SimProfileQuery, SimScreen, SimSetting, SimTree,
 };
 use crate::protocol::terminals::{TermSize, TerminalCommand, TerminalId};
@@ -351,6 +351,13 @@ pub trait Simulators: Send + Sync + Debug {
     fn shutdown<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<()>>;
     /// The running simulator's screen as a PNG.
     fn screen<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<SimScreen>>;
+    /// The Simulator tab's next frame (`simulator.frame`): one newer than
+    /// `after` from a stream kept while frames are asked for, or, where
+    /// there is none, a screenshot with `seq` 0.
+    fn frame<'a>(&'a self, device: &'a DeviceId, after: u64) -> BoxFuture<'a, Result<SimFrame>> {
+        let _ = after;
+        Box::pin(async move { self.screen(device).await.map(SimFrame::from) })
+    }
     /// Shows the running simulator in Xcode's Simulator window.
     fn window<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<()>>;
     /// A checked [`SimInput`] (`SimInput::check`); fails when AXe is missing.
