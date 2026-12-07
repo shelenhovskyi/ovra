@@ -236,6 +236,15 @@ pub trait Opener: Send + Sync + Debug {
     /// [`Opener::open_in_editor`], a path that resolves outside `root` is
     /// refused.
     fn reveal(&self, root: &Path, path: &RelPath) -> Result<()>;
+    /// Opens the file `path` under `root` in the system's default app for
+    /// its type, skipping `$VISUAL` and `$EDITOR`. Refused like
+    /// [`Opener::open_in_editor`] outside `root`, and refused (`Forbidden`)
+    /// for a file the default app would run as a program.
+    fn open_default(&self, root: &Path, path: &RelPath) -> Result<()>;
+    /// Opens the file `path` under `root` in `app`, an absolute path to an
+    /// application the person picked. Refused like [`Opener::open_default`];
+    /// `Unavailable` where the platform has no way to name the app.
+    fn open_with(&self, root: &Path, path: &RelPath, app: &Path) -> Result<()>;
 }
 
 /// Phone access over the LAN (ADR 0014; implemented by `ovra-remote`): a
@@ -3884,6 +3893,12 @@ impl FsService for Unavailable {
 }
 
 impl Opener for Unavailable {
+    fn open_default(&self, _: &Path, _: &RelPath) -> Result<()> {
+        self.err()
+    }
+    fn open_with(&self, _: &Path, _: &RelPath, _: &Path) -> Result<()> {
+        self.err()
+    }
     fn open_in_editor(&self, _: &Path, _: &RelPath, _: Option<u32>) -> Result<()> {
         self.err()
     }

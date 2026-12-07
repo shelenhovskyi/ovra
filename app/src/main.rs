@@ -266,6 +266,35 @@ async fn ovra_pick_folder(webview: tauri::Webview) -> Result<Option<String>, Str
         .map_err(|_| "Ovra cannot open folders whose path is not valid Unicode yet.".to_owned())
 }
 
+/// Shows the system's file dialog in the Applications folder, for Open
+/// with…, and returns the chosen app, or `None` when the person cancels.
+/// The UI hands the path to `open.with`, which checks it is an app and that
+/// the file is no program before it runs `open -a`.
+#[tauri::command]
+async fn ovra_pick_app(webview: tauri::Webview) -> Result<Option<String>, String> {
+    main_only(&webview)?;
+    let dialog = webview
+        .dialog()
+        .file()
+        .set_parent(&webview.window())
+        .set_title("Open with")
+        .set_directory("/Applications")
+        .add_filter("Applications", &["app"]);
+    let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_file())
+        .await
+        .map_err(|err| format!("The app dialog failed: {err}"))?;
+    let Some(picked) = picked else {
+        return Ok(None);
+    };
+    let path = picked
+        .into_path()
+        .map_err(|_| "That app is not on this computer.".to_owned())?;
+    path.into_os_string()
+        .into_string()
+        .map(Some)
+        .map_err(|_| "Ovra cannot open apps whose path is not valid Unicode yet.".to_owned())
+}
+
 /// What `ovra_import_drop` copies with. `drops` holds the paths of the
 /// last drop onto the window, in Rust: the window gets only their id
 /// (`ovra://drop`), so no text a page sends names a file outside a
@@ -686,7 +715,8 @@ fn main() {
         }))
         // Provides window.Notification to the UI for system notifications.
         .plugin(tauri_plugin_notification::init())
-        // Folder dialogs, opened from Rust only (`ovra_pick_folder`).
+        // Folder and app dialogs, opened from Rust only (`ovra_pick_folder`,
+        // `ovra_pick_app`).
         .plugin(tauri_plugin_dialog::init())
         // The shortcut that brings Ovra up, registered from Rust only
         // (`ovra_global_shortcut`).
@@ -734,6 +764,7 @@ fn main() {
             ovra_call,
             ovra_subscribe,
             ovra_pick_folder,
+            ovra_pick_app,
             ovra_import_drop,
             files_out::ovra_drag_out,
             files_out::ovra_copy_files,

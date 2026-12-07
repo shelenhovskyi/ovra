@@ -456,6 +456,42 @@ async fn open_external_passes_the_root_and_the_path() {
 }
 
 #[tokio::test]
+async fn open_default_and_with_pass_a_file_and_the_app() {
+    let f = fixture();
+    let p = add(&f.core, crate::test_path!("/w")).await;
+    let call = |request| f.core.handle(Request::Open(request));
+    let default = OpenRequest::Default {
+        project: p.id.clone(),
+        path: "a.html".into(),
+    };
+    assert_eq!(call(default).await, Ok(Response::Ok(OkResponse::Ok)));
+    let app = crate::test_path!("/Applications/Safari.app");
+    let with = OpenRequest::With {
+        project: p.id.clone(),
+        path: "a.html".into(),
+        app: app.into(),
+    };
+    assert_eq!(call(with).await, Ok(Response::Ok(OkResponse::Ok)));
+    let file = PathBuf::from(crate::test_path!("/w/a.html"));
+    assert_eq!(
+        *f.opener.handed.lock().expect("lock"),
+        [(file.clone(), None), (file, Some(PathBuf::from(app)))]
+    );
+    let code = |r: Result<Response, ProtocolError>| r.err().map(|e| e.code);
+    let root = OpenRequest::Default {
+        project: p.id.clone(),
+        path: String::new(),
+    };
+    assert_eq!(code(call(root).await), Some(ErrorCode::BadRequest));
+    let relative = OpenRequest::With {
+        project: p.id,
+        path: "a.html".into(),
+        app: "Safari.app".into(),
+    };
+    assert_eq!(code(call(relative).await), Some(ErrorCode::BadRequest));
+}
+
+#[tokio::test]
 async fn open_url_accepts_only_web_pages() {
     let f = fixture();
     let open = |url: &str| {
@@ -766,6 +802,8 @@ fn every_request_round_trips() {
         serde_json::json!({"method": "fs.trash", "params": {"project": "p1", "paths": ["a", "b"]}}),
         serde_json::json!({"method": "open.url", "params": {"url": "https://example.com"}}),
         serde_json::json!({"method": "open.reveal", "params": {"project": "p1", "path": ""}}),
+        serde_json::json!({"method": "open.default", "params": {"project": "p1", "path": "a"}}),
+        serde_json::json!({"method": "open.with", "params": {"project": "p1", "path": "a", "app": "/A.app"}}),
         serde_json::json!({"method": "terminals.open", "params": {"project": "p1", "size": {"cols": 80, "rows": 24}}}),
         serde_json::json!({"method": "terminals.open", "params": {"project": "p1", "size": {"cols": 80, "rows": 24}, "cwd": "src"}}),
         serde_json::json!({"method": "terminals.input", "params": {"id": "t1", "data": "ls\r"}}),

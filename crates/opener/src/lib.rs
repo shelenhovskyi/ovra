@@ -59,6 +59,61 @@ impl Opener for SystemOpener {
         let plan = reveal::plan(Platform::current(), &shown, kind)?;
         reveal::run_in_order(plan, reveal::start)
     }
+
+    fn open_default(&self, root: &Path, path: &RelPath) -> Result<()> {
+        let file = handed_over(root, path)?;
+        let handler = system_handler(Platform::current(), file.as_os_str());
+        launch_first(&[handler], spawn_detached)
+    }
+
+    fn open_with(&self, root: &Path, path: &RelPath, app: &Path) -> Result<()> {
+        let file = handed_over(root, path)?;
+        let plan = with_app(Platform::current(), app, &file)?;
+        launch_first(&[plan], spawn_detached)
+    }
+}
+
+/// The regular file `path` under `root`, as [`inside`] gives it, refused
+/// when an app could run it as a program: only an editor gets those.
+fn handed_over(root: &Path, path: &RelPath) -> Result<PathBuf> {
+    let file = inside(root, path)?;
+    if launcher::may_run(&file) {
+        return Err(runs(path));
+    }
+    Ok(file)
+}
+
+fn runs(path: &RelPath) -> ProtocolError {
+    ProtocolError::new(
+        ErrorCode::Forbidden,
+        format!(
+            "{path} could run as a program, so Ovra shows it here and does not hand it to another app"
+        ),
+    )
+}
+
+/// `open -a <app> <file>` on macOS, for an app bundle (`*.app` folder) the
+/// person picked; other platforms cannot name an app this way.
+fn with_app(platform: Platform, app: &Path, file: &Path) -> Result<Invocation> {
+    if platform != Platform::Macos {
+        return Err(ProtocolError::new(
+            ErrorCode::Unavailable,
+            "choosing an app is supported on macOS only",
+        ));
+    }
+    let bundle = app
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("app"));
+    if !app.is_absolute() || !bundle || !app.is_dir() {
+        return Err(ProtocolError::new(
+            ErrorCode::BadRequest,
+            format!("{} is not an app", app.display()),
+        ));
+    }
+    Ok(Invocation {
+        program: "open".into(),
+        args: vec!["-a".into(), app.into(), file.into()],
+    })
 }
 
 /// The regular file `path` under `root` with symlinks resolved, refused when
@@ -131,12 +186,7 @@ fn safe(mut plan: Vec<Invocation>, file: &Path, path: &RelPath) -> Result<Vec<In
     if launcher::may_run(file) {
         plan.retain(|i| !HANDLERS.contains(&editor_name(&i.program).as_str()));
         if plan.is_empty() {
-            return Err(ProtocolError::new(
-                ErrorCode::Forbidden,
-                format!(
-                    "{path} could run as a program, so Ovra shows it here and does not hand it to another app"
-                ),
-            ));
+            return Err(runs(path));
         }
     }
     Ok(plan)
@@ -296,6 +346,61 @@ mod tests {
         // `EDITOR=xdg-open` is a handler too.
         let disguised = safe(vec![inv("/usr/bin/xdg-open"), inv("gio")], file, &path);
         assert_eq!(disguised.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+    }
+
+    #[test]
+    fn hands_over_documents_only() {
+        let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let root = tmp.path();
+        for name in ["notes.md", "setup.sh"] {
+            std::fs::write(root.join(name), "x").unwrap_or_else(|e| panic!("{e}"));
+        }
+        assert_eq!(
+            handed_over(root, &rel("notes.md")).ok(),
+            Some(root.join("notes.md"))
+        );
+        assert_eq!(
+            code(handed_over(root, &rel("setup.sh"))),
+            Some(ErrorCode::Forbidden)
+        );
+        assert_eq!(
+            code(handed_over(root, &rel("gone.md"))),
+            Some(ErrorCode::NotFound)
+        );
+        let refused = SystemOpener::new().open_default(root, &rel("setup.sh"));
+        assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+        let refused = SystemOpener::new().open_with(root, &rel("setup.sh"), Path::new("/A.app"));
+        assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+    }
+
+    #[test]
+    fn opens_with_an_app_bundle_on_macos_only() {
+        let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let app = tmp.path().join("Preview.app");
+        std::fs::create_dir(&app).unwrap_or_else(|e| panic!("{e}"));
+        let file = Path::new("/p/a.html");
+        let plan = with_app(Platform::Macos, &app, file).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(plan.program, "open");
+        assert_eq!(
+            plan.args,
+            [
+                "-a".into(),
+                app.clone().into_os_string(),
+                file.as_os_str().to_owned()
+            ]
+        );
+        let refused = |app: &Path| with_app(Platform::Macos, app, file).err().map(|e| e.code);
+        assert_eq!(
+            refused(&tmp.path().join("Gone.app")),
+            Some(ErrorCode::BadRequest)
+        );
+        assert_eq!(refused(tmp.path()), Some(ErrorCode::BadRequest));
+        assert_eq!(
+            refused(Path::new("Preview.app")),
+            Some(ErrorCode::BadRequest)
+        );
+        let elsewhere = with_app(Platform::Unix, &app, file).err().map(|e| e.code);
+        assert_eq!(elsewhere, Some(ErrorCode::Unavailable));
     }
 
     #[test]

@@ -1393,8 +1393,32 @@ impl Core {
                 let (root, path) = (self.root(&project)?, RelPath::parse(&path)?);
                 self.inner.opener.reveal(&root, &path)
             }
+            OpenRequest::Default { project, path } => {
+                let (root, path) = (self.root(&project)?, file_path(&path)?);
+                self.inner.opener.open_default(&root, &path)
+            }
+            OpenRequest::With { project, path, app } => {
+                let (root, path) = (self.root(&project)?, file_path(&path)?);
+                let app = Path::new(&app);
+                if !app.is_absolute() {
+                    return Err(ProtocolError::new(
+                        ErrorCode::BadRequest,
+                        "name the app by its full path",
+                    ));
+                }
+                self.inner.opener.open_with(&root, &path, app)
+            }
         }
     }
+}
+
+/// `raw` as a project path that names a file, not the project folder.
+fn file_path(raw: &str) -> Result<RelPath, ProtocolError> {
+    let path = RelPath::parse(raw)?;
+    if path.is_root() {
+        return Err(ProtocolError::new(ErrorCode::BadRequest, "name a file"));
+    }
+    Ok(path)
 }
 
 /// Refuses `to` inside the folder `from`, also with other letter case: on a

@@ -1094,6 +1094,8 @@ pub struct RecordingOpener {
     pub opened: Mutex<Vec<(PathBuf, Option<u32>)>>,
     pub urls: Mutex<Vec<String>>,
     pub revealed: Mutex<Vec<PathBuf>>,
+    /// Files opened in the default app (`None`) or in a picked app.
+    pub handed: Mutex<Vec<(PathBuf, Option<PathBuf>)>>,
 }
 
 impl Opener for RecordingOpener {
@@ -1107,6 +1109,14 @@ impl Opener for RecordingOpener {
     }
     fn reveal(&self, root: &Path, path: &RelPath) -> Result<()> {
         lock(&self.revealed).push(path.under(root));
+        Ok(())
+    }
+    fn open_default(&self, root: &Path, path: &RelPath) -> Result<()> {
+        lock(&self.handed).push((path.under(root), None));
+        Ok(())
+    }
+    fn open_with(&self, root: &Path, path: &RelPath, app: &Path) -> Result<()> {
+        lock(&self.handed).push((path.under(root), Some(app.to_path_buf())));
         Ok(())
     }
 }

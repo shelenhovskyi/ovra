@@ -251,6 +251,8 @@ export type ResponseFor<R extends Request> = R extends { method: "info.get" }
                           | "open.external"
                           | "open.url"
                           | "open.reveal"
+                          | "open.default"
+                          | "open.with"
                           | "fs.create"
                           | "fs.rename"
                           | "fs.copy"

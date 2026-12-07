@@ -22,4 +22,18 @@ pub enum OpenRequest {
     /// (Finder, Explorer, ...); `""` shows the project folder.
     #[serde(rename = "open.reveal")]
     Reveal { project: ProjectId, path: String },
+    /// Opens a project file in the system's default app for its type, never
+    /// in `$VISUAL` or `$EDITOR`. A file that app would run as a program is
+    /// refused.
+    #[serde(rename = "open.default")]
+    Default { project: ProjectId, path: String },
+    /// Opens a project file in the app the person picked (`app`, an absolute
+    /// path to a macOS `.app` bundle). macOS only; a file that could run as a
+    /// program is refused.
+    #[serde(rename = "open.with")]
+    With {
+        project: ProjectId,
+        path: String,
+        app: String,
+    },
 }
