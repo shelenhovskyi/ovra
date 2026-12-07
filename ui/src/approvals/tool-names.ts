@@ -94,6 +94,13 @@ const OVRA: Record<string, string> = {
   profile_run: "Profile a command",
   tunnel_open: "Open a public link",
   tunnel_close: "Close a public link",
+  desktop_launch: "Run a desktop app",
+  desktop_snapshot: "Read a desktop app",
+  desktop_click: "Click in a desktop app",
+  desktop_type: "Type in a desktop app",
+  desktop_key: "Press a key in a desktop app",
+  desktop_screenshot: "Take a picture of a desktop app",
+  desktop_close: "Close a desktop app",
 };
 
 function str(input: unknown, key: string): string | undefined {

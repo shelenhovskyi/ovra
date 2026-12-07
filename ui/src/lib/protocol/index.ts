@@ -16,6 +16,7 @@ import type { CatalogRequest, CatalogResponse } from "./catalog";
 import type { ContextRequest, ContextResponse, ContextResponseFor } from "./context";
 import type { CoordinatorEvent, CoordinatorRequest, CoordinatorResponse, CoordinatorResponseFor } from "./coordinator";
 import type { DbEvent, DbRequest, DbResponse, DbResponseFor } from "./db";
+import type { DesktopEvent, DesktopRequest, DesktopResponse, DesktopResponseFor } from "./desktop";
 import type { ExtEvent, ExtRequest, ExtResponse, ExtResponseFor } from "./ext";
 import type { FsEvent, FsRequest, FsResponse } from "./fs";
 import type { GitRequest, GitResponse, GitResponseFor } from "./git";
@@ -55,6 +56,7 @@ export type * from "./catalog";
 export type * from "./context";
 export type * from "./coordinator";
 export type * from "./db";
+export type * from "./desktop";
 export type * from "./ext";
 export type * from "./fs";
 export type * from "./git";
@@ -131,7 +133,8 @@ export type Request =
   | TeamRequest
   | DbRequest
   | TunnelsRequest
-  | ProfilesRequest;
+  | ProfilesRequest
+  | DesktopRequest;
 
 export type Response =
   | InfoResponse
@@ -170,6 +173,7 @@ export type Response =
   | DbResponse
   | TunnelsResponse
   | ProfilesResponse
+  | DesktopResponse
   | { type: "ok" };
 
 export type CoreEvent =
@@ -202,7 +206,8 @@ export type CoreEvent =
   | TeamEvent
   | DbEvent
   | TunnelsEvent
-  | ProfilesEvent;
+  | ProfilesEvent
+  | DesktopEvent;
 
 export type ErrorCode = "bad_request" | "not_found" | "conflict" | "forbidden" | "unavailable" | "internal";
 
@@ -461,4 +466,6 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                                                           ? TunnelsResponseFor<R["method"]>
                                                           : R extends ProfilesRequest
                                                             ? ProfilesResponseFor<R["method"]>
-                                                            : never;
+                                                            : R extends DesktopRequest
+                                                              ? DesktopResponseFor<R["method"]>
+                                                              : never;

@@ -62,5 +62,10 @@
     "name": "tunnel",
     "prefix": "tunnel_",
     "about": "Public https links to your dev servers (webhooks, phones): open, close."
+  },
+  {
+    "name": "desktop",
+    "prefix": "desktop_",
+    "about": "Run and use a desktop app you build (Electron, WebView2, Mac): launch, click, type, screenshot."
   }
 ]

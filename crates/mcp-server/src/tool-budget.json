@@ -1,6 +1,6 @@
 {
   "lead": { "at_start": 3000, "all": 14500 },
-  "worker": { "at_start": 1600, "all": 20000 },
+  "worker": { "at_start": 1600, "all": 21000 },
   "tool_tokens": 1400,
   "description_chars": 700
 }

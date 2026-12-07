@@ -2407,5 +2407,161 @@
       "required": ["server"],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "desktop_launch",
+    "group": "desktop",
+    "description": "Run a desktop app (Electron, WebView2, a Mac app) to see and use it. No shell. Asks the person unless they turned desktop apps on.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "description": "Program and arguments; a relative program is in your work dir."
+        },
+        "cwd": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Relative to your work dir."
+        }
+      },
+      "required": ["command"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "desktop_snapshot",
+    "group": "desktop",
+    "description": "The app's windows and elements, with refs.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "app": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "From desktop_launch."
+        }
+      },
+      "required": ["app"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "desktop_click",
+    "group": "desktop",
+    "description": "Click an element of the app.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "app": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "From desktop_launch."
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "From desktop_snapshot."
+        }
+      },
+      "required": ["app", "ref"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "desktop_type",
+    "group": "desktop",
+    "description": "Type text into an element, or where the focus is.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "app": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "From desktop_launch."
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "From desktop_snapshot."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 10000
+        }
+      },
+      "required": ["app", "text"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "desktop_key",
+    "group": "desktop",
+    "description": "Press a key, e.g. Enter or Meta+S.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "app": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "From desktop_launch."
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        }
+      },
+      "required": ["app", "key"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "desktop_screenshot",
+    "group": "desktop",
+    "description": "A picture of the app's front window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "app": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "From desktop_launch."
+        }
+      },
+      "required": ["app"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "desktop_close",
+    "group": "desktop",
+    "description": "Quit the app.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "app": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "From desktop_launch."
+        }
+      },
+      "required": ["app"],
+      "additionalProperties": false
+    }
   }
 ]

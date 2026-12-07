@@ -79,6 +79,14 @@ const CLOSED_BY: Record<string, string> = {
   session: "the task ended",
 };
 
+/** Who ended a desktop app. */
+const APP_CLOSED_BY: Record<string, string> = {
+  person: "You stopped it",
+  agent: "The agent closed it",
+  quit: "It quit",
+  session: "The task ended",
+};
+
 const VERBS: Record<string, string> = {
   Bash: "Ran",
   BashOutput: "Read output",
@@ -347,6 +355,22 @@ export function describe(entry: AuditEntry): Described {
       return {
         title: `Public link to ${event.name} opened`,
         detail: `Anyone with ${event.url} could reach server ${event.name} (run ${event.generation}).`,
+        input: null,
+        raw: null,
+        tone: "plain",
+      };
+    case "desktop_app_launched":
+      return {
+        title: `Ran ${event.name}`,
+        detail: "As you, outside the sandbox.",
+        input: event.command.join(" "),
+        raw: null,
+        tone: "plain",
+      };
+    case "desktop_app_closed":
+      return {
+        title: `${event.name} closed`,
+        detail: `${APP_CLOSED_BY[event.why] ?? event.why}.`,
         input: null,
         raw: null,
         tone: "plain",

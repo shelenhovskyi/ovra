@@ -3221,5 +3221,178 @@ expression: tools
       "type": "object"
     },
     "name": "tunnel_close"
+  },
+  {
+    "description": "Run a desktop app (Electron, WebView2, a Mac app) to see and use it. No shell. Asks the person unless they turned desktop apps on.",
+    "group": "desktop",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "description": "Program and arguments; a relative program is in your work dir.",
+          "items": {
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array"
+        },
+        "cwd": {
+          "description": "Relative to your work dir.",
+          "maxLength": 300,
+          "type": "string"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "type": "object"
+    },
+    "name": "desktop_launch"
+  },
+  {
+    "description": "The app's windows and elements, with refs.",
+    "group": "desktop",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "description": "From desktop_launch.",
+          "maxLength": 20,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "app"
+      ],
+      "type": "object"
+    },
+    "name": "desktop_snapshot"
+  },
+  {
+    "description": "Click an element of the app.",
+    "group": "desktop",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "description": "From desktop_launch.",
+          "maxLength": 20,
+          "minLength": 1,
+          "type": "string"
+        },
+        "ref": {
+          "description": "From desktop_snapshot.",
+          "maxLength": 40,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "app",
+        "ref"
+      ],
+      "type": "object"
+    },
+    "name": "desktop_click"
+  },
+  {
+    "description": "Type text into an element, or where the focus is.",
+    "group": "desktop",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "description": "From desktop_launch.",
+          "maxLength": 20,
+          "minLength": 1,
+          "type": "string"
+        },
+        "ref": {
+          "description": "From desktop_snapshot.",
+          "maxLength": 40,
+          "minLength": 1,
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 10000,
+          "type": "string"
+        }
+      },
+      "required": [
+        "app",
+        "text"
+      ],
+      "type": "object"
+    },
+    "name": "desktop_type"
+  },
+  {
+    "description": "Press a key, e.g. Enter or Meta+S.",
+    "group": "desktop",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "description": "From desktop_launch.",
+          "maxLength": 20,
+          "minLength": 1,
+          "type": "string"
+        },
+        "key": {
+          "maxLength": 40,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "app",
+        "key"
+      ],
+      "type": "object"
+    },
+    "name": "desktop_key"
+  },
+  {
+    "description": "A picture of the app's front window.",
+    "group": "desktop",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "description": "From desktop_launch.",
+          "maxLength": 20,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "app"
+      ],
+      "type": "object"
+    },
+    "name": "desktop_screenshot"
+  },
+  {
+    "description": "Quit the app.",
+    "group": "desktop",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "description": "From desktop_launch.",
+          "maxLength": 20,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "app"
+      ],
+      "type": "object"
+    },
+    "name": "desktop_close"
   }
 ]
