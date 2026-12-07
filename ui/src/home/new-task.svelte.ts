@@ -32,6 +32,8 @@ export type Blocker = {
     | { label: string; settings: "agents" | "extras" }
     | { label: string; open: SessionId }
     | { label: string; account: string }
+    /** Signs the account in with one press (agents/setup/sign-in.svelte.ts). */
+    | { label: string; signIn: string }
     | null;
 };
 
@@ -178,9 +180,7 @@ export class Composer {
           text: `${this.accounts.name(account)} is signed out. ${other.account.name} is signed in.`,
           action: { label: `Use ${other.account.name}`, account: other.account.id },
         };
-      if (state === "signed_out_in_sandbox")
-        return { text: "Claude is signed out in the sandbox. Sign in from Settings.", action: settings };
-      return { text: "Claude is signed out. Sign in from a terminal, then try again.", action: settings };
+      return { text: "Claude is signed out.", action: { label: "Sign in", signIn: account } };
     }
     if (state === "not_found") return { text: "Install Claude to give it tasks.", action: settings };
     if (state && state !== "ready")

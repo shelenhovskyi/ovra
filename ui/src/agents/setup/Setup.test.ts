@@ -5,9 +5,11 @@ import type { AgentSetup } from "../../lib/protocol";
 import { CoreError } from "../../lib/transport";
 import { languageServers } from "../../lsp/servers.svelte";
 import { Workspace } from "../../shell/workspace.svelte";
+import { handleOpenTerminalIn, type OpenIn } from "../../terminal/open-in";
 import { FakeAgentCore } from "../fake-core";
 import TestHost from "../TestHost.svelte";
 import { advice, billingText, INSTALL_STEPS, installPlan, paidShort, paidText, RECHECK_MS } from "./claude-texts";
+import { CHECK_MS, claudeSignIn } from "./sign-in.svelte";
 import {
   changeSummary,
   changes,
@@ -48,9 +50,9 @@ async function settle(ms = 0) {
 /** Waits until the trust buttons count a press. */
 const armed = () => settle(TRUST_ARM_MS);
 
-async function show(core: FakeAgentCore) {
+async function show(core: FakeAgentCore, open = true) {
   const workspace = new Workspace();
-  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  if (open) workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
   return workspace;
@@ -427,10 +429,37 @@ describe("AgentSetup", () => {
     expect(card()?.querySelector("[data-testid=claude-path-error]")).toBeNull();
   });
 
-  it("asks a signed-out user to sign in and checks again", async () => {
+  it("signs a signed-out user in with one press in a terminal of the project, then checks again", async () => {
     const core = new FakeAgentCore();
     core.setup = setup({ state: "signed_out" });
-    await show(core);
+    const workspace = await show(core);
+    const opened: [string, OpenIn | undefined][] = [];
+    const stop = handleOpenTerminalIn((cwd, more) => void opened.push([cwd, more]));
+    expect(card()?.querySelector("code")).toBeNull();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    try {
+      button(card(), "Sign in")?.click();
+      flushSync();
+      expect(opened).toEqual([["", { run: "claude auth login" }]]);
+      expect(workspace.side).toMatchObject({ open: true, tab: "terminal" });
+      expect(button(card(), "Waiting for sign-in…")).not.toBeNull();
+      core.setup = setup({ state: "ready" });
+      const [own] = core.accounts;
+      if (own) own.setup = core.setup;
+      await vi.advanceTimersByTimeAsync(CHECK_MS);
+      await settle();
+      expect(card()).toBeNull();
+    } finally {
+      stop();
+      claudeSignIn(core).stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks a signed-out user with no project open to sign in from a terminal and checks again", async () => {
+    const core = new FakeAgentCore();
+    core.setup = setup({ state: "signed_out" });
+    await show(core, false);
     expect(card()?.textContent).toContain("claude auth login");
     expect(card()?.textContent).toContain("Signing in to the Claude desktop app or claude.ai does not sign in");
     // Still signed out: focus stays on the button, which says what it is doing, and the result is said.

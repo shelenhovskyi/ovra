@@ -3,6 +3,7 @@ import { afterAll, afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
+import { CHECK_MS, claudeSignIn } from "../agents/setup/sign-in.svelte";
 import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { browserPicks } from "../browser/picks.svelte";
@@ -13,7 +14,6 @@ import { Workspace } from "../shell/workspace.svelte";
 import { handleOpenTerminalIn, type OpenIn } from "../terminal/open-in";
 import { RESULT_MS } from "./footer";
 import { SheetFooter } from "./sheet-footer.svelte";
-import { CHECK_MS } from "./sign-in.svelte";
 import TestHost from "./TestHost.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -643,6 +643,13 @@ it("signs a signed-out task in with one press: a terminal runs Claude's own sign
   expect(opened).toEqual([["", { run: "claude auth login" }]]);
   expect(workspace.side).toMatchObject({ open: true, tab: "terminal" });
   expect(button?.textContent).toBe("Waiting for sign-in…");
+  // A second press while it waits adds no second send.
+  button?.click();
+  await settle();
+  if (own) own.setup = { ...own.setup, state: { state: "ready" } };
+  await settle(CHECK_MS);
+  claudeSignIn(core).stop();
+  expect(core.sent("agents.send").map((c) => c.params.text)).toEqual(["Fix it"]);
 });
 
 it("stops waiting for a sign-in once the person starts the task again with another account", async () => {
@@ -680,5 +687,6 @@ it("stops waiting for a sign-in once the person starts the task again with anoth
   // The default account signs in later: the request the other account took is not sent again.
   if (own) own.setup = { ...own.setup, state: { state: "ready" } };
   await settle(CHECK_MS * 2);
+  claudeSignIn(core).stop();
   expect(core.sent("agents.send")).toEqual([]);
 });

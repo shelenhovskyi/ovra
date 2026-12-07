@@ -17,6 +17,7 @@ import { providers } from "../agents/providers.svelte";
 import QuoteChip from "../agents/QuoteChip.svelte";
 import SeesToggle from "../agents/SeesToggle.svelte";
 import SlashMenu from "../agents/SlashMenu.svelte";
+import { claudeSignIn, projectTerminal } from "../agents/setup/sign-in.svelte";
 import type { How } from "../home/new-task.svelte";
 import Popover from "../kit/Popover.svelte";
 import RunSettings from "../levels/RunSettings.svelte";
@@ -101,6 +102,8 @@ const ways = $derived(
 );
 const way = $derived(HOW.find((h) => h.id === composer.runs) ?? COORDINATOR);
 const blocker = $derived(composer.blocker);
+// Signed out: one press signs in; the note goes once the account is ready.
+const signIn = claudeSignIn(transport);
 
 /** Opens one chip's menu, or closes it when it is open. */
 function toggle(which: Menu): void {
@@ -253,6 +256,16 @@ export function focus(): void {
       {#if blocker.action && "open" in blocker.action}
         {@const session = blocker.action.open}
         <button type="button" class="btn sm" onclick={() => workspace.openTask(session)}>{blocker.action.label}</button>
+      {:else if blocker.action && "signIn" in blocker.action}
+        {@const account = blocker.action.signIn}
+        <button
+          type="button"
+          class="btn sm"
+          aria-disabled={signIn.account !== null}
+          title={signIn.command(account) ?? undefined}
+          onclick={() => signIn.start(account, projectTerminal(workspace) ?? (() => {}))}
+          >{signIn.waiting(account) ? "Waiting for sign-in…" : blocker.action.label}</button
+        >
       {:else if blocker.action && "account" in blocker.action}
         {@const account = blocker.action.account}
         <button type="button" class="btn sm" onclick={() => void composer.useAccount(account)}

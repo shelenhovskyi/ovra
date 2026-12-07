@@ -5,11 +5,13 @@
 import { tick, untrack } from "svelte";
 import type { AccountState } from "../../lib/protocol";
 import { CoreError } from "../../lib/transport";
+import { settingsWindow } from "../../settings/window.svelte";
 import { useOvra } from "../../shell/context";
 import { accountStatus, accountsSummary, nameFromFolder } from "./account-texts";
 import { setupAsks } from "./asks.svelte";
 import { claudeAccounts, DEFAULT_ACCOUNT } from "./claude-accounts.svelte";
 import { DEFAULT_FOLDER, FOLDER_HINT, SANDBOX_SIGN_IN } from "./claude-texts";
+import { claudeSignIn, projectTerminal } from "./sign-in.svelte";
 
 /** `quiet`: the setup card is one line; with one account and none found,
  * nothing shows until the person opens the card. */
@@ -87,17 +89,21 @@ async function rename(state: AccountState): Promise<void> {
   if (await run(() => accounts.save({ ...state.account, name: newName }))) renaming = null;
 }
 
-/** The account whose sign-in for the sandbox runs: claude waits for the browser. */
-let signingIn = $state<string | null>(null);
+// Sign in is one press: Ovra signs in for the sandbox, or Claude's own sign-in runs in a terminal of the
+// open project, Settings closing so it shows. With no project open the command stays words to run.
+const signInFlow = claudeSignIn(transport);
+const terminal = $derived(projectTerminal(workspace, () => settingsWindow.close()));
 
-async function signIn(id: string): Promise<void> {
-  signingIn = id;
-  await run(() => accounts.signIn(id));
-  signingIn = null;
+/** Whether Sign in works for `state` here. */
+function canSignIn(state: AccountState): boolean {
+  return accountStatus(state).signIn === true && (terminal !== null || signInFlow.command(state.account.id) === null);
 }
 
-/** Accounts Ovra signs in for the sandbox itself, while the list is folded. */
-const toSignIn = $derived(list.filter((state) => accountStatus(state).signIn));
+/** Why an account's last sign-in from here failed. */
+const signInError = $derived(list.map((state) => signInFlow.error(state.account.id)).find((e) => e !== null) ?? null);
+
+/** Accounts signed in with one press, while the list is folded. */
+const toSignIn = $derived(list.filter(canSignIn));
 
 function startRename(state: AccountState): void {
   renaming = state.account.id;
@@ -109,10 +115,11 @@ function startRename(state: AccountState): void {
   <button
     class="btn primary{sm}"
     type="button"
-    disabled={busy}
-    title={SANDBOX_SIGN_IN}
+    aria-disabled={signInFlow.account !== null}
+    title={signInFlow.command(state.account.id) ?? SANDBOX_SIGN_IN}
     aria-label={`Sign in ${state.account.name}`}
-    onclick={() => void signIn(state.account.id)}>{signingIn === state.account.id ? "Signing in…" : "Sign in"}</button
+    onclick={() => signInFlow.start(state.account.id, terminal ?? (() => {}))}
+    >{signInFlow.waiting(state.account.id) ? "Waiting for sign-in…" : "Sign in"}</button
   >
 {/snippet}
 
@@ -143,8 +150,8 @@ function startRename(state: AccountState): void {
         >
       </p>
     {/each}
-    {#if error}
-      <p class="error" role="alert">{error}</p>
+    {#if error ?? signInError}
+      <p class="error" role="alert">{error ?? signInError}</p>
     {/if}
   {:else}
   <div class="row">
@@ -207,10 +214,11 @@ function startRename(state: AccountState): void {
         {/if}
         <span class="detail">{state.account.config_dir ?? DEFAULT_FOLDER}</span>
         <span class:problem={!status.ok} class="detail" data-testid="claude-account-status">{status.text}</span>
-        {#if status.command}
+        {#if status.command && !canSignIn(state)}
+          <span class="detail">Run this in a terminal:</span>
           <code>{status.command}</code>
         {/if}
-        {#if status.signIn}
+        {#if canSignIn(state)}
           <span>{@render signInButton(state)}</span>
         {/if}
       </li>
@@ -224,8 +232,8 @@ function startRename(state: AccountState): void {
       >
     </p>
   {/each}
-  {#if error}
-    <p class="error" role="alert">{error}</p>
+  {#if error ?? signInError}
+    <p class="error" role="alert">{error ?? signInError}</p>
   {/if}
   {#if adding}
     <form

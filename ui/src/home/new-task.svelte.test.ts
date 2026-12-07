@@ -123,7 +123,7 @@ describe("the Coordinator field", () => {
     core.accounts = core.accounts.map((a) => ({ ...a, setup: { ...core.setup } }));
     await accounts.load("p1");
     composer.text = "Anything";
-    expect(composer.blocker?.action).toEqual({ label: "Open Settings", settings: "agents" });
+    expect(composer.blocker?.action).toEqual({ label: "Sign in", signIn: "default" });
     expect(composer.canStart).toBe(false);
     expect(await composer.start()).toBeNull();
     expect(core.sent("orchestration.start")).toEqual([]);

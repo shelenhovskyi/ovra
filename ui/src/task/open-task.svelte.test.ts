@@ -6,6 +6,7 @@ import { providers } from "../agents/providers.svelte";
 import { clipQuote, withQuote } from "../agents/quote";
 import { agentSessions } from "../agents/sessions.svelte";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
+import { CHECK_MS, GIVE_UP_MS, SignIn } from "../agents/setup/sign-in.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
 import { browserPicks } from "../browser/picks.svelte";
@@ -13,7 +14,6 @@ import type { AgentStatus } from "../lib/protocol";
 import { MAX_QUEUED } from "../lib/protocol/agents";
 import { taskCommands } from "./commands.svelte";
 import { OpenTask, partSetup } from "./open-task.svelte";
-import { CHECK_MS, GIVE_UP_MS, SignIn } from "./sign-in.svelte";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -266,13 +266,13 @@ async function signedOut(state: "signed_out" | "signed_out_in_sandbox") {
 it("signs in with one press in a terminal, then asks the last request again by itself", async () => {
   const { core, task } = await signedOut("signed_out");
   const terminal = vi.fn();
-  const signIn = new SignIn(claudeAccounts(core), terminal);
+  const signIn = new SignIn(claudeAccounts(core));
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   try {
     expect(signIn.command(null)).toBe("claude auth login");
-    void signIn.start(null, () => task.askAgain?.());
+    signIn.start(null, terminal, () => task.askAgain?.());
     expect(terminal).toHaveBeenCalledWith("claude auth login");
-    expect(signIn.busy).toBe(true);
+    expect(signIn.waiting(null)).toBe(true);
     // Not signed in yet: Ovra checks again and waits.
     await vi.advanceTimersByTimeAsync(CHECK_MS);
     expect(core.sent("agents.send")).toEqual([]);
@@ -280,7 +280,7 @@ it("signs in with one press in a terminal, then asks the last request again by i
     if (own) own.setup = { ...own.setup, state: { state: "ready" } };
     await vi.advanceTimersByTimeAsync(CHECK_MS);
     await settle();
-    expect(signIn.busy).toBe(false);
+    expect(signIn.waiting(null)).toBe(false);
     expect(core.sent("agents.send").map((c) => c.params.text)).toEqual(["Fix it"]);
   } finally {
     signIn.stop();
@@ -290,12 +290,16 @@ it("signs in with one press in a terminal, then asks the last request again by i
 
 it("gives up checking after ten minutes, and signs a sandboxed account in through Ovra", async () => {
   const { core, task } = await signedOut("signed_out");
-  const signIn = new SignIn(claudeAccounts(core), () => {});
+  const signIn = new SignIn(claudeAccounts(core));
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   try {
-    void signIn.start(null, () => task.askAgain?.());
+    signIn.start(
+      null,
+      () => {},
+      () => task.askAgain?.(),
+    );
     await vi.advanceTimersByTimeAsync(GIVE_UP_MS + CHECK_MS);
-    expect(signIn.busy).toBe(false);
+    expect(signIn.waiting(null)).toBe(false);
   } finally {
     vi.useRealTimers();
   }
@@ -303,13 +307,40 @@ it("gives up checking after ten minutes, and signs a sandboxed account in throug
 
   const sandboxed = await signedOut("signed_out_in_sandbox");
   const terminal = vi.fn();
-  const inOvra = new SignIn(claudeAccounts(sandboxed.core), terminal);
+  const inOvra = new SignIn(claudeAccounts(sandboxed.core));
   expect(inOvra.command(null)).toBeNull();
-  await inOvra.start(null, () => sandboxed.task.askAgain?.());
+  inOvra.start(null, terminal, () => sandboxed.task.askAgain?.());
   await settle();
   expect(terminal).not.toHaveBeenCalled();
   expect(sandboxed.core.sent("agents.sign_in").map((c) => c.params)).toEqual([{ account: "default" }]);
   expect(sandboxed.core.sent("agents.send").map((c) => c.params.text)).toEqual(["Fix it"]);
+});
+
+it("signs one account in at a time: another account's press neither waits with it nor goes on when it is ready", async () => {
+  const { core } = await signedOut("signed_out");
+  core.accounts.push({
+    account: { provider: "claude", id: "work", name: "Work", config_dir: "/home/me/.claude-work" },
+    setup: { ...core.setup, state: { state: "signed_out" } },
+  });
+  await claudeAccounts(core).load("p1");
+  const signIn = new SignIn(claudeAccounts(core));
+  const terminal = vi.fn();
+  const own = vi.fn();
+  const other = vi.fn();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    signIn.start(null, terminal, own);
+    signIn.start("work", terminal, other);
+    expect(terminal).toHaveBeenCalledTimes(1);
+    expect(signIn.waiting("work")).toBe(false);
+    const [first] = core.accounts;
+    if (first) first.setup = { ...first.setup, state: { state: "ready" } };
+    await vi.advanceTimersByTimeAsync(CHECK_MS);
+    expect([own.mock.calls.length, other.mock.calls.length]).toEqual([1, 0]);
+  } finally {
+    signIn.stop();
+    vi.useRealTimers();
+  }
 });
 
 /** A direct session with two turns to go back to. */

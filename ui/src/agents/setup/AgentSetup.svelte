@@ -7,19 +7,21 @@
 import { tick, untrack } from "svelte";
 import type { AgentSetup } from "../../lib/protocol";
 import { CoreError } from "../../lib/transport";
+import { settingsWindow } from "../../settings/window.svelte";
 import { useOvra } from "../../shell/context";
 import { providers } from "../providers.svelte";
 import Accounts from "./Accounts.svelte";
 import { setupAsks } from "./asks.svelte";
 import { claudeAccounts, DEFAULT_ACCOUNT } from "./claude-accounts.svelte";
 import { advice, billingText, FIXED_OUTSIDE, installPlan, paidShort, RECHECK_MS, SETUP_DOCS } from "./claude-texts";
+import { claudeSignIn, projectTerminal } from "./sign-in.svelte";
 
 /** `plain`: a section of Settings > Agents' card, not a card of its own, with full-size buttons. */
 let { open = false, plain = false }: { open?: boolean; plain?: boolean } = $props();
 /** Buttons are small on the card, full size in Settings. */
 const sm = $derived(plain ? "" : " sm");
 
-const { transport } = useOvra();
+const { transport, workspace } = useOvra();
 const accounts = claudeAccounts(transport);
 const names = providers(transport);
 
@@ -61,6 +63,11 @@ $effect(() => {
   }, RECHECK_MS);
   return () => clearInterval(timer);
 });
+
+// Signed out: Sign in runs Claude's own sign-in in a terminal of the open project, Settings closing so it shows.
+const signInFlow = claudeSignIn(transport);
+const terminal = $derived(projectTerminal(workspace, () => settingsWindow.close()));
+const inTerminal = $derived(setup?.state.state === "signed_out" && terminal !== null);
 
 /** The command last copied, for its button's "Copied". */
 let copied = $state<string | null>(null);
@@ -194,6 +201,16 @@ function openDocs(): void {
         <button class="btn primary{sm}" type="button" aria-disabled={busy} onclick={() => void signIn()}
           >{signingIn ? "Signing in…" : "Sign in"}</button
         >
+      {:else if inTerminal}
+        <button
+          class="btn primary{sm}"
+          type="button"
+          title={tip?.command}
+          aria-disabled={signInFlow.account !== null}
+          onclick={() => {
+            if (terminal) signInFlow.start(DEFAULT_ACCOUNT, terminal, () => void check());
+          }}>{signInFlow.waiting(DEFAULT_ACCOUNT) ? "Waiting for sign-in…" : "Sign in"}</button
+        >
       {:else}
         <button
           class="btn{sm}"
@@ -212,7 +229,7 @@ function openDocs(): void {
         <p class="detail">{tip.detail}</p>
       </details>
     {/if}
-    {#if tip.command}
+    {#if tip.command && !inTerminal}
       <p class="command"><code>{tip.command}</code></p>
     {/if}
     {#if tip.install}

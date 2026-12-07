@@ -8,7 +8,7 @@ export function accountStatus({ account, setup }: AccountState): {
   text: string;
   ok: boolean;
   command?: string;
-  /** Ovra signs it in for the sandbox itself. */
+  /** Sign in signs it in with one press (sign-in.svelte.ts): for the sandbox, or in a terminal of the open project. */
   signIn?: boolean;
 } {
   switch (setup.state.state) {
@@ -17,7 +17,7 @@ export function accountStatus({ account, setup }: AccountState): {
       return { text: paid ? `Signed in, ${paid}` : "Signed in", ok: true };
     }
     case "signed_out":
-      return { text: "Not signed in. Run this in a terminal:", ok: false, command: signInCommand(account.config_dir) };
+      return { text: "Not signed in", ok: false, command: signInCommand(account.config_dir), signIn: true };
     case "signed_out_in_sandbox":
       return { text: "Not signed in for the sandbox", ok: false, signIn: true };
     case "not_found":

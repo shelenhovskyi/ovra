@@ -3,11 +3,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AccountState } from "../../lib/protocol";
 import { CoreError } from "../../lib/transport";
 import { Workspace } from "../../shell/workspace.svelte";
+import { handleOpenTerminalIn, type OpenIn } from "../../terminal/open-in";
 import { FakeAgentCore } from "../fake-core";
 import TestHost from "../TestHost.svelte";
 import { accountStatus, nameFromFolder } from "./account-texts";
 import { Accounts } from "./claude-accounts.svelte";
 import { signInCommand } from "./claude-texts";
+import { claudeSignIn } from "./sign-in.svelte";
 
 let app: Record<string, unknown> | null = null;
 let target: HTMLElement;
@@ -99,11 +101,39 @@ describe("signing in for the sandbox", () => {
     const signIn = () => accounts()?.querySelector<HTMLButtonElement>("[aria-label='Sign in Work']");
     signIn()?.click();
     flushSync();
-    expect(signIn()?.textContent).toBe("Signing in…");
+    expect(signIn()?.textContent).toBe("Waiting for sign-in…");
     await settle();
     expect(core.sent("agents.sign_in")).toEqual([{ method: "agents.sign_in", params: { account: "account-1" } }]);
     expect(signIn()).toBeNull();
     expect(summary()).toBe("Accounts: Default, Work");
+  });
+});
+
+describe("a sandbox sign-in that fails", () => {
+  it("says why under the accounts", async () => {
+    const core = new FakeAgentCore();
+    core.accounts = [...core.accounts, work({ state: "signed_out_in_sandbox" })];
+    core.signInFails = "claude auth login exited with 1";
+    await show(core);
+    accounts()?.querySelector<HTMLButtonElement>("[aria-label='Sign in Work']")?.click();
+    await settle();
+    expect(accounts()?.querySelector("[role=alert]")?.textContent).toBe("claude auth login exited with 1");
+  });
+});
+
+describe("signing in a signed-out account", () => {
+  it("runs Claude's own sign-in for that account's folder in a terminal of the project", async () => {
+    const core = new FakeAgentCore();
+    core.accounts = [...core.accounts, work({ state: "signed_out" })];
+    const opened: [string, OpenIn | undefined][] = [];
+    const stop = handleOpenTerminalIn((cwd, more) => void opened.push([cwd, more]));
+    await show(core);
+    accounts()?.querySelector<HTMLButtonElement>("[aria-label='Sign in Work']")?.click();
+    flushSync();
+    stop();
+    claudeSignIn(core).stop();
+    expect(opened).toEqual([["", { run: "CLAUDE_CONFIG_DIR=/Users/me/.claude-work claude auth login" }]]);
+    expect(accounts()?.textContent).not.toContain("Run this in a terminal");
   });
 });
 

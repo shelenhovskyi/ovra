@@ -11,6 +11,7 @@ import PlanBar from "../agents/PlanBar.svelte";
 import { taskPrompt } from "../agents/report";
 import { agentSessions } from "../agents/sessions.svelte";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
+import { claudeSignIn, projectTerminal } from "../agents/setup/sign-in.svelte";
 import WorkerSetup from "../agents/WorkerSetup.svelte";
 import ApprovalBox from "../approvals/ApprovalBox.svelte";
 import { runsIn } from "../approvals/runs-in";
@@ -27,13 +28,11 @@ import type { OpenReview } from "../review/open-review.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { sidePick } from "../side/pick.svelte";
-import { openTerminalIn } from "../terminal/open-in";
 import Composer from "./Composer.svelte";
 import { DECIDES, ENDED, type FooterKind, RESULT_MS, WITH_COMPOSER } from "./footer";
 import type { OpenTask } from "./open-task.svelte";
 import PartsAsk from "./PartsAsk.svelte";
 import type { SheetFooter } from "./sheet-footer.svelte";
-import { SignIn } from "./sign-in.svelte";
 
 let {
   task,
@@ -57,15 +56,16 @@ const sessions = agentSessions(transport);
 const boards = taskBoards(transport);
 const accounts = claudeAccounts(transport);
 // A signed-out account signs in with one press, and the task goes on by itself.
-const signIn = new SignIn(accounts, (command) => {
-  openTerminalIn("", { run: command });
-  workspace.setSide({ open: true, tab: "terminal", scope: "project" });
-});
-// The wait belongs to the task and the card it was pressed on: another task, or the card gone, ends it.
+const signIn = claudeSignIn(transport);
+/** Forgets this card's wait to go on: another task, or the card gone, ends it. */
+let forgetSignIn: (() => void) | null = null;
 $effect(() => {
   void session.id;
   void box.kind;
-  return () => signIn.stop();
+  return () => {
+    forgetSignIn?.();
+    forgetSignIn = null;
+  };
 });
 
 let composer = $state<Composer>();
@@ -373,7 +373,7 @@ async function reply(entry: BoardEntry, text: string): Promise<void> {
           {#if task.fallback}
             {@const use = task.fallback.account}
             <button type="button" class="btn primary" disabled={task.busy} onclick={() => {
-                signIn.stop();
+                forgetSignIn?.();
                 again(use.id);
               }}>Use {use.name}</button
             >
@@ -383,16 +383,17 @@ async function reply(entry: BoardEntry, text: string): Promise<void> {
             class="btn"
             class:primary={!task.fallback}
             title={signIn.command(session.account) ?? undefined}
-            aria-disabled={signIn.busy}
+            aria-disabled={signIn.account !== null}
             onclick={() => {
               // The send is taken at the press, so a wait never sends another task's request.
               const goOn = task.askAgain;
-              void signIn.start(session.account, () => goOn?.());
-            }}
-            >{signIn.busy ? "Waiting for sign-in…" : "Sign in"}</button
+              // One wait per card: a second press replaces this card's own, never adds one.
+              forgetSignIn?.();
+              forgetSignIn = signIn.start(session.account, projectTerminal(workspace) ?? (() => {}), () => goOn?.());
+            }}>{signIn.waiting(session.account) ? "Waiting for sign-in…" : "Sign in"}</button
           >
         </span>
-        {#if signIn.error}<p class="line" role="alert">{signIn.error}</p>{/if}
+        {#if signIn.error(session.account)}<p class="line" role="alert">{signIn.error(session.account)}</p>{/if}
       </div>
     {:else if box.kind === "setup-failed" && failedSetup}
       <WorkerSetup session={failedSetup.id} setup={failedSetup.setup} />

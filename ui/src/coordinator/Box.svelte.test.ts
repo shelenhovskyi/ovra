@@ -2,10 +2,13 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentPrefs } from "../agents/prefs.svelte";
+import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
+import { CHECK_MS, claudeSignIn } from "../agents/setup/sign-in.svelte";
 import { look, startLook } from "../look/look.svelte";
 import { settings } from "../settings/panes.svelte";
 import { FADE_MS } from "../shell/scheme-fade";
 import { Workspace } from "../shell/workspace.svelte";
+import { handleOpenTerminalIn, type OpenIn } from "../terminal/open-in";
 import TestHost from "./TestHost.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -277,6 +280,36 @@ it("gives the pills' layer the field's ground again when the window turns light 
     look.setAppearance("system");
     flushSync();
     stopLook();
+    vi.useRealTimers();
+  }
+});
+
+it("signs a signed-out Claude in from the box with one press, and the box takes tasks once it is ready", async () => {
+  const core = new FakeAgentCore();
+  core.setup = { ...core.setup, state: { state: "signed_out" } };
+  core.accounts = core.accounts.map((a) => ({ ...a, setup: { ...core.setup } }));
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  const opened: [string, OpenIn | undefined][] = [];
+  const stop = handleOpenTerminalIn((cwd, more) => void opened.push([cwd, more]));
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await claudeAccounts(core).load("p1");
+  await settle();
+  const note = () => target.querySelector(".note");
+  expect(note()?.textContent).toContain("Claude is signed out.");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    [...(note()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Sign in")?.click();
+    flushSync();
+    expect(opened).toEqual([["", { run: "claude auth login" }]]);
+    core.setup = { ...core.setup, state: { state: "ready" } };
+    core.accounts = core.accounts.map((a) => ({ ...a, setup: { ...core.setup } }));
+    await vi.advanceTimersByTimeAsync(CHECK_MS);
+    flushSync();
+    expect(note()?.textContent ?? "").not.toContain("signed out");
+  } finally {
+    stop();
+    claudeSignIn(core).stop();
     vi.useRealTimers();
   }
 });
