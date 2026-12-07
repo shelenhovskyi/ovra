@@ -5,9 +5,9 @@ expression: table
 role | tokens | budget
 lead | 4069 | 4300
 worker | 2318 | 2500
-research | 1008 | 1100
+research | 1004 | 1100
 solo | 347 | 350
 coordinator | 2863 | 2870
 coordinator follow-up | 690 | 720
 by rules | 351 | 400
-side question | 78 | 100
+side question | 85 | 100
