@@ -173,10 +173,12 @@ const RESEARCH_PROMPT: &str = concat!(
 /// through `cmd.exe` when `claude` is a `.cmd` script.
 const TASK_PROMPT: &str = include_str!("../../../agents/roles/task.md").trim_ascii_end();
 
-/// The built-in tools of a research session (ADR 0013): it reads and
-/// searches, nothing else. The core refuses any other tool too.
-pub(crate) const RESEARCH_TOOLS: &str = "Read,Grep,Glob,WebSearch";
-/// The same without `WebSearch`, for prompts that carry other people's text.
+/// The built-in tools of a research session (ADR 0013): it reads the
+/// project and the web, nothing else. The core refuses any other tool too.
+pub(crate) const RESEARCH_TOOLS: &str = "Read,Grep,Glob,WebSearch,WebFetch";
+/// The same without the web, for prompts that carry other people's text:
+/// what they wrote could steer a page read to a URL that carries the
+/// project out.
 pub(crate) const RESEARCH_TOOLS_OFFLINE: &str = "Read,Grep,Glob";
 
 /// The arguments for one session. Ovra never passes `--bare` (it ignores the
@@ -765,7 +767,7 @@ pub(crate) mod tests {
             let at = args.iter().position(|a| a == flag)?;
             args.get(at + 1).map(String::as_str)
         };
-        assert_eq!(after("--tools"), Some("Read,Grep,Glob,WebSearch"));
+        assert_eq!(after("--tools"), Some("Read,Grep,Glob,WebSearch,WebFetch"));
         assert_eq!(after("--append-system-prompt"), Some(RESEARCH_PROMPT));
         assert_eq!(after("--mcp-config"), Some(r#"{"mcpServers":{}}"#));
         assert_eq!(after("--permission-mode"), Some("default"));

@@ -2226,9 +2226,11 @@ impl AgentHost {
                 let by = DecidedBy::Policy { rule };
                 return self.decided(&tool, PermissionAnswer::allow(), by).await;
             }
-            // A research session's web search runs on Anthropic's side and
-            // touches nothing here (ADR 0013).
-            Ok(None) if tool.name == WEB_SEARCH && self.is_research() => {
+            // A research session's web search runs on Anthropic's side, and
+            // its page reads go through the session's own network (its
+            // netproxy, where a sandbox runs): neither touches anything
+            // here (ADR 0013). A start with `no_web` never gets this far.
+            Ok(None) if WEB_TOOLS.contains(&tool.name.as_str()) && self.is_research() => {
                 return self
                     .decided(&tool, PermissionAnswer::allow(), DecidedBy::Role)
                     .await;
@@ -2394,8 +2396,11 @@ impl AgentHost {
 
 /// The only tools a research session may use (ADR 0013); the runtime offers
 /// no others, and the core refuses any other one it is asked about.
-pub(crate) const RESEARCH_TOOLS: [&str; 4] = ["Read", "Grep", "Glob", WEB_SEARCH];
+pub(crate) const RESEARCH_TOOLS: [&str; 5] = ["Read", "Grep", "Glob", WEB_SEARCH, WEB_FETCH];
 const WEB_SEARCH: &str = "WebSearch";
+const WEB_FETCH: &str = "WebFetch";
+/// The research tools that reach the web, which `no_web` takes away.
+const WEB_TOOLS: [&str; 2] = [WEB_SEARCH, WEB_FETCH];
 /// What a coordinator may call besides Ovra's own tools: the runtime's
 /// `--tools` for it (`agent-runtime`, `launch.rs`). `ToolSearch` loads the
 /// schemas of Ovra tools it already has (`docs/specs/tool-groups.md`).
@@ -2490,13 +2495,13 @@ impl AgentHost {
             ACP_RESEARCH_TOOLS.contains(&tool)
                 && !(no_web && tool == "acp:search" && request.call.paths.is_empty())
         } else {
-            RESEARCH_TOOLS.contains(&tool) && !(no_web && tool == WEB_SEARCH)
+            RESEARCH_TOOLS.contains(&tool) && !(no_web && WEB_TOOLS.contains(&tool))
         };
         (research && !allowed).then(|| {
             let can = if no_web {
                 "only reads the project"
             } else {
-                "only reads the project and searches the web"
+                "only reads the project and the web"
             };
             format!(
                 "A research session {can}; {tool} is not available. Put what should change \

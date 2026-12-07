@@ -1,7 +1,8 @@
 //! Side questions (`docs/specs/side-questions.md`): one `claude -p` that
 //! branches the running session's conversation (`--resume <id>
 //! --fork-session`), keeps nothing on disk (`--no-session-persistence`),
-//! gets no tools and answers once, in the session's own sandbox.
+//! may only read the project and answers once, in the session's own
+//! sandbox.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -29,11 +30,14 @@ const MAX_OUTPUT: u64 = 1 << 20;
 
 /// The arguments for a side question on conversation `id`. Like a
 /// session's (`launch::args`), it never passes `--bare` and loads only the
-/// user's own settings and no MCP server. `--tools ""` comes last: if a
-/// shell drops the empty value, `claude` refuses the missing one instead
+/// user's own settings and no MCP server. `--tools` comes last: if a
+/// shell drops an empty value, `claude` refuses the missing one instead
 /// of starting with every tool.
-/// Without `id`, the question starts a new conversation and carries its own
-/// instructions (`ask_once`).
+/// A side question may open the files it is asked about ([`READ_TOOLS`]):
+/// `-p` has no one to ask, so a read Claude Code would ask about (a file
+/// outside the folder) is refused, and the session's sandbox keeps the work
+/// dir read-only. Without `id`, the question starts a new conversation,
+/// carries its own instructions and gets no tool (`ask_once`).
 pub(crate) fn args(id: Option<&str>, level: Level) -> Vec<OsString> {
     let mut args = vec![
         "-p",
@@ -57,9 +61,13 @@ pub(crate) fn args(id: Option<&str>, level: Level) -> Vec<OsString> {
     let mut args: Vec<OsString> = args.into_iter().map(OsString::from).collect();
     args.extend(crate::launch::settings_args(serde_json::json!({})));
     args.extend(crate::launch::level_args(level));
-    args.extend(["--tools", ""].map(OsString::from));
+    let tools = if id.is_some() { READ_TOOLS } else { "" };
+    args.extend(["--tools", tools].map(OsString::from));
     args
 }
+
+/// The built-in tools that only read the project.
+const READ_TOOLS: &str = "Read,Grep,Glob";
 
 fn failed(message: impl Into<String>) -> ProtocolError {
     ProtocolError::new(ErrorCode::Internal, message)
@@ -86,7 +94,7 @@ pub(crate) fn lookup_args(level: Level) -> Vec<OsString> {
     let mut args = args(None, level);
     let empty = args.pop();
     debug_assert_eq!(empty.as_deref(), Some(std::ffi::OsStr::new("")));
-    args.push(OsString::from("Read,Grep,Glob"));
+    args.push(OsString::from(READ_TOOLS));
     args
 }
 
@@ -381,7 +389,7 @@ mod tests {
     }
 
     #[test]
-    fn a_side_question_branches_without_tools_or_a_saved_session() {
+    fn a_side_question_branches_with_read_tools_and_no_saved_session() {
         let plain: Vec<String> = args(Some("c1"), Level::default())
             .into_iter()
             .map(|a| a.to_string_lossy().into_owned())
@@ -404,7 +412,7 @@ mod tests {
         ] {
             assert!(plain.iter().any(|a| a == flag), "{flag}");
         }
-        assert_eq!(plain[plain.len() - 2..], ["--tools", ""]);
+        assert_eq!(plain[plain.len() - 2..], ["--tools", "Read,Grep,Glob"]);
         assert!(
             !plain
                 .iter()

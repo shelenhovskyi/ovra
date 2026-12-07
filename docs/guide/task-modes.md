@@ -8,7 +8,7 @@ task works. Ovra remembers your last choice for each project.
 | **Coordinator**   | The Coordinator plans the task and splits it among agents, each in its own copy. | Into the agents' copies. Your folder changes only on Keep. |
 | **One agent**     | One agent works on its own copy of the project.                                  | Into the copy. Your folder changes only on Keep.           |
 | **In my folder**  | One agent works in your project folder itself.                                   | Straight into your files. You review them afterwards.      |
-| **Research only** | An agent reads the code and searches the web. It changes nothing.                | Nowhere. You get an answer.                                |
+| **Research only** | An agent reads the code and the web. It changes nothing.                         | Nowhere. You get an answer.                                |
 
 ## Which one to pick
 

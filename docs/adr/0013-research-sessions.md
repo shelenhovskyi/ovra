@@ -19,21 +19,23 @@ reader uses no disk and runs no builds. ADR 0005 knows only two modes,
   checkout, which its sandbox shows read-only (`SandboxProfile::
   work_dir_read_only`). No worktree, no baseline, no review item, no
   direct-writer lock, no dev-server ports.
-- Its tools are Claude Code's `Read`, `Grep`, `Glob` and `WebSearch`
-  (`--tools`). No `Write`, `Edit`, `Bash`, `WebFetch`, subagents or IDE
+- Its tools are Claude Code's `Read`, `Grep`, `Glob`, `WebSearch` and
+  `WebFetch` (`--tools`). No `Write`, `Edit`, `Bash`, subagents or IDE
   tools. The core refuses any other tool a research session asks for
   (`DecidedBy::Role`), so the rule holds even where no sandbox runs.
-- `WebSearch` runs on Anthropic's side; the session's network stays the
-  usual netproxy allowlist. Opening web pages (`WebFetch`) is not offered:
-  it would need the proxy to let the agent reach any host. A research
-  session's `WebSearch` is allowed without asking unless a project policy
-  rule asks or denies. Residual risk: a prompt injection in a file or a
-  search result could put project text into a query, which reaches the
-  search provider's logs (the transcript reaches Anthropic anyway). Every
-  call is in the audit log; a `deny WebSearch` rule turns it off. A
-  start with `no_web` drops `WebSearch` for one session: Ovra's own
-  features whose prompts carry other people's text (the git panel's
-  commit bodies and diffs) use it.
+- `WebSearch` runs on Anthropic's side. `WebFetch` (amended 2026-12-07,
+  owner's choice: a report should be able to read the docs page it found)
+  reads a page through the session's own network: its netproxy where a
+  sandbox runs, so a host off the list is refused and shown as for any
+  agent; open where none runs. Both are allowed without asking unless a project
+  policy rule asks or denies. Residual risk: a prompt injection in a file,
+  a search result or a page could put project text into a query or a URL,
+  which reaches the search provider's or that host's logs (the transcript
+  reaches Anthropic anyway). Every call is in the audit log; a `deny`
+  rule turns either off. A start with `no_web` drops both for one
+  session: Ovra's own features whose prompts carry other people's text
+  (the git panel's commit bodies and diffs, issues) use it, since that
+  text could steer a page read to a URL that carries the project out.
 - Only the user's own Claude settings load (`--setting-sources user`), even
   in a trusted project: a project hook would run outside the tool list,
   and research has no review that would show what it changed.

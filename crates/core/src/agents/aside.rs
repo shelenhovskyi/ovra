@@ -1,6 +1,7 @@
 //! Side questions (`docs/specs/side-questions.md`): the person asks about a
 //! running task and the agent answers from its conversation so far, in a
-//! branch without tools that the session never sees, while its turn goes on.
+//! branch that only reads and that the session never sees, while its turn
+//! goes on.
 //! Nothing of it is kept.
 
 use std::sync::Arc;
@@ -49,7 +50,8 @@ pub(crate) async fn ask(ctx: &Ctx<'_>, session: &SessionId, question: String) ->
     let answering = Answering::begin(ctx.sessions, session)?;
     spec.prompt = question;
     spec.resume = Some(conversation);
-    // Only the conversation: no tools, no servers, nothing to write.
+    // Only the conversation and reading the work dir: no IDE tools, no
+    // servers, nothing to write.
     spec.tools = None;
     spec.servers.clear();
     spec.images.clear();

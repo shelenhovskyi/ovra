@@ -1927,7 +1927,7 @@ fn lock_started(agent: &ScriptedAgent, n: usize) -> crate::services::AgentSpec {
 }
 
 #[tokio::test]
-async fn a_research_session_gets_only_its_tools_and_searches_without_asking() {
+async fn a_research_session_gets_only_its_tools_and_reads_the_web_without_asking() {
     use crate::agents::BeforeTool;
     use crate::protocol::permissions::Decision;
 
@@ -1935,14 +1935,7 @@ async fn a_research_session_gets_only_its_tools_and_searches_without_asking() {
     project(&core).await;
     ok(&core, research("Look around")).await;
     let host = host(&core);
-    for tool in [
-        "Write",
-        "Edit",
-        "Bash",
-        "WebFetch",
-        "Task",
-        "mcp__ovra__spawn_agent",
-    ] {
+    for tool in ["Write", "Edit", "Bash", "Task", "mcp__ovra__spawn_agent"] {
         let answer = host
             .ask(crate::fakes::tool(tool, json!({})), None, None)
             .await;
@@ -1957,7 +1950,7 @@ async fn a_research_session_gets_only_its_tools_and_searches_without_asking() {
             "{tool}"
         );
     }
-    for tool in ["Read", "Grep", "Glob", "WebSearch"] {
+    for tool in ["Read", "Grep", "Glob", "WebSearch", "WebFetch"] {
         let hook = json!({"tool_name": tool, "tool_input": {}});
         assert_eq!(
             crate::fakes::before_hook(&host, &hook).await,
@@ -1972,15 +1965,25 @@ async fn a_research_session_gets_only_its_tools_and_searches_without_asking() {
             None,
         )
     };
+    let fetch = || {
+        host.ask(
+            crate::fakes::tool("WebFetch", json!({"url": "https://docs.rs/serde"})),
+            None,
+            None,
+        )
+    };
     assert_eq!(search().await.decision, Decision::Allow);
+    assert_eq!(fetch().await.decision, Decision::Allow);
     // A project's rule about it still wins.
     ok(
         &core,
         json!({"method": "policy.set", "params": {"project": "p1", "policy": {"rules": [
-            {"tool": "WebSearch", "action": "deny"}]}}}),
+            {"tool": "WebSearch", "action": "deny"},
+            {"tool": "WebFetch", "match": "docs.rs", "action": "deny"}]}}}),
     )
     .await;
     assert_eq!(search().await.decision, Decision::Deny);
+    assert_eq!(fetch().await.decision, Decision::Deny);
 }
 
 #[tokio::test]
@@ -2032,11 +2035,21 @@ async fn a_research_session_without_the_web_cannot_search() {
         )
         .await;
     assert_eq!(search.decision, Decision::Deny);
-    let hook = json!({"tool_name": "WebSearch", "tool_input": {}});
-    assert!(matches!(
-        crate::fakes::before_hook(&host, &hook).await,
-        crate::agents::BeforeTool::Deny(_)
-    ));
+    let fetch = host
+        .ask(
+            crate::fakes::tool("WebFetch", json!({"url": "https://example.com"})),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(fetch.decision, Decision::Deny);
+    for tool in ["WebSearch", "WebFetch"] {
+        let hook = json!({"tool_name": tool, "tool_input": {}});
+        assert!(matches!(
+            crate::fakes::before_hook(&host, &hook).await,
+            crate::agents::BeforeTool::Deny(_)
+        ));
+    }
     let read = json!({"tool_name": "Read", "tool_input": {}});
     assert_eq!(
         crate::fakes::before_hook(&host, &read).await,

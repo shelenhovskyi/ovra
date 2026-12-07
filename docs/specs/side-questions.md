@@ -36,8 +36,10 @@ no forwarded ports. It then calls `AgentRuntime::aside`, which other
 runtimes refuse (`unavailable`).
 
 The Claude runtime runs one `claude -p` in the session's own sandbox:
-`--resume <id> --fork-session --no-session-persistence`, `--tools ""`
-(last, so a dropped empty value fails instead of giving every tool),
+`--resume <id> --fork-session --no-session-persistence`,
+`--tools Read,Grep,Glob` (last; since 2026-12-07, so the answer can open
+the file it is asked about: `-p` has no one to ask, so a read outside the
+folder is refused, and the sandbox keeps the work dir read-only),
 `--setting-sources user`, `--strict-mcp-config` with no servers, and a
 system prompt line (`agents/roles/aside.md`) that says it must only answer.
 The question goes on stdin, the answer is the `result` of
@@ -56,7 +58,7 @@ The phone cannot ask side questions (`companion.rs`).
   away; Claude Code users know `/btw`.
 - @-context and picked elements are not sent with a side question.
 - A side question does not count toward the parallel agent limit: it is
-  short, has no tools and starts only from the person's action.
+  short, only reads and starts only from the person's action.
 
 ## Not verified
 
