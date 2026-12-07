@@ -265,6 +265,9 @@ function show(tab: SideTab): void {
   const side = workspace.side;
   // The changes open as wide as they open from Show changes (side/changes-width.ts).
   if (tab === "changes" && !(side.open && side.tab === "changes")) workspace.setSide(changesSide());
+  // The task's own activity, even when the side last showed the project (a file opened beside).
+  else if (tab === "activity" && !(side.open && side.tab === "activity"))
+    workspace.setSide({ open: true, tab, scope: "task" });
   else workspace.toggleSide(tab);
 }
 </script>
