@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { BoardEntry, PermissionRequest, Project, ReviewItem, SessionInfo, Task } from "../lib/protocol";
-import { groupTasks, phoneNeeds, phoneTasks, type TaskSource, taskOf } from "./tasks";
+import { groupTasks, isDone, phoneNeeds, phoneProjects, phoneTasks, type TaskSource, taskOf } from "./tasks";
 
 const session = (id: string, state: SessionInfo["status"]["state"], project = "p1"): SessionInfo =>
   ({
@@ -99,6 +99,49 @@ it("counts changes to review as needing you, with their size, and finishes kept 
   expect(groups.finished.map((r) => [r.lead, r.word, r.note])).toEqual([["kept", "kept", ""]]);
   expect(phoneNeeds(src).map((n) => n.kind)).toEqual(["failed", "review"]);
   expect(groups.working).toEqual([]);
+});
+
+it("lists only what the computer's window shows, but never hides an agent that waits for a permission", () => {
+  const src = source({
+    sessions: [
+      session("kept", "idle"),
+      session("archived", "idle"),
+      session("closed-project", "idle", "p2"),
+      session("asks", "waiting_for_approval", "p3"),
+      session("asks-elsewhere", "waiting_for_approval", "p2"),
+      session("question", "idle", "p2"),
+    ],
+    tasks: [{ ...task("t", "question", []), project: "p2" }],
+    questions: new Map([["t", [{ id: "b1", author: { kind: "coordinator" } } as BoardEntry]]]),
+    reviews: [review("kept", "approved"), review("archived", "approved")],
+    projects: [project("p1"), project("p2"), project("p3")],
+    approvals: {
+      pending: [
+        { ...ask("asks"), project: "p3" },
+        { ...ask("asks-elsewhere"), project: "p2" },
+      ],
+    },
+  });
+  // Before the window said anything, every task shows.
+  expect(phoneTasks(src).map((t) => t.lead)).toEqual([
+    "question",
+    "kept",
+    "archived",
+    "closed-project",
+    "asks",
+    "asks-elsewhere",
+  ]);
+  const shown = { ...src, shown: { projects: ["p3", "p1"], hidden: ["archived"] } };
+  // A question on a closed project's board stays there, as in the window; a waiting permission shows.
+  expect(phoneTasks(shown).map((t) => t.lead)).toEqual(["kept", "asks", "asks-elsewhere"]);
+  // The count of what waits counts only what is listed.
+  expect(phoneNeeds(shown).map((n) => n.lead)).toEqual(["asks", "asks-elsewhere"]);
+  // Projects in the window's order; the others after.
+  expect(phoneProjects(shown).map((p) => p.id)).toEqual(["p3", "p1", "p2"]);
+  // A task opened by its link still opens.
+  expect(taskOf(shown, "archived")?.lead).toBe("archived");
+  // Finished work that waits for nothing folds into "N done"; what asks does not.
+  expect(phoneTasks(shown).map(isDone)).toEqual([true, false, false]);
 });
 
 it("leaves out the sessions a panel starts to read its answer, as the desktop does", () => {

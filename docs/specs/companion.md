@@ -39,7 +39,7 @@ Settings > Claude.
 - The matches name every method of the domains a phone may use, so a new
   method there does not compile until someone decides; other domains are
   refused whole.
-- Allowed requests: `info.get`, `projects.list`, `agents.list`,
+- Allowed requests: `info.get`, `projects.list`, `projects.shown`, `agents.list`,
   `agents.transcript`, `agents.capacity`, `agents.limit`,
   `permissions.pending`, `permissions.answer` (allow or deny, never with
   `always`), `agents.send`, `agents.interrupt`, `agents.stop`,
@@ -51,7 +51,7 @@ Settings > Claude.
   `agents.message`, `agents.limit_changed`, `agents.billing`,
   `agents.sandbox`, `permissions.requested`, `permissions.resolved`,
   `orchestration.changed`, `review.changed`, `board.changed`,
-  `power.changed`. Never
+  `power.changed`, `projects.shown`. Never
   `terminals.*`, `fs.*`, `lsp.*`, `search.*`, `secrets.*`, `browser.*`,
   `remote.*`, text deltas, `orchestration.show`.
 - Answers from a phone, and what its interrupts refuse, go to the audit
@@ -154,6 +154,21 @@ listener and never reach the core, so they live in `crates/remote`
 null}` and `phone.quiet {quiet?}` (quiet hours, section 6). After an answer the phone shows the same agent's next request,
 never another agent's. Home does not use Focus's view model yet
 (follow-up).
+
+The phone lists what the computer's window lists (owner, 2026-12-07): the
+window tells the core its project blocks and the tasks it archived
+(`projects.set_shown`, sent after its blocks come back, on each change and
+after a reconnect; kept in memory only), and the phone reads them
+(`projects.shown`, request and event). Tasks shows only those projects, in
+the window's order, without archived tasks; an agent that waits for a
+permission shows wherever it is, as the window asks for those from every
+project. Rows carry no state word (the glyph says it, the label names it),
+a line only when there is something to add, and finished tasks that wait
+for nothing fold into each project's "N done". Before a window said
+anything every project shows. One value for the whole core: with two
+windows open (the app and a headless tab) the last to change wins, and a
+closed window's value stays until the core restarts; the app has one
+window.
 
 ## 6. Web Push
 

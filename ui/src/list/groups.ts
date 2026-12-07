@@ -120,7 +120,7 @@ export function waits(card: Card): boolean {
 }
 
 /** The words of a finished task that waits for nothing; a failed one stays a row. */
-const DONE_WORDS: ReadonlySet<Word> = new Set(["kept", "discarded", "no-changes", "stopped"]);
+export const DONE_WORDS: ReadonlySet<Word> = new Set(["kept", "discarded", "no-changes", "stopped"]);
 
 /**
  * The tasks that go to Earlier tasks: finished ones that need nothing from

@@ -20,6 +20,7 @@ import type {
   ReviewItem,
   SessionId,
   SessionInfo,
+  Shown,
   Task,
   TaskId,
 } from "../lib/protocol";
@@ -70,6 +71,8 @@ export class Phone {
   tasks = $state<Task[]>([]);
   reviews = $state<ReviewItem[]>([]);
   power = $state<PowerState | null>(null);
+  /** What the computer's window shows; null until it said (then every project shows). */
+  shown = $state<Shown | null>(null);
   readonly capacity = new SvelteMap<ProjectId, AgentCapacity>();
   /** Transcripts of the sessions opened on this phone. */
   readonly transcripts = new SvelteMap<SessionId, AgentMessage[]>();
@@ -108,12 +111,18 @@ export class Phone {
 
   async load(): Promise<void> {
     try {
-      const [{ data: projects }, { data: power }] = await Promise.all([
+      const [{ data: projects }, { data: power }, shown] = await Promise.all([
         this.transport.call({ method: "projects.list" }),
         this.transport.call({ method: "power.get" }),
+        // An older computer does not know it: every project shows.
+        this.transport.call({ method: "projects.shown" }).then(
+          (r) => r.data,
+          () => null,
+        ),
       ]);
       this.projects = projects;
       this.power = power;
+      this.shown = shown;
       // One project that cannot load (its folder moved, git missing) hides
       // only itself; the error shows when none loads.
       const settled = await Promise.allSettled(projects.map((p) => this.loadProject(p.id)));
@@ -387,6 +396,12 @@ export class Phone {
       case "board.changed":
         this.add(event.data.task, event.data.entry);
         return;
+      case "projects.shown": {
+        this.shown = event.data;
+        // A project the window opened that this phone has not read yet.
+        if (this.loaded && event.data.projects.some((id) => !this.project(id))) void this.load();
+        return;
+      }
       case "power.changed":
         this.power = event.data;
         return;

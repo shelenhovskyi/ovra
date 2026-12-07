@@ -1,9 +1,13 @@
 <script lang="ts">
-// Tasks: every task on the computer, one sheet per project with its mark,
-// what needs the person first, each with one of the board's words and one
-// short line. Chips narrow the list; New task goes to the Coordinator.
+// Tasks: the tasks the computer's window lists, one sheet per project open
+// there with its mark, in its order; what needs the person first. As on the
+// computer, a row has no state word (its glyph says it; the word is in its
+// label), only a short line when there is something to add, and finished
+// tasks fold into the project's "N done". Chips narrow the list; New task
+// goes to the Coordinator.
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH } from "../kit/status";
+import { doneRows } from "../list/done-rows.svelte";
 import Icon from "../shell/Icon.svelte";
 import Header from "./Header.svelte";
 import Mark from "./Mark.svelte";
@@ -11,7 +15,7 @@ import type { Phone } from "./phone.svelte";
 import { href } from "./route";
 import Screen from "./Screen.svelte";
 import TaskNote from "./TaskNote.svelte";
-import { groupTasks, type PhoneTask, phoneTasks } from "./tasks";
+import { groupTasks, isDone, type PhoneTask, phoneProjects, phoneTasks } from "./tasks";
 
 let { phone }: { phone: Phone } = $props();
 
@@ -34,11 +38,34 @@ const chips = $derived(
 );
 const shown = $derived(all.filter(FILTERS.find((f) => f.id === filter)?.keep ?? (() => true)));
 const byProject = $derived(
-  phone.projects
-    .map((project) => ({ project, rows: shown.filter((t) => t.project === project.id) }))
-    .filter((p) => p.rows.length > 0),
+  phoneProjects(phone)
+    .map((project) => {
+      const mine = shown.filter((t) => t.project === project.id);
+      return { project, rows: mine.filter((t) => !isDone(t)), done: mine.filter(isDone) };
+    })
+    .filter((p) => p.rows.length + p.done.length > 0),
 );
 </script>
+
+{#snippet row(task: PhoneTask)}
+  <a
+    class="row"
+    href={href({ screen: "task", session: task.lead })}
+    data-needs={task.needs ?? undefined}
+    aria-label="{task.title}, {WORD[task.word]}"
+  >
+    <StatusGlyph {...WORD_GLYPH[task.word]} />
+    <span class="text">
+      <span class="title">{task.title}</span>
+      {#if task.note}<span class="note"><TaskNote {task} /></span>{/if}
+    </span>
+    {#if task.steps}<span class="steps"
+        ><span aria-hidden="true">{task.steps}</span><span class="visually-hidden"
+          >, {task.steps.replace("/", " of ")} steps done</span
+        ></span
+      >{/if}
+  </a>
+{/snippet}
 
 {#snippet newTask()}
   <!-- Icon alone: with it named, "Tasks" was cut to "Tas…" on an iPhone. -->
@@ -65,7 +92,7 @@ const byProject = $derived(
     <p class="empty">No tasks yet. <a href={href({ screen: "coordinator" })}>Tell the Coordinator</a> what to do.</p>
   {/if}
 
-  {#each byProject as { project, rows } (project.id)}
+  {#each byProject as { project, rows, done } (project.id)}
     <section class="island" aria-labelledby="project-{project.id}" data-testid="project">
       <div class="project">
         <Mark projects={phone.projects} id={project.id} big />
@@ -81,22 +108,25 @@ const byProject = $derived(
         >
       </div>
       <ul>
-        {#each rows as task (task.lead)}
+        {#each rows as task (task.lead)}<li>{@render row(task)}</li>{/each}
+        {#if done.length > 0}
+          {@const open = doneRows.isOpen(project.id)}
           <li>
-            <a class="row" href={href({ screen: "task", session: task.lead })} data-needs={task.needs ?? undefined}>
-              <StatusGlyph {...WORD_GLYPH[task.word]} />
-              <span class="text">
-                <span class="title">{task.title}</span>
-                <span class="note">{WORD[task.word]}{#if task.note}{" · "}<TaskNote {task} />{/if}</span>
-              </span>
-              {#if task.steps}<span class="steps"
-                  ><span aria-hidden="true">{task.steps}</span><span class="visually-hidden"
-                    >, {task.steps.replace("/", " of ")} steps done</span
-                  ></span
-                >{/if}
-            </a>
+            <button
+              type="button"
+              class="row done"
+              aria-expanded={open}
+              onclick={() => doneRows.toggle(project.id)}
+              data-testid="done"
+              ><span class="mark" aria-hidden="true"><Icon name="chevron" small /></span><span
+                class="text"><span class="title">{done.length} done</span></span
+              ></button
+            >
           </li>
-        {/each}
+          {#if open}
+            {#each done as task (task.lead)}<li>{@render row(task)}</li>{/each}
+          {/if}
+        {/if}
       </ul>
     </section>
   {/each}
@@ -159,6 +189,25 @@ const byProject = $derived(
     padding: var(--sp-2) var(--sp-4);
     color: var(--text);
     text-decoration: none;
+  }
+  .done {
+    width: 100%;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: start;
+    min-height: 48px;
+    color: var(--text-2);
+  }
+  /* Where the rows' glyphs stand, as wide. */
+  .mark {
+    display: inline-flex;
+    flex: none;
+    justify-content: center;
+    width: 14px;
+  }
+  .done[aria-expanded="false"] .mark {
+    transform: rotate(-90deg);
   }
   .row:active {
     background: var(--s3);

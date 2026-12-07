@@ -16,9 +16,11 @@ import type {
   ReviewItem,
   SessionId,
   SessionInfo,
+  Shown,
   Task,
   TaskId,
 } from "../lib/protocol";
+import { DONE_WORDS } from "../list/groups";
 import { type Need, needs, needsOf } from "../needs/queue";
 
 /** What the list reads; `Phone` is one. */
@@ -30,6 +32,8 @@ export type TaskSource = {
   readonly approvals: { readonly pending: PermissionRequest[] };
   /** Each task's open questions for the person. */
   readonly questions?: ReadonlyMap<TaskId, readonly BoardEntry[]>;
+  /** What the computer's window shows; null or absent before it said (then every project shows). */
+  readonly shown?: Shown | null;
 };
 
 export type PhoneTask = {
@@ -74,8 +78,15 @@ function isHelper(session: SessionInfo): boolean {
   return session.mode === "research" && session.no_web === true;
 }
 
-/** Everything that waits for the person: its length is the count the desktop shows. */
+/** Everything that waits for the person in the tasks the phone lists: its length is the count the desktop shows. */
 export function phoneNeeds(source: TaskSource): Need[] {
+  const all = everyNeed(source);
+  if (!source.shown) return all;
+  const listed = new Set(phoneTasks(source).map((t) => t.lead));
+  return all.filter((n) => listed.has(n.lead));
+}
+
+function everyNeed(source: TaskSource): Need[] {
   return needs({
     sessions: source.sessions,
     tasks: source.tasks,
@@ -85,8 +96,38 @@ export function phoneNeeds(source: TaskSource): Need[] {
   });
 }
 
+/**
+ * The tasks the phone lists: the ones the computer's window shows. A task
+ * the window archived, or of a project it closed, is left out, unless its
+ * agent waits for a permission (the window asks for those from every
+ * project, and an archived task that needs the person comes back there).
+ */
 export function phoneTasks(source: TaskSource): PhoneTask[] {
-  const waiting = phoneNeeds(source);
+  const shown = source.shown;
+  const all = everyTask(source);
+  if (!shown) return all;
+  const projects = new Set(shown.projects);
+  const hidden = new Set(shown.hidden);
+  return all.filter((t) => t.asking.length > 0 || (!hidden.has(t.lead) && !!t.project && projects.has(t.project)));
+}
+
+/** The projects to list, in the window's order; the others after, as the computer lists them. */
+export function phoneProjects(source: TaskSource): Project[] {
+  const order = source.shown?.projects ?? [];
+  const at = (p: Project) => {
+    const i = order.indexOf(p.id);
+    return i < 0 ? order.length : i;
+  };
+  return [...source.projects].sort((a, b) => at(a) - at(b));
+}
+
+/** Whether `task` folds into its project's "N done", as on the computer (`list/groups.ts` `foldDone`). */
+export function isDone(task: PhoneTask): boolean {
+  return task.needs === null && DONE_WORDS.has(task.word);
+}
+
+function everyTask(source: TaskSource): PhoneTask[] {
+  const waiting = everyNeed(source);
   const inTask = new Set<SessionId>();
   const out: PhoneTask[] = [];
   for (const task of source.tasks) {
@@ -115,10 +156,10 @@ export function groupTasks(tasks: PhoneTask[]): TaskGroups {
  * its own (a worker opened from its task's screen).
  */
 export function taskOf(source: TaskSource, session: SessionId): PhoneTask | null {
-  const led = phoneTasks(source).find((t) => t.lead === session);
+  const led = everyTask(source).find((t) => t.lead === session);
   if (led) return led;
   return source.sessions.some((s) => s.id === session)
-    ? build(source, session, [session], null, phoneNeeds(source))
+    ? build(source, session, [session], null, everyNeed(source))
     : null;
 }
 

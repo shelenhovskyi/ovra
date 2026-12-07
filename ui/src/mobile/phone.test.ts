@@ -22,6 +22,7 @@ import { pushSupport } from "./push";
 import QuestionCard from "./QuestionCard.svelte";
 import { parseRoute } from "./route";
 import TaskScreen from "./Task.svelte";
+import TasksScreen from "./Tasks.svelte";
 import { groupTasks, phoneTasks } from "./tasks";
 
 const session = (id: string, state: SessionInfo["status"]["state"]): SessionInfo =>
@@ -61,11 +62,13 @@ function fake(
         switch (request.method) {
           case "projects.list":
             return projects;
+          case "projects.shown":
+            return null;
           case "power.get":
           case "power.set_mode":
             return { mode: request.method === "power.set_mode" ? request.params.mode : "off", awake: false };
           case "agents.list":
-            return sessions;
+            return sessions.filter((s) => s.project === request.params.project);
           case "permissions.pending":
             return pending;
           case "agents.capacity":
@@ -154,6 +157,44 @@ it("loads every project and sorts its tasks into needs you, working and finished
     { method: "agents.interrupt", params: { session: "a" } },
     { method: "power.set_mode", params: { mode: "while_agents_work" } },
   ]);
+});
+
+it("lists what the computer's window shows, finished tasks folded into N done", async () => {
+  const projects = [
+    { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true },
+    { id: "p2", name: "closed", root: "/closed", last_opened_ms: null, trusted: true },
+  ];
+  const stopped = (id: string, project = "p1") => ({ ...session(id, "stopped"), project });
+  const { transport, emit, sent } = fake(
+    [session("a", "working"), stopped("b"), stopped("c"), stopped("gone"), stopped("x", "p2")],
+    [],
+    [],
+    [],
+    projects,
+  );
+  const phone = new Phone(transport);
+  await vi.waitFor(() => expect(phone.loaded).toBe(true));
+  emit({ type: "projects.shown", data: { projects: ["p1"], hidden: ["gone"] } });
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TasksScreen, { target, props: { phone } });
+  flushSync();
+  const names = () => [...target.querySelectorAll("[data-testid=project] .row")].map((r) => r.textContent?.trim());
+  expect([...target.querySelectorAll("[data-testid=project] .title[id]")].map((t) => t.textContent)).toEqual(["demo"]);
+  // The row has no state word: its glyph says it, its label names it.
+  expect(names()).toEqual(["Task a", "2 done"]);
+  expect(target.querySelector("a.row")?.getAttribute("aria-label")).toBe("Task a, Working");
+  expect(target.querySelector(".chip")?.textContent?.replace(/\s+/g, " ")).toBe("All 3");
+  (target.querySelector("[data-testid=done]") as HTMLButtonElement).click();
+  flushSync();
+  expect(names()).toEqual(["Task a", "2 done", "Task b", "Task c"]);
+  (target.querySelector("[data-testid=done]") as HTMLButtonElement).click();
+  target.remove();
+  // A project the window opened that the phone has not read yet: it reads again.
+  const lists = () => sent.filter((r) => r.method === "projects.list").length;
+  const before = lists();
+  emit({ type: "projects.shown", data: { projects: ["p1", "new"], hidden: [] } });
+  expect(lists()).toBe(before + 1);
 });
 
 it("a project that cannot load hides only itself", async () => {
