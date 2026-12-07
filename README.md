@@ -46,13 +46,15 @@ think.
   Codex writes the code, Gemini checks it".
 - **Agent tools.** Agents get their own sandboxed browser (console with
   source-mapped stacks, network, storage), terminals whose screen they
-  read, the project's dev servers, one log per task, the work folder's
+  read, the project's dev servers, one log per task (servers, page
+  consoles, long runs and the project's docker compose containers), the work folder's
   databases (Postgres, MySQL and SQLite: read freely, change local data,
   snapshots before a schema change, remote ones ask you), and the iOS
   simulator on a Mac with Xcode (tap and type, logs, crash reports,
   device settings, Instruments profiles, and Xcode's own tools).
 - **A light IDE beside it.** The side panel holds Changes, Files with an
-  editor and language servers, Terminal, Preview, Logs, Data (what agents
+  editor and language servers, Terminal, Preview (Follow shows where the
+  agent clicks and types, as it does), Logs, Data (what agents
   ran on your databases, with Undo for snapshots) and Activity. Search,
   a git panel and the command palette are a shortcut away. Buttons in the
   title bar hide or show the task list, the conversation and the side panel.
