@@ -482,16 +482,27 @@ async fn what_a_phone_interrupt_refuses_is_recorded_as_the_phones() {
 }
 
 #[test]
-fn a_phone_task_never_runs_at_bypass_nor_outside_the_sandbox_on_a_remote_machine() {
+fn a_phone_task_runs_at_bypass_only_with_the_switch_and_never_above_the_machine() {
     use super::capped;
-    use crate::protocol::policy::AccessLevel::{AskFirst, Auto, Bypass, FullAccess, WorkAlone};
-    assert_eq!(capped(Bypass, false), Auto);
-    assert_eq!(capped(Auto, false), Auto);
-    assert_eq!(capped(Auto, true), WorkAlone);
-    assert_eq!(capped(FullAccess, false), FullAccess);
-    assert_eq!(capped(AskFirst, false), AskFirst);
-    assert_eq!(capped(Bypass, true), WorkAlone);
-    assert_eq!(capped(FullAccess, true), WorkAlone);
+    use crate::protocol::policy::AccessLevel::{AskFirst, Auto, Bypass, FullAccess};
+    let core = |mode: &str, phone: bool| {
+        let projects = Arc::new(MemoryProjects::default());
+        let mut settings = crate::protocol::agents::AgentSettings::default();
+        settings.access_switches.phone_access = phone;
+        crate::services::ProjectStore::set_agent_settings(projects.as_ref(), settings)
+            .unwrap_or_else(|e| panic!("{e}"));
+        Core::builder(mode).projects(projects).build()
+    };
+    let here = core("test", false);
+    assert_eq!(capped(&here, Bypass), Auto);
+    assert_eq!(capped(&here, Auto), Auto);
+    assert_eq!(capped(&here, FullAccess), FullAccess);
+    assert_eq!(capped(&here, AskFirst), AskFirst);
+    assert_eq!(capped(&core("test", true), Bypass), Bypass);
+    let remote = core("remote", true);
+    assert_eq!(capped(&remote, Bypass), Auto);
+    assert_eq!(capped(&remote, FullAccess), Auto);
+    assert_eq!(capped(&remote, Auto), Auto);
 }
 
 #[test]

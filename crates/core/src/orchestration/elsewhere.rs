@@ -451,15 +451,15 @@ async fn approved(
         .ok()
         .and_then(|p| start::decide(&p, root));
     // At Bypass nothing asks but the person's deny rules (ADR 0024; owner
-    // 2026-12-07 for start_task), on this computer only; the limit below
-    // still holds.
+    // 2026-12-07 for start_task), on a remote machine only with its
+    // switch; the limit below still holds.
     let bypass = core
         .sessions()
         .find(&caller.session, |s| s.info().access)
         .ok()
         .flatten()
         == Some(AccessLevel::Bypass)
-        && !core.on_remote_machine();
+        && core.allows_level(AccessLevel::Bypass);
     let decided = match decided {
         Some((PolicyAction::Deny, _)) => decided,
         _ if bypass => Some((

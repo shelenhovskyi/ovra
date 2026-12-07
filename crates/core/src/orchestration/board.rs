@@ -1495,13 +1495,14 @@ pub(crate) const SITES_NOT_NEEDED: &str =
 /// Whether `session` runs at Bypass outside the sandbox, where the network
 /// list does not hold its commands back (owner, 2026-12-05): as
 /// `agents::requests` starts it (ADR 0024), only Claude, never in a
-/// terminal or a research session, never on a remote machine. A level
+/// terminal or a research session, on a remote machine only with its
+/// Bypass switch. A level
 /// raised to Bypass while it runs still asks, as the run stays in its
 /// sandbox until it starts again; there the person's card is the way out.
 fn reaches_every_site(core: &Core, session: &SessionId) -> bool {
     use crate::protocol::agents::{AgentKind, SessionMode};
     use crate::protocol::policy::AccessLevel;
-    !core.on_remote_machine()
+    core.allows_level(AccessLevel::Bypass)
         && core
             .sessions()
             .find(session, |s| {

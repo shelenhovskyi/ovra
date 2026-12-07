@@ -229,7 +229,7 @@ pub(crate) fn handle(core: &Core, request: PolicyRequest) -> Result<Response, Pr
     let store = core.project_store();
     match request {
         PolicyRequest::Get { project } => Ok(Response::Policy(PolicyResponse::Policy(
-            access::shown(store.policy(&project)?, core.on_remote_machine()),
+            access::shown(store.policy(&project)?, core.level_cap()),
         ))),
         PolicyRequest::Set {
             project,
@@ -273,7 +273,7 @@ pub(crate) fn handle(core: &Core, request: PolicyRequest) -> Result<Response, Pr
             core.emit(PolicyEvent::Changed { project });
             Ok(Response::Policy(PolicyResponse::Policy(access::shown(
                 policy,
-                core.on_remote_machine(),
+                core.level_cap(),
             ))))
         }
     }

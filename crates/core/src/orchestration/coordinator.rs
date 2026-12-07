@@ -462,7 +462,7 @@ fn phone_access(core: &Core, project: &ProjectId, by: &DecidedBy) -> Option<Acce
         .map(|p| crate::policy::access::level(&p))
         // In doubt, the level that asks.
         .unwrap_or(AccessLevel::AskFirst);
-    Some(crate::companion::capped(level, core.on_remote_machine()))
+    Some(crate::companion::capped(core, level))
 }
 
 /// The tasks started in `entries`, oldest first.

@@ -577,7 +577,8 @@ async fn approved(core: &Core, caller: &ToolCaller, plan: &PushPlan) -> Result<(
     }
     // Bypass (ADR 0024): nothing asks, a push neither; but only once the
     // person's deny rules could be read.
-    if read.is_ok() && access == Some(AccessLevel::Bypass) && !core.on_remote_machine() {
+    if read.is_ok() && access == Some(AccessLevel::Bypass) && core.allows_level(AccessLevel::Bypass)
+    {
         let rule = crate::policy::access::BYPASS_RULE.to_owned();
         let _ = crate::audit::tool_decided(
             core,

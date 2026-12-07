@@ -93,6 +93,35 @@ pub(crate) async fn agents(
             })?;
             Ok(Response::Agents(AgentsResponse::PersonEnv(switches)))
         }
+        AgentsRequest::AccessSwitches => Ok(Response::Agents(AgentsResponse::AccessSwitches(
+            ctx.projects.agent_settings()?.access_switches,
+        ))),
+        AgentsRequest::SetAccessSwitches(change) => {
+            let switches = super::change_settings(ctx.projects, |s| {
+                let now = &mut s.access_switches;
+                now.phone_access = change.phone_access.unwrap_or(now.phone_access);
+                now.machine_bypass = change.machine_bypass.unwrap_or(now.machine_bypass);
+                now.machine_unsandboxed = change
+                    .machine_unsandboxed
+                    .unwrap_or(now.machine_unsandboxed);
+                Ok(*now)
+            })?;
+            // A task above what this machine now gives comes down to it at
+            // once, as a project's lowered level brings its tasks down.
+            if let Some(core) = sessions.core() {
+                let cap = core.level_cap();
+                // Without its sandbox and with "Run without a sandbox" off,
+                // a remote machine runs no agent: those running stop.
+                let stop_all = needs_missing_sandbox(&core);
+                for project in ctx.projects.list()? {
+                    super::access::clamp(ctx, &core, &project.id, cap);
+                    if stop_all {
+                        stop_project(ctx, &project.id);
+                    }
+                }
+            }
+            Ok(Response::Agents(AgentsResponse::AccessSwitches(switches)))
+        }
         AgentsRequest::Screen { session } => {
             let (data, seq) = sessions.find(&session, |s| s.screen())?;
             Ok(Response::Agents(AgentsResponse::Screen { data, seq }))
@@ -976,13 +1005,16 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         Some(level) => level,
         None => {
             let level = crate::policy::access::level(&ctx.projects.policy(&new.project)?);
-            // A project's full access never reaches a remote machine.
-            // Nor one nobody watches start: a scheduled run gets at most
-            // Work alone.
-            match crate::policy::access::check(ctx.sessions.core().as_ref(), level) {
-                Ok(()) if new.schedule.is_none() => level,
-                _ => level.min(AccessLevel::WorkAlone),
-            }
+            // Never above what this machine gives (a remote machine's
+            // switch). A scheduled run without its own level gets at most
+            // Auto (ADR 0017, amendment 2026-12-07).
+            let cap = crate::policy::access::cap(ctx.sessions.core().as_ref());
+            let scheduled = if new.schedule.is_some() {
+                AccessLevel::Auto
+            } else {
+                AccessLevel::Bypass
+            };
+            level.min(cap).min(scheduled)
         }
     };
     // An agent wrote it and the person reads it: characters that reverse or
@@ -1442,7 +1474,8 @@ pub(super) struct RunsAs {
 /// as the person (ADR 0019, 0024), and so does a level that reads as Auto
 /// (ADR 0032): only Claude, whose every call the core decides, never a
 /// terminal session (its hook knows only the policy) or a research
-/// session, and never on a remote machine. Auto mode only for a task's
+/// session, and on a remote machine only up to its cap
+/// (`Core::level_cap`). Auto mode only for a task's
 /// agent: a coordinator and a research session keep `default`, as their
 /// tool lists already hold them (`launch::with_mode`).
 pub(super) fn runs_as(
@@ -1458,7 +1491,7 @@ pub(super) fn runs_as(
     let outside_sandbox = agent == AgentKind::Claude
         && !terminal
         && mode != SessionMode::Research
-        && core.is_some_and(|c| !c.on_remote_machine())
+        && access.is_some_and(|l| core.is_some_and(|c| c.allows_level(l)))
         && (as_auto || access.is_some_and(AccessLevel::outside_sandbox));
     RunsAs {
         outside_sandbox,
@@ -1466,13 +1499,30 @@ pub(super) fn runs_as(
     }
 }
 
+/// Why an agent does not start on a remote machine without a sandbox.
+const NO_SANDBOX_HERE: &str =
+    "This machine has no sandbox. Turn on Run without a sandbox for it in Settings > Access.";
+
+/// A remote machine without a working sandbox whose "Run without a
+/// sandbox" is off: no agent starts there.
+pub(super) fn needs_missing_sandbox(core: &crate::Core) -> bool {
+    core.on_remote_machine()
+        && !core.runs_without_sandbox()
+        && !core
+            .sandbox()
+            .is_some_and(|s| matches!(s.status(), crate::services::SandboxStatus::Available { .. }))
+}
+
 /// This computer's sandbox cannot hold an agent (a Mac with the sandbox
-/// off): Edit files and Work alone then read as Auto too. A core built
-/// without a sandbox service keeps the levels' own rules. Said of the
-/// computer, never of one run: a run outside the sandbox reports none.
+/// off): Edit files and Work alone then read as Auto too; on a remote
+/// machine only with its "Run without a sandbox" switch, else they wait
+/// for a sandbox that is not there and do not run. A core built without
+/// a sandbox service keeps the levels' own rules. Said of the computer,
+/// never of one run: a run outside the sandbox reports none.
 pub(super) fn no_working_sandbox(core: &crate::Core) -> bool {
     core.sandbox()
         .is_some_and(|s| !matches!(s.status(), crate::services::SandboxStatus::Available { .. }))
+        && core.runs_without_sandbox()
 }
 
 /// What an interrupted session is told when it goes on, in Ovra's words:
@@ -1603,6 +1653,18 @@ async fn run(
         }
     }
     let project = target.project.id.clone();
+    // A remote machine without a working sandbox runs no agent, at any
+    // level, until the person turns on its "Run without a sandbox"
+    // (`docs/specs/ssh-remotes.md`, T8; ADR 0016, amendment 2026-12-07).
+    // Said before the run starts anything, so nothing is left Starting.
+    if sessions.core().is_some_and(|c| needs_missing_sandbox(&c)) {
+        let host = AgentHost::new(id.clone(), project, sessions.clone(), ctx.sink.clone());
+        let message = NO_SANDBOX_HERE.to_owned();
+        host.status(AgentStatus::Failed {
+            message: message.clone(),
+        });
+        return Err(ProtocolError::new(ErrorCode::Unavailable, message));
+    }
     // Its first message's images go with this run only, whatever happens to it.
     let (run, images, told) = sessions.find(id, |s| {
         s.set_launch(launch.clone());

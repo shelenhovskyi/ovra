@@ -26,12 +26,18 @@ const MAX_LABEL_CHARS: usize = 50;
 
 /// An event draft as it is kept. A label is one GitHub label, given to
 /// `gh` as one value: no comma (it would be several) and nothing it could
-/// read as an option. An issue's text is anyone's: research only.
+/// read as an option. An issue's text is anyone's: research only. An
+/// event's text comes from GitHub, so its runs never start at Bypass.
 pub(super) fn checked(
     name: String,
     on: ScheduleEvent,
     draft: ScheduleDraft,
 ) -> Result<ScheduleDraft> {
+    if draft.bypass {
+        return Err(bad(
+            "Bypass is for schedules at set times: an event's text comes from GitHub",
+        ));
+    }
     let on = match on {
         ScheduleEvent::ChecksFailed => ScheduleEvent::ChecksFailed,
         ScheduleEvent::IssueLabeled { label } => {

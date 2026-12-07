@@ -63,6 +63,10 @@ pub struct ScheduleDraft {
     pub when: Option<ScheduleTime>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<ScheduleEvent>,
+    /// "Run at Bypass": its runs start at Bypass instead of the project's
+    /// level held at Auto (ADR 0017, amendment 2026-12-07). Off by default.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bypass: bool,
 }
 
 /// How a run went.

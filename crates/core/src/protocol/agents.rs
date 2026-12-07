@@ -993,6 +993,9 @@ pub struct AgentSettings {
     /// (`docs/specs/person-env.md`).
     #[serde(flatten)]
     pub person_env: PersonEnvSwitches,
+    /// Who may raise access past its defaults (ADR 0032, switches).
+    #[serde(flatten)]
+    pub access_switches: AccessSwitches,
 }
 
 /// Two switches for advanced people (`docs/specs/person-env.md`), both off
@@ -1007,6 +1010,34 @@ pub struct PersonEnvSwitches {
     /// "Keys only through the proxy": a key reaches an agent only through
     /// a sandbox's netproxy, never as a variable.
     pub keys_proxy_only: bool,
+}
+
+/// Access switches set only at the computer, all off by default (ADR 0032,
+/// switches; ADR 0014 and ADR 0016 amendments 2026-12-07).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AccessSwitches {
+    /// "Change access from the phone" (global): a paired phone sets a
+    /// task's level, Full access and Bypass too, asked for or not.
+    pub phone_access: bool,
+    /// "Bypass on this machine": on a remote machine, Full access and
+    /// Bypass as on the person's own computer; without it, Auto at most.
+    pub machine_bypass: bool,
+    /// "Run without a sandbox": on a remote machine without a working
+    /// sandbox, tasks below Auto run as Auto instead of not at all.
+    pub machine_unsandboxed: bool,
+}
+
+/// The [`AccessSwitches`] to change; one left out stays as it is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AccessSwitchesChange {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phone_access: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine_bypass: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine_unsandboxed: Option<bool>,
 }
 
 /// The entries of a list that can be read.
@@ -1560,6 +1591,14 @@ pub enum AgentsRequest {
     /// `agents.person_env`.
     #[serde(rename = "agents.set_person_env")]
     SetPersonEnv(PersonEnvSwitches),
+    /// The switches of [`AccessSwitches`]. Answers `agents.access_switches`.
+    #[serde(rename = "agents.access_switches")]
+    AccessSwitches,
+    /// Sets the switches it names, keeping the others, so two windows
+    /// never undo each other's change. A task above the level they now
+    /// allow comes down to it. Answers `agents.access_switches`.
+    #[serde(rename = "agents.set_access_switches")]
+    SetAccessSwitches(AccessSwitchesChange),
     /// The kept tail of a terminal session's screen, and the `seq` of the
     /// last `agents.screen` event in it.
     #[serde(rename = "agents.screen")]
@@ -1633,6 +1672,8 @@ pub enum AgentsResponse {
     Terminal { on: bool },
     #[serde(rename = "agents.person_env")]
     PersonEnv(PersonEnvSwitches),
+    #[serde(rename = "agents.access_switches")]
+    AccessSwitches(AccessSwitches),
     #[serde(rename = "agents.screen")]
     Screen { data: String, seq: u64 },
     #[serde(rename = "agents.checkpoints")]

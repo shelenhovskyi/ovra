@@ -39,6 +39,10 @@ async fn fx_with(no_pods: bool, dev: FakeDevServers, mode: &str) -> Fx {
     if !no_pods {
         builder = builder.dev_servers(dev.clone());
     }
+    // A remote machine starts no agent without its sandbox (ADR 0016).
+    if mode == "remote" {
+        builder = builder.sandbox(Arc::new(crate::fakes::FakeSandbox::available()));
+    }
     let core = builder.build();
     ok(
         &core,

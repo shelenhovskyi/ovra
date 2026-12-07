@@ -83,11 +83,8 @@ pub(super) async fn take(ctx: &Ctx<'_>, project: &ProjectId, id: &str) -> Result
     let settings = ctx.projects.agent_settings()?;
     let account = super::accounts::choose(&settings, project, None)?;
     // The project's level for new tasks, as `agents.start` takes it.
-    let access = crate::policy::access::level(&ctx.projects.policy(project)?);
-    let access = match crate::policy::access::check(ctx.sessions.core().as_ref(), access) {
-        Ok(()) => access,
-        Err(_) => access.min(crate::protocol::policy::AccessLevel::WorkAlone),
-    };
+    let access = crate::policy::access::level(&ctx.projects.policy(project)?)
+        .min(crate::policy::access::cap(ctx.sessions.core().as_ref()));
     let session = ctx.sessions.next_id();
     let now = now_ms();
     let info = SessionInfo {

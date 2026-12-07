@@ -13,6 +13,7 @@ use crate::protocol::fs::{EntryKind, FsRequest, FsResponse, MAX_FILES_PAGE};
 use crate::protocol::info::{CoreInfo, InfoEvent, InfoRequest, InfoResponse};
 use crate::protocol::open::OpenRequest;
 use crate::protocol::permissions::PermissionsRequest;
+use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::{
     EditorGroup, ProjectId, ProjectStatePatch, ProjectsEvent, ProjectsRequest, ProjectsResponse,
     Shown,
@@ -844,6 +845,42 @@ impl Core {
 
     pub(crate) fn on_remote_machine(&self) -> bool {
         self.inner.mode == "remote"
+    }
+
+    /// The highest level a task may have here: any on the person's own
+    /// computer; on a remote machine Auto, or Bypass with its "Bypass on
+    /// this machine" switch (ADR 0016, amendment 2026-12-07). Read at each
+    /// use, so turning the switch off holds at once. Auto when the
+    /// settings cannot be read.
+    pub(crate) fn level_cap(&self) -> AccessLevel {
+        if !self.on_remote_machine() {
+            return AccessLevel::Bypass;
+        }
+        let bypass = self
+            .project_store()
+            .agent_settings()
+            .is_ok_and(|s| s.access_switches.machine_bypass);
+        if bypass {
+            AccessLevel::Bypass
+        } else {
+            AccessLevel::Auto
+        }
+    }
+
+    /// Whether a task may have `level` here ([`Self::level_cap`]).
+    pub(crate) fn allows_level(&self, level: AccessLevel) -> bool {
+        level <= self.level_cap()
+    }
+
+    /// Whether this machine runs tasks below Auto as Auto because it has
+    /// no working sandbox: always on the person's computer, on a remote
+    /// machine only with its "Run without a sandbox" switch.
+    pub(crate) fn runs_without_sandbox(&self) -> bool {
+        !self.on_remote_machine()
+            || self
+                .project_store()
+                .agent_settings()
+                .is_ok_and(|s| s.access_switches.machine_unsandboxed)
     }
 
     /// Whether a project added now starts at Auto (ADR 0032): in the

@@ -66,6 +66,8 @@ pub(crate) fn allows(request: &Request) -> bool {
             | AgentsRequest::Stop { .. }
             | AgentsRequest::Transcript { .. }
             | AgentsRequest::Capacity { .. }
+            // Whether it may change access, to show it the way.
+            | AgentsRequest::AccessSwitches
             | AgentsRequest::Limit => true,
             AgentsRequest::Providers
             | AgentsRequest::Setup { .. }
@@ -107,6 +109,9 @@ pub(crate) fn allows(request: &Request) -> bool {
             | AgentsRequest::SetTerminal { .. }
             | AgentsRequest::PersonEnv
             | AgentsRequest::SetPersonEnv(_)
+            // Access switches are set at the computer only; even "Change
+            // access from the phone" is turned on there.
+            | AgentsRequest::SetAccessSwitches(_)
             // Typing into an agent's terminal answers what it asks there,
             // with every key: only on the computer.
             | AgentsRequest::Screen { .. }
@@ -253,7 +258,8 @@ pub(crate) fn allows(request: &Request) -> bool {
 /// The checks of what [`allows`] lets a phone send that need the core's
 /// state: an "Always allow" never for a key or a request answered on the
 /// computer only, and a setting only as an open question for the person
-/// on the task's board asks for it, never Full access or Bypass.
+/// on the task's board asks for it, never Full access or Bypass; a task's
+/// level at any time with "Change access from the phone".
 pub(crate) fn checked(core: &Core, request: &Request) -> Result<(), ProtocolError> {
     let ok = match request {
         Request::Permissions(PermissionsRequest::Answer {
@@ -271,13 +277,16 @@ pub(crate) fn checked(core: &Core, request: &Request) -> Result<(), ProtocolErro
             level,
             run_waiting,
         }) => {
+            // With "Change access from the phone" any level this machine
+            // gives, asked for or not (ADR 0014, amendment 2026-12-07).
             run_waiting.is_empty()
-                && phone_level(*level, core.on_remote_machine())
-                && asked(
-                    core,
-                    session,
-                    |c| matches!(c, SettingsChange::TaskAccess { level: l } if l == level),
-                )
+                && phone_level(core, *level)
+                && (phone_access(core)
+                    || asked(
+                        core,
+                        session,
+                        |c| matches!(c, SettingsChange::TaskAccess { level: l } if l == level),
+                    ))
         }
         Request::Agents(AgentsRequest::Grant {
             session,
@@ -351,11 +360,12 @@ fn asked(core: &Core, session: &SessionId, wanted: impl Fn(&SettingsChange) -> b
     crate::orchestration::person_asked(core, Some(session), wanted)
 }
 
-/// Whether a phone may set a task to `level`: never Full access or Bypass,
-/// which the person turns on at the computer, and nothing [`capped`] lowers.
-fn phone_level(level: AccessLevel, remote: bool) -> bool {
-    !matches!(level, AccessLevel::FullAccess | AccessLevel::Bypass)
-        && capped(level, remote) == level
+/// Whether a phone may set a task to `level`: never above what this
+/// machine gives, and Full access or Bypass only with "Change access from
+/// the phone".
+fn phone_level(core: &Core, level: AccessLevel) -> bool {
+    core.allows_level(level)
+        && (phone_access(core) || !matches!(level, AccessLevel::FullAccess | AccessLevel::Bypass))
 }
 
 /// Whether `request` is answered on the computer only: a draft
@@ -435,16 +445,24 @@ pub(crate) fn shows(event: &Event) -> bool {
 }
 
 /// The access level a task the phone starts gets, from the one it would
-/// get at the computer: never Bypass, which becomes Auto (ADR 0032), and never a
-/// level outside the sandbox on a machine that does not give one.
-pub(crate) fn capped(level: AccessLevel, remote: bool) -> AccessLevel {
-    match level {
-        AccessLevel::Bypass | AccessLevel::FullAccess | AccessLevel::Auto if remote => {
-            AccessLevel::WorkAlone
-        }
-        AccessLevel::Bypass => AccessLevel::Auto,
-        other => other,
-    }
+/// get at the computer: never Bypass, which becomes Auto (ADR 0032), unless
+/// the person turned on "Change access from the phone"; and never above
+/// what this machine gives ([`Core::level_cap`]).
+pub(crate) fn capped(core: &Core, level: AccessLevel) -> AccessLevel {
+    let level = if level == AccessLevel::Bypass && !phone_access(core) {
+        AccessLevel::Auto
+    } else {
+        level
+    };
+    level.min(core.level_cap())
+}
+
+/// Whether the person turned on "Change access from the phone" (ADR 0014,
+/// amendment 2026-12-07). Off when the settings cannot be read.
+pub(crate) fn phone_access(core: &Core) -> bool {
+    core.project_store()
+        .agent_settings()
+        .is_ok_and(|s| s.access_switches.phone_access)
 }
 
 /// The level of a task the phone starts when it asks for `asked`: the

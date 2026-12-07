@@ -1403,9 +1403,9 @@ impl AgentHost {
             )
         };
         // Bypass (ADR 0024): everything runs unasked but what the person's
-        // own rules refuse, across repositories too; never on a remote
-        // machine.
-        if access == Some(AccessLevel::Bypass) && !core.on_remote_machine() {
+        // own rules refuse, across repositories too; on a remote machine
+        // only with its Bypass switch.
+        if access == Some(AccessLevel::Bypass) && core.allows_level(AccessLevel::Bypass) {
             if let Some((PolicyAction::Deny, _)) = decided {
                 return Ok((decided, None));
             }
@@ -1485,7 +1485,7 @@ impl AgentHost {
             && !across
             && core.sandbox_contains_commands()
             && !matches!(decided, Some((PolicyAction::Deny | PolicyAction::Ask, _)))
-            && !core.on_remote_machine()
+            && access.is_some_and(|l| core.allows_level(l))
             && self
                 .sessions
                 .find(&self.session, |s| {
@@ -1508,7 +1508,6 @@ impl AgentHost {
         if classifier
             && decided.is_none()
             && !across
-            && !core.on_remote_machine()
             && matches!(tool.call.kind, ToolKind::Execute | ToolKind::Other)
         {
             return Ok((
@@ -1544,7 +1543,10 @@ impl AgentHost {
         }
         // Full access runs what no rule decided, but the "Always asks" list
         // (ADR 0019, AC5); never across repositories, as quiet mode.
-        let full = decided.is_none() && !across && full_like && !core.on_remote_machine();
+        let full = decided.is_none()
+            && !across
+            && full_like
+            && access.is_some_and(|l| core.allows_level(l));
         if full {
             let copies = crate::orchestration::led_copies(&core, &self.session);
             let project_copies = core
@@ -1695,9 +1697,7 @@ impl AgentHost {
             .sessions
             .find(&self.session, |s| (s.info().access, s.info().sandbox))
             .ok()?;
-        if let Some(level) = access.filter(|l| l.outside_sandbox())
-            && !core.on_remote_machine()
-        {
+        if let Some(level) = access.filter(|l| l.outside_sandbox() && core.allows_level(*l)) {
             return Some(level);
         }
         let policy = core.project_store().policy(&self.project).ok()?;

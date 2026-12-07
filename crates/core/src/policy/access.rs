@@ -43,14 +43,25 @@ pub(crate) fn reads_as_auto(level: AccessLevel, unsandboxed: bool) -> bool {
     }
 }
 
-/// `bad_request` for a level this core never gives: full access or bypass
-/// on a remote machine (or a core shutting down).
+/// The highest level this core gives ([`crate::Core::level_cap`]); for a
+/// core shutting down, the level that asks.
+pub(crate) fn cap(core: Option<&crate::Core>) -> AccessLevel {
+    core.map_or(AccessLevel::AskFirst, crate::Core::level_cap)
+}
+
+/// `bad_request` for a level this core never gives: above Auto on a
+/// remote machine without "Bypass on this machine" ([`cap`]).
 pub(crate) fn check(core: Option<&crate::Core>, level: AccessLevel) -> Result<(), ProtocolError> {
-    let remote = core.is_none_or(crate::Core::on_remote_machine);
-    if level.outside_sandbox() && remote {
+    if core.is_none() && level > AccessLevel::AskFirst {
+        return Err(ProtocolError::new(
+            ErrorCode::Unavailable,
+            "Ovra is shutting down",
+        ));
+    }
+    if level > cap(core) {
         return Err(ProtocolError::new(
             ErrorCode::BadRequest,
-            "auto, full access and bypass are never given on a remote machine",
+            "full access and bypass are given on a remote machine only with its Bypass switch",
         ));
     }
     Ok(())
@@ -83,14 +94,12 @@ const LEVELS: [AccessLevel; 6] = [
 ];
 
 /// `policy` as clients see it: with the level it means and the levels
-/// this core gives (neither full access nor bypass on a remote machine).
-pub(super) fn shown(mut policy: Policy, remote: bool) -> Policy {
-    policy.new_tasks = Some(level(&policy));
-    policy.levels = LEVELS
-        .iter()
-        .copied()
-        .filter(|l| !(remote && l.outside_sandbox()))
-        .collect();
+/// this core gives, up to `cap` ([`crate::Core::level_cap`]).
+pub(super) fn shown(mut policy: Policy, cap: AccessLevel) -> Policy {
+    // A level the machine's switch no longer gives shows as what new
+    // tasks get instead.
+    policy.new_tasks = Some(level(&policy).min(cap));
+    policy.levels = LEVELS.iter().copied().filter(|l| *l <= cap).collect();
     policy
 }
 

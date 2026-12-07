@@ -1,7 +1,7 @@
 //! A phone applies what an agent asked the person for on its task's board,
 //! and only that: a settings request's change or an agreement's item, while
 //! the question is open, never Full access or Bypass (ADR 0014, amendment
-//! 2026-12-07).
+//! 2026-12-07); any level with "Change access from the phone".
 
 use super::*;
 use crate::protocol::board::SettingsChange;
@@ -111,6 +111,40 @@ async fn a_phone_never_sets_full_access_or_bypass_even_when_asked() {
             "{level}"
         );
     }
+}
+
+#[tokio::test]
+async fn with_change_access_from_the_phone_a_phone_sets_any_level_unasked() {
+    let f = fx_in_sandbox(say()).await;
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "x"}});
+    ok(&f.core, start).await;
+    let phone = f.core.connect_phone("Pixel");
+    let set = |level: &str| json!({"method": "agents.set_access", "params": {"session": "s1", "level": level}});
+    // Only the computer turns the switch on.
+    let on = json!({"method": "agents.set_access_switches", "params": {
+        "phone_access": true, "machine_bypass": false, "machine_unsandboxed": false}});
+    assert_eq!(
+        code(phone_call(&phone, on.clone()).await),
+        ErrorCode::Forbidden
+    );
+    ok(&f.core, on).await;
+    let read = json!({"method": "agents.access_switches"});
+    assert!(phone_call(&phone, read).await.is_ok());
+    for level in ["bypass", "work_alone", "full_access"] {
+        assert!(phone_call(&phone, set(level)).await.is_ok(), "{level}");
+    }
+    // Waiting requests still each have their own card.
+    let run = json!({"method": "agents.set_access", "params": {
+        "session": "s1", "level": "auto", "run_waiting": ["r1"]}});
+    assert_eq!(code(phone_call(&phone, run).await), ErrorCode::Forbidden);
+    let off = json!({"method": "agents.set_access_switches", "params": {
+        "phone_access": false, "machine_bypass": false, "machine_unsandboxed": false}});
+    ok(&f.core, off).await;
+    assert_eq!(
+        code(phone_call(&phone, set("auto")).await),
+        ErrorCode::Forbidden
+    );
 }
 
 #[tokio::test]

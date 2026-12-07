@@ -224,25 +224,164 @@ async fn an_unknown_level_is_refused_before_anything_starts() {
     assert!(sessions(&core).await.is_empty());
 }
 
-#[tokio::test]
-async fn full_access_is_refused_on_a_remote_machine_before_anything_starts() {
+/// A remote machine's core (ADR 0016) with `sandbox`, its switches set.
+async fn remote_machine(
+    sandbox: crate::fakes::FakeSandbox,
+    bypass: bool,
+    unsandboxed: bool,
+) -> (Core, Arc<ScriptedAgent>) {
+    let agent = Arc::new(ScriptedAgent::default());
     let core = Core::builder("remote")
         .projects(Arc::new(MemoryProjects::default()))
-        .agents(Arc::new(ScriptedAgent::default()))
+        .agents(agent.clone())
+        .sandbox(Arc::new(sandbox))
         .build();
     project(&core).await;
-    let mut begin = start("x");
-    begin["params"]["access"] = json!("full_access");
-    assert_eq!(code(&core, begin).await, ErrorCode::BadRequest);
-    assert!(sessions(&core).await.is_empty());
+    switches(&core, bypass, unsandboxed).await;
+    (core, agent)
+}
+
+async fn switches(core: &Core, bypass: bool, unsandboxed: bool) {
+    let set = json!({"method": "agents.set_access_switches", "params": {
+        "phone_access": false, "machine_bypass": bypass, "machine_unsandboxed": unsandboxed}});
+    ok(core, set).await;
+}
+
+async fn levels_given(core: &Core) -> Vec<AccessLevel> {
     let get = json!({"method": "policy.get", "params": {"project": "p1"}});
-    let Response::Policy(PolicyResponse::Policy(policy)) = ok(&core, get).await else {
+    let Response::Policy(PolicyResponse::Policy(policy)) = ok(core, get).await else {
         panic!("no policy");
     };
-    assert!(!policy.levels.contains(&AccessLevel::FullAccess));
-    let set = json!({"method": "policy.set", "params": {"project": "p1",
-        "policy": {"rules": [], "new_tasks": "full_access"}}});
-    assert_eq!(code(&core, set).await, ErrorCode::BadRequest);
+    policy.levels
+}
+
+#[tokio::test]
+async fn a_remote_machine_runs_auto_and_above_it_only_with_its_switch() {
+    use crate::fakes::FakeSandbox;
+    let (core, agent) = remote_machine(FakeSandbox::available(), false, false).await;
+    // Auto runs as on the person's computer: outside the sandbox, in
+    // Claude's auto mode (ADR 0016, amendment 2026-12-07).
+    let mut begin = start("x");
+    begin["params"]["access"] = json!("auto");
+    ok(&core, begin).await;
+    let spec = super::lock_started(&agent, 0);
+    assert_eq!((spec.outside_sandbox, spec.auto_mode), (true, true));
+    assert_eq!(levels_given(&core).await.last(), Some(&AccessLevel::Auto));
+    for level in ["full_access", "bypass"] {
+        let mut begin = start("x");
+        begin["params"]["access"] = json!(level);
+        assert_eq!(code(&core, begin).await, ErrorCode::BadRequest, "{level}");
+        let set = json!({"method": "policy.set", "params": {"project": "p1",
+            "policy": {"rules": [], "new_tasks": level}}});
+        assert_eq!(code(&core, set).await, ErrorCode::BadRequest, "{level}");
+    }
+    assert_eq!(sessions(&core).await.len(), 1);
+
+    let (core, agent) = remote_machine(FakeSandbox::available(), true, false).await;
+    assert_eq!(levels_given(&core).await.last(), Some(&AccessLevel::Bypass));
+    let mut begin = start("x");
+    begin["params"]["access"] = json!("bypass");
+    ok(&core, begin).await;
+    assert!(super::lock_started(&agent, 0).outside_sandbox);
+    // Turned off, the switch brings the task down to Auto at once.
+    switches(&core, false, false).await;
+    assert_eq!(sessions(&core).await[0].access, Some(AccessLevel::Auto));
+    assert_eq!(levels_given(&core).await.last(), Some(&AccessLevel::Auto));
+}
+
+#[tokio::test]
+async fn a_remote_machine_without_a_sandbox_runs_agents_only_with_its_switch_and_as_auto() {
+    use crate::fakes::FakeSandbox;
+    use crate::services::SandboxStatus;
+    let none = || FakeSandbox {
+        status: SandboxStatus::Unavailable {
+            reason: "no bubblewrap".into(),
+        },
+        ..FakeSandbox::available()
+    };
+    for level in ["work_alone", "auto"] {
+        // Off: no agent runs there, at any level (ssh-remotes.md, T8).
+        // The session says why and holds nothing.
+        let (core, agent) = remote_machine(none(), false, false).await;
+        let mut begin = start("x");
+        begin["params"]["access"] = json!(level);
+        assert_eq!(code(&core, begin).await, ErrorCode::Unavailable, "{level}");
+        assert!(agent.started.lock().is_ok_and(|s| s.is_empty()));
+        let failed = sessions(&core).await;
+        assert!(
+            matches!(&failed[0].status, AgentStatus::Failed { message } if message.contains("Run without a sandbox")),
+            "{level}: {failed:?}"
+        );
+        // On: below Auto it runs as Auto.
+        let (core, agent) = remote_machine(none(), false, true).await;
+        let mut begin = start("x");
+        begin["params"]["access"] = json!(level);
+        ok(&core, begin).await;
+        let spec = super::lock_started(&agent, 0);
+        assert_eq!(
+            (spec.outside_sandbox, spec.auto_mode),
+            (true, true),
+            "{level}"
+        );
+        // Turned off again, what runs there stops.
+        switches(&core, false, false).await;
+        let mut rx = core.subscribe();
+        if !sessions(&core).await[0].status.is_ended() {
+            until(&mut rx, AgentStatus::Stopped).await;
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_switch_change_keeps_the_switches_it_does_not_name() {
+    let core = core_with(ScriptedAgent::default());
+    let set = |change: serde_json::Value| json!({"method": "agents.set_access_switches", "params": change});
+    ok(&core, set(json!({"phone_access": true}))).await;
+    ok(&core, set(json!({"machine_bypass": true}))).await;
+    let Response::Agents(AgentsResponse::AccessSwitches(now)) =
+        ok(&core, set(json!({"machine_bypass": false}))).await
+    else {
+        panic!("no switches");
+    };
+    assert!(now.phone_access && !now.machine_bypass && !now.machine_unsandboxed);
+}
+
+#[tokio::test]
+async fn a_bypass_task_left_above_the_machines_cap_takes_no_bypass_shortcut() {
+    use crate::fakes::FakeSandbox;
+    let (core, _agent) = remote_machine(FakeSandbox::available(), true, false).await;
+    let mut rx = core.subscribe();
+    let mut begin = start("x");
+    begin["params"]["access"] = json!("bypass");
+    ok(&core, begin).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    host(&core).status(AgentStatus::Working);
+    let push = || crate::fakes::tool("Bash", json!({"command": "git push --force"}));
+    assert_eq!(
+        host(&core).ask(push(), None, None).await.decision,
+        Decision::Allow
+    );
+    // The switch off in the store without the clamp: each use reads it.
+    crate::agents::change_settings(core.project_store(), |s| {
+        s.access_switches.machine_bypass = false;
+        Ok(())
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(sessions(&core).await[0].access, Some(AccessLevel::Bypass));
+    let asking = host(&core);
+    let answer = tokio::spawn(async move { asking.ask(push(), None, None).await });
+    loop {
+        if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+            Core::next_event(&mut rx).await
+        {
+            let deny = json!({"method": "permissions.answer",
+                "params": {"id": r.id.0, "decision": "deny"}});
+            ok(&core, deny).await;
+            break;
+        }
+    }
+    let answer = answer.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(answer.decision, Decision::Deny);
 }
 
 /// A session `s1` in a trusted sandbox, at `level`, in a core that keeps
@@ -544,21 +683,6 @@ async fn at_bypass_the_hook_still_refuses_what_a_deny_rule_names() {
         host(&core).before_tool(None, &test).await,
         crate::agents::BeforeTool::Proceed
     ));
-}
-
-#[tokio::test]
-async fn bypass_is_refused_on_a_remote_machine_before_anything_starts() {
-    let core = Core::builder("remote")
-        .projects(Arc::new(MemoryProjects::default()))
-        .agents(Arc::new(ScriptedAgent::default()))
-        .build();
-    project(&core).await;
-    let mut begin = start("x");
-    begin["params"]["access"] = json!("bypass");
-    assert_eq!(code(&core, begin).await, ErrorCode::BadRequest);
-    let set = json!({"method": "policy.set", "params": {"project": "p1",
-        "policy": {"rules": [], "new_tasks": "bypass"}}});
-    assert_eq!(code(&core, set).await, ErrorCode::BadRequest);
 }
 
 #[tokio::test]

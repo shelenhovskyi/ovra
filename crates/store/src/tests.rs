@@ -180,6 +180,11 @@ fn contract(store: &dyn ProjectStore, folders: &Folders) {
             hide_env: true,
             keys_proxy_only: true,
         },
+        access_switches: ovra_core::protocol::agents::AccessSwitches {
+            phone_access: true,
+            machine_bypass: true,
+            machine_unsandboxed: false,
+        },
     };
     store
         .set_agent_settings(settings.clone())

@@ -445,9 +445,15 @@ async fn a_remote_core_without_a_client_starts_nothing_scheduled_until_one_attac
 }
 
 #[tokio::test]
-async fn a_scheduled_run_gets_at_most_work_alone_in_a_full_access_or_bypass_project() {
+async fn a_scheduled_run_gets_the_projects_level_up_to_auto_or_bypass_with_its_switch() {
     use crate::protocol::policy::AccessLevel;
-    for level in ["full_access", "bypass"] {
+    let mut got = Vec::new();
+    for (level, bypass) in [
+        ("work_alone", false),
+        ("full_access", false),
+        ("bypass", false),
+        ("work_alone", true),
+    ] {
         let f = fx(vec![vec![Step::Say("done")]]).await;
         ok(
             &f.core,
@@ -455,14 +461,52 @@ async fn a_scheduled_run_gets_at_most_work_alone_in_a_full_access_or_bypass_proj
                 "policy": {"rules": [], "quiet": true, "ask_commands": true, "new_tasks": level}}}),
         )
         .await;
-        let schedule = save(&f.core, "own_copy").await;
+        let mut draft = draft("own_copy");
+        draft["bypass"] = json!(bypass);
+        let saved =
+            json!({"method": "schedules.save", "params": {"project": "p1", "draft": draft}});
+        let Response::Schedules(SchedulesResponse::Schedule(schedule)) = ok(&f.core, saved).await
+        else {
+            panic!("no schedule");
+        };
         enable(&f.core).await;
         due_at(&f.core, &schedule.id, NOW);
         tick(&f.core, NOW).await;
         let task = sessions(&f.core);
         assert_eq!(task.len(), 1);
-        assert_eq!(task[0].access, Some(AccessLevel::WorkAlone), "{level}");
+        got.push(task[0].access);
     }
+    assert_eq!(
+        got,
+        [
+            Some(AccessLevel::WorkAlone),
+            Some(AccessLevel::Auto),
+            Some(AccessLevel::Auto),
+            Some(AccessLevel::Bypass)
+        ]
+    );
+}
+
+#[tokio::test]
+async fn bypass_is_for_an_own_copy_and_never_above_what_the_machine_gives() {
+    use crate::protocol::policy::AccessLevel;
+    let f = fx(vec![vec![Step::Say("done")]]).await;
+    let mut research = draft("research");
+    research["bypass"] = json!(true);
+    let save = json!({"method": "schedules.save", "params": {"project": "p1", "draft": research}});
+    assert!(call(&f.core, save).await.is_err());
+    // A remote machine without its Bypass switch: Auto at most.
+    let remote = Core::builder("remote")
+        .projects(Arc::new(MemoryProjects::default()))
+        .build();
+    ok(
+        &remote,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let project = ProjectId("p1".into());
+    assert_eq!(super::level(&remote, &project, true), AccessLevel::Auto);
+    assert_eq!(super::level(&f.core, &project, true), AccessLevel::Bypass);
 }
 
 // Event schedules (ADR 0017, amended 2026-12-02).
@@ -540,6 +584,11 @@ async fn event_drafts_are_checked() {
     let save = json!({"method": "schedules.save", "params": {"project": "p1", "draft": both}});
     assert!(call(&f.core, save).await.is_err());
     // Checks of the person's own pull requests may start an own copy.
+    // An event's text comes from GitHub: never at Bypass.
+    let bypass = json!({"name": "a", "prompt": "x", "kind": "own_copy",
+        "on": {"event": "checks_failed"}, "bypass": true});
+    let save = json!({"method": "schedules.save", "params": {"project": "p1", "draft": bypass}});
+    assert!(call(&f.core, save).await.is_err());
     let checks = save_on(&f.core, "own_copy", json!({"event": "checks_failed"})).await;
     let checks = checks.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(checks.draft.when, None);

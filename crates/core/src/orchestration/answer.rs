@@ -213,9 +213,10 @@ async fn answer(core: &Core, message: Message) {
                     plan_first: false,
                     schedule: None,
                     repos: Vec::new(),
-                    // A phone never starts a task at Bypass (ADR 0032).
+                    // A phone starts a task at Bypass only with "Change access
+                    // from the phone" (ADR 0032; ADR 0014, 2026-12-07).
                     access: Some(if phone {
-                        crate::companion::capped(again.access, core.on_remote_machine())
+                        crate::companion::capped(core, again.access)
                     } else {
                         again.access
                     }),

@@ -562,7 +562,10 @@ async fn the_person_sets_a_projects_policy_and_bad_rules_are_refused() {
     assert_eq!(
         suggested.ok(),
         Some(Response::Policy(PolicyResponse::Policy(
-            super::access::shown(super::access::suggested(None, false), false)
+            super::access::shown(
+                super::access::suggested(None, false),
+                crate::protocol::policy::AccessLevel::Bypass
+            )
         )))
     );
 

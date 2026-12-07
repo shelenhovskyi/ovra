@@ -15,6 +15,7 @@ use crate::agents::{self, NewSession};
 use crate::core::WeakCore;
 use crate::orchestration::{self, Solo};
 use crate::protocol::agents::{AgentSettings, AgentStatus, MessageFrom, SessionId, SessionMode};
+use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::schedules::{
     LastRun, RunOutcome, Schedule, ScheduleDraft, ScheduleId, ScheduleKind, SchedulesEvent,
@@ -142,6 +143,12 @@ fn checked(draft: ScheduleDraft) -> Result<ScheduleDraft> {
         return Err(bad("the name is longer than 80 characters"));
     }
     agents::check_text(&draft.prompt)?;
+    // Bypass is for an own copy: research only reads.
+    if draft.bypass && draft.kind != ScheduleKind::OwnCopy {
+        return Err(bad(
+            "only a schedule that works in its own copy runs at Bypass",
+        ));
+    }
     let mut when = match (draft.when.clone(), draft.on.clone()) {
         (None, Some(on)) => return events::checked(name, on, draft),
         (Some(when), None) => when,
@@ -441,6 +448,7 @@ async fn run(core: &Core, schedule: &Schedule, context: Option<crate::context::C
     }
     let draft = &schedule.draft;
     let project = schedule.project.clone();
+    let access = level(core, &project, draft.bypass && draft.on.is_none());
     let started = match draft.kind {
         ScheduleKind::Research => {
             let room = orchestration::capacity(core, &project);
@@ -474,7 +482,7 @@ async fn run(core: &Core, schedule: &Schedule, context: Option<crate::context::C
                 plan_first: false,
                 schedule: Some(draft.name.clone()),
                 review_of_worker: false,
-                access: None,
+                access: Some(access),
                 title: None,
             };
             agents::start(&core.agents_ctx(), new).await.map(|s| s.id)
@@ -488,7 +496,7 @@ async fn run(core: &Core, schedule: &Schedule, context: Option<crate::context::C
                 plan_first: false,
                 schedule: Some(draft.name.clone()),
                 repos: Vec::new(),
-                access: None,
+                access: Some(access),
                 after: None,
                 serves: None,
             };
@@ -510,6 +518,23 @@ async fn run(core: &Core, schedule: &Schedule, context: Option<crate::context::C
             message: err.message,
         },
     })
+}
+
+/// The level a schedule's run starts at (ADR 0017, amendment 2026-12-07):
+/// the project's, at most Auto, as nobody watches it start; Bypass with
+/// the schedule's own switch. Never above what this machine gives.
+fn level(core: &Core, project: &ProjectId, bypass: bool) -> AccessLevel {
+    let wanted = if bypass {
+        AccessLevel::Bypass
+    } else {
+        core.project_store()
+            .policy(project)
+            .map(|p| crate::policy::access::level(&p))
+            // In doubt, the level that asks.
+            .unwrap_or(AccessLevel::AskFirst)
+            .min(AccessLevel::Auto)
+    };
+    wanted.min(core.level_cap())
 }
 
 /// Why a new run must wait for the last one: it still works, or its

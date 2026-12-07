@@ -264,7 +264,7 @@ async fn the_core_shows_the_level_and_keeps_only_the_switches() {
 
     let get = json!({"method": "policy.get", "params": {"project": "p1"}});
     let first = call(get).await.unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!(first, shown(Policy::default(), false));
+    assert_eq!(first, shown(Policy::default(), AccessLevel::Bypass));
     assert_eq!(first.new_tasks, Some(AccessLevel::AskFirst));
 
     // A new client names a level; what it read is what it expects.

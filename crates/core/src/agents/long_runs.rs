@@ -312,9 +312,11 @@ impl Core {
         let typed = match (interactive, reported.is_some()) {
             (false, _) => Typed::No,
             (true, true) => Typed::InSandbox,
-            // Nothing asks at Bypass, on this computer (ADR 0024).
+            // Nothing asks at Bypass (ADR 0024), on a remote machine only
+            // with its switch.
             (true, false) => Typed::Unboxed {
-                bypass: access == Some(AccessLevel::Bypass) && !self.on_remote_machine(),
+                bypass: access == Some(AccessLevel::Bypass)
+                    && self.allows_level(AccessLevel::Bypass),
             },
         };
         let contained = decide(&host, command, description, unwrapped, typed).await?;
