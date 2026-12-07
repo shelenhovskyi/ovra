@@ -498,6 +498,54 @@ test("a reply to one item of an earlier answer quotes it, and the quote finds th
   await expect(item).toHaveClass(/quoted-flash/);
 });
 
+test("a Reply arrow beside a list item never covers words, at any width", async ({ page }) => {
+  await openProject(page, "ovra-tasks-gutter-", { git: true });
+  await startInFolder(page, "Long items");
+  const task = page.getByRole("main", { name: "Task" });
+  const items = task.getByTestId("agent-text").locator("li");
+  await expect(items).toHaveCount(3);
+  for (const width of [720, 1100, 1600]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const item of await items.all()) {
+      // The pointer on the item's first words, as a person reaches for it.
+      await item.hover({ position: { x: 4, y: 4 } });
+      const arrow = page.getByTestId("reply-item");
+      await expect(arrow).toBeVisible();
+      // Every line of words in the task, against the arrow and the answer's Copy and Reply.
+      const covered = await task.evaluate((main) => {
+        const own = document.querySelector<HTMLElement>('[data-testid="reply-item"]');
+        const shown = [...(own ? [own] : []), ...document.querySelectorAll<HTMLElement>(".acts")].filter(
+          (el) => Number(getComputedStyle(el).opacity) > 0,
+        );
+        const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+        const hits: string[] = [];
+        for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+          const text = node.textContent ?? "";
+          const parent = node.parentElement;
+          if (!text.trim() || !parent || parent.closest(".visually-hidden, .acts") || !parent.checkVisibility())
+            continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const line of range.getClientRects()) {
+            for (const button of shown) {
+              const b = button.getBoundingClientRect();
+              const overlap =
+                Math.min(line.right, b.right) - Math.max(line.left, b.left) > 0.5 &&
+                Math.min(line.bottom, b.bottom) - Math.max(line.top, b.top) > 0.5;
+              if (overlap)
+                hits.push(
+                  `${button.dataset.testid ?? "acts"} over "${text.trim().slice(0, 30)}" in <${parent.tagName.toLowerCase()}>`,
+                );
+            }
+          }
+        }
+        return hits;
+      });
+      expect(covered, `at ${width} px`).toEqual([]);
+    }
+  }
+});
+
 test("with the eye on, the agent gets the open file, its lines on screen and the selection, once", async ({ page }) => {
   const dir = await openProject(page, "ovra-tasks-sees-");
   writeFileSync(join(dir, "notes.txt"), "alpha\nbeta\ngamma\n");

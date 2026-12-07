@@ -1,9 +1,12 @@
 <script lang="ts">
 // Reply to a part of what an agent said (quote.ts, variant B): a small
-// Reply arrow at the end of the list item under the pointer (one question
-// of a Needs you list), and a Reply pill over words selected in an agent's
-// text. Both float over `root`, drawn only while they apply; the message's
-// own Reply button is the way for the keyboard.
+// Reply arrow beside the list item under the pointer (one question of a
+// Needs you list), and a Reply pill over words selected in an agent's text.
+// Both float over `root`, drawn only while they apply; the message's own
+// Reply button is the way for the keyboard. The arrow never covers words:
+// while this is mounted, every list in an agent's text keeps a gutter on its
+// right (`data-reply-items` on `root`), and the arrow is drawn in it, level
+// with the item's first line (the owner saw it over a line's end twice).
 import Icon from "../shell/Icon.svelte";
 
 let { root, onreply }: { root: HTMLElement | null | undefined; onreply: (quote: string) => void } = $props();
@@ -22,9 +25,19 @@ function itemAt(target: EventTarget | null): HTMLElement | null {
   return li && root.contains(li) ? li : null;
 }
 
+/** In the gutter of the item's outermost list, centred on the item's first line. */
 function place(el: HTMLElement): { top: number; left: number } {
+  let list: Element | null = el.parentElement;
+  for (let up = list?.parentElement?.closest("li")?.parentElement; up?.closest(AGENT_TEXT); ) {
+    list = up;
+    up = up.parentElement?.closest("li")?.parentElement;
+  }
+  const line = Number.parseFloat(getComputedStyle(el).lineHeight);
   const box = el.getBoundingClientRect();
-  return { top: box.top, left: box.right };
+  return {
+    top: box.top + (Number.isFinite(line) ? line / 2 : 0),
+    left: (list ?? el).getBoundingClientRect().right,
+  };
 }
 
 /** The selection's words when it lies within one agent's text in `root`. */
@@ -43,6 +56,7 @@ function selected(): { text: string; top: number; left: number } | null {
 $effect(() => {
   const here = root;
   if (!here) return;
+  here.toggleAttribute("data-reply-items", true);
   const over = (event: PointerEvent) => {
     const li = itemAt(event.target);
     if (li) item = { el: li, ...place(li) };
@@ -77,6 +91,7 @@ $effect(() => {
     here.removeEventListener("keyup", pick);
     document.removeEventListener("scroll", hide, { capture: true });
     document.removeEventListener("selectionchange", changed);
+    here.removeAttribute("data-reply-items");
   };
 });
 
@@ -137,7 +152,12 @@ function replySelection(): void {
     transform: translate(-50%, calc(-100% - var(--sp-1)));
     box-shadow: var(--shadow);
   }
+  /* Right-aligned in the list's gutter, centred on the item's first line. */
   .arrow {
-    transform: translateX(-100%);
+    transform: translate(-100%, -50%);
+  }
+  /* The gutter: lists' words stop short of the arrow's room (nested lists sit inside it). */
+  :global([data-reply-items] [data-testid="agent-text"] :is(ul, ol):not([data-testid="agent-text"] li *)) {
+    padding-right: calc(var(--ctl-sm) + var(--sp-1));
   }
 </style>

@@ -1034,6 +1034,17 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
         ),
         // Each item handed on from that answer ends at once, asking nothing.
         ("Item ", say("Done.")),
+        // A list whose items run to the column's end: Reply arrows beside
+        // them keep off the words (ui/src/agents/ReplyPoint.svelte).
+        (
+            "Long items",
+            say("Two points.\n\n\
+                 1. Give the agent a way to check its own result, such as tests or a screenshot, and do not take its word for it; \
+                 a claim without a check is a guess, however sure it sounds.\n\
+                 2. Keep each step small enough to read in one sitting, so a mistake shows before the next step builds on it \
+                 and the whole change stays easy to undo.\n   \
+                 - A nested point that also runs on long enough to reach the end of the line and wrap below it."),
+        ),
         // Reviews' "Explain these changes" (ui/src/inbox/explain.ts).
         (
             "Explain these changes",

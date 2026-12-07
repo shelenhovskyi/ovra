@@ -847,18 +847,19 @@ const LITERAL: ReadonlySet<string> = new Set([
     margin-top: var(--sp-1);
     opacity: 0;
   }
+  /* Room of its own for Copy and Reply over the answer's top right corner: the
+     gap between entries and this much more, so they cover no words, neither the
+     answer's nor those above it (owner, 2026-12-06 and 2026-12-07). */
   .assistant_text {
     position: relative;
+    padding-top: calc(var(--ctl-sm) - var(--sp-2));
   }
-  /* Above the answer's top right corner, in the room between entries, on a
-     ground of its own: never over the answer's words (owner, 2026-12-06). */
   .acts {
     position: absolute;
-    top: 0;
+    top: calc(-1 * var(--sp-2));
     right: 0;
     display: flex;
     gap: var(--sp-1);
-    transform: translateY(calc(-100% + var(--sp-1)));
     opacity: 0;
   }
   .acts > :global(.btn) {

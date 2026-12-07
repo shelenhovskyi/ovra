@@ -789,7 +789,7 @@ export function focus(): void {
               <li class="said" data-entry={entry.id} data-copy-message={entry.id} tabindex="-1" data-testid="coordinator-reply" in:rise>
                 <p class="who" data-copy-skip>Coordinator</p>
                 <AgentText text={entry.text} onlink={openLink} />
-                <!-- After the answer, so it reads in order; drawn over its first line's end, shown on hover or focus. -->
+                <!-- After the answer, so it reads in order; drawn over its top right corner, shown on hover or focus. -->
                 <span class="acts" data-copy-skip>
                   <CopyMessage {sourceOf} />
                   <button
@@ -1129,13 +1129,15 @@ export function focus(): void {
     margin: 0;
     font: var(--t-body);
   }
-  /* Reply to an answer: over its first line's end, shown while the answer is hovered. */
+  /* Reply to an answer: over its top right corner, shown while the answer is hovered, in
+     room of its own (the gap between lines and a little more), so it covers no words. */
   li:has(> .acts) {
     position: relative;
+    padding-top: calc(var(--ctl-sm) - var(--sp-5));
   }
   .acts {
     position: absolute;
-    top: 0;
+    top: calc(-1 * var(--sp-5));
     right: 0;
     z-index: 1;
     display: flex;
