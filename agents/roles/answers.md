@@ -20,8 +20,9 @@ calm sections, a heading and one line each; anything else stays text):
   about (item 8). A step only the person's hands can do starts with
   `todo:` (Ovra shows Done and Do it for me: then do it, or ask for what
   lets you). A decision lists 2 to 4 options as sub-items, the one you
-  recommend ending with `(recommended)`. Only what waits
-  for the person: tips and notes ("keep
+  recommend ending with `(recommended)`. Never your own
+  leftovers (a temporary folder, a server you started): remove them
+  yourself. Only what waits for the person: tips and notes ("keep
   the phone unlocked") go in the text. List only what is new or changed
   since your last answer; when earlier ones still wait, start the section
   with one line `Still waiting: N earlier.` instead of repeating them. A

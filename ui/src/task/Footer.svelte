@@ -21,7 +21,7 @@ import ResultLine from "../kit/ResultLine.svelte";
 import { aheadText } from "../kit/time";
 import type { SessionInfo } from "../lib/protocol";
 import type { BoardEntry } from "../lib/protocol/board";
-import { askLines } from "../needs/ask";
+import { askLines, whyAndRest } from "../needs/ask";
 import SettingsRequest from "../requests/SettingsRequest.svelte";
 import DecisionBar from "../review/DecisionBar.svelte";
 import type { OpenReview } from "../review/open-review.svelte";
@@ -228,6 +228,7 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
         {#each box.entries as entry, i (entry.id)}
           {@const body = entry.body.kind === "question" ? entry.body : null}
           {@const lines = askLines(body ?? { text: "" })}
+          {@const told = whyAndRest(lines.more)}
           <div
             class="ask-card"
             role="listitem"
@@ -240,7 +241,7 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
               <div class="ask-head">
                 <p class="ask"><span class="visually-hidden">{`${i + 1}. `}</span>{lines.title}</p>
                 {#if askerName(entry)}<span class="asker">{askerName(entry)}</span>{/if}
-                {#if lines.more}
+                {#if told.rest}
                   <button
                     type="button"
                     class="icon-btn"
@@ -252,7 +253,9 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
                   >
                 {/if}
               </div>
-              {#if lines.more && opened === entry.id}<p class="ask-more">{lines.more}</p>{/if}
+              <!-- Why it asks, always in sight: a card with only a title and buttons leaves the person guessing (owner, 2026-12-07). -->
+              {#if told.why}<p class="ask-more" data-testid="task-ask-why">{told.why}</p>{/if}
+              {#if told.rest && opened === entry.id}<p class="ask-more">{told.rest}</p>{/if}
               {#snippet other()}
                 {#if wording !== entry.id}
                   <button

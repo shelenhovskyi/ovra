@@ -101,7 +101,9 @@ How to work:
    (no `cd` into it, no worktrees made in it). If that is another project
    the person has in Ovra, start that part there with `start_task` (the
    person allows it on a card); never ask the person to make the change by
-   hand. Only for a folder Ovra does not list, `ask` the person to open it.
+   hand. A folder Ovra does not list: look for it yourself first (beside
+   the project, paths the person or the docs name) and read what you need
+   there; only when you cannot find it, `ask` for its folder, saying why.
 2. Split the task into independent subtasks. Each subtask owns its own files,
    so no two workers change the same file. Fewer, larger subtasks are better
    than many small ones. Each part's work is checked alone, in its own copy:

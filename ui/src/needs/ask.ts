@@ -8,3 +8,12 @@ export function askLines(body: { text: string; title?: string }): { title: strin
   const split = /^(.{1,160}?[.?!])\s+(\S[\s\S]*)$/.exec(body.text.trim());
   return split ? { title: split[1] ?? "", more: split[2] ?? "" } : { title: body.text.trim(), more: "" };
 }
+
+/**
+ * `more` split for a card that must say why it asks at a glance: its first
+ * sentence, always shown under the title, and the rest, folded.
+ */
+export function whyAndRest(more: string): { why: string; rest: string } {
+  const split = /^(.{1,200}?[.?!])\s+(\S[\s\S]*)$/.exec(more.trim());
+  return split ? { why: split[1] ?? "", rest: split[2] ?? "" } : { why: more.trim(), rest: "" };
+}
