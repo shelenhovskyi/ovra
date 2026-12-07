@@ -67,10 +67,11 @@ pub(super) fn name_once(core: &Core, session: &SessionId) {
                 return;
             }
         };
-        // A name in another language or script than the request keeps the
-        // first-sentence title instead (a small model sometimes translates).
+        // A name in another language or script than the request, or a
+        // sentence instead of a name, keeps the first-sentence title (a small
+        // model sometimes translates, or talks about the naming request).
         let name = Some(cleaned(&answer))
-            .filter(|name| same_language(&ask, name))
+            .filter(|name| same_language(&ask, name) && short(name))
             .unwrap_or_default();
         let kind = kind_of(&answer);
         let Some(core) = core.upgrade() else { return };
@@ -154,6 +155,14 @@ fn same_language(ask: &str, name: &str) -> bool {
             .any(|c| RUSSIAN_ONLY.contains(&c.to_lowercase().next().unwrap_or(c))))
 }
 
+/// Words a name may have: two to six asked, a little room for "and".
+const MAX_NAME_WORDS: usize = 8;
+
+/// Whether `name` is a name and not a sentence about one.
+fn short(name: &str) -> bool {
+    !name.contains(": ") && name.split_whitespace().count() <= MAX_NAME_WORDS
+}
+
 /// The kind on the answer's second line, "other" for a word not in `TASK_KINDS`.
 fn kind_of(answer: &str) -> &'static str {
     let word = answer
@@ -181,7 +190,7 @@ fn cleaned(answer: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{cleaned, english, kind_of, same_language};
+    use super::{cleaned, english, kind_of, same_language, short};
 
     #[test]
     fn a_name_keeps_the_language_of_the_request() {
@@ -203,6 +212,17 @@ mod tests {
         ));
         assert!(!same_language(ua, "\u{422}\u{435}\u{441}\u{442}\u{44b}"));
         assert!(!same_language(ua, "Order tests"));
+    }
+
+    #[test]
+    fn a_sentence_about_the_naming_is_not_a_name() {
+        assert!(short("Add 2.4.0 What's New"));
+        assert!(!short(
+            "Name line: the task-naming request is what I'm answering here, not the release work"
+        ));
+        assert!(!short(
+            "I will name this task after the release work you asked for today"
+        ));
     }
 
     #[test]
