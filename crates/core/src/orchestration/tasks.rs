@@ -647,7 +647,7 @@ async fn starts_git(core: &Core, project: &ProjectId, root: &std::path::Path) ->
         // fails its snapshot again, with the reason.
         Err(err) => return err.code == ErrorCode::Conflict,
     }
-    tracing::info!(project = %project.0, "a local git repository was started for a task's copy");
+    tracing::info!(project = %project.0, root = %root.display(), "a local git repository was started for a task's copy");
     // The fs watcher only follows repositories it saw at the start.
     core.emit(crate::protocol::fs::FsEvent::GitChanged {
         project: project.clone(),

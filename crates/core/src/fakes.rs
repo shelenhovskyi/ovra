@@ -1872,6 +1872,12 @@ impl AgentRuntime for ScriptedAgent {
             .and_then(|(_, rest)| rest.split_once("\n</message>"))
             .map(|(message, _)| message.trim().to_owned())
             .unwrap_or_default();
+        // The person's own words, without Ovra's note of their `!` commands.
+        let own = message
+            .split("\n\n<ovra-note>")
+            .next()
+            .unwrap_or_default()
+            .to_owned();
         // The branch, when the facts name one, as a real answer would.
         let branch = spec
             .prompt
@@ -1953,8 +1959,8 @@ impl AgentRuntime for ScriptedAgent {
             }
         } else if settles {
             by_rule.unwrap_or_else(|| "NONE".to_owned())
-        } else if message.ends_with('?') {
-            format!("Answer: {message}{branch}")
+        } else if own.ends_with('?') {
+            format!("Answer: {own}{branch}")
         } else if let Some(note) = message.strip_prefix("Remember ") {
             format!("Noted.\nREMEMBER preference: {note}")
         } else if let (true, Some(label)) = (message.starts_with("Also"), label) {
