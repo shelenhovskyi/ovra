@@ -6,7 +6,8 @@
         "examples/extensions/*/view/*.js",
         "examples/extensions/*/*.js",
         "tests/security/screens/hostile/view/*.js",
-        "crates/core/src/browser/components.js"
+        "crates/core/src/browser/components.js",
+        "crates/remote/src/page/phone.js"
       ]
     },
     "ui": {

@@ -38,7 +38,7 @@ export function pairLink(text: string, origin: string): Pasted {
  * HTTPS origin can set it, so plain HTTP on the way cannot plant one. Gone
  * after 5 minutes, like the code, and taken once.
  */
-export const HAND_OFF = "__Host-ovra_pair";
+const HAND_OFF = "__Host-ovra_pair";
 
 export interface CookieJar {
   get(): string;
