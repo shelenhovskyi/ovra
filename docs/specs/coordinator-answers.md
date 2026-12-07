@@ -38,7 +38,15 @@ Claude once whether it can answer:
    folder), the person's own settings only (`--setting-sources user`, never
    the project's hooks), no MCP server. It runs in the read-only research
    sandbox profile; its netproxy allows Claude's own hosts and nothing else,
-   with no keys. No Bash, no writes, no web. It never tells the person what
+   with no keys. A task it starts runs at a stricter level the person
+   named in their message ("with Work alone"): `START_TASK <level>` is kept
+   only when the person's own words (not the output of their `!` commands)
+   name that level and it is no looser than the level the task would get
+   anyway (the client's, a phone's cap, else the project's for new tasks).
+   The Coordinator reads project files, so its choice never loosens a
+   task; a looser level stays a press in the task's Access menu. Not yet
+   with Decides set to ask first: the proposal starts at the usual level.
+   No Bash, no writes, no web. It never tells the person what
    it cannot do: it answers from the facts and what it reads, or starts a
    task.
 2. The prompt (`agents/roles/coordinator-answer.md`) carries what Ovra knows:

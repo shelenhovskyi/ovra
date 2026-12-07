@@ -2083,3 +2083,101 @@ async fn the_coordinator_knows_the_branches_and_how_this_one_differs_from_its_ba
     );
     assert_eq!(calls.iter().filter(|c| c.starts_with("compare")).count(), 2);
 }
+
+#[tokio::test]
+async fn a_task_starts_at_a_stricter_access_level_the_person_named_never_a_looser_one() {
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(ScriptedAgent::new(say())))
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let p1 = ProjectId("p1".into());
+    let set = |full_access: bool, auto: bool, quiet: bool| {
+        let mut policy = core.project_store().policy(&p1).unwrap_or_default();
+        (
+            policy.full_access,
+            policy.auto,
+            policy.quiet,
+            policy.ask_commands,
+        ) = (full_access, auto, quiet, false);
+        core.project_store()
+            .set_policy(&p1, &policy)
+            .unwrap_or_else(|e| panic!("{e}"));
+    };
+    let mut events = core.subscribe();
+    let mut started = async |text: &str, access: Option<&str>| {
+        let mut send =
+            json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}});
+        if let Some(access) = access {
+            send["params"]["access"] = json!(access);
+        }
+        ok(&core, send).await;
+        next_line(&mut events).await;
+        let (said, _) = next_line(&mut events).await;
+        let Said::Started { session, .. } = said else {
+            panic!("{text}: {said:?}")
+        };
+        core.sessions()
+            .find(&session, |s| s.info().access)
+            .ok()
+            .flatten()
+    };
+    // The fake answers with the word in brackets: `START_TASK <level>`.
+    set(true, true, true);
+    for (text, access, level) in [
+        // Named in the person's words, stricter than the project's Auto.
+        (
+            "[START_TASK work_alone] Fix the login with work alone",
+            None,
+            AccessLevel::WorkAlone,
+        ),
+        (
+            "[START_TASK edit_files] Fix it, Edit files only.",
+            None,
+            AccessLevel::EditFiles,
+        ),
+        // Not in the person's words, or part of another word: the project's.
+        (
+            "[START_TASK work_alone] Fix the logout",
+            None,
+            AccessLevel::Auto,
+        ),
+        (
+            "[START_TASK ask_first] Fix the autosave",
+            None,
+            AccessLevel::Auto,
+        ),
+        // Looser than the project's, or than what the client asked: never.
+        (
+            "[START_TASK bypass] Fix the menu with Bypass",
+            None,
+            AccessLevel::Auto,
+        ),
+        (
+            "[START_TASK work_alone] Work alone on it",
+            Some("ask_first"),
+            AccessLevel::AskFirst,
+        ),
+        (
+            "[START_TASK nonsense] Fix the header",
+            None,
+            AccessLevel::Auto,
+        ),
+    ] {
+        assert_eq!(started(text, access).await, Some(level), "{text}");
+    }
+    // On Ask first, words never let a task run commands without asking.
+    set(false, false, false);
+    assert_eq!(
+        started("[START_TASK work_alone] Fix it with Work alone", None).await,
+        Some(AccessLevel::AskFirst)
+    );
+}

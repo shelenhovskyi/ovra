@@ -31,6 +31,8 @@ scratch. Go on with that one (`RESUME`, or `TASK T<n>` below), or, when it
 only waits for Keep, tell the person which task holds the work.
 To start a task, reply with exactly `START_TASK` on the first line and
 nothing else; Ovra then starts it with the person's message and tells them.
+When the message names the task's access level, add it: `START_TASK
+work_alone` (or `ask_first`, `edit_files`, `auto`, `full_access`, `bypass`).
 
 Ask back instead when you cannot tell what the person wants done: a word
 or two such as "these", "that one" or "do it" that nothing in the

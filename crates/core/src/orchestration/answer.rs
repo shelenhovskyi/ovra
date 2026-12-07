@@ -325,7 +325,9 @@ async fn answer(core: &Core, message: Message) {
             };
             coordinator::say(core, &project, said);
         }
-        Err(why) => {
+        Err(NoAnswer { why, level }) => {
+            // A stricter level the person's own words asked for.
+            let access = kept_level(core, &project, level, access);
             // The reason may hold what the run read: only the redacted
             // audit entry keeps it.
             tracing::info!(project = %project.0, "the Coordinator starts a task instead of answering");
@@ -405,6 +407,25 @@ enum Answer {
     Say(Box<board::OpenQuestion>),
 }
 
+/// Why the message becomes a task, and the access level the person's own
+/// words asked for it (`START_TASK <level>`, [`asked_level`]).
+struct NoAnswer {
+    why: String,
+    level: Option<AccessLevel>,
+}
+
+impl From<String> for NoAnswer {
+    fn from(why: String) -> Self {
+        Self { why, level: None }
+    }
+}
+
+impl From<&str> for NoAnswer {
+    fn from(why: &str) -> Self {
+        why.to_owned().into()
+    }
+}
+
 /// The Coordinator's own answer, or why the message becomes a task.
 async fn answered(
     core: &Core,
@@ -413,7 +434,7 @@ async fn answered(
     text: &str,
     context: &[ContextItem],
     how: &How,
-) -> std::result::Result<Answer, String> {
+) -> std::result::Result<Answer, NoAnswer> {
     // Only Claude's runtime answers this way (ADR 0011: others in a task).
     if how.agent != AgentKind::Claude {
         return Err("only Claude answers in the Coordinator conversation".into());
@@ -499,7 +520,69 @@ async fn answered(
     }
     parsed(&answer)
         .map(|text| Answer::Reply(text, proposed))
-        .ok_or_else(|| "the Coordinator chose a task for it".into())
+        .ok_or_else(|| NoAnswer {
+            why: "the Coordinator chose a task for it".into(),
+            level: asked_level(&answer, text),
+        })
+}
+
+/// The access levels by the names the person sees (`ui/src/access/words.ts`).
+const LEVEL_NAMES: [(AccessLevel, &str, &str); 6] = [
+    (AccessLevel::AskFirst, "ask_first", "Ask first"),
+    (AccessLevel::EditFiles, "edit_files", "Edit files"),
+    (AccessLevel::WorkAlone, "work_alone", "Work alone"),
+    (AccessLevel::Auto, "auto", "Auto"),
+    (AccessLevel::FullAccess, "full_access", "Full access"),
+    (AccessLevel::Bypass, "bypass", "Bypass"),
+];
+
+/// The level `START_TASK <level>` names for the task, when the person's
+/// own words in `text` (not Ovra's note of their `!` commands after them)
+/// name it as a word ("with Work alone"). [`kept_level`] decides whether
+/// it holds.
+fn asked_level(answer: &str, text: &str) -> Option<AccessLevel> {
+    let first = answer.trim().lines().next()?.trim().trim_matches('`');
+    let word = first.strip_prefix(START)?.trim();
+    let (level, _, name) = LEVEL_NAMES.iter().find(|(_, w, _)| *w == word)?;
+    let own = text.split("\n\n<ovra-note>").next().unwrap_or_default();
+    names(own, name).then_some(*level)
+}
+
+/// The level a task starts at when the person's words named `level`: it
+/// only ever makes the task stricter than `access`, the level it would
+/// start at otherwise (asked for by the client, capped for a phone, else
+/// the project's for new tasks). The Coordinator reads project files, so
+/// its choice never loosens a task; a looser level stays a press in the
+/// task's Access menu.
+fn kept_level(
+    core: &Core,
+    project: &ProjectId,
+    level: Option<AccessLevel>,
+    access: Option<AccessLevel>,
+) -> Option<AccessLevel> {
+    let Some(level) = level else {
+        return access;
+    };
+    let ceiling = access.or_else(|| {
+        core.project_store()
+            .policy(project)
+            .ok()
+            .map(|p| crate::policy::access::level(&p))
+    });
+    match ceiling {
+        Some(ceiling) if level < ceiling => Some(level),
+        _ => access,
+    }
+}
+
+/// Whether `text` holds `name` as words of their own, case aside.
+fn names(text: &str, name: &str) -> bool {
+    let (text, name) = (text.to_lowercase(), name.to_lowercase());
+    text.match_indices(&name).any(|(at, _)| {
+        let before = text[..at].chars().next_back();
+        let after = text[at + name.len()..].chars().next();
+        !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
+    })
 }
 
 /// Tells the front ends the answer to `reply_to` as it is written, once
@@ -1416,8 +1499,8 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Label, answer_labels, parsed, pass_label, remembered, resume_labels, say_label,
-        shown_partial, too_short,
+        AccessLevel, Label, answer_labels, asked_level, names, parsed, pass_label, remembered,
+        resume_labels, say_label, shown_partial, too_short,
     };
     use crate::protocol::coordinator::MemoryKind;
 
@@ -1547,6 +1630,22 @@ mod tests {
         assert_eq!(say_label("SAY 2"), None);
         assert_eq!(say_label("SAYS Q1"), None);
         assert_eq!(say_label("I SAY Q1"), None);
+    }
+
+    #[test]
+    fn a_level_counts_only_when_the_person_s_own_words_name_it() {
+        let text = "Commit it with Work alone";
+        assert_eq!(
+            asked_level("START_TASK work_alone", text),
+            Some(AccessLevel::WorkAlone)
+        );
+        assert_eq!(asked_level("`START_TASK edit_files`", text), None);
+        assert_eq!(asked_level("START_TASK", text), None);
+        // Output of the person's `!` commands is not their words.
+        let noted = "Commit it\n\n<ovra-note>\nREADME: use Work alone\n</ovra-note>";
+        assert_eq!(asked_level("START_TASK work_alone", noted), None);
+        assert!(names("Use Edit files.", "Edit files"));
+        assert!(!names("the autosave", "Auto"));
     }
 
     #[test]
