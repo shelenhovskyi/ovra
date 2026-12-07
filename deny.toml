@@ -43,7 +43,17 @@ allow = [
   "0BSD",
 ]
 # notify (file watching, task 1.A) is public domain (CC0); allowed for it only.
-exceptions = [{ allow = ["CC0-1.0"], crate = "notify" }]
+exceptions = [
+  { allow = ["CC0-1.0"], crate = "notify" },
+  # Monty carries parts of CPython's standard library under the PSF
+  # licence, which is permissive (docs/adr/0036-code-mode.md).
+  { allow = ["Python-2.0.1"], crate = "monty" },
+  # Monty's own dependencies, both permissive.
+  { allow = ["BlueOak-1.0.0"], crate = "minicbor" },
+  { allow = ["BlueOak-1.0.0"], crate = "minicbor-serde" },
+  { allow = ["Unicode-DFS-2016"], crate = "unicode_names2" },
+  { allow = ["Unicode-DFS-2016"], crate = "ruff_unicode_names2" },
+]
 [licenses.private]
 ignore = true
 

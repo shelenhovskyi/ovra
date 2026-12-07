@@ -1,0 +1,37 @@
+[package]
+name = "ovra-code-mode"
+description = "Agents' scripts calling Ovra's tools: Python in Monty, in a worker process (implements ovra_core::services::CodeRunner; docs/specs/code-mode.md)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+# The worker on its own, for this crate's tests; the daemon and the app are
+# the worker themselves (`worker_if_asked`).
+name = "ovra-code-worker"
+path = "src/bin/worker.rs"
+test = false
+
+[dependencies]
+ovra-core.workspace = true
+monty = "=1.7.0"
+monty-types = "=1.7.0"
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["io-util", "process", "rt", "time"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "=1.1.6", features = ["process"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = "=0.4.8"
+libc = "=0.2.191"
+seccompiler = "=0.5.0"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+[lints]
+workspace = true
