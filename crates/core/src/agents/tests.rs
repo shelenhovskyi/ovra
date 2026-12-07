@@ -283,6 +283,8 @@ async fn a_finished_direct_session_gives_the_folder_to_the_next() {
     let first = list.iter().find(|s| s.title == "first");
     let first = first.unwrap_or_else(|| panic!("no first session"));
     assert_eq!(first.status, AgentStatus::Stopped);
+    // Its turn had finished: it reads as finished, not as one the person stopped.
+    assert!(first.idle_at_quit);
     assert!(
         list.iter()
             .any(|s| s.title == "second" && !s.status.is_ended())

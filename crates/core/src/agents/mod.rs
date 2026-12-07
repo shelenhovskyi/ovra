@@ -1148,6 +1148,13 @@ impl SessionView<'_> {
     pub(crate) fn stopping(&self) -> bool {
         self.session.stopping
     }
+    /// Stops a finished session only to give its folder to the next task:
+    /// its turn had finished, so it reads as finished (`idle_at_quit`), not
+    /// as one the person stopped.
+    pub(crate) fn give_up_folder(&mut self) -> Vec<PermissionId> {
+        self.session.info.idle_at_quit = true;
+        self.begin_stop()
+    }
     /// Marks the session as stopping and denies what its agent waits for.
     pub(crate) fn begin_stop(&mut self) -> Vec<PermissionId> {
         self.session.stopping = true;

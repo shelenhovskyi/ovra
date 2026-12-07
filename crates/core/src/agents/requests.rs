@@ -1138,7 +1138,7 @@ async fn free_folder(ctx: &Ctx<'_>, project: &ProjectId, besides: Option<&Sessio
         // started a turn meanwhile, and that one keeps the folder.
         let stopping = ctx.sessions.find(&session, |s| {
             (*s.status() == AgentStatus::Idle && !s.stopping()).then(|| {
-                let denied = s.begin_stop();
+                let denied = s.give_up_folder();
                 (s.process(), denied)
             })
         });

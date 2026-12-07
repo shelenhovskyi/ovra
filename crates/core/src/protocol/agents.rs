@@ -322,9 +322,10 @@ pub struct SessionInfo {
     /// `interrupted` message); a new message clears it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub turn_stopped: bool,
-    /// Its turn had finished when Ovra last quit: it is `Stopped` only
-    /// because Ovra closed, so it reads as a finished turn, not as one the
-    /// person stopped. Cleared once it runs again.
+    /// Its turn had finished when Ovra last quit, or when the next task
+    /// took its folder: it is `Stopped` only for that, so it reads as a
+    /// finished turn, not as one the person stopped. Cleared once it runs
+    /// again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub idle_at_quit: bool,
     /// It runs in a terminal (`docs/specs/claude-terminal-fallback.md`):
