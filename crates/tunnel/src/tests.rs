@@ -72,8 +72,9 @@ mod program {
     /// A stand-in program: a shell script.
     fn script(dir: &tempfile::TempDir, body: &str) -> PathBuf {
         let path = dir.path().join("fake-tunnel");
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+            .unwrap_or_else(|e| panic!("{e}"));
         path
     }
 
@@ -85,7 +86,7 @@ mod program {
 
     #[tokio::test]
     async fn a_link_opens_and_closes_without_calling_ended() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
         let path = script(
             &dir,
             "echo starting >&2\necho '|  https://a-b.trycloudflare.com  |' >&2\nexec sleep 60",
@@ -103,17 +104,23 @@ mod program {
             on_end,
         )
         .await
-        .unwrap();
+        .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(link, "https://a-b.trycloudflare.com");
         tunnels.close(&id);
-        assert!(tunnels.open.lock().unwrap().is_empty());
+        assert!(
+            tunnels
+                .open
+                .lock()
+                .unwrap_or_else(|e| panic!("{e}"))
+                .is_empty()
+        );
         tokio::task::yield_now().await;
         assert!(!ended.load(Ordering::SeqCst));
     }
 
     #[tokio::test]
     async fn a_program_that_stops_by_itself_calls_ended() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
         let path = script(&dir, "echo '|  https://x.trycloudflare.com  |' >&2\nexit 0");
         let tunnels = PersonTunnels::default();
         let id = TunnelId("t2".into());
@@ -131,14 +138,20 @@ mod program {
             on_end,
         )
         .await
-        .unwrap();
-        on_end_rx.await.unwrap();
-        assert!(tunnels.open.lock().unwrap().is_empty());
+        .unwrap_or_else(|e| panic!("{e}"));
+        on_end_rx.await.unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            tunnels
+                .open
+                .lock()
+                .unwrap_or_else(|e| panic!("{e}"))
+                .is_empty()
+        );
     }
 
     #[tokio::test]
     async fn a_program_that_stops_without_a_link_says_its_last_line() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
         let path = script(&dir, "echo 'ERR authentication failed' >&2\nexit 1");
         let tunnels = PersonTunnels::default();
         let (_, on_end) = flag();
@@ -152,7 +165,8 @@ mod program {
             on_end,
         )
         .await
-        .unwrap_err();
+        .err()
+        .unwrap_or_else(|| panic!("no error"));
         assert_eq!(error.code, ErrorCode::Unavailable);
         assert!(
             error
@@ -165,7 +179,7 @@ mod program {
 
     #[tokio::test]
     async fn a_silent_program_is_stopped_at_the_limit() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
         let path = script(&dir, "exec sleep 60");
         let tunnels = PersonTunnels::default();
         let (_, on_end) = flag();
@@ -179,7 +193,8 @@ mod program {
             on_end,
         )
         .await
-        .unwrap_err();
+        .err()
+        .unwrap_or_else(|| panic!("no error"));
         assert!(error.message.contains("gave no link"), "{}", error.message);
     }
 
@@ -196,7 +211,7 @@ mod program {
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn close_ends_the_program_and_what_it_started() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
         let pids = dir.path().join("pids");
         let path = script(
             &dir,
@@ -218,8 +233,8 @@ mod program {
             on_end,
         )
         .await
-        .unwrap();
-        let text = std::fs::read_to_string(&pids).unwrap();
+        .unwrap_or_else(|e| panic!("{e}"));
+        let text = std::fs::read_to_string(&pids).unwrap_or_else(|e| panic!("{e}"));
         let both: Vec<&str> = text.split_whitespace().collect();
         assert_eq!(both.len(), 2, "{text}");
         tunnels.close(&id);
@@ -235,7 +250,7 @@ mod program {
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn close_all_ends_every_program_at_once() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
         let pids = dir.path().join("pid");
         let path = script(
             &dir,
@@ -256,10 +271,16 @@ mod program {
             on_end,
         )
         .await
-        .unwrap();
-        let pid = std::fs::read_to_string(&pids).unwrap();
+        .unwrap_or_else(|e| panic!("{e}"));
+        let pid = std::fs::read_to_string(&pids).unwrap_or_else(|e| panic!("{e}"));
         tunnels.close_all();
-        assert!(tunnels.open.lock().unwrap().is_empty());
+        assert!(
+            tunnels
+                .open
+                .lock()
+                .unwrap_or_else(|e| panic!("{e}"))
+                .is_empty()
+        );
         for _ in 0..100_000 {
             if ended(pid.trim()) {
                 return;
