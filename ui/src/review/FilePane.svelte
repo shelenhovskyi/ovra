@@ -40,7 +40,9 @@ let diff = $state<{ key: string; patch: string | null; fingerprint: string | nul
 /** In a stream, whether the diff came into view in this pane's life; alone, it always is. */
 let looked = $state(false);
 
-const key = $derived(`${item.id}\n${file.file.path}\n${lastStep}\n${inbox.changes}`);
+/** This file and side; `key` adds the review's version, which moves with every file change in the project. */
+const which = $derived(`${item.id}\n${file.file.path}\n${lastStep}\n`);
+const key = $derived(`${which}${inbox.changes}`);
 $effect(() => {
   const at = key;
   const [shown, path, step] = [item, file.file, lastStep];
@@ -63,7 +65,8 @@ $effect(() => {
   };
 });
 
-const shown = $derived(diff?.key === key ? diff : null);
+/** The latest diff of this file and side: an older one stays up while it reloads, so the diff and its scroll stay put. */
+const shown = $derived(diff?.key.startsWith(which) ? diff : null);
 $effect(() => {
   if (!shown || shown.error || lastStep || (stream && !looked)) return;
   const [at, path, fingerprint] = [item, file.file, shown.fingerprint];
