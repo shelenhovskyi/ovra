@@ -20,7 +20,8 @@ expression: providers
       "cost": true,
       "billing": true,
       "accounts": true,
-      "images": true
+      "images": true,
+      "folder_when_allowed": false
     }
   }
 ]

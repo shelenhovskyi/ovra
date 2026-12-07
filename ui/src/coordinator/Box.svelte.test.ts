@@ -314,22 +314,15 @@ it("signs a signed-out Claude in from the box with one press, and the box takes 
   }
 });
 
-it("lets an agent Ovra's rules do not hold into the folder only once the project allows it", async () => {
-  const rules: { tool: string; action: string }[] = [];
+/** A core with Gemini, which Ovra's rules do not hold, and the project's rules `rules`; the box on In my folder. */
+async function geminiInFolder(rules: { tool: string; action: string }[]): Promise<void> {
   const core = new FakeAgentCore();
   const call = core.call.bind(core);
   core.call = (async (request: { method: string; params?: { policy?: { rules: typeof rules } } }) => {
-    if (request.method === "policy.get")
-      return {
-        type: "policy.policy",
-        data: { rules: [...rules], quiet: false, ask_commands: false, unsandboxed: true },
-      };
+    if (request.method === "policy.get") return { type: "policy.policy", data: { rules: [...rules] } };
     if (request.method === "policy.set") {
       rules.splice(0, rules.length, ...(request.params?.policy?.rules ?? []));
-      return {
-        type: "policy.policy",
-        data: { rules: [...rules], quiet: false, ask_commands: false, unsandboxed: true },
-      };
+      return { type: "policy.policy", data: { rules: [...rules] } };
     }
     return call(request as never);
   }) as typeof core.call;
@@ -360,12 +353,28 @@ it("lets an agent Ovra's rules do not hold into the folder only once the project
     .find((b) => b.textContent?.includes("In my folder"))
     ?.click();
   await settle();
+}
+
+const allowButton = () =>
+  [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Allow in this project");
+
+it("lets an agent Ovra's rules do not hold into the folder only once the project allows it", async () => {
+  const rules: { tool: string; action: string }[] = [];
+  await geminiInFolder(rules);
   expect(target.textContent).toContain("In your folder Gemini follows only its own asking, not Ovra's rules.");
   expect(chips().find((b) => b.textContent === "Start")?.disabled).toBe(true);
-  [...target.querySelectorAll<HTMLButtonElement>("button")]
-    .find((b) => b.textContent === "Allow in this project")
-    ?.click();
+  allowButton()?.click();
   await settle();
   expect(rules).toEqual([{ tool: "AgentsInFolder", action: "auto" }]);
   expect(target.textContent).not.toContain("follows only its own asking");
+});
+
+it("says the project's deny rule keeps such an agent out, with nothing to press", async () => {
+  await geminiInFolder([
+    { tool: "AgentsInFolder", action: "auto" },
+    { tool: "AgentsInFolder", action: "deny" },
+  ]);
+  expect(target.textContent).toContain("The project's policy keeps Gemini out of your folder.");
+  expect(allowButton()).toBeUndefined();
+  expect(chips().find((b) => b.textContent === "Start")?.disabled).toBe(true);
 });

@@ -151,6 +151,35 @@ async fn the_projects_switch_lets_an_agent_without_an_enforced_policy_into_the_f
     assert_eq!(started.len(), 1);
     // It runs as the person: the runtime then lets it into the folder.
     assert!(started[0].outside_sandbox);
+    // A deny rule wins over the switch.
+    let rules = json!([rule, {"tool": crate::agents::AGENTS_IN_FOLDER, "action": "deny"}]);
+    call(
+        &core,
+        json!({"method": "policy.set", "params": {"project": "p1", "policy": {"rules": rules}}}),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    let err = refused(call(&core, start("gemini", "direct")).await);
+    assert!(
+        err.message.contains("allow it for this project"),
+        "{}",
+        err.message
+    );
+}
+
+#[tokio::test]
+async fn the_switch_does_nothing_for_an_agent_whose_runtime_cannot_use_it() {
+    let f = fx().await;
+    let rule = json!({"tool": crate::agents::AGENTS_IN_FOLDER, "action": "auto"});
+    call(
+        &f.core,
+        json!({"method": "policy.set", "params": {"project": "p1", "policy": {"rules": [rule]}}}),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    let err = refused(call(&f.core, start("gemini", "direct")).await);
+    assert!(err.message.contains("own copy"), "{}", err.message);
+    assert!(f.gemini.started.lock().is_ok_and(|s| s.is_empty()));
 }
 
 #[tokio::test]

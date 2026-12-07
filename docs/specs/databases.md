@@ -87,8 +87,9 @@ Bypass does not ask.
 A remote connection has its own switch, "Allow changes to this database":
 the project rule `DatabaseChanges` whose match is the connection as Ovra
 shows it (`postgres://app@db.example.com:5432/app`, every host, port and
-`sslmode` parameter included, no password). "Always allow" on a change card turns it
-on; it then lets agents read and change that connection without asking.
+`sslmode` parameter included, no password). "Always allow" on a change
+card turns it on; it then lets agents read and change that connection
+without asking.
 A deny rule refuses agents that database, even under Bypass. Off by
 default, as Claude's auto mode also stops writes to databases it does not
 own. A changed host, port, user or database name is another connection.

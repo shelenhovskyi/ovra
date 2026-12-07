@@ -1909,7 +1909,11 @@ async fn run(
                 && launch.tools != Some(ToolRole::Coordinator)
                 && super::terminal::providers_as(ctx.runtime, target.terminal)
                     .iter()
-                    .any(|p| p.id == agent && p.capabilities.folder_when_allowed)
+                    .any(|p| {
+                        p.id == agent
+                            && p.capabilities.folder_when_allowed
+                            && !p.capabilities.enforced_policy
+                    })
                 && folder_allowed(ctx.projects, &project)),
         contain_commands,
         auto_mode,
