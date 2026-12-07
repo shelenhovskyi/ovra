@@ -89,3 +89,57 @@ export function crampedButtons(within: string | null = null): Cramped[] {
   }
   return found;
 }
+
+// A file's pill in a message (agents/inline.ts): in the box, drawn on the
+// layer under the field, and in the sent message. The owner's Mac build showed
+// the box's icon against the ground's left end (2026-12-07). `crampedPills`
+// lists every shown pill whose icon ink starts closer than 3 px to the
+// ground's start, whose name sits closer than 3 px to the icon or to the
+// ground's end, or whose icon sits more than 4 px nearer its end than the
+// name does to the other.
+
+/** With `within`, only the pills in it are measured. */
+export function crampedPills(within: string | null = null): Cramped[] {
+  const MIN = 3;
+  const SKEW = 4;
+  const root = within ? document.querySelector(within) : document;
+  const found: Cramped[] = [];
+  if (!root) return found;
+  for (const pill of root.querySelectorAll<HTMLElement>("[data-testid=context-pills] .pill, [data-testid=sent-pill]")) {
+    if (!pill.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    // A pill the line breaks in two has a ground per line; its first is measured.
+    const ground = pill.getClientRects()[0];
+    const name = [...pill.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim());
+    if (!ground || ground.width <= 1 || !name) continue;
+    const range = document.createRange();
+    range.selectNodeContents(name);
+    const text = range.getClientRects()[0];
+    if (!text) continue;
+    let ink: { left: number; right: number } | undefined;
+    const img = pill.querySelector("img");
+    const svg = pill.querySelector("svg");
+    if (img?.checkVisibility()) ink = img.getBoundingClientRect();
+    else if (svg?.checkVisibility()) {
+      const r = svg.getBoundingClientRect();
+      const view = svg.viewBox.baseVal;
+      const box = svg.getBBox();
+      const stroke = Number.parseFloat(getComputedStyle(svg).strokeWidth) || 0;
+      const scale = r.width / view.width;
+      ink = {
+        left: r.left + (box.x - view.x - stroke / 2) * scale,
+        right: r.left + (box.x - view.x + box.width + stroke / 2) * scale,
+      };
+    }
+    if (!ink) continue;
+    const start = ink.left - ground.left;
+    const between = text.left - ink.right;
+    const end = ground.right - text.right;
+    if (Math.min(start, between, end) < MIN - 0.5 || Math.abs(start - end) > SKEW + 0.5)
+      found.push({
+        what: `pill "${(name.textContent ?? "").trim()}"`,
+        left: Math.round(start * 10) / 10,
+        right: Math.round(end * 10) / 10,
+      });
+  }
+  return found;
+}

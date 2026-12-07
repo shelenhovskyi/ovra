@@ -6,7 +6,7 @@ import type { AxeResults, RunOptions } from "axe-core";
 import { controlsOutOfBox } from "./boxed";
 import { startSharedDaemon } from "./daemon";
 import { contentAtEdge, PADDED } from "./edges";
-import { crampedButtons } from "./insets";
+import { crampedButtons, crampedPills } from "./insets";
 import { scrollingHeaders } from "./pinned";
 
 // The desktop window runs with Tauri's `freezePrototype` (app/tauri.conf.json),
@@ -299,7 +299,8 @@ const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/
  * button that scrolls away with the content under it (pinned.ts) and, at
  * every step, on a control that sticks out of the box drawn around it
  * (boxed.ts), text stuck to its island's edge (edges.ts) or a button label
- * cramped against its capsule's ends (insets.ts): cheap looks on
+ * cramped against its capsule's ends, or a file pill's icon or name against
+ * its ground's (insets.ts): cheap looks on
  * every screen axe already visits.
  */
 export async function expectAccessible(
@@ -313,6 +314,7 @@ export async function expectAccessible(
     await page.evaluate(`window.ovraOutOfBox = ${controlsOutOfBox}`);
     await page.evaluate(`window.ovraAtEdge = ${contentAtEdge}`);
     await page.evaluate(`window.ovraCramped = ${crampedButtons}`);
+    await page.evaluate(`window.ovraPills = ${crampedPills}`);
   }
   const options: RunOptions = {
     runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"],
@@ -323,11 +325,12 @@ export async function expectAccessible(
   };
   const { found: violations, boxed } = await page.evaluate(
     async ({ given, within, steps, padded }) => {
-      const { axe, ovraOutOfBox, ovraAtEdge, ovraCramped } = window as unknown as {
+      const { axe, ovraOutOfBox, ovraAtEdge, ovraCramped, ovraPills } = window as unknown as {
         axe: { run: (context: Document | Element, options: RunOptions) => Promise<AxeResults> };
         ovraOutOfBox: typeof controlsOutOfBox;
         ovraAtEdge: typeof contentAtEdge;
         ovraCramped: typeof crampedButtons;
+        ovraPills: typeof crampedPills;
       };
       // axe settles each rule on a zero-delay timer. Under the page clock of
       // `page.clock.install()` those fire one after another, about 0.4 s per
@@ -377,6 +380,10 @@ export async function expectAccessible(
             boxed.push(`${step.name ? `${step.name}: ` : ""}${e.what} ${e.gap}px from the edge of ${e.island}`);
           for (const c of ovraCramped(within ?? null))
             boxed.push(`${step.name ? `${step.name}: ` : ""}${c.what} ${c.left}px / ${c.right}px from its ends`);
+          for (const c of ovraPills(within ?? null))
+            boxed.push(
+              `${step.name ? `${step.name}: ` : ""}${c.what} cramped: icon ${c.left}px in, name ${c.right}px from the end`,
+            );
         }
       } finally {
         window.setTimeout = timer;

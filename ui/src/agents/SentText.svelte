@@ -4,6 +4,7 @@
 // while this window still has it, else its kind's square. A reply to an
 // earlier passage (quote.ts) shows that passage first; a press on it shows
 // the passage where it was.
+import Icon from "../shell/Icon.svelte";
 import { anyThumbnail, labelThumbnail } from "./attach";
 import { baseOf, freeLabel, guessTokens, notedItems, partsOf, shortLabel } from "./inline";
 import { splitQuote } from "./quote";
@@ -54,8 +55,9 @@ const parts = $derived(
       {@const item = items.find((i) => i.label === part.token.label)}
       {@const thumb = item ? (item.image ? anyThumbnail(item.path) : undefined) : labelThumbnail(part.token.label)}
       <span class="pill" title={item?.path} data-testid="sent-pill"
-        >{#if thumb}<img src={thumb} alt="" />{:else}<span class="square" class:folder={(item?.path ?? part.token.label).endsWith("/")}
-          ></span>{/if}{part.token.label}</span
+        >{#if thumb}<img src={thumb} alt="" />{:else}<Icon
+            name={(item?.path ?? part.token.label).endsWith("/") ? "directory" : "file"}
+          />{/if}{part.token.label}</span
       >
     {/if}
   {/each}
@@ -89,6 +91,7 @@ const parts = $derived(
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  /* The ground keeps --sp-1 around the icon's ink and --sp-2 after the name (tests/e2e/insets.ts). */
   .pill {
     display: inline-flex;
     align-items: center;
@@ -100,20 +103,16 @@ const parts = $derived(
     background: var(--s4);
     border-radius: 5px;
   }
-  img,
-  .square {
+  img {
     width: 1.1em;
     height: 1.1em;
+    margin-inline-start: 2px;
+    object-fit: cover;
     border-radius: 3px;
   }
-  img {
-    object-fit: cover;
-  }
-  .square {
-    background: var(--text-2);
-    opacity: 0.35;
-  }
-  .square.folder {
-    border-radius: 1px 4px 3px 3px;
+  .pill :global(svg) {
+    width: 1.1em;
+    height: 1.1em;
+    color: var(--text-2);
   }
 </style>

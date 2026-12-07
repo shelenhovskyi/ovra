@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { crampedPills } from "../insets";
 import { expectOneScroll } from "../scroll";
 import { clickWhenArmed, expect, expectAccessible, loadProject, openSide, pastResult, stopAgents, test } from "../test";
 
@@ -425,6 +426,8 @@ test("a file and an issue added with @ go with the task, and always allow adds a
   // The file goes into the sentence as a pill: its name after an em space, drawn under the field.
   await expect(field).toHaveValue("Sandboxed: run the tests for \u2003README.md ");
   await expect(page.getByTestId("context-pills").locator(".pill")).toHaveText(/README\.md/);
+  // Its icon and name keep room inside the pill's ground.
+  expect(await page.evaluate(crampedPills)).toEqual([]);
   // `@#` lists GitHub issues through the fake forge; the chosen one goes too.
   await page.keyboard.insertText("and @#login");
   await expect(menu.getByRole("option", { name: /#12/ })).toBeVisible();
@@ -443,6 +446,7 @@ test("a file and an issue added with @ go with the task, and always allow adds a
   await expect(sent).toContainText("File: `README.md`");
   await expect(sent).toContainText("GitHub issue #12");
   await expect(task.getByTestId("sent-pill")).toHaveText("README.md");
+  expect(await page.evaluate(crampedPills)).toEqual([]);
 
   const run = approval(page, "Wants to run a command");
   await expect(run.locator("pre")).toHaveText("npm test");

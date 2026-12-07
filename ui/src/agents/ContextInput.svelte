@@ -16,6 +16,7 @@ import { recentFiles } from "../palette/recent-files.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { IconName } from "../shell/icons";
+import { ICONS } from "../shell/icons";
 import { FADE_MS } from "../shell/scheme-fade";
 import {
   attachFiles,
@@ -367,6 +368,14 @@ const COPIED = [
   "box-sizing",
 ];
 
+/** The icon of a pill's kind, as `Icon.svelte` draws it; its ink is what the pill's insets measure. */
+function glyph(name: "file" | "directory"): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.innerHTML = ICONS[name];
+  return svg;
+}
+
 // Draws the text again, transparent, with each pill's name on a tinted
 // ground and its picture or icon on the em space before it.
 $effect(() => {
@@ -393,7 +402,7 @@ $effect(() => {
       img.alt = "";
       slot.append(img);
     } else {
-      slot.dataset.icon = chip?.what.kind === "folder" ? "folder" : "file";
+      slot.append(glyph(chip?.what.kind === "folder" ? "directory" : "file"));
     }
     pill.append(slot, part.token.label);
     nodes.push(pill);
@@ -995,39 +1004,45 @@ function choose(option: Row): void {
     z-index: 1;
     background: transparent;
   }
-  /* A tint of the text's own colour reads as a pill on every field and theme. */
+  /* A tint of the text's own colour reads as a pill on every field and theme. The ground
+     reaches past the name by padding that a negative margin gives back, so the text stays
+     where the field draws it; the em space before the name holds the icon (inline.ts).
+     In em, as the icon: the spaces around the pill are the field's font's too. */
   :global(.ctx-mirror .pill) {
-    --pill: color-mix(in srgb, var(--text) 11%, transparent);
-    background: var(--pill);
+    padding: 0.13em 0.2em 0.13em 0.14em;
+    margin: 0 -0.2em 0 -0.14em;
+    background: color-mix(in srgb, var(--text) 11%, transparent);
     border-radius: 5px;
-    /* 2px around, 3px after the name: the em space already gives room before the picture. */
-    box-shadow: 1px 0 0 2px var(--pill);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
   }
   :global(.ctx-mirror .slot) {
     position: relative;
   }
-  /* The picture keeps a quarter of the em space before the name. */
+  /* The icon's ink starts a quarter of the em space in, so it sits as far from the
+     ground's start as from the name (tests/e2e/insets.ts, crampedPills). */
   :global(.ctx-mirror .slot img),
-  :global(.ctx-mirror .slot[data-icon])::after {
+  :global(.ctx-mirror .slot svg) {
     position: absolute;
     top: 50%;
-    left: 0.08em;
-    width: 0.66em;
-    height: 0.66em;
     transform: translateY(-50%);
-    border-radius: 3px;
   }
   :global(.ctx-mirror .slot img) {
+    left: 0.15em;
+    width: 0.6em;
+    height: 0.6em;
     object-fit: cover;
+    border-radius: 2px;
   }
-  /* A file's or folder's pill: a quiet square where the picture would be. */
-  :global(.ctx-mirror .slot[data-icon])::after {
-    content: "";
-    background: var(--text-2);
-    opacity: 0.35;
-  }
-  :global(.ctx-mirror .slot[data-icon="folder"])::after {
-    border-radius: 1px 4px 3px 3px;
+  :global(.ctx-mirror .slot svg) {
+    left: 0.02em;
+    width: 0.8em;
+    height: 0.8em;
+    fill: none;
+    stroke: var(--text-2);
+    stroke-width: 2.25;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .ctx-peek {
     position: fixed;
