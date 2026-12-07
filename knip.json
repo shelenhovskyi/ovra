@@ -5,7 +5,8 @@
       "entry": [
         "examples/extensions/*/view/*.js",
         "examples/extensions/*/*.js",
-        "tests/security/screens/hostile/view/*.js"
+        "tests/security/screens/hostile/view/*.js",
+        "crates/core/src/browser/components.js"
       ]
     },
     "ui": {
