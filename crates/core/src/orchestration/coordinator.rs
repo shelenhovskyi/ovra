@@ -591,6 +591,7 @@ pub(super) fn start(
             // Assumption: a proposed task keeps no brief; it starts with
             // the person's message alone, as before.
             brief: None,
+            earlier: super::answer::earlier_words(&core, &project, reply_to),
         };
         let task = super::tasks::start_split(&core, project.clone(), text, &context, with).await;
         started(&core, &project, reply_to, &task, None);

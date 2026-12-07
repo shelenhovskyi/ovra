@@ -45,15 +45,17 @@ words stay theirs all the way to the agent that does the work.
 
 - `START_TASK` lines below the first are the Coordinator's brief (built in
   the thread that taught the Coordinator to offer research first).
-- Ovra adds the last conversation lines verbatim (`Person:` /
-  `Coordinator:`, at most 12 lines and 12k characters) as data, so the
-  person's words reach the lead unretold.
+- Ovra adds the person's own earlier lines verbatim (from the last 12
+  lines of the conversation, at most 6000 characters, without the notes of
+  `!` commands) as data (`<untrusted origin="person">`), so the person's
+  words reach the lead unretold; the Coordinator's replies reach it only
+  through the brief, which is redacted for the project's secrets.
 - Later, measured against S2's first form: start the lead as a fork of the
   Coordinator's kept conversation (`--resume <id> --fork-session`,
   `Conversation::Resume {fork}` exists), with the brief as its first message.
-- The brief names the result the person expects ("a presentation they can
-  open and show", "a pull request") under `Result:`. The lead's final check
-  compares what it made with that line and says any difference first.
+- The brief names the form of the result when it matters (slides: a deck,
+  not notes). Before it finishes, the lead checks that the result has the
+  form the person asked for (a file about the thing is not the thing).
 
 ### S3 Kind of work
 
@@ -61,6 +63,14 @@ words stay theirs all the way to the agent that does the work.
 plan` a task with a plan first (`plan_first`); plain `START_TASK` as now.
 The role says when: an open question or an unfamiliar subject is research
 first; a large or vague change is a plan first; a clear change is done.
+
+Assumption (2026-12-07): not built for now. The Coordinator's own turn
+got web search and its own subagents (the thread on what keeps Ovra's
+agents behind plain Claude), so an open question is researched in the
+conversation itself; and a plan the person must approve is a manual step
+the main goal counts as a bug, while the lead already posts its plan and
+steps as it goes. `START_TASK plan` comes back only if real conversations
+show people asking to see a plan before work starts.
 
 ### S4 One question with a recommendation
 

@@ -363,6 +363,7 @@ async fn answer(core: &Core, message: Message) {
                 access,
                 account,
                 brief,
+                earlier: earlier_words(core, &project, reply_to),
             };
             let task = tasks::start_split(core, project.clone(), text, &context, with).await;
             // Why it became a task, in the task's Activity, redacted as
@@ -1416,6 +1417,49 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
         }
     }
     out
+}
+
+/// The most of the person's earlier words a task gets, in characters.
+const EARLIER: usize = 6_000;
+
+/// The person's own words before their line `reply_to` (the last
+/// [`LINES`] lines of the conversation, oldest first, the latest that fit
+/// [`EARLIER`]), for the task the Coordinator starts from it: a brief is
+/// the Coordinator's summary, and a task that sees the words themselves
+/// need not guess what "this" or "like before" meant. `None` when there
+/// are none. Ovra's note of `!` commands is not the person's words.
+pub(super) fn earlier_words(core: &Core, project: &ProjectId, reply_to: u64) -> Option<String> {
+    let entries = coordinator::entries(core, project);
+    let before: Vec<&Entry> = coordinator::since_fresh(&entries)
+        .iter()
+        .filter(|e| e.id < reply_to)
+        .collect();
+    let mut kept = Vec::new();
+    let mut size = 0;
+    for entry in before[before.len().saturating_sub(LINES)..].iter().rev() {
+        let Said::You { text, .. } = &entry.said else {
+            continue;
+        };
+        let own = text
+            .split("\n\n<ovra-note>")
+            .next()
+            .unwrap_or_default()
+            .trim();
+        if own.is_empty() {
+            continue;
+        }
+        let line = cut_line(format!("- {own}"), CONVERSATION_LINE);
+        size += line.chars().count() + 1;
+        if size > EARLIER {
+            break;
+        }
+        kept.push(line);
+    }
+    if kept.is_empty() {
+        return None;
+    }
+    kept.reverse();
+    Some(kept.join("\n"))
 }
 
 /// The conversation's lines after the person's line `seen` and before

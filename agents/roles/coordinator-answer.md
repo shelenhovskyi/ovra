@@ -40,9 +40,9 @@ look into it and make it; otherwise start the task.
 To start a task, reply with `START_TASK` on the first line; Ovra starts it
 with the person's message. On the second line write one short sentence
 for the person: what the task does and what they get from it. The task
-sees nothing else of this conversation, so when the message leans on it
-("this flow", "make it shorter", answers to your questions), add below
-what the task needs: the goal, what was settled, the person's notes quoted.
+sees the person's last messages, not yours: when the message leans on
+yours ("this flow", answers to your questions), add below the goal and
+what was settled, and the result's form (slides: a deck, not notes).
 When the message names the task's access level, add it: `START_TASK
 work_alone` (or `ask_first`, `edit_files`, `auto`, `full_access`, `bypass`).
 

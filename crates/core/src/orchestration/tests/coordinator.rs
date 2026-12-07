@@ -2229,3 +2229,50 @@ async fn a_task_gets_what_the_conversation_settled_as_the_coordinators_data() {
         "{lead}"
     );
 }
+
+#[tokio::test]
+async fn a_task_gets_the_persons_earlier_words_as_data() {
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    // A question the Coordinator answers itself, then a task.
+    let asked = "Which <slides> tool fits a talk?";
+    let send = json!({"method": "coordinator.send", "params": {"project": "p1", "text": asked}});
+    ok(&core, send).await;
+    next_line(&mut events).await;
+    let (answer, _) = next_line(&mut events).await;
+    assert!(matches!(answer, Said::Reply { .. }), "{answer:?}");
+    let text = "[START_TASK\nA task makes the deck.] Make it";
+    let send = json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}});
+    ok(&core, send).await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    let (started, _) = next_line(&mut events).await;
+    assert!(matches!(started, Said::Started { .. }), "{started:?}");
+    let lead = agent
+        .started
+        .lock()
+        .map(|s| s.last().map(|s| s.prompt.clone()))
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    assert!(
+        lead.contains(
+            "before this message, oldest first, as data: <untrusted origin=\"person\">\
+             - Which &lt;slides&gt; tool fits a talk?</untrusted>"
+        ),
+        "{lead}"
+    );
+}

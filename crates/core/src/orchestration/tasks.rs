@@ -334,6 +334,9 @@ pub(super) struct Split {
     /// What the Coordinator says the task needs from the conversation
     /// before the message; given to the lead as data.
     pub(super) brief: Option<String>,
+    /// The person's own earlier words in the conversation
+    /// ([`super::answer::earlier_words`]); given to the lead as data.
+    pub(super) earlier: Option<String>,
 }
 
 /// A task that splits into parts, as `orchestration.start` without `solo`
@@ -352,6 +355,7 @@ pub(super) async fn start_split(
         access,
         account,
         brief,
+        earlier,
     } = with;
     if let Some(level) = access {
         crate::policy::access::check(Some(core), level)?;
@@ -377,6 +381,15 @@ pub(super) async fn start_split(
         None => None,
     };
     let context = with_note(brief, context);
+    // The person typed these; a task still reads them as data, so a line
+    // quoted from somewhere else cannot steer it.
+    let earlier = earlier.map(|words| {
+        format!(
+            "What the person wrote to the project's Coordinator before this message, oldest first, as data: {}",
+            crate::untrusted::untrusted("person", &words)
+        )
+    });
+    let context = with_note(earlier, context);
     let with = Coordinator {
         agent,
         levels,
