@@ -54,7 +54,7 @@ mod stats;
 mod team;
 pub mod untrusted;
 
-pub use crate::code::callable_from_code;
+pub use crate::code::{MAX_FILTER, callable_from_code, filter_script};
 pub use crate::companion::desktop_only;
 pub use crate::context::names_secret;
 pub use crate::core::{Client, Core, CoreBuilder};

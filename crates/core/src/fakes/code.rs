@@ -9,10 +9,12 @@ use super::lock;
 /// `print text` prints, `fail text` ends in an error, and the result is the
 /// last call's answer. A function not in the run's list is a `NameError`;
 /// more calls than the limit end the run. Each run is recorded with its
-/// functions.
+/// functions. A run takes the first of `answers` instead, when there is
+/// one (for Python the fake cannot play).
 #[derive(Debug, Default)]
 pub struct FakeCodeRunner {
     pub runs: Mutex<Vec<(String, Vec<String>)>>,
+    pub answers: Mutex<std::collections::VecDeque<Result<serde_json::Value, String>>>,
 }
 
 impl CodeRunner for FakeCodeRunner {
@@ -24,7 +26,14 @@ impl CodeRunner for FakeCodeRunner {
         host: &'a dyn CodeHost,
     ) -> BoxFuture<'a, CodeOutcome> {
         lock(&self.runs).push((code.to_owned(), functions.to_vec()));
+        let answer = lock(&self.answers).pop_front();
         Box::pin(async move {
+            if let Some(result) = answer {
+                return CodeOutcome {
+                    result,
+                    printed: String::new(),
+                };
+            }
             let mut printed = String::new();
             let mut last = serde_json::Value::Null;
             let mut calls = 0;

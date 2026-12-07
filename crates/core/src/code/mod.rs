@@ -2,6 +2,8 @@
 //! The core decides which tools a script may call, records each call in
 //! the activity log and keeps the project's secrets out of what comes back.
 
+mod filter;
+
 use std::time::Duration;
 
 use serde_json::Value;
@@ -10,6 +12,8 @@ use crate::Core;
 use crate::agents::{AgentHost, ToolRequest};
 use crate::protocol::agents::ToolCall;
 use crate::services::{BoxFuture, CodeHost, CodeLimits, CodeOutcome, ToolCaller};
+
+pub use filter::{MAX_FILTER, filter_script};
 
 /// Tools a script never calls: they wait for the person (or may ask them
 /// each time), steer the task, or run code themselves. The agent calls
