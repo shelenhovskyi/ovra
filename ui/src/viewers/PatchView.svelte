@@ -279,17 +279,22 @@ const SIGN = { context: " ", added: "+", removed: "-" } as const;
     padding: 0 var(--sp-2);
   }
   /* Where a part of the file starts: a quiet rule, not the raw "@@" line. */
+  /* In a long diff each row is one fixed line tall (Lines draws only those near the screen): the place keeps
+     to it, or its words sink under the next line. Drawn whole, it has room above. */
   .place {
     display: flex;
     gap: var(--sp-2);
     align-items: center;
-    padding: var(--sp-2) var(--sp-2) var(--sp-1);
+    padding: 0 var(--sp-2);
     font-family: var(--font);
     font-size: var(--fs-ui-sm);
     color: var(--text-2);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  :global(.whole) .place {
+    padding: var(--sp-2) var(--sp-2) var(--sp-1);
   }
   .place::after {
     content: "";
