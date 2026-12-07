@@ -26,6 +26,12 @@ on for good, **Just this once** lets only this step run, and **Deny**
 refuses it. Gemini CLI and Codex keep their own asking mode, and their
 questions come to the same card.
 
+Before work that would ask again and again, an agent may propose an
+**agreement**: a short list of what its task may use without asking (a
+folder outside it, a site for its browser, installing its build in the
+simulator, pushing its own branches). **Agree** gives the whole task those
+items at once; the activity log keeps each one.
+
 Whatever the level, an agent in a copy changes only its copy: your folder
 changes when you keep the result.
 
