@@ -14,7 +14,13 @@ use crate::protocol::{ErrorCode, Event, ProtocolError, Response};
 use crate::services::{ToolCaller, ToolRole};
 use crate::{Core, Started};
 
-const DOCS: &str = crate::test_path!("/work/product-docs");
+/// Folders as the person's system writes them: Ovra cleans a folder it is
+/// given to the system's own separators, so `C:/work/x` reads `C:\work\x`.
+const DOCS: &str = if cfg!(windows) {
+    r"C:\work\product-docs"
+} else {
+    "/work/product-docs"
+};
 const TASK: &str = "Add the row subscription_see_other_plans to strings.csv.";
 
 /// The lead of the task in `p1`, and a second project `product-docs`
@@ -291,7 +297,11 @@ async fn only_another_known_project_can_be_named() {
     assert_eq!(hidden.err().map(|e| e.code), Some(ErrorCode::BadRequest));
 }
 
-const BACKEND: &str = crate::test_path!("/work/backend");
+const BACKEND: &str = if cfg!(windows) {
+    r"C:\work\backend"
+} else {
+    "/work/backend"
+};
 
 /// Asks for a task in `project`, answers the first card with Allow and
 /// returns the card and the result.
@@ -466,7 +476,11 @@ async fn a_link_to_another_place_is_refused_and_left_out_of_the_list() {
         projects.clone(),
     )
     .await;
-    let link = crate::test_path!("/work/innocent");
+    let link = if cfg!(windows) {
+        r"C:\work\innocent"
+    } else {
+        "/work/innocent"
+    };
     projects
         .links
         .lock()
