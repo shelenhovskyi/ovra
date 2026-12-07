@@ -24,6 +24,13 @@ pub(crate) struct Nothing {}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct React {
+    emoji: String,
+    words: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ShowImage {
     path: String,
     caption: String,
@@ -549,6 +556,12 @@ pub(crate) async fn call(
                 "{}\nThe person sees it in your conversation and in Reviews.",
                 text(&json!({ "shot": id }))
             ))
+        }
+        "react" => {
+            let React { emoji, words } = parse(arguments)?;
+            core.react(caller, &emoji, words.as_deref())
+                .map_err(failed)?;
+            Ok("Reacted.".to_owned())
         }
         "open_in_ui" => {
             let target = target(parse(arguments)?)?;

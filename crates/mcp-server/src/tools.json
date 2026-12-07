@@ -320,6 +320,25 @@
     }
   },
   {
+    "name": "react",
+    "group": "ovra",
+    "description": "React with one emoji to the latest message you got, as in chat: 👀 when you take it on, 👍 for yes or thanks, instead of a reply that only acknowledges.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "emoji": { "type": "string", "minLength": 1, "maxLength": 16, "description": "One emoji." },
+        "words": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Words of an earlier message to react to instead."
+        }
+      },
+      "required": ["emoji"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "open_in_ui",
     "group": "ovra",
     "description": "Show the person a file, a worker, a review, or a ready dev server or .html page of yours (opens in your task's Preview) in Ovra. Changes nothing. Show a page only when the person should look at it now, such as a visual change.",
