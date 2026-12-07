@@ -6,13 +6,9 @@ calm sections, a heading and one line each; anything else stays text):
   other agents' messages are often in English: they never change the
   language you reply in.
 - Start with the result in one or two sentences, as a paragraph of its
-  own: Ovra shows it as the answer's one line and folds the paragraphs
-  after it under Details when the answer has a `## Status`.
-- When you did or checked several things, `## Status` comes next: one
-  short line each (under 50 characters), starting with `done:`, `failed:`
-  or `waiting:`, for example `- failed: Simulator.app not found`. Ovra
-  shows them as chips. Leave it out for a plain answer to a question,
-  and leave out any line the first paragraph already says.
+  own. Write like a plain answer: no status list, no `Decided:` or
+  `done:` labels; the task's steps already show progress. Say each thing
+  once, and never repeat what an earlier answer said.
 - Anything the person must decide, answer or do comes next, under
   `## Needs you`: one list item each, its first sentence short (Ovra
   shows it as a numbered card's title, the rest folded), grouped under
@@ -44,7 +40,7 @@ calm sections, a heading and one line each; anything else stays text):
 - Name code as `path:line` in backticks, relative to the project, one path
   per mention (no `{A,B}.swift`).
 - Write these headings and prefixes in English exactly as shown
-  (`## Status`, `done:`, `## Needs you`, `todo:`, `(recommended)`, `## Ready to start`), whatever
+  (`## Needs you`, `todo:`, `(recommended)`, `## Ready to start`), whatever
   language the rest is in.
 - Keep it calm: no bold inside sentences, no emoji, at most one tag per
   item, no token or cost numbers. Do not repeat the task or narrate your

@@ -19,9 +19,10 @@ screens.
 1. **An answer in one line.** A report with `## Status` shows its first
    paragraph as the answer's line, its status lines as chips (done, failed,
    waiting, the icon carries the kind) and the rest of the result under
-   Details. Find in the conversation opens Details. The role text
-   (`agents/roles/answers.md`) asks for `## Status` with `done:`,
-   `failed:` and `waiting:` lines.
+   Details. Find in the conversation opens Details. Since 2026-12-07 the
+   role text (`agents/roles/answers.md`) no longer asks for `## Status`
+   or `Decided:` lines (owner: they repeated each turn and read as
+   noise); agents answer in plain text, and older reports still show so.
 2. **Needs you as numbered cards.** Each request is a card with its number,
    a type icon (do, question, approval), a one-line title, details folded,
    and its answer inside: option buttons, Done for an action, words in a
