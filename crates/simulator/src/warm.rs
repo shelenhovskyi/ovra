@@ -79,7 +79,7 @@ impl Warm {
     }
 
     /// Whether the input of `device` is kept warm now.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn keeps(&self, device: &DeviceId) -> bool {
         self.devices
             .lock()

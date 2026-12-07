@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use ovra_core::ext::{Accepted, AcceptedExt};
 use ovra_core::path::RelPath;
 use ovra_core::protocol::ErrorCode;
+#[cfg(unix)]
 use ovra_core::protocol::fs::EntryKind;
 use ovra_core::services::{ExtFolder, Extensions};
 
