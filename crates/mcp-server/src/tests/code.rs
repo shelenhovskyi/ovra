@@ -76,11 +76,8 @@ async fn run_code_passes_its_calls_to_the_tools_and_answers_as_json() {
     let functions = &runs[0].1;
     assert!(functions.iter().any(|f| f == "browser_click"));
     assert!(functions.iter().any(|f| f == "find_api"));
-    assert!(
-        !functions
-            .iter()
-            .any(|f| f == "push" || f.starts_with("term_") || f == "run_code")
-    );
+    assert!(!functions.iter().any(|f| f == "push" || f == "run_code"));
+    assert!(functions.iter().any(|f| f == "run_long"));
 
     // A coordinator has no code tools.
     let lead = server()

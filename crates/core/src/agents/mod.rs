@@ -2324,6 +2324,16 @@ impl AgentHost {
         always: impl FnOnce(Option<&Path>, Option<&SandboxReport>) -> Offer,
         keep_idle: bool,
     ) -> (PermissionAnswer, DecidedBy) {
+        if crate::code::from_code(&self.session) {
+            // A script cannot wait for an answer: the agent makes this
+            // call itself, where the person can see it.
+            let answer = PermissionAnswer::deny(
+                "this call needs the person's answer, which a script cannot wait for; \
+                 make it directly, outside run_code",
+            );
+            let by = DecidedBy::Role;
+            return (self.decided(tool, answer, by.clone()).await, by);
+        }
         let tool = tool.clone();
         let mut idle = false;
         let registered = self.sessions.find(&self.session, |s| {

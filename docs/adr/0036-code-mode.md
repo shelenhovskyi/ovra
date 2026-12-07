@@ -47,3 +47,14 @@ can follow; until then a flaw in the interpreter would run with the
 person's rights there, not in a sandbox.
 The worker holds its memory on every OS (`crates/code-mode/src/memory.rs`),
 the one module of that crate allowed unsafe code.
+
+## Amendment (2026-12-07): what a script may call
+
+The owner chose to let scripts make every call that would pass without a
+card at the task's level (long runs, local database changes, the
+profiler, agent terminals, the debugger). Not callable from code: `ask`,
+`push`, `request_review`, `request_settings_change`, `start_task` and
+`run_code`. Any other call that would put a card to the person is
+refused when it comes to that (`code::from_code`, checked in
+`AgentHost::ask_person_by`), so a script never waits for the person and
+never gets more than the agent's own call would unasked.

@@ -10,38 +10,39 @@ use serde_json::Value;
 
 use crate::Core;
 use crate::agents::{AgentHost, ToolRequest};
-use crate::protocol::agents::ToolCall;
+use crate::protocol::agents::{SessionId, ToolCall};
 use crate::services::{BoxFuture, CodeHost, CodeLimits, CodeOutcome, ToolCaller};
 
 pub use filter::{MAX_FILTER, filter_script};
 
-/// Tools a script never calls: they wait for the person (or may ask them
-/// each time), steer the task, or run code themselves. The agent calls
-/// them directly. Reading a database asks once per database, then not.
-const NOT_FROM_CODE: [&str; 22] = [
+/// Tools a script never calls: they wait for the person by their nature,
+/// end the agent's turn, commit or merge the task's work, steer other
+/// tasks, or run code themselves. The agent calls them directly. Any
+/// other call that would put a card to the person is refused when it
+/// comes to that ([`from_code`]), so a script makes only the calls that
+/// pass unasked at the task's level.
+const NOT_FROM_CODE: [&str; 9] = [
     "ask",
-    "answer",
     "push",
     "commit",
     "merge",
     "request_review",
     "request_settings_change",
     "start_task",
-    "spawn_agent",
-    "stop_agent",
-    "send_message",
     "message_task",
-    "settle_review",
-    "set_steps",
-    "ext_try",
-    "db_exec",
-    "db_restore",
-    "tunnel_open",
-    "desktop_launch",
-    "run_long",
-    "profile_run",
     "run_code",
 ];
+
+tokio::task_local! {
+    /// The session whose script makes the call being run.
+    static FROM_CODE: SessionId;
+}
+
+/// Whether the call being run is one of `session`'s scripts' calls: such
+/// a call may not wait for the person.
+pub(crate) fn from_code(session: &SessionId) -> bool {
+    FROM_CODE.try_with(|s| s == session).unwrap_or(false)
+}
 
 /// How far one script may go.
 const LIMITS: CodeLimits = CodeLimits {
@@ -53,11 +54,9 @@ const LIMITS: CodeLimits = CodeLimits {
 /// The most characters of a result or of printed text an agent gets back.
 const MAX_TEXT: usize = 20_000;
 
-/// Whether a script may call the Ovra tool `name`. Agent terminals ask
-/// outside a sandbox, and the debugger runs the person's program and its
-/// expressions (`docs/specs/debugger.md`), so they are called directly too.
+/// Whether a script may call the Ovra tool `name`.
 pub fn callable_from_code(name: &str) -> bool {
-    !NOT_FROM_CODE.contains(&name) && !name.starts_with("term_") && !name.starts_with("debug_")
+    !NOT_FROM_CODE.contains(&name)
 }
 
 impl Core {
@@ -204,7 +203,11 @@ impl CodeHost for Recording<'_> {
                 self.core.sink(),
             );
             host.decide_from_code(&request).await?;
-            self.host.call(name, arguments).await
+            // Work the call hands to its own tasks (a long run's process
+            // asking for a key later) is not the script's call.
+            FROM_CODE
+                .scope(self.caller.session.clone(), self.host.call(name, arguments))
+                .await
         })
     }
 }

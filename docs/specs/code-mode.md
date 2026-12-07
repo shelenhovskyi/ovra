@@ -48,14 +48,15 @@ Ovra and is refused.
   and the tool's own checks. It is recorded in the activity log as its
   own entry (`mcp__ovra__<tool>`, with the verdict), so the log lists what
   the code did, not only that it ran.
-- Not callable from code: tools that wait for the person or change the
-  task's course (`ask`, `answer`, `push`, `request_review`,
-  `request_settings_change`, `start_task`, `spawn_agent`, `stop_agent`,
-  `send_message`, `settle_review`, `set_steps`), tools that may ask the
-  person on each call (`ext_try`, `db_exec`, `db_restore`, `tunnel_open`;
-  reading a database asks once per database, so it stays), the agent terminals
-  (`term_*`, which ask outside a sandbox), and `run_code`
-  itself. The agent calls those directly.
+- Not callable from code: `ask`, `push`, `request_review`,
+  `request_settings_change`, `start_task` (they wait for the person or
+  end the agent's turn) and `run_code` itself. Every other tool is, but
+  only as far as it goes without a card at the task's level: a call that
+  would ask the person (a command outside the sandbox that no rule
+  allows, a change to a database that asks, a tunnel, a desktop app, an
+  extension draft's first use) is refused at that point with "make it
+  directly", and the refusal is logged. Work a call hands to its own
+  tasks (a long run's process asking for a key later) asks as usual.
 - Images (screenshots) a call returns are kept and sent with the result;
   the script sees a short placeholder for each.
 - The result and printed text are cut to 20,000 characters and the

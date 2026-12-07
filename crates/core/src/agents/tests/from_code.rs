@@ -5,6 +5,7 @@
 use std::sync::Mutex;
 
 use super::*;
+use crate::agents::{AgentHost, ToolRequest};
 use crate::fakes::{FakeCodeRunner, MemoryAudit, MemorySecrets};
 use crate::protocol::agents::SessionId;
 use crate::protocol::audit::{AuditEvent, DecidedBy};
@@ -145,15 +146,15 @@ async fn each_call_reaches_the_host_and_is_logged_as_the_tools_own() {
 }
 
 #[tokio::test]
-async fn tools_that_wait_for_the_person_or_steer_the_task_are_not_given_to_code() {
+async fn tools_that_wait_for_the_person_or_end_the_turn_are_not_given_to_code() {
     let fx = fx().await;
     for name in [
         "ask",
         "push",
-        "spawn_agent",
-        "term_open",
+        "request_review",
+        "request_settings_change",
+        "start_task",
         "run_code",
-        "ext_try",
     ] {
         let outcome = fx.run(&format!("{name} {{}}"), &[name]).await;
         assert_eq!(
@@ -163,9 +164,106 @@ async fn tools_that_wait_for_the_person_or_steer_the_task_are_not_given_to_code(
         );
     }
     assert!(fx.host.calls.lock().is_ok_and(|c| c.is_empty()));
-    assert!(crate::callable_from_code("browser_snapshot"));
-    assert!(!crate::callable_from_code("debug_start"));
-    assert!(!crate::callable_from_code("debug_eval"));
+    // What passes without a card at the task's level is the script's too.
+    for name in [
+        "browser_snapshot",
+        "run_long",
+        "db_exec",
+        "profile_run",
+        "term_open",
+        "debug_eval",
+        "tunnel_open",
+    ] {
+        assert!(crate::callable_from_code(name), "{name}");
+    }
+}
+
+/// A host whose every call puts a card to the person, as a tool that asks
+/// (a command outside the sandbox, a database change, a tunnel) does.
+struct Asking {
+    core: Core,
+}
+
+impl CodeHost for Asking {
+    fn call<'a>(
+        &'a self,
+        name: &'a str,
+        arguments: serde_json::Value,
+    ) -> BoxFuture<'a, Result<serde_json::Value, String>> {
+        Box::pin(async move {
+            let host = AgentHost::new(
+                caller().session,
+                caller().project,
+                self.core.sessions().clone(),
+                self.core.sink(),
+            );
+            let tool = ToolRequest {
+                name: format!("mcp__ovra__{name}"),
+                input: arguments,
+                call: crate::protocol::agents::ToolCall::default(),
+                written: None,
+            };
+            let never = |_: Option<&std::path::Path>, _: Option<&_>| None.into();
+            let answer = host.ask_person(&tool, None, None, never).await;
+            match answer.decision {
+                crate::protocol::permissions::Decision::Allow => Ok(json!("ran")),
+                crate::protocol::permissions::Decision::Deny => {
+                    Err(answer.message.unwrap_or_default())
+                }
+            }
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_call_from_code_that_would_ask_the_person_is_refused_at_once() {
+    let fx = fx().await;
+    let mut rx = fx.core.subscribe();
+    let host = Asking {
+        core: fx.core.clone(),
+    };
+    let outcome = fx
+        .core
+        .run_code(&caller(), "db_exec {}", &names(&["db_exec"]), &host)
+        .await;
+    assert!(
+        outcome
+            .result
+            .as_ref()
+            .is_err_and(|e| e.contains("a script cannot wait for")),
+        "{:?}",
+        outcome.result
+    );
+    // No card was put to the person.
+    while let Ok(event) = rx.try_recv() {
+        assert!(
+            !matches!(event, Event::Permissions(PermissionsEvent::Requested(_))),
+            "{event:?}"
+        );
+    }
+    let logged = fx.logged();
+    assert!(
+        logged.contains(&("mcp__ovra__db_exec".to_owned(), false, DecidedBy::Role)),
+        "{logged:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_agent_s_own_call_still_asks_the_person() {
+    let fx = fx().await;
+    let mut rx = fx.core.subscribe();
+    let host = Asking {
+        core: fx.core.clone(),
+    };
+    // Outside a script the same call waits for the person.
+    let call = host.call("db_exec", json!({}));
+    let waited = tokio::time::timeout(std::time::Duration::from_millis(50), call).await;
+    assert!(waited.is_err(), "{waited:?}");
+    let mut asked = false;
+    while let Ok(event) = rx.try_recv() {
+        asked |= matches!(event, Event::Permissions(PermissionsEvent::Requested(_)));
+    }
+    assert!(asked);
 }
 
 #[tokio::test]
