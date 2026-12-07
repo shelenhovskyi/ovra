@@ -2012,14 +2012,35 @@ pub(super) async fn person_env(
     let Some(core) = core.filter(|_| unsandboxed && agent == AgentKind::Claude) else {
         return env;
     };
-    if switches.keys_proxy_only {
-        return env;
+    if !switches.keys_proxy_only {
+        env.keys = key_variables(core, project).await;
     }
-    let Ok(policy) = ctx.projects.policy(project) else {
-        return env;
+    env
+}
+
+/// The project's keys as their variables, as a Claude session without a
+/// sandbox gets them (`docs/specs/person-env.md`): not a key the person
+/// turned off, a simulator password, or any key while "Keys only through
+/// the proxy" is on (or the settings cannot be read). Its commands that
+/// run outside the sandbox (`run_long`) get the same.
+pub(crate) async fn key_variables(
+    core: &crate::Core,
+    project: &ProjectId,
+) -> Vec<(String, crate::protocol::secrets::SecretValue)> {
+    let store = core.project_store();
+    let proxy_only = store
+        .agent_settings()
+        .map_or(true, |s| s.person_env.keys_proxy_only);
+    let mut keys = Vec::new();
+    if proxy_only {
+        return keys;
+    }
+    let Ok(policy) = store.policy(project) else {
+        return keys;
     };
-    let Ok(bound) = ctx.secrets.list(project) else {
-        return env;
+    let secrets = core.secrets_store();
+    let Ok(bound) = secrets.list(project) else {
+        return keys;
     };
     for secret in bound {
         let Some(variable) = secret.variable.clone() else {
@@ -2032,13 +2053,13 @@ pub(super) async fn person_env(
         if off || secret.simulator {
             continue;
         }
-        let store = core.secrets_store();
+        let store = secrets.clone();
         let (project, name) = (project.clone(), secret.name.clone());
         if let Ok(value) = crate::secrets::blocking(move || store.value(&project, &name)).await {
-            env.keys.push((variable, value));
+            keys.push((variable, value));
         }
     }
-    env
+    keys
 }
 
 /// A session outside the project root (a worker's worktree) loads the

@@ -27,6 +27,16 @@ async fn fx(sandboxed: bool) -> Fx {
 
 /// A session at `access` (the default when `None`) playing `turns`.
 async fn fx_with(sandboxed: bool, access: Option<&str>, turns: Vec<Vec<Step>>) -> Fx {
+    fx_keys(sandboxed, access, turns, None).await
+}
+
+/// [`fx_with`], with the project's keys in `secrets`.
+async fn fx_keys(
+    sandboxed: bool,
+    access: Option<&str>,
+    turns: Vec<Vec<Step>>,
+    secrets: Option<Arc<crate::fakes::MemorySecrets>>,
+) -> Fx {
     let runs = Arc::new(FakeLongRuns::default());
     let agent = ScriptedAgent::new(turns);
     if sandboxed {
@@ -53,8 +63,12 @@ async fn fx_with(sandboxed: bool, access: Option<&str>, turns: Vec<Vec<Step>>) -
         .agents(agent.clone())
         .long_runs(runs.clone())
         .sandbox(sandbox.clone())
-        .data_dir(std::path::PathBuf::from(crate::test_path!("/data")))
-        .build();
+        .data_dir(std::path::PathBuf::from(crate::test_path!("/data")));
+    let core = match secrets {
+        Some(secrets) => core.secrets(secrets),
+        None => core,
+    }
+    .build();
     project(&core).await;
     let mut rx = core.subscribe();
     let mut begin = start("build it");
@@ -182,6 +196,67 @@ async fn a_long_run_the_person_refuses_does_not_start() {
     assert_eq!(err.map(|e| e.code), Some(ErrorCode::Forbidden));
     assert!(started(&fx).is_empty());
     assert!(sessions(&fx.core).await[0].background.is_empty());
+}
+
+/// A store with the GitHub key as `GH_TOKEN` and a simulator password.
+fn keys() -> Arc<crate::fakes::MemorySecrets> {
+    use crate::protocol::secrets::{SecretInfo, SecretValue};
+    use crate::services::Secrets;
+    let secrets = Arc::new(crate::fakes::MemorySecrets::default());
+    let p1 = crate::protocol::projects::ProjectId("p1".into());
+    let key = |name: &str, variable: Option<&str>, simulator: bool| SecretInfo {
+        simulator,
+        name: name.into(),
+        host: "api.github.com".into(),
+        header: "Authorization".into(),
+        prefix: "Bearer ".into(),
+        variable: variable.map(Into::into),
+    };
+    for (info, value) in [
+        (key("github", Some("GH_TOKEN"), false), "ghp_value"),
+        (key("phone", None, true), "pw"),
+    ] {
+        secrets
+            .set(&p1, info, SecretValue::new(value))
+            .unwrap_or_else(|e| panic!("{e}"));
+    }
+    secrets
+}
+
+#[tokio::test]
+async fn a_long_run_outside_the_sandbox_gets_its_agents_keys() {
+    let fx = fx_keys(false, None, vec![vec![]], Some(keys())).await;
+    run_long(&fx.core, "allow")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let (_, line, _) = started(&fx).remove(0);
+    assert_eq!(line.env, [("GH_TOKEN".into(), Some("ghp_value".into()))]);
+}
+
+#[tokio::test]
+async fn keys_kept_to_the_proxy_or_a_sandbox_keep_them_from_a_long_run() {
+    let fx = fx_keys(false, None, vec![vec![]], Some(keys())).await;
+    let switches = crate::protocol::agents::PersonEnvSwitches {
+        hide_env: false,
+        keys_proxy_only: true,
+    };
+    let set = json!({"method": "agents.set_person_env", "params": switches});
+    ok(&fx.core, set).await;
+    run_long(&fx.core, "allow")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(started(&fx).remove(0).1.env.is_empty());
+
+    let boxed = fx_keys(true, None, vec![vec![]], Some(keys())).await;
+    run_long(&boxed.core, "allow")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let (_, line, _) = started(&boxed).remove(0);
+    assert!(
+        line.env.iter().all(|(name, _)| name != "GH_TOKEN"),
+        "{:?}",
+        line.env
+    );
 }
 
 #[tokio::test]

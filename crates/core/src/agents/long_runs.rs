@@ -320,15 +320,26 @@ impl Core {
             },
         };
         let contained = decide(&host, command, description, unwrapped, typed).await?;
-        let line = CommandLine {
-            program: PathBuf::from(SHELL),
-            args: vec!["-c".into(), runs.unwrap_or(command).into()],
-            env: Vec::new(),
-            cwd,
-        };
         // Where the session's commands run in the sandbox, so does this:
         // the agent itself runs in it, or each of its commands is put there.
         let boxed = reported.is_some() || contained.is_some();
+        // Outside it, the keys its agent has as variables, by the same
+        // rules; in it, the netproxy adds them as for the agent.
+        let env = match &spec {
+            Some(spec) if !boxed && spec.agent == AgentKind::Claude => {
+                let keys = super::requests::key_variables(self, &caller.project).await;
+                keys.into_iter()
+                    .map(|(name, value)| (name.into(), Some(value.expose().into())))
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
+        let line = CommandLine {
+            program: PathBuf::from(SHELL),
+            args: vec!["-c".into(), runs.unwrap_or(command).into()],
+            env,
+            cwd,
+        };
         let line = if boxed {
             // A contained command gets the task's grants, as the session's
             // own contained shell call does.

@@ -56,7 +56,11 @@ has a variable name as that variable, set to the key's value. Not:
   Access > Your environment, off by default);
 - a session of another provider, a research session, a coordinator, or
   the Coordinator's quick answers;
-- long runs (`docs/specs/long-runs.md`), which start without them.
+
+The session's own commands that run outside the sandbox (a long run,
+an agent terminal, the debugger) get the same variables by the same rules
+(owner, 2026-12-07); in a sandbox they go through the netproxy as the
+agent's do.
 
 A key with an explicit `UseKey` ask rule goes as a variable too: without
 a netproxy nothing can ask per request.
