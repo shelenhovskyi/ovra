@@ -55,7 +55,11 @@ changes when you keep the result.
   know.
 
 **Activity** in the side panel lists what agents did without asking, and
-what left this computer.
+what left this computer. Steps worth a look come first in a warm box:
+what only Full access or Bypass allowed, refusals and agents without a
+sandbox. Everything else folds into one line you can open; the full log
+and **Save as…** keep every entry. Agents send no usage statistics of
+Claude's own (`DISABLE_TELEMETRY`).
 
 ## Public links
 

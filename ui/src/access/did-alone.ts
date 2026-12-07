@@ -1,8 +1,7 @@
 // "What it did without asking" for one task (docs/specs/redesign-board.md,
 // A4): the calls of its sessions that a rule or its level let through, from
 // the activity log, each with why it did not ask. Prefix rules are named so.
-// The side's Activity tab shows them grouped by that reason, so it is said
-// once, each call as a verb and its input on one line.
+// The side's Activity tab reads them through `outline.ts`.
 
 import { callLine, describe, shortWhen, verbOf, when } from "../audit/describe";
 import type { AuditEntry, PolicyRule } from "../lib/protocol";
@@ -18,6 +17,8 @@ export type DidAlone = {
   full: string;
   /** What it did, as a verb: Ran, Wrote, Read, Searched. */
   verb: string;
+  /** The tool it called (`Read`, `Bash`, `mcp__ovra__claim`). */
+  tool: string;
   input: string | null;
   why: string;
 };
@@ -68,15 +69,9 @@ export function didAlone(entries: AuditEntry[], rules: PolicyRule[] = [], nowMs:
         at: shortWhen(entry.at_ms, nowMs),
         full: when(entry.at_ms),
         verb: verbOf(decided?.tool ?? ""),
+        tool: decided?.tool ?? "",
         input: callLine(decided?.tool ?? "", describe(entry).input) || null,
         why: why(rule, rules),
       };
     });
-}
-
-/** The rows by why they did not ask, each reason once, in the order its newest row comes. */
-export function byReason(rows: DidAlone[]): { why: string; rows: DidAlone[] }[] {
-  const groups = new Map<string, DidAlone[]>();
-  for (const row of rows) groups.set(row.why, [...(groups.get(row.why) ?? []), row]);
-  return [...groups].map(([why, rows]) => ({ why, rows }));
 }

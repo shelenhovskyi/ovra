@@ -14,7 +14,7 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-it("lists what a task did without asking by reason, each call on one line that opens to its whole input", async () => {
+it("puts what Full access allowed in a box, folds the rest into one line, and opens a line to its whole input", async () => {
   const core = new FakePolicyCore();
   core.rules.set("p1", []);
   const long = `make run open=learn scenario=default args="-latency 0" ${"x".repeat(200)}`;
@@ -46,20 +46,22 @@ it("lists what a task did without asking by reason, each call on one line that o
   const app = mount(TestHost, { target, props: { transport, workspace: new Workspace(), did } });
   await settle();
 
-  const groups = [...target.querySelectorAll("section")].map((s) => [
-    s.querySelector("h3")?.textContent,
-    [...s.querySelectorAll(".row")].map((r) => r.querySelector(".verb")?.textContent),
-  ]);
-  expect(groups).toEqual([
-    ["Allowed by Full access2", ["Ran", "Ran"]],
-    ["Its access level allows this1", ["Ran"]],
-  ]);
-  const first = target.querySelectorAll<HTMLButtonElement>(".row")[1];
-  expect(first?.querySelector("code")?.classList.contains("whole")).toBe(false);
+  const look = target.querySelector("section.look");
+  expect(look?.querySelector("h3")?.textContent).toBe("Allowed by Full access");
+  const rows = [...(look?.querySelectorAll<HTMLButtonElement>(".row") ?? [])];
+  expect(rows.map((r) => r.querySelector("code")?.textContent)).toEqual(["ls", long]);
+  const fold = target.querySelector<HTMLButtonElement>(".fold");
+  expect(fold?.textContent?.trim()).toBe("In the project: ran 1 command");
+  expect(fold?.getAttribute("aria-expanded")).toBe("false");
+  fold?.click();
+  flushSync();
+  expect(target.querySelectorAll("section:not(.look) .row:not(.fold)")).toHaveLength(1);
+  const first = rows[1];
+  expect(first?.querySelector(".what")?.classList.contains("whole")).toBe(false);
   first?.click();
   flushSync();
   expect(first?.getAttribute("aria-expanded")).toBe("true");
-  expect(first?.querySelector("code")?.classList.contains("whole")).toBe(true);
+  expect(first?.querySelector(".what")?.classList.contains("whole")).toBe(true);
   // Today's calls show the time only.
   expect(first?.querySelector("time")?.textContent).toMatch(/^\d\d:\d\d$/);
   unmount(app);
@@ -102,7 +104,8 @@ it("names who made each call when a task's parts made them, so the same step twi
   entries = [wrote(1, "s1"), wrote(2, "s1")];
   const again = mount(TestHost, { target, props: { transport, workspace: new Workspace(), did } });
   await settle();
-  expect(target.querySelectorAll(".row")).toHaveLength(2);
+  // The same file written twice by one agent is one line.
+  expect(target.querySelectorAll("section.look .row")).toHaveLength(1);
   expect(target.querySelectorAll("[data-testid=did-alone-who]")).toHaveLength(0);
   unmount(again);
   target.remove();

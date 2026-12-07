@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { callLine, verbOf } from "../audit/describe";
 import type { AuditEntry, DecidedBy, ExtRow, SessionInfo } from "../lib/protocol";
-import { byReason, didAlone } from "./did-alone";
+import { didAlone } from "./did-alone";
 import {
   hereOf,
   inForce,
@@ -283,7 +283,7 @@ describe("what it did without asking", () => {
     expect(didAloneLead(rows.length, true)).toMatch(/^The latest 3 steps .* Older ones are in the activity log\.$/);
   });
 
-  it("says each reason once, over its calls, and each call as a verb and a short time", () => {
+  it("says each call as a verb and a short time", () => {
     const at = (seq: number, rule: string, tool: string, atMs: number): AuditEntry => ({
       seq,
       at_ms: atMs,
@@ -307,10 +307,7 @@ describe("what it did without asking", () => {
       [],
       now,
     );
-    expect(byReason(rows).map((g) => [g.why, g.rows.map((r) => `${r.verb} ${r.at}`)])).toEqual([
-      ["Allowed by Full access", ["Ran 14:35", "Searched 1 Dec 09:05"]],
-      ["Its access level allows this", ["Wrote 14:30"]],
-    ]);
+    expect(rows.map((r) => `${r.verb} ${r.at}`)).toEqual(["Ran 14:35", "Wrote 14:30", "Searched 1 Dec 09:05"]);
     expect(verbOf("mcp__ovra__request_review")).toBe("Used");
     expect(callLine("mcp__ovra__request_review", "Done")).toBe("Ovra: request review: Done");
   });
