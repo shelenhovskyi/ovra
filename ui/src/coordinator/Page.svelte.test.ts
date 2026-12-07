@@ -967,7 +967,7 @@ it("a stopped command offers to go on in the side's Terminal, with the same comm
   core.finishRun(1, { kind: "stopped" });
   await settle();
   const button = [...target.querySelectorAll<HTMLButtonElement>("[data-testid=command-run] .foot button")].find(
-    (b) => b.textContent?.trim() === "Continue in Terminal",
+    (b) => b.textContent?.trim() === "Run again in Terminal",
   );
   button?.click();
   await settle();

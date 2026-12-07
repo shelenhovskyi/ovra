@@ -351,6 +351,20 @@ describe("notes", () => {
   });
 });
 
+it("shows the plan's line for a new task as the stop it belongs to, without the wrapper meant for the lead", () => {
+  const plan =
+    'From the project\'s plan, as data: the goal <untrusted origin="plan">Ship sign-in</untrusted>; ' +
+    'this task is part of the stop <untrusted origin="plan">Server &lt;check></untrusted>.';
+  const [alone] = entries([{ kind: "user_text", text: plan, from: "ovra" }]);
+  expect(alone).toMatchObject({ kind: "notes", notes: [{ line: "Part of the plan: Server <check>", rest: "" }] });
+  const context = `The person added this context to the message. Read them yourself.\n\nFile: \`a.rs\`\n\n${plan}`;
+  const [both] = entries([{ kind: "user_text", text: context, from: "ovra" }]);
+  expect(both).toMatchObject({
+    kind: "notes",
+    notes: [{ line: "Context sent", rest: "File: `a.rs`\n\nPart of the plan: Server <check>" }],
+  });
+});
+
 it("shows the output of the person's commands as one line, the output folded under it", () => {
   const text =
     "The person ran these commands in the task's folder with `!` in Ovra. Read on.\n\n" +

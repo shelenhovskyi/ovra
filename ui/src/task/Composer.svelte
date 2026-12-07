@@ -186,10 +186,10 @@ function onkeydown(event: KeyboardEvent): void {
     </div>
   </form>
   {#if command}
-    <p class="hint" data-testid="command-hint">
+    <p class="hint" data-testid="command-hint" title="Up for earlier commands">
       {task.commandRuns
         ? "Another command of this task runs: stop it or wait for it."
-        : `Runs in this task's folder; ${agent} sees the output with your next message. Up for earlier commands.`}
+        : "Runs in this task's folder."}
     </p>
   {/if}
   {#if task.error}<p class="error" role="alert">{task.error}</p>{/if}

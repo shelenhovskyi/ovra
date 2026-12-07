@@ -244,11 +244,11 @@ export function focus(): void {
   />
   {/if}
   {#if command !== null}
-    <p class="note" data-testid="command-hint" class:alert={commandError !== null} role={commandError ? "alert" : undefined}>
+    <p class="note" data-testid="command-hint" title="Up for earlier commands" class:alert={commandError !== null} role={commandError ? "alert" : undefined}>
       {commandError ??
         (commandRuns
           ? "Another command runs here: stop it or wait for it."
-          : "Runs in the project's folder; the Coordinator sees the output with your next message. Up for earlier commands.")}
+          : "Runs in the project's folder.")}
     </p>
   {:else if blocker}
     <p class="note">

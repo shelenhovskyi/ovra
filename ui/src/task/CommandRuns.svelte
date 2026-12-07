@@ -6,7 +6,7 @@
 // output goes to the agent with the next message and offers Leave it out; in
 // a task, once sent, the transcript shows it as Ovra's note instead, while
 // the Coordinator's conversation keeps the block and says it went.
-// Continue in Terminal runs the same command in the side's Terminal, in the
+// Run again in Terminal runs the same command in the side's Terminal, in the
 // same folder, for what a `!` command cannot do: read the keyboard, or run
 // on. It stands out once a command was stopped or timed out.
 
@@ -110,8 +110,8 @@ const busy = (run: RunInfo): boolean => commands.running(atOf(run));
                 <button
                   type="button"
                   class="btn quiet icon sm"
-                  aria-label="Continue in Terminal"
-                  title="Run it in a terminal, where it can read the keyboard and keep running"
+                  aria-label="Run again in Terminal"
+                  title="Run it again from the start in a terminal, where it can read the keyboard"
                   onclick={() => void inTerminal(run)}><Icon name="terminal" small /></button
                 >
               {/if}
@@ -136,7 +136,7 @@ const busy = (run: RunInfo): boolean => commands.running(atOf(run));
           <div class="foot">
             {#if cutShort(run)}
               <button type="button" class="btn sm" onclick={() => void inTerminal(run)}
-                ><Icon name="terminal" small />Continue in Terminal</button
+                ><Icon name="terminal" small />Run again in Terminal</button
               >
             {/if}
             {#if run.to_agent === "waits"}

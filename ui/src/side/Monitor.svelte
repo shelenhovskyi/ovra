@@ -138,7 +138,7 @@ const DISK_TIP =
       </tbody>
     </table>
   {:else}
-    <p class="empty">Nothing runs and no copies are on disk.</p>
+    <p class="empty">No task runs and no task copies are on disk.</p>
   {/if}
 
   {#if copies?.disk && copies.disk.bytes > 0}

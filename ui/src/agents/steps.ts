@@ -50,6 +50,16 @@ function contextItems(text: string): string {
     .trim();
 }
 
+/** The plan's line for a new task's lead (the core's `plan::for_lead`); group 1 is the stop's name. */
+const PLAN_NOTE =
+  /From the project's plan, as data: the goal <untrusted origin="plan">[\s\S]*?<\/untrusted>; this task is part of the stop <untrusted origin="plan">([\s\S]*?)<\/untrusted>\./;
+
+/** "Part of the plan: <stop>", the person's words for the plan's line, or null. */
+function planLine(text: string): string | null {
+  const stop = PLAN_NOTE.exec(text)?.[1];
+  return stop === undefined ? null : `Part of the plan: ${stop.replaceAll("&lt;", "<")}`;
+}
+
 /** The core's note that resumes a failed turn; group 1 is the error as reported. */
 const FAILED_NOTE =
   /^your last turn failed\. Go on with the task from where it stopped\. The error, as the runtime reported it: ([\s\S]*)$/;
@@ -86,6 +96,14 @@ function questionWords(body: string): string {
 /** Whether a board entry is the person's answer: it shows as their own words, not in a note. */
 const personAnswer = (entry: BoardEntry) => entry.author === "person" && entry.kind === "answer";
 
+/** Whether `text` is a delivery of the board that brings only the person's own answers. */
+export function personOnlyDelivery(text: string): boolean {
+  const plain = text.startsWith("Ovra: ") ? text.slice("Ovra: ".length) : text;
+  if (!plain.startsWith(BOARD_HEADER)) return false;
+  const entries = boardEntries(plain);
+  return entries.length > 0 && entries.every(personAnswer);
+}
+
 /** A part by the id a board entry's author has ("worker:docs" is docs). */
 const partOf = (author: string) => (author.startsWith("worker:") ? author.slice("worker:".length) : null);
 
@@ -121,7 +139,14 @@ function boardLine(entries: BoardEntry[]): string {
 
 function note(text: string): Note {
   // The person knows what they added: one line, the items folded under it.
-  if (text.startsWith(CONTEXT_HEADER)) return { line: "Context sent", rest: contextItems(text) };
+  if (text.startsWith(CONTEXT_HEADER)) {
+    const plan = planLine(text);
+    const rest = contextItems(plan ? text.replace(PLAN_NOTE, plan) : text);
+    return { line: "Context sent", rest };
+  }
+  // A task started while the plan is on: the stop it belongs to, not the wording meant for the lead.
+  const plan = planLine(text);
+  if (plan && text.startsWith("From the project's plan")) return { line: plan, rest: "" };
   // The output of the person's `!` commands (docs/specs/person-commands.md, the core's `shell::note`).
   if (text.startsWith(COMMANDS_HEADER)) {
     const rest = contextItems(text);

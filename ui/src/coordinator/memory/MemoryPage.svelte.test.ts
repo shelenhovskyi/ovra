@@ -131,6 +131,14 @@ it("with a plan, opens on its line: the goal, the stops with now ringed, a stop'
       { title: "Launch", state: "next" },
     ],
   });
+  // Two tasks wait, the first with two requests: two tasks, as the top bar's Needs you counts them.
+  const [one, two] = [core.addSession("p1", "One"), core.addSession("p1", "Two")];
+  for (const [id, session] of [
+    ["q1", one.id],
+    ["q2", one.id],
+    ["q3", two.id],
+  ] as const)
+    core.ask({ id, session, project: "p1", tool: "Bash", input: { command: "ls" }, title: null });
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
@@ -142,6 +150,7 @@ it("with a plan, opens on its line: the goal, the stops with now ringed, a stop'
   await items.find((i) => i.label === "Plan and memory")?.run();
   await settle();
   expect(target.querySelector("[data-testid=centre] h2")?.textContent?.trim()).toBe("Plan");
+  expect(target.querySelector("[data-testid=plan-hands]")?.textContent).toContain("2 tasks wait for you.");
   const view = target.querySelector("[data-testid=plan-view]");
   expect(view?.textContent).toContain("Ship the beta");
   expect(view?.textContent).toContain("Done means: Ten people use it");

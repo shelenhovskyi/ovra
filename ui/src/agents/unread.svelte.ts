@@ -7,6 +7,7 @@
 import { SvelteMap } from "svelte/reactivity";
 import type { CoreEvent, SessionId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
+import { personOnlyDelivery } from "./steps";
 
 const KEY = "ovra.unread";
 /** Sessions kept at most; the ones read longest ago go first. */
@@ -19,6 +20,8 @@ export class UnreadReplies {
   readonly #marks = new SvelteMap<SessionId, Mark>();
   /** Sessions without a mark: the messages before the first one this window saw off screen are not news. */
   readonly #from = new Map<SessionId, number>();
+  /** Sessions whose agent wrote since their last turn ended: a turn that says nothing is no reply. */
+  readonly #spoke = new Set<SessionId>();
   /** Conversations on screen now, by how many places show each. */
   readonly #shown = new Map<SessionId, number>();
 
@@ -70,14 +73,19 @@ export class UnreadReplies {
       return;
     }
     const mark = this.#marks.get(session);
-    if (message.kind === "user_text" && message.from === "person") {
+    // The person's own answer reaches the lead through the board: theirs too.
+    const own =
+      message.kind === "user_text" &&
+      (message.from === "person" || (message.from === "ovra" && personOnlyDelivery(message.text)));
+    if (own) {
       // The person wrote it (from Needs you, a phone): what came before it is not news.
       this.#from.set(session, seq);
       if (mark && mark.replies === 0) this.#set(session, { seen: seq, replies: 0 });
       return;
     }
     if (!this.#from.has(session)) this.#from.set(session, seq - 1);
-    if (message.kind !== "turn_end") return;
+    if (message.kind === "assistant_text") this.#spoke.add(session);
+    if (message.kind !== "turn_end" || !this.#spoke.delete(session)) return;
     const seen = mark?.seen ?? this.#from.get(session) ?? seq - 1;
     this.#set(session, { seen, replies: (mark?.replies ?? 0) + 1 });
   }

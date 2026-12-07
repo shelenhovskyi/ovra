@@ -117,6 +117,11 @@ test("the new window passes axe and keeps the focus along a task, the side and b
     const side = page.getByRole("complementary", { name: "What this task touches" });
     await expect(page.getByTestId("side-tab-changes")).toBeFocused();
     await expectAccessible(page, "with the side open on a task's changes");
+    // Arrows only move along the rail (round 12, KEY-2: each arrow opened its tab, Terminal took the keys).
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByTestId("side-tab-changes")).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ArrowUp");
+    await expect(page.getByTestId("side-tab-changes")).toBeFocused();
 
     // Expanded, the side lies over the window: the focus goes with it, nothing under it is reached; Esc steps back.
     await side.getByRole("button", { name: "Expand the side" }).press("Enter");

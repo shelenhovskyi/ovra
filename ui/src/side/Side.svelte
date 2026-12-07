@@ -426,7 +426,8 @@ function tabKey(event: KeyboardEvent, index: number): void {
   const next = to === undefined ? undefined : tabs[to];
   if (!next) return;
   event.preventDefault();
-  set({ open: true, tab: next.tab, scope: next.scope });
+  // Arrows only move along the rail; Enter or Space opens the tab. Opening on
+  // each arrow started a shell at Terminal and the next keys went into it.
   tabButtons[next.id]?.focus();
 }
 

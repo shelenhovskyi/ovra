@@ -114,6 +114,12 @@ test("the window never scrolls, the list holds still as the side opens and widen
   // Esc with nothing over the window closes the side.
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("side")).toBeHidden();
+  // The list hidden with the side closed: the conversation takes the list's room (it used to shrink to 0 px).
+  await page.getByTestId("layout-list").click();
+  await expect(list).toBeHidden();
+  expect((await at(page.getByTestId("centre-place")))[2]).toBeGreaterThan(1000);
+  await page.getByTestId("layout-list").click();
+  await expect(list).toBeVisible();
   await page.keyboard.press("ControlOrMeta+Shift+P");
   await page.getByRole("combobox", { name: "Type a command" }).fill("Show or hide the side");
   await page.keyboard.press("Enter");

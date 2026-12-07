@@ -749,6 +749,10 @@ $effect(() => {
   .places.no-list > .handle {
     display: none;
   }
+  /* Without the list and its handle in the flow, the centre would fall into the first, 0 px column. */
+  .places.no-list > .centre {
+    grid-column: 3;
+  }
   /* The conversation hidden beside the list: the side takes the centre's room. */
   .centre.no-main > .centre-main,
   .centre.no-main > .handle {

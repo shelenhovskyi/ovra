@@ -8,6 +8,7 @@
 import { agentSessions } from "../../agents/sessions.svelte";
 import type { NotTaken, Plan, Project, Stop } from "../../lib/protocol";
 import { liveNeeds } from "../../needs/live.svelte";
+import { waitingTasks } from "../../needs/queue";
 import { useOvra } from "../../shell/context";
 import { memoryPage } from "./notes.svelte";
 
@@ -29,7 +30,8 @@ let unfolded = $state(false);
 const folded = $derived(!unfolded && done > SHOWN_DONE + 1 ? done - SHOWN_DONE : 0);
 let picked = $state<number | null>(null);
 const shown = $derived(picked ?? (now >= 0 ? now : null));
-const hands = $derived(needs.list.filter((n) => sessions.byId.get(n.lead)?.project === project.id).length);
+// Tasks, as the top bar's Needs you counts them: a task whose parts each ask is one.
+const hands = $derived(waitingTasks(needs.list.filter((n) => sessions.byId.get(n.lead)?.project === project.id)));
 
 function lead(task: string): string | null {
   for (const [session, role] of sessions.roles) if (role.kind === "coordinator" && role.task === task) return session;
@@ -55,7 +57,8 @@ function back(): void {
   {/if}
   {#if hands > 0}
     <p class="hands" data-testid="plan-hands">
-      {hands === 1 ? "1 thing waits for you." : `${hands} things wait for you.`}
+      <span class="warm" aria-hidden="true"></span>
+      {hands === 1 ? "1 task waits for you." : `${hands} tasks wait for you.`}
       <button type="button" class="btn sm" onclick={back}>Show</button>
     </p>
   {/if}
@@ -156,8 +159,16 @@ function back(): void {
     align-items: center;
     gap: var(--gap-ctl);
     padding: var(--sp-2) var(--sp-3);
-    background: var(--waits-fill, var(--s2));
+    background: var(--s2);
     border-radius: var(--r-control);
+  }
+  /* The warm mark Needs you uses; the line itself stays quiet (a solid fill was the loudest thing in the window). */
+  .warm {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    background: var(--waits-fill);
+    border-radius: 50%;
   }
   .line {
     --dot: 14px;

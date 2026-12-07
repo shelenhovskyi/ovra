@@ -1,5 +1,5 @@
 // How other areas open a terminal in a folder (the file tree's "Open in
-// terminal", a `!` command's "Continue in Terminal") or show one the core
+// terminal", a `!` command's "Run again in Terminal") or show one the core
 // opened (a task's "Continue in terminal"): the terminal panel, once
 // mounted, handles the request.
 
