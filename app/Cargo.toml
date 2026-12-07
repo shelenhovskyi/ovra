@@ -17,8 +17,8 @@ name = "ovra"
 path = "src/main.rs"
 
 [build-dependencies]
-tauri-build = { version = "=2.7.6", features = [] }
-sha2 = "=0.10.9"
+tauri-build = { version = "=2.8.0", features = [] }
+sha2 = "=0.11.3"
 
 [dev-dependencies]
 insta.workspace = true
@@ -54,22 +54,22 @@ serde.workspace = true
 serde_json.workspace = true
 # `unstable`: child webviews for extension screens (`src/screens.rs`,
 # `Window::add_child`); covered by the screens' security re-test on upgrade.
-tauri = { version = "=2.12.7", features = ["tray-icon", "image-png", "unstable"] }
-tauri-plugin-dialog = "=2.8.4"
+tauri = { version = "=2.13.0", features = ["tray-icon", "image-png", "unstable"] }
+tauri-plugin-dialog = "=2.9.0"
 # The shortcut that brings Ovra up from any app (`src/outside.rs`).
 tauri-plugin-global-shortcut = "=2.4.1"
 tauri-plugin-notification = "=2.8.1"
 # A second launch brings the running Ovra up and quits (`src/main.rs`).
 tauri-plugin-single-instance = "=2.5.5"
 # Remembers each window's size, place and maximized state between runs.
-tauri-plugin-window-state = "=2.5.0"
+tauri-plugin-window-state = "=2.5.1"
 tokio = { workspace = true, features = ["sync", "time"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Extension screens on WebKitGTK (`src/screens/linux.rs`): their settings,
 # permission requests and place over the main webview. The versions Tauri
 # uses.
-gtk = "=0.18.2"
+gtk = "=0.19.0"
 webkit2gtk = { version = "=2.0.2", features = ["v2_40"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

@@ -10,9 +10,9 @@ publish = false
 [dependencies]
 ovra-core.workspace = true
 globset = "=0.4.22"
-grep-matcher = "=0.1.9"
-grep-regex = "=0.1.14"
-grep-searcher = "=0.1.17"
+grep-matcher = "=0.1.10"
+grep-regex = "=0.1.15"
+grep-searcher = "=0.1.18"
 ignore = "=0.4.35"
 notify = "=8.2.2"
 rand.workspace = true
