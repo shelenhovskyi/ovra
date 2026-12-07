@@ -31,10 +31,10 @@ const keepsPlan = $derived(plans.plan(project.id)?.on ?? false);
 
 const setup = $derived(teams.setup(project.id));
 const own = $derived(setup ? custom(setup) : null);
-/** One control for agents at once: the levels, or Custom with the person's own number under it. */
+/** One control for agents at once: the levels, or Custom with the person's own number under it (said once, in the field). */
 const computers = $derived<readonly Choice<string>[]>([
   ...COMPUTER,
-  ["custom", own === null ? "Custom…" : `Custom: ${own}`, "Your own number of agents at once."],
+  ["custom", own === null ? "Custom…" : "Custom", "Your own number of agents at once."],
 ]);
 /** Custom was picked here: its number field shows before a number of its own was kept. */
 let customOpen = $state(false);

@@ -109,7 +109,7 @@ it("sets the project's pace and the computer's share; a number of the person's o
   await show(core);
   setupPage.open = true;
   await settle();
-  expect(chips("setup-computer-chips")).toEqual(["Light", "Balanced", "Most of it", "[Custom: 5]"]);
+  expect(chips("setup-computer-chips")).toEqual(["Light", "Balanced", "Most of it", "[Custom]"]);
   // One control: the number sits under Computer, not again in More settings.
   expect(target.querySelectorAll("[data-testid=agent-limit]")).toHaveLength(1);
   expect(target.querySelector("[data-testid=setup-more] [data-testid=agent-limit]")).toBeNull();
