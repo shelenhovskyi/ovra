@@ -54,7 +54,7 @@ it("answers an approval and keeps changes in the Coordinator's rows, with the ta
   await settle();
 
   // Compact rows: the word and the task, nothing opened yet.
-  expect(rows()).toEqual(["Upgrade sqlx Wants approval", "Broken build Stopped", "Add slugify Ready for review"]);
+  expect(rows()).toEqual(["Upgrade sqlx Wants approval", "Broken build Failed", "Add slugify Ready for review"]);
 
   // An approval opens in its row, saying where it runs; Allow once answers it there.
   button(row("Upgrade sqlx"), "Upgrade sqlx")?.click();
@@ -75,7 +75,7 @@ it("answers an approval and keeps changes in the Coordinator's rows, with the ta
   expect(workspace.selected).toBe(failed.id);
   workspace.openCoordinator();
   await settle();
-  expect(rows()).toEqual(["Broken build Stopped", "Add slugify Ready for review"]);
+  expect(rows()).toEqual(["Broken build Failed", "Add slugify Ready for review"]);
 
   // Changes: Show changes opens the task with them in the side.
   button(row("Add slugify"), "Add slugify")?.click();

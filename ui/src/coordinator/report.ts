@@ -27,7 +27,7 @@ function groupOf(outcome: Outcome): Group {
 
 /**
  * The row's word, as the task list says it (`kit/status.ts` `word`): a task
- * that failed is Stopped there, its row says why; one with nothing to decide
+ * that failed is Failed there, its row says why; one with nothing to decide
  * is Kept, Discarded or No changes by what the person did with its changes.
  */
 function outcomeWord(outcome: Outcome): Word {
@@ -39,7 +39,7 @@ function outcomeWord(outcome: Outcome): Word {
     case "review":
       return "ready-for-review";
     case "failed":
-      return "stopped";
+      return "failed";
     case "done":
       return doneWord(outcome.decided);
   }
@@ -70,9 +70,7 @@ function alone(title: string, outcome: Outcome): string {
     case "review":
       return `"${title}" is ready for review.`;
     case "failed":
-      return outcome.retried
-        ? `"${title}" stopped: it failed again after I retried it.`
-        : `"${title}" stopped: it failed.`;
+      return outcome.retried ? `"${title}" failed again after I retried it.` : `"${title}" failed.`;
     case "done":
       return `"${title}" is done.`;
   }
@@ -81,7 +79,7 @@ function alone(title: string, outcome: Outcome): string {
 function counts(groups: Record<Group, number>): string {
   const parts: string[] = [];
   if (groups.needs) parts.push(`${groups.needs} need${groups.needs === 1 ? "s" : ""} you`);
-  if (groups.failed) parts.push(`${groups.failed} stopped`);
+  if (groups.failed) parts.push(`${groups.failed} failed`);
   if (groups.done) parts.push(`${groups.done} done`);
   return parts.join(", ");
 }
@@ -139,7 +137,7 @@ export function reportView(
   return { lead, rows, working: [...working] };
 }
 
-/** What the reports since `since` (ms) came to, for "While you were away": "2 done, 1 stopped"; null for none. */
+/** What the reports since `since` (ms) came to, for "While you were away": "2 done, 1 failed"; null for none. */
 export function sinceWords(entries: readonly CoordinatorEntry[], since: number): string | null {
   const tally: Record<Group, number> = { needs: 0, failed: 0, done: 0 };
   let any = false;

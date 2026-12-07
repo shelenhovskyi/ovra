@@ -106,7 +106,7 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   });
   await settle();
   expect(target.querySelectorAll('[data-testid="coordinator-report"]')).toHaveLength(1);
-  expect(rows()).toEqual(["the task , Stopped"]);
+  expect(rows()).toEqual(["the task , Failed"]);
 
   // Asked to go on, it says what continued, and what could not and why.
   core.say("p1", {

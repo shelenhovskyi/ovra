@@ -36,7 +36,7 @@ function wordOf(need: Need): Word {
     case "review":
       return "ready-for-review";
     case "failed":
-      return "stopped";
+      return "failed";
   }
 }
 
