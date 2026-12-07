@@ -80,6 +80,17 @@ unlocked WebKit's 60 fps cap, and about 60 if the cap is back.
   scroll is 17 ms). What a windowed list keeps working: a selection's ends
   stay drawn while it scrolls, and copying a selection over lines that are
   not drawn takes them from the data.
+- **Rows of no fixed height.** The review diff's lines wrap and carry
+  comments, so it draws chunks of 40 lines near the screen
+  (`inbox/chunks.ts`, an IntersectionObserver on the box that scrolls); a
+  chunk far away is an empty box of its last drawn or estimated height. A
+  chunk drawn above the screen moves the scroll by how much it grew, so the
+  diff opts out of the browser's scroll anchoring. WebKit p95 80 to 20 ms.
+- **A reload that redraws everything.** Any file change in the project
+  bumped the review's version and rebuilt its diff from scratch; a prop
+  read like `path={file.file.path}` also re-runs an effect whenever `file`
+  changes, even to the same path. Keep the last result while reloading,
+  reuse what parses the same, and put such props behind a `$derived`.
 - **What makes drawing rows on scroll cheap.** `contain: strict` on the box
   that scrolls, so new rows lay out the list and not the window around it;
   and rows filled with plain DOM (`textContent`) instead of a component per
