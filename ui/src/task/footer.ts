@@ -158,10 +158,14 @@ const flat = (text: string) =>
  * Whether the lead's board question `entry` is the Needs you of its last
  * answer `answer` (the core puts it on the board from there): the
  * conversation shows it with its own answer boxes, so the footer leaves it
- * out rather than ask it twice.
+ * out rather than ask it twice. A question with options, settings or an
+ * action is a card the answer's Needs you leaves out (`OpenTask.asks`):
+ * the footer asks that one, or nothing would.
  */
 export function askedInAnswer(entry: BoardEntry, answer: string | null): boolean {
   if (!answer || entry.author.kind !== "coordinator" || entry.body.kind !== "question") return false;
+  const { options, settings, done } = entry.body;
+  if (options?.length || settings?.length || done) return false;
   const needs = reportSections(answer)?.sections.find((s) => s.needs);
   const asked = flat(entry.body.text);
   return needs !== undefined && asked !== "" && flat(needs.text).includes(asked);

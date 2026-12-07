@@ -102,4 +102,10 @@ describe("askedInAnswer", () => {
     expect(askedInAnswer(ask("Keep the old flag or drop it?", "ovra"), report)).toBe(false);
     expect(askedInAnswer(ask("Keep the old flag or drop it?"), "Done.")).toBe(false);
   });
+
+  it("is never a question with options: the answer leaves that card out, so the footer asks it", () => {
+    const carded = ask("Keep the old flag or drop it?");
+    const options = ["Keep", "Drop"];
+    expect(askedInAnswer({ ...carded, body: { ...carded.body, options } }, report)).toBe(false);
+  });
 });
