@@ -62,10 +62,14 @@ it("opens from the first item of More in place of the conversation, and goes bac
   expect(items[0]?.label).toBe("Set up the Coordinator…");
   // Access for new tasks moved onto the page.
   expect(items.some((i) => i.label.startsWith("Access"))).toBe(false);
+  (document.activeElement as HTMLElement | null)?.blur();
   await items[0]?.run();
   await settle();
+  await new Promise((resolve) => setTimeout(resolve, 0));
   expect(page()).not.toBeNull();
   expect(target.querySelector("#coordinator-dock")).toBeNull();
+  // The focus that left with More's menu is on the way back, not on the page.
+  expect(document.activeElement?.getAttribute("data-testid")).toBe("setup-back");
   // Empty: today's behaviour, Claude plans and does the parts; no check row until a checker exists.
   expect(chips("setup-pace-chips")).toEqual(["Economy", "[Standard]", "Max"]);
   expect(chips("setup-computer-chips")).toEqual(["Light", "[Balanced]", "Most of it", "Custom…"]);
@@ -79,8 +83,11 @@ it("opens from the first item of More in place of the conversation, and goes bac
 
   target.querySelector<HTMLButtonElement>("[data-testid=setup-back]")?.click();
   await settle();
+  await new Promise((resolve) => setTimeout(resolve, 0));
   expect(page()).toBeNull();
   expect(target.querySelector("#coordinator-dock")).not.toBeNull();
+  // Back in the conversation, the message box has the focus.
+  expect(target.querySelector("#coordinator-dock")?.contains(document.activeElement)).toBe(true);
 
   setupPage.open = true;
   await settle();

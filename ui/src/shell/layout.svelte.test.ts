@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { lastShown, layout, shown, togglePart } from "./layout.svelte";
 import { Workspace } from "./workspace.svelte";
 
@@ -51,4 +51,20 @@ it("hiding the conversation with the side closed opens the side, over the window
   togglePart(workspace, "centre");
   expect(parts(workspace)).toEqual([false, true, true]);
   expect(workspace.side.width).toBe("side");
+});
+
+it("puts focus that hiding a part left on the page on the side's open tab", () => {
+  vi.useFakeTimers();
+  const workspace = new Workspace();
+  togglePart(workspace, "side");
+  const side = document.body.appendChild(document.createElement("aside"));
+  side.dataset.testid = "side";
+  side.innerHTML =
+    '<button role="tab" aria-selected="false">Files</button><button role="tab" aria-selected="true">Git</button>';
+  (document.activeElement as HTMLElement | null)?.blur();
+  togglePart(workspace, "centre");
+  vi.runAllTimers();
+  expect(document.activeElement?.textContent).toBe("Git");
+  side.remove();
+  vi.useRealTimers();
 });

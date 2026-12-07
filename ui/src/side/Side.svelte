@@ -18,6 +18,7 @@
 // project's Code sheet, the Git panel, terminals, Preview, servers, the
 // activity log. `dock` is what the overlay shows under a task's changes (the
 // review's decision bar), so the person can decide without stepping back.
+
 import { type Snippet, tick, untrack } from "svelte";
 import DidAlone from "../access/DidAlone.svelte";
 import { agentPrefs } from "../agents/prefs.svelte";
@@ -31,6 +32,7 @@ import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerBoardCommand } from "../keys/board-commands";
 import { formatShortcut, isApple } from "../keys/shortcut";
 import { focusWhenDrawn } from "../kit/drawn";
+import { focusLost } from "../kit/focus-lost";
 import { appear, type Box, reveal } from "../kit/motion";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { inBackground, WORD, WORD_GLYPH, type Word, word, wordStatus } from "../kit/status";
@@ -255,6 +257,17 @@ const folded = $derived.by(() => {
 });
 let doneOpen = $state(false);
 const talkingInfo = $derived(talking ? (sessions.byId.get(talking) ?? null) : null);
+
+/** Back to All parts: the focus goes to the row of the part it came from, not the page. */
+function allParts(): void {
+  const from = talking;
+  sidePick.part = null;
+  setTimeout(() => {
+    if (!focusLost()) return;
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-testid=part-row]")];
+    (rows.find((r) => r.dataset.part === from) ?? rows[0])?.focus();
+  }, 0);
+}
 /** A part waits for the person: the Parts tab carries a warm dot. */
 const partWaits = $derived(parts.some((p) => needsOf(needs.list, p) !== null));
 const scope = $derived<"task" | "project">(opened ? asked : (current?.scope ?? "project"));
@@ -649,7 +662,7 @@ $effect(() => {
 {#snippet partRow(each: SessionId)}
   {@const glyph = WORD_GLYPH[partWord(each)]}
   <li>
-    <button type="button" class="part-row" data-testid="part-row" title={partHover(each)} onclick={() => (sidePick.part = each)}
+    <button type="button" class="part-row" data-testid="part-row" data-part={each} title={partHover(each)} onclick={() => (sidePick.part = each)}
       ><StatusGlyph kind={glyph.kind} still={glyph.still} /><span class="part-name">{partName(each)}</span><span
         class="part-word">{WORD[partWord(each)]}</span
       ></button
@@ -676,7 +689,7 @@ $effect(() => {
 
 {#snippet partBack()}
   <div class="parts back-line">
-    <button type="button" class="btn quiet sm" data-testid="parts-back" onclick={() => (sidePick.part = null)}
+    <button type="button" class="btn quiet sm" data-testid="parts-back" onclick={allParts}
       ><Icon name="chevron-left" small />All parts</button
     >{#if talking}<span class="part-name" title={partHover(talking)}>{partName(talking)}</span>{/if}
   </div>

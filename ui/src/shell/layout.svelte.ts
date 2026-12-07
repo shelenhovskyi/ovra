@@ -9,6 +9,7 @@
 // With the list hidden too, the side lies over the whole window (its `full`
 // width), as its expand button has it.
 
+import { focusLost } from "../kit/focus-lost";
 import type { Workspace } from "./workspace.svelte";
 
 const KEY = "ovra.layout";
@@ -99,4 +100,17 @@ export function togglePart(workspace: Workspace, part: Part): void {
     workspace.setSide({ open: false, width: "side" });
   } else workspace.setSide({ open: true, width: "side" });
   layout.save();
+  // Focus in the part that went lands in what is left, not on the page (KEY-4).
+  setTimeout(() => {
+    if (!focusLost()) return;
+    const places = [
+      "[data-testid=side] [role=tab][aria-selected=true]",
+      "[data-testid=side] [role=tab]",
+      '[aria-current="page"]',
+    ];
+    for (const place of places) {
+      const to = document.querySelector<HTMLElement>(place);
+      if (to) return to.focus();
+    }
+  }, 0);
 }

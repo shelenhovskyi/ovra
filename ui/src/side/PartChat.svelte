@@ -10,6 +10,7 @@ import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
+import { focusLost } from "../kit/focus-lost";
 import type { SessionInfo } from "../lib/protocol";
 import { openReview } from "../review/open-review.svelte";
 import { useOvra } from "../shell/context";
@@ -31,6 +32,14 @@ const root = $derived(role?.kind === "worker" ? role.worktree : (workspace.proje
 const messages = $derived(sessions.transcripts.get(session.id) ?? []);
 
 let footerBox = $state<Footer>();
+// Opened from its row in All parts: the row went, so the focus goes to this part's message box.
+$effect(() => {
+  if (!footerBox) return;
+  const timer = setTimeout(() => {
+    if (focusLost()) void footerBox?.focus();
+  }, 0);
+  return () => clearTimeout(timer);
+});
 // svelte-ignore state_referenced_locally
 const task = openTask(transport, {
   session: () => session,

@@ -35,6 +35,7 @@ import { showCode } from "../code/show";
 import { cards, factsOf } from "../home/cards";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { isApple } from "../keys/shortcut";
+import { focusLost } from "../kit/focus-lost";
 import { rise } from "../kit/motion";
 import NewLine from "../kit/NewLine.svelte";
 import Pulse from "../kit/Pulse.svelte";
@@ -235,6 +236,20 @@ function focusNext(): void {
 
 let talk = $state<HTMLElement>();
 let field = $state<Box>();
+/** Set up or Plan and memory was open: going back gives the message box the focus it left on the body. */
+let pageOpen = false;
+$effect(() => {
+  if (setupPage.open || memoryPage.open) {
+    pageOpen = true;
+    return;
+  }
+  if (!pageOpen) return;
+  pageOpen = false;
+  const timer = setTimeout(() => {
+    if (focusLost()) field?.focus();
+  }, 0);
+  return () => clearTimeout(timer);
+});
 /** The frame's scrolling body. */
 const scroller = $derived(talk?.closest<HTMLElement>('[data-testid="centre-body"]') ?? null);
 

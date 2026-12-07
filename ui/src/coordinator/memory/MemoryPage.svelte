@@ -7,6 +7,7 @@
 import { untrack } from "svelte";
 import { RULES_FILE } from "../../catalog/teach";
 import Centre from "../../centre/Centre.svelte";
+import { takeLostFocus } from "../../kit/focus-lost";
 import UndoLine from "../../kit/UndoLine.svelte";
 import type { MemoryKind, Note, Project } from "../../lib/protocol";
 import { useOvra } from "../../shell/context";
@@ -132,7 +133,7 @@ function key(event: KeyboardEvent): void {
 <div class="memory" bind:this={frame}>
   <Centre label={plan?.on ? "Plan" : "What it remembers"} place="coordinator-memory">
     {#snippet trail()}
-      <button type="button" class="btn quiet sm" data-testid="memory-back" onclick={back}
+      <button type="button" class="btn quiet sm" data-testid="memory-back" onclick={back} {@attach takeLostFocus}
         ><Icon name="chevron-left" small />Coordinator</button
       >
     {/snippet}

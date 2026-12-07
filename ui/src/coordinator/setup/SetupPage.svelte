@@ -6,6 +6,7 @@
 // only what differs. `‹ Coordinator` and Esc go back.
 import { untrack } from "svelte";
 import Centre from "../../centre/Centre.svelte";
+import { focusLost, takeLostFocus } from "../../kit/focus-lost";
 import type { CatalogItem, Listed, Place, Project, Template } from "../../lib/protocol";
 import AgentLimitField from "../../settings/AgentLimitField.svelte";
 import { useOvra } from "../../shell/context";
@@ -43,6 +44,23 @@ const differs = $derived([...(keepsPlan ? ["Keeps a plan"] : []), ...moreDiffers
 
 /** The template in the sheet: a listed one, "new", or none. */
 let sheet = $state<Listed | "new" | null>(null);
+/** What opened the sheet: focus goes back there when it closes, or to Add agent if that row went. */
+let opener: Element | null = null;
+let addAgent = $state<HTMLButtonElement>();
+
+function openSheet(which: Listed | "new"): void {
+  opener = document.activeElement;
+  sheet = which;
+}
+
+function closeSheet(): void {
+  sheet = null;
+  setTimeout(() => {
+    if (!focusLost()) return;
+    const back = opener instanceof HTMLElement && opener.isConnected ? opener : addAgent;
+    back?.focus();
+  }, 0);
+}
 let error = $state<string | null>(null);
 let frame = $state<HTMLElement>();
 let subagents = $state<CatalogItem[]>([]);
@@ -118,7 +136,7 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
 <div class="setup" bind:this={frame}>
   <Centre label="Set up" place="coordinator-setup">
     {#snippet trail()}
-      <button type="button" class="btn quiet sm" data-testid="setup-back" onclick={back}
+      <button type="button" class="btn quiet sm" data-testid="setup-back" onclick={back} {@attach takeLostFocus}
         ><Icon name="chevron-left" small />Coordinator</button
       >
     {/snippet}
@@ -192,7 +210,7 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
                 {#if importable.length > 0}<button type="button" class="btn quiet sm" onclick={() => void useSubagents()}
                     >Use from .claude/agents</button
                   >{/if}
-                <button type="button" class="btn sm" data-testid="setup-add-agent" onclick={() => (sheet = "new")}
+                <button type="button" class="btn sm" data-testid="setup-add-agent" bind:this={addAgent} onclick={() => openSheet("new")}
                   ><Icon name="plus" small />Add agent…</button
                 >
               </span>
@@ -201,7 +219,7 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
               <ul class="agents" data-testid="setup-agents">
                 {#each setup.templates as listed (`${listed.place}/${listed.template.name}`)}
                   <li>
-                    <button type="button" class="agent" class:off={listed.problem} onclick={() => (sheet = listed)}>
+                    <button type="button" class="agent" class:off={listed.problem} onclick={() => openSheet(listed)}>
                       <span class="name">{listed.template.name}</span>
                       <span class="what">{listed.problem ?? summary(listed.template)}</span>
                     </button>
@@ -244,7 +262,7 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
         cloud={setup.cloud ?? false}
         onsave={(place: Place, template: Template) => teams.saveTemplate(project.id, place, template)}
         onremove={(place: Place, name: string) => teams.removeTemplate(project.id, place, name)}
-        onclose={() => (sheet = null)}
+        onclose={closeSheet}
       />
     {/key}
   {/if}
