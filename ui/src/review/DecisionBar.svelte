@@ -20,7 +20,6 @@
 // part kept first (docs/specs/keep-all-parts.md).
 import { tick, untrack } from "svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
-import { stillWorks } from "../agents/status";
 import { updatedText } from "../inbox/behind";
 import { gitWarning, notCopiedHint } from "../inbox/describe";
 import { registerBoardCommand } from "../keys/board-commands";
@@ -100,10 +99,10 @@ $effect(() => {
 const keeps = $derived(review.keeps);
 /**
  * The agent is still at work on these changes: nothing is decided yet, so no
- * bar stands under its Thinking (the core would refuse Keep); for a split
- * task, while any of its parts with changes still works.
+ * bar stands under its Thinking (the core would refuse Keep); nor while
+ * anything else of its task works: its lead or any part, with changes or not.
  */
-const working = $derived(open.some((i) => stillWorks(sessions?.byId.get(i.session))));
+const working = $derived(open.some((i) => sessions?.taskUndecided(i.session) === true));
 const busy = $derived(review.busy);
 const failed = $derived(failedCheck(open));
 /** Keep would throw away a line comment not sent yet: it waits, as for Show changes (owner, 2026-12-05). */

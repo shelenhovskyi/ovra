@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
-import { agentSessions } from "../agents/sessions.svelte";
+import { agentSessions, HAND_MS } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
@@ -77,6 +77,51 @@ it("keeps the composer while the agent still works on its changes, and shows the
   // Keep would be refused while it works: no bar under its Thinking.
   expect(footer.box.kind).toBe("composer");
   core.status("s1", { state: "idle" });
+  expect(footer.box.kind).toBe("decision");
+});
+
+it("keeps the composer while the lead's turn ended but a part works or waits to start, and decides once all are done", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Merge into dev", { state: "idle" });
+  const part = core.addSession("p1", "Menu screens", { state: "queued" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [{ session: part.id, name: "menu", branch: "ovra/t1/menu", worktree: "/wt/t1/menu", kept: null }],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  core.reviews = [review("r1", { session: lead.id })];
+  const sessions = agentSessions(core);
+  await sessions.show("p1");
+  const inbox = reviewInbox(core);
+  await inbox.show("p1");
+  const footer = new SheetFooter(
+    openTask(core, {
+      session: () => sessions.byId.get(lead.id) ?? null,
+      focusReply: async () => undefined,
+      openFile: () => undefined,
+    }),
+    { sessions, approvals: approvalQueue(core), boards: taskBoards(core), inbox, browsers: sessionBrowsers(core) },
+  );
+  // The task is not done: no Ask for changes / Show changes between the lead's turns.
+  expect(footer.box.kind).toBe("composer");
+  expect(sessions.waitsForReview(lead.id)).toBe(false);
+  core.status(part.id, { state: "working" });
+  expect(footer.box.kind).toBe("composer");
+  // The part's end is handed to the lead, whose next turn comes a moment later: no bar in between.
+  vi.useFakeTimers();
+  core.status(part.id, { state: "idle" });
+  expect(footer.box.kind).toBe("composer");
+  core.status(lead.id, { state: "working" });
+  core.status(lead.id, { state: "idle" });
+  expect(footer.box.kind).toBe("decision");
+  // A lead that never takes it up: the bar comes once the hand-over had its time.
+  core.status(part.id, { state: "working" });
+  core.status(part.id, { state: "idle" });
+  expect(footer.box.kind).toBe("composer");
+  vi.advanceTimersByTime(HAND_MS);
   expect(footer.box.kind).toBe("decision");
 });
 

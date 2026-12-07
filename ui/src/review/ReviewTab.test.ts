@@ -65,7 +65,7 @@ describe("a task's Review tab", () => {
   });
 
   it("shows no decision bar while the agent still works on the changes, and Keep's key does nothing", async () => {
-    const sessions = { byId: new Map([["s1", { status: { state: "working" } }]]) } as unknown as AgentSessions;
+    const sessions = { taskUndecided: (id: string) => id === "s1" } as unknown as AgentSessions;
     const { core } = await setup(review("r1"), { tab: false, sessions });
     expect(target.querySelector("[data-testid=review-decision]")).toBeNull();
     press("KeyK", { metaKey: true, ctrlKey: true, shiftKey: true });

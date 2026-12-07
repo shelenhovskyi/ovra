@@ -4,7 +4,6 @@
 // answer there.
 
 import type { AgentSessions } from "../agents/sessions.svelte";
-import { stillWorks } from "../agents/status";
 import type { ApprovalQueue } from "../approvals/queue.svelte";
 import type { TaskBoards } from "../board/boards.svelte";
 import type { SessionBrowsers } from "../browser/browser.svelte";
@@ -53,13 +52,13 @@ export class SheetFooter {
     if (!current) return { kind: "composer" };
     const own = this.#own;
     const { approvals, boards, inbox, sessions } = this.#s;
-    // Changes of an agent still at work wait for no decision: the composer stays until it is done.
-    const waiting = inbox.waiting.filter((i) => !stillWorks(sessions.byId.get(i.session)));
+    // Changes wait for no decision while anything of the task still works, its lead or any part (a part
+    // queued to start too): the task is not done, so the composer stays until it is (needs/queue.ts).
+    const works = sessions.taskUndecided(current.id);
     // A part's changes are decided in the part's own sheet: the task's says which wait there.
-    const first = waiting.find((i) => i.session === current.id);
+    const first = works ? undefined : inbox.waiting.find((i) => i.session === current.id);
     // The parts are kept together: while any of them still works, none waits for Keep all.
-    const all = inbox.waiting.filter((i) => i.session !== current.id && own.has(i.session));
-    const parts = all.some((i) => stillWorks(sessions.byId.get(i.session))) ? [] : all;
+    const parts = works ? [] : inbox.waiting.filter((i) => i.session !== current.id && own.has(i.session));
     const answered = this.#answered?.session === current.id ? this.#answered : null;
     // The lead's report asks its Needs you in the conversation already, with answer boxes.
     const questions = (task.board ? boards.openForPerson(task.board) : []).filter(

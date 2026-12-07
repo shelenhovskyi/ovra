@@ -1204,6 +1204,46 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
                 Step::Say("Report: 33 items in 6 areas, two questions for the designer."),
             ]],
         );
+    // Tasks that start with "Relay" start two parts: a quick one asks for
+    // review at once, a slow one works on a while; the lead's turn ends
+    // between them, so the task is not done until both are in.
+    let relay = ScriptedAgent::new(Vec::new())
+        .for_role(
+            ovra_core::services::ToolRole::Coordinator,
+            vec![
+                vec![
+                    Step::Use {
+                        tool: "mcp__ovra__spawn_agent",
+                        input: serde_json::json!({ "name": "relay-quick", "task": "Relay part: quick" }),
+                    },
+                    Step::Use {
+                        tool: "mcp__ovra__spawn_agent",
+                        input: serde_json::json!({ "name": "relay-slow", "task": "Relay part: slow" }),
+                    },
+                    Step::Say("Two parts are on it."),
+                ],
+                vec![Step::Say("One part is in; I wait for the other.")],
+                vec![Step::Say("Both parts are in.")],
+            ],
+        )
+        .for_role(
+            ovra_core::services::ToolRole::Worker,
+            vec![vec![
+                Step::Use {
+                    tool: "Write",
+                    input: serde_json::json!({ "file_path": "RELAY.md", "content": "relayed\n" }),
+                },
+                Step::Use {
+                    tool: "mcp__ovra__request_review",
+                    input: serde_json::json!({ "summary": "Done: wrote RELAY.md\nChecked: Not checked\nLeft: Nothing" }),
+                },
+            ]],
+        )
+        .writes_files(|path, text| std::fs::write(path, text));
+    let relay_slow = ScriptedAgent::new(Vec::new()).for_role(
+        ovra_core::services::ToolRole::Worker,
+        vec![vec![Step::Wait(3_000), Step::Say("Checked the server.")]],
+    );
     // Tasks that start with "Questions" ask the person two questions on the
     // board and keep working (docs/specs/deferred-questions.md).
     let questions = ScriptedAgent::new(Vec::new()).for_role(
@@ -1328,6 +1368,8 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
         script,
         broken,
         triage,
+        relay,
+        relay_slow,
         questions,
         plan,
         harsh,
@@ -1464,6 +1506,10 @@ struct FakeAgent {
     broken: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Triage", and their part.
     triage: ovra_core::fakes::ScriptedAgent,
+    /// For tasks that start with "Relay", and their quick part.
+    relay: ovra_core::fakes::ScriptedAgent,
+    /// For the slow part of a "Relay" task.
+    relay_slow: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Questions".
     questions: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Plan and ", and their parts.
@@ -1521,6 +1567,12 @@ impl AgentRuntime for FakeAgent {
         }
         if spec.prompt.starts_with("Triage") || spec.prompt.contains("Sort the feedback") {
             return self.triage.start(spec, host);
+        }
+        if spec.prompt.contains("Relay part: slow") {
+            return self.relay_slow.start(spec, host);
+        }
+        if spec.prompt.starts_with("Relay") || spec.prompt.contains("Relay part:") {
+            return self.relay.start(spec, host);
         }
         if spec.prompt.starts_with("Questions") {
             return self.questions.start(spec, host);

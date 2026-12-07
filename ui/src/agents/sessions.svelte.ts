@@ -11,6 +11,7 @@ import type {
   AgentKind,
   AgentMessage,
   AgentModel,
+  AgentStatus,
   Billing,
   ContextItem,
   CoreEvent,
@@ -98,6 +99,9 @@ function modelFor(agent: AgentKind, chosen: Chosen): { model?: AgentModel; level
   return levels ? { levels } : {};
 }
 
+/** How long a lead may take to start the turn a part's ended one hands it (`AgentSessions.taskWorks`). */
+export const HAND_MS = 1_500;
+
 export class AgentSessions {
   /** Coordinators and workers of the projects' tasks. */
   readonly roles = new SvelteMap<SessionId, SessionRole>();
@@ -119,6 +123,13 @@ export class AgentSessions {
   readonly reviews = new SvelteMap<SessionId, ReviewItem>();
   /** Sessions with an item that waits for the person, counted as the inbox counts them. */
   private readonly waitingReview = new SvelteSet<SessionId>();
+  /**
+   * Leads a part's ended turn is told to, until the lead's next turn starts
+   * (at most `HAND_MS`): the part's idle state comes a moment before the
+   * lead's working one, and the task is not done in between.
+   */
+  private readonly handing = new SvelteSet<SessionId>();
+  private readonly handTimers = new Map<SessionId, ReturnType<typeof setTimeout>>();
   /** How many of each loaded project's agents work, of how many may. */
   readonly capacity = new SvelteMap<ProjectId, AgentCapacity>();
   /** What each running session takes of the computer, from the latest `resources.sample`. */
@@ -240,7 +251,47 @@ export class AgentSessions {
    * again and Keep would be refused, so the task is Working, not Ready.
    */
   waitsForReview(id: SessionId): boolean {
-    return this.waitingReview.has(id) && !stillWorks(this.byId.get(id));
+    return this.waitingReview.has(id) && !this.taskWorks(id);
+  }
+
+  /**
+   * Whether anything of `id`'s task still works: its lead or any of its
+   * parts. A task whose lead's turn ended while a part runs, or a part
+   * waits to start, is not done: its changes wait for nobody yet.
+   */
+  taskWorks(id: SessionId): boolean {
+    const lead = this.leadOf(id);
+    return [lead, ...this.workers(lead)].some((s) => stillWorks(this.byId.get(s)));
+  }
+
+  /**
+   * Whether no decision stands for `id`'s task yet: it works ([`taskWorks`]),
+   * or a part's turn just ended and its lead is about to take it up.
+   */
+  taskUndecided(id: SessionId): boolean {
+    return this.handing.has(this.leadOf(id)) || this.taskWorks(id);
+  }
+
+  /** The lead of `id`'s task: its coordinator for a part, else itself. */
+  private leadOf(id: SessionId): SessionId {
+    const role = this.roles.get(id);
+    return role?.kind === "worker" && role.coordinator ? role.coordinator : id;
+  }
+
+  /** A part whose turn ended hands on to its lead ([`handing`]); the lead's next state takes it back. */
+  private hand(session: SessionId, status: AgentStatus): void {
+    if (this.handing.has(session) && status.state !== "idle") this.handing.delete(session);
+    const role = this.roles.get(session);
+    const lead = role?.kind === "worker" ? role.coordinator : null;
+    if (!lead || status.state !== "idle" || !stillWorks(this.byId.get(session))) return;
+    // A lead at work or ended hears of it after its turn, or not at all: nothing to wait for.
+    if (this.byId.get(lead)?.status.state !== "idle") return;
+    this.handing.add(lead);
+    clearTimeout(this.handTimers.get(lead));
+    this.handTimers.set(
+      lead,
+      setTimeout(() => this.handing.delete(lead), HAND_MS),
+    );
   }
 
   /**
@@ -919,6 +970,7 @@ export class AgentSessions {
       if (known) this.byId.set(known.id, { ...known, activity: event.data.activity ?? undefined });
     } else if (event.type === "agents.status") {
       const { session, project, status, since_ms, activity, access } = event.data;
+      this.hand(session, status);
       // Any change of state may change how many work.
       if (this.loaded.has(project)) void this.loadCapacity(project);
       if (status.state !== "working") this.partial.delete(session);
