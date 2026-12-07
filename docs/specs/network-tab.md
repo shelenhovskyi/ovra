@@ -19,6 +19,7 @@ through and each one it refuses, and nothing more.
 
 A side tab named **Network**. It is opt-in like Monitor and appears only
 once the task has made a request. It shows one row per request:
+
 - the time, method, host and path, the status, the size and how long it
   took;
 - a dim **tunnel** row for HTTPS that Ovra does not inspect, with only the
@@ -27,6 +28,7 @@ once the task has made a request. It shows one row per request:
 Filters: All, Failed, Mocked.
 
 Clicking a row opens its headers and body:
+
 - `Authorization`, cookies and other credential headers show as
   `(hidden)`;
 - bodies are kept only for hosts on the task's list (its servers, the
@@ -39,6 +41,7 @@ above the list. Each rule has a switch and is removed with one press.
 ## For agents
 
 These tools are in the `network` group and load on search:
+
 - `net_requests {since?, host?, failed?, limit?}`: the rows, as untrusted
   data.
 - `net_request {id}`: one request in full, with credentials hidden and
