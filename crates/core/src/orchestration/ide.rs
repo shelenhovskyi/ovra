@@ -8,6 +8,7 @@ use crate::agents;
 use crate::path::RelPath;
 use crate::protocol::agents::{AgentMessage, AgentStatus, MessageFrom, SessionId, SessionMode};
 use crate::protocol::board::EntryId;
+use crate::protocol::coordinator::Said;
 use crate::protocol::levels::Level;
 use crate::protocol::orchestration::{OrchestrationEvent, ShowTarget, Step, StepState, Worker};
 use crate::protocol::review::{ReviewId, ReviewItem, ReviewState};
@@ -270,14 +271,40 @@ impl Core {
             });
         }
         let entry = tasks::of_coordinator(self, &caller.session)?;
-        {
+        let done = |steps: &[Step]| steps.iter().filter(|s| s.state == StepState::Done).count();
+        let finished = {
             let state = self.orchestration_state();
             let mut guard = state.lock();
+            let started = guard
+                .coordinator
+                .get(&entry.project)
+                .is_some_and(|c| c.started(&entry.id).is_some());
             let Some(task) = guard.tasks.iter_mut().find(|t| t.id == entry.id) else {
                 return Ok(());
             };
+            let before = done(&task.steps);
+            let now = done(&plan);
+            // The last step's end is the task's report.
+            let finished = (started && now > before && now < plan.len())
+                .then(|| (plan[now - 1].text.clone(), now, plan.len()));
             task.steps = plan;
             state.save(&guard);
+            finished
+        };
+        if let Some((step, done, of)) = finished
+            && super::reports::says_steps(self, &entry.project)
+        {
+            super::coordinator::say(
+                self,
+                &entry.project,
+                Said::Step {
+                    task: entry.id.clone(),
+                    session: entry.coordinator.clone(),
+                    step,
+                    done: u8::try_from(done).unwrap_or(u8::MAX),
+                    of: u8::try_from(of).unwrap_or(u8::MAX),
+                },
+            );
         }
         self.emit(OrchestrationEvent::Changed {
             project: entry.project,

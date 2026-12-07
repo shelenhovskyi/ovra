@@ -191,6 +191,40 @@ pub struct More {
     /// The model of the Coordinator's own answers; `None` is Sonnet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<AgentModel>,
+    #[serde(skip_serializing_if = "is_default")]
+    pub reports: Reports,
+    /// Hours when what can wait waits: news of tasks and questions that
+    /// are not `must_answer` count as read and do not reach the phone; one
+    /// line when they end says what waits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quiet: Option<QuietHours>,
+    /// The person's time zone (IANA name), for the daily report and quiet
+    /// hours; the UI sends its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time_zone: Option<String>,
+}
+
+/// When the Coordinator says how its tasks are going.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reports {
+    /// Also a line each time a task's lead finishes a step.
+    Steps,
+    /// When a task settles, as before.
+    #[default]
+    Ends,
+    /// Reports of finished work count as read; one line a day, at 09:00 or
+    /// when quiet hours end, says what came. What needs the person comes
+    /// at once.
+    Daily,
+}
+
+/// Quiet hours, `HH:MM` each in [`More::time_zone`]; `to` before `from`
+/// spans midnight.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuietHours {
+    pub from: String,
+    pub to: String,
 }
 
 impl More {
@@ -310,6 +344,12 @@ mod tests {
             done_means: vec!["The tests pass".into()],
             after_keep: AfterKeep::Commit,
             model: Some(AgentModel::Opus),
+            reports: Reports::Daily,
+            quiet: Some(QuietHours {
+                from: "22:00".into(),
+                to: "08:00".into(),
+            }),
+            time_zone: Some("Europe/Kyiv".into()),
         };
         insta::assert_json_snapshot!(serde_json::json!({
             "requests": [

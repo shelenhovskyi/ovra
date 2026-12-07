@@ -1,0 +1,32 @@
+---
+source: crates/core/src/protocol/coordinator.rs
+expression: "serde_json::json!([quiet, step, digest])"
+---
+[
+  {
+    "items": [
+      {
+        "outcome": {
+          "state": "review"
+        },
+        "session": "s1",
+        "task": "t1"
+      }
+    ],
+    "kind": "report",
+    "quiet": true
+  },
+  {
+    "done": 2,
+    "kind": "step",
+    "of": 4,
+    "session": "s1",
+    "step": "Add the export button",
+    "task": "t1"
+  },
+  {
+    "kind": "digest",
+    "settled": 3,
+    "waiting": 1
+  }
+]

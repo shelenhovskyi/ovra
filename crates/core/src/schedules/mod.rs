@@ -4,7 +4,7 @@
 //! They are kept in [`AgentSettings`]; a clock task fires the due ones.
 
 mod events;
-mod time;
+pub(crate) mod time;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};

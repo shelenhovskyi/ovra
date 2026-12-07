@@ -7,7 +7,7 @@ use jiff::{Span, Timestamp};
 use crate::protocol::schedules::ScheduleTime;
 
 /// `HH:MM` as hour and minute, if it is a time of day.
-pub(super) fn parse(time: &str) -> Option<(i8, i8)> {
+pub(crate) fn parse(time: &str) -> Option<(i8, i8)> {
     let (h, m) = time.split_once(':')?;
     let digits = |s: &str| s.len() == 2 && s.bytes().all(|b| b.is_ascii_digit());
     if !digits(h) || !digits(m) {
@@ -18,7 +18,7 @@ pub(super) fn parse(time: &str) -> Option<(i8, i8)> {
 }
 
 /// Whether `name` is a time zone the bundled database knows.
-pub(super) fn known_zone(name: &str) -> bool {
+pub(crate) fn known_zone(name: &str) -> bool {
     TimeZone::get(name).is_ok()
 }
 
@@ -53,6 +53,40 @@ pub(super) fn next_after(when: &ScheduleTime, after_ms: u64) -> Option<u64> {
     None
 }
 
+/// The first `time` (`HH:MM`) of any day in `zone` strictly after
+/// `after_ms`, in ms since the Unix epoch.
+pub(crate) fn next_daily(time: &str, zone: &str, after_ms: u64) -> Option<u64> {
+    let every_day = ScheduleTime {
+        days: (1..=7).collect(),
+        time: time.to_owned(),
+        time_zone: zone.to_owned(),
+    };
+    next_after(&every_day, after_ms)
+}
+
+/// Whether `at_ms` falls in `from`..`to` (`HH:MM` in `zone`); `to` before
+/// `from` spans midnight.
+pub(crate) fn within(from: &str, to: &str, zone: &str, at_ms: u64) -> bool {
+    let (Some(from), Some(to), Ok(tz)) = (parse(from), parse(to), TimeZone::get(zone)) else {
+        return false;
+    };
+    let Some(local) = i64::try_from(at_ms)
+        .ok()
+        .and_then(|ms| Timestamp::from_millisecond(ms).ok())
+        .map(|t| t.to_zoned_datetime(tz))
+    else {
+        return false;
+    };
+    let minutes = |(h, m): (i8, i8)| i32::from(h) * 60 + i32::from(m);
+    let now = i32::from(local.hour()) * 60 + i32::from(local.minute());
+    let (from, to) = (minutes(from), minutes(to));
+    if from < to {
+        (from..to).contains(&now)
+    } else {
+        now >= from || now < to
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,6 +106,27 @@ mod tests {
     }
 
     const EVERY_DAY: &[u8] = &[1, 2, 3, 4, 5, 6, 7];
+
+    #[test]
+    fn quiet_hours_over_midnight_hold_in_the_persons_own_zone() {
+        // Kyiv is UTC+2 in winter.
+        let kyiv = "Europe/Kyiv";
+        assert!(within("22:00", "08:00", kyiv, ms("2026-12-07T21:00:00Z")));
+        assert!(within("22:00", "08:00", kyiv, ms("2026-12-07T05:59:00Z")));
+        assert!(!within("22:00", "08:00", kyiv, ms("2026-12-07T06:00:00Z")));
+        assert!(within("13:00", "14:00", kyiv, ms("2026-12-07T11:30:00Z")));
+        assert!(!within("13:00", "14:00", kyiv, ms("2026-12-07T12:00:00Z")));
+        assert!(!within(
+            "13:00",
+            "14:00",
+            "Nowhere/Else",
+            ms("2026-12-07T11:30:00Z")
+        ));
+        assert_eq!(
+            next_daily("09:00", kyiv, ms("2026-12-07T08:00:00Z")),
+            Some(ms("2026-12-08T07:00:00Z"))
+        );
+    }
 
     #[test]
     fn times_of_day_are_two_digits_each() {

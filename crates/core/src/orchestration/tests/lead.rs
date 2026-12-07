@@ -88,7 +88,7 @@ async fn next_report(rx: &mut broadcast::Receiver<Event>) -> (Vec<ReportItem>, V
             Some(Event::Coordinator(CoordinatorEvent::Message {
                 entry: Some(entry), ..
             })) => {
-                if let Said::Report { items, working } = entry.said {
+                if let Said::Report { items, working, .. } = entry.said {
                     return (items, working);
                 }
             }
@@ -1069,4 +1069,125 @@ async fn a_task_still_working_after_the_check_in_hours_is_asked_about_once() {
     tokio::time::sleep(std::time::Duration::from_secs(2 * 60)).await;
     // Only the task that still works; the one that settled is not asked about.
     assert_eq!(check_ins(&core), [(slow, 1)]);
+}
+
+async fn set_more(core: &Core, more: serde_json::Value) {
+    ok(
+        core,
+        json!({"method": "team.set_more", "params": {"project": "p1", "more": more}}),
+    )
+    .await;
+}
+
+fn said(core: &Core) -> Vec<Said> {
+    crate::orchestration::coordinator::entries(core, &ProjectId("p1".into()))
+        .into_iter()
+        .map(|e| e.said)
+        .collect()
+}
+
+async fn unread(core: &Core) -> u32 {
+    match ok(
+        core,
+        json!({"method": "coordinator.history", "params": {"project": "p1"}}),
+    )
+    .await
+    {
+        Response::Coordinator(crate::protocol::coordinator::CoordinatorResponse::History(t)) => {
+            t.unread
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn once_a_day_finished_work_counts_as_read_until_the_days_line() {
+    let (core, _) = core_with(Vec::new()).await;
+    set_more(&core, json!({"reports": "daily", "time_zone": "UTC"})).await;
+    let mut rx = core.subscribe();
+    start(&core, "fix the login").await;
+    next_report(&mut rx).await;
+    assert!(matches!(
+        said(&core).last(),
+        Some(Said::Report { quiet: true, .. })
+    ));
+    // Only the Started line is news.
+    assert_eq!(unread(&core).await, 1);
+
+    // The day's line comes at 09:00 in the person's zone, once.
+    tokio::time::advance(std::time::Duration::from_secs(25 * 3600)).await;
+    while !said(&core).iter().any(|s| matches!(s, Said::Digest { .. })) {
+        tokio::task::yield_now().await;
+    }
+    let digests: Vec<Said> = said(&core)
+        .into_iter()
+        .filter(|s| matches!(s, Said::Digest { .. }))
+        .collect();
+    assert_eq!(
+        digests,
+        [Said::Digest {
+            settled: 1,
+            waiting: 0
+        }]
+    );
+    assert_eq!(unread(&core).await, 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn in_quiet_hours_a_report_waits_for_their_end() {
+    let (core, _) = core_with(Vec::new()).await;
+    // Quiet from a minute ago to two minutes on, in UTC.
+    let minute = crate::agents::now_ms() / 60_000 % (24 * 60);
+    let hhmm = |m: u64| format!("{:02}:{:02}", m / 60 % 24, m % 60);
+    set_more(
+        &core,
+        json!({"quiet": {"from": hhmm(minute + 24 * 60 - 1), "to": hhmm(minute + 2)},
+            "time_zone": "UTC"}),
+    )
+    .await;
+    assert!(core.quiet_hours(&ProjectId("p1".into())));
+    let mut rx = core.subscribe();
+    start(&core, "fix the login").await;
+    next_report(&mut rx).await;
+    assert!(matches!(
+        said(&core).last(),
+        Some(Said::Report { quiet: true, .. })
+    ));
+    tokio::time::advance(std::time::Duration::from_secs(3 * 60)).await;
+    while !said(&core).iter().any(|s| matches!(s, Said::Digest { .. })) {
+        tokio::task::yield_now().await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_step_the_lead_finishes_is_said_but_not_the_last() {
+    let (core, _) = core_with(vec![(vec!["steps"], vec![vec![Step::Wait(3_600_000)]])]).await;
+    set_more(&core, json!({"reports": "steps"})).await;
+    let lead = start(&core, "steps please").await;
+    let caller = caller(&lead.0, ToolRole::Coordinator);
+    let steps = [
+        "Read the code".to_owned(),
+        "Fix it".to_owned(),
+        "Test it".to_owned(),
+    ];
+    let set = |current| core.set_steps(&caller, &steps, current);
+    set(0).unwrap_or_else(|e| panic!("{e}"));
+    set(1).unwrap_or_else(|e| panic!("{e}"));
+    // The same plan again says nothing new; the last step is the report's.
+    set(1).unwrap_or_else(|e| panic!("{e}"));
+    set(3).unwrap_or_else(|e| panic!("{e}"));
+    let said_steps: Vec<Said> = said(&core)
+        .into_iter()
+        .filter(|s| matches!(s, Said::Step { .. }))
+        .collect();
+    assert_eq!(
+        said_steps,
+        [Said::Step {
+            task: crate::protocol::orchestration::TaskId("t1".into()),
+            session: lead,
+            step: "Read the code".into(),
+            done: 1,
+            of: 3
+        }]
+    );
 }

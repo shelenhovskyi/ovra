@@ -38,6 +38,8 @@ struct Inner {
     /// The hold running for a project, by its number.
     timers: BTreeMap<ProjectId, u64>,
     timers_made: u64,
+    /// Projects whose digest of quiet reports is due ([`super::reports`]).
+    digests: BTreeSet<ProjectId>,
     /// What each task was last reported as, until it works again; an
     /// approval or a question until it settles another way.
     reported: BTreeMap<TaskId, Outcome>,
@@ -554,10 +556,30 @@ fn flush(core: &Core, project: &ProjectId, working: Vec<SessionId>) {
     let settled = items
         .iter()
         .any(|i| !matches!(i.outcome, Outcome::Approval | Outcome::Question));
-    coordinator::say(core, project, Said::Report { items, working });
+    let quiet = super::reports::waits(core, project, &items);
+    coordinator::say(
+        core,
+        project,
+        Said::Report {
+            items,
+            working,
+            quiet,
+        },
+    );
     if settled {
         super::follow::after_report(core, project);
     }
+}
+
+/// Marks `project`'s digest as due; `false` when it already was.
+pub(super) fn arm_digest(core: &Core, project: &ProjectId) -> bool {
+    let lead = &core.orchestration_state().lead;
+    lead.with(|i| i.digests.insert(project.clone()))
+}
+
+pub(super) fn disarm_digest(core: &Core, project: &ProjectId) {
+    let lead = &core.orchestration_state().lead;
+    lead.with(|i| i.digests.remove(project));
 }
 
 /// Whether the Coordinator may go on with the failed `session` by itself:

@@ -464,6 +464,23 @@ fn checked_more(mut more: More) -> Result<More> {
     if let Some(name) = &more.at_limit {
         check_name(name)?;
     }
+    if let Some(zone) = &more.time_zone
+        && !crate::schedules::time::known_zone(zone)
+    {
+        return Err(bad("an unknown time zone"));
+    }
+    if let Some(quiet) = &more.quiet {
+        let (from, to) = (
+            crate::schedules::time::parse(&quiet.from),
+            crate::schedules::time::parse(&quiet.to),
+        );
+        if from.is_none() || to.is_none() || from == to {
+            return Err(bad("quiet hours are two times of day apart, as HH:MM"));
+        }
+        if more.time_zone.is_none() {
+            return Err(bad("quiet hours need the person's time zone"));
+        }
+    }
     if more.done_means.len() > MAX_DONE {
         return Err(bad(format!("at most {MAX_DONE} lines of what done means")));
     }

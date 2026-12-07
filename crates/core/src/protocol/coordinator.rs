@@ -59,6 +59,10 @@ pub enum Said {
         items: Vec<ReportItem>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         working: Vec<SessionId>,
+        /// More settings held it back (daily reports, quiet hours): it
+        /// counts as read, and the next [`Said::Digest`] names it.
+        #[serde(default, skip_serializing_if = "is_false")]
+        quiet: bool,
     },
     /// The person's line `reply_to` was passed on, unchanged, to
     /// `session` of the running task `task`: its lead or one of its parts.
@@ -122,6 +126,19 @@ pub enum Said {
         session: SessionId,
         hours: u8,
     },
+    /// The lead of a task the Coordinator started finished step `done` of
+    /// `of` (More settings, "Reports: Each step"): `step` is its text, as
+    /// the lead wrote it.
+    Step {
+        task: TaskId,
+        session: SessionId,
+        step: String,
+        done: u8,
+        of: u8,
+    },
+    /// Once a day, or when quiet hours end: `settled` tasks were reported
+    /// quietly since the last one, `waiting` of them need the person.
+    Digest { settled: u32, waiting: u32 },
 }
 
 /// A project's plan (ADR 0034, `docs/specs/plan-and-memory.md`): kept in
@@ -276,6 +293,7 @@ impl Said {
     /// what they decided themselves (ADHD-3).
     pub(crate) fn is_news(&self) -> bool {
         match self {
+            Self::Report { quiet: true, .. } => false,
             Self::Report { items, .. } => !items.iter().all(|i| i.by_you),
             // Said beside the reply that brings the news.
             Self::Remembered { .. } | Self::Planned { .. } => false,
@@ -292,7 +310,9 @@ impl Said {
             | Self::Fresh
             | Self::Remembered { .. }
             | Self::Planned { .. }
-            | Self::CheckIn { .. } => None,
+            | Self::CheckIn { .. }
+            | Self::Step { .. }
+            | Self::Digest { .. } => None,
             Self::Reply { reply_to, .. }
             | Self::Started { reply_to, .. }
             | Self::NotStarted { reply_to, .. }
@@ -321,6 +341,10 @@ pub struct Thread {
     /// epoch; 0 before they ever did.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub read_at_ms: u64,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 fn is_zero(n: &u64) -> bool {
@@ -550,6 +574,7 @@ mod tests {
                     },
                 ],
                 working: vec![SessionId("s7".into())],
+                quiet: false,
             },
         };
         let forwarded = Entry {
@@ -700,6 +725,34 @@ mod tests {
     }
 
     #[test]
+    fn report_lines_wire_format_is_stable() {
+        let quiet = Said::Report {
+            items: vec![ReportItem {
+                task: TaskId("t1".into()),
+                session: SessionId("s1".into()),
+                outcome: Outcome::Review,
+                text: None,
+                kept: Vec::new(),
+                by_you: false,
+            }],
+            working: Vec::new(),
+            quiet: true,
+        };
+        let step = Said::Step {
+            task: TaskId("t1".into()),
+            session: SessionId("s1".into()),
+            step: "Add the export button".into(),
+            done: 2,
+            of: 4,
+        };
+        let digest = Said::Digest {
+            settled: 3,
+            waiting: 1,
+        };
+        insta::assert_json_snapshot!(serde_json::json!([quiet, step, digest]));
+    }
+
+    #[test]
     fn notes_wire_format_is_stable() {
         let project = ProjectId("p1".into());
         let note = Note {
@@ -758,12 +811,21 @@ mod tests {
             kept: Vec::new(),
             by_you,
         };
-        let report = |items| Said::Report {
+        let report = |items, quiet| Said::Report {
             items,
             working: Vec::new(),
+            quiet,
         };
-        assert!(!report(vec![item(true)]).is_news());
-        assert!(report(vec![item(true), item(false)]).is_news());
+        assert!(!report(vec![item(true)], false).is_news());
+        assert!(report(vec![item(true), item(false)], false).is_news());
+        assert!(!report(vec![item(false)], true).is_news());
+        assert!(
+            Said::Digest {
+                settled: 2,
+                waiting: 1
+            }
+            .is_news()
+        );
         assert!(!Said::Fresh.is_news());
     }
 }

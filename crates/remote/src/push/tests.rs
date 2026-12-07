@@ -127,7 +127,13 @@ fn setup(away: &Phone, here: &Phone) -> Setup {
     let core = Core::new("test");
     let vapid = Arc::new(Vapid::load_or_create(dir.path()).expect("vapid"));
     let stop = CancellationToken::new();
-    tokio::spawn(run(shared.clone(), core.subscribe(), vapid, stop.clone()));
+    tokio::spawn(run(
+        shared.clone(),
+        core.clone(),
+        core.subscribe(),
+        vapid,
+        stop.clone(),
+    ));
     Setup {
         _dir: dir,
         shared,
@@ -422,8 +428,13 @@ fn a_review_request_pushes_its_own_kind() {
         project: ProjectId("p".into()),
         id: ReviewId("r1".into()),
     });
-    assert_eq!(kind_of(&requested), Some(Kind::Review));
+    assert_eq!(kind_of(&requested, &loud), Some(Kind::Review));
     assert_eq!(Kind::Review.as_str(), "review");
+}
+
+/// No project in quiet hours.
+fn loud(_: &ProjectId) -> bool {
+    false
 }
 
 #[test]
@@ -446,12 +457,28 @@ fn a_question_for_the_person_pushes_and_other_board_entries_do_not() {
         choices: Box::default(),
     };
     assert_eq!(
-        kind_of(&entry(asked(Recipient::Person))),
+        kind_of(&entry(asked(Recipient::Person)), &loud),
         Some(Kind::Question)
     );
     assert_eq!(Kind::Question.as_str(), "question");
-    assert_eq!(kind_of(&entry(asked(Recipient::Coordinator))), None);
-    assert_eq!(kind_of(&entry(EntryBody::Note { text: "x".into() })), None);
+    assert_eq!(kind_of(&entry(asked(Recipient::Coordinator)), &loud), None);
+    assert_eq!(
+        kind_of(&entry(EntryBody::Note { text: "x".into() }), &loud),
+        None
+    );
+    // In the project's quiet hours only a question that must be answered
+    // pushes.
+    let quiet = |_: &ProjectId| true;
+    assert_eq!(kind_of(&entry(asked(Recipient::Person)), &quiet), None);
+    let must = EntryBody::Question {
+        to: Recipient::Person,
+        text: "Delete the branch?".into(),
+        choices: Box::new(ovra_core::protocol::board::Choices {
+            must_answer: true,
+            ..Default::default()
+        }),
+    };
+    assert_eq!(kind_of(&entry(must), &quiet), Some(Kind::Question));
 }
 
 #[test]
@@ -462,7 +489,7 @@ fn review_changes_do_not_push() {
         project: ProjectId("p".into()),
         id: ReviewId("r1".into()),
     });
-    assert_eq!(kind_of(&changed), None);
+    assert_eq!(kind_of(&changed, &loud), None);
     let working = Event::Agents(AgentsEvent::Status {
         session: SessionId("s".into()),
         project: ProjectId("p".into()),
@@ -471,7 +498,7 @@ fn review_changes_do_not_push() {
         activity: None,
         access: None,
     });
-    assert_eq!(kind_of(&working), None);
+    assert_eq!(kind_of(&working, &loud), None);
 }
 
 #[test]
@@ -531,12 +558,15 @@ fn every_kind_of_push_is_the_same_size() {
 
 #[test]
 fn a_card_answered_on_the_computer_only_never_pushes() {
-    assert_eq!(kind_of(&permission_requested()), Some(Kind::Approval));
+    assert_eq!(
+        kind_of(&permission_requested(), &loud),
+        Some(Kind::Approval)
+    );
     let draft = serde_json::from_value(json!({
         "id": "p2", "session": "s1", "project": "pr1", "tool": "mcp__ovra__ext_try",
         "input": {}, "title": "Hello (draft) wants to",
     }))
     .expect("request");
     let draft = Event::Permissions(PermissionsEvent::Requested(Box::new(draft)));
-    assert_eq!(kind_of(&draft), None);
+    assert_eq!(kind_of(&draft, &loud), None);
 }

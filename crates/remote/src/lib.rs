@@ -387,6 +387,7 @@ impl RemoteAccess for RemoteServer {
         server::spawn(self.shared.clone(), listener, tls, stop.clone());
         tokio::spawn(push::run(
             self.shared.clone(),
+            core.clone(),
             core.subscribe(),
             vapid,
             stop.clone(),

@@ -35,6 +35,7 @@ mod prepare;
 mod publish;
 mod push;
 mod ready;
+mod reports;
 mod repos;
 mod restart;
 mod results;

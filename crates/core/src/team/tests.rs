@@ -550,7 +550,7 @@ fn a_cloud_template_only_builds() {
 
 #[tokio::test]
 async fn more_settings_are_kept_per_project_and_checked() {
-    use crate::protocol::team::{AfterKeep, More};
+    use crate::protocol::team::{AfterKeep, More, QuietHours};
     let (core, project, _) = fixture(&[]).await;
     let more = More {
         leave_for_me: Some(20),
@@ -559,6 +559,7 @@ async fn more_settings_are_kept_per_project_and_checked() {
         after_keep: AfterKeep::Commit,
         model: Some(AgentModel::Opus),
         at_limit: Some("builder".into()),
+        ..More::default()
     };
     let set = |more: More| TeamRequest::SetMore {
         project: project.clone(),
@@ -590,6 +591,34 @@ async fn more_settings_are_kept_per_project_and_checked() {
         },
         More {
             at_limit: Some("../x".into()),
+            ..More::default()
+        },
+        More {
+            time_zone: Some("Mars/Base".into()),
+            ..More::default()
+        },
+        // Quiet hours need a time zone, and two times apart.
+        More {
+            quiet: Some(QuietHours {
+                from: "22:00".into(),
+                to: "08:00".into(),
+            }),
+            ..More::default()
+        },
+        More {
+            quiet: Some(QuietHours {
+                from: "22:00".into(),
+                to: "22:00".into(),
+            }),
+            time_zone: Some("Europe/Kyiv".into()),
+            ..More::default()
+        },
+        More {
+            quiet: Some(QuietHours {
+                from: "9pm".into(),
+                to: "08:00".into(),
+            }),
+            time_zone: Some("Europe/Kyiv".into()),
             ..More::default()
         },
     ] {

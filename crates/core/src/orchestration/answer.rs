@@ -1295,7 +1295,7 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
         Said::Proposed { .. } => {
             "Coordinator: offered to start a task for it; it waits for the person's yes".to_owned()
         }
-        Said::Report { items, working } => {
+        Said::Report { items, working, .. } => {
             let mut said = "Coordinator: reported".to_owned();
             for item in items {
                 let title = labels_title(core, &item.task);
@@ -1370,6 +1370,27 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
                 .find(session, |s| s.info().title)
                 .unwrap_or_default();
             format!("Coordinator: asked whether \"{title}\" goes on after {hours} hours")
+        }
+        Said::Step {
+            session,
+            step,
+            done,
+            of,
+            ..
+        } => {
+            let title = core
+                .sessions()
+                .find(session, |s| s.info().title)
+                .unwrap_or_default();
+            format!(
+                "Coordinator: \"{title}\" finished step {done} of {of}: {}",
+                untrusted("agent", step)
+            )
+        }
+        Said::Digest { settled, waiting } => {
+            format!(
+                "Coordinator: said {settled} tasks settled quietly, {waiting} wait for the person"
+            )
         }
         // Notes go to a new conversation in `<notes>`, as they are now.
         Said::Fresh | Said::Remembered { .. } => return None,

@@ -20,6 +20,7 @@ use ovra_core::protocol::Event;
 use ovra_core::protocol::agents::{AgentStatus, AgentsEvent};
 use ovra_core::protocol::board::{BoardEvent, EntryBody, Recipient};
 use ovra_core::protocol::permissions::PermissionsEvent;
+use ovra_core::protocol::projects::ProjectId;
 use ovra_core::protocol::review::ReviewEvent;
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
@@ -127,8 +128,9 @@ impl Kind {
 /// question for the person on a task's board. The per-kind throttle makes a
 /// burst of questions one push.
 /// `review.changed` does not push: it comes for every file change, Keep and
-/// Discard too.
-fn kind_of(event: &Event) -> Option<Kind> {
+/// Discard too. In a project's quiet hours (`quiet`), only a question
+/// marked `must_answer` pushes.
+fn kind_of(event: &Event, quiet: &dyn Fn(&ProjectId) -> bool) -> Option<Kind> {
     match event {
         // A card the phone cannot answer is not pushed to it.
         Event::Permissions(PermissionsEvent::Requested(r)) if ovra_core::desktop_only(r) => None,
@@ -138,17 +140,14 @@ fn kind_of(event: &Event) -> Option<Kind> {
             status: AgentStatus::Failed { .. },
             ..
         }) => Some(Kind::Failed),
-        Event::Board(BoardEvent::Changed { entry, .. })
-            if matches!(
-                entry.body,
-                EntryBody::Question {
-                    to: Recipient::Person,
-                    ..
-                }
-            ) =>
-        {
-            Some(Kind::Question)
-        }
+        Event::Board(BoardEvent::Changed { entry, project, .. }) => match &entry.body {
+            EntryBody::Question {
+                to: Recipient::Person,
+                choices,
+                ..
+            } if choices.must_answer || !quiet(project) => Some(Kind::Question),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -234,6 +233,7 @@ struct Held {
 /// meanwhile.
 pub(crate) async fn run(
     shared: Arc<Shared>,
+    core: Core,
     mut events: broadcast::Receiver<Event>,
     vapid: Arc<Vapid>,
     stop: CancellationToken,
@@ -257,7 +257,7 @@ pub(crate) async fn run(
                 None => return,
             },
         };
-        let Some(kind) = kind_of(&event) else {
+        let Some(kind) = kind_of(&event, &|p| core.quiet_hours(p)) else {
             continue;
         };
         let (now, now_ms) = (Instant::now(), crate::now_ms());
