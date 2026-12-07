@@ -654,9 +654,10 @@ pub(crate) mod tests {
         }
         // The rules start on a line of their own after the role's text.
         assert!(WORKER_PROMPT.contains(".\n\nHow to write what the person reads"));
-        // A task's coordinator says its choices in plain words, with no
-        // `Decided:` label (owner, 2026-12-07).
-        assert!(!COORDINATOR_PROMPT.contains("`Decided:`"));
+        // Agents answer as a plain agent would: no `Decided:` or Status
+        // labels (owner, 2026-12-07).
+        assert!(COORDINATOR_PROMPT.contains("no status list, no `Decided:`"));
+        assert!(!COORDINATOR_PROMPT.contains("## Status"));
     }
 
     #[test]
