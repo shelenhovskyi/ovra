@@ -3,9 +3,9 @@
 // ran on the work dir's databases, newest first, each with its result. The
 // person runs a statement of their own from the field (never checked: they
 // are the person); a snapshot line has Undo, which puts that copy back.
-import { plainError } from "../kit/plain-error";
 import UndoLine from "../kit/UndoLine.svelte";
 import type { DbEntry, DbHistory, DbInfo, ProjectId, SessionId } from "../lib/protocol";
+import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
 import { canUndo, cell, dbName, resultLine, SHOWN_ROWS, snapshotText } from "./data";
 import { timeOf } from "./logs";
@@ -51,15 +51,25 @@ async function run(): Promise<void> {
   if (!db || !text || running) return;
   running = true;
   error = null;
+  const last = history.entries[0]?.n ?? -1;
+  let failed: string | null = null;
   try {
     await transport.call({ method: "db.run", params: { ...where, db, sql: text } });
     sql = "";
   } catch (e) {
-    error = plainError(e instanceof Error ? e.message : String(e));
+    failed = said(e);
   } finally {
     running = false;
     await load();
   }
+  // A statement the database refused is in the list with its error: said once, there.
+  const newest = history.entries[0];
+  error = failed && !(newest && newest.n > last && newest.error) ? failed : null;
+}
+
+/** The core's own words, without its error code in front. */
+function said(e: unknown): string {
+  return e instanceof CoreError ? e.error.message : e instanceof Error ? e.message : String(e);
 }
 
 async function undo(entry: DbEntry): Promise<void> {
@@ -69,7 +79,7 @@ async function undo(entry: DbEntry): Promise<void> {
   try {
     await transport.call({ method: "db.restore", params: { ...where, snapshot: entry.snapshot } });
   } catch (e) {
-    error = plainError(e instanceof Error ? e.message : String(e));
+    error = said(e);
   } finally {
     undoing = false;
     await load();
@@ -174,12 +184,23 @@ const many = $derived(dbs.length > 1);
     gap: var(--gap-ctl);
     align-items: flex-end;
   }
+  /* A field as in the other panes: a grey box, no browser border. */
   .ask textarea {
     flex: 1;
     min-width: 12rem;
+    padding: var(--sp-2) var(--sp-3);
+    color: var(--text);
     font-family: var(--mono);
     font-size: 12px;
+    background: var(--s3);
+    border: 0;
+    border-radius: var(--r-control);
     resize: vertical;
+  }
+  @media (forced-colors: active) {
+    .ask textarea {
+      border: 1px solid ButtonText;
+    }
   }
   .none,
   .note {
