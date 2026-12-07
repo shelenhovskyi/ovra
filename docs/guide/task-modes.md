@@ -77,6 +77,10 @@ work. Both are on its More menu, and you can correct them.
 
 ## Things to know
 
+- When a task needs work in another repository (a backend, a shared docs
+  repository), its agent starts a task there itself: it opens the folder
+  as a project after your Allow (none at Bypass). That task shows under
+  the one that started it, and its answer goes back to it.
 - Every agent uses your own plan with its provider. Usage and limits are
   shown only when you turn them on in Settings.
 - Settings > **Extras** has more, all off until you turn them on: several
