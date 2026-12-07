@@ -55,6 +55,19 @@ $effect(() => {
   };
 });
 
+/** Each entry with a key of its own: its label, numbered when it repeats; a separator by the item before it. */
+function keyed(entries: (MenuItem | "separator")[]): { entry: MenuItem | "separator"; key: string }[] {
+  const seen = new Map<string, number>();
+  let before = "";
+  return entries.map((entry) => {
+    const name = entry === "separator" ? `separator after ${before}` : entry.label;
+    if (entry !== "separator") before = entry.label;
+    const n = (seen.get(name) ?? 0) + 1;
+    seen.set(name, n);
+    return { entry, key: n === 1 ? name : `${name} (${n})` };
+  });
+}
+
 /** The item as it reads now: its `alt` variant while Alt is held. */
 function current(item: MenuItem): { label: string; run: () => void | Promise<void> } {
   return altHeld && item.alt ? item.alt : item;
@@ -113,7 +126,9 @@ function shown(keys: string): string {
     onkeydown={onKeydown}
     oncontextmenu={(event) => event.preventDefault()}
   >
-    {#each open.entries as entry, index (index)}
+    <!-- Keyed by what each item is, not where: an item the list drops while the menu is open takes its
+         button along, so a click aimed at it never runs the item that moved up into its place. -->
+    {#each keyed(open.entries) as { entry, key } (key)}
       {#if entry === "separator"}
         <div class="separator" role="separator"></div>
       {:else}

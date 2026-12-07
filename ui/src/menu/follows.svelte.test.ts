@@ -31,3 +31,22 @@ it("an open menu made from a function follows what it returns", () => {
   document.querySelector<HTMLButtonElement>("[role=menuitem]")?.click();
   expect(undo).toHaveBeenCalledOnce();
 });
+
+it("an item the list drops takes its button with it: what was under the pointer never turns into another item", () => {
+  app = mount(ContextMenu, { target: document.body });
+  const state = $state({ kept: true });
+  const access = vi.fn();
+  openContextMenu({ x: 0, y: 0 }, () => [
+    state.kept && { label: "Undo Keep", run: vi.fn() },
+    { label: "Access", run: access },
+  ]);
+  flushSync();
+  const undo = document.querySelector<HTMLButtonElement>("[role=menuitem]");
+  expect(undo?.textContent?.trim()).toBe("Undo Keep");
+
+  state.kept = false;
+  flushSync();
+  expect(undo?.isConnected).toBe(false);
+  undo?.click();
+  expect(access).not.toHaveBeenCalled();
+});
