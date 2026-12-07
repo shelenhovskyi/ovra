@@ -337,8 +337,8 @@ async fn folder_push(core: &Core, entry: &review::Entry) -> Result<String> {
     let (Some(branch), Some(head)) = (status.branch.clone(), status.head.clone()) else {
         return Err(conflict("the project folder is on no branch"));
     };
-    // Only the Keep's own commit goes out, and only while it is still the
-    // branch's head: nothing the person committed or switched to since.
+    // The branch goes out only while the Keep's commit is its head: nothing
+    // the person committed or switched to since.
     let kept = entry.wants.as_ref().and_then(|w| w.committed.clone());
     let Some(kept) = kept else {
         return Err(conflict(
@@ -448,16 +448,20 @@ async fn folder_push(core: &Core, entry: &review::Entry) -> Result<String> {
 
 /// The card lists the paths one a line: none may fake or turn a row.
 fn card_safe(deltas: &[crate::services::Delta]) -> Result<()> {
-    if let Some(d) = deltas.iter().find(|d| {
-        std::iter::once(&d.path).chain(d.from.as_ref()).any(|p| {
-            p.chars()
-                .any(|c| c == '\n' || c == '\t' || crate::untrusted::hides_text(c))
-        })
-    }) {
+    names_safe(
+        deltas
+            .iter()
+            .flat_map(|d| std::iter::once(&d.path).chain(d.from.as_ref())),
+    )
+}
+
+/// Refuses a name with a line break, a tab or hidden text in it.
+pub(super) fn names_safe<'a>(names: impl IntoIterator<Item = &'a String>) -> Result<()> {
+    let bad = |c: char| c == '\n' || c == '\r' || c == '\t' || crate::untrusted::hides_text(c);
+    if let Some(name) = names.into_iter().find(|n| n.chars().any(bad)) {
         return Err(forbidden(format!(
-            "the push holds a file whose name has control or text-direction characters ({:?}); \
-             rename it, or ask for review",
-            d.path
+            "a file name has control or text-direction characters ({name:?}); \
+             rename it, or ask for review"
         )));
     }
     Ok(())

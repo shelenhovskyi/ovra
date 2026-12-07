@@ -123,15 +123,19 @@ pub(crate) fn commit_resolved(root: &Path, resolve: &Resolve, stop: &AtomicBool)
             entries.push_str(&format!("0 {}\t{path}\0", "0".repeat(40)));
             continue;
         };
-        // A plain file, as in the merge; a link only where the merge had
-        // one: a resolution never makes a link into the person's folder.
-        let was = entry(root, tree, path)?.map(|(m, _)| m);
-        let plain = matches!(mode.as_str(), "100644" | "100755");
-        if !plain && !(mode == "120000" && was.as_deref() == Some("120000")) {
-            return Err(conflict(format!(
-                "{path} is not a plain file in the resolved worktree"
-            )));
-        }
+        // A plain file keeps the merge's mode (a resolution never makes a
+        // file runnable); a link only as the merge had it, same target.
+        let was = entry(root, tree, path)?;
+        let mode = match (mode.as_str(), &was) {
+            ("100644" | "100755", Some((m, _))) if m == "100755" => "100755",
+            ("100644" | "100755", _) => "100644",
+            ("120000", Some((m, before))) if m == "120000" && *before == id => "120000",
+            _ => {
+                return Err(conflict(format!(
+                    "{path} is not a plain file in the resolved worktree"
+                )));
+            }
+        };
         let text = Git::new(root, "cat-file").args(["blob", &id]).run()?;
         if marked(&text) {
             still.push(path.to_owned());
@@ -207,6 +211,12 @@ pub(crate) fn advance(root: &Path, branch: &str, old: &str, new: &str) -> Result
         Some(path) if same(&path, &top) => {
             // The person's own checkout: git keeps their uncommitted
             // changes, or refuses before it touches a file.
+            let on = Git::new(root, "symbolic-ref").args(["-q", "HEAD"]).text();
+            if on.ok().as_deref() != Some(name.as_str()) {
+                return Err(conflict(format!(
+                    "the project folder left {branch} meanwhile; nothing changed"
+                )));
+            }
             let out = Git::without_hooks(root, "merge")
                 .args(["--ff-only", "--no-autostash", "--no-stat", "--quiet", new])
                 .output()?;

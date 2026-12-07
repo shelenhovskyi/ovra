@@ -143,6 +143,8 @@ fn item_root(core: &Core, id: &ReviewId) -> Result<(review::Entry, PathBuf)> {
 /// repository) and its project's root.
 pub(super) fn worker_item(core: &Core, id: &ReviewId) -> Result<(review::Entry, Worker, PathBuf)> {
     let (entry, root) = item_root(core, id)?;
+    // A merge's marked files in the worktree are never published.
+    review::no_merge_waits(&entry)?;
     let worker = core
         .orchestration_state()
         .lock()

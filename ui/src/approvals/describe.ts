@@ -88,7 +88,10 @@ export function describeTool(
           text: `Ovra makes a merge commit with your git and moves ${into} to it. The activity log keeps where ${into} was.`,
         },
       ];
-      if (resolved.length > 0) details.push({ label: "resolved by the agent", text: resolved.join("\n") });
+      const guarded = (input as { protected?: unknown }).protected === true;
+      const label = guarded ? "files" : "resolved by the agent";
+      if (resolved.length > 0) details.push({ label, text: resolved.join("\n") });
+      if (guarded) details.push({ label: "protected", text: "Some of these files run as you or set up your tools." });
       return { action: `Merge ${from} into ${into}`, object: "", details };
     }
   }

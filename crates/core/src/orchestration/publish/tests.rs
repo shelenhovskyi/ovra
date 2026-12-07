@@ -60,21 +60,55 @@ pub(crate) async fn fx_with_projects(
     sandbox: Option<crate::protocol::agents::SandboxReport>,
     projects: Arc<MemoryProjects>,
 ) -> Fx {
+    fx_full("test", turns, sandbox, projects, None).await
+}
+
+/// As [`fx_in`], with `git` as the project's git service.
+pub(crate) async fn fx_git(
+    turns: Vec<Vec<Step>>,
+    sandbox: Option<crate::protocol::agents::SandboxReport>,
+    git: Option<Arc<dyn crate::services::GitService>>,
+) -> Fx {
+    fx_mode("test", turns, sandbox, git).await
+}
+
+/// As [`fx_git`], with the core in `mode` (`test`, `remote`, ...).
+pub(crate) async fn fx_mode(
+    mode: &str,
+    turns: Vec<Vec<Step>>,
+    sandbox: Option<crate::protocol::agents::SandboxReport>,
+    git: Option<Arc<dyn crate::services::GitService>>,
+) -> Fx {
+    let projects = Arc::new(MemoryProjects::default());
+    fx_full(mode, turns, sandbox, projects, git).await
+}
+
+async fn fx_full(
+    mode: &str,
+    turns: Vec<Vec<Step>>,
+    sandbox: Option<crate::protocol::agents::SandboxReport>,
+    projects: Arc<MemoryProjects>,
+    git: Option<Arc<dyn crate::services::GitService>>,
+) -> Fx {
     let agent = Arc::new(ScriptedAgent::new(turns));
     *lock(&agent.sandbox) = sandbox;
     let wt = Arc::new(MemoryWorktrees::default());
     wt.put(ROOT, "a.rs", "one\n");
     let forge = Arc::new(MemoryForge::default());
     let audit = Arc::new(MemoryAudit::default());
-    let core = Core::builder("test")
+    let core = Core::builder(mode)
         .projects(projects)
         .fs(Arc::new(MemoryFs::default()))
         .agents(agent)
         .worktrees(wt.clone())
         .worktrees_dir(PathBuf::from(WORKTREES))
         .forge(forge.clone())
-        .audit(audit.clone())
-        .build();
+        .audit(audit.clone());
+    let core = match git {
+        Some(git) => core.git(git),
+        None => core,
+    }
+    .build();
     ok(
         &core,
         json!({"method": "projects.add", "params": {"root": ROOT}}),

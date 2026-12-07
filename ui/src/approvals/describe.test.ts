@@ -72,6 +72,12 @@ describe("describeTool", () => {
     const merge = describeTool("Merge", { from: "feature/x", into: "dev", files: ["a.swift"] }, { kind: "other" });
     expect(merge.action).toBe("Merge feature/x into dev");
     expect(merge.details.map((d) => d.label)).toEqual(["what happens", "resolved by the agent"]);
+    const hooks = describeTool(
+      "Merge",
+      { from: "a", into: "main", files: [".envrc"], protected: true },
+      { kind: "other" },
+    );
+    expect(hooks.details.map((d) => d.label)).toContain("protected");
   });
 
   it("cuts long one-line actions", () => {

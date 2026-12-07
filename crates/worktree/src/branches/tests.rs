@@ -153,8 +153,23 @@ async fn conflicts_resolved_in_a_worktree_make_the_merge_commit() {
         ok(std::fs::remove_file(wt.join("a.txt")));
     }
     put(&wt, "a.txt", "dev and feature\n2\n3\n4\n5\n6\n");
+    // A name that would end an index record is never committed.
+    let snapshot = ok(w.snapshot(wt.clone()).await);
+    let mut bad = resolve(snapshot);
+    bad.paths = vec![ok(RelPath::parse("a.txt\nb.txt"))];
+    let refused = w.commit_resolved(root.clone(), bad).await;
+    assert_eq!(refused.map_err(|e| e.code), Err(ErrorCode::Conflict));
+    // A resolution never makes a file runnable.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let runnable = std::fs::Permissions::from_mode(0o755);
+        ok(std::fs::set_permissions(wt.join("a.txt"), runnable));
+    }
     let snapshot = ok(w.snapshot(wt.clone()).await);
     let commit = ok(w.commit_resolved(root.clone(), resolve(snapshot)).await);
+    let listed = git(root, &["ls-tree", &commit, "a.txt"]);
+    assert!(listed.starts_with("100644 "), "{listed}");
     let show = |what: &str| git(root, &["show", &format!("{commit}:{what}")]);
     assert_eq!(
         (show("a.txt"), show("f.txt"), show("b.txt")),

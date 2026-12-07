@@ -104,13 +104,14 @@ async fn merge(core: &Core, caller: &ToolCaller, args: MergeArgs) -> Result<Merg
     match found.outcome {
         MergeOutcome::UpToDate => Ok(MergeDone::UpToDate),
         MergeOutcome::Commit(commit) => {
-            allowed(core, caller, &from, &into, &[]).await?;
+            checked(core, caller, &from, &into, (&found.into, &commit), &[]).await?;
             land(core, &entry, &from, &into, &found.into, &commit).await?;
             Ok(MergeDone::Merged { commit })
         }
         MergeOutcome::Conflicts {
             tree, conflicts, ..
         } => {
+            push::names_safe(&conflicts)?;
             let paths = rel_paths(&conflicts)?;
             if let Some(p) = conflicts
                 .iter()
@@ -184,7 +185,6 @@ async fn resolved(
         )));
     }
     let snapshot = worktrees.snapshot(entry.workspace.dir.clone()).await?;
-    allowed(core, caller, from, into, &waiting.paths).await?;
     let resolve = Resolve {
         tree: waiting.tree.clone(),
         resolved: snapshot,
@@ -193,6 +193,8 @@ async fn resolved(
         message: waiting.message.clone(),
     };
     let commit = worktrees.commit_resolved(root, resolve).await?;
+    let heads = (waiting.into_head.as_str(), commit.as_str());
+    checked(core, caller, from, into, heads, &waiting.paths).await?;
     land(core, entry, from, into, &waiting.into_head, &commit).await?;
     put_back(core, entry, &waiting).await?;
     Ok(MergeDone::Merged { commit })
@@ -244,11 +246,39 @@ async fn land(
     Ok(())
 }
 
-/// A task copy's branch (`ovra/...`), local or as a remote has it.
+/// A task copy's branch (`ovra/...`), local or as a remote has it,
+/// in any case: refs are case-blind on macOS and Windows.
 fn agents_branch(name: &str) -> bool {
-    let mut parts = name.split('/');
-    let first = parts.next();
-    first == Some("ovra") || parts.next() == Some("ovra")
+    name.split('/')
+        .any(|part| part.eq_ignore_ascii_case("ovra"))
+}
+
+/// What the merge commit `heads.1` changes on `into` (at `heads.0`): its
+/// file names must be safe for a card, and a protected file among them
+/// asks the person at every level but Bypass.
+async fn checked(
+    core: &Core,
+    caller: &ToolCaller,
+    from: &str,
+    into: &str,
+    heads: (&str, &str),
+    conflicts: &[String],
+) -> Result<()> {
+    let root = core.root(&caller.project)?;
+    let (old, new) = (heads.0.to_owned(), heads.1.to_owned());
+    let deltas = core.worktrees().diff(root, old, new).await?;
+    let names = deltas
+        .iter()
+        .flat_map(|d| std::iter::once(&d.path).chain(d.from.as_ref()));
+    push::names_safe(names)?;
+    let protected: Vec<String> = deltas
+        .iter()
+        .filter(|d| crate::protected::changes(&d.path, d.from.as_deref()))
+        .map(|d| d.path.clone())
+        .collect();
+    let mut files = conflicts.to_vec();
+    files.extend(protected.iter().filter(|p| !conflicts.contains(p)).cloned());
+    allowed(core, caller, from, into, &files, !protected.is_empty()).await
 }
 
 /// Goes on at the levels where nothing routine asks; at Ask first and
@@ -259,20 +289,23 @@ async fn allowed(
     from: &str,
     into: &str,
     files: &[String],
+    protected: bool,
 ) -> Result<()> {
     let access = core
         .sessions()
         .find(&caller.session, |s| s.info().access)
         .map_err(|_| conflict("the session ended"))?;
     // On a remote machine the person is not at the folder: every merge asks.
+    // A protected file (startup scripts, hooks, settings) asks unless at Bypass.
     let asks = core.on_remote_machine()
+        || (protected && access != Some(AccessLevel::Bypass))
         || matches!(
             access,
             None | Some(AccessLevel::AskFirst | AccessLevel::EditFiles)
         );
     let tool = ToolRequest {
         name: MERGE_TOOL.to_owned(),
-        input: serde_json::json!({ "from": from, "into": into, "files": files }),
+        input: serde_json::json!({ "from": from, "into": into, "files": files, "protected": protected }),
         call: ToolCall::default(),
         written: None,
     };

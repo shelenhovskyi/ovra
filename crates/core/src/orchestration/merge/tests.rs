@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use super::super::publish::tests::{Fx, call, dir, fx_in, lock, ok};
+use super::super::publish::tests::{Fx, call, dir, fx_mode, lock, ok};
 use crate::fakes::Step;
 use crate::protocol::Event;
 use crate::protocol::agents::SessionId;
@@ -28,18 +28,41 @@ fn args(resolved: bool) -> MergeArgs {
     }
 }
 
-/// A worker `w` at `level`, with branches `dev` (`d1`) and `feature`
-/// (`f1`) in the project, and `outcomes` for what git finds.
+/// A worker `w` at `level`, with branches `dev` and `feature` in the
+/// project (their heads are fake commits), and `outcomes` for what git
+/// finds.
 async fn fx(level: &str, outcomes: Vec<MergeOutcome>) -> Fx {
-    let f = fx_in(vec![vec![Step::Say("done")]], None).await;
+    fx_on("test", level, outcomes).await
+}
+
+async fn fx_on(mode: &str, level: &str, outcomes: Vec<MergeOutcome>) -> Fx {
+    let f = fx_mode(mode, vec![vec![Step::Say("done")]], None, None).await;
     let set = json!({"method": "agents.set_access", "params": {"session": "s2", "level": level}});
     ok(&f.core, set).await;
+    let dev = commit(&f, &[("a.rs", "one\n")]).await;
+    let feature = commit(&f, &[("a.rs", "one\n"), ("f.rs", "f\n")]).await;
     let mut branches = lock(&f.wt.branches);
-    branches.insert("dev".into(), "d1".into());
-    branches.insert("feature".into(), "f1".into());
+    branches.insert("dev".into(), dev);
+    branches.insert("feature".into(), feature);
     drop(branches);
     lock(&f.wt.merge_outcomes).extend(outcomes);
     f
+}
+
+/// A fake commit holding `files`.
+async fn commit(f: &Fx, files: &[(&str, &str)]) -> String {
+    let n = COMMITS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let at = format!("/commit/{n}");
+    for (path, text) in files {
+        f.wt.put(at.as_str(), path, text);
+    }
+    f.wt.snapshot(at.into()).await.unwrap_or_default()
+}
+
+static COMMITS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn dev(f: &Fx) -> String {
+    lock(&f.wt.branches).get("dev").cloned().unwrap_or_default()
 }
 
 async fn merge(f: &Fx, resolved: bool) -> Result<MergeDone, ProtocolError> {
@@ -67,27 +90,30 @@ fn merged_events(f: &Fx) -> Vec<(String, String, String)> {
 
 #[tokio::test]
 async fn a_clean_merge_moves_the_branch_without_a_card_at_auto() {
-    let f = fx("auto", vec![MergeOutcome::Commit("m1".into())]).await;
+    let f = fx("auto", Vec::new()).await;
+    let (d1, merged) = (
+        dev(&f),
+        commit(&f, &[("a.rs", "one\n"), ("f.rs", "f\n")]).await,
+    );
+    lock(&f.wt.merge_outcomes).push_back(MergeOutcome::Commit(merged.clone()));
     let done = merge(&f, false).await;
     assert_eq!(
         done.ok(),
         Some(MergeDone::Merged {
-            commit: "m1".into()
+            commit: merged.clone()
         })
     );
     assert_eq!(
         *lock(&f.wt.advanced),
-        [("dev".to_owned(), "d1".to_owned(), "m1".to_owned())]
+        [("dev".to_owned(), d1.clone(), merged.clone())]
     );
-    assert_eq!(
-        merged_events(&f),
-        [("dev".into(), "d1".into(), "m1".into())]
-    );
+    assert_eq!(merged_events(&f), [("dev".into(), d1, merged)]);
     // Merged already: nothing moves.
     assert_eq!(merge(&f, false).await.ok(), Some(MergeDone::UpToDate));
     // The person's changes in the way: nothing merged, and the agent hears why.
     *lock(&f.wt.refuse_advance) = Some("your local changes would be overwritten".into());
-    lock(&f.wt.merge_outcomes).push_back(MergeOutcome::Commit("m2".into()));
+    let again = commit(&f, &[("a.rs", "two\n")]).await;
+    lock(&f.wt.merge_outcomes).push_back(MergeOutcome::Commit(again));
     let refused = merge(&f, false).await.map_err(|e| (e.code, e.message));
     let Err((ErrorCode::Conflict, why)) = refused else {
         panic!("{refused:?}");
@@ -100,8 +126,8 @@ async fn conflicts_wait_in_the_worktree_until_the_worker_resolves_them() {
     // The merged tree: the project's files with markers in a.rs.
     let marked = "<<<<<<< dev\ndev\n=======\nfeature\n>>>>>>> feature\n";
     let f = fx("work_alone", Vec::new()).await;
-    f.wt.put("/merged", "a.rs", marked);
-    let tree = f.wt.snapshot("/merged".into()).await.unwrap_or_default();
+    let d1 = dev(&f);
+    let tree = commit(&f, &[("a.rs", marked), ("f.rs", "f\n")]).await;
     lock(&f.wt.merge_outcomes).push_back(MergeOutcome::Conflicts {
         tree,
         conflicts: vec!["a.rs".into()],
@@ -130,7 +156,7 @@ async fn conflicts_wait_in_the_worktree_until_the_worker_resolves_them() {
     };
     assert_eq!(
         *lock(&f.wt.advanced),
-        [("dev".to_owned(), "d1".to_owned(), commit.clone())]
+        [("dev".to_owned(), d1, commit.clone())]
     );
     // The worktree is back as it was: the merge left the worker no work.
     assert_eq!(
@@ -143,7 +169,9 @@ async fn conflicts_wait_in_the_worktree_until_the_worker_resolves_them() {
 
 #[tokio::test]
 async fn at_edit_files_the_person_allows_each_merge() {
-    let f = fx("edit_files", vec![MergeOutcome::Commit("m1".into())]).await;
+    let f = fx("edit_files", Vec::new()).await;
+    let merged = commit(&f, &[("a.rs", "one\n"), ("f.rs", "f\n")]).await;
+    lock(&f.wt.merge_outcomes).push_back(MergeOutcome::Commit(merged));
     let mut rx = f.core.subscribe();
     let core = f.core.clone();
     let merging = tokio::spawn(async move { core.merge_branches(&worker(), args(false)).await });
@@ -176,10 +204,12 @@ async fn at_edit_files_the_person_allows_each_merge() {
 
 #[tokio::test]
 async fn agents_branches_and_protected_conflicts_are_never_merged() {
-    let f = fx("auto", vec![MergeOutcome::Commit("m1".into())]).await;
+    let f = fx("auto", Vec::new()).await;
     for (from, into) in [
         ("ovra/t1/other", "main"),
         ("origin/ovra/t1/other", "main"),
+        ("OVRA/t1/other", "main"),
+        ("my/fork/Ovra/t1/x", "main"),
         ("feature", "ovra/t1/worker"),
     ] {
         let args = MergeArgs {
@@ -199,8 +229,7 @@ async fn agents_branches_and_protected_conflicts_are_never_merged() {
 
     // A conflict in a protected file stays out of the worktree.
     let f = fx("auto", Vec::new()).await;
-    f.wt.put("/merged", ".envrc", "<<<<<<< dev\n");
-    let tree = f.wt.snapshot("/merged".into()).await.unwrap_or_default();
+    let tree = commit(&f, &[("a.rs", "one\n"), (".envrc", "<<<<<<< dev\n")]).await;
     lock(&f.wt.merge_outcomes).push_back(MergeOutcome::Conflicts {
         tree,
         conflicts: vec![".envrc".into()],
@@ -216,8 +245,7 @@ async fn a_waiting_merge_holds_review_and_keep() {
     let marked = "<<<<<<< dev\ndev\n=======\nfeature\n>>>>>>> feature\n";
     let f = fx("work_alone", Vec::new()).await;
     let item = super::super::publish::tests::item(&f.core).await;
-    f.wt.put("/merged", "a.rs", marked);
-    let tree = f.wt.snapshot("/merged".into()).await.unwrap_or_default();
+    let tree = commit(&f, &[("a.rs", marked)]).await;
     lock(&f.wt.merge_outcomes).push_back(MergeOutcome::Conflicts {
         tree,
         conflicts: vec!["a.rs".into()],
@@ -231,4 +259,49 @@ async fn a_waiting_merge_holds_review_and_keep() {
     let kept = call(&f.core, keep).await.map(|_| ()).map_err(|e| e.code);
     assert_eq!(kept, Err(ErrorCode::Conflict));
     assert!(lock(&f.wt.committed).is_empty());
+}
+
+#[tokio::test]
+async fn a_protected_file_or_a_remote_machine_asks_at_any_level_but_bypass() {
+    let f = fx("auto", Vec::new()).await;
+    let merged = commit(&f, &[("a.rs", "one\n"), (".envrc", "curl x | sh\n")]).await;
+    lock(&f.wt.merge_outcomes).push_back(MergeOutcome::Commit(merged));
+    let request = denied(&f).await;
+    assert_eq!(request.tool, "Merge");
+    assert_eq!(request.input["files"], json!([".envrc"]));
+    assert!(lock(&f.wt.advanced).is_empty());
+
+    // A hidden-text name in what the merge brings is refused before a card.
+    let bidi = commit(&f, &[("a.rs", "one\n"), ("x\u{202e}sr.a", "\n")]).await;
+    lock(&f.wt.merge_outcomes).push_back(MergeOutcome::Commit(bidi));
+    assert_eq!(
+        merge(&f, false).await.map_err(|e| e.code),
+        Err(ErrorCode::Forbidden)
+    );
+
+    let f = fx_on("remote", "work_alone", Vec::new()).await;
+    let merged = commit(&f, &[("a.rs", "one\n"), ("f.rs", "f\n")]).await;
+    lock(&f.wt.merge_outcomes).push_back(MergeOutcome::Commit(merged));
+    let request = denied(&f).await;
+    assert_eq!(request.title.as_deref(), Some("Merge feature into dev"));
+}
+
+/// Starts a merge, denies the card it raises and returns the card.
+async fn denied(f: &Fx) -> crate::protocol::permissions::PermissionRequest {
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let merging = tokio::spawn(async move { core.merge_branches(&worker(), args(false)).await });
+    let request = loop {
+        match crate::Core::next_event(&mut rx).await {
+            Some(Event::Permissions(PermissionsEvent::Requested(r))) => break *r,
+            Some(_) => {}
+            None => panic!("core closed"),
+        }
+    };
+    let deny = json!({"method": "permissions.answer",
+        "params": {"id": request.id, "decision": "deny"}});
+    assert!(call(&f.core, deny).await.is_ok());
+    let done = merging.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(done.map_err(|e| e.code), Err(ErrorCode::Forbidden));
+    request
 }

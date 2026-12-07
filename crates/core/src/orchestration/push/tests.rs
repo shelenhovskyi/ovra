@@ -645,5 +645,20 @@ async fn a_kept_commit_the_person_asked_for_goes_out_on_the_folders_branch() {
         matches!(&none, Err(m) if m.contains("committed nothing")),
         "{none:?}"
     );
+    // A name that could fake a row on the card is refused before it.
+    let root = std::path::PathBuf::from(super::super::publish::tests::ROOT);
+    f.wt.put(root.clone(), "x\u{202e}sr.b", "\n");
+    let hidden = crate::services::Worktrees::snapshot(&*f.wt, root).await;
+    let hidden = hidden.unwrap_or_default();
+    *lock(&git.status) = Some(status(&hidden));
+    let mut named = entry.clone();
+    named.wants = named.wants.map(|w| crate::orchestration::review::Wants {
+        committed: Some(hidden),
+        ..w
+    });
+    let refused = super::folder_push(&f.core, &named)
+        .await
+        .map_err(|e| e.code);
+    assert_eq!(refused, Err(ErrorCode::Forbidden));
     assert_eq!(lock(&f.forge.pushed).len(), 1);
 }
