@@ -3,6 +3,7 @@
 // this only reads it back.
 
 import { SvelteMap } from "svelte/reactivity";
+import { take } from "../agents/reactions";
 import { isBusy } from "../agents/status";
 import { ApprovalQueue } from "../approvals/queue.svelte";
 import { changeNote } from "../coordinator/questions";
@@ -17,6 +18,7 @@ import type {
   PowerState,
   Project,
   ProjectId,
+  Reaction,
   Request,
   ReviewItem,
   SessionId,
@@ -79,6 +81,10 @@ export class Phone {
   readonly transcripts = new SvelteMap<SessionId, AgentMessage[]>();
   /** The number of the last message in each of `transcripts`: a message event at or below it is already there. */
   private readonly seqs = new Map<SessionId, number>();
+  /** Each message's number; `transcripts` leave out `reacted` entries, so it is not its place. */
+  private readonly numbers = new WeakMap<AgentMessage, number>();
+  /** Each session's reactions by message number (docs/specs/reactions.md). */
+  readonly reactions = new SvelteMap<SessionId, Map<number, Reaction[]>>();
   readonly approvals: ApprovalQueue;
   /** Each coordinator task's board, for its questions to the person (docs/specs/deferred-questions.md). */
   readonly boards = new SvelteMap<TaskId, BoardEntry[]>();
@@ -184,10 +190,49 @@ export class Phone {
   async loadTranscript(session: SessionId): Promise<void> {
     try {
       const { data } = await this.transport.call({ method: "agents.transcript", params: { session } });
+      const list: AgentMessage[] = [];
+      const reactions = new Map<number, Reaction[]>();
+      const first = data.seq - data.messages.length + 1;
+      data.messages.forEach((message, i) => {
+        take(message, first + i, list, this.numbers, reactions);
+      });
       this.seqs.set(session, data.seq);
-      this.transcripts.set(session, data.messages);
+      this.transcripts.set(session, list);
+      this.reactions.set(session, reactions);
     } catch (err) {
       this.error = `Could not load the conversation: ${errorText(err)}`;
+    }
+  }
+
+  /** The reactions on `message` of `session`'s transcript. */
+  reactionsOf(session: SessionId, message: AgentMessage): readonly Reaction[] {
+    const seq = this.numbers.get(message);
+    return (seq !== undefined && this.reactions.get(session)?.get(seq)) || [];
+  }
+
+  /** The person reacts to the agent's `message`, or takes it back. */
+  async react(session: SessionId, message: AgentMessage, emoji: string, on: boolean): Promise<void> {
+    const seq = this.numbers.get(message);
+    if (seq === undefined) return;
+    try {
+      await this.transport.call({
+        method: "agents.react",
+        params: { session, seq, emoji, on },
+      });
+    } catch (err) {
+      this.error = `Could not react: ${errorText(err)}`;
+    }
+  }
+
+  /** The person reacts to the Coordinator's line `id`, or takes it back. */
+  async reactLine(project: ProjectId, id: number, emoji: string, on: boolean): Promise<void> {
+    try {
+      await this.transport.call({
+        method: "coordinator.react",
+        params: { project, id, emoji, on },
+      });
+    } catch (err) {
+      this.error = `Could not react: ${errorText(err)}`;
     }
   }
 
@@ -394,7 +439,14 @@ export class Phone {
         // The reply to agents.transcript can overtake this event and hold the message already.
         if (kept && seq > (this.seqs.get(session) ?? 0)) {
           this.seqs.set(session, seq);
-          this.transcripts.set(session, [...kept, message]);
+          if (message.kind === "reacted") {
+            const reactions = new Map(this.reactions.get(session));
+            take(message, seq, [], this.numbers, reactions);
+            this.reactions.set(session, reactions);
+          } else {
+            this.numbers.set(message, seq);
+            this.transcripts.set(session, [...kept, message]);
+          }
         }
         return;
       }

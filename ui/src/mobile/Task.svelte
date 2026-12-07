@@ -22,7 +22,9 @@ import { renderPhoneChat } from "./chat";
 import Header from "./Header.svelte";
 import { lines } from "./lines";
 import Mark from "./Mark.svelte";
+import PhoneReact from "./PhoneReact.svelte";
 import type { Phone } from "./phone.svelte";
+import { longPress } from "./press";
 import QuestionCard from "./QuestionCard.svelte";
 import { href } from "./route";
 import Screen from "./Screen.svelte";
@@ -71,6 +73,8 @@ const undiscardable = $derived(
 /** Plan first: the plan is ready once its turn ended (docs/specs/plan-first.md). */
 const planReady = $derived(!!session?.planning && live && !isBusy(session.status));
 let deciding = $state(false);
+/** The agent line whose quick reactions are open. */
+let picking = $state<string | null>(null);
 
 async function decide(work: () => Promise<boolean>): Promise<void> {
   if (deciding) return;
@@ -262,7 +266,17 @@ function who(requestSession: string): string | undefined {
       <li class={line.kind}>
         {#if line.kind === "agent"}
           <!-- renderPhoneChat keeps only safe tags and attributes, and no links. -->
-          <div class="md">{@html renderPhoneChat(line.text)}</div>
+          <div class="md" {@attach (el) => longPress(el, () => (picking = line.key))}>{@html renderPhoneChat(line.text)}</div>
+          <PhoneReact
+            reactions={phone.reactionsOf(id, line.message)}
+            picking={picking === line.key}
+            agent={session?.title}
+            onreact={(emoji, on) => void phone.react(id, line.message, emoji, on)}
+            onclose={() => (picking = null)}
+          />
+        {:else if line.kind === "you"}
+          {line.text}
+          <PhoneReact reactions={phone.reactionsOf(id, line.message)} agent={session?.title} mine />
         {:else if line.kind === "note"}
           <Icon name="info" small /><span>{line.text}</span>
         {:else if line.kind === "steps"}

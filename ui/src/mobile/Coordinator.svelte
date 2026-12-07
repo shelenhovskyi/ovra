@@ -13,7 +13,9 @@ import Compose from "./Compose.svelte";
 import { renderPhoneChat } from "./chat";
 import Header from "./Header.svelte";
 import Mark from "./Mark.svelte";
+import PhoneReact from "./PhoneReact.svelte";
 import type { Phone } from "./phone.svelte";
+import { longPress } from "./press";
 import { href } from "./route";
 import Screen from "./Screen.svelte";
 
@@ -63,6 +65,8 @@ function setDecides(event: Event): void {
 function pick(event: Event): void {
   location.hash = href({ screen: "coordinator", project: (event.currentTarget as HTMLSelectElement).value });
 }
+/** The Coordinator line whose quick reactions are open. */
+let picking = $state<number | null>(null);
 </script>
 
 {#snippet top()}
@@ -115,8 +119,13 @@ function pick(event: Event): void {
 {:else}
   <ol class="log" aria-label="Conversation">
     {#each rows as { entry, said } (entry.id)}
-      {#if entry.kind === "you"}
-        <li class="you">{entry.text}</li>
+      {#if entry.kind === "reacted"}
+        <!-- A yes by reaction: the chip under the answer says it. -->
+      {:else if entry.kind === "you"}
+        <li class="you">
+          {entry.text}
+          <PhoneReact reactions={entry.reactions ?? []} agent="Coordinator" mine />
+        </li>
       {:else if entry.kind === "started"}
         <li class="note">
           <Icon name="check" small /><a href={href({ screen: "task", session: entry.session })}>{said.text}</a>
@@ -135,7 +144,16 @@ function pick(event: Event): void {
         </li>
       {:else if entry.kind !== "proposed"}
         <!-- renderPhoneChat keeps only safe tags and attributes, and no links. -->
-        <li class="md">{@html renderPhoneChat(said.text)}</li>
+        <li>
+          <div class="md" {@attach (el) => longPress(el, () => (picking = entry.id))}>{@html renderPhoneChat(said.text)}</div>
+          <PhoneReact
+            reactions={entry.reactions ?? []}
+            picking={picking === entry.id}
+            agent="Coordinator"
+            onreact={(emoji, on) => void phone.reactLine(project, entry.id, emoji, on)}
+            onclose={() => (picking = null)}
+          />
+        </li>
       {/if}
     {/each}
     {#if partial}

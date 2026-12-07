@@ -9,9 +9,13 @@ import type { AgentMessage } from "../lib/protocol";
 /** A run of steps names this many, then counts the rest. */
 const NAMED_STEPS = 2;
 
+const REACT = "mcp__ovra__react";
+
 type Step = { verb: string; object: string };
 export type Line =
-  | { key: string; kind: "you" | "agent" | "error" | "note"; text: string }
+  | { key: string; kind: "error" | "note"; text: string }
+  /** `message`: what the line shows, for its reactions. */
+  | { key: string; kind: "you" | "agent"; text: string; message: AgentMessage }
   /** `open`: one of its steps has no result yet (it waits for Allow, or runs). */
   | { key: string; kind: "steps"; steps: Step[]; more: number; open: boolean };
 
@@ -49,16 +53,18 @@ export function lines(list: AgentMessage[], live: boolean, offset = 0): Line[] {
       return;
     }
     if (notes.length > 0) flush(`${key}-`);
+    // A reaction shows as its chip, not as a step.
+    if (m.kind === "tool_use" && m.name === REACT) return;
     if (m.kind === "tool_use" && !m.parent) {
       steps.push(verbAndObject(describeTool(m.name, m.input, m.call)));
       if (live && !answered.has(m.id)) open = true;
     } else if (m.kind === "interrupted") steps.push({ verb: "Stopped by you", object: "" });
     else if (m.kind === "user_text") {
       flush(key);
-      out.push({ key, kind: "you", text: m.text });
+      out.push({ key, kind: "you", text: m.text, message: m });
     } else if (m.kind === "assistant_text" && !m.parent) {
       flush(key);
-      out.push({ key, kind: "agent", text: m.text });
+      out.push({ key, kind: "agent", text: m.text, message: m });
     } else if (m.kind === "error") {
       flush(key);
       out.push({ key, kind: "error", text: m.message });
