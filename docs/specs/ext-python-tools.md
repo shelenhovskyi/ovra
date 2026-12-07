@@ -79,8 +79,10 @@ at once with `ext_try` (no card, as for a reading program tool today),
 since the script cannot do more than its `uses`. In a session, a name
 once run unasked runs only a Python tool that reads, so a draft changed
 between the decision and the call into a program tool runs nothing. A
-draft's tool with `http` is refused until a card can show its hosts:
-they are the agent's own words, never accepted at Add.
+draft's tool with `http` reaches only the hosts the draft's card showed
+the person ("fetches pages from ..."): they are the agent's own words, so
+a draft whose hosts grow asks again before it is live, and a call that
+fetches still asks like any tool that does.
 
 ## Where it lives
 

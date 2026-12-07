@@ -141,11 +141,10 @@ pub(super) async fn call(
     values: &std::collections::BTreeMap<String, String>,
 ) -> Result<String, String> {
     let file = tool.python.as_deref().ok_or("the tool has no script")?;
-    // A draft's hosts are the agent's own words, never accepted at Add:
-    // until a card shows them, a draft's tool reaches no host.
-    if ext.draft.is_some() && tool.uses.contains(&Use::Http) {
-        return Err("a draft's tool cannot use http yet; add the extension to try it".to_owned());
-    }
+    // A draft's hosts are the agent's own words: they reach the person on
+    // the draft's card ("fetches pages from ..."), and a draft whose hosts
+    // grow asks again (`reach::adds_reach`), so the hosts here are the
+    // ones the person allowed.
     let origin = format!("{} {}", ext.manifest.name, tool.name);
     let (cwd, role) = core
         .sessions()
