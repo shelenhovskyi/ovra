@@ -35,6 +35,7 @@ import {
   bigReadLine,
   decidedLine,
   failedCheck,
+  gitWord,
   heldLine,
   keepLine,
   keepWaits,
@@ -149,7 +150,7 @@ const keepWord = $derived(
       : `Keep all ${open.length}`
     : keeps.length === 1 && open.length > 1
       ? `Keep ${review.name(keeps[0]?.project ?? "")}`
-      : "Keep changes",
+      : gitWord(keeps),
 );
 const shown = $derived(review.shown);
 /** The read count that leads the line and its tooltip, if any. */

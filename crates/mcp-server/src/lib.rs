@@ -100,8 +100,9 @@ const SHARED_TOOLS: [&str; 49] = [
 /// Tools only a worker may call: a coordinator has no changes of its own
 /// to push, runs no commands (in a terminal neither), and hands simulator
 /// (ADR 0023) and database work (`docs/specs/databases.md`) to a worker.
-const WORKER_TOOLS: [&str; 55] = [
+const WORKER_TOOLS: [&str; 56] = [
     "push",
+    "commit",
     "merge",
     "run_long",
     "simulator_list",

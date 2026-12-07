@@ -550,3 +550,77 @@ async fn an_agreed_push_from_an_open_network_still_asks() {
     assert_eq!(request.tool, "Push");
     assert!(pushed.is_err());
 }
+
+/// The worker's `commit` tool: the Keep commits with its message, then
+/// Ovra pushes the folder's branch, asking for `main` on the push card.
+#[tokio::test]
+async fn a_kept_commit_the_person_asked_for_goes_out_on_the_folders_branch() {
+    use crate::fakes::MemoryGit;
+    use crate::protocol::git::RepoStatus;
+    use crate::services::Worktrees;
+    let git = std::sync::Arc::new(MemoryGit::default());
+    let f = super::super::publish::tests::fx_git(
+        vec![vec![Step::Say("done")]],
+        None,
+        Some(git.clone()),
+    )
+    .await;
+    let root = std::path::PathBuf::from(super::super::publish::tests::ROOT);
+    let worker = caller(ToolRole::Worker);
+    let wants = crate::ReviewGit {
+        commit: "Add b\n\nThe second file.".into(),
+        push: true,
+    };
+    let item = f
+        .core
+        .request_review_with(&worker, None, "Done: b", Some(wants))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        (item.commit.as_deref(), item.push),
+        (Some("Add b\n\nThe second file."), true)
+    );
+    // The folder after the Keep's commit: main, upstream origin/main.
+    f.wt.put(root.clone(), "b.rs", "two\n");
+    let head = f.wt.snapshot(root.clone()).await.unwrap_or_default();
+    f.wt.delete(root.clone(), "b.rs");
+    *lock(&git.status) = Some(RepoStatus {
+        branch: Some("main".into()),
+        head: Some(head.clone()),
+        upstream: Some("origin/main".into()),
+        ..RepoStatus::default()
+    });
+
+    let mut rx = f.core.subscribe();
+    let keep = json!({"method": "review.approve", "params": {
+        "id": item.id, "commit": null, "fingerprint": item.fingerprint}});
+    ok(&f.core, keep).await;
+    let committed = lock(&f.wt.committed).clone();
+    assert_eq!(
+        committed
+            .iter()
+            .map(|(_, _, m)| m.as_str())
+            .collect::<Vec<_>>(),
+        ["Add b\n\nThe second file."]
+    );
+    let request = asked(&mut rx).await;
+    assert_eq!(request.title.as_deref(), Some("Push to origin/main"));
+    let shown = plan(&request);
+    assert!(shown.protected_branch && !shown.own_branch);
+    assert_eq!(shown.commit, head);
+    let files: Vec<_> = shown.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(files, ["b.rs"]);
+    let allow = json!({"method": "permissions.answer",
+        "params": {"id": request.id, "decision": "allow"}});
+    assert!(call(&f.core, allow).await.is_ok());
+    for _ in 0..10_000 {
+        if !lock(&f.forge.pushed).is_empty() {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        *lock(&f.forge.pushed),
+        [("origin".to_owned(), head, "main".to_owned())]
+    );
+}

@@ -30,12 +30,14 @@ person: it asks Ovra, which does them with the person's `git` outside the
 sandbox, without hooks, as for pull requests and `push`. No sandbox rule
 is loosened.
 
-- **Commit**: `request_review` takes `commit`, the commit message the
-  person's words ask for. The Keep of that work (Ovra's automatic one, the
-  person's, or the lead's on the person's words) commits what it takes in
-  with it, as "Keep and commit" does, on the branch the folder is on.
-- **Push**: `request_review` takes `push: true` with `commit`. Once the
-  Keep committed, Ovra pushes the folder's branch, as it is, to the same
+- **Commit**: a new IDE tool `commit` for workers (`summary`, `message`,
+  `push`) asks for review like `request_review` and keeps `message` on the
+  item. The Keep of that work (Ovra's automatic one, the person's, or the
+  lead's on the person's words) commits what it takes in with it, as
+  "Keep and commit" does, on the branch the folder is on. A tool of its
+  own, not fields of `request_review`, because `request_review` loads at
+  start and the start budget (`docs/specs/tool-groups.md`) has no room.
+- **Push**: `commit` with `push: true`. Once the Keep committed, Ovra pushes the folder's branch, as it is, to the same
   branch on `origin` (its upstream's remote when it has one). That is a
   push under the usual `Push` rules: a protected branch such as `main`
   asks on the push card unless a rule names it or the task is at Bypass.
@@ -91,7 +93,7 @@ the old and new head.
 
 ## Commit and push on Keep
 
-- `commit` and `push` are kept on the review item (`ReviewItem.commit`,
+- The message and `push` are kept on the review item (`ReviewItem.commit`,
   `ReviewItem.push`). The decision bar says "Keep and commit" or "Keep,
   commit and push" instead of "Keep".
 - A Keep with a message of its own (the person's "Keep and commit")
@@ -105,7 +107,7 @@ the old and new head.
 
 Workers learn, in `agents/roles/worker.md`, that their git folder is
 Ovra's: never `git commit`, `merge`, `push`, `rebase` or `checkout`; use
-`request_review` with `commit` (and `push`) for "commit"/"push" asks,
+`commit` (with `push`) for "commit"/"push" asks,
 `merge` for "merge X into Y", and `push` only for a branch of their own.
 
 ## Security
@@ -123,6 +125,6 @@ Ovra's: never `git commit`, `merge`, `push`, `rebase` or `checkout`; use
 
 - TG.1 Worktrees: `merge_branches`, `commit_resolved`, `advance`; fakes.
 - TG.2 Core and IDE tool `merge`, audit line, approval at the lower levels.
-- TG.3 `request_review` `commit`/`push`, Keep commits, push after Keep,
+- TG.3 `commit`, Keep commits, push after Keep,
   decision bar words.
 - TG.4 Prompts, user guide, README.

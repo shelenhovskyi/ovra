@@ -96,6 +96,10 @@ export type ReviewItem = {
   last_step?: boolean;
   /** Ovra kept it by "Keep changes: Automatically" (docs/specs/auto-keep.md), not the person's own Keep. */
   auto_kept?: boolean;
+  /** The commit message the agent asked Keep to commit its changes with, as the person asked (`docs/specs/task-git.md`). */
+  commit?: string;
+  /** After that commit, Ovra pushes the folder's branch. */
+  push?: boolean;
   /** With "Keep changes: Automatically", why Ovra left this open item for the person. */
   held?: Held;
   /** The project's check before Keep reads this open item now (ADR 0033): Keep waits until it ends. */

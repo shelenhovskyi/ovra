@@ -13,6 +13,11 @@ export function keepLine(items: readonly ReviewItem[], branch: string | null): s
   const into = branch ? `your project (branch ${branch})` : "your project";
   if (items.every((i) => i.mode === "direct"))
     return "These changes are already in your folder; Keep accepts them. Nothing is uploaded.";
+  const only = items.length === 1 ? items[0] : undefined;
+  if (only?.commit !== undefined)
+    return only.push === true
+      ? `Keep commits these changes to ${into} and pushes the branch, as you asked.`
+      : `Keep commits these changes to ${into}, as you asked. Nothing is uploaded.`;
   return `Keep adds these changes to ${into}. Nothing is uploaded.`;
 }
 
@@ -95,4 +100,11 @@ export function bigReadLine(review: TaskReview, read: ReadonlySet<string>): stri
   if (review.files.length < BIG_REVIEW) return null;
   const line = readLine(review, read);
   return line ? `${line}.` : null;
+}
+
+/** Keep's words when the agent's `commit` asked Keep to commit (and push) as the person asked: "Keep and commit", "Keep, commit and push". */
+export function gitWord(keeps: readonly ReviewItem[]): string {
+  const only = keeps.length === 1 ? keeps[0] : undefined;
+  if (only?.commit === undefined) return "Keep changes";
+  return only.push === true ? "Keep, commit and push" : "Keep and commit";
 }

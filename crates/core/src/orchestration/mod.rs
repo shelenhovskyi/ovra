@@ -59,7 +59,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 pub(crate) use board::{ask_for_folder, ask_once, claimed_write, person_asked, take_recommended};
 pub use elsewhere::Started;
-pub use ide::{OUTPUT_CHARS, Output, OutputQuery, Pick, WorkerState};
+pub use ide::{OUTPUT_CHARS, Output, OutputQuery, Pick, ReviewGit, WorkerState};
 pub use merge::{MergeArgs, MergeDone};
 pub(crate) use policy::{IDE_TOOL_PREFIX, decide};
 pub use push::{PushArgs, Pushed};

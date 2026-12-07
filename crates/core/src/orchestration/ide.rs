@@ -94,6 +94,15 @@ impl OutputQuery {
     }
 }
 
+/// What a worker's `request_review` asks its Keep to do with git.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewGit {
+    /// The commit message.
+    pub commit: String,
+    /// Push the folder's branch after the commit.
+    pub push: bool,
+}
+
 impl Core {
     /// `spawn_agent`: starts a worker of the caller's task; with
     /// `skip_setup`, without the project's worktree setup steps.
@@ -328,6 +337,19 @@ impl Core {
         agent: Option<&SessionId>,
         summary: &str,
     ) -> Result<ReviewItem> {
+        self.request_review_with(caller, agent, summary, None).await
+    }
+
+    /// [`Self::request_review`], and what Keep should do with git: commit
+    /// with `git.commit`, then push when `git.push`
+    /// (`docs/specs/task-git.md`).
+    pub async fn request_review_with(
+        &self,
+        caller: &ToolCaller,
+        agent: Option<&SessionId>,
+        summary: &str,
+        git: Option<ReviewGit>,
+    ) -> Result<ReviewItem> {
         let session = match (caller.role, agent) {
             (ToolRole::Worker, None) => caller.session.clone(),
             (ToolRole::Worker, Some(_)) => {
@@ -359,7 +381,14 @@ impl Core {
                 "the summary is empty",
             ));
         }
-        let entry = review::request(self, &session, summary.to_owned())?;
+        let wants = match git {
+            Some(ReviewGit { commit, push }) => Some(review::Wants {
+                commit: super::push::commit_message(&commit)?,
+                push,
+            }),
+            None => None,
+        };
+        let entry = review::request(self, &session, summary.to_owned(), wants)?;
         if entry.mode == SessionMode::Isolated {
             super::check::start(self, &entry).await;
             super::checker::begin(self, &entry).await;

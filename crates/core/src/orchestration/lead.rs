@@ -1134,7 +1134,7 @@ pub(super) fn review_what_parts_left(core: &Core, lead: &SessionId) {
             }
             let summary = last_words(&core, &session)
                 .unwrap_or_else(|| "The part ended its turn without a summary.".to_owned());
-            if let Ok(entry) = review::request(&core, &session, summary) {
+            if let Ok(entry) = review::request(&core, &session, summary, None) {
                 super::check::start(&core, &entry).await;
                 super::auto_keep::consider(&core, &session);
             }

@@ -79,6 +79,9 @@ pub(super) struct Entry {
     /// A `merge` whose conflicts the worker is resolving.
     #[serde(default)]
     pub(super) merging: Option<super::merge::Merging>,
+    /// What the agent's `request_review` asked Keep to do with git.
+    #[serde(default)]
+    pub(super) wants: Option<Wants>,
     /// The last `review.discard_hunk`, while it can be undone.
     #[serde(default)]
     pub(super) discarded: Option<super::hunks::Discarded>,
@@ -293,6 +296,7 @@ fn workspace_in(core: &Core, session: &SessionId, linked: Option<ProjectId>, wor
         pending_push: None,
         agent_pushed: None,
         merging: None,
+        wants: None,
         discarded: None,
         discards: BTreeSet::new(),
         check: None,
@@ -1036,6 +1040,8 @@ async fn current(core: &Core, entry: &Entry) -> Result<(ReviewItem, Option<Strin
             .held
             .clone()
             .filter(|_| entry.state == ReviewState::Open && !entry.manual),
+        commit: entry.wants.as_ref().map(|w| w.commit.clone()),
+        push: entry.wants.as_ref().is_some_and(|w| w.push),
     };
     Ok((item, tree))
 }
@@ -1415,7 +1421,11 @@ pub(super) async fn keep(
     }
     // "After Keep: Commit" in the Coordinator's More settings commits what
     // a Keep without a message of its own takes in.
-    let commit = commit.or_else(|| after_keep_commit(core, &entry));
+    let wants = entry.wants.clone();
+    let commit = commit
+        .or_else(|| wants.as_ref().map(|w| w.commit.clone()))
+        .or_else(|| after_keep_commit(core, &entry));
+    let push_after = commit.is_some() && wants.is_some_and(|w| w.push);
     let reviewed = super::behind::merge_for_keep(core, id, fingerprint, include_protected).await?;
     let choice = Approval {
         commit,
@@ -1498,6 +1508,10 @@ pub(super) async fn keep(
         None => what,
     };
     super::tasks::tell_coordinator(core, &item.session, &what);
+    // The push the agent's `request_review` asked for, once Keep committed.
+    if push_after && !partly && own_copy {
+        super::push::after_keep(core, &entry);
+    }
     super::after::decided(core, &item.session);
     super::after::kept(core, &item.project).await;
     Ok((item, conflicts, Vec::new()))
@@ -2591,7 +2605,20 @@ fn rejected_note(comment_len: usize, diff: &str) -> String {
 }
 
 /// `request_review`: the agent's summary, shown in the inbox.
-pub(super) fn request(core: &Core, session: &SessionId, summary: String) -> Result<Entry> {
+/// What the agent asked a Keep to do with git (`docs/specs/task-git.md`):
+/// commit with `commit`, then push the folder's branch when `push`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(super) struct Wants {
+    pub(super) commit: String,
+    pub(super) push: bool,
+}
+
+pub(super) fn request(
+    core: &Core,
+    session: &SessionId,
+    summary: String,
+    wants: Option<Wants>,
+) -> Result<Entry> {
     let mut entry = of_session(core, session)
         .ok_or_else(|| conflict("this session has no changes to review"))?;
     if entry.state == ReviewState::Published {
@@ -2604,6 +2631,7 @@ pub(super) fn request(core: &Core, session: &SessionId, summary: String) -> Resu
         e.summary = Some(summary.clone());
         e.requested = true;
         e.state = state;
+        e.wants = wants.clone();
         ready_now(e);
     })?;
     // Its open items in linked repositories carry the same summary.
@@ -2679,6 +2707,7 @@ fn open_after(core: &Core, decided: &Entry) -> Entry {
         pending_push: None,
         agent_pushed: None,
         merging: None,
+        wants: None,
         discarded: None,
         check: None,
         updates: super::behind::Updates::default(),

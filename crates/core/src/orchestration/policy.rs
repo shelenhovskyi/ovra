@@ -121,8 +121,11 @@ const DB_TOOLS: [&str; 6] = [
 /// makes no extension drafts (`docs/specs/extensions.md`, "Live
 /// extensions"), opens no public links (`docs/specs/tunnels.md`), launches no
 /// desktop apps (`docs/specs/desktop-apps.md`) and debugs nothing
-/// (`docs/specs/debugger.md`).
-const WORKER_TOOLS: [&str; 28] = [
+/// (`docs/specs/debugger.md`), and has no worktree to commit or merge
+/// from (`docs/specs/task-git.md`).
+const WORKER_TOOLS: [&str; 30] = [
+    "commit",
+    "merge",
     "run_code",
     "find_api",
     "run_long",

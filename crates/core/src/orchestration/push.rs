@@ -319,6 +319,129 @@ async fn push(core: &Core, caller: &ToolCaller, args: PushArgs) -> Result<Pushed
     })
 }
 
+/// After a Keep that committed what the agent's `request_review` asked
+/// (`docs/specs/task-git.md`): pushes the folder's branch as it is to the
+/// same branch on its upstream's remote (else the one `git.publish` would
+/// use), under the `Push` rules and card, asked through the worker's
+/// session. Runs on its own: a card may wait. The task's coordinator
+/// hears how it ended.
+pub(super) fn after_keep(core: &Core, entry: &review::Entry) {
+    let core = core.clone();
+    let entry = entry.clone();
+    tokio::spawn(async move {
+        let said = match folder_push(&core, &entry).await {
+            Ok(said) => said,
+            Err(e) => format!("Ovra did not push the kept commit: {}", e.message),
+        };
+        if let Some(task) = super::tasks::of_worker(&core, &entry.session) {
+            super::board::record(&core, &task.id, said.clone());
+        }
+        super::tasks::tell_coordinator(&core, &entry.session, &said);
+    });
+}
+
+async fn folder_push(core: &Core, entry: &review::Entry) -> Result<String> {
+    let root = core.root(&entry.project)?;
+    let status = core.git_service().status(root.clone()).await?;
+    let status = status.ok_or_else(|| conflict("the project is not a git repository"))?;
+    let (Some(branch), Some(head)) = (status.branch.clone(), status.head.clone()) else {
+        return Err(conflict("the project folder is on no branch"));
+    };
+    let (remote, target) = match status.upstream.as_deref().and_then(|u| u.split_once('/')) {
+        Some((remote, target)) => (remote.to_owned(), target.to_owned()),
+        None => {
+            let remote = status
+                .publish_to
+                .clone()
+                .ok_or_else(|| conflict("the project has no remote to push to"))?;
+            (remote, branch.clone())
+        }
+    };
+    let remote = crate::pr::remote_name(Some(remote))?;
+    let target = crate::pr::ref_name(&target)?;
+    let forge = core.forge();
+    let (onto, expect) = match forge
+        .fetch(root.clone(), remote.clone(), target.clone())
+        .await
+    {
+        Ok(at) => (at.clone(), Some(at)),
+        Err(e) if e.code == ErrorCode::NotFound => (head.clone(), None),
+        Err(e) => return Err(e),
+    };
+    if expect.as_deref() == Some(head.as_str()) {
+        return Ok(format!("{remote}/{target} already has the kept commit."));
+    }
+    let deltas = match expect {
+        Some(_) => {
+            core.worktrees()
+                .diff(root.clone(), onto.clone(), head.clone())
+                .await?
+        }
+        None => Vec::new(),
+    };
+    let host = forge.status(root.clone(), remote.clone()).await.ok();
+    let Some(host) = host.and_then(|h| h.host) else {
+        return Err(forbidden(format!(
+            "{remote} is not a remote with a host in its URL; Ovra pushes only to those"
+        )));
+    };
+    let tracked = publish::tracked(core, root.clone(), &remote).await;
+    let message = entry
+        .wants
+        .as_ref()
+        .map(|w| w.commit.clone())
+        .unwrap_or_default();
+    let plan = PushPlan {
+        own_branch: false,
+        remote: remote.clone(),
+        host: Some(host),
+        protected_branch: policy::protected_branch(&target, tracked.as_deref()),
+        branch: target.clone(),
+        new_branch: expect.is_none(),
+        base: None,
+        onto,
+        commit: head.clone(),
+        message,
+        files: deltas
+            .into_iter()
+            .map(|d| PushedFile {
+                path: d.path,
+                kind: d.kind,
+                from: d.from,
+                additions: d.additions,
+                deletions: d.deletions,
+            })
+            .collect(),
+    };
+    let caller = ToolCaller {
+        session: entry.session.clone(),
+        project: entry.project.clone(),
+        role: ToolRole::Worker,
+    };
+    approved(core, &caller, &plan).await?;
+    forge
+        .push(root, remote.clone(), head.clone(), target.clone(), expect)
+        .await
+        .map_err(|e| match e.code {
+            ErrorCode::Conflict => conflict(format!(
+                "{remote}/{target} has commits the project folder lacks; nothing was pushed. \
+                 Merge {remote}/{target} into {branch} first (a worker's merge tool), then push"
+            )),
+            _ => e,
+        })?;
+    let pushed = AuditEvent::BranchPushed {
+        review: entry.id.clone(),
+        remote: remote.clone(),
+        branch: target.clone(),
+        commit: head.clone(),
+    };
+    crate::audit::record(core, &entry.project, Some(&entry.session), pushed);
+    let short: String = head.chars().take(12).collect();
+    Ok(format!(
+        "Ovra pushed the kept commit {short} of {branch} to {remote}/{target}."
+    ))
+}
+
 /// Whose `branch` on `remote` is, when it is another worker's branch or
 /// the branch of another item's pull request: never pushed to from here.
 fn taken_branch(core: &Core, entry: &review::Entry, remote: &str, branch: &str) -> Option<String> {

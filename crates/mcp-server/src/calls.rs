@@ -156,6 +156,15 @@ struct RequestReview {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Commit {
+    summary: String,
+    message: String,
+    #[serde(default)]
+    push: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SettleReview {
     agent_ids: Vec<String>,
     decision: Decision,
@@ -340,6 +349,26 @@ pub(crate) async fn call(
                 "Pushed commit {short} to {}/{}{from}.",
                 pushed.remote, pushed.branch
             ))
+        }
+        "commit" => {
+            let Commit {
+                summary,
+                message,
+                push,
+            } = parse(arguments)?;
+            let git = ovra_core::ReviewGit {
+                commit: message,
+                push,
+            };
+            let item = core
+                .request_review_with(caller, None, &summary, Some(git))
+                .await
+                .map_err(failed)?;
+            let files: Vec<&str> = item.files.iter().map(|f| f.path.as_str()).collect();
+            // File names are the worker's.
+            Ok(escaped(&text(
+                &json!({"review_id": item.id, "state": item.state, "files": files}),
+            )))
         }
         "merge" => {
             let Merge {

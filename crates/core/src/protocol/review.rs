@@ -168,6 +168,13 @@ pub struct ReviewItem {
     /// 0033): Keep waits until it ends.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub checking: bool,
+    /// The commit message the agent's `request_review` asked Keep to commit
+    /// its changes with, as the person's words asked (`docs/specs/task-git.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    /// After that commit, Ovra pushes the folder's branch.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub push: bool,
 }
 
 /// Why Ovra did not keep an item by itself.

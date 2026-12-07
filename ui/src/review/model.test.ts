@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { change, review } from "../inbox/fake-review";
-import { decidedLine, failedCheck, heldLine, keepLine, keepWaits, protectedTick } from "./decision";
+import { decidedLine, failedCheck, gitWord, heldLine, keepLine, keepWaits, protectedTick } from "./decision";
 import { isGenerated, onlyMoved, readLine, sizeLine, stepFrom, taskItems, taskReview } from "./model";
 import { ReviewReads } from "./read.svelte";
 
@@ -146,6 +146,16 @@ describe("the decision bar's words", () => {
     expect(keepLine([review("r1")], null)).toBe(
       "These changes are already in your folder; Keep accepts them. Nothing is uploaded.",
     );
+    // The agent's commit tool: Keep commits (and pushes), as the person asked.
+    const commit = review("r1", { mode: "isolated", commit: "Add health", push: true });
+    expect(keepLine([commit], "main")).toBe(
+      "Keep commits these changes to your project (branch main) and pushes the branch, as you asked.",
+    );
+    expect([gitWord([commit]), gitWord([review("r1", { commit: "x" })]), gitWord([review("r1")])]).toEqual([
+      "Keep, commit and push",
+      "Keep and commit",
+      "Keep changes",
+    ]);
     const guarded = change(".mcp.json", { protected: true });
     expect(keepWaits(review("r1"), [guarded])).toBe("Look at 1 file first: it can run code or change agent rules.");
     expect(keepWaits(review("r1", { mode: "isolated" }), [guarded])).toBeNull();
