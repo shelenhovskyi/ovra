@@ -16,6 +16,7 @@ mod code;
 mod db;
 mod desktop;
 mod diff;
+mod filter;
 mod logs;
 mod servers;
 mod simulator;

@@ -97,6 +97,25 @@ decides whether that is enough or the worker gets the OS's own
 confinement (Seatbelt, a restricted token). The worker is only ever
 Ovra's own binary: without its path, scripts are refused too.
 
+## Filters
+
+`logs_read` and `browser_network` take `filter`, a Python condition on
+one row's fields (`n, level, source, text`; `n, method, url, status,
+error`), e.g. `status and status >= 400 and "/api" in url`. (Not
+`where`: that is a Python keyword, so a script could not pass it.) Ovra
+reads up to 500 rows, runs the condition in the same worker as scripts,
+with only a `rows()` function, 5 s and one call, and returns up to
+`limit` of the rows it holds for; `next` goes on after the last one
+returned. A row the condition fails on (a missing field compared, say)
+is left out; when it fails on every row, the tool answers the first
+failure, wrapped as data (Python's message may quote the row). With
+`wait_ms`, the read still ends at the first new line, matched or not;
+`next` moves on. The condition is one line of at most 500 characters,
+and one expression: its brackets close only what it opens. It
+sees only rows the tool returns anyway and calls nothing, so it gives no
+new reach. `db_query` has SQL's own `WHERE`. Off Linux the filter
+answers that running code is not available, as `run_code` does.
+
 ## Where it lives
 
 - `crates/core/src/services.rs`: `CodeRunner` (run a script, calls go to a

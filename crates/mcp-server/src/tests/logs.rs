@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use super::{caller, gets_ready, parsed, served, tool};
+use super::{caller, gets_ready, parsed, served, served_with, tool};
 use ovra_core::services::ToolRole;
 
 #[tokio::test]
@@ -147,4 +147,74 @@ async fn a_worker_reads_its_own_lines_and_its_lead_the_whole_tasks() {
     assert_eq!(parsed(&mine)["sources"], json!([]));
     let (lead, _) = tool(&core, boss, "logs_read", json!({})).await;
     assert_eq!(parsed(&lead)["sources"][0]["id"], "server:srv1");
+}
+
+#[tokio::test]
+async fn a_filter_keeps_the_lines_its_condition_holds_for_up_to_the_limit() {
+    let runner = std::sync::Arc::new(ovra_core::fakes::FakeCodeRunner::default());
+    // The fake answers as Monty would: lines 1 and 3 hold, line 2 fails.
+    runner
+        .answers
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .extend([
+            Ok(json!([[true, false, true], "boom", 1])),
+            Ok(json!([[true, false, true], "boom", 1])),
+            Ok(json!([
+                [false, false, false],
+                "name 'txt' is not defined",
+                3
+            ])),
+        ]);
+    let (core, dev) = served_with(runner.clone()).await;
+    let me = caller(ToolRole::Coordinator);
+    let ready = gets_ready(&dev, 1, &["one", "two", "three"]);
+    let (started, error) = tool(&core, me.clone(), "server_start", json!({"name": "web"})).await;
+    assert!(!error, "{started}");
+    assert!(ready.await.is_ok());
+
+    let (read, error) = tool(
+        &core,
+        me.clone(),
+        "logs_read",
+        json!({"filter": "'t' in text", "since": 0, "limit": 1}),
+    )
+    .await;
+    assert!(!error, "{read}");
+    let read = parsed(&read);
+    assert_eq!(
+        read["lines"],
+        "<untrusted origin=\"logs\">1 info server:srv1: one</untrusted>"
+    );
+    // Only one of the two kept fit: the next read goes on after it.
+    assert_eq!(read["next"], 1);
+    let runs = runner.runs.lock().map(|r| r.clone()).unwrap_or_default();
+    assert!(
+        runs[0].0.contains("    text = row.get(\"text\")"),
+        "{}",
+        runs[0].0
+    );
+
+    // Without since, the newest of those kept, and next as without a filter.
+    let (newest, _) = tool(
+        &core,
+        me.clone(),
+        "logs_read",
+        json!({"filter": "'t' in text", "limit": 1}),
+    )
+    .await;
+    let newest = parsed(&newest);
+    assert_eq!(
+        newest["lines"],
+        "<untrusted origin=\"logs\">3 info server:srv1: three</untrusted>"
+    );
+    assert_eq!(newest["next"], 3);
+
+    let (typo, error) = tool(&core, me, "logs_read", json!({"filter": "'t' in txt"})).await;
+    assert!(error);
+    assert_eq!(
+        typo,
+        "filter failed on every row: <untrusted origin=\"filter error\">\
+         name 'txt' is not defined</untrusted>"
+    );
 }

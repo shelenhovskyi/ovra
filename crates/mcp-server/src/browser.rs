@@ -200,7 +200,12 @@ struct Network {
     #[serde(default)]
     since: u64,
     limit: Option<usize>,
+    #[serde(rename = "filter")]
+    condition: Option<String>,
 }
+
+/// The names a `filter` sees for each request.
+const NETWORK_FIELDS: [&str; 5] = ["n", "method", "url", "status", "error"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -287,7 +292,7 @@ pub(crate) async fn call(
         "browser_close" => close(core, caller, arguments).await,
         "browser_snapshot" => snapshot(core, caller, arguments).await,
         "browser_console" => console(core, caller, arguments),
-        "browser_network" => network(core, caller, arguments),
+        "browser_network" => network(core, caller, arguments).await,
         "browser_screenshot" => screenshot(core, caller, arguments).await,
         "browser_sizes" => sizes(core, caller, arguments).await,
         "browser_metrics" => metrics(core, caller, arguments).await,
@@ -582,13 +587,32 @@ fn at(frame: &ovra_core::protocol::browser::StackFrame) -> String {
     }
 }
 
-fn network(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
+async fn network(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
     let args: Network = parse(arguments)?;
     let page = PageId(args.page_id);
+    let limit = limit(args.limit)?;
+    // A filter reads further and keeps `limit` of what it holds for.
+    let read = if args.condition.is_some() {
+        crate::filter::SCANNED
+    } else {
+        limit
+    };
     let found = core
-        .browser_network(caller, &page, args.since, limit(args.limit)?)
+        .browser_network(caller, &page, args.since, read)
         .map_err(failed)?;
-    let next = found.last().map_or(args.since, |e| e.n);
+    let mut next = found.last().map_or(args.since, |e| e.n);
+    let mut found = crate::filter::keep(
+        core,
+        args.condition.as_deref(),
+        &NETWORK_FIELDS,
+        found,
+        |e| json!({"n": e.n, "method": e.method, "url": e.url, "status": e.status, "error": e.error}),
+    )
+    .await?;
+    if found.len() > limit {
+        found.truncate(limit);
+        next = found.last().map_or(next, |e| e.n);
+    }
     let lines: Vec<String> = found
         .iter()
         .map(|e| {

@@ -72,3 +72,47 @@ async fn a_result_too_long_to_read_ends_the_script() {
     let error = outcome.result.err().unwrap_or_default();
     assert!(error.contains("over 4 MiB"), "{error}");
 }
+
+/// Answers the filter script's `rows()`.
+struct Rows(Value);
+
+impl CodeHost for Rows {
+    fn call<'a>(&'a self, _: &'a str, _: Value) -> BoxFuture<'a, Result<Value, String>> {
+        Box::pin(async move { Ok(self.0.clone()) })
+    }
+}
+
+#[tokio::test]
+async fn a_filter_condition_keeps_its_rows_and_names_its_failure() {
+    let rows = Rows(json!([
+        {"n": 1, "method": "GET", "url": "/api/a", "status": 500},
+        {"n": 2, "method": "GET", "url": "/b", "status": 404},
+        {"n": 3, "method": "POST", "url": "/api/c", "status": null}
+    ]));
+    let fields = ["n", "method", "url", "status", "error"];
+    let run = |condition: &str| {
+        let script = ovra_core::filter_script(condition, &fields).unwrap_or_else(|e| panic!("{e}"));
+        let rows = &rows;
+        async move {
+            runner()
+                .run(&script, &["rows".to_owned()], LIMITS, rows)
+                .await
+                .result
+        }
+    };
+    // Row 3 has no status: the comparison fails there and leaves it out.
+    let kept = run("status >= 400 and '/api' in url")
+        .await
+        .unwrap_or_default();
+    assert_eq!(kept[0], json!([true, false, false]));
+    assert!(
+        kept[1].as_str().is_some_and(|e| e.contains("NoneType")),
+        "{kept}"
+    );
+    let typo = run("staus > 1").await.unwrap_or_default();
+    assert_eq!(typo[0], json!([false, false, false]));
+    assert!(
+        typo[1].as_str().is_some_and(|e| e.contains("staus")),
+        "{typo}"
+    );
+}

@@ -440,6 +440,11 @@ async fn a_scripted_coordinator_splits_a_task_among_workers_that_ask_for_review(
 
 /// [`task`] whose main checkout defines server `web`, with fake servers.
 async fn served() -> (Core, Arc<FakeDevServers>) {
+    served_with(Arc::default()).await
+}
+
+/// [`served`], with `code` running filters and scripts.
+async fn served_with(code: Arc<ovra_core::fakes::FakeCodeRunner>) -> (Core, Arc<FakeDevServers>) {
     let fs = Arc::new(MemoryFs::default());
     let servers = r#"{"servers": [{"name": "web", "command": ["pnpm", "dev"], "port": 5173}]}"#;
     fs.put(Path::new(ROOT), ".ovra/servers.json", servers);
@@ -454,6 +459,7 @@ async fn served() -> (Core, Arc<FakeDevServers>) {
         .worktrees_dir(PathBuf::from(ovra_core::test_path!("/data/worktrees")))
         .netproxy(Arc::new(FakeNetProxy::default()))
         .dev_servers(dev.clone())
+        .code(code)
         .build();
     for request in [
         json!({"method": "projects.add", "params": {"root": ROOT}}),

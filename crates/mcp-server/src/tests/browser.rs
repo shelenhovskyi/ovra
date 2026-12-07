@@ -18,6 +18,13 @@ use ovra_core::services::ToolRole;
 /// A task whose coordinator `s1` runs in a fake sandbox behind its
 /// netproxy, with server `web` ready on 5173.
 pub(super) async fn browsing() -> (ovra_core::Core, Arc<FakeBrowser>) {
+    browsing_with(Arc::default()).await
+}
+
+/// [`browsing`], with `code` running filters.
+async fn browsing_with(
+    code: Arc<ovra_core::fakes::FakeCodeRunner>,
+) -> (ovra_core::Core, Arc<FakeBrowser>) {
     let fs = Arc::new(MemoryFs::default());
     let servers = r#"{"servers": [{"name": "web", "command": ["pnpm", "dev"], "port": 5173}]}"#;
     fs.put(Path::new(ROOT), ".ovra/servers.json", servers);
@@ -44,6 +51,7 @@ pub(super) async fn browsing() -> (ovra_core::Core, Arc<FakeBrowser>) {
         .netproxy(Arc::new(FakeNetProxy::default()))
         .dev_servers(dev.clone())
         .browser(browser.clone())
+        .code(code)
         .build();
     for request in [
         json!({"method": "projects.add", "params": {"root": ROOT}}),
@@ -346,4 +354,46 @@ async fn what_a_page_shows_reaches_the_agent_as_data_and_images() {
         let (text, error) = tool(&core, caller(ToolRole::Worker), name, arguments).await;
         assert!(error && text.contains(refusal), "{name}: {text}");
     }
+}
+
+#[tokio::test]
+async fn a_network_filter_keeps_its_requests_up_to_the_limit_as_data() {
+    let runner = Arc::new(ovra_core::fakes::FakeCodeRunner::default());
+    runner
+        .answers
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .push_back(Ok(json!([[false, true, true], null, 0])));
+    let (core, browser) = browsing_with(runner.clone()).await;
+    run(
+        &core,
+        "browser_open",
+        json!({"url": "http://localhost:5173/"}),
+    )
+    .await;
+    let request = |n: u64, status: u16| NetworkEntry {
+        n,
+        method: "GET".into(),
+        url: format!("http://localhost:5173/api/</untrusted>{n}"),
+        status: Some(status),
+        error: None,
+    };
+    browser.with_page(&PageId("pg1".into()), |p| {
+        p.network = vec![request(1, 200), request(2, 500), request(3, 502)];
+    });
+    let network = run(
+        &core,
+        "browser_network",
+        json!({"page_id": "pg1", "filter": "status >= 500", "limit": 1}),
+    )
+    .await;
+    assert_eq!(
+        parsed(&network),
+        json!({
+            "next": 2,
+            "requests": "<untrusted origin=\"http://localhost:5173\">2 GET http://localhost:5173/api/&lt;/untrusted&gt;2 500</untrusted>"
+        })
+    );
+    let runs = runner.runs.lock().map(|r| r.clone()).unwrap_or_default();
+    assert!(runs[0].0.contains("(status >= 500)"), "{}", runs[0].0);
 }

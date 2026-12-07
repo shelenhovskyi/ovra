@@ -15,8 +15,9 @@ use crate::calls::{failed, parse, text};
 
 /// The longest `wait_ms`.
 const MAX_WAIT_MS: u64 = 60_000;
-/// The most lines one read returns.
+/// The most lines one read returns, and how many without a `limit`.
 const MAX_LINES: usize = 500;
+const DEFAULT_LINES: usize = 100;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -28,7 +29,12 @@ struct Read {
     limit: Option<usize>,
     #[serde(default)]
     wait_ms: u64,
+    #[serde(rename = "filter")]
+    condition: Option<String>,
 }
+
+/// The names a `filter` sees for each line.
+const FIELDS: [&str; 4] = ["n", "level", "source", "text"];
 
 /// Runs the log tool `name`; `None` when there is no such tool.
 pub(crate) async fn call(
@@ -51,18 +57,56 @@ async fn read(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Stri
     if args.limit.is_some_and(|l| !(1..=MAX_LINES).contains(&l)) {
         return Err(format!("limit is 1 to {MAX_LINES}"));
     }
+    let limit = args.limit.unwrap_or(DEFAULT_LINES);
+    let filtered = args.condition.is_some();
     let query = LogQuery {
         source: args.source,
         level: args.level,
         grep: args.grep,
         since: args.since,
-        limit: args.limit,
+        // A filter reads further and keeps `limit` of what it holds for.
+        limit: Some(if filtered {
+            crate::filter::SCANNED
+        } else {
+            limit
+        }),
     };
-    let page = core
+    let mut page = core
         .logs_read(caller, &query, Duration::from_millis(args.wait_ms))
         .await
         .map_err(failed)?;
+    if filtered {
+        let entries = std::mem::take(&mut page.entries);
+        let mut kept = crate::filter::keep(
+            core,
+            args.condition.as_deref(),
+            &FIELDS,
+            entries,
+            |e| json!({"n": e.n, "level": level(e.level), "source": e.source, "text": e.text}),
+        )
+        .await?;
+        if kept.len() > limit {
+            if args.since.is_some() {
+                // Oldest first: the next read goes on after the last one kept.
+                kept.truncate(limit);
+                page.next = kept.last().map_or(page.next, |e| e.n);
+            } else {
+                kept.drain(..kept.len() - limit);
+            }
+        }
+        page.entries = kept;
+    }
     Ok(text(&answer(&page)))
+}
+
+/// A level as the agent writes it.
+fn level(level: LogLevel) -> &'static str {
+    match level {
+        LogLevel::Debug => "debug",
+        LogLevel::Info => "info",
+        LogLevel::Warning => "warning",
+        LogLevel::Error => "error",
+    }
 }
 
 /// The sources (their labels as data), then the lines as data:
@@ -83,15 +127,7 @@ fn answer(page: &LogsPage) -> Value {
     let lines: Vec<String> = page
         .entries
         .iter()
-        .map(|e| {
-            let level = match e.level {
-                LogLevel::Debug => "debug",
-                LogLevel::Info => "info",
-                LogLevel::Warning => "warning",
-                LogLevel::Error => "error",
-            };
-            format!("{} {level} {}: {}", e.n, e.source, e.text)
-        })
+        .map(|e| format!("{} {} {}: {}", e.n, level(e.level), e.source, e.text))
         .collect();
     json!({
         "sources": sources,

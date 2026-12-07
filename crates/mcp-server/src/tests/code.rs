@@ -17,9 +17,9 @@ fn find_api_gives_one_python_line_per_matching_tool() {
         .unwrap_or_else(|| panic!("{found}"));
     assert_eq!(
         line,
-        "logs_read(*, grep: str = None, level: \"debug\"|\"info\"|\"warning\"|\"error\" = None, \
+        "logs_read(*, filter: str = None, grep: str = None, level: \"debug\"|\"info\"|\"warning\"|\"error\" = None, \
          limit: int = None, since: int = None, source: str = None, wait_ms: int = None)  \
-         # Read your task's log: its servers, page consoles, long runs and devices in one, newest last"
+         # Your task's log (servers, page consoles, long runs, devices), newest last"
     );
     assert!(
         found
