@@ -57,14 +57,14 @@ has a variable name as that variable, set to the key's value. Not:
 - a session of another provider, a research session, a coordinator, or
   the Coordinator's quick answers.
 
-The session's own commands that run outside the sandbox (a long run,
-an agent terminal, the debugger) get the keys its agent got as variables,
+The session's own commands that run outside the sandbox (a long run, an
+agent terminal, the debugger) get the keys its agent got as variables,
 and only those (owner, 2026-12-07): the names are kept with the session
 when it starts, the values read again for each command, so a key turned
-off since, or one added or rebound since, is left out. A session whose agent got none (in a sandbox, or
-with its commands contained) gives none to a command the person lets out
-of the sandbox. In a sandbox they go through the netproxy as the agent's
-do.
+off since, or one added or rebound since, is left out. A session whose
+agent got none (in a sandbox, or with its commands contained) gives none
+to a command the person lets out of the sandbox. In a sandbox they go
+through the netproxy as the agent's do.
 
 A key with an explicit `UseKey` ask rule goes as a variable too: without
 a netproxy nothing can ask per request.

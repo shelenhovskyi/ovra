@@ -914,7 +914,7 @@ impl SessionView<'_> {
     pub(crate) fn spec(&self) -> Option<AgentSpec> {
         self.session.spec.clone()
     }
-    /// The variables this run's agent got a key as ([`Session::key_names`]).
+    /// The keys this run's agent got as variables ([`Session::key_names`]).
     pub(crate) fn key_names(&self) -> Vec<requests::KeyVariable> {
         self.session.key_names.clone()
     }
