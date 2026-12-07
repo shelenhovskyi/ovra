@@ -327,6 +327,17 @@ pub(crate) fn redacted_text(text: &str, known: Option<&[SecretValue]>) -> String
     }
 }
 
+/// `text` whole with every form of the `known` values replaced by
+/// [`REDACTED`], longest first, so one value inside another goes with it.
+pub(crate) fn without_known(text: &str, known: &[SecretValue]) -> String {
+    let known = Known::new(known);
+    let mut forms: Vec<&String> = known.forms.iter().collect();
+    forms.sort_by_key(|form| std::cmp::Reverse(form.len()));
+    forms.into_iter().fold(text.to_owned(), |text, form| {
+        text.replace(form.as_str(), REDACTED)
+    })
+}
+
 /// `text` without header values and token-like words.
 pub(crate) fn redact_text(text: &str) -> String {
     redact_tokens(&redact_headers(text))

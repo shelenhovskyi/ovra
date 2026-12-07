@@ -12,6 +12,7 @@ mod browser;
 mod catalog;
 pub mod child_path;
 mod cloning;
+mod code;
 mod companion;
 mod context;
 mod core;
@@ -53,6 +54,7 @@ mod stats;
 mod team;
 pub mod untrusted;
 
+pub use crate::code::callable_from_code;
 pub use crate::companion::desktop_only;
 pub use crate::context::names_secret;
 pub use crate::core::{Client, Core, CoreBuilder};

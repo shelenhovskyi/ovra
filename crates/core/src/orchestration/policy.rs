@@ -121,7 +121,9 @@ const DB_TOOLS: [&str; 6] = [
 /// makes no extension drafts (`docs/specs/extensions.md`, "Live
 /// extensions") opens no public links (`docs/specs/tunnels.md`) and launches no
 /// desktop apps (`docs/specs/desktop-apps.md`).
-const WORKER_TOOLS: [&str; 21] = [
+const WORKER_TOOLS: [&str; 23] = [
+    "run_code",
+    "find_api",
     "run_long",
     "profile_run",
     "term_open",

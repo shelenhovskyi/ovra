@@ -63,6 +63,34 @@ pub(crate) async fn refusal(
     None
 }
 
+/// Every `permissions.deny` rule of the account's and the project's
+/// settings, or why one of the files could not be read.
+pub(crate) async fn all_rules(
+    core: &Core,
+    account: Option<PathBuf>,
+    folders: &[PathBuf],
+) -> Result<Vec<String>, String> {
+    let mut rules = Vec::new();
+    let mut files: Vec<(PathBuf, &str)> = account.map(|a| (a, ACCOUNT_FILE)).into_iter().collect();
+    for folder in folders {
+        for file in PROJECT_FILES {
+            files.push((folder.clone(), file));
+        }
+    }
+    for (folder, file) in files {
+        rules.extend(deny_rules(core, &folder, file).await?);
+    }
+    Ok(rules)
+}
+
+/// Whether deny `rule` names Ovra's tool `name` (without the prefix): the
+/// whole server (`mcp__ovra`, `mcp__ovra__*`) or the tool, ignoring case.
+pub(crate) fn denies_tool(rule: &str, name: &str) -> bool {
+    let rule = rule.trim().to_lowercase();
+    let full = format!("{}{name}", crate::orchestration::IDE_TOOL_PREFIX).to_lowercase();
+    rule == "mcp__ovra" || rule == "mcp__ovra__*" || rule == full
+}
+
 fn forbidden(message: String) -> ProtocolError {
     ProtocolError::new(ErrorCode::Forbidden, message)
 }
@@ -184,7 +212,16 @@ fn found(pattern: &[char], text: &[char]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::denies;
+    use super::{denies, denies_tool};
+
+    #[test]
+    fn a_rule_names_ovra_s_tool_or_the_whole_server() {
+        assert!(denies_tool("mcp__ovra__db_query", "db_query"));
+        assert!(denies_tool(" MCP__ovra ", "db_query"));
+        assert!(denies_tool("mcp__ovra__*", "logs_read"));
+        assert!(!denies_tool("mcp__ovra__db_query", "db_schema"));
+        assert!(!denies_tool("Bash", "db_query"));
+    }
 
     #[test]
     fn rules_match_broader_than_claude_never_narrower() {
