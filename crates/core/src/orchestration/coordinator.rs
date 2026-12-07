@@ -342,6 +342,11 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             })?;
             Ok(Response::Ok(OkResponse::Ok))
         }
+        // Async, in `super::coordinator_requests`.
+        CoordinatorRequest::ApplySettings { .. } => Err(crate::protocol::ProtocolError::new(
+            ErrorCode::Internal,
+            "handled elsewhere",
+        )),
         CoordinatorRequest::Start { project, reply_to } => {
             core.project_store().get(&project)?;
             let access = if matches!(by, DecidedBy::Phone { .. }) {

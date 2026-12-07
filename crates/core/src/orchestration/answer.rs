@@ -157,7 +157,7 @@ async fn answer(core: &Core, message: Message) {
         account,
     };
     match answered(core, &project, reply_to, &text, &context, &how).await {
-        Ok(Answer::Reply(answer)) => {
+        Ok(Answer::Reply(answer, changes)) => {
             coordinator::say(
                 core,
                 &project,
@@ -166,6 +166,9 @@ async fn answer(core: &Core, message: Message) {
                     text: answer,
                 },
             );
+            if !changes.is_empty() {
+                coordinator::say(core, &project, Said::Settings { reply_to, changes });
+            }
         }
         Ok(Answer::Resume(asked)) => {
             // Each goes on at its own level (ADR 0032).
@@ -387,8 +390,8 @@ struct How {
 
 /// What the Coordinator does with a message it does not start a task for.
 enum Answer {
-    /// Its own reply.
-    Reply(String),
+    /// Its own reply, and the setup changes it proposes (`SET` lines).
+    Reply(String, Vec<crate::protocol::team::Setting>),
     /// The message goes, unchanged, to this running task's lead.
     PassOn(
         crate::protocol::orchestration::TaskId,
@@ -421,8 +424,10 @@ async fn answered(
     let (answer, labels) = answer;
     let (answer, notes) = remembered(&answer);
     let (answer, changes) = super::plan::planned(&answer);
+    let (answer, proposed) = super::setting::proposed(&answer);
     // Only notes or plan changes, nothing to say: a short reply, never a task.
-    let answer = if (!notes.is_empty() || !changes.is_empty()) && answer.trim().is_empty() {
+    let quiet_only = !notes.is_empty() || !changes.is_empty() || !proposed.is_empty();
+    let answer = if quiet_only && answer.trim().is_empty() {
         NOTED.to_owned()
     } else {
         answer
@@ -493,7 +498,7 @@ async fn answered(
             .ok_or_else(|| "the Coordinator named no task it could pass the message on to".into());
     }
     parsed(&answer)
-        .map(Answer::Reply)
+        .map(|text| Answer::Reply(text, proposed))
         .ok_or_else(|| "the Coordinator chose a task for it".into())
 }
 
@@ -539,7 +544,7 @@ fn shown_partial(text: &str) -> Option<String> {
     for line in text.split_inclusive('\n') {
         let bare = line.trim().trim_matches('`');
         let last = !line.ends_with('\n') && !bare.is_empty();
-        let kept = [REMEMBER, "PLAN ", "DROP "]
+        let kept = [REMEMBER, "PLAN ", "DROP ", super::setting::SET]
             .iter()
             .any(|w| bare.starts_with(w) || (last && w.starts_with(bare)));
         if kept {
@@ -1387,6 +1392,13 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
                 untrusted("agent", step)
             )
         }
+        Said::Settings { changes, .. } => {
+            format!(
+                "Coordinator: proposed {} setup changes for the person to apply",
+                changes.len()
+            )
+        }
+        Said::Applied { .. } => "Person: applied the proposed setup changes".to_owned(),
         Said::Digest { settled, waiting } => {
             format!(
                 "Coordinator: said {settled} tasks settled quietly, {waiting} wait for the person"

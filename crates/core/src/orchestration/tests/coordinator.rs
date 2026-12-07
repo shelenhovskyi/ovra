@@ -1934,3 +1934,72 @@ async fn a_plan_file_that_is_a_link_is_neither_read_nor_written() {
         .unwrap_or_default();
     assert!(body.contains("from a link"), "{body}");
 }
+
+#[tokio::test]
+async fn setup_changes_said_in_words_wait_for_the_persons_apply_and_apply_once() {
+    use crate::protocol::team::{Pace, Setting, TeamResponse};
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(ScriptedAgent::new(say())))
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    let send = json!({"method": "coordinator.send", "params": {"project": "p1",
+        "text": "[I can set that.\nSET pace max\nSET quiet 22:00-08:00] go faster, quiet at night"}});
+    ok(&core, send).await;
+    next_line(&mut events).await;
+    let (reply, _) = next_line(&mut events).await;
+    assert!(matches!(reply, Said::Reply { text, .. } if text == "I can set that."));
+    let (card, _) = next_line(&mut events).await;
+    let Said::Settings { changes, .. } = card else {
+        panic!("no card: {card:?}");
+    };
+    assert_eq!(changes[0], Setting::Pace { pace: Pace::Max });
+    let id = history(&core)
+        .await
+        .entries
+        .last()
+        .map(|e| e.id)
+        .unwrap_or(0);
+    let setup = |core: Core| async move {
+        match ok(
+            &core,
+            json!({"method": "team.get", "params": {"project": "p1"}}),
+        )
+        .await
+        {
+            Response::Team(TeamResponse::Setup(setup)) => setup,
+            other => panic!("unexpected {other:?}"),
+        }
+    };
+    // Nothing changed before Apply.
+    assert_eq!(setup(core.clone()).await.pace, Pace::Standard);
+    let apply = |zone: Option<&str>| {
+        json!({"method": "coordinator.apply_settings", "params": {
+            "project": "p1", "id": id, "time_zone": zone}})
+    };
+    // Quiet hours need the person's zone: refused, and nothing changed.
+    assert_eq!(code(call(&core, apply(None)).await), ErrorCode::BadRequest);
+    assert_eq!(setup(core.clone()).await.pace, Pace::Standard);
+    ok(&core, apply(Some("Europe/Kyiv"))).await;
+    let now = setup(core.clone()).await;
+    assert_eq!(now.pace, Pace::Max);
+    assert_eq!(now.more.quiet.map(|q| q.from), Some("22:00".into()));
+    assert_eq!(now.more.time_zone.as_deref(), Some("Europe/Kyiv"));
+    assert!(matches!(
+        history(&core).await.entries.last().map(|e| &e.said),
+        Some(Said::Applied { settings }) if *settings == id
+    ));
+    assert_eq!(
+        code(call(&core, apply(Some("Europe/Kyiv"))).await),
+        ErrorCode::Conflict
+    );
+}

@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::agents::{AgentKind, AgentModel};
+use super::coordinator::Decides;
 use super::levels::AgentEffort;
 use super::policy::AccessLevel;
 use super::projects::ProjectId;
@@ -206,6 +207,62 @@ pub struct More {
     /// hours; the UI sends its own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub time_zone: Option<String>,
+}
+
+/// One change the Coordinator proposes in words (`SET` lines,
+/// `docs/specs/coordinator-setup.md` section 7): the same change a control
+/// of the setup page makes, applied only by the person's Apply.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "key", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Setting {
+    Decides {
+        decides: Decides,
+    },
+    Pace {
+        pace: Pace,
+    },
+    Computer {
+        computer: Computer,
+    },
+    /// Who does the parts: a template, `None` for Claude.
+    Parts {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        template: Option<String>,
+    },
+    /// Who checks before Keep: a template, `None` for no check.
+    Checks {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        template: Option<String>,
+    },
+    Reports {
+        reports: Reports,
+    },
+    /// `None` turns quiet hours off.
+    Quiet {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        quiet: Option<QuietHours>,
+    },
+    CheckIn {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hours: Option<u8>,
+    },
+    LeaveForMe {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        percent: Option<u8>,
+    },
+    AfterKeep {
+        after_keep: AfterKeep,
+    },
+    /// `None` waits for the reset.
+    AtLimit {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        template: Option<String>,
+    },
+    /// The Coordinator's own model; `None` is Sonnet.
+    Model {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<AgentModel>,
+    },
 }
 
 /// When the Coordinator says how its tasks are going.

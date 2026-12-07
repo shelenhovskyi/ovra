@@ -136,6 +136,15 @@ pub enum Said {
         done: u8,
         of: u8,
     },
+    /// The Coordinator proposed `changes` to its setup in answer to the
+    /// person's line `reply_to` (`SET` lines); nothing changes until the
+    /// person's `coordinator.apply_settings`.
+    Settings {
+        reply_to: u64,
+        changes: Vec<super::team::Setting>,
+    },
+    /// The person applied the proposal of line `settings`.
+    Applied { settings: u64 },
     /// Once a day, or when quiet hours end: `settled` tasks were reported
     /// quietly since the last one, `waiting` of them need the person.
     Digest { settled: u32, waiting: u32 },
@@ -295,8 +304,11 @@ impl Said {
         match self {
             Self::Report { quiet: true, .. } => false,
             Self::Report { items, .. } => !items.iter().all(|i| i.by_you),
-            // Said beside the reply that brings the news.
-            Self::Remembered { .. } | Self::Planned { .. } => false,
+            // Said beside the reply that brings the news; the person's own.
+            Self::Remembered { .. }
+            | Self::Planned { .. }
+            | Self::Settings { .. }
+            | Self::Applied { .. } => false,
             other => other.is_reply(),
         }
     }
@@ -312,6 +324,7 @@ impl Said {
             | Self::Planned { .. }
             | Self::CheckIn { .. }
             | Self::Step { .. }
+            | Self::Applied { .. }
             | Self::Digest { .. } => None,
             Self::Reply { reply_to, .. }
             | Self::Started { reply_to, .. }
@@ -319,6 +332,7 @@ impl Said {
             | Self::Forwarded { reply_to, .. }
             | Self::Resumed { reply_to, .. }
             | Self::Answered { reply_to, .. }
+            | Self::Settings { reply_to, .. }
             | Self::Proposed { reply_to } => Some(*reply_to),
         }
     }
@@ -418,6 +432,17 @@ pub enum CoordinatorRequest {
     SetDecides {
         project: ProjectId,
         decides: Decides,
+    },
+    /// Applies the changes the Coordinator proposed on line `id`
+    /// ([`Said::Settings`]) as the setup page would, once: a
+    /// [`Said::Applied`] line. `time_zone`: the person's, for quiet hours.
+    /// Answers `ok`.
+    #[serde(rename = "coordinator.apply_settings")]
+    ApplySettings {
+        project: ProjectId,
+        id: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        time_zone: Option<String>,
     },
     /// Starts the task the Coordinator proposed for the person's line
     /// `reply_to` ([`Said::Proposed`]). Answers `ok`; the conversation
@@ -749,7 +774,24 @@ mod tests {
             settled: 3,
             waiting: 1,
         };
-        insta::assert_json_snapshot!(serde_json::json!([quiet, step, digest]));
+        let settings = Said::Settings {
+            reply_to: 4,
+            changes: vec![
+                super::super::team::Setting::Pace {
+                    pace: super::super::team::Pace::Max,
+                },
+                super::super::team::Setting::Parts { template: None },
+            ],
+        };
+        let applied = Said::Applied { settings: 5 };
+        let apply = Request::Coordinator(CoordinatorRequest::ApplySettings {
+            project: ProjectId("p1".into()),
+            id: 5,
+            time_zone: Some("Europe/Kyiv".into()),
+        });
+        insta::assert_json_snapshot!(serde_json::json!([
+            quiet, step, digest, settings, applied, apply
+        ]));
     }
 
     #[test]

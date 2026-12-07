@@ -41,6 +41,7 @@ mod restart;
 mod results;
 mod review;
 mod saved;
+mod setting;
 mod settle;
 mod setup;
 mod share;
@@ -234,6 +235,15 @@ pub(crate) async fn coordinator(
             core.project_store().get(&project)?;
             plan::set_on(core, &project, on)?;
             plan::changed(core, &project).await;
+            Ok(Response::Ok(crate::protocol::OkResponse::Ok))
+        }
+        CoordinatorRequest::ApplySettings {
+            project,
+            id,
+            time_zone,
+        } => {
+            core.project_store().get(&project)?;
+            setting::apply(core, &project, id, time_zone).await?;
             Ok(Response::Ok(crate::protocol::OkResponse::Ok))
         }
         request => coordinator::handle(core, request, by),

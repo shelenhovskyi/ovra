@@ -190,7 +190,9 @@ pub(crate) fn allows(request: &Request) -> bool {
             // How much it decides alone stays below the access the person
             // set at the computer (ADR 0028).
             | CoordinatorRequest::SetDecides { .. } => true,
-            CoordinatorRequest::StartOver { .. }
+            // The setup is changed at the computer, as `team.*` is.
+            CoordinatorRequest::ApplySettings { .. }
+            | CoordinatorRequest::StartOver { .. }
             | CoordinatorRequest::UndoStartOver { .. }
             // What the Coordinator remembers is seen and changed at the
             // computer (ADR 0034).
