@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { Request } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
-import { addToGitignore, ignoreLine, openInDefaultApp, openWithApp, withLine } from "./file-items";
+import {
+  addToGitignore,
+  handleOpenInPreview,
+  ignoreLine,
+  openInDefaultApp,
+  openWithApp,
+  previewItem,
+  withLine,
+} from "./file-items";
 
 /** A transport that records calls and answers them with `answer`. */
 function fake(answer: (request: Request) => unknown, pickApp?: () => Promise<string | null>) {
@@ -20,6 +28,18 @@ function fake(answer: (request: Request) => unknown, pickApp?: () => Promise<str
 const refused = (code: "not_found" | "forbidden", message: string) => new CoreError({ code, message });
 
 describe("file items", () => {
+  it("offers Open in Preview for .html pages only, while the side can show them", () => {
+    expect(previewItem("site/index.html")).toBeNull();
+    const opened: string[] = [];
+    const off = handleOpenInPreview((path) => void opened.push(path));
+    expect(previewItem("notes.md")).toBeNull();
+    expect(previewItem(".cache/a.html")).toBeNull();
+    previewItem("site/Index.HTM")?.run();
+    expect(opened).toEqual(["site/Index.HTM"]);
+    off();
+    expect(previewItem("site/index.html")).toBeNull();
+  });
+
   it("anchors .gitignore lines at the project folder and escapes git's pattern signs", () => {
     expect(ignoreLine("dist", true)).toBe("/dist/");
     expect(ignoreLine("a/notes #1 [draft].md", false)).toBe("/a/notes \\#1 \\[draft\\].md");

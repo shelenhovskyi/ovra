@@ -40,6 +40,7 @@ import { inBackground, WORD, WORD_GLYPH, type Word, word, wordStatus } from "../
 import type { SessionId } from "../lib/protocol";
 import type { SimulatorStatus } from "../lib/protocol/simulator";
 import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
+import { handleOpenInPreview } from "../menu/file-items";
 import { liveNeeds } from "../needs/live.svelte";
 import { needsOf } from "../needs/queue";
 import { openReview } from "../review/open-review.svelte";
@@ -54,7 +55,7 @@ import SimulatorPanel from "../simulator/SimulatorPanel.svelte";
 import Preview from "../task/Preview.svelte";
 import ProjectPreview from "../task/ProjectPreview.svelte";
 import { taskPages } from "../task/pages";
-import { shownPage, shownServer } from "../task/preview-wish.svelte";
+import { openInPreview, shownPage, shownServer } from "../task/preview-wish.svelte";
 import { ownServers } from "../task/tabs";
 import AgentTerminalPane from "../terminal/AgentTerminalPane.svelte";
 import { agentTerminals } from "../terminal/agent-terminals.svelte";
@@ -437,6 +438,9 @@ function pick(item: RailItem): void {
   else if (item.id === "changes" && !side.open) set({ ...changesSide(), scope: "task" });
   else set({ open: true, tab: item.tab, scope: item.scope });
 }
+
+// The file menus' Open in Preview: a project page, outside any task.
+$effect(() => handleOpenInPreview((path) => openInPreview(workspace, null, path)));
 
 // Every rail tab from the palette, by its name (round 12, KEY-3): no Tab walk through the side to reach one.
 $effect(() => {

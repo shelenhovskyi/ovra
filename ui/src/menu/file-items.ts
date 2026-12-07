@@ -5,6 +5,7 @@
 // first, then change, copy, and what deletes last.
 
 import { CoreError, type Transport } from "../lib/transport";
+import { isPage } from "../task/pages";
 import type { MenuItem } from "./context-menu.svelte";
 
 /** What the items act on: a project, the transport, and where a failure is said. */
@@ -50,6 +51,22 @@ export function openElsewhereItems(host: FileHost, path: string): MenuItem[] {
   const items: MenuItem[] = [{ label: "Open in default app", run: () => openInDefaultApp(host, path) }];
   if (host.transport.filesOut?.pickApp) items.push({ label: "Open with…", run: () => openWithApp(host, path) });
   return items;
+}
+
+let previewer: ((path: string) => void) | null = null;
+
+/** Called by the side, which shows a project page in its Preview; returns a function that stops handling. */
+export function handleOpenInPreview(next: (path: string) => void): () => void {
+  previewer = next;
+  return () => {
+    if (previewer === next) previewer = null;
+  };
+}
+
+/** Open in Preview for an .html page, while something can show it; else nothing. */
+export function previewItem(path: string): MenuItem | null {
+  const open = previewer;
+  return open && isPage(path) ? { label: "Open in Preview", run: () => open(path) } : null;
 }
 
 /** Shows `path` in Finder (or the system's file manager); `label` is the platform's name for it. */

@@ -7,7 +7,7 @@
 
 import { askInThisTask, overTask } from "../code/task-asks.svelte";
 import type { MenuEntry, MenuItem } from "../menu/context-menu.svelte";
-import { copyNameItem, ignoreItem, openElsewhereItems } from "../menu/file-items";
+import { copyNameItem, ignoreItem, openElsewhereItems, previewItem } from "../menu/file-items";
 import { findInFolder } from "../search/find-in";
 import { openTerminalIn } from "../terminal/open-in";
 import type { FileActions } from "./actions.svelte";
@@ -82,6 +82,7 @@ export function rowMenu(
   return [
     ...(folder ? newItems(actions, dir) : []),
     folder && { label: "Find in folder…", run: () => findInFolder(row.path) },
+    !folder && previewItem(row.path),
     ...(folder ? [] : openElsewhereItems(files, row.path)),
     { label: revealLabel(), run: () => actions.reveal(row.path) },
     terminalItem(dir),

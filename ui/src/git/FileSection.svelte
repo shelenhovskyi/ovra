@@ -12,7 +12,14 @@ import { PATHS_DRAG_TYPE } from "../lib/drag";
 import { filesOut } from "../lib/files-out.svelte";
 import type { GitChange, StatusFile } from "../lib/protocol";
 import { isMenuKey, type MenuEntry, type MenuItem, openContextMenu } from "../menu/context-menu.svelte";
-import { copyNameItem, type FileHost, ignoreItem, openElsewhereItems, revealItem } from "../menu/file-items";
+import {
+  copyNameItem,
+  type FileHost,
+  ignoreItem,
+  openElsewhereItems,
+  previewItem,
+  revealItem,
+} from "../menu/file-items";
 import { useOvra } from "../shell/context";
 import FileIcon from "../shell/file-icons/FileIcon.svelte";
 import Icon from "../shell/Icon.svelte";
@@ -185,6 +192,7 @@ function rowMenu(file: StatusFile, i: number): MenuEntry[] {
   return [
     kind !== "conflicts" && { label: "Show diff", run: () => primary(file) },
     there && { label: "Open file", keys: "O", run: () => onopen(file.path) },
+    there && !folder && previewItem(file.path),
     ...(there && !folder ? openElsewhereItems(host, file.path) : []),
     there && revealItem(host, file.path, revealLabel()),
     "separator",
