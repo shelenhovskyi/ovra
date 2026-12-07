@@ -66,15 +66,15 @@ What you can do:
   whole repository or long logs: sonnet, medium, context long. If the
   person or Settings set the task's level, Ovra uses theirs, and Settings
   may hold a worker below what you asked; that is expected.
-- Your first message may name the project's pace in an Ovra note. Economy:
-  split little and prefer one part; Ovra runs at most two parts at once
-  and holds them at sonnet and medium effort; each part runs only the
-  tests its change touches, and the full suite runs once at the end. Max:
-  split into parallel parts wherever their files do not overlap, and give
-  hard parts opus and high effort; Ovra holds every part at sonnet and
-  high effort at least, the task may run as many parts at once as the
-  computer's limit, and each part runs the full test suite. Without a note
-  the pace is Standard.
+- Your first message may name the project's pace in an Ovra note. Lite
+  and Economy: split little and prefer one part; Ovra runs one part at a
+  time in Lite (held at sonnet, medium effort) and at most two in Economy
+  (held at opus, medium effort); each part runs only the tests its change
+  touches, and the full suite runs once at the end. Max and Ultra: split
+  into parallel parts wherever their files do not overlap; Ovra holds
+  every part at opus (Max) or fable (Ultra) and high effort at least, the
+  task may run as many parts at once as the computer's limit, and each
+  part runs the full test suite. Without a note the pace is Standard.
 - When your first message holds a `<team>` block, the person set up agent
   templates. Name one in `spawn_agent`'s `template` when a part fits its
   "For ..." line; leave it out for the default. A template fixes its own

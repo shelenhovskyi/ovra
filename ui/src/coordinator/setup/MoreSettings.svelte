@@ -4,7 +4,7 @@
 // they do in their tooltips; the folded row above names what differs.
 import type { More, ProjectId, Template } from "../../lib/protocol";
 import Chips from "./Chips.svelte";
-import { AFTER_KEEP, atLimit, CHECK_IN, LEAVE, OWN_MODEL, QUIET, REPORTS, switchesTo } from "./words";
+import { AFTER_KEEP, atLimit, CHECK_IN, LEAVE, QUIET, REPORTS, switchesTo } from "./words";
 
 const {
   project,
@@ -152,18 +152,6 @@ function lines(text: string): string[] {
     }}
   ></textarea>
 </label>
-
-<div class="mrow">
-  <span class="name">Its own model</span>
-  <Chips
-    label="Its own model"
-    testid="setup-own-model"
-    choices={OWN_MODEL}
-    value={more.model === "opus" ? "opus" : "sonnet"}
-    line={false}
-    onpick={(m) => onchange(project, { model: m === "opus" ? "opus" : undefined })}
-  />
-</div>
 
 <style>
   .done {

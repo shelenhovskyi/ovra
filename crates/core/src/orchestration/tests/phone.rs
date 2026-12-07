@@ -176,7 +176,7 @@ async fn a_phone_changes_only_the_asked_part_of_a_level() {
         );
     }
     assert!(
-        phone_call(&phone, level(json!({"effort": "high"})))
+        phone_call(&phone, level(json!({"effort": "high", "model": "opus"})))
             .await
             .is_ok()
     );

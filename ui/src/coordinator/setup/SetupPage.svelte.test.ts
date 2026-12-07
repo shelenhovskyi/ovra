@@ -71,7 +71,7 @@ it("opens from the first item of More in place of the conversation, and goes bac
   // The focus that left with More's menu is on the way back, not on the page.
   expect(document.activeElement?.getAttribute("data-testid")).toBe("setup-back");
   // Empty: today's behaviour, Claude plans and does the parts; no check row until a checker exists.
-  expect(chips("setup-pace-chips")).toEqual(["Economy", "[Standard]", "Max"]);
+  expect(chips("setup-pace-chips")).toEqual(["Lite", "Economy", "[Standard]", "Max", "Ultra"]);
   expect(chips("setup-computer-chips")).toEqual(["Light", "[Balanced]", "Most of it", "Custom…"]);
   const steps = target.querySelector("[data-testid=setup-steps]");
   expect([...(steps?.querySelectorAll("label") ?? [])].map((l) => l.textContent)).toEqual([
@@ -116,7 +116,7 @@ it("sets the project's pace and the computer's share; a number of the person's o
   byText("Max")?.click();
   await settle();
   expect(core.sent("team.set_pace")[0]?.params).toEqual({ project: "p1", pace: "max" });
-  expect(chips("setup-pace-chips")).toEqual(["Economy", "Standard", "[Max]"]);
+  expect(chips("setup-pace-chips")).toEqual(["Lite", "Economy", "Standard", "[Max]", "Ultra"]);
   expect(page()?.textContent).toContain("Uses your plan about 3× faster");
   byText("Light")?.click();
   await settle();
@@ -326,7 +326,7 @@ it("keeps a plan from More settings, which names it while on", async () => {
   expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("Keeps a plan");
 });
 
-it("answers on Opus and checks in on long tasks once More settings say so, naming both while folded", async () => {
+it("checks in on long tasks once More settings say so, naming it while folded", async () => {
   const { core } = await show();
   target.querySelector<HTMLButtonElement>("[data-testid=coordinator-more]")?.click();
   flushSync();
@@ -334,21 +334,15 @@ it("answers on Opus and checks in on long tasks once More settings say so, namin
   closeContextMenu();
   await items[0]?.run();
   await settle();
-  const chips = () => [...target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-own-model] [role=radio]")];
-  expect(chips().find((c) => c.getAttribute("aria-checked") === "true")?.textContent).toBe("Sonnet");
-  chips()[1]?.click();
+  const hours = () => [...target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-check-in] [role=radio]")];
+  hours()[2]?.click();
   await settle();
-  expect(core.sent("team.set_more")[0]?.params).toEqual({ project: "p1", more: { model: "opus" } });
-  expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("Answers on Opus");
-  const hours = [...target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-check-in] [role=radio]")];
-  hours[2]?.click();
-  await settle();
-  expect(core.sent("team.set_more")[1]?.params).toEqual({ project: "p1", more: { model: "opus", check_in_after: 2 } });
+  expect(core.sent("team.set_more")[0]?.params).toEqual({ project: "p1", more: { check_in_after: 2 } });
   expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("Checks in after 2 h");
   // Back to the default: nothing is kept.
-  chips()[0]?.click();
+  hours()[0]?.click();
   await settle();
-  expect(core.sent("team.set_more")[2]?.params).toEqual({ project: "p1", more: { check_in_after: 2 } });
+  expect(core.sent("team.set_more")[1]?.params).toEqual({ project: "p1", more: {} });
 });
 
 it("keeps what done means and commits after Keep, naming both while folded", async () => {

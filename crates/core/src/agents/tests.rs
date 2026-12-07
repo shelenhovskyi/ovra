@@ -2126,7 +2126,7 @@ async fn a_chosen_model_is_kept_for_the_session_and_its_resume() {
             "project": "p1", "agent": agent, "mode": "direct", "prompt": "Fix it",
             "model": model}})
     };
-    // Nothing but the three aliases parses, so nothing else reaches `claude`.
+    // Nothing but the four aliases parses, so nothing else reaches `claude`.
     assert!(serde_json::from_value::<Request>(with("claude", "--dangerously")).is_err());
     assert_eq!(
         code(&core, with("gemini", "opus")).await,
@@ -2369,6 +2369,7 @@ mod from_code;
 mod from_terminal;
 mod grants;
 mod long_runs;
+mod no_fable;
 mod plan_queue;
 mod plan_wait;
 mod rename;

@@ -1008,7 +1008,7 @@ async fn conversed(
 ) -> std::result::Result<Option<(String, Labels)>, String> {
     let ctx = core.agents_ctx();
     let account = how.account.as_deref();
-    let level = own_level(core, project, how.levels.first().0);
+    let level = own_level(how.levels.first().0);
     let resets = coordinator::resets(core, project);
     let kept = coordinator::kept(core, project).filter(|k| k.account.as_deref() == account);
     let mut handoff = None;
@@ -1067,16 +1067,10 @@ async fn conversed(
     Ok(Some((answered.text, labels)))
 }
 
-/// The level of the Coordinator's own answers: the message's effort on the
-/// model its More settings name, Sonnet unless the person chose Opus
-/// (`docs/specs/coordinator-setup.md` section 6).
-fn own_level(core: &Core, project: &ProjectId, mut level: Level) -> Level {
-    let chosen = core
-        .project_store()
-        .agent_settings()
-        .ok()
-        .and_then(|s| s.more.get(project).and_then(|m| m.model));
-    level.model = Some(chosen.unwrap_or(crate::protocol::agents::AgentModel::Sonnet));
+/// The level of the Coordinator's own answers: the message's effort, always
+/// on Opus (owner, 2026-12-07; `docs/specs/coordinator-setup.md` section 6).
+fn own_level(mut level: Level) -> Level {
+    level.model = Some(crate::protocol::agents::AgentModel::Opus);
     level
 }
 

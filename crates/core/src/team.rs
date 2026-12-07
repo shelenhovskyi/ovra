@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use crate::Core;
 use crate::path::RelPath;
-use crate::protocol::agents::{AgentKind, AgentModel, AgentSettings, ProjectAgentConfig};
+use crate::protocol::agents::{AgentKind, AgentSettings, ProjectAgentConfig};
 use crate::protocol::fs::FileBody;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::team::{
@@ -492,11 +492,5 @@ fn checked_more(mut more: More) -> Result<More> {
         }
     }
     more.done_means = lines;
-    match more.model {
-        Some(AgentModel::Haiku) => return Err(bad("the Coordinator answers on Sonnet or Opus")),
-        // Sonnet is the default: kept as none.
-        Some(AgentModel::Sonnet) => more.model = None,
-        _ => {}
-    }
     Ok(more)
 }

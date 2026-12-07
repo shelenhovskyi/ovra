@@ -345,6 +345,7 @@ pub(crate) fn level_args(level: Level) -> Vec<OsString> {
         Some(AgentModel::Haiku) => None,
         Some(AgentModel::Sonnet) => Some(AgentModel::Haiku),
         Some(AgentModel::Opus) | None => Some(AgentModel::Sonnet),
+        Some(AgentModel::Fable) => Some(AgentModel::Opus),
     };
     if let Some(model) = fallback {
         args.push("--fallback-model".to_owned());
@@ -855,6 +856,12 @@ pub(crate) mod tests {
             ..Level::default()
         });
         assert_eq!(value(&haiku, "--fallback-model"), None);
+        let fable = with(Level {
+            model: Some(AgentModel::Fable),
+            ..Level::default()
+        });
+        assert_eq!(value(&fable, "--model").as_deref(), Some("fable"));
+        assert_eq!(value(&fable, "--fallback-model").as_deref(), Some("opus"));
     }
 
     #[test]

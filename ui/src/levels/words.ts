@@ -3,7 +3,12 @@
 
 import type { AgentContext, AgentEffort, AgentModel, Level, LevelPick, SessionInfo, TurnUsage } from "../lib/protocol";
 
-export const MODEL_NAMES: Record<AgentModel, string> = { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" };
+export const MODEL_NAMES: Record<AgentModel, string> = {
+  fable: "Fable",
+  opus: "Opus",
+  sonnet: "Sonnet",
+  haiku: "Haiku",
+};
 export const EFFORT_NAMES: Record<AgentEffort, string> = {
   low: "Low",
   medium: "Medium",

@@ -111,14 +111,18 @@ pub struct Steps {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Pace {
-    /// Few parts, Sonnet at most, effort at most medium, no check.
+    /// One part at a time, everything on Sonnet, no check.
+    Lite,
+    /// Few parts, Opus at medium effort at most, no check.
     Economy,
-    /// Today's behaviour.
+    /// On Opus, split as the task needs.
     #[default]
     Standard,
-    /// Parts in parallel up to the computer's limit, strong models on hard
-    /// parts, a check before Keep.
+    /// Parts in parallel up to the computer's limit on Opus at high effort,
+    /// a check before Keep.
     Max,
+    /// Max on Fable, or on Opus where the plan has no Fable.
+    Ultra,
 }
 
 /// How much of the computer Ovra's agents use, for every project.
@@ -193,9 +197,6 @@ pub struct More {
     pub done_means: Vec<String>,
     #[serde(skip_serializing_if = "is_default")]
     pub after_keep: AfterKeep,
-    /// The model of the Coordinator's own answers; `None` is Sonnet.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub model: Option<AgentModel>,
     #[serde(skip_serializing_if = "is_default")]
     pub reports: Reports,
     /// Hours when what can wait waits: news of tasks and questions that
@@ -257,11 +258,6 @@ pub enum Setting {
     AtLimit {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         template: Option<String>,
-    },
-    /// The Coordinator's own model; `None` is Sonnet.
-    Model {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        model: Option<AgentModel>,
     },
 }
 
@@ -404,7 +400,6 @@ mod tests {
             check_in_after: Some(2),
             done_means: vec!["The tests pass".into()],
             after_keep: AfterKeep::Commit,
-            model: Some(AgentModel::Opus),
             reports: Reports::Daily,
             quiet: Some(QuietHours {
                 from: "22:00".into(),

@@ -51,7 +51,7 @@ export type Steps = {
   checks?: string;
 };
 
-export type Pace = "economy" | "standard" | "max";
+export type Pace = "lite" | "economy" | "standard" | "max" | "ultra";
 
 /** For every project. */
 export type Computer = "light" | "balanced" | "most";
@@ -85,8 +85,7 @@ export type Setting =
   | { key: "check_in"; hours?: number }
   | { key: "leave_for_me"; percent?: number }
   | { key: "after_keep"; after_keep: AfterKeep }
-  | { key: "at_limit"; template?: string }
-  | { key: "model"; model?: AgentModel };
+  | { key: "at_limit"; template?: string };
 
 /** When the Coordinator says how its tasks go: also each step, when a task settles (default), or finished work once a day. */
 export type Reports = "steps" | "ends" | "daily";
@@ -104,8 +103,6 @@ export type More = {
   /** At most 8 lines of at most 200 characters. */
   done_means?: string[];
   after_keep?: AfterKeep;
-  /** The Coordinator's own answers; left out is Sonnet. */
-  model?: AgentModel;
   reports?: Reports;
   /** Quiet hours in `time_zone`: news that can wait counts as read and reaches no phone. */
   quiet?: QuietHours;

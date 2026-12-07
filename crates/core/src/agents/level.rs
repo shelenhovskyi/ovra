@@ -14,11 +14,14 @@ pub(super) fn set(ctx: &Ctx<'_>, session: &SessionId, level: Level) -> Result<()
     let sessions = ctx.sessions;
     let agent = sessions.find(session, |s| s.info().agent)?;
     check_model(agent, level)?;
-    let long_ok = matches!(level.model, Some(AgentModel::Opus | AgentModel::Sonnet));
+    let long_ok = matches!(
+        level.model,
+        Some(AgentModel::Fable | AgentModel::Opus | AgentModel::Sonnet)
+    );
     if level.context == AgentContext::Long && !long_ok {
         return Err(ProtocolError::new(
             ErrorCode::BadRequest,
-            "a long context needs Opus or Sonnet",
+            "a long context needs Fable, Opus or Sonnet",
         ));
     }
     let core = sessions

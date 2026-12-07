@@ -42,7 +42,7 @@ fn first_message(f: &Fx) -> String {
 }
 
 #[tokio::test]
-async fn economy_runs_two_parts_at_sonnet_medium_and_tells_the_lead() {
+async fn economy_runs_two_parts_at_opus_medium_and_tells_the_lead() {
     let f = fx(say()).await;
     set_pace(&f.core, "economy").await;
     start_task(&f.core, 3).await;
@@ -75,7 +75,7 @@ async fn economy_runs_two_parts_at_sonnet_medium_and_tells_the_lead() {
         .map(|s| s.iter().skip(1).map(|spec| spec.level).collect())
         .unwrap_or_default();
     let held = Level {
-        model: Some(AgentModel::Sonnet),
+        model: Some(AgentModel::Opus),
         effort: Some(AgentEffort::Medium),
         context: AgentContext::CompactEarly,
     };
@@ -88,7 +88,7 @@ async fn economy_runs_two_parts_at_sonnet_medium_and_tells_the_lead() {
         .lock()
         .map(|s| s.clone())
         .unwrap_or_default();
-    assert_eq!(specs[0].level.model, Some(AgentModel::Sonnet));
+    assert_eq!(specs[0].level.model, Some(AgentModel::Opus));
     assert_eq!(specs[0].level.effort, Some(AgentEffort::Medium));
     for spec in &specs {
         assert_eq!(spec.helpers.subagents, Some(AgentModel::Haiku));
@@ -134,8 +134,76 @@ async fn max_runs_parts_up_to_the_computers_limit() {
         .map(|s| (s[0].helpers, s[1].helpers))
         .unwrap_or_default();
     assert_eq!(helpers.0.advisor, None, "the lead consults no advisor");
-    assert_eq!(helpers.1.advisor, Some(AgentModel::Opus));
+    assert_eq!(helpers.1.advisor, None, "a part on Opus needs none");
     assert_eq!(helpers.1.subagents, None);
+}
+
+#[tokio::test]
+async fn lite_runs_one_part_at_a_time_on_sonnet() {
+    let f = fx(say()).await;
+    set_pace(&f.core, "lite").await;
+    start_task(&f.core, 3).await;
+    assert!(first_message(&f).contains("pace is Lite"));
+    let boss = caller("s1", ToolRole::Coordinator);
+    f.core
+        .spawn_agent_at(
+            &boss,
+            "one",
+            None,
+            "x",
+            false,
+            crate::Pick {
+                asked: Some(opus_high()),
+                template: None,
+            },
+        )
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let specs = f
+        .agent
+        .started
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_default();
+    let sonnet_medium = |context| Level {
+        model: Some(AgentModel::Sonnet),
+        effort: Some(AgentEffort::Medium),
+        context,
+    };
+    assert_eq!(specs[0].level, sonnet_medium(AgentContext::Auto));
+    assert_eq!(specs[1].level, sonnet_medium(AgentContext::CompactEarly));
+    assert_eq!(specs[1].helpers.subagents, Some(AgentModel::Haiku));
+    let second = f.core.spawn_agent(&boss, "two", "x", false).await;
+    let err = second.err().map(|e| e.message).unwrap_or_default();
+    assert!(err.contains("already runs 1 worker"), "{err}");
+}
+
+#[tokio::test]
+async fn ultra_runs_on_fable_and_on_opus_once_the_plan_has_none() {
+    let f = fx(say()).await;
+    set_pace(&f.core, "ultra").await;
+    start_task(&f.core, 3).await;
+    assert!(first_message(&f).contains("pace is Ultra"));
+    let boss = caller("s1", ToolRole::Coordinator);
+    let spawned = f.core.spawn_agent(&boss, "a", "x", false).await;
+    assert!(spawned.is_ok(), "{spawned:?}");
+    let fable_high = Level {
+        model: Some(AgentModel::Fable),
+        effort: Some(AgentEffort::High),
+        context: AgentContext::Auto,
+    };
+    let (lead, part) = f
+        .agent
+        .started
+        .lock()
+        .map(|s| (s[0].level, s[1].level))
+        .unwrap_or_default();
+    assert_eq!((lead, part), (fable_high, fable_high));
+
+    // A session found the plan runs no Fable: the next task runs as Max.
+    crate::orchestration::fable_refused(&f.core);
+    let pace = crate::orchestration::pace_of(&f.core, &ProjectId("p1".into()));
+    assert_eq!(pace, crate::protocol::team::Pace::Max);
 }
 
 #[tokio::test]

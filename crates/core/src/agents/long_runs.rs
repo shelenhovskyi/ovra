@@ -510,10 +510,11 @@ async fn ended(core: &Core, id: &str, code: Option<i32>) {
 }
 
 /// How much of a run's output its agent reads: a run that passed needs only
-/// its summary, unless the project's Pace is Max; a failed or stopped run
+/// its summary, unless the project's Pace is Max or Ultra; a failed or stopped run
 /// gives all of [`TAIL_BYTES`] (`docs/specs/coordinator-setup.md` §4).
 fn tail_bytes(code: Option<i32>, pace: crate::protocol::team::Pace) -> usize {
-    if code == Some(0) && pace != crate::protocol::team::Pace::Max {
+    use crate::protocol::team::Pace;
+    if code == Some(0) && !matches!(pace, Pace::Max | Pace::Ultra) {
         PASSED_TAIL_BYTES
     } else {
         TAIL_BYTES
@@ -682,6 +683,8 @@ mod tests {
         assert_eq!(tail_bytes(Some(0), Pace::Standard), PASSED_TAIL_BYTES);
         assert_eq!(tail_bytes(Some(0), Pace::Economy), PASSED_TAIL_BYTES);
         assert_eq!(tail_bytes(Some(0), Pace::Max), TAIL_BYTES);
+        assert_eq!(tail_bytes(Some(0), Pace::Ultra), TAIL_BYTES);
+        assert_eq!(tail_bytes(Some(0), Pace::Lite), PASSED_TAIL_BYTES);
         assert_eq!(tail_bytes(Some(1), Pace::Economy), TAIL_BYTES);
         assert_eq!(tail_bytes(None, Pace::Standard), TAIL_BYTES);
     }

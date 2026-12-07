@@ -5,51 +5,109 @@
 //! subagents, its advisor). The rest is the lead's to do, from the note its
 //! first message carries.
 
+use std::sync::atomic::Ordering;
+
 use crate::Core;
 use crate::protocol::agents::{AgentModel, SessionMode};
-use crate::protocol::levels::{AgentContext, AgentEffort, Cap, Level, LevelBy, LevelPick};
+use crate::protocol::levels::{AgentContext, AgentEffort, Cap, Level, LevelBy, LevelPick, rank};
 use crate::protocol::projects::ProjectId;
 use crate::protocol::team::Pace;
 use crate::services::{Helpers, ToolRole};
 
-/// Economy's parts at once, per task.
-const ECONOMY_PARTS: u32 = 2;
-/// Economy's ceiling for a part's model and effort.
-const ECONOMY_CAP: Cap = Cap {
-    model: AgentModel::Sonnet,
-    effort: AgentEffort::Medium,
-};
+const fn cap(model: AgentModel, effort: AgentEffort) -> Cap {
+    Cap { model, effort }
+}
 
-/// Max's floor for a part: Sonnet and high effort at least.
-const MAX_FLOOR: Cap = Cap {
-    model: AgentModel::Sonnet,
-    effort: AgentEffort::High,
-};
+/// What bounds a part's level at a pace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Bound {
+    /// As the lead asks.
+    None,
+    /// At most this, and an early compact unless the lead asked a context.
+    Ceiling(Cap),
+    /// At least this.
+    Floor(Cap),
+}
 
-/// The lead's level when no one chose one: Economy's ceiling, or Opus and
-/// high effort in Max.
-const ECONOMY_LEAD: Cap = ECONOMY_CAP;
-const MAX_LEAD: Cap = Cap {
-    model: AgentModel::Opus,
-    effort: AgentEffort::High,
-};
+/// One pace's levers (`docs/specs/coordinator-setup.md` §4): the lead's
+/// level when no one chose one (`None` effort: the account's), the
+/// parts' bound, and the model of Claude's own subagents.
+#[derive(Debug, Clone, Copy)]
+struct Levers {
+    lead: (AgentModel, Option<AgentEffort>),
+    parts: Bound,
+    subagents: Option<AgentModel>,
+}
 
-/// `project`'s pace now; an unreadable setting is Standard.
+fn levers(pace: Pace) -> Levers {
+    use AgentEffort::{High, Medium};
+    use AgentModel::{Fable, Haiku, Opus, Sonnet};
+    match pace {
+        Pace::Lite => Levers {
+            lead: (Sonnet, Some(Medium)),
+            parts: Bound::Ceiling(cap(Sonnet, Medium)),
+            subagents: Some(Haiku),
+        },
+        Pace::Economy => Levers {
+            lead: (Opus, Some(Medium)),
+            parts: Bound::Ceiling(cap(Opus, Medium)),
+            subagents: Some(Haiku),
+        },
+        Pace::Standard => Levers {
+            lead: (Opus, None),
+            parts: Bound::None,
+            subagents: None,
+        },
+        Pace::Max => Levers {
+            lead: (Opus, Some(High)),
+            parts: Bound::Floor(cap(Opus, High)),
+            subagents: None,
+        },
+        Pace::Ultra => Levers {
+            lead: (Fable, Some(High)),
+            parts: Bound::Floor(cap(Fable, High)),
+            subagents: None,
+        },
+    }
+}
+
+/// `project`'s pace now; an unreadable setting is Standard. Ultra is Max
+/// once a session found that the plan runs no Fable.
 pub(crate) fn of(core: &Core, project: &ProjectId) -> Pace {
-    core.project_store()
+    let pace = core
+        .project_store()
         .agent_settings()
         .ok()
         .and_then(|s| s.pace.get(project).copied())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let no_fable = core
+        .orchestration_state()
+        .no_fable()
+        .load(Ordering::Relaxed);
+    if pace == Pace::Ultra && no_fable {
+        Pace::Max
+    } else {
+        pace
+    }
+}
+
+/// A session found that the plan runs no Fable: Ultra's tasks start on
+/// Opus from now until Ovra starts again, when it tries Fable again.
+pub(crate) fn fable_refused(core: &Core) {
+    core.orchestration_state()
+        .no_fable()
+        .store(true, Ordering::Relaxed);
 }
 
 /// How many parts of one task may work at once: the task's own limit,
-/// at most two in Economy, up to the project's (the Computer's) in Max.
+/// one in Lite, at most two in Economy, up to the project's (the
+/// Computer's) in Max and Ultra.
 pub(super) fn parts_at_once(pace: Pace, task_limit: u32, project_limit: usize) -> u32 {
     match pace {
-        Pace::Economy => task_limit.min(ECONOMY_PARTS),
+        Pace::Lite => task_limit.min(1),
+        Pace::Economy => task_limit.min(2),
         Pace::Standard => task_limit,
-        Pace::Max => task_limit.max(u32::try_from(project_limit).unwrap_or(u32::MAX)),
+        Pace::Max | Pace::Ultra => task_limit.max(u32::try_from(project_limit).unwrap_or(u32::MAX)),
     }
 }
 
@@ -64,8 +122,8 @@ pub(super) fn task_parts(core: &Core, entry: &super::tasks::Entry) -> u32 {
 }
 
 /// The lead's level: what the person, Settings or a template chose stays;
-/// without a choice, Economy runs it on Sonnet at medium effort and Max on
-/// Opus at high, so its parts that it asks nothing of follow.
+/// without a choice, the pace's model and effort, so its parts that it
+/// asks nothing of follow.
 pub(super) fn lead(
     pace: Pace,
     (level, pick): (Level, Option<LevelPick>),
@@ -73,28 +131,36 @@ pub(super) fn lead(
     if pick.is_some() || !level.is_default() {
         return (level, pick);
     }
-    let (cap, why) = match pace {
-        Pace::Standard => return (level, pick),
-        Pace::Economy => (ECONOMY_LEAD, "The project's pace is Economy"),
-        Pace::Max => (MAX_LEAD, "The project's pace is Max"),
-    };
+    let (model, effort) = levers(pace).lead;
     (
         Level {
-            model: Some(cap.model),
-            effort: Some(cap.effort),
+            model: Some(model),
+            effort,
             context: level.context,
-        },
+        }
+        .fitted(),
         Some(LevelPick {
             by: LevelBy::Coordinator,
-            why: Some(why.into()),
+            why: Some(format!("The project's pace is {}", name(pace))),
         }),
     )
 }
 
+/// The pace's name as the setup page says it.
+fn name(pace: Pace) -> &'static str {
+    match pace {
+        Pace::Lite => "Lite",
+        Pace::Economy => "Economy",
+        Pace::Standard => "Standard",
+        Pace::Max => "Max",
+        Pace::Ultra => "Ultra",
+    }
+}
+
 /// A part's level as [`crate::protocol::levels::part_level`] gave it, with
-/// the pace's bounds: in Economy Sonnet and medium effort at most, and an
-/// early compact unless the lead asked for a context; in Max Sonnet and
-/// high effort at least. A level the person or Settings fixed stays theirs.
+/// the pace's bounds: in Lite and Economy a ceiling and an early compact
+/// unless the lead asked for a context; in Max and Ultra a floor. A level
+/// the person or Settings fixed stays theirs.
 pub(super) fn part(
     pace: Pace,
     (level, pick): (Level, Option<LevelPick>),
@@ -106,13 +172,12 @@ pub(super) fn part(
     if fixed {
         return (level, pick);
     }
-    if pace == Pace::Max {
-        return (raised(level), pick);
-    }
-    if pace != Pace::Economy {
-        return (level, pick);
-    }
-    let mut held = level.capped(ECONOMY_CAP);
+    let ceiling = match levers(pace).parts {
+        Bound::None => return (level, pick),
+        Bound::Floor(floor) => return (raised(level, floor), pick),
+        Bound::Ceiling(ceiling) => ceiling,
+    };
+    let mut held = level.capped(ceiling);
     if asked_context.is_none_or(|c| c.is_auto()) {
         held.context = AgentContext::CompactEarly;
     }
@@ -129,29 +194,29 @@ pub(super) fn part(
     (held, pick)
 }
 
-/// `level` raised to [`MAX_FLOOR`]: a lower or missing model or effort
-/// becomes the floor's; a higher one stays.
-fn raised(level: Level) -> Level {
+/// `level` raised to `floor`: a lower or missing model or effort becomes
+/// the floor's; a higher one stays.
+fn raised(level: Level, floor: Cap) -> Level {
     let model = match level.model {
-        Some(AgentModel::Opus) => AgentModel::Opus,
-        _ => MAX_FLOOR.model,
+        Some(model) if rank(model) >= rank(floor.model) => model,
+        _ => floor.model,
     };
     let effort = match level.effort {
-        Some(effort) if effort >= MAX_FLOOR.effort => effort,
-        _ => MAX_FLOOR.effort,
+        Some(effort) if effort >= floor.effort => effort,
+        _ => floor.effort,
     };
     Level {
         model: Some(model),
         effort: Some(effort),
         context: level.context,
     }
+    .fitted()
 }
 
 /// What runs beside a task's Claude session (`tools` is its role; none is
-/// a session outside a task, which the pace leaves alone): in Economy
-/// Claude's own subagents run on Haiku; a part on Sonnet consults Opus as
-/// its advisor in Standard, and every part does in Max. Research sessions
-/// get nothing.
+/// a session outside a task, which the pace leaves alone): in Lite and
+/// Economy Claude's own subagents run on Haiku; in Standard a part below
+/// Opus consults Opus as its advisor. Research sessions get nothing.
 pub(crate) fn helpers(
     core: &Core,
     project: &ProjectId,
@@ -167,33 +232,39 @@ pub(crate) fn helpers(
 
 /// [`helpers`] for a task session at `pace`; `part` for a worker.
 fn helpers_for(pace: Pace, part: bool, level: Level) -> Helpers {
-    let advisor = match pace {
-        _ if !part => None,
-        Pace::Economy => None,
-        Pace::Standard => (level.model == Some(AgentModel::Sonnet)).then_some(AgentModel::Opus),
-        Pace::Max => Some(AgentModel::Opus),
-    };
+    let below_opus = level
+        .model
+        .is_some_and(|m| rank(m) < rank(AgentModel::Opus));
     Helpers {
-        subagents: (pace == Pace::Economy).then_some(AgentModel::Haiku),
-        advisor,
+        subagents: levers(pace).subagents,
+        advisor: (part && pace == Pace::Standard && below_opus).then_some(AgentModel::Opus),
     }
 }
 
-/// Max's check before Keep when the project names no checker: Claude on
-/// Opus at high effort, read-only, with the check's own prompt alone.
-pub(super) fn checker() -> crate::team::parts::Part {
-    crate::team::parts::Part {
+/// Whether the check before Keep is skipped at `pace`.
+pub(super) fn skips_check(pace: Pace) -> bool {
+    matches!(pace, Pace::Lite | Pace::Economy)
+}
+
+/// The check before Keep when the project names no checker: Ovra's own,
+/// read-only, with the check's own prompt alone, on the lead's model at
+/// high effort in Max and Ultra; none at the other paces.
+pub(super) fn checker(pace: Pace) -> Option<crate::team::parts::Part> {
+    if !matches!(pace, Pace::Max | Pace::Ultra) {
+        return None;
+    }
+    Some(crate::team::parts::Part {
         template: "Ovra's check".into(),
         agent: crate::protocol::agents::AgentKind::Claude,
         level: Some(Level {
-            model: Some(MAX_LEAD.model),
-            effort: Some(MAX_LEAD.effort),
+            model: Some(levers(pace).lead.0),
+            effort: Some(AgentEffort::High),
             context: AgentContext::Auto,
         }),
         access: None,
         note: String::new(),
         fell_back: None,
-    }
+    })
 }
 
 /// Ovra's words for a lead's first message about the pace; none for
@@ -201,17 +272,27 @@ pub(super) fn checker() -> crate::team::parts::Part {
 pub(super) fn note(pace: Pace) -> Option<&'static str> {
     match pace {
         Pace::Standard => None,
+        Pace::Lite => Some(
+            "Ovra: this project's pace is Lite. Do the task in one part where you can; one \
+             part works at a time. Ovra holds parts at sonnet and medium effort, and they \
+             compact early. Tell each part to run only the tests its change touches; the \
+             full suite runs once, at the end.",
+        ),
         Pace::Economy => Some(
             "Ovra: this project's pace is Economy. Split little and prefer one part; at most \
-             two parts work at once. Ovra holds parts at Sonnet and medium effort, and they \
+             two parts work at once. Ovra holds parts at opus and medium effort, and they \
              compact early. Tell each part to run only the tests its change touches; the \
              full suite runs once, at the end.",
         ),
         Pace::Max => Some(
             "Ovra: this project's pace is Max. Split the task into parallel parts where \
-             their files do not overlap, and give hard parts opus and high effort; Ovra \
-             holds every part at sonnet and high effort at least. Tell each part to run \
-             the full test suite before it asks for review.",
+             their files do not overlap; Ovra holds every part at opus and high effort at \
+             least. Tell each part to run the full test suite before it asks for review.",
+        ),
+        Pace::Ultra => Some(
+            "Ovra: this project's pace is Ultra. Split the task into parallel parts where \
+             their files do not overlap; Ovra holds every part at fable and high effort at \
+             least. Tell each part to run the full test suite before it asks for review.",
         ),
     }
 }
@@ -237,18 +318,20 @@ mod tests {
 
     #[test]
     fn parts_at_once_follow_the_pace() {
+        assert_eq!(parts_at_once(Pace::Lite, 3, 3), 1);
         assert_eq!(parts_at_once(Pace::Economy, 3, 3), 2);
         assert_eq!(parts_at_once(Pace::Economy, 1, 3), 1);
         assert_eq!(parts_at_once(Pace::Standard, 3, 6), 3);
         assert_eq!(parts_at_once(Pace::Max, 3, 6), 6);
         assert_eq!(parts_at_once(Pace::Max, 5, 2), 5);
+        assert_eq!(parts_at_once(Pace::Ultra, 3, 6), 6);
     }
 
     #[test]
-    fn economy_holds_a_part_at_sonnet_medium_and_compacts_early() {
+    fn economy_holds_a_part_at_opus_medium_and_compacts_early() {
         let asked = (opus_high(), coordinator("Hard bug."));
         let (level, pick) = part(Pace::Economy, asked.clone(), None);
-        assert_eq!(level.model, Some(AgentModel::Sonnet));
+        assert_eq!(level.model, Some(AgentModel::Opus));
         assert_eq!(level.effort, Some(AgentEffort::Medium));
         assert_eq!(level.context, AgentContext::CompactEarly);
         let pick = pick.expect("a pick");
@@ -285,12 +368,21 @@ mod tests {
 
         // No level at all gets the ceiling, not the account's default.
         let (level, pick) = part(Pace::Economy, (Level::default(), None), None);
-        assert_eq!(level.model, Some(AgentModel::Sonnet));
+        assert_eq!(level.model, Some(AgentModel::Opus));
         assert_eq!(pick.map(|p| p.by), Some(LevelBy::Cap));
     }
 
     #[test]
-    fn other_paces_and_a_fixed_level_are_left_alone() {
+    fn lite_holds_a_part_at_sonnet_medium() {
+        let (level, pick) = part(Pace::Lite, (opus_high(), coordinator("Hard bug.")), None);
+        assert_eq!(level.model, Some(AgentModel::Sonnet));
+        assert_eq!(level.effort, Some(AgentEffort::Medium));
+        assert_eq!(level.context, AgentContext::CompactEarly);
+        assert_eq!(pick.map(|p| p.by), Some(LevelBy::Cap));
+    }
+
+    #[test]
+    fn standard_and_a_fixed_level_are_left_alone() {
         let asked = (opus_high(), coordinator("Hard bug."));
         assert_eq!(part(Pace::Standard, asked.clone(), None), asked);
         assert_eq!(part(Pace::Max, asked.clone(), None), asked);
@@ -302,17 +394,18 @@ mod tests {
             }),
         );
         assert_eq!(part(Pace::Economy, person.clone(), None), person);
+        assert_eq!(part(Pace::Ultra, person.clone(), None), person);
     }
 
     #[test]
-    fn max_raises_a_part_to_sonnet_high() {
+    fn max_and_ultra_raise_a_part_to_their_floor() {
         let haiku = Level {
             model: Some(AgentModel::Haiku),
             effort: Some(AgentEffort::Low),
             context: AgentContext::Auto,
         };
         let (level, pick) = part(Pace::Max, (haiku, coordinator("Look-up.")), None);
-        assert_eq!(level.model, Some(AgentModel::Sonnet));
+        assert_eq!(level.model, Some(AgentModel::Opus));
         assert_eq!(level.effort, Some(AgentEffort::High));
         assert_eq!(pick.map(|p| p.by), Some(LevelBy::Coordinator));
         let xhigh = Level {
@@ -322,25 +415,27 @@ mod tests {
         assert_eq!(part(Pace::Max, (xhigh, None), None).0, xhigh);
         assert_eq!(
             part(Pace::Max, (Level::default(), None), None).0.model,
-            Some(AgentModel::Sonnet)
+            Some(AgentModel::Opus)
         );
+        let (level, _) = part(Pace::Ultra, (opus_high(), None), None);
+        assert_eq!(level.model, Some(AgentModel::Fable));
+        assert_eq!(level.effort, Some(AgentEffort::High));
     }
 
     #[test]
     fn the_pace_sets_a_lead_no_one_chose_for() {
-        let (level, pick) = lead(Pace::Economy, (Level::default(), None));
-        assert_eq!(level.model, Some(AgentModel::Sonnet));
-        assert_eq!(level.effort, Some(AgentEffort::Medium));
-        assert_eq!(pick.as_ref().map(|p| p.by), Some(LevelBy::Coordinator));
-        let (level, _) = lead(Pace::Max, (Level::default(), None));
-        assert_eq!(
-            (level.model, level.effort),
-            (Some(AgentModel::Opus), Some(AgentEffort::High))
-        );
-        assert_eq!(
-            lead(Pace::Standard, (Level::default(), None)),
-            (Level::default(), None)
-        );
+        let lead_of = |pace| {
+            let (level, pick) = lead(pace, (Level::default(), None));
+            assert_eq!(pick.as_ref().map(|p| p.by), Some(LevelBy::Coordinator));
+            (level.model, level.effort)
+        };
+        use AgentEffort::{High, Medium};
+        use AgentModel::{Fable, Opus, Sonnet};
+        assert_eq!(lead_of(Pace::Lite), (Some(Sonnet), Some(Medium)));
+        assert_eq!(lead_of(Pace::Economy), (Some(Opus), Some(Medium)));
+        assert_eq!(lead_of(Pace::Standard), (Some(Opus), None));
+        assert_eq!(lead_of(Pace::Max), (Some(Opus), Some(High)));
+        assert_eq!(lead_of(Pace::Ultra), (Some(Fable), Some(High)));
 
         // A choice stays: the person's, Settings', a template's or a cap's.
         let person = (
@@ -355,7 +450,7 @@ mod tests {
             opus_high(),
             coordinator("From the project's template for plans"),
         );
-        assert_eq!(lead(Pace::Economy, template.clone()), template);
+        assert_eq!(lead(Pace::Ultra, template.clone()), template);
     }
 
     #[test]
@@ -364,9 +459,11 @@ mod tests {
             model: Some(AgentModel::Sonnet),
             ..Level::default()
         };
-        let economy = helpers_for(Pace::Economy, true, sonnet);
-        assert_eq!(economy.subagents, Some(AgentModel::Haiku));
-        assert_eq!(economy.advisor, None);
+        for pace in [Pace::Lite, Pace::Economy] {
+            let cheap = helpers_for(pace, true, sonnet);
+            assert_eq!(cheap.subagents, Some(AgentModel::Haiku));
+            assert_eq!(cheap.advisor, None);
+        }
         let standard = helpers_for(Pace::Standard, true, sonnet);
         assert_eq!(
             standard,
@@ -377,28 +474,40 @@ mod tests {
         );
         assert_eq!(helpers_for(Pace::Standard, true, opus_high()).advisor, None);
         assert_eq!(
-            helpers_for(Pace::Max, true, opus_high()).advisor,
-            Some(AgentModel::Opus)
+            helpers_for(Pace::Max, true, opus_high()),
+            Helpers::default()
         );
         // A lead consults no advisor; its subagents follow the pace.
-        let lead = helpers_for(Pace::Economy, false, sonnet);
         assert_eq!(
-            lead,
-            Helpers {
-                subagents: Some(AgentModel::Haiku),
-                advisor: None
-            }
+            helpers_for(Pace::Standard, false, sonnet),
+            Helpers::default()
         );
         assert_eq!(
-            helpers_for(Pace::Max, false, opus_high()),
-            Helpers::default()
+            helpers_for(Pace::Economy, false, sonnet).subagents,
+            Some(AgentModel::Haiku)
         );
     }
 
     #[test]
-    fn only_economy_and_max_tell_the_lead() {
+    fn the_check_before_keep_follows_the_pace() {
+        assert!(skips_check(Pace::Lite) && skips_check(Pace::Economy));
+        assert!(!skips_check(Pace::Standard));
+        assert!(checker(Pace::Standard).is_none());
+        let model = |pace| checker(pace).and_then(|p| p.level).and_then(|l| l.model);
+        assert_eq!(model(Pace::Max), Some(AgentModel::Opus));
+        assert_eq!(model(Pace::Ultra), Some(AgentModel::Fable));
+    }
+
+    #[test]
+    fn only_standard_tells_the_lead_nothing() {
         assert_eq!(note(Pace::Standard), None);
-        assert!(note(Pace::Economy).is_some_and(|n| n.contains("Economy")));
-        assert!(note(Pace::Max).is_some_and(|n| n.contains("parallel")));
+        for (pace, word) in [
+            (Pace::Lite, "Lite"),
+            (Pace::Economy, "Economy"),
+            (Pace::Max, "Max"),
+            (Pace::Ultra, "fable"),
+        ] {
+            assert!(note(pace).is_some_and(|n| n.contains(word)), "{pace:?}");
+        }
     }
 }

@@ -5,7 +5,6 @@
 
 use super::{Result, conflict, coordinator, not_found};
 use crate::Core;
-use crate::protocol::agents::AgentModel;
 use crate::protocol::coordinator::{CoordinatorRequest, Decides, Said};
 use crate::protocol::projects::ProjectId;
 use crate::protocol::team::{
@@ -79,9 +78,11 @@ fn parse(line: &str) -> Option<Setting> {
         },
         "pace" => Setting::Pace {
             pace: match value {
+                "lite" => Pace::Lite,
                 "economy" => Pace::Economy,
                 "standard" => Pace::Standard,
                 "max" => Pace::Max,
+                "ultra" => Pace::Ultra,
                 _ => return None,
             },
         },
@@ -148,13 +149,6 @@ fn parse(line: &str) -> Option<Setting> {
                 template(value)?
             },
         },
-        "model" => Setting::Model {
-            model: match value {
-                "sonnet" => None,
-                "opus" => Some(AgentModel::Opus),
-                _ => return None,
-            },
-        },
         _ => return None,
     })
 }
@@ -208,7 +202,6 @@ pub(super) async fn apply(
             Setting::LeaveForMe { percent } => more.leave_for_me = percent,
             Setting::AfterKeep { after_keep } => more.after_keep = after_keep,
             Setting::AtLimit { template } => more.at_limit = template,
-            Setting::Model { model } => more.model = model,
             other => rest.push(other),
         }
     }

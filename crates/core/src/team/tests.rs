@@ -557,7 +557,6 @@ async fn more_settings_are_kept_per_project_and_checked() {
         check_in_after: Some(2),
         done_means: vec!["  The tests pass ".into(), String::new()],
         after_keep: AfterKeep::Commit,
-        model: Some(AgentModel::Opus),
         at_limit: Some("builder".into()),
         ..More::default()
     };
@@ -570,7 +569,6 @@ async fn more_settings_are_kept_per_project_and_checked() {
     // Lines are trimmed and empty ones dropped.
     assert_eq!(kept.done_means, vec!["The tests pass".to_owned()]);
     assert_eq!(kept.after_keep, AfterKeep::Commit);
-    assert_eq!(kept.model, Some(AgentModel::Opus));
 
     for wrong in [
         More {
@@ -583,10 +581,6 @@ async fn more_settings_are_kept_per_project_and_checked() {
         },
         More {
             done_means: vec!["a\nb".into()],
-            ..More::default()
-        },
-        More {
-            model: Some(AgentModel::Haiku),
             ..More::default()
         },
         More {

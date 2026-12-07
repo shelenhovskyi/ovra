@@ -11,6 +11,7 @@ export const MAX_WHEN = 200;
 export const MAX_INSTRUCTIONS = 20_000;
 
 const MODELS: Record<string, string> = {
+  fable: "Fable",
   opus: "Opus",
   sonnet: "Sonnet",
   haiku: "Haiku",

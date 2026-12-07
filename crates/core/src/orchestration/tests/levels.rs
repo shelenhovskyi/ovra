@@ -210,6 +210,13 @@ async fn a_lead_started_on_the_accounts_haiku_goes_on_on_sonnet() {
             .find(&sid(id), |s| s.info().model)
             .unwrap_or_else(|e| panic!("{e}"))
     };
+    // The pace gives a lead no one set a model; one with only an effort
+    // chosen runs on the account's.
+    for id in ["s1", "s2"] {
+        let _ = f.core.sessions().find(&sid(id), |s| {
+            s.set_level(crate::protocol::levels::Level::default(), None)
+        });
+    }
     on("s2", "claude-haiku-4-5");
     assert_eq!(model("s2"), None, "a part keeps the account's model");
     on("s1", "claude-sonnet-4-6");

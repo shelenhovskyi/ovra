@@ -22,6 +22,7 @@ mod level;
 pub(crate) mod long_runs;
 mod naming;
 mod net;
+mod no_fable;
 mod permissions;
 mod plan;
 pub(crate) mod plan_wait;
@@ -1903,6 +1904,8 @@ impl AgentHost {
         };
         let passing = matches!(&message, AgentMessage::Error { message }
             if plan_wait::passing_failure(message.lines().next().unwrap_or("")));
+        let no_fable =
+            matches!(&message, AgentMessage::Error { message } if no_fable::refused(message));
         self.turn_error(&message);
         if let AgentMessage::Started { passport } = &message
             && passport
@@ -1957,6 +1960,9 @@ impl AgentHost {
         }
         if passing {
             self.retry_later();
+        }
+        if no_fable {
+            self.off_fable();
         }
     }
 

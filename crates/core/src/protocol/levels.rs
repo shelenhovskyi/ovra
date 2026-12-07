@@ -38,8 +38,8 @@ pub enum AgentContext {
     /// The model's own window.
     #[default]
     Auto,
-    /// The model's long-context variant (`sonnet[1m]`, `opus[1m]`); needs
-    /// Opus or Sonnet.
+    /// The model's long-context variant (`sonnet[1m]`, `opus[1m]`,
+    /// `fable[1m]`); not Haiku.
     Long,
     /// Compacts at [`COMPACT_EARLY_TOKENS`]: a focused, cheaper session.
     CompactEarly,
@@ -59,7 +59,7 @@ pub const COMPACT_EARLY_TOKENS: u32 = 200_000;
 /// variant when asked for and there is one.
 pub fn model_arg(model: AgentModel, context: AgentContext) -> String {
     match (context, model) {
-        (AgentContext::Long, AgentModel::Opus | AgentModel::Sonnet) => {
+        (AgentContext::Long, AgentModel::Fable | AgentModel::Opus | AgentModel::Sonnet) => {
             format!("{}[1m]", model.alias())
         }
         _ => model.alias().to_owned(),
@@ -105,7 +105,10 @@ impl Level {
 
     /// `self` with a long context dropped where the model has none.
     pub fn fitted(self) -> Self {
-        let long_ok = matches!(self.model, Some(AgentModel::Opus | AgentModel::Sonnet));
+        let long_ok = matches!(
+            self.model,
+            Some(AgentModel::Fable | AgentModel::Opus | AgentModel::Sonnet)
+        );
         Self {
             context: match self.context {
                 AgentContext::Long if !long_ok => AgentContext::Auto,
@@ -116,12 +119,13 @@ impl Level {
     }
 }
 
-/// Haiku < Sonnet < Opus, for a ceiling.
-fn rank(model: AgentModel) -> u8 {
+/// Haiku < Sonnet < Opus < Fable, for a ceiling.
+pub(crate) fn rank(model: AgentModel) -> u8 {
     match model {
         AgentModel::Haiku => 0,
         AgentModel::Sonnet => 1,
         AgentModel::Opus => 2,
+        AgentModel::Fable => 3,
     }
 }
 

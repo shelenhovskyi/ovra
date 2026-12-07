@@ -467,9 +467,13 @@ async fn start(
             }
         }
     }
-    // Without a choice, the pace sets the lead's own level (and so its
-    // parts', unless it asks them another).
-    let (level, pick) = super::pace::lead(pace, (level, pick));
+    // Without a choice, the pace sets a Claude lead's own level (and so its
+    // parts', unless it asks them another). Other agents keep their own.
+    let (level, pick) = if with.agent == crate::protocol::agents::AgentKind::Claude {
+        super::pace::lead(pace, (level, pick))
+    } else {
+        (level, pick)
+    };
     let new = NewSession {
         no_web: false,
         level,

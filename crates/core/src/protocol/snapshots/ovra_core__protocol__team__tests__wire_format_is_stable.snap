@@ -86,7 +86,6 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Team(TeamRequ
             "The tests pass"
           ],
           "leave_for_me": 20,
-          "model": "opus",
           "quiet": {
             "from": "22:00",
             "to": "08:00"
@@ -118,7 +117,6 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Team(TeamRequ
             "The tests pass"
           ],
           "leave_for_me": 20,
-          "model": "opus",
           "quiet": {
             "from": "22:00",
             "to": "08:00"

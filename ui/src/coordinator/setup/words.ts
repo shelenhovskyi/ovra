@@ -27,9 +27,11 @@ export const DECIDES: readonly Choice<Decides>[] = [
 ];
 
 export const PACE: readonly Choice<Pace>[] = [
-  ["economy", "Economy", "Two agents at a time at most, on Sonnet, no check before Keep."],
-  ["standard", "Standard", "Splits work as the task needs."],
-  ["max", "Max", "Agents in parallel, Opus for hard ones, a check before Keep. Uses your plan about 3× faster."],
+  ["lite", "Lite", "One agent at a time, on Sonnet, no check before Keep."],
+  ["economy", "Economy", "Two agents at a time at most, on Opus at medium effort, no check before Keep."],
+  ["standard", "Standard", "On Opus, splits work as the task needs."],
+  ["max", "Max", "Agents in parallel on Opus at high effort, a check before Keep. Uses your plan about 3× faster."],
+  ["ultra", "Ultra", "As Max, on Fable; on Opus if your plan has no Fable. Uses your plan fastest."],
 ];
 
 export const COMPUTER: readonly Choice<Computer>[] = [
@@ -49,12 +51,6 @@ export const DOES: readonly Choice<Does>[] = [
 export function labelOf<T extends string>(choices: readonly Choice<T>[], value: T): string {
   return choices.find(([v]) => v === value)?.[1] ?? value;
 }
-
-/** The Coordinator's own answers (More settings): Sonnet unless the person picks Opus. */
-export const OWN_MODEL: readonly Choice<"sonnet" | "opus">[] = [
-  ["sonnet", "Sonnet", "Its answers in the conversation run on Sonnet."],
-  ["opus", "Opus", "Its answers run on Opus: slower, and they use your plan faster."],
-];
 
 /** "Check in after" (More settings): a task the Coordinator started that still works then gets one line asking whether to go on. */
 export const CHECK_IN: readonly Choice<"off" | "1" | "2" | "4">[] = [
@@ -137,7 +133,6 @@ export function moreDiffers(more: More): string[] {
     ...(more.quiet ? [`Quiet ${more.quiet.from}–${more.quiet.to}`] : []),
     ...(more.check_in_after ? [`Checks in after ${more.check_in_after} h`] : []),
     ...(done > 0 ? [done === 1 ? "1 line of done" : `${done} lines of done`] : []),
-    ...(more.model === "opus" ? ["Answers on Opus"] : []),
   ];
 }
 
@@ -166,7 +161,5 @@ export function settingWords(change: Setting): string {
       return `After Keep: ${labelOf(AFTER_KEEP, change.after_keep)}`;
     case "at_limit":
       return `When Claude hits its limit: ${change.template ?? "Wait"}`;
-    case "model":
-      return `Its own model: ${change.model === "opus" ? "Opus" : "Sonnet"}`;
   }
 }

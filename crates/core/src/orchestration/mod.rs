@@ -77,7 +77,7 @@ use crate::services::SessionStore;
 
 pub(crate) use cloud::start as start_cloud;
 pub(crate) use coordinator::last_line as coordinator_last;
-pub(crate) use pace::{helpers as pace_helpers, of as pace_of};
+pub(crate) use pace::{fable_refused, helpers as pace_helpers, of as pace_of};
 pub(crate) use prepare::work_env;
 pub(crate) use ready::forget_project as forget_ready_copy;
 pub(crate) use restart::go_on as go_on_after_restart;
@@ -122,6 +122,9 @@ pub(crate) struct Orchestration {
     answers: answer::Queue,
     /// What the Coordinator holds back and has said of its tasks ([`lead`]).
     lead: lead::Lead,
+    /// A session found that the plan runs no Fable: Ultra runs as Max
+    /// until Ovra starts again ([`pace`]).
+    no_fable: std::sync::atomic::AtomicBool,
 }
 
 #[derive(Debug, Default)]
@@ -208,7 +211,12 @@ impl Orchestration {
             lists: lists::Lists::default(),
             answers: answer::Queue::default(),
             lead: lead::Lead::default(),
+            no_fable: std::sync::atomic::AtomicBool::new(false),
         }
+    }
+
+    pub(crate) fn no_fable(&self) -> &std::sync::atomic::AtomicBool {
+        &self.no_fable
     }
 
     pub(crate) fn looks(&self) -> &Arc<looks::Looks> {

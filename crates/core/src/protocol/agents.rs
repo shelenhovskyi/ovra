@@ -113,6 +113,9 @@ pub enum AgentModel {
     Opus,
     Sonnet,
     Haiku,
+    /// Above Opus; on some plans only with usage credits, so a session
+    /// that cannot run it goes on on Opus.
+    Fable,
 }
 
 impl AgentModel {
@@ -122,6 +125,7 @@ impl AgentModel {
             Self::Opus => "opus",
             Self::Sonnet => "sonnet",
             Self::Haiku => "haiku",
+            Self::Fable => "fable",
         }
     }
 }

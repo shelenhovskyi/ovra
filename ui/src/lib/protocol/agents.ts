@@ -58,7 +58,7 @@ export type Capabilities = {
 export type SessionMode = "direct" | "isolated" | "research";
 
 /** The Claude model a session asks for (`claude --model`); closed set. */
-export type AgentModel = "opus" | "sonnet" | "haiku";
+export type AgentModel = "opus" | "sonnet" | "haiku" | "fable";
 
 /** Closed set: the UI shows exactly these states. */
 export type AgentStatus =
