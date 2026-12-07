@@ -611,6 +611,7 @@ mod browser_more;
 mod budget;
 mod code;
 mod db;
+mod debug;
 mod desktop;
 mod logs;
 mod simulator;

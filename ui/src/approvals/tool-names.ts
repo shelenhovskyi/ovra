@@ -123,6 +123,7 @@ export function ovraToolAction(name: string, input: unknown): string | null {
   if (!words) return null;
   const server = str(input, "name");
   if (name === "server_start" && server && NAME.test(server)) return `Start dev server ${server}`;
+  if (name === "debug_continue" && str(input, "step") === "stop") return "Stop debugging";
   if (name === "browser_record")
     return input && (input as { on?: unknown }).on === false ? "Stop recording the page" : "Start recording the page";
   if (name === "browser_navigate") {

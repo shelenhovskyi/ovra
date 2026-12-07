@@ -14,6 +14,8 @@ describe("tool names", () => {
     expect(action("mcp__ovra__server_start", { name: "a b; rm" })).toBe("Start a dev server");
     expect(action("mcp__ovra__browser_navigate", { action: "back" })).toBe("Go back");
     expect(action("mcp__ovra__browser_record", { on: false })).toBe("Stop recording the page");
+    expect(action("mcp__ovra__debug_continue", { step: "stop" })).toBe("Stop debugging");
+    expect(action("mcp__ovra__debug_continue", { step: "over" })).toBe("Run the program on");
     // The part words stay as they were.
     expect(action("mcp__ovra__list_agents")).toBe("List the task's parts");
   });

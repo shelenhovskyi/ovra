@@ -680,7 +680,7 @@ impl Core {
             Some("over") => "next",
             Some("into") => "stepIn",
             Some("out") => "stepOut",
-            Some(_) => return Err(bad("step is over, into or out")),
+            Some(_) => return Err(bad("step is over, into, out or stop")),
         };
         let (id, stopped, mut seen) = {
             let mut state = self.debug_state().lock();

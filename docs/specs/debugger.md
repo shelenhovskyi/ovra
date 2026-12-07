@@ -20,13 +20,13 @@ changes when it forgets one.
 Workers get six Ovra tools in a new group `debugger` (prefix `debug_`,
 loaded on search like every worker group, `docs/specs/tool-groups.md`):
 
-| tool             | input                                          | answer                                                         |
-| ---------------- | ---------------------------------------------- | -------------------------------------------------------------- |
-| `debug_start`    | `command`, `description`, `breakpoints?`       | where it stopped first, or how it ended (waits up to 60 s)     |
-| `debug_break`    | `file`, `line`, `condition?`, `remove?`        | whether the debugger could place it (the line it moved to)     |
+| tool             | input                                                  | answer                                                                                             |
+| ---------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `debug_start`    | `command`, `description`, `breakpoints?`               | where it stopped first, or how it ended (waits up to 60 s)                                         |
+| `debug_break`    | `file`, `line`, `condition?`, `remove?`                | whether the debugger could place it (the line it moved to)                                         |
 | `debug_continue` | `step?` = `over`, `into`, `out`, `stop` (none: run on) | where it stopped next, or how it ended (waits up to 60 s); `stop` ends the program and the adapter |
-| `debug_stack`    | `thread?`                                      | the stopped thread's frames, the top frame's locals, one level |
-| `debug_eval`     | `expression`, `frame?`                         | the value, cut at 2,000 characters                             |
+| `debug_stack`    | `thread?`                                              | the stopped thread's frames, the top frame's locals, one level                                     |
+| `debug_eval`     | `expression`, `frame?`                                 | the value, cut at 2,000 characters                                                                 |
 
 Stopping is a step of `debug_continue`, not a tool of its own, to keep
 the worker's tool list within its token budget.
