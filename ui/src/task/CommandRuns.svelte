@@ -6,16 +6,21 @@
 // output goes to the agent with the next message and offers Leave it out; in
 // a task, once sent, the transcript shows it as Ovra's note instead, while
 // the Coordinator's conversation keeps the block and says it went.
+// Continue in Terminal runs the same command in the side's Terminal, in the
+// same folder, for what a `!` command cannot do: read the keyboard, or run
+// on. It stands out once a command was stopped or timed out.
 
 import type { RunInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
+import { openTerminalIn } from "../terminal/open-in";
 import { atOf, endLine, taskCommands, took } from "./commands.svelte";
 import { errorText } from "./open-task.svelte";
 
 let { runs, agent }: { runs: RunInfo[]; agent: string } = $props();
 
-const commands = taskCommands(useOvra().transport);
+const { transport, workspace } = useOvra();
+const commands = taskCommands(transport);
 /** Lines shown before "Show all" opens the rest. */
 const SHOWN = 12;
 let error = $state<string | null>(null);
@@ -46,6 +51,16 @@ function copy(run: RunInfo): void {
       error = "Could not copy: the clipboard is not available here.";
     });
 }
+
+/** The same command in a terminal tab of the side, in the folder it ran in. Asked first, so the panel opens with that tab instead of an empty one. */
+function inTerminal(run: RunInfo): void {
+  openTerminalIn("", { ...("session" in run ? { task: run.session } : {}), run: run.command });
+  workspace.setSide({ open: true, tab: "terminal", scope: "project" });
+}
+
+/** It was cut short: the terminal is where it can run on, or read the keyboard. */
+const cutShort = (run: RunInfo): boolean =>
+  run.state.state === "ended" && (run.state.end.kind === "stopped" || run.state.end.kind === "timed_out");
 
 function tone(run: RunInfo): "running" | "ok" | "failed" | "warn" {
   if (run.state.state === "running") return "running";
@@ -91,6 +106,15 @@ const busy = (run: RunInfo): boolean => commands.running(atOf(run));
                 disabled={busy(run)}
                 onclick={() => void act(() => commands.run(atOf(run), run.command))}><Icon name="again" small /></button
               >
+              {#if !cutShort(run)}
+                <button
+                  type="button"
+                  class="btn quiet icon sm"
+                  aria-label="Continue in Terminal"
+                  title="Run it in a terminal, where it can read the keyboard and keep running"
+                  onclick={() => void inTerminal(run)}><Icon name="terminal" small /></button
+                >
+              {/if}
             {/if}
           </span>
         </div>
@@ -110,6 +134,11 @@ const busy = (run: RunInfo): boolean => commands.running(atOf(run));
         {/if}
         {#if run.state.state === "ended"}
           <div class="foot">
+            {#if cutShort(run)}
+              <button type="button" class="btn sm" onclick={() => void inTerminal(run)}
+                ><Icon name="terminal" small />Continue in Terminal</button
+              >
+            {/if}
             {#if run.to_agent === "waits"}
               <span>Goes to {agent} with your next message</span>
               <button type="button" class="btn quiet sm" onclick={() => void act(() => commands.leaveOut(atOf(run), run.id))}

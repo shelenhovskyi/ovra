@@ -21,13 +21,17 @@ pub struct TermSize {
 #[serde(tag = "method", content = "params")]
 pub enum TerminalsRequest {
     /// Starts the user's shell in the project root, or in `cwd`: a
-    /// project-relative folder inside the project (not a symlink).
+    /// project-relative folder inside the project (not a symlink), or in
+    /// the work dir of the task `session` (its copy, or the project's
+    /// folder), where its `!` commands run; `session` wins over `cwd`.
     #[serde(rename = "terminals.open")]
     Open {
         project: ProjectId,
         size: TermSize,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cwd: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<SessionId>,
     },
     /// Types into the terminal. Answers `ok`.
     #[serde(rename = "terminals.input")]

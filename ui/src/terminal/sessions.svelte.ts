@@ -13,7 +13,7 @@
 // no longer knows it (the app was restarted) a new shell starts in its place;
 // when the connection is down instead, the tab waits for the next resync.
 
-import type { CoreEvent, ProjectId, TerminalId, TermSize } from "../lib/protocol";
+import type { CoreEvent, ProjectId, SessionId, TerminalId, TermSize } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 
 export type SessionState =
@@ -54,6 +54,8 @@ export class TerminalSession {
     readonly title: string,
     /** Project-relative folder the shell starts in; the project root when undefined. */
     readonly cwd?: string,
+    /** The task whose folder (its copy, or the project's) the shell starts in, over `cwd`. */
+    readonly task?: SessionId,
   ) {}
 
   get id(): TerminalId | null {
@@ -95,7 +97,7 @@ export function exitNotice(code: number | null | undefined): string {
 export const LOST_NOTICE = "This terminal is gone: the core no longer knows it, probably after a restart.";
 
 /** One tab as saved for a reload; `id` is null when the tab has no shell to take back. */
-export type SavedTab = { id: TerminalId | null; title: string; cwd?: string };
+export type SavedTab = { id: TerminalId | null; title: string; cwd?: string; task?: SessionId };
 export type SavedTabs = { tabs: SavedTab[]; active: number };
 
 /** Where each project's tabs are kept between page loads. */
@@ -152,7 +154,7 @@ export class TerminalSessions {
     const saved = this.store?.load(project);
     if (!saved || saved.tabs.length === 0 || this.of(project).length > 0) return 0;
     const tabs = saved.tabs.map((tab) => {
-      const session = new TerminalSession(this.nextKey++, project, tab.title, tab.cwd || undefined);
+      const session = new TerminalSession(this.nextKey++, project, tab.title, tab.cwd || undefined, tab.task);
       session.saved = tab.id;
       const number = TITLE_NUMBER.exec(tab.title);
       if (number) this.numbers[project] = Math.max(this.numbers[project] ?? 0, Number(number[1]));
@@ -175,18 +177,18 @@ export class TerminalSessions {
         : {
             tabs: tabs.map((s) => {
               const id = s.state.kind === "lost" || s.state.kind === "failed" ? null : (s.coreId ?? s.saved);
-              return s.cwd ? { id, title: s.title, cwd: s.cwd } : { id, title: s.title };
+              return { id, title: s.title, ...(s.cwd ? { cwd: s.cwd } : {}), ...(s.task ? { task: s.task } : {}) };
             }),
             active: active ? tabs.indexOf(active) : 0,
           },
     );
   }
 
-  /** Adds a tab in `project` (its shell starting in `cwd`) and makes it active; its view calls `start`. */
-  add(project: ProjectId, cwd?: string): TerminalSession {
+  /** Adds a tab in `project` (its shell starting in `cwd`, or in the folder of `task`) and makes it active; its view calls `start`. */
+  add(project: ProjectId, cwd?: string, task?: SessionId): TerminalSession {
     const count = this.of(project).length === 0 ? 1 : (this.numbers[project] ?? 0) + 1;
     this.numbers[project] = count;
-    const session = new TerminalSession(this.nextKey++, project, `Terminal ${count}`, cwd || undefined);
+    const session = new TerminalSession(this.nextKey++, project, `Terminal ${count}`, cwd || undefined, task);
     this.sessions.push(session);
     this.activate(session);
     return session;
@@ -208,7 +210,12 @@ export class TerminalSessions {
     try {
       const { data } = await this.transport.call({
         method: "terminals.open",
-        params: session.cwd ? { project: session.project, size, cwd: session.cwd } : { project: session.project, size },
+        params: {
+          project: session.project,
+          size,
+          ...(session.cwd ? { cwd: session.cwd } : {}),
+          ...(session.task ? { session: session.task } : {}),
+        },
       });
       if (!this.sessions.includes(session)) {
         // Closed while starting: end the shell nobody will see.
@@ -314,7 +321,7 @@ export class TerminalSessions {
   restart(session: TerminalSession): TerminalSession | undefined {
     const index = this.sessions.indexOf(session);
     if (index < 0) return undefined;
-    const fresh = new TerminalSession(this.nextKey++, session.project, session.title, session.cwd);
+    const fresh = new TerminalSession(this.nextKey++, session.project, session.title, session.cwd, session.task);
     this.sessions[index] = fresh;
     this.activate(fresh);
     this.forget(session);

@@ -871,11 +871,19 @@ impl Core {
     async fn terminals(&self, request: TerminalsRequest) -> Result<Response, ProtocolError> {
         let terminals = &self.inner.terminals;
         match request {
-            TerminalsRequest::Open { project, size, cwd } => {
+            TerminalsRequest::Open {
+                project,
+                size,
+                cwd,
+                session,
+            } => {
                 let root = self.root(&project)?;
-                let cwd = match cwd {
-                    Some(cwd) => self.folder_in(&root, RelPath::parse(&cwd)?).await?,
-                    None => root,
+                let cwd = match (session, cwd) {
+                    (Some(session), _) => {
+                        crate::servers::place(self, &project, Some(&session))?.dir
+                    }
+                    (None, Some(cwd)) => self.folder_in(&root, RelPath::parse(&cwd)?).await?,
+                    (None, None) => root,
                 };
                 let id = terminals.open(cwd, size, self.sink())?;
                 return Ok(Response::Terminals(TerminalsResponse::Opened { id }));

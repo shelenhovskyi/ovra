@@ -23,7 +23,7 @@ import Icon from "../shell/Icon.svelte";
 import { terminalText } from "./agent-context";
 import { copySelection, pasteClipboard } from "./clipboard";
 import { clipboardKeys } from "./keys";
-import { handleOpenTerminalIn, handleShowTerminal } from "./open-in";
+import { handleOpenTerminalIn, handleShowTerminal, type OpenIn, openWaiting } from "./open-in";
 import { loadOpen, loadScreenReader, saveOpen, saveScreenReader, tabStore } from "./prefs";
 import { exitNotice, LOST_NOTICE, type TerminalSession, TerminalSessions } from "./sessions.svelte";
 import type TerminalView from "./TerminalView.svelte";
@@ -138,7 +138,7 @@ function setOpen(value: boolean): void {
 export async function show(): Promise<void> {
   rememberFocus();
   setOpen(true);
-  if (project && tabs.length === 0) sessions.add(project.id);
+  if (project && tabs.length === 0 && !openWaiting()) sessions.add(project.id);
   await focusActive();
 }
 
@@ -152,14 +152,16 @@ export function hide(): void {
 }
 
 /** Opens a new tab, its shell in the project-relative folder `cwd` (the project root when left out). */
-async function newTerminal(cwd?: string): Promise<void> {
+async function newTerminal(cwd?: string, more?: OpenIn): Promise<void> {
   if (!project) {
     setOpen(true);
     return;
   }
   rememberFocus();
   setOpen(true);
-  sessions.add(project.id, cwd);
+  const tab = sessions.add(project.id, cwd, more?.task);
+  // Typed ahead: it goes to the shell once it runs, as Enter would send it.
+  if (more?.run) sessions.input(tab, `${more.run}\r`);
   await focusActive();
 }
 

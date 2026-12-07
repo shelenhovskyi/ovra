@@ -6,6 +6,7 @@ import { listCommands } from "../keys/commands";
 import type { ReviewItem } from "../lib/protocol";
 import { closeContextMenu, contextMenu, type MenuItem } from "../menu/context-menu.svelte";
 import { Workspace } from "../shell/workspace.svelte";
+import { handleOpenTerminalIn, type OpenIn } from "../terminal/open-in";
 import { memoryPage } from "./memory/notes.svelte";
 import { quickBox } from "./quick.svelte";
 import { setupPage } from "./setup/team.svelte";
@@ -950,4 +951,27 @@ it("asks once about a task still working after the check-in hours, with Stop whi
   core.status(lead.id, { state: "stopped" });
   await settle();
   expect(target.querySelector("[data-testid=coordinator-check-in] button")).toBeNull();
+});
+
+it("a stopped command offers to go on in the side's Terminal, with the same command in the same folder", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  const opened: [string, OpenIn | undefined][] = [];
+  const stop = handleOpenTerminalIn((cwd, more) => void opened.push([cwd, more]));
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const field = target.querySelector<HTMLTextAreaElement>("#coordinator-dock");
+  type(field, "!npm init");
+  await settle();
+  core.finishRun(1, { kind: "stopped" });
+  await settle();
+  const button = [...target.querySelectorAll<HTMLButtonElement>("[data-testid=command-run] .foot button")].find(
+    (b) => b.textContent?.trim() === "Continue in Terminal",
+  );
+  button?.click();
+  await settle();
+  stop();
+  expect(workspace.side).toMatchObject({ open: true, tab: "terminal" });
+  expect(opened).toEqual([["", { run: "npm init" }]]);
 });

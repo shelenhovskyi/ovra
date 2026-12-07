@@ -801,6 +801,42 @@ async fn terminals_open_in_a_folder_of_the_project_only() {
 }
 
 #[tokio::test]
+async fn terminals_open_in_a_tasks_work_dir_for_its_commands() {
+    // "Continue in Terminal" from a `!` command: the shell starts where the
+    // task's commands run.
+    let terminals = Arc::new(EchoTerminals::default());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .fs(Arc::new(MemoryFs::default()))
+        .agents(Arc::new(ScriptedAgent::new(vec![vec![Step::Say("on it")]])))
+        .terminals(terminals.clone())
+        .build();
+    project(&core).await;
+    ok(
+        &core,
+        json!({"method": "agents.start", "params": {
+            "project": "p1", "agent": "claude", "mode": "direct", "prompt": "look"}}),
+    )
+    .await;
+    let open = |session: &str| {
+        json!({"method": "terminals.open",
+        "params": {"project": "p1", "size": {"cols": 80, "rows": 24}, "cwd": "src", "session": session}})
+    };
+    ok(&core, open("s1")).await;
+    assert_eq!(code(&core, open("s9")).await, ErrorCode::NotFound);
+    let cwds: Vec<_> = terminals
+        .open_terminals()
+        .into_iter()
+        .map(|(_, cwd, _)| cwd)
+        .collect();
+    // A task in the project's folder: its root, whatever `cwd` says.
+    assert_eq!(
+        cwds,
+        [std::path::PathBuf::from(crate::test_path!("/work/a"))]
+    );
+}
+
+#[tokio::test]
 async fn setup_checks_the_saved_path_and_only_absolute_paths_are_saved() {
     let core = core_with(ScriptedAgent::default());
     let setup = |core: &Core| {

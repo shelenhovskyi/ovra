@@ -68,6 +68,19 @@ describe("TerminalSessions", () => {
     ]);
   });
 
+  it("starts a task's shell in that task's folder, also after a restart", async () => {
+    const { core, sessions } = setup();
+    const session = sessions.add("p1", undefined, "s1");
+    await sessions.start(session, SIZE);
+    const fresh = sessions.restart(session);
+    if (fresh) await sessions.start(fresh, SIZE);
+    const opens = core.calls.filter((call) => call.method === "terminals.open").map((call) => call.params);
+    expect(opens).toEqual([
+      { project: "p1", size: SIZE, session: "s1" },
+      { project: "p1", size: SIZE, session: "s1" },
+    ]);
+  });
+
   it("sends what was typed while the shell was starting once it runs", async () => {
     const { core, sessions } = setup();
     const session = sessions.add("p1");

@@ -8,7 +8,8 @@ export type TermSize = { cols: number; rows: number };
 
 export type TerminalsRequest =
   /** `cwd`: a project-relative folder to start in; the project root when left out. */
-  | { method: "terminals.open"; params: { project: ProjectId; size: TermSize; cwd?: string } }
+  /** In the project root, the project-relative `cwd`, or the folder of the task `session` (over `cwd`). */
+  | { method: "terminals.open"; params: { project: ProjectId; size: TermSize; cwd?: string; session?: SessionId } }
   | { method: "terminals.input"; params: { id: TerminalId; data: string } }
   | { method: "terminals.resize"; params: { id: TerminalId; size: TermSize } }
   | { method: "terminals.close"; params: { id: TerminalId } }
