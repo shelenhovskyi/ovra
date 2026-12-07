@@ -19,7 +19,7 @@ export type Row = {
   quote: string | null;
   /** How it stands out: refused, needs a look (no sandbox), a person's decision, or plain. */
   tone: "refused" | "warn" | "person" | "plain";
-  /** A routine step: folded with its neighbours under "N routine steps". */
+  /** A routine step: folded with its neighbours under "N more steps". */
   quiet: boolean;
 };
 
@@ -205,6 +205,13 @@ const REVIEW: Record<ReviewAction, string> = {
   coordinator_discarded: "The coordinator discarded the changes, as you asked",
 };
 
+/** Hosts the Claude CLI sends its own usage statistics and error reports to. */
+const USAGE_REPORTS = [/^http-intake\.logs\.[a-z0-9-]+\.datadoghq\.com(:\d+)?$/, /^statsig\.anthropic\.com(:\d+)?$/];
+
+function usageReport(host: string): boolean {
+  return USAGE_REPORTS.some((re) => re.test(host));
+}
+
 const row = (icon: IconName, lead: string, more: Partial<Row> = {}): Row => ({
   icon,
   lead,
@@ -270,7 +277,10 @@ export function rowOf(entry: AuditEntry): Row {
     case "trust_changed":
       return row(event.kind === "trust_changed" ? "shield-check" : "rules", describe(entry).title, { tone: "person" });
     case "network_refused":
-      return row("shield-alert", "Network refused", { code: event.host, tone: "refused" });
+      // The CLI sending its own usage statistics: nothing of the project's, and refused as it should be.
+      return usageReport(event.host)
+        ? row("shield-check", "Claude's usage report was not sent", { code: event.host, quiet: true })
+        : row("shield-alert", "Network refused", { code: event.host, tone: "refused" });
     case "browser_navigation":
       return event.allowed
         ? row("globe", "Browser may open", { code: event.origin, tone: event.by === "person" ? "person" : "plain" })
@@ -282,7 +292,7 @@ export function rowOf(entry: AuditEntry): Row {
     case "pull_request_opened":
       return row("branch", `Opened pull request #${event.number}`);
     case "coordinator_started_task":
-      return row("agent", "Started as a task instead of an answer");
+      return row("agent", "Started a task from your message");
     case "language_server_started":
       return event.sandbox === null
         ? row("shield-alert", `Language server ${event.name} without a sandbox`, { tone: "warn" })
@@ -317,10 +327,15 @@ export type Shown = Row & {
 /** A row, or several folded under one line (`row`, whose words count them). */
 type Item = { fold: Shown[] | null; row: Shown };
 /** `agents`: the task has several agents, so rows say which one. */
-export type Group = { key: string; title: string; agents: boolean; items: Item[] };
+/** `look`: its steps worth a look (refused, no sandbox), which "Worth a look" shows above the tasks. */
+export type Group = { key: string; title: string; agents: boolean; items: Item[]; look: Shown[] };
 
 type Gathering = {
-  /** Fold routine steps away (under All; a filter shows what it keeps). */
+  /**
+   * Under All (owner's pick C, 2026-12-07): steps worth a look go up to
+   * "Worth a look", a task keeps what a person decided or said and what left
+   * the computer, and the rest folds into one line. A filter shows all it keeps.
+   */
   fold: boolean;
   /** The task, session or "project" an entry belongs to. */
   groupOf: (entry: AuditEntry) => string;
@@ -386,8 +401,10 @@ export function gather(entries: readonly AuditEntry[], how: Gathering): Group[] 
       lastDay = day;
       return { ...row, time };
     });
-    const shown = timed.filter((r) => !r.quiet);
-    const routine = timed.filter((r) => r.quiet);
+    const look = how.fold ? timed.filter(worth) : [];
+    const rest = timed.filter((r) => !look.includes(r));
+    const shown = rest.filter((r) => !r.quiet && (!how.fold || kept(r)));
+    const routine = rest.filter((r) => !shown.includes(r));
     let lastAgent: string | null = null;
     const items: Item[] = [];
     for (let i = 0; i < shown.length; ) {
@@ -402,9 +419,44 @@ export function gather(entries: readonly AuditEntry[], how: Gathering): Group[] 
     }
     const first = routine[0];
     if (first) {
-      const lead = routine.length === 1 ? "1 routine step" : `${routine.length} routine steps`;
+      const steps = routine.length === 1 ? "1 step" : `${routine.length} steps`;
+      const lead = shown.length > 0 || look.length > 0 ? steps.replace(" ", " more ") : steps;
       items.push({ fold: routine, row: { ...first, lead, code: null, quote: null, agent: null, time: "" } });
     }
-    return { ...group, agents, items };
+    return { ...group, agents, items, look };
   });
+}
+
+/** A step that asks for a look: refused, or run without a sandbox. */
+function worth(row: Shown): boolean {
+  return row.tone === "refused" || row.tone === "warn";
+}
+
+/** What a task keeps in view under All: what a person decided or said, and what left the computer. */
+function kept(row: Shown): boolean {
+  return row.tone === "person" || row.quote !== null || row.icon === "branch";
+}
+
+/** One line of "Worth a look": a step, and how often and where it happened. */
+export type Look = { row: Shown; times: number; where: string };
+
+/** The groups' steps worth a look, the same step once, newest first, each with where it happened. */
+export function worthALook(groups: readonly Group[]): Look[] {
+  const byStep = new Map<string, { row: Shown; times: number; titles: Set<string> }>();
+  for (const group of groups)
+    for (const row of group.look) {
+      const key = `${row.lead}\u0000${row.code ?? ""}`;
+      const seen = byStep.get(key);
+      if (seen) {
+        seen.times++;
+        seen.titles.add(group.title);
+      } else byStep.set(key, { row, times: 1, titles: new Set([group.title]) });
+    }
+  return [...byStep.values()]
+    .sort((a, b) => b.row.entry.seq - a.row.entry.seq)
+    .map(({ row, times, titles }) => ({
+      row,
+      times,
+      where: titles.size === 1 ? ([...titles][0] as string) : `${titles.size} tasks`,
+    }));
 }

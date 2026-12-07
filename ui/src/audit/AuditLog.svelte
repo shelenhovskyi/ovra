@@ -16,7 +16,7 @@ import Icon from "../shell/Icon.svelte";
 import ViewFrame from "../shell/ViewFrame.svelte";
 import { FILTERS, type Filter, shows, when } from "./describe";
 import { logFileName, logMarkdown, wholeLog } from "./export";
-import { gather, type Shown } from "./rows";
+import { gather, type Shown, worthALook } from "./rows";
 import { AuditTrail } from "./trail.svelte";
 
 const { transport, workspace } = useOvra();
@@ -37,12 +37,15 @@ function groupOf(entry: AuditEntry): string {
   const role = entry.session ? sessions.roles.get(entry.session) : undefined;
   if (role) return `task:${role.task}`;
   if (entry.event.kind === "board_entry") return `task:${entry.event.task}`;
+  // Each quick answer runs as its own short session (`coordinator-answer-3`): one heading for all.
+  if (entry.session && /^coordinator-answer-\d+$/.test(entry.session)) return "answers";
   return entry.session ? `session:${entry.session}` : "project";
 }
 
 /** A task's title as the list shows it: its coordinator's, or its one agent's. */
 function groupTitle(key: string, entry: AuditEntry): string {
   if (key === "project") return "Project";
+  if (key === "answers") return "The Coordinator's quick answers";
   if (key.startsWith("task:")) {
     const task = key.slice(5);
     const ids = [...sessions.roles].filter(([, r]) => r.task === task);
@@ -68,7 +71,8 @@ const groups = $derived(
     agentOf,
   }),
 );
-const count = $derived(groups.reduce((n, g) => n + g.items.length, 0));
+const look = $derived(worthALook(groups));
+const count = $derived(groups.reduce((n, g) => n + g.items.length, 0) + look.length);
 
 function toggle(seq: number): void {
   open = open.includes(seq) ? open.filter((s) => s !== seq) : [...open, seq];
@@ -216,7 +220,18 @@ async function saveAs(): Promise<void> {
       <p class="muted note" data-testid="audit-empty">No entries match.</p>
     {:else}
       <div class="entries" aria-label="Audit entries, newest first" role="group">
-        {#each groups as group (group.key)}
+        {#if look.length > 0}
+          <section class="look" aria-labelledby="audit-look" data-testid="audit-look">
+            <h3 id="audit-look">Worth a look</h3>
+            <ol>
+              {#each look as item (item.row.entry.seq)}
+                {@render entryRow(item.row, false, false)}
+                <li class="where">{item.where}{item.times > 1 ? ` · ${item.times} times` : ""}</li>
+              {/each}
+            </ol>
+          </section>
+        {/if}
+        {#each groups.filter((g) => g.items.length > 0) as group (group.key)}
           <section class="group" class:agents={group.agents} data-testid="audit-group">
             <h3 title={group.title}>{group.title}</h3>
             <ol>
@@ -314,6 +329,26 @@ async function saveAs(): Promise<void> {
     flex-direction: column;
     gap: var(--sp-4);
     padding: var(--sp-2) var(--pad-panel) var(--sp-4);
+  }
+  /* Refused steps and ones without a sandbox, from every task: the one place that asks for a look. */
+  .look {
+    padding: var(--sp-2) var(--sp-3);
+    background: var(--warn-soft);
+    border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+    border-radius: var(--r-md);
+  }
+  .look h3 {
+    color: var(--warn);
+    font: var(--t-small);
+    font-weight: 600;
+  }
+  .where {
+    margin: 0 0 var(--sp-1) calc(var(--sp-2) + var(--sp-4));
+    overflow: hidden;
+    color: var(--text-2);
+    font: var(--t-caption);
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   /* A task, named once. */
   h3 {

@@ -55,12 +55,14 @@ describe("AuditLog", () => {
     open?.click();
     await settle();
     expect(document.activeElement?.textContent).toBe("Activity log");
-    expect(titles()).toEqual(["Refused ls", "ls", "Agent started without a sandbox"]);
+    // Under All, a refusal and a start without a sandbox go up to "Worth a look"; the task keeps what you allowed.
+    expect(titles()).toEqual(["Refused ls", "Agent started without a sandbox", "ls"]);
+    expect(target.querySelector("[data-testid=audit-look] h3")?.textContent).toBe("Worth a look");
     expect(target.querySelector("[data-testid=audit-entry]")?.className).toContain("refused");
 
     core.append(entry(4, { kind: "trust_changed", trusted: true, fingerprint: "9f2c" }));
     await settle();
-    expect(titles()[0]).toBe("Project settings trusted");
+    expect(titles()).toContain("Project settings trusted");
 
     target
       .querySelector("[data-testid=audit]")

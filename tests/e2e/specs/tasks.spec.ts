@@ -366,7 +366,9 @@ test("reply to an agent, allow with the mouse, read who decided in the activity 
   await expect(entries.first()).toBeVisible();
   // Each row is one line; opened, it says who allowed it.
   for (const row of await entries.locator(".row").all()) await row.click();
-  await expect(entries.first()).toContainText("Allowed by a person");
+  // A start without a sandbox comes first, under Worth a look.
+  await expect(side.getByTestId("audit-look")).toContainText("Agent started without a sandbox");
+  await expect(side.getByTestId("audit-group").first()).toContainText("Allowed by a person");
   await expect(side.getByTestId("side-body")).toContainText("SHA-256 of what it writes");
   await expect(side.getByTestId("side-body")).toContainText("no sandbox");
 

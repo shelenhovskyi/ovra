@@ -1,7 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AuditEntry, AuditEvent } from "../lib/protocol";
 import { bash, entry } from "./fake-audit";
-import { gather, rowOf, short } from "./rows";
+import { gather, rowOf, short, worthALook } from "./rows";
 
 const call = (tool: string, input: unknown, by: "person" | "role" = "role"): AuditEvent => ({
   kind: "tool_decided",
@@ -119,7 +119,7 @@ describe("gather", () => {
     agentOf: (e: AuditEntry) => (e.session === "w" ? "cart-rename" : e.session === "c" ? "Coordinator" : null),
   });
 
-  it("names each task once, says the time on every row, the agent where it changes, and folds routine steps at the end", () => {
+  it("names each task once, keeps what a person decided in view, says the time and the agent where it changes, and folds the rest", () => {
     // Times of today show without their date: the test runs on the entries' day.
     vi.useFakeTimers({ now: new Date(2026, 11, 3, 22, 0) });
     onTestFinished(() => {
@@ -131,8 +131,7 @@ describe("gather", () => {
     expect(rows).toEqual([
       ["You kept the changes", "cart-rename", "21:45", 0],
       ["perl -pi", null, "21:43", 0],
-      ["Started agent w", "Coordinator", "21:43", 0],
-      ["2 routine steps", null, "", 2],
+      ["3 more steps", null, "", 3],
     ]);
     expect(groups[0]?.agents).toBe(true);
     expect(groups[1]?.agents).toBe(false);
@@ -153,14 +152,38 @@ describe("gather", () => {
   it("reads file writes one after another by one agent as one line", () => {
     const write = (seq: number, path: string, session = "w") =>
       at(seq, 40, call("Write", { file_path: path }), session);
-    const items = gather([write(4, "c.md"), write(3, "b.md"), write(2, "a.md"), write(1, "a.md", "c")], how(true))[0]
+    const items = gather([write(4, "c.md"), write(3, "b.md"), write(2, "a.md"), write(1, "a.md", "c")], how(false))[0]
       ?.items;
     expect(items?.map((i) => [i.row.lead, i.row.code, i.fold?.length ?? 0])).toEqual([
       ["Wrote 3 files", null, 3],
       ["Wrote", "a.md", 0],
     ]);
-    const again = gather([write(2, "a.md"), write(1, "a.md")], how(true))[0]?.items;
+    const again = gather([write(2, "a.md"), write(1, "a.md")], how(false))[0]?.items;
     expect(again?.map((i) => [i.row.lead, i.row.code])).toEqual([["Wrote 2 times", "a.md"]]);
+  });
+
+  it("gathers refusals and starts without a sandbox from every task into Worth a look, the same step once", () => {
+    const refused = (seq: number, host: string, session: string | null) =>
+      at(seq, 30, { kind: "network_refused", host, reason: "not allowed" }, session);
+    const unsandboxed = (seq: number, session: string) =>
+      at(seq, 30, { kind: "session_started", mode: "direct", trusted: false, sandbox: null }, session);
+    const groups = gather(
+      [
+        unsandboxed(5, "w"),
+        refused(4, "http-intake.logs.us5.datadoghq.com:443", "w"),
+        refused(3, "evil.example:443", "w"),
+        unsandboxed(2, "c"),
+        refused(1, "http-intake.logs.us5.datadoghq.com:443", null),
+      ],
+      how(true),
+    );
+    expect(worthALook(groups).map((l) => [l.row.lead, l.row.code, l.times, l.where])).toEqual([
+      ["Agent started without a sandbox", null, 2, "Rename total"],
+      ["Network refused", "evil.example:443", 1, "Rename total"],
+    ]);
+    // The CLI's own usage reports, refused as they should be, fold as calm steps.
+    expect(groups.map((g) => g.items.map((i) => i.row.lead))).toEqual([["1 more step"], ["1 step"]]);
+    expect(groups[1]?.items[0]?.fold?.[0]?.lead).toBe("Claude's usage report was not sent");
   });
 
   it("folds nothing under a filter", () => {
