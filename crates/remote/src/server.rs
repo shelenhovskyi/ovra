@@ -60,6 +60,16 @@ const PING_EVERY: Duration = Duration::from_secs(30);
 const MAX_IN_FLIGHT: usize = 32;
 /// The app's CSP. `connect-src` names the WebSocket's `wss://` origin as
 /// well, since older Safari does not count it as `'self'`.
+/// The certificate page's policy: its own script, and a request to the
+/// HTTPS side that tells whether this phone trusts the certificate.
+fn plain_csp(origin: &str) -> String {
+    format!(
+        "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; \
+         connect-src {origin}/api/trusted; frame-ancestors 'none'; \
+         base-uri 'none'; form-action 'none'"
+    )
+}
+
 fn csp(origin: &str) -> String {
     let wss = origin.replacen("https://", "wss://", 1);
     format!(
@@ -353,60 +363,84 @@ fn router(shared: Arc<Shared>) -> Router {
     Router::new()
         .route("/ws", get(ws))
         .route("/api/pair", post(pair))
+        .route("/api/trusted", get(trusted))
         .fallback(get(asset))
         .layer(middleware::from_fn_with_state(shared.clone(), guard))
         .with_state(shared)
 }
 
-/// Plain HTTP gets only the CA certificate, and only during pairing;
-/// everything else goes to HTTPS. HTTPS requests must name this host, so a
-/// page elsewhere cannot rebind a name of its own to this address.
+/// The certificate page and its parts, the only files plain HTTP serves,
+/// and only during pairing. They hold no secret.
+const PLAIN: [(&str, &str, &[u8]); 3] = [
+    (
+        "/phone",
+        "text/html; charset=utf-8",
+        include_bytes!("page/phone.html"),
+    ),
+    (
+        "/phone.js",
+        "text/javascript; charset=utf-8",
+        include_bytes!("page/phone.js"),
+    ),
+    ("/ca.crt", "application/x-x509-ca-cert", &[]),
+];
+
+/// Plain HTTP gets only the certificate page and the CA certificate, and
+/// only during pairing; everything else goes to HTTPS. HTTPS requests must
+/// name this host, so a page elsewhere cannot rebind a name of its own to
+/// this address.
 async fn guard(
     State(shared): State<Arc<Shared>>,
     ConnectInfo(peer): ConnectInfo<Peer>,
     request: Request,
     next: Next,
 ) -> Response {
-    let certificate = !peer.tls && request.uri().path() == "/ca.crt";
-    let (origin, host, pairing, ca, first_take) = {
-        let mut state = shared.lock();
+    let (origin, host, pairing, ca) = {
+        let state = shared.lock();
         let Some(running) = &state.running else {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
-        let (origin, host, ca, core) = (
+        let pairing = state
+            .pairing
+            .as_ref()
+            .is_some_and(|w| w.until > Instant::now());
+        (
             running.origin(),
             running.host(),
+            pairing,
             running.ca.clone(),
-            running.core.clone(),
-        );
-        let window = state.pairing.as_mut().filter(|w| w.until > Instant::now());
-        let pairing = window.is_some();
-        // Settings moves on to the pairing code, saying how to trust it:
-        // once per window, whoever fetches it how often.
-        let first_take = match window {
-            Some(w) if certificate && !w.certificate_trusted => {
-                w.certificate_trusted = true;
-                Some(core)
-            }
-            _ => None,
-        };
-        (origin, host, pairing, ca, first_take)
+        )
     };
-    if let Some(core) = first_take {
-        core.emit(RemoteEvent::CertificateTrusted);
-    }
     if !peer.tls {
-        if certificate && pairing {
+        let path = request.uri().path();
+        let file = PLAIN.iter().find(|(p, _, _)| *p == path);
+        if let (Some((_, mime, bytes)), true) = (file, pairing) {
+            let body = if bytes.is_empty() {
+                ca.der().to_vec()
+            } else {
+                bytes.to_vec()
+            };
+            let https = HeaderValue::from_str(&plain_csp(&origin))
+                .unwrap_or_else(|_| HeaderValue::from_static("default-src 'none'"));
             return (
                 [
-                    (header::CONTENT_TYPE, "application/x-x509-ca-cert"),
-                    (header::CACHE_CONTROL, "no-store"),
+                    (header::CONTENT_TYPE, HeaderValue::from_static(mime)),
+                    (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+                    (header::CONTENT_SECURITY_POLICY, https),
+                    (
+                        header::X_CONTENT_TYPE_OPTIONS,
+                        HeaderValue::from_static("nosniff"),
+                    ),
+                    (
+                        header::REFERRER_POLICY,
+                        HeaderValue::from_static("no-referrer"),
+                    ),
                 ],
-                ca.der().to_vec(),
+                body,
             )
                 .into_response();
         }
-        let to = format!("{origin}{}", request.uri().path());
+        let to = format!("{origin}{path}");
         return (StatusCode::PERMANENT_REDIRECT, [(header::LOCATION, to)]).into_response();
     }
     let named = request
@@ -465,6 +499,27 @@ async fn asset(State(shared): State<Arc<Shared>>, request: Request) -> Response 
             .into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
     }
+}
+
+/// The certificate page asks this over HTTPS: an answer means the phone
+/// trusts the certificate, and Settings moves on to the pairing code. Said
+/// once per window, whoever asks how often; it changes nothing else.
+async fn trusted(State(shared): State<Arc<Shared>>) -> StatusCode {
+    let core = {
+        let mut state = shared.lock();
+        let core = state.running.as_ref().map(|r| r.core.clone());
+        match state.pairing.as_mut() {
+            Some(w) if w.until > Instant::now() && !w.certificate_trusted => {
+                w.certificate_trusted = true;
+                core
+            }
+            _ => None,
+        }
+    };
+    if let Some(core) = core {
+        core.emit(RemoteEvent::CertificateTrusted);
+    }
+    StatusCode::NO_CONTENT
 }
 
 #[derive(Debug, Deserialize)]

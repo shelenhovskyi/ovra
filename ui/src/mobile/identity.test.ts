@@ -12,7 +12,7 @@ import {
   publicKey,
   sign,
 } from "./identity";
-import { pair, pairLink, pairSecret } from "./pair";
+import { handOff, pair, pairLink, pairSecret, takeHandOff } from "./pair";
 
 it("makes a key whose private half cannot leave the browser and signs the server's text", async () => {
   const key = await makeKey();
@@ -57,10 +57,35 @@ it("reads the pairing secret only from a well-formed hash", () => {
 
 it("takes a pasted pairing link only for this computer", () => {
   const origin = "https://192.168.1.20:52044";
-  expect(pairLink(` ${origin}/#pair=AbCdEfGhIjKlMnOpQrStUv \n`, origin)).toBe("AbCdEfGhIjKlMnOpQrStUv");
-  expect(pairLink("https://192.168.1.21:52044/#pair=AbCdEfGhIjKlMnOpQrStUv", origin)).toBeNull();
-  expect(pairLink(`${origin}/#/agent/x`, origin)).toBeNull();
-  expect(pairLink("AbCdEfGhIjKlMnOpQrStUv", origin)).toBeNull();
+  expect(pairLink(` ${origin}/#pair=AbCdEfGhIjKlMnOpQrStUv \n`, origin)).toEqual({ secret: "AbCdEfGhIjKlMnOpQrStUv" });
+  const problem = (text: string) => {
+    const got = pairLink(text, origin);
+    return "problem" in got ? got.problem : null;
+  };
+  expect(problem("https://192.168.1.21:52044/#pair=AbCdEfGhIjKlMnOpQrStUv")).toContain("for 192.168.1.21:52044");
+  expect(problem(`${origin}/#/agent/x`)).toContain("no pairing code");
+  expect(problem("AbCdEfGhIjKlMnOpQrStUv")).toContain("not a link");
+});
+
+it("hands the code from Safari to the Home Screen app once", () => {
+  let cookies: string[] = [];
+  const jar = {
+    get: () => cookies.join("; "),
+    set: (cookie: string) => {
+      const [pair] = cookie.split(";");
+      const name = pair.split("=")[0];
+      cookies = cookies.filter((c) => !c.startsWith(`${name}=`));
+      if (!cookie.includes("Max-Age=0")) cookies.push(pair);
+    },
+  };
+  expect(takeHandOff(jar)).toBeNull();
+  cookies.push("other=1");
+  handOff("AbCdEfGhIjKlMnOpQrStUv", jar);
+  expect(takeHandOff(jar)).toBe("AbCdEfGhIjKlMnOpQrStUv");
+  expect(takeHandOff(jar)).toBeNull();
+  expect(cookies).toEqual(["other=1"]);
+  cookies.push("ovra_pair=x;y");
+  expect(takeHandOff(jar)).toBeNull();
 });
 
 it("pairs: shows the code, sends the public key and keeps what the computer answers", async () => {

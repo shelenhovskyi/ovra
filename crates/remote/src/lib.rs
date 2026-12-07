@@ -127,8 +127,8 @@ pub(crate) struct Window {
     pub(crate) secret: String,
     pub(crate) until: Instant,
     pub(crate) waiting: Option<Waiting>,
-    /// The certificate went out over plain HTTP: said once per window, so
-    /// a client fetching it in a loop cannot flood the core's events.
+    /// A phone reached HTTPS from the certificate page: said once per
+    /// window, so a client asking in a loop cannot flood the core's events.
     pub(crate) certificate_trusted: bool,
 }
 
@@ -412,7 +412,7 @@ impl RemoteAccess for RemoteServer {
         let secret = auth::random_token();
         let origin = running.origin();
         let url = format!("{origin}/#pair={secret}");
-        let certificate_url = format!("{}/ca.crt", origin.replacen("https://", "http://", 1));
+        let certificate_url = format!("{}/phone", origin.replacen("https://", "http://", 1));
         let fingerprint = running.ca.fingerprint();
         let qr_svg = qr(&url)?;
         let certificate_qr_svg = qr(&certificate_url)?;
