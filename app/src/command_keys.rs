@@ -13,6 +13,9 @@
 //! it reaches the menu bar as before (WebKit does not take a key it is
 //! re-sending).
 //!
+//! Editing keys a focused text field leaves to the system skip the page
+//! (`edit_keys.rs`): WebKit pastes only through the Edit menu.
+//!
 //! Only Ovra's own windows (the main window and remote machines' windows,
 //! which load Ovra's page) get this: a preview window shows a page an agent
 //! wrote, which must not be able to hold back ⌘Q or ⌘W.
@@ -32,14 +35,31 @@ fn own_page(label: &str) -> bool {
     label == "main" || ovra_ssh::window::machine(label).is_some()
 }
 
-/// Whether `window` is one of the app's windows that show Ovra's own page.
-fn own_window(app: &tauri::AppHandle, window: &NSWindow) -> bool {
+/// The label of `window` if it is one of the app's windows that show Ovra's own page.
+fn own_window(app: &tauri::AppHandle, window: &NSWindow) -> Option<String> {
     let wanted = std::ptr::from_ref(window).cast::<std::ffi::c_void>();
-    app.webview_windows().into_iter().any(|(label, w)| {
-        own_page(&label)
+    app.webview_windows().into_iter().find_map(|(label, w)| {
+        (own_page(&label)
             && w.ns_window()
-                .is_ok_and(|p| std::ptr::eq(p.cast_const(), wanted))
+                .is_ok_and(|p| std::ptr::eq(p.cast_const(), wanted)))
+        .then_some(label)
     })
+}
+
+/// Whether the page in the window labelled `label` leaves the editing key `event` to the system.
+fn left_to_system(app: &tauri::AppHandle, label: &str, event: &NSEvent) -> bool {
+    let flags = event.modifierFlags();
+    let other = flags.intersects(NSEventModifierFlags::Control | NSEventModifierFlags::Option);
+    let shift = flags.contains(NSEventModifierFlags::Shift);
+    let chars = event
+        .charactersIgnoringModifiers()
+        .map(|s| s.to_string())
+        .unwrap_or_default();
+    let Some(letter) = crate::edit_keys::letter(event.keyCode(), &chars, shift, other) else {
+        return false;
+    };
+    app.try_state::<crate::edit_keys::EditKeys>()
+        .is_some_and(|keys| keys.left(label, letter))
 }
 
 /// Starts watching for Command keys. Call once, on the main thread.
@@ -82,7 +102,10 @@ fn page_took(app: &tauri::AppHandle, event: &NSEvent, web_view: &AnyClass) -> bo
     let Some(window) = event.window(mtm) else {
         return false;
     };
-    if !own_window(app, &window) {
+    let Some(label) = own_window(app, &window) else {
+        return false;
+    };
+    if left_to_system(app, &label, event) {
         return false;
     }
     let Some(responder) = window.firstResponder() else {

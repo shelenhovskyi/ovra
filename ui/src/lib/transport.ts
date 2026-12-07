@@ -75,6 +75,12 @@ export interface Transport {
   /** Draws the whole window at `scale` (1 is the default size; Settings > General). Absent in a browser tab. */
   setZoom?(scale: number): Promise<void>;
   /**
+   * Which editing keys (letters of `acvxz`, with Command) the focused
+   * element leaves to the system's Edit menu (`app/src/edit_keys.rs`): a
+   * text field's paste works only that way. Absent in a browser tab.
+   */
+  setEditKeys?(keys: string): Promise<void>;
+  /**
    * The app's own system notifications (`app/src/notices.rs`): where they say
    * `unsupported`, the page's `Notification` is used. Laptop's app window only.
    */
@@ -498,6 +504,7 @@ export function connectTauri(): Transport {
           throw err instanceof Error ? err : new Error(String(err));
         }),
     setZoom: (scale: number) => ready.then((invoke) => invoke<void>("ovra_zoom", { scale })),
+    setEditKeys: (keys: string) => ready.then((invoke) => invoke<void>("ovra_edit_keys", { keys })),
     openPreview: (url: string) =>
       ready
         .then((invoke) => invoke<void>("ovra_preview_open", { url }))

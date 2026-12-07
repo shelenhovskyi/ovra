@@ -203,6 +203,9 @@ describe("Ovra outside its window", () => {
     await transport.setZoom?.(1.25);
     expect(tauri.invoke).toHaveBeenCalledWith("ovra_zoom", { scale: 1.25 });
     tauri.invoke.mockResolvedValueOnce(null);
+    await transport.setEditKeys?.("acvxz");
+    expect(tauri.invoke).toHaveBeenCalledWith("ovra_edit_keys", { keys: "acvxz" });
+    tauri.invoke.mockResolvedValueOnce(null);
     await transport.openPreview?.("http://localhost:5173/");
     expect(tauri.invoke).toHaveBeenCalledWith("ovra_preview_open", { url: "http://localhost:5173/" });
     tauri.invoke.mockRejectedValueOnce("Ovra opens only dev servers on this computer in a window.");
