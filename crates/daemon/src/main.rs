@@ -1080,6 +1080,23 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
     ])
     .writes_files(|path, text| std::fs::write(path, text))
     .runs_hooks();
+    // Tasks that start with "Site" write a web page, for Preview without a server.
+    let site = ScriptedAgent::new(vec![vec![
+        Step::Use {
+            tool: "Write",
+            input: serde_json::json!({
+                "file_path": "site/index.html",
+                "content": "<!doctype html><title>Slides</title><h1 id=\"title\">Slides</h1>\n",
+            }),
+        },
+        Step::Say("Made the slides."),
+    ]])
+    .writes_files(|path, text| {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(path, text)
+    });
     // Tasks that start with "Harsh" bring the data that breaks layouts
     // (tests/e2e/ux/harsh-list.ts): a long message with a wide code block and a
     // table, a 400-character command without spaces, then a file to review.
@@ -1410,6 +1427,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
         background,
         streaming,
         checkpoints,
+        site,
         claude: ClaudeCli::new(None, services_sandbox(args)),
     })
 }
@@ -1519,6 +1537,8 @@ struct FakeAgent {
     git_actions: Vec<(&'static str, ovra_core::fakes::ScriptedAgent)>,
     /// For tasks that start with "Checkpoint".
     checkpoints: ovra_core::fakes::ScriptedAgent,
+    /// For tasks that start with "Site".
+    site: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Harsh".
     harsh: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Split".
@@ -1581,6 +1601,9 @@ impl AgentRuntime for FakeAgent {
         }
         if spec.prompt.starts_with("Harsh") {
             return self.harsh.start(spec, host);
+        }
+        if spec.prompt.starts_with("Site") {
+            return self.site.start(spec, host);
         }
         if spec.prompt.starts_with("Split") {
             return self.split.start(spec, host);
@@ -1798,7 +1821,11 @@ fn dev_servers(args: &Args) -> anyhow::Result<(Arc<dyn DevServers>, ServersDir)>
 /// `start` returned, as the program named in `.ovra/servers.json` says.
 #[cfg(feature = "fake-agent")]
 #[derive(Debug, Default)]
-struct PresetServers(Arc<ovra_core::fakes::FakeDevServers>);
+struct PresetServers(
+    Arc<ovra_core::fakes::FakeDevServers>,
+    /// Pages are served for real: e2e opens them in Preview.
+    ovra_servers::StaticPages,
+);
 
 #[cfg(feature = "fake-agent")]
 impl ovra_core::services::DevServers for PresetServers {
@@ -1883,6 +1910,14 @@ impl ovra_core::services::DevServers for PresetServers {
 
     fn pod_ended(&self, work_dir: PathBuf) -> ovra_core::services::BoxFuture<'_, ()> {
         self.0.pod_ended(work_dir)
+    }
+
+    fn pages(
+        &self,
+        root: PathBuf,
+        open_web: bool,
+    ) -> ovra_core::services::BoxFuture<'_, ovra_core::services::Result<String>> {
+        Box::pin(self.1.serve(root, open_web))
     }
 }
 

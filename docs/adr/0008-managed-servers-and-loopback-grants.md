@@ -64,3 +64,14 @@ core asks to run without a sandbox (`PodSpec::unsandboxed`: the person's
 starts and agents at Full access or Auto, as above) is a plain process in
 its folder, reached on the loopback, its process tree ended with
 `taskkill /T` (`crates/servers/src/direct.rs`). Anything else is refused.
+
+## Amendment (2026-12-07): static pages without a server
+
+A task that makes a plain web page needs no dev server: `ovra-servers`
+also serves work dirs read only for Preview (`DevServers::pages`,
+`servers.page`), one loopback server per Ovra with an unguessable path
+per work dir, no dot names, no symbolic links, its own `Host` only, and a
+CSP that keeps a page to that server wherever servers have a sandbox
+(`docs/specs/servers-and-browser.md`, "Static pages"). Nothing of the
+page runs outside the frame Ovra already uses for servers on the host,
+and nothing reaches it but the UI that asked for its address.

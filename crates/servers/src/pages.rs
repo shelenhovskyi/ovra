@@ -1,0 +1,532 @@
+//! A task's own web pages in Preview without a dev server
+//! (`docs/specs/servers-and-browser.md`, "Static pages"): one loopback HTTP
+//! server per Ovra, read only, that serves each folder it is asked for
+//! under a path nobody can guess (`/<token>/`).
+//!
+//! What it serves: regular files under that folder, never a name that
+//! starts with a dot (`.git`, `.env`, `.ovra-copies`) and never through a
+//! symbolic link (each part of the path is opened beside the last one
+//! with `O_NOFOLLOW`, so a link swapped in meanwhile is refused too). Only
+//! `GET` and `HEAD`, only with this server's own `Host` (a web page cannot
+//! reach it through a name of its own), with a Content-Security-Policy
+//! that lets the page reach only this server unless `open_web`. HTML gets
+//! one script of Ovra's (`pages/live.js`): reload when the folder
+//! changes, and the person's element pick.
+
+use std::collections::HashMap;
+use std::fs::File;
+use std::hash::{Hash, Hasher};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use ovra_core::protocol::{ErrorCode, ProtocolError};
+use ovra_core::services::Result;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+
+/// The largest file served; Preview is for pages, not downloads.
+const MAX_FILE: u64 = 64 * 1024 * 1024;
+/// The largest request head read.
+const MAX_HEAD: usize = 16 * 1024;
+/// How long a connection may take to send its request.
+const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
+/// At most this many connections at once.
+const MAX_CONNECTIONS: usize = 64;
+/// The folder a page's reload check looks at counts at most this many entries.
+const MAX_WATCHED: usize = 3000;
+
+const LIVE_JS: &str = include_str!("pages/live.js");
+/// Ovra's own paths under a folder's token: a name with a dot is never a file served.
+const OWN: &str = ".ovra/";
+
+/// Everything but `connect-src` and the web: inline scripts and styles are
+/// the page's own.
+const CSP_SELF: &str = "default-src 'self' data: blob:; \
+    script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; \
+    style-src 'self' 'unsafe-inline'; connect-src 'self'; \
+    form-action 'none'; base-uri 'self'; object-src 'none'";
+const CSP_WEB: &str = "default-src 'self' https: data: blob:; \
+    script-src 'self' 'unsafe-inline' 'unsafe-eval' https: blob:; \
+    style-src 'self' 'unsafe-inline' https:; connect-src 'self' https:; \
+    form-action 'none'; base-uri 'self'; object-src 'none'";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Site {
+    /// Canonical.
+    root: PathBuf,
+    open_web: bool,
+}
+
+type Sites = Arc<Mutex<HashMap<String, Site>>>;
+
+#[derive(Debug)]
+struct Running {
+    port: u16,
+    sites: Sites,
+}
+
+/// The pages server, started at its first use.
+#[derive(Debug, Default)]
+pub struct StaticPages {
+    running: tokio::sync::Mutex<Option<Running>>,
+}
+
+impl StaticPages {
+    /// Where `root`'s pages are served: `http://localhost:<port>/<token>/`.
+    /// The same folder asked for again keeps its address.
+    pub async fn serve(&self, root: PathBuf, open_web: bool) -> Result<String> {
+        let root = std::fs::canonicalize(&root)
+            .ok()
+            .filter(|r| r.is_dir())
+            .ok_or_else(|| {
+                ProtocolError::new(
+                    ErrorCode::NotFound,
+                    format!("no folder at {}", root.display()),
+                )
+            })?;
+        let mut running = self.running.lock().await;
+        if running.is_none() {
+            *running = Some(start().await?);
+        }
+        let Some(running) = running.as_ref() else {
+            unreachable!("started above");
+        };
+        let site = Site { root, open_web };
+        let mut sites = lock(&running.sites);
+        let token = match sites.iter().find(|(_, s)| **s == site) {
+            Some((token, _)) => token.clone(),
+            None => {
+                let token = format!("{:032x}", rand::random::<u128>());
+                sites.insert(token.clone(), site);
+                token
+            }
+        };
+        Ok(format!("http://localhost:{}/{token}/", running.port))
+    }
+}
+
+async fn start() -> Result<Running> {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.map_err(|e| {
+        ProtocolError::new(
+            ErrorCode::Unavailable,
+            format!("could not start the pages server: {e}"),
+        )
+    })?;
+    let port = listener
+        .local_addr()
+        .map_err(|e| ProtocolError::new(ErrorCode::Internal, e.to_string()))?
+        .port();
+    let sites = Sites::default();
+    let served = sites.clone();
+    let room = Arc::new(tokio::sync::Semaphore::new(MAX_CONNECTIONS));
+    tokio::spawn(async move {
+        loop {
+            let Ok((stream, _)) = listener.accept().await else {
+                continue;
+            };
+            let Ok(permit) = room.clone().try_acquire_owned() else {
+                continue;
+            };
+            let sites = served.clone();
+            tokio::spawn(async move {
+                let _permit = permit;
+                let _ = connection(stream, port, &sites).await;
+            });
+        }
+    });
+    Ok(Running { port, sites })
+}
+
+/// An answer: status, content type and body, or a redirect.
+#[derive(Debug, PartialEq, Eq)]
+struct Answer {
+    status: u16,
+    kind: &'static str,
+    body: Vec<u8>,
+    location: Option<String>,
+    csp: Option<&'static str>,
+}
+
+impl Answer {
+    fn plain(status: u16, text: &str) -> Self {
+        Self {
+            status,
+            kind: "text/plain; charset=utf-8",
+            body: text.as_bytes().to_vec(),
+            location: None,
+            csp: None,
+        }
+    }
+}
+
+async fn connection(mut stream: TcpStream, port: u16, sites: &Sites) -> std::io::Result<()> {
+    let head = match tokio::time::timeout(HEAD_TIMEOUT, read_head(&mut stream)).await {
+        Ok(Ok(Some(head))) => head,
+        _ => return Ok(()),
+    };
+    let (method, answer) = match parse(&head) {
+        Some(request) => {
+            let method = request.method.clone();
+            let found = route(request, port, sites);
+            let answer = match found {
+                Route::Answer(answer) => answer,
+                Route::Blocking(job) => tokio::task::spawn_blocking(job)
+                    .await
+                    .unwrap_or_else(|_| Answer::plain(500, "failed")),
+            };
+            (method, answer)
+        }
+        None => (String::new(), Answer::plain(400, "bad request")),
+    };
+    stream.write_all(&head_of(&answer)).await?;
+    if method != "HEAD" {
+        stream.write_all(&answer.body).await?;
+    }
+    stream.shutdown().await
+}
+
+async fn read_head(stream: &mut TcpStream) -> std::io::Result<Option<String>> {
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 2048];
+    loop {
+        let n = stream.read(&mut chunk).await?;
+        if n == 0 {
+            return Ok(None);
+        }
+        buf.extend_from_slice(&chunk[..n]);
+        if let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            buf.truncate(end);
+            return Ok(String::from_utf8(buf).ok());
+        }
+        if buf.len() > MAX_HEAD {
+            return Ok(None);
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Request {
+    method: String,
+    target: String,
+    host: Option<String>,
+}
+
+fn parse(head: &str) -> Option<Request> {
+    let mut lines = head.split("\r\n");
+    let mut first = lines.next()?.split(' ');
+    let method = first.next()?.to_owned();
+    let target = first.next()?.to_owned();
+    if !first.next()?.starts_with("HTTP/1.") {
+        return None;
+    }
+    let mut host = None;
+    for line in lines {
+        let (name, value) = line.split_once(':')?;
+        if name.eq_ignore_ascii_case("host") {
+            if host.is_some() {
+                return None;
+            }
+            host = Some(value.trim().to_ascii_lowercase());
+        }
+    }
+    Some(Request {
+        method,
+        target,
+        host,
+    })
+}
+
+enum Route {
+    Answer(Answer),
+    Blocking(Box<dyn FnOnce() -> Answer + Send>),
+}
+
+fn route(request: Request, port: u16, sites: &Sites) -> Route {
+    let hosts = [format!("localhost:{port}"), format!("127.0.0.1:{port}")];
+    if !request.host.as_ref().is_some_and(|h| hosts.contains(h)) {
+        return Route::Answer(Answer::plain(421, "wrong host"));
+    }
+    if request.method != "GET" && request.method != "HEAD" {
+        return Route::Answer(Answer::plain(405, "only GET and HEAD"));
+    }
+    let path = request.target.split(['?', '#']).next().unwrap_or_default();
+    let Some((token, rest)) = path
+        .strip_prefix('/')
+        .and_then(|p| p.split_once('/').or(Some((p, ""))))
+    else {
+        return Route::Answer(Answer::plain(404, "not found"));
+    };
+    let Some(site) = lock(sites).get(token).cloned() else {
+        return Route::Answer(Answer::plain(404, "not found"));
+    };
+    if path == format!("/{token}") {
+        return Route::Answer(redirect(format!("/{token}/")));
+    }
+    if rest == format!("{OWN}live.js") {
+        return Route::Answer(Answer {
+            status: 200,
+            kind: "text/javascript; charset=utf-8",
+            body: LIVE_JS.as_bytes().to_vec(),
+            location: None,
+            csp: None,
+        });
+    }
+    if let Some(dir) = rest.strip_prefix(&format!("{OWN}v/")) {
+        let Some(parts) = parts(dir) else {
+            return Route::Answer(Answer::plain(404, "not found"));
+        };
+        return Route::Blocking(Box::new(move || version(&site.root, &parts)));
+    }
+    let Some(mut parts) = parts(rest) else {
+        return Route::Answer(Answer::plain(404, "not found"));
+    };
+    let dir_asked = rest.is_empty() || rest.ends_with('/');
+    if dir_asked {
+        parts.push("index.html".to_owned());
+    }
+    let script = format!("/{token}/{OWN}live.js");
+    let asked = format!("/{token}/{rest}");
+    Route::Blocking(Box::new(move || file(&site, &parts, &script, &asked)))
+}
+
+fn redirect(location: String) -> Answer {
+    Answer {
+        location: Some(location),
+        ..Answer::plain(301, "moved")
+    }
+}
+
+/// The decoded parts of a path under a folder, or `None` for one that
+/// is not served: a part that is empty (but the last), starts with a dot,
+/// or holds `\`, NUL or bytes that are not UTF-8.
+fn parts(rest: &str) -> Option<Vec<String>> {
+    let decoded = String::from_utf8(decode(rest)?).ok()?;
+    let mut parts: Vec<String> = decoded.split('/').map(str::to_owned).collect();
+    if parts.last().is_some_and(String::is_empty) {
+        parts.pop();
+    }
+    let ok = |p: &String| !p.is_empty() && !p.starts_with('.') && !p.contains(['\\', '\0']);
+    parts.iter().all(ok).then_some(parts)
+}
+
+fn decode(text: &str) -> Option<Vec<u8>> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    Some(out)
+}
+
+enum Opened {
+    File(File),
+    Dir,
+}
+
+fn file(site: &Site, parts: &[String], script: &str, asked: &str) -> Answer {
+    let not_found = || Answer::plain(404, "not found");
+    let mut file = match open(&site.root, parts) {
+        Some(Opened::File(file)) => file,
+        // A folder asked for without its slash: its page is under it.
+        Some(Opened::Dir) => return redirect(format!("{asked}/")),
+        None => return not_found(),
+    };
+    let Ok(meta) = file.metadata() else {
+        return not_found();
+    };
+    if meta.len() > MAX_FILE {
+        return Answer::plain(413, "too large for Preview");
+    }
+    let mut body = Vec::new();
+    if file.read_to_end(&mut body).is_err() {
+        return not_found();
+    }
+    let name = parts.last().map(String::as_str).unwrap_or_default();
+    let kind = kind(name);
+    if kind.starts_with("text/html") {
+        body.extend_from_slice(format!("\n<script src=\"{script}\"></script>\n").as_bytes());
+    }
+    Answer {
+        status: 200,
+        kind,
+        body,
+        location: None,
+        csp: Some(if site.open_web { CSP_WEB } else { CSP_SELF }),
+    }
+}
+
+/// Opens `parts` under `root`, each part beside the last without following
+/// a link; `None` for anything else than a regular file or a folder.
+#[cfg(unix)]
+fn open(root: &Path, parts: &[String]) -> Option<Opened> {
+    use rustix::fs::{CWD, FileType, Mode, OFlags, fstat, openat};
+    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW;
+    let mut fd = openat(CWD, root, flags | OFlags::DIRECTORY, Mode::empty()).ok()?;
+    for (i, part) in parts.iter().enumerate() {
+        let last = i + 1 == parts.len();
+        let more = if last {
+            OFlags::empty()
+        } else {
+            OFlags::DIRECTORY
+        };
+        // NONBLOCK: a FIFO planted in the folder must not hang the open.
+        fd = openat(
+            &fd,
+            part.as_str(),
+            flags | more | OFlags::NONBLOCK,
+            Mode::empty(),
+        )
+        .ok()?;
+    }
+    match FileType::from_raw_mode(fstat(&fd).ok()?.st_mode) {
+        FileType::RegularFile => Some(Opened::File(File::from(fd))),
+        FileType::Directory => Some(Opened::Dir),
+        _ => None,
+    }
+}
+
+/// Without `openat`: the path must stay in `root` once its links are
+/// followed.
+#[cfg(not(unix))]
+fn open(root: &Path, parts: &[String]) -> Option<Opened> {
+    let path =
+        std::fs::canonicalize(parts.iter().fold(root.to_path_buf(), |p, s| p.join(s))).ok()?;
+    if !path.starts_with(root) {
+        return None;
+    }
+    let meta = std::fs::metadata(&path).ok()?;
+    if meta.is_dir() {
+        return Some(Opened::Dir);
+    }
+    meta.is_file()
+        .then(|| File::open(&path).ok().map(Opened::File))
+        .flatten()
+}
+
+/// A fingerprint of a folder's files (names, sizes, times), for the
+/// page's reload check: links are not followed, dot names and
+/// `node_modules` are skipped, and at most [`MAX_WATCHED`] entries count.
+fn version(root: &Path, parts: &[String]) -> Answer {
+    let start = parts.iter().fold(root.to_path_buf(), |p, s| p.join(s));
+    let Ok(start) = std::fs::canonicalize(start) else {
+        return Answer::plain(404, "not found");
+    };
+    if !start.starts_with(root) || !start.is_dir() {
+        return Answer::plain(404, "not found");
+    }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    let mut stack = vec![start];
+    let mut count = 0;
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut entries: Vec<_> = entries.flatten().collect();
+        entries.sort_by_key(std::fs::DirEntry::file_name);
+        for entry in entries {
+            let name = entry.file_name();
+            if name.to_string_lossy().starts_with('.') || name == "node_modules" {
+                continue;
+            }
+            count += 1;
+            if count > MAX_WATCHED {
+                break;
+            }
+            let Ok(meta) = entry.metadata() else { continue };
+            entry.path().hash(&mut hasher);
+            meta.len().hash(&mut hasher);
+            meta.modified().ok().hash(&mut hasher);
+            if meta.is_dir() {
+                stack.push(entry.path());
+            }
+        }
+    }
+    Answer {
+        csp: Some(CSP_SELF),
+        ..Answer::plain(200, &format!("{:016x}", hasher.finish()))
+    }
+}
+
+fn head_of(answer: &Answer) -> Vec<u8> {
+    let reason = match answer.status {
+        200 => "OK",
+        301 => "Moved Permanently",
+        400 => "Bad Request",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        413 => "Content Too Large",
+        421 => "Misdirected Request",
+        _ => "Error",
+    };
+    let mut head = format!(
+        "HTTP/1.1 {} {reason}\r\nContent-Type: {}\r\nContent-Length: {}\r\n\
+         Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\
+         Referrer-Policy: no-referrer\r\nCross-Origin-Resource-Policy: same-origin\r\n\
+         Connection: close\r\n",
+        answer.status,
+        answer.kind,
+        answer.body.len()
+    );
+    if answer.status == 405 {
+        head.push_str("Allow: GET, HEAD\r\n");
+    }
+    if let Some(location) = &answer.location {
+        head.push_str(&format!("Location: {location}\r\n"));
+    }
+    if let Some(csp) = answer.csp {
+        head.push_str(&format!("Content-Security-Policy: {csp}\r\n"));
+    }
+    head.push_str("\r\n");
+    head.into_bytes()
+}
+
+fn kind(name: &str) -> &'static str {
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "html" | "htm" => "text/html; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "json" | "map" => "application/json",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "ico" => "image/x-icon",
+        "woff" => "font/woff",
+        "woff2" => "font/woff2",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        "mp4" => "video/mp4",
+        "webm" => "video/webm",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" => "audio/ogg",
+        "txt" | "md" | "csv" => "text/plain; charset=utf-8",
+        "pdf" => "application/pdf",
+        "wasm" => "application/wasm",
+        _ => "application/octet-stream",
+    }
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(all(test, unix))]
+#[path = "pages/tests.rs"]
+mod tests;

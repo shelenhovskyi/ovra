@@ -293,6 +293,48 @@ would. Logs are the server's
 output, which project code writes: the tool answer wraps them as data
 (below).
 
+### Static pages
+
+A task that makes a plain web page (an `.html` file with its styles,
+scripts and pictures beside it, no build) needs no dev server to be
+seen. `servers.page {project, work_dir?, path}` answers the address of
+the page in its work dir (a part's copy, else the project), served by
+`DevServers::pages` (`crates/servers/src/pages.rs`):
+
+- One loopback HTTP server per Ovra (`127.0.0.1`, a free port), started
+  at its first use. Each work dir gets its own path, `/<token>/`, a
+  random 128-bit token that only the UI learns; the same work dir keeps
+  its address.
+- Read only: `GET` and `HEAD`. Only the server's own `Host`
+  (`localhost:<port>` or `127.0.0.1:<port>`), so no web page reaches it
+  under a name of its own. Never a name that starts with a dot (`.git`,
+  `.env`, `.ovra-copies`) and never through a symbolic link: each part
+  of the path is opened beside the last one with `O_NOFOLLOW`, so a link
+  swapped in meanwhile is refused too (on Windows the canonical path must
+  stay in the work dir). Files up to 64 MiB.
+- Each answer has a Content-Security-Policy. Where servers have a sandbox
+  the page reaches only this server (`'self'`, `data:`, `blob:`): a
+  page an agent wrote must not be the agent's way past its netproxy.
+  Where they have none, the agent reaches the web itself, and so may its
+  page (`https:` too). No forms anywhere (`form-action 'none'`).
+- HTML gets one script of Ovra's at its end (`pages/live.js`): it reloads
+  the page when the files of its folder change (a fingerprint of names,
+  sizes and times at `/<token>/.ovra/v/<folder>/`, asked each second
+  while the page is visible), and runs the person's element pick.
+
+Preview shows the page in the same frame as a server on the host
+(`HostFrame`: another origin, `sandbox` without top navigation or
+popups). The task's pages are the `.html` files of its review items; the
+first one, an `index.html` first, shows when Preview opens with nothing
+else to show, and the dock offers "Open preview" for them, also beside
+Keep and Discard. **Point at** asks the page's script for a pick mode:
+the element the person clicks goes to the task's reply box as its
+selector and text. The script answers only with `postMessage` to its
+parent, and Ovra hears only its own frame from that frame's origin. An
+agent shows a page with `open_in_ui {path}` (an `.html` path without a
+line), which opens Preview beside its task under the same rules as a
+server. Never on a remote machine.
+
 ## Agent browser
 
 ### What it is

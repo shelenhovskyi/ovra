@@ -31,6 +31,7 @@ mod control;
 mod direct;
 #[cfg(unix)]
 mod init;
+mod pages;
 #[cfg(unix)]
 mod pods;
 mod ready;
@@ -38,6 +39,7 @@ mod ready;
 mod sockets;
 
 pub use containers::DockerContainers;
+pub use pages::StaticPages;
 
 /// If this process was started as a server pod, runs it and never
 /// returns. Otherwise returns at once. Call it first in `main`, before any
@@ -111,6 +113,7 @@ pub struct PodServers {
     pods: pods::Pods,
     #[cfg(not(unix))]
     direct: direct::Direct,
+    pages: StaticPages,
 }
 
 impl PodServers {
@@ -124,6 +127,7 @@ impl PodServers {
             pods: pods::Pods::new(sandbox, dir),
             #[cfg(not(unix))]
             direct: direct::Direct::default(),
+            pages: StaticPages::default(),
         }
     }
 
@@ -179,6 +183,10 @@ impl DevServers for PodServers {
     fn runs_unsandboxed(&self) -> bool {
         pods::UNSANDBOXED
     }
+
+    fn pages(&self, root: PathBuf, open_web: bool) -> BoxFuture<'_, Result<String>> {
+        Box::pin(self.pages.serve(root, open_web))
+    }
 }
 
 #[cfg(not(unix))]
@@ -216,5 +224,9 @@ impl DevServers for PodServers {
 
     fn runs_unsandboxed(&self) -> bool {
         true
+    }
+
+    fn pages(&self, root: PathBuf, open_web: bool) -> BoxFuture<'_, Result<String>> {
+        Box::pin(self.pages.serve(root, open_web))
     }
 }
