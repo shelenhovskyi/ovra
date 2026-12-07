@@ -78,6 +78,11 @@ How often agents ask depends on the project's access level; see
 
 **Stop** stops the current step; you can then write a follow-up.
 
+**React** (beside Copy and Reply on an answer; a long press on the phone)
+puts an emoji under it, and the agent hears of it with your next message.
+A 👍 or ✅ on the latest answer is a yes: the agent goes on with what it
+suggested. Agents react too: 👀 under your message means it took it on.
+
 A file named in the conversation opens when you click it. With the side
 panel open it shows there; with the side panel closed it shows over the
 conversation, read-only: Space or Esc closes it, **Open beside** moves it
