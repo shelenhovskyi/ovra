@@ -316,8 +316,13 @@ async fn a_picture_of_an_element_a_key_was_typed_on_asks_too() {
         "page": page, "origin": asked, "allow": false, "script": true}});
     ok(&f.core, deny).await;
     let found = inspect.await.unwrap_or_else(|e| panic!("{e}"));
-    // The element, without its picture.
-    assert!(found.is_ok_and(|found| found.png.is_empty()));
+    // The element, without what could show the key.
+    assert!(found.is_ok_and(|found| {
+        found.png.is_empty()
+            && found.element.html.is_empty()
+            && found.element.text.is_empty()
+            && !found.element.attributes.contains_key("value")
+    }));
 }
 
 #[tokio::test]
@@ -442,12 +447,32 @@ async fn no_copy_or_text_wait_where_a_key_was_typed_unless_allowed() {
     ok(&f.core, deny).await;
     let done = acting.await.unwrap_or_else(|e| panic!("{e}"));
     assert!(done.is_err_and(|e| e.message.contains("did not allow scripts")));
-    // The answer stands for the origin: the wait is refused at once.
-    let done = f.core.browser_act(&me(), &page, wait).await;
-    assert!(done.is_err_and(|e| e.message.contains("did not allow scripts")));
+    // The answer stands for the origin: a wait, an edit, more typing and
+    // a drag there are refused at once.
+    let edits = [
+        wait,
+        PageAction::Press {
+            key: "Backspace".into(),
+        },
+        PageAction::Type {
+            target: "e1".into(),
+            text: "x".into(),
+            submit: false,
+        },
+        PageAction::Drag {
+            from: "e2".into(),
+            to: "e1".into(),
+        },
+    ];
+    for action in edits {
+        let done = f.core.browser_act(&me(), &page, action).await;
+        assert!(done.is_err_and(|e| e.message.contains("did not allow scripts")));
+    }
     // Other keys go as before.
-    let tab = PageAction::Press { key: "Tab".into() };
-    assert!(f.core.browser_act(&me(), &page, tab).await.is_ok());
+    for key in ["Tab", "Enter"] {
+        let press = PageAction::Press { key: key.into() };
+        assert!(f.core.browser_act(&me(), &page, press).await.is_ok());
+    }
 }
 
 #[tokio::test]
@@ -488,4 +513,21 @@ async fn a_log_wait_does_not_end_on_a_line_only_the_key_matches() {
     let read = f.core.logs_read(&me(), &query, wait).await;
     assert!(read.is_ok_and(|page| page.entries.is_empty()));
     assert!(started.elapsed() >= wait);
+}
+
+#[tokio::test]
+async fn a_snapshot_where_a_key_was_typed_hides_the_fields_values() {
+    let (f, page) = world("https://api.github.com/login", true).await;
+    let tree = "textbox \"Password\" [ref=e1] [value=\"ghp_valu\\\"e]\"] [focused]\nbutton \"[value=\\\"x\\\"]\" [ref=e2]";
+    f.browser.with_page(&page, |p| p.snapshot = tree.into());
+    let before = f.core.browser_snapshot(&me(), &page, None, None).await;
+    assert_eq!(before.ok().as_deref(), Some(tree));
+    assert!(run(&f, &type_key(&page)).await.is_ok());
+    let after = f.core.browser_snapshot(&me(), &page, None, None).await;
+    assert_eq!(
+        after.ok().as_deref(),
+        Some(
+            "textbox \"Password\" [ref=e1] [value hidden] [focused]\nbutton \"[value=\\\"x\\\"]\" [ref=e2]"
+        )
+    );
 }

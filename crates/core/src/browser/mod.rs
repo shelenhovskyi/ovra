@@ -85,6 +85,9 @@ struct Pages {
     /// Origins where the agent's own code ran (`browser_eval`, routes): no
     /// key is typed there, as that code could read it.
     scripted: BTreeSet<String>,
+    /// The page `secret()` is about to type a key on: that one
+    /// `browser_type` goes, though further typing on a keyed origin asks.
+    key_typing: Option<PageId>,
     /// Keys the person pressed, counted: a script that ran while they
     /// typed sees what they typed.
     keys: u64,

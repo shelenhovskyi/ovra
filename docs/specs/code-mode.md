@@ -69,15 +69,18 @@ Ovra and is refused.
   returns a handle (`<ovra-secret:NAME>`) for the project's key `NAME`,
   never its value. Ovra puts the value in place of the handle only when
   the handle is the whole `text` of a `browser_type` into a password
-  field (`<input type=password>`: it never shows, copies or goes in a
-  URL), on a page of the key's own host over HTTPS, and the session may
+  field (`<input type=password>`: the browser masks it and does not
+  copy it), on a page of the key's own host over HTTPS, and the session may
   use the key without asking (a `UseKey` rule or its earlier Allow);
   else the call is refused. A handle anywhere else is refused before
   the call runs. The call is logged with the handle.
 - Then the page's origin counts as typed on by the person (scripts
-  there ask, routes end). Every picture of that origin (a screenshot,
-  an element `browser_inspect` shows), a key press with Control or Meta
-  (a copy) and a wait for text there ask as a script there does. Every
+  there ask, routes end). There, what could read the key back or change
+  it past what cleaning recognizes asks as a script there does: every
+  picture (a screenshot; `browser_inspect` also drops the element's
+  markup, text and value), any key press but Enter, Tab and Escape,
+  further typing, dragging and waits for text. Snapshots there show
+  fields without their values. Every
   browser tool of the session, a filter over its requests and
   `logs_read` (a page's console, also a lead's read of its workers; its
   search and its wait run on the cleaned lines) answer, and fail,
@@ -89,7 +92,8 @@ Ovra and is refused.
   after the call, as the page may move meanwhile), as it could read it;
   the page's origin is checked again right before typing. Code the agent
   serves itself (a dev server, a deploy) is not counted: a key bound to
-  such a host can be read back by it. `secret()` itself is not logged:
+  such a host can be read back by it, and so can a key site that writes
+  the password to its own console or page in a changed form. `secret()` itself is not logged:
   it shows only whether a key of that name exists.
 - Images (screenshots) a call returns are kept and sent with the result;
   the script sees a short placeholder for each.

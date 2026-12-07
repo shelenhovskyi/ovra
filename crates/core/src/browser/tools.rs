@@ -161,6 +161,7 @@ impl Core {
                 .get_mut(&caller.session),
         ) {
             pages.keyed.insert(origin);
+            pages.key_typing = Some(page.clone());
         }
         super::typed_on(self, &caller.session, page).await;
     }
@@ -327,9 +328,24 @@ impl Core {
         target: Option<String>,
         depth: Option<u32>,
     ) -> Result<String> {
-        self.browser_page(caller, page)?;
-        let browser = &self.browser_state().browser;
-        browser.snapshot(page, target, depth).await
+        let before = super::origin(&self.browser_page(caller, page)?.url);
+        let browser = self.browser_state().browser.clone();
+        let tree = browser.snapshot(page, target, depth).await?;
+        let after = self
+            .browser_page(caller, page)
+            .map_or_else(|_| before.clone(), |p| super::origin(&p.url));
+        // A field's value may hold a key typed there, changed past what
+        // cleaning knows (a site that shows the password).
+        let hidden = {
+            let st = self.browser_state().lock();
+            st.sessions.get(&caller.session).is_some_and(|pages| {
+                [&before, &after].into_iter().any(|o| {
+                    pages.keyed.contains(o)
+                        && pages.answers.get(&(true, o.clone())).copied() != Some(true)
+                })
+            })
+        };
+        Ok(if hidden { without_values(&tree) } else { tree })
     }
 
     /// `browser_console`: up to `limit` messages numbered above `since`.
@@ -412,10 +428,12 @@ impl Core {
         })
     }
 
-    /// An action that could read back a key Ovra typed on `origin`: a
-    /// copy (a key press with Control or Meta, or a cut or copy key), or a
-    /// wait for text, which tells what the page shows. Refused unless the
-    /// person allows scripts there, as pictures are.
+    /// An action that could read back or change a key Ovra typed on
+    /// `origin`: any key press but Enter, Tab and Escape (a copy, or an
+    /// edit that cleaning would no longer recognize), typing or dragging
+    /// there (but the key's own `browser_type`), or a wait for text, which
+    /// tells what the page shows. Refused unless the person allows scripts
+    /// there, as pictures are.
     async fn refused_where_keyed(
         &self,
         caller: &ToolCaller,
@@ -423,25 +441,26 @@ impl Core {
         origin: &str,
         action: &PageAction,
     ) -> Result<()> {
-        let reads = match action {
-            PageAction::Press { key } => {
-                let key = key.to_ascii_lowercase();
-                ["control", "meta", "shift+delete", "copy", "cut"]
-                    .iter()
-                    .any(|k| key.contains(k))
-            }
-            PageAction::WaitFor {
-                text, text_gone, ..
-            } => text.is_some() || text_gone.is_some(),
-            _ => false,
+        let keyed = {
+            let mut st = self.browser_state().lock();
+            let Some(pages) = st.sessions.get_mut(&caller.session) else {
+                return Ok(());
+            };
+            let the_key = matches!(action, PageAction::Type { .. })
+                && pages.key_typing.take().as_ref() == Some(page);
+            let touches = match action {
+                PageAction::Press { key } => {
+                    !matches!(key.as_str(), "Enter" | "Tab" | "Shift+Tab" | "Escape")
+                }
+                PageAction::Type { .. } => !the_key,
+                PageAction::Drag { .. } => true,
+                PageAction::WaitFor {
+                    text, text_gone, ..
+                } => text.is_some() || text_gone.is_some(),
+                _ => false,
+            };
+            touches && pages.keyed.contains(origin)
         };
-        let keyed = reads
-            && self
-                .browser_state()
-                .lock()
-                .sessions
-                .get(&caller.session)
-                .is_some_and(|pages| pages.keyed.contains(origin));
         if keyed
             && !navigation::script_allowed(self, &caller.session, page, origin.to_owned()).await
         {
@@ -543,7 +562,12 @@ impl Core {
                 let found = self.browser_state().browser.inspect(&page, element).await;
                 found.map(|mut found| {
                     if refused {
+                        // Its picture, markup, text and value may show a
+                        // key, or part of one.
                         found.png.clear();
+                        found.element.html.clear();
+                        found.element.text.clear();
+                        found.element.attributes.remove("value");
                     }
                     found
                 })
@@ -918,6 +942,34 @@ impl Core {
             .keep_shot(&caller.session, caption.to_owned(), &bytes)
             .ok_or_else(|| bad("the picture is larger than 8 MB"))
     }
+}
+
+/// A snapshot without the fields' values (`[value="..."]`).
+fn without_values(tree: &str) -> String {
+    const MARK: &str = " [value=\"";
+    let mut out = String::with_capacity(tree.len());
+    let mut rest = tree;
+    while let Some(at) = rest.find(MARK) {
+        out.push_str(&rest[..at]);
+        let value = &rest[at + MARK.len()..];
+        let mut escaped = false;
+        let mut end = value.len();
+        for (i, c) in value.char_indices() {
+            match c {
+                _ if escaped => escaped = false,
+                '\\' => escaped = true,
+                '"' => {
+                    end = i;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        out.push_str(" [value hidden]");
+        rest = value[end..].strip_prefix("\"]").unwrap_or(&value[end..]);
+    }
+    out.push_str(rest);
+    out
 }
 
 /// `value` as `encodeURIComponent` writes it, or as a form body does
