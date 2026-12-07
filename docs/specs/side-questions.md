@@ -39,7 +39,11 @@ The Claude runtime runs one `claude -p` in the session's own sandbox:
 `--resume <id> --fork-session --no-session-persistence`,
 `--tools Read,Grep,Glob` (last; since 2026-12-07, so the answer can open
 the file it is asked about: `-p` has no one to ask, so a read outside the
-folder is refused, and the sandbox keeps the work dir read-only),
+folder is refused, and the sandbox keeps the work dir read-only; its
+reads never reach Ovra's hook, so it gets `--tools ""` again where a
+project rule asks about or refuses a read tool, or where the task runs as
+the person at Auto, Full access or Bypass, whose reads the "Always asks"
+list decides),
 `--setting-sources user`, `--strict-mcp-config` with no servers, and a
 system prompt line (`agents/roles/aside.md`) that says it must only answer.
 The question goes on stdin, the answer is the `result` of

@@ -40,6 +40,10 @@ impl Relaunch {
     pub(crate) fn under_way(&self) -> bool {
         self.with.is_some() || self.resuming
     }
+    /// This run was launched as the person, outside the sandbox.
+    pub(super) fn ran_outside(&self) -> bool {
+        self.ran.as_ref().is_some_and(|r| r.outside_sandbox)
+    }
     /// This run was launched `as`.
     pub(super) fn ran(&mut self, runs: RunsAs) {
         self.ran = Some(runs);

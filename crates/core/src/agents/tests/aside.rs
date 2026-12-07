@@ -185,3 +185,27 @@ async fn one_side_question_at_a_time_and_a_stop_ends_it() {
     let stopped = held.await.ok().and_then(|r| r.err()).map(|e| e.code);
     assert_eq!(stopped, Some(ErrorCode::Conflict));
 }
+
+#[tokio::test]
+async fn a_side_question_of_a_full_access_task_stays_in_the_sandbox_and_reads_nothing() {
+    let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Partial(
+        "working on it",
+    )]]));
+    let core = core_of(&agent);
+    project(&core).await;
+    let mut rx = core.subscribe();
+    let mut begin = start("go");
+    begin["params"]["access"] = json!("full_access");
+    ok(&core, begin).await;
+    until(&mut rx, AgentStatus::Working).await;
+    ok(&core, aside("where are you?")).await;
+    let asides = agent
+        .asides
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let spec = &asides[0];
+    assert!(!spec.outside_sandbox);
+    // Its reads would skip the "Always asks" list: it reads nothing.
+    assert!(spec.policy.is_some());
+}

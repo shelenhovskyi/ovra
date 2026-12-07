@@ -783,7 +783,9 @@ pub struct AgentSpec {
     /// [`ProviderInfo::terminal`]: crate::protocol::agents::ProviderInfo::terminal
     pub terminal: bool,
     /// The project's policy as the session starts, for a runtime whose
-    /// hook decides alone (a terminal session); `None` for the others.
+    /// hook decides alone (a terminal session); `None` for the others. A
+    /// side question (`AgentRuntime::aside`) carries it only to say it
+    /// may read nothing (`agents/aside.rs`).
     pub policy: Option<crate::protocol::policy::Policy>,
     /// What of the person's own environment a session that runs without a
     /// sandbox gets (`docs/specs/person-env.md`).

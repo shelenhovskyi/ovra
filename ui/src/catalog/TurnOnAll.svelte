@@ -108,7 +108,7 @@ function what(item: CatalogItem): string {
         type="button"
         class="btn sm primary"
         disabled={busy}
-        title="Agents in this project get their tools, inside the agent's sandbox where one runs. Every tool call still asks you first. A host a server reaches goes on the project's network list. A server that changes in .mcp.json turns off again."
+        title="Agents in this project get their tools, inside the agent's sandbox where one runs. Their tool calls ask as the task's access level says. A host a server reaches goes on the project's network list. A server that changes in .mcp.json turns off again."
         data-testid="servers-all-on"
         onclick={turnOnAll}>Turn on all</button
       >

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use super::requests::Ctx;
 use super::{Sessions, check_text};
 use crate::protocol::agents::SessionId;
-use crate::protocol::policy::{Policy, PolicyAction};
+use crate::protocol::policy::{AccessLevel, Policy, PolicyAction};
 use crate::protocol::{ErrorCode, ProtocolError};
 
 type Result<T> = std::result::Result<T, ProtocolError>;
@@ -17,8 +17,9 @@ type Result<T> = std::result::Result<T, ProtocolError>;
 /// Answers `question` about `session`'s task.
 pub(crate) async fn ask(ctx: &Ctx<'_>, session: &SessionId, question: String) -> Result<String> {
     check_text(&question)?;
-    let (project, agent, alive, spec, conversation) = ctx.sessions.find(session, |s| {
+    let (outside, project, agent, alive, spec, conversation) = ctx.sessions.find(session, |s| {
         (
+            s.info().access.is_some_and(AccessLevel::outside_sandbox) || s.relaunch().ran_outside(),
             s.info().project,
             s.info().agent,
             s.process().is_some() && !s.stopping() && !s.status().is_ended(),
@@ -63,12 +64,17 @@ pub(crate) async fn ask(ctx: &Ctx<'_>, session: &SessionId, question: String) ->
     spec.sandbox.more_work_dirs.clear();
     spec.sandbox.forward.clear();
     spec.sandbox.expose.clear();
+    // It stays in the session's sandbox, whatever the session's level
+    // (ADR 0019): the run's spec has `outside_sandbox` off already.
+    spec.outside_sandbox = false;
     // Its reads never reach Ovra (`-p` with no hook): where a project rule
-    // asks about or refuses a read, it reads nothing. The runtime takes a
-    // policy here as that sign; an unreadable one holds too.
+    // asks about or refuses a read, it reads nothing; nor where the
+    // session ran as the person, whose reads Ovra's "Always asks" list
+    // decides and where this computer may have no sandbox to hold it. The
+    // runtime takes a policy here as that sign; an unreadable one holds too.
     let policy = ctx.projects.policy(&project);
     spec.policy = match policy {
-        Ok(policy) if !holds_reads(&policy) => None,
+        Ok(policy) if !outside && !holds_reads(&policy) => None,
         Ok(policy) => Some(policy),
         Err(_) => Some(Policy::default()),
     };
