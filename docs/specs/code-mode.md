@@ -68,10 +68,15 @@ Ovra and is refused.
   stops with a plain error and the calls made so far stand.
 - The interpreter runs in its own process (Ovra's own binary with
   `--ovra-code-worker`), so a crash in it (stack overflow, allocator abort)
-  ends only that run. On Linux the worker limits its own memory (512 MiB
-  of data, `RLIMIT_DATA`); macOS sets the same limit but does not count
-  mapped memory against it, and Windows has none, so there only time is
-  limited. The worker starts with an empty environment.
+  ends only that run. The worker holds its own memory to 512 MiB, each
+  OS its own way: `RLIMIT_DATA` on Linux; on macOS a thread that ends the
+  worker when its footprint goes over (macOS does not count mappings
+  against a data limit); on Windows a job of its own with a commit limit
+  and no other processes. Best effort: where the OS refuses, time and
+  calls still bound the run. (Monty's own `max_memory`, a clean
+  `MemoryError` on every OS, needs `monty-alloc` as the binaries' global
+  allocator: the likely later path.) The worker starts with an empty environment
+  and, on Windows, no console window.
 - Ovra reads at most 4 MiB per message from the worker (a call or the
   result); past that the run stops.
 - Monty calls the host for any unknown name a script calls; the worker
@@ -146,7 +151,7 @@ new reach. `db_query` has SQL's own `WHERE`.
   entries per call with the verdict, plan first, a stopped session.
 - mcp-server: `find_api` lines, `run_code` with the fake.
 - code-mode: real Monty worker in-process for the step loop; tests that
-  spawn the worker binary (calls, memory on Linux, a result over 4 MiB),
+  spawn the worker binary (calls, memory on every OS, a result over 4 MiB),
   one for a refused `open`, one for the time limit, one that the Linux
   confinement leaves no files, network or programs.
 - Token budget snapshot updated; `tool-budget.json` unchanged.

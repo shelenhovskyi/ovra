@@ -85,6 +85,8 @@ your own plan.
   it on in Settings > Access. The Windows sandbox is in progress.
 - Gemini CLI and Codex support is early. Extensions are early, and their
   screens run on Linux only for now.
+- On macOS and Windows, agents' Python scripts are contained by the
+  interpreter only, not by the OS sandbox as on Linux.
 
 ## Try it
 

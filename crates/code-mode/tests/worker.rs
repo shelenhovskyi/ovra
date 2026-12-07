@@ -48,8 +48,7 @@ async fn a_worker_runs_a_script_and_its_calls_reach_the_host() {
     assert_eq!(host.0.lock().map(|c| c.len()).unwrap_or(0), 1);
 }
 
-/// The data limit holds where the kernel counts mappings against it.
-#[cfg(target_os = "linux")]
+/// Every OS holds the worker's memory its own way (`src/memory.rs`).
 #[tokio::test]
 async fn a_worker_that_dies_ends_only_its_script() {
     let host = Host(Mutex::default());
@@ -58,9 +57,19 @@ async fn a_worker_that_dies_ends_only_its_script() {
     let mut small = LIMITS;
     small.memory = 64 * 1024 * 1024;
     let outcome = runner()
-        .run("x = 'a' * (512 * 1024 * 1024)\nlen(x)", &[], small, &host)
+        // Kept alive, so a limit that does not hold ends in a timeout.
+        .run(
+            "x = 'a' * (512 * 1024 * 1024)\nwhile True: pass",
+            &[],
+            small,
+            &host,
+        )
         .await;
-    assert!(outcome.result.is_err(), "{:?}", outcome.result);
+    let error = outcome.result.expect_err("the script went over its memory");
+    assert!(
+        error.starts_with("the script stopped unexpectedly") || error.contains("MemoryError"),
+        "{error}"
+    );
 }
 
 #[tokio::test]

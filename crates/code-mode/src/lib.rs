@@ -6,6 +6,7 @@
 #[cfg(target_os = "linux")]
 mod confine;
 mod convert;
+mod memory;
 mod message;
 mod worker;
 
@@ -130,7 +131,8 @@ impl MontyRunner {
     /// Starts a worker, passes its calls to `host` and returns how it ended.
     /// The worker is killed when this ends early.
     async fn drive(&self, start: &Start, host: &dyn CodeHost) -> Result<Done, String> {
-        let mut child = Command::new(&self.program)
+        let mut command = Command::new(&self.program);
+        command
             .args(&self.args)
             .arg(WORKER_FLAG)
             .stdin(Stdio::piped())
@@ -138,7 +140,11 @@ impl MontyRunner {
             .stderr(Stdio::null())
             .env_clear()
             .envs(std::env::var_os("SYSTEMROOT").map(|root| ("SYSTEMROOT", root)))
-            .kill_on_drop(true)
+            .kill_on_drop(true);
+        // No console window for the worker on Windows (CREATE_NO_WINDOW).
+        #[cfg(windows)]
+        command.creation_flags(0x0800_0000);
+        let mut child = command
             .spawn()
             .map_err(|e| format!("could not start the script worker: {e}"))?;
         let (Some(mut input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
@@ -212,7 +218,7 @@ fn worker() -> i32 {
     let Ok(start) = serde_json::from_str::<Start>(&line) else {
         return 2;
     };
-    hold_memory(start.memory);
+    memory::hold(start.memory);
     #[cfg(target_os = "linux")]
     if confine::apply().is_err() {
         // Run nothing unconfined that the kernel could have confined.
@@ -253,23 +259,6 @@ fn serve(start: &Start) -> i32 {
     let _ = output.flush();
     0
 }
-
-/// Holds this process's data (heap and private mappings) to `bytes` where
-/// the OS can; the binary's own mappings (a whole app's libraries) do not
-/// count against the script.
-#[cfg(unix)]
-fn hold_memory(bytes: u64) {
-    use rustix::process::{Resource, Rlimit, setrlimit};
-    let limit = Rlimit {
-        current: Some(bytes),
-        maximum: Some(bytes),
-    };
-    // A refusal leaves the limit as it was.
-    let _ = setrlimit(Resource::Data, limit);
-}
-
-#[cfg(not(unix))]
-fn hold_memory(_: u64) {}
 
 #[cfg(test)]
 mod tests;

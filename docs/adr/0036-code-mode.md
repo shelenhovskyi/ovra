@@ -45,3 +45,5 @@ Linux the worker still confines itself with Landlock and seccomp. The
 OS's own confinement on macOS and Windows (Seatbelt, a restricted token)
 can follow; until then a flaw in the interpreter would run with the
 person's rights there, not in a sandbox.
+The worker holds its memory on every OS (`crates/code-mode/src/memory.rs`),
+the one module of that crate allowed unsafe code.
