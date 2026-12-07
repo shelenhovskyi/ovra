@@ -65,6 +65,7 @@ import { openProjects, showProject } from "./open-projects.svelte";
 import { clampPanel, loadPanelSize, PANEL_EDGE, PANEL_GAP, PANEL_LEAD, savePanelSize } from "./row-panel";
 import Splitter from "./Splitter.svelte";
 import SwipeHint from "./SwipeHint.svelte";
+import { reportShown } from "./shown.svelte";
 import {
   CENTRE_MIN,
   dragList,
@@ -129,7 +130,16 @@ $effect(() => {
 // and the next block's project becomes the window's, until none is left.
 const blocks = openProjects();
 // svelte-ignore state_referenced_locally
-void blocks.restore(transport);
+const restored = blocks.restore(transport);
+// The phone lists what this window shows.
+// svelte-ignore state_referenced_locally
+reportShown(
+  transport,
+  blocks,
+  agentSessions(transport),
+  // Once each block's tasks are read, so the tasks it archived are known too.
+  restored.then(() => Promise.allSettled(blocks.list.map((p) => agentSessions(transport).show(p.id)))),
+);
 let shownProject: string | null = null;
 $effect(() => {
   const project = workspace.project;
