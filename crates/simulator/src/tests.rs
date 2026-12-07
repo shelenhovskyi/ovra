@@ -1343,3 +1343,50 @@ async fn a_stream_that_sends_nothing_is_not_started_again() {
         Some(1)
     );
 }
+
+/// While the tab asks for frames, a key with no effect keeps AXe's input
+/// warm through a serve of its own; it stops when the asks stop.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_shown_device_gets_a_warming_key_until_the_tab_stops_asking() {
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let axe = dir.path().join("axe");
+    let lines = dir.path().join("lines");
+    let body = format!(
+        "#!/bin/sh\necho \"$@\" >> '{lines}'\necho '{{\"didError\":false,\"data\":{{\"result\":{{\"ready\":true}}}}}}'\nwhile read -r line; do echo \"$line\" >> '{lines}'; echo '{{\"didError\":false,\"data\":{{\"result\":{{}}}}}}'; done\n",
+        lines = lines.display()
+    );
+    std::fs::write(&axe, body).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::set_permissions(&axe, std::fs::Permissions::from_mode(0o755))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let serves = Arc::new(super::serve::Serves::default());
+    let warm = super::warm::Warm::with_times(Duration::from_millis(5), Duration::from_millis(150));
+    let read = || std::fs::read_to_string(&lines).unwrap_or_default();
+    async fn until(what: impl Fn() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !what() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    }
+    warm.keep(&serves, axe.clone(), &id());
+    warm.keep(&serves, axe.clone(), &id());
+    until(|| read().matches("key 115").count() >= 3).await;
+    let said = read();
+    assert_eq!(
+        said.lines().next(),
+        Some(format!("serve --udid {ID}").as_str())
+    );
+    assert!(said.lines().skip(1).all(|l| l == "key 115"), "{said}");
+    assert_eq!(
+        said.matches("serve").count(),
+        1,
+        "one loop, one serve: {said}"
+    );
+    until(|| !warm.keeps(&id())).await;
+    assert!(!warm.keeps(&id()), "stops once the tab stops asking");
+    serves.forget(&id());
+}

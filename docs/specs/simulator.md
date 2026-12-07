@@ -47,7 +47,11 @@ version.
   is decoded (`HTMLImageElement.decode`) before it replaces the shown
   one. Replaced `simulator.screen` (2026-12-07): a 1-3 MB PNG per frame,
   asked one after another and sent as base64, kept the page's main thread
-  decoding and the screen behind each tap.
+  decoding and the screen behind each tap. While frames are asked for,
+  the device's input is also kept warm: AXe 2.2.0 makes the first input
+  after about a second without input wait 0.3-6 s, so a key iOS ignores
+  (F24, HID 115) goes every 0.2 s through a third `axe serve` of the
+  device (taps 61-123 ms instead of up to 6 s on the owner's Mac).
 - `simulator.window {device}` -> ok: the running device in Simulator.app.
 - `simulator.install_axe {}` -> ok once AXe installed by the person's
   Homebrew starts; an error saying why otherwise.

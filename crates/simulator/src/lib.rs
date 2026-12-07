@@ -11,6 +11,7 @@ mod profile;
 mod serve;
 mod stream;
 mod touch;
+mod warm;
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -88,7 +89,8 @@ pub struct XcodeSimulators {
     probing: tokio::sync::Mutex<()>,
     /// Held while Homebrew installs AXe, so a second press waits for it.
     installing: tokio::sync::Mutex<()>,
-    /// Two `axe serve` per running device, for frames and for input.
+    /// The `axe serve` processes of each running device: frames, input and
+    /// the key that keeps input warm.
     serves: std::sync::Arc<serve::Serves>,
     /// Whether Xcode has its MCP bridge, and when that was asked.
     bridge: Mutex<Option<(Instant, bool)>>,
@@ -98,6 +100,8 @@ pub struct XcodeSimulators {
     touches: touch::Touches,
     /// The Simulator tab's frames, one stream per device shown.
     streams: stream::Streams,
+    /// The devices the tab shows, their input kept warm.
+    warm: warm::Warm,
 }
 
 impl XcodeSimulators {
@@ -291,6 +295,7 @@ impl Simulators for XcodeSimulators {
             self.lock().remove(device);
             self.serves.forget(device);
             self.streams.forget(device);
+            self.warm.forget(device);
             self.touches.forget(device);
             match self.simctl(args::shutdown(device)).await {
                 // simctl refuses a simulator that is not running: it is down.
@@ -332,10 +337,11 @@ impl Simulators for XcodeSimulators {
 
     fn frame<'a>(&'a self, device: &'a DeviceId, after: u64) -> BoxFuture<'a, Result<SimFrame>> {
         Box::pin(async move {
-            if let Some(axe) = self.working_axe().await
-                && let Some(frame) = self.streams.frame(&axe, device, after).await
-            {
-                return Ok(frame);
+            if let Some(axe) = self.working_axe().await {
+                self.warm.keep(&self.serves, axe.clone(), device);
+                if let Some(frame) = self.streams.frame(&axe, device, after).await {
+                    return Ok(frame);
+                }
             }
             self.screen(device).await.map(SimFrame::from)
         })
