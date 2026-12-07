@@ -138,9 +138,9 @@ unless said.
 | Git             | Push to the default branch                                                                   | classifier line |
 | Git             | Force push                                                                                   | classifier line |
 | Running         | The agent's browser without a sandbox (only where there is none)                             | core            |
-| Schedules       | A schedule runs at Bypass (on the schedule)                                                  | core            |
+| Schedules       | A schedule runs at Bypass (on the schedule; times only, never an event's)                    | core            |
 | Remote machines | Bypass on this machine; run without a sandbox where it has no bubblewrap (per machine)       | core            |
-| Phone           | Change access and turn switches on from the phone (global)                                   | core            |
+| Phone           | Change access from the phone (global, in Settings > Phone)                                   | core            |
 
 Never, at any level but Bypass: writing Ovra's own data and rules, and
 other tasks' copies (auto mode itself refuses an agent that changes its
@@ -164,6 +164,11 @@ ports; 13 push to the task's own branch (2026-12-07, `docs/specs/agent-push.md`)
 its own level; 18 remote machines at Auto; 19 the phone starts tasks (at
 Auto); 20 the phone keeps work and approves plans. Each lands as its own
 step with its own tests and reviewer round.
+
+Items 16 and 18 and the three switches above for schedules, remote
+machines and the phone landed on 2026-12-07 (ADR 0014, 0016 and 0017
+amendments). Remote machines keep their sandbox below Auto: a machine
+without one runs no agent until its switch is on.
 
 Added by the owner on 2026-12-06 ("as you advise"): a task copy's setup
 (worktree setup and copies made ahead) runs without a sandbox where pods

@@ -88,3 +88,19 @@ time.
   minutes). Text from GitHub reaches an agent no person watched start;
   the sandbox, netproxy, approvals and Reviews stay as they are, and an
   issue, which anyone can write, only starts read-only research.
+
+## Amendment 2026-12-07: scheduled runs up to Auto
+
+The owner approved (2026-12-07, list item 5, ADR 0032 item 16): a run
+starts at the project's level held at **Auto**, no longer at Work alone.
+A schedule at set times has its own **Run at Bypass** switch, off by
+default; its runs then start at Bypass. An event schedule never does:
+its event's text comes from GitHub, where anyone may write. Neither goes
+above what the machine gives (ADR 0016, amendment 2026-12-07).
+
+This changes the consequence above for event schedules: an own-copy run
+on a failed check of the person's own pull request now starts at Auto,
+outside the sandbox, with the failed log's end as untrusted context, so
+Claude's classifier and Ovra's switches, not the sandbox, hold it. An
+issue still starts read-only research only. Bypass is refused for a
+research schedule, which only reads.

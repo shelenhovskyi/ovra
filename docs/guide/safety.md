@@ -73,6 +73,19 @@ you stop it, when its server stops or restarts, when the task ends and
 when Ovra quits; if Ovra crashes, the program keeps running until you
 end it.
 
+## Schedules, remote machines and the phone
+
+- A **schedule** starts its runs at the project's level, at most Auto, as
+  nobody watches them start. **Run at Bypass** on a schedule at set times
+  lifts that for its runs.
+- A **remote machine** gives Auto at most. **Bypass on this machine**, in
+  Settings > Access of its window, gives Full access and Bypass there. A
+  machine without a sandbox runs no agent until you turn on **Run without
+  a sandbox** for it.
+- The **phone** changes a task's access only when its agent asks, and never
+  to Full access or Bypass, until you turn on **Change access from the
+  phone** in Settings > Phone.
+
 ## The sandbox on each system
 
 | System  | Sandbox                                                                                                          |

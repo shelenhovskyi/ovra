@@ -127,8 +127,8 @@ reasons, armed after 500 ms), Agent (compact transcript, reply, Stop),
 Task (workers, Keep and its Undo, Approve plan), Coordinator (the
 project's conversation, a box to tell it something, Start or Not now on a
 task it proposed; a task it starts from the phone runs at the project's
-level, but never at Bypass: Full access then, Auto once it lands; ADR
-0032), Computer (keep awake, agents against the cap, Stop all tasks,
+level, but never at Bypass: Auto then, unless the person turned on
+Change access from the phone; ADR 0032), Computer (keep awake, agents against the cap, Stop all tasks,
 notifications and quiet hours, Forget this phone).
 From the phone the Coordinator box takes plain text only: the task gets
 the project's level (capped as above) and account. The phone may ask for a
@@ -241,6 +241,17 @@ a passkey's relying party must be a domain, and the phone reaches the
 computer at a private IP address (the owner chose the certificate and one
 QR over an Ovra DNS name, 2026-12-06). Full access, Bypass, keys and Keep
 with protected files or a commit stay on the computer.
+
+**Change access from the phone** (owner, 2026-12-07; ADR 0014 amendment):
+one global switch, off by default, turned on only at the computer in
+Settings > Phone. With it on, a task's screen on the phone has an access
+select (`agents.set_access`, any level the machine gives, asked for or
+not, never with waiting requests), Apply works on a settings question
+that asks for Full access or Bypass, and a task the Coordinator starts
+from the phone keeps the project's Bypass. Keys, the computer's own
+cards, a call Claude's check stopped, project rules and the switch itself
+stay on the computer. The phone reads the switch with
+`agents.access_switches`.
 
 ## Not in this spec
 

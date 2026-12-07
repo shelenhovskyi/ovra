@@ -91,3 +91,15 @@ step-up for the wide steps would need WebAuthn, whose relying party must
 be a domain; the phone talks to an IP address, so Full access, Bypass,
 keys, project rules and network lists stay on the computer
 (`docs/specs/companion.md`, "More from the phone").
+
+## Amendment 2026-12-07: Change access from the phone
+
+The owner approved (2026-12-07, list item 14, ADR 0032 item 21) one global
+switch, **Change access from the phone**, off by default and turned on at
+the computer only (Settings > Phone). With it on, a paired phone sets any
+task's level, Full access and Bypass included, without an agent asking for
+it, and applies a settings question that asks for them; a task the phone
+starts through the Coordinator keeps the project's Bypass. Waiting
+requests are still answered each on its own card, keys and the
+computer's own cards stay on the computer, and a call Claude's check
+stopped is still answered there.

@@ -85,3 +85,30 @@ Two shapes were considered:
 - Whoever controls the remote account controls the agents there, as with
   any SSH login. A machine trusted at first use is trusted.
 - The threat model is in `docs/specs/ssh-remotes.md`.
+
+## Amendment 2026-12-07: Auto on a remote machine
+
+The owner approved (2026-12-07, list item 4, ADR 0032 item 18) giving a
+remote machine what the person's own computer gives by default:
+
+- Tasks there run up to **Auto** (`Core::level_cap`): Claude's auto mode
+  outside the sandbox, Ovra's switches and exact path checks still asking,
+  as on the computer. Full access and Bypass need the machine's own
+  **Bypass on this machine** switch (Settings > Access in its window,
+  kept in that machine's settings). Turning it off brings each task above
+  Auto down to Auto at once, and every Bypass shortcut reads the switch
+  at each use.
+- A machine without a working sandbox still runs no agent, at any level,
+  until its **Run without a sandbox** switch is on; then Edit files and
+  Work alone read as Auto there, as on a Mac with the sandbox off.
+  Research sessions, language servers and dev servers still need the
+  sandbox.
+- What this accepts: an agent at Auto runs as the person on that machine,
+  outside the sandbox, so the core's socket (`run/core.sock`, checked by
+  uid only) is within its reach, as the person's own terminals are. Only
+  Claude's classifier and Ovra's path checks stand between it and its own
+  oversight, the same as at Auto on the person's computer. So "Bypass on
+  this machine" holds against the phone and other clients, not against
+  an Auto agent on that machine: through the socket it could turn the
+  switch on itself.
+- "Run without a sandbox" turned off stops every agent running there.
