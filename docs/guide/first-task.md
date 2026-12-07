@@ -99,6 +99,10 @@ Settings > Agents > **Keep changes** switches to keeping each one yourself.
 [Keep, Discard and Undo](keep-and-undo.md) says what each choice does to
 your files.
 
+When a task you asked for is done, the Coordinator says in your language
+what you got and where it is, with links to the files, and offers up to
+three next steps as buttons. A button sends that step as your own message.
+
 The three buttons at the right of the title bar show or hide the task
 list, the conversation and the side panel (Cmd+B, Shift+Cmd+C and
 Option+Cmd+B on a Mac; Ctrl+B, Shift+Ctrl+C and Alt+Ctrl+B elsewhere).

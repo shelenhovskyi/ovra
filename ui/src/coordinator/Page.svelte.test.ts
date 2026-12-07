@@ -883,6 +883,12 @@ it("says when it kept a task's work itself, its check passed, with Undo", async 
   line?.querySelector("button")?.click();
   await settle();
   expect(core.sent("review.undo_keep").map((c) => c.params)).toEqual([{ id: "r1" }]);
+
+  // The Coordinator's own words right after say it in the person's language: Ovra's lines step back, Undo stays.
+  core.say("p1", { kind: "reply", reply_to: 1, text: "Done: [a.rs](a.rs) is in the project now." });
+  await settle();
+  expect(target.querySelector('[data-testid="report-kept"]')).toBeNull();
+  expect(target.querySelector('[data-testid="coordinator-report"]')?.textContent).not.toContain("Decided:");
 });
 
 it("shows a question's whole answer under its task line when the task changed nothing", async () => {
@@ -947,9 +953,13 @@ it("says what came while the person was away from Ovra itself, from when they la
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
-  const waits = target.querySelector("[data-testid=coordinator-waits]")?.textContent ?? "";
-  expect(waits).toContain("While you were away (9 hours): 1 done.");
-  expect(waits).not.toContain("need");
+  // In the conversation where the person came back, not pinned with what waits.
+  const line = target.querySelector("[data-testid=coordinator-away-line]");
+  expect(line?.textContent).toContain("While you were away (9 hours): 1 done.");
+  expect(line?.textContent).not.toContain("need");
+  expect(target.querySelector("[data-testid=coordinator-waits]")?.textContent ?? "").not.toContain(
+    "While you were away",
+  );
   // Each task done meanwhile with its one line of outcome.
   expect(target.querySelector("[data-testid=coordinator-away]")?.textContent).toContain("Login fixed.");
   expect(target.querySelector("[data-testid=coordinator-away]")?.textContent).not.toContain("Tests pass.");
@@ -1077,6 +1087,26 @@ it("says each finished step with the task's name, and the digest of what settled
   expect(target.querySelector("[data-testid=coordinator-digest]")?.textContent).toContain(
     "Since my last word, 3 tasks settled; 1 waits for you.",
   );
+});
+
+it("offers next steps as buttons that send the step as the person's message, gone once they write", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  core.say("p1", { kind: "reply", reply_to: 1, text: "Two files: [slides.md](slides.md)." });
+  core.say("p1", { kind: "next", reply_to: 1, steps: ["Open the slides", "Make a real deck"] });
+  await settle();
+  const next = () => target.querySelector("[data-testid=coordinator-next]");
+  const buttons = [...(next()?.querySelectorAll("button") ?? [])];
+  expect(buttons.map((b) => b.textContent)).toEqual(["Open the slides", "Make a real deck"]);
+  buttons[1]?.click();
+  await settle();
+  expect(core.sent("coordinator.send")[0]?.params).toMatchObject({ project: "p1", text: "Make a real deck" });
+  core.say("p1", { kind: "you", text: "Make a real deck" });
+  await settle();
+  expect(next()).toBeNull();
 });
 
 it("a stopped command offers to put it in the side's Terminal, typed for the person's Enter, in the same folder", async () => {

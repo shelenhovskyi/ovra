@@ -148,6 +148,10 @@ pub enum Said {
     /// Once a day, or when quiet hours end: `settled` tasks were reported
     /// quietly since the last one, `waiting` of them need the person.
     Digest { settled: u32, waiting: u32 },
+    /// Next steps the Coordinator offers after its reply to the person's
+    /// line `reply_to` (`NEXT` lines): each a short message the person can
+    /// send it with one press, as their own.
+    Next { reply_to: u64, steps: Vec<String> },
 }
 
 /// A project's plan (ADR 0034, `docs/specs/plan-and-memory.md`): kept in
@@ -338,6 +342,7 @@ impl Said {
             | Self::Resumed { reply_to, .. }
             | Self::Answered { reply_to, .. }
             | Self::Settings { reply_to, .. }
+            | Self::Next { reply_to, .. }
             | Self::Proposed { reply_to } => Some(*reply_to),
         }
     }

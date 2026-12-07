@@ -1935,6 +1935,9 @@ impl AgentRuntime for ScriptedAgent {
                 format!("RESUME {}", ended.join(" ")).trim_end().to_owned()
             } else if person.contains("Keep me posted") {
                 "The login fix moved on.".to_owned()
+            } else if person.contains("slides") {
+                "Here: [slides.md](slides.md).\nNEXT: Open the slides\n- NEXT: Make a real deck"
+                    .to_owned()
             } else {
                 "QUIET".to_owned()
             }

@@ -43,6 +43,8 @@ function blockOf(entry: CoordinatorEntry, title: (session: SessionId) => string,
       return { who: "You", text: "_Applied the changes._" };
     case "digest":
       return { who: "Coordinator", text: digestText(entry.settled, entry.waiting) };
+    case "next":
+      return { who: "Coordinator", text: entry.steps.map((s) => `- ${s}`).join("\n") };
     case "planned":
       return { who: "Coordinator", text: `_Plan: ${entry.text}_` };
     case "remembered":

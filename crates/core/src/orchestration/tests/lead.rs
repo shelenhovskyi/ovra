@@ -1000,6 +1000,39 @@ async fn asked_to_keep_them_posted_the_coordinator_writes_a_note_and_is_quiet_ot
     assert_eq!(replies, [1], "quiet when nobody asked");
 }
 
+#[tokio::test(start_paused = true)]
+async fn after_a_finished_task_the_coordinator_says_where_it_is_and_offers_next_steps() {
+    let (core, _) = core_with(Vec::new()).await;
+    let mut rx = core.subscribe();
+    tell(&core, "Make the slides").await;
+    next_report(&mut rx).await;
+    let steps = loop {
+        if let Some(Event::Coordinator(CoordinatorEvent::Message {
+            entry: Some(entry), ..
+        })) = Core::next_event(&mut rx).await
+            && let Said::Next { steps, reply_to } = entry.said
+        {
+            break (reply_to, steps);
+        }
+    };
+    assert_eq!(
+        steps,
+        (
+            1,
+            vec!["Open the slides".to_owned(), "Make a real deck".to_owned()]
+        )
+    );
+    let replies = lines(&core, |s| match s {
+        Said::Reply { text, .. } => Some(text),
+        _ => None,
+    });
+    assert_eq!(
+        replies,
+        ["Here: [slides.md](slides.md)."],
+        "NEXT lines never show as text"
+    );
+}
+
 /// What `core`'s task board asks the person and nobody answered yet.
 fn open_asks(core: &Core) -> Vec<String> {
     crate::orchestration::board::open_questions(core, &ProjectId("p1".into()))

@@ -388,9 +388,12 @@ let leftAt = $state<number | null>(null);
 let away = $state<string | null>(null);
 /** The tasks done or failed meanwhile, each with its one line of outcome, under the line. */
 let awayDone = $state<ReportItem[]>([]);
+/** The line the away summary follows: it stays where the person came back, in the conversation's order. */
+let awayAfter = $state<number | null>(null);
 /** "While you were away (40 minutes): 2 done, 1 failed." and the tasks it counts, from the reports since `since`. */
 function cameBack(list: readonly CoordinatorEntry[], since: number, words: string): void {
   awayDone = sinceItems(list, since);
+  awayAfter = list.at(-1)?.id ?? null;
   const counted = sinceWords(awayDone);
   away = counted ? `${words.replace(/\.$/, "")}: ${counted}.` : words;
 }
@@ -419,6 +422,33 @@ $effect(() => {
     if (words && sinceItems(all, readAt).length > 0) cameBack(all, readAt, words);
   });
 });
+
+/** Reports the Coordinator told in its own words right after, before the person wrote again. */
+const spoken = $derived.by(() => {
+  const told = new Set<number>();
+  let open: number[] = [];
+  for (const e of entries) {
+    if (e.kind === "report") open.push(e.id);
+    else if (e.kind === "you") open = [];
+    else if (e.kind === "reply") {
+      for (const id of open) told.add(id);
+      open = [];
+    }
+  }
+  return told;
+});
+
+/** A next step pressed: sent to the Coordinator as the person's own message. */
+let nextSent = $state(false);
+async function sendNext(step: string): Promise<void> {
+  if (!project || nextSent) return;
+  nextSent = true;
+  try {
+    await sessions.tellCoordinator(project.id, step);
+  } finally {
+    nextSent = false;
+  }
+}
 
 /** A link in an answer: a web page in the browser, a project file in the editor. */
 function openLink(href: string): void {
@@ -762,6 +792,17 @@ export function focus(): void {
                   {#if applyError}<p class="said-text" role="alert">{applyError}</p>{/if}
                 {/if}
               </li>
+            {:else if entry.kind === "next"}
+              {@const answered = entries.some((e) => e.kind === "you" && e.id > entry.id)}
+              {#if !answered}
+                <li class="said next" data-entry={entry.id} tabindex="-1" data-testid="coordinator-next" in:rise>
+                  {#each entry.steps as step (step)}
+                    <button type="button" class="btn sm" disabled={nextSent} onclick={() => void sendNext(step)}
+                      >{step}</button
+                    >
+                  {/each}
+                </li>
+              {/if}
             {:else if entry.kind === "applied"}
             {:else if entry.kind === "digest"}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-digest" in:rise>
@@ -878,9 +919,11 @@ export function focus(): void {
               {@const view = reportView(items, entry.working ?? [], titleOf)}
               {@const above = beside.get(entry.id)}
               {@const under = view.working.length === 0 && view.rows.every((r) => above?.has(r.item.session))}
+              <!-- The Coordinator's own words after it say it in the person's language: Ovra's fixed lines step back, the buttons stay. -->
+              {@const told = spoken.has(entry.id)}
               <li class="said" class:line={under} data-entry={entry.id} tabindex="-1" data-testid="coordinator-report">
                 <p class="who" data-copy-skip>Coordinator</p>
-                {#if view.rows.length > 1 && !under}<p class="lead">{view.lead}</p>{/if}
+                {#if view.rows.length > 1 && !under && !told}<p class="lead">{view.lead}</p>{/if}
                 <ul class="lines">
                   {#each view.rows as row (row.item.task)}
                     {@const kept = keptWords(row.item.kept)}
@@ -894,10 +937,10 @@ export function focus(): void {
                       {#if row.item.answer}<div class="said-text" data-testid="report-answer">
                           <AgentText text={row.item.answer} onlink={openLink} />
                         </div>{/if}
-                      {#if kept}<p class="said-text" data-testid="report-kept">{kept}</p>{/if}
-                      {#if auto.length > 0}
+                      {#if kept && !told}<p class="said-text" data-testid="report-kept">{kept}</p>{/if}
+                      {#if auto.length > 0 && (!told || auto.every((i) => i.can_undo_keep))}
                         <p class="said-text" data-testid="report-decided">
-                          Decided: kept it, its check passed.
+                          {#if !told}Decided: kept it, its check passed.{/if}
                           {#if auto.every((i) => i.can_undo_keep)}<button
                               type="button"
                               class="name"
@@ -930,7 +973,9 @@ export function focus(): void {
             {/if}
             {@const ran = runs.filter((r) => r.after_seq === entry.id)}
             {#if ran.length > 0}<li class="ran"><CommandRuns runs={ran} agent="the Coordinator" /></li>{/if}
+            {#if away && entry.id === awayAfter}{@render awayLine()}{/if}
           {/each}
+          {#if away && (awayAfter === null || !entries.some((e) => e.id === awayAfter))}{@render awayLine()}{/if}
           {#if lastRuns.length > 0}<li class="ran"><CommandRuns runs={lastRuns} agent="the Coordinator" /></li>{/if}
           {#if thinking}
             <!-- Not read out: the answer that follows is (one action, one announcement). -->
@@ -969,40 +1014,36 @@ export function focus(): void {
   >{/snippet}
 
 <!-- What waits for the person now: always the conversation's last message. -->
+{#snippet awayLine()}
+  <li class="said" data-testid="coordinator-away-line" in:rise>
+    <p class="who" data-copy-skip>Coordinator</p>
+    <p class="said-text">{away}</p>
+    {#if awayDone.length > 0}
+      <ul class="lines" data-testid="coordinator-away">
+        {#each awayDone as item (item.session)}
+          {@const line = outcomeLine(item.text)}
+          <li>
+            <TaskLine
+              title={titleOf(item.session)}
+              word={wordNow(item.session, itemWord(item))}
+              onclick={() => workspace.openTask(item.session)}
+            />
+            {#if line}<p class="said-text">{line}</p>{/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </li>
+{/snippet}
+
+<!-- What waits for the person now: always the conversation's last message; nothing when nothing waits. -->
 {#snippet waitsNow()}
-  {#if rows.length > 0 || asked.length > 0 || decidedRows.length > 0 || answeredRows.length > 0 || proposals.length > 0 || away}
-    <!-- Only the away line: no hairline over it, it is no block of things to do. -->
-    <section
-      class="waits-now"
-      class:bare={rows.length === 0 && asked.length === 0 && decidedRows.length === 0 && answeredRows.length === 0 && proposals.length === 0}
-      aria-label="Waits for you"
-      data-testid="coordinator-waits"
-      in:rise
-    >
-      <!-- Only what you already decided: those rows say it, no "Nothing waits" line over them (owner, 2026-12-06). -->
-      {#if away || rows.length > 0 || asked.length > 0 || proposals.length > 0}
-        {#if away && awayDone.length > 0}
-          <p>{away}</p>
-          <ul class="lines" data-testid="coordinator-away">
-            {#each awayDone as item (item.session)}
-              {@const line = outcomeLine(item.text)}
-              <li>
-                <TaskLine
-                  title={titleOf(item.session)}
-                  word={wordNow(item.session, itemWord(item))}
-                  onclick={() => workspace.openTask(item.session)}
-                />
-                {#if line}<p class="said-text">{line}</p>{/if}
-              </li>
-            {/each}
-          </ul>
-        {/if}
+  {#if rows.length > 0 || asked.length > 0 || decidedRows.length > 0 || answeredRows.length > 0 || proposals.length > 0}
+    <section class="waits-now" aria-label="Waits for you" data-testid="coordinator-waits" in:rise>
+      <!-- Only what you already decided: those rows say it, no line over them (owner, 2026-12-06). -->
+      {#if rows.length > 0 || asked.length > 0 || proposals.length > 0}
         <p>
-          {away && awayDone.length === 0 ? `${away} ` : ""}{waiting.length > 0 || proposals.length > 0
-            ? "These wait for you:"
-            : asked.length > 0
-              ? "These questions wait for you:"
-              : "Nothing waits for you now."}
+          {waiting.length > 0 || proposals.length > 0 ? "These wait for you:" : "These questions wait for you:"}
         </p>
       {/if}
       {#each project ? proposals : [] as proposal (proposal.reply_to)}
@@ -1066,9 +1107,6 @@ export function focus(): void {
   }
   .waits-now > p {
     margin: 0;
-  }
-  .waits-now.bare {
-    border-top: 0;
   }
   .more {
     position: relative;
@@ -1236,6 +1274,11 @@ export function focus(): void {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
     border-radius: var(--r-xs);
+  }
+  .next {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--btn-gap);
   }
   .remembered.gone {
     text-decoration: line-through;

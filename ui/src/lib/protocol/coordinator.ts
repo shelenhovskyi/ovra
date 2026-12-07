@@ -52,7 +52,9 @@ export type Said =
   /** The lead of a task the Coordinator started finished step `done` of `of` (Reports: Each step). */
   | { kind: "step"; task: TaskId; session: SessionId; step: string; done: number; of: number }
   /** Once a day, or when quiet hours end: `settled` tasks were reported quietly since the last one, `waiting` of them need the person. */
-  | { kind: "digest"; settled: number; waiting: number };
+  | { kind: "digest"; settled: number; waiting: number }
+  /** Next steps the Coordinator offers after its reply to line `reply_to` (`NEXT` lines): each a message the person sends with one press. */
+  | { kind: "next"; reply_to: number; steps: string[] };
 
 /** A project's plan, kept in `.ovra/plan.md` while the person keeps one (ADR 0034). */
 export type Plan = {

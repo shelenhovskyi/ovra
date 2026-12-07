@@ -40,6 +40,15 @@ const ANSWER: &str = "ANSWER";
 /// What the Coordinator says to a message too short to start a task with.
 const ASK_BACK: &str = "What should be done? Say it in a sentence: a task gets only your message, not this conversation.";
 
+/// The label of a next step the Coordinator offers (`NEXT: <step>`).
+const NEXT: &str = "NEXT:";
+
+/// The most next steps one answer offers.
+const NEXT_STEPS: usize = 3;
+
+/// The longest next step, in characters.
+const NEXT_STEP: usize = 80;
+
 /// How many of the conversation's last lines go with the message.
 const LINES: usize = 12;
 
@@ -157,7 +166,7 @@ async fn answer(core: &Core, message: Message) {
         account,
     };
     match answered(core, &project, reply_to, &text, &context, &how).await {
-        Ok(Answer::Reply(answer, changes)) => {
+        Ok(Answer::Reply(answer, changes, steps)) => {
             coordinator::say(
                 core,
                 &project,
@@ -166,6 +175,7 @@ async fn answer(core: &Core, message: Message) {
                     text: answer,
                 },
             );
+            offer(core, &project, reply_to, steps);
             if !changes.is_empty() {
                 coordinator::say(core, &project, Said::Settings { reply_to, changes });
             }
@@ -393,8 +403,9 @@ struct How {
 
 /// What the Coordinator does with a message it does not start a task for.
 enum Answer {
-    /// Its own reply, and the setup changes it proposes (`SET` lines).
-    Reply(String, Vec<crate::protocol::team::Setting>),
+    /// Its own reply, the setup changes it proposes (`SET` lines) and the
+    /// next steps it offers (`NEXT:` lines).
+    Reply(String, Vec<crate::protocol::team::Setting>, Vec<String>),
     /// The message goes, unchanged, to this running task's lead.
     PassOn(
         crate::protocol::orchestration::TaskId,
@@ -447,6 +458,7 @@ async fn answered(
     let (answer, notes) = remembered(&answer);
     let (answer, changes) = super::plan::planned(&answer);
     let (answer, proposed) = super::setting::proposed(&answer);
+    let (answer, steps) = next_steps(&answer);
     // Only notes or plan changes, nothing to say: a short reply, never a task.
     let quiet_only = !notes.is_empty() || !changes.is_empty() || !proposed.is_empty();
     let answer = if quiet_only && answer.trim().is_empty() {
@@ -520,7 +532,7 @@ async fn answered(
             .ok_or_else(|| "the Coordinator named no task it could pass the message on to".into());
     }
     parsed(&answer)
-        .map(|text| Answer::Reply(text, proposed))
+        .map(|text| Answer::Reply(text, proposed, steps))
         .ok_or_else(|| NoAnswer {
             why: "the Coordinator chose a task for it".into(),
             level: asked_level(&answer, text),
@@ -833,6 +845,46 @@ pub(super) fn remembered(answer: &str) -> (String, Vec<(MemoryKind, String)>) {
         kept.join("\n").trim().to_owned()
     };
     (answer, notes)
+}
+
+/// Strips the `NEXT:` lines from `answer` (outside code blocks): at most
+/// [`NEXT_STEPS`] next steps, each cut to [`NEXT_STEP`] characters.
+pub(super) fn next_steps(answer: &str) -> (String, Vec<String>) {
+    let mut steps = Vec::new();
+    let mut kept = Vec::new();
+    let mut fenced = false;
+    for line in answer.lines() {
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+        }
+        let bare = line.trim().trim_start_matches("- ").trim_matches('`');
+        let step = (!fenced)
+            .then(|| bare.strip_prefix(NEXT))
+            .flatten()
+            .map(|rest| rest.trim().trim_matches('"').trim())
+            .filter(|rest| !rest.is_empty());
+        match step {
+            Some(step) => {
+                if steps.len() < NEXT_STEPS && !steps.iter().any(|s: &String| s == step) {
+                    steps.push(cut_line(step.to_owned(), NEXT_STEP));
+                }
+            }
+            None => kept.push(line),
+        }
+    }
+    let answer = if steps.is_empty() {
+        answer.to_owned()
+    } else {
+        kept.join("\n").trim().to_owned()
+    };
+    (answer, steps)
+}
+
+/// Says the Coordinator's `steps` after its reply to `reply_to`, if any.
+pub(super) fn offer(core: &Core, project: &ProjectId, reply_to: u64, steps: Vec<String>) {
+    if !steps.is_empty() {
+        coordinator::say(core, project, Said::Next { reply_to, steps });
+    }
 }
 
 /// What a new conversation gets of the notes, oldest first, escaped as
@@ -1489,6 +1541,9 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
                 "Coordinator: said {settled} tasks settled quietly, {waiting} wait for the person"
             )
         }
+        Said::Next { steps, .. } => {
+            format!("Coordinator: offered next steps: {}", steps.join("; "))
+        }
         // Notes go to a new conversation in `<notes>`, as they are now.
         Said::Fresh | Said::Remembered { .. } => return None,
     };
@@ -1500,10 +1555,24 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        AccessLevel, Label, answer_labels, asked_level, names, parsed, pass_label, remembered,
-        resume_labels, say_label, shown_partial, too_short,
+        AccessLevel, Label, NEXT_STEP, answer_labels, asked_level, names, next_steps, parsed,
+        pass_label, remembered, resume_labels, say_label, shown_partial, too_short,
     };
     use crate::protocol::coordinator::MemoryKind;
+
+    #[test]
+    fn next_lines_leave_the_reply_as_at_most_three_short_steps() {
+        let long = "x".repeat(200);
+        let answer = format!(
+            "Done.\nNEXT: Open it\n- `NEXT: Open it`\nNEXT:\n```\nNEXT: quoted\n```\nNEXT: \"Two\"\nNEXT: {long}\nNEXT: four"
+        );
+        let (text, steps) = next_steps(&answer);
+        assert_eq!(text, "Done.\nNEXT:\n```\nNEXT: quoted\n```");
+        assert_eq!(steps.len(), 3);
+        assert_eq!(steps[..2], ["Open it".to_owned(), "Two".to_owned()]);
+        assert_eq!(steps[2].chars().count(), NEXT_STEP + 3);
+        assert_eq!(next_steps("Plain."), ("Plain.".to_owned(), Vec::new()));
+    }
 
     #[test]
     fn remember_lines_leave_the_reply_and_keep_at_most_three_notes() {

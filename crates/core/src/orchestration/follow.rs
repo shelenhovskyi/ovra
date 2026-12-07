@@ -95,7 +95,8 @@ async fn follow(core: &Core, project: &ProjectId) {
     if said.is_empty() || first == QUIET || answer::is_control(first) {
         return;
     }
-    let Some(text) = answer::parsed(said) else {
+    let (said, steps) = answer::next_steps(said);
+    let Some(text) = answer::parsed(&said) else {
         return;
     };
     coordinator::say(
@@ -106,6 +107,7 @@ async fn follow(core: &Core, project: &ProjectId) {
             text,
         },
     );
+    answer::offer(core, project, asked, steps);
 }
 
 /// Goes on, once each, with the failed sessions `named`: never one the
