@@ -8,6 +8,15 @@
 /** Starts a pill's name in the text and holds the room for its picture. */
 export const MARK = " ";
 
+/**
+ * `text` without the white space around it, but a pill at its very start
+ * keeps its MARK: `trim()` takes the em space too, and the first pill would
+ * be sent as plain words.
+ */
+export function trimText(text: string): string {
+  return text.replace(/^[^\S\u2003]+/, "").trimEnd();
+}
+
 /** A pill in the text: where it starts (at its MARK) and ends, and its name. */
 export type Token = { start: number; end: number; label: string };
 

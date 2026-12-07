@@ -9,6 +9,7 @@ import {
   shortLabel,
   tokenAt,
   tokensIn,
+  trimText,
 } from "./inline";
 
 describe("pills in the message's text", () => {
@@ -20,6 +21,12 @@ describe("pills in the message's text", () => {
     expect(shortLabel("Screenshot 2026-12-04 at 10.33.36-2.png")).toBe("Screenshot 10.33");
     expect(shortLabel("pasted.png")).toBe("pasted.png");
     expect(shortLabel("Screenshot notes.md")).toBe("Screenshot notes.md");
+  });
+
+  it("keeps a first pill's mark when the text is trimmed for sending", () => {
+    const text = `${MARK}notes.txt  ${MARK}shot.png look at these \n`;
+    expect(trimText(` \n${text}`)).toBe(`${MARK}notes.txt  ${MARK}shot.png look at these`);
+    expect(tokensIn(trimText(text), ["notes.txt", "shot.png"]).map((t) => t.label)).toEqual(["notes.txt", "shot.png"]);
   });
 
   it("numbers a name another pill has", () => {

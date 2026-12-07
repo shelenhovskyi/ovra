@@ -819,3 +819,15 @@ it("sends the whole passage when the agent may no longer have it, and keeps it w
   await settle();
   expect(core.sent("agents.queue").at(-1)?.params.text).toBe(withQuote(null, "the second", passage));
 });
+
+it("sends a reply that starts with a file's pill with the pill's mark, so it shows as a pill", async () => {
+  const core = session({ state: "idle" });
+  const { task } = await openTask(core);
+  task.reply = " more.md and this one\n";
+  await task.send();
+  await settle();
+  const sent = [...core.sent("agents.send"), ...core.sent("agents.resume")].map(
+    (c) => (c.params as { text: string }).text,
+  );
+  expect(sent).toEqual([" more.md and this one"]);
+});

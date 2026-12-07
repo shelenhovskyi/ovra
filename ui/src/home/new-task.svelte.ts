@@ -4,6 +4,7 @@
 // and keeps the focus; the new card appears at the end of Working.
 
 import type { ContextDrafts } from "../agents/context.svelte";
+import { trimText } from "../agents/inline";
 import type { AgentPrefs } from "../agents/prefs.svelte";
 import { clipQuote, withQuote } from "../agents/quote";
 import { viewItems } from "../agents/sees.svelte";
@@ -267,8 +268,8 @@ export class Composer {
     if (!project || !this.canStart) return null;
     // `/model opus` typed without the menu still only picks the model: Ovra starts Claude with it.
     if (this.agent === "claude" && !this.typedModel()) return null;
-    const body = this.text.trim();
-    if (body === "") return null;
+    const body = trimText(this.text);
+    if (body.trim() === "") return null;
     if (this.drafts.unconfirmed(this.target).length > 0) {
       this.error = "Choose Send anyway or remove the marked item first.";
       return null;

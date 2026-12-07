@@ -9,6 +9,7 @@ import { type Asides, asides } from "../agents/asides.svelte";
 import { resultText, undoneTurns } from "../agents/checkpoints";
 import { type ContextDrafts, contextDrafts } from "../agents/context.svelte";
 import { signedOutError, turnError } from "../agents/errors";
+import { trimText } from "../agents/inline";
 import { itemPrompt } from "../agents/items";
 import { type Providers, providers } from "../agents/providers.svelte";
 import { clipQuote, splitQuote, withQuote } from "../agents/quote";
@@ -253,7 +254,7 @@ export class OpenTask {
   send(): Promise<void> {
     const current = this.current;
     const id = current?.id;
-    const body = this.reply.trim();
+    const body = trimText(this.reply);
     if (!current || !id || !body) return Promise.resolve();
     if (this.sideQuestion) {
       const question = asideQuestion(body) ?? "";
@@ -379,7 +380,7 @@ export class OpenTask {
   /** An ended session goes on with the reply as its next message. */
   resume(): Promise<void> {
     const id = this.current?.id;
-    const body = this.reply.trim();
+    const body = trimText(this.reply);
     if (!id || !body) return Promise.resolve();
     return this.run(async () => {
       const text = this.#quoted(body);
