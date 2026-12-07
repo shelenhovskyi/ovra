@@ -84,11 +84,11 @@ pub(super) struct Board {
 }
 
 /// A lead's report put to the person: where it is in the lead's
-/// transcript, and the question, until it is settled.
+/// transcript, and its questions (one per Needs you item), until settled.
 #[derive(Debug, Clone)]
 struct FromReport {
     at: usize,
-    question: Option<EntryId>,
+    questions: Vec<EntryId>,
 }
 
 /// What a caller is on the board.
@@ -2411,7 +2411,7 @@ pub(super) fn ask_from_report(core: &Core, lead: &SessionId) {
     let Some((at, asked)) = report_needs(&transcript) else {
         return;
     };
-    if check_text(&asked, false).is_err() {
+    if asked.iter().any(|a| check_text(&a.text, false).is_err()) {
         return;
     }
     let seat = Seat {
@@ -2419,32 +2419,40 @@ pub(super) fn ask_from_report(core: &Core, lead: &SessionId) {
         author: Author::Coordinator,
         phone: None,
     };
-    let body = EntryBody::Question {
-        to: Recipient::Person,
-        text: asked,
-        choices: Box::default(),
-    };
-    let pushed = push(core, &seat, body, |board| {
-        let seen = board.from_report.as_ref().is_some_and(|r| r.at >= at);
-        let waits = open_for_person(&board.entries).iter().any(|id| {
-            board
-                .entries
-                .iter()
-                .any(|e| &e.id == id && e.author == Author::Coordinator)
-        });
-        if seen || waits {
-            return Err(conflict("the lead asks already"));
-        }
-        Ok(())
-    });
-    if let Ok((entry, _)) = pushed {
-        let state = core.orchestration_state();
-        if let Some(board) = state.lock().boards.get_mut(&seat.task.id) {
-            board.from_report = Some(FromReport {
-                at,
-                question: Some(entry.id),
+    let mut questions = Vec::new();
+    for (n, item) in asked.into_iter().enumerate() {
+        let body = EntryBody::Question {
+            to: Recipient::Person,
+            text: item.text,
+            choices: Box::new(item.choices),
+        };
+        let pushed = push(core, &seat, body, |board| {
+            if n > 0 {
+                return Ok(());
+            }
+            let seen = board.from_report.as_ref().is_some_and(|r| r.at >= at);
+            let waits = open_for_person(&board.entries).iter().any(|id| {
+                board
+                    .entries
+                    .iter()
+                    .any(|e| &e.id == id && e.author == Author::Coordinator)
             });
+            if seen || waits {
+                return Err(conflict("the lead asks already"));
+            }
+            Ok(())
+        });
+        match pushed {
+            Ok((entry, _)) => questions.push(entry.id),
+            Err(_) => break,
         }
+    }
+    if questions.is_empty() {
+        return;
+    }
+    let state = core.orchestration_state();
+    if let Some(board) = state.lock().boards.get_mut(&seat.task.id) {
+        board.from_report = Some(FromReport { at, questions });
     }
 }
 
@@ -2455,7 +2463,7 @@ pub(super) fn settle_from_report(core: &Core, lead: &SessionId) {
     let Ok(task) = tasks::of_coordinator(core, lead) else {
         return;
     };
-    let question = {
+    let (at, questions) = {
         let state = core.orchestration_state();
         let state = state.lock();
         match state
@@ -2463,17 +2471,13 @@ pub(super) fn settle_from_report(core: &Core, lead: &SessionId) {
             .get(&task.id)
             .and_then(|b| b.from_report.clone())
         {
-            Some(FromReport {
-                at,
-                question: Some(q),
-            }) => (at, q),
+            Some(FromReport { at, questions }) if !questions.is_empty() => (at, questions),
             _ => return,
         }
     };
     let Ok(transcript) = core.sessions().find(lead, |s| s.transcript()) else {
         return;
     };
-    let (at, question) = question;
     let replied = transcript.iter().skip(at).any(|m| {
         matches!(
             m,
@@ -2491,25 +2495,27 @@ pub(super) fn settle_from_report(core: &Core, lead: &SessionId) {
         author: Author::Ovra,
         phone: None,
     };
-    let body = EntryBody::Answer {
-        question: question.clone(),
-        text: "The person answered in the task's conversation.".into(),
-    };
-    let _ = push(core, &seat, body, |board| {
-        if let Some(r) = board.from_report.as_mut() {
-            r.question = None;
-        }
-        if answered(&board.entries, &question) {
-            return Err(conflict("that question has an answer already"));
-        }
-        Ok(())
-    });
+    for question in questions {
+        let body = EntryBody::Answer {
+            question: question.clone(),
+            text: "The person answered in the task's conversation.".into(),
+        };
+        let _ = push(core, &seat, body, |board| {
+            if let Some(r) = board.from_report.as_mut() {
+                r.questions.retain(|q| q != &question);
+            }
+            if answered(&board.entries, &question) {
+                return Err(conflict("that question has an answer already"));
+            }
+            Ok(())
+        });
+    }
 }
 
 /// Where the lead's latest report is in `transcript` and what its
-/// `## Needs you` section says, when it has one: the last text the lead
+/// `## Needs you` section asks, when it has one: the last text the lead
 /// wrote since the last message it got.
-fn report_needs(transcript: &[AgentMessage]) -> Option<(usize, String)> {
+fn report_needs(transcript: &[AgentMessage]) -> Option<(usize, Vec<Asked>)> {
     let start = transcript
         .iter()
         .rposition(|m| matches!(m, AgentMessage::UserText { .. }))
@@ -2526,11 +2532,27 @@ fn report_needs(transcript: &[AgentMessage]) -> Option<(usize, String)> {
                 }
                 _ => None,
             })?;
-    needs_section(text).map(|needs| (at, needs))
+    let asked = needs_items(text);
+    (!asked.is_empty()).then_some((at, asked))
 }
 
-/// The text under a `## Needs you` heading, up to the next heading.
-fn needs_section(report: &str) -> Option<String> {
+/// One request of a report's `## Needs you`, as its board question: a step
+/// for the person (`todo:`, agents/roles/answers.md) gets Done and Do it
+/// for me, a decision its options, anything else is answered in words.
+#[derive(Debug, PartialEq, Eq)]
+struct Asked {
+    text: String,
+    choices: Choices,
+}
+
+/// The button of a step for the person once they did it.
+const TODO_DONE: &str = "Done";
+/// The button of a step for the person that hands it back to the agent.
+const TODO_HAND_BACK: &str = "Do it for me";
+
+/// The requests under a `## Needs you` heading, up to the next heading:
+/// one per top-level list item, or the whole text as one when it is prose.
+fn needs_items(report: &str) -> Vec<Asked> {
     let heading = |line: &str| line.trim_start().starts_with('#');
     let needs = |line: &str| {
         heading(line)
@@ -2546,21 +2568,74 @@ fn needs_section(report: &str) -> Option<String> {
         .skip(1)
         .take_while(|l| !heading(l))
         .collect();
-    let text = body.join("\n").trim().to_owned();
-    // One item of a list is one question: its number or bullet is no part
-    // of it (the card's line would read "1.").
-    let items = text.lines().filter(|l| list_item(l).is_some()).count();
-    let text = match (items, text.lines().next().and_then(list_item)) {
-        (1, Some(first)) => {
-            let rest: Vec<&str> = text.lines().skip(1).collect();
-            [first.to_owned(), rest.join("\n")]
-                .join("\n")
-                .trim()
-                .to_owned()
+    let top = |line: &&str| !line.starts_with("  ") && !line.starts_with('\t');
+    let mut items: Vec<(&str, Vec<&str>)> = Vec::new();
+    for line in &body {
+        match list_item(line).filter(|_| top(line)) {
+            Some(head) => items.push((head, Vec::new())),
+            // Words before the first item ("Still waiting: 2 earlier.") ask nothing new.
+            None => {
+                if let Some((_, rest)) = items.last_mut() {
+                    rest.push(line);
+                }
+            }
         }
-        _ => text,
+    }
+    if items.is_empty() {
+        let text = body.join("\n").trim().to_owned();
+        return if text.is_empty() {
+            Vec::new()
+        } else {
+            vec![Asked {
+                text,
+                choices: Choices::default(),
+            }]
+        };
+    }
+    items
+        .into_iter()
+        .map(|(head, rest)| asked_item(head, &rest))
+        .collect()
+}
+
+/// One top-level item of a Needs you list, `head` its first line without
+/// the bullet and `rest` the lines under it.
+fn asked_item(head: &str, rest: &[&str]) -> Asked {
+    let todo = head
+        .get(..5)
+        .is_some_and(|mark| mark.eq_ignore_ascii_case("todo:"));
+    let head = if todo { head[5..].trim_start() } else { head };
+    let subs: Vec<&str> = rest.iter().filter_map(|l| list_item(l)).collect();
+    let recommended = |s: &str| {
+        let s = s.trim_end().trim_end_matches('.');
+        s.len() >= 13
+            && s.is_char_boundary(s.len() - 13)
+            && s[s.len() - 13..].eq_ignore_ascii_case("(recommended)")
     };
-    (!text.is_empty()).then_some(text)
+    let options = !todo && (2..=4).contains(&subs.len()) && subs.iter().any(|s| recommended(s));
+    let kept: Vec<&str> = rest
+        .iter()
+        .filter(|l| !(options && list_item(l).is_some()))
+        .map(|l| l.trim())
+        .collect();
+    let text = [head, &kept.join("\n")].join("\n").trim().to_owned();
+    let mut choices = Choices::default();
+    if todo {
+        choices.done = Some(TODO_DONE.to_owned());
+        choices.fallback = Some(TODO_HAND_BACK.to_owned());
+    } else if options {
+        choices.recommended = subs.iter().position(|s| recommended(s));
+        choices.options = subs
+            .iter()
+            .map(|s| {
+                let s = s.trim_end().trim_end_matches('.');
+                s[..s.len() - if recommended(s) { 13 } else { 0 }]
+                    .trim_end()
+                    .to_owned()
+            })
+            .collect();
+    }
+    Asked { text, choices }
 }
 
 /// A Markdown list item's text without its number or bullet.
@@ -2672,27 +2747,54 @@ mod tests {
         meets(a, b, &mut MATCH_BUDGET.clone())
     }
 
+    fn texts(report: &str) -> Vec<String> {
+        needs_items(report).into_iter().map(|a| a.text).collect()
+    }
+
     #[test]
-    fn a_needs_list_of_one_item_is_its_question_without_the_number() {
+    fn each_needs_item_is_its_own_question_without_the_number() {
         let report =
             "Kept.\n\n## Needs you\n1. Discard the test part. Say it again.\n   It has no code.\n";
         assert_eq!(
-            needs_section(report).as_deref(),
-            Some("Discard the test part. Say it again.\n   It has no code.")
+            texts(report),
+            ["Discard the test part. Say it again.\nIt has no code."]
         );
-        let bullet = "## Needs you\n- Pick a name.";
-        assert_eq!(needs_section(bullet).as_deref(), Some("Pick a name."));
-        // Several items stay a list; prose stays as written.
-        let two = "## Needs you\n1. Pick a name.\n2. Pick a colour.";
-        assert_eq!(
-            needs_section(two).as_deref(),
-            Some("1. Pick a name.\n2. Pick a colour.")
-        );
+        assert_eq!(texts("## Needs you\n- Pick a name."), ["Pick a name."]);
+        let two = "## Needs you\nStill waiting: 1 earlier.\n1. Pick a name.\n2. Pick a colour.";
+        assert_eq!(texts(two), ["Pick a name.", "Pick a colour."]);
         let prose = "## Needs you\n2026 is the year to ship.";
+        assert_eq!(texts(prose), ["2026 is the year to ship."]);
+        assert!(needs_items("## Status\n- done: x").is_empty());
+    }
+
+    #[test]
+    fn a_step_for_the_person_gets_done_and_do_it_for_me_and_a_decision_its_options() {
+        let report = "Checked.\n\n## Needs you\n\
+            - todo: Update #63890 in Redmine. Both are in development.\n\
+            - What to do with #63484?\n  \
+              - Close it after a device check (recommended)\n  \
+              - Leave it open.\n\
+            - Which name?\n  - One\n  - Two\n";
+        let asked = needs_items(report);
+        let todo = &asked[0];
         assert_eq!(
-            needs_section(prose).as_deref(),
-            Some("2026 is the year to ship.")
+            todo.text,
+            "Update #63890 in Redmine. Both are in development."
         );
+        assert_eq!(todo.choices.done.as_deref(), Some("Done"));
+        assert_eq!(todo.choices.fallback.as_deref(), Some("Do it for me"));
+        assert!(todo.choices.options.is_empty());
+        let decision = &asked[1];
+        assert_eq!(decision.text, "What to do with #63484?");
+        assert_eq!(
+            decision.choices.options,
+            ["Close it after a device check", "Leave it open"]
+        );
+        assert_eq!(decision.choices.recommended, Some(0));
+        // Sub-points without a recommendation are details, not options.
+        let open = &asked[2];
+        assert_eq!(open.text, "Which name?\n- One\n- Two");
+        assert_eq!(open.choices, Choices::default());
     }
 
     #[test]

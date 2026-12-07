@@ -36,7 +36,10 @@ export function groups(
   const out: Group[] = [];
   for (const need of list) {
     if (need.what !== "question" || need.task === null || need.entry.body.kind !== "question") continue;
-    const { text, to: _, kind: __, ...choices } = need.entry.body;
+    const { text, to: _, kind: __, ...asked } = need.entry.body;
+    // A step for the person (`done`, with `fallback`) is picked as options are: Done, Do it for me.
+    const steps = asked.done ? [asked.done, ...(asked.fallback ? [asked.fallback] : [])] : [];
+    const choices = asked.options?.length || steps.length === 0 ? asked : { ...asked, options: steps };
     const options = choices.options ?? [];
     const pick = picked.get(need.key);
     const answer = pick !== undefined && pick < options.length ? pick : (choices.recommended ?? null);

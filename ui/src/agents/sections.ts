@@ -177,7 +177,7 @@ export function answerScaffold(text: string): string | null {
   const asked = lines.flatMap((line) => {
     // Top-level items only: a sub-point is part of its question.
     const item = /^(?:[-*+]|\d{1,3}[.)])[ \t]+(\S.*)$/.exec(line)?.[1];
-    return item ? [plain(item)] : [];
+    return item ? [plain(item.replace(TODO, ""))] : [];
   });
   // Without a list the section is one question in prose.
   const questions = asked.length > 0 ? asked : [plain(lines.filter((l) => l.trim() && !/^ {0,3}#/.test(l)).join(" "))];
@@ -195,6 +195,38 @@ export interface NeedsItem {
   details: string;
   /** The whole item, plain: what an answer quotes. */
   text: string;
+  /** A step only the person's hands can do (`todo:`): Done and Do it for me, not a question. */
+  todo: boolean;
+  /** A decision's options (sub-items, one ending in `(recommended)`), as buttons; none for an open question. */
+  options: NeedsOption[];
+}
+
+/** One option of a Needs you decision. */
+export interface NeedsOption {
+  label: string;
+  recommended: boolean;
+}
+
+/** The `todo:` mark that opens a step for the person (agents/roles/answers.md). */
+const TODO = /^todo:[ \t]*/i;
+/** The mark that ends the option the agent recommends. */
+const RECOMMENDED = /[ \t]*\(recommended\)[.]?$/i;
+/** A list item's words, without its bullet or number. */
+const LIST_ITEM = /^(?:[-*+]|\d{1,3}[.)])[ \t]+(\S.*)$/;
+
+/**
+ * The options under an item: its sub-items, when there are 2 to 4 of them
+ * and one ends in `(recommended)`; otherwise they are details. `more` is
+ * what the item holds under its first line, its indent taken off.
+ */
+function optionsOf(more: string[]): { options: NeedsOption[]; rest: string[] } {
+  const subs = more.flatMap((line) => {
+    const words = LIST_ITEM.exec(line)?.[1];
+    return words ? [plain(words)] : [];
+  });
+  if (subs.length < 2 || subs.length > 4 || !subs.some((s) => RECOMMENDED.test(s))) return { options: [], rest: more };
+  const options = subs.map((s) => ({ label: s.replace(RECOMMENDED, ""), recommended: RECOMMENDED.test(s) }));
+  return { options, rest: more.filter((line) => !LIST_ITEM.test(line)) };
 }
 
 /** The end of a first sentence: a stop, question or exclamation mark before a space. */
@@ -211,14 +243,17 @@ const TITLE_CHARS = 120;
 export function needsItems(body: string): NeedsItem[] {
   const items: { head: string; more: string[] }[] = [];
   for (const line of body.split("\n")) {
-    const top = /^(?:[-*+]|\d{1,3}[.)])[ \t]+(\S.*)$/.exec(line)?.[1];
+    const top = LIST_ITEM.exec(line)?.[1];
     if (top !== undefined) items.push({ head: top, more: [] });
     else if (/^ {0,3}#{1,6}[ \t]/.test(line) || line.trim() === "") items.at(-1)?.more.push("");
     // Words before the first item are the section's own line.
     else if (items.length > 0) items.at(-1)?.more.push(line.replace(/^ {2,4}/, ""));
   }
   return items.map((item, i) => {
-    const head = plain(item.head);
+    const todo = TODO.test(item.head);
+    const { options, rest } = todo ? { options: [], rest: item.more } : optionsOf(item.more);
+    item.more = rest;
+    const head = plain(item.head.replace(TODO, ""));
     const split = SENTENCE.exec(head);
     // A lead-in that ends in a colon ("Still waiting:") says nothing alone: the card's title is the whole line then.
     const cut = split?.[1] ?? "";
@@ -226,9 +261,9 @@ export function needsItems(body: string): NeedsItem[] {
     const after = split && title !== head ? (split[2] ?? "") : "";
     const text = [head, plain(item.more.join(" "))].filter(Boolean).join(" ");
     // A line that is only a lead-in ("Still waiting:") takes the words under it into its title.
-    if (head.endsWith(":")) return { n: i + 1, title: text, details: "", text };
+    if (head.endsWith(":")) return { n: i + 1, title: text, details: "", text, todo, options };
     const details = [after, item.more.join("\n").trim()].filter(Boolean).join("\n\n");
-    return { n: i + 1, title, details, text };
+    return { n: i + 1, title, details, text, todo, options };
   });
 }
 
@@ -239,11 +274,12 @@ const COMMON = new Set(
   ),
 );
 
-/** The words of `text` that tell what it is about: lower case, four letters or more, hosts kept whole. */
+/** The words of `text` that tell what it is about, in any script: lower case, four letters or more, hosts kept whole. */
 function askWords(text: string): Set<string> {
   const words = text
     .toLowerCase()
-    .split(/[^a-z0-9.-]+/)
+    // Letters of any script: a Ukrainian card and its ask must meet as English ones do.
+    .split(/[^\p{L}\p{N}.-]+/u)
     .map((w) => w.replace(/^[.-]+|[.-]+$/g, ""));
   return new Set(words.filter((w) => w.length >= 4 && !COMMON.has(w)));
 }

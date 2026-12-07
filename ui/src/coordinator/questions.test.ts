@@ -64,6 +64,14 @@ it("groups questions by task, keeps the list's order and starts each answer at t
   ]);
 });
 
+it("offers a step for the person as its two buttons' words, none picked", () => {
+  const step = question("s1", "t1", "b1", { done: "Done", fallback: "Do it for me" });
+  const [group] = groups([step], new Map([["question:t1:b1", 1]]));
+  expect(group?.rows[0]?.choices.options).toEqual(["Done", "Do it for me"]);
+  expect(toSend(groups([step], new Map())).length).toBe(0);
+  expect(toSend(groups([step], new Map([["question:t1:b1", 1]])))[0]?.text).toBe("Do it for me");
+});
+
 it("lists what Ovra decided after 30 minutes until the person changes it, puts it away or a day passes", () => {
   const ask: BoardEntry = {
     id: "b1",

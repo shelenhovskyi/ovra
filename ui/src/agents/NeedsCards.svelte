@@ -3,6 +3,14 @@ import { SvelteMap } from "svelte/reactivity";
 
 /** Answers written on cards and not sent yet, by the card's text; kept while the conversation redraws. */
 const drafts = new SvelteMap<string, string>();
+
+/** A step's buttons (the core gives its board question the same: board.rs `asked_item`). */
+const DONE = "Done";
+const HAND_BACK = "Do it for me";
+/** A press sent as Ovra's note, so a button's English never changes the language the agent answers in. */
+const pressed = (label: string) => `Ovra: the person pressed ${label}.`;
+/** What a chip shows for an answer: a press as its button's label. */
+const shown = (answer: string) => /^Ovra: the person pressed (.+)\.$/.exec(answer)?.[1] ?? answer;
 </script>
 
 <script lang="ts">
@@ -45,8 +53,7 @@ let opened = $state<number | null>(null);
 let editing = $state<number | null>(null);
 let words = $state("");
 
-function save(item: NeedsItem): void {
-  const value = words.trim();
+function save(item: NeedsItem, value = words.trim()): void {
   if (!value) return;
   drafts.set(item.text, value);
   words = "";
@@ -80,7 +87,7 @@ const next = $derived(open.find((item) => draftOf(item) === null && editing !== 
         <span class="num">{item.n}</span>
         <span class="mark"><Icon name="check" small /></span>
         <span class="title-cut">{item.title}</span>
-        <span class="answer">{answer}</span>
+        <span class="answer">{shown(answer)}</span>
         {#if sent[i] === null}
           <button type="button" class="btn quiet sm" onclick={() => change(item)}>Change</button>
         {/if}
@@ -131,7 +138,31 @@ const next = $derived(open.find((item) => draftOf(item) === null && editing !== 
               {@html renderChatKept(item.details)}
             </div>
           {/if}
-          {#if onsend}
+          {#if onsend && item.todo}
+            <!-- A step only the person's hands can do: no question to answer, a press when it is done or to hand it back. -->
+            <div class="buttons" data-find-skip>
+              <button type="button" class="btn" data-testid="needs-done" onclick={() => save(item, pressed(DONE))}
+                ><Icon name="check" small />{DONE}</button
+              >
+              <button type="button" class="btn quiet" data-testid="needs-hand-back" onclick={() => save(item, pressed(HAND_BACK))}
+                >{HAND_BACK}</button
+              >
+            </div>
+          {:else if onsend && item.options.length > 0}
+            <div class="buttons" role="group" aria-label={item.title} data-find-skip>
+              {#each item.options as option (option.label)}
+                <button
+                  type="button"
+                  class="btn"
+                  class:quiet={!option.recommended}
+                  title={option.recommended ? "Suggested" : undefined}
+                  data-testid="needs-option"
+                  onclick={() => save(item, option.label)}>{option.label}</button
+                >
+              {/each}
+            </div>
+          {/if}
+          {#if onsend && !item.todo}
             <form
               class="answer-row"
               data-find-skip
@@ -143,7 +174,7 @@ const next = $derived(open.find((item) => draftOf(item) === null && editing !== 
               <input
                 class="field"
                 aria-label="Answer {item.n}"
-                placeholder="Answer in your words"
+                placeholder={item.options.length > 0 ? "Or answer in your words" : "Answer in your words"}
                 value={editing === item.n ? words : ""}
                 oninput={(event) => {
                   editing = item.n;
@@ -243,6 +274,11 @@ const next = $derived(open.find((item) => draftOf(item) === null && editing !== 
   }
   .details > :global(:last-child) {
     margin-bottom: 0;
+  }
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--btn-gap);
   }
   .answer-row {
     display: flex;

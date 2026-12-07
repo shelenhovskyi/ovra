@@ -133,6 +133,30 @@ it("shows a Needs you list as numbered cards; answers go as one quoted message o
   unmount(app);
 });
 
+it("gives a step for the person Done and Do it for me and a decision its options, sent as one message", () => {
+  const onsend = vi.fn();
+  const text =
+    "Checked.\n\n## Needs you\n- todo: Update #63890 in Redmine.\n- What to do with #63484?\n  - Close it (recommended)\n  - Leave it open";
+  const app = mount(AgentText, { target: document.body, props: { text, onsend, onanswer: () => {} } });
+  flushSync();
+  // The step asks nothing: no field to answer in.
+  const [step, decision] = [...document.querySelectorAll("[data-testid=needs-card]")];
+  expect(step?.querySelector("input")).toBeNull();
+  expect([...(decision?.querySelectorAll("[data-testid=needs-option]") ?? [])].map((b) => b.textContent)).toEqual([
+    "Close it",
+    "Leave it open",
+  ]);
+  step?.querySelector<HTMLButtonElement>("[data-testid=needs-hand-back]")?.click();
+  flushSync();
+  expect(document.querySelector("[data-testid=needs-answered] .answer")?.textContent).toBe("Do it for me");
+  decision?.querySelector<HTMLButtonElement>("[data-testid=needs-option]")?.click();
+  flushSync();
+  expect(onsend).toHaveBeenCalledWith(
+    "> Update #63890 in Redmine.\n\nOvra: the person pressed Do it for me.\n\n> What to do with #63484?\n\nClose it",
+  );
+  unmount(app);
+});
+
 it("shows a Needs you card a later message quoted as answered", () => {
   const text = "Two things.\n\n## Needs you\n- Sign in on the simulator.\n- Full flow or creation only?";
   const answered = [{ quote: "Full flow or creation only?", answer: "Creation only" }];

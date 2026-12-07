@@ -144,6 +144,37 @@ it("reads Needs you items as cards: first sentence as the title, the rest as det
   ]);
 });
 
+it("reads a step for the person and a decision's options from a Needs you list", () => {
+  const items = needsItems(
+    "- todo: Update #63890 in Redmine. Both are in development.\n- What to do with #63484?\n  - Close it after a device check (recommended)\n  - Leave it open\n- Which name?\n  - One\n  - Two\n",
+  );
+  expect(items.map((i) => [i.title, i.todo, i.options])).toEqual([
+    ["Update #63890 in Redmine.", true, []],
+    [
+      "What to do with #63484?",
+      false,
+      [
+        { label: "Close it after a device check", recommended: true },
+        { label: "Leave it open", recommended: false },
+      ],
+    ],
+    // Sub-points without a recommendation stay details.
+    ["Which name?", false, []],
+  ]);
+  expect(items[1]?.details).toBe("");
+  expect(items[2]?.details).toBe("- One\n- Two");
+  expect(items[0]?.text).toBe("Update #63890 in Redmine. Both are in development.");
+});
+
+it("leaves out a Needs you item in any language that an open ask already asks", () => {
+  const report = reportSections(
+    // Greek stands in for any non-Latin language (the repository holds no Cyrillic).
+    "Έτοιμο.\n\n## Needs you\n- Σχέδια και περιγραφές εργασιών #63899–#63906: θα τα δώσετε;\n- Push develop?",
+    ["Σχέδια και περιγραφές εργασιών #63899–#63906"],
+  );
+  expect(report?.sections.find((s) => s.needs)?.text).toBe("- Push develop?");
+});
+
 it("drops a Needs you that says nothing waits, its notes joining the result", () => {
   const report = reportSections(
     "Checked all three flows.\n\n## Needs you\n\nNothing needs a decision. Two things to be aware of:\n\n- the phone sleeps\n- logs are long\n\n## Status\n\n- done: three flows",
