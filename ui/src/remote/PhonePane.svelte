@@ -2,6 +2,7 @@
 // Settings > Phone: turn phone access on, pair a phone with a QR code and
 // forget phones. Off until the person turns it on; only this Wi-Fi.
 import { untrack } from "svelte";
+import type { AccessSwitches } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import { PhoneAccess, seen, timeLeft } from "./phone.svelte";
 
@@ -41,6 +42,22 @@ $effect(() => {
 $effect(() => {
   if (phone.certificateTrusted) step = "pair";
 });
+
+/** "Change access from the phone" (ADR 0014, amendment 2026-12-07): this computer's, off by default. */
+let switches = $state<AccessSwitches | null>(null);
+$effect(() =>
+  untrack(() => {
+    void transport.call({ method: "agents.access_switches" }).then(
+      ({ data }) => (switches = data),
+      () => undefined,
+    );
+  }),
+);
+
+async function setPhoneAccess(on: boolean): Promise<void> {
+  if (!switches) return;
+  switches = (await transport.call({ method: "agents.set_access_switches", params: { phone_access: on } })).data;
+}
 
 const fingerprintEnd = $derived(phone.pairing?.certificate_fingerprint.split(" ").slice(-2).join(" ") ?? "");
 const svg = (text: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`;
@@ -125,6 +142,20 @@ const qr = $derived(
           </li>
         {/each}
       </ul>
+    {/if}
+    {#if on && switches}
+      <label class="check" title="Off: a phone changes a task's access only when its agent asks, and never to Full access or Bypass.">
+        <input
+          type="checkbox"
+          checked={switches.phone_access}
+          onchange={(e) => {
+            const input = e.currentTarget;
+            void setPhoneAccess(input.checked).catch(() => (input.checked = switches?.phone_access ?? false));
+          }}
+          data-testid="phone-access-switch"
+        />
+        Change access from the phone, Full access and Bypass too
+      </label>
     {/if}
     {#if phone.error}<p class="error" role="alert">{phone.error}</p>{/if}
     <p class="hint">Answers requests, replies and stops tasks. No files, commands, new agents or settings.</p>

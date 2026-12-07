@@ -28,6 +28,8 @@ export type ScheduleDraft = {
   agent: AgentKind;
   when: ScheduleTime | null;
   on?: ScheduleEvent;
+  /** "Run at Bypass": runs start at Bypass instead of the project's level held at Auto; times only. */
+  bypass?: boolean;
 };
 
 export type RunOutcome =

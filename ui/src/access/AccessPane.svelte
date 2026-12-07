@@ -11,7 +11,7 @@
 import { untrack } from "svelte";
 import { announce } from "../kit/announce.svelte";
 import UndoLine from "../kit/UndoLine.svelte";
-import type { AccessLevel, ExtRow, PersonEnvSwitches } from "../lib/protocol";
+import type { AccessLevel, AccessSwitches, ExtRow, PersonEnvSwitches } from "../lib/protocol";
 import { foldersOf } from "../policy/folders";
 import { ProjectPolicy, reason } from "../policy/policy.svelte";
 import { openSettings } from "../settings/commands";
@@ -135,6 +135,26 @@ $effect(() => {
   });
 });
 
+/** A remote machine's own switches (ADR 0016, amendment 2026-12-07); its window only. */
+const machine = transport.remote ?? null;
+let switches = $state<AccessSwitches | null>(null);
+$effect(() =>
+  untrack(() => {
+    if (!machine) return;
+    void transport.call({ method: "agents.access_switches" }).then(
+      ({ data }) => (switches = data),
+      () => undefined,
+    );
+  }),
+);
+
+async function setSwitches(change: Partial<AccessSwitches>): Promise<void> {
+  if (!switches) return;
+  switches = (await transport.call({ method: "agents.set_access_switches", params: change })).data;
+  // The levels this machine gives changed.
+  await policy.show(workspace.project?.id ?? null);
+}
+
 async function setEnv(change: Partial<PersonEnvSwitches>): Promise<void> {
   if (!env) return;
   env = (await transport.call({ method: "agents.set_person_env", params: { ...env, ...change } })).data;
@@ -232,6 +252,30 @@ function log(): void {
     </section>
 
     {@render sandboxSwitch()}
+
+    {#if machine && switches}
+      <section data-testid="access-machine">
+        <h3>{machine.machine.name}</h3>
+        <div class="box">
+          {@render toggle(
+            "Bypass on this machine",
+            "Off: tasks here run at Auto at most. On: Full access and Bypass too, with nothing asking at Bypass.",
+            () => switches?.machine_bypass ?? false,
+            (on) => setSwitches({ machine_bypass: on }),
+            "access-machine-bypass",
+          )}
+          {#if computer.known && !here.sandbox}
+            {@render toggle(
+              "Run without a sandbox",
+              "This machine has no sandbox, so tasks below Auto do not run. On: they run as Auto.",
+              () => switches?.machine_unsandboxed ?? false,
+              (on) => setSwitches({ machine_unsandboxed: on }),
+              "access-machine-unsandboxed",
+            )}
+          {/if}
+        </div>
+      </section>
+    {/if}
 
     {#if computer.known && !here.sandbox}
       <section data-testid="access-no-sandbox">

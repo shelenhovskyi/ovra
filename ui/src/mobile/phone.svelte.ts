@@ -8,6 +8,7 @@ import { ApprovalQueue } from "../approvals/queue.svelte";
 import { changeNote } from "../coordinator/questions";
 import { type CoordinatorThreads, coordinatorThread } from "../coordinator/thread.svelte";
 import type {
+  AccessLevel,
   AgentCapacity,
   AgentMessage,
   BoardEntry,
@@ -87,6 +88,8 @@ export class Phone {
   quiet = $state<QuietHours | null | undefined>(undefined);
   error = $state<string | null>(null);
   loaded = $state(false);
+  /** "Change access from the phone", turned on at the computer (ADR 0014, amendment 2026-12-07). */
+  changeAccess = $state(false);
 
   constructor(readonly transport: Transport) {
     this.approvals = new ApprovalQueue(transport);
@@ -134,6 +137,10 @@ export class Phone {
       this.reviews = lists.flatMap((l) => l.reviews);
       for (const id of this.transcripts.keys()) void this.loadTranscript(id);
       void this.loadQuiet();
+      void this.transport.call({ method: "agents.access_switches" }).then(
+        ({ data }) => (this.changeAccess = data.phone_access),
+        () => (this.changeAccess = false),
+      );
       this.error = null;
       this.loaded = true;
     } catch (err) {
@@ -298,6 +305,11 @@ export class Phone {
   /** Approves the plan of a session in plan first: it may change files and goes ahead. */
   approvePlan(session: SessionId): Promise<boolean> {
     return this.run(() => this.transport.call({ method: "agents.approve_plan", params: { session } }));
+  }
+
+  /** Sets a task's level, with "Change access from the phone" on. */
+  setAccess(session: SessionId, level: AccessLevel): Promise<boolean> {
+    return this.run(() => this.transport.call({ method: "agents.set_access", params: { session, level } }));
   }
 
   /** Stops the turn that runs now; the session stays. */

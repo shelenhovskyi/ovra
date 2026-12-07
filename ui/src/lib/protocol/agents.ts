@@ -666,6 +666,10 @@ export type AgentsRequest =
   | { method: "agents.person_env" }
   /** For sessions started from now on. */
   | { method: "agents.set_person_env"; params: PersonEnvSwitches }
+  /** Access switches set at the computer (ADR 0032, switches). */
+  | { method: "agents.access_switches" }
+  /** Sets the switches named, keeping the others; a task above the level they now allow comes down to it. */
+  | { method: "agents.set_access_switches"; params: Partial<AccessSwitches> }
   /** The kept tail of a terminal session's screen and the `seq` of the last `agents.screen` event in it. */
   | { method: "agents.screen"; params: { session: SessionId } }
   /** Keys the person typed; refused (`unavailable`) for a session without a terminal. */
@@ -694,6 +698,7 @@ export type AgentsResponse =
   | { type: "agents.research_limit"; data: AgentLimit }
   | { type: "agents.terminal"; data: { on: boolean } }
   | { type: "agents.person_env"; data: PersonEnvSwitches }
+  | { type: "agents.access_switches"; data: AccessSwitches }
   | { type: "agents.screen"; data: { data: string; seq: number } }
   | { type: "agents.checkpoints"; data: Checkpoint[] }
   | { type: "agents.resumed"; data: { resumed: SessionId[]; left: NotResumed[] } }
@@ -737,6 +742,16 @@ export interface PersonEnvSwitches {
   hide_env: boolean;
   /** "Keys only through the proxy": never a key as a variable. */
   keys_proxy_only: boolean;
+}
+
+/** Access switches, all off by default. */
+export interface AccessSwitches {
+  /** "Change access from the phone": a paired phone sets a task's level, Full access and Bypass too, asked for or not. */
+  phone_access: boolean;
+  /** "Bypass on this machine": on a remote machine, Full access and Bypass; without it, Auto at most. */
+  machine_bypass: boolean;
+  /** "Run without a sandbox": on a remote machine without one, agents run, and below Auto as Auto. */
+  machine_unsandboxed: boolean;
 }
 
 /** How many agents may work at once in each project, and the range to choose from. */

@@ -33,6 +33,8 @@ type Form = {
   time: string;
   runs: "time" | "checks_failed" | "issue_labeled";
   label: string;
+  /** Runs start at Bypass instead of the project's level held at Auto; times only. */
+  bypass: boolean;
 };
 const blank = (): Form => ({
   name: "",
@@ -43,6 +45,7 @@ const blank = (): Form => ({
   time: "09:00",
   runs: "time",
   label: "",
+  bypass: false,
 });
 
 let form = $state<Form>(blank());
@@ -91,6 +94,7 @@ async function show(schedule: Schedule | null, template?: Template): Promise<voi
         ...(schedule.when ? { days: [...schedule.when.days], time: schedule.when.time } : {}),
         runs: schedule.on?.event ?? "time",
         label: schedule.on?.event === "issue_labeled" ? schedule.on.label : "",
+        bypass: !!schedule.bypass,
       }
     : template
       ? { ...blank(), ...template, days: [...template.days] }
@@ -113,7 +117,11 @@ async function save(event: SubmitEvent): Promise<void> {
     const base = { name: form.name, prompt: form.prompt, kind: form.kind, agent: form.agent };
     const draft: ScheduleDraft =
       form.runs === "time"
-        ? { ...base, when: { days: form.days, time: form.time, time_zone: localZone() } }
+        ? {
+            ...base,
+            when: { days: form.days, time: form.time, time_zone: localZone() },
+            ...(form.bypass && form.kind === "own_copy" ? { bypass: true } : {}),
+          }
         : form.runs === "checks_failed"
           ? { ...base, when: null, on: { event: "checks_failed" } }
           : { ...base, kind: "research", when: null, on: { event: "issue_labeled", label: form.label } };
@@ -274,6 +282,12 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
         Time
         <input type="time" bind:value={form.time} required data-field="time" />
       </label>
+      {#if form.kind === "own_copy"}
+        <label class="choice" title="Off: runs start at the project's level, at most Auto, as nobody watches them start.">
+          <input type="checkbox" bind:checked={form.bypass} data-testid="schedule-bypass" />
+          Run at Bypass <span class="muted">Nothing asks, even about keys and pushes.</span>
+        </label>
+      {/if}
       {/if}
       {#if error}<p class="error" role="alert" data-testid="schedule-error">{error}</p>{/if}
       <p class="actions-row">

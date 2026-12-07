@@ -45,6 +45,9 @@ const ask = (id: string, on: string): PermissionRequest => ({
   title: null,
 });
 
+/** "Change access from the phone", as the fake computer answers it. */
+let phoneAccess = false;
+
 function fake(
   sessions: SessionInfo[],
   pending: PermissionRequest[] = [],
@@ -91,6 +94,8 @@ function fake(
             return reviews;
           case "coordinator.history":
             return { entries: said, unread: 0, answering: [], decides: "asks" };
+          case "agents.access_switches":
+            return { phone_access: phoneAccess, machine_bypass: false, machine_unsandboxed: false };
           default:
             return [];
         }
@@ -525,6 +530,35 @@ it("a settings request the phone may not make is answered on the computer: no op
   flushSync();
   expect(target.querySelectorAll("button, input")).toHaveLength(0);
   expect(target.textContent).toContain("Answer it on your computer.");
+  target.remove();
+});
+
+it("with Change access from the phone, Full access is applied from the phone and set on the task", async () => {
+  vi.useFakeTimers();
+  phoneAccess = true;
+  const question: BoardEntry = {
+    id: "b3",
+    author: { kind: "worker", name: "w" },
+    body: {
+      kind: "question",
+      to: { kind: "person" },
+      text: "Let this task run as you?",
+      settings: [{ key: "task_access", level: "full_access" }],
+    },
+  };
+  const tasks = [{ id: "t1", project: "p1", coordinator: "c", workers: [] } as unknown as Task];
+  const { transport, sent } = fake([session("c", "idle")], [], tasks, [question]);
+  const phone = new Phone(transport);
+  await vi.waitFor(() => expect(phone.changeAccess).toBe(true));
+  phoneAccess = false;
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(QuestionCard, { target, props: { phone, task: "t1", entry: question } });
+  flushSync();
+  await vi.advanceTimersByTimeAsync(500);
+  [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Apply")?.click();
+  await vi.waitFor(() => expect(sent.at(-1)?.method).toBe("board.answer"));
+  expect(sent.at(-2)).toEqual({ method: "agents.set_access", params: { session: "c", level: "full_access" } });
   target.remove();
 });
 

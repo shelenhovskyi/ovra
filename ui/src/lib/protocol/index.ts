@@ -306,41 +306,47 @@ export type ResponseFor<R extends Request> = R extends { method: "info.get" }
                                                   ? Extract<Response, { type: "agents.terminal" }>
                                                   : R extends { method: "agents.person_env" | "agents.set_person_env" }
                                                     ? Extract<Response, { type: "agents.person_env" }>
-                                                    : R extends { method: "agents.screen" }
-                                                      ? Extract<Response, { type: "agents.screen" }>
-                                                      : R extends { method: "permissions.pending" }
-                                                        ? Extract<Response, { type: "permissions.pending" }>
-                                                        : R extends {
-                                                              method:
-                                                                | "terminals.input"
-                                                                | "terminals.resize"
-                                                                | "terminals.close"
-                                                                | "terminals.take"
-                                                                | "agents.send"
-                                                                | "agents.screen_input"
-                                                                | "agents.screen_resize"
-                                                                | "agents.queue"
-                                                                | "agents.unqueue"
-                                                                | "agents.cancel_plan_wait"
-                                                                | "agents.approve_plan"
-                                                                | "agents.rename"
-                                                                | "agents.interrupt"
-                                                                | "agents.stop"
-                                                                | "agents.set_access"
-                                                                | "agents.grant"
-                                                                | "agents.revoke"
-                                                                | "agents.set_default_account"
-                                                                | "agents.set_project_account"
-                                                                | "permissions.answer"
-                                                                | "review.comment"
-                                                                | "review.run_check"
-                                                                | "orchestration.stop"
-                                                                | "orchestration.retry_setup"
-                                                                | "orchestration.remove_leftover"
-                                                                | "search.cancel";
-                                                            }
-                                                          ? { type: "ok" }
-                                                          : PhaseThreeResponseFor<R>;
+                                                    : R extends {
+                                                          method:
+                                                            | "agents.access_switches"
+                                                            | "agents.set_access_switches";
+                                                        }
+                                                      ? Extract<Response, { type: "agents.access_switches" }>
+                                                      : R extends { method: "agents.screen" }
+                                                        ? Extract<Response, { type: "agents.screen" }>
+                                                        : R extends { method: "permissions.pending" }
+                                                          ? Extract<Response, { type: "permissions.pending" }>
+                                                          : R extends {
+                                                                method:
+                                                                  | "terminals.input"
+                                                                  | "terminals.resize"
+                                                                  | "terminals.close"
+                                                                  | "terminals.take"
+                                                                  | "agents.send"
+                                                                  | "agents.screen_input"
+                                                                  | "agents.screen_resize"
+                                                                  | "agents.queue"
+                                                                  | "agents.unqueue"
+                                                                  | "agents.cancel_plan_wait"
+                                                                  | "agents.approve_plan"
+                                                                  | "agents.rename"
+                                                                  | "agents.interrupt"
+                                                                  | "agents.stop"
+                                                                  | "agents.set_access"
+                                                                  | "agents.grant"
+                                                                  | "agents.revoke"
+                                                                  | "agents.set_default_account"
+                                                                  | "agents.set_project_account"
+                                                                  | "permissions.answer"
+                                                                  | "review.comment"
+                                                                  | "review.run_check"
+                                                                  | "orchestration.stop"
+                                                                  | "orchestration.retry_setup"
+                                                                  | "orchestration.remove_leftover"
+                                                                  | "search.cancel";
+                                                              }
+                                                            ? { type: "ok" }
+                                                            : PhaseThreeResponseFor<R>;
 
 /** `ResponseFor` for the review and orchestration domains. */
 type PhaseThreeResponseFor<R extends Request> = R extends { method: "projects.folders" }

@@ -47,7 +47,7 @@ const lead = $derived.by(() => {
 });
 const settings = $derived(body?.settings ?? []);
 /** Every change one the phone may make, for a task still there. */
-const applies = $derived(settings.length > 0 && !!lead && settings.every(phoneApplies));
+const applies = $derived(settings.length > 0 && !!lead && settings.every((c) => phoneApplies(c, phone.changeAccess)));
 const changeLines = $derived(
   lead
     ? settings.map((change) =>

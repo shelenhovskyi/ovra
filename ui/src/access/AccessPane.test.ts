@@ -224,3 +224,63 @@ it("turns the two switches of the person's environment on, off by default", asyn
   expect(env).toEqual({ hide_env: true, keys_proxy_only: true });
   expect($("access-hide-env")?.checked).toBe(true);
 });
+
+it("in a remote machine's window: its two switches, each sent alone; on the computer: neither", async () => {
+  const core = new FakePolicyCore();
+  core.rules.set("p1", []);
+  const switches = { phone_access: false, machine_bypass: false, machine_unsandboxed: false };
+  const sent: unknown[] = [];
+  const sandbox = { state: "unavailable", reason: "no bubblewrap" };
+  const report = { agents: [], git: { state: "skipped" }, gh: { state: "skipped" }, sandbox, sandbox_switch: null };
+  const mountWith = async (remote: boolean) => {
+    const transport: Transport = {
+      call: ((request: Request): Promise<unknown> => {
+        if (request.method.startsWith("policy.")) return core.call(request);
+        if (request.method === "setup.check") return Promise.resolve({ type: "setup.report", data: report });
+        if (request.method === "agents.set_access_switches") {
+          sent.push(request.params);
+          Object.assign(switches, request.params);
+        }
+        if (request.method === "agents.access_switches" || request.method === "agents.set_access_switches")
+          return Promise.resolve({ type: "agents.access_switches", data: { ...switches } });
+        return new Promise(() => {});
+      }) as unknown as Transport["call"],
+      onEvent: (listener) => core.onEvent(listener),
+      onStatus: (listener) => core.onStatus(listener),
+      ...(remote
+        ? {
+            remote: {
+              machine: { id: "h1", name: "build box" },
+              onLink: () => () => {},
+              reconnect: () => {},
+              disconnect: () => {},
+              stop: () => {},
+            },
+          }
+        : {}),
+    } as Transport;
+    const target = document.createElement("div");
+    document.body.append(target);
+    const workspace = new Workspace();
+    workspace.project = { id: "p1", name: "spark", root: "/spark", last_opened_ms: null, trusted: true };
+    const app = mount(TestHost, { target, props: { transport, workspace, board: true } });
+    cleanup.push(() => {
+      unmount(app);
+      target.remove();
+    });
+    openSettings("access");
+    await settle();
+    return (id: string) => target.querySelector<HTMLInputElement>(`[data-testid=${id}]`);
+  };
+  const here = await mountWith(false);
+  expect(here("access-machine")).toBeNull();
+  settingsWindow.close(false);
+  const $ = await mountWith(true);
+  expect($("access-machine")?.textContent).toContain("build box");
+  $("access-machine-unsandboxed")?.click();
+  await settle();
+  $("access-machine-bypass")?.click();
+  await settle();
+  expect(sent).toEqual([{ machine_unsandboxed: true }, { machine_bypass: true }]);
+  expect($("access-machine-bypass")?.checked).toBe(true);
+});

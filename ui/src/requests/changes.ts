@@ -111,13 +111,14 @@ export function describe(change: SettingsChange, now: Now, wide = false): Change
 
 /**
  * Whether a paired phone may apply `change` (ADR 0014, amendment 2026-12-07): what loosens a task a
- * little and is taken back at the computer. Never Full access or Bypass, a project's rules, its level
+ * little and is taken back at the computer. Never Full access or Bypass (but with `changeAccess`, the
+ * person's "Change access from the phone"), a project's rules, its level
  * for new tasks, its network list, a dev server or a call Claude's check stopped. The core checks it too.
  */
-export function phoneApplies(change: SettingsChange): boolean {
+export function phoneApplies(change: SettingsChange, changeAccess = false): boolean {
   switch (change.key) {
     case "task_access":
-      return change.level !== "full_access" && change.level !== "bypass";
+      return changeAccess || (change.level !== "full_access" && change.level !== "bypass");
     case "site":
       return !change.commands;
     case "model":

@@ -3,14 +3,16 @@
 // any request inline with Allow and Deny, questions and what was answered
 // lately, what it did (one line per run of steps), its summary when it is
 // ready with Keep (and its Undo), Approve plan, its parts, a reply box and
-// Stop. Always allow, access and Discard stay on the computer (ADR 0014,
-// ADR 0032).
+// Stop. Always allow and Discard as on its cards; its access only with
+// "Change access from the phone" (ADR 0014, amendment 2026-12-07).
+import { LEVEL_NAMES } from "../access/words";
 import { partTitle } from "../agents/part-title";
 import { isBusy, isEnded } from "../agents/status";
 import { sessionSummary } from "../agents/summary";
 import TaskSummary from "../agents/TaskSummary.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { isStill, statusKind, WORD, WORD_GLYPH } from "../kit/status";
+import type { AccessLevel } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
 import Steps from "../task/Steps.svelte";
 import Answered from "./Answered.svelte";
@@ -98,6 +100,8 @@ async function send(): Promise<void> {
   sending = false;
 }
 
+const LEVELS = Object.keys(LEVEL_NAMES) as AccessLevel[];
+
 function who(requestSession: string): string | undefined {
   if (!task || task.sessions.length < 2) return undefined;
   const worker = task.task?.workers.find((w) => w.session === requestSession);
@@ -126,6 +130,17 @@ function who(requestSession: string): string | undefined {
           <StatusGlyph {...WORD_GLYPH[task.word]} />
           <span>{WORD[task.word]}{#if task.note && task.word !== "ready-for-review"}{" · "}<TaskNote {task} />{/if}</span>
         </span>
+        {#if phone.changeAccess && live && session.access}
+          <select
+            class="access"
+            aria-label="Access"
+            value={session.access}
+            data-testid="phone-access"
+            onchange={(e) => void phone.setAccess(id, e.currentTarget.value as AccessLevel)}
+          >
+            {#each LEVELS as level (level)}<option value={level}>{LEVEL_NAMES[level]}</option>{/each}
+          </select>
+        {/if}
       {/if}
     {/snippet}
   </Header>
@@ -287,6 +302,10 @@ function who(requestSession: string): string | undefined {
   .state span {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+  .access {
+    margin-top: var(--sp-1);
+    max-width: 100%;
   }
   .where {
     overflow: hidden;

@@ -142,13 +142,19 @@ it("shows the Schedules pane once switched on, and adds a schedule in this compu
   // Saturday and Sunday off.
   const days = [...form.querySelectorAll<HTMLInputElement>(".day input")];
   for (const day of days.slice(5)) day.click();
+  // Run at Bypass is for an own copy only.
+  expect(form.querySelector("[data-testid=schedule-bypass]")).toBeNull();
+  form.querySelector<HTMLInputElement>("input[value=own_copy]")?.click();
+  await settle();
+  form.querySelector<HTMLInputElement>("[data-testid=schedule-bypass]")?.click();
   form.requestSubmit();
   await settle();
   const saved = state.asked.find((r) => r.method === "schedules.save");
   expect(saved?.method === "schedules.save" && saved.params.draft).toEqual({
     name: "Nightly bugs",
     prompt: "Look for bugs",
-    kind: "research",
+    kind: "own_copy",
+    bypass: true,
     agent: "claude",
     when: { days: [1, 2, 3, 4, 5], time: "03:00", time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
   });
