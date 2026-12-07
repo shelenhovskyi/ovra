@@ -28,7 +28,14 @@ pub(crate) struct State {
     pub(super) runs: std::sync::atomic::AtomicU64,
     /// The last runs of each extension, for `ext_logs`.
     pub(super) recent: super::drafts::Recent,
+    /// Each draft tool ever let run unasked, by session and full name: a
+    /// call of that name runs only a Python tool that only reads, so a
+    /// draft changed between the decision and the call runs nothing more.
+    unasked: Mutex<Unasked>,
 }
+
+/// See [`State::unasked`].
+pub(super) type Unasked = std::collections::BTreeSet<(crate::protocol::agents::SessionId, String)>;
 
 /// What `ext.remove` dropped in this run, for `ext.undo_remove`: the
 /// record, or `None` for a folder Ovra never added.
@@ -43,11 +50,17 @@ impl State {
             background: super::background::State::new(netproxy),
             runs: std::sync::atomic::AtomicU64::new(0),
             recent: super::drafts::Recent::default(),
+            unasked: Mutex::default(),
         }
     }
 
     pub(super) fn service(&self) -> &dyn Extensions {
         self.service.as_ref()
+    }
+
+    /// See the `unasked` field.
+    pub(super) fn unasked(&self) -> std::sync::MutexGuard<'_, Unasked> {
+        self.unasked.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Held while the accepted record is read, changed and written back.

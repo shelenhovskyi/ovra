@@ -116,3 +116,46 @@ async fn a_filter_condition_keeps_its_rows_and_names_its_failure() {
         "{typo}"
     );
 }
+
+/// Answers an extension's Python tool the way the core would, saying
+/// which function was called with what.
+struct Tool;
+
+impl CodeHost for Tool {
+    fn call<'a>(&'a self, name: &'a str, arguments: Value) -> BoxFuture<'a, Result<Value, String>> {
+        Box::pin(async move {
+            match name {
+                "ovra_inputs" => Ok(json!({"limit": 2, "q": "err"})),
+                "ovra_read_file" => Ok(json!(format!("read {}", arguments["path"]))),
+                "ovra_logs" => Ok(json!([arguments])),
+                _ => Err(format!("{name} is not here")),
+            }
+        })
+    }
+}
+
+#[tokio::test]
+async fn an_extension_s_python_tool_gets_plain_functions_and_its_inputs() {
+    let tool: ovra_core::ext::AgentTool = serde_json::from_value(json!({
+        "name": "t", "description": "d", "python": "t.py", "uses": ["read_files", "logs"],
+        "inputs": [{"name": "limit", "type": "number"}, {"name": "q"}]
+    }))
+    .unwrap_or_else(|e| panic!("{e}"));
+    let (functions, mut script) = ovra_core::ext::python_preamble(&tool);
+    script.push_str("[read_file('a.txt'), logs(grep=q, limit=limit * 10), limit + 1]\n");
+    let outcome = runner().run(&script, &functions, LIMITS, &Tool).await;
+    assert_eq!(
+        outcome.result,
+        Ok(json!([
+            "read \"a.txt\"",
+            [{"source": null, "level": null, "grep": "err", "limit": 20}],
+            3
+        ]))
+    );
+    // A function its `uses` does not name is not there.
+    let mut script = ovra_core::ext::python_preamble(&tool).1;
+    script.push_str("http_get('https://example.com')\n");
+    let outcome = runner().run(&script, &functions, LIMITS, &Tool).await;
+    let error = outcome.result.err().unwrap_or_default();
+    assert!(error.contains("http_get"), "{error}");
+}

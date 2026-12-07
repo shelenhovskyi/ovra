@@ -43,6 +43,20 @@ async fn fx(trusted: bool) -> Fx {
 /// `sandboxed`: the agent reports running in the (fake) sandbox.
 /// `access`: the task's level, the default when `None`.
 async fn fx_with(trusted: bool, sandboxed: bool, access: Option<&str>) -> Fx {
+    fx_from(trusted, sandboxed, access, Extra::default()).await
+}
+
+/// What a test adds to the fixture: another manifest, more files in the
+/// extension's folder, a code runner and a netproxy.
+#[derive(Default)]
+struct Extra {
+    manifest: Option<serde_json::Value>,
+    files: Vec<(&'static str, Vec<u8>)>,
+    code: Option<Arc<crate::fakes::FakeCodeRunner>>,
+    net: Option<Arc<crate::fakes::FakeNetProxy>>,
+}
+
+async fn fx_from(trusted: bool, sandboxed: bool, access: Option<&str>, extra: Extra) -> Fx {
     let runs = Arc::new(FakeLongRuns::default());
     let agent = ScriptedAgent::new(vec![vec![]]);
     if sandboxed {
@@ -60,22 +74,28 @@ async fn fx_with(trusted: bool, sandboxed: bool, access: Option<&str>) -> Fx {
     let store = Arc::new(MemoryProjects::default());
     let fs = Arc::new(MemoryFs::default());
     let ext = Arc::new(FakeExtensions::default());
-    ext.put_folder(
-        PICKED,
-        &[(
-            "ovra-extension.json",
-            manifest("tail").to_string().as_bytes(),
-        )],
-    );
-    let core = Core::builder("test")
+    let manifest = extra
+        .manifest
+        .unwrap_or_else(|| manifest("tail"))
+        .to_string();
+    let mut files: Vec<(&str, &[u8])> = vec![("ovra-extension.json", manifest.as_bytes())];
+    files.extend(extra.files.iter().map(|(n, b)| (*n, b.as_slice())));
+    ext.put_folder(PICKED, &files);
+    let mut builder = Core::builder("test")
         .projects(store.clone())
         .fs(fs.clone())
         .agents(agent.clone())
         .long_runs(runs.clone())
         .extensions(ext.clone())
         .sandbox(Arc::new(crate::fakes::FakeSandbox::available()))
-        .data_dir(std::path::PathBuf::from(crate::test_path!("/data")))
-        .build();
+        .data_dir(std::path::PathBuf::from(crate::test_path!("/data")));
+    if let Some(code) = extra.code {
+        builder = builder.code(code);
+    }
+    if let Some(net) = extra.net {
+        builder = builder.netproxy(net);
+    }
+    let core = builder.build();
     project(&core).await;
     if trusted {
         let config = ProjectAgentConfig {
@@ -555,3 +575,4 @@ async fn with_each_command_contained_the_person_s_denies_still_count() {
 }
 
 mod drafts;
+mod python;

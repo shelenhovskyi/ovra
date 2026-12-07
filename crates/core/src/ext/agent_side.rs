@@ -123,16 +123,26 @@ pub(crate) fn reads(core: &Core, session: &SessionId, project: &ProjectId, tool:
     if !session_gets_tools(core, session, project) {
         return false;
     }
-    // A draft's files change under it: its tools always ask by the
-    // task's access, as the agent's own commands do.
-    super::handle::on_in(core, project).into_iter().any(|e| {
-        e.draft.is_none()
-            && server_name(&e.manifest.id) == server
-            && e.manifest
-                .agent_tools
-                .iter()
-                .any(|t| t.name == name && t.reads)
-    })
+    // A draft's files change under it: its program tools always ask by
+    // the task's access, as the agent's own commands do. A Python tool
+    // reaches only what its `uses` names, whatever its script says; the
+    // call then runs only the draft this decision saw.
+    let found = super::handle::on_in(core, project).into_iter().find(|e| {
+        server_name(&e.manifest.id) == server
+            && e.manifest.agent_tools.iter().any(|t| {
+                t.name == name && t.only_reads() && (e.draft.is_none() || t.python.is_some())
+            })
+    });
+    match found {
+        Some(e) if e.draft.is_some() => {
+            core.ext()
+                .unasked()
+                .insert((session.clone(), tool.to_owned()));
+            true
+        }
+        Some(_) => true,
+        None => false,
+    }
 }
 
 /// Whether `ext` gives `session` its tools: a live draft only to the
@@ -228,7 +238,7 @@ fn listed(tool: &AgentTool) -> Value {
         "name": tool.name,
         "description": tool.description,
         "inputSchema": {"type": "object", "properties": properties, "required": required},
-        "annotations": {"readOnlyHint": tool.reads},
+        "annotations": {"readOnlyHint": tool.only_reads()},
     })
 }
 
@@ -272,14 +282,29 @@ pub(super) async fn call(
         .iter()
         .find(|t| t.name == name)
         .ok_or_else(|| format!("unknown tool: {name}"))?;
+    if ext.draft.is_some() {
+        let key = (
+            session.clone(),
+            format!("{}{server}__{name}", crate::policy::MCP_PREFIX),
+        );
+        let reading = tool.python.is_some() && tool.only_reads();
+        if !reading && core.ext().unasked().contains(&key) {
+            return Err(
+                "this tool ran unasked as a reading tool before; give the changed tool a new name"
+                    .to_owned(),
+            );
+        }
+    }
     let values = inputs(tool, arguments)?;
+    let Some(program) = &tool.run else {
+        return super::python::call(core, session, project, &ext, tool, &values).await;
+    };
     let folder = folder(core, &ext).ok_or("Ovra keeps no data here")?;
-    let args = fill(&tool.run, &values, &folder);
+    let args = fill(program, &values, &folder);
     let origin = format!("{} {}", ext.manifest.name, tool.name);
     // A draft's folder is in the task's copy, which the sandbox shows.
-    let own_files =
-        ext.draft.is_none() && tool.run.args.iter().any(|a| a.contains(EXT_PLACEHOLDER));
-    let (code, output, cut) = run(core, session, &tool.run.program, args, own_files)
+    let own_files = ext.draft.is_none() && program.args.iter().any(|a| a.contains(EXT_PLACEHOLDER));
+    let (code, output, cut) = run(core, session, &program.program, args, own_files)
         .await
         .map_err(|e| e.message)?;
     if ext.draft.is_some() {

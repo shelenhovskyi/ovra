@@ -222,6 +222,11 @@ impl State {
         }
     }
 
+    /// The netproxy extensions' networks go through, where there is one.
+    pub(super) fn netproxy(&self) -> Option<Arc<dyn NetProxy>> {
+        self.netproxy.clone()
+    }
+
     fn queue(&self) -> std::sync::MutexGuard<'_, Queue> {
         self.queue.lock().unwrap_or_else(PoisonError::into_inner)
     }

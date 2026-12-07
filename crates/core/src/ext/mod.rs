@@ -11,6 +11,7 @@ mod commands;
 mod drafts;
 pub(crate) mod handle;
 mod manifest;
+mod python;
 mod reach;
 pub(crate) mod run;
 pub mod screen;
@@ -24,9 +25,10 @@ pub use agent_side::SERVER_PREFIX as EXT_SERVER_PREFIX;
 pub use manifest::{
     AgentTool, Background, BackgroundRun, Command, EXT_PLACEHOLDER, Event, Formatter, InputKind,
     Language, LintOutput, Linter, LogSource, MANIFEST_FILE, MAX_MANIFEST_BYTES, Manifest,
-    ManifestError, Run, Server, Setting, SettingKind, SideTab, ToolInput, Viewer, folder_path_ok,
-    input_fits, viewer_may_open,
+    ManifestError, Run, Server, Setting, SettingKind, SideTab, ToolInput, Use, Viewer,
+    folder_path_ok, input_fits, viewer_may_open,
 };
+pub use python::preamble as python_preamble;
 pub use reach::adds_reach;
 pub use screens::{OpenedScreen, ScreenFile, ScreensHere};
 pub use tools::{BUILTIN, builtin};

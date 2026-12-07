@@ -7,7 +7,8 @@ use super::lock;
 /// Plays a script of lines instead of Python: `name {json}` calls the host
 /// (stopping at the first failed call, as an uncaught `ToolError`),
 /// `print text` prints, `fail text` ends in an error, and the result is the
-/// last call's answer. A function not in the run's list is a `NameError`;
+/// last call's answer. Python it does not play (a `def`, its `return`, an
+/// assignment) is skipped. A function not in the run's list is a `NameError`;
 /// more calls than the limit end the run. Each run is recorded with its
 /// functions. A run takes the first of `answers` instead, when there is
 /// one (for Python the fake cannot play).
@@ -38,6 +39,9 @@ impl CodeRunner for FakeCodeRunner {
             let mut last = serde_json::Value::Null;
             let mut calls = 0;
             for line in code.lines().map(str::trim).filter(|l| !l.is_empty()) {
+                if line.starts_with("def ") || line.starts_with("return ") || line.contains(" = ") {
+                    continue;
+                }
                 let (head, rest) = line.split_once(' ').unwrap_or((line, ""));
                 let end = |error: String| CodeOutcome {
                     result: Err(error),
