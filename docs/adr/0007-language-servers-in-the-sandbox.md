@@ -78,3 +78,15 @@ trust (`projects.trust`, ADR 0006) and a sandbox for agents (phase 4).
   (`experimental/*`) are ignored in v1.
 - Diagnostics for agents (an IDE tool) would change `tools.json` and are not
   part of v1.
+
+## Amendment, 2026-12-07: Install on the person's press
+
+The owner chose this on 2026-12-07 (row 25 of
+`docs/research/manual-steps.md`). It applies to Ovra's own servers only
+(`ovra.languages`, `KnownServer::builtin`). When such a server's install text
+is one package manager command, the status bar's panel offers Install. The
+command may have nothing chained or expanded, no option and no address.
+
+Install types that command into a terminal of the project, as the person's
+own action, and only in a trusted project: an untrusted repository's own package manager settings would apply to it. Ovra still bundles and downloads nothing itself. An extension's
+install text stays words for the person to read.
