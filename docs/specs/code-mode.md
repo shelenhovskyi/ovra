@@ -73,9 +73,14 @@ Ovra and is refused.
   asking (a `UseKey` rule or its earlier Allow); else the call is refused.
   A handle anywhere else is refused before the call runs. The call is
   logged with the handle. Then the page's origin counts as typed on by
-  the person (scripts there ask, routes end), and every browser tool of
-  the session answers without the project's keys' values. A screenshot
-  of a field that is not a password field still shows what was typed.
+  the person (scripts there ask, routes end), a screenshot of that
+  origin asks as a script there does, and every browser tool of the
+  session answers (and fails) without the project's keys' values, also
+  inside JSON inside JSON. No key is typed on an origin where the
+  agent's own code ran in the session (`browser_eval`, routes), as it
+  could read it; the page's origin is checked again right before typing.
+  `secret()` itself is not logged: it shows only whether a key of that
+  name exists.
 - Images (screenshots) a call returns are kept and sent with the result;
   the script sees a short placeholder for each.
 - The result and printed text are cut to 20,000 characters and the

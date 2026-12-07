@@ -70,10 +70,10 @@ pub(super) async fn put_in(
             .ok_or_else(only)?,
         _ => return Err(only()),
     };
-    if let Some(fields) = arguments.as_object() {
-        if fields.iter().any(|(k, v)| k != "text" && holds_handle(v)) {
-            return Err(only());
-        }
+    if let Some(fields) = arguments.as_object()
+        && fields.iter().any(|(k, v)| k != "text" && holds_handle(v))
+    {
+        return Err(only());
     }
     let page = PageId(
         arguments["page_id"]
@@ -97,6 +97,9 @@ pub(super) async fn put_in(
     }
     let value = value(core, caller, &secret).await?;
     core.browser_typed_key(caller, &page).await;
+    // Again, right before it is typed: the page may have moved meanwhile.
+    core.browser_may_type_key(caller, &page, &secret.host)
+        .map_err(|e| e.message)?;
     arguments["text"] = Value::String(value.expose().to_owned());
     Ok(arguments)
 }

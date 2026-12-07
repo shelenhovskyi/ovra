@@ -9,7 +9,7 @@ use crate::protocol::agents::SessionId;
 use crate::protocol::browser::PageId;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::secrets::{SecretInfo, SecretValue};
-use crate::services::{BoxFuture, CodeHost, ElementRef, PageAction, Secrets, ToolCaller, ToolRole};
+use crate::services::{BoxFuture, CodeHost, PageAction, Secrets, ToolCaller, ToolRole};
 
 const KEY: &str = "ghp_value";
 
@@ -38,7 +38,11 @@ impl CodeHost for Browser {
                         submit: false,
                     };
                     let done = self.0.browser_act(&me(), &page, action).await;
-                    done.map(|_| json!({"typed": text})).map_err(|e| e.message)
+                    done.map_err(|e| e.message)?;
+                    // As the MCP tool answers: cleaned for the session.
+                    let items = vec![json!({"type": "text", "text": format!("typed {text}")})];
+                    let items = self.0.browser_clean(&me(), items).await;
+                    Ok(items[0]["text"].clone())
                 }
                 _ => Err(format!("{name} is not in this test")),
             }
@@ -150,13 +154,8 @@ async fn a_key_is_typed_on_its_own_site_and_never_read_back() {
     );
     let typed_back = run(&f, &type_key(&page)).await;
     assert_eq!(typed(&f, &page), [KEY]);
-    // What comes back to the script is cleaned of the value.
-    assert!(
-        typed_back
-            .as_ref()
-            .is_ok_and(|v| !v.to_string().contains(KEY)),
-        "{typed_back:?}"
-    );
+    // What the tool answers the script is cleaned of the value.
+    assert_eq!(typed_back, Ok(json!("typed [redacted]")));
     // The agent's own browser tools answer without it from now on.
     let items = vec![json!({"type": "text", "text": format!("value={KEY}")})];
     let cleaned = f.core.browser_clean(&me(), items).await;
@@ -207,7 +206,10 @@ async fn a_key_the_person_would_be_asked_about_is_not_typed() {
     let (f, page) = world("https://api.github.com/login", false).await;
     let mut rx = f.core.subscribe();
     let refused = run(&f, &type_key(&page)).await;
-    assert!(refused.is_err(), "{refused:?}");
+    assert_eq!(
+        refused,
+        Err(format!("ToolError: {}", crate::code::NEEDS_THE_PERSON))
+    );
     assert!(typed(&f, &page).is_empty());
     while let Ok(event) = rx.try_recv() {
         assert!(
@@ -220,4 +222,63 @@ async fn a_key_the_person_would_be_asked_about_is_not_typed() {
             "{event:?}"
         );
     }
+}
+
+#[tokio::test]
+async fn no_key_is_typed_where_the_agents_own_code_ran() {
+    let (f, page) = world("https://api.github.com/login", true).await;
+    let ran = f.core.browser_eval(&me(), &page, "return 1".into()).await;
+    assert!(ran.is_ok(), "{ran:?}");
+    let refused = run(&f, &type_key(&page)).await;
+    assert!(
+        refused
+            .as_ref()
+            .is_err_and(|e| e.contains("your own code ran on https://api.github.com")),
+        "{refused:?}"
+    );
+    assert!(typed(&f, &page).is_empty());
+}
+
+#[tokio::test]
+async fn a_picture_of_a_page_a_key_was_typed_on_asks_the_person() {
+    let (f, page) = world("https://api.github.com/login", true).await;
+    assert!(run(&f, &type_key(&page)).await.is_ok());
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let p = page.clone();
+    let shot = tokio::spawn(async move { core.browser_screenshot(&me(), &p, None, false).await });
+    let asked = next(&mut rx, script_asked).await;
+    assert_eq!(asked, "https://api.github.com");
+    let deny = json!({"method": "browser.answer_navigation", "params": {
+        "page": page, "origin": asked, "allow": false, "script": true}});
+    ok(&f.core, deny).await;
+    let refused = shot.await.unwrap_or_else(|e| panic!("{e}"));
+    assert!(refused.is_err());
+}
+
+#[tokio::test]
+async fn a_key_inside_json_inside_json_is_cleaned_too() {
+    let (f, page) = world("https://api.github.com/login", true).await;
+    let odd = SecretInfo {
+        simulator: false,
+        name: "odd".into(),
+        host: "api.github.com".into(),
+        header: "Authorization".into(),
+        prefix: String::new(),
+        variable: None,
+    };
+    let p1 = ProjectId("p1".into());
+    f.secrets
+        .set(&p1, odd, SecretValue::new("a\"b\\c"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(run(&f, &type_key(&page)).await.is_ok());
+    let body = json!({"body": json!({"token": "a\"b\\c"}).to_string()}).to_string();
+    let items = vec![json!({"type": "text", "text": body})];
+    let cleaned = f.core.browser_clean(&me(), items).await;
+    let text = cleaned[0]["text"].as_str().unwrap_or_default();
+    assert!(
+        !text.contains("b\\\\\\\"") && !text.contains("a\\\\\\\"b"),
+        "{text}"
+    );
+    assert!(text.contains("[redacted]"), "{text}");
 }

@@ -78,9 +78,13 @@ struct Pages {
     asks: BTreeMap<navigation::Asked, watch::Sender<Option<bool>>>,
     /// Origins the person typed on: a script there asks them first.
     typed: BTreeSet<String>,
-    /// Ovra typed one of the project's keys on one of its pages (a script's
-    /// `secret()`): what its tools answer is cleaned of the keys' values.
-    typed_key: bool,
+    /// Origins where Ovra typed one of the project's keys (a script's
+    /// `secret()`): what its tools answer is cleaned of the keys' values,
+    /// and pictures of these origins ask as a script there does.
+    keyed: BTreeSet<String>,
+    /// Origins where the agent's own code ran (`browser_eval`, routes): no
+    /// key is typed there, as that code could read it.
+    scripted: BTreeSet<String>,
     /// Keys the person pressed, counted: a script that ran while they
     /// typed sees what they typed.
     keys: u64,

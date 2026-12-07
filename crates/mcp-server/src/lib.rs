@@ -281,7 +281,7 @@ async fn dispatch(
         // A key Ovra typed on a page never comes back in what it reads.
         match answer {
             Ok(items) => Ok(core.browser_clean(caller, items).await),
-            Err(error) => Err(error),
+            Err(error) => Err(core.browser_clean_error(caller, error).await),
         }
     } else if let Some(answer) = simulator::call(core, caller, name, arguments.clone()).await {
         answer

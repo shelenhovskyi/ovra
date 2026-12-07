@@ -120,7 +120,22 @@ impl Core {
         host: &str,
     ) -> Result<()> {
         let shown = self.browser_page(caller, page)?;
-        if super::origin(&shown.url) == format!("https://{host}") {
+        let origin = super::origin(&shown.url);
+        let scripted = self
+            .browser_state()
+            .lock()
+            .sessions
+            .get(&caller.session)
+            .is_some_and(|pages| pages.scripted.contains(&origin));
+        if scripted {
+            return Err(ProtocolError::new(
+                ErrorCode::Forbidden,
+                format!(
+                    "your own code ran on {origin} in this session and could read the key; the person can type it"
+                ),
+            ));
+        }
+        if origin == format!("https://{host}") {
             return Ok(());
         }
         Err(ProtocolError::new(
@@ -135,15 +150,27 @@ impl Core {
     /// A key was typed on the caller's `page`: as if the person typed it,
     /// and the session's browser tools answer without the keys' values.
     pub(crate) async fn browser_typed_key(&self, caller: &ToolCaller, page: &PageId) {
-        if let Some(pages) = self
-            .browser_state()
-            .lock()
-            .sessions
-            .get_mut(&caller.session)
-        {
-            pages.typed_key = true;
+        let origin = self
+            .browser_page(caller, page)
+            .map(|p| super::origin(&p.url));
+        if let (Ok(origin), Some(pages)) = (
+            origin,
+            self.browser_state()
+                .lock()
+                .sessions
+                .get_mut(&caller.session),
+        ) {
+            pages.keyed.insert(origin);
         }
         super::typed_on(self, &caller.session, page).await;
+    }
+
+    /// A browser tool's error for the caller, cleaned as [`Self::browser_clean`]
+    /// cleans its answer.
+    pub async fn browser_clean_error(&self, caller: &ToolCaller, error: String) -> String {
+        let item = serde_json::json!({"type": "text", "text": error});
+        let cleaned = self.browser_clean(caller, vec![item]).await;
+        cleaned[0]["text"].as_str().unwrap_or_default().to_owned()
     }
 
     /// What a browser tool answers the caller (MCP content items), without
@@ -159,11 +186,13 @@ impl Core {
             .lock()
             .sessions
             .get(&caller.session)
-            .is_some_and(|pages| pages.typed_key);
+            .is_some_and(|pages| !pages.keyed.is_empty());
         if !typed {
             return items;
         }
-        let known = crate::audit::secret_values(self, &caller.project).await;
+        let known = crate::audit::secret_values(self, &caller.project)
+            .await
+            .map(|known| with_escaped(&known));
         let clean = |text: &str| match known.as_deref() {
             Some(known) => crate::audit::without_known(text, known),
             // The values could not be read: drop what looks like one.
@@ -297,6 +326,20 @@ impl Core {
         full_page: bool,
     ) -> Result<(Vec<u8>, Option<u64>)> {
         let info = self.browser_page(caller, page)?;
+        // A key Ovra typed there may show: a picture asks as a script does.
+        let origin = super::origin(&info.url);
+        let keyed = self
+            .browser_state()
+            .lock()
+            .sessions
+            .get(&caller.session)
+            .is_some_and(|pages| pages.keyed.contains(&origin));
+        if keyed && !navigation::script_allowed(self, &caller.session, page, origin.clone()).await {
+            return Err(ProtocolError::new(
+                ErrorCode::Forbidden,
+                format!("a key was typed on {origin} and the person did not allow scripts there"),
+            ));
+        }
         let state = self.browser_state();
         let png = state.browser.screenshot(page, target, full_page).await?;
         // The page as it is now: an action may have moved it meanwhile.
@@ -395,9 +438,27 @@ impl Core {
         page: &PageId,
         script: String,
     ) -> Result<String> {
+        self.ran_own_code(caller, page);
         let browser = self.browser_state().browser.clone();
         self.where_typed(caller, page, Vec::new(), || browser.eval(page, script))
             .await
+    }
+
+    /// The agent's own code runs on `page`: no key is typed on its origin
+    /// in this session from now on (`code::secret`).
+    fn ran_own_code(&self, caller: &ToolCaller, page: &PageId) {
+        let Ok(info) = self.browser_page(caller, page) else {
+            return;
+        };
+        let origin = super::origin(&info.url);
+        if let Some(pages) = self
+            .browser_state()
+            .lock()
+            .sessions
+            .get_mut(&caller.session)
+        {
+            pages.scripted.insert(origin);
+        }
     }
 
     /// `browser_components`: the page's React, Vue or Svelte component
@@ -626,6 +687,7 @@ impl Core {
         if routes.is_empty() {
             return self.browser_state().browser.route(page, routes).await;
         }
+        self.ran_own_code(caller, page);
         let (typed_before, _) = typed(self);
         if typed_before
             && !navigation::script_allowed(self, &caller.session, page, origin.clone()).await
@@ -703,4 +765,26 @@ impl Core {
             .keep_shot(&caller.session, caption.to_owned(), &bytes)
             .ok_or_else(|| bad("the picture is larger than 8 MB"))
     }
+}
+
+/// `known` with each value as it reads inside a JSON string, and inside a
+/// JSON string held in another (a request body shown as JSON).
+fn with_escaped(
+    known: &[crate::protocol::secrets::SecretValue],
+) -> Vec<crate::protocol::secrets::SecretValue> {
+    let inner = |text: &str| {
+        let quoted = serde_json::to_string(text).unwrap_or_default();
+        quoted[1..quoted.len().saturating_sub(1).max(1)].to_owned()
+    };
+    let mut all = known.to_vec();
+    for value in known {
+        let once = inner(value.expose());
+        let twice = inner(&once);
+        for form in [once, twice] {
+            if form != value.expose() {
+                all.push(crate::protocol::secrets::SecretValue::new(form));
+            }
+        }
+    }
+    all
 }
