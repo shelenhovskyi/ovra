@@ -14,6 +14,7 @@ mod browser_data;
 mod calls;
 mod code;
 mod db;
+mod debug;
 mod desktop;
 mod diff;
 mod filter;
@@ -99,7 +100,7 @@ const SHARED_TOOLS: [&str; 49] = [
 /// Tools only a worker may call: a coordinator has no changes of its own
 /// to push, runs no commands (in a terminal neither), and hands simulator
 /// (ADR 0023) and database work (`docs/specs/databases.md`) to a worker.
-const WORKER_TOOLS: [&str; 49] = [
+const WORKER_TOOLS: [&str; 55] = [
     "push",
     "run_long",
     "simulator_list",
@@ -149,6 +150,12 @@ const WORKER_TOOLS: [&str; 49] = [
     "desktop_screenshot",
     "desktop_close",
     "run_code",
+    "debug_start",
+    "debug_break",
+    "debug_continue",
+    "debug_stack",
+    "debug_eval",
+    "debug_stop",
 ];
 
 /// The IDE tools server.
@@ -282,6 +289,8 @@ async fn dispatch(
         text(answer)
     } else if let Some(answer) = desktop::call(core, caller, name, arguments.clone()).await {
         answer
+    } else if let Some(answer) = debug::call(core, caller, name, arguments.clone()).await {
+        text(answer)
     } else {
         text(calls::call(core, caller, name, arguments).await)
     }

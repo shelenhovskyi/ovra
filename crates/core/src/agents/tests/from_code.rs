@@ -164,6 +164,8 @@ async fn tools_that_wait_for_the_person_or_steer_the_task_are_not_given_to_code(
     }
     assert!(fx.host.calls.lock().is_ok_and(|c| c.is_empty()));
     assert!(crate::callable_from_code("browser_snapshot"));
+    assert!(!crate::callable_from_code("debug_start"));
+    assert!(!crate::callable_from_code("debug_eval"));
 }
 
 #[tokio::test]

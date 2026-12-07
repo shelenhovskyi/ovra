@@ -2307,6 +2307,7 @@ mod access;
 mod activity;
 mod aside;
 mod background;
+mod debug;
 mod edit;
 mod ext_tools;
 mod from_code;

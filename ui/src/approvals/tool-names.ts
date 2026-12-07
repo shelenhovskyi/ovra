@@ -101,6 +101,12 @@ const OVRA: Record<string, string> = {
   desktop_key: "Press a key in a desktop app",
   desktop_screenshot: "Take a picture of a desktop app",
   desktop_close: "Close a desktop app",
+  debug_start: "Debug a program",
+  debug_break: "Place a breakpoint",
+  debug_continue: "Run the program on",
+  debug_stack: "Read the program's stack",
+  debug_eval: "Read a value in the program",
+  debug_stop: "Stop debugging",
 };
 
 function str(input: unknown, key: string): string | undefined {

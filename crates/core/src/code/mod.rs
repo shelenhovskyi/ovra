@@ -51,9 +51,10 @@ const LIMITS: CodeLimits = CodeLimits {
 const MAX_TEXT: usize = 20_000;
 
 /// Whether a script may call the Ovra tool `name`. Agent terminals ask
-/// outside a sandbox, so they are called directly too.
+/// outside a sandbox, and the debugger runs the person's program and its
+/// expressions (`docs/specs/debugger.md`), so they are called directly too.
 pub fn callable_from_code(name: &str) -> bool {
-    !NOT_FROM_CODE.contains(&name) && !name.starts_with("term_")
+    !NOT_FROM_CODE.contains(&name) && !name.starts_with("term_") && !name.starts_with("debug_")
 }
 
 impl Core {

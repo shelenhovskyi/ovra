@@ -232,6 +232,21 @@ impl Core {
         description: &str,
         interactive: bool,
     ) -> Result<(CommandLine, AgentHost)> {
+        self.agent_command_as(caller, command, description, interactive, None)
+            .await
+    }
+
+    /// [`Core::agent_command`] for `command`, but what runs is the shell
+    /// line `runs`: a program that runs `command` itself, such as a debug
+    /// adapter told to launch it (`docs/specs/debugger.md`).
+    pub(crate) async fn agent_command_as(
+        &self,
+        caller: &ToolCaller,
+        command: &str,
+        description: &str,
+        interactive: bool,
+        runs: Option<&str>,
+    ) -> Result<(CommandLine, AgentHost)> {
         let (command, description) = (command.trim(), description.trim());
         if command.is_empty() || command.len() > MAX_COMMAND {
             return Err(bad("the command is empty or too long"));
@@ -302,7 +317,7 @@ impl Core {
         let contained = decide(&host, command, description, unwrapped, typed).await?;
         let line = CommandLine {
             program: PathBuf::from(SHELL),
-            args: vec!["-c".into(), command.into()],
+            args: vec!["-c".into(), runs.unwrap_or(command).into()],
             env: Vec::new(),
             cwd,
         };

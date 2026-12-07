@@ -119,9 +119,10 @@ const DB_TOOLS: [&str; 6] = [
 /// Other tools only a worker may call: a coordinator runs no commands,
 /// long ones (`docs/specs/long-runs.md`) and ones in a terminal neither,
 /// makes no extension drafts (`docs/specs/extensions.md`, "Live
-/// extensions") opens no public links (`docs/specs/tunnels.md`) and launches no
-/// desktop apps (`docs/specs/desktop-apps.md`).
-const WORKER_TOOLS: [&str; 23] = [
+/// extensions"), opens no public links (`docs/specs/tunnels.md`), launches no
+/// desktop apps (`docs/specs/desktop-apps.md`) and debugs nothing
+/// (`docs/specs/debugger.md`).
+const WORKER_TOOLS: [&str; 29] = [
     "run_code",
     "find_api",
     "run_long",
@@ -145,6 +146,12 @@ const WORKER_TOOLS: [&str; 23] = [
     "desktop_key",
     "desktop_screenshot",
     "desktop_close",
+    "debug_start",
+    "debug_break",
+    "debug_continue",
+    "debug_stack",
+    "debug_eval",
+    "debug_stop",
 ];
 
 /// Decides a call of the IDE tool `name` (without the prefix) by `session`.
@@ -279,6 +286,10 @@ mod tests {
         }
         assert_eq!(call(ToolRole::Worker, "profile_run"), Ok(()));
         assert!(call(ToolRole::Coordinator, "profile_run").is_err());
+        for name in ["debug_start", "debug_eval", "debug_stop"] {
+            assert_eq!(call(ToolRole::Worker, name), Ok(()));
+            assert!(call(ToolRole::Coordinator, name).is_err());
+        }
     }
 
     #[test]
