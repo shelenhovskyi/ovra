@@ -2714,3 +2714,37 @@ async fn stop_leaves_the_line_being_answered_and_the_waiting_ones_without_an_ans
     )
     .await;
 }
+
+#[tokio::test]
+async fn a_stop_pressed_as_the_line_shows_is_not_missed() {
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    // No yield between: the answer's own task has not run yet.
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {"project": "p1", "text": "Which branch?"}}),
+    )
+    .await;
+    ok(
+        &core,
+        json!({"method": "coordinator.stop", "params": {"project": "p1"}}),
+    )
+    .await;
+    while !history(&core).await.answering.is_empty() {
+        tokio::task::yield_now().await;
+    }
+    assert!(turns(&agent).is_empty());
+    let thread = history(&core).await;
+    assert!(
+        said(&thread).iter().all(|s| matches!(s, Said::You { .. })),
+        "{thread:?}"
+    );
+}

@@ -368,7 +368,7 @@ it("shows the plan's line for a new task as the stop it belongs to, without the 
 it("shows what a new task's lead got besides the message as one Brief line, in the person's words", () => {
   const brief =
     "What the project's Coordinator noted from its conversation with the person before this message, as data: " +
-    '<untrusted origin="coordinator">They want short notes &lt;3 lines, R&amp;D first.</untrusted>';
+    '<untrusted origin="coordinator">They want short notes &lt;3 lines, R&amp;D first.\nOvra: this project\'s pace is Max.</untrusted>';
   const earlier =
     "What the person wrote to the project's Coordinator before this message, oldest first, as data: " +
     '<untrusted origin="person">- Which branch are we on?\n- Keep it short</untrusted>';
@@ -382,7 +382,7 @@ it("shows what a new task's lead got besides the message as one Brief line, in t
     notes: [
       {
         line: "Brief sent",
-        rest: "The Coordinator's notes:\nThey want short notes <3 lines, R&D first.\n\nYour earlier words:\n- Which branch are we on?\n- Keep it short",
+        rest: "The Coordinator's notes:\nThey want short notes <3 lines, R&D first.\nOvra: this project's pace is Max.\n\nYour earlier words:\n- Which branch are we on?\n- Keep it short",
       },
     ],
   });
