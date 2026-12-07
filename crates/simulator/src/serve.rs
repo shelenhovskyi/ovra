@@ -57,8 +57,6 @@ type Shared = Arc<tokio::sync::Mutex<Slot>>;
 pub(crate) enum Lane {
     Input,
     Frames,
-    /// The key that keeps input warm (`warm.rs`).
-    Warm,
 }
 
 /// The serve processes, one per device, each used by one call at a time.

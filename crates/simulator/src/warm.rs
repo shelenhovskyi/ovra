@@ -2,9 +2,11 @@
 //! after a pause of about a second wait 0.3 to 6 s (once 14 s), while
 //! input that follows input answers in 50 to 120 ms (measured on a Mac,
 //! 2026-12-07). So while the Simulator tab asks for frames, a key with no
-//! effect in iOS (F24) goes to the device every [`EVERY`], through a serve
-//! of its own so a tap never waits behind it: taps then took 61 to 123 ms
-//! instead of up to 6 s. A key every 0.5 s left taps at ~350 ms.
+//! effect in iOS (F24) goes to the device every [`EVERY`]: taps then took
+//! 61 to 123 ms instead of up to 6 s. A key every 0.5 s left taps at ~350
+//! ms. The key goes through the input serve, between taps: AXe refuses a
+//! second serve's input on the same device while one runs ("Another AXe
+//! command is using the simulator").
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -110,7 +112,7 @@ impl Warm {
             while still_asked(&devices, &device, &asked, Some(idle)) {
                 let sent = Instant::now();
                 match serves
-                    .call(&axe, &device, Lane::Warm, &key, SERVE_TIMEOUT)
+                    .call(&axe, &device, Lane::Input, &key, SERVE_TIMEOUT)
                     .await
                 {
                     // No serve: keys from new processes would cost more
