@@ -784,7 +784,8 @@ async fn the_coordinator_acts_itself_where_tasks_would_run_as_auto() {
     let spec = asked(&agent).pop().unwrap_or_else(|| panic!("no answer"));
     assert!(!spec.auto_mode && !spec.outside_sandbox);
     assert_eq!(spec.mode, crate::protocol::agents::SessionMode::Research);
-    assert!(!spec.prompt.contains("<tools>\nYou can act"));
+    assert!(!spec.prompt.contains("you can act here"));
+    assert!(spec.prompt.contains("<tools>\nThis turn you only read"));
 
     let mut policy = core.project_store().policy(&p1).unwrap_or_default();
     (policy.full_access, policy.auto) = (true, true);
@@ -796,9 +797,97 @@ async fn the_coordinator_acts_itself_where_tasks_would_run_as_auto() {
     assert!(spec.auto_mode && spec.outside_sandbox && !spec.no_web);
     assert_eq!(spec.mode, crate::protocol::agents::SessionMode::Direct);
     assert!(spec.person_env.keys.is_empty());
-    let tools = spec.prompt.find("<tools>\nYou can act here");
+    let tools = spec.prompt.find("<tools>\nThis turn you can act here");
     let message = spec.prompt.find("<message>\nWhich file is longest?");
     assert!(tools.is_some() && tools < message, "{}", spec.prompt);
+
+    // The level goes down: the kept conversation's next turn is told it
+    // only reads, so the earlier note no longer holds.
+    (policy.full_access, policy.auto) = (false, false);
+    core.project_store()
+        .set_policy(&p1, &policy)
+        .unwrap_or_else(|e| panic!("{e}"));
+    ask("And the shortest?", &mut events).await;
+    let spec = asked(&agent).pop().unwrap_or_else(|| panic!("no answer"));
+    assert!(spec.resume.is_some() && !spec.auto_mode && !spec.outside_sandbox);
+    assert!(spec.prompt.contains("<tools>\nThis turn you only read"));
+}
+
+/// Where the Coordinator acts and where it only reads, level by level.
+#[tokio::test]
+async fn the_coordinator_acts_only_where_a_task_would_run_as_auto() {
+    use crate::services::SandboxStatus;
+    let build = async |mode: &str, sandbox: Option<SandboxStatus>, level: AccessLevel| {
+        let mut builder = Core::builder(mode)
+            .projects(Arc::new(MemoryProjects::default()))
+            .agents(Arc::new(ScriptedAgent::new(say())))
+            .worktrees(Arc::new(MemoryWorktrees::default()))
+            .worktrees_dir(PathBuf::from(WORKTREES));
+        if let Some(status) = sandbox {
+            let mut fake = crate::fakes::FakeSandbox::available();
+            fake.status = status;
+            builder = builder.sandbox(Arc::new(fake));
+        }
+        let core = builder.build();
+        ok(
+            &core,
+            json!({"method": "projects.add", "params": {"root": ROOT}}),
+        )
+        .await;
+        let p1 = ProjectId("p1".into());
+        let mut policy = core.project_store().policy(&p1).unwrap_or_default();
+        policy.full_access = level.outside_sandbox();
+        policy.auto = level == AccessLevel::Auto;
+        policy.bypass = level == AccessLevel::Bypass;
+        if !policy.full_access {
+            (policy.quiet, policy.ask_commands) = match level {
+                AccessLevel::AskFirst => (false, true),
+                AccessLevel::EditFiles => (true, true),
+                _ => (true, false),
+            };
+        }
+        core.project_store()
+            .set_policy(&p1, &policy)
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(crate::policy::access::level(&policy), level);
+        core
+    };
+    let p1 = ProjectId("p1".into());
+    let works = SandboxStatus::Available {
+        name: "fake".into(),
+        gaps: Vec::new(),
+    };
+    let none = SandboxStatus::Unavailable {
+        reason: "off".into(),
+    };
+    use AccessLevel::*;
+    // (mode, sandbox, project level, message level, phone, acts)
+    let cases = [
+        ("test", None, Auto, None, false, true),
+        ("test", None, FullAccess, None, false, true),
+        ("test", None, Bypass, None, false, true),
+        ("test", None, AskFirst, None, false, false),
+        // The message's own level wins.
+        ("test", None, Auto, Some(AskFirst), false, false),
+        // Never on a remote machine.
+        ("remote", None, Auto, None, false, false),
+        // Edit files and Work alone act only without a working sandbox.
+        ("test", Some(works.clone()), EditFiles, None, false, false),
+        ("test", Some(works.clone()), WorkAlone, None, false, false),
+        ("test", Some(none.clone()), EditFiles, None, false, true),
+        ("test", Some(none), WorkAlone, None, false, true),
+        // A phone: Bypass is capped to Auto, which acts; asking less reads.
+        ("test", Some(works), Bypass, Some(Bypass), true, true),
+        ("test", None, Auto, Some(AskFirst), true, false),
+    ];
+    for (mode, sandbox, level, asked, phone, acts) in cases {
+        let core = build(mode, sandbox.clone(), level).await;
+        assert_eq!(
+            crate::orchestration::answer::acts_itself(&core, &p1, asked, phone),
+            acts,
+            "{mode} {sandbox:?} {level:?} {asked:?} phone {phone}"
+        );
+    }
 }
 
 #[tokio::test]

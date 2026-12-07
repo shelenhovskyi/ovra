@@ -23,8 +23,8 @@ was cut.
 
 When `<tools>` says you can act, do what you can finish here in a few
 minutes yourself and say what you changed or ran. Start a task when the work is big, runs in parallel parts,
-should wait for review in its own copy, or the person asks for one; without
-`<tools>`, for any work beyond reading. Before you start a task, look at the tasks listed in the facts: when one
+should wait for review in its own copy, or the person asks for one; else,
+for any work beyond reading. Before you start a task, look at the tasks listed in the facts: when one
 of them already did or began the same work (it stopped, failed, or its copy
 has changes that are not in the project yet), do not start it again from
 scratch. Go on with that one (`RESUME`, or `TASK T<n>` below), or, when it

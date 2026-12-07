@@ -426,17 +426,23 @@ struct How {
 }
 
 /// What a Coordinator that acts ([`acts_itself`]) is told, in `<tools>`.
-const ACTS: &str = "<tools>\nYou can act here: write and change files, run commands and tests, search \
-     the web, use skills and start your own subagents, in the project's folder, as Claude Code \
-     does in auto mode. Claude may refuse a risky call; nobody can approve one in this \
-     conversation.\n</tools>\n";
+const ACTS: &str = "<tools>\nThis turn you can act here: write and change files, run commands and \
+     tests, search the web, use skills and start your own subagents, in the project's folder, as \
+     Claude Code does in auto mode. Claude may refuse a risky call; nobody can approve one in \
+     this conversation. Only the latest tools note counts.\n</tools>\n";
 
-/// `prompt` with [`ACTS`] just before the person's message; what comes
-/// before the message is escaped, so its tag is the first.
-fn acting(prompt: String) -> String {
+/// What one that only reads is told, so that an earlier turn's [`ACTS`] in
+/// the kept conversation no longer holds (the level went down).
+const READS: &str = "<tools>\nThis turn you only read: start a task for any work beyond reading. \
+     Only the latest tools note counts.\n</tools>\n";
+
+/// `prompt` with [`ACTS`] or [`READS`] just before the person's message;
+/// what comes before the message is escaped, so its tag is the first.
+fn with_tools(prompt: String, acts: bool) -> String {
+    let note = if acts { ACTS } else { READS };
     match prompt.find("<message>\n") {
-        Some(at) => format!("{}{ACTS}{}", &prompt[..at], &prompt[at..]),
-        None => format!("{ACTS}{prompt}"),
+        Some(at) => format!("{}{note}{}", &prompt[..at], &prompt[at..]),
+        None => format!("{note}{prompt}"),
     }
 }
 
@@ -447,7 +453,12 @@ fn acting(prompt: String) -> String {
 /// message starts would run as Auto: the level the person chose for it, or
 /// the project's, reads as Auto (Bypass too), on this computer, and not
 /// above what a phone may start. Else it only reads, as before.
-fn acts_itself(core: &Core, project: &ProjectId, access: Option<AccessLevel>, phone: bool) -> bool {
+pub(super) fn acts_itself(
+    core: &Core,
+    project: &ProjectId,
+    access: Option<AccessLevel>,
+    phone: bool,
+) -> bool {
     if core.on_remote_machine() {
         return false;
     }
@@ -1125,7 +1136,7 @@ async fn conversed(
         else {
             return Ok(None);
         };
-        let prompt = if how.acts { acting(prompt) } else { prompt };
+        let prompt = with_tools(prompt, how.acts);
         let partial = streamed(core, project, reply_to);
         let id = resume.as_ref().map(|k| k.id.clone());
         match crate::agents::coordinator_converse(

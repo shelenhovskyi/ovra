@@ -30,7 +30,9 @@ mean". In a folder without git the task also failed to start.
    `-p`), the person's environment without keys
    (`requests::person_env`), and the MCP servers a task there gets (the
    project's turned on, the person's own). The turn may take 20 minutes.
-   Its prompt holds a `<tools>` block just before the message; the
+   Its prompt holds a `<tools>` block just before the message (at other
+   levels one that says it only reads, so an earlier turn's note no longer
+   holds in the kept conversation); the
    instructions tell it to do small work itself and start a task for big,
    parallel or review-worthy work, or when the person asks for one.
    At other levels nothing changes: it reads, in the read-only sandbox.
@@ -50,6 +52,9 @@ mean". In a folder without git the task also failed to start.
   should be reviewed still goes to a task.
 
 ## Follow-ups
+
+- A Stop for the Coordinator's turn: today a long acting turn holds the
+  conversation until it ends (up to 20 minutes) or Ovra quits.
 
 - The lead as a fork of the Coordinator's conversation (thread "Make the
   Coordinator smarter", step S2b).
