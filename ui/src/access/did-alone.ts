@@ -10,6 +10,8 @@ import { ruleText } from "../policy/rules";
 
 export type DidAlone = {
   seq: number;
+  /** The session that made the call: a task's coordinator or one of its parts. */
+  session: string | null;
   /** `14:35` today, with the day on another day. */
   at: string;
   /** The full local time, for the row's hover. */
@@ -62,6 +64,7 @@ export function didAlone(entries: AuditEntry[], rules: PolicyRule[] = [], nowMs:
       const rule = decided?.by.kind === "policy" ? decided.by.rule : "";
       return {
         seq: entry.seq,
+        session: entry.session ?? null,
         at: shortWhen(entry.at_ms, nowMs),
         full: when(entry.at_ms),
         verb: verbOf(decided?.tool ?? ""),

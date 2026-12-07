@@ -53,6 +53,14 @@ $effect(() => {
 
 const rows = $derived(entries ? didAlone(entries, policy.rules ?? []) : []);
 const groups = $derived(byReason(rows));
+/** Calls of more than one session: each row names who made it, so two parts' same step reads as two. */
+const several = $derived(new Set(rows.map((row) => row.session)).size > 1);
+
+function who(id: string | null): string {
+  if (!id) return "";
+  if (id === session.id) return sessions.roles.get(id)?.kind === "coordinator" ? "Coordinator" : "";
+  return sessions.partTitle(id) ?? sessions.name(id);
+}
 /** The rows the person opened to read their whole input. */
 let open = $state<number[]>([]);
 
@@ -84,6 +92,7 @@ function toggle(seq: number): void {
               >
                 <span class="verb">{row.verb}</span>
                 <code class:whole={shown}>{row.input ?? ""}</code>
+                {#if several}<span class="who" data-testid="did-alone-who">{who(row.session)}</span>{/if}
                 <time title={row.full}>{row.at}</time>
               </button>
             </li>
@@ -135,6 +144,16 @@ function toggle(seq: number): void {
     background: none;
     border: 0;
     border-radius: var(--r-sm);
+  }
+  .row:has(.who) {
+    grid-template-columns: 5.5em minmax(0, 1fr) minmax(0, max-content) auto;
+  }
+  .who {
+    overflow: hidden;
+    max-width: 12em;
+    color: var(--text-2);
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .row:not(:disabled):hover {
     background: var(--s2);

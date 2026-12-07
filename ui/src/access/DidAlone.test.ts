@@ -65,3 +65,45 @@ it("lists what a task did without asking by reason, each call on one line that o
   unmount(app);
   target.remove();
 });
+
+it("names who made each call when a task's parts made them, so the same step twice reads as two", async () => {
+  const core = new FakePolicyCore();
+  core.rules.set("p1", []);
+  const wrote = (seq: number, session: string): AuditEntry => ({
+    seq,
+    at_ms: Date.now(),
+    project: "p1",
+    session,
+    event: {
+      kind: "tool_decided",
+      tool: "Write",
+      input: { kind: "file", path: "SIGN_IN.md", sha256: "0" },
+      allowed: true,
+      by: { kind: "policy", rule: "full access" },
+    },
+  });
+  let entries = [wrote(1, "s2"), wrote(2, "s3")];
+  const transport: Transport = {
+    call: ((request: Request): Promise<unknown> => {
+      if (request.method.startsWith("policy.")) return core.call(request);
+      if (request.method === "audit.list") return Promise.resolve({ type: "audit.entries", data: entries });
+      return new Promise(() => {});
+    }) as unknown as Transport["call"],
+    onEvent: (listener) => core.onEvent(listener),
+  };
+  const did = { id: "s1", project: "p1", title: "Plan it", status: { state: "working" } } as unknown as SessionInfo;
+  const target = document.createElement("div");
+  document.body.append(target);
+  const app = mount(TestHost, { target, props: { transport, workspace: new Workspace(), did } });
+  await settle();
+  expect(target.querySelectorAll("[data-testid=did-alone-who]")).toHaveLength(2);
+  unmount(app);
+  // One session's calls need no name.
+  entries = [wrote(1, "s1"), wrote(2, "s1")];
+  const again = mount(TestHost, { target, props: { transport, workspace: new Workspace(), did } });
+  await settle();
+  expect(target.querySelectorAll(".row")).toHaveLength(2);
+  expect(target.querySelectorAll("[data-testid=did-alone-who]")).toHaveLength(0);
+  unmount(again);
+  target.remove();
+});
