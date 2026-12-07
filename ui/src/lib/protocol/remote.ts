@@ -16,7 +16,7 @@ export type Pairing = {
   /** What the QR code holds: the app's address with the one-time secret. */
   url: string;
   qr_svg: string;
-  /** Where the phone gets Ovra's certificate first, over plain HTTP. */
+  /** The certificate page over plain HTTP: the download and how to trust it. */
   certificate_url: string;
   /** `certificate_url` as a QR code. */
   certificate_qr_svg: string;
@@ -52,8 +52,8 @@ export type RemoteEvent =
   | { type: "remote.changed"; data: RemoteStatus }
   | { type: "remote.pairing_request"; data: PairingRequest }
   | { type: "remote.pairing_closed" }
-  /** A phone downloaded Ovra's certificate during the pairing window. */
-  | { type: "remote.certificate_taken" }
+  /** A phone trusts Ovra's certificate: it reached HTTPS from the certificate page. */
+  | { type: "remote.certificate_trusted" }
   | { type: "remote.devices_changed" };
 
 type RemoteMethod = RemoteRequest["method"];

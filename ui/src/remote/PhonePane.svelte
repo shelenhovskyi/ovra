@@ -38,7 +38,7 @@ $effect(() => {
   if (phone.pairing) step = untrack(() => (phone.devices.length === 0 ? "certificate" : "pair"));
 });
 $effect(() => {
-  if (phone.certificateTaken) step = "pair";
+  if (phone.certificateTrusted) step = "pair";
 });
 
 const fingerprintEnd = $derived(phone.pairing?.certificate_fingerprint.split(" ").slice(-2).join(" ") ?? "");
@@ -97,7 +97,7 @@ const qr = $derived(
           {:else}
             <img src={qr} alt="QR code for pairing a phone" width="220" height="220" />
             <ol>
-              {#if phone.certificateTaken}
+              {#if phone.certificateTrusted}
                 <li>
                   On an iPhone, first turn on Ovra phone access in Settings > General > About > Certificate Trust
                   Settings. Its fingerprint ends in <span class="mono">{fingerprintEnd}</span>.

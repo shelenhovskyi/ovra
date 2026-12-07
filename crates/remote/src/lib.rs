@@ -129,7 +129,7 @@ pub(crate) struct Window {
     pub(crate) waiting: Option<Waiting>,
     /// The certificate went out over plain HTTP: said once per window, so
     /// a client fetching it in a loop cannot flood the core's events.
-    pub(crate) certificate_taken: bool,
+    pub(crate) certificate_trusted: bool,
 }
 
 pub(crate) struct Waiting {
@@ -420,7 +420,7 @@ impl RemoteAccess for RemoteServer {
             secret,
             until: Instant::now() + Duration::from_secs(PAIRING_SECONDS),
             waiting: None,
-            certificate_taken: false,
+            certificate_trusted: false,
         });
         Ok(Pairing {
             url,

@@ -60,10 +60,11 @@ pub enum RemoteEvent {
     /// The pairing window closed: used, answered, or out of time.
     #[serde(rename = "remote.pairing_closed")]
     PairingClosed,
-    /// A phone downloaded Ovra's certificate during the pairing window; it
-    /// can scan the pairing code once it trusts the certificate.
-    #[serde(rename = "remote.certificate_taken")]
-    CertificateTaken,
+    /// A phone reached Ovra over HTTPS from the certificate page during the
+    /// pairing window: it trusts the certificate and can scan the pairing
+    /// code. Once per window.
+    #[serde(rename = "remote.certificate_trusted")]
+    CertificateTrusted,
     #[serde(rename = "remote.devices_changed")]
     DevicesChanged,
 }
@@ -91,7 +92,7 @@ pub struct Pairing {
     pub url: String,
     /// The QR code as an SVG image.
     pub qr_svg: String,
-    /// Where the phone gets Ovra's certificate first, over plain HTTP.
+    /// The certificate page, over plain HTTP: the download and how to trust it.
     pub certificate_url: String,
     /// `certificate_url` as a QR code, an SVG image.
     pub certificate_qr_svg: String,
@@ -150,7 +151,7 @@ mod tests {
                 Response::Remote(RemoteResponse::Pairing(Pairing {
                     url: "https://192.168.1.20:52044/pair#secret".into(),
                     qr_svg: "<svg/>".into(),
-                    certificate_url: "http://192.168.1.20:52044/ca.crt".into(),
+                    certificate_url: "http://192.168.1.20:52044/phone".into(),
                     certificate_qr_svg: "<svg/>".into(),
                     certificate_fingerprint: "AB12 CD34".into(),
                     expires_in: 300,
@@ -171,7 +172,7 @@ mod tests {
                     code: "4821".into(),
                 })),
                 Event::from(RemoteEvent::PairingClosed),
-                Event::from(RemoteEvent::CertificateTaken),
+                Event::from(RemoteEvent::CertificateTrusted),
                 Event::from(RemoteEvent::DevicesChanged),
             ],
         }));

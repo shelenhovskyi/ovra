@@ -370,7 +370,7 @@ async fn plain_http_hands_out_the_certificate_only_while_pairing() {
     while let Ok(event) = events.try_recv() {
         taken += usize::from(matches!(
             event,
-            Event::Remote(RemoteEvent::CertificateTaken)
+            Event::Remote(RemoteEvent::CertificateTrusted)
         ));
     }
     assert_eq!(taken, 1);

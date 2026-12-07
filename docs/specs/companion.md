@@ -97,18 +97,23 @@ it has under 10 days or the address changes.
 the QR code; 5 minutes), `remote.answer_pairing {id, allow}`,
 `remote.devices`, `remote.forget {device}`; events `remote.changed`,
 `remote.pairing_request`, `remote.pairing_closed` and
-`remote.certificate_taken` (the certificate went out over plain HTTP
-during the window; once per window). Devices: id, name, public key, paired at, last seen; at
+`remote.certificate_trusted` (the certificate page reached HTTPS during
+the window, so that phone trusts it; once per window). Devices: id, name, public key, paired at, last seen; at
 most 5; not seen for 30 days are forgotten.
 
 ## 4. Settings > Phone
 
 A switch ("Phone access on this network"), the address it listens on,
-**Pair a phone**: while no phone is paired, a QR code for the
-certificate first (with the iPhone trust steps and the fingerprint);
-once a phone downloads it, or the person says it is installed, the
-pairing QR code. Any device fetching the certificate moves it on, which
-only changes this pane; "New phone?" goes back. the pairing prompt ("iPhone wants to control Ovra. Code
+**Pair a phone**: first a QR code for the certificate page
+(`http://<address>/phone`, plain HTTP, only while a code is open). The
+page offers the download, says how to trust it (on an iPhone: install the
+profile, then General > About > Certificate Trust Settings) and asks
+`https://<address>/api/trusted` every two seconds; once that answers, the
+phone trusts Ovra, the page says to scan the next code, and the pane
+moves on to the pairing QR code by itself (`remote.certificate_trusted`).
+A phone that already trusts Ovra moves it on at once. Any device that
+reaches HTTPS moves it on, which only changes this pane; "Already set up"
+moves on by hand and "New phone?" goes back. the pairing prompt ("iPhone wants to control Ovra. Code
 4821. Allow / Deny"), the device list with Forget. While the listener is
 on, the title bar shows a small "Phone access on" item.
 
