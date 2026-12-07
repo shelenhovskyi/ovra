@@ -22,6 +22,8 @@ task works. Ovra remembers your last choice for each project.
 - **In my folder** for small changes you want to watch. Only one task at
   a time works in the folder. A folder that is not a git repository gets
   a local one when a task needs its own copy (not your home folder).
+  Gemini CLI and Codex work there on a Mac without the sandbox once you
+  press **Allow in this project**: only their own asking holds them there.
 - **Research only** for questions: "where do we check paths?", "what do
   other editors do here?". It is a good first task in a project you do not
   know yet.
@@ -87,5 +89,6 @@ work. Both are on its More menu, and you can correct them.
 - Settings > **Extras** has more, all off until you turn them on: several
   attempts at one task (keep the best), tasks across several repositories,
   schedules, agents in Claude's cloud,
-  extensions, and projects on other machines over SSH. A one-off second
+  extensions, projects on other machines over SSH, and the window's Web
+  Inspector (macOS). A one-off second
   opinion from another agent is in a review's **More** menu.

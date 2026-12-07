@@ -712,3 +712,45 @@ it("in a narrow window shows the page list first, then one page full width with 
   expect(dialog()?.querySelector("section.pane")).toBeNull();
   expect(document.activeElement?.getAttribute("data-pane")).toBe("devices");
 });
+
+it("offers the Web Inspector only in the app window, and turning it on opens it", async () => {
+  const calls: [boolean, boolean][] = [];
+  const app_window: Transport = {
+    ...transport,
+    setDevtools: (on, open) => {
+      calls.push([on, open]);
+      return Promise.resolve(true);
+    },
+  };
+  const target = document.createElement("div");
+  document.body.append(target);
+  const app = mount(TestHost, { target, props: { transport: app_window, workspace: new Workspace() } });
+  cleanup.push(() => {
+    unmount(app);
+    target.remove();
+    agentPrefs.webInspector = false;
+  });
+  openSettings("extras");
+  await settle();
+  const inspector = target.querySelector<HTMLInputElement>("[data-testid=web-inspector-switch]");
+  expect(inspector?.checked).toBe(false);
+  inspector?.click();
+  await settle();
+  expect([agentPrefs.webInspector, calls]).toEqual([true, [[true, true]]]);
+  inspector?.click();
+  await settle();
+  expect([agentPrefs.webInspector, calls.at(-1)]).toEqual([false, [false, false]]);
+});
+
+it("has no Web Inspector switch in a browser tab", async () => {
+  const target = document.createElement("div");
+  document.body.append(target);
+  const app = mount(TestHost, { target, props: { transport, workspace: new Workspace() } });
+  cleanup.push(() => {
+    unmount(app);
+    target.remove();
+  });
+  openSettings("extras");
+  await settle();
+  expect(target.querySelector("[data-testid=web-inspector-switch]")).toBeNull();
+});

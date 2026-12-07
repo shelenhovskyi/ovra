@@ -38,6 +38,7 @@ const OTHER_COMMANDS = [
   ["ovra_notice", { call: { kind: "permission" } }],
   ["ovra_zoom", { scale: 2 }],
   ["ovra_edit_keys", { keys: "" }],
+  ["ovra_devtools", { on: true, open: true }],
   ["ovra_screen_open", {}],
   ["ovra_screen_place", { n: 1, at: null }],
   ["ovra_screen_close", { n: 1 }],

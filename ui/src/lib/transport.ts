@@ -81,6 +81,12 @@ export interface Transport {
    */
   setEditKeys?(keys: string): Promise<void>;
   /**
+   * Gives the app window its Web Inspector, or takes it away (Settings >
+   * Extras, `app/src/devtools.rs`); with `open`, shows it too. False where the
+   * build has none. Laptop's app window only.
+   */
+  setDevtools?(on: boolean, open: boolean): Promise<boolean>;
+  /**
    * The app's own system notifications (`app/src/notices.rs`): where they say
    * `unsupported`, the page's `Notification` is used. Laptop's app window only.
    */
@@ -513,6 +519,7 @@ export function connectTauri(): Transport {
         }),
     setZoom: (scale: number) => ready.then((invoke) => invoke<void>("ovra_zoom", { scale })),
     setEditKeys: (keys: string) => ready.then((invoke) => invoke<void>("ovra_edit_keys", { keys })),
+    setDevtools: (on: boolean, open: boolean) => ready.then((invoke) => invoke<boolean>("ovra_devtools", { on, open })),
     openPreview: (url: string) =>
       ready
         .then((invoke) => invoke<void>("ovra_preview_open", { url }))

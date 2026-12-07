@@ -44,6 +44,13 @@ describe("AgentPrefs", () => {
     expect(new AgentPrefs(store).frameRate).toBe(true);
   });
 
+  it("keeps the Web Inspector off until turned on", () => {
+    const store = memory();
+    expect(new AgentPrefs(store).webInspector).toBe(false);
+    new AgentPrefs(store).webInspector = true;
+    expect(new AgentPrefs(store).webInspector).toBe(true);
+  });
+
   it("falls back to off when storage is unreadable or missing", () => {
     const broken = { getItem: () => "{not json", setItem: () => {} };
     expect(new AgentPrefs(broken).showResources).toBe(false);

@@ -1,5 +1,8 @@
 <script lang="ts">
 // Mounted once by the shell: registers the built-in commands and listens for shortcuts and the menu bar.
+
+import { untrack } from "svelte";
+import { agentPrefs } from "../agents/prefs.svelte";
 import { registerEditorCommands } from "../editor/commands";
 import { registerFileCommands } from "../editor/file-commands";
 import { registerPaletteCommands } from "../palette/commands";
@@ -19,6 +22,8 @@ $effect(() => {
   const offEditKeys = setEditKeys
     ? installEditKeys(window, (keys) => void setEditKeys(keys).catch(() => {}))
     : undefined;
+  // The Web Inspector as Settings > Extras left it; a release build starts without one.
+  if (untrack(() => agentPrefs.webInspector)) void transport.setDevtools?.(true, false).catch(() => {});
   return () => {
     offEditKeys?.();
     uninstall();

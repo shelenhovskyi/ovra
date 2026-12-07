@@ -250,6 +250,7 @@ mod tests {
                 "allow-ovra-notice",
                 "allow-ovra-zoom",
                 "allow-ovra-edit-keys",
+                "allow-ovra-devtools",
                 "allow-ovra-preview-open",
                 "allow-ovra-screen-open",
                 "allow-ovra-screen-place",

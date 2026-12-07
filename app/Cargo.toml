@@ -77,6 +77,10 @@ webkit2gtk = { version = "=2.0.2", features = ["v2_40"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 # Turns WebKit's 60 fps cap off on ProMotion displays (`src/frame_rate.rs`).
 objc2 = "=0.6.5"
+# The window's Web Inspector in a release build, while the person's switch
+# in Settings > Extras is on (`src/devtools.rs`). macOS only: a release build
+# elsewhere has none.
+tauri = { version = "=2.12.7", features = ["devtools"] }
 # System notifications with Allow once / Deny (`src/notices/mac.rs`) and the
 # file promise a dropped screenshot hands only to Ovra (`src/drop_promise.rs`),
 # files dragged or copied out to other apps (`src/files_out/mac.rs`), and
@@ -86,7 +90,7 @@ objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSError", "NSGeometry", "NSOperation", "NSSet", "NSString", "NSURL"] }
 objc2-user-notifications = { version = "=0.3.2", default-features = false, features = ["std", "block2", "bitflags", "UNNotification", "UNNotificationAction", "UNNotificationCategory", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 
-# The workspace forbids `unsafe`; only `src/frame_rate.rs`, `src/notices/mac.rs`,
+# The workspace forbids `unsafe`; only `src/frame_rate.rs`, `src/devtools.rs`, `src/notices/mac.rs`,
 # `src/drop_promise.rs`, `src/files_out/mac.rs` and `src/command_keys.rs` (macOS
 # APIs) and `version` in
 # `src/screens/linux.rs` (WebKitGTK's version) allow it.

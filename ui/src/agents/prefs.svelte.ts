@@ -51,6 +51,7 @@ export class AgentPrefs {
   #showPassport = $state(false);
   #doneSound = $state(false);
   #frameRate = $state(false);
+  #webInspector = $state(false);
   #archiveAfterHours = $state(24);
   #finishedKeep = $state(20);
 
@@ -70,6 +71,7 @@ export class AgentPrefs {
         if ("showPassport" in stored) this.#showPassport = stored.showPassport === true;
         if ("doneSound" in stored) this.#doneSound = stored.doneSound === true;
         if ("frameRate" in stored) this.#frameRate = stored.frameRate === true;
+        if ("webInspector" in stored) this.#webInspector = stored.webInspector === true;
         if ("archiveAfterHours" in stored)
           this.#archiveAfterHours = choice(stored.archiveAfterHours, ARCHIVE_AFTER_HOURS, 24);
         if ("finishedKeep" in stored) this.#finishedKeep = choice(stored.finishedKeep, FINISHED_KEEP, 20);
@@ -226,6 +228,16 @@ export class AgentPrefs {
     this.save();
   }
 
+  /** Whether the app window has its Web Inspector (`Transport.setDevtools`). Off by default. */
+  get webInspector(): boolean {
+    return this.#webInspector;
+  }
+
+  set webInspector(on: boolean) {
+    this.#webInspector = on;
+    this.save();
+  }
+
   /**
    * After how many hours a finished task goes to Earlier tasks on its own;
    * 0 never. A day by default: the board shows what ended today.
@@ -265,6 +277,7 @@ export class AgentPrefs {
           showPassport: this.#showPassport,
           doneSound: this.#doneSound,
           frameRate: this.#frameRate,
+          webInspector: this.#webInspector,
           archiveAfterHours: this.#archiveAfterHours,
           finishedKeep: this.#finishedKeep,
         }),

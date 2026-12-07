@@ -10,6 +10,7 @@ fn main() {
         "ovra_drag_out",
         "ovra_copy_files",
         "ovra_edit_keys",
+        "ovra_devtools",
         "ovra_remote_show",
         "ovra_remote_reconnect",
         "ovra_remote_disconnect",

@@ -6,6 +6,7 @@
 mod caller;
 #[cfg(target_os = "macos")]
 mod command_keys;
+mod devtools;
 #[cfg(target_os = "macos")]
 mod drop_promise;
 mod edit_keys;
@@ -707,6 +708,9 @@ fn main() {
     // ProMotion displays scroll at 120 Hz, not WebKit's default 60 fps.
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(frame_rate::plugin());
+    // A release build's webviews start without the Web Inspector.
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(devtools::plugin());
     let result = builder
         // Registered first: a second launch brings this Ovra up and quits
         // before it opens the project database the first one holds.
@@ -769,6 +773,7 @@ fn main() {
             files_out::ovra_drag_out,
             files_out::ovra_copy_files,
             edit_keys::ovra_edit_keys,
+            devtools::ovra_devtools,
             ovra_remote_show,
             ovra_remote_reconnect,
             ovra_remote_disconnect,

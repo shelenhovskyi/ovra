@@ -20,6 +20,7 @@ import ResourcesField from "./ResourcesField.svelte";
 import TakeRecommendedField from "./TakeRecommendedField.svelte";
 import TemplatesField from "./TemplatesField.svelte";
 import TerminalStartField from "./TerminalStartField.svelte";
+import WebInspectorField from "./WebInspectorField.svelte";
 
 type Pref =
   | "planFirst"
@@ -29,7 +30,8 @@ type Pref =
   | "contextMeter"
   | "planLimits"
   | "showPassport"
-  | "frameRate";
+  | "frameRate"
+  | "webInspector";
 type Row = { pref: Pref; field: Component; group: "tasks" | "review" };
 
 const ROWS: Row[] = [
@@ -41,6 +43,7 @@ const ROWS: Row[] = [
   { pref: "planLimits", field: PlanLimitsField, group: "review" },
   { pref: "showPassport", field: PassportField, group: "review" },
   { pref: "frameRate", field: FrameRateField, group: "review" },
+  { pref: "webInspector", field: WebInspectorField, group: "review" },
 ];
 
 /** What was on when the page opened: read once, so rows do not jump under the pointer. */
