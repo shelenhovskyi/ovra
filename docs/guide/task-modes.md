@@ -44,10 +44,13 @@ The Coordinator's **More** menu opens **Set up the Coordinator…**, one page
 per project:
 
 - **Decides**: how much it settles alone before it checks with you.
-- **Pace**: **Economy** (cheaper models, fewer agents, only the tests a
-  change touches), **Standard** (the default) or **Max** (stronger models,
-  more agents at once, a check before Keep, the full test suite in every
-  agent). Max uses your plan about three times faster.
+- **Pace**: **Lite** (Sonnet, one agent at a time), **Economy** (Opus at
+  medium effort, fewer agents, only the tests a change touches),
+  **Standard** (Opus, the default), **Max** (Opus at high effort, more
+  agents at once, a check before Keep, the full test suite in every agent)
+  or **Ultra** (as Max, on Fable; on Opus where your plan has no Fable).
+  Max uses your plan about three times faster, Ultra faster still. The
+  Coordinator itself always answers on Opus.
 - **Computer**: **Light**, **Balanced** or **Most of it**: how many agents
   run at once and how much memory and CPU they may take before new agents
   wait. **Custom…** sets your own number of agents at once.
@@ -65,8 +68,7 @@ per project:
   what must be answered reaches your phone; one line when they end says
   what came), **After Keep** (commit, push to the task's own branch, or
   open a pull request), **Done means** (lines every task must meet; the
-  check before Keep reads against them) and
-  **Its own model** (the Coordinator answers on Sonnet or Opus).
+  check before Keep reads against them).
 
 You can also ask the Coordinator in words ("go faster", "quiet after
 10 pm", "let Codex write the code"): it answers with the change on a card,

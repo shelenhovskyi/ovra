@@ -29,7 +29,7 @@ export const DECIDES: readonly Choice<Decides>[] = [
 export const PACE: readonly Choice<Pace>[] = [
   ["lite", "Lite", "One agent at a time, on Sonnet, no check before Keep."],
   ["economy", "Economy", "Two agents at a time at most, on Opus at medium effort, no check before Keep."],
-  ["standard", "Standard", "On Opus, splits work as the task needs."],
+  ["standard", "Standard", "On Opus, splits as needed."],
   ["max", "Max", "Agents in parallel on Opus at high effort, a check before Keep. Uses your plan about 3× faster."],
   ["ultra", "Ultra", "As Max, on Fable; on Opus if your plan has no Fable. Uses your plan fastest."],
 ];

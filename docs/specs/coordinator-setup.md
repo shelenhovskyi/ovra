@@ -134,29 +134,37 @@ place.
 Billing: the template's sheet says once which plan a non-Claude agent
 uses ("Codex uses your ChatGPT plan").
 
-## 4. Pace: Economy, Standard, Max
+## 4. Pace: Lite, Economy, Standard, Max, Ultra
 
 Per project, kept with the person's settings (`AgentSettings.pace`).
-Standard is today's behaviour and the default.
+Standard is the default. The three middle levels run on Opus, Lite on
+Sonnet below them and Ultra on Fable above them (owner, 2026-12-07).
 
-|                          | Economy                                                          | Standard                 | Max                                         |
-| ------------------------ | ---------------------------------------------------------------- | ------------------------ | ------------------------------------------- |
-| Parts at once, per task  | at most 2                                                        | as now                   | up to Computer's limit                      |
-| Lead, when no one set it | Sonnet, medium                                                   | the account's default    | Opus, high                                  |
-| Parts' model             | capped at Sonnet, effort at most medium                          | as the lead asks         | at least Sonnet and high effort             |
-| Claude's own subagents   | Haiku (`CLAUDE_CODE_SUBAGENT_MODEL`)                             | Claude's default         | Claude's default                            |
-| Advisor (`--advisor`)    | none                                                             | Opus for parts on Sonnet | Opus for every part                         |
-| Context                  | `compact_early` unless the lead asks else                        | as now                   | as now                                      |
-| Check before Keep        | skipped                                                          | as set                   | runs with the default checker (Opus, high)  |
-| Tests                    | only the ones the change touches; the full suite once at the end | as the lead says         | the full suite in every part                |
-| The lead is told         | split little, prefer one part                                    | as now                   | split into parallel parts where files allow |
+|                          | Lite                                                             | Economy                              | Standard                   | Max                           | Ultra                          |
+| ------------------------ | ---------------------------------------------------------------- | ------------------------------------ | -------------------------- | ----------------------------- | ------------------------------ |
+| Parts at once, per task  | 1                                                                | at most 2                            | the task's limit           | up to Computer's limit        | up to Computer's limit         |
+| Lead, when no one set it | Sonnet, medium                                                   | Opus, medium                         | Opus, the account's effort | Opus, high                    | Fable, high                    |
+| Parts' model             | capped at Sonnet, medium                                         | capped at Opus, medium               | as the lead asks           | at least Opus and high effort | at least Fable and high effort |
+| Claude's own subagents   | Haiku (`CLAUDE_CODE_SUBAGENT_MODEL`)                             | Haiku                                | Claude's default           | Claude's default              | Claude's default               |
+| Advisor (`--advisor`)    | none                                                             | none                                 | Opus for parts below Opus  | none                          | none                           |
+| Context                  | `compact_early` unless the lead asks                             | `compact_early` unless the lead asks | as now                     | as now                        | as now                         |
+| Check before Keep        | skipped                                                          | skipped                              | as set                     | default checker (Opus, high)  | default checker (Fable, high)  |
+| Tests                    | only the ones the change touches; the full suite once at the end | the same                             | as the lead says           | the full suite in every part  | the full suite in every part   |
+| The lead is told         | one part where it can                                            | split little, prefer one part        | nothing                    | split into parallel parts     | as Max, on Fable               |
+
+Fable: `claude --model fable`, CLI 2.1.337. Some plans run Fable only with
+usage credits. A Fable session whose turn fails with words that say the
+plan has no Fable (`agents/no_fable.rs`) moves to Opus at the same effort
+and context, with a note, and tries the turn again at once; from then until
+Ovra starts again the project's Ultra reads as Max, so new tasks start on
+Opus. Where the person turned usage credits on, Fable runs on them.
 
 Every Claude session of a task also gets `--fallback-model` one step down
-(Opus or the account's default to Sonnet, Sonnet to Haiku) for an
+(Fable to Opus, Opus or the account's default to Sonnet, Sonnet to Haiku) for an
 overloaded model; a usage limit is shared by all models, so it does not
 help there. A level the person, Settings or a template chose stays as
 chosen. A long run (`run_long`) that passed gives its agent only the
-end of its output (1,500 bytes) outside Max. Research from 2026-12-06 behind these rows (prices, what each saves):
+end of its output (1,500 bytes) outside Max and Ultra. Research from 2026-12-06 behind these rows (prices, what each saves):
 `/mnt/project-files/ovra/pace-levers/index.html`.
 
 The levels, helpers and caps are enforced in the core
@@ -198,7 +206,6 @@ Picking a level clears the person's own number, so the level applies.
   must-answer ones.
 - **What it remembers**: the Coordinator's journal (ADR 0028), each line
   with Forget.
-- **Its own model**: the Coordinator's answers on Sonnet (default) or Opus.
 
 Built so far (`team.set_more {project, more}`, `Setup.more`, kept per
 project with the person's settings; the default is not kept):
@@ -233,7 +240,8 @@ project with the person's settings; the default is not kept):
   sends too, as the person's setting covers every Keep; those never
   take protected files in, so they never send them.
 - What it remembers is the memory page of ADR 0034.
-- Its own model: Sonnet unless set to Opus; the message's effort stays.
+- The Coordinator's own answers always run on Opus at the message's
+  effort (owner, 2026-12-07); there is no setting for it.
 - When Claude hits its limit: Wait, or a template that builds on
   another agent (`More.at_limit`). While any Claude session of the
   project waits for its plan's reset (not a retry of a busy service), a

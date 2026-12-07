@@ -31,7 +31,7 @@ for how much of the computer it uses. Details:
 - `spawn_agent` gains `template`. A part's provider, level, access and
   extra instructions come from it; a provider that is not ready falls back
   and says so. A part never gets more access than its task.
-- **Pace** (Economy, Standard, Max) per project caps parts' models, effort
+- **Pace** (Lite, Economy, Standard, Max, Ultra) per project sets parts' models, effort
   and parts at once in the core, and tells the lead how widely to split.
   **Computer** (Light, Balanced, Most of it) sets agents at once and the
   memory and CPU thresholds at which queued parts wait. Neither changes
