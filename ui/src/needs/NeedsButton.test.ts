@@ -137,6 +137,54 @@ it("lists each request of a task under its name, answered one by one with Deny o
   expect(rows()).toHaveLength(0);
 });
 
+it("answers a task's question with an option right in the menu, and its row opens the task at the question", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Release notes", { state: "idle" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  const question = (id: string, text: string, options: string[]) => ({
+    id,
+    author: { kind: "coordinator" as const },
+    body: { kind: "question" as const, to: { kind: "person" as const }, text, options, recommended: 0 },
+  });
+  core.boards.set("t1", [
+    question("b1", "Dark screenshots too?", ["Light only", "Light and dark"]),
+    question("b2", "Ship today?", ["Yes", "No"]),
+  ]);
+  const workspace = new Workspace();
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  void agentSessions(core).show("p1");
+  await settle();
+  target.querySelector<HTMLButtonElement>("[data-testid=needs-button]")?.click();
+  await settle(ARM_MS);
+  const asks = () => [...target.querySelectorAll<HTMLElement>("[data-testid=needs-ask]")];
+  // Each question under the task's name, with its options and Reply.
+  expect(asks().map((r) => words(r))).toEqual([
+    "Asks: Dark screenshots too? Light only, suggestedLight and dark Reply",
+    "Asks: Ship today? Yes, suggestedNo Reply",
+  ]);
+  [...(asks()[0]?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
+    .find((b) => words(b) === "Light and dark")
+    ?.click();
+  await settle();
+  expect(core.sent("board.answer").map((c) => c.params)).toEqual([
+    { task: "t1", question: "b1", text: "Light and dark" },
+  ]);
+  expect(asks()).toHaveLength(0);
+  // The one left: its row opens the task on its conversation, where the question waits.
+  const row = target.querySelector<HTMLElement>("[data-testid=needs-row]");
+  expect(words(row?.querySelector("[data-testid=needs-picks]"))).toBe("Yes, suggestedNo Reply");
+  row?.querySelector<HTMLButtonElement>("button.open")?.click();
+  await settle();
+  expect(workspace.place.sheet).toEqual({ kind: "task", session: lead.id, tab: "conversation" });
+});
+
 it("names the part beside its task, so a split task's rows tell its parts apart", async () => {
   const core = new FakeAgentCore();
   const lead = core.addSession("p1", "Write the notes", { state: "idle" });

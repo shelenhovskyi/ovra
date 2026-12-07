@@ -4,15 +4,21 @@
 // conversation, where the details are. A task's approvals are answered right
 // here (owner, 2026-12-04): one approval sits in its task's line with Deny and
 // Allow; several get a line each under the task's name, with what each asks.
-// Anything else of the task (a question, a result) is counted in its line. An
-// answered request leaves the list at once: the count drops with it.
+// A question with choices is answered here too (owner, 2026-12-07): its
+// options or Done under what it asks, and Reply, which opens the task's own
+// answer field. Anything else of the task (a question with settings, a result)
+// is counted in its line. An answered request leaves the list at once: the
+// count drops with it.
 import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
+import { taskBoards } from "../board/boards.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
+import { announce } from "../kit/announce.svelte";
 import Cut from "../kit/Cut.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH, type Word } from "../kit/status";
-import type { PermissionRequest, Project, SessionId } from "../lib/protocol";
+import type { BoardEntry, PermissionRequest, Project, SessionId } from "../lib/protocol";
 import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
 import ProjectMark from "../shell/ProjectMark.svelte";
 import { type Need, perTask, type Row } from "./queue";
 import { askLine, manyLine, rowText, waited } from "./rows";
@@ -27,6 +33,7 @@ let {
   project = () => null,
   proposed = [],
   onopen,
+  onreply = () => {},
   onproposed = () => {},
 }: {
   rows: Row[];
@@ -43,6 +50,8 @@ let {
   /** The project a row belongs to, marked while several are open (docs/specs/several-projects.md). */
   project?: (need: Need) => Project | null;
   onopen: (need: Need) => void;
+  /** Reply to a question in words: its task opens with the answer's field ready. */
+  onreply?: (need: Need) => void;
   /** Tasks a Coordinator proposed that wait for Start (Checks with you), first: each opens its Coordinator. */
   proposed?: { project: Project; text: string }[];
   onproposed?: (project: Project) => void;
@@ -51,6 +60,7 @@ let {
 const { transport } = useOvra();
 const queue = approvalQueue(transport);
 const browsers = sessionBrowsers(transport);
+const boards = taskBoards(transport);
 
 const shown = $derived(perTask(rows));
 
@@ -77,9 +87,30 @@ async function answer(need: Need, allow: boolean): Promise<void> {
   }
 }
 
+type Question = Extract<BoardEntry["body"], { kind: "question" }>;
+
+/** A question the menu answers itself: one with options or a Done, and no settings to look over. */
+function choices(need: Need): Question | null {
+  if (need.what !== "question" || need.task === null) return null;
+  const body = need.entry.body;
+  if (body.kind !== "question" || body.settings?.length) return null;
+  return body.options?.length || body.done ? body : null;
+}
+
+async function pick(need: Need, text: string): Promise<void> {
+  if (!armed || need.what !== "question" || need.task === null) return;
+  failed = null;
+  try {
+    await boards.answer(need.task, need.entry.id, text);
+    announce(`Answered: ${text}`);
+  } catch (err) {
+    failed = `Could not send the answer: ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
+
 /** What the menu answers itself: a request with Deny and Allow, unless its task's sheet is open. */
 function answerable(need: Need): boolean {
-  return need.what === "tool" || need.what === "site";
+  return need.what === "tool" || need.what === "site" || choices(need) !== null;
 }
 
 /** The id of a request's line, which its Deny and Allow are described by. */
@@ -107,6 +138,37 @@ function name(need: Need): string {
       aria-disabled={!armed}
       aria-describedby={about}
       onclick={() => void answer(need, true)}>Allow</button
+    >
+  </span>
+{/snippet}
+
+<!-- Under what it asks, from its first letter, so a long option wraps under the others: Reply in words last. -->
+{#snippet picks(need: Need, body: Question, about: string)}
+  <span class="answers picks" data-testid="needs-picks">
+    {#each body.options ?? [] as option, o (o)}
+      <button
+        type="button"
+        class="btn sm"
+        class:primary={body.recommended === o}
+        title={body.recommended === o ? body.reason : undefined}
+        aria-disabled={!armed}
+        aria-describedby={about}
+        onclick={() => void pick(need, option)}
+        >{option}{#if body.recommended === o}<span class="visually-hidden">, suggested</span>{/if}</button
+      >
+    {/each}
+    {#if body.done}
+      {#if body.fallback}
+        <button type="button" class="btn sm" aria-disabled={!armed} aria-describedby={about} onclick={() => void pick(need, body.fallback ?? "")}
+          >{body.fallback}</button
+        >
+      {/if}
+      <button type="button" class="btn sm primary" aria-disabled={!armed} aria-describedby={about} onclick={() => void pick(need, body.done ?? "")}
+        ><Icon name="check" small />{body.done}</button
+      >
+    {/if}
+    <button type="button" class="btn quiet sm" aria-describedby={about} onclick={() => onreply(need)}
+      ><Icon name="reply" small />Reply</button
     >
   </span>
 {/snippet}
@@ -165,8 +227,10 @@ function name(need: Need): string {
                 >{" "}<span class="line ask"><Cut text={ask.line} /></span></span
               >
             </button>
-            {@render answers(need, about)}
+            {#if !choices(need)}{@render answers(need, about)}{/if}
           </div>
+          {@const body = choices(need)}
+          {#if body}{@render picks(need, body, about)}{/if}
         {:else}
           <div class="row">
             <button
@@ -191,7 +255,8 @@ function name(need: Need): string {
               {#each asked as each (each.key)}
                 {@const ask = askLine(each)}
                 {@const about = idOf(each)}
-                <li class="row" data-testid="needs-ask">
+                {@const body = choices(each)}
+                <li class="row" class:asks-words={body !== null} data-testid="needs-ask">
                   <button type="button" class="open" title={ask.whole || undefined} onclick={() => onopen(each)}>
                     {#if each.session !== each.lead}
                       <span class="what two" id={about}
@@ -204,7 +269,7 @@ function name(need: Need): string {
                       >
                     {/if}
                   </button>
-                  {@render answers(each, about)}
+                  {#if body}{@render picks(each, body, about)}{:else}{@render answers(each, about)}{/if}
                 </li>
               {/each}
             </ul>
@@ -370,5 +435,17 @@ function name(need: Need): string {
     flex: none;
     gap: var(--btn-gap);
     padding-right: var(--sp-2);
+  }
+  /* A question's choices under what it asks, lined up with its first letter; long ones wrap. */
+  .picks {
+    flex-wrap: wrap;
+    padding: 0 var(--sp-2) var(--sp-2) calc(var(--sp-3) + var(--lead-w) + var(--sp-2));
+  }
+  .asks .picks {
+    padding-left: var(--sp-3);
+  }
+  .row.asks-words {
+    flex-direction: column;
+    align-items: stretch;
   }
 </style>

@@ -21,6 +21,8 @@ const hue = $derived(openProjects().hue(project.id));
     color: oklch(0.8 0.11 var(--hue));
     font-size: 11px;
     font-weight: 700;
+    /* The letters sit in the middle of the square, whatever line height the row around it has. */
+    line-height: 1;
     letter-spacing: -0.02em;
     background: oklch(0.8 0.11 var(--hue) / 0.16);
     border-radius: var(--r-xs);

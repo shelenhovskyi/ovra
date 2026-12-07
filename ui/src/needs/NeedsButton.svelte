@@ -33,7 +33,7 @@ import { intoProject, projectOfNeed } from "./project";
 import { frozen, type Need, waitingTasks } from "./queue";
 import TasksPanel from "./TasksPanel.svelte";
 import { tasksPanel } from "./tasks-panel.svelte";
-import { needsWalk, openNeed } from "./walk.svelte";
+import { needsWalk, showNeed } from "./walk.svelte";
 
 let { onclosed }: { /** After the list closed: the board tidies (ADR 0020). */ onclosed?: () => void } = $props();
 
@@ -175,9 +175,20 @@ async function openProposed(project: Project): Promise<void> {
   workspace.openCoordinator();
 }
 
+/** The row opens its task at the thing that waits, scrolled to it and focused: also when that task is open already. */
 function open(need: Need): void {
   close();
-  void openNeed(transport, workspace, need);
+  void showNeed(transport, workspace, need);
+}
+
+/** Reply opens the question's task with its answer field ready: one press from the menu to typing. */
+async function reply(need: Need): Promise<void> {
+  close();
+  await showNeed(transport, workspace, need);
+  const words = () =>
+    document.querySelector<HTMLElement>(`[data-need="${CSS.escape(need.key)}"] [data-testid=task-ask-words]`);
+  for (let frame = 0; frame < 30 && !words(); frame++) await new Promise((done) => requestAnimationFrame(done));
+  words()?.click();
 }
 
 // Mod+J works wherever the board is: the top bar is always there.
@@ -221,7 +232,7 @@ $effect(() =>
     <div class="place" {@attach inside}>
       <Popover label="Needs you" onclose={close}>
         <div class="list" data-testid="needs-list">
-          <NeedsList rows={frozen(opened, live.list)} {now} {title} {openTask} {mark} {away} project={projectOf} {proposed} onproposed={(p) => void openProposed(p)} onopen={open} />
+          <NeedsList rows={frozen(opened, live.list)} {now} {title} {openTask} {mark} {away} project={projectOf} {proposed} onproposed={(p) => void openProposed(p)} onopen={open} onreply={(need) => void reply(need)} />
         </div>
       </Popover>
     </div>
@@ -306,7 +317,8 @@ $effect(() =>
     z-index: 30;
     top: calc(100% + var(--sp-1));
     left: 0;
-    width: calc(var(--sp-12) * 11);
+    /* Room for a question's three options and Reply on one line. */
+    width: calc(var(--sp-12) * 13);
     max-width: calc(100vw - 2 * var(--sp-4));
   }
   .place.tasks {

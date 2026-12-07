@@ -21,7 +21,7 @@ export function tabFor(need: Need): TaskTab {
 }
 
 /** Opens `need`'s task in the sheet, on the part and tab that show it: in its own project. */
-export async function openNeed(transport: Transport, workspace: Workspace, need: Need): Promise<void> {
+async function openNeed(transport: Transport, workspace: Workspace, need: Need): Promise<void> {
   await intoProject(transport, workspace, projectOfNeed(transport, need));
   workspace.openSheet({
     kind: "task",
