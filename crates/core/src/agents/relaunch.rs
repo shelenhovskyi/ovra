@@ -44,6 +44,10 @@ impl Relaunch {
     pub(super) fn ran(&mut self, runs: RunsAs) {
         self.ran = Some(runs);
     }
+    /// The new run started: what comes now is its own.
+    pub(super) fn started(&mut self) {
+        self.resuming = false;
+    }
 }
 
 /// After `session`'s task was set to `level`: its next message starts it
@@ -91,7 +95,7 @@ pub(super) fn keeps(
             return Ok(true);
         }
         s.keep(parts.clone(), images.to_vec(), written, false)
-            .map(|()| true)
+            .map(|_| true)
     })??;
     if kept && !parts.is_empty() {
         super::queue::changed(ctx, session);
@@ -110,32 +114,43 @@ pub(super) fn take(
     images: &[AgentImage],
     written: Written,
 ) -> bool {
+    // `Some(kept)`: taken, with the queued id of a message with images.
     let taken = ctx.sessions.find(session, |s| {
         let idle = *s.status() == AgentStatus::Idle && !s.stopping();
         if !(idle && s.relaunch().waits) {
-            return false;
+            return None;
         }
         let mut with = vec![(NOTE.to_owned(), MessageFrom::Ovra)];
+        let mut kept = None;
         if images.is_empty() {
             with.extend(parts.iter().cloned());
-        } else if s
-            .keep(parts.clone(), images.to_vec(), written, true)
-            .is_err()
-        {
-            return false;
+        } else {
+            kept = Some(s.keep(parts.clone(), images.to_vec(), written, true).ok()?);
         }
         let relaunch = s.relaunch();
         relaunch.waits = false;
         relaunch.with = Some(with);
-        true
+        Some(kept)
     });
-    if taken.unwrap_or(false) && super::requests::stop(ctx, session.clone()).is_ok() {
-        if !images.is_empty() {
+    let Ok(Some(kept)) = taken else {
+        return false;
+    };
+    if super::requests::stop(ctx, session.clone()).is_ok() {
+        if kept.is_some() {
             super::queue::changed(ctx, session);
         }
         return true;
     }
-    let _ = ctx.sessions.find(session, |s| s.relaunch().with = None);
+    // Not stopped: it goes on as it runs, this message sent as usual, and
+    // its next message tries again.
+    let _ = ctx.sessions.find(session, |s| {
+        if let Some(id) = kept {
+            s.unqueue(id);
+        }
+        let relaunch = s.relaunch();
+        relaunch.with = None;
+        relaunch.waits = true;
+    });
     false
 }
 
@@ -143,24 +158,38 @@ pub(super) fn take(
 /// a stop sets off waits for the new run.
 pub(super) fn on_status(host: &AgentHost) -> bool {
     let with = host.sessions.find(&host.session, |s| {
-        let status = s.status().clone();
+        let stopped = *s.status() == AgentStatus::Stopped;
         let relaunch = s.relaunch();
         relaunch.waits = false;
-        // Only a stop starts it again: a failed run waits for the person.
-        let with = relaunch
-            .with
-            .take()
-            .filter(|_| status == AgentStatus::Stopped);
-        relaunch.resuming = with.is_some();
-        with
+        let with = relaunch.with.take()?;
+        if stopped {
+            relaunch.resuming = true;
+            return Some(Ok(with));
+        }
+        // The stop ended as a failure: it waits for the person, the words
+        // it was to start with first in its queue for their Continue.
+        Some(Err(keep_words(s, with)))
     });
     match with.ok().flatten() {
-        Some(parts) => {
+        Some(Ok(parts)) => {
             resume(host.clone(), parts);
+            true
+        }
+        Some(Err(kept)) => {
+            if kept && let Some(core) = host.sessions.core() {
+                super::queue::changed(&core.agents_ctx(), &host.session);
+            }
             true
         }
         None => false,
     }
+}
+
+/// Puts the words of `with` (all but [`NOTE`]) first in the queue; true
+/// if any were.
+fn keep_words(s: &mut super::SessionView<'_>, with: Parts) -> bool {
+    let words: Parts = with.into_iter().skip(1).collect();
+    !words.is_empty() && s.keep(words, Vec::new(), Written::now(false), true).is_ok()
 }
 
 /// Starts `host`'s session again with `with` and what waits on its board.
@@ -176,13 +205,17 @@ fn resume(host: AgentHost, with: Parts) {
         let ctx = core.agents_ctx();
         let session = host.session.clone();
         let (parts, board) = super::requests::with_board(&ctx, &session, with.clone());
-        let started = super::requests::resume(&ctx, session.clone(), parts).await;
-        let _ = ctx
+        let started = super::requests::resume_as(&ctx, session.clone(), parts, true).await;
+        // Still resuming: it failed before its new run started. After that,
+        // its run failed as any run does, and said so.
+        let before = ctx
             .sessions
-            .find(&session, |s| s.relaunch().resuming = false);
+            .find(&session, |s| std::mem::take(&mut s.relaunch().resuming))
+            .unwrap_or(false);
         match started {
             Ok(_) => super::requests::delivered(&ctx, &session, board),
-            Err(err) => failed(&ctx, &host, with, &err),
+            Err(err) if before => failed(&ctx, &host, with, &err),
+            Err(_) => {}
         }
     });
 }
@@ -191,14 +224,10 @@ fn resume(host: AgentHost, with: Parts) {
 /// person's next Continue, the board's stay on the board, the transcript
 /// says why, and its task hears it stopped, as after any stop.
 fn failed(ctx: &Ctx<'_>, host: &AgentHost, with: Parts, err: &ProtocolError) {
-    let words: Parts = with.into_iter().skip(1).collect();
-    if !words.is_empty()
-        && ctx
-            .sessions
-            .find(&host.session, |s| {
-                s.keep(words, Vec::new(), Written::now(false), true)
-            })
-            .is_ok_and(|kept| kept.is_ok())
+    if ctx
+        .sessions
+        .find(&host.session, |s| keep_words(s, with))
+        .unwrap_or(false)
     {
         super::queue::changed(ctx, &host.session);
     }

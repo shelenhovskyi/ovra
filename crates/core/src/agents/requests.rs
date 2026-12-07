@@ -1299,12 +1299,27 @@ fn joined(parts: &Parts) -> Result<String> {
 
 /// Resumes the ended session `session` with `parts` as its next prompt.
 pub(crate) async fn resume(ctx: &Ctx<'_>, session: SessionId, parts: Parts) -> Result<SessionInfo> {
+    resume_as(ctx, session, parts, false).await
+}
+
+/// [`resume`]; `relaunch`: the call of a relaunch under way (`relaunch`),
+/// the only one that may go on with it meanwhile.
+pub(super) async fn resume_as(
+    ctx: &Ctx<'_>,
+    session: SessionId,
+    parts: Parts,
+    relaunch: bool,
+) -> Result<SessionInfo> {
     joined(&parts)?;
     let sessions = ctx.sessions;
-    let (info, agent_session, launch) =
-        sessions.find(&session, |s| (s.info(), s.agent_session(), s.launch()))?;
+    let (info, agent_session, launch, relaunching) = sessions.find(&session, |s| {
+        (s.info(), s.agent_session(), s.launch(), s.relaunching())
+    })?;
     if !info.status.is_ended() {
         return Err(conflict("the session is still running"));
+    }
+    if relaunching && !relaunch {
+        return Err(conflict("the agent is starting again with its new access"));
     }
     let agent_session = agent_session
         .ok_or_else(|| conflict("the agent did not report how to resume this session"))?;

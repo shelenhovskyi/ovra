@@ -110,8 +110,8 @@ describe("levels", () => {
 describe("words", () => {
   it("say both variants of the sandbox line and the defaults", () => {
     expect(sandboxSentence(LINUX, "work_alone")).toMatch(/^Agents here run in a sandbox/);
-    // Full access runs its commands in the sandbox too (ADR 0026); Bypass does not.
-    expect(sandboxSentence(LINUX, "full_access")).toMatch(/^Agents here run in a sandbox/);
+    // The agent itself runs outside it at Full access and Bypass.
+    expect(sandboxSentence(LINUX, "full_access")).toBeNull();
     expect(sandboxSentence(LINUX, "bypass")).toBeNull();
     expect(sandboxSentence(MAC, "full_access")).toBe(
       "This Mac has no sandbox. Ovra cannot limit what a command does once it runs.",

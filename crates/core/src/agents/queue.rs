@@ -3,7 +3,9 @@
 //! ends, instead of interrupting the agent.
 
 use crate::orchestration::Written;
-use crate::protocol::agents::{AgentStatus, AgentsEvent, MAX_QUEUED, QueuedMessage, SessionId};
+use crate::protocol::agents::{
+    AgentStatus, AgentsEvent, MAX_QUEUED, MessageFrom, QueuedMessage, SessionId,
+};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::AgentImage;
 
@@ -36,7 +38,14 @@ impl Later {
             .iter()
             .map(|m| QueuedMessage {
                 id: m.id,
-                text: m.parts.first().map(|(t, _)| t.clone()).unwrap_or_default(),
+                // The sender's words, not Ovra's notes that went with them.
+                text: m
+                    .parts
+                    .iter()
+                    .find(|(_, from)| *from != MessageFrom::Ovra)
+                    .or(m.parts.first())
+                    .map(|(t, _)| t.clone())
+                    .unwrap_or_default(),
             })
             .collect()
     }
@@ -83,7 +92,7 @@ impl SessionView<'_> {
         images: Vec<AgentImage>,
         written: Written,
         first: bool,
-    ) -> Result<(), ProtocolError> {
+    ) -> Result<u32, ProtocolError> {
         let later = &mut self.session.later;
         if later.messages.len() >= MAX_QUEUED {
             return Err(conflict(&format!(
@@ -102,10 +111,10 @@ impl SessionView<'_> {
         } else {
             later.messages.push(waiting);
         }
-        Ok(())
+        Ok(later.made)
     }
 
-    fn unqueue(&mut self, id: u32) -> bool {
+    pub(super) fn unqueue(&mut self, id: u32) -> bool {
         let messages = &mut self.session.later.messages;
         let before = messages.len();
         messages.retain(|m| m.id != id);

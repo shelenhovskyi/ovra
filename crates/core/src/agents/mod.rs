@@ -1086,6 +1086,8 @@ impl SessionView<'_> {
         self.session.watch.status(&AgentStatus::Starting);
         self.session.doing.status(&AgentStatus::Starting);
         self.session.stopping = false;
+        // A relaunch's new run: what comes now is the run's own.
+        self.session.relaunch.started();
         // The new process reports its own sandbox; until it does, none.
         self.session.info.sandbox = None;
         self.session.info.sandbox_reported = false;

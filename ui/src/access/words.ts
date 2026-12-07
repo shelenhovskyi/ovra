@@ -50,13 +50,14 @@ export function levelLine(level: AccessLevel, here: Here, counts: boolean, comma
 
 /**
  * The grey line under the levels (ROUND-2 rule 1), or null where it would
- * contradict the level: Bypass runs outside the sandbox. Auto and Full access
- * run their commands inside it where it works (ADR 0026).
+ * not hold for the level: Full access and Bypass run the agent itself outside
+ * the sandbox (Full access keeps only its commands in it where that works,
+ * ADR 0026).
  */
 export function sandboxSentence(here: Here, level: AccessLevel): string | null {
   if (!here.sandbox)
     return `${capital(here.computer)} has no sandbox. Ovra cannot limit what a command does once it runs.`;
-  if (level === "bypass") return null;
+  if (level === "full_access" || level === "bypass") return null;
   return "Agents here run in a sandbox, kept to their folders and allowed sites.";
 }
 
