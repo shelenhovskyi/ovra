@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { CoordinatorEntry, ReportItem } from "../lib/protocol";
-import { keptWords, reportView, shownReports, sinceWords } from "./report";
+import { keptWords, outcomeLine, reportView, shownReports, sinceItems, sinceWords } from "./report";
 
 const item = (session: string, outcome: ReportItem["outcome"], text?: string): ReportItem => ({
   task: `t-${session}`,
@@ -63,8 +63,31 @@ it("sums the reports written while the person was away", () => {
     report(1, [item("s1", { state: "done" })]),
     report(5, [item("s2", { state: "done" }), item("s3", { state: "failed", message: "x", retried: false })]),
   ];
-  expect(sinceWords(entries, 3)).toBe("1 failed, 1 done");
-  expect(sinceWords(entries, 9)).toBeNull();
+  expect(sinceWords(sinceItems(entries, 3))).toBe("1 failed, 1 done");
+  expect(sinceWords(sinceItems(entries, 9))).toBeNull();
+});
+
+it("counts each task once, by its latest report, and leaves what waits to the rows under the line", () => {
+  const report = (at_ms: number, items: ReportItem[]): CoordinatorEntry => ({
+    id: at_ms,
+    at_ms,
+    kind: "report",
+    items,
+  });
+  const asks: ReportItem = { ...item("s1", { state: "question" }), text: "Which one?" };
+  const entries = [
+    report(1, [asks]),
+    report(2, [asks, item("s2", { state: "done" })]),
+    report(3, [asks, { ...item("s2", { state: "done", decided: "approved" }), text: "Added the screen. Tests pass." }]),
+    report(4, [item("s3", { state: "failed", message: "x", retried: false })]),
+  ];
+  const items = sinceItems(entries, 0);
+  // Three reports asked about s1: no "3 need you" over its one row of what waits.
+  expect(items.map((i) => i.session)).toEqual(["s3", "s2"]);
+  expect(sinceWords(items)).toBe("1 failed, 1 done");
+  expect(outcomeLine(items[1]?.text)).toBe("Added the screen.");
+  expect(outcomeLine("Fixed `a.ts` in **two** places")).toBe("Fixed a.ts in two places");
+  expect(outcomeLine(undefined)).toBeNull();
 });
 
 it("shows each task once, in its latest report, and leaves what needs the person to the rows of what waits", () => {

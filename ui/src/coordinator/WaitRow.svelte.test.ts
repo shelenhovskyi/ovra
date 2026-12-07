@@ -53,11 +53,12 @@ it("answers an approval and keeps changes in the Coordinator's rows, with the ta
   app = mount(TestHost, { target: document.body, props: { transport: core, workspace } });
   await settle();
 
-  // Compact rows: the word and the task, nothing opened yet.
-  expect(rows()).toEqual(["Upgrade sqlx Wants approval", "Broken build Failed", "Add slugify Ready for review"]);
+  // Compact rows, but an approval is open at once: what is asked, with Allow and Deny, not only a link.
+  expect(rows().slice(1)).toEqual(["Broken build Failed", "Add slugify Ready for review"]);
+  expect(rows()[0]).toMatch(/^Upgrade sqlx Wants approval/);
+  expect(button(row("Upgrade sqlx"), "Deny")).toBeDefined();
 
-  // An approval opens in its row, saying where it runs; Allow once answers it there.
-  button(row("Upgrade sqlx"), "Upgrade sqlx")?.click();
+  // It says where it runs; Allow once answers it there.
   await settle(ARM_MS);
   expect(row("Upgrade sqlx")?.querySelector('[data-testid="approval-runs"]')?.textContent).toBe("in its copy of demo");
   button(row("Upgrade sqlx"), "Allow")?.click();
@@ -119,13 +120,13 @@ it("brings an opened row into view whole, so its Allow and Deny are not cut off 
     app = mount(TestHost, { target: document.body, props: { transport: core, workspace } });
     await settle();
     scrolled.length = 0;
+    // Open at once; folding it moves nothing.
+    button(row("Add tax"), "Add tax")?.click();
+    await settle();
+    expect(scrolled).toHaveLength(0);
     button(row("Add tax"), "Add tax")?.click();
     await settle();
     expect(scrolled).toEqual([{ row: row("Add tax"), how: { block: "nearest" } }]);
-    // Folding it moves nothing.
-    button(row("Add tax"), "Add tax")?.click();
-    await settle();
-    expect(scrolled).toHaveLength(1);
   } finally {
     Element.prototype.scrollIntoView = original;
   }

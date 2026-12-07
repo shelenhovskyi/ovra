@@ -41,7 +41,7 @@ import NewLine from "../kit/NewLine.svelte";
 import Pulse from "../kit/Pulse.svelte";
 import { type Word, word, wordStatus } from "../kit/status";
 import UndoLine from "../kit/UndoLine.svelte";
-import type { CoordinatorEntry, Note, Project, ReviewItem } from "../lib/protocol";
+import type { CoordinatorEntry, Note, Project, ReportItem, ReviewItem } from "../lib/protocol";
 import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
@@ -60,7 +60,7 @@ import { coordinatorPlans } from "./memory/plan.svelte";
 import Proposal from "./Proposal.svelte";
 import Questions from "./Questions.svelte";
 import { answeredByYou, decided } from "./questions";
-import { keptWords, reportView, shownReports, sinceWords, startedAbove } from "./report";
+import { itemWord, keptWords, outcomeLine, reportView, shownReports, sinceItems, sinceWords, startedAbove } from "./report";
 import SetupNote from "./SetupNote.svelte";
 import SetupPage from "./setup/SetupPage.svelte";
 import { setupPage } from "./setup/team.svelte";
@@ -374,13 +374,20 @@ $effect(() => {
 /** "While you were away": how long the window was left, once the person is back after a break. */
 let leftAt = $state<number | null>(null);
 let away = $state<string | null>(null);
+/** The tasks done or failed meanwhile, each with its one line of outcome, under the line. */
+let awayDone = $state<ReportItem[]>([]);
+/** "While you were away (40 minutes): 2 done, 1 failed." and the tasks it counts, from the reports since `since`. */
+function cameBack(list: readonly CoordinatorEntry[], since: number, words: string): void {
+  awayDone = sinceItems(list, since);
+  const counted = sinceWords(awayDone);
+  away = counted ? `${words.replace(/\.$/, "")}: ${counted}.` : words;
+}
 function visibility(): void {
   if (document.hidden) leftAt = Date.now();
   else if (leftAt !== null) {
     const words = awayWords(Date.now() - leftAt);
-    // What the reports written meanwhile came to: "While you were away (40 minutes): 2 done, 1 failed."
-    const since = words ? sinceWords(entries, leftAt) : null;
-    away = words && since ? `${words.replace(/\.$/, "")}: ${since}.` : words;
+    if (words) cameBack(entries, leftAt, words);
+    else away = null;
     leftAt = null;
   }
 }
@@ -397,8 +404,7 @@ $effect(() => {
   greeted.add(id);
   untrack(() => {
     const words = awayWords(Date.now() - readAt);
-    const since = words ? sinceWords(all, readAt) : null;
-    if (words && since) away = `${words.replace(/\.$/, "")}: ${since}.`;
+    if (words && sinceItems(all, readAt).length > 0) cameBack(all, readAt, words);
   });
 });
 
@@ -950,11 +956,34 @@ export function focus(): void {
 <!-- What waits for the person now: always the conversation's last message. -->
 {#snippet waitsNow()}
   {#if rows.length > 0 || asked.length > 0 || decidedRows.length > 0 || answeredRows.length > 0 || proposals.length > 0 || away}
-    <section class="waits-now" aria-label="Waits for you" data-testid="coordinator-waits" in:rise>
+    <!-- Only the away line: no hairline over it, it is no block of things to do. -->
+    <section
+      class="waits-now"
+      class:bare={rows.length === 0 && asked.length === 0 && decidedRows.length === 0 && answeredRows.length === 0 && proposals.length === 0}
+      aria-label="Waits for you"
+      data-testid="coordinator-waits"
+      in:rise
+    >
       <!-- Only what you already decided: those rows say it, no "Nothing waits" line over them (owner, 2026-12-06). -->
       {#if away || rows.length > 0 || asked.length > 0 || proposals.length > 0}
+        {#if away && awayDone.length > 0}
+          <p>{away}</p>
+          <ul class="lines" data-testid="coordinator-away">
+            {#each awayDone as item (item.session)}
+              {@const line = outcomeLine(item.text)}
+              <li>
+                <TaskLine
+                  title={titleOf(item.session)}
+                  word={wordNow(item.session, itemWord(item))}
+                  onclick={() => workspace.openTask(item.session)}
+                />
+                {#if line}<p class="said-text">{line}</p>{/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
         <p>
-          {away ? `${away} ` : ""}{waiting.length > 0 || proposals.length > 0
+          {away && awayDone.length === 0 ? `${away} ` : ""}{waiting.length > 0 || proposals.length > 0
             ? "These wait for you:"
             : asked.length > 0
               ? "These questions wait for you:"
@@ -1013,6 +1042,9 @@ export function focus(): void {
   }
   .waits-now > p {
     margin: 0;
+  }
+  .waits-now.bare {
+    border-top: 0;
   }
   .more {
     position: relative;

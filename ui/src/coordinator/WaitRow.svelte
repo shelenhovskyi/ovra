@@ -46,7 +46,12 @@ const { transport, workspace } = useOvra();
 const sessions = agentSessions(transport);
 const inbox = reviewInbox(transport);
 
-let open = $state(false);
+/** An approval opens at once: what is asked and why, with Allow and Deny, never only a link (owner, 2026-12-07). */
+const opensAtOnce = (w: Wait | null) => w !== null && inline(w.need) === "approval";
+// svelte-ignore state_referenced_locally
+let open = $state(opensAtOnce(wait));
+// svelte-ignore state_referenced_locally
+if (open) onopen(true);
 /**
  * What the row draws: what waits, or, in an open row, what waited until its
  * answer is told, so the box that took the press keeps its place and focus.

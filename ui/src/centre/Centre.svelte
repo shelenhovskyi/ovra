@@ -184,6 +184,8 @@ const headingId = `centre-title-${++centres}`;
     flex: 1;
     flex-direction: column;
     min-height: 0;
+    /* Room under the last line: the conversation's end reads as its end, not cut off by the reply box (owner, 2026-12-07). */
+    padding-bottom: var(--sp-6);
     overflow-x: hidden;
     overflow-y: auto;
   }

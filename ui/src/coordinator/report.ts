@@ -146,18 +146,47 @@ export function reportView(
   return { lead, rows, working: [...working] };
 }
 
-/** What the reports since `since` (ms) came to, for "While you were away": "2 done, 1 failed"; null for none. */
-export function sinceWords(entries: readonly CoordinatorEntry[], since: number): string | null {
-  const tally: Record<Group, number> = { needs: 0, failed: 0, done: 0 };
-  let any = false;
+/**
+ * What came of the tasks the reports since `since` (ms) name, for "While you
+ * were away": each task once, as its latest report says, done and failed
+ * ones only. What waits for the person is the rows of what waits, under this
+ * line, as it waits now: a count of old reports would say "4 need you" over
+ * one row.
+ */
+export function sinceItems(entries: readonly CoordinatorEntry[], since: number): ReportItem[] {
+  const latest = new Map<SessionId, ReportItem>();
   for (const entry of entries) {
     if (entry.kind !== "report" || entry.at_ms < since) continue;
     for (const item of entry.items) {
-      tally[groupOf(item.outcome)]++;
-      any = true;
+      latest.delete(item.session);
+      latest.set(item.session, item);
     }
   }
-  return any ? counts(tally) : null;
+  return [...latest.values()]
+    .filter((item) => groupOf(item.outcome) !== "needs")
+    .sort((a, b) => ORDER.indexOf(groupOf(a.outcome)) - ORDER.indexOf(groupOf(b.outcome)));
+}
+
+/** `items` (from `sinceItems`) counted: "2 done, 1 failed"; null for none. */
+export function sinceWords(items: readonly ReportItem[]): string | null {
+  const tally: Record<Group, number> = { needs: 0, failed: 0, done: 0 };
+  for (const item of items) tally[groupOf(item.outcome)]++;
+  return items.length > 0 ? counts(tally) : null;
+}
+
+/** The row word of a report item, as the task list says it. */
+export function itemWord(item: ReportItem): Word {
+  return outcomeWord(item.outcome);
+}
+
+/** The first sentence of what a task's lead last said: one line of outcome under its title. */
+export function outcomeLine(text: string | undefined): string | null {
+  const flat = text
+    ?.replace(/[`*_#>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!flat) return null;
+  return /^(.+?[.!?])(?:\s|$)/.exec(flat)?.[1] ?? flat;
 }
 
 /**

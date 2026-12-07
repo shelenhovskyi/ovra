@@ -863,7 +863,22 @@ it("says what came while the person was away from Ovra itself, from when they la
         id: 2,
         at_ms: now - 3_600_000,
         kind: "report",
-        items: [{ task: "t9", session: "gone", outcome: { state: "done", decided: "approved" } }],
+        items: [
+          {
+            task: "t9",
+            session: "gone",
+            outcome: { state: "done", decided: "approved" },
+            text: "Login fixed. Tests pass.",
+          },
+          { task: "t8", session: "asks", outcome: { state: "question" }, text: "Which one?" },
+        ],
+      },
+      // The same task asking again: counted once, and only in the rows of what waits.
+      {
+        id: 3,
+        at_ms: now - 1_800_000,
+        kind: "report",
+        items: [{ task: "t8", session: "asks", outcome: { state: "question" } }],
       },
     ],
   });
@@ -871,9 +886,12 @@ it("says what came while the person was away from Ovra itself, from when they la
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
-  expect(target.querySelector("[data-testid=coordinator-waits]")?.textContent).toContain(
-    "While you were away (9 hours): 1 done.",
-  );
+  const waits = target.querySelector("[data-testid=coordinator-waits]")?.textContent ?? "";
+  expect(waits).toContain("While you were away (9 hours): 1 done.");
+  expect(waits).not.toContain("need");
+  // Each task done meanwhile with its one line of outcome.
+  expect(target.querySelector("[data-testid=coordinator-away]")?.textContent).toContain("Login fixed.");
+  expect(target.querySelector("[data-testid=coordinator-away]")?.textContent).not.toContain("Tests pass.");
 });
 
 it("says each change of the plan in the conversation, and Change opens the plan", async () => {
