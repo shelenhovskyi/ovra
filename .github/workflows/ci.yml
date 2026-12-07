@@ -127,6 +127,15 @@ jobs:
           # Ubuntu 24.04 confines unprivileged user namespaces with AppArmor:
           # bwrap gets one without rights and cannot even set up loopback.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Defender scans every process start; tests that run git ~50 times
+      # came near the 3 s kill. The runner is thrown away after the job
+      # (owner, 2026-12-07: CI only, never Ovra itself).
+      - name: Defender skips the build (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $git = Split-Path -Parent (Split-Path -Parent (Get-Command git).Source)
+          Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, "$env:USERPROFILE\.cargo", $env:TEMP, $git
       - run: pnpm install --frozen-lockfile
       - name: Build app (UI + Tauri, no installers)
         run: pnpm exec tauri build --no-bundle
