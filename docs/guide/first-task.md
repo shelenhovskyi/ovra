@@ -49,7 +49,7 @@ message. Up brings back earlier commands.
 
 The Coordinator answers quick questions itself. For work, it starts a task:
 the task shows up in the list, and the conversation says it started. A
-bigger task is split into **parts** that work at the same time, each in its
+bigger task is split among **agents** that work at the same time, each in its
 own copy of the project. [How a task runs](task-modes.md) has the details.
 
 A task that answered while you were elsewhere has a dot on its icon in the
@@ -58,7 +58,7 @@ marks where the replies you have not read begin.
 
 ## 4. Answer what it asks
 
-Parts never ask you directly: they ask the Coordinator, which answers what
+Agents never ask you directly: they ask the Coordinator, which answers what
 it can. When something truly needs you, the task moves to **Needs you** at
 the top of the list and the title bar counts it. **Next** (Cmd+J, Ctrl+J;
 Alt+J in a browser) takes you to the next thing that waits.
@@ -93,7 +93,7 @@ it left for you. Under it is one bar:
 - **Ask for changes** sends the agent back with your note.
 - **Discard** drops the changes.
 
-By default Ovra keeps a finished part by itself when nothing about it needs
+By default Ovra keeps a finished agent's work by itself when nothing about it needs
 you (its check passed, no protected files, no clash); Undo takes it back.
 Settings > Agents > **Keep changes** switches to keeping each one yourself.
 [Keep, Discard and Undo](keep-and-undo.md) says what each choice does to

@@ -9,11 +9,11 @@ const adr = (id: string): string => `${base}docs/adr/${id}/`;
 const today = [
   {
     title: "A Coordinator per project",
-    body: "Tell it what you want. It answers quick questions itself, starts tasks, splits big ones into parts, answers the parts' questions and asks you only what it cannot decide.",
+    body: "Tell it what you want. It answers quick questions itself, starts tasks, splits big ones among agents, answers the agents' questions and asks you only what it cannot decide.",
   },
   {
-    title: "Parts in their own copies",
-    body: "Each part works in a git worktree in the project's .ovra-copies folder. Your files change only when you keep the result. Small tasks can run in your folder instead.",
+    title: "Agents in their own copies",
+    body: "Each agent works in a git worktree in the project's .ovra-copies folder. Your files change only when you keep the result. Small tasks can run in your folder instead.",
   },
   {
     title: "Needs you, in one place",
@@ -21,7 +21,7 @@ const today = [
   },
   {
     title: "Keep, Ask for changes, Discard",
-    body: "One bar under the task, with Show changes beside it and Undo after a Keep. A split task keeps all its parts at once; an optional check runs before Keep.",
+    body: "One bar under the task, with Show changes beside it and Undo after a Keep. A split task keeps all its agents' work at once; an optional check runs before Keep.",
   },
   {
     title: "Pace and agent templates",
@@ -41,7 +41,7 @@ const extras = [
   },
   { title: "Schedules", body: "Tasks that start at set times while Ovra runs." },
   { title: "Several repositories", body: "One task across up to three linked projects." },
-  { title: "Parts in the cloud", body: "A part runs as a Claude cloud session and comes back into its copy." },
+  { title: "Agents in the cloud", body: "An agent runs as a Claude cloud session and comes back into its copy." },
   { title: "Over SSH", body: "Projects on another machine, with the core running there." },
 ];
 
@@ -77,7 +77,7 @@ const phases = [
   {
     title: "Agents and orchestration",
     state: "done",
-    body: "Claude sessions, the Coordinator, parts in copies, Needs you, Reviews, agent templates and Pace.",
+    body: "Claude sessions, the Coordinator, agents in copies, Needs you, Reviews, agent templates and Pace.",
   },
   {
     title: "Security",
@@ -103,7 +103,7 @@ const stateLabel: Record<string, string> = { done: "Done", now: "In progress", n
     <span class="pill"><span class="dot" aria-hidden="true"></span>Pre-alpha, in active development</span>
     <h1>You set the task. Agents do the rest.</h1>
     <p class="sub">
-      Ovra is an agent-first IDE. Tell a project's Coordinator what you want; it splits the work into parts, runs them
+      Ovra is an agent-first IDE. Tell a project's Coordinator what you want; it splits the work among agents, runs them
       in their own copies, answers their questions and brings you one result to keep. A Rust core, a Svelte 5 UI and a
       thin Tauri 2 shell.
     </p>
@@ -177,7 +177,7 @@ const stateLabel: Record<string, string> = { done: "Done", now: "In progress", n
         src={shot("review")}
         width="1440"
         height="900"
-        alt="A split task whose parts are ready, with the decision bar under it and the changes open in the side panel."
+        alt="A split task whose agents are ready, with the decision bar under it and the changes open in the side panel."
       />
     </figure>
   </section>
@@ -186,7 +186,7 @@ const stateLabel: Record<string, string> = { done: "Done", now: "In progress", n
     <div>
       <h2>A light IDE beside the work</h2>
       <p>
-        A rail of icons on the window's edge opens the side panel: the task's Parts, Changes, Commands, Preview, Logs,
+        A rail of icons on the window's edge opens the side panel: the task's Agents, Changes, Commands, Preview, Logs,
         Data and Activity, then the project's Files with an editor and language servers, Git and Terminal. Shortcuts match physical keys, so they work on any keyboard layout.
       </p>
     </div>

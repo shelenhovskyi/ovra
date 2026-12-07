@@ -5,8 +5,12 @@
   headless mode, or a test.
 - **Frame** - one JSON message on a transport (request, result, error or event).
 - **Headless mode** - core + UI served by `ovra-daemon` to a regular browser.
-- **Coordinator** - the agent per project that answers, splits a task into
-  parts, follows them and asks the person only what it must (ADR 0027, 0028).
+- **Coordinator** - the agent per project that answers, splits a task among
+  agents, follows them and asks the person only what it must (ADR 0027, 0028).
+- **Agent (of a task)** - one of the agents a task's Coordinator started, in
+  its own copy; the side tab **Agents** lists them. The person never reads
+  "part", "worker" or "subtask" for it (code and Ovra's notes to agents still
+  say worker); Claude's in-process helpers stay "subagents".
 - **Subagent** - an agent working in its own git worktree and sandbox.
 - **Direct mode** - one agent works in the project's main checkout; its
   changes are reviewed as a diff against a baseline snapshot (ADR 0005).
@@ -51,7 +55,7 @@ word budget.
 | task (the unit of work)             | `session`, `sessions`                                                     |
 | Separate copy                       | `worktree`, `own copy`                                                    |
 | In this folder                      | `One agent, here`, direct mode                                            |
-| Split into parts                    | `Plan and split`                                                          |
+| Split among agents                  | `Plan and split`                                                          |
 | Research                            | `Research session`                                                        |
 | Working                             | In progress                                                               |
 | Needs you                           | `Needs approval`, `Waiting on you`, `Approvals (1 waiting)`               |
@@ -110,7 +114,7 @@ check it yet. Merging the two tables is a follow-up.
 | Wants approval (status)                                                                 | Needs approval, Needs you as a status                              |
 | Ready for review (status)                                                               | Ready, Done as a status                                            |
 | Check failed (status)                                                                   | Failed, for a check that failed before review                      |
-| Setup failed (status: a part's copy could not be set up)                                | Stopped, Failed                                                    |
+| Setup failed (status: an agent's copy could not be set up)                              | Stopped, Failed                                                    |
 | Kept (status)                                                                           | Done, Approved, Merged                                             |
 | Discarded (status)                                                                      | Rejected, Done                                                     |
 | No changes (status: finished its turn with nothing to review)                           | Done, Stopped                                                      |

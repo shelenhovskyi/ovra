@@ -105,7 +105,7 @@ and reviews and lands two unrelated results.
 
 ## Not done (later, each its own step)
 
-- "Split into parts" across repositories (coordinator reading every
+- "Split among agents" across repositories (coordinator reading every
   checkout, workers each with all copies), and "In this folder" across
   main checkouts (one direct-writer lock and baseline per repository).
 - Repositories nested in one project folder (a folder holding `frontend/`

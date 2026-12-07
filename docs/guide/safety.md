@@ -20,7 +20,7 @@ copy: **Edit files** (edits its copy, asks before commands) and **Work
 alone** (edits its copy and runs commands in the sandbox). Without a
 working sandbox, a task left at either is decided as at Auto.
 
-A task's parts use its level, or less where their role allows less. A new
+A task's agents use its level, or less where their role allows less. A new
 level holds at once. A running agent that has to start differently for it
 (out of the sandbox, say) starts again with its next message, in the same
 conversation. A task shows its level in its header when it differs from the

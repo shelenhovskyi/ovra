@@ -103,5 +103,5 @@ every morning. Today the person must start each run themselves.
 - Other events (a review asked of me, a release); other remotes than
   `origin`; an own-copy run that starts from the failed pull request's
   branch (after "task after task" lands).
-- A coordinator ("Split into parts") or a direct session on a schedule.
+- A coordinator ("Split among agents") or a direct session on a schedule.
 - `@` context in a scheduled prompt.

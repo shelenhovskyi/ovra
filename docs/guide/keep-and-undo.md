@@ -7,14 +7,14 @@ for you, and one bar under it waits for one of three answers: **Keep**,
 diff in the side panel; for a big change the bar counts the files you
 read.
 
-A task the Coordinator split into parts has one bar for all of them:
-**Keep all N** keeps the parts in order and merges what they both changed;
-Discard drops every open part.
+A task the Coordinator split among agents has one bar for all of them:
+**Keep all N** keeps the agents' work in order and merges what they both changed;
+Discard drops every open agent's work.
 
 ## Ovra keeps by itself
 
 By default (Settings > Agents > **Keep changes**: Automatically) Ovra keeps
-a finished part as your Keep would, without a commit, when nothing about it
+a finished agent's work as your Keep would, without a commit, when nothing about it
 needs you: its agent asked for review, the project's check passed if there
 is one, no protected files or git settings changed, no tests were deleted
 or weakened, and nothing clashes with your project. Anything else waits for
@@ -22,7 +22,7 @@ you, and the bar says why. Undo takes an automatic keep back like your own.
 Choose **After I review them** to keep each one yourself.
 
 An optional **check before Keep** runs your project's check
-(`.ovra/check.json`) or a checker agent on each ready part. When it fails,
+(`.ovra/check.json`) or a checker agent on each ready agent's work. When it fails,
 the bar offers **Ask the agent to fix it** first and **Keep anyway**.
 
 ## What each answer does
@@ -56,7 +56,7 @@ installed or a request it sent.
   press Go back to here to undo the agent's changes since that message.
   Your own edits are kept. **Undo go back** takes it back.
 - **Part of a file**: in Changes, a file with several changed parts lets
-  you keep, discard or comment on each part on its own.
+  you keep, discard or comment on each agent's work on its own.
 - **In the editor**: while a task In my folder waits for review, each
   changed part of a file shows a line with **Keep** and **Undo**.
 

@@ -92,7 +92,7 @@ kept the result. Everything else is just in time.
   comes back only as a problem card.
 - Hints are shown once, then live under Help > How Ovra works.
 - Start is disabled with a reason before a known failure (signed out, no git
-  for Split into parts), instead of failing after the press.
+  for Split among agents), instead of failing after the press.
 
 ### Claude check copy
 

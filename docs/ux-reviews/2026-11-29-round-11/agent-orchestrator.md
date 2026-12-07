@@ -16,7 +16,7 @@ used `--claude` with a copy of `edit_allowed.jsonl` whose answer ends in
 ## Summary
 
 Andrii can start an "In this folder" task, a "Separate copy" task and a
-"Split into parts" task within 4 s, clear every approval from the keyboard
+"Split among agents" task within 4 s, clear every approval from the keyboard
 (Alt+Shift+A, then Y) and keep or discard a single copy from inside the task
 in one click. The worst problems are about trusting the list. A separate-copy
 task is drawn as a fourth worker of the split task. Two tasks that touch the
@@ -33,7 +33,7 @@ which rows really need him.
 - **Area:** ui/src/agents (AgentsPanel.svelte, `li class:worker`; rows.ts)
 - **Steps:** 1. In Tasks, start "Fix the typo in README" (In this folder).
   2. **+** (New task), start "Write the notes in a copy" (Separate copy).
-  3. **+**, start "Write the notes, split" (Split into parts).
+  3. **+**, start "Write the notes, split" (Split among agents).
 - **Expected:** Three top-level tasks, each at the list's left edge. Only
   docs, tests and lint are indented under "Write the notes, split".
 - **Actual:** "Write the notes in a copy" is indented 20 px (x=36, like the
@@ -193,7 +193,7 @@ which rows really need him.
 ### ORCH-8 minor: a split task whose workers are still working shows the "done" glyph
 
 - **Area:** ui/src/agents (rows.ts, `glyph`)
-- **Steps:** Start "Split into parts" and watch its row while the workers
+- **Steps:** Start "Split among agents" and watch its row while the workers
   run or wait.
 - **Expected:** The task's glyph shows working (or needs you, when a worker
   waits).

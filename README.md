@@ -19,9 +19,9 @@ think.
 - **One window, every project.** Each open project is a block in the task
   list, and its **Coordinator** comes first. Tell the Coordinator what you
   want (Cmd+N or Ctrl+N from anywhere). It answers quick questions itself,
-  starts tasks, splits big ones into **parts**, follows them, answers their
+  starts tasks, splits big ones among **agents**, follows them, answers their
   questions and asks you only what it cannot decide.
-- **Parts work in their own copies.** Each part gets a git worktree in the
+- **Agents work in their own copies.** Each agent gets a git worktree in the
   project's `.ovra-copies/` folder, so your files change only when you keep
   the result. A small task can also run **In my folder**, with one agent
   and no copy.
@@ -30,7 +30,7 @@ think.
   Ctrl+J) walks you through it.
 - **Reviews** are one bar under the task: **Keep**, **Ask for changes** or
   **Discard**, with Show changes beside them and Undo after a Keep. A split
-  task keeps all its parts at once. An optional check (your tests, or a
+  task keeps all its agents' work at once. An optional check (your tests, or a
   second agent) runs before Keep.
 - **Git in your words.** "Commit and push" or "merge feature into dev":
   Ovra makes the commit, the merge commit and the push with your git, so
@@ -60,7 +60,7 @@ think.
   to a dev server through your own cloudflared or ngrok (for webhooks and
   phones; asks you first, Stop in Preview), and the iOS
   simulator on a Mac with Xcode (tap and type, logs, crash reports,
-  device settings, Instruments profiles, and Xcode's own tools). A part
+  device settings, Instruments profiles, and Xcode's own tools). An agent
   can chain these tools in one short Python script and get back only the
   summary; each call is checked and logged as if made
   on its own.
@@ -74,7 +74,7 @@ think.
   network (answer requests and reply from your phone), extensions
   (formatters, linters, language servers, file screens, background
   helpers), scheduled tasks, tasks across several repositories, several
-  attempts at one task, parts in Claude's cloud, and projects on other
+  attempts at one task, agents in Claude's cloud, and projects on other
   machines over SSH.
 
 Agents run through tools you install and sign in to yourself: the

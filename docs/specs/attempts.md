@@ -44,4 +44,4 @@ which is which.
 - One snapshot for all attempts: each takes its own when it starts, a
   moment apart; a file saved in between is in the later ones only.
 - Comparing attempts side by side, or a summary of how they differ.
-- A coordinator ("Split into parts") with attempts.
+- A coordinator ("Split among agents") with attempts.
