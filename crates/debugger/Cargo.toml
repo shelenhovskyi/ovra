@@ -1,0 +1,19 @@
+[package]
+name = "ovra-debugger"
+description = "Debug adapters for agents, spoken to over DAP on their stdio (implements ovra_core::services::Debuggers)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+ovra-core.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+[lints]
+workspace = true

@@ -235,6 +235,7 @@ async fn serve() -> anyhow::Result<()> {
         .simulators(simulators(&args))
         .databases(Arc::new(ovra_db::PersonDatabases))
         .tunnels(tunnels.clone())
+        .debuggers(Arc::new(ovra_debugger::Adapters::new()))
         .remote(remote)
         .build();
     // Work the last run left mid-turn goes on by itself.

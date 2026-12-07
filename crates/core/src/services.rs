@@ -642,6 +642,37 @@ pub trait Containers: Send + Sync + Debug {
     fn watch(&self, root: &Path, sink: Arc<dyn ContainerSink>) -> Result<()>;
 }
 
+/// What a debug adapter tells Ovra (`docs/specs/debugger.md`).
+pub trait DebugSink: Send + Sync {
+    /// An event, such as `stopped`, `output` or `terminated`, with its body.
+    fn event(&self, event: &str, body: serde_json::Value);
+    /// The adapter ended or closed its output; `stderr` is the end of what
+    /// it wrote there. Called once, last.
+    fn ended(&self, stderr: String);
+}
+
+/// Debug adapters Ovra runs for agents, spoken to over the Debug Adapter
+/// Protocol on their stdio (`docs/specs/debugger.md`; implemented by
+/// `ovra-debugger`). The core decides the line and sends each request; this
+/// only runs the adapter and frames its messages. Requests the adapter
+/// makes of Ovra (`runInTerminal`, `startDebugging`) are refused here.
+pub trait Debuggers: Send + Sync + Debug {
+    /// Starts the adapter `line` as it is (already in the sandbox when it
+    /// must be) as debug session `id`; `sink` gets what it says.
+    fn start(&self, id: &str, line: CommandLine, sink: Arc<dyn DebugSink>) -> Result<()>;
+    /// Sends request `command` with `arguments` to session `id`: the
+    /// response's body, or `bad_request` with the adapter's message when it
+    /// refused, `not_found` when the session ended first.
+    fn request(
+        &self,
+        id: &str,
+        command: &str,
+        arguments: serde_json::Value,
+    ) -> BoxFuture<'static, Result<serde_json::Value>>;
+    /// Ends the adapter and all it started; the sink's `ended` follows.
+    fn stop(&self, id: &str);
+}
+
 /// Commands Ovra runs for agents outside their process, each with its
 /// output in a log file (`docs/specs/long-runs.md`; implemented by
 /// `ovra-pty`). The core decides and wraps the command; this only runs it.
@@ -3782,6 +3813,22 @@ impl LongRuns for Unavailable {
     }
     fn read_at(&self, _: &Path, _: u64, _: usize) -> Result<Vec<u8>> {
         self.err()
+    }
+    fn stop(&self, _: &str) {}
+}
+
+impl Debuggers for Unavailable {
+    fn start(&self, _: &str, _: CommandLine, _: Arc<dyn DebugSink>) -> Result<()> {
+        self.err()
+    }
+    fn request(
+        &self,
+        _: &str,
+        _: &str,
+        _: serde_json::Value,
+    ) -> BoxFuture<'static, Result<serde_json::Value>> {
+        let err = self.err();
+        Box::pin(async move { err })
     }
     fn stop(&self, _: &str) {}
 }

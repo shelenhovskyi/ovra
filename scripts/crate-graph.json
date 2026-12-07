@@ -26,6 +26,7 @@
     "ovra-simulator": ["ovra-core"],
     "ovra-db": ["ovra-core"],
     "ovra-tunnel": ["ovra-core"],
+    "ovra-debugger": ["ovra-core"],
     "ovra-remote": ["ovra-core", "ovra-transport"],
     "ovra-ssh": ["ovra-core", "ovra-transport"],
     "ovra-acp-client": ["ovra-core"],
@@ -54,6 +55,7 @@
       "ovra-simulator",
       "ovra-db",
       "ovra-tunnel",
+      "ovra-debugger",
       "ovra-remote",
       "ovra-ssh"
     ],
@@ -81,6 +83,7 @@
       "ovra-simulator",
       "ovra-db",
       "ovra-tunnel",
+      "ovra-debugger",
       "ovra-remote",
       "ovra-ssh"
     ]
@@ -110,6 +113,7 @@
     "ovra-ext-host": ["tauri", "wry", "axum", "hyper", "tokio-tungstenite"],
     "ovra-db": ["tauri", "wry", "axum", "hyper", "tokio-tungstenite"],
     "ovra-tunnel": ["tauri", "wry", "axum", "hyper", "tokio-tungstenite"],
+    "ovra-debugger": ["tauri", "wry", "axum", "hyper", "tokio-tungstenite"],
     "ovra-acp-client": ["tauri", "wry", "axum", "hyper", "tokio-tungstenite"],
     "ovra-remote": ["tauri", "wry"],
     "ovra-ssh": ["tauri", "wry", "axum", "hyper", "tokio-tungstenite"]

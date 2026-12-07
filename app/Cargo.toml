@@ -33,6 +33,7 @@ ovra-ext-host.workspace = true
 ovra-simulator.workspace = true
 ovra-db.workspace = true
 ovra-tunnel.workspace = true
+ovra-debugger.workspace = true
 ovra-pty.workspace = true
 ovra-remote.workspace = true
 ovra-ssh.workspace = true

@@ -3610,6 +3610,7 @@ dependencies = [
  "ovra-browser",
  "ovra-core",
  "ovra-db",
+ "ovra-debugger",
  "ovra-ext-host",
  "ovra-forge",
  "ovra-fs-index",
@@ -3688,6 +3689,7 @@ dependencies = [
  "ovra-browser",
  "ovra-core",
  "ovra-db",
+ "ovra-debugger",
  "ovra-ext-host",
  "ovra-forge",
  "ovra-fs-index",
@@ -3730,6 +3732,15 @@ dependencies = [
  "tempfile",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "ovra-debugger"
+version = "0.1.0"
+dependencies = [
+ "ovra-core",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
