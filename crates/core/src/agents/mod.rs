@@ -11,6 +11,7 @@ pub(crate) mod background;
 mod blocked;
 pub(crate) mod claude_deny;
 mod crossing;
+pub(crate) mod debug;
 pub(crate) mod edit;
 mod from_terminal;
 pub(crate) mod grants;
@@ -2073,6 +2074,7 @@ impl AgentHost {
                     crate::browser::session_ended(&core, &self.session);
                     // An ended agent drives its terminals no more.
                     term_tools::session_stopped(&core, &self.session);
+                    debug::session_stopped(&core, &self.session);
                 }
                 if stopped {
                     long_runs::session_stopped(&core, &self.session);

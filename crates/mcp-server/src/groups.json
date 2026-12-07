@@ -67,5 +67,10 @@
     "name": "desktop",
     "prefix": "desktop_",
     "about": "Run and use a desktop app you build (Electron, WebView2, Mac): launch, click, type, screenshot."
+  },
+  {
+    "name": "debugger",
+    "prefix": "debug_",
+    "about": "Debug a program: breakpoints, stepping, its stack and values."
   }
 ]

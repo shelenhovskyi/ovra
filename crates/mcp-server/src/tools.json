@@ -2563,5 +2563,144 @@
       "required": ["app"],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "debug_start",
+    "group": "debugger",
+    "description": "Debug a Python script, `python -m module`, pytest or a built program (lldb-dap) under the person's debugger, decided as Bash would; answers when it first stops or ends (60 s).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "One program and its arguments; no pipes, `&&` or `$`."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "What you look for in a few words."
+        },
+        "breakpoints": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "condition": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            },
+            "required": ["file", "line"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["command", "description"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "debug_break",
+    "group": "debugger",
+    "description": "Place or remove a breakpoint in the program you debug.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Relative to your folder."
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "condition": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Stop only when this is true."
+        },
+        "remove": {
+          "type": "boolean"
+        }
+      },
+      "required": ["file", "line"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "debug_continue",
+    "group": "debugger",
+    "description": "Run the stopped program on, or one step; answers when it stops or ends (60 s).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "step": {
+          "type": "string",
+          "enum": ["over", "into", "out"]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "debug_stack",
+    "group": "debugger",
+    "description": "The stopped thread's frames and the top frame's locals.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "thread": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "debug_eval",
+    "group": "debugger",
+    "description": "Evaluate an expression in a frame of the stopped program (0: the top).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expression": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "frame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 19
+        }
+      },
+      "required": ["expression"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "debug_stop",
+    "group": "debugger",
+    "description": "End the program you debug and its debugger.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
   }
 ]

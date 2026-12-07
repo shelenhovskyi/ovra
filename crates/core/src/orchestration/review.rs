@@ -348,6 +348,7 @@ async fn clean_up(core: &Core, project: ProjectId, session: SessionId) {
     if ended {
         agents::long_runs::session_stopped(core, &session);
         agents::term_tools::session_stopped(core, &session);
+        agents::debug::session_stopped(core, &session);
     }
     super::tasks::clean_up(core, &project).await;
     super::copies::drop_built(core, &session);
