@@ -19,6 +19,10 @@ import { gesture, onScreen, pressed, STILL, shownDevice, TEXT_FLUSH, typed } fro
 let { status, project, onchanged }: { status: SimulatorStatus; project: string | null; onchanged: () => void } =
   $props();
 
+/** How the phone takes the pointer and the keys: said by screen readers and in the device name's tooltip. */
+const TOUCH_HINT = "Click to tap, drag to swipe, type to enter text";
+const uid = $props.id();
+const hintId = `${uid}-hint`;
 const { transport } = useOvra();
 const device = $derived(shownDevice(status));
 /** The shown simulator's id: a string, so a new status saying the same keeps the screen and its refresh. */
@@ -294,14 +298,16 @@ $effect(() => () => {
 
 <div class="sim" data-testid="simulator">
   {#if device}
-    <!-- An application: it takes clicks, drags and keys like the phone it shows. -->
+    <!-- An application: it takes clicks, drags and keys like the phone it shows. No native tooltip on it:
+         it fills the side, so one showed on every rest of the pointer and stayed over the list's
+         floating conversation (owner, 2026-12-07); the hint is the device name's tooltip. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
       class="stage"
       role="application"
       aria-label="{device.name} screen"
       aria-roledescription="simulator"
-      title={status.touch ? "Click to tap, drag to swipe, type to enter text" : undefined}
+      aria-describedby={status.touch ? hintId : undefined}
       tabindex={screen && status.touch ? 0 : -1}
       data-testid="simulator-stage"
       bind:clientWidth={stageWidth}
@@ -319,6 +325,7 @@ $effect(() => () => {
       onkeydown={key}
       data-page-keys="a"
     >
+      {#if status.touch}<span id={hintId} class="visually-hidden">{TOUCH_HINT}</span>{/if}
       {#if screen}
         <img
           bind:this={shown}
@@ -336,7 +343,7 @@ $effect(() => () => {
       {/if}
     </div>
     <div class="row">
-      <span class="name" title={device.runtime}>{device.name}</span>
+      <span class="name" title={status.touch ? `${device.runtime}\n${TOUCH_HINT}` : device.runtime}>{device.name}</span>
       <span class="spacer"></span>
       {#if status.touch}<button type="button" class="btn quiet sm" onclick={() => void send({ kind: "home" })}>Home</button>{/if}
       {#if !shared && project}<button

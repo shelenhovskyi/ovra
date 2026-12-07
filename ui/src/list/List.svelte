@@ -317,6 +317,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
         {now}
         {stop}
         head={several}
+        {rail}
         folded={several && blocks.isFolded(project.id) && openIn !== project.id}
         onopen={(id) => void open(id)}
         onmenu={menu}

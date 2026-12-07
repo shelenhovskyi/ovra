@@ -279,3 +279,21 @@ it("sends a click as one tap and puts a finger down only for a long press", asyn
   await vi.advanceTimersByTimeAsync(0);
   expect(inputs.slice(1).map((i) => `${i.kind} ${i.phase}`)).toEqual(["touch down", "touch up"]);
 });
+
+it("puts no native tooltip on the phone, which fills the side; the device name has the hint", async () => {
+  vi.useFakeTimers();
+  const transport: Transport = {
+    call: (() => Promise.resolve({ type: "simulator.frame", data: SCREENSHOT })) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  app = mount(TestHost, { target: document.body, props: { transport, workspace: new Workspace(), status: running() } });
+  await vi.advanceTimersByTimeAsync(0);
+  flushSync();
+  const stage = document.querySelector('[data-testid="simulator-stage"]');
+  expect(stage?.hasAttribute("title")).toBe(false);
+  const hint = document.getElementById(stage?.getAttribute("aria-describedby") ?? "");
+  expect(hint?.textContent).toBe("Click to tap, drag to swipe, type to enter text");
+  expect(document.querySelector(".sim .row .name")?.getAttribute("title")).toBe(
+    "iOS 18.2\nClick to tap, drag to swipe, type to enter text",
+  );
+});

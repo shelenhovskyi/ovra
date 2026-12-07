@@ -44,6 +44,7 @@ let {
   onheadmenu,
   coordinator = null,
   oncoordinator,
+  rail = false,
 }: {
   project: Project;
   /** The project's tasks, as the list draws them. */
@@ -67,6 +68,8 @@ let {
    */
   coordinator?: { open: boolean; text: string; fresh: boolean; title: string } | null;
   oncoordinator?: () => void;
+  /** The list is folded to its glyphs (List's `rail`). */
+  rail?: boolean;
 } = $props();
 
 const { transport, workspace } = useOvra();
@@ -305,8 +308,12 @@ $effect(() => {
           data-row="done:{project.id}"
           tabindex="-1"
           aria-expanded={doneOpen}
+          title={rail ? `${doneOpen ? "Hide" : "Show"} ${done.length} done` : undefined}
           onclick={() => doneRows.toggle(project.id)}
-          ><span class="chevron" aria-hidden="true"><Icon name="chevron" small /></span><span class="count"
+          ><!-- Folded to glyphs, a lone chevron said nothing (owner, 2026-12-07): the rail shows how many are done instead. -->{#if rail}<span
+              class="num"
+              aria-hidden="true">{done.length}</span
+            >{:else}<span class="chevron" aria-hidden="true"><Icon name="chevron" small /></span>{/if}<span class="count"
             >{done.length} done</span
           ></button
         >
@@ -464,6 +471,24 @@ $effect(() => {
   .done .chevron {
     justify-content: center;
     width: 14px;
+  }
+  /* The rail's count: where the chevron stands, a quiet pill as wide as a glyph. */
+  .num {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 2px;
+    color: var(--text-2);
+    font: 600 0.625rem / 1 var(--font);
+    font-variant-numeric: tabular-nums;
+    border-radius: var(--r-pill);
+    box-shadow: inset 0 0 0 1px var(--separator);
+  }
+  .done[aria-expanded="true"] .num {
+    color: var(--text);
+    background: var(--s3);
   }
   .fold[aria-expanded="false"] .chevron,
   .done[aria-expanded="false"] .chevron {

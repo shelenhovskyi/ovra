@@ -300,6 +300,26 @@ it("folds finished tasks into one N done row that opens in place and is remember
   expect(text("[data-row] .title")).toEqual(["Coordinator", "Fix the login form", "Write the notes"]);
 });
 
+it("folded to glyphs, the N done row shows its count, not a lone chevron", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the login form", { state: "working" });
+  core.addSession("p1", "Write the notes", { state: "stopped" });
+  core.addSession("p1", "Rename the loader", { state: "stopped" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace, rail: true } });
+  await settle();
+
+  const line = target.querySelector<HTMLElement>('[data-row="done:p1"]');
+  expect(line?.querySelector(".chevron")).toBeNull();
+  expect(line?.querySelector(".num")?.textContent).toBe("2");
+  expect(line?.getAttribute("title")).toBe("Show 2 done");
+  line?.click();
+  await settle();
+  expect(line?.getAttribute("title")).toBe("Hide 2 done");
+});
+
 it("shows a kept plan's ring on the Coordinator row, which opens the plan", async () => {
   const { memoryPage } = await import("../coordinator/memory/notes.svelte");
   const core = new FakeAgentCore();
