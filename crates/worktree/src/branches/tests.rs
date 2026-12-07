@@ -153,12 +153,18 @@ async fn conflicts_resolved_in_a_worktree_make_the_merge_commit() {
         ok(std::fs::remove_file(wt.join("a.txt")));
     }
     put(&wt, "a.txt", "dev and feature\n2\n3\n4\n5\n6\n");
-    // A name that would end an index record is never committed.
-    let snapshot = ok(w.snapshot(wt.clone()).await);
-    let mut bad = resolve(snapshot);
-    bad.paths = vec![ok(RelPath::parse("a.txt\nb.txt"))];
-    let refused = w.commit_resolved(root.clone(), bad).await;
-    assert_eq!(refused.map_err(|e| e.code), Err(ErrorCode::Conflict));
+    // A name that would end an index record is never committed. Windows
+    // refuses it already as a path.
+    match RelPath::parse("a.txt\nb.txt") {
+        Ok(name) => {
+            let snapshot = ok(w.snapshot(wt.clone()).await);
+            let mut bad = resolve(snapshot);
+            bad.paths = vec![name];
+            let refused = w.commit_resolved(root.clone(), bad).await;
+            assert_eq!(refused.map_err(|e| e.code), Err(ErrorCode::Conflict));
+        }
+        Err(e) => assert!(cfg!(windows), "{e:?}"),
+    }
     // A resolution never makes a file runnable.
     #[cfg(unix)]
     {
