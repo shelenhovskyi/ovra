@@ -87,14 +87,19 @@ worktree has it checked out, the merge is refused. Otherwise
 
 **Asking**: a merge only changes the person's local branch, and the old
 head stays in the audit line and git's reflog, so it is undone without
-loss. It goes ahead without a card at Work alone, Auto, Full access and
-Bypass; at Ask first and Edit files the person allows it on a card
+loss. A clean merge goes ahead without a card at Work alone, Auto, Full
+access and Bypass; at Ask first and Edit files the person allows it on a card
 ("Merge feature/x into dev", with the files a conflict touched). A merge
+whose files the agent resolved asks at every level but Bypass (owner,
+2026-12-07): those files reach the branch without review. A merge
 that changes a protected file (`crates/core/src/protected.rs`: startup
 scripts, hooks, tool settings) asks at every level but Bypass, and lists
 those files. File names with control or text-direction characters are
 refused. A resolved file keeps the merged tree's mode, and a link must
-keep its target. On a remote machine every merge asks. While a merge waits on conflicts, the
+keep its target. On a remote machine every merge asks. A project below its repository's top
+merges nothing: what a merge changes is read from the project's folder.
+When the person keeps the item while a merge waits on its conflicts,
+Ovra puts the merge's files back first. While a merge waits on conflicts, the
 worker cannot ask for review and the item cannot be kept.
 
 Every merge is a `branch_merged` line in the audit log, with the branch,

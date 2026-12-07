@@ -1418,7 +1418,8 @@ pub(super) async fn keep(
     // A part of a split task merges with what the project holds
     // now, only once Keep's own checks that write nothing passed.
     check_open(&entry)?;
-    no_merge_waits(&entry)?;
+    // The person's Keep wins over a merge left waiting on its conflicts.
+    let entry = super::merge::let_go(core, entry).await?;
     super::after::may_keep(core, &entry.session)?;
     // The check before Keep reads these changes (ADR 0033).
     if super::checker::running(&core.orchestration_state().lock(), id) {

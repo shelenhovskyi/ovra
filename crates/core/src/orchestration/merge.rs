@@ -104,7 +104,8 @@ async fn merge(core: &Core, caller: &ToolCaller, args: MergeArgs) -> Result<Merg
     match found.outcome {
         MergeOutcome::UpToDate => Ok(MergeDone::UpToDate),
         MergeOutcome::Commit(commit) => {
-            checked(core, caller, &from, &into, (&found.into, &commit), &[]).await?;
+            let heads = (found.into.as_str(), commit.as_str());
+            checked(core, caller, &entry, (&from, &into), heads, &[]).await?;
             land(core, &entry, &from, &into, &found.into, &commit).await?;
             Ok(MergeDone::Merged { commit })
         }
@@ -194,10 +195,20 @@ async fn resolved(
     };
     let commit = worktrees.commit_resolved(root, resolve).await?;
     let heads = (waiting.into_head.as_str(), commit.as_str());
-    checked(core, caller, from, into, heads, &waiting.paths).await?;
+    checked(core, caller, entry, (from, into), heads, &waiting.paths).await?;
     land(core, entry, from, into, &waiting.into_head, &commit).await?;
     put_back(core, entry, &waiting).await?;
     Ok(MergeDone::Merged { commit })
+}
+
+/// Puts back a merge that waits on its conflicts, when the person acts on
+/// the item first; the entry as it is after.
+pub(super) async fn let_go(core: &Core, entry: review::Entry) -> Result<review::Entry> {
+    let Some(waiting) = entry.merging.clone() else {
+        return Ok(entry);
+    };
+    put_back(core, &entry, &waiting).await?;
+    review::find(core, &entry.id)
 }
 
 /// The worktree's marked files back as they were, and the merge no longer
@@ -254,17 +265,17 @@ fn agents_branch(name: &str) -> bool {
 }
 
 /// What the merge commit `heads.1` changes on `into` (at `heads.0`): its
-/// file names must be safe for a card, and a protected file among them
-/// asks the person at every level but Bypass.
+/// file names must be safe for a card; a protected file among them, or
+/// files the agent `resolved`, ask the person at every level but Bypass.
 async fn checked(
     core: &Core,
     caller: &ToolCaller,
-    from: &str,
-    into: &str,
+    entry: &review::Entry,
+    (from, into): (&str, &str),
     heads: (&str, &str),
-    conflicts: &[String],
+    resolved: &[String],
 ) -> Result<()> {
-    let root = core.root(&caller.project)?;
+    let root = core.root(&entry.project)?;
     let (old, new) = (heads.0.to_owned(), heads.1.to_owned());
     let deltas = core.worktrees().diff(root, old, new).await?;
     let names = deltas
@@ -276,9 +287,24 @@ async fn checked(
         .filter(|d| crate::protected::changes(&d.path, d.from.as_deref()))
         .map(|d| d.path.clone())
         .collect();
-    let mut files = conflicts.to_vec();
-    files.extend(protected.iter().filter(|p| !conflicts.contains(p)).cloned());
-    allowed(core, caller, from, into, &files, !protected.is_empty()).await
+    let mut files = resolved.to_vec();
+    files.extend(protected.iter().filter(|p| !resolved.contains(p)).cloned());
+    // Files the agent wrote, or a protected one, reach the person's branch
+    // without review: those ask at every level but Bypass.
+    let ask = Ask {
+        protected: !protected.is_empty(),
+        always: !protected.is_empty() || !resolved.is_empty(),
+    };
+    allowed(core, caller, (from, into), &files, ask).await
+}
+
+/// Why a merge asks beyond its level.
+#[derive(Clone, Copy)]
+struct Ask {
+    /// It changes a protected file.
+    protected: bool,
+    /// Asks at every level but Bypass.
+    always: bool,
 }
 
 /// Goes on at the levels where nothing routine asks; at Ask first and
@@ -286,26 +312,24 @@ async fn checked(
 async fn allowed(
     core: &Core,
     caller: &ToolCaller,
-    from: &str,
-    into: &str,
+    (from, into): (&str, &str),
     files: &[String],
-    protected: bool,
+    ask: Ask,
 ) -> Result<()> {
     let access = core
         .sessions()
         .find(&caller.session, |s| s.info().access)
         .map_err(|_| conflict("the session ended"))?;
     // On a remote machine the person is not at the folder: every merge asks.
-    // A protected file (startup scripts, hooks, settings) asks unless at Bypass.
     let asks = core.on_remote_machine()
-        || (protected && access != Some(AccessLevel::Bypass))
+        || (ask.always && access != Some(AccessLevel::Bypass))
         || matches!(
             access,
             None | Some(AccessLevel::AskFirst | AccessLevel::EditFiles)
         );
     let tool = ToolRequest {
         name: MERGE_TOOL.to_owned(),
-        input: serde_json::json!({ "from": from, "into": into, "files": files, "protected": protected }),
+        input: serde_json::json!({ "from": from, "into": into, "files": files, "protected": ask.protected }),
         call: ToolCall::default(),
         written: None,
     };

@@ -125,7 +125,7 @@ async fn a_clean_merge_moves_the_branch_without_a_card_at_auto() {
 async fn conflicts_wait_in_the_worktree_until_the_worker_resolves_them() {
     // The merged tree: the project's files with markers in a.rs.
     let marked = "<<<<<<< dev\ndev\n=======\nfeature\n>>>>>>> feature\n";
-    let f = fx("work_alone", Vec::new()).await;
+    let f = fx("bypass", Vec::new()).await;
     let d1 = dev(&f);
     let tree = commit(&f, &[("a.rs", marked), ("f.rs", "f\n")]).await;
     lock(&f.wt.merge_outcomes).push_back(MergeOutcome::Conflicts {
@@ -241,7 +241,7 @@ async fn agents_branches_and_protected_conflicts_are_never_merged() {
 }
 
 #[tokio::test]
-async fn a_waiting_merge_holds_review_and_keep() {
+async fn a_waiting_merge_holds_review_but_not_the_persons_keep() {
     let marked = "<<<<<<< dev\ndev\n=======\nfeature\n>>>>>>> feature\n";
     let f = fx("work_alone", Vec::new()).await;
     let item = super::super::publish::tests::item(&f.core).await;
@@ -256,9 +256,18 @@ async fn a_waiting_merge_holds_review_and_keep() {
     assert_eq!(asked.map_err(|e| e.code), Err(ErrorCode::Conflict));
     let keep = json!({"method": "review.approve", "params": {
         "id": item.id, "commit": null, "fingerprint": item.fingerprint}});
+    // The person's Keep puts the merge's files back and keeps the work.
     let kept = call(&f.core, keep).await.map(|_| ()).map_err(|e| e.code);
-    assert_eq!(kept, Err(ErrorCode::Conflict));
-    assert!(lock(&f.wt.committed).is_empty());
+    assert_eq!(kept, Ok(()));
+    let root = std::path::PathBuf::from(super::super::publish::tests::ROOT);
+    let files = f.wt.files(root);
+    assert_eq!(
+        (
+            files.get("a.rs").map(String::as_str),
+            files.get("b.rs").map(String::as_str)
+        ),
+        (Some("one\n"), Some("two\n"))
+    );
 }
 
 #[tokio::test]
@@ -304,4 +313,35 @@ async fn denied(f: &Fx) -> crate::protocol::permissions::PermissionRequest {
     let done = merging.await.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(done.map_err(|e| e.code), Err(ErrorCode::Forbidden));
     request
+}
+
+#[tokio::test]
+async fn files_the_agent_resolved_ask_even_at_auto() {
+    let marked = "<<<<<<< dev\ndev\n=======\nfeature\n>>>>>>> feature\n";
+    let f = fx("auto", Vec::new()).await;
+    let tree = commit(&f, &[("a.rs", marked), ("f.rs", "f\n")]).await;
+    lock(&f.wt.merge_outcomes).push_back(MergeOutcome::Conflicts {
+        tree,
+        conflicts: vec!["a.rs".into()],
+        whole: Vec::new(),
+    });
+    assert!(merge(&f, false).await.is_ok());
+    f.wt.put(dir(), "a.rs", "dev and feature\n");
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let merging = tokio::spawn(async move { core.merge_branches(&worker(), args(true)).await });
+    let request = loop {
+        match crate::Core::next_event(&mut rx).await {
+            Some(Event::Permissions(PermissionsEvent::Requested(r))) => break *r,
+            Some(_) => {}
+            None => panic!("core closed"),
+        }
+    };
+    assert_eq!(request.input["files"], json!(["a.rs"]));
+    assert_eq!(request.input["protected"], json!(false));
+    let allow = json!({"method": "permissions.answer",
+        "params": {"id": request.id, "decision": "allow"}});
+    assert!(call(&f.core, allow).await.is_ok());
+    let done = merging.await.unwrap_or_else(|e| panic!("{e}"));
+    assert!(matches!(done, Ok(MergeDone::Merged { .. })), "{done:?}");
 }

@@ -191,3 +191,16 @@ async fn conflicts_resolved_in_a_worktree_make_the_merge_commit() {
     let refused = refused.map_err(|e| (e.code, e.message.contains("checked out in")));
     assert_eq!(refused, Err((ErrorCode::Conflict, true)));
 }
+
+#[tokio::test]
+async fn a_project_below_its_repositorys_top_merges_nothing() {
+    let repo = branches(false);
+    let sub = repo.root.join("sub");
+    ok(std::fs::create_dir_all(&sub));
+    let w = GitWorktrees::new();
+    let merged = w.merge_branches(sub, "dev".into(), "feature".into(), "Merge".into());
+    assert_eq!(
+        merged.await.map_err(|e| e.code).err(),
+        Some(ErrorCode::Conflict)
+    );
+}

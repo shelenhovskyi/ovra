@@ -54,6 +54,7 @@ pub(crate) fn merge(
     message: &str,
     stop: &AtomicBool,
 ) -> Result<BranchMerge> {
+    at_top(root)?;
     let ours = local(root, into)?;
     let theirs = branch(root, from)?;
     let done = |outcome| BranchMerge {
@@ -104,6 +105,7 @@ fn marked(text: &[u8]) -> bool {
 }
 
 pub(crate) fn commit_resolved(root: &Path, resolve: &Resolve, stop: &AtomicBool) -> Result<String> {
+    at_top(root)?;
     let Resolve {
         tree,
         resolved,
@@ -190,7 +192,19 @@ fn same(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// Ovra checks what a merge changes from the project's folder: one below
+/// its repository's top would miss files above it.
+fn at_top(root: &Path) -> Result<()> {
+    if git::dirs(root)?.prefix.is_empty() {
+        return Ok(());
+    }
+    Err(conflict(
+        "merging branches needs the project at the top of its repository",
+    ))
+}
+
 pub(crate) fn advance(root: &Path, branch: &str, old: &str, new: &str) -> Result<()> {
+    at_top(root)?;
     if local(root, branch)? != old {
         return Err(conflict(format!(
             "{branch} moved meanwhile; nothing changed"
