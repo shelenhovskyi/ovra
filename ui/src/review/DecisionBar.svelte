@@ -348,7 +348,8 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
 </script>
 
 <svelte:window bind:innerWidth={windowWidth} />
-{#if !working}
+<!-- Nothing to decide (a task that changed no files): no bar; the Changes tab says it once. -->
+{#if !working && review.items.length > 0}
 <div class="bar" class:compact data-testid="review-decision" bind:this={barEl} {@attach measure}>
   {#if open.length === 0}
     {#each partly as item (item.id)}

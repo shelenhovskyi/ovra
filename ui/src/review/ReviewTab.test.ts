@@ -53,6 +53,17 @@ const press = (code: string, extra: KeyboardEventInit) =>
   window.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true, ...extra }));
 
 describe("a task's Review tab", () => {
+  it("says once that a task changed no files: no decision bar under it", async () => {
+    const core = new FakeReviewCore();
+    const inbox = new ReviewInbox(core);
+    await inbox.show("p1");
+    const task = new OpenReview(inbox, "s1", () => [], new ReviewReads());
+    app = mount(TestHost, { target, props: { transport: core, review: task, workspace: new Workspace() } });
+    await settle();
+    expect(text("review-tab")).toContain("No changes to review.");
+    expect(target.querySelector("[data-testid=review-decision]")).toBeNull();
+  });
+
   it("shows no decision bar while the agent still works on the changes, and Keep's key does nothing", async () => {
     const sessions = { byId: new Map([["s1", { status: { state: "working" } }]]) } as unknown as AgentSessions;
     const { core } = await setup(review("r1"), { tab: false, sessions });
