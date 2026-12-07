@@ -99,7 +99,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # A hanging test must not hold a runner for hours. A cold Windows run
     # (no cache) took 40 min with every step passing, and lost its cache save.
-    timeout-minutes: 55
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -142,10 +142,11 @@ jobs:
       # nextest applies the per-test kill from .config/nextest.toml. The step
       # also builds the debug tests: on Windows without a cache that alone took
       # 10-16 min (2026-12-05). On Linux the checks job runs the same suite
-      # (`just test`), so this job only builds the app there.
+      # (`just test`), so this job only builds the app there. A cold macOS
+      # build of the tests ran past 25 min (2026-12-07); the tests take ~2.
       - name: Core tests
         if: runner.os != 'Linux'
-        timeout-minutes: 25
+        timeout-minutes: 40
         shell: bash
         env:
           NEXTEST_PROFILE: ci
@@ -164,7 +165,8 @@ jobs:
       # is verified on a Mac; the variable turns it on for these tests only.
       - name: macOS sandbox
         if: ${{ !cancelled() && runner.os == 'macOS' }}
-        timeout-minutes: 5
+        # Builds its own feature set first (about 4 min cold).
+        timeout-minutes: 12
         env:
           OVRA_MACOS_SANDBOX: try
         run: cargo nextest run -p ovra-security-tests --test attacks_macos
