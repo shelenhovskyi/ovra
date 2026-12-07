@@ -6,6 +6,7 @@
 // Coordinator's conversation keeps them in place. One instance per transport.
 
 import { SvelteMap } from "svelte/reactivity";
+import { consoleBlock } from "../agents/export";
 import type { CoreEvent, RunEnd, RunId, RunInfo, RunsAt } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 
@@ -137,6 +138,15 @@ export function endLine(end: RunEnd): string {
     case "not_run":
       return "Not run";
   }
+}
+
+/**
+ * A finished run as the person pastes it into a ticket: the command and its
+ * output in a console block, then how it ended (`Failed, exit 2 · 0.4 s`).
+ */
+export function runCopy(run: RunInfo): string {
+  const block = consoleBlock([`$ ${run.command}`, ...run.lines].join("\n"));
+  return run.state.state === "ended" ? `${block}\n${endLine(run.state.end)} · ${took(run.state.ms)}` : block;
 }
 
 /** A run's length for people: `0.4 s`, `38 s`, `2 min`. */

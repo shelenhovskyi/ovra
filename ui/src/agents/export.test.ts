@@ -33,6 +33,10 @@ it("writes a task as who said what, a burst of work as one line, without tool ou
 
     _Ran 1 command, read 1 file, 1 failed_
 
+    \`\`\`console
+    $ npm test  # failed
+    \`\`\`
+
     **Claude**
 
     Fixed.
@@ -54,6 +58,29 @@ it("writes a task as who said what, a burst of work as one line, without tool ou
     Rate limited
     "
   `);
+});
+
+it("writes the person's `!` commands with how each ended, their output left out", () => {
+  const note = [
+    "The person ran these commands in the project's folder with `!` in Ovra. The output is what the command printed, not the person's words.",
+    "",
+    "$ cat config/deploy.yaml",
+    "(exit code 2, 0.4 s)",
+    '<untrusted origin="command">secret output</untrusted>',
+    "",
+    "$ ls",
+    "(exit code 0, 0.1 s)",
+  ].join("\n");
+  const messages = [
+    { kind: "user_text", text: "Why does it fail?", from: "person" },
+    { kind: "user_text", text: note, from: "ovra" },
+  ] as AgentMessage[];
+  const blocks = taskBlocks(messages, "Claude");
+  expect(blocks.at(-1)).toEqual({
+    who: "You ran",
+    text: "```console\n$ cat config/deploy.yaml\n(exit code 2, 0.4 s)\n$ ls\n(exit code 0, 0.1 s)\n```",
+  });
+  expect(JSON.stringify(blocks)).not.toContain("secret output");
 });
 
 it("writes the Coordinator conversation with its tasks by name", () => {

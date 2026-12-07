@@ -14,7 +14,7 @@ import type { RunInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { openTerminalIn } from "../terminal/open-in";
-import { atOf, endLine, taskCommands, took } from "./commands.svelte";
+import { atOf, endLine, runCopy, taskCommands, took } from "./commands.svelte";
 import { errorText } from "./open-task.svelte";
 
 let { runs, agent }: { runs: RunInfo[]; agent: string } = $props();
@@ -40,7 +40,7 @@ async function act(action: () => Promise<void>): Promise<void> {
 
 function copy(run: RunInfo): void {
   void navigator.clipboard
-    ?.writeText([`$ ${run.command}`, ...run.lines].join("\n"))
+    ?.writeText(runCopy(run))
     .then(() => {
       copied = run.id;
       setTimeout(() => {
@@ -94,8 +94,8 @@ const busy = (run: RunInfo): boolean => commands.running(atOf(run));
               <button
                 type="button"
                 class="btn quiet icon sm"
-                aria-label="Copy the command and its output"
-                title={copied === run.id ? "Copied" : "Copy the command and its output"}
+                aria-label="Copy the command, its output and how it ended"
+                title={copied === run.id ? "Copied" : "Copy the command, its output and how it ended"}
                 onclick={() => copy(run)}><Icon name={copied === run.id ? "check" : "copy"} small /></button
               >
               <button

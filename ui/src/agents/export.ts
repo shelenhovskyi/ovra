@@ -1,11 +1,12 @@
 // A conversation as Markdown, to copy or save ("Copy as Markdown", "Save as
 // Markdown…" in More): who said what, in order, with the agents' answers as
 // they wrote them. A burst of work is one line in italics ("Edited 3 files,
-// ran 2 commands"), as in the conversation; tool output stays out.
+// ran 2 commands"), as in the conversation, with the commands it ran under it,
+// and the person's `!` commands with how each ended; tool output stays out.
 
 import type { AgentMessage, MessageFrom } from "../lib/protocol";
 import { isInterrupt, withoutEchoes } from "./errors";
-import { burstLabel, burstLine, bursts, entries, notesLabel } from "./steps";
+import { burstLabel, burstLine, bursts, entries, type Note, notesLabel, type Step } from "./steps";
 
 const FROM: Record<MessageFrom, string> = {
   person: "You",
@@ -42,11 +43,11 @@ export function taskBlocks(messages: AgentMessage[], agent: string): Said[] {
   const out: Said[] = [];
   for (const entry of bursts(entries(shown))) {
     if (entry.kind === "burst") {
-      out.push({ who: "", text: `_${burstLine(entry)}_` });
+      out.push({ who: "", text: `_${burstLine(entry)}_${ranBlock(entry.steps)}` });
       continue;
     }
     if (entry.kind === "steps") {
-      out.push({ who: "", text: `_${burstLabel(entry.steps)}_` });
+      out.push({ who: "", text: `_${burstLabel(entry.steps)}_${ranBlock(entry.steps)}` });
       continue;
     }
     if (entry.kind === "answer") {
@@ -54,7 +55,10 @@ export function taskBlocks(messages: AgentMessage[], agent: string): Said[] {
       continue;
     }
     if (entry.kind === "notes") {
-      out.push({ who: "", text: `_Ovra: ${notesLabel(entry.notes)}_` });
+      const yours = personRuns(entry.notes);
+      if (yours) out.push({ who: "You ran", text: yours });
+      const rest = entry.notes.filter((n) => !isRunsNote(n));
+      if (rest.length > 0) out.push({ who: "", text: `_Ovra: ${notesLabel(rest)}_` });
       continue;
     }
     const message = entry.message;
@@ -68,6 +72,40 @@ export function taskBlocks(messages: AgentMessage[], agent: string): Said[] {
     else if (message.kind === "cleared") out.push({ who: "", text: "---\n\n_New conversation._" });
   }
   return out;
+}
+
+/** A fence longer than any run of backticks in `text`. */
+function fence(text: string): string {
+  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
+  return "`".repeat(longest + 1);
+}
+
+/** `text` in a console block. */
+export function consoleBlock(text: string): string {
+  const f = fence(text);
+  return `${f}console\n${text}\n${f}`;
+}
+
+/** The commands an agent's steps ran, one `$` line each, `# failed` after one that failed; "" without any. */
+function ranBlock(steps: readonly Step[]): string {
+  const lines = steps.flatMap((s) => {
+    const use = s.use;
+    if (use?.call?.kind !== "execute") return [];
+    const command = (use.call.command ?? "").replace(/\s*\n\s*/g, " ").trim();
+    return command ? [`$ ${command}${s.result?.is_error ? "  # failed" : ""}`] : [];
+  });
+  return lines.length > 0 ? `\n\n${consoleBlock(lines.join("\n"))}` : "";
+}
+
+/** Ovra's note with the output of the person's `!` commands (`steps.ts`, the core's `shell::note`). */
+const isRunsNote = (n: Note) => n.line.startsWith("Your command") || n.line.startsWith("Output of your");
+
+/** The person's `!` commands in `notes` with how each ended (`$ ls` and `(exit code 0, 0.1 s)`), output left out; "" without any. */
+function personRuns(notes: readonly Note[]): string {
+  const lines = notes
+    .filter(isRunsNote)
+    .flatMap((n) => [...n.rest.matchAll(/^(\$ .*)\n(\(.*\))$/gm)].map((m) => `${m[1]}\n${m[2]}`));
+  return lines.length > 0 ? consoleBlock(lines.join("\n")) : "";
 }
 
 /** A file name for `title`: its letters and digits joined by dashes, `.md` at the end. */
