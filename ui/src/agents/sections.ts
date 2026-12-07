@@ -202,7 +202,7 @@ export interface NeedsItem {
 }
 
 /** One option of a Needs you decision. */
-export interface NeedsOption {
+interface NeedsOption {
   label: string;
   recommended: boolean;
 }
