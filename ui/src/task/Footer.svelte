@@ -262,6 +262,7 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
                     type="button"
                     class="btn quiet sm"
                     data-testid="task-ask-words"
+                    data-need-reply
                     onclick={() => {
                       wording = entry.id;
                       answer = "";

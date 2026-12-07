@@ -9,6 +9,8 @@
 // answer field. Anything else of the task (a question with settings, a result)
 // is counted in its line. An answered request leaves the list at once: the
 // count drops with it.
+
+import { SvelteSet } from "svelte/reactivity";
 import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
@@ -97,18 +99,24 @@ function choices(need: Need): Question | null {
   return body.options?.length || body.done ? body : null;
 }
 
+/** Questions whose answer is on its way: a second press sends no second answer. */
+const sending = new SvelteSet<string>();
+
 async function pick(need: Need, text: string): Promise<void> {
-  if (!armed || need.what !== "question" || need.task === null) return;
+  if (!armed || sending.has(need.key) || need.what !== "question" || need.task === null) return;
   failed = null;
+  sending.add(need.key);
   try {
     await boards.answer(need.task, need.entry.id, text);
     announce(`Answered: ${text}`);
   } catch (err) {
     failed = `Could not send the answer: ${err instanceof Error ? err.message : String(err)}`;
+  } finally {
+    sending.delete(need.key);
   }
 }
 
-/** What the menu answers itself: a request with Deny and Allow, unless its task's sheet is open. */
+/** What the menu answers itself: a request with Deny and Allow, or a question with choices; not while its task's sheet is open. */
 function answerable(need: Need): boolean {
   return need.what === "tool" || need.what === "site" || choices(need) !== null;
 }
@@ -151,7 +159,7 @@ function name(need: Need): string {
         class="btn sm"
         class:primary={body.recommended === o}
         title={body.recommended === o ? body.reason : undefined}
-        aria-disabled={!armed}
+        aria-disabled={!armed || sending.has(need.key)}
         aria-describedby={about}
         onclick={() => void pick(need, option)}
         >{option}{#if body.recommended === o}<span class="visually-hidden">, suggested</span>{/if}</button
@@ -159,11 +167,11 @@ function name(need: Need): string {
     {/each}
     {#if body.done}
       {#if body.fallback}
-        <button type="button" class="btn sm" aria-disabled={!armed} aria-describedby={about} onclick={() => void pick(need, body.fallback ?? "")}
+        <button type="button" class="btn sm" aria-disabled={!armed || sending.has(need.key)} aria-describedby={about} onclick={() => void pick(need, body.fallback ?? "")}
           >{body.fallback}</button
         >
       {/if}
-      <button type="button" class="btn sm primary" aria-disabled={!armed} aria-describedby={about} onclick={() => void pick(need, body.done ?? "")}
+      <button type="button" class="btn sm primary" aria-disabled={!armed || sending.has(need.key)} aria-describedby={about} onclick={() => void pick(need, body.done ?? "")}
         ><Icon name="check" small />{body.done}</button
       >
     {/if}

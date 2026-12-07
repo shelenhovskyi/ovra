@@ -185,8 +185,7 @@ function open(need: Need): void {
 async function reply(need: Need): Promise<void> {
   close();
   await showNeed(transport, workspace, need);
-  const words = () =>
-    document.querySelector<HTMLElement>(`[data-need="${CSS.escape(need.key)}"] [data-testid=task-ask-words]`);
+  const words = () => document.querySelector<HTMLElement>(`[data-need="${CSS.escape(need.key)}"] [data-need-reply]`);
   for (let frame = 0; frame < 30 && !words(); frame++) await new Promise((done) => requestAnimationFrame(done));
   words()?.click();
 }

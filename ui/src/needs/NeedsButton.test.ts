@@ -156,6 +156,17 @@ it("answers a task's question with an option right in the menu, and its row open
   core.boards.set("t1", [
     question("b1", "Dark screenshots too?", ["Light only", "Light and dark"]),
     question("b2", "Ship today?", ["Yes", "No"]),
+    // Settings to look over are answered in the task: no choices in the menu.
+    {
+      id: "b3",
+      author: { kind: "coordinator" as const },
+      body: {
+        kind: "question" as const,
+        to: { kind: "person" as const },
+        text: "Allow the network?",
+        settings: [{ key: "agent_limit" as const, limit: 4 }],
+      },
+    },
   ]);
   const workspace = new Workspace();
   app = mount(TestHost, { target, props: { transport: core, workspace } });
@@ -164,11 +175,12 @@ it("answers a task's question with an option right in the menu, and its row open
   target.querySelector<HTMLButtonElement>("[data-testid=needs-button]")?.click();
   await settle(ARM_MS);
   const asks = () => [...target.querySelectorAll<HTMLElement>("[data-testid=needs-ask]")];
-  // Each question under the task's name, with its options and Reply.
+  // Each question with choices under the task's name, with its options and Reply; the settings one is counted.
   expect(asks().map((r) => words(r))).toEqual([
     "Asks: Dark screenshots too? Light only, suggestedLight and dark Reply",
     "Asks: Ship today? Yes, suggestedNo Reply",
   ]);
+  expect(words(target.querySelector("[data-testid=needs-row] button.open"))).toContain("1 question");
   [...(asks()[0]?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
     .find((b) => words(b) === "Light and dark")
     ?.click();
@@ -176,13 +188,17 @@ it("answers a task's question with an option right in the menu, and its row open
   expect(core.sent("board.answer").map((c) => c.params)).toEqual([
     { task: "t1", question: "b1", text: "Light and dark" },
   ]);
-  expect(asks()).toHaveLength(0);
-  // The one left: its row opens the task on its conversation, where the question waits.
-  const row = target.querySelector<HTMLElement>("[data-testid=needs-row]");
-  expect(words(row?.querySelector("[data-testid=needs-picks]"))).toBe("Yes, suggestedNo Reply");
-  row?.querySelector<HTMLButtonElement>("button.open")?.click();
+  expect(asks().map((r) => words(r))).toEqual(["Asks: Ship today? Yes, suggestedNo Reply"]);
+  // The row opens the task on its conversation and focuses what waits there, as its sheet draws it.
+  const card = document.createElement("div");
+  card.tabIndex = -1;
+  card.dataset.need = "question:t1:b2";
+  document.body.append(card);
+  target.querySelector<HTMLButtonElement>("[data-testid=needs-row] button.open")?.click();
   await settle();
   expect(workspace.place.sheet).toEqual({ kind: "task", session: lead.id, tab: "conversation" });
+  expect(document.activeElement).toBe(card);
+  card.remove();
 });
 
 it("names the part beside its task, so a split task's rows tell its parts apart", async () => {
