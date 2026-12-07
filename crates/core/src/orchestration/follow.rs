@@ -96,6 +96,7 @@ async fn follow(core: &Core, project: &ProjectId) {
         return;
     }
     let (said, steps) = answer::next_steps(said);
+    let (said, lesson) = answer::lesson(&said);
     let Some(text) = answer::parsed(&said) else {
         return;
     };
@@ -107,6 +108,7 @@ async fn follow(core: &Core, project: &ProjectId) {
             text,
         },
     );
+    answer::propose_lesson(core, project, asked, lesson);
     answer::offer(core, project, asked, steps);
 }
 

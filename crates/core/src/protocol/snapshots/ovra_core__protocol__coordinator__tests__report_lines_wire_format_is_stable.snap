@@ -1,6 +1,6 @@
 ---
 source: crates/core/src/protocol/coordinator.rs
-expression: "serde_json::json!([quiet, step, digest, settings, applied, apply])"
+expression: "serde_json::json!([quiet, step, digest, settings, applied, apply, lesson])"
 ---
 [
   {
@@ -53,5 +53,10 @@ expression: "serde_json::json!([quiet, step, digest, settings, applied, apply])"
       "project": "p1",
       "time_zone": "Europe/Kyiv"
     }
+  },
+  {
+    "kind": "lesson",
+    "reply_to": 6,
+    "text": "Slides mean a deck, not notes"
   }
 ]

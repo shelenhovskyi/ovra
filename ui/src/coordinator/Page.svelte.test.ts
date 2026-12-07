@@ -1109,6 +1109,26 @@ it("offers next steps as buttons that send the step as the person's message, gon
   expect(next()).toBeNull();
 });
 
+it("a proposed lesson is kept by the person's Keep, and its Remembered line takes its place", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  core.say("p1", { kind: "reply", reply_to: 1, text: "Sorry, I will make a deck." });
+  core.say("p1", { kind: "lesson", reply_to: 1, text: "Slides mean a deck" });
+  await settle();
+  const lesson = () => target.querySelector("[data-testid=coordinator-lesson]");
+  expect(lesson()?.textContent).toContain("Lesson: “Slides mean a deck”");
+  lesson()?.querySelector("button")?.click();
+  await settle();
+  expect(core.sent("coordinator.keep_lesson")[0]?.params).toEqual({ project: "p1", line: 2 });
+  expect(lesson()).toBeNull();
+  expect(target.querySelector("[data-testid=coordinator-remembered]")?.textContent).toContain(
+    "Remembered: “Slides mean a deck”",
+  );
+});
+
 it("a stopped command offers to put it in the side's Terminal, typed for the person's Enter, in the same folder", async () => {
   const core = new FakeAgentCore();
   const workspace = new Workspace();

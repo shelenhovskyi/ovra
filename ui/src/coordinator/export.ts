@@ -49,6 +49,8 @@ function blockOf(entry: CoordinatorEntry, title: (session: SessionId) => string,
       return { who: "Coordinator", text: `_Plan: ${entry.text}_` };
     case "remembered":
       return { who: "Coordinator", text: `_Remembered: ${entry.text}_` };
+    case "lesson":
+      return { who: "Coordinator", text: `_Lesson to keep: ${entry.text}_` };
     case "you":
       return { who: "You", text: entry.text };
     case "reacted":

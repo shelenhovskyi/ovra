@@ -120,7 +120,7 @@ async fn filled(fx: &Fx) -> u64 {
     let long = |n: usize| "word ".repeat(n);
     for n in 0..80 {
         let text = format!("{n} {}", long(60));
-        coordinator::remember(&fx.core, &project, MemoryKind::Fact, &text, 1);
+        coordinator::remember(&fx.core, &project, MemoryKind::Fact, None, &text, 1);
     }
     for n in 0..488 {
         coordinator::say(

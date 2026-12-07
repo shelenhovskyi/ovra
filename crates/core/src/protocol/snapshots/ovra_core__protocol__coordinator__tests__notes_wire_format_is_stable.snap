@@ -1,6 +1,6 @@
 ---
 source: crates/core/src/protocol/coordinator.rs
-expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(CoordinatorRequest::Notes\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::NoteEdit\n    { project: project.clone(), id: 3, text: \"Pick from variants\".into() }),\n    Request::Coordinator(CoordinatorRequest::Forget\n    { project: project.clone(), id: 3 }),\n    Request::Coordinator(CoordinatorRequest::Unforget\n    { project: project.clone(), note: note.clone() }),], \"responses\":\n    [Response::Coordinator(CoordinatorResponse::Notes\n    { notes: vec![note.clone()] }),\n    Response::Coordinator(CoordinatorResponse::History(Thread\n    {\n        entries: vec![remembered], unread: 1, answering: Vec::new(), decides:\n        Decides::Balanced, read_at_ms: 1_500,\n    })),], \"events\":\n    [Event::from(CoordinatorEvent::Notes { project, notes: vec![note] })],\n})"
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(CoordinatorRequest::Notes\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::NoteEdit\n    { project: project.clone(), id: 3, text: \"Pick from variants\".into() }),\n    Request::Coordinator(CoordinatorRequest::Forget\n    { project: project.clone(), id: 3 }),\n    Request::Coordinator(CoordinatorRequest::Unforget\n    { project: project.clone(), note: note.clone() }),\n    Request::Coordinator(CoordinatorRequest::KeepLesson\n    { project: project.clone(), line: 14 }),], \"responses\":\n    [Response::Coordinator(CoordinatorResponse::Notes\n    { notes: vec![note.clone()] }),\n    Response::Coordinator(CoordinatorResponse::History(Thread\n    {\n        entries: vec![remembered], unread: 1, answering: Vec::new(), decides:\n        Decides::Balanced, read_at_ms: 1_500,\n    })),], \"events\":\n    [Event::from(CoordinatorEvent::Notes { project, notes: vec![note] })],\n})"
 ---
 {
   "events": [
@@ -13,6 +13,7 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(C
             "id": 3,
             "kind": "preference",
             "line": 12,
+            "subject": "design",
             "text": "Pick designs from a page of variants"
           }
         ],
@@ -52,8 +53,16 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(C
           "id": 3,
           "kind": "preference",
           "line": 12,
+          "subject": "design",
           "text": "Pick designs from a page of variants"
         },
+        "project": "p1"
+      }
+    },
+    {
+      "method": "coordinator.keep_lesson",
+      "params": {
+        "line": 14,
         "project": "p1"
       }
     }
@@ -68,6 +77,7 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(C
             "id": 3,
             "kind": "preference",
             "line": 12,
+            "subject": "design",
             "text": "Pick designs from a page of variants"
           }
         ]

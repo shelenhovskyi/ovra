@@ -210,6 +210,7 @@ pub(crate) fn allows(request: &Request) -> bool {
             | CoordinatorRequest::NoteEdit { .. }
             | CoordinatorRequest::Forget { .. }
             | CoordinatorRequest::Unforget { .. }
+            | CoordinatorRequest::KeepLesson { .. }
             | CoordinatorRequest::Plan { .. }
             | CoordinatorRequest::SetPlan { .. } => false,
         },

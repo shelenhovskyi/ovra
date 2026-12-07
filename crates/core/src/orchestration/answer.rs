@@ -168,7 +168,7 @@ async fn answer(core: &Core, message: Message) {
         acts,
     };
     match answered(core, &project, reply_to, &text, &context, &how).await {
-        Ok(Answer::Reply(answer, changes, steps)) => {
+        Ok(Answer::Reply(answer, changes, steps, lesson)) => {
             coordinator::say(
                 core,
                 &project,
@@ -177,6 +177,7 @@ async fn answer(core: &Core, message: Message) {
                     text: answer,
                 },
             );
+            propose_lesson(core, &project, reply_to, lesson);
             offer(core, &project, reply_to, steps);
             if !changes.is_empty() {
                 coordinator::say(core, &project, Said::Settings { reply_to, changes });
@@ -489,8 +490,14 @@ pub(super) fn acts_itself(
 /// What the Coordinator does with a message it does not start a task for.
 enum Answer {
     /// Its own reply, the setup changes it proposes (`SET` lines) and the
-    /// next steps it offers (`NEXT:` lines).
-    Reply(String, Vec<crate::protocol::team::Setting>, Vec<String>),
+    /// next steps it offers (`NEXT:` lines) and the lesson it proposes
+    /// (`LESSON`, ADR 0037).
+    Reply(
+        String,
+        Vec<crate::protocol::team::Setting>,
+        Vec<String>,
+        Option<String>,
+    ),
     /// The message goes, unchanged, to this running task's lead.
     PassOn(
         crate::protocol::orchestration::TaskId,
@@ -554,6 +561,7 @@ async fn answered(
         .ok_or_else(|| "an item added with @ could not be read".to_owned())?;
     let (answer, labels) = answer;
     let (answer, notes) = remembered(&answer);
+    let (answer, lesson) = lesson(&answer);
     let (answer, reaction) = reacted(&answer);
     let (answer, changes) = super::plan::planned(&answer);
     let (answer, proposed) = super::setting::proposed(&answer);
@@ -569,8 +577,8 @@ async fn answered(
     } else {
         answer
     };
-    for (kind, note) in notes {
-        coordinator::remember(core, project, kind, &note, reply_to);
+    for (kind, subject, note) in notes {
+        coordinator::remember(core, project, kind, subject.as_deref(), &note, reply_to);
     }
     super::plan::apply(core, project, changes).await;
     if only_reaction {
@@ -638,7 +646,7 @@ async fn answered(
             .ok_or_else(|| "the Coordinator named no task it could pass the message on to".into());
     }
     match parsed(&answer) {
-        Some(reply) => Ok(Answer::Reply(reply, proposed, steps)),
+        Some(reply) => Ok(Answer::Reply(reply, proposed, steps, lesson)),
         None => Err(NoAnswer {
             why: "the Coordinator chose a task for it".into(),
             level: asked_level(&answer, text),
@@ -955,7 +963,7 @@ const NOTES_PER_ANSWER: usize = 3;
 /// `answer` without its `REMEMBER` lines, and the notes they keep, at most
 /// [`NOTES_PER_ANSWER`] (ADR 0034). A line that names no known kind stays
 /// in the answer.
-pub(super) fn remembered(answer: &str) -> (String, Vec<(MemoryKind, String)>) {
+pub(super) fn remembered(answer: &str) -> (String, Vec<(MemoryKind, Option<String>, String)>) {
     let mut notes = Vec::new();
     let mut kept = Vec::new();
     let mut fenced = false;
@@ -971,6 +979,14 @@ pub(super) fn remembered(answer: &str) -> (String, Vec<(MemoryKind, String)>) {
             bare.strip_prefix(REMEMBER)
                 .and_then(|rest| rest.trim_start().split_once(':'))
                 .and_then(|(kind, text)| {
+                    // `fact (deploys)`: the kind, then its subject.
+                    let (kind, subject) = match kind.split_once('(') {
+                        Some((kind, rest)) => {
+                            let subject = rest.strip_suffix(')')?.trim();
+                            (kind, (!subject.is_empty()).then(|| subject.to_owned()))
+                        }
+                        None => (kind, None),
+                    };
                     let kind = match kind.trim().to_ascii_lowercase().as_str() {
                         "preference" => MemoryKind::Preference,
                         "decision" => MemoryKind::Decision,
@@ -978,7 +994,7 @@ pub(super) fn remembered(answer: &str) -> (String, Vec<(MemoryKind, String)>) {
                         _ => return None,
                     };
                     let text = text.trim();
-                    (!text.is_empty()).then(|| (kind, text.to_owned()))
+                    (!text.is_empty()).then(|| (kind, subject, text.to_owned()))
                 })
         };
         match note {
@@ -996,6 +1012,57 @@ pub(super) fn remembered(answer: &str) -> (String, Vec<(MemoryKind, String)>) {
         kept.join("\n").trim().to_owned()
     };
     (answer, notes)
+}
+
+/// The label of a lesson the Coordinator proposes (ADR 0037).
+const LESSON: &str = "LESSON:";
+
+/// `answer` without its `LESSON:` lines (outside code blocks), and the
+/// first one's lesson: one per answer, which only the person's Keep makes
+/// a note.
+pub(super) fn lesson(answer: &str) -> (String, Option<String>) {
+    let mut lesson = None;
+    let mut kept = Vec::new();
+    let mut fenced = false;
+    let mut found = false;
+    for line in answer.lines() {
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+        }
+        let text = (!fenced)
+            .then(|| line.trim().trim_matches('`').strip_prefix(LESSON))
+            .flatten()
+            .map(str::trim);
+        match text {
+            Some(text) => {
+                found = true;
+                if lesson.is_none() && !text.is_empty() {
+                    lesson = Some(text.to_owned());
+                }
+            }
+            None => kept.push(line),
+        }
+    }
+    let answer = if found {
+        kept.join("\n").trim().to_owned()
+    } else {
+        answer.to_owned()
+    };
+    (answer, lesson)
+}
+
+/// Shows the lesson the Coordinator proposed in answer to `reply_to`, if
+/// any, as a card the person keeps or leaves.
+pub(super) fn propose_lesson(
+    core: &Core,
+    project: &ProjectId,
+    reply_to: u64,
+    lesson: Option<String>,
+) {
+    if let Some(text) = lesson {
+        let text = coordinator::cut_note(&text);
+        coordinator::say(core, project, Said::Lesson { reply_to, text });
+    }
 }
 
 /// Strips the `NEXT:` lines from `answer` (outside code blocks): at most
@@ -1074,14 +1141,32 @@ pub(super) fn offer(core: &Core, project: &ProjectId, reply_to: u64, steps: Vec<
 /// What a new conversation gets of the notes, oldest first, escaped as
 /// agent text: `- preference: ...` per line.
 fn notes_lines(core: &Core, project: &ProjectId) -> String {
+    let notes = coordinator::notes(core, project);
+    // Grouped by subject (ADR 0037): notes without one first, then each
+    // subject in the order it first came.
+    let mut subjects: Vec<Option<&str>> = vec![None];
+    for note in &notes {
+        if !subjects.contains(&note.subject.as_deref()) {
+            subjects.push(note.subject.as_deref());
+        }
+    }
+    let grouped = subjects
+        .into_iter()
+        .flat_map(|s| notes.iter().filter(move |n| n.subject.as_deref() == s));
     let mut out = String::new();
-    for note in coordinator::notes(core, project) {
+    for note in grouped {
         let kind = match note.kind {
             MemoryKind::Preference => "preference",
             MemoryKind::Decision => "decision",
             MemoryKind::Fact => "fact",
+            MemoryKind::Lesson => "lesson",
         };
-        out.push_str(&format!("- {kind}: {}\n", escaped(&note.text)));
+        let subject = note
+            .subject
+            .as_deref()
+            .map(|s| format!(" ({})", escaped(s)))
+            .unwrap_or_default();
+        out.push_str(&format!("- {kind}{subject}: {}\n", escaped(&note.text)));
     }
     out
 }
@@ -1780,6 +1865,7 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
             format!("Coordinator: offered next steps: {}", steps.join("; "))
         }
         // Notes go to a new conversation in `<notes>`, as they are now.
+        Said::Lesson { text, .. } => format!("Coordinator: proposed a lesson to keep: {text}"),
         Said::Fresh | Said::Remembered { .. } => return None,
     };
     // Lines after the first are indented: no text but the person's
@@ -1791,8 +1877,8 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
 mod tests {
     use super::{
         AccessLevel, Label, MAX_BRIEF, MAX_SAID, NEXT_STEP, answer_labels, asked_level, brief,
-        names, next_steps, parsed, pass_label, remembered, resume_labels, say_label, shown_partial,
-        too_short,
+        lesson, names, next_steps, parsed, pass_label, remembered, resume_labels, say_label,
+        shown_partial, too_short,
     };
     use crate::protocol::coordinator::MemoryKind;
 
@@ -1841,9 +1927,13 @@ mod tests {
         assert_eq!(
             notes,
             [
-                (MemoryKind::Preference, "ask before the database".to_owned()),
-                (MemoryKind::Decision, "dark theme dropped".to_owned()),
-                (MemoryKind::Fact, "client is Brightway".to_owned()),
+                (
+                    MemoryKind::Preference,
+                    None,
+                    "ask before the database".to_owned()
+                ),
+                (MemoryKind::Decision, None, "dark theme dropped".to_owned()),
+                (MemoryKind::Fact, None, "client is Brightway".to_owned()),
             ]
         );
         let quoted = "See:\n```\nREMEMBER fact: from a file\n```";
@@ -1853,6 +1943,29 @@ mod tests {
             (same.as_str(), none.len()),
             ("Just a reply.\nI REMEMBER fact: no", 0)
         );
+    }
+
+    #[test]
+    fn a_note_may_name_its_subject_and_one_lesson_is_proposed() {
+        let (_, notes) = remembered("REMEMBER fact (deploys): staging first\nREMEMBER fact (): x");
+        assert_eq!(
+            notes,
+            [
+                (
+                    MemoryKind::Fact,
+                    Some("deploys".to_owned()),
+                    "staging first".to_owned()
+                ),
+                (MemoryKind::Fact, None, "x".to_owned()),
+            ]
+        );
+        let (reply, one) = lesson("Sorry.\nLESSON: slides mean a deck\n`LESSON: another`");
+        assert_eq!(
+            (reply.as_str(), one.as_deref()),
+            ("Sorry.", Some("slides mean a deck"))
+        );
+        let quoted = "```\nLESSON: from a file\n```";
+        assert_eq!(lesson(quoted), (quoted.to_owned(), None));
     }
 
     #[test]

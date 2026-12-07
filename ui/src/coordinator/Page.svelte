@@ -586,6 +586,12 @@ async function undo(): Promise<void> {
   });
 }
 
+/** The person keeps a lesson the Coordinator proposed: it becomes a note. */
+async function keepLesson(line: number): Promise<void> {
+  if (!project) return;
+  await notes.keepLesson(project.id, line).catch(() => notes.load(project.id).catch(() => {}));
+}
+
 async function forget(id: number): Promise<void> {
   const note = keptNotes.find((n) => n.id === id);
   if (!project || !note) return;
@@ -830,6 +836,20 @@ export function focus(): void {
                 <p class="who">Coordinator</p>
                 <p class="said-text">{digestText(entry.settled, entry.waiting)}</p>
               </li>
+            {:else if entry.kind === "lesson"}
+              {@const lesson = entry}
+              {@const kept = keptNotes.some(
+                (n) => n.kind === "lesson" && n.from === lesson.reply_to && n.text === lesson.text,
+              )}
+              <!-- Once kept, its Remembered line says so. -->
+              {#if !kept}
+                <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-lesson" in:rise>
+                  <p class="said-text remembered">
+                    Lesson: “{entry.text}”
+                    <button type="button" class="name" onclick={() => void keepLesson(lesson.id)}>Keep</button>
+                  </p>
+                </li>
+              {/if}
             {:else if entry.kind === "remembered"}
               {@const kept = keptNotes.some((n) => n.id === entry.note)}
               {@const known = notes.loaded(project.id)}

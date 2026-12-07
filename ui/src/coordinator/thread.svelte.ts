@@ -26,7 +26,7 @@ export function rowStatus(unread: number, draft: string, proposed = 0): RowStatu
 /** Whether the person has news in `entry`, as the core counts unread lines (`Said::is_news`). */
 function isNews(entry: CoordinatorEntry): boolean {
   if (entry.kind === "report") return !entry.items.every((i) => i.by_you);
-  return !["you", "reacted", "fresh", "remembered", "planned"].includes(entry.kind);
+  return !["you", "reacted", "fresh", "remembered", "lesson", "planned"].includes(entry.kind);
 }
 
 /** The first of the `unread` lines the person has not read, for the conversation's "New" line; null for none. */

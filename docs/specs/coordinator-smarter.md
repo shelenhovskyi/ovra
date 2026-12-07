@@ -133,6 +133,14 @@ reads the rest on demand. After a task fails or the person corrects a
 result, the Coordinator may propose one lesson as a `REMEMBER` card the
 person keeps or drops. Needs ADR (amends ADR 0034).
 
+As built (ADR 0037, owner 2026-12-07): `REMEMBER fact (deploys): ...` gives
+a note a subject (at most 40 characters); `<notes>` and the Memory page
+group by it. A `LESSON: ...` line (one per answer, in a reply or the
+follow-up after a task) shows as a "Lesson" line with Keep
+(`Said::Lesson`); `coordinator.keep_lesson` makes it a note of kind
+`lesson`, whose Remembered line then takes the card's place. Reading a
+subject on demand waits until the notes outgrow their budget.
+
 ### S10 Evals from real conversations
 
 `just coordinator-evals` (outside `just test`, like `just agents-live`)

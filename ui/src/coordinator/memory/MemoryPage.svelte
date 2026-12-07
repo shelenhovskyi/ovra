@@ -23,9 +23,19 @@ const { transport, workspace } = useOvra();
 const store = coordinatorNotes(transport);
 const threads = coordinatorThread(transport);
 
-const KIND: Record<MemoryKind, string> = { preference: "Preference", decision: "Decision", fact: "Fact" };
+const KIND: Record<MemoryKind, string> = {
+  preference: "Preference",
+  decision: "Decision",
+  fact: "Fact",
+  lesson: "Lesson",
+};
 
-const notes = $derived(store.notes(project.id));
+/** Newest first, grouped by subject (ADR 0037): notes without one first. */
+const notes = $derived.by(() => {
+  const all = store.notes(project.id);
+  const subjects = [...new Set(all.map((n) => n.subject ?? ""))].sort((a, b) => (a === "" ? -1 : b === "" ? 1 : 0));
+  return subjects.flatMap((s) => all.filter((n) => (n.subject ?? "") === s));
+});
 const plans = coordinatorPlans(transport);
 const plan = $derived(plans.plan(project.id));
 /** Without a plan the page is only what it remembers. */
@@ -175,6 +185,7 @@ function key(event: KeyboardEvent): void {
                 {/if}
                 <p class="from">
                   {KIND[note.kind]} ·
+                  {#if note.subject}{note.subject} ·{/if}
                   {#if note.from !== undefined}<button type="button" class="link" onclick={() => said(note)}
                       >you said</button
                     >{" "}·{/if}

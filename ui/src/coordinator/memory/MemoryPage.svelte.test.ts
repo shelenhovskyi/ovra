@@ -169,3 +169,22 @@ it("with a plan, opens on its line: the goal, the stops with now ringed, a stop'
   expect(target.querySelector("[data-testid=plan-view]")).toBeNull();
   expect(target.textContent).toContain("Nothing yet.");
 });
+
+it("groups notes by subject, those without one first, and names each one's subject", async () => {
+  const { core } = await show();
+  core.notes.set("p1", [
+    { id: 1, kind: "fact", text: "deploy on Fridays never", at_ms: 0, line: 1, subject: "deploys" },
+    { id: 2, kind: "lesson", text: "slides mean a deck", at_ms: 0, line: 2 },
+    { id: 3, kind: "fact", text: "staging first", at_ms: 0, line: 3, subject: "deploys" },
+  ]);
+  target.querySelector<HTMLButtonElement>("[data-testid=coordinator-more]")?.click();
+  flushSync();
+  const items = contextMenu.open?.entries.filter((e): e is MenuItem => !!e && e !== "separator") ?? [];
+  closeContextMenu();
+  await items.find((i) => i.label === "What it remembers")?.run();
+  await settle();
+  expect(notes()).toEqual(["slides mean a deck", "staging first", "deploy on Fridays never"]);
+  const meta = [...target.querySelectorAll("[data-testid=memory-note] .from")].map((m) => m.textContent ?? "");
+  expect(meta[0]).toContain("Lesson");
+  expect(meta[1]).toContain("Fact · deploys ·");
+});

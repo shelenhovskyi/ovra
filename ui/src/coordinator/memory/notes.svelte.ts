@@ -49,6 +49,11 @@ export class CoordinatorNotes {
     }
   }
 
+  /** Keeps the lesson the Coordinator proposed on conversation line `line`. */
+  async keepLesson(project: ProjectId, line: number): Promise<void> {
+    await this.transport.call({ method: "coordinator.keep_lesson", params: { project, line } });
+  }
+
   /** Undo of a forget. */
   async unforget(project: ProjectId, note: Note): Promise<void> {
     await this.transport.call({ method: "coordinator.unforget", params: { project, note } });

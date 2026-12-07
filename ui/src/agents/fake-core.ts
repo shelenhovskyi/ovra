@@ -407,6 +407,17 @@ export class FakeAgentCore implements Transport {
         this.emitNotes(project);
         return { type: "ok" };
       }
+      case "coordinator.keep_lesson": {
+        const { project, line } = request.params;
+        const entry = this.coordinator.get(project)?.entries.find((e) => e.id === line);
+        if (entry?.kind !== "lesson") throw new CoreError({ code: "not_found", message: "no such lesson" });
+        const id = ++this.notesMade;
+        const said = this.say(project, { kind: "remembered", note: id, text: entry.text });
+        const kept: Note = { id, kind: "lesson", text: entry.text, at_ms: 0, line: said.id, from: entry.reply_to };
+        this.notes.set(project, [...(this.notes.get(project) ?? []), kept]);
+        this.emitNotes(project);
+        return { type: "ok" };
+      }
       case "coordinator.unforget": {
         const { project, note } = request.params;
         const notes = this.notes.get(project) ?? [];

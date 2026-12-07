@@ -119,6 +119,10 @@ pub enum Said {
     /// The Coordinator wrote a note it keeps for later conversations
     /// (`REMEMBER`, ADR 0034): note `note` with its `text` as written then.
     Remembered { note: u64, text: String },
+    /// The Coordinator proposes a lesson in answer to line `reply_to`
+    /// (`LESSON`, ADR 0037); it becomes a note only by the person's
+    /// `coordinator.keep_lesson`.
+    Lesson { reply_to: u64, text: String },
     /// The Coordinator changed the project's plan (`PLAN`, `DROP`, ADR
     /// 0034): what changed, in the person's words.
     Planned { text: String },
@@ -234,6 +238,10 @@ pub struct Note {
     /// The person's line the Coordinator was answering when it wrote it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<u64>,
+    /// What it is about, in a few words (`REMEMBER fact (deploys): ...`,
+    /// ADR 0037): notes are grouped by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
 }
 
 /// What a [`Note`] is about.
@@ -246,6 +254,9 @@ pub enum MemoryKind {
     Decision,
     /// A fact about the project.
     Fact,
+    /// What to do differently, from a task that failed or a result the
+    /// person corrected; kept only by the person's Keep (ADR 0037).
+    Lesson,
 }
 
 /// A question in a [`Said::Answered`]: the option sent, or why none was.
@@ -323,6 +334,7 @@ impl Said {
             Self::Report { items, .. } => !items.iter().all(|i| i.by_you),
             // Said beside the reply that brings the news; the person's own.
             Self::Remembered { .. }
+            | Self::Lesson { .. }
             | Self::Planned { .. }
             | Self::Settings { .. }
             | Self::Applied { .. } => false,
@@ -352,6 +364,7 @@ impl Said {
             | Self::Answered { reply_to, .. }
             | Self::Settings { reply_to, .. }
             | Self::Next { reply_to, .. }
+            | Self::Lesson { reply_to, .. }
             | Self::Proposed { reply_to } => Some(*reply_to),
         }
     }
@@ -492,6 +505,11 @@ pub enum CoordinatorRequest {
     /// Undo of `forget`: `note` comes back as it was. Answers `ok`.
     #[serde(rename = "coordinator.unforget")]
     Unforget { project: ProjectId, note: Note },
+    /// The person keeps the lesson the Coordinator proposed on line
+    /// `line` (ADR 0037): it becomes a note. Answers `ok`; `conflict` when
+    /// it is kept already, `not_found` for no such line.
+    #[serde(rename = "coordinator.keep_lesson")]
+    KeepLesson { project: ProjectId, line: u64 },
     /// The person reacts with `emoji` to line `id`, one the Coordinator
     /// wrote, or takes it back (`on` false). 👍 or ✅ on its latest answer
     /// also answers it: a [`Said::Reacted`] line. Answers `ok`, also when
@@ -833,8 +851,12 @@ mod tests {
             id: 5,
             time_zone: Some("Europe/Kyiv".into()),
         });
+        let lesson = Said::Lesson {
+            reply_to: 6,
+            text: "Slides mean a deck, not notes".into(),
+        };
         insta::assert_json_snapshot!(serde_json::json!([
-            quiet, step, digest, settings, applied, apply
+            quiet, step, digest, settings, applied, apply, lesson
         ]));
     }
 
@@ -848,6 +870,7 @@ mod tests {
             at_ms: 2_000,
             line: 12,
             from: Some(11),
+            subject: Some("design".into()),
         };
         let remembered = Entry {
             id: 12,
@@ -864,6 +887,7 @@ mod tests {
                 Request::Coordinator(CoordinatorRequest::NoteEdit { project: project.clone(), id: 3, text: "Pick from variants".into() }),
                 Request::Coordinator(CoordinatorRequest::Forget { project: project.clone(), id: 3 }),
                 Request::Coordinator(CoordinatorRequest::Unforget { project: project.clone(), note: note.clone() }),
+                Request::Coordinator(CoordinatorRequest::KeepLesson { project: project.clone(), line: 14 }),
             ],
             "responses": [
                 Response::Coordinator(CoordinatorResponse::Notes { notes: vec![note.clone()] }),

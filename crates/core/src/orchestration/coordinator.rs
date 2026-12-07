@@ -177,7 +177,14 @@ impl Log {
 
     /// Keeps a note the Coordinator wrote while answering `from` and the
     /// line that says so.
-    fn remember(&mut self, kind: MemoryKind, text: &str, from: u64, at_ms: u64) -> Entry {
+    fn remember(
+        &mut self,
+        kind: MemoryKind,
+        subject: Option<&str>,
+        text: &str,
+        from: u64,
+        at_ms: u64,
+    ) -> Entry {
         let text = cut_note(text);
         self.notes_made += 1;
         let id = self.notes_made;
@@ -195,6 +202,7 @@ impl Log {
             at_ms,
             line: entry.id,
             from: Some(from),
+            subject: subject.and_then(cut_subject),
         });
         if self.notes.len() > NOTES {
             self.notes.drain(..self.notes.len() - NOTES);
@@ -394,6 +402,11 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             });
             Ok(Response::Ok(OkResponse::Ok))
         }
+        CoordinatorRequest::KeepLesson { project, line } => {
+            core.project_store().get(&project)?;
+            keep_lesson(core, &project, line)?;
+            Ok(Response::Ok(OkResponse::Ok))
+        }
         CoordinatorRequest::Unforget { project, note } => {
             core.project_store().get(&project)?;
             crate::agents::check_text(&note.text)?;
@@ -407,6 +420,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
                     at,
                     Note {
                         text: cut_note(&note.text),
+                        subject: note.subject.as_deref().and_then(cut_subject),
                         ..note
                     },
                 );
@@ -897,11 +911,18 @@ fn change_notes(
 
 /// Keeps a note the Coordinator wrote while answering the person's line
 /// `from`, with a line in the conversation that says so (ADR 0034).
-pub(super) fn remember(core: &Core, project: &ProjectId, kind: MemoryKind, text: &str, from: u64) {
+pub(super) fn remember(
+    core: &Core,
+    project: &ProjectId,
+    kind: MemoryKind,
+    subject: Option<&str>,
+    text: &str,
+    from: u64,
+) {
     let orchestration = core.orchestration_state();
     let mut state = orchestration.lock();
     let log = state.coordinator.entry(project.clone()).or_default();
-    let entry = log.remember(kind, text, from, now_ms());
+    let entry = log.remember(kind, subject, text, from, now_ms());
     let (unread, answering) = (log.unread(), log.answering.clone());
     let notes = newest_first(log.notes());
     orchestration.save(&state);
@@ -919,8 +940,51 @@ pub(super) fn remember(core: &Core, project: &ProjectId, kind: MemoryKind, text:
     });
 }
 
+/// The person keeps the lesson proposed on line `line` (ADR 0037): it
+/// becomes a note, once.
+fn keep_lesson(core: &Core, project: &ProjectId, line: u64) -> Result<()> {
+    let (reply_to, text) = {
+        let orchestration = core.orchestration_state();
+        let state = orchestration.lock();
+        let log = state.coordinator.get(project);
+        let proposed = log.and_then(|l| {
+            l.entries.iter().find_map(|e| match &e.said {
+                Said::Lesson { reply_to, text } if e.id == line => Some((*reply_to, text.clone())),
+                _ => None,
+            })
+        });
+        let Some((reply_to, text)) = proposed else {
+            return Err(super::not_found(format!("lesson {line}")));
+        };
+        let kept = log.is_some_and(|l| {
+            l.notes
+                .iter()
+                .any(|n| n.kind == MemoryKind::Lesson && n.from == Some(reply_to) && n.text == text)
+        });
+        if kept {
+            return Err(super::conflict("this lesson is kept already"));
+        }
+        (reply_to, text)
+    };
+    remember(core, project, MemoryKind::Lesson, None, &text, reply_to);
+    Ok(())
+}
+
+/// The most characters of a note's subject.
+const SUBJECT_CHARS: usize = 40;
+
+/// A note's subject on one line, cut to [`SUBJECT_CHARS`]; `None` when
+/// empty.
+fn cut_subject(subject: &str) -> Option<String> {
+    let one: String = subject.split_whitespace().collect::<Vec<_>>().join(" ");
+    if one.is_empty() {
+        return None;
+    }
+    Some(one.chars().take(SUBJECT_CHARS).collect())
+}
+
 /// `text` cut to [`NOTE_CHARS`] characters, on one line.
-fn cut_note(text: &str) -> String {
+pub(super) fn cut_note(text: &str) -> String {
     let one: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     match one.char_indices().nth(NOTE_CHARS) {
         Some((at, _)) => format!("{}…", &one[..at]),
@@ -1066,11 +1130,11 @@ mod tests {
         let mut log = Log::default();
         let from = log.add(you("x"), 0).id;
         for n in 0..=NOTES {
-            log.remember(MemoryKind::Fact, &format!("note {n}"), from, 0);
+            log.remember(MemoryKind::Fact, None, &format!("note {n}"), from, 0);
         }
         assert_eq!(log.notes.len(), NOTES);
         assert_eq!(log.notes[0].text, "note 1");
-        let long = log.remember(MemoryKind::Preference, &"word\n ".repeat(80), from, 0);
+        let long = log.remember(MemoryKind::Preference, None, &"word\n ".repeat(80), from, 0);
         let Said::Remembered { text, .. } = &long.said else {
             panic!("{long:?}")
         };
@@ -1078,7 +1142,7 @@ mod tests {
         assert!(text.ends_with('…') && !text.contains('\n'));
         log.add(Said::Fresh, 0);
         assert!(log.notes().is_empty());
-        let after = log.remember(MemoryKind::Decision, "after", from, 0);
+        let after = log.remember(MemoryKind::Decision, None, "after", from, 0);
         assert_eq!(log.notes().len(), 1);
         assert_eq!(log.notes()[0].line, after.id);
         // Once the start over leaves the kept lines, the notes before it go.

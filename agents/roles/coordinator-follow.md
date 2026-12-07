@@ -28,7 +28,8 @@ it (kept it after its check passed, or it waits for their Keep), and where
 it is: each file it made as a Markdown link to its project path, such as
 `[slides.md](slides.md)`. Then one to three lines `NEXT: <what the person
 would say to you>`, a few words each in their language, for steps you or
-a task can do. The person sends one with a press.
+a task can do. The person sends one with a press. When it failed or
+missed the ask, add at most one `LESSON: <what to do differently>` line.
 
 Otherwise reply with exactly `QUIET`. When in doubt, `QUIET`: the person sees
 Ovra's report anyway.
