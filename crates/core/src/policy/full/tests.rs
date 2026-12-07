@@ -1273,3 +1273,79 @@ fn a_worker_in_its_own_copy_changes_its_extension_drafts_unasked() {
         assert!(!runs_in(true, tool, input.clone()), "{tool} {input}");
     }
 }
+
+#[test]
+fn what_a_substitution_prints_may_name_a_protected_path() {
+    // The shell joins a substitution's output to the text before it in
+    // its path segment, so that segment may be anything, as a glob's; and
+    // a command inside one runs, also inside double quotes.
+    for command in [
+        "echo x > .cl`echo aude`/settings.json",
+        "echo x > .cl$(echo aude)/settings.json",
+        "echo x > \".cl$(echo aude)\"/settings.json",
+        "echo x > $'\\x2eclaude'/settings.json",
+        "cp x .ov`printf ra`/servers.json",
+        "cp hook .gi$(echo t)/hooks/pre-commit",
+        "rm -rf $'\\x2eclaude'",
+        "cat $'\\056env'",
+        "rm -rf $'\\456claude'",
+        "echo x > $'\\456claude'/settings.json",
+        "rm -rf $'.claude\\0x'",
+        "x=.cl$(echo aude); echo y > $x/settings.json",
+        "echo \"$(rm -rf .claude)\"",
+        "echo \"`rm -rf .claude`\"",
+        "echo \"$(echo x > .claude/settings.json)\"",
+        "echo $(rm -rf $'\\x2eclaude')",
+        "echo `rm -rf $'\\x2eclaude'`",
+        "echo \"$(echo \"$(rm -rf .claude)\")\"",
+    ] {
+        assert!(!runs("Bash", bash(command)), "{command}");
+    }
+    // Substitutions elsewhere stay everyday work. One that starts a path
+    // segment is unknown, as a variable is (`$X/settings.json`): a limit
+    // of reading text, which the sandbox's read-only names cover.
+    for command in [
+        "kill $(cat server.pid)",
+        "echo \"built at $(date)\" > build/stamp.txt",
+        "cargo test --target-dir \"$(pwd)/target\"",
+        "printf '%s' $'a\\tb' > out.txt",
+        "tar czf $(date +%F)-backup.tgz src",
+        "mkdir -p build/$(uname -m)-out",
+        "echo $(date)foo > log.txt",
+    ] {
+        assert!(runs("Bash", bash(command)), "{command}");
+    }
+    // Text that never closes reads to its end.
+    for command in [
+        "echo $(",
+        "echo `\\",
+        "echo $'",
+        "echo '",
+        "echo \"$(echo ')')\"",
+    ] {
+        let _ = runs("Bash", bash(command));
+    }
+    let deep = format!(
+        "echo {}rm -rf .claude{}",
+        "\"$(".repeat(40),
+        ")\"".repeat(40)
+    );
+    assert!(!runs("Bash", bash(&deep)));
+    // Hostile nesting stays linear: each character is read about once.
+    for text in ["\"$(".repeat(2000), "$(".repeat(2000)] {
+        assert!(super::substitutions_as_stars(&text, 8).len() < 4 * text.len());
+    }
+    // A commit message through a quoted heredoc is text; an unquoted
+    // one's substitutions still run.
+    for message in [
+        "fix: read .claude/settings.json once",
+        "docs: git push and .git/hooks",
+    ] {
+        let command = format!("git commit -m \"$(cat <<'EOF'\n{message}\nEOF\n)\"");
+        assert!(runs("Bash", bash(&command)), "{command}");
+    }
+    assert!(!runs(
+        "Bash",
+        bash("echo \"$(cat <<EOF\n$(rm -rf .claude)\nEOF\n)\"")
+    ));
+}

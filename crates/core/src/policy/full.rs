@@ -1372,6 +1372,19 @@ fn agent_doc(path: &Named<'_>) -> bool {
 /// Ovra's rules or data or a folder agents may not write, or moves
 /// relative paths out of the folder (`cd`, `-C`).
 fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Option<Asks> {
+    // What a substitution prints joins the word around it
+    // (`.cl$(echo aude)`, `` .cl`echo aude` ``, `$'\x2eclaude'`): checked
+    // once more with each one read as a wildcard, which may match anything.
+    // A quoted heredoc's text is a program's (`${d.a}` in JavaScript),
+    // checked as code by the first check.
+    let (shell, _, _) = heredocs(command);
+    let globbed = substitutions_as_stars(&shell, 8);
+    always_asks_words(guard, work_dir, command)
+        .or_else(|| (globbed != shell).then(|| always_asks_words(guard, work_dir, &globbed))?)
+}
+
+/// [`always_asks_command`] for the words as written.
+fn always_asks_words(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Option<Asks> {
     // A quoted heredoc a code runner reads (`python3 - <<'EOF'`) is that
     // program's code, checked as `-c` code is; the rest of the command
     // as any command.
@@ -2768,6 +2781,238 @@ fn written_text(line: &str) -> Option<(String, bool)> {
         .enumerate()
         .all(|(i, w)| plain(w) || (*w == ">" && words.get(i + 1).is_some_and(|n| plain(n))));
     (program && fine).then(|| (end.to_owned(), tabs))
+}
+
+/// `command` as a second check reads it: each command substitution
+/// (`$(…)`, `` `…` ``) with text before it in its path segment as a `*`
+/// outside quotes, so that segment reads as a glob that may match
+/// anything (`.cl$(echo aude)`); one that starts a segment reads as an
+/// unknown variable (`$_`) does (`$(pwd)/target`, a known limit of reading
+/// text). ANSI-C quoted text (`$'\x2e'`) is decoded, as the shell does.
+/// Each substitution's own text follows on a line of its own, read the
+/// same way, so a command inside double quotes (`echo "$(rm -rf x)"`) is
+/// checked too. Text in single quotes stays as it is.
+fn substitutions_as_stars(command: &str, depth: u8) -> String {
+    let chars: Vec<char> = command.chars().collect();
+    let mut out = String::with_capacity(command.len());
+    let mut inner = Vec::new();
+    let mut in_double = false;
+    // A character that ends a word; a double quote does not.
+    let ends = |c: Option<&char>| {
+        c.is_none_or(|c| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '(' | ')' | '<' | '>'))
+    };
+    // Text of its path segment before a substitution (`=` and `:` start
+    // a value).
+    let glued = |out: &str| {
+        let before = out.chars().rev().find(|&c| c != '"');
+        !ends(before.as_ref()) && !matches!(before, Some('/' | '=' | ':'))
+    };
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let end = match c {
+            '\\' => {
+                out.extend(&chars[i..(i + 2).min(chars.len())]);
+                i += 2;
+                continue;
+            }
+            '\'' if !in_double => {
+                let end = chars[i + 1..]
+                    .iter()
+                    .position(|&d| d == '\'')
+                    .map_or(chars.len(), |at| i + 1 + at);
+                out.extend(&chars[i..(end + 1).min(chars.len())]);
+                i = end + 1;
+                continue;
+            }
+            '$' if !in_double && chars.get(i + 1) == Some(&'\'') => {
+                let mut end = i + 2;
+                while end < chars.len() && chars[end] != '\'' {
+                    end += if chars[end] == '\\' { 2 } else { 1 };
+                }
+                let inner: String = chars[i + 2..end.min(chars.len())].iter().collect();
+                out.push('\'');
+                out.push_str(&ansi_c(&inner).replace('\'', "'\\''"));
+                out.push('\'');
+                i = end + 1;
+                continue;
+            }
+            '$' if chars.get(i + 1) == Some(&'(') => {
+                let mut depth = 0usize;
+                let mut end = i + 1;
+                while end < chars.len() {
+                    match chars[end] {
+                        '\\' => end += 1,
+                        '(' => depth += 1,
+                        ')' => {
+                            depth = depth.saturating_sub(1);
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    end += 1;
+                }
+                inner.push(
+                    chars[(i + 2).min(end)..end.min(chars.len())]
+                        .iter()
+                        .collect::<String>(),
+                );
+                end
+            }
+            '`' => {
+                let mut end = i + 1;
+                while end < chars.len() && chars[end] != '`' {
+                    end += if chars[end] == '\\' { 2 } else { 1 };
+                }
+                let text: String = chars[i + 1..end.min(chars.len())].iter().collect();
+                inner.push(text.replace("\\`", "`"));
+                end
+            }
+            '"' => {
+                in_double = !in_double;
+                out.push(c);
+                i += 1;
+                continue;
+            }
+            _ => {
+                out.push(c);
+                i += 1;
+                continue;
+            }
+        };
+        // Not joined: an unknown variable's place; its text is on its own
+        // line below, so each character is read about once.
+        let after = chars.get(end + 1).filter(|&&c| c != '"');
+        let alone = !glued(&out) && (ends(after) || after == Some(&'/'));
+        out.push_str(match (alone, in_double) {
+            (false, true) => "\"*\"",
+            (false, false) => "*",
+            (true, _) => "$_",
+        });
+        i = end + 1;
+    }
+    // Deeper than any real command nests: the text as it is, still read
+    // as words.
+    for text in inner {
+        out.push('\n');
+        let text = without_quoted_heredocs(&text);
+        if depth == 0 {
+            out.push_str(&text);
+        } else {
+            out.push_str(&substitutions_as_stars(&text, depth - 1));
+        }
+    }
+    out
+}
+
+/// `text` without the bodies of its quoted heredocs (`<<'EOF'`,
+/// `<<"EOF"`, `<<\EOF`, `<<-'EOF'`), which bash reads as text: a commit
+/// message in `"$(cat <<'EOF' … EOF)"` names paths, not commands. A body
+/// whose end never comes stays.
+fn without_quoted_heredocs(text: &str) -> String {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let mut kept = Vec::with_capacity(lines.len());
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i];
+        kept.push(line);
+        i += 1;
+        let Some(at) = line.find("<<") else {
+            continue;
+        };
+        let rest = &line[at + 2..];
+        let tabs = rest.starts_with('-');
+        let rest = rest.trim_start_matches('-').trim_start_matches([' ', '\t']);
+        let word = match rest.chars().next() {
+            Some(q @ ('\'' | '"')) => rest[1..].split(q).next(),
+            Some('\\') => rest[1..]
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .next(),
+            _ => None,
+        };
+        let Some(word) = word.filter(|w| !w.is_empty()) else {
+            continue;
+        };
+        let ends_here = |l: &&str| {
+            if tabs {
+                l.trim_start_matches('\t') == word
+            } else {
+                *l == word
+            }
+        };
+        if let Some(close) = lines[i..].iter().position(ends_here) {
+            i += close + 1;
+            kept.push(word);
+        }
+    }
+    kept.join("\n")
+}
+
+/// The text of `$'…'` as bash reads it: `\xHH`, `\uHHHH`, `\UHHHHHHHH`,
+/// octal `\NNN`, `\cX` and the one-letter escapes.
+fn ansi_c(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.chars().peekable();
+    let number = |chars: &mut std::iter::Peekable<std::str::Chars<'_>>, radix: u32, most: usize| {
+        let mut digits = String::new();
+        while digits.len() < most
+            && let Some(&d) = chars.peek()
+            && d.is_digit(radix)
+        {
+            digits.push(d);
+            chars.next();
+        }
+        u32::from_str_radix(&digits, radix)
+            .ok()
+            .and_then(char::from_u32)
+    };
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        let Some(e) = chars.next() else {
+            out.push('\\');
+            break;
+        };
+        let decoded = match e {
+            'a' => Some('\u{7}'),
+            'b' => Some('\u{8}'),
+            'e' | 'E' => Some('\u{1b}'),
+            'f' => Some('\u{c}'),
+            'n' => Some('\n'),
+            'r' => Some('\r'),
+            't' => Some('\t'),
+            'v' => Some('\u{b}'),
+            'x' => number(&mut chars, 16, 2),
+            'u' => number(&mut chars, 16, 4),
+            'U' => number(&mut chars, 16, 8),
+            'c' => chars.next().map(|x| char::from((x as u8) & 0x1f)),
+            '0'..='7' => {
+                let mut digits = String::from(e);
+                while digits.len() < 3
+                    && let Some(&d) = chars.peek()
+                    && d.is_digit(8)
+                {
+                    digits.push(d);
+                    chars.next();
+                }
+                // Bash keeps the low byte: `\456` is `.`.
+                u32::from_str_radix(&digits, 8)
+                    .ok()
+                    .and_then(|n| char::from_u32(n & 0xff))
+            }
+            other => Some(other),
+        };
+        // Bash ends the text at a NUL.
+        if decoded == Some('\0') {
+            break;
+        }
+        out.extend(decoded);
+    }
+    out
 }
 
 /// `command` as the shell splits it: simple commands (between `;`, `&`,
