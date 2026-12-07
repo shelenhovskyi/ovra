@@ -415,6 +415,10 @@ fn file(site: &Site, parts: &[String], script: &str, asked: &str, image: bool) -
     if kind.starts_with("text/html") {
         if site.open_web {
             body.extend_from_slice(format!("\n<script src=\"{script}\"></script>\n").as_bytes());
+        } else if body.starts_with(&[0xFE, 0xFF]) || body.starts_with(&[0xFF, 0xFE]) {
+            // A UTF-16 mark wins over the header's charset, and the tags
+            // in it are not where `without_hints` looks.
+            return Answer::plain(415, "only UTF-8 pages show here");
         } else {
             body = without_hints(&body);
         }
@@ -630,6 +634,7 @@ fn head_of(answer: &Answer) -> Vec<u8> {
         404 => "Not Found",
         405 => "Method Not Allowed",
         413 => "Content Too Large",
+        415 => "Unsupported Media Type",
         421 => "Misdirected Request",
         _ => "Error",
     };

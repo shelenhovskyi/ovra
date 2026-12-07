@@ -327,7 +327,9 @@ the page in its work dir (a part's copy, else the project), served by
   an element that does nothing (`<xoff`): no `dns-prefetch`,
   `preconnect` or refresh. An SVG shows only as a picture
   (`Sec-Fetch-Dest: image`), never as a document with hints of its own.
-  Each answer says `X-DNS-Prefetch-Control: off`. No
+  A page that starts with a UTF-16 byte-order mark (which would win over
+  the header's charset and hide its tags) is refused. Each answer says
+  `X-DNS-Prefetch-Control: off`. No
   reload, no Point at, no "Open in browser" or "New window", and in a
   browser tab the page does not show. A folder only tightens: once asked
   for this way, its address with scripts stops answering. Running scripts

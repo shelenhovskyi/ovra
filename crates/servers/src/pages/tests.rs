@@ -253,6 +253,24 @@ async fn a_folder_only_tightens_and_its_pages_reach_no_name_without_scripts() {
         ),
         "{hints}"
     );
+    // UTF-16 would hide its tags from the renaming: refused.
+    let wide: Vec<u8> = [0xFF, 0xFE]
+        .into_iter()
+        .chain(
+            "<link rel=preconnect href=https://w.example>"
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes),
+        )
+        .collect();
+    std::fs::write(dir.path().join("site/wide.html"), wide).unwrap();
+    let wide = get(
+        &closed,
+        "GET",
+        &format!("/{}/site/wide.html", token(&closed)),
+        None,
+    )
+    .await;
+    assert!(wide.starts_with("HTTP/1.1 415"), "{wide}");
     // An SVG shows as a picture, never as a document that could hold hints of its own.
     std::fs::write(dir.path().join("site/img/a.svg"), "<svg/>").unwrap();
     let svg = format!("/{}/site/img/a.svg", token(&closed));
