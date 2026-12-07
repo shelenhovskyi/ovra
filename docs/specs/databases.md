@@ -68,7 +68,7 @@ allows), local work is free and remote work asks:
 | first use of a server connection | the person once per project and connection                   | —                                                        |
 | `db_schema`                      | free                                                         | the person once per database and task                    |
 | `db_query`                       | free                                                         | the person once per database and task (Bypass: free)     |
-| `db_exec`, `db_restore`          | free from Work alone up; below it the person, like a command | the person every time, with the statement (Bypass: free) |
+| `db_exec`, `db_restore`          | free from Work alone up; below it the person, like a command | the person every time, with the statement (Bypass or the switch: free) |
 | `db_snapshot`                    | free                                                         | the person once per database and task                    |
 
 An agent can write `.env` and compose files in its own folder, so a
@@ -83,6 +83,15 @@ changed connection asks again; remote reads are allowed per connection
 too. A URL with several hosts is not offered, nor is a socket inside the
 work dir counted as local. SQLite files inside the work dir need no card.
 Bypass does not ask.
+
+A remote connection has its own switch, "Allow changes to this database":
+the project rule `DatabaseChanges` whose match is the connection as Ovra
+shows it (`postgres://app@db.example.com:5432/app`, every host and port
+parameter included, no password). "Always allow" on a change card turns it
+on; it then lets agents read and change that connection without asking.
+A deny rule refuses agents that database, even under Bypass. Off by
+default, as Claude's auto mode also stops writes to databases it does not
+own. A changed host, port, user or database name is another connection.
 
 The ask is the usual approval card (`ask_person`), titled like "Read the
 remote database env:DATABASE_URL (db.example.com)" or "Change the remote

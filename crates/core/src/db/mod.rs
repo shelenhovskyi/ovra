@@ -17,7 +17,7 @@ use crate::protocol::db::{
     DbSnapshot, DbWho, SnapshotId,
 };
 use crate::protocol::permissions::Decision;
-use crate::protocol::policy::AccessLevel;
+use crate::protocol::policy::{AccessLevel, PolicyAction, PolicyRule};
 use crate::protocol::projects::ProjectId;
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::{FoundDb, ToolCaller};
@@ -30,6 +30,11 @@ pub(crate) const CHANGE_DB: &str = "ChangeDatabase";
 /// The question an agent asks, once per project and connection, before it
 /// uses a local database server.
 pub(crate) const USE_DB: &str = "UseDatabase";
+/// The project rule that is the switch "Allow changes to this database"
+/// for one remote connection: its match is the connection as people see
+/// it (`DbInfo::display`, no password). Auto lets agents change and read
+/// it without asking; deny refuses it even under Bypass.
+pub(crate) const DB_CHANGES: &str = "DatabaseChanges";
 
 /// The most rows a statement answers with.
 pub(crate) const MAX_ROWS: usize = 500;
@@ -213,6 +218,34 @@ impl Core {
         )
     }
 
+    /// The project's switch for a remote connection: `Some(Deny)` when a
+    /// deny rule names it, `Some(Auto)` when an auto rule does and no ask
+    /// rule, else `None`.
+    fn db_switch(&self, caller: &ToolCaller, db: &FoundDb) -> Option<PolicyAction> {
+        if db.info.local {
+            return None;
+        }
+        let rules = self
+            .project_store()
+            .policy(&caller.project)
+            .map(|p| p.rules)
+            .unwrap_or_default();
+        let has = |action| {
+            rules.iter().any(|r| {
+                r.tool == DB_CHANGES
+                    && r.action == action
+                    && r.pattern.as_deref() == Some(db.info.display.as_str())
+            })
+        };
+        if has(PolicyAction::Deny) {
+            Some(PolicyAction::Deny)
+        } else if has(PolicyAction::Auto) && !has(PolicyAction::Ask) {
+            Some(PolicyAction::Auto)
+        } else {
+            None
+        }
+    }
+
     /// Asks the person; true when they allow it.
     async fn db_ask(
         &self,
@@ -231,6 +264,37 @@ impl Core {
         let answer = self
             .db_host(caller)
             .ask_person(&tool, Some(title), None, never)
+            .await;
+        answer.decision == Decision::Allow
+    }
+
+    /// The card for a change of a remote database: its "Always allow" is
+    /// the connection's switch.
+    async fn db_ask_change(
+        &self,
+        caller: &ToolCaller,
+        db: &FoundDb,
+        title: String,
+        what: &str,
+    ) -> bool {
+        let tool = ToolRequest {
+            name: REMOTE_DB.to_owned(),
+            input: serde_json::json!({"db": db.info.id, "where": db.info.display, "sql": what}),
+            call: ToolCall::default(),
+            written: None,
+        };
+        let rule = PolicyRule {
+            tool: DB_CHANGES.to_owned(),
+            pattern: Some(db.info.display.clone()),
+            action: PolicyAction::Auto,
+            exact: false,
+            from_approval: true,
+            added_ms: None,
+        };
+        let always = move |_: Option<&Path>, _: Option<&_>| Some(rule).into();
+        let answer = self
+            .db_host(caller)
+            .ask_person(&tool, Some(title), None, always)
             .await;
         answer.decision == Decision::Allow
     }
@@ -295,6 +359,11 @@ impl Core {
         if db.info.local {
             return self.db_may_use(caller, db).await;
         }
+        match self.db_switch(caller, db) {
+            Some(PolicyAction::Deny) => return Err(switched_off(db)),
+            Some(PolicyAction::Auto) => return Ok(()),
+            _ => {}
+        }
         if self.db_level(caller) == AccessLevel::Bypass {
             return Ok(());
         }
@@ -351,29 +420,30 @@ impl Core {
         if db.info.local {
             self.db_may_use(caller, db).await?;
         }
+        let switch = self.db_switch(caller, db);
+        if switch == Some(PolicyAction::Deny) {
+            return Err(switched_off(db));
+        }
         let free = if db.info.local {
             level >= AccessLevel::WorkAlone
         } else {
-            level == AccessLevel::Bypass
+            level == AccessLevel::Bypass || switch == Some(PolicyAction::Auto)
         };
         if free {
             return Ok(());
         }
         let line = what.lines().next().unwrap_or("").trim();
         let line: String = line.chars().take(80).collect();
-        let (name, title) = if db.info.local {
-            (
-                CHANGE_DB,
-                format!("Change the database {}: {line}", db.info.display),
-            )
+        let allowed = if db.info.local {
+            let title = format!("Change the database {}: {line}", db.info.display);
+            let input =
+                serde_json::json!({"db": db.info.id, "where": db.info.display, "sql": what});
+            self.db_ask(caller, CHANGE_DB, title, input).await
         } else {
-            (
-                REMOTE_DB,
-                format!("Change the remote database {}: {line}", db.info.display),
-            )
+            let title = format!("Change the remote database {}: {line}", db.info.display);
+            self.db_ask_change(caller, db, title, what).await
         };
-        let input = serde_json::json!({"db": db.info.id, "where": db.info.display, "sql": what});
-        if self.db_ask(caller, name, title, input).await {
+        if allowed {
             Ok(())
         } else {
             Err(ProtocolError::new(
@@ -649,6 +719,17 @@ impl Core {
         }
         Ok(cwd.unwrap_or(root))
     }
+}
+
+/// The project's own deny rule for a remote connection.
+fn switched_off(db: &FoundDb) -> ProtocolError {
+    ProtocolError::new(
+        ErrorCode::Forbidden,
+        format!(
+            "the project's policy refuses agents the database {} ({DB_CHANGES}): ask the person if it is needed",
+            db.info.display
+        ),
+    )
 }
 
 fn bad(message: impl Into<String>) -> ProtocolError {

@@ -426,3 +426,79 @@ async fn the_persons_own_change_to_a_local_database_is_snapshotted_first() {
     assert!(call(&core, remote).await.is_ok());
     assert_eq!(dbs.snapshots.lock().map(|s| s.len()).unwrap_or_default(), 1);
 }
+
+#[tokio::test]
+async fn always_allow_on_a_remote_change_is_that_connections_switch() {
+    let (core, dbs) = fixture().await;
+    let me = agent(&core, "direct").await;
+    let mut rx = core.subscribe();
+    let insert = "insert into t values (1)";
+    let (allowed, ()) = tokio::join!(core.db_exec(&me, remote(), insert), async {
+        loop {
+            let Ok(Event::Permissions(PermissionsEvent::Requested(r))) = rx.recv().await else {
+                continue;
+            };
+            assert_eq!(r.tool, super::REMOTE_DB);
+            let answered = call(
+                &core,
+                json!({"method": "permissions.answer", "params": {
+                    "id": r.id, "decision": "allow", "always": true}}),
+            )
+            .await;
+            assert!(answered.is_ok(), "{answered:?}");
+            return;
+        }
+    });
+    assert!(allowed.is_ok(), "{allowed:?}");
+    // The switch is on: changes and reads of that connection ask no more.
+    assert!(core.db_exec(&me, remote(), insert).await.is_ok());
+    assert!(core.db_query(&me, remote(), "select 1", 10).await.is_ok());
+    // It is the project's rule, named by the connection people see.
+    let policy = call(
+        &core,
+        json!({"method": "policy.get", "params": {"project": "p1"}}),
+    )
+    .await;
+    let policy =
+        serde_json::to_value(policy.unwrap_or_else(|e| panic!("{e:?}"))).unwrap_or_default();
+    let rule = &policy["data"]["rules"][0];
+    assert_eq!(
+        (&rule["tool"], &rule["match"], &rule["action"]),
+        (
+            &json!(super::DB_CHANGES),
+            &json!("postgres://app@db.example.com:5432/app"),
+            &json!("auto")
+        )
+    );
+    // Another connection under the same id is not switched on.
+    if let Ok(mut found) = dbs.found.lock() {
+        found[1].info.display = "postgres://app@db.example.com:6543/app".into();
+        found[1].conn = "postgres://app:secret@db.example.com:6543/app".into();
+    }
+    let (refused, _) = tokio::join!(
+        core.db_exec(&me, remote(), insert),
+        answer(&core, &mut rx, super::REMOTE_DB, "deny", 1),
+    );
+    assert_eq!(code(refused).err(), Some(ErrorCode::Forbidden));
+}
+
+#[tokio::test]
+async fn a_deny_rule_on_a_remote_database_holds_even_under_bypass() {
+    let (core, dbs) = fixture().await;
+    let me = agent(&core, "direct").await;
+    let rule = json!({"tool": super::DB_CHANGES, "match": "postgres://app@db.example.com:5432/app", "action": "deny"});
+    let set = call(
+        &core,
+        json!({"method": "policy.set", "params": {"project": "p1", "policy": {"rules": [rule]}}}),
+    )
+    .await;
+    assert!(set.is_ok(), "{set:?}");
+    set_access(&core, &me, "bypass").await;
+    let changed = core
+        .db_exec(&me, remote(), "insert into t values (1)")
+        .await;
+    assert_eq!(code(changed).err(), Some(ErrorCode::Forbidden));
+    let read = core.db_query(&me, remote(), "select 1", 10).await;
+    assert_eq!(code(read).err(), Some(ErrorCode::Forbidden));
+    assert!(dbs.runs.lock().is_ok_and(|r| r.is_empty()));
+}

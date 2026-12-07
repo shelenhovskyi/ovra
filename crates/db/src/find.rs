@@ -157,9 +157,12 @@ fn from_url(dir: &Path, id: &str, value: &str) -> Option<FoundDb> {
         && !url.host_str().unwrap_or("").starts_with('/');
     let mut shown = url.clone();
     let _ = shown.set_password(None);
+    // Every parameter that says where the client connects is shown: the
+    // line names the connection for the person and for the project's
+    // switch on it (`DatabaseChanges`).
     let host_params: Vec<(String, String)> = url
         .query_pairs()
-        .filter(|(k, _)| k == "host")
+        .filter(|(k, _)| k == "host" || k == "port")
         .map(|(k, v)| (k.into_owned(), v.into_owned()))
         .collect();
     shown.set_query(None);
@@ -397,6 +400,12 @@ mod tests {
         let local = local.unwrap_or_else(|| panic!("found"));
         assert!(local.info.local);
         assert_eq!(local.info.display, "postgresql://app@localhost:5432/app");
+        // Where it connects is all shown: the line names the connection.
+        let port = found("postgres://u:p@db.example.com/app?port=6543&sslmode=require");
+        assert_eq!(
+            port.map(|f| f.info.display),
+            Some("postgres://u@db.example.com/app?port=6543".to_owned())
+        );
         assert!(found("mysql://u:p@127.0.0.1/db").is_some_and(|f| f.info.local));
         assert!(found("postgres://u:p@db.example.com/app").is_some_and(|f| !f.info.local));
         assert!(

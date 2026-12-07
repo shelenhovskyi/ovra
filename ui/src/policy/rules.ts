@@ -18,6 +18,7 @@ export const KNOWN_TOOLS = [
   "Push",
   "StartTask",
   "PublicLink",
+  "DatabaseChanges",
   ...FOLDER_TOOLS,
 ];
 
@@ -71,6 +72,7 @@ export function takesMatch(tool: string): boolean {
     name === "WebFetch" ||
     name === "Push" ||
     name === "StartTask" ||
+    name === "DatabaseChanges" ||
     FILE_TOOLS.includes(name) ||
     FOLDER_TOOLS.includes(name)
   );
@@ -98,6 +100,8 @@ export function matchHint(tool: string): string {
     return "Another project's folder, by its full path. Auto lets this project's agents start tasks there without asking; each task still works in its own copy and waits for your Keep.";
   if (name === "PublicLink")
     return "Takes no match: the rule covers every server of the project. Auto lets agents open public links without asking; anyone with a link reaches its server until it closes.";
+  if (name === "DatabaseChanges")
+    return "One remote database as Ovra shows it, such as postgres://app@db.example.com:5432/app. Auto lets agents read and change it without asking; Deny refuses agents that database.";
   if (FOLDER_TOOLS.includes(name))
     return "A folder outside the project, by its full path. Settings > Safety > Folders sets these for you.";
   if (name !== "") return `${name} takes no match: the rule covers every call.`;
@@ -123,6 +127,10 @@ export function formProblem(rule: PolicyRule): FormProblem | null {
     return tool("Ovra's own tools follow their role's rules; a policy cannot change them.");
   if (rule.tool === "StartTask" && rule.match === undefined && rule.action === "auto")
     return match("An Auto StartTask rule names one project's folder.");
+  if (rule.tool === "DatabaseChanges")
+    return rule.match === undefined || rule.match.trim() === ""
+      ? match("Name one database, such as postgres://app@db.example.com:5432/app.")
+      : null;
   if (rule.match === undefined || rule.tool === "Bash") return null;
   // The core takes a host as the netproxy writes it; this catches the usual slips only.
   if (rule.tool === "WebFetch")

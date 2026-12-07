@@ -159,3 +159,10 @@ it("refuses an Auto StartTask rule for every project, as the core does", () => {
   expect(formProblem({ tool: "StartTask", action: "auto" })?.field).toBe("match");
   expect(formProblem({ tool: "StartTask", action: "deny" })).toBeNull();
 });
+
+it("takes a DatabaseChanges rule for one remote database only", () => {
+  const rule = { tool: "DatabaseChanges", match: "postgres://app@db.example.com:5432/app", action: "auto" as const };
+  expect(takesMatch("databasechanges")).toBe(true);
+  expect(formProblem(rule)).toBeNull();
+  expect(formProblem({ tool: "DatabaseChanges", action: "deny" })?.field).toBe("match");
+});

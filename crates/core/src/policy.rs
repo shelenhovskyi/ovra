@@ -348,6 +348,14 @@ pub(crate) fn check(rule: &PolicyRule) -> Result<(), ProtocolError> {
     if rule.tool == crate::tunnels::PUBLIC_LINK && (rule.pattern.is_some() || rule.exact) {
         return bad("a PublicLink rule has no match: it covers every server of the project");
     }
+    if rule.tool == crate::db::DB_CHANGES {
+        return match &rule.pattern {
+            Some(pattern) if !rule.exact && !pattern.trim().is_empty() => Ok(()),
+            _ => bad(
+                "a DatabaseChanges match is one database as Ovra shows it, such as postgres://app@db.example.com:5432/app",
+            ),
+        };
+    }
     if rule.tool == crate::desktop::DESKTOP_APPS && (rule.pattern.is_some() || rule.exact) {
         return bad("a DesktopApps rule has no match: it covers every app agents launch");
     }
