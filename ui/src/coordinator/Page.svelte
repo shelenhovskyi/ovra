@@ -60,7 +60,16 @@ import { coordinatorPlans } from "./memory/plan.svelte";
 import Proposal from "./Proposal.svelte";
 import Questions from "./Questions.svelte";
 import { answeredByYou, decided } from "./questions";
-import { itemWord, keptWords, outcomeLine, reportView, shownReports, sinceItems, sinceWords, startedAbove } from "./report";
+import {
+  itemWord,
+  keptWords,
+  outcomeLine,
+  reportView,
+  shownReports,
+  sinceItems,
+  sinceWords,
+  startedAbove,
+} from "./report";
 import SetupNote from "./SetupNote.svelte";
 import SetupPage from "./setup/SetupPage.svelte";
 import { setupPage } from "./setup/team.svelte";
