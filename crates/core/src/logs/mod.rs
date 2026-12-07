@@ -41,7 +41,7 @@ const ENTRY_BYTES: usize = 64;
 const MAX_LINE_BYTES: usize = 16 * 1024;
 /// Most lines one page holds, and how many without a `limit`.
 pub(crate) const MAX_PAGE: usize = 500;
-const DEFAULT_PAGE: usize = 100;
+pub(crate) const DEFAULT_PAGE: usize = 100;
 
 /// A source's new lines, asked for right before the log is read. Each keeps
 /// its own place in what it reads, so it hands over a line once.

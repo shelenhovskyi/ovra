@@ -181,8 +181,10 @@ impl Core {
         caller: &ToolCaller,
         items: Vec<serde_json::Value>,
     ) -> Vec<serde_json::Value> {
-        let Some(clean) = self.key_cleaner(caller).await else {
-            return items;
+        let clean = match self.key_cleaner(caller).await {
+            Ok(Some(clean)) => clean,
+            Ok(None) => return items,
+            Err(e) => return vec![serde_json::json!({"type": "text", "text": e.message})],
         };
         items
             .into_iter()
@@ -197,23 +199,67 @@ impl Core {
 
     /// What takes the project's keys' values out of a text for the caller,
     /// once Ovra typed one of them in its browser; `None` before that.
-    pub(crate) async fn key_cleaner(&self, caller: &ToolCaller) -> Option<impl Fn(&str) -> String> {
+    /// Fails when the values cannot be read now: a guess could let one by.
+    pub(crate) async fn key_cleaner(
+        &self,
+        caller: &ToolCaller,
+    ) -> Result<Option<impl Fn(&str) -> String + use<>>> {
         let typed = self
             .browser_state()
             .lock()
             .sessions
             .get(&caller.session)
             .is_some_and(|pages| !pages.keyed.is_empty());
+        self.cleaner_if(caller, typed).await
+    }
+
+    /// As [`Self::key_cleaner`], once a key was typed in any session: a
+    /// lead reads its workers' logs.
+    pub(crate) async fn any_key_cleaner(
+        &self,
+        caller: &ToolCaller,
+    ) -> Result<Option<impl Fn(&str) -> String + use<>>> {
+        let typed = self
+            .browser_state()
+            .lock()
+            .sessions
+            .values()
+            .any(|pages| !pages.keyed.is_empty());
+        self.cleaner_if(caller, typed).await
+    }
+
+    async fn cleaner_if(
+        &self,
+        caller: &ToolCaller,
+        typed: bool,
+    ) -> Result<Option<impl Fn(&str) -> String + use<>>> {
         if !typed {
-            return None;
+            return Ok(None);
         }
         let known = crate::audit::secret_values(self, &caller.project)
             .await
-            .map(|known| with_escaped(&known));
-        Some(move |text: &str| match known.as_deref() {
-            Some(known) => crate::audit::without_known(text, known),
-            // The values could not be read: drop what looks like one.
-            None => crate::audit::redact_text(text),
+            .map(|known| with_escaped(&known))
+            .ok_or_else(|| {
+                ProtocolError::new(
+                    ErrorCode::Unavailable,
+                    "the project's keys could not be read just now: try again",
+                )
+            })?;
+        Ok(Some(move |text: &str| {
+            crate::audit::without_known(text, &known)
+        }))
+    }
+
+    /// `texts` without the project's keys' values, as
+    /// [`Self::browser_clean`] cleans an answer.
+    pub async fn browser_clean_texts(
+        &self,
+        caller: &ToolCaller,
+        texts: Vec<String>,
+    ) -> Result<Vec<String>> {
+        Ok(match self.key_cleaner(caller).await? {
+            Some(clean) => texts.iter().map(|t| clean(t)).collect(),
+            None => texts,
         })
     }
 
@@ -226,6 +272,7 @@ impl Core {
         action: PageAction,
     ) -> Result<PageInfo> {
         let shown = self.browser_page(caller, page)?;
+        let shown_origin = super::origin(&shown.url);
         let url = match &action {
             PageAction::Navigate { url } => url.clone(),
             _ => shown.url,
@@ -233,6 +280,8 @@ impl Core {
         if matches!(action, PageAction::Navigate { .. }) {
             super::navigation::refused_for_script(self, &caller.session, &url)?;
         }
+        self.refused_where_keyed(caller, page, &shown_origin, &action)
+            .await?;
         super::acting::announce(self, caller, page, &action).await;
         let acted = self.browser_state().browser.act(page, action).await;
         acted.map_err(|e| super::unreachable(self, &caller.session, &url, e))?;
@@ -346,6 +395,62 @@ impl Core {
         let info = self.browser_page(caller, page).unwrap_or(info);
         let id = state.lock().shots.keep(&caller.session, info, &png);
         Ok((png, id))
+    }
+
+    /// Whether `target` of `page` is a password field now: the only field
+    /// a key is typed into, as it never shows, copies or goes in a URL.
+    pub(crate) async fn browser_is_password(&self, page: &PageId, target: &str) -> bool {
+        let element = crate::services::ElementRef::Ref(target.to_owned());
+        let found = self.browser_state().browser.inspect(page, element).await;
+        found.is_ok_and(|found| {
+            found.element.tag.eq_ignore_ascii_case("input")
+                && found
+                    .element
+                    .attributes
+                    .get("type")
+                    .is_some_and(|t| t.eq_ignore_ascii_case("password"))
+        })
+    }
+
+    /// An action that could read back a key Ovra typed on `origin`: a
+    /// copy (a key press with Control or Meta, or a cut or copy key), or a
+    /// wait for text, which tells what the page shows. Refused unless the
+    /// person allows scripts there, as pictures are.
+    async fn refused_where_keyed(
+        &self,
+        caller: &ToolCaller,
+        page: &PageId,
+        origin: &str,
+        action: &PageAction,
+    ) -> Result<()> {
+        let reads = match action {
+            PageAction::Press { key } => {
+                let key = key.to_ascii_lowercase();
+                ["control", "meta", "shift+delete", "copy", "cut"]
+                    .iter()
+                    .any(|k| key.contains(k))
+            }
+            PageAction::WaitFor {
+                text, text_gone, ..
+            } => text.is_some() || text_gone.is_some(),
+            _ => false,
+        };
+        let keyed = reads
+            && self
+                .browser_state()
+                .lock()
+                .sessions
+                .get(&caller.session)
+                .is_some_and(|pages| pages.keyed.contains(origin));
+        if keyed
+            && !navigation::script_allowed(self, &caller.session, page, origin.to_owned()).await
+        {
+            return Err(ProtocolError::new(
+                ErrorCode::Forbidden,
+                format!("a key was typed on {origin} and the person did not allow scripts there"),
+            ));
+        }
+        Ok(())
     }
 
     /// The origin of `page` (shown as `info`) when a picture of it is
@@ -849,7 +954,19 @@ fn with_escaped(
         let twice = inner(&once);
         let url = url_encoded(value.expose(), false);
         let form = url_encoded(value.expose(), true);
-        for form in [once, twice, url, form] {
+        let html = value
+            .expose()
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+            .replace('\'', "&#39;");
+        // As Go's JSON writes it.
+        let go = once
+            .replace('<', "\\u003c")
+            .replace('>', "\\u003e")
+            .replace('&', "\\u0026");
+        for form in [once, twice, url, form, html, go] {
             if form != value.expose() {
                 all.push(crate::protocol::secrets::SecretValue::new(form));
             }

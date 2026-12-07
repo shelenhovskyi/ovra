@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use super::Result;
+use super::{MAX_PAGE, Result};
 use crate::Core;
 use crate::protocol::logs::{LogQuery, LogsPage};
 use crate::services::ToolCaller;
@@ -25,34 +25,48 @@ impl Core {
         query: &LogQuery,
         wait: Duration,
     ) -> Result<LogsPage> {
-        let mut page = self.logs_read_raw(caller, query, wait).await?;
-        // A page's console may show a key Ovra typed there.
-        if let Some(clean) = self.key_cleaner(caller).await {
+        // A page's console may show a key Ovra typed there: the lines are
+        // cleaned first and searched after, so the search, what comes back
+        // and when tell nothing of it.
+        let clean = self.any_key_cleaner(caller).await?;
+        let read = |query: &LogQuery| -> Result<LogsPage> {
+            let Some(clean) = &clean else {
+                return self.agent_logs_page(&caller.project, &caller.session, query);
+            };
             let grep = query
                 .grep
                 .as_deref()
                 .filter(|g| !g.is_empty())
                 .map(str::to_lowercase);
+            let limit = query
+                .limit
+                .unwrap_or(super::DEFAULT_PAGE)
+                .clamp(1, MAX_PAGE);
+            let wide = LogQuery {
+                grep: None,
+                limit: Some(MAX_PAGE),
+                ..query.clone()
+            };
+            let mut page = self.agent_logs_page(&caller.project, &caller.session, &wide)?;
             for entry in &mut page.entries {
                 entry.text = clean(&entry.text);
             }
-            // A line the key alone matched would tell the key apart.
             if let Some(grep) = grep {
                 page.entries
                     .retain(|e| e.text.to_lowercase().contains(&grep));
             }
-        }
-        Ok(page)
-    }
-
-    async fn logs_read_raw(
-        &self,
-        caller: &ToolCaller,
-        query: &LogQuery,
-        wait: Duration,
-    ) -> Result<LogsPage> {
-        let read = || self.agent_logs_page(&caller.project, &caller.session, query);
-        let first = read()?;
+            let entries = &mut page.entries;
+            if entries.len() > limit {
+                if query.since.is_some() {
+                    entries.truncate(limit);
+                    page.next = entries.last().map_or(page.next, |e| e.n);
+                } else {
+                    entries.drain(..entries.len() - limit);
+                }
+            }
+            Ok(page)
+        };
+        let first = read(query)?;
         if !first.entries.is_empty() || wait.is_zero() {
             return Ok(first);
         }
@@ -61,11 +75,10 @@ impl Core {
             since: Some(query.since.unwrap_or(first.next)),
             ..query.clone()
         };
-        let read = || self.agent_logs_page(&caller.project, &caller.session, &query);
         let deadline = tokio::time::Instant::now() + wait.min(MAX_LOG_WAIT);
         loop {
             let added = self.logs().added.notified();
-            let page = read()?;
+            let page = read(&query)?;
             if !page.entries.is_empty() {
                 return Ok(page);
             }
@@ -75,7 +88,7 @@ impl Core {
                 () = tokio::time::sleep_until(tick) => {}
             }
             if tokio::time::Instant::now() >= deadline {
-                return read();
+                return read(&query);
             }
         }
     }

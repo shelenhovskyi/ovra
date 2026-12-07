@@ -84,6 +84,12 @@ pub(super) async fn put_in(
     let secret = find(core, caller, &name).await?;
     core.browser_may_type_key(caller, &page, &secret.host)
         .map_err(|e| e.message)?;
+    let target = arguments["ref"].as_str().unwrap_or_default();
+    if !core.browser_is_password(&page, target).await {
+        return Err(format!(
+            "a key is typed only into a password field; {target} is not one"
+        ));
+    }
     let host = AgentHost::new(
         caller.session.clone(),
         caller.project.clone(),

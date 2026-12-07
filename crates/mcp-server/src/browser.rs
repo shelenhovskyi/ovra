@@ -597,9 +597,26 @@ async fn network(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<V
     } else {
         limit
     };
-    let found = core
+    let mut found = core
         .browser_network(caller, &page, args.since, read)
         .map_err(failed)?;
+    // Cleaned before the filter sees them: it could tell a key apart.
+    let texts = found
+        .iter()
+        .flat_map(|e| [e.url.clone(), e.error.clone().unwrap_or_default()])
+        .collect();
+    let mut texts = core
+        .browser_clean_texts(caller, texts)
+        .await
+        .map_err(failed)?
+        .into_iter();
+    for entry in &mut found {
+        entry.url = texts.next().unwrap_or_default();
+        let error = texts.next().unwrap_or_default();
+        if entry.error.is_some() {
+            entry.error = Some(error);
+        }
+    }
     let mut next = found.last().map_or(args.since, |e| e.n);
     let mut found = crate::filter::keep(
         core,

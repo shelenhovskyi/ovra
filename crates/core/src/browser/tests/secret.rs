@@ -80,6 +80,7 @@ async fn world(url: &str, unasked: bool) -> (Fx, PageId) {
         let set = json!({"method": "policy.set", "params": {"project": "p1", "policy": policy}});
         ok(&f.core, set).await;
     }
+    password_field(&f, true);
     let launched = f.core.sessions().find(&me().session, |s| {
         let cwd = s.launch().map(|l| l.cwd).unwrap_or_default();
         s.set_launch(crate::agents::Launch {
@@ -103,6 +104,14 @@ async fn world(url: &str, unasked: bool) -> (Fx, PageId) {
         .unwrap_or_else(|| panic!("not opened"))
         .id;
     (f, page)
+}
+
+/// The fake page's elements are a password field, or a text box.
+fn password_field(f: &Fx, password: bool) {
+    let mut element = super::pick("", "");
+    element["tag"] = json!("input");
+    element["attributes"] = json!({"type": if password { "password" } else { "text" }});
+    *crate::browser::lock(&f.browser.element) = serde_json::from_value(element).ok();
 }
 
 async fn run(f: &Fx, code: &str) -> Result<Value, String> {
@@ -288,8 +297,6 @@ async fn a_key_inside_json_inside_json_is_cleaned_too() {
 async fn a_picture_of_an_element_a_key_was_typed_on_asks_too() {
     use crate::services::ElementRef;
     let (f, page) = world("https://api.github.com/login", true).await;
-    *crate::browser::lock(&f.browser.element) =
-        serde_json::from_value(super::pick("live", "")).ok();
     let element = ElementRef::Ref("e1".into());
     let before = f
         .core
@@ -396,4 +403,89 @@ async fn no_key_is_typed_where_the_agent_set_storage() {
         "{refused:?}"
     );
     assert!(typed(&f, &page).is_empty());
+}
+
+#[tokio::test]
+async fn a_key_is_typed_only_into_a_password_field() {
+    let (f, page) = world("https://api.github.com/login", true).await;
+    password_field(&f, false);
+    let refused = run(&f, &type_key(&page)).await;
+    assert!(
+        refused
+            .as_ref()
+            .is_err_and(|e| e.contains("only into a password field")),
+        "{refused:?}"
+    );
+    assert!(typed(&f, &page).is_empty());
+}
+
+#[tokio::test]
+async fn no_copy_or_text_wait_where_a_key_was_typed_unless_allowed() {
+    use std::time::Duration;
+    let (f, page) = world("https://api.github.com/login", true).await;
+    assert!(run(&f, &type_key(&page)).await.is_ok());
+    let wait = PageAction::WaitFor {
+        text: Some("ghp".into()),
+        text_gone: None,
+        timeout: Duration::ZERO,
+    };
+    let copy = PageAction::Press {
+        key: "Control+c".into(),
+    };
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let p = page.clone();
+    let acting = tokio::spawn(async move { core.browser_act(&me(), &p, copy).await });
+    let asked = next(&mut rx, script_asked).await;
+    let deny = json!({"method": "browser.answer_navigation", "params": {
+        "page": page, "origin": asked, "allow": false, "script": true}});
+    ok(&f.core, deny).await;
+    let done = acting.await.unwrap_or_else(|e| panic!("{e}"));
+    assert!(done.is_err_and(|e| e.message.contains("did not allow scripts")));
+    // The answer stands for the origin: the wait is refused at once.
+    let done = f.core.browser_act(&me(), &page, wait).await;
+    assert!(done.is_err_and(|e| e.message.contains("did not allow scripts")));
+    // Other keys go as before.
+    let tab = PageAction::Press { key: "Tab".into() };
+    assert!(f.core.browser_act(&me(), &page, tab).await.is_ok());
+}
+
+#[tokio::test]
+async fn request_rows_are_cleaned_before_a_filter_sees_them() {
+    let (f, page) = world("https://api.github.com/login", true).await;
+    assert!(run(&f, &type_key(&page)).await.is_ok());
+    let rows = vec![format!("https://api.github.com/s?q={KEY}"), String::new()];
+    let cleaned = f.core.browser_clean_texts(&me(), rows).await;
+    assert_eq!(
+        cleaned.ok(),
+        Some(vec![
+            "https://api.github.com/s?q=[redacted]".to_owned(),
+            String::new()
+        ])
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_log_wait_does_not_end_on_a_line_only_the_key_matches() {
+    use crate::protocol::logs::LogQuery;
+    let (f, page) = world("https://api.github.com/login", true).await;
+    assert!(run(&f, &type_key(&page)).await.is_ok());
+    f.browser.with_page(&page, |p| {
+        p.console.push(crate::services::ConsoleEntry {
+            n: 1,
+            level: "log".into(),
+            text: format!("token {KEY}"),
+            stack: Vec::new(),
+        });
+    });
+    let query = LogQuery {
+        grep: Some("ghp_v".into()),
+        since: Some(0),
+        ..LogQuery::default()
+    };
+    let started = tokio::time::Instant::now();
+    let wait = std::time::Duration::from_secs(5);
+    let read = f.core.logs_read(&me(), &query, wait).await;
+    assert!(read.is_ok_and(|page| page.entries.is_empty()));
+    assert!(started.elapsed() >= wait);
 }
