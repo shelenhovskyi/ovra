@@ -36,6 +36,8 @@ Use `just`; do not invent other commands.
 - `just ui-budget` - the UI test budget, each test's median of three runs;
   run it in test-speed work and when adding many UI tests.
 - `just lint` - everything CI lints, including cargo-deny and knip.
+- `just clean-old --now` - remove Rust build output unused for a week
+  (`check` and `test` do it once a day).
 - `just dev-headless` - core + UI in a browser, no Tauri.
 
 Before every push: `just test && just e2e && just lint` must pass.

@@ -6,7 +6,7 @@ default:
     @just --list
 
 # Fast checks, about a minute: formatting, clippy, repo rules, UI types.
-check:
+check: clean-old
     cargo fmt --all --check
     cargo clippy --workspace --exclude ovra-app --all-targets --all-features -- -D warnings
     scripts/check-english.sh
@@ -17,12 +17,16 @@ check:
     pnpm --filter @ovra/ui check
 
 # Rust and UI unit tests.
-test:
+test: clean-old
     cargo nextest run --workspace --all-features --no-tests=pass
     cargo test --workspace --exclude ovra-app --all-features --doc
     pnpm --filter @ovra/ui test
     python3 scripts/check_test_budgets.py rust ui
     python3 -B -m unittest discover -s scripts
+
+# Remove Rust build output unused for a week (`check` and `test` do it daily).
+clean-old *args:
+    python3 scripts/prune_target.py {{args}}
 
 # Build the UI and the headless daemon.
 build-headless:

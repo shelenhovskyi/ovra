@@ -72,8 +72,14 @@ lto = "thin"
 codegen-units = 1
 strip = true
 
+# Full debuginfo made up most of a checkout's target folder (tens of GB);
+# line tables keep file and line numbers in backtraces and panics.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.dev.package."*"]
 opt-level = 1
+debug = false
 
 # The core's tests are most of the Rust suite, and unoptimized code spends
 # much of their time copying large futures and writing JSON byte by byte
