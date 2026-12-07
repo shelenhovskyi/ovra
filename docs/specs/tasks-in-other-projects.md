@@ -88,10 +88,10 @@ then the backend task's findings never came back to the lead. Owner:
    Its questions and approvals also show on the asking project's
    Coordinator page.
 10. **Listed under the asking task.** Unless `separate`, the task carries
-   `serves {project, task}`: the list draws it under the task that started
-   it, in that project's block, with its project's name, not in its own
-   project's block. A `separate` task is that project's own, listed there
-   as before, and reports nothing back.
+    `serves {project, task}`: the list draws it under the task that started
+    it, in that project's block, with its project's name, not in its own
+    project's block. A `separate` task is that project's own, listed there
+    as before, and reports nothing back.
 
 ## Not in this
 
