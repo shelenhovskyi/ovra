@@ -15,6 +15,7 @@ use crate::protocol::open::OpenRequest;
 use crate::protocol::permissions::PermissionsRequest;
 use crate::protocol::projects::{
     EditorGroup, ProjectId, ProjectStatePatch, ProjectsEvent, ProjectsRequest, ProjectsResponse,
+    Shown,
 };
 use crate::protocol::terminals::{TerminalsRequest, TerminalsResponse};
 use crate::protocol::{ErrorCode, Event, OkResponse, ProtocolError, Request, Response};
@@ -290,6 +291,7 @@ impl CoreBuilder {
                 orchestration: Orchestration::new(self.worktrees_dir, kept),
                 held: Mutex::new(None),
                 open: Mutex::new(BTreeMap::new()),
+                shown: Mutex::new(None),
                 searches: Searches::default(),
                 clones: Clones::default(),
                 secrets: self.secrets,
@@ -360,6 +362,8 @@ struct Inner {
     held: Mutex<Option<ProjectId>>,
     /// Open projects and how many clients hold each; each is watched.
     open: Mutex<BTreeMap<ProjectId, usize>>,
+    /// What the window last said it shows (`projects.set_shown`), for phones.
+    shown: Mutex<Option<Shown>>,
     searches: Searches,
     clones: Clones,
     secrets: Arc<dyn Secrets>,
@@ -1147,6 +1151,12 @@ impl Core {
                 self.emit_projects_changed();
                 Ok(ProjectsResponse::Project(project))
             }
+            ProjectsRequest::SetShown { shown } => {
+                *lock(&self.inner.shown) = Some(shown.clone());
+                self.emit(ProjectsEvent::Shown(shown));
+                return Ok(Response::Ok(OkResponse::Ok));
+            }
+            ProjectsRequest::Shown => Ok(ProjectsResponse::Shown(lock(&self.inner.shown).clone())),
             ProjectsRequest::GetState { id } => store.state(&id).map(ProjectsResponse::State),
             ProjectsRequest::SetState { id, state } => {
                 store.update_state(&id, checked_patch(state)?)?;

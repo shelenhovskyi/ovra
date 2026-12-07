@@ -14,7 +14,7 @@ use crate::protocol::orchestration::{OrchestrationEvent, OrchestrationRequest};
 use crate::protocol::permissions::{PermissionRequest, PermissionsEvent, PermissionsRequest};
 use crate::protocol::policy::AccessLevel;
 use crate::protocol::power::{PowerEvent, PowerRequest};
-use crate::protocol::projects::ProjectsRequest;
+use crate::protocol::projects::{ProjectsEvent, ProjectsRequest};
 use crate::protocol::review::{ReviewEvent, ReviewRequest};
 use crate::protocol::{ErrorCode, Event, ProtocolError, Request};
 
@@ -24,8 +24,10 @@ pub(crate) fn allows(request: &Request) -> bool {
         Request::Info(InfoRequest::Get)
         | Request::Power(PowerRequest::Get | PowerRequest::SetMode { .. }) => true,
         Request::Projects(r) => match r {
-            ProjectsRequest::List => true,
-            ProjectsRequest::Add { .. }
+            // The phone shows what the window shows; only the window says what that is.
+            ProjectsRequest::List | ProjectsRequest::Shown => true,
+            ProjectsRequest::SetShown { .. }
+            | ProjectsRequest::Add { .. }
             | ProjectsRequest::Create { .. }
             // Cloning writes a new folder on the computer.
             | ProjectsRequest::Clone { .. }
@@ -396,8 +398,13 @@ pub(crate) fn shows(event: &Event) -> bool {
             | AgentsEvent::Screen { .. }
             | AgentsEvent::TextDelta { .. } => false,
         },
-        Event::Projects(_)
-        | Event::Ext(_)
+        Event::Projects(e) => match e {
+            ProjectsEvent::Shown(_) => true,
+            ProjectsEvent::Changed { .. }
+            | ProjectsEvent::CloneProgress { .. }
+            | ProjectsEvent::CloneDone { .. } => false,
+        },
+        Event::Ext(_)
         | Event::Team(_)
         | Event::Db(_)
         | Event::Tunnels(_)

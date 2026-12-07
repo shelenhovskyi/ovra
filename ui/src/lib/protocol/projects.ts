@@ -1,3 +1,4 @@
+import type { SessionId } from "./agents";
 import type { ProtocolError } from "./index";
 
 export type ProjectId = string;
@@ -53,6 +54,10 @@ export type ProjectsRequest =
    * Trusting needs the `fingerprint` of what the user reviewed; `conflict` if it changed.
    */
   | { method: "projects.trust"; params: { id: ProjectId; trusted: boolean; fingerprint?: string } }
+  /** What the window shows, for the phone to show the same; answers ok, `projects.shown` follows. */
+  | { method: "projects.set_shown"; params: { shown: Shown } }
+  /** What the window last said it shows; null before it said anything. */
+  | { method: "projects.shown" }
   | { method: "projects.get_state"; params: { id: ProjectId } }
   | { method: "projects.set_state"; params: { id: ProjectId; state: ProjectStatePatch } }
   /**
@@ -86,7 +91,16 @@ export type ProjectsResponse =
   | { type: "projects.project"; data: Project }
   | { type: "projects.state"; data: ProjectState }
   | { type: "projects.folders"; data: FolderListing }
-  | { type: "projects.clone_started"; data: { id: CloneId } };
+  | { type: "projects.clone_started"; data: { id: CloneId } }
+  | { type: "projects.shown"; data: Shown | null };
+
+/** What a window shows (`projects.set_shown`). */
+export type Shown = {
+  /** The projects open in it, in its order. */
+  projects: ProjectId[];
+  /** Sessions it hid: archived tasks and their parts. */
+  hidden: SessionId[];
+};
 
 /** The answer to `projects.folders`. */
 export type FolderListing = {
@@ -112,6 +126,8 @@ export type Folder = {
  */
 export type ProjectsEvent =
   | { type: "projects.changed"; data: { open: ProjectId[] } }
+  /** A window said what it shows now (`projects.set_shown`). */
+  | { type: "projects.shown"; data: Shown }
   /** How far a clone is; `percent` of the stage, 0 to 100. */
   | { type: "projects.clone_progress"; data: { id: CloneId; stage: CloneStage; percent: number } }
   /** A clone ended: with the new `project`, with an `error` (its folder removed), or `cancelled`. */

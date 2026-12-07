@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::protocol::agents::SessionId;
+
 /// Stable project id assigned by the project store.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -108,6 +110,15 @@ where
     T::deserialize(deserializer).map(Some)
 }
 
+/// What a window shows (`projects.set_shown`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Shown {
+    /// The projects open in it, in its order.
+    pub projects: Vec<ProjectId>,
+    /// Sessions it hid: archived tasks and their parts.
+    pub hidden: Vec<SessionId>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "method", content = "params")]
 pub enum ProjectsRequest {
@@ -134,6 +145,14 @@ pub enum ProjectsRequest {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fingerprint: Option<String>,
     },
+    /// What the window shows (its project blocks and the tasks it hid),
+    /// for the phone to show the same. Kept until the next one, not saved.
+    /// Answers `ok`; `projects.shown` follows.
+    #[serde(rename = "projects.set_shown")]
+    SetShown { shown: Shown },
+    /// What the window last said it shows; `null` before it said anything.
+    #[serde(rename = "projects.shown")]
+    Shown,
     /// The saved state of a project; empty if none was saved.
     #[serde(rename = "projects.get_state")]
     GetState { id: ProjectId },
@@ -236,6 +255,8 @@ pub enum ProjectsResponse {
     Folders(FolderListing),
     #[serde(rename = "projects.clone_started")]
     CloneStarted { id: CloneId },
+    #[serde(rename = "projects.shown")]
+    Shown(Option<Shown>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -246,6 +267,9 @@ pub enum ProjectsEvent {
     /// connection holds the project it opened last), sorted by id.
     #[serde(rename = "projects.changed")]
     Changed { open: Vec<ProjectId> },
+    /// A window said what it shows now (`projects.set_shown`).
+    #[serde(rename = "projects.shown")]
+    Shown(Shown),
     /// How far a clone is; `percent` of the stage, 0 to 100.
     #[serde(rename = "projects.clone_progress")]
     CloneProgress {
@@ -291,6 +315,22 @@ mod tests {
                 },
             ],
             "response": ProjectsResponse::Folders(listing),
+        }));
+    }
+
+    #[test]
+    fn shown_wire_format_is_stable() {
+        let shown = Shown {
+            projects: vec![ProjectId("p2".into()), ProjectId("p1".into())],
+            hidden: vec![SessionId("s4".into())],
+        };
+        insta::assert_json_snapshot!(serde_json::json!({
+            "requests": [
+                ProjectsRequest::SetShown { shown: shown.clone() },
+                ProjectsRequest::Shown,
+            ],
+            "responses": [ProjectsResponse::Shown(None), ProjectsResponse::Shown(Some(shown.clone()))],
+            "event": ProjectsEvent::Shown(shown),
         }));
     }
 

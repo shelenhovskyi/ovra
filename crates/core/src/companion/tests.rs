@@ -12,7 +12,7 @@ use crate::protocol::ext::ExtEvent;
 use crate::protocol::fs::FsEvent;
 use crate::protocol::orchestration::TaskId;
 use crate::protocol::permissions::PermissionsResponse;
-use crate::protocol::projects::ProjectId;
+use crate::protocol::projects::{CloneId, CloneStage, ProjectId, ProjectsEvent};
 use crate::protocol::review::{ReviewEvent, ReviewId};
 use crate::protocol::{ErrorCode, Event, Request, Response};
 use crate::services::AuditLog;
@@ -28,6 +28,8 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
     let allowed = [
         json!({"method": "info.get"}),
         json!({"method": "projects.list"}),
+        // What the window shows, so the phone shows the same.
+        json!({"method": "projects.shown"}),
         json!({"method": "agents.list", "params": p}),
         json!({"method": "agents.transcript", "params": s}),
         json!({"method": "agents.capacity", "params": p}),
@@ -105,6 +107,8 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "agents.queue", "params": {"session": "s1", "text": "then",
             "context": [{"kind": "file", "path": ".env", "confirmed": true}]}}),
         json!({"method": "projects.add", "params": {"root": "/"}}),
+        // Only the window says what it shows.
+        json!({"method": "projects.set_shown", "params": {"shown": {"projects": [], "hidden": []}}}),
         json!({"method": "projects.create", "params": {"parent": "/", "name": "x"}}),
         json!({"method": "projects.trust", "params": {"id": "p1", "trusted": true}}),
         json!({"method": "fs.read_file", "params": {"project": "p1", "path": "a"}}),
@@ -214,6 +218,15 @@ fn a_phone_gets_status_and_approvals_but_no_files_or_streamed_text() {
         project: ProjectId("p1".into()),
     })));
     assert!(!shows(&Event::from(ExtEvent::Changed)));
+    // Of the projects events only what the window shows.
+    assert!(!shows(&Event::Projects(ProjectsEvent::Changed {
+        open: Vec::new()
+    })));
+    assert!(!shows(&Event::Projects(ProjectsEvent::CloneProgress {
+        id: CloneId(1),
+        stage: CloneStage::Receiving,
+        percent: 5,
+    })));
     // Board entries, so the phone lists the questions that wait.
     assert!(shows(&Event::Board(BoardEvent::Changed {
         project: ProjectId("p1".into()),
@@ -225,6 +238,40 @@ fn a_phone_gets_status_and_approvals_but_no_files_or_streamed_text() {
             at_ms: None,
         },
     })));
+}
+
+#[tokio::test]
+async fn a_phone_reads_what_the_window_shows_and_hears_when_it_changes() {
+    let core = Core::new("test");
+    let phone = core.connect_phone("Pixel");
+    let window = core.connect();
+    let read = || phone.handle(request(json!({"method": "projects.shown"})));
+    let before = read().await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        serde_json::to_value(before).ok(),
+        Some(json!({"type": "projects.shown", "data": null}))
+    );
+    let mut rx = core.subscribe();
+    let shown = json!({"projects": ["p2", "p1"], "hidden": ["s3"]});
+    window
+        .handle(request(
+            json!({"method": "projects.set_shown", "params": {"shown": shown}}),
+        ))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let event = Core::next_event(&mut rx)
+        .await
+        .unwrap_or_else(|| panic!("core closed"));
+    assert!(phone.shows(&event));
+    assert_eq!(
+        serde_json::to_value(&event).ok(),
+        Some(json!({"type": "projects.shown", "data": shown}))
+    );
+    let after = read().await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        serde_json::to_value(after).ok(),
+        Some(json!({"type": "projects.shown", "data": shown}))
+    );
 }
 
 #[test]
