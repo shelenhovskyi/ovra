@@ -37,8 +37,8 @@ test("a task goes on when its part's report is in, and the Coordinator reports i
   await expect(coordinator.getByTestId("coordinator-report")).toHaveCount(0);
   await line.getByRole("button", { name: /Triage the feedback/ }).click();
   await expect(page.getByTestId("transcript").getByText("Its report is in: 33 items in 6 areas.")).toBeVisible();
-  // The part is named by the title its Coordinator gave it, not by its id.
-  await expect(page.getByTestId("transcript")).toContainText("part Sort the feedback");
+  // The agent is named by the title its Coordinator gave it, not by its id.
+  await expect(page.getByTestId("transcript")).toContainText("agent Sort the feedback");
 });
 
 // "Relay": the lead starts a quick part (writes a file once allowed, asks for review) and a slow

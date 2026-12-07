@@ -57,6 +57,7 @@ import { ownServers } from "../task/tabs";
 import AgentTerminalPane from "../terminal/AgentTerminalPane.svelte";
 import { agentTerminals } from "../terminal/agent-terminals.svelte";
 import AgentCommands from "./AgentCommands.svelte";
+import AgentSwitch from "./AgentSwitch.svelte";
 import { changesSide, keepChangesWidth } from "./changes-width";
 import Data from "./Data.svelte";
 import { hiddenTabs } from "./hidden-tabs.svelte";
@@ -77,7 +78,6 @@ import {
   tabChoices,
 } from "./model";
 import PartChat from "./PartChat.svelte";
-import PartPicker from "./PartPicker.svelte";
 import { sidePick } from "./pick.svelte";
 
 let { dock }: { dock?: Snippet } = $props();
@@ -286,6 +286,15 @@ const commandsOf = $derived(picked && task.includes(picked) ? [picked] : task);
 /** Terminals the task's agents type into (`term_open`), shown before their commands unless the person asked for those. */
 const terminalsOf = $derived(agentTerminals(transport).of(commandsOf));
 let commandsWanted = $state(false);
+/** Which of the task's agents the header's switch picks among, on this tab; none where one agent is all there is. */
+const switchOn = $derived.by((): "parts" | "changes" | "commands" | null => {
+  if (scope !== "task" || !info) return null;
+  if (tab === "parts" && parts.length > 0) return "parts";
+  if ((tab === "changes" || tab === "files") && changed.length > 1) return "changes";
+  if (tab === "terminal" && parts.length > 1 && !info.terminal && !(terminalsOf.length > 0 && !commandsWanted))
+    return "commands";
+  return null;
+});
 // Another task opens on its terminals again.
 $effect(() => {
   void selected;
@@ -710,61 +719,60 @@ $effect(() => {
   </div>
 {/snippet}
 
-{#snippet partBack()}
-  <div class="parts back-line">
-    <button type="button" class="btn quiet sm" data-testid="parts-back" onclick={allParts}
-      ><Icon name="chevron-left" small />All agents</button
-    >{#if talking}<span class="part-name" title={partHover(talking)}>{partName(talking)}</span>{/if}
-  </div>
-{/snippet}
-
-{#snippet changesOf()}
-  {#if changed.length > 1}
-    <div class="parts">
-      <PartPicker
-        label="Changes of"
-        parts={changed}
-        {shown}
-        name={partName}
-        hover={partHover}
-        count={(each) => changeCount([each], inbox.items)}
-        onpick={(each) => (sidePick.part = each)}
-      />
-    </div>
-  {/if}
-{/snippet}
-
-{#snippet partsOf(shownPart: SessionId | null)}
-  <!-- One part's commands, or the whole task's ("All parts"). -->
-  <div class="parts">
-    <PartPicker
-      label="Commands of"
-      {parts}
-      shown={shownPart}
+<!-- Which agent the tab shows, in the header (owner picked A, 2026-12-07): its name and how many others work now. -->
+{#snippet agentSwitch()}
+  {#if switchOn === "parts"}
+    <AgentSwitch
+      label="Agents"
+      lead
+      agents={parts}
+      shown={talking}
       all="All agents"
       name={partName}
       hover={partHover}
+      word={partWord}
+      onpick={(each) => (each ? (sidePick.part = each) : allParts())}
+    />
+  {:else if switchOn === "changes"}
+    <AgentSwitch
+      label="Changes of"
+      agents={changed}
+      {shown}
+      name={partName}
+      hover={partHover}
+      word={partWord}
+      files={(each) => changeCount([each], inbox.items)}
       onpick={(each) => (sidePick.part = each)}
     />
-  </div>
+  {:else if switchOn === "commands"}
+    <AgentSwitch
+      label="Commands of"
+      agents={parts}
+      shown={commandsOf.length === 1 ? (commandsOf[0] ?? null) : null}
+      all="All agents"
+      name={partName}
+      hover={partHover}
+      word={partWord}
+      onpick={(each) => (sidePick.part = each)}
+    />
+  {/if}
 {/snippet}
 
 {#snippet body()}
   <div class="body" role="tabpanel" id="{ids}-panel" aria-labelledby="{ids}-{current?.id}" data-testid="side-body" data-scroll-fallback>
     {#if tab === "parts" && talkingInfo}
-      {@render partBack()}
       {#key talkingInfo.id}<PartChat session={talkingInfo} />{/key}
     {:else if tab === "parts"}
       {@render partList()}
     {:else if tab === "changes"}
-      {#if scope === "task" && review}{@render changesOf()}<div class="fill"><ReviewTab {review} /></div>{:else}<div
+      {#if scope === "task" && review}<div class="fill"><ReviewTab {review} /></div>{:else}<div
           class="fill"
           data-testid="side-code"
           data-bleed
           {@attach codeHost.node ? codeSlot : undefined}
         ></div>{/if}
     {:else if tab === "files"}
-      {#if scope === "task" && shown}{@render changesOf()}<div class="fill task-code-place" data-bleed><TaskCode session={shown} /></div>{:else}<div
+      {#if scope === "task" && shown}<div class="fill task-code-place" data-bleed><TaskCode session={shown} /></div>{:else}<div
           class="fill"
           data-testid="side-code"
           data-bleed
@@ -785,7 +793,6 @@ $effect(() => {
           </div>
         {:else}
           <div class="pad">
-            {#if parts.length > 1}{@render partsOf(commandsOf.length === 1 ? (commandsOf[0] ?? null) : null)}{/if}
             {#if terminalsOf.length > 0}<button type="button" class="btn sm quiet" onclick={() => (commandsWanted = false)}
                 >Agent terminals</button
               >{/if}
@@ -827,7 +834,9 @@ $effect(() => {
          The project's files have a bar of their own that names them: there expand and close sit at its end. -->
     <div class="head" class:corner={tab === "files" && scope === "project"}>
       <div class="row">
-        {#if !(tab === "files" && scope === "project")}<h2 class="title name">{current?.label}</h2>{/if}{@render widthToggle()}{@render closeButton()}
+        {#if !(tab === "files" && scope === "project")}<h2 class="title name" class:fit={switchOn !== null} class:visually-hidden={switchOn === "parts"}>
+            {current?.label}
+          </h2>{/if}{@render agentSwitch()}{@render widthToggle()}{@render closeButton()}
       </div>
     </div>
     {#if side.width === "side"}
@@ -853,8 +862,8 @@ $effect(() => {
           <button type="button" class="btn quiet sm back" aria-keyshortcuts="Escape" title="Esc" onclick={() => workspace.stepBackSide()}
             >{info ? "Back to the task" : "Back to the Coordinator"}</button
           >
-          <h2 class="title" title={info?.title ?? "Your project"}>{info?.title ?? "Your project"}</h2>
-          {@render widthToggle()}{@render closeButton()}
+          <h2 class="title" class:fit={switchOn !== null} title={info?.title ?? "Your project"}>{info?.title ?? "Your project"}</h2>
+          {@render agentSwitch()}{@render widthToggle()}{@render closeButton()}
         </div>
       </div>
       {@render body()}
@@ -923,6 +932,15 @@ $effect(() => {
   }
   /* The way back keeps its words and key; the title gives way. */
   .back {
+    flex: none;
+  }
+  /* The header's agent switch menu opens under the whole line. */
+  .side > .head:not(.corner),
+  .over > .head {
+    position: relative;
+  }
+  /* Beside the agent switch the title takes its own width, and the switch what is left. */
+  .title.fit {
     flex: none;
   }
   .title {
@@ -1038,15 +1056,6 @@ $effect(() => {
     top: 4px;
     right: 15px;
   }
-  /* The part picker's place (PartPicker): one line, --pad-panel from the side's edges. */
-  .parts {
-    flex: none;
-    padding: var(--sp-2) var(--pad-panel) 0;
-  }
-  /* Inside .pad (Terminal) the line already stands --pad-panel from the edge: it lines up with the text under it, --sp-3 above it. */
-  .pad > .parts {
-    padding: 0 0 var(--sp-3);
-  }
   .part-list {
     display: flex;
     flex-direction: column;
@@ -1083,12 +1092,6 @@ $effect(() => {
     flex: none;
     color: var(--text-2);
     font: var(--t-caption);
-  }
-  .back-line {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    font-weight: 600;
   }
   .fold {
     align-self: flex-start;

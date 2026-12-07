@@ -330,17 +330,20 @@ it("shows a split task's parts by their own names, without a count of nothing, a
   app = mount(TestHost, { target, props: { transport, workspace } });
   flushSync();
 
-  const group = "[role=group][aria-label='Changes of']";
+  const group = "[data-testid=side] [data-testid=agent-switch]";
   const pick = () => target.querySelector<HTMLButtonElement>(`${group} [data-testid=part-pick]`);
   const items = () => [...target.querySelectorAll<HTMLButtonElement>(`${group} [role=menuitemradio]`)];
-  // One line: the part shown by its own name (the task's title on hover only), where it stands, the arrows.
+  // In the side's header, after its title: the agent shown by its own name (the task's title on hover only).
+  expect(target.querySelector("[data-testid=side] .head")?.textContent).toContain("Changes");
   expect(pick()?.textContent).toBe("Sort the feedback");
   expect(pick()?.title).toBe("Sort the feedback · Take in all the feedback (feedback-triage)");
-  expect(target.querySelector(group)?.textContent).toContain("1 of 2");
-  // The name opens every part, with its count of changed files and no "0" beside a part with none.
+  expect(target.querySelector(`${group} [aria-label='Next agent']`)).toBeNull();
+  // The name opens every agent with where it stands in words, and "2 files", never a bare count or a "0".
   pick()?.click();
   flushSync();
-  expect(items().map((b) => b.textContent)).toEqual(["Sort the feedback2", "top-bar-ios27"]);
+  expect(items().map((b) => b.querySelector(".name")?.textContent)).toEqual(["Sort the feedback", "top-bar-ios27"]);
+  expect(items()[0]?.querySelector(".n")?.textContent).toMatch(/^[A-Z][a-z ]+ · 2 files$/);
+  expect(items()[1]?.querySelector(".n")?.textContent).not.toContain("file");
   expect(items().map((b) => b.title)).toEqual([
     "Sort the feedback · Take in all the feedback (feedback-triage)",
     "top-bar-ios27 · Take in all the feedback",
@@ -349,12 +352,6 @@ it("shows a split task's parts by their own names, without a count of nothing, a
   items()[1]?.click();
   flushSync();
   expect([pick()?.textContent, items().length]).toEqual(["top-bar-ios27", 0]);
-  // The arrows step through the parts in order; none goes past either end.
-  const arrow = (name: string) => target.querySelector<HTMLButtonElement>(`${group} [aria-label='${name}']`);
-  expect([arrow("Previous agent")?.disabled, arrow("Next agent")?.disabled]).toEqual([false, true]);
-  arrow("Previous agent")?.click();
-  flushSync();
-  expect(pick()?.textContent).toBe("Sort the feedback");
   target.remove();
 });
 
@@ -387,9 +384,9 @@ it("lists the commands of the part picked on Parts or Changes on the Terminal ta
   flushSync();
 
   const listed = () => target.querySelector("[data-testid=agent-commands]")?.textContent ?? "";
-  const pick = () => target.querySelector<HTMLButtonElement>("[aria-label='Commands of'] [data-testid=part-pick]");
+  const pick = () => target.querySelector<HTMLButtonElement>("[data-testid=agent-switch] [data-testid=part-pick]");
   const items = () => [
-    ...target.querySelectorAll<HTMLButtonElement>("[aria-label='Commands of'] [role=menuitemradio]"),
+    ...target.querySelectorAll<HTMLButtonElement>("[role=menu][aria-label='Commands of'] [role=menuitemradio]"),
   ];
   expect([listed().includes("cargo test"), listed().includes("pnpm build")]).toEqual([true, true]);
   expect(pick()?.textContent).toBe("All agents");
@@ -401,7 +398,7 @@ it("lists the commands of the part picked on Parts or Changes on the Terminal ta
   // "All agents", first in the menu, shows the whole task's commands.
   pick()?.click();
   flushSync();
-  expect(items().map((b) => [b.textContent, b.getAttribute("aria-checked")])).toEqual([
+  expect(items().map((b) => [b.querySelector(".name")?.textContent, b.getAttribute("aria-checked")])).toEqual([
     ["All agents", "false"],
     ["w1", "false"],
     ["w2", "true"],
@@ -464,18 +461,24 @@ it("lists a task's parts on the Parts tab, the one that waits first, and opens o
   expect(names()).toEqual(["tests", "lexer"]);
   expect(rows()[0]?.querySelector("[data-status]")).not.toBeNull();
   // The finished one folds under "1 done".
-  const fold = target.querySelector<HTMLButtonElement>("[aria-expanded]");
+  const fold = target.querySelector<HTMLButtonElement>(".fold[aria-expanded]");
   expect(fold?.textContent).toBe("1 done");
   fold?.click();
   flushSync();
   expect(names()).toEqual(["tests", "lexer", "reader"]);
-  // A row opens that part's conversation here; the task stays in the centre. All parts goes back.
-  rows()[1]?.click();
+  // The header says All agents over the list; with one open, its name and how many others work now.
+  const pick = () => target.querySelector<HTMLButtonElement>("[data-testid=agent-switch] [data-testid=part-pick]");
+  expect(pick()?.textContent).toBe("All agents");
+  // A row opens that agent's conversation here; the task stays in the centre. All agents in the header goes back.
+  rows()[0]?.click();
   flushSync();
   expect(target.querySelector("[data-testid=part-chat]")).not.toBeNull();
-  expect(target.querySelector(".back-line .part-name")?.textContent).toBe("lexer");
+  expect(pick()?.textContent).toBe("tests");
+  expect(target.querySelector("[data-testid=agents-more]")?.textContent).toBe("1 more working");
   expect(workspace.selected).toBe("t1");
-  target.querySelector<HTMLButtonElement>("[data-testid=parts-back]")?.click();
+  pick()?.click();
+  flushSync();
+  target.querySelector<HTMLButtonElement>("[role=menu][aria-label=Agents] [role=menuitemradio]")?.click();
   flushSync();
   expect(target.querySelector("[data-testid=part-chat]")).toBeNull();
   // The Coordinator page has no parts of its own.

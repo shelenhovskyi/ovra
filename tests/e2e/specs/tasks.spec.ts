@@ -208,13 +208,18 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   ).toBeVisible();
   // A part then waits for review: its own dock on Parts holds its decision bar.
   const row = (name: string) => side.getByTestId("part-row").filter({ has: page.getByText(name, { exact: true }) });
-  const back = side.getByTestId("parts-back");
-  if (await back.isVisible()) await back.click();
+  const allAgents = async () => {
+    const pick = side.getByTestId("part-pick");
+    if ((await pick.textContent())?.trim() === "All agents") return;
+    await pick.click();
+    await page.getByRole("menuitemradio", { name: "All agents" }).click();
+  };
+  await allAgents();
   await row("lint").click();
   await expect(side.getByTestId("part-chat").getByRole("button", { name: /^Keep changes/ })).toBeVisible();
   // Each part now waits for review instead, in words on its row; the title counts their task once.
   await expect(page).toHaveTitle("(1) Ovra");
-  await back.click();
+  await allAgents();
   for (const part of ["docs", "tests", "lint"]) await expect(row(part)).toContainText("Ready for review");
 });
 
