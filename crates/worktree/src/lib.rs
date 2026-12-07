@@ -7,6 +7,7 @@
 //! (snapshots, diffs) and restoring files use a temporary index, so HEAD,
 //! the real index and the stash only change in `commit`.
 
+mod branches;
 mod built;
 mod copies;
 mod diff;
@@ -36,8 +37,8 @@ use ovra_core::protocol::git::Hunk;
 use ovra_core::protocol::orchestration::DiskUsage;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
-    BoxFuture, CommitAuthor, Delta, GitFiles, Included, IncludedFile, Merged, Picked, Result,
-    Taken, TreeFile, WorktreeInfo, Worktrees,
+    BoxFuture, BranchMerge, CommitAuthor, Delta, GitFiles, Included, IncludedFile, Merged, Picked,
+    Resolve, Result, Taken, TreeFile, WorktreeInfo, Worktrees,
 };
 
 use crate::git::Git;
@@ -598,6 +599,42 @@ impl Worktrees for GitWorktrees {
             let _stops_when_dropped = guard;
             work.await
         })
+    }
+
+    fn merge_branches(
+        &self,
+        root: PathBuf,
+        into: String,
+        from: String,
+        message: String,
+    ) -> BoxFuture<'_, Result<BranchMerge>> {
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let guard = pick::StopOnDrop(stop.clone());
+        let work = blocking(move || branches::merge(&root, &into, &from, &message, &stop));
+        Box::pin(async move {
+            let _stops_when_dropped = guard;
+            work.await
+        })
+    }
+
+    fn commit_resolved(&self, root: PathBuf, resolve: Resolve) -> BoxFuture<'_, Result<String>> {
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let guard = pick::StopOnDrop(stop.clone());
+        let work = blocking(move || branches::commit_resolved(&root, &resolve, &stop));
+        Box::pin(async move {
+            let _stops_when_dropped = guard;
+            work.await
+        })
+    }
+
+    fn advance(
+        &self,
+        root: PathBuf,
+        branch: String,
+        old: String,
+        new: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        blocking(move || branches::advance(&root, &branch, &old, &new))
     }
 
     fn include(&self, root: PathBuf, dir: PathBuf) -> BoxFuture<'_, Result<Included>> {

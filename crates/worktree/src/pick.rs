@@ -47,18 +47,23 @@ fn stopped(what: &str) -> ovra_core::protocol::ProtocolError {
 
 /// `git merge-tree --write-tree` of `ours` and `theirs` with `start` as
 /// the merge base, no hooks: the tree, conflict markers in the files listed.
-fn merge_tree(
+pub(crate) fn merge_tree(
     root: &Path,
-    start: &str,
+    start: Option<&str>,
     ours: &str,
     theirs: &str,
     stop: &AtomicBool,
 ) -> Result<(String, Vec<String>)> {
-    let out = Git::without_hooks(root, "merge-tree")
-        .args(["--write-tree", "-z", "--name-only", "--no-messages"])
-        .arg(format!("--merge-base={start}"))
-        .args([ours, theirs])
-        .output_until(stop, MERGE_LIMIT)?;
+    let mut merge = Git::without_hooks(root, "merge-tree").args([
+        "--write-tree",
+        "-z",
+        "--name-only",
+        "--no-messages",
+    ]);
+    if let Some(start) = start {
+        merge = merge.arg(format!("--merge-base={start}"));
+    }
+    let out = merge.args([ours, theirs]).output_until(stop, MERGE_LIMIT)?;
     let out = match out {
         Ended::Exited(out) => out,
         Ended::Stopped(_) => return Err(stopped("merge-tree")),
@@ -93,7 +98,7 @@ pub(crate) fn merge(
     let base = git::commit_id(root, base)?;
     let mine = git::commit_id(root, mine)?;
     let main = git::commit_id(root, main)?;
-    let (tree, conflicts) = merge_tree(root, &base, &mine, &main, stop)?;
+    let (tree, conflicts) = merge_tree(root, Some(&base), &mine, &main, stop)?;
     let commit = Git::without_hooks(root, "commit-tree")
         .args(["--no-gpg-sign", &tree, "-p", &main, "-m", "Ovra update"])
         .env("GIT_AUTHOR_NAME", "Ovra")
@@ -102,17 +107,7 @@ pub(crate) fn merge(
         .env("GIT_COMMITTER_EMAIL", "ovra@localhost")
         .text()?;
     git::known_commit(root, &commit);
-    let mut whole = Vec::new();
-    for path in &conflicts {
-        let blob = Git::new(root, "cat-file")
-            .args(["blob", &format!("{commit}:{path}")])
-            .try_text()?;
-        let marked =
-            blob.is_some_and(|text| text.starts_with("<<<<<<< ") || text.contains("\n<<<<<<< "));
-        if !marked {
-            whole.push(path.clone());
-        }
-    }
+    let whole = unmarked(root, &commit, &conflicts)?;
     Ok(Merged {
         commit,
         conflicts,
@@ -135,13 +130,47 @@ pub(crate) fn pick(
     let base = git::commit_id(root, base)?;
     let start = git::commit_id(root, start)?;
     let reviewed = git::commit_id(root, reviewed)?;
-    let (tree, conflicts) = merge_tree(root, &start, &base, &reviewed, stop)?;
+    let (tree, conflicts) = merge_tree(root, Some(&start), &base, &reviewed, stop)?;
     if !conflicts.is_empty() {
         return Ok(Picked::Conflicts(conflicts));
     }
-    let mut commit = Git::without_hooks(root, "commit-tree")
-        .args([&tree, "-p", &base, "-F", "-"])
-        .input(message);
+    commit_tree(root, &tree, &[&base], message, author, stop).map(Picked::Commit)
+}
+
+/// Those of `conflicts` that hold no markers in `tree` (a tree or a
+/// commit): a binary file, or one side deleted it, and the merge kept one
+/// side whole.
+pub(crate) fn unmarked(root: &Path, tree: &str, conflicts: &[String]) -> Result<Vec<String>> {
+    let mut whole = Vec::new();
+    for path in conflicts {
+        let blob = Git::new(root, "cat-file")
+            .args(["blob", &format!("{tree}:{path}")])
+            .try_text()?;
+        let marked =
+            blob.is_some_and(|text| text.starts_with("<<<<<<< ") || text.contains("\n<<<<<<< "));
+        if !marked {
+            whole.push(path.clone());
+        }
+    }
+    Ok(whole)
+}
+
+/// Commits `tree` with `parents` and `message`, by `author` (`None`: the
+/// person's `user.name` and `user.email`), signed when `commit.gpgsign`
+/// says so; no hooks.
+pub(crate) fn commit_tree(
+    root: &Path,
+    tree: &str,
+    parents: &[&str],
+    message: &str,
+    author: Option<&CommitAuthor>,
+    stop: &AtomicBool,
+) -> Result<String> {
+    let mut commit = Git::without_hooks(root, "commit-tree").arg(tree);
+    for parent in parents {
+        commit = commit.args(["-p", parent]);
+    }
+    let mut commit = commit.args(["-F", "-"]).input(message);
     // Plumbing ignores `commit.gpgsign`; git signs with the configured key
     // and format (`user.signingkey`, `gpg.format`) when asked.
     let sign = Git::new(root, "config")
@@ -173,7 +202,7 @@ pub(crate) fn pick(
     }
     let id = String::from_utf8_lossy(&out.stdout).trim().to_owned();
     git::known_commit(root, &id);
-    Ok(Picked::Commit(id))
+    Ok(id)
 }
 
 #[cfg(test)]

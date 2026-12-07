@@ -3269,6 +3269,91 @@ pub trait Worktrees: Send + Sync + Debug {
             ))
         })
     }
+    /// Merges `from` (a local branch, or a remote one as `origin/x`) into
+    /// the local branch `into` of the repository at `root`
+    /// (`docs/specs/task-git.md`): `git merge-tree` of their heads, no
+    /// hooks. Clean, the merge commit is made, as the person (signed when
+    /// their config says so), with `message` and the two heads as parents;
+    /// no branch moves. With conflicts nothing is committed.
+    fn merge_branches(
+        &self,
+        root: PathBuf,
+        into: String,
+        from: String,
+        message: String,
+    ) -> BoxFuture<'_, Result<BranchMerge>> {
+        let _ = (root, into, from, message);
+        Box::pin(async { Err(no_branch_merges()) })
+    }
+    /// Commits `tree` (a merged tree from [`Worktrees::merge_branches`])
+    /// with each of `paths` as it is in `resolved` (a snapshot of a
+    /// worktree of the same repository; a path it lacks is deleted), as
+    /// the person, with `parents`. Refused (`Conflict`, naming them) while
+    /// one of them still holds a line that starts with `<<<<<<<` or
+    /// `>>>>>>>`.
+    fn commit_resolved(&self, root: PathBuf, resolve: Resolve) -> BoxFuture<'_, Result<String>> {
+        let _ = (root, resolve);
+        Box::pin(async { Err(no_branch_merges()) })
+    }
+    /// Moves the local branch `branch` from `old` to `new`, a commit that
+    /// holds `old`. When the main checkout at `root` has it checked out,
+    /// as `git merge --ff-only` there without hooks: refused (`Conflict`)
+    /// when that would overwrite uncommitted changes. Refused when another
+    /// worktree has it checked out or it is no longer at `old`.
+    fn advance(
+        &self,
+        root: PathBuf,
+        branch: String,
+        old: String,
+        new: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        let _ = (root, branch, old, new);
+        Box::pin(async { Err(no_branch_merges()) })
+    }
+}
+
+fn no_branch_merges() -> ProtocolError {
+    ProtocolError::new(
+        ErrorCode::Unavailable,
+        "merging branches is not available here",
+    )
+}
+
+/// What [`Worktrees::merge_branches`] found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BranchMerge {
+    /// The head of `into` it merged into.
+    pub into: String,
+    /// The head of `from` it merged.
+    pub from: String,
+    pub outcome: MergeOutcome,
+}
+
+/// How a [`BranchMerge`] ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MergeOutcome {
+    /// `from` is in `into` already: nothing to do.
+    UpToDate,
+    /// The merge commit's id.
+    Commit(String),
+    /// Nothing was committed: the merged tree, with conflict markers in
+    /// the files of `conflicts` (relative to the repository's top) that
+    /// `whole` does not list (as [`Merged::whole`]).
+    Conflicts {
+        tree: String,
+        conflicts: Vec<String>,
+        whole: Vec<String>,
+    },
+}
+
+/// What [`Worktrees::commit_resolved`] commits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Resolve {
+    pub tree: String,
+    pub resolved: String,
+    pub paths: Vec<RelPath>,
+    pub parents: Vec<String>,
+    pub message: String,
 }
 
 /// What [`Worktrees::git_files`] found.

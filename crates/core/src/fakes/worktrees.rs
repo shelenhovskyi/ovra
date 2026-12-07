@@ -13,8 +13,8 @@ use crate::protocol::orchestration::DiskUsage;
 use crate::protocol::review::ChangeKind;
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
-    BoxFuture, CommitAuthor, Delta, GitFiles, Included, IncludedFile, Merged, Picked, Result,
-    Taken, TreeFile, WorktreeInfo, Worktrees,
+    BoxFuture, BranchMerge, CommitAuthor, Delta, GitFiles, Included, IncludedFile, MergeOutcome,
+    Merged, Picked, Resolve, Result, Taken, TreeFile, WorktreeInfo, Worktrees,
 };
 
 type Files = BTreeMap<String, String>;
@@ -65,6 +65,16 @@ pub struct MemoryWorktrees {
     pub reused: Mutex<Vec<(PathBuf, String, String)>>,
     /// When set, `reuse` refuses with this reason.
     pub refuse_reuse: Mutex<Option<String>>,
+    /// Local and remote branches by name and their commits.
+    pub branches: Mutex<BTreeMap<String, String>>,
+    /// What the next `merge_branches` calls find, in order; `UpToDate`
+    /// once none is left.
+    pub merge_outcomes: Mutex<std::collections::VecDeque<MergeOutcome>>,
+    /// `(branch, old, new)` of every `advance` that moved a branch.
+    pub advanced: Mutex<Vec<(String, String, String)>>,
+    /// When set, `advance` refuses with this reason, as the real one does
+    /// when the person's uncommitted changes are in the way.
+    pub refuse_advance: Mutex<Option<String>>,
 }
 
 impl MemoryWorktrees {
@@ -203,6 +213,90 @@ fn delta(path: &str, old: Option<&String>, new: Option<&String>) -> Option<Delta
 }
 
 impl Worktrees for MemoryWorktrees {
+    fn merge_branches(
+        &self,
+        _root: PathBuf,
+        into: String,
+        from: String,
+        _message: String,
+    ) -> BoxFuture<'_, Result<BranchMerge>> {
+        Box::pin(async move {
+            let branches = lock(&self.branches).clone();
+            let head = |name: &str| {
+                branches
+                    .get(name)
+                    .cloned()
+                    .ok_or_else(|| not_found(format!("branch {name}")))
+            };
+            let (into, from) = (head(&into)?, head(&from)?);
+            let outcome = lock(&self.merge_outcomes)
+                .pop_front()
+                .unwrap_or(MergeOutcome::UpToDate);
+            Ok(BranchMerge {
+                into,
+                from,
+                outcome,
+            })
+        })
+    }
+
+    fn commit_resolved(&self, _root: PathBuf, resolve: Resolve) -> BoxFuture<'_, Result<String>> {
+        Box::pin(async move {
+            let mut tree = self.commit_files(&resolve.tree)?;
+            let resolved = self.commit_files(&resolve.resolved)?;
+            let mut still = Vec::new();
+            for path in &resolve.paths {
+                let key = path.as_str();
+                match resolved.get(key) {
+                    Some(text) => {
+                        if text
+                            .lines()
+                            .any(|l| l.starts_with("<<<<<<<") || l.starts_with(">>>>>>>"))
+                        {
+                            still.push(key.to_owned());
+                        }
+                        tree.insert(key.to_owned(), text.clone())
+                    }
+                    None => tree.remove(key),
+                };
+            }
+            if !still.is_empty() {
+                return Err(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    format!(
+                        "these files still hold conflict markers: {}",
+                        still.join(", ")
+                    ),
+                ));
+            }
+            Ok(self.record(tree))
+        })
+    }
+
+    fn advance(
+        &self,
+        _root: PathBuf,
+        branch: String,
+        old: String,
+        new: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move {
+            if let Some(why) = lock(&self.refuse_advance).clone() {
+                return Err(ProtocolError::new(ErrorCode::Conflict, why));
+            }
+            let mut branches = lock(&self.branches);
+            if branches.get(&branch) != Some(&old) {
+                return Err(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    format!("{branch} moved meanwhile; nothing changed"),
+                ));
+            }
+            branches.insert(branch.clone(), new.clone());
+            lock(&self.advanced).push((branch, old, new));
+            Ok(())
+        })
+    }
+
     fn snapshot(&self, dir: PathBuf) -> BoxFuture<'_, Result<String>> {
         Box::pin(async move {
             if self.slow_snapshot.load(Ordering::Relaxed) {
