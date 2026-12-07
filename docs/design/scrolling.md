@@ -45,7 +45,13 @@ The release app (`just build-app`) cannot be inspected; a development build can.
    **Layout & Rendering** lists each layout and paint: many large paints
    while scrolling mean the content is repainted instead of moved.
 
-The frame rate the app gets, in Web Inspector's **Console**:
+The release app has no Web Inspector. There, turn on Settings > Extras >
+**Frame rate**: the window's bottom right corner shows frames a second and the
+slowest frame of the last second (for example `120 fps · 9 ms`). Scroll the
+place that feels jerky and watch the slowest frame: over 17 ms (60 Hz) or
+8.3 ms (120 Hz) is a freeze.
+
+The same frame rate in Web Inspector's **Console**:
 
 ```js
 {

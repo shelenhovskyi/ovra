@@ -37,6 +37,13 @@ describe("AgentPrefs", () => {
     expect(new AgentPrefs(store).showPassport).toBe(true);
   });
 
+  it("keeps the frame rate readout off until turned on", () => {
+    const store = memory();
+    expect(new AgentPrefs(store).frameRate).toBe(false);
+    new AgentPrefs(store).frameRate = true;
+    expect(new AgentPrefs(store).frameRate).toBe(true);
+  });
+
   it("falls back to off when storage is unreadable or missing", () => {
     const broken = { getItem: () => "{not json", setItem: () => {} };
     expect(new AgentPrefs(broken).showResources).toBe(false);

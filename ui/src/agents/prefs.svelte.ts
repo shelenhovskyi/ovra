@@ -50,6 +50,7 @@ export class AgentPrefs {
   #multiRepo = $state(false);
   #showPassport = $state(false);
   #doneSound = $state(false);
+  #frameRate = $state(false);
   #archiveAfterHours = $state(24);
   #finishedKeep = $state(20);
 
@@ -68,6 +69,7 @@ export class AgentPrefs {
         if ("multiRepo" in stored) this.#multiRepo = stored.multiRepo === true;
         if ("showPassport" in stored) this.#showPassport = stored.showPassport === true;
         if ("doneSound" in stored) this.#doneSound = stored.doneSound === true;
+        if ("frameRate" in stored) this.#frameRate = stored.frameRate === true;
         if ("archiveAfterHours" in stored)
           this.#archiveAfterHours = choice(stored.archiveAfterHours, ARCHIVE_AFTER_HOURS, 24);
         if ("finishedKeep" in stored) this.#finishedKeep = choice(stored.finishedKeep, FINISHED_KEEP, 20);
@@ -212,6 +214,19 @@ export class AgentPrefs {
   }
 
   /**
+   * Whether a corner of the window shows its frame rate and slowest frame,
+   * for checking smoothness where the app has no Web Inspector. Off by default.
+   */
+  get frameRate(): boolean {
+    return this.#frameRate;
+  }
+
+  set frameRate(on: boolean) {
+    this.#frameRate = on;
+    this.save();
+  }
+
+  /**
    * After how many hours a finished task goes to Earlier tasks on its own;
    * 0 never. A day by default: the board shows what ended today.
    */
@@ -249,6 +264,7 @@ export class AgentPrefs {
           multiRepo: this.#multiRepo,
           showPassport: this.#showPassport,
           doneSound: this.#doneSound,
+          frameRate: this.#frameRate,
           archiveAfterHours: this.#archiveAfterHours,
           finishedKeep: this.#finishedKeep,
         }),

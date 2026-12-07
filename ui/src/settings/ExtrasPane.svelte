@@ -11,6 +11,7 @@ import SchedulesSwitch from "../schedules/SchedulesSwitch.svelte";
 import AgentLimitField from "./AgentLimitField.svelte";
 import AttemptsField from "./AttemptsField.svelte";
 import ContextMeterField from "./ContextMeterField.svelte";
+import FrameRateField from "./FrameRateField.svelte";
 import MultiRepoField from "./MultiRepoField.svelte";
 import PassportField from "./PassportField.svelte";
 import PlanFirstField from "./PlanFirstField.svelte";
@@ -20,7 +21,15 @@ import TakeRecommendedField from "./TakeRecommendedField.svelte";
 import TemplatesField from "./TemplatesField.svelte";
 import TerminalStartField from "./TerminalStartField.svelte";
 
-type Pref = "planFirst" | "attempts" | "multiRepo" | "showResources" | "contextMeter" | "planLimits" | "showPassport";
+type Pref =
+  | "planFirst"
+  | "attempts"
+  | "multiRepo"
+  | "showResources"
+  | "contextMeter"
+  | "planLimits"
+  | "showPassport"
+  | "frameRate";
 type Row = { pref: Pref; field: Component; group: "tasks" | "review" };
 
 const ROWS: Row[] = [
@@ -31,6 +40,7 @@ const ROWS: Row[] = [
   { pref: "contextMeter", field: ContextMeterField, group: "review" },
   { pref: "planLimits", field: PlanLimitsField, group: "review" },
   { pref: "showPassport", field: PassportField, group: "review" },
+  { pref: "frameRate", field: FrameRateField, group: "review" },
 ];
 
 /** What was on when the page opened: read once, so rows do not jump under the pointer. */

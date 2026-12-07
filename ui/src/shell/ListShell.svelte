@@ -10,6 +10,7 @@
 // review's decision bar (R2) sits in the task's dock and under its changes
 // when the side lies over the window.
 import { tick, untrack } from "svelte";
+import { agentPrefs } from "../agents/prefs.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import BrowserButton from "../browser/BrowserButton.svelte";
@@ -54,6 +55,7 @@ import { registerStatsCommands } from "../stats/commands";
 import QuickLook from "../viewers/QuickLook.svelte";
 import { Connection } from "./connection.svelte";
 import { provideOvra } from "./context";
+import FrameRate from "./FrameRate.svelte";
 import { registerGoBack } from "./go-back.svelte";
 import Icon from "./Icon.svelte";
 import { rememberedProject, rememberProject, restoreProject } from "./last-project";
@@ -695,6 +697,7 @@ $effect(() => {
   {#if workspace.paletteOpen}<Palette />{/if}
   <!-- The window's one live region: the Needs you count, "Started …" lines, Undo lines. -->
   <Announcer />
+  {#if agentPrefs.frameRate}<FrameRate />{/if}
 </div>
 
 <style>
