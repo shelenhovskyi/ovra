@@ -337,6 +337,8 @@ const edited = (step: Step): boolean =>
 
 /** The lead's plan tool (ADR 0028), shown as the task's steps, not as a step of its conversation. */
 const SET_STEPS = "mcp__ovra__set_steps";
+/** The agent's reaction shows as a chip under the person's message (docs/specs/reactions.md). */
+const REACT = "mcp__ovra__react";
 
 /**
  * Messages in order, each tool call merged with its result (by
@@ -346,10 +348,10 @@ const SET_STEPS = "mcp__ovra__set_steps";
 export function entries(messages: AgentMessage[]): Entry[] {
   const flat: ({ kind: "message"; message: AgentMessage } | { kind: "step"; step: Step })[] = [];
   const open = new Map<string, Step>();
-  // The lead's plan shows as the task's steps above the conversation: its calls say nothing more.
+  // The lead's plan shows as the task's steps above the conversation, a reaction as its chip: their calls say nothing more.
   const plans = new Set<string>();
   for (const message of messages) {
-    if (message.kind === "tool_use" && message.name === SET_STEPS) {
+    if (message.kind === "tool_use" && (message.name === SET_STEPS || message.name === REACT)) {
       plans.add(message.id);
       continue;
     }

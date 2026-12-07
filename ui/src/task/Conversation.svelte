@@ -51,14 +51,15 @@ $effect(() => {
   const id = session.id;
   untrack(() => {
     const seen = unread.seen(id);
-    newFrom = unread.replies(id) > 0 && seen !== undefined ? seen : null;
+    // Marks count `reacted` entries too; the transcript leaves them out.
+    newFrom = unread.replies(id) > 0 && seen !== undefined ? sessions.placeAfter(id, seen) : null;
   });
   return unread.show(id);
 });
 // On screen, every message is seen: the row's dot goes.
 $effect(() => {
   const count = task.messages?.length;
-  if (count !== undefined) untrack(() => unread.read(session.id, count));
+  if (count !== undefined) untrack(() => unread.read(session.id, sessions.lastSeq(session.id) ?? count));
 });
 const commands = taskCommands(transport);
 $effect(() => void commands.load({ session: session.id }).catch(() => {}));
@@ -139,6 +140,9 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     {shot}
     onreply={(quote, fuller) => void task.replyTo(quote, fuller)}
     asks={task.asks}
+    reactionsOf={(message) => sessions.reactionsOf(session.id, message)}
+    onreact={(message, emoji, on) =>
+      void sessions.react(session.id, message, emoji, on).catch(() => (task.error = "Could not react. Try again."))}
   />
   {#snippet after()}
     {#if task.items.length > 0}{@render items()}{/if}

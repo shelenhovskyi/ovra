@@ -23,6 +23,7 @@ import type {
   NotResumed,
   Pressure,
   ProjectId,
+  Reaction,
   ReviewItem,
   Serves,
   SessionId,
@@ -42,6 +43,7 @@ import { failedLabel } from "./errors";
 import { partTitle } from "./part-title";
 import { agentPrefs } from "./prefs.svelte";
 import { providerName } from "./providers.svelte";
+import { take } from "./reactions";
 import { pressureNote, waitingLabel } from "./resources";
 import { isBusy, isEnded, statusLabel, stillWorks } from "./status";
 import { diskTotal, preparingLabel, waitingReason } from "./worktrees";
@@ -122,6 +124,10 @@ export class AgentSessions {
   private readonly transcriptsAsked = new Set<SessionId>();
   /** The number of the last message in each of `transcripts`: a message event at or below it is already there. */
   private readonly seqs = new Map<SessionId, number>();
+  /** Each message's number, as `agents.message` gave it; `transcripts` leave out `reacted` entries, so it is not its place. */
+  private readonly numbers = new WeakMap<AgentMessage, number>();
+  /** Each session's reactions by message number, folded from its `reacted` entries (docs/specs/reactions.md). */
+  readonly reactions = new SvelteMap<SessionId, Map<number, Reaction[]>>();
   /** Each session's newest review item: what its agent changed, kept or not. */
   readonly reviews = new SvelteMap<SessionId, ReviewItem>();
   /** Sessions with an item that waits for the person, counted as the inbox counts them. */
@@ -801,8 +807,41 @@ export class AgentSessions {
 
   async loadTranscript(session: SessionId): Promise<void> {
     const { data } = await this.transport.call({ method: "agents.transcript", params: { session } });
+    const list: AgentMessage[] = [];
+    const reactions = new Map<number, Reaction[]>();
+    const first = data.seq - data.messages.length + 1;
+    data.messages.forEach((message, i) => {
+      take(message, first + i, list, this.numbers, reactions);
+    });
     this.seqs.set(session, data.seq);
-    this.transcripts.set(session, data.messages);
+    this.transcripts.set(session, list);
+    this.reactions.set(session, reactions);
+  }
+
+  /** The reactions on `message` of `session`'s transcript, oldest first. */
+  reactionsOf(session: SessionId, message: AgentMessage): readonly Reaction[] {
+    const seq = this.numbers.get(message);
+    return (seq !== undefined && this.reactions.get(session)?.get(seq)) || [];
+  }
+
+  /** The person reacts to the agent's `message` with `emoji`, or takes it back. */
+  async react(session: SessionId, message: AgentMessage, emoji: string, on: boolean): Promise<void> {
+    const seq = this.numbers.get(message);
+    if (seq === undefined) return;
+    await this.transport.call({ method: "agents.react", params: { session, seq, emoji, on } });
+  }
+
+  /** The number of `session`'s last message, `reacted` entries counted, as unread marks count them. */
+  lastSeq(session: SessionId): number | undefined {
+    return this.seqs.get(session);
+  }
+
+  /** Where in `session`'s transcript the messages after number `seen` start; `seen` while it is not loaded. */
+  placeAfter(session: SessionId, seen: number): number {
+    const list = this.transcripts.get(session);
+    if (!list) return seen;
+    const at = list.findIndex((m) => (this.numbers.get(m) ?? 0) > seen);
+    return at < 0 ? list.length : at;
   }
 
   /** `account`: a Claude account's id; null uses the project's. `research` only reads and searches (ADR 0013). */
@@ -1010,6 +1049,7 @@ export class AgentSessions {
       if (status.state === "starting") {
         this.seqs.set(session, 0);
         this.transcripts.set(session, []);
+        this.reactions.set(session, new Map());
       }
       // Its title comes with the list (or the reply to agents.start).
       this.byId.set(session, {
@@ -1069,7 +1109,14 @@ export class AgentSessions {
       // The reply to agents.transcript can overtake this event and hold the message already.
       if (transcript && event.data.seq > (this.seqs.get(session) ?? 0)) {
         this.seqs.set(session, event.data.seq);
-        this.transcripts.set(session, [...transcript, message]);
+        if (message.kind === "reacted") {
+          const reactions = new Map(this.reactions.get(session));
+          take(message, event.data.seq, [], this.numbers, reactions);
+          this.reactions.set(session, reactions);
+        } else {
+          this.numbers.set(message, event.data.seq);
+          this.transcripts.set(session, [...transcript, message]);
+        }
       }
       // The core keeps the same mark (`SessionInfo.turn_stopped`) for a reload.
       if (message.kind === "interrupted") this.patch(session, { turn_stopped: true });
@@ -1082,6 +1129,7 @@ export class AgentSessions {
 
   private resync(): void {
     this.transcripts.clear();
+    this.reactions.clear();
     this.transcriptsAsked.clear();
     this.seqs.clear();
     this.partial.clear();

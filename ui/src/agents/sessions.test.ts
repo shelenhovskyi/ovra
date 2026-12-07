@@ -149,3 +149,30 @@ it("keeps a task at work while a task an agent started for it in another project
   } as never);
   expect(sessions.taskWorks("lead")).toBe(false);
 });
+
+it("folds reactions out of the transcript onto the messages they count back to, both ways", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix sync", { state: "idle" });
+  const sessions = new AgentSessions(core);
+  await sessions.load("p1");
+  core.transcripts.set("s1", [
+    { kind: "user_text", text: "Fix the sync", from: "person" },
+    { kind: "reacted", back: 1, emoji: "👀", by: "agent" },
+    { kind: "assistant_text", text: "Fixed." },
+  ]);
+  await sessions.loadTranscript("s1");
+  const [asked, answer] = sessions.transcripts.get("s1") ?? [];
+  if (!asked || !answer) throw new Error("no messages");
+  expect(sessions.transcripts.get("s1")).toHaveLength(2);
+  expect(sessions.reactionsOf("s1", asked)).toEqual([{ emoji: "👀", by: "agent" }]);
+
+  await sessions.react("s1", answer, "👍", true);
+  expect(core.calls.at(-1)).toMatchObject({
+    method: "agents.react",
+    params: { seq: 3, emoji: "👍", on: true },
+  });
+  expect(sessions.reactionsOf("s1", answer)).toEqual([{ emoji: "👍", by: "person" }]);
+  await sessions.react("s1", answer, "👍", false);
+  expect(sessions.reactionsOf("s1", answer)).toEqual([]);
+  expect(sessions.transcripts.get("s1")).toHaveLength(2);
+});

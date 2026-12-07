@@ -26,7 +26,7 @@ export function rowStatus(unread: number, draft: string, proposed = 0): RowStatu
 /** Whether the person has news in `entry`, as the core counts unread lines (`Said::is_news`). */
 function isNews(entry: CoordinatorEntry): boolean {
   if (entry.kind === "report") return !entry.items.every((i) => i.by_you);
-  return !["you", "fresh", "remembered", "planned"].includes(entry.kind);
+  return !["you", "reacted", "fresh", "remembered", "planned"].includes(entry.kind);
 }
 
 /** The first of the `unread` lines the person has not read, for the conversation's "New" line; null for none. */
@@ -70,9 +70,9 @@ export function sinceFresh(entries: readonly CoordinatorEntry[]): {
   return { fresh: entries[at] ?? null, now: entries.slice(at + 1) };
 }
 
-/** Adds `entry` unless it is there already (a reload and its event can both bring it), oldest first. */
+/** `entries` with `entry`, oldest first: a reload and its event can both bring it, and a line comes again when its reactions change. */
 function added(entries: readonly CoordinatorEntry[], entry: CoordinatorEntry): CoordinatorEntry[] {
-  if (entries.some((e) => e.id === entry.id)) return [...entries];
+  if (entries.some((e) => e.id === entry.id)) return entries.map((e) => (e.id === entry.id ? entry : e));
   return [...entries, entry].sort((a, b) => a.id - b.id);
 }
 
@@ -230,6 +230,14 @@ export class CoordinatorThreads {
   /** Starts the task the Coordinator proposed for the person's line `reply_to`. */
   async start(project: ProjectId, reply_to: number): Promise<void> {
     await this.transport.call({ method: "coordinator.start", params: { project, reply_to } });
+  }
+
+  /** The person reacts to the Coordinator's line `id`, or takes it back. */
+  async react(project: ProjectId, id: number, emoji: string, on: boolean): Promise<void> {
+    await this.transport.call({
+      method: "coordinator.react",
+      params: { project, id, emoji, on },
+    });
   }
 
   /** "Not now" on the task proposed for the person's line `reply_to`: it waits no more; Start on its line still starts it. */

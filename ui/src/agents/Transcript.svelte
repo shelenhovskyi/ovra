@@ -12,7 +12,7 @@ import { type FollowEnd, followEnd } from "../kit/follow-end";
 import NewLine from "../kit/NewLine.svelte";
 import { plainError } from "../kit/plain-error";
 import { aheadText } from "../kit/time";
-import type { AgentMessage, AgentStatus, MessageFrom, Stuck, ToolCall } from "../lib/protocol";
+import type { AgentMessage, AgentStatus, MessageFrom, Reaction, Stuck, ToolCall } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
 import AgentText from "./AgentText.svelte";
 import { briefOf } from "./brief";
@@ -24,6 +24,8 @@ import LiveActivity from "./LiveActivity.svelte";
 import { plainChat } from "./markdown";
 import { compactedText } from "./passport";
 import { findQuoted, outOfContext, quotedAnswers, showQuoted } from "./quote";
+import ReactButton from "./ReactButton.svelte";
+import Reactions from "./Reactions.svelte";
 import ReplyPoint from "./ReplyPoint.svelte";
 import SentText from "./SentText.svelte";
 import { SpokenQueue } from "./spoken-queue.svelte";
@@ -104,6 +106,8 @@ let {
   onreply,
   asks = [],
   newFrom = null,
+  reactionsOf = () => [],
+  onreact,
 }: {
   messages: AgentMessage[];
   agent?: string;
@@ -135,6 +139,10 @@ let {
   asks?: readonly string[];
   /** The first message the person had not seen when the conversation opened: a "New" line goes above it. */
   newFrom?: number | null;
+  /** The reactions on a message (reactions.ts); shown under it. */
+  reactionsOf?: (message: AgentMessage) => readonly Reaction[];
+  /** The person reacts to the agent's message, or takes it back; left out, no React button. */
+  onreact?: (message: AgentMessage, emoji: string, on: boolean) => void;
 } = $props();
 
 /** Who wrote what an agent was sent: never "You" for text the person did not write. */
@@ -736,9 +744,17 @@ const LITERAL: ReadonlySet<string> = new Set([
             onsend={sub ? undefined : onsendanswers}
             onreply={sub || !onreply ? undefined : replyTo}
           />
+          {#if !sub}
+            <Reactions
+              reactions={reactionsOf(message)}
+              {agent}
+              onreact={onreact ? (emoji, on) => onreact(message, emoji, on) : undefined}
+            />
+          {/if}
           <!-- After the answer, so it reads in order; drawn at the answer's top right, shown on hover or focus. -->
           <span class="acts" data-copy-skip>
             <CopyMessage {sourceOf} />
+            {#if onreact && !sub}<ReactButton onpick={(emoji) => onreact(message, emoji, true)} />{/if}
             {#if onreply && !sub}
               <button
                 type="button"
@@ -783,6 +799,13 @@ const LITERAL: ReadonlySet<string> = new Set([
           {/if}
         {/if}
       </li>
+      {#if message.kind === "user_text"}
+        {@const reacted = reactionsOf(message)}
+        <!-- The agent's reactions to what it got, under the bubble. -->
+        {#if reacted.length > 0}<li class="reacted" class:undone={isUndone(turn)}>
+            <Reactions reactions={reacted} {agent} mine={message.from === "person"} />
+          </li>{/if}
+      {/if}
     {/if}
   {/each}
   {#if failure}
@@ -882,7 +905,8 @@ const LITERAL: ReadonlySet<string> = new Set([
     gap: var(--sp-1);
     opacity: 0;
   }
-  .acts > :global(.btn) {
+  .acts > :global(.btn),
+  .acts > :global(.anchor) > :global(.btn) {
     gap: var(--sp-1);
     background: var(--s2);
     box-shadow: var(--card-shadow);
@@ -1041,6 +1065,10 @@ const LITERAL: ReadonlySet<string> = new Set([
   }
   .user_text:not(:first-child) {
     margin-top: var(--sp-3);
+  }
+  /* Right under the message it is on. */
+  .reacted {
+    margin-top: calc(-1 * var(--sp-1));
   }
   /* Room before each message: the quiet lines between two messages sit close together (owner, 2026-12-06). */
   .assistant_text:not(:first-child),

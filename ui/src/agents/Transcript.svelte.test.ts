@@ -745,4 +745,31 @@ it("leaves the person reading up when the same messages come again", () => {
   props.messages = [...props.messages];
   flushSync();
   expect(log.scrollTop).toBe(500);
+
+it("shows reactions as chips under both sides, picks one from React and takes the person's back on a press", () => {
+  const onreact = vi.fn();
+  const asked: AgentMessage = {
+    kind: "user_text",
+    text: "Fix it",
+    from: "person",
+  };
+  const answer: AgentMessage = { kind: "assistant_text", text: "Fixed." };
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [asked, answer],
+      reactionsOf: (m: AgentMessage) =>
+        m === asked ? [{ emoji: "👀", by: "agent" as const }] : [{ emoji: "👍", by: "person" as const }],
+      onreact,
+    },
+  });
+  flushSync();
+  const chips = [...document.querySelectorAll("[data-testid=reactions]")].map((r) => r.textContent?.trim());
+  expect(chips).toEqual(["👀", "👍"]);
+  document.querySelector<HTMLButtonElement>("[aria-pressed=true]")?.click();
+  expect(onreact).toHaveBeenLastCalledWith(answer, "👍", false);
+  document.querySelector<HTMLButtonElement>("[data-testid=react-message]")?.click();
+  flushSync();
+  document.querySelector<HTMLButtonElement>("[data-testid=react-picker] [aria-label=Done]")?.click();
+  expect(onreact).toHaveBeenLastCalledWith(answer, "✅", true);
 });

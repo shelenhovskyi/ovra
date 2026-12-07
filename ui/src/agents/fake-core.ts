@@ -537,6 +537,30 @@ export class FakeAgentCore implements Transport {
         const messages = (this.transcripts.get(request.params.session) ?? []).map(mapped);
         return { type: "agents.transcript", data: { messages, seq: messages.length } };
       }
+      case "agents.react": {
+        const { session, seq, emoji, on } = request.params;
+        const next = (this.transcripts.get(session)?.length ?? 0) + 1;
+        this.message(session, {
+          kind: "reacted",
+          back: next - seq,
+          emoji,
+          by: "person",
+          ...(on ? {} : { off: true }),
+        });
+        return { type: "ok" };
+      }
+      case "coordinator.react": {
+        const { project, id, emoji, on } = request.params;
+        const entry = this.coordinator.get(project)?.entries.find((e) => e.id === id);
+        if (!entry) throw new Error("no such line");
+        const others = (entry.reactions ?? []).filter((r) => r.by !== "person" || r.emoji !== emoji);
+        entry.reactions = on ? [...others, { emoji, by: "person" }] : others;
+        this.emit({
+          type: "coordinator.message",
+          data: { project, entry: { ...entry }, unread: this.unread(project) },
+        });
+        return { type: "ok" };
+      }
       case "agents.capacity":
         return { type: "agents.capacity", data: { ...this.capacity } };
       case "agents.stop":

@@ -23,6 +23,8 @@ import { ConversationFind, findHere, listenForFind } from "../agents/find.svelte
 import { chatLink } from "../agents/links";
 import { plainChat } from "../agents/markdown";
 import { findQuoted, outOfContext, showQuoted } from "../agents/quote";
+import ReactButton from "../agents/ReactButton.svelte";
+import Reactions from "../agents/Reactions.svelte";
 import ReplyPoint from "../agents/ReplyPoint.svelte";
 import SaveMarkdown from "../agents/SaveMarkdown.svelte";
 import SentText from "../agents/SentText.svelte";
@@ -662,6 +664,16 @@ async function start(reply_to: number): Promise<void> {
   }
 }
 
+/** The person reacts to the Coordinator's line `id`, or takes it back. */
+async function react(id: number, emoji: string, on: boolean): Promise<void> {
+  if (!project) return;
+  try {
+    await threads.react(project.id, id, emoji, on);
+  } catch {
+    error = "Could not react. Try again.";
+  }
+}
+
 async function notNow(reply_to: number): Promise<void> {
   if (!project) return;
   try {
@@ -831,17 +843,28 @@ export function focus(): void {
                   </p>
                 {/if}
               </li>
+            {:else if entry.kind === "reacted"}
+              <!-- The person's yes by a reaction: the chip on the line it answers says it. -->
             {:else if entry.kind === "you"}
               <li class="you" data-entry={entry.id} data-copy-message={entry.id} tabindex="-1" in:rise>
                 <span class="visually-hidden">{"You: "}</span><SentText text={entry.text} onquote={showQuote} />
               </li>
+              {#if entry.reactions?.length}<li class="reacted">
+                  <Reactions reactions={entry.reactions} agent="Coordinator" mine />
+                </li>{/if}
             {:else if entry.kind === "reply"}
               <li class="said" data-entry={entry.id} data-copy-message={entry.id} tabindex="-1" data-testid="coordinator-reply" in:rise>
                 <p class="who" data-copy-skip>Coordinator</p>
                 <AgentText text={entry.text} onlink={openLink} />
+                <Reactions
+                  reactions={entry.reactions ?? []}
+                  agent="Coordinator"
+                  onreact={(emoji, on) => void react(entry.id, emoji, on)}
+                />
                 <!-- After the answer, so it reads in order; drawn over its top right corner, shown on hover or focus. -->
                 <span class="acts" data-copy-skip>
                   <CopyMessage {sourceOf} />
+                  <ReactButton onpick={(emoji) => void react(entry.id, emoji, true)} />
                   <button
                     type="button"
                     class="btn quiet sm"
@@ -1192,7 +1215,8 @@ export function focus(): void {
     gap: var(--sp-1);
     opacity: 0;
   }
-  .acts > :global(.btn) {
+  .acts > :global(.btn),
+  .acts > :global(.anchor) > :global(.btn) {
     gap: var(--sp-1);
     background: var(--s2);
     box-shadow: 0 0 0 1px var(--separator);
@@ -1220,6 +1244,11 @@ export function focus(): void {
     /* Your words in ink: a faint accent tint, not a grey bubble. */
     background: var(--accent-soft);
     border-radius: var(--r-lg);
+  }
+  /* The Coordinator's reactions to the person's line, right under it. */
+  .reacted {
+    align-self: flex-end;
+    margin-top: calc(-1 * var(--sp-2)) !important;
   }
   .fresh-row {
     display: flex;
