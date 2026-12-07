@@ -48,10 +48,17 @@ version.
   one. Replaced `simulator.screen` (2026-12-07): a 1-3 MB PNG per frame,
   asked one after another and sent as base64, kept the page's main thread
   decoding and the screen behind each tap. While frames are asked for,
-  the device's input is also kept warm: AXe 2.2.0 makes the first input
-  after about a second without input wait 0.3-6 s, so a key iOS ignores
-  (F24, HID 115) goes every 0.2 s through the device's input `axe serve`
-  (a second serve's input is refused while one runs) (taps 61-123 ms instead of up to 6 s on the owner's Mac).
+  AXe's input is also kept warm when it carries touches: AXe 2.2.0 makes
+  the first input after about a second without input wait 0.3-6 s, so a
+  key iOS ignores (F24, HID 115) goes every 0.2 s through the device's
+  input `axe serve` (a second serve's input is refused while one runs);
+  taps then took 61-123 ms instead of up to 6 s on the owner's Mac.
+- Taps, swipes and held fingers go straight through Xcode's SimulatorKit
+  (`SimDeviceLegacyHIDClient`, as Simulator.app and serve-sim send them;
+  `crates/simulator/src/hid_mac.rs`): under 1 ms after any pause. Only
+  when that path cannot be reached (another Xcode, no SimulatorKit) do
+  they go through AXe, and only then is AXe's input kept warm. Keys and
+  text stay with AXe (Xcode 27 takes no keyboard input from that client).
 - `simulator.window {device}` -> ok: the running device in Simulator.app.
 - `simulator.install_axe {}` -> ok once AXe installed by the person's
   Homebrew starts; an error saying why otherwise.
