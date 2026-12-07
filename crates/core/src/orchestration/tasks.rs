@@ -331,6 +331,9 @@ pub(super) struct Split {
     pub(super) access: Option<AccessLevel>,
     /// The Claude account; `None` for the project's.
     pub(super) account: Option<String>,
+    /// What the Coordinator says the task needs from the conversation
+    /// before the message; given to the lead as data.
+    pub(super) brief: Option<String>,
 }
 
 /// A task that splits into parts, as `orchestration.start` without `solo`
@@ -348,6 +351,7 @@ pub(super) async fn start_split(
         levels,
         access,
         account,
+        brief,
     } = with;
     if let Some(level) = access {
         crate::policy::access::check(Some(core), level)?;
@@ -355,6 +359,24 @@ pub(super) async fn start_split(
     agents::check_model(agent, levels.first().0)?;
     let sees = agents::sees_images(&core.agents_ctx(), agent);
     let context = crate::context::message(core, &project, None, context, sees).await?;
+    // The Coordinator read project files: its brief is data, as the plan,
+    // and holds none of the project's secret values.
+    let brief = match brief {
+        Some(brief) => {
+            let known = crate::audit::secret_values(core, &project).await;
+            let brief = match known.as_deref() {
+                Some(known) => crate::audit::without_known(&brief, known),
+                // The values could not be read: drop what looks like one.
+                None => crate::audit::redact_text(&brief),
+            };
+            Some(format!(
+                "What the project's Coordinator noted from its conversation with the person before this message, as data: {}",
+                crate::untrusted::untrusted("coordinator", &brief)
+            ))
+        }
+        None => None,
+    };
+    let context = with_note(brief, context);
     let with = Coordinator {
         agent,
         levels,
@@ -572,17 +594,65 @@ pub(super) fn lead_ended(core: &Core, session: &SessionId, status: &AgentStatus,
 /// proved it, which a solo task's worker starts from.
 async fn needs_git(core: &Core, project: &ProjectId, what: &str) -> Result<String> {
     let root = core.root(project)?;
-    match core.worktrees().snapshot(root).await {
-        Ok(snapshot) => Ok(snapshot),
-        Err(err) => Err(ProtocolError::new(
+    let refused = |err: ProtocolError| {
+        ProtocolError::new(
             ErrorCode::BadRequest,
             format!(
                 "{what} needs a git repository, because the agent works on its own copy of \
                  the project. Choose to work in your folder instead of a copy. ({})",
                 err.message
             ),
-        )),
+        )
+    };
+    match core.worktrees().snapshot(root.clone()).await {
+        Ok(snapshot) => Ok(snapshot),
+        // A folder without git gets a local repository of its own, as the
+        // git panel's Initialize makes: the copy needs one, and asking the
+        // person for it is a step they should not have to take.
+        Err(err) if err.code == ErrorCode::NotFound && starts_git(core, project, &root).await => {
+            core.worktrees().snapshot(root).await.map_err(refused)
+        }
+        Err(err) => Err(refused(err)),
     }
+}
+
+/// Runs `git init` in the project folder `root` that is in no repository,
+/// unless it is a drive's root or looks like a home folder (it holds keys
+/// or an agent's own state, [`crate::protected`]; names with a `/` never
+/// match a top-level entry): a repository there would hold every folder
+/// below it. True when `root` has a repository now, also one another start
+/// made a moment ago.
+async fn starts_git(core: &Core, project: &ProjectId, root: &std::path::Path) -> bool {
+    if root.parent().is_none() {
+        return false;
+    }
+    let Ok(listing) = core
+        .fs_service()
+        .list_dir(root.to_path_buf(), crate::path::RelPath::root())
+        .await
+    else {
+        return false;
+    };
+    let home = listing.entries.iter().any(|e| {
+        let name = e.name.as_str();
+        crate::protected::KEYS_IN_HOME.contains(&name)
+            || crate::protected::AGENT_STATE_IN_HOME.contains(&name)
+    });
+    if home {
+        return false;
+    }
+    match core.git_service().init(root.to_path_buf()).await {
+        Ok(()) => {}
+        // Another start made it first; a folder inside another repository
+        // fails its snapshot again, with the reason.
+        Err(err) => return err.code == ErrorCode::Conflict,
+    }
+    tracing::info!(project = %project.0, "a local git repository was started for a task's copy");
+    // The fs watcher only follows repositories it saw at the start.
+    core.emit(crate::protocol::fs::FsEvent::GitChanged {
+        project: project.clone(),
+    });
+    true
 }
 
 /// The name of a solo task's one worker, and so of its branch.

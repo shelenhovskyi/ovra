@@ -5161,3 +5161,38 @@ async fn a_press_on_a_question_reaches_its_asker_as_the_persons_own_words() {
     );
     assert!(!words.contains("</ovra-note>"));
 }
+
+#[tokio::test]
+async fn a_folder_without_git_gets_a_local_repository_but_never_a_home_folder() {
+    let git = Arc::new(crate::fakes::MemoryGit::default());
+    let f = fx_with_git(say(), Some(git.clone())).await;
+    let plain = crate::test_path!("/work/plain");
+    let home = crate::test_path!("/work/home");
+    f.fs.put(std::path::Path::new(plain), "notes.md", "hi\n");
+    f.fs.put(std::path::Path::new(home), ".ssh/id_ed25519", "key\n");
+    for root in [plain, home] {
+        ok(
+            &f.core,
+            json!({"method": "projects.add", "params": {"root": root}}),
+        )
+        .await;
+    }
+    let start = |project: &str| json!({"method": "orchestration.start", "params": {"project": project, "prompt": "x"}});
+    // The fake copies know no folder that git init made: the start still
+    // fails, but only after the repository was started.
+    assert!(call(&f.core, start("p2")).await.is_err());
+    assert!(
+        git.calls().iter().any(|c| c == &format!("init {plain} ")),
+        "{:?}",
+        git.calls()
+    );
+    // A folder that holds keys looks like a home folder: no repository.
+    *git.status.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    let err = call(&f.core, start("p3")).await.err();
+    assert!(err.is_some_and(|e| e.message.contains("work in your folder instead of a copy")));
+    assert!(
+        !git.calls().iter().any(|c| c.contains(home)),
+        "{:?}",
+        git.calls()
+    );
+}

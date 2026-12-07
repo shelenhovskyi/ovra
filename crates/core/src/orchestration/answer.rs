@@ -38,7 +38,7 @@ const RESUME: &str = "RESUME";
 const ANSWER: &str = "ANSWER";
 
 /// What the Coordinator says to a message too short to start a task with.
-const ASK_BACK: &str = "What should be done? Say it in a sentence: a task gets only your message, not this conversation.";
+const ASK_BACK: &str = "What should be done? Say it in a sentence.";
 
 /// The label of a next step the Coordinator offers (`NEXT: <step>`).
 const NEXT: &str = "NEXT:";
@@ -298,7 +298,8 @@ async fn answer(core: &Core, message: Message) {
             };
             coordinator::say(core, &project, said);
         }
-        Err(_) if coordinator::decides(core, &project) == Decides::Asks => {
+        Err(no) if coordinator::decides(core, &project) == Decides::Asks => {
+            let briefed = no.brief.brief.is_some();
             // The person set it to ask first. A short yes starts what waits;
             // anything else waits for their `coordinator.start`.
             let waiting = coordinator::proposed(core, &project);
@@ -317,7 +318,7 @@ async fn answer(core: &Core, message: Message) {
                     }
                 }
                 // One word tells a task nothing: ask back, as in Balanced.
-                _ if too_short(&text, &context) => {
+                _ if !briefed && too_short(&text, &context) => {
                     let text = ASK_BACK.into();
                     coordinator::say(core, &project, Said::Reply { reply_to, text });
                 }
@@ -326,9 +327,13 @@ async fn answer(core: &Core, message: Message) {
                 }
             }
         }
-        Err(_) if too_short(&text, &context) => {
+        Err(NoAnswer {
+            brief: Brief { brief: None, .. },
+            ..
+        }) if too_short(&text, &context) => {
             // A task gets only the message: one word ("these", "yes")
-            // tells it nothing, so the Coordinator asks back instead.
+            // tells it nothing without the Coordinator's brief, so it asks
+            // back instead.
             tracing::info!(project = %project.0, "the Coordinator asks back instead of starting a task");
             let said = Said::Reply {
                 reply_to,
@@ -336,7 +341,11 @@ async fn answer(core: &Core, message: Message) {
             };
             coordinator::say(core, &project, said);
         }
-        Err(NoAnswer { why, level }) => {
+        Err(NoAnswer {
+            why,
+            level,
+            brief: Brief { said, brief },
+        }) => {
             // A stricter level the person's own words asked for.
             let access = kept_level(core, &project, level, access);
             // The reason may hold what the run read: only the redacted
@@ -352,6 +361,7 @@ async fn answer(core: &Core, message: Message) {
                 levels,
                 access,
                 account,
+                brief,
             };
             let task = tasks::start_split(core, project.clone(), text, &context, with).await;
             // Why it became a task, in the task's Activity, redacted as
@@ -367,6 +377,11 @@ async fn answer(core: &Core, message: Message) {
                     |reason| AuditEvent::CoordinatorStartedTask { reason },
                 )
                 .await;
+            }
+            // What it started and what it gives, said above the task's
+            // line; only once it started, never above a failure.
+            if let (Ok(_), Some(text)) = (&task, said) {
+                coordinator::say(core, &project, Said::Reply { reply_to, text });
             }
             coordinator::started(core, &project, reply_to, &task, None);
         }
@@ -424,11 +439,18 @@ enum Answer {
 struct NoAnswer {
     why: String,
     level: Option<AccessLevel>,
+    /// What the task needs from the conversation before this message, in
+    /// the Coordinator's words, and its sentence for the person ([`brief`]).
+    brief: Brief,
 }
 
 impl From<String> for NoAnswer {
     fn from(why: String) -> Self {
-        Self { why, level: None }
+        Self {
+            why,
+            level: None,
+            brief: Brief::default(),
+        }
     }
 }
 
@@ -536,7 +558,49 @@ async fn answered(
         .ok_or_else(|| NoAnswer {
             why: "the Coordinator chose a task for it".into(),
             level: asked_level(&answer, text),
+            brief: brief(&answer),
         })
+}
+
+/// The most of the Coordinator's brief a task gets, in characters.
+const MAX_BRIEF: usize = 4000;
+/// The most of its sentence above a task it started, in characters.
+const MAX_SAID: usize = 300;
+
+/// The lines under `START_TASK`.
+#[derive(Default)]
+struct Brief {
+    /// The first: one sentence for the person, what the task does and what
+    /// it gives them, shown above its Started line.
+    said: Option<String>,
+    /// The rest: what the task needs from the conversation before the
+    /// person's message ("this flow", "that draft"), since a task gets only
+    /// the message. The Coordinator read project files, so the lead gets it
+    /// as data ([`tasks::start_split`]), never as the person's words.
+    brief: Option<String>,
+}
+
+fn trimmed(text: &str, max: usize) -> Option<String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return None;
+    }
+    Some(match text.char_indices().nth(max) {
+        Some((at, _)) => format!("{}…", &text[..at]),
+        None => text.to_owned(),
+    })
+}
+
+fn brief(answer: &str) -> Brief {
+    let Some((_, rest)) = answer.trim().split_once('\n') else {
+        return Brief::default();
+    };
+    let rest = rest.trim_start();
+    let (said, brief) = rest.split_once('\n').unwrap_or((rest, ""));
+    Brief {
+        said: trimmed(said, MAX_SAID),
+        brief: trimmed(brief, MAX_BRIEF),
+    }
 }
 
 /// The access levels by the names the person sees (`ui/src/access/words.ts`).
@@ -778,8 +842,9 @@ fn resume_labels(answer: &str) -> Option<Vec<Label>> {
 }
 
 /// Whether `text` is too short to start a task with: one word and
-/// nothing added with `@`. A task's lead sees only the message, never the
-/// conversation, so it could not tell what the word refers to.
+/// nothing added with `@`. A task's lead sees only the message and the
+/// Coordinator's brief: without a brief it could not tell what the word
+/// refers to.
 fn too_short(text: &str, context: &[ContextItem]) -> bool {
     context.is_empty() && text.split_whitespace().nth(1).is_none()
 }
@@ -1555,8 +1620,9 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        AccessLevel, Label, NEXT_STEP, answer_labels, asked_level, names, next_steps, parsed,
-        pass_label, remembered, resume_labels, say_label, shown_partial, too_short,
+        AccessLevel, Label, MAX_BRIEF, MAX_SAID, NEXT_STEP, answer_labels, asked_level, brief,
+        names, next_steps, parsed, pass_label, remembered, resume_labels, say_label, shown_partial,
+        too_short,
     };
     use crate::protocol::coordinator::MemoryKind;
 
@@ -1716,6 +1782,32 @@ mod tests {
         assert_eq!(asked_level("START_TASK work_alone", noted), None);
         assert!(names("Use Edit files.", "Edit files"));
         assert!(!names("the autosave", "Auto"));
+    }
+
+    #[test]
+    fn under_start_task_a_sentence_for_the_person_then_the_tasks_brief() {
+        let of = |answer: &str| {
+            let b = brief(answer);
+            (b.said, b.brief)
+        };
+        assert_eq!(of("START_TASK"), (None, None));
+        assert_eq!(
+            of(
+                "START_TASK work_alone\n\nA task makes the slides.\nGoal: four slides\nAudience: team"
+            ),
+            (
+                Some("A task makes the slides.".into()),
+                Some("Goal: four slides\nAudience: team".into())
+            )
+        );
+        assert_eq!(
+            of("START_TASK\nOnly this."),
+            (Some("Only this.".into()), None)
+        );
+        let long = format!("START_TASK\n{}\n{}", "s".repeat(400), "b".repeat(5000));
+        let (said, brief) = of(&long);
+        assert_eq!(said.map(|s| s.chars().count()), Some(MAX_SAID + 1));
+        assert_eq!(brief.map(|s| s.chars().count()), Some(MAX_BRIEF + 1));
     }
 
     #[test]

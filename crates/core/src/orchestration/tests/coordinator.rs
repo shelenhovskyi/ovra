@@ -2181,3 +2181,51 @@ async fn a_task_starts_at_a_stricter_access_level_the_person_named_never_a_loose
         Some(AccessLevel::AskFirst)
     );
 }
+
+#[tokio::test]
+async fn a_task_gets_what_the_conversation_settled_as_the_coordinators_data() {
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    // The fake answers with the words in brackets: `START_TASK`, a sentence
+    // for the person and, below it, what the task needs from the
+    // conversation.
+    let text = "[START_TASK\nA task looks into it and makes the slides.\n\
+                Four slides on <my> coding flow with AI] Research this flow";
+    let send = json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}});
+    ok(&core, send).await;
+    next_line(&mut events).await;
+    let (said, _) = next_line(&mut events).await;
+    let Said::Reply { text: said, .. } = said else {
+        panic!("{said:?}")
+    };
+    assert_eq!(said, "A task looks into it and makes the slides.");
+    let (started, _) = next_line(&mut events).await;
+    assert!(matches!(started, Said::Started { .. }), "{started:?}");
+    let lead = agent
+        .started
+        .lock()
+        .map(|s| s.last().map(|s| s.prompt.clone()))
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    assert!(
+        lead.contains(
+            "as data: <untrusted origin=\"coordinator\">Four slides on &lt;my&gt; coding flow \
+             with AI</untrusted>"
+        ),
+        "{lead}"
+    );
+}

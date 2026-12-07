@@ -588,6 +588,9 @@ pub(super) fn start(
             levels: Default::default(),
             access,
             account: None,
+            // Assumption: a proposed task keeps no brief; it starts with
+            // the person's message alone, as before.
+            brief: None,
         };
         let task = super::tasks::start_split(&core, project.clone(), text, &context, with).await;
         started(&core, &project, reply_to, &task, None);

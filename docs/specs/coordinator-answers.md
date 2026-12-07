@@ -68,6 +68,18 @@ Claude once whether it can answer:
    timeout, another agent than Claude, or Claude in a terminal all start the
    task that splits into parts as before (`started` / `not_started`), so
    nothing is lost and a signed-out account still shows its fix in the task.
+   Under `START_TASK` the Coordinator may write one sentence for the
+   person (what the task does and gives them; a `reply` line above the
+   `started` one, only when it started) and, below it, what the task needs
+   from the conversation ("this flow", answers to its questions): the lead
+   gets that as data marked `<untrusted origin="coordinator">`, since a
+   task otherwise sees only the message. Asks to make something bigger
+   than a short draft (a presentation, a plan) or to find out how others
+   do something are not written in the reply: the Coordinator asks back
+   with at most three questions, each with its suggested answer, or starts
+   the task. A project folder without git gets a local repository
+   (`git init`, nothing committed) before the task's copy is made, unless
+   it holds keys or an agent's state, as a home folder does.
    The task's Activity then says why it is a task
    (`coordinator_started_task`, with the reason, e.g. "the Coordinator could
    not answer: Failed to authenticate…").

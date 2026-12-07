@@ -19,8 +19,9 @@ task works. Ovra remembers your last choice for each project.
   only when it must.
 - **One agent** when you want exactly one agent on the task, or another
   agent than Claude (Gemini CLI, Codex).
-- **In my folder** for small changes you want to watch, or a folder that
-  is not a git repository. Only one task at a time works in the folder.
+- **In my folder** for small changes you want to watch. Only one task at
+  a time works in the folder. A folder that is not a git repository gets
+  a local one when a task needs its own copy (not your home folder).
 - **Research only** for questions: "where do we check paths?", "what do
   other editors do here?". It is a good first task in a project you do not
   know yet.
