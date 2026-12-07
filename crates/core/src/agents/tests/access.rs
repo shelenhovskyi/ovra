@@ -1387,7 +1387,7 @@ async fn an_agent_that_cannot_start_again_keeps_the_message_and_says_why() {
     ok(
         &core,
         json!({"method": "agents.save_account", "params": {"account": {
-            "id": "", "name": "Work", "config_dir": "/home/me/.claude-work"}}}),
+            "id": "", "name": "Work", "config_dir": crate::test_path!("/home/me/.claude-work")}}}),
     )
     .await;
     let mut rx = core.subscribe();
