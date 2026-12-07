@@ -26,7 +26,13 @@ describe("placeOf", () => {
       path: "slides/index.html",
       inside: true,
     });
-    expect(placeOf(`${PROJECT}/.ovra-copies/fix-1/a.ts`, [])).toEqual({ where: null, path: "a.ts", inside: true });
+    expect(placeOf(`${PROJECT}/.ovra-copies/fix-1/a.ts`, [PROJECT])).toEqual({
+      where: null,
+      path: "a.ts",
+      inside: true,
+    });
+    expect(placeOf("/elsewhere/.ovra-copies/fix-1/a.ts", [PROJECT]).inside).toBe(false);
+    expect(placeOf("/p/.ovra-copies/fix-1/a.ts", ["/p/.ovra-copies/fix-1"]).inside).toBe(true);
     expect(placeOf("/tmp/ba/gen.py", [PROJECT])).toEqual({
       where: "temporary folder",
       path: "ba/gen.py",

@@ -240,7 +240,7 @@ async function saveAs(): Promise<void> {
                   {@const opened = unfolded.includes(item.row.entry.seq)}
                   {@render entryRow(item.row, false, false, null, item)}
                   {#if opened}
-                    {#each item.all as one (one.row.entry.seq)}{@render entryRow(one.row, true, false, one.task)}{/each}
+                    {#each item.all.slice(1) as one (one.row.entry.seq)}{@render entryRow(one.row, true, false, one.task)}{/each}
                   {/if}
                 {/if}
               {/each}
@@ -368,6 +368,7 @@ async function saveAs(): Promise<void> {
     text-overflow: ellipsis;
   }
   .where.times {
+    min-height: 24px;
     padding: 0;
     background: none;
     border: 0;

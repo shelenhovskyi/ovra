@@ -21,14 +21,24 @@ export type Place = { where: string | null; path: string; inside: boolean };
 export function placeOf(path: string, roots: readonly string[]): Place {
   // `a/../b` may lead out of a root: such a path is never read as inside.
   const climbs = /(^|\/)\.\.(\/|$)/.test(path);
+  // A task's copy inside the project (`.ovra-copies/<copy>/`), when its path is not known here.
+  const copy = /\/\.ovra-copies\/[^/]+\//.exec(path);
+  // Inside only when the copy is in one of `roots`; elsewhere it is another project's.
+  if (copy)
+    return {
+      where: null,
+      path: path.slice(copy.index + copy[0].length),
+      inside:
+        !climbs &&
+        roots.some((r) =>
+          [path.slice(0, copy.index), path.slice(0, copy.index + copy[0].length - 1)].includes(r.replace(/\/+$/, "")),
+        ),
+    };
   for (const root of roots) {
     const base = root.replace(/\/+$/, "");
     if (base && !climbs && path.startsWith(`${base}/`))
       return { where: null, path: path.slice(base.length + 1), inside: true };
   }
-  // A task's copy inside the project (`.ovra-copies/<copy>/`), when its path is not known here.
-  const copy = /\/\.ovra-copies\/[^/]+\//.exec(path);
-  if (copy && !climbs) return { where: null, path: path.slice(copy.index + copy[0].length), inside: true };
   const temp = /^(?:\/private)?\/tmp\/|^(?:\/private)?\/var\/folders\/[^/]+\/[^/]+\/T\//.exec(path);
   if (temp) return { where: "temporary folder", path: path.slice(temp[0].length), inside: false };
   const home = /^(?:\/Users|\/home)\/[^/]+\//.exec(path);

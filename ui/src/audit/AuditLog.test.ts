@@ -66,7 +66,7 @@ describe("AuditLog", () => {
     expect(times?.getAttribute("aria-expanded")).toBe("false");
     times?.click();
     await settle();
-    expect(titles().filter((t) => t === "Refused ls")).toHaveLength(3);
+    expect(titles().filter((t) => t === "Refused ls")).toHaveLength(2);
 
     core.append(entry(4, { kind: "trust_changed", trusted: true, fingerprint: "9f2c" }));
     await settle();
