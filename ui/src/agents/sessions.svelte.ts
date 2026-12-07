@@ -437,7 +437,7 @@ export class AgentSessions {
     if (role?.kind === "worker" && role.coordinator !== null) {
       const task = this.byId.get(role.coordinator)?.title;
       const part = partTitle(role.name, this.byId.get(id));
-      return task ? `${part} · ${task}` : `Worker ${part}`;
+      return task ? `${part} · ${task}` : `Agent ${part}`;
     }
     if (role?.kind === "coordinator") return `Task: ${base}`;
     if (role?.kind === "worker" && role.attempt) {
@@ -487,10 +487,10 @@ export class AgentSessions {
         .filter(([, r]) => r.kind === "worker" && r.coordinator === id)
         .map(([session]) => this.byId.get(session)?.status ?? null);
       if (this.workers(id).some((w) => this.setupFailed(w))) return "A worker's setup failed";
-      if (workers.some(isBusy)) return "Workers are on it";
+      if (workers.some(isBusy)) return "Agents are on it";
       if (workers.some((s) => s?.state === "queued")) {
         const pressure = this.pressure.get(info.project);
-        return pressure ? `Workers are waiting: ${pressureNote(pressure)}` : "Workers are waiting for a free agent";
+        return pressure ? `Agents are waiting: ${pressureNote(pressure)}` : "Agents are waiting for a free place";
       }
       // Never done while a worker failed or did not start.
       const missed = this.failedStarts.get(id)?.length ?? 0;

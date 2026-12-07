@@ -205,7 +205,7 @@ function alsoChanged(text: string): Note | null {
   const what = count === 1 && shown[0] ? (shown[0].split("/").at(-1) ?? shown[0]) : `${count} of the same files`;
   // A lone file in the project's root is all on the line already.
   const rest = count === 1 && shown[0] === what ? "" : byFolder(shown, count - shown.length);
-  return { line: `Part ${name} also changed ${what}`, rest, files: true };
+  return { line: `Agent ${name} also changed ${what}`, rest, files: true };
 }
 
 /** Paths one line per folder: the folder once, then its files' names. */
@@ -265,9 +265,9 @@ function sentence(given: string[], what: Said, title: Title): string {
   const names = given.map(title);
   if (what.you) return `${what.you} ${named(names)}`;
   const words = personWords(what.what).replace(/^asked for review and ended its turn$/, "asked for review");
-  if (names.length < 2) return `Part ${named(names)} ${words}`;
+  if (names.length < 2) return `Agent ${named(names)} ${words}`;
   // Several parts: "Parts tests and lint asked for review", never "ended its turn".
-  return `Parts ${named(names)} ${words
+  return `Agents ${named(names)} ${words
     .replace(/\bits\b/g, "their")
     .replace(/\bhas\b/g, "have")
     .replace(/\bwas\b/g, "were")}`;
@@ -276,10 +276,12 @@ function sentence(given: string[], what: Said, title: Title): string {
 /** Ovra's notes are written for agents; shown to the person, they use the person's words (docs/glossary.md). */
 function personWords(text: string): string {
   return text
-    .replace(/\bWorkers\b/g, "Parts")
-    .replace(/\bWorker\b/g, "Part")
-    .replace(/\bworkers\b/g, "parts")
-    .replace(/\b(?:worker|subtask)\b/g, "part")
+    .replace(/\bWorkers\b/g, "Agents")
+    .replace(/\bWorker\b/g, "Agent")
+    .replace(/\bworkers\b/g, "agents")
+    .replace(/\bworker\b/g, "agent")
+    .replace(/\bsubtask\b/g, "task")
+    .replace(/\bPart (?=\S+ of your task\b)/g, "Agent ")
     .replace(/\bthe coordinator\b/g, "the Coordinator");
 }
 
@@ -303,7 +305,7 @@ export function notesLabel(notes: Note[], title: Title = (name) => name): string
     if (found.length === 0) rest.push(n);
     for (const o of found) for (const name of o.names) both.set(o.files, (both.get(o.files) ?? new Set()).add(name));
   }
-  const changed = [...both].map(([files, names]) => `${names.size} parts changed ${files}`);
+  const changed = [...both].map(([files, names]) => `${names.size} agents changed ${files}`);
   if (changed.length > 0) return [...changed, ...(rest.length > 0 ? [notesLabel(rest, title)] : [])].join(" · ");
   const runs: { what: Said | null; names: string[]; line: string }[] = [];
   for (const { line } of notes) {

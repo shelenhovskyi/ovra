@@ -486,7 +486,7 @@ it("an agreement the phone may make shows its items and Agree applies them befor
   flushSync();
   expect(
     [...target.querySelectorAll("[data-testid=settings-request] li > span:first-child")].map((l) => l.textContent),
-  ).toEqual(["Let this task read /opt/sdk", "Push its parts' own branches without asking"]);
+  ).toEqual(["Let this task read /opt/sdk", "Push its agents' own branches without asking"]);
   await vi.advanceTimersByTimeAsync(500);
   [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Agree")?.click();
   await vi.waitFor(() => expect(sent.at(-1)?.method).toBe("board.answer"));
@@ -498,7 +498,7 @@ it("an agreement the phone may make shows its items and Agree applies them befor
       params: {
         task: "t1",
         question: "b4",
-        text: "Applied: Let this task read /opt/sdk; Push its parts' own branches without asking.",
+        text: "Applied: Let this task read /opt/sdk; Push its agents' own branches without asking.",
       },
     },
   ]);

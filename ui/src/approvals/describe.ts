@@ -278,16 +278,16 @@ const id = (input: unknown, key: string): string | undefined => {
 /** Ovra's own tools (`mcp__ovra__*`), which a task's coordinator and workers call. */
 function describeIdeTool(name: string, input: unknown, part?: (id: string) => string | undefined): string | null {
   const agent = id(input, "agent_id");
-  // "Part" is the person's word for a worker (docs/glossary.md); its title, where known, names it.
-  const worker = agent ? `part ${part?.(agent) ?? agent}` : "a part";
+  // "Agent" is the person's word for a worker (docs/glossary.md); its title, where known, names it.
+  const worker = agent ? `agent ${part?.(agent) ?? agent}` : "an agent";
   switch (name) {
     case "spawn_agent": {
       const task = str(input, "task");
       const named = spawnedTitle(str(input, "title")) ?? id(input, "name");
-      return `Start ${named ? `part ${named}` : "a part"}${task ? `: ${oneLine(task)}` : ""}`;
+      return `Start ${named ? `agent ${named}` : "an agent"}${task ? `: ${oneLine(task)}` : ""}`;
     }
     case "list_agents":
-      return "List the task's parts";
+      return "List the task's agents";
     case "read_output":
       return `Read the output of ${worker}`;
     case "send_message":

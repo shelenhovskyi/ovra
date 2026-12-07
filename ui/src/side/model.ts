@@ -51,7 +51,7 @@ export type RailId =
   | "simulator";
 
 const ITEM: Record<RailId, Omit<RailItem, "id" | "scope">> = {
-  parts: { label: "Parts", icon: "agent", tab: "parts" },
+  parts: { label: "Agents", icon: "agent", tab: "parts" },
   changes: { label: "Changes", icon: "changes", tab: "changes" },
   commands: { label: "Commands", icon: "commands", tab: "terminal" },
   preview: { label: "Preview", icon: "monitor", tab: "preview" },

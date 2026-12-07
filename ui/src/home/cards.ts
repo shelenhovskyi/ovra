@@ -202,7 +202,7 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
     since = check?.state === "failed" ? (facts.reviews.get(why.id)?.ready_ms ?? null) : (why.status_since_ms ?? null);
   } else if (needs === "review") {
     const items = waiting.flatMap((s) => facts.reviews.get(s.id) ?? []);
-    line = items.length === 1 ? itemSummary(items[0] as ReviewItem) : `${items.length} parts to review`;
+    line = items.length === 1 ? itemSummary(items[0] as ReviewItem) : `${items.length} agents to review`;
     since = earliest(items.map((i) => i.ready_ms));
   }
 

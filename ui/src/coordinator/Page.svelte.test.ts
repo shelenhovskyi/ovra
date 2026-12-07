@@ -1062,7 +1062,7 @@ it("shows setup changes said in words as one card the person applies once", asyn
   expect([...(shown()?.querySelectorAll("li") ?? [])].map((l) => l.textContent)).toEqual([
     "Pace: Max",
     "Quiet hours: 22:00–08:00",
-    "Does the parts: Claude",
+    "Does the work: Claude",
   ]);
   shown()?.querySelector("button")?.click();
   await settle();

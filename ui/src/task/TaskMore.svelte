@@ -294,7 +294,7 @@ function menu(): void {
     <div class="place" {@attach inside}>
       <Popover label="Archive this task?" onclose={() => (open = null)}>
         <div class="details">
-          <p>Archive this task and its {parts === 1 ? "part" : `${parts} parts`}? Working ones stop.</p>
+          <p>Archive this task and its {parts === 1 ? "agent" : `${parts} agents`}? Working ones stop.</p>
           <span class="buttons">
             <button type="button" class="btn quiet sm" onclick={() => (open = null)}>Cancel</button>
             <button type="button" class="btn danger sm" onclick={() => void archive()}>Archive</button>

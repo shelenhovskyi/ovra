@@ -76,7 +76,7 @@ it("opens from the first item of More in place of the conversation, and goes bac
   const steps = target.querySelector("[data-testid=setup-steps]");
   expect([...(steps?.querySelectorAll("label") ?? [])].map((l) => l.textContent)).toEqual([
     "Plans and splits",
-    "Does the parts",
+    "Does the work",
   ]);
   expect(target.querySelector("[data-testid=setup-agents]")).toBeNull();
   expect(target.querySelector("[data-testid=setup-access]")).not.toBeNull();

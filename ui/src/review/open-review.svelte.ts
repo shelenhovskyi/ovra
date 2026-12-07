@@ -299,7 +299,7 @@ export class OpenReview {
     if (this.split) {
       const working = (this.parts?.() ?? []).filter((p) => p.working && open.some((i) => i.session === p.session));
       if (working.length > 0) return `Keep all waits for ${working.map((p) => p.name).join(", ")}: still working.`;
-      return keepAllWaits(open, (i) => this.nameOf(i), "part");
+      return keepAllWaits(open, (i) => this.nameOf(i), "agent");
     }
     return open.length < 2 ? null : keepAllWaits(open, (i) => this.name(i.project));
   }
@@ -323,7 +323,7 @@ export class OpenReview {
   get askTo(): string {
     const item = this.file?.item ?? this.items[0];
     const part = item && item.session !== this.session ? this.parts?.().find((p) => p.session === item.session) : null;
-    return part ? `To part ${part.name}` : "To the task";
+    return part ? `To agent ${part.name}` : "To the task";
   }
 
   /** Line comments not sent yet, here and on the task's parts: Keep waits for them (owner, 2026-12-05). */
@@ -374,7 +374,7 @@ export class OpenReview {
       if (this.inbox.outcome?.id === item.id) left.push(...this.inbox.outcome.conflicts);
       kept.push(this.nameOf(item));
     }
-    const all = parts.length === 1 ? "Kept." : `Kept all ${parts.length} parts.`;
+    const all = parts.length === 1 ? "Kept." : `Kept the work of all ${parts.length} agents.`;
     this.said = left.length > 0 ? `${all} Left for you to merge: ${left.join(", ")}.` : all;
     return true;
   }

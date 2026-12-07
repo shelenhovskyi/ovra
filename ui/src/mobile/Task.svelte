@@ -209,7 +209,7 @@ function who(requestSession: string): string | undefined {
 
   {#if workers.length > 0 || task.task?.failed?.length}
     <section class="group" aria-labelledby="parts-title">
-      <h2 class="group-title" id="parts-title">Parts</h2>
+      <h2 class="group-title" id="parts-title">Agents</h2>
       <ul class="island" data-testid="workers">
         {#each workers as worker (worker.session)}
           {@const info = phone.session(worker.session)}

@@ -260,10 +260,10 @@ describe("Servers pane and dock tab", () => {
     await open(core);
     // At first the tab shows every folder's servers, each saying where it runs.
     expect(core.calls).toContainEqual({ method: "servers.overview", params: { project: "p1" } });
-    expect($("[data-testid=server]")?.textContent).toContain("in Worker docs");
+    expect($("[data-testid=server]")?.textContent).toContain("in Agent docs");
     const select = $<HTMLSelectElement>("[data-testid=servers] [data-testid=servers-work-dir]");
     const options = [...(select?.options ?? [])].map((o) => o.textContent);
-    expect(options).toEqual(["All folders", "Project folder", "Worker docs"]);
+    expect(options).toEqual(["All folders", "Project folder", "Agent docs"]);
     const pick = async (index: number) => {
       if (select) select.selectedIndex = index;
       select?.dispatchEvent(new Event("change", { bubbles: true }));
@@ -274,7 +274,7 @@ describe("Servers pane and dock tab", () => {
     expect($("[data-testid=server]")).toBeNull();
     await pick(2);
     expect(core.calls).toContainEqual({ method: "servers.list", params: { project: "p1", work_dir: "w1" } });
-    expect($("[data-testid=server]")?.textContent).toContain("in Worker docs");
+    expect($("[data-testid=server]")?.textContent).toContain("in Agent docs");
   });
 
   it("shows the kept output, then live lines, with colours as text", async () => {

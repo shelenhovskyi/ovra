@@ -351,8 +351,8 @@ it("shows a split task's parts by their own names, without a count of nothing, a
   expect([pick()?.textContent, items().length]).toEqual(["top-bar-ios27", 0]);
   // The arrows step through the parts in order; none goes past either end.
   const arrow = (name: string) => target.querySelector<HTMLButtonElement>(`${group} [aria-label='${name}']`);
-  expect([arrow("Previous part")?.disabled, arrow("Next part")?.disabled]).toEqual([false, true]);
-  arrow("Previous part")?.click();
+  expect([arrow("Previous agent")?.disabled, arrow("Next agent")?.disabled]).toEqual([false, true]);
+  arrow("Previous agent")?.click();
   flushSync();
   expect(pick()?.textContent).toBe("Sort the feedback");
   target.remove();
@@ -392,17 +392,17 @@ it("lists the commands of the part picked on Parts or Changes on the Terminal ta
     ...target.querySelectorAll<HTMLButtonElement>("[aria-label='Commands of'] [role=menuitemradio]"),
   ];
   expect([listed().includes("cargo test"), listed().includes("pnpm build")]).toEqual([true, true]);
-  expect(pick()?.textContent).toBe("All parts");
+  expect(pick()?.textContent).toBe("All agents");
   // The part picked elsewhere (Parts, Changes) is the one the Terminal shows.
   sidePick.part = "w2";
   flushSync();
   expect([listed().includes("cargo test"), listed().includes("pnpm build")]).toEqual([false, true]);
   expect(pick()?.textContent).toBe("w2");
-  // "All parts", first in the menu, shows the whole task's commands.
+  // "All agents", first in the menu, shows the whole task's commands.
   pick()?.click();
   flushSync();
   expect(items().map((b) => [b.textContent, b.getAttribute("aria-checked")])).toEqual([
-    ["All parts", "false"],
+    ["All agents", "false"],
     ["w1", "false"],
     ["w2", "true"],
   ]);

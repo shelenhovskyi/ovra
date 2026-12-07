@@ -121,7 +121,7 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(C
             "at_ms": 1300,
             "id": 3,
             "kind": "not_started",
-            "message": "Split into parts needs a git repository",
+            "message": "Split among agents needs a git repository",
             "reply_to": 1
           },
           {

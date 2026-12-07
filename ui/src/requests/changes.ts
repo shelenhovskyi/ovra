@@ -95,7 +95,7 @@ export function describe(change: SettingsChange, now: Now, wide = false): Change
       return { text: AGREED_TOOLS[change.name], risk: "Its app then runs as you, outside the sandbox." };
     case "push_branch":
       return {
-        text: "Push its parts' own branches without asking",
+        text: "Push its agents' own branches without asking",
         risk: "Pushed code runs in the repository's CI, with its secrets.",
       };
     case "once":

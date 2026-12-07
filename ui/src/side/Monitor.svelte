@@ -114,7 +114,7 @@ const DISK_TIP =
     <table>
       <thead>
         <tr>
-          <th scope="col" class="name">{info ? "Part" : "Task"}</th>
+          <th scope="col" class="name">{info ? "Agent" : "Task"}</th>
           <th scope="col">Memory</th>
           <th scope="col">CPU</th>
           <th scope="col" title={DISK_TIP}>Copy</th>

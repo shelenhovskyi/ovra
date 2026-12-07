@@ -405,7 +405,7 @@ async fn start(
     }
     // Workers need a snapshot of the checkout; find out now, not when the
     // coordinator's first spawn fails out of sight.
-    needs_git(core, &project, "Split into parts").await?;
+    needs_git(core, &project, "Split among agents").await?;
     let pace = super::pace::of(core, &project);
     let context = with_pace(pace, context);
     let context = with_note(crate::team::parts::done_means(core, &project), context);

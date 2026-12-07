@@ -629,7 +629,7 @@ $effect(() => {
     onclick={() => pick(each)}
     ><Icon name={each.icon} /><span class="word">{each.label}</span
     >{#if each.id === "parts" && partWaits}<span class="warm-dot"></span
-      ><span class="visually-hidden">, a part waits for you</span>{/if}</button
+      ><span class="visually-hidden">, an agent waits for you</span>{/if}</button
   >
 {/snippet}
 
@@ -696,14 +696,14 @@ $effect(() => {
 <!-- The task's parts, one line each; a press opens that part's conversation here, the task's stays in the centre. -->
 {#snippet partList()}
   <div class="pad">
-    <ul class="part-list" aria-label="Parts">
+    <ul class="part-list" aria-label="Agents">
       {#each folded.live as each (each)}{@render partRow(each)}{/each}
     </ul>
     {#if folded.done.length > 0}
       <button type="button" class="btn quiet sm fold" aria-expanded={doneOpen} onclick={() => (doneOpen = !doneOpen)}
         ><Icon name={doneOpen ? "chevron" : "chevron-right"} small />{folded.done.length} done</button
       >
-      {#if doneOpen}<ul class="part-list" aria-label="Done parts">
+      {#if doneOpen}<ul class="part-list" aria-label="Done agents">
           {#each folded.done as each (each)}{@render partRow(each)}{/each}
         </ul>{/if}
     {/if}
@@ -713,7 +713,7 @@ $effect(() => {
 {#snippet partBack()}
   <div class="parts back-line">
     <button type="button" class="btn quiet sm" data-testid="parts-back" onclick={allParts}
-      ><Icon name="chevron-left" small />All parts</button
+      ><Icon name="chevron-left" small />All agents</button
     >{#if talking}<span class="part-name" title={partHover(talking)}>{partName(talking)}</span>{/if}
   </div>
 {/snippet}
@@ -741,7 +741,7 @@ $effect(() => {
       label="Commands of"
       {parts}
       shown={shownPart}
-      all="All parts"
+      all="All agents"
       name={partName}
       hover={partHover}
       onpick={(each) => (sidePick.part = each)}

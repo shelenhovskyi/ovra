@@ -16,7 +16,7 @@ export const BOARD_COMMANDS = {
   "go.back": { title: "Go back", keys: "Mod+[", category: "Go" },
   "go.forward": { title: "Go forward", keys: "Mod+]", category: "Go" },
   "needs.next": { title: "Next task that needs you", keys: "Mod+J", category: "Go" },
-  "needs.next_part": { title: "Next part of this task that needs you", keys: "Alt+J", category: "Go" },
+  "needs.next_part": { title: "Next agent of this task that needs you", keys: "Alt+J", category: "Go" },
   "review.keep": { title: "Keep changes", keys: "Mod+Shift+K", where: "Review", category: "Review" },
   "review.show_changes": { title: "Show changes", keys: "Mod+Shift+D", where: "Review", category: "Review" },
   "review.ask": { title: "Ask for changes", where: "Review", category: "Review" },

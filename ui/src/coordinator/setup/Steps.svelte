@@ -66,7 +66,7 @@ function changeException(at: number, patch: Partial<Exception>): void {
     </select>
   </div>
   <div class="row">
-    <label for="step-parts">Does the parts</label>
+    <label for="step-parts">Does the work</label>
     <select id="step-parts" value={steps.parts ?? ""} onchange={(e) => onchange(withStep("parts", e.currentTarget.value))}>
       <option value="">Claude</option>
       {#each parts as t (t.name)}<option value={t.name}>{label(t)}</option>{/each}

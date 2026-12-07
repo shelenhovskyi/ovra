@@ -227,15 +227,15 @@ it("folds Ovra's notes in a row into one quiet line, and a tool's raw answer beh
   expect(items.map((li) => li.className.split(" ")[0])).toEqual(["steps", "notes", "assistant_text", "notes"]);
   // In the person's words: what they did is "You".
   expect(items[1]?.querySelector("summary")?.textContent).toBe(
-    "Parts docs, tests and lint asked for review · You kept lint",
+    "Agents docs, tests and lint asked for review · You kept lint",
   );
   expect([...(items[1]?.querySelectorAll(".cards > p:not(.detail)") ?? [])].map((p) => p.textContent)).toEqual([
-    "Part docs asked for review",
-    "Part tests asked for review",
-    "Part lint asked for review",
+    "Agent docs asked for review",
+    "Agent tests asked for review",
+    "Agent lint asked for review",
     "You kept lint",
   ]);
-  expect(items[3]?.querySelector("summary")?.textContent).toBe("Part docs stopped · Part lint failed: claude exited");
+  expect(items[3]?.querySelector("summary")?.textContent).toBe("Agent docs stopped · Agent lint failed: claude exited");
   // Ovra's hints to the agent (ids, tool names) are never the person's to read, folded or not (owner, 2026-12-07).
   expect(items[1]?.textContent).not.toContain("agent_id");
   expect(document.body.textContent).not.toContain("Message sent to");
@@ -243,7 +243,7 @@ it("folds Ovra's notes in a row into one quiet line, and a tool's raw answer beh
   // The spawn result's JSON is folded under its plain sentence.
   const body = items[0]?.querySelector(".body");
   expect(body?.querySelector("p:not(.detail)")?.textContent).toBe(
-    "Worker docs started on a separate copy of the project (branch ovra/t1/docs)",
+    "Agent docs started on a separate copy of the project (branch ovra/t1/docs)",
   );
   const raw = body?.querySelector("details");
   expect(raw?.querySelector("summary")?.textContent).toBe("What Claude beta got");
@@ -659,7 +659,7 @@ it("names a part in tool lines by its title", () => {
   });
   flushSync();
   const text = document.querySelector("[data-testid=transcript]")?.textContent ?? "";
-  expect(text).toContain("Messaged part Check the paywall");
+  expect(text).toContain("Messaged agent Check the paywall");
 });
 
 it("shows the person's answer on the board as their own words under the question, one line for the work between", () => {
@@ -691,7 +691,7 @@ it("shows the person's answer on the board as their own words under the question
   expect(answer?.querySelector(".asked")?.textContent?.trim()).toBe("Check the simulator: Test account or yours?");
   expect(answer?.querySelector(".said")?.textContent).toBe("use mine");
   const lines = [...document.querySelectorAll("[data-testid=burst] > summary .label")].map((l) => l.textContent);
-  expect(lines).toEqual(["Used Read · Part Check the simulator asked you"]);
+  expect(lines).toEqual(["Used Read · Agent Check the simulator asked you"]);
 });
 
 it("draws New above the first message the person had not seen, until they write after it", () => {

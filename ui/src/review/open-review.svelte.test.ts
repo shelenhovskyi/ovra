@@ -68,7 +68,7 @@ describe("the open task's review", () => {
     task.step(1);
     task.step(1);
     expect(task.file?.file.path).toBe("b.ts");
-    expect(task.askTo).toBe("To part tests");
+    expect(task.askTo).toBe("To agent tests");
     task.close();
     part.close();
   });
@@ -347,7 +347,7 @@ describe("a split task's one review of its parts", () => {
     expect(task.shown).toBe(false);
     expect(await task.keep()).toBe(true);
     expect(core.sent("review.approve").map((c) => c.params.id)).toEqual(["r2", "r3"]);
-    expect(task.said).toBe("Kept all 2 parts.");
+    expect(task.said).toBe("Kept the work of all 2 agents.");
     expect(task.open).toEqual([]);
   });
 

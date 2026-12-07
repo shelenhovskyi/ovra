@@ -187,9 +187,9 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
             />
             <div class="cloud">
               <span class="text">
-                <label for="setup-cloud">Parts in the cloud</label>
+                <label for="setup-cloud">Agents in the cloud</label>
                 {#if setup.cloud}<span class="hint" id="setup-cloud-why"
-                    >Parts you send to the cloud take this project's code to GitHub and to Anthropic's cloud.</span
+                    >Agents you send to the cloud take this project's code to GitHub and to Anthropic's cloud.</span
                   >{/if}
               </span>
               <input

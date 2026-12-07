@@ -141,7 +141,7 @@ const failedSetup = $derived(
 
 /** A part's name as its row in Parts says it. */
 function partName(id: string): string {
-  return sessions.partTitle(id) ?? sessions.byId.get(id)?.title ?? "A part";
+  return sessions.partTitle(id) ?? sessions.byId.get(id)?.title ?? "An agent";
 }
 
 /** Turn into task: the Coordinator field opens with the findings quoted; the person says what to do. */
@@ -418,7 +418,7 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
       <div class="card" data-testid="task-parts-review">
         <span class="buttons spread">
           <p class="line">
-            {box.reviews.length === 1 ? `${name} waits for review.` : `${box.reviews.length} parts wait for review.`}
+            {box.reviews.length === 1 ? `${name} waits for review.` : `${box.reviews.length} agents wait for review.`}
           </p>
           <button
             type="button"

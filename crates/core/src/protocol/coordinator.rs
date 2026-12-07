@@ -580,7 +580,7 @@ mod tests {
             at_ms: 1_300,
             said: Said::NotStarted {
                 reply_to: 1,
-                message: "Split into parts needs a git repository".into(),
+                message: "Split among agents needs a git repository".into(),
             },
         };
         let report = Entry {

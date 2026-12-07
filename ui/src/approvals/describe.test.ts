@@ -8,13 +8,13 @@ describe("describeTool", () => {
   it("says what Ovra's own tools do for a task", () => {
     const action = (name: string, input: unknown) => describeClaude(`mcp__ovra__${name}`, input).action;
     expect(action("spawn_agent", { name: "docs", task: "Write the\ndocs notes." })).toBe(
-      "Start part docs: Write the docs notes.",
+      "Start agent docs: Write the docs notes.",
     );
     expect(action("request_review", { summary: "Wrote NOTES.md." })).toBe("Mark changes ready: Wrote NOTES.md.");
-    expect(action("request_review", { agent_id: "s2", summary: "ok" })).toBe("Mark part s2's changes ready: ok");
-    expect(action("read_output", { agent_id: "s3" })).toBe("Read the output of part s3");
+    expect(action("request_review", { agent_id: "s2", summary: "ok" })).toBe("Mark agent s2's changes ready: ok");
+    expect(action("read_output", { agent_id: "s3" })).toBe("Read the output of agent s3");
     expect(action("open_in_ui", { path: "src/a.rs", line: 3 })).toBe("Show src/a.rs in Ovra");
-    expect(action("list_agents", {})).toBe("List the task's parts");
+    expect(action("list_agents", {})).toBe("List the task's agents");
     expect(describeClaude("mcp__ovra__spawn_agent", { name: "docs", task: "x" }).details).toEqual([
       { label: "task", text: "x" },
     ]);
@@ -24,12 +24,12 @@ describe("describeTool", () => {
     const titles = (id: string) => (id === "s2" ? "Check the paywall" : undefined);
     const action = (name: string, input: unknown) =>
       describeTool(`mcp__ovra__${name}`, input, undefined, titles).action;
-    expect(action("send_message", { agent_id: "s2", text: "go" })).toBe("Message part Check the paywall");
-    expect(action("read_output", { agent_id: "s3" })).toBe("Read the output of part s3");
-    expect(action("read_output", { agent_id: "S 2" })).toBe("Read the output of a part");
+    expect(action("send_message", { agent_id: "s2", text: "go" })).toBe("Message agent Check the paywall");
+    expect(action("read_output", { agent_id: "s3" })).toBe("Read the output of agent s3");
+    expect(action("read_output", { agent_id: "S 2" })).toBe("Read the output of an agent");
     // As the core names the part: hidden characters dropped, the first line.
     expect(action("spawn_agent", { name: "figma-check", title: "Check the pay\u202ewall\nand more", task: "x" })).toBe(
-      "Start part Check the paywall: x",
+      "Start agent Check the paywall: x",
     );
   });
 

@@ -158,7 +158,7 @@ group("a settings request", () => {
       "Let this task read /opt/sdk",
       "Network: allow docs.rs in this task's browser",
       "Launch its build in the simulator without asking [red]",
-      "Push its parts' own branches without asking [red]",
+      "Push its agents' own branches without asking [red]",
     ]);
     await apply(transport, session, agreement);
     expect(sent.map((r) => [r.method, "params" in r ? r.params : null])).toEqual([

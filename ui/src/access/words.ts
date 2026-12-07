@@ -155,7 +155,7 @@ export const MARK_MEANS: Record<string, string> = {
 export const OWN_FOLDER = "It works in your folder, so it asks before each change unless it has Full access.";
 
 /** Under a split task's levels: what its parts get. */
-export const PARTS_USE = "Its parts use this level, or less where their role allows less.";
+export const PARTS_USE = "Its agents use this level, or less where their role allows less.";
 
 /** The "Always asks, even with full access" list (round-1 section 5.3, with the ROUND-3 sentences). */
 export const ALWAYS_ASKS: { title: string; line: string }[] = [

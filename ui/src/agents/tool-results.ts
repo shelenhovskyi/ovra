@@ -30,10 +30,10 @@ export function ideResult(tool: string, output: string, part?: (id: string) => s
       const name = titled ?? (typeof json?.name === "string" ? json.name : null);
       const branch = typeof json?.branch === "string" ? json.branch : null;
       if (!name) return null;
-      return `Worker ${name} started on a separate copy of the project${branch ? ` (branch ${branch})` : ""}`;
+      return `Agent ${name} started on a separate copy of the project${branch ? ` (branch ${branch})` : ""}`;
     }
     case "list_agents":
-      return Array.isArray(json?.agents) ? `Listed ${count(json.agents.length, "worker", "workers")}` : null;
+      return Array.isArray(json?.agents) ? `Listed ${count(json.agents.length, "agent", "agents")}` : null;
     case "read_output":
       return Array.isArray(json?.messages) ? `Read ${count(json.messages.length, "message", "messages")}` : null;
     case "request_review":

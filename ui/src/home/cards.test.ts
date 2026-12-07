@@ -197,7 +197,7 @@ describe("everything that can need the person (inventory 2.3)", () => {
         sessions: [head, part],
         roles,
         setupFailed: (id) => id === "w",
-        label: (id) => (id === "w" ? "Setup failed at npm ci" : "Workers are on it"),
+        label: (id) => (id === "w" ? "Setup failed at npm ci" : "Agents are on it"),
       }),
     );
     expect(brief(c as Card).slice(0, 3)).toEqual(["setup-failed", "needs", "Setup failed at npm ci"]);
@@ -227,7 +227,7 @@ describe("tasks with parts", () => {
       session("w2", { state: "idle" }, { title: "Web page", named: true }),
     ];
     const reviews = new Map([["w2", review("w2", "approved")]]);
-    const all = cards(facts({ sessions: list, roles, reviews, label: () => "Workers are on it" }));
+    const all = cards(facts({ sessions: list, roles, reviews, label: () => "Agents are on it" }));
     expect(all).toHaveLength(1);
     expect(all[0]?.title).toBe("Add CSV export");
     expect(all[0]?.parts).toEqual([
@@ -235,7 +235,7 @@ describe("tasks with parts", () => {
       { id: "w2", name: "Web page", word: "kept" },
     ]);
     // Idle itself, it works while a part works.
-    expect(brief(all[0] as Card).slice(0, 3)).toEqual(["working", "working", "Workers are on it"]);
+    expect(brief(all[0] as Card).slice(0, 3)).toEqual(["working", "working", "Agents are on it"]);
   });
 
   it("a part's approval puts the whole task in Needs you", () => {
@@ -253,7 +253,7 @@ describe("tasks with parts", () => {
     expect(brief(cards(facts({ sessions: list, roles, reviews }))[0] as Card)).toEqual([
       "ready-for-review",
       "needs",
-      "2 parts to review",
+      "2 agents to review",
       3_000,
     ]);
   });
@@ -265,7 +265,7 @@ describe("tasks with parts", () => {
       session("w2", { state: "working" }),
     ];
     const reviews = new Map([["w1", review("w1", "open")]]);
-    const [c] = cards(facts({ sessions: list, roles, reviews, label: () => "Workers are on it" }));
+    const [c] = cards(facts({ sessions: list, roles, reviews, label: () => "Agents are on it" }));
     expect([c?.word, c?.column, c?.parts.map((p) => p.word)]).toEqual([
       "working",
       "working",

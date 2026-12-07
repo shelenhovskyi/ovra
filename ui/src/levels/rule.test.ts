@@ -36,7 +36,7 @@ it("the header says the level in a few words and the menu says who chose it", ()
   expect(whyLine(undefined)).toBe("Your account's own model and effort.");
   const lead = { id: "s1", model: undefined } as unknown as SessionInfo;
   const part = { id: "s2", model: "haiku", pick: { by: "coordinator" } } as unknown as SessionInfo;
-  expect(taskWord(lead, [part])).toEqual({ word: "Models per part", auto: true });
+  expect(taskWord(lead, [part])).toEqual({ word: "Models per agent", auto: true });
   const fixed = { ...lead, model: "opus", pick: { by: "person" } } as unknown as SessionInfo;
   expect(taskWord(fixed, [part])).toEqual({ word: "Opus", auto: false });
 });

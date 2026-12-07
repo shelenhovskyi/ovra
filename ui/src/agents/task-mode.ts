@@ -1,5 +1,5 @@
 // How the person last started a task in each project ("In this folder",
-// "Separate copy", "Split into parts" or "Research") and with which agent,
+// "Separate copy", "Split among agents" or "Research") and with which agent,
 // kept in the page's storage so a reload keeps the choice.
 
 import type { AgentKind, Capabilities, ProjectId } from "../lib/protocol";
@@ -14,7 +14,7 @@ export type TaskMode = "here" | "own" | "split" | "research";
 export const MODE_WORDS: Record<TaskMode, { label: string; more: string }> = {
   here: { label: "In this folder", more: "Changes your own files." },
   own: { label: "Separate copy", more: "Works on a copy; you review." },
-  split: { label: "Split into parts", more: "Up to 3 copies; you review." },
+  split: { label: "Split among agents", more: "Up to 3 copies; you review." },
   research: { label: "Research", more: "Reads only; changes nothing." },
 };
 
@@ -72,7 +72,7 @@ export function rememberAgent(project: ProjectId, agent: AgentKind, store = stor
 
 /**
  * The modes an agent with `can` may run in (ADR 0011): in this folder only
- * with an enforced policy, Split into parts only as a coordinator with IDE
+ * with an enforced policy, Split among agents only as a coordinator with IDE
  * tools, research only Claude's for now. Its own copy always, and only
  * that while another agent's capabilities are not known yet.
  */

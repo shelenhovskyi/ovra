@@ -107,7 +107,7 @@ async function answer(request: PermissionRequest, allow: boolean): Promise<void>
   {#if more > 0}
     <span class="ask">
       <p class="line">{more === 1 ? "1 more request" : `${more} more requests`}</p>
-      <button type="button" class="btn sm" onclick={() => onopen(asks[SHOWN]?.session ?? "")}>Open Parts</button>
+      <button type="button" class="btn sm" onclick={() => onopen(asks[SHOWN]?.session ?? "")}>Open Agents</button>
     </span>
   {/if}
   {#if failed}<p class="failed" role="alert">{failed}</p>{/if}

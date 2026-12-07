@@ -46,10 +46,10 @@ const contexts: AgentContext[] = ["auto", "long", "compact_early"];
 
 <div class="menu" data-testid="level-menu">
   <p class="why" data-testid="level-why">
-    {#if auto}The Coordinator picks for each part.{:else}{whyLine(session.pick)}{/if}
+    {#if auto}The Coordinator picks for each agent.{:else}{whyLine(session.pick)}{/if}
   </p>
   {#if auto}
-    <ul class="parts" aria-label="Parts">
+    <ul class="parts" aria-label="Agents">
       {#each parts as part (part.id)}
         <li title={whyLine(part.pick)}>
           <span class="part">{part.title}</span><span class="word">{levelWord(levelOf(part))}</span>

@@ -43,7 +43,7 @@ export function taskParts(item: ReviewItem, items: readonly ReviewItem[]): Revie
 export function keepAllWaits(
   parts: readonly ReviewItem[],
   name: (item: ReviewItem) => string,
-  unit: "repository" | "part" = "repository",
+  unit: "repository" | "agent" = "repository",
 ): string | null {
   const named = (pick: (i: ReviewItem) => boolean) => parts.filter(pick).map(name).join(", ");
   const running = named((i) => i.check?.state === "running");

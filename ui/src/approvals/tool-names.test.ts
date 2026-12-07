@@ -7,7 +7,7 @@ describe("tool names", () => {
   it("words Ovra's own tools by hand, with short safe input", () => {
     expect(action("mcp__ovra__read_board")).toBe("Read the board");
     expect(action("mcp__ovra__set_steps")).toBe("Update the task's steps");
-    expect(action("mcp__ovra__settle_review")).toBe("Settle parts' work on your words");
+    expect(action("mcp__ovra__settle_review")).toBe("Settle agents' work on your words");
     expect(action("mcp__ovra__run_long")).toBe("Start a long run");
     expect(action("mcp__ovra__browser_screenshot")).toBe("Take a screenshot");
     expect(action("mcp__ovra__server_start", { name: "web" })).toBe("Start dev server web");
@@ -17,7 +17,7 @@ describe("tool names", () => {
     expect(action("mcp__ovra__debug_continue", { step: "stop" })).toBe("Stop debugging");
     expect(action("mcp__ovra__debug_continue", { step: "over" })).toBe("Run the program on");
     // The part words stay as they were.
-    expect(action("mcp__ovra__list_agents")).toBe("List the task's parts");
+    expect(action("mcp__ovra__list_agents")).toBe("List the task's agents");
   });
 
   it("words other MCP tools from their id, server last", () => {

@@ -27,9 +27,9 @@ export const DECIDES: readonly Choice<Decides>[] = [
 ];
 
 export const PACE: readonly Choice<Pace>[] = [
-  ["economy", "Economy", "Two parts at a time at most, Sonnet for parts, no check before Keep."],
+  ["economy", "Economy", "Two agents at a time at most, on Sonnet, no check before Keep."],
   ["standard", "Standard", "Splits work as the task needs."],
-  ["max", "Max", "Parts in parallel, Opus for hard ones, a check before Keep. Uses your plan about 3× faster."],
+  ["max", "Max", "Agents in parallel, Opus for hard ones, a check before Keep. Uses your plan about 3× faster."],
 ];
 
 export const COMPUTER: readonly Choice<Computer>[] = [
@@ -39,10 +39,10 @@ export const COMPUTER: readonly Choice<Computer>[] = [
 ];
 
 export const DOES: readonly Choice<Does>[] = [
-  ["plans", "Plans", "Leads the task: plans it and splits it into parts."],
-  ["builds", "Builds", "Does a part: changes files."],
-  ["checks", "Checks", "Reads a part's work before Keep."],
-  ["researches", "Researches", "Does a part that only reads."],
+  ["plans", "Plans", "Leads the task: plans it and splits it among agents."],
+  ["builds", "Builds", "Does an agent's share: changes files."],
+  ["checks", "Checks", "Reads an agent's work before Keep."],
+  ["researches", "Researches", "Does an agent's share that only reads."],
 ];
 
 /** The label of `value` among `choices`. */
@@ -66,10 +66,10 @@ export const CHECK_IN: readonly Choice<"off" | "1" | "2" | "4">[] = [
 
 /** "Leave for me" (More settings): the share of the plan's five-hour window parts leave the person. */
 export const LEAVE: readonly Choice<"off" | "10" | "20" | "30">[] = [
-  ["off", "Off", "Parts may use all of your plan."],
-  ["10", "10%", "No new part starts once 90% of your plan's five-hour window is used; running parts go on."],
-  ["20", "20%", "No new part starts once 80% of your plan's five-hour window is used; running parts go on."],
-  ["30", "30%", "No new part starts once 70% of your plan's five-hour window is used; running parts go on."],
+  ["off", "Off", "Agents may use all of your plan."],
+  ["10", "10%", "No new agent starts once 90% of your plan's five-hour window is used; running agents go on."],
+  ["20", "20%", "No new agent starts once 80% of your plan's five-hour window is used; running agents go on."],
+  ["30", "30%", "No new agent starts once 70% of your plan's five-hour window is used; running agents go on."],
 ];
 
 /** "After Keep" (More settings): what happens to changes once kept. */
@@ -90,10 +90,10 @@ export const AFTER_KEEP: readonly Choice<AfterKeep>[] = [
  */
 export function atLimit(templates: readonly Template[]): Choice<string>[] {
   return [
-    ["wait", "Wait", "Parts wait for your plan's limit to reset, then go on by themselves."],
+    ["wait", "Wait", "Agents wait for your plan's limit to reset, then go on by themselves."],
     ...templates.map((t): Choice<string> => {
       const agent = providerName(t.agent ?? "claude");
-      return [t.name, agent, `While Claude waits for its limit, new parts start on ${agent} (${t.name}).`];
+      return [t.name, agent, `While Claude waits for its limit, new agents start on ${agent} (${t.name}).`];
     }),
   ];
 }
@@ -151,7 +151,7 @@ export function settingWords(change: Setting): string {
     case "computer":
       return `Computer: ${labelOf(COMPUTER, change.computer)}`;
     case "parts":
-      return `Does the parts: ${change.template ?? "Claude"}`;
+      return `Does the work: ${change.template ?? "Claude"}`;
     case "checks":
       return `Checks before Keep: ${change.template ?? "nobody"}`;
     case "reports":

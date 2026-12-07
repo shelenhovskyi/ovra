@@ -90,7 +90,7 @@ describe("steps", () => {
       undefined,
     ).action;
     expect(step?.kind === "steps" && stepLabel(step.steps[0] ?? { use: null, result: null }, action)).toBe(
-      "Started part research-speed",
+      "Started agent research-speed",
     );
   });
 
@@ -233,7 +233,7 @@ describe("notes", () => {
         "Ovra: Part lint of your task stopped. Leave these files unless your subtask needs them; the coordinator knows.",
       ),
     ).toBe(
-      "Ovra: Part lint of your task stopped. Leave these files unless your part needs them; the Coordinator knows",
+      "Ovra: Agent lint of your task stopped. Leave these files unless your task needs them; the Coordinator knows",
     );
     expect(noteLine("Worker lint had its work rejected by the person; its changes were discarded.")).toBe(
       "You discarded lint",
@@ -263,12 +263,12 @@ describe("notes", () => {
     const [one] = notesOf(
       "Ovra: Worker docs of your task also changed NOTES.md. Leave these files to it unless your subtask needs them; the coordinator knows.",
     );
-    expect(one).toEqual({ line: "Part docs also changed NOTES.md", rest: "", files: true });
+    expect(one).toEqual({ line: "Agent docs also changed NOTES.md", rest: "", files: true });
     const [many] = notesOf(
-      "Ovra: Part cr5 of your task also changed Equip/Sub/Buy.swift, openspec/pw/design.md, openspec/pw/tasks.md and 3 more files. Leave these files to it unless your part needs them; the Coordinator knows",
+      "Ovra: Part cr5 of your task also changed Equip/Sub/Buy.swift, openspec/pw/design.md, openspec/pw/tasks.md and 3 more files. Leave these files to it unless your task needs them; the Coordinator knows",
     );
     expect(many).toEqual({
-      line: "Part cr5 also changed 6 of the same files",
+      line: "Agent cr5 also changed 6 of the same files",
       rest: "Equip/Sub/Buy.swift\nopenspec/pw/ design.md, tasks.md\nand 3 more files",
       files: true,
     });
@@ -284,7 +284,7 @@ describe("notes", () => {
           "Worker docs had its work kept by Ovra, as the person's setting keeps work that is ready and passes its check (the person can undo it).",
         ),
       ]),
-    ).toBe("Parts tests and lint asked for review · Ovra kept docs");
+    ).toBe("Agents tests and lint asked for review · Ovra kept docs");
     // The same note again is said once in the line; each stays in the list under it.
     expect(
       notesLabel([
@@ -293,7 +293,7 @@ describe("notes", () => {
         note("Worker tests asked for review and ended its turn."),
         note("New on your task's board"),
       ]),
-    ).toBe("New on your task's board · Part tests asked for review");
+    ).toBe("New on your task's board · Agent tests asked for review");
   });
 
   it("names parts in notes by their titles", () => {
@@ -307,7 +307,7 @@ describe("notes", () => {
         lines.map((line) => ({ line, rest: "" })),
         title,
       ),
-    ).toBe("Parts Check the paywall and lint asked for review");
+    ).toBe("Agents Check the paywall and lint asked for review");
     expect(noteLine("Worker figma-check had its work approved by the person.", title)).toBe(
       "You kept Check the paywall",
     );
@@ -333,7 +333,7 @@ describe("notes", () => {
     ]);
     expect(shown).toMatchObject([{ kind: "notes", notes: [{ rest: "" }, { rest: "" }, {}] }]);
     const notes = shown[0]?.kind === "notes" ? shown[0].notes : [];
-    expect(notesLabel(notes)).toBe("3 parts changed NOTES.md · You kept lint");
+    expect(notesLabel(notes)).toBe("3 agents changed NOTES.md · You kept lint");
   });
 
   it("shows the person's @ context as one line, the message folded under it", () => {
@@ -433,7 +433,7 @@ it("shows the person's answer on the board as their words under the question, an
   );
   expect(shown.map((e) => e.kind)).toEqual(["message", "burst", "message", "answer", "answer", "steps"]);
   const [, burst, , web, mine] = shown;
-  expect(burst?.kind === "burst" && burstLine(burst)).toBe("Asked a question · Part sim asked you");
+  expect(burst?.kind === "burst" && burstLine(burst)).toBe("Asked a question · Agent sim asked you");
   expect(web).toMatchObject({
     kind: "answer",
     text: "Website only",
@@ -520,7 +520,7 @@ it("names tools of no shared kind in a step and in a burst, and counts them when
   ).toBe("Used 4 tools");
   // A part's session id is never shown; its name is, where the lead gave one.
   const output = step("o1", "mcp__ovra__read_output", { agent_id: "s9" });
-  expect(burstLabel([board, output])).toBe("Read the board, read the output of a part");
+  expect(burstLabel([board, output])).toBe("Read the board, read the output of an agent");
 });
 
 it("folds each run of a command and a read of its screenshot into one line", () => {

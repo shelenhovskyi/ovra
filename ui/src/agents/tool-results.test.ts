@@ -3,7 +3,7 @@ import { ideResult, shotIds } from "./tool-results";
 
 describe("ideResult", () => {
   it("tells Ovra's tool answers in words and leaves the rest alone", () => {
-    expect(ideResult("mcp__ovra__list_agents", '{"agents":[{},{}]}')).toBe("Listed 2 workers");
+    expect(ideResult("mcp__ovra__list_agents", '{"agents":[{},{}]}')).toBe("Listed 2 agents");
     expect(ideResult("mcp__ovra__request_review", '{"review_id":"r1","files":["a.md"]}')).toBe(
       "Ready for review, 1 changed file",
     );
@@ -14,10 +14,10 @@ describe("ideResult", () => {
     // A part by its title, where one is known, else by its id.
     const started = '{"agent_id":"s2","name":"figma-check","branch":"ovra/t1/figma-check"}';
     expect(ideResult("mcp__ovra__spawn_agent", started, () => "Check the paywall")).toBe(
-      "Worker Check the paywall started on a separate copy of the project (branch ovra/t1/figma-check)",
+      "Agent Check the paywall started on a separate copy of the project (branch ovra/t1/figma-check)",
     );
     expect(ideResult("mcp__ovra__spawn_agent", started, () => undefined)).toBe(
-      "Worker figma-check started on a separate copy of the project (branch ovra/t1/figma-check)",
+      "Agent figma-check started on a separate copy of the project (branch ovra/t1/figma-check)",
     );
   });
 });
