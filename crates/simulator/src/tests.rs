@@ -1238,3 +1238,108 @@ fn only_axes_stop_that_held_nothing_is_cleared() {
     assert!(!clear_stale_stop("Device input is quarantined", &phone));
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+/// A JPEG of `width` by `height` as `axe stream-video --format raw` sends
+/// it: its length, then the bytes, written by `printf`.
+#[cfg(unix)]
+fn raw_frame(width: u8, height: u8) -> String {
+    let jpeg = [
+        0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x04, 0x4A, 0x46, // APP0, cut short
+        0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, height, 0x00, width, 0x01, 0x01, 0x11, 0x00, 0xFF,
+        0xD9,
+    ];
+    let mut bytes = u32::try_from(jpeg.len())
+        .unwrap_or_else(|e| panic!("{e}"))
+        .to_be_bytes()
+        .to_vec();
+    bytes.extend(jpeg);
+    let octal: String = bytes.iter().map(|b| format!("\\{b:03o}")).collect();
+    format!("printf '{octal}'")
+}
+
+#[test]
+fn reads_a_jpegs_size_past_other_segments() {
+    let jpeg = [
+        0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x04, 0x4A, 0x46, 0xFF, 0xFF, 0xC2, 0x00, 0x0B, 0x08, 0x0A,
+        0x3E, 0x04, 0xB6, 0x01, 0x01, 0x11, 0x00,
+    ];
+    assert_eq!(super::stream::jpeg_size(&jpeg), Some((1206, 2622)));
+    // A Huffman table (C4) is not a frame's start.
+    let table = [0xFF, 0xD8, 0xFF, 0xC4, 0x00, 0x02, 0xFF, 0xD9];
+    assert_eq!(super::stream::jpeg_size(&table), None);
+    assert_eq!(super::stream::jpeg_size(b"\x89PNG"), None);
+    assert_eq!(
+        super::stream::jpeg_size(&[0xFF, 0xD8, 0xFF, 0xC0, 0x00]),
+        None
+    );
+}
+
+/// A fake `axe stream-video`: two frames, the second again (a still
+/// screen), then nothing.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_stream_answers_the_frame_after_the_one_shown() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use ovra_core::protocol::simulator::SimImage;
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let axe = dir.path().join("axe");
+    let args = dir.path().join("args");
+    let body = format!(
+        "#!/bin/sh\necho \"$@\" > '{}'\n{}\n{}\n{}\nexec sleep 5\n",
+        args.display(),
+        raw_frame(9, 19),
+        raw_frame(10, 20),
+        raw_frame(10, 20)
+    );
+    std::fs::write(&axe, body).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::set_permissions(&axe, std::fs::Permissions::from_mode(0o755))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let streams = super::stream::Streams::default();
+    let first = streams.frame(&axe, &id(), 0).await;
+    let first = first.unwrap_or_else(|| panic!("no frame"));
+    assert_eq!(first.mime, SimImage::Jpeg);
+    assert!(first.seq >= 1);
+    let second = streams.frame(&axe, &id(), 1).await;
+    let second = second.unwrap_or_else(|| panic!("no second frame"));
+    assert_eq!((second.seq, second.width, second.height), (2, 10, 20));
+    // The same picture again is no new frame: the wait ends with this one.
+    let still = streams.frame(&axe, &id(), 2).await.map(|f| f.seq);
+    assert_eq!(still, Some(2));
+    assert_eq!(
+        std::fs::read_to_string(&args)
+            .ok()
+            .as_deref()
+            .map(str::trim),
+        Some(format!("stream-video --udid {ID} --format raw --fps 30").as_str())
+    );
+    streams.forget(&id());
+}
+
+/// A stream that ends without a frame is not started again for every
+/// frame: the caller takes screenshots meanwhile.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_stream_that_sends_nothing_is_not_started_again() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let axe = dir.path().join("axe");
+    let count = dir.path().join("count");
+    let body = format!(
+        "#!/bin/sh\necho x >> '{}'\necho 'unknown command' >&2\nexit 64\n",
+        count.display()
+    );
+    std::fs::write(&axe, body).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::set_permissions(&axe, std::fs::Permissions::from_mode(0o755))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let streams = super::stream::Streams::default();
+    assert!(streams.frame(&axe, &id(), 0).await.is_none());
+    assert!(streams.frame(&axe, &id(), 0).await.is_none());
+    assert_eq!(
+        std::fs::read_to_string(&count)
+            .ok()
+            .map(|c| c.lines().count()),
+        Some(1)
+    );
+}

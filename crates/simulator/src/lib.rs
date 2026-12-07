@@ -9,6 +9,7 @@ mod look;
 mod parse;
 mod profile;
 mod serve;
+mod stream;
 mod touch;
 
 use std::collections::HashMap;
@@ -21,7 +22,7 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use ovra_core::protocol::secrets::SecretValue;
 use ovra_core::protocol::simulator::{
-    DeviceId, SimCrash, SimFound, SimInput, SimLogLine, SimLogQuery, SimLogs, SimProfile,
+    DeviceId, SimCrash, SimFound, SimFrame, SimInput, SimLogLine, SimLogQuery, SimLogs, SimProfile,
     SimProfileKind, SimProfileQuery, SimScreen, SimSetting, SimTree,
 };
 use ovra_core::protocol::{ErrorCode, ProtocolError};
@@ -95,6 +96,8 @@ pub struct XcodeSimulators {
     bridging: tokio::sync::Mutex<()>,
     /// The finger the person holds on each device, and its screen.
     touches: touch::Touches,
+    /// The Simulator tab's frames, one stream per device shown.
+    streams: stream::Streams,
 }
 
 impl XcodeSimulators {
@@ -170,17 +173,27 @@ impl XcodeSimulators {
         has
     }
 
-    /// The first AXe found that starts, rechecked after [`AXE_RECHECK`].
+    /// The first AXe found that starts. One found is kept while its file
+    /// is there: looking again starts every candidate (a version manager's
+    /// shim takes a while to fail), and every frame and tap waited on it
+    /// each [`AXE_RECHECK`]. None found is looked for again after that.
     async fn working_axe(&self) -> Option<PathBuf> {
+        let kept = |cached: Option<(Instant, Option<PathBuf>)>| match cached {
+            Some((_, Some(axe))) if axe.is_file() => Some(Some(axe)),
+            Some((asked, None)) if asked.elapsed() < AXE_RECHECK => Some(None),
+            _ => None,
+        };
+        let cached = || {
+            self.axe
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
+        };
+        if let Some(axe) = kept(cached()) {
+            return axe;
+        }
         let _one = self.probing.lock().await;
-        let cached = self
-            .axe
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        if let Some((asked, axe)) = cached
-            && asked.elapsed() < AXE_RECHECK
-        {
+        if let Some(axe) = kept(cached()) {
             return axe;
         }
         let axe = first_working(axe_candidates()).await;
@@ -277,6 +290,7 @@ impl Simulators for XcodeSimulators {
         Box::pin(async move {
             self.lock().remove(device);
             self.serves.forget(device);
+            self.streams.forget(device);
             self.touches.forget(device);
             match self.simctl(args::shutdown(device)).await {
                 // simctl refuses a simulator that is not running: it is down.
@@ -313,6 +327,17 @@ impl Simulators for XcodeSimulators {
                 width,
                 height,
             })
+        })
+    }
+
+    fn frame<'a>(&'a self, device: &'a DeviceId, after: u64) -> BoxFuture<'a, Result<SimFrame>> {
+        Box::pin(async move {
+            if let Some(axe) = self.working_axe().await
+                && let Some(frame) = self.streams.frame(&axe, device, after).await
+            {
+                return Ok(frame);
+            }
+            self.screen(device).await.map(SimFrame::from)
         })
     }
 

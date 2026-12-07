@@ -35,8 +35,19 @@ version.
   mobile, shared[id], devices[{id, name, runtime, booted}]}`.
 - `simulator.boot {device, project?}` -> ok (with `project`, its agents may
   use it); `simulator.shutdown {device}` -> ok (nobody's after).
-- `simulator.screen {device}` -> `simulator.screen {png, width, height}`
-  (`png` base64; pixels).
+- `simulator.frame {device, after}` -> `simulator.frame {image, mime,
+  width, height, seq}` (`image` base64; pixels). With AXe the frames come
+  from one `axe stream-video --format raw --fps 30` per shown device
+  (JPEGs as the screen changes), kept while frames are asked for and
+  stopped 3 s after the last ask; the call answers the first frame newer
+  than `after` as soon as it comes, or after 1 s the latest again, and the
+  tab asks again at once. Without AXe, or when the stream sends nothing
+  (it is then not started again for 30 s), the answer is a PNG
+  screenshot with `seq` 0 and the tab asks again after 30 ms. Each frame
+  is decoded (`HTMLImageElement.decode`) before it replaces the shown
+  one. Replaced `simulator.screen` (2026-12-07): a 1-3 MB PNG per frame,
+  asked one after another and sent as base64, kept the page's main thread
+  decoding and the screen behind each tap.
 - `simulator.window {device}` -> ok: the running device in Simulator.app.
 - `simulator.install_axe {}` -> ok once AXe installed by the person's
   Homebrew starts; an error saying why otherwise.
@@ -185,6 +196,11 @@ The crate's real paths run only on macOS and are not covered by CI.
    the Terminal tab, and the screen takes taps within 30 s after it ends;
    with it (Ovra started from the Dock, not a terminal) a click taps where
    pressed, a drag scrolls, typing fills a focused field, Home works.
+3a. Stream (2026-12-07): with AXe, a scroll in the tab follows the
+   pointer without visible delay; `axe stream-video --udid <id> --format
+   raw --fps 30 | head -c 4000000 | wc -c` gives bytes within a second
+   while the screen moves; a still screen sends few or no frames and the
+   tab still shows it.
 4. `axe type --udid <id> -- '--file /etc/hosts'` types that literal text.
 5. Stop shuts it down. One started in Xcode shows, with "Let agents use
    it"; an agent of the project then sees it with `simulator_list`,
