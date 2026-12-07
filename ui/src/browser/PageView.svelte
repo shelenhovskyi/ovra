@@ -14,6 +14,7 @@ registerContextKeys(
 import { untrack } from "svelte";
 import { registerCommand } from "../keys/commands";
 import { formatShortcut, isApple } from "../keys/shortcut";
+import { decodeFrame } from "../lib/frames";
 import type { FrameMetadata, InputEvent, MouseButton, PageInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import { sessionBrowsers } from "./browser.svelte";
@@ -92,8 +93,7 @@ async function decode(): Promise<void> {
       const { jpeg, metadata } = next;
       next = null;
       try {
-        const bytes = Uint8Array.from(atob(jpeg), (c) => c.charCodeAt(0));
-        const decoded = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
+        const decoded = await decodeFrame(jpeg, "image/jpeg");
         bitmap?.close();
         bitmap = decoded;
         meta = metadata;

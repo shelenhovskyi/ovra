@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { handOffs } from "../home/hand-off.svelte";
 import type { SimulatorStatus } from "../lib/protocol/simulator";
 import { CoreError, type Transport } from "../lib/transport";
@@ -13,11 +13,38 @@ globalThis.ResizeObserver ??= class {
   disconnect(): void {}
 } as unknown as typeof ResizeObserver;
 
+/** A decoded frame: the bytes it came from, and whether its memory was let go. */
+type Bitmap = { bytes: string; width: number; height: number; closed: boolean; close(): void };
+let decoded: Bitmap[] = [];
+let drawn: Bitmap[] = [];
+beforeEach(() => {
+  decoded = [];
+  drawn = [];
+  vi.stubGlobal("createImageBitmap", async (blob: Blob) => {
+    const bitmap: Bitmap = {
+      bytes: await blob.text(),
+      width: 9,
+      height: 19,
+      closed: false,
+      close() {
+        this.closed = true;
+      },
+    };
+    decoded.push(bitmap);
+    return bitmap;
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    drawImage: (bitmap: Bitmap) => drawn.push(bitmap),
+  } as unknown as CanvasRenderingContext2D);
+});
+
 let app: Record<string, unknown> | null = null;
 afterEach(() => {
   if (app) unmount(app);
   app = null;
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const PNG = "iVBORw0KGgo=";
@@ -75,7 +102,7 @@ it("asks a stream for the frame after the one it shows, at once", async () => {
       seq = Math.min(seq + 1, 2);
       return Promise.resolve({
         type: "simulator.frame",
-        data: { ...SCREENSHOT, mime: "image/jpeg", image: `/9j/${seq}`, seq },
+        data: { ...SCREENSHOT, mime: "image/jpeg", image: btoa(`frame ${seq}`), seq },
       });
     }) as unknown as Transport["call"],
     onEvent: () => () => {},
@@ -84,9 +111,12 @@ it("asks a stream for the frame after the one it shows, at once", async () => {
   for (let i = 0; i < 3; i++) await vi.advanceTimersByTimeAsync(1);
   flushSync();
   expect(asked.slice(0, 3)).toEqual([0, 1, 2]);
-  expect(document.querySelector('[data-testid="simulator-screen"]')?.getAttribute("src")).toBe(
-    "data:image/jpeg;base64,/9j/2",
-  );
+  expect(drawn.at(-1)?.bytes).toBe("frame 2");
+  // Each frame lets the one before go: a stream must not pile up decoded images.
+  expect(decoded.map((bitmap) => bitmap.closed)).toEqual([true, false]);
+  unmount(app);
+  app = null;
+  expect(decoded.every((bitmap) => bitmap.closed)).toBe(true);
 });
 
 it("says in the stage why the screen does not show, without the error code", async () => {

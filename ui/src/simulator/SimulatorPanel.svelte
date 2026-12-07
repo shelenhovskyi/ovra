@@ -3,6 +3,8 @@
 // iOS simulator's screen, refreshed while the tab shows. A click taps, a drag
 // swipes, typing goes in while the screen has the focus. With none running,
 // the simulators to start.
+import { untrack } from "svelte";
+import { decodeFrame } from "../lib/frames";
 import {
   type DeviceId,
   SCREEN_SPAN,
@@ -29,8 +31,8 @@ const device = $derived(shownDevice(status));
 const deviceId = $derived(device?.id ?? null);
 /** Whether the project's agents may use the shown simulator (ADR 0023). */
 const shared = $derived(!!device && status.shared.includes(device.id));
-/** The frame shown: its image, decoded before it shows, so the screen never blanks between frames. */
-let screen = $state<{ src: string; width: number; height: number } | null>(null);
+/** The frame shown, decoded before it shows, so the screen never blanks between frames. */
+let screen = $state.raw<ImageBitmap | null>(null);
 let error = $state<string | null>(null);
 /** Why the screen is not showing; it stays in the stage, not under it. */
 let screenError = $state<string | null>(null);
@@ -53,19 +55,23 @@ function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** Decodes `frame` off the main thread where the page can, then shows it. */
+/** Shows `bitmap` in place of the frame before, whose memory goes at once. */
+function replace(bitmap: ImageBitmap | null): void {
+  screen?.close();
+  screen = bitmap;
+}
+
+/** Decodes `frame`, then shows it; one that does not decode leaves the last one showing. */
 async function show(frame: SimFrame, current: () => boolean): Promise<void> {
-  const src = `data:${frame.mime};base64,${frame.image}`;
-  const image = new Image();
-  image.src = src;
-  // A frame that does not decode here still goes to the img, as before.
-  await image.decode?.().catch(() => undefined);
-  if (current()) screen = { src, width: frame.width, height: frame.height };
+  const bitmap = await decodeFrame(frame.image, frame.mime).catch(() => null);
+  if (!bitmap) return;
+  if (current()) replace(bitmap);
+  else bitmap.close();
 }
 
 $effect(() => {
   const id = deviceId;
-  screen = null;
+  untrack(() => replace(null));
   screenError = null;
   if (!id) return;
   let stopped = false;
@@ -176,7 +182,11 @@ let down: { x: number; y: number; at: { x: number; y: number } | null; held: boo
 let holding: ReturnType<typeof setTimeout> | undefined;
 /** A press held this long without a drag is a long press. */
 const HOLD_MS = 300;
-let shown = $state<HTMLImageElement>();
+let shown = $state<HTMLCanvasElement>();
+$effect(() => {
+  if (shown && screen) shown.getContext("2d")?.drawImage(screen, 0, 0);
+});
+$effect(() => () => untrack(() => replace(null)));
 
 /** A held finger, moved live while the pointer drags or the wheel scrolls; its steps never wait behind a key. */
 const finger = new Finger(async (id, input) => {
@@ -327,15 +337,14 @@ $effect(() => () => {
     >
       {#if status.touch}<span id={hintId} class="visually-hidden">{TOUCH_HINT}</span>{/if}
       {#if screen}
-        <img
+        <canvas
           bind:this={shown}
-          src={screen.src}
-          alt=""
+          width={screen.width}
+          height={screen.height}
           style:width={fit ? `${Math.floor(screen.width * fit)}px` : undefined}
           style:height={fit ? `${Math.floor(screen.height * fit)}px` : undefined}
-          draggable="false"
           data-testid="simulator-screen"
-        />
+        ></canvas>
       {:else}
         <p class="line wait" data-testid="simulator-wait">
           {waiting}
@@ -409,11 +418,11 @@ $effect(() => () => {
   .stage:focus-visible {
     outline: none;
   }
-  .stage:focus-visible img {
+  .stage:focus-visible canvas {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
-  img {
+  canvas {
     max-width: 100%;
     max-height: 100%;
     border-radius: var(--r-md);
