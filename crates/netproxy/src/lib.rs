@@ -22,6 +22,7 @@
 mod base;
 mod ca;
 mod dial;
+mod fetch;
 mod inject;
 mod rules;
 mod serve;
@@ -188,6 +189,18 @@ impl NetProxies {
         })
     }
 
+    /// The roots trusted upstream, read the first time they are needed.
+    async fn roots(&self) -> Result<Roots> {
+        if let Some(roots) = self.roots.get() {
+            return Ok(roots.clone());
+        }
+        let read =
+            tokio::task::spawn_blocking(|| Roots::from_env(&|name: &str| std::env::var(name).ok()))
+                .await
+                .map_err(|e| internal(format!("reading the system's roots: {e}")))?;
+        Ok(self.roots.get_or_init(|| read).clone())
+    }
+
     /// The base rules of a proxy for `agent`'s session: that provider's
     /// own; a server pod's (`None`) every provider's, as before providers.
     fn base_of(&self, agent: Option<AgentKind>) -> Arc<[Rule]> {
@@ -225,17 +238,7 @@ impl NetProxies {
             .collect();
         hosts.sort();
         hosts.dedup();
-        let roots = match self.roots.get() {
-            Some(roots) => roots.clone(),
-            None => {
-                let read = tokio::task::spawn_blocking(|| {
-                    Roots::from_env(&|name: &str| std::env::var(name).ok())
-                })
-                .await
-                .map_err(|e| internal(format!("reading the system's roots: {e}")))?;
-                self.roots.get_or_init(|| read).clone()
-            }
-        };
+        let roots = self.roots().await?;
         let ca = SessionCa::new(&hosts).map_err(|e| internal(format!("the session CA: {e}")))?;
         let path = folder.join("ca.pem");
         write_private(&path, roots.bundle(ca.pem()).as_bytes())
@@ -461,6 +464,18 @@ impl NetProxy for NetProxies {
                 address,
                 ca_bundle: None,
             })
+        })
+    }
+
+    fn fetch(
+        &self,
+        hosts: Vec<String>,
+        url: String,
+        max: usize,
+    ) -> BoxFuture<'_, Result<ovra_core::services::Fetched>> {
+        Box::pin(async move {
+            let client = self.roots().await?.client().map_err(internal)?;
+            fetch::fetch(&self.shared, client, hosts, &url, max).await
         })
     }
 

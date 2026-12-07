@@ -815,6 +815,8 @@ pub struct FakeNetProxy {
     /// The browser doors opened, by session, with the sites each alone
     /// may reach; a door goes when its session's proxy stops.
     pub browsers: Mutex<BTreeMap<SessionId, Vec<AllowedHost>>>,
+    /// Every fetch: the hosts it might reach and its URL.
+    pub fetches: Mutex<Vec<(Vec<String>, String)>>,
 }
 
 /// One proxy start: the session, its agent, and how many hosts and secrets
@@ -883,6 +885,37 @@ impl NetProxy for FakeNetProxy {
                 .collect(),
         };
         self.start(session, None, allow, refusals, Vec::new())
+    }
+
+    /// Answers `200` with `got <url>` for an `https://` URL to one of
+    /// `hosts`, refuses any other.
+    fn fetch(
+        &self,
+        hosts: Vec<String>,
+        url: String,
+        max: usize,
+    ) -> BoxFuture<'_, Result<crate::services::Fetched>> {
+        lock(&self.fetches).push((hosts.clone(), url.clone()));
+        Box::pin(async move {
+            let host = url
+                .strip_prefix("https://")
+                .and_then(|rest| rest.split('/').next())
+                .unwrap_or("");
+            if !hosts.iter().any(|h| h == host) {
+                return Err(ProtocolError::new(
+                    ErrorCode::Forbidden,
+                    format!("{url} is not on the tool's hosts"),
+                ));
+            }
+            let mut body = format!("got {url}").into_bytes();
+            let cut = body.len() > max;
+            body.truncate(max);
+            Ok(crate::services::Fetched {
+                status: 200,
+                body,
+                cut,
+            })
+        })
     }
 
     fn update(&self, session: &SessionId, allow: Allowlist) {

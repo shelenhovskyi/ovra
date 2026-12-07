@@ -1446,6 +1446,23 @@ pub trait NetProxy: Send + Sync + Debug {
             ))
         })
     }
+    /// One GET for an extension's Python tool
+    /// (`docs/specs/ext-python-tools.md`): `url` must be `https://` on
+    /// port 443 to exactly one of `hosts`, checked against the addresses
+    /// it resolves to as every proxy's are, through the person's own
+    /// proxy where they set one. No cookies, credentials or secrets of
+    /// the person's; a redirect is answered, not followed; the body is
+    /// cut to `max` bytes. A netproxy that cannot
+    /// answers `unavailable`.
+    fn fetch(&self, hosts: Vec<String>, url: String, max: usize) -> BoxFuture<'_, Result<Fetched>> {
+        let _ = (hosts, url, max);
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this netproxy cannot fetch for an extension",
+            ))
+        })
+    }
     /// The door of `session`'s running proxy for its agent browser
     /// (`docs/specs/browser-in-sandbox.md`), opened on the first call: the
     /// same base, project list and loopback grants as the session's, kept
@@ -1476,6 +1493,15 @@ pub trait NetProxy: Send + Sync + Debug {
     fn grant(&self, session: &SessionId, grants: Vec<LoopbackGrant>);
     /// Stops the proxy and its connections. Does nothing without one.
     fn stop(&self, session: &SessionId);
+}
+
+/// What [`NetProxy::fetch`] got back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fetched {
+    pub status: u16,
+    pub body: Vec<u8>,
+    /// The body was longer than asked for.
+    pub cut: bool,
 }
 
 /// Opens a connection to one port in a server pod, never a host port.

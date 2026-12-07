@@ -190,7 +190,7 @@ async fn handle(client: &mut impl Stream, shared: &Shared, session: &SessionNet)
         }
     }
     let started = Instant::now();
-    let opened = open(&request, shared, session).await;
+    let opened = open(&request, shared, &session.rules).await;
     let (mut server, early) = match opened {
         Ok(opened) => opened,
         Err(Problem::Refused(why)) => {
@@ -646,11 +646,10 @@ fn parse(head: &[u8], local: Option<u16>) -> Result<Request, &'static str> {
 async fn open(
     request: &Request,
     shared: &Shared,
-    session: &SessionNet,
+    rules: &RwLock<Rules>,
 ) -> Result<(Conn, Vec<u8>), Problem> {
     let (host, port) = (request.host.as_str(), request.port);
-    let verdict = session
-        .rules
+    let verdict = rules
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .verdict(host, port);
@@ -716,6 +715,36 @@ async fn open(
         None => Ok((first(&*shared.dial, &addrs).await?, Vec::new())),
         Some(server) => through(request, server, &*shared.dial).await,
     }
+}
+
+/// A tunnel to `host:port` decided by `rules` and opened as a client's
+/// CONNECT is (`NetProxy::fetch`): the connection and any bytes the
+/// person's proxy sent after its answer, or whether the rules refused it
+/// and why.
+pub(crate) async fn tunnel(
+    host: &str,
+    port: u16,
+    shared: &Shared,
+    rules: &RwLock<Rules>,
+) -> Result<(Conn, Vec<u8>), (bool, String)> {
+    let request = Request {
+        connect: true,
+        host: host.to_owned(),
+        port,
+        method: "CONNECT".to_owned(),
+        target: String::new(),
+        version: 1,
+        headers: Vec::new(),
+        body: 0,
+        loopback: None,
+        hosts: Vec::new(),
+        origins: Vec::new(),
+        websocket: false,
+    };
+    open(&request, shared, rules).await.map_err(|p| match p {
+        Problem::Refused(why) => (true, why),
+        Problem::Failed(why) => (false, why),
+    })
 }
 
 /// `localhost` and the names under it, as the agent may spell them.
