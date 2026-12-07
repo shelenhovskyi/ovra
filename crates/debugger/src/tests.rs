@@ -45,12 +45,14 @@ fn a_message_without_a_length_or_too_large_ends_the_stream() {
     assert_eq!(read_message(&mut Cursor::new(endless)).ok().flatten(), None);
 }
 
+#[cfg(unix)]
 #[derive(Default)]
 struct Sink {
     events: Mutex<Vec<String>>,
     ended: Mutex<Option<oneshot::Sender<String>>>,
 }
 
+#[cfg(unix)]
 impl DebugSink for Sink {
     fn event(&self, event: &str, _: Value) {
         lock(&self.events).push(event.to_owned());
