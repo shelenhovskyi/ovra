@@ -381,3 +381,28 @@ it("keeps what done means and commits after Keep, naming both while folded", asy
   expect(core.sent("team.set_more")[2]?.params.more).toMatchObject({ leave_for_me: 20 });
   expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("Leaves 20% of plan");
 });
+
+it("switches parts at Claude's limit only to templates that build on another agent", async () => {
+  const core = new FakeAgentCore();
+  core.team.templates = [
+    { place: "personal", template: { name: "planner", agent: "claude", does: "plans" } },
+    { place: "personal", template: { name: "reader", agent: "gemini", does: "researches" } },
+    { place: "personal", template: { name: "builder", agent: "codex" } },
+  ];
+  await show(core);
+  setupPage.open = true;
+  await settle();
+  expect(chips("setup-at-limit")).toEqual(["[Wait]", "Codex"]);
+  target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-at-limit] [role=radio]")[1]?.click();
+  await settle();
+  expect(core.sent("team.set_more")[0]?.params).toEqual({ project: "p1", more: { at_limit: "builder" } });
+  expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("Switches at Claude's limit");
+});
+
+it("has no row for Claude's limit while Wait is all there is", async () => {
+  await show();
+  setupPage.open = true;
+  await settle();
+  expect(target.querySelector("[data-testid=setup-at-limit]")).toBeNull();
+  expect(target.querySelector("[data-testid=setup-leave]")).not.toBeNull();
+});

@@ -215,7 +215,14 @@ project with the person's settings; the default is not kept):
   pull request come later, through the push and PR flows.
 - What it remembers is the memory page of ADR 0034.
 - Its own model: Sonnet unless set to Opus; the message's effort stays.
-- Not yet: When Claude hits its limit, Reports and Quiet hours.
+- When Claude hits its limit: Wait, or a template that builds on
+  another agent (`More.at_limit`). While any Claude session of the
+  project waits for its plan's reset (not a retry of a busy service), a
+  new part the lead would start on Claude starts on that template
+  instead, and the board says so. A template not ready falls back as
+  usual; running parts are not moved. The row shows only once such a
+  template exists.
+- Not yet: Reports and Quiet hours.
 
 ## 7. In words
 

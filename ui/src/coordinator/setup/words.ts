@@ -2,7 +2,8 @@
 // docs/specs/coordinator-setup.md). A choice is [value, label, line]: the
 // line shows under the picked one only, and as its tooltip.
 
-import type { AfterKeep, Computer, Decides, Does, More, Pace } from "../../lib/protocol";
+import { providerName } from "../../agents/providers.svelte";
+import type { AfterKeep, Computer, Decides, Does, More, Pace, Template } from "../../lib/protocol";
 
 export type Choice<T extends string> = readonly [T, string, string];
 
@@ -77,12 +78,32 @@ export const AFTER_KEEP: readonly Choice<AfterKeep>[] = [
   ["commit", "Commit", "Each Keep commits what it took in, named by the agent's summary; Keep can then not be undone."],
 ];
 
+/**
+ * "When Claude hits its limit" (More settings): wait for the reset, or start
+ * a lead's new parts on one of `templates` (those that build on another agent).
+ */
+export function atLimit(templates: readonly Template[]): Choice<string>[] {
+  return [
+    ["wait", "Wait", "Parts wait for your plan's limit to reset, then go on by themselves."],
+    ...templates.map((t): Choice<string> => {
+      const agent = providerName(t.agent ?? "claude");
+      return [t.name, agent, `While Claude waits for its limit, new parts start on ${agent} (${t.name}).`];
+    }),
+  ];
+}
+
+/** Templates a part can switch to at Claude's limit: they build, on another agent. */
+export function switchesTo(templates: readonly Template[]): Template[] {
+  return templates.filter((t) => (t.does ?? "builds") === "builds" && (t.agent ?? "claude") !== "claude");
+}
+
 /** What More settings (`team.set_more`) changes from the default, in the folded row's words. */
 export function moreDiffers(more: More): string[] {
   const done = more.done_means?.length ?? 0;
   return [
     ...(more.leave_for_me ? [`Leaves ${more.leave_for_me}% of plan`] : []),
     ...(more.after_keep === "commit" ? ["Commits after Keep"] : []),
+    ...(more.at_limit ? [`Switches at Claude's limit`] : []),
     ...(more.check_in_after ? [`Checks in after ${more.check_in_after} h`] : []),
     ...(done > 0 ? [done === 1 ? "1 line of done" : `${done} lines of done`] : []),
     ...(more.model === "opus" ? ["Answers on Opus"] : []),

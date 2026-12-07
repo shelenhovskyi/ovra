@@ -1177,7 +1177,21 @@ pub(super) async fn spawn(
     // Which agent, level, access and instructions the project's team gives
     // it (ADR 0033); `None` is a Claude part as before.
     let project = of_coordinator(core, coordinator)?.project;
-    let part = crate::team::parts::for_part(core, &project, template).await?;
+    let mut part = crate::team::parts::for_part(core, &project, template).await?;
+    // Claude waits for its plan's limit: a part it would run starts on the
+    // template the person chose for that, if it can.
+    let on_claude = part.as_ref().is_none_or(|p| p.agent == AgentKind::Claude);
+    if let Some(other) = crate::team::parts::at_limit(core, &project).filter(|_| on_claude)
+        && let Ok(Some(mut instead)) =
+            crate::team::parts::for_part(core, &project, Some(&other)).await
+        && instead.agent != AgentKind::Claude
+    {
+        instead.fell_back = Some(format!(
+            "Claude hit its plan's limit: this part runs on {} ({other}), as More settings say",
+            crate::team::parts::agent_name(instead.agent)
+        ));
+        part = Some(instead);
+    }
     let limit = slots::limit(core);
     // Read before the lock below: both take it.
     let (pace, max) = match of_coordinator(core, coordinator) {

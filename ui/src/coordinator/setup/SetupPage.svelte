@@ -245,6 +245,7 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
               <MoreSettings
                 project={project.id}
                 more={setup.more ?? {}}
+                templates={setup.templates.map((t) => t.template)}
                 onchange={(id, patch) => void run(teams.setMore(id, patch))}
               />
             </div>

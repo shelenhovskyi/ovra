@@ -461,6 +461,9 @@ fn checked_more(mut more: More) -> Result<More> {
     if more.check_in_after.is_some_and(|h| ![1, 2, 4].contains(&h)) {
         return Err(bad("check in after 1, 2 or 4 hours"));
     }
+    if let Some(name) = &more.at_limit {
+        check_name(name)?;
+    }
     if more.done_means.len() > MAX_DONE {
         return Err(bad(format!("at most {MAX_DONE} lines of what done means")));
     }

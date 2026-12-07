@@ -174,6 +174,10 @@ pub struct More {
     /// rest. `None` is off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub leave_for_me: Option<u8>,
+    /// When Claude hit its plan's limit, a lead's new parts start on this
+    /// template (`builds`, not Claude); `None` waits for the reset.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at_limit: Option<String>,
     /// Hours after which a running task gets one check-in line: 1, 2 or 4;
     /// `None` is off.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -301,6 +305,7 @@ mod tests {
         };
         let more = More {
             leave_for_me: Some(20),
+            at_limit: Some("builder".into()),
             check_in_after: Some(2),
             done_means: vec!["The tests pass".into()],
             after_keep: AfterKeep::Commit,

@@ -75,6 +75,8 @@ export type AfterKeep = "nothing" | "commit";
 export type More = {
   /** 10, 20 or 30 percent of the plan's five-hour window. */
   leave_for_me?: number;
+  /** When Claude hit its plan's limit, new parts start on this template; left out, they wait. */
+  at_limit?: string;
   /** 1, 2 or 4 hours. */
   check_in_after?: number;
   /** At most 8 lines of at most 200 characters. */

@@ -80,6 +80,7 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Team(TeamRequ
       "params": {
         "more": {
           "after_keep": "commit",
+          "at_limit": "builder",
           "check_in_after": 2,
           "done_means": [
             "The tests pass"
@@ -105,6 +106,7 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Team(TeamRequ
         "computer": "most",
         "more": {
           "after_keep": "commit",
+          "at_limit": "builder",
           "check_in_after": 2,
           "done_means": [
             "The tests pass"

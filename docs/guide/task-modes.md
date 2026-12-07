@@ -56,7 +56,9 @@ per project:
 - **More settings**, folded, names what differs from the default:
   **Leave for me** (10, 20 or 30% of your plan's five-hour window that new
   parts leave you), **Check in after** (one line asking whether a long
-  task goes on, with Stop), **After Keep: Commit**, **Done means** (lines
+  task goes on, with Stop), **When Claude hits its limit** (wait for the
+  reset, or start new parts on another agent's template), **After Keep:
+  Commit**, **Done means** (lines
   every task must meet; the check before Keep reads against them) and
   **Its own model** (the Coordinator answers on Sonnet or Opus).
 

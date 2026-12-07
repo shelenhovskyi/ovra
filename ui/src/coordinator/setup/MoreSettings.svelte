@@ -2,19 +2,24 @@
 // The rows of the setup page's More settings that `team.set_more` keeps
 // (docs/specs/coordinator-setup.md section 6). Each row's chips say what
 // they do in their tooltips; the folded row above names what differs.
-import type { More, ProjectId } from "../../lib/protocol";
+import type { More, ProjectId, Template } from "../../lib/protocol";
 import Chips from "./Chips.svelte";
-import { AFTER_KEEP, CHECK_IN, LEAVE, OWN_MODEL } from "./words";
+import { AFTER_KEEP, atLimit, CHECK_IN, LEAVE, OWN_MODEL, switchesTo } from "./words";
 
 const {
   project,
   more,
+  templates,
   onchange,
 }: {
   project: ProjectId;
   more: More;
+  templates: readonly Template[];
   onchange: (project: ProjectId, patch: Partial<More>) => void;
 } = $props();
+
+/** Only these can take over parts; a row with only "Wait" is not shown. */
+const switches = $derived(switchesTo(templates));
 
 /** The lines as the person typed them, one per line; empty lines are dropped. */
 function lines(text: string): string[] {
@@ -60,6 +65,20 @@ function lines(text: string): string[] {
     onpick={(a) => onchange(project, { after_keep: a === "nothing" ? undefined : a })}
   />
 </div>
+
+{#if switches.length > 0 || more.at_limit}
+  <div class="mrow">
+    <span class="name">When Claude hits its limit</span>
+    <Chips
+      label="When Claude hits its limit"
+      testid="setup-at-limit"
+      choices={atLimit(switches)}
+      value={more.at_limit ?? "wait"}
+      line={false}
+      onpick={(t) => onchange(project, { at_limit: t === "wait" ? undefined : t })}
+    />
+  </div>
+{/if}
 
 <label class="done">
   <span class="name">Done means</span>

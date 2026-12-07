@@ -115,6 +115,20 @@ pub(crate) async fn for_part(
     }))
 }
 
+/// The template a new part runs on instead of Claude while Claude waits
+/// for its plan's limit in `project` ("When Claude hits its limit", More
+/// settings); `None` when nothing waits or the setting is Wait.
+pub(crate) fn at_limit(core: &Core, project: &ProjectId) -> Option<String> {
+    let settings = core.project_store().agent_settings().ok()?;
+    let name = settings.more.get(project)?.at_limit.clone()?;
+    let waits = core
+        .sessions()
+        .list(project)
+        .iter()
+        .any(|s| s.agent == AgentKind::Claude && s.plan_wait_ms.is_some() && !s.wait_retry);
+    waits.then_some(name)
+}
+
 /// The project's checker, when its "Checks before Keep" step names one:
 /// its agent, or Claude when that one is not ready, its level and its
 /// instructions (`docs/specs/coordinator-setup.md`). `Ok(None)`: the step
@@ -357,7 +371,7 @@ fn note(template: &Template) -> String {
     text
 }
 
-fn agent_name(agent: AgentKind) -> &'static str {
+pub(crate) fn agent_name(agent: AgentKind) -> &'static str {
     match agent {
         AgentKind::Claude => "Claude",
         AgentKind::Gemini => "Gemini",

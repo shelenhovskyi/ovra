@@ -470,3 +470,49 @@ async fn no_new_part_starts_while_the_plan_leaves_less_than_the_person_keeps() {
     let started = f.core.spawn_agent(&boss, "w", "x", false).await;
     assert!(started.is_ok(), "{started:?}");
 }
+
+#[tokio::test]
+async fn while_claude_waits_for_its_limit_new_parts_run_on_the_template_more_settings_name() {
+    let f = team_fx().await;
+    save(
+        &f,
+        json!({"name": "builder", "agent": "codex", "instructions": "Tests first."}),
+    )
+    .await;
+    ok(
+        &f.core,
+        json!({"method": "team.set_more", "params": {"project": "p1",
+            "more": {"at_limit": "builder"}}}),
+    )
+    .await;
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    // Before the limit, parts run on Claude.
+    f.core
+        .spawn_agent(&boss, "w", "x", false)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(started(&f)[1].agent, AgentKind::Claude);
+
+    crate::agents::AgentHost::new(
+        sid("s1"),
+        ProjectId("p1".into()),
+        f.core.inner_sessions(),
+        f.core.sink(),
+    )
+    .message(AgentMessage::PlanLimit {
+        resets_at_ms: crate::agents::now_ms() + 3_600_000,
+        message: "You've hit your usage limit".into(),
+    });
+    f.core
+        .spawn_agent(&boss, "w2", "y", false)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let part = &started(&f)[2];
+    assert_eq!(part.agent, AgentKind::Codex);
+    assert!(part.prompt.contains("Tests first."));
+    assert_eq!(
+        ovra_notes(&f),
+        ["Claude hit its plan's limit: this part runs on Codex (builder), as More settings say"]
+    );
+}

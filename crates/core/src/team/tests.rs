@@ -558,6 +558,7 @@ async fn more_settings_are_kept_per_project_and_checked() {
         done_means: vec!["  The tests pass ".into(), String::new()],
         after_keep: AfterKeep::Commit,
         model: Some(AgentModel::Opus),
+        at_limit: Some("builder".into()),
     };
     let set = |more: More| TeamRequest::SetMore {
         project: project.clone(),
@@ -585,6 +586,10 @@ async fn more_settings_are_kept_per_project_and_checked() {
         },
         More {
             model: Some(AgentModel::Haiku),
+            ..More::default()
+        },
+        More {
+            at_limit: Some("../x".into()),
             ..More::default()
         },
     ] {
