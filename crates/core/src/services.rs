@@ -31,6 +31,7 @@ use crate::protocol::browser::{
 };
 use crate::protocol::catalog::{MarketPlugin, Plugin, ServerPins};
 use crate::protocol::db::{DbRows, DbSchema};
+use crate::protocol::desktop::{DesktopAppId, DesktopKind};
 use crate::protocol::fs::{DirListing, FileContent, FileList};
 use crate::protocol::git::{
     Blame, BranchInfo, CommitFile, CommitInfo, Committed, FileDiff, GitFileText, GitRev, Hunk,
@@ -486,6 +487,50 @@ pub trait Tunnels: Send + Sync + Debug {
     ) -> BoxFuture<'a, Result<String>>;
     /// Closes the link; an unknown id does nothing.
     fn close(&self, id: &TunnelId);
+}
+
+/// What an agent does in a launched app. `target` is a ref of the app's
+/// latest [`DesktopApps::snapshot`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DesktopAction {
+    Click {
+        target: String,
+    },
+    /// Into `target`, or where the focus is.
+    Type {
+        target: Option<String>,
+        text: String,
+    },
+    /// A key such as `Enter` or `Meta+S`.
+    Key {
+        key: String,
+    },
+}
+
+/// Desktop apps an agent launched (implemented by `ovra-desktop`;
+/// `docs/specs/desktop-apps.md`). It reaches only the processes it started.
+/// The core decides who may launch one.
+pub trait DesktopApps: Send + Sync + Debug {
+    /// Whether apps can be launched on this computer at all; checked before
+    /// the person is asked.
+    fn ready(&self) -> Result<()>;
+    /// Starts `command` (no shell) in `cwd` and answers how it is driven.
+    /// `ended` runs once if it stops on its own later; not after
+    /// [`Self::close`].
+    fn launch<'a>(
+        &'a self,
+        id: &'a DesktopAppId,
+        command: &'a [String],
+        cwd: &'a Path,
+        ended: Box<dyn FnOnce() + Send>,
+    ) -> BoxFuture<'a, Result<DesktopKind>>;
+    /// Its windows and their elements, each with a ref, as text.
+    fn snapshot<'a>(&'a self, id: &'a DesktopAppId) -> BoxFuture<'a, Result<String>>;
+    fn act<'a>(&'a self, id: &'a DesktopAppId, action: DesktopAction) -> BoxFuture<'a, Result<()>>;
+    /// Its front window as a PNG, base64.
+    fn screenshot<'a>(&'a self, id: &'a DesktopAppId) -> BoxFuture<'a, Result<String>>;
+    /// Ends it; an unknown id does nothing.
+    fn close(&self, id: &DesktopAppId);
 }
 
 /// Shells in pseudo-terminals (implemented by `ovra-pty`).
@@ -3748,6 +3793,31 @@ impl Databases for Unavailable {
     fn privileged<'a>(&'a self, _: &'a FoundDb) -> BoxFuture<'a, Result<bool>> {
         self.later()
     }
+}
+
+impl DesktopApps for Unavailable {
+    fn ready(&self) -> Result<()> {
+        self.err()
+    }
+    fn launch<'a>(
+        &'a self,
+        _: &'a DesktopAppId,
+        _: &'a [String],
+        _: &'a Path,
+        _: Box<dyn FnOnce() + Send>,
+    ) -> BoxFuture<'a, Result<DesktopKind>> {
+        self.later()
+    }
+    fn snapshot<'a>(&'a self, _: &'a DesktopAppId) -> BoxFuture<'a, Result<String>> {
+        self.later()
+    }
+    fn act<'a>(&'a self, _: &'a DesktopAppId, _: DesktopAction) -> BoxFuture<'a, Result<()>> {
+        self.later()
+    }
+    fn screenshot<'a>(&'a self, _: &'a DesktopAppId) -> BoxFuture<'a, Result<String>> {
+        self.later()
+    }
+    fn close(&self, _: &DesktopAppId) {}
 }
 
 impl Tunnels for Unavailable {

@@ -57,6 +57,7 @@ pub struct CoreBuilder {
     simulators: Arc<dyn Simulators>,
     databases: Arc<dyn Databases>,
     tunnels: Arc<dyn crate::services::Tunnels>,
+    desktop: Arc<dyn crate::services::DesktopApps>,
     remote: Arc<dyn RemoteAccess>,
     ssh: Arc<dyn RemoteHosts>,
     sandbox: Option<Arc<dyn Sandbox>>,
@@ -197,6 +198,12 @@ impl CoreBuilder {
         self
     }
 
+    /// Desktop apps agents launch (`docs/specs/desktop-apps.md`).
+    pub fn desktop(mut self, desktop: Arc<dyn crate::services::DesktopApps>) -> Self {
+        self.desktop = desktop;
+        self
+    }
+
     /// Public links to dev servers (`docs/specs/tunnels.md`).
     pub fn tunnels(mut self, tunnels: Arc<dyn crate::services::Tunnels>) -> Self {
         self.tunnels = tunnels;
@@ -286,6 +293,8 @@ impl CoreBuilder {
                 db: crate::db::State::default(),
                 tunnels: self.tunnels,
                 tunnel_state: crate::tunnels::State::default(),
+                desktop: self.desktop,
+                desktop_state: crate::desktop::State::default(),
                 remote: self.remote,
                 ssh: self.ssh,
                 sandbox: self.sandbox,
@@ -359,6 +368,8 @@ struct Inner {
     db: crate::db::State,
     tunnels: Arc<dyn crate::services::Tunnels>,
     tunnel_state: crate::tunnels::State,
+    desktop: Arc<dyn crate::services::DesktopApps>,
+    desktop_state: crate::desktop::State,
     remote: Arc<dyn RemoteAccess>,
     ssh: Arc<dyn RemoteHosts>,
     sandbox: Option<Arc<dyn Sandbox>>,
@@ -480,6 +491,7 @@ impl Core {
             simulators: Arc::new(Unavailable("the iOS Simulator")),
             databases: Arc::new(Unavailable("databases")),
             tunnels: Arc::new(Unavailable("public links")),
+            desktop: Arc::new(Unavailable("desktop apps")),
             remote: Arc::new(Unavailable("phone access")),
             ssh: Arc::new(Unavailable("remote machines")),
             sandbox: None,
@@ -628,6 +640,7 @@ impl Core {
             Request::Simulator(r) => Box::pin(crate::simulator::handle(self, r)).await,
             Request::Db(r) => Box::pin(crate::db::handle(self, r)).await,
             Request::Tunnels(r) => crate::tunnels::handle(self, r),
+            Request::Desktop(r) => crate::desktop::handle(self, r),
             Request::Ext(r) => Box::pin(crate::ext::handle::handle(self, r)).await,
             Request::Logs(r) => crate::logs::handle(self, r),
             Request::Profiles(r) => crate::agents::profile::handle(self, r),
@@ -827,6 +840,14 @@ impl Core {
 
     pub(crate) fn tunnels(&self) -> &dyn crate::services::Tunnels {
         self.inner.tunnels.as_ref()
+    }
+
+    pub(crate) fn desktop(&self) -> &dyn crate::services::DesktopApps {
+        self.inner.desktop.as_ref()
+    }
+
+    pub(crate) fn desktop_state(&self) -> &crate::desktop::State {
+        &self.inner.desktop_state
     }
 
     pub(crate) fn tunnel_state(&self) -> &crate::tunnels::State {

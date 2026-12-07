@@ -1,0 +1,44 @@
+---
+source: crates/core/src/protocol/desktop.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Desktop(DesktopRequest::List { project: project() }),\n    Request::Desktop(DesktopRequest::Close\n    { project: project(), id: id() }),], \"responses\":\n    [Response::Desktop(DesktopResponse::List(vec![DesktopAppInfo\n    {\n        id: id(), project: project(), session: SessionId(\"s\".into()), name:\n        \"Notes.app\".into(), kind: DesktopKind::Native, started_ms: 5,\n    }]))], \"events\":\n    [Event::Desktop(DesktopEvent::Changed { project: project() })],\n})"
+---
+{
+  "events": [
+    {
+      "data": {
+        "project": "p"
+      },
+      "type": "desktop.changed"
+    }
+  ],
+  "requests": [
+    {
+      "method": "desktop.list",
+      "params": {
+        "project": "p"
+      }
+    },
+    {
+      "method": "desktop.close",
+      "params": {
+        "id": "1",
+        "project": "p"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": [
+        {
+          "id": "1",
+          "kind": "native",
+          "name": "Notes.app",
+          "project": "p",
+          "session": "s",
+          "started_ms": 5
+        }
+      ],
+      "type": "desktop.list"
+    }
+  ]
+}

@@ -13,6 +13,7 @@ pub mod catalog;
 pub mod context;
 pub mod coordinator;
 pub mod db;
+pub mod desktop;
 pub mod ext;
 pub mod fs;
 pub mod git;
@@ -85,6 +86,7 @@ pub enum Request {
     Simulator(simulator::SimulatorRequest),
     Db(db::DbRequest),
     Tunnels(tunnels::TunnelsRequest),
+    Desktop(desktop::DesktopRequest),
     Ext(ext::ExtRequest),
     Team(team::TeamRequest),
     Logs(logs::LogsRequest),
@@ -127,6 +129,7 @@ pub enum Response {
     Simulator(simulator::SimulatorResponse),
     Db(db::DbResponse),
     Tunnels(tunnels::TunnelsResponse),
+    Desktop(desktop::DesktopResponse),
     Ext(ext::ExtResponse),
     Team(team::TeamResponse),
     Logs(logs::LogsResponse),
@@ -174,6 +177,7 @@ pub enum Event {
     Team(team::TeamEvent),
     Db(db::DbEvent),
     Tunnels(tunnels::TunnelsEvent),
+    Desktop(desktop::DesktopEvent),
 }
 
 /// An error returned instead of a [`Response`].
@@ -262,6 +266,12 @@ impl From<review::ReviewEvent> for Event {
 impl From<board::BoardEvent> for Event {
     fn from(e: board::BoardEvent) -> Self {
         Self::Board(e)
+    }
+}
+
+impl From<desktop::DesktopEvent> for Event {
+    fn from(e: desktop::DesktopEvent) -> Self {
+        Self::Desktop(e)
     }
 }
 

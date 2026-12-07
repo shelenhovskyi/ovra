@@ -348,6 +348,9 @@ pub(crate) fn check(rule: &PolicyRule) -> Result<(), ProtocolError> {
     if rule.tool == crate::tunnels::PUBLIC_LINK && (rule.pattern.is_some() || rule.exact) {
         return bad("a PublicLink rule has no match: it covers every server of the project");
     }
+    if rule.tool == crate::desktop::DESKTOP_APPS && (rule.pattern.is_some() || rule.exact) {
+        return bad("a DesktopApps rule has no match: it covers every app agents launch");
+    }
     if rule.tool == PUSH_TOOL {
         return match &rule.pattern {
             Some(pattern) if rule.exact || push_pattern(pattern).is_none() => bad(

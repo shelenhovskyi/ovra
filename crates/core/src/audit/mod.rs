@@ -64,6 +64,8 @@ fn kind(event: &AuditEvent) -> &'static str {
         AuditEvent::LoopbackGranted { .. } => "loopback_granted",
         AuditEvent::LoopbackRevoked { .. } => "loopback_revoked",
         AuditEvent::PublicLinkOpened { .. } => "public_link_opened",
+        AuditEvent::DesktopAppLaunched { .. } => "desktop_app_launched",
+        AuditEvent::DesktopAppClosed { .. } => "desktop_app_closed",
         AuditEvent::PublicLinkClosed { .. } => "public_link_closed",
         AuditEvent::LanguageServerStarted { .. } => "language_server_started",
         AuditEvent::LanguageServerStopped { .. } => "language_server_stopped",

@@ -16,6 +16,7 @@ mod companion;
 mod context;
 mod core;
 mod db;
+mod desktop;
 pub mod ext;
 #[cfg(any(test, feature = "fakes"))]
 pub mod fakes;

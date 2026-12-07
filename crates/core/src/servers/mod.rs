@@ -594,6 +594,7 @@ pub(crate) fn session_ended(core: &Core, session: &SessionId, run: u64) {
     if ended == Ok(true) {
         stop_worktree(core, session);
         crate::tunnels::session_ended(core, session);
+        crate::desktop::session_ended(core, session);
     }
 }
 

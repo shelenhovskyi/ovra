@@ -119,8 +119,9 @@ const DB_TOOLS: [&str; 6] = [
 /// Other tools only a worker may call: a coordinator runs no commands,
 /// long ones (`docs/specs/long-runs.md`) and ones in a terminal neither,
 /// makes no extension drafts (`docs/specs/extensions.md`, "Live
-/// extensions") and opens no public links (`docs/specs/tunnels.md`).
-const WORKER_TOOLS: [&str; 14] = [
+/// extensions") opens no public links (`docs/specs/tunnels.md`) and launches no
+/// desktop apps (`docs/specs/desktop-apps.md`).
+const WORKER_TOOLS: [&str; 21] = [
     "run_long",
     "profile_run",
     "term_open",
@@ -135,6 +136,13 @@ const WORKER_TOOLS: [&str; 14] = [
     "browser_components",
     "tunnel_open",
     "tunnel_close",
+    "desktop_launch",
+    "desktop_snapshot",
+    "desktop_click",
+    "desktop_type",
+    "desktop_key",
+    "desktop_screenshot",
+    "desktop_close",
 ];
 
 /// Decides a call of the IDE tool `name` (without the prefix) by `session`.

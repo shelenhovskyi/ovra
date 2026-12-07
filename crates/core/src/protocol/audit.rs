@@ -135,6 +135,18 @@ pub enum AuditEvent {
         url: String,
         generation: u64,
     },
+    /// An agent launched a desktop app (`docs/specs/desktop-apps.md`).
+    DesktopAppLaunched {
+        app: String,
+        name: String,
+        command: Vec<String>,
+    },
+    /// It ended; `why` is `person`, `agent`, `quit` or `session`.
+    DesktopAppClosed {
+        app: String,
+        name: String,
+        why: String,
+    },
     /// It closed; `why` is `person`, `agent`, `server`, `program` or
     /// `session`.
     PublicLinkClosed {
