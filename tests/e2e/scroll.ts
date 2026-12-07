@@ -22,3 +22,39 @@ export async function expectOneScroll(page: Page): Promise<void> {
   expect(found.body, "how far the body around the conversation scrolls").toBeLessThanOrEqual(1);
   expect(found.blank, "blank under the conversation's last entry").toBeLessThanOrEqual(8);
 }
+
+/**
+ * The conversation scrolls right up to what sits under it (the reply box, a
+ * question, a request): its text is cut at most `most` px above the first
+ * thing the dock draws, never at a band of blank above the box (the owner's
+ * Mac, 2026-12-07: a message sliced ~10 px over the field). The scroller is
+ * the task's transcript, or the centre's body where the page itself scrolls.
+ */
+export async function gapAboveDock(page: Page): Promise<number> {
+  const gap = await page.evaluate(async () => {
+    // A resize lays the field's pill layer out a frame later.
+    for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r));
+    const body = document.querySelector<HTMLElement>("[data-testid=centre-body]");
+    const dock = document.querySelector<HTMLElement>("[data-testid=centre-dock]");
+    if (!body || !dock) return null;
+    const log = body.querySelector<HTMLElement>("[data-testid=transcript]") ?? body;
+    // Where the scrolled text is cut: the scroller's padding box (its text passes under its own padding).
+    const clip = log.getBoundingClientRect().bottom - Number.parseFloat(getComputedStyle(log).borderBottomWidth);
+    // The first thing the dock draws: a box with a fill or an edge, a control, or text of its own.
+    const paints = (el: Element): boolean => {
+      const s = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2 || s.visibility === "hidden" || el.closest("[aria-hidden=true]")) return false;
+      if (["TEXTAREA", "INPUT", "BUTTON", "IMG", "svg"].includes(el.tagName)) return true;
+      if (Number.parseFloat(s.borderTopWidth) > 0 || !/rgba\(0, 0, 0, 0\)|transparent/.test(s.backgroundColor))
+        return true;
+      return [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
+    };
+    const tops = [...dock.querySelectorAll("*")].filter(paints).map((el) => el.getBoundingClientRect().top);
+    return tops.length ? Math.round((Math.min(...tops) - clip) * 10) / 10 : null;
+  });
+  if (gap === null) throw new Error("no conversation, or nothing drawn in the dock under it");
+  // Below zero the dock covers the log's last lines.
+  expect(gap, "the dock over the conversation").toBeGreaterThanOrEqual(-0.5);
+  return gap;
+}

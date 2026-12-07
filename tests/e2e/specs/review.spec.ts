@@ -526,6 +526,15 @@ test("go back to a message: its file is gone and the message is back in the box;
   await page.keyboard.press("Enter");
   const result = task.getByTestId("task-went-back");
   await expect(result).toContainText("Set back: two.txt.");
+  // Outside the log that scrolls, the line keeps its own room above the dock.
+  const [line, under] = await Promise.all([
+    result.locator("p").boundingBox(),
+    page.getByTestId("centre-dock").boundingBox(),
+  ]);
+  expect(
+    (under?.y ?? 0) - ((line?.y ?? 0) + (line?.height ?? 0)),
+    "room between the line and the dock",
+  ).toBeGreaterThanOrEqual(8);
   expect(readIfThere(join(dir, "two.txt"))).toBeNull();
   expect(readIfThere(join(dir, "one.txt"))).toBe("one.txt from the agent\n");
   await expect(task.getByRole("textbox", { name: "Message to Claude" })).toHaveValue("Now write two");

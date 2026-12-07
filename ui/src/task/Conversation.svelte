@@ -206,6 +206,8 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     align-items: center;
     gap: var(--sp-3);
     padding-inline: var(--column);
+    /* Under the log, outside what scrolls: its own room above the dock, which has none of its own. */
+    padding-bottom: var(--sp-2);
     font: var(--t-small);
     color: var(--text-2);
   }

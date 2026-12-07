@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { crampedPills } from "../insets";
-import { expectOneScroll } from "../scroll";
+import { expectOneScroll, gapAboveDock } from "../scroll";
 import { clickWhenArmed, expect, expectAccessible, loadProject, openSide, pastResult, stopAgents, test } from "../test";
 
 // Tasks in the new window (docs/specs/redesign-list.md): started from the
@@ -313,9 +313,13 @@ test("reply to an agent, allow with the mouse, read who decided in the activity 
   await task.getByRole("button", { name: "Send", exact: true }).click();
   const status = approval(page, "Wants to run a command");
   await expect(status.locator("pre")).toHaveText("git status");
-  // The request in the dock leaves the log little room: it scrolls alone, with no blank under it.
+  // The request in the dock leaves the log little room: it scrolls alone, with no blank under it, and
+  // its text runs right up to the request, in a short window as in a tall one.
   await page.setViewportSize({ width: 1024, height: 520 });
   await expectOneScroll(page);
+  expect(await gapAboveDock(page), "blank between the log and the request, 1024x520").toBeLessThanOrEqual(2);
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  expect(await gapAboveDock(page), "blank between the log and the request, 1600x1000").toBeLessThanOrEqual(2);
   await page.setViewportSize({ width: 1280, height: 720 });
   const row = page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: /^Tidy up/ });
   await expect(row).toContainText("Wants approval");

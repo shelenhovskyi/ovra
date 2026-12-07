@@ -926,7 +926,9 @@ const LITERAL: ReadonlySet<string> = new Set([
   .transcript {
     position: relative;
     margin: 0;
-    padding: var(--sp-1) var(--sp-4) var(--sp-4);
+    /* Room under the last line as the Coordinator's (Centre.svelte), inside the box that
+       scrolls: the text passes through it right up to the reply box. */
+    padding: var(--sp-1) var(--sp-4) var(--sp-6);
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);

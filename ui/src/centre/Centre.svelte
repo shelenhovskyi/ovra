@@ -184,10 +184,16 @@ const headingId = `centre-title-${++centres}`;
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    /* Room under the last line: the conversation's end reads as its end, not cut off by the reply box (owner, 2026-12-07). */
+    /* Room under the last line: the conversation's end reads as its end, not cut off by the reply box (owner, 2026-12-07).
+       Inside the box that scrolls, so scrolled text passes through it right up to the dock. */
     padding-bottom: var(--sp-6);
     overflow-x: hidden;
     overflow-y: auto;
+  }
+  /* A task's log scrolls by itself and keeps that room inside it: here it would be a band of
+     blank that cut the text off above the reply box (owner, 2026-12-07). */
+  .scroll:has(:global([data-testid="transcript"])) {
+    padding-bottom: 0;
   }
   .dock {
     flex: none;
@@ -212,13 +218,14 @@ const headingId = `centre-title-${++centres}`;
   }
   /* The live line, a review's servers and the footer, each --sp-2 apart: the
      live line never sits on the composer's edge. The reply box keeps close to
-     the island's foot and the conversation, as in the Claude app (owner,
-     2026-12-06): --sp-2 above and below, not --pad-panel. */
+     the island's foot, as in the Claude app (owner, 2026-12-06): --sp-2 below.
+     Nothing above it: the conversation scrolls right up to the box, never cut
+     off at a band of blank over it (owner, 2026-12-07, at most 1-2 px); the
+     room under its last line is the body's own. */
   .dock .col {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    padding-top: var(--sp-2);
     padding-bottom: var(--sp-2);
   }
   /* Forced colours drop the shadow that lifts the centre off the window. */

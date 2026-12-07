@@ -2,6 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
+import { gapAboveDock } from "../scroll";
 import { callCore, expect, loadProject, test } from "../test";
 
 /** A long answer with a table: the fake Coordinator answers a question with itself. */
@@ -63,6 +64,17 @@ test("another project's Coordinator opens at its own end, and stays there", asyn
   await page.setViewportSize({ width: 1280, height: 720 });
   await loadProject(page, dirs[0] as string);
   expect(Math.max(...(await fromEnd(page, "Alpha 6:")))).toBeLessThanOrEqual(2);
+  // The conversation scrolls right up to the box, never cut off at a band of blank over it (owner, 2026-12-07).
+  for (const [width, height] of [
+    [1280, 720],
+    [1024, 520],
+    [800, 600],
+    [1600, 1000],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    expect(await gapAboveDock(page), `blank above the box, ${width}x${height}`).toBeLessThanOrEqual(2);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   const list = page.getByRole("navigation", { name: "Tasks" });
   // Read up in Alpha, then over to Bravo and back: each opens at its own end, never at the other's place.

@@ -100,7 +100,8 @@ $effect(() => {
     flex: none;
     flex-direction: column;
     gap: var(--sp-2);
-    /* As the centre's dock (Centre.svelte): the two fields side by side sit on one line. */
-    padding: var(--sp-2) var(--pad-panel);
+    /* As the centre's dock (Centre.svelte): the two fields side by side sit on one line, and the
+       conversation scrolls right up to the box, with no band of blank over it. */
+    padding: 0 var(--pad-panel) var(--sp-2);
   }
 </style>
