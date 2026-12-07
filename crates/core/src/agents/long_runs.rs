@@ -271,7 +271,7 @@ impl Core {
         }
         let session = &caller.session;
         let sessions = self.sessions();
-        let (cwd, reported, spec, access) = sessions
+        let (cwd, reported, spec, access, key_names) = sessions
             .find(session, |s| {
                 let live = !s.stopping() && !s.status().is_ended();
                 live.then(|| {
@@ -281,6 +281,7 @@ impl Core {
                         info.sandbox,
                         s.spec(),
                         info.access,
+                        s.key_names(),
                     )
                 })
             })?
@@ -323,16 +324,18 @@ impl Core {
         // Where the session's commands run in the sandbox, so does this:
         // the agent itself runs in it, or each of its commands is put there.
         let boxed = reported.is_some() || contained.is_some();
-        // Outside it, the keys its agent has as variables, by the same
-        // rules; in it, the netproxy adds them as for the agent.
-        let env = match &spec {
-            Some(spec) if !boxed && spec.agent == AgentKind::Claude => {
-                let keys = super::requests::key_variables(self, &caller.project).await;
-                keys.into_iter()
-                    .map(|(name, value)| (name.into(), Some(value.expose().into())))
-                    .collect()
-            }
-            _ => Vec::new(),
+        // Outside it, the keys its agent got as variables, read afresh (a
+        // key turned off since is left out); in it, the netproxy adds them
+        // as for the agent.
+        let env = if boxed || key_names.is_empty() {
+            Vec::new()
+        } else {
+            super::requests::key_variables(self, &caller.project)
+                .await
+                .into_iter()
+                .filter(|(name, _)| key_names.contains(name))
+                .map(|(name, value)| (name.into(), Some(value.expose().into())))
+                .collect()
         };
         let line = CommandLine {
             program: PathBuf::from(SHELL),

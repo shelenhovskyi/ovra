@@ -1938,6 +1938,12 @@ async fn run(
         person_env,
         helpers,
     };
+    let key_names: Vec<String> = spec
+        .person_env
+        .keys
+        .iter()
+        .map(|(name, _)| name.clone())
+        .collect();
     // A side question branches from what this run started with, in the
     // sandbox: it only answers.
     let base = AgentSpec {
@@ -1953,7 +1959,7 @@ async fn run(
         ..spec.clone()
     };
     sessions.find(id, |s| {
-        s.set_spec(base);
+        s.set_spec(base, key_names);
         // How it runs, for a later level that needs another launch.
         s.relaunch().ran(RunsAs {
             outside_sandbox,

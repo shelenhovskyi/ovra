@@ -27,7 +27,7 @@ async fn fx(sandboxed: bool) -> Fx {
 
 /// A session at `access` (the default when `None`) playing `turns`.
 async fn fx_with(sandboxed: bool, access: Option<&str>, turns: Vec<Vec<Step>>) -> Fx {
-    fx_keys(sandboxed, access, turns, None).await
+    fx_keys(sandboxed, access, turns, None, true).await
 }
 
 /// [`fx_with`], with the project's keys in `secrets`.
@@ -36,6 +36,7 @@ async fn fx_keys(
     access: Option<&str>,
     turns: Vec<Vec<Step>>,
     secrets: Option<Arc<crate::fakes::MemorySecrets>>,
+    sandbox_works: bool,
 ) -> Fx {
     let runs = Arc::new(FakeLongRuns::default());
     let agent = ScriptedAgent::new(turns);
@@ -55,7 +56,13 @@ async fn fx_keys(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(ACCOUNT.into());
     let agent = Arc::new(agent);
-    let sandbox = Arc::new(FakeSandbox::available());
+    let mut sandbox = FakeSandbox::available();
+    if !sandbox_works {
+        sandbox.status = crate::services::SandboxStatus::Unavailable {
+            reason: "none here".into(),
+        };
+    }
+    let sandbox = Arc::new(sandbox);
     let fs = Arc::new(MemoryFs::default());
     let core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
@@ -198,7 +205,8 @@ async fn a_long_run_the_person_refuses_does_not_start() {
     assert!(sessions(&fx.core).await[0].background.is_empty());
 }
 
-/// A store with the GitHub key as `GH_TOKEN` and a simulator password.
+/// A store with the GitHub key as `GH_TOKEN` and a simulator password
+/// (never a variable, whatever it names).
 fn keys() -> Arc<crate::fakes::MemorySecrets> {
     use crate::protocol::secrets::{SecretInfo, SecretValue};
     use crate::services::Secrets;
@@ -214,7 +222,7 @@ fn keys() -> Arc<crate::fakes::MemorySecrets> {
     };
     for (info, value) in [
         (key("github", Some("GH_TOKEN"), false), "ghp_value"),
-        (key("phone", None, true), "pw"),
+        (key("phone", Some("PHONE_PASSWORD"), true), "pw"),
     ] {
         secrets
             .set(&p1, info, SecretValue::new(value))
@@ -225,7 +233,7 @@ fn keys() -> Arc<crate::fakes::MemorySecrets> {
 
 #[tokio::test]
 async fn a_long_run_outside_the_sandbox_gets_its_agents_keys() {
-    let fx = fx_keys(false, None, vec![vec![]], Some(keys())).await;
+    let fx = fx_keys(false, None, vec![vec![]], Some(keys()), false).await;
     run_long(&fx.core, "allow")
         .await
         .unwrap_or_else(|e| panic!("{e}"));
@@ -235,7 +243,7 @@ async fn a_long_run_outside_the_sandbox_gets_its_agents_keys() {
 
 #[tokio::test]
 async fn keys_kept_to_the_proxy_or_a_sandbox_keep_them_from_a_long_run() {
-    let fx = fx_keys(false, None, vec![vec![]], Some(keys())).await;
+    let fx = fx_keys(false, None, vec![vec![]], Some(keys()), false).await;
     let switches = crate::protocol::agents::PersonEnvSwitches {
         hide_env: false,
         keys_proxy_only: true,
@@ -247,7 +255,7 @@ async fn keys_kept_to_the_proxy_or_a_sandbox_keep_them_from_a_long_run() {
         .unwrap_or_else(|e| panic!("{e}"));
     assert!(started(&fx).remove(0).1.env.is_empty());
 
-    let boxed = fx_keys(true, None, vec![vec![]], Some(keys())).await;
+    let boxed = fx_keys(true, None, vec![vec![]], Some(keys()), true).await;
     run_long(&boxed.core, "allow")
         .await
         .unwrap_or_else(|e| panic!("{e}"));
@@ -257,6 +265,60 @@ async fn keys_kept_to_the_proxy_or_a_sandbox_keep_them_from_a_long_run() {
         "{:?}",
         line.env
     );
+}
+
+/// Adds `rule` to the project's rules.
+async fn add_rule(core: &Core, rule: serde_json::Value) {
+    let got = ok(
+        core,
+        json!({"method": "policy.get", "params": {"project": "p1"}}),
+    )
+    .await;
+    let mut policy = serde_json::to_value(got).unwrap_or_else(|e| panic!("{e}"));
+    let policy = policy
+        .get_mut("data")
+        .map(serde_json::Value::take)
+        .unwrap_or(policy);
+    let mut policy = policy;
+    if let Some(rules) = policy["rules"].as_array_mut() {
+        rules.push(rule);
+    }
+    ok(
+        core,
+        json!({"method": "policy.set", "params": {"project": "p1", "policy": policy}}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_key_turned_off_after_the_start_is_left_out() {
+    let fx = fx_keys(false, None, vec![vec![]], Some(keys()), false).await;
+    add_rule(
+        &fx.core,
+        json!({"tool": "UseKey", "match": "github", "action": "deny"}),
+    )
+    .await;
+    run_long(&fx.core, "allow")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(started(&fx).remove(0).1.env.is_empty());
+}
+
+#[tokio::test]
+async fn a_command_outside_the_sandbox_gets_no_key_its_agent_did_not() {
+    let fx = fx_keys(false, None, vec![vec![]], Some(keys()), false).await;
+    // As if its agent had started without keys (in a sandbox, or with its
+    // commands contained): what it got decides, not how this one runs.
+    let s1 = crate::protocol::agents::SessionId("s1".into());
+    let reset = fx.core.sessions().find(&s1, |s| {
+        let spec = s.spec().unwrap_or_else(|| panic!("no spec"));
+        s.set_spec(spec, Vec::new());
+    });
+    assert!(reset.is_ok());
+    run_long(&fx.core, "allow")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(started(&fx).remove(0).1.env.is_empty());
 }
 
 #[tokio::test]

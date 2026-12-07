@@ -55,12 +55,16 @@ has a variable name as that variable, set to the key's value. Not:
 - any key with the switch **Keys only through the proxy** on (Settings >
   Access > Your environment, off by default);
 - a session of another provider, a research session, a coordinator, or
-  the Coordinator's quick answers;
+  the Coordinator's quick answers.
 
 The session's own commands that run outside the sandbox (a long run,
-an agent terminal, the debugger) get the same variables by the same rules
-(owner, 2026-12-07); in a sandbox they go through the netproxy as the
-agent's do.
+an agent terminal, the debugger) get the keys its agent got as variables,
+and only those (owner, 2026-12-07): the names are kept with the session
+when it starts, the values read again for each command, so a key turned
+off since is left out. A session whose agent got none (in a sandbox, or
+with its commands contained) gives none to a command the person lets out
+of the sandbox. In a sandbox they go through the netproxy as the agent's
+do.
 
 A key with an explicit `UseKey` ask rule goes as a variable too: without
 a netproxy nothing can ask per request.
