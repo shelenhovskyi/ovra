@@ -13,7 +13,7 @@ lead: instructions 248
 worker: instructions 545
   board: tools 7, at start 252, on search 1925
   ovra: tools 5, at start 47, on search 2614
-  git: tools 1, at start 6, on search 399
+  git: tools 3, at start 19, on search 1113
   shell: tools 2, at start 14, on search 395
   servers: tools 5, at start 42, on search 748
   browser: tools 32, at start 303, on search 6572
@@ -27,4 +27,4 @@ worker: instructions 545
   tunnel: tools 2, at start 17, on search 225
   desktop: tools 7, at start 65, on search 857
   debugger: tools 5, at start 41, on search 680
-  total at start 1661, all 21494
+  total at start 1674, all 22208
