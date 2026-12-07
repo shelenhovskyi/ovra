@@ -191,7 +191,7 @@ export function describeTool(
 export const PUSH_TOOL = "Push";
 
 /** The tool name of a task's branch merge put to the person (`docs/specs/task-git.md`); its input is `{ from, into, files }`. */
-export const MERGE_TOOL = "Merge";
+const MERGE_TOOL = "Merge";
 
 /**
  * The tool name of a key the netproxy would add to a session's requests (`docs/specs/secrets-consent.md`); its input
