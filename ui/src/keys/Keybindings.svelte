@@ -4,6 +4,7 @@ import { registerEditorCommands } from "../editor/commands";
 import { registerFileCommands } from "../editor/file-commands";
 import { registerPaletteCommands } from "../palette/commands";
 import { useOvra } from "../shell/context";
+import { installEditKeys } from "./edit-keys";
 import { installKeybindings, runMenuCommand } from "./keybindings";
 
 const { transport, workspace } = useOvra();
@@ -14,7 +15,12 @@ $effect(() => {
   const unregisterFile = registerFileCommands(workspace, transport);
   const uninstall = installKeybindings(window);
   const offMenu = transport.onMenu?.(runMenuCommand);
+  const setEditKeys = transport.setEditKeys?.bind(transport);
+  const offEditKeys = setEditKeys
+    ? installEditKeys(window, (keys) => void setEditKeys(keys).catch(() => {}))
+    : undefined;
   return () => {
+    offEditKeys?.();
     uninstall();
     offMenu?.();
     unregister();

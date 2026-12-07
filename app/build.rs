@@ -8,6 +8,7 @@ fn main() {
         "ovra_import_drop",
         "ovra_drag_out",
         "ovra_copy_files",
+        "ovra_edit_keys",
         "ovra_remote_show",
         "ovra_remote_reconnect",
         "ovra_remote_disconnect",

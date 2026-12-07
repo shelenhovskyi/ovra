@@ -11,6 +11,7 @@
     "allow-ovra-remote-stop",
     "allow-ovra-open-url",
     "allow-ovra-zoom",
+    "allow-ovra-edit-keys",
     "core:window:allow-start-dragging"
   ]
 }

@@ -8,6 +8,7 @@ mod caller;
 mod command_keys;
 #[cfg(target_os = "macos")]
 mod drop_promise;
+mod edit_keys;
 mod files_out;
 #[cfg(target_os = "macos")]
 mod frame_rate;
@@ -559,6 +560,7 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(mailbox::Mailboxes::default());
     notices::setup(app.handle());
     files_out::setup(app.handle());
+    app.manage(edit_keys::EditKeys::default());
     // Command keys reach the page before the menu bar (`command_keys.rs`).
     #[cfg(target_os = "macos")]
     command_keys::install(app.handle().clone());
@@ -734,6 +736,7 @@ fn main() {
             ovra_import_drop,
             files_out::ovra_drag_out,
             files_out::ovra_copy_files,
+            edit_keys::ovra_edit_keys,
             ovra_remote_show,
             ovra_remote_reconnect,
             ovra_remote_disconnect,
