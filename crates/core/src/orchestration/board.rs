@@ -392,7 +392,7 @@ pub(super) fn handle(core: &Core, request: BoardRequest, by: &DecidedBy) -> Resu
                     }
                     answer_once(core, &seat, &question, &text, &action)?
                 }
-                None => answer(core, &seat, &question, &text)?,
+                None => answer_said(core, &seat, &question, &text, None)?,
             };
             // Parts that asked for the very same settings get the same
             // answer: the person applied them once, for all of them.
@@ -547,7 +547,7 @@ pub(super) fn answer_from_words(
     let picked = picked_option(core, task, question, option)?;
     let seat = person(core, task, &DecidedBy::Person)?;
     let text = format!("{picked}. The person chose it in the Coordinator conversation.");
-    answer(core, &seat, question, &text)?;
+    answer_said(core, &seat, question, &text, None)?;
     Ok(picked)
 }
 
@@ -569,7 +569,7 @@ pub(super) fn answer_in_words(
             "a call Claude's check stopped is answered on its card",
         ));
     }
-    answer(core, &seat, question, text).map(|_| ())
+    answer_said(core, &seat, question, text, None).map(|_| ())
 }
 
 /// The action of `question` on `task`'s board, when it asks the person to
@@ -589,10 +589,10 @@ fn once_action(core: &Core, task: &TaskId, question: &EntryId) -> Option<String>
 
 /// The person's answer to `question`, which asks to run once the call
 /// `action` Claude's auto mode stopped. When they let it run, its asker
-/// hears, in the same message as the answer, the approval of that exact
-/// action as the person's own words, built here from the stored action,
-/// outside every board mark: auto mode takes it as their intent when the
-/// agent tries again (ADR 0032), and no board entry can read as it.
+/// hears the approval of that exact action as the person's own words,
+/// built here from the stored action, outside every board mark: auto mode
+/// takes it as their intent when the agent tries again (ADR 0032), and no
+/// board entry can read as it.
 fn answer_once(
     core: &Core,
     seat: &Seat,
@@ -600,23 +600,50 @@ fn answer_once(
     text: &str,
     action: &str,
 ) -> Result<BoardEntry> {
-    let asker = entries_of(core, &seat.task.id)
-        .iter()
-        .find(|e| &e.id == question)
-        .and_then(|e| match &e.author {
-            Author::Coordinator => Some(seat.task.coordinator.clone()),
-            Author::Worker { name } => worker_session(&seat.task, name),
-            Author::Person | Author::Ovra => None,
+    let words = text
+        .starts_with("Applied:")
+        .then(|| format!("I approve this exact action: `{action}`"));
+    answer_said(core, seat, question, text, words)
+}
+
+/// The person's answer `text` to `question`, a press on its card or their
+/// words. Its asker hears it in one message: the person's own words first,
+/// outside every board mark (`words`, or their answer as they gave it),
+/// then the board's entry. A press is the person's answer: nothing should
+/// make an agent ask them to type it again (owner 2026-12-07).
+fn answer_said(
+    core: &Core,
+    seat: &Seat,
+    question: &EntryId,
+    text: &str,
+    words: Option<String>,
+) -> Result<BoardEntry> {
+    let asker = (seat.author == Author::Person)
+        .then(|| {
+            entries_of(core, &seat.task.id)
+                .iter()
+                .find(|e| &e.id == question)
+                .and_then(|e| match &e.author {
+                    Author::Coordinator => Some(seat.task.coordinator.clone()),
+                    Author::Worker { name } => worker_session(&seat.task, name),
+                    Author::Person | Author::Ovra => None,
+                })
+        })
+        .flatten();
+    let entry = answer_holding(core, seat, question, text, asker.as_ref())?;
+    if let Some(asker) = asker {
+        // An option's words may be an agent's: never a mark of their own.
+        let words = words.unwrap_or_else(|| {
+            format!(
+                "My answer to your question {}: {}",
+                question.0,
+                crate::provenance::escaped(text)
+            )
         });
-    let approved = text.starts_with("Applied:");
-    let held = asker.as_ref().filter(|_| approved);
-    let entry = answer_holding(core, seat, question, text, held)?;
-    if let Some(asker) = held {
-        let words = format!("I approve this exact action: `{action}`");
         // The board's answer, held above, goes with these words.
         let _ = agents::send(
             &core.agents_ctx(),
-            asker.clone(),
+            asker,
             vec![(words, MessageFrom::Person)],
         );
     }

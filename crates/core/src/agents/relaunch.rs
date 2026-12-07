@@ -44,6 +44,11 @@ impl Relaunch {
     pub(super) fn ran(&mut self, runs: RunsAs) {
         self.ran = Some(runs);
     }
+    /// Starts again with `with` at its next end, as a taken message does.
+    #[cfg(test)]
+    pub(crate) fn set_with(&mut self, with: Parts) {
+        self.with = Some(with);
+    }
     /// The new run started: what comes now is its own.
     pub(super) fn started(&mut self) {
         self.resuming = false;
@@ -215,7 +220,19 @@ fn resume(host: AgentHost, with: Parts) {
         match started {
             Ok(_) => super::requests::delivered(&ctx, &session, board),
             Err(err) if before => failed(&ctx, &host, with, &err),
-            Err(_) => {}
+            // Its new run failed: it said so, unless it failed before it
+            // ran at all, which nobody else hears of.
+            Err(err) => {
+                let starting = ctx
+                    .sessions
+                    .find(&session, |s| *s.status() == AgentStatus::Starting)
+                    .unwrap_or(false);
+                if starting {
+                    host.status(AgentStatus::Failed {
+                        message: err.message,
+                    });
+                }
+            }
         }
     });
 }

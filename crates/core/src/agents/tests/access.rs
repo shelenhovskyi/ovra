@@ -1428,3 +1428,51 @@ async fn an_agent_that_cannot_start_again_keeps_the_message_and_says_why() {
     );
     assert_eq!(agent.started.lock().map(|s| s.len()).unwrap_or_default(), 1);
 }
+
+#[tokio::test]
+async fn nobody_else_starts_a_session_while_its_relaunch_does() {
+    let agent = Arc::new(ScriptedAgent::default());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .sandbox(Arc::new(crate::fakes::FakeSandbox::available()))
+        .build();
+    project(&core).await;
+    let mut rx = core.subscribe();
+    let mut begin = start("x");
+    begin["params"]["access"] = json!("work_alone");
+    ok(&core, begin).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    ok(&core, set_access("full_access", &[])).await;
+    let send = json!({"method": "agents.send", "params": {"session": "s1", "text": "go on"}});
+    ok(&core, send).await;
+    until(&mut rx, AgentStatus::Stopped).await;
+    // The person's Continue meanwhile: refused, never a second process.
+    let resume = json!({"method": "agents.resume", "params": {"session": "s1", "prompt": "hello"}});
+    assert!(super::call(&core, resume).await.is_err());
+    until(&mut rx, AgentStatus::Idle).await;
+    assert_eq!(agent.started.lock().map(|s| s.len()).unwrap_or_default(), 2);
+}
+
+#[tokio::test]
+async fn a_relaunch_stop_that_fails_keeps_the_words_for_the_persons_continue() {
+    let (core, _audit) = running("work_alone").await;
+    let session = crate::protocol::agents::SessionId("s1".into());
+    let _ = core.sessions().find(&session, |s| {
+        s.relaunch().set_with(vec![
+            (crate::agents::relaunch::NOTE.into(), MessageFrom::Ovra),
+            ("go on".into(), MessageFrom::Person),
+        ]);
+    });
+    host(&core).status(AgentStatus::Failed {
+        message: "it crashed".into(),
+    });
+    let queue = core
+        .sessions()
+        .find(&session, |s| s.info().queue)
+        .unwrap_or_default();
+    assert_eq!(
+        queue.iter().map(|m| m.text.as_str()).collect::<Vec<_>>(),
+        ["go on"]
+    );
+}

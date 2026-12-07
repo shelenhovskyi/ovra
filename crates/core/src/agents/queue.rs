@@ -231,3 +231,28 @@ impl AgentHost {
 fn conflict(message: &str) -> ProtocolError {
     ProtocolError::new(ErrorCode::Conflict, message)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_queue_shows_the_senders_words_not_ovras_notes() {
+        let waiting = |parts: Parts| Waiting {
+            id: 1,
+            parts,
+            images: Vec::new(),
+            written: Written::now(false),
+        };
+        let mut later = Later::default();
+        later.messages.push(waiting(vec![
+            ("Ovra's note".into(), MessageFrom::Ovra),
+            ("hi".into(), MessageFrom::Person),
+        ]));
+        later
+            .messages
+            .push(waiting(vec![("only a note".into(), MessageFrom::Ovra)]));
+        let shown: Vec<_> = later.shown().into_iter().map(|m| m.text).collect();
+        assert_eq!(shown, ["hi", "only a note"]);
+    }
+}
