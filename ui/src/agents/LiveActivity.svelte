@@ -55,6 +55,10 @@ const step = $derived(line ? liveStep(status, messages, partial !== "", root) : 
 {/if}
 
 <style>
+  /* The same room above it as the finished answer gets for Copy and Reply (Transcript), so the text keeps its place when the turn ends. */
+  .streaming {
+    padding-top: calc(var(--ctl-sm) - var(--sp-2));
+  }
   .who {
     display: block;
     font-size: var(--fs-ui);

@@ -1037,7 +1037,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
         // A list whose items run to the column's end: Reply arrows beside
         // them keep off the words (ui/src/agents/ReplyPoint.svelte).
         (
-            "Long items",
+            "Wide items",
             say("Two points.\n\n\
                  1. Give the agent a way to check its own result, such as tests or a screenshot, and do not take its word for it; \
                  a claim without a check is a guess, however sure it sounds.\n\

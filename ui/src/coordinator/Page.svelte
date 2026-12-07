@@ -699,7 +699,7 @@ export function focus(): void {
         <SetupNote />
       </div>
       <!-- A log holds the list: a list itself cannot be a log (its items would lose their list). -->
-      <div role="log" aria-label="Conversation with the Coordinator" bind:this={talk} {@attach (el) => conversationCopy(el, sourceOf)}>
+      <div role="log" aria-label="Conversation with the Coordinator" bind:this={talk} data-reply-items {@attach (el) => conversationCopy(el, sourceOf)}>
         <ol class="talk">
           <li class="said">
             <!-- The page is the Coordinator's: its greeting needs no name above it, but a screen reader hears who speaks. -->
@@ -1131,7 +1131,8 @@ export function focus(): void {
   }
   /* Reply to an answer: over its top right corner, shown while the answer is hovered, in
      room of its own (the gap between lines and a little more), so it covers no words. */
-  li:has(> .acts) {
+  li:has(> .acts),
+  li[data-testid="coordinator-thinking"] {
     position: relative;
     padding-top: calc(var(--ctl-sm) - var(--sp-5));
   }

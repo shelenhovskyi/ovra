@@ -148,6 +148,11 @@ function onclick(event: MouseEvent): void {
   .md :global(ol) {
     padding-left: var(--sp-6);
   }
+  /* Where a Reply arrow shows beside list items (ReplyPoint), a list's words stop
+     short of its room, so it never covers them; nested lists sit inside it. */
+  :global([data-reply-items]) .md :global(:is(ul, ol):not(.md li *)) {
+    padding-right: calc(var(--ctl-sm) + var(--sp-1));
+  }
   .md :global(ul) {
     list-style: disc;
   }

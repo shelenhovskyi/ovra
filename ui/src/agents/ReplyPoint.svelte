@@ -4,9 +4,9 @@
 // Needs you list), and a Reply pill over words selected in an agent's text.
 // Both float over `root`, drawn only while they apply; the message's own
 // Reply button is the way for the keyboard. The arrow never covers words:
-// while this is mounted, every list in an agent's text keeps a gutter on its
-// right (`data-reply-items` on `root`), and the arrow is drawn in it, level
-// with the item's first line (the owner saw it over a line's end twice).
+// `root` carries `data-reply-items`, so every list in an agent's text keeps a
+// gutter on its right (AgentText), and the arrow is drawn in it, level with
+// the item's first line (the owner saw it over a line's end twice).
 import Icon from "../shell/Icon.svelte";
 
 let { root, onreply }: { root: HTMLElement | null | undefined; onreply: (quote: string) => void } = $props();
@@ -56,7 +56,6 @@ function selected(): { text: string; top: number; left: number } | null {
 $effect(() => {
   const here = root;
   if (!here) return;
-  here.toggleAttribute("data-reply-items", true);
   const over = (event: PointerEvent) => {
     const li = itemAt(event.target);
     if (li) item = { el: li, ...place(li) };
@@ -64,6 +63,8 @@ $effect(() => {
   const out = (event: PointerEvent) => {
     const next = event.relatedTarget;
     if (next === arrow || (next instanceof Node && arrow?.contains(next))) return;
+    // On the way to the arrow the pointer crosses the list's gutter, which is no item's.
+    if (item && next instanceof Element && next.matches("ul, ol") && next.contains(item.el)) return;
     if (!itemAt(next)) item = null;
   };
   const pick = () => {
@@ -91,7 +92,6 @@ $effect(() => {
     here.removeEventListener("keyup", pick);
     document.removeEventListener("scroll", hide, { capture: true });
     document.removeEventListener("selectionchange", changed);
-    here.removeAttribute("data-reply-items");
   };
 });
 
@@ -156,8 +156,5 @@ function replySelection(): void {
   .arrow {
     transform: translate(-100%, -50%);
   }
-  /* The gutter: lists' words stop short of the arrow's room (nested lists sit inside it). */
-  :global([data-reply-items] [data-testid="agent-text"] :is(ul, ol):not([data-testid="agent-text"] li *)) {
-    padding-right: calc(var(--ctl-sm) + var(--sp-1));
-  }
+
 </style>
