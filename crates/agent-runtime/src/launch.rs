@@ -53,10 +53,16 @@ pub(crate) fn command(executable: &Path, config_dir: Option<&Path>) -> Command {
     command
 }
 
+/// Claude's own usage statistics off (`DISABLE_TELEMETRY`, Claude Code's
+/// documented setting): they carry nothing of the project, and a sandbox's
+/// netproxy refuses their host, which filled the activity log with
+/// refusals. Sign-in, updates and the work itself are untouched.
+const NO_USAGE_REPORTS: (&str, &str) = ("DISABLE_TELEMETRY", "1");
+
 /// The session's command line before a sandbox wraps it: `args` for
 /// `executable` in `cwd`, minus [`NESTED_SESSION_VARS`], with
-/// [`NO_PROMPTS_ENV`] so its commands never wait for a terminal, in the
-/// account's folder `config_dir` if given.
+/// [`NO_PROMPTS_ENV`] so its commands never wait for a terminal and
+/// [`NO_USAGE_REPORTS`], in the account's folder `config_dir` if given.
 pub(crate) fn line(
     executable: &Path,
     args: Vec<OsString>,
@@ -69,6 +75,7 @@ pub(crate) fn line(
         .chain(
             NO_PROMPTS_ENV
                 .iter()
+                .chain(std::iter::once(&NO_USAGE_REPORTS))
                 .map(|(name, value)| (OsString::from(name), Some(OsString::from(value)))),
         )
         .collect();
@@ -515,6 +522,16 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_session_sends_no_usage_statistics() {
+        let line = line(Path::new("claude"), Vec::new(), Path::new("/"), None);
+        let set = (
+            OsString::from("DISABLE_TELEMETRY"),
+            Some(OsString::from("1")),
+        );
+        assert!(line.env.contains(&set));
+    }
+
+    #[test]
     fn a_sessions_commands_never_wait_for_a_terminal() {
         let line = line(Path::new("claude"), Vec::new(), Path::new("/"), None);
         for (name, value) in NO_PROMPTS_ENV {
@@ -585,11 +602,11 @@ pub(crate) mod tests {
         ));
         let all = envs(&spawned);
         assert!(all.contains(&set));
-        // The account's folder is the only change; the no-prompt variables
-        // are there for every session.
+        // The account's folder is the only change; the no-prompt and
+        // no-usage-report variables are there for every session.
         assert_eq!(
             all.len(),
-            NESTED_SESSION_VARS.len() + NO_PROMPTS_ENV.len() + 1
+            NESTED_SESSION_VARS.len() + NO_PROMPTS_ENV.len() + 2
         );
         let default = line(Path::new("claude"), Vec::new(), Path::new("/w"), None);
         assert!(!default.env.iter().any(|(n, _)| n == CONFIG_DIR_VAR));
