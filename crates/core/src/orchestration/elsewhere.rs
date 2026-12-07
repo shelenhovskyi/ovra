@@ -79,6 +79,19 @@ impl Core {
             return Err(bad("the task holds control or text-direction characters"));
         }
         let from = self.project_store().get(&caller.project)?.name;
+        // The asking task's level, so the person meets in the new task no
+        // other questions than in theirs; at most Auto, the default for new
+        // projects: Full access and Bypass never cross to another
+        // repository by themselves (nor from a phone's Allow).
+        let access = self
+            .sessions()
+            .find(&caller.session, |s| s.info().access)
+            .ok()
+            .flatten()
+            .map(|level| level.min(AccessLevel::Auto));
+        if let Some(level) = access {
+            crate::policy::access::check(Some(self), level)?;
+        }
         let tool = ToolRequest {
             name: START_TASK_TOOL.to_owned(),
             input: serde_json::json!({
@@ -87,6 +100,7 @@ impl Core {
                 "from": from,
                 "prompt": prompt,
                 "new_project": matches!(target, Target::Folder(_)),
+                "access": access,
             }),
             call: ToolCall::default(),
             written: None,
@@ -126,7 +140,7 @@ impl Core {
                 plan_first: false,
                 schedule: None,
                 repos: Vec::new(),
-                access: None,
+                access,
                 after: None,
                 serves,
             }

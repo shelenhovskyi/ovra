@@ -520,8 +520,15 @@ async fn at_bypass_a_task_starts_elsewhere_without_a_card() {
         let started = f
             .core
             .start_task_elsewhere(&boss, BACKEND, prompt, false)
-            .await;
-        assert!(started.is_ok(), "{started:?}");
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        // At the asking task's level, not the new project's own.
+        let access = f
+            .core
+            .sessions()
+            .find(&started.task.workers[0].session, |s| s.info().access);
+        // Bypass itself never crosses to another repository: at most Auto.
+        assert_eq!(access, Ok(Some(crate::protocol::policy::AccessLevel::Auto)));
     }
     // ...and then the person sees a card, so no loop queues tasks unseen.
     let mut rx = f.core.subscribe();
@@ -576,4 +583,50 @@ async fn a_stopped_asking_agent_is_never_started_again_by_the_answer() {
         .unwrap_or_else(|e| panic!("{e}"));
     assert!(status.is_ended(), "{status:?}");
     assert!(!told);
+}
+
+#[tokio::test]
+async fn an_allowed_task_runs_at_the_asking_task_s_level_and_the_card_says_which() {
+    let f = fx().await;
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "check the docs", "access": "edit_files"}});
+    let Response::Orchestration(OrchestrationResponse::Task(task)) = ok(&f.core, start).await
+    else {
+        panic!("no task");
+    };
+    let boss = ToolCaller {
+        session: task
+            .coordinator
+            .clone()
+            .unwrap_or_else(|| panic!("no lead")),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Coordinator,
+    };
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let start = tokio::spawn(async move {
+        core.start_task_elsewhere(&boss, "product-docs", TASK, false)
+            .await
+    });
+    let request = asked(&mut rx).await;
+    assert_eq!(request.input["access"], "edit_files");
+    let sent = call(
+        &f.core,
+        json!({"method": "permissions.answer",
+            "params": {"id": request.id, "decision": "allow"}}),
+    )
+    .await;
+    assert!(sent.is_ok(), "{sent:?}");
+    let started = start
+        .await
+        .unwrap_or_else(|e| panic!("{e}"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let access = f
+        .core
+        .sessions()
+        .find(&started.task.workers[0].session, |s| s.info().access);
+    assert_eq!(
+        access,
+        Ok(Some(crate::protocol::policy::AccessLevel::EditFiles))
+    );
 }

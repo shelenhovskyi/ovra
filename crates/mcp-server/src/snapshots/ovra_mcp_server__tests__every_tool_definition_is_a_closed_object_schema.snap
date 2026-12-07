@@ -277,19 +277,23 @@ expression: tools
     "name": "push"
   },
   {
-    "description": "Start a task in another project the person has in Ovra, when the work needs a change there (a shared docs or API repository, for example). You never change that project yourself: the task is one agent in its own copy of it, which the person reviews there and keeps or discards. The person allows each start on a card unless they chose Always allow for that project; you wait for the answer. Use it instead of asking the person to make the change by hand.",
+    "description": "Start a task in another repository the work needs (a backend, a docs repo): a project by name, or a repository folder by full path, which the person's Allow opens as a project. One agent works in its own copy; you wait for the card unless a rule or the access level allows it. Unless separate, Ovra sends you its answer. Never ask the person to open or change it by hand.",
     "group": "ovra",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
         "project": {
-          "description": "The other project's name as Ovra lists it, such as product-docs.",
+          "description": "A project name, such as product-docs, or a repository folder's full path.",
           "maxLength": 200,
           "minLength": 1,
           "type": "string"
         },
+        "separate": {
+          "description": "true: not part of your task, no answer back.",
+          "type": "boolean"
+        },
         "task": {
-          "description": "The new agent's whole prompt, shown to the person on the card: what to change and where, why, how to check it and what done means. It does not see this conversation.",
+          "description": "The new agent's whole prompt, shown on the card: what to do, why, how to check it and what to answer. It does not see this conversation.",
           "maxLength": 20000,
           "minLength": 1,
           "type": "string"

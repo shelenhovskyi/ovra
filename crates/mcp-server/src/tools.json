@@ -211,7 +211,7 @@
   {
     "name": "start_task",
     "group": "ovra",
-    "description": "Start a task in another repository of the person's, when the work needs a change or a check there (a backend, a shared docs or API repository, for example): a project they have in Ovra, or any repository folder on this computer by its full path, which their Allow opens as a project. You never change it yourself: the task is one agent in its own copy of it, which the person reviews there and keeps or discards. The person allows a start on one card unless a rule or their access level allows it; you wait for the answer. Unless separate, the task is listed under yours and Ovra sends you its agent's answer when its turn ends. Use it instead of asking the person to open, pull or change that repository by hand.",
+    "description": "Start a task in another repository the work needs (a backend, a docs repo): a project by name, or a repository folder by full path, which the person's Allow opens as a project. One agent works in its own copy; you wait for the card unless a rule or the access level allows it. Unless separate, Ovra sends you its answer. Never ask the person to open or change it by hand.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -219,17 +219,17 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200,
-          "description": "The other project's name as Ovra lists it, such as product-docs, or the full path of a repository folder, such as /Users/me/Projects/app/backend."
+          "description": "A project name, such as product-docs, or a repository folder's full path."
         },
         "task": {
           "type": "string",
           "minLength": 1,
           "maxLength": 20000,
-          "description": "The new agent's whole prompt, shown to the person on the card: what to change or check and where, why, how to check it and what done means, and what to say back in its last answer. It does not see this conversation."
+          "description": "The new agent's whole prompt, shown on the card: what to do, why, how to check it and what to answer. It does not see this conversation."
         },
         "separate": {
           "type": "boolean",
-          "description": "true only for work that is that project's own and not part of your task: it is listed with that project's tasks and you are not told when it ends. Default false."
+          "description": "true: not part of your task, no answer back."
         }
       },
       "required": ["project", "task"],

@@ -35,7 +35,7 @@ to start that work itself.
    card comes back. A session planning first is refused. A refusal by a
    rule does not name the rule; the audit log does.
 4. **The task.** One agent in its own copy of that project (a solo task,
-   with that project's default level and account), started as if the
+   with that project's account and the asking task's level, item 9), started as if the
    person started it there: same queue and agent limit, same review and
    Keep. Its first message is the agent's prompt, then Ovra's note of
    which project's agent started it and whether the person or their rule
@@ -79,7 +79,15 @@ then the backend task's findings never came back to the lead. Owner:
    asking session that ended is never resumed for it. Meanwhile the
    asking task counts as working in the list (no decision bar). Roles tell the new task's
    prompt to say what to send back.
-9. **Listed under the asking task.** Unless `separate`, the task carries
+9. **The asking task's level.** The new task runs at the access level of
+   the session that started it, at most Auto (the default for new
+   projects), not its project's default, so it asks no other questions
+   than the task the person started; the card names the level. Full
+   access and Bypass never cross to another repository by themselves,
+   nor from a phone's Allow.
+   Its questions and approvals also show on the asking project's
+   Coordinator page.
+10. **Listed under the asking task.** Unless `separate`, the task carries
    `serves {project, task}`: the list draws it under the task that started
    it, in that project's block, with its project's name, not in its own
    project's block. A `separate` task is that project's own, listed there
