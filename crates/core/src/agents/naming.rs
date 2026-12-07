@@ -12,7 +12,6 @@ use crate::protocol::levels::Level;
 /// What the agent is told; the kinds and the person's request follow it.
 const PROMPT: &str = "Name the task that starts with the request below, for a list of tasks: \
 two to six words, in the language the request is written in, saying what it is about. \
-Keep that very language: a request in Ukrainian gets a Ukrainian name, never a Russian one. \
 Reply with the name alone on the first line, without quotes or a full stop. \
 On the second line reply with the one word from this list that best says what kind of work it is \
 (\"other\" if none fits):";
@@ -33,8 +32,13 @@ pub(super) fn name_once(core: &Core, session: &SessionId) {
         .nth(MAX_ASK)
         .map_or(ask.as_str(), |(at, _)| &ask[..at]);
     spec.prompt = format!(
-        "{PROMPT} {}\n\n<request>\n{cut}\n</request>",
-        TASK_KINDS.join(", ")
+        "{PROMPT} {}{}\n\n<request>\n{cut}\n</request>",
+        TASK_KINDS.join(", "),
+        if english(cut) {
+            "\nThe request is in English: name it in English."
+        } else {
+            ""
+        }
     );
     spec.level = Level {
         model: Some(AgentModel::Haiku),
@@ -63,7 +67,11 @@ pub(super) fn name_once(core: &Core, session: &SessionId) {
                 return;
             }
         };
-        let name = cleaned(&answer);
+        // A name in another language or script than the request keeps the
+        // first-sentence title instead (a small model sometimes translates).
+        let name = Some(cleaned(&answer))
+            .filter(|name| same_language(&ask, name))
+            .unwrap_or_default();
         let kind = kind_of(&answer);
         let Some(core) = core.upgrade() else { return };
         let Ok((named, kinded)) = core
@@ -85,6 +93,65 @@ pub(super) fn name_once(core: &Core, session: &SessionId) {
             });
         }
     });
+}
+
+/// Letters only Ukrainian writes (and Russian does not), and the reverse.
+const UKRAINIAN_ONLY: [char; 4] = ['\u{456}', '\u{457}', '\u{454}', '\u{491}'];
+const RUSSIAN_ONLY: [char; 4] = ['\u{44b}', '\u{44d}', '\u{44a}', '\u{451}'];
+
+/// Small words that mark a text as English.
+const ENGLISH_WORDS: [&str; 12] = [
+    "the", "and", "to", "a", "in", "of", "it", "is", "for", "with", "my", "this",
+];
+
+/// Whether `text` reads as English: Latin letters only, and some of its
+/// words are the commonest English ones.
+fn english(text: &str) -> bool {
+    let letters: Vec<char> = text.chars().filter(|c| c.is_alphabetic()).collect();
+    if letters.is_empty() || letters.iter().any(|c| !c.is_ascii()) {
+        return false;
+    }
+    let words: Vec<String> = text
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .filter(|w| !w.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    let common = words
+        .iter()
+        .filter(|w| ENGLISH_WORDS.contains(&w.as_str()))
+        .count();
+    common * 12 >= words.len() && common > 0
+}
+
+/// Whether a suggested `name` keeps the language of the request `ask`: an
+/// English request gets a Latin name, a Cyrillic one a Cyrillic name, and a
+/// Ukrainian request never a name with letters only Russian has.
+fn same_language(ask: &str, name: &str) -> bool {
+    let cyrillic = |c: &char| ('\u{400}'..='\u{4ff}').contains(c);
+    let latin = |c: &char| c.is_ascii_alphabetic();
+    let ask_cyrillic = ask.chars().filter(cyrillic).count();
+    let ask_latin = ask.chars().filter(latin).count();
+    let name_cyrillic = name.chars().filter(cyrillic).count();
+    let name_latin = name.chars().filter(latin).count();
+    if name_cyrillic > name_latin && ask_cyrillic * 2 < ask_latin {
+        return false;
+    }
+    if name_latin > name_cyrillic && ask_latin * 2 < ask_cyrillic {
+        return false;
+    }
+    if english(ask)
+        && !name
+            .chars()
+            .filter(|c| c.is_alphabetic())
+            .all(|c| c.is_ascii())
+    {
+        return false;
+    }
+    let ukrainian = ask.chars().any(|c| UKRAINIAN_ONLY.contains(&c));
+    !(ukrainian
+        && name
+            .chars()
+            .any(|c| RUSSIAN_ONLY.contains(&c.to_lowercase().next().unwrap_or(c))))
 }
 
 /// The kind on the answer's second line, "other" for a word not in `TASK_KINDS`.
@@ -114,7 +181,29 @@ fn cleaned(answer: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{cleaned, kind_of};
+    use super::{cleaned, english, kind_of, same_language};
+
+    #[test]
+    fn a_name_keeps_the_language_of_the_request() {
+        let ask = "Here is the sprint spec. Do all 8 tasks.";
+        assert!(english(ask));
+        assert!(same_language(ask, "Sprint 48 tasks"));
+        // Russian and German names for an English request (seen with Haiku).
+        assert!(!same_language(
+            ask,
+            "\u{412}\u{44b}\u{43f}\u{43e}\u{43b}\u{43d}\u{438}\u{442}\u{44c} 8 \u{437}\u{430}\u{434}\u{430}\u{447}"
+        ));
+        assert!(!same_language(ask, "Tests f\u{fc}r Bestellung"));
+        // Ukrainian request: a Ukrainian name, never one with letters only Russian has.
+        let ua = "\u{414}\u{43e}\u{434}\u{430}\u{439} \u{442}\u{435}\u{441}\u{442}\u{438} \u{456} \u{43f}\u{435}\u{440}\u{435}\u{432}\u{456}\u{440}";
+        assert!(!english(ua));
+        assert!(same_language(
+            ua,
+            "\u{422}\u{435}\u{441}\u{442}\u{438} \u{434}\u{43b}\u{44f} \u{437}\u{430}\u{43c}\u{43e}\u{432}\u{43b}\u{435}\u{43d}\u{44c}"
+        ));
+        assert!(!same_language(ua, "\u{422}\u{435}\u{441}\u{442}\u{44b}"));
+        assert!(!same_language(ua, "Order tests"));
+    }
 
     #[test]
     fn the_kind_is_the_second_line_when_it_is_one_of_the_list() {
