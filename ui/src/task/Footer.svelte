@@ -185,13 +185,14 @@ function askerName(entry: BoardEntry): string | null {
   return entry.author.kind === "worker" ? entry.author.name : null;
 }
 
-async function reply(entry: BoardEntry, text: string): Promise<void> {
+/** `words`: the person's own words, which may carry the field's files; a picked option or a press never does. */
+async function reply(entry: BoardEntry, text: string, words = false): Promise<void> {
   const body = text.trim();
   if (!task.board || !body) return;
   let withFiles = false;
   await task.run(async () => {
-    // The board carries words only: an answer with files goes as the person's message, first.
-    withFiles = (await answerFiles?.sendWithFiles(session.id, body)) ?? false;
+    // The board carries words only: an answer in words with files goes as the person's message, first.
+    withFiles = words && ((await answerFiles?.sendWithFiles(session.id, body)) ?? false);
     await boards.answer(task.board as string, entry.id, withFiles ? ANSWER_IN_MESSAGE : body);
   });
   if (!task.error) {
@@ -313,7 +314,7 @@ async function reply(entry: BoardEntry, text: string): Promise<void> {
                   class="buttons"
                   onsubmit={(event) => {
                     event.preventDefault();
-                    void reply(entry, answer);
+                    void reply(entry, answer, true);
                   }}
                 >
                   <label for="task-answer" class="visually-hidden">Answer {i + 1}</label>
@@ -337,7 +338,7 @@ async function reply(entry: BoardEntry, text: string): Promise<void> {
                       }
                       if (event.code === "Enter" && !event.shiftKey && !event.isComposing) {
                         event.preventDefault();
-                        if (answer.trim()) void reply(entry, answer);
+                        if (answer.trim()) void reply(entry, answer, true);
                       }
                     }}
                   ></textarea>

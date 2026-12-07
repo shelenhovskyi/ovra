@@ -7,6 +7,7 @@
 import { describeTool } from "../approvals/describe";
 import type { Activity, AgentMessage, AgentStatus, ToolCall, ToolKind } from "../lib/protocol";
 import type { IconName } from "../shell/icons";
+import { ANSWER_IN_MESSAGE } from "./context.svelte";
 
 type ToolUse = Extract<AgentMessage, { kind: "tool_use" }>;
 type ToolResult = Extract<AgentMessage, { kind: "tool_result" }>;
@@ -367,7 +368,10 @@ export function entries(messages: AgentMessage[]): Entry[] {
     const last = out.at(-1);
     if (item.kind === "message" && item.message.kind === "user_text" && item.message.from === "ovra") {
       const message = item.message;
-      const board = message.text.includes(BOARD_HEADER) ? boardEntries(message.text) : [];
+      // An answer that only says it went as the person's message: that message shows it, never these words.
+      const raw = message.text.includes(BOARD_HEADER) ? boardEntries(message.text) : [];
+      const board = raw.filter((e) => !(personAnswer(e) && e.body.trim() === ANSWER_IN_MESSAGE));
+      if (raw.length > 0 && board.length === 0) continue;
       const answers = board.filter(personAnswer);
       // A delivery that only brings the person's answers needs no note: the answers say it.
       if (answers.length === 0 || answers.length < board.length) {

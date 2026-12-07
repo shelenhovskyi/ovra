@@ -101,7 +101,9 @@ async function send(touched = false): Promise<void> {
   try {
     for (const answer of answers) {
       // The board carries words only: an answer with files goes to the task's lead as the person's message, first.
-      const withFiles = answer.lead
+      // Only the person's own words carry the field's files: a picked option goes alone.
+      const withFiles =
+        answer.lead && words.get(answer.key)?.trim()
         ? await sendAnswerFiles(transport, `answer:${answer.key}`, answer.lead, answer.text)
         : false;
       await boards.answer(answer.task, answer.question, withFiles ? ANSWER_IN_MESSAGE : answer.text);

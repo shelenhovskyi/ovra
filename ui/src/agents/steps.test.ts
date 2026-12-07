@@ -448,6 +448,19 @@ it("shows the person's answer on the board as their words under the question, an
   });
 });
 
+it("never shows the answer that only points at the person's message: the message says it", () => {
+  const shown = bursts(
+    entries([
+      { kind: "assistant_text", text: "Push develop?" },
+      { kind: "user_text", from: "person", text: "Not yet" },
+      ovra(
+        'New on your task\'s board.\n<board-entry id="b6" author="person" kind="answer" question="b4">\nMy answer, with the files it names, is in my message.\n</board-entry>\n',
+      ),
+    ]),
+  );
+  expect(shown.map((e) => e.kind)).toEqual(["message", "message"]);
+});
+
 it("says nothing in the past tense of a step that waits for its answer, and counts no lines for it", () => {
   const steps: Step[] = [
     { use: use("x1", "Bash", { command: "ls -la" }) as Step["use"], result: result("x1") as Step["result"] },
