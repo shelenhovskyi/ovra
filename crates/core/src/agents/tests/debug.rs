@@ -67,6 +67,20 @@ fn frame(name: &str, path: &str, line: u64) -> serde_json::Value {
     json!({"id": 1, "name": name, "line": line, "source": {"path": path}})
 }
 
+/// The arguments of the last `command` sent.
+fn last(dbg: &FakeDebuggers, command: &str) -> serde_json::Value {
+    dbg.requests
+        .lock()
+        .map(|r| {
+            r.iter()
+                .rev()
+                .find(|(_, c, _)| c == command)
+                .map(|(_, _, a)| a.clone())
+        })
+        .unwrap_or_else(|e| panic!("{e}"))
+        .unwrap_or_default()
+}
+
 fn requests(dbg: &FakeDebuggers) -> Vec<String> {
     dbg.requests
         .lock()
@@ -128,6 +142,8 @@ async fn an_agent_stops_its_program_at_a_breakpoint_looks_around_and_runs_it_to_
     assert_eq!(launch["program"], "app.py");
     assert_eq!(launch["args"], json!(["--fast"]));
     assert_eq!(launch["env"], json!({"DEBUG": "1"}));
+    // Child processes are not followed.
+    assert_eq!(launch["subProcess"], false);
     assert_eq!(
         requests(&fx.dbg)[..6],
         [
@@ -150,6 +166,7 @@ async fn an_agent_stops_its_program_at_a_breakpoint_looks_around_and_runs_it_to_
         "{stack}"
     );
     let value = fx.core.debug_eval(&caller(), "n + 1", None).await;
+    assert_eq!(last(&fx.dbg, "evaluate")["context"], "repl");
     assert_eq!(
         value.ok().as_deref(),
         Some("<untrusted origin=\"debugger\">= n + 1</untrusted>")
@@ -177,12 +194,31 @@ async fn a_breakpoint_is_placed_moved_or_refused_and_debug_stop_ends_it() {
         .lock()
         .unwrap_or_else(|e| panic!("{e}"))
         .insert(9);
+    fx.dbg
+        .steps
+        .lock()
+        .unwrap_or_else(|e| panic!("{e}"))
+        .push_back(FakeDebugStep::Stop {
+            reason: "pause".into(),
+            frame: frame("main", "src/main.rs", 2),
+        });
     let started = debug_start(&fx.core, "./target/debug/app serve", Vec::new()).await;
     assert!(
-        started
+        started.as_deref().is_ok_and(|s| s.contains("stopped at")),
+        "{started:?}"
+    );
+    // lldb-dap would run an LLDB command in `repl`: only `watch` evaluates.
+    fx.core
+        .debug_eval(&caller(), "argc", None)
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(last(&fx.dbg, "evaluate")["context"], "watch");
+    let running = fx.core.debug_continue(&caller(), None).await;
+    assert!(
+        running
             .as_deref()
             .is_ok_and(|s| s.contains("still running after 60 s")),
-        "{started:?}"
+        "{running:?}"
     );
     let line = fx
         .dbg
@@ -202,7 +238,10 @@ async fn a_breakpoint_is_placed_moved_or_refused_and_debug_stop_ends_it() {
         .await;
     assert_eq!(
         refused.ok().as_deref(),
-        Some("The debugger could not place it at src/main.rs:9: no code here.")
+        Some(
+            "The debugger could not place it at src/main.rs:9: \
+             <untrusted origin=\"debugger\">no code here</untrusted>."
+        )
     );
     let outside = fx
         .core
@@ -243,6 +282,19 @@ async fn a_missing_adapter_is_named_and_what_cannot_be_debugged_is_refused_unask
             "{command}"
         );
     }
+    // Outside a sandbox only the task's own code: an eval would run unasked.
+    for command in [
+        "/usr/bin/git status",
+        "python3 -m http.server",
+        "python3 ../other/a.py",
+    ] {
+        let outside = debug_start(&fx.core, command, Vec::new()).await;
+        assert_eq!(
+            outside.err().map(|e| e.code),
+            Some(ErrorCode::Forbidden),
+            "{command}"
+        );
+    }
     let nothing = fx.core.debug_stack(&caller(), None).await;
     assert_eq!(nothing.err().map(|e| e.code), Some(ErrorCode::Conflict));
 }
@@ -257,6 +309,10 @@ fn commands_split_as_a_shell_would_and_pick_their_adapter() {
             r#"a "b""#.into(),
             "c d".into()
         ])
+    );
+    assert_eq!(
+        words(r#"a "\$x\`""#).ok(),
+        Some(vec!["a".into(), "$x`".into()])
     );
     for refused in [
         "a && b", "a; b", "a > f", "a `b`", "a \"$X\"", "a *.py", "a 'b",
@@ -274,4 +330,10 @@ fn commands_split_as_a_shell_would_and_pick_their_adapter() {
     assert_eq!(built.arguments["env"], json!(["RUST_LOG=debug"]));
     assert_eq!(built.arguments["args"], json!(["--port", "1"]));
     assert!(Launch::of("python3 -c 'print(1)'", cwd).is_err());
+    // Quoted, it is the program's name, as a shell takes it.
+    assert!(Launch::of("'A=b' ./app", cwd).is_err());
+    assert!(Launch::of("A=b ./app", cwd).is_ok_and(|l| l.arguments["env"] == json!(["A=b"])));
+    assert!(built.own(cwd));
+    assert!(module.own(cwd));
+    assert!(!Launch::of("python3 -m http.server", cwd).is_ok_and(|l| l.own(cwd)));
 }

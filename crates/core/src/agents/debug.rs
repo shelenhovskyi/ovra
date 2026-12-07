@@ -33,6 +33,8 @@ const OUTPUT_KEPT: usize = 4_000;
 /// How many frames and locals `debug_stack` gives.
 const FRAMES: u64 = 20;
 const LOCALS: usize = 30;
+/// The longest breakpoint file, as `tools.json` says.
+const MAX_FILE: usize = 1_000;
 /// The most breakpoints one session places.
 const MAX_BREAKPOINTS: usize = 64;
 
@@ -81,8 +83,12 @@ pub(crate) struct Launch {
 impl Launch {
     /// The launch for `command` run in `cwd`, or why it cannot be debugged.
     pub(crate) fn of(command: &str, cwd: &Path) -> std::result::Result<Self, String> {
-        let words = words(command)?;
-        let at = words.iter().take_while(|w| is_assignment(w)).count();
+        let split = split(command)?;
+        let at = split
+            .iter()
+            .take_while(|(w, unquoted)| *unquoted && is_assignment(w))
+            .count();
+        let words: Vec<String> = split.into_iter().map(|(w, _)| w).collect();
         let env: Vec<(String, String)> = words[..at]
             .iter()
             .filter_map(|w| w.split_once('='))
@@ -108,6 +114,7 @@ impl Launch {
                 "console": "internalConsole",
                 "redirectOutput": true,
                 "justMyCode": true,
+                "subProcess": false,
                 "stopOnEntry": false,
             });
             arguments[target.0] = Value::from(target.1);
@@ -156,6 +163,31 @@ impl Launch {
     }
 }
 
+impl Launch {
+    /// Whether it runs the task's own code: a script or program in `cwd`
+    /// (by its words, `..` taken as written), or pytest. Outside a sandbox
+    /// only that is debugged, as `debug_eval` then runs code unasked.
+    pub(crate) fn own(&self, cwd: &Path) -> bool {
+        if let Some(module) = self.arguments["module"].as_str() {
+            return module == "pytest";
+        }
+        let Some(program) = self.arguments["program"].as_str() else {
+            return false;
+        };
+        let mut path = PathBuf::new();
+        for part in cwd.join(program).components() {
+            match part {
+                Component::ParentDir => {
+                    path.pop();
+                }
+                Component::CurDir => {}
+                other => path.push(other),
+            }
+        }
+        path.starts_with(cwd) && path != cwd
+    }
+}
+
 fn is_python(name: &str) -> bool {
     name.strip_prefix("python")
         .is_some_and(|v| v.chars().all(|c| c.is_ascii_digit() || c == '.'))
@@ -171,17 +203,29 @@ fn is_assignment(word: &str) -> bool {
 
 /// The command's words as a shell splits them, for one program: quotes
 /// and backslashes are read, anything else a shell would act on is refused.
+#[cfg(test)]
 pub(crate) fn words(command: &str) -> std::result::Result<Vec<String>, String> {
+    Ok(split(command)?.into_iter().map(|(w, _)| w).collect())
+}
+
+/// [`words`], each with whether a shell would take it as `NAME=value`: its
+/// first `=` comes before any quote or backslash.
+fn split(command: &str) -> std::result::Result<Vec<(String, bool)>, String> {
     const REFUSED: &str = "debug_start launches one program: no pipes, `&&`, `;`, \
                            redirections, `$`, globs or backquotes";
     let mut words = Vec::new();
     let mut word = String::new();
     let mut has = false;
+    // No quote or backslash yet in this word; and whether its first `=`
+    // came while that held.
+    let mut plain = true;
+    let mut assign: Option<bool> = None;
     let mut chars = command.trim().chars();
     while let Some(c) = chars.next() {
         match c {
             '\'' => {
                 has = true;
+                plain = false;
                 loop {
                     match chars.next() {
                         Some('\'') => break,
@@ -192,11 +236,13 @@ pub(crate) fn words(command: &str) -> std::result::Result<Vec<String>, String> {
             }
             '"' => {
                 has = true;
+                plain = false;
                 loop {
                     match chars.next() {
                         Some('"') => break,
                         Some('\\') => match chars.next() {
-                            Some(c @ ('"' | '\\')) => word.push(c),
+                            Some(c @ ('"' | '\\' | '$' | '`')) => word.push(c),
+                            Some('\n') => {}
                             Some(c) => {
                                 word.push('\\');
                                 word.push(c);
@@ -213,25 +259,31 @@ pub(crate) fn words(command: &str) -> std::result::Result<Vec<String>, String> {
                 Some('\n') | None => return Err(REFUSED.to_owned()),
                 Some(c) => {
                     has = true;
+                    plain = false;
                     word.push(c);
                 }
             },
             ' ' | '\t' => {
                 if has {
-                    words.push(std::mem::take(&mut word));
+                    words.push((std::mem::take(&mut word), assign == Some(true)));
                     has = false;
+                    plain = true;
+                    assign = None;
                 }
             }
             '|' | '&' | ';' | '<' | '>' | '$' | '`' | '\n' | '*' | '?' | '[' | '(' | ')' | '{'
             | '}' | '~' | '#' => return Err(REFUSED.to_owned()),
             c => {
                 has = true;
+                if c == '=' && assign.is_none() {
+                    assign = Some(plain);
+                }
                 word.push(c);
             }
         }
     }
     if has {
-        words.push(word);
+        words.push((word, assign == Some(true)));
     }
     Ok(words)
 }
@@ -394,15 +446,26 @@ impl Core {
         if breakpoints.len() > MAX_BREAKPOINTS {
             return Err(bad("too many breakpoints"));
         }
+        for (file, _, condition) in breakpoints {
+            sizes(file, condition.as_deref())?;
+        }
         // Checked before anything is asked: the person never sees a command
         // that cannot be debugged.
         let adapter = Launch::of(command.trim(), Path::new("/")).map_err(|why| bad(&why))?;
         // Decided as the command itself; the adapter is what runs it.
-        let (line, _host) = self
+        let (line, _host, boxed) = self
             .agent_command_as(caller, command, description, false, Some(&adapter.runs))
             .await?;
         let cwd = line.cwd.clone();
         let launch = Launch::of(command.trim(), &cwd).map_err(|why| bad(&why))?;
+        // Outside a sandbox `debug_eval` and conditions run code no rule
+        // sees: only the task's own code is debugged there.
+        if !boxed && !launch.own(&cwd) {
+            return Err(forbidden(
+                "outside a sandbox debug_start debugs only a script or program in your folder, \
+                 or pytest",
+            ));
+        }
         let mut placed: BTreeMap<PathBuf, Vec<Breakpoint>> = BTreeMap::new();
         for (file, line, condition) in breakpoints {
             placed
@@ -415,11 +478,11 @@ impl Core {
         }
         self.debug_end(&caller.session).await;
         let (changes, mut seen) = watch::channel(0);
-        let id = {
+        let (id, old) = {
             let mut state = self.debug_state().lock();
             state.last += 1;
             let id = format!("ovra-debug-{}", state.last);
-            state.by_session.insert(
+            let old = state.by_session.insert(
                 caller.session.clone(),
                 Debugging {
                     id: id.clone(),
@@ -433,8 +496,12 @@ impl Core {
                     changes,
                 },
             );
-            id
+            (id, old)
         };
+        // Another start of the same session won the race: its adapter ends.
+        if let Some(old) = old {
+            self.debuggers().stop(&old.id);
+        }
         let sink = Arc::new(Sink {
             core: self.clone(),
             session: caller.session.clone(),
@@ -444,6 +511,16 @@ impl Core {
         if let Err(e) = debuggers.start(&id, line, sink) {
             self.debug_state().lock().by_session.remove(&caller.session);
             return Err(e);
+        }
+        // The session stopped while the person was asked: it does not stay.
+        // Checked after the insert, so a stop from now on ends it itself.
+        let live = self
+            .sessions()
+            .find(&caller.session, |s| !s.stopping() && !s.status().is_ended())
+            .unwrap_or(false);
+        if !live {
+            session_stopped(self, &caller.session);
+            return Err(conflict("the session is not running"));
         }
         let setup = async {
             self.ask(
@@ -500,6 +577,7 @@ impl Core {
         condition: Option<String>,
         remove: bool,
     ) -> Result<String> {
+        sizes(file, condition.as_deref())?;
         let (id, path, lines) = {
             let mut state = self.debug_state().lock();
             let d = running(&mut state, &caller.session)?;
@@ -530,7 +608,10 @@ impl Core {
                 "The debugger could not place it at {file}:{line}{}.",
                 b["message"]
                     .as_str()
-                    .map(|m| format!(": {}", cut(m, MAX_VALUE)))
+                    .map(|m| format!(
+                        ": {}",
+                        crate::untrusted::untrusted("debugger", &cut(m, MAX_VALUE))
+                    ))
                     .unwrap_or_default()
             ),
             Some(b) => match b["line"].as_u64() {
@@ -618,6 +699,18 @@ impl Core {
             return Err(bad("the expression is empty or too long"));
         }
         let (id, stopped, _) = self.stopped(&caller.session)?;
+        // lldb-dap takes LLDB commands in the `repl` context: `watch` only
+        // evaluates in the program.
+        let context = match self
+            .debug_state()
+            .lock()
+            .by_session
+            .get(&caller.session)
+            .map(|d| d.adapter)
+        {
+            Some(Adapter::Debugpy) => "repl",
+            _ => "watch",
+        };
         let frames = self.frames(&id, stopped.thread).await?;
         let frame_id = frames
             .get(frame.unwrap_or(0))
@@ -627,7 +720,7 @@ impl Core {
             .ask(
                 &id,
                 "evaluate",
-                json!({"expression": expression, "frameId": frame_id, "context": "repl"}),
+                json!({"expression": expression, "frameId": frame_id, "context": context}),
                 ASK,
             )
             .await?;
@@ -676,9 +769,19 @@ impl Core {
         arguments: Value,
         wait: Duration,
     ) -> Result<Value> {
-        tokio::time::timeout(wait, self.debuggers().request(id, command, arguments))
+        let answer = tokio::time::timeout(wait, self.debuggers().request(id, command, arguments))
             .await
-            .map_err(|_| unavailable(&format!("the debugger did not answer `{command}` in time")))?
+            .map_err(|_| {
+                unavailable(&format!("the debugger did not answer `{command}` in time"))
+            })?;
+        // What the adapter says of a refusal can be the program's words.
+        answer.map_err(|e| match e.code {
+            ErrorCode::BadRequest => bad(&crate::untrusted::untrusted(
+                "debugger",
+                &cut(&e.message, MAX_EVAL),
+            )),
+            _ => e,
+        })
     }
 
     /// Sets `file`'s breakpoints to `lines`: what the adapter says of each.
@@ -932,6 +1035,18 @@ fn keep_end(kept: &mut String, more: &str) {
     if kept.len() > OUTPUT_KEPT * 2 {
         *kept = tail(kept, OUTPUT_KEPT);
     }
+}
+
+/// A breakpoint's file and condition within their limits.
+fn sizes(file: &str, condition: Option<&str>) -> Result<()> {
+    if file.len() > MAX_FILE || condition.is_some_and(|c| c.len() > MAX_EVAL) {
+        return Err(bad("the file or condition is too long"));
+    }
+    Ok(())
+}
+
+fn forbidden(message: &str) -> ProtocolError {
+    ProtocolError::new(ErrorCode::Forbidden, message)
 }
 
 fn bad(message: &str) -> ProtocolError {

@@ -10,6 +10,13 @@ use std::sync::OnceLock;
 
 static LOGIN: OnceLock<OsString> = OnceLock::new();
 
+/// What of Ovra's environment an agent's command keeps (long runs, debug
+/// adapters): no more than it needs to run, never Ovra's own variables.
+/// The line's own variables (the sandbox's) apply after these.
+pub const KEPT_ENV: [&str; 8] = [
+    "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR",
+];
+
 /// Sets the login shell's `PATH` for the rest of the process. Only the
 /// first call counts.
 pub fn set_login(path: OsString) {

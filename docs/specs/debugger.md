@@ -59,14 +59,24 @@ js-debug (a TCP server the person rarely has).
   sandboxed session the adapter and the program run inside it; without a
   sandbox they run as the agent's Bash would (owner's principle, works
   without the sandbox).
-- `debug_eval` runs code inside the program the agent itself launched:
-  the same reach that program already has, so it is not asked again.
+- `debug_eval` and breakpoint conditions run code inside the program the
+  agent itself launched, and are not asked again. In a sandbox that code
+  stays in the sandbox. Outside one no rule would see it, so there only
+  the task's own code is debugged: a script or built program inside the
+  session's folder, or pytest; `/usr/bin/...` or `python -m <module>` is
+  refused after the decision, with a sentence.
+- lldb-dap reads LLDB commands (`platform shell`, `script`) in the `repl`
+  context, so its expressions go in the `watch` context, which only
+  evaluates in the program; debugpy's go in `repl`.
+- The adapter gets the environment an agent's long run gets
+  (`child_path::KEPT_ENV`, the login `PATH`, the sandbox's own), never
+  Ovra's own variables.
 - Attaching to a process Ovra did not start (`attach`, a pid) is not
   offered: it could reach the person's own programs, and needs root on a
   Mac.
 - Reverse requests from the adapter: `runInTerminal` and
   `startDebugging` are refused (the program's output goes to the debug
-  console, kept like a long run's log; child processes are not followed).
+  console; child processes are not followed, `subProcess: false`).
 - Values, frame names and the program's output are untrusted data in the
   answers, cut to size.
 

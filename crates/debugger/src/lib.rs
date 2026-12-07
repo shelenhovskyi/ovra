@@ -20,6 +20,8 @@ use tokio::sync::oneshot;
 const MAX_MESSAGE: usize = 64 << 20;
 /// What is kept of an adapter's stderr for its end.
 const STDERR_KEPT: usize = 4 << 10;
+/// The longest header line; a longer one ends the session.
+const MAX_HEADER: u64 = 1 << 10;
 
 /// The adapters running now, by debug session id.
 #[derive(Debug, Default)]
@@ -40,7 +42,9 @@ struct Session {
     stdin: Mutex<ChildStdin>,
     seq: AtomicI64,
     waiting: Mutex<Waiting>,
-    child: Mutex<Child>,
+    /// The adapter, and whether it was reaped: then its pid (and group)
+    /// may be another process's.
+    child: Mutex<(Child, bool)>,
 }
 
 impl Session {
@@ -66,7 +70,18 @@ impl Debuggers for Adapters {
             .current_dir(&line.cwd)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+            .stderr(Stdio::piped())
+            .env_clear();
+        for name in ovra_core::child_path::KEPT_ENV {
+            if let Some(value) = std::env::var_os(name) {
+                command.env(name, value);
+            }
+        }
+        let path = match ovra_core::child_path::login() {
+            Some(path) => path.to_owned(),
+            None => ovra_core::child_path::absolute(std::env::var_os("PATH")),
+        };
+        command.env("PATH", path);
         for (name, value) in &line.env {
             match value {
                 Some(value) => command.env(name, value),
@@ -95,9 +110,10 @@ impl Debuggers for Adapters {
             stdin: Mutex::new(stdin),
             seq: AtomicI64::new(0),
             waiting: Mutex::new(HashMap::new()),
-            child: Mutex::new(child),
+            child: Mutex::new((child, false)),
         });
-        if let Some(old) = lock(&self.sessions).insert(id.to_owned(), session.clone()) {
+        let old = lock(&self.sessions).insert(id.to_owned(), session.clone());
+        if let Some(old) = old {
             kill(&old);
         }
         let errors = std::thread::spawn(move || keep_end(stderr));
@@ -118,7 +134,11 @@ impl Debuggers for Adapters {
                 let _ = waiter.send(Err(ended_err()));
             }
             kill(&session);
-            let _ = lock(&session.child).wait();
+            {
+                let mut child = lock(&session.child);
+                let _ = child.0.wait();
+                child.1 = true;
+            }
             sink.ended(errors.join().unwrap_or_default());
         });
         Ok(())
@@ -210,6 +230,10 @@ fn handle(session: &Session, sink: &dyn DebugSink, message: Value) {
 /// no group.
 fn kill(session: &Session) {
     let mut child = lock(&session.child);
+    let (child, reaped) = &mut *child;
+    if *reaped {
+        return;
+    }
     if !kill_group(child.id()) {
         let _ = child.kill();
     }
@@ -269,7 +293,12 @@ fn read_message(from: &mut impl BufRead) -> std::io::Result<Option<Value>> {
     let mut length: Option<usize> = None;
     loop {
         let mut header = String::new();
-        if from.read_line(&mut header)? == 0 {
+        let read = from.by_ref().take(MAX_HEADER).read_line(&mut header)?;
+        if read == 0 {
+            return Ok(None);
+        }
+        // Cut off by the limit: no adapter writes such a header.
+        if !header.ends_with('\n') {
             return Ok(None);
         }
         let header = header.trim_end_matches(['\r', '\n']);
