@@ -22,8 +22,9 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { projectTitle } from "../shell/open-projects.svelte";
 import ProjectMark from "../shell/ProjectMark.svelte";
-import ProjectName from "../shell/ProjectName.svelte";
+import { shortPath } from "../tree/start";
 import { doneRows } from "./done-rows.svelte";
+import { folderOf } from "./folder";
 import { type Arrangement, arrange, foldDone, nest, type Place, placeOf, toEarlier } from "./groups";
 import Row from "./Row.svelte";
 import { urgent } from "./urgent";
@@ -213,7 +214,7 @@ $effect(() => {
         data-row="coordinator:{project.id}"
         aria-current={coordinator?.open ? "page" : undefined}
         tabindex={coordinator?.open || (stop === null && workspace.project?.id === project.id) ? 0 : -1}
-        title="Open the {projectTitle(project)} Coordinator"
+        title="Open the {projectTitle(project)} Coordinator\n{shortPath(project.root)}"
         onclick={() => oncoordinator?.()}
         oncontextmenu={(event) => onheadmenu(event)}
       >
@@ -221,9 +222,10 @@ $effect(() => {
           ><ProjectMark {project} /><span class="mini" aria-hidden="true"><Icon name="network" small /></span></span
         >
         <span class="two">
-          <span class="name"><ProjectName {project} /></span>
+          <span class="name">{project.name}</span>
+          <!-- Where it lives: the folder it sits in (owner, 2026-12-07, variant A, the name only); "Coordinator" is the mark's icon and the tooltip. -->
           <span class="sub" class:fresh={coordinator?.fresh}
-            >Coordinator{#if coordinator?.text}<span class="status">{` · ${coordinator.text}`}</span>{/if}</span
+            >{folderOf(project.root)}{#if coordinator?.text}<span class="status">{` · ${coordinator.text}`}</span>{/if}</span
           >
         </span>
         {#if folded && top}

@@ -23,7 +23,8 @@ does not see what waits in the others until they open the menu.
 2. **A block** has a head that opens the project's Coordinator: the
    project's mark (two letters in the project's own colour) with the
    Coordinator's icon on it, its name cut with "…" when long, and under it
-   "Coordinator", followed by what is new there (" · 2 new replies"). Beside
+   the name of the folder it sits in (owner, 2026-12-07; the whole path in
+   the tooltip), followed by what is new there (" · 2 new replies"). Beside
    it a ⋯ menu with Fold or Unfold and Close project, and a chevron that
    alone folds the block. Under the head, the project's tasks as rows,
    exactly as the list draws them today (Needs you first, stable order,

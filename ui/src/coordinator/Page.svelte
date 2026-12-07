@@ -46,8 +46,6 @@ import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
-import { projectTitle } from "../shell/open-projects.svelte";
-import ProjectName from "../shell/ProjectName.svelte";
 import CommandRuns from "../task/CommandRuns.svelte";
 import { taskCommands } from "../task/commands.svelte";
 import { peeking, peeks } from "../viewers/peek.svelte";
@@ -633,11 +631,8 @@ export function focus(): void {
   <MemoryPage {project} />
 {:else if project}
   {@const decides = threads.decides(project.id)}
-  <Centre label="{projectTitle(project)} Coordinator" place="coordinator:{project?.id ?? ''}">
-    {#snippet title()}
-      <!-- As its list row says it: the project's name, then "Coordinator", quiet (owner, 2026-12-07: the page lost its name). -->
-      <span class="page-name"><ProjectName {project} /> <span class="role">Coordinator</span></span>
-    {/snippet}
+  <!-- Its title shows again (owner, 2026-12-07); the top bar names the project. -->
+  <Centre label="Coordinator" place="coordinator:{project?.id ?? ''}">
     {#snippet actions()}
       <!-- How much it decides alone (ADR 0028), only when it is not Balanced: it opens the setup page. -->
       {#if decides !== "balanced"}
@@ -1018,18 +1013,6 @@ export function focus(): void {
   }
   .waits-now > p {
     margin: 0;
-  }
-  .page-name {
-    display: inline-flex;
-    gap: var(--sp-2);
-    align-items: baseline;
-    min-width: 0;
-    max-width: 100%;
-  }
-  .role {
-    flex: none;
-    color: var(--text-2);
-    font-weight: 400;
   }
   .more {
     position: relative;

@@ -43,9 +43,9 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   await settle();
   // An opened project leaves the focus nowhere: the box takes it, so typing goes there.
   expect(document.activeElement?.id).toBe("coordinator-dock");
-  // The page names itself as its list row does: the project, then "Coordinator".
+  // The page names itself; the top bar names the project.
   const title = target.querySelector("[data-testid=centre] h2");
-  expect(title?.textContent?.replace(/\s+/g, " ").trim()).toBe("demo Coordinator");
+  expect(title?.textContent?.trim()).toBe("Coordinator");
   expect(title?.classList.contains("visually-hidden")).toBe(false);
 
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Add a health check endpoint");

@@ -193,8 +193,8 @@ it("leaves a stopped task for Earlier tasks once the Coordinator started it agai
 it("shows each open project as a block, folds one to its glyph, and opens another's task in its project", async () => {
   localStorage.clear();
   const core = new FakeAgentCore();
-  const shop = { id: "p1", name: "shop", root: "/shop", last_opened_ms: null, trusted: false };
-  const ios = { id: "p2", name: "spark-ios", root: "/spark-ios", last_opened_ms: null, trusted: false };
+  const shop = { id: "p1", name: "shop", root: "/Users/h/Projects/shop", last_opened_ms: null, trusted: false };
+  const ios = { id: "p2", name: "spark-ios", root: "/Users/h/apps/spark-ios", last_opened_ms: null, trusted: false };
   core.projects.push(shop, ios);
   core.addSession("p1", "Fix the login form", { state: "working" });
   core.addSession("p2", "Add share sheet", { state: "waiting_for_approval" });
@@ -222,8 +222,8 @@ it("shows each open project as a block, folds one to its glyph, and opens anothe
   expect(text("[data-row] .title")).toEqual(["Fix the login form", "Add share sheet", "Set up the tasks"]);
   // A block's rows run on without a gap after the warm ones: no heading there to close.
   expect(target.querySelector('[data-project="p2"] .gap')).toBeNull();
-  // The window's project's Coordinator says what is new there.
-  expect(text(".head .sub")).toEqual(["Coordinator · 2 new replies", "Coordinator"]);
+  // Each head says the folder the project sits in; the window's project's Coordinator says what is new there.
+  expect(text(".head .sub")).toEqual(["Projects · 2 new replies", "apps"]);
   expect(target.querySelector('[data-row="coordinator"]')).toBeNull();
 
   // Folded: the head alone, with the glyph of what waits there.
