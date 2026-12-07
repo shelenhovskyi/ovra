@@ -1,8 +1,10 @@
 <script lang="ts">
 // The task sheet's Preview tab (docs/specs/redesign-board.md, T6): the dev
-// servers that run for the task, each one press from its page, and the
-// pages of the task's browser as tabs over the page itself. The sheet shows
-// the tab only while there is something to show (tabs.ts).
+// servers that run for the task, each one press from its page, the pages of
+// the task's browser as tabs over the page itself, and the task's own web
+// pages (`.html` it made or changed), shown without a server (`servers.page`)
+// and reloaded when their folder changes. The sheet shows the tab only while
+// there is something to show (tabs.ts).
 
 import { untrack } from "svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
@@ -11,16 +13,20 @@ import type { PageId, SessionInfo } from "../lib/protocol";
 import type { ServerInfo } from "../lib/protocol/servers";
 import { useOvra } from "../shell/context";
 import HostFrame from "./HostFrame.svelte";
-import { previewWish, takeWish } from "./preview-wish.svelte";
+import type { TaskPage } from "./pages";
+import { pageWish, previewWish, takePage, takeWish } from "./preview-wish.svelte";
 import { PublicLinks } from "./public-links.svelte";
 
 let {
   session,
   servers,
+  pages: taskPages = [],
   onsetup,
 }: {
   session: SessionInfo;
   servers: ServerInfo[];
+  /** The task's own web pages (pages.ts), shown without a server. */
+  pages?: TaskPage[];
   /** Goes where the project's dev servers are set up; without it, no button. */
   onsetup?: () => void;
 } = $props();
@@ -33,30 +39,64 @@ let chosen = $state<PageId | null>(null);
 /** The server shown in a frame: one that runs on the host, without a sandbox (`host_url`). */
 let framed = $state<string | null>(null);
 let error = $state<string | null>(null);
+/** The task's own page shown, at its address. */
+let sitePage = $state<(TaskPage & { url: string }) | null>(null);
 
 const pages = $derived(browsers.of(session.id));
 const page = $derived(pages.find((p) => p.id === chosen) ?? pages[0] ?? null);
 const frame = $derived(servers.find((s) => s.id === framed && s.host_url && s.status.state === "ready") ?? null);
 
-// The server asked for ("Open preview", or the agent's own ask), else the first ready one once, so opening
-// Preview shows the page without another press.
+// The page or server asked for ("Open preview", the agent's own ask, a file's "Open in Preview"), else the first
+// ready server once, else the task's first page once, so opening Preview shows something without another press.
 let shownFirst = false;
 $effect(() => {
   void previewWish.session;
+  void pageWish.session;
   const ready = servers.filter((s) => s.status.state === "ready");
   const first = ready[0];
-  if (!first) return;
+  const firstPage = taskPages[0];
   untrack(() => {
-    const wish = takeWish(session.id);
+    const asked = takePage(session.id);
+    if (asked) {
+      void showPage({ ...asked, work_dir: taskPages.find((p) => p.path === asked.path)?.work_dir ?? asked.work_dir });
+      shownFirst = true;
+      return;
+    }
+    if (!first && !firstPage) return;
+    const wish = first ? takeWish(session.id) : undefined;
     const wanted = wish === undefined ? undefined : (ready.find((s) => s.id === wish) ?? first);
     if (wanted) void show(wanted);
-    else if (!shownFirst && pages.length === 0 && !frame) void show(first);
+    else if (!shownFirst && pages.length === 0 && !frame && !sitePage) {
+      if (first) void show(first);
+      else if (firstPage) void showPage(firstPage);
+    }
     shownFirst = true;
   });
 });
 
+// A page whose copy was kept is in the project now: it shows from there.
+$effect(() => {
+  const now = sitePage && taskPages.find((p) => p.path === sitePage?.path);
+  if (now && sitePage && now.work_dir !== sitePage.work_dir) untrack(() => void showPage(now));
+});
+
+async function showPage(page: TaskPage): Promise<void> {
+  error = null;
+  try {
+    const answer = await transport.call({
+      method: "servers.page",
+      params: { project: session.project, work_dir: page.work_dir, path: page.path },
+    });
+    framed = null;
+    sitePage = { ...page, url: answer.data.url };
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  }
+}
+
 async function show(server: ServerInfo): Promise<void> {
   error = null;
+  sitePage = null;
   framed = server.host_url ? server.id : null;
   if (framed) return;
   const url = `http://localhost:${server.port}/`;
@@ -88,6 +128,22 @@ async function show(server: ServerInfo): Promise<void> {
       {/each}
     </ul>
   {/if}
+  {#if taskPages.length > 1 || (taskPages.length > 0 && servers.length > 0)}
+    <ul class="servers" aria-label="Task pages">
+      {#each taskPages as p (p.path)}
+        <li>
+          <span class="name" title={p.path}>{p.path.split("/").pop()}</span>
+          <button
+            type="button"
+            class="btn quiet sm"
+            aria-pressed={sitePage?.path === p.path}
+            aria-label="Show {p.path}"
+            onclick={() => void showPage(p)}>Show</button
+          >
+        </li>
+      {/each}
+    </ul>
+  {/if}
   {#if pages.length > 1}
     <div class="pages" role="tablist" aria-label="Pages">
       {#each pages as p (p.id)}
@@ -100,18 +156,21 @@ async function show(server: ServerInfo): Promise<void> {
           onclick={() => {
             chosen = p.id;
             framed = null;
+            sitePage = null;
           }}>{p.title || p.url}</button
         >
       {/each}
     </div>
   {/if}
   {#if error ?? links.error}<p class="error" role="alert">{error ?? links.error}</p>{/if}
-  {#if frame?.host_url}
-    {#key frame.id}<HostFrame server={frame} url={frame.host_url} />{/key}
+  {#if sitePage}
+    {#key sitePage.url}<HostFrame name={sitePage.path} url={sitePage.url} session={session.id} page={sitePage.path} />{/key}
+  {:else if frame?.host_url}
+    {#key frame.id}<HostFrame name={frame.name} url={frame.host_url} />{/key}
   {:else if page}
     {#key page.id}<PageView {page} />{/key}
-  {:else if servers.length > 0}
-    <p class="line">No page open yet. Show opens a server's page here.</p>
+  {:else if servers.length > 0 || taskPages.length > 0}
+    <p class="line">No page open yet. Show opens one here.</p>
   {:else}
     <div class="none" data-testid="preview-none">
       {#if onsetup}<button type="button" class="btn primary" onclick={onsetup}>Set up a dev server</button>

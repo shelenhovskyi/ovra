@@ -44,6 +44,7 @@ import { headerState } from "../task/header";
 import LiveLine from "../task/LiveLine.svelte";
 import { openTask } from "../task/open-task.svelte";
 import PreviewLine from "../task/PreviewLine.svelte";
+import { taskPages } from "../task/pages";
 import Steps from "../task/Steps.svelte";
 import { SheetFooter } from "../task/sheet-footer.svelte";
 import TaskMore from "../task/TaskMore.svelte";
@@ -202,6 +203,8 @@ $effect(() => {
   };
 });
 
+/** The web pages the task made, shown in Preview without a server. */
+const sitePages = $derived(taskPages([session, ...sessions.workers(session)], inbox.items));
 const more = $derived(
   info
     ? extraTabs({
@@ -209,6 +212,7 @@ const more = $derived(
         pages: browsers.of(info.id).length,
         servers: servers.unavailable ? null : (servers.list?.servers ?? []),
         terminal: info.terminal === true,
+        sites: sitePages.length,
       })
     : [],
 );
@@ -424,7 +428,14 @@ function show(tab: SideTab): void {
         {/key}
       {/if}
       {#if waits.box.kind !== "decision"}
-        <PreviewLine session={info} servers={servers.unavailable ? null : (servers.list?.servers ?? null)} />
+        <PreviewLine
+          session={info}
+          servers={servers.unavailable ? null : (servers.list?.servers ?? null)}
+          pages={sitePages}
+        />
+      {:else if sitePages.length > 0}
+        <!-- The pages it made, one press before Keep or Discard, as Try it for servers. -->
+        <PreviewLine session={info} servers={null} pages={sitePages} />
       {/if}
       {#key info.id}<AfterLine session={info} />{/key}
       <Footer bind:this={footerBox} {task} footer={waits} session={info} {agent} {review} {onlink} />

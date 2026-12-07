@@ -65,7 +65,9 @@ think.
   summary; each call is checked and logged as if made
   on its own.
 - **A light IDE beside it.** The side panel holds Changes, Files with an
-  editor and language servers, Terminal, Preview (Follow shows where the
+  editor and language servers, Terminal, Preview (a page a task made
+  shows there without a dev server and reloads as it changes; Point at
+  tells the agent which part to change; Follow shows where the
   agent clicks and types, as it does), Logs, Data (what agents
   ran on your databases, with Undo for snapshots) and Activity. Search,
   a git panel and the command palette are a shortcut away. Buttons in the

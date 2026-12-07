@@ -2,6 +2,7 @@ import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
+import { browserPicks } from "../browser/picks.svelte";
 import { change, review } from "../inbox/fake-review";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { listCommands } from "../keys/commands";
@@ -782,6 +783,69 @@ it("opens a server on this computer in a window of its own in the app, saying wh
   await tick();
   await tick();
   expect(target.querySelector("[data-testid=host-frame] [role=alert]")?.textContent).toContain("dev servers");
+  target.remove();
+});
+
+it("shows a page the task made without a server, from its copy, and Point at fills the reply box", async () => {
+  const calls: { method: string; params: Record<string, unknown> }[] = [];
+  const transport: Transport = {
+    call: ((request: { method: string; params: Record<string, unknown> }) => {
+      calls.push(request);
+      if (request.method === "servers.list")
+        return Promise.resolve({ data: { definitions: [], servers: [], error: null } });
+      if (request.method === "servers.page")
+        return Promise.resolve({ data: { url: `http://localhost:4100/tok/${request.params.path}` } });
+      return new Promise(() => {});
+    }) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  agentSessions(transport).byId.set("t8", {
+    id: "t8",
+    project: "p1",
+    title: "Slides",
+    mode: "isolated",
+    status: { state: "working" },
+  } as unknown as SessionInfo);
+  reviewInbox(transport).items = [
+    review("r8", {
+      session: "t8",
+      mode: "isolated",
+      files: [change("site/app.js"), change("site/index.html", { kind: "added" })],
+    }),
+  ];
+  const workspace = new Workspace();
+  workspace.openTask("t8");
+  workspace.setSide({ open: true, tab: "preview", scope: "task" });
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  for (let i = 0; i < 5; i++) await tick();
+  flushSync();
+  expect(calls.filter((c) => c.method === "servers.page").map((c) => c.params)).toEqual([
+    { project: "p1", work_dir: "t8", path: "site/index.html" },
+  ]);
+  const frame = target.querySelector<HTMLIFrameElement>("[data-testid=host-frame] iframe");
+  expect(frame?.getAttribute("src")).toBe("http://localhost:4100/tok/site/index.html");
+  expect(target.querySelector("[data-testid=preview-none]")).toBeNull();
+
+  const point = [...target.querySelectorAll<HTMLButtonElement>("[data-testid=host-frame] button")].find(
+    (b) => b.textContent === "Point at",
+  );
+  point?.click();
+  flushSync();
+  expect(point?.getAttribute("aria-pressed")).toBe("true");
+  // Only the frame's own page, from its own origin, is heard.
+  const picked = { ovra: "picked", pick: { selector: "section#s2 > h2", text: "How it works" } };
+  window.dispatchEvent(new MessageEvent("message", { data: picked, origin: "http://localhost:4100" }));
+  expect(browserPicks(transport).asks.has("t8")).toBe(false);
+  window.dispatchEvent(
+    new MessageEvent("message", { data: picked, origin: "http://localhost:4100", source: frame?.contentWindow }),
+  );
+  flushSync();
+  expect(browserPicks(transport).takeAsk("t8")).toBe(
+    'On the page site/index.html, this element: `section#s2 > h2` ("How it works")\n',
+  );
+  expect(point?.getAttribute("aria-pressed")).toBe("false");
   target.remove();
 });
 

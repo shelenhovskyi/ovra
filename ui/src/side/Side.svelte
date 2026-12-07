@@ -52,7 +52,9 @@ import type { Side, SideTab } from "../shell/workspace.svelte";
 import { showsTab } from "../simulator/model";
 import SimulatorPanel from "../simulator/SimulatorPanel.svelte";
 import Preview from "../task/Preview.svelte";
-import { shownServer } from "../task/preview-wish.svelte";
+import ProjectPreview from "../task/ProjectPreview.svelte";
+import { taskPages } from "../task/pages";
+import { shownPage, shownServer } from "../task/preview-wish.svelte";
 import { ownServers } from "../task/tabs";
 import AgentTerminalPane from "../terminal/AgentTerminalPane.svelte";
 import { agentTerminals } from "../terminal/agent-terminals.svelte";
@@ -324,7 +326,9 @@ let quiet = false;
 // what it shows, and the focus stays where it is.
 $effect(() =>
   transport.onEvent((event) => {
-    const patch = shownServer(event, workspace.project?.id ?? null, workspace.selected, workspace.side);
+    const open = workspace.project?.id ?? null;
+    const patch =
+      shownServer(event, open, workspace.selected, workspace.side) ?? shownPage(event, open, task, workspace.side);
     if (!patch?.open) return;
     quiet = true;
     set(patch);
@@ -807,10 +811,13 @@ $effect(() => {
         <div class="pad"><Preview
             session={info}
             servers={ownServers(info.id, servers.list?.servers ?? null)}
+            pages={taskPages(task, inbox.items)}
             onsetup={() => set({ scope: "project" })}
           /></div>
       {:else}
-        <div class="pad"><ServersPanel /></div>
+        <div class="pad">
+          {#if project}<ProjectPreview {project}><ServersPanel /></ProjectPreview>{:else}<ServersPanel />{/if}
+        </div>
       {/if}
     {:else if tab === "logs" && project}
       <div class="pad held"><Logs {project} session={scope === "task" ? (info?.id ?? null) : null} /></div>

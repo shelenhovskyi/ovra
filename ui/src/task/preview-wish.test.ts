@@ -1,6 +1,16 @@
 import { expect, it } from "vitest";
 import type { CoreEvent } from "../lib/protocol";
-import { previewWish, shownServer, takeWish, wantPreview } from "./preview-wish.svelte";
+import { Workspace } from "../shell/workspace.svelte";
+import {
+  openInPreview,
+  PROJECT,
+  previewWish,
+  shownPage,
+  shownServer,
+  takePage,
+  takeWish,
+  wantPreview,
+} from "./preview-wish.svelte";
 
 const show2 = (): CoreEvent => ({
   type: "orchestration.show",
@@ -42,4 +52,35 @@ it("opens an agent's server beside its task only while the person looks at that 
   expect(takeWish("t1")).toBe("srv2");
   wantPreview("t1", null);
   expect(takeWish("t1")).toBeNull();
+});
+
+it("opens an agent's page beside its task or a part of it once, and a person's page from any panel", () => {
+  const page = (session: string, path = "site/index.html"): CoreEvent => ({
+    type: "orchestration.show",
+    data: { project: "p1", target: { kind: "page", path, session } },
+  });
+  expect(shownPage(page("w9"), "p1", ["t1", "w1"], closed)).toBeNull();
+  expect(shownPage(page("w1", ".git/x.html"), "p1", ["t1", "w1"], closed)).toBeNull();
+  expect(shownPage(page("w1"), "p1", ["t1", "w1"], closed)).toEqual({
+    open: true,
+    tab: "preview",
+    scope: "task",
+    width: "side",
+  });
+  expect(takePage("w1")).toBeNull();
+  expect(takePage("t1")).toEqual({ path: "site/index.html", work_dir: "w1" });
+  expect(shownPage(page("w1"), "p1", ["t1", "w1"], closed)).toBeNull();
+
+  const workspace = new Workspace();
+  openInPreview(workspace, "t3", "a.html");
+  expect([workspace.selected, workspace.side.open, workspace.side.tab, workspace.side.scope]).toEqual([
+    "t3",
+    true,
+    "preview",
+    "task",
+  ]);
+  expect(takePage("t3")).toEqual({ path: "a.html", work_dir: null });
+  openInPreview(workspace, null, "docs/b.htm");
+  expect(workspace.side.scope).toBe("project");
+  expect(takePage(PROJECT)).toEqual({ path: "docs/b.htm", work_dir: null });
 });

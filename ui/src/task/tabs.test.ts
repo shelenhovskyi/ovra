@@ -19,4 +19,5 @@ it("shows Preview while the task has a page or a running server, and Terminal wh
   expect(extraTabs({ session: "s1", pages: 0, servers, terminal: false })).toEqual(["preview"]);
   expect(extraTabs({ session: "s2", pages: 0, servers, terminal: true })).toEqual(["terminal"]);
   expect(extraTabs({ session: "s2", pages: 1, servers: null, terminal: false })).toEqual(["preview"]);
+  expect(extraTabs({ session: "s2", pages: 0, servers: null, terminal: false, sites: 1 })).toEqual(["preview"]);
 });
