@@ -207,34 +207,33 @@ async fn handle(client: &mut impl Stream, shared: &Shared, session: &SessionNet)
     // Without consent the agent's own header goes as it is: a placeholder
     // at most, never a key.
     if let (Some(bound), false) = (&session.bound, secrets.is_empty()) {
-        let served = if !early.is_empty() || !rest.is_empty() {
+        let (served, refused) = if !early.is_empty() || !rest.is_empty() {
             // TLS must start after our answer; anything sooner is not TLS
             // the proxy can answer.
             let why = "wait for the CONNECT answer before TLS";
-            respond(client, 400, why)
-                .await
-                .and(Err(io::Error::other(why)))
+            (respond(client, 400, why).await, Some(why))
         } else {
             let answered = client
                 .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 .await;
             let (host, port) = (request.host.as_str(), request.port);
             let reporter = &session.reporter;
-            match answered {
+            let served = match answered {
                 Ok(()) => {
                     crate::inject::serve(client, server, host, port, secrets, bound, reporter).await
                 }
                 Err(e) => Err(e),
-            }
+            };
+            (served, None)
         };
         // A tunnel the proxy adds a key to: its host and time alone.
         let mut done = record(&request, started);
-        done.error = served.as_ref().err().map(ToString::to_string);
-        session.reporter.passed(done);
-        return match served {
-            Err(e) if e.to_string() == "wait for the CONNECT answer before TLS" => Ok(()),
-            other => other,
+        done.error = match refused {
+            Some(why) => Some(why.to_owned()),
+            None => served.as_ref().err().map(ToString::to_string),
         };
+        session.reporter.passed(done);
+        return served;
     }
     let (up, down) = (Tally::default(), Tally::default());
     let result = if request.connect {
@@ -818,5 +817,7 @@ mod status_tests {
         assert_eq!(status(b"HTTP/1.1 2000"), None);
         assert_eq!(status(b"SSH-2.0-OpenSSH"), None);
         assert_eq!(status(b""), None);
+        assert_eq!(status(b"HTTP/1.10 200"), None);
+        assert_eq!(status(b"HTTP/1.1x200"), None);
     }
 }

@@ -534,3 +534,29 @@ async fn app_reload_refuses_a_terminal_without_an_app_or_one_the_person_took() {
         Some(ErrorCode::BadRequest)
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_ended_sessions_requests_are_marked_to_go_and_kept_again_once_it_works() {
+    let fx = fx_with(
+        false,
+        None,
+        vec![vec![], vec![Step::Fail("the agent process exited")], vec![]],
+    )
+    .await;
+    let s1 = crate::protocol::agents::SessionId("s1".into());
+    let mut rx = fx.core.subscribe();
+    let send = json!({"method": "agents.send", "params": {"session": "s1", "text": "go on"}});
+    ok(&fx.core, send).await;
+    until(
+        &mut rx,
+        AgentStatus::Failed {
+            message: "the agent process exited".into(),
+        },
+    )
+    .await;
+    assert!(fx.core.net().ended(&s1));
+    let resume = json!({"method": "agents.resume", "params": {"session": "s1", "prompt": "again"}});
+    ok(&fx.core, resume).await;
+    until(&mut rx, AgentStatus::Working).await;
+    assert!(!fx.core.net().ended(&s1));
+}

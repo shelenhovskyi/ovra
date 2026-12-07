@@ -157,6 +157,11 @@ impl Net {
         inner.ended.insert(session.clone(), crate::agents::now_ms());
     }
 
+    #[cfg(test)]
+    pub(crate) fn ended(&self, session: &SessionId) -> bool {
+        self.lock().ended.contains_key(session)
+    }
+
     /// `session` works again: its requests are kept again.
     pub(crate) fn session_working(&self, session: &SessionId) {
         self.lock().ended.remove(session);
@@ -191,7 +196,7 @@ impl Net {
         let browser = core.browser_state();
         let mut entries = Vec::new();
         // Running ones seen before, up to where new ones start.
-        let mut from = oldest_pending.map_or(seen, |first| first - 1);
+        let mut from = oldest_pending.map_or(seen, |first| first.saturating_sub(1));
         while from < seen {
             let Ok(batch) = browser.network(page, from, BROWSER_BATCH) else {
                 break;

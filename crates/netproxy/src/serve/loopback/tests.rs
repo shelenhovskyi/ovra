@@ -54,6 +54,10 @@ enum Pod {
     NoUpgrade,
     /// The dial never finishes.
     Hang,
+    /// The dial fails.
+    Down,
+    /// Keeps the head, then closes without an answer.
+    Cut,
 }
 
 async fn head_of(stream: &mut (impl AsyncRead + Unpin)) -> String {
@@ -73,7 +77,8 @@ async fn pod(pod: Pod, mut theirs: DuplexStream, heads: Arc<Mutex<Vec<String>>>)
     let answer: &[u8] = match pod {
         Pod::Http => b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok",
         Pod::NoUpgrade => b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n",
-        Pod::Hang => unreachable!(),
+        Pod::Hang | Pod::Down => unreachable!(),
+        Pod::Cut => return,
         Pod::WebSocket => {
             lock(&heads).push(head);
             let _ = theirs
@@ -170,8 +175,15 @@ impl Proxy {
                 let heads = heads.clone();
                 dials.fetch_add(1, Ordering::SeqCst);
                 Box::pin(async move {
-                    if let Pod::Hang = kind {
-                        std::future::pending::<()>().await;
+                    match kind {
+                        Pod::Hang => std::future::pending::<()>().await,
+                        Pod::Down => {
+                            return Err(ovra_core::protocol::ProtocolError::new(
+                                ovra_core::protocol::ErrorCode::Unavailable,
+                                "the pod is gone",
+                            ));
+                        }
+                        _ => {}
                     }
                     let (ours, theirs) = duplex(4096);
                     tokio::spawn(pod(kind, theirs, heads));
@@ -179,6 +191,14 @@ impl Proxy {
                 })
             }),
         }
+    }
+
+    /// The first `n` rows reported as passed, once there are that many.
+    async fn rows(&self, n: usize) -> Vec<ovra_core::services::NetRecord> {
+        while lock(&self.passed).len() < n {
+            tokio::task::yield_now().await;
+        }
+        lock(&self.passed).clone()
     }
 
     fn set(&self, list: Vec<LoopbackGrant>) {
@@ -460,6 +480,52 @@ async fn revoking_a_grant_ends_its_open_websocket() {
     let mut rest = Vec::new();
     let _ = stream.read_to_end(&mut rest).await;
     assert!(rest.is_empty(), "{rest:?}");
+    // Its row says why it ended and counts what passed until then.
+    let rows = p.rows(1).await;
+    assert_eq!(rows[0].error.as_deref(), Some("the server's grant ended"));
+    assert_eq!(rows[0].status, Some(101));
+    assert!(rows[0].sent.unwrap_or(0) > 4 && rows[0].received.unwrap_or(0) > 4);
+}
+
+#[tokio::test]
+async fn a_server_that_fails_is_a_row_with_its_reason_and_no_refusal() {
+    let mut p = proxy(Vec::new(), &[]);
+    let get = "GET http://localhost:5173/ HTTP/1.1\r\nHost: localhost:5173\r\n\r\n";
+    // Its dial fails.
+    p.set(vec![p.grant(5173, 1, Pod::Down)]);
+    let (head, _) = p.ask(get).await;
+    assert!(head.starts_with("HTTP/1.1 502"), "{head}");
+    // Its answer to an upgrade is cut off.
+    p.set(vec![p.grant(5173, 2, Pod::Cut)]);
+    let (head, _) = p
+        .ask("GET http://localhost:5173/ws HTTP/1.1\r\nHost: localhost:5173\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n")
+        .await;
+    assert_eq!(head, "", "nothing comes back");
+    let errors: Vec<_> = p.rows(2).await.into_iter().map(|r| r.error).collect();
+    assert_eq!(
+        errors,
+        [
+            Some("could not reach the server: the pod is gone".to_owned()),
+            Some("the server's answer to the upgrade was cut off".to_owned()),
+        ]
+    );
+    assert!(p.refused().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dial_that_never_finishes_times_out_as_a_row() {
+    let mut p = proxy(Vec::new(), &[]);
+    p.set(vec![p.grant(5173, 1, Pod::Hang)]);
+    let (head, _) = p
+        .ask("GET http://localhost:5173/ HTTP/1.1\r\nHost: localhost:5173\r\n\r\n")
+        .await;
+    assert!(head.starts_with("HTTP/1.1 502"), "{head}");
+    let rows = p.rows(1).await;
+    assert_eq!(
+        rows[0].error.as_deref(),
+        Some("reaching the server timed out")
+    );
+    assert!(p.refused().is_empty());
 }
 
 #[tokio::test]

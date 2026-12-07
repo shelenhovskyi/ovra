@@ -260,6 +260,8 @@ struct Setup {
     net: Arc<SessionNet>,
     host: Arc<Host>,
     agent_tls: Arc<ClientConfig>,
+    /// What the proxy reported as passed.
+    passed: Arc<std::sync::Mutex<Vec<ovra_core::services::NetRecord>>>,
     _core: Core,
 }
 
@@ -293,6 +295,8 @@ fn setup_full(secrets: Arc<MemorySecrets>, trusted: bool, plain: bool, consent: 
         .map(|b| b.with_root_certificates(roots).with_no_client_auth())
         .unwrap_or_else(|e| panic!("{e}"));
     let core = Core::new("test");
+    let passed: Arc<std::sync::Mutex<Vec<ovra_core::services::NetRecord>>> = Arc::default();
+    let into = passed.clone();
     let bound = Bound {
         ca,
         secrets: vec![gh()],
@@ -313,7 +317,12 @@ fn setup_full(secrets: Arc<MemorySecrets>, trusted: bool, plain: bool, consent: 
         reporter: NetReporter::new(ProjectId("p1".into()), SessionId("s1".into()), core.sink())
             .with_key_consent(KeyConsent::new(move |_| {
                 Box::pin(std::future::ready(consent))
-            })),
+            }))
+            .watch_passed(move |r| {
+                into.lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(r.clone());
+            }),
         bound: Some(bound),
         grants: tokio::sync::watch::Sender::new(Arc::default()),
         tunnels_only: false,
@@ -326,6 +335,7 @@ fn setup_full(secrets: Arc<MemorySecrets>, trusted: bool, plain: bool, consent: 
         net,
         host,
         agent_tls: Arc::new(agent_tls),
+        passed,
         _core: core,
     }
 }
@@ -584,4 +594,39 @@ async fn a_value_split_between_two_reads_is_masked() {
     let mut out = Vec::new();
     let _ = agent.read_to_end(&mut out).await;
     assert_eq!(out, b"one ********* two".to_vec());
+}
+
+#[tokio::test]
+async fn tls_sent_before_the_connect_answer_is_refused_as_one_row() {
+    let setup = setup(Arc::new(MemorySecrets::default()));
+    let (mut agent, proxy) = duplex(64 * 1024);
+    tokio::spawn(serve(proxy, setup.shared.clone(), setup.net.clone()));
+    agent
+        .write_all(
+            format!("CONNECT {HOST}:443 HTTP/1.1\r\nHost: {HOST}:443\r\n\r\n\x16\x03\x01")
+                .as_bytes(),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let mut answer = Vec::new();
+    let _ = agent.read_to_end(&mut answer).await;
+    let answer = String::from_utf8_lossy(&answer);
+    assert!(answer.starts_with("HTTP/1.1 400"), "{answer}");
+    let rows = loop {
+        let rows = setup
+            .passed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if !rows.is_empty() {
+            break rows;
+        }
+        tokio::task::yield_now().await;
+    };
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        (rows[0].host.as_str(), rows[0].error.as_deref()),
+        (HOST, Some("wait for the CONNECT answer before TLS"))
+    );
+    assert!(received(&setup).is_empty());
 }
