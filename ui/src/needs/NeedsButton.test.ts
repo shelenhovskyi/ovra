@@ -168,6 +168,29 @@ it("names the part beside its task, so a split task's rows tell its parts apart"
   expect(words(target.querySelector("[data-testid=needs-row] button"))).toContain("Write the notes · docs");
 });
 
+it("names a failed task of one agent by its title, not by its part's name", async () => {
+  const core = new FakeAgentCore();
+  const solo = core.addSession("p1", "Broken build", { state: "failed", message: "API Error: 529 Overloaded" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: null,
+    workers: [{ session: solo.id, name: "agent", branch: "ovra/agent", worktree: "/w/agent", kept: null }],
+    limits: { max_workers: 1, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+  void agentSessions(core).show("p1");
+  await settle();
+  target.querySelector<HTMLButtonElement>("[data-testid=needs-button]")?.click();
+  await settle(ARM_MS);
+  const row = words(target.querySelector("[data-testid=needs-row]"));
+  expect(row).toContain("Broken build");
+  expect(row).not.toContain("agent");
+  // The word says Failed once; the line says why.
+  expect(row?.match(/Failed/g)).toHaveLength(1);
+});
+
 it("marks each row with its project while several are open, and not with one", async () => {
   const core = new FakeAgentCore();
   const shop = { id: "p1", name: "shop", root: "/shop", last_opened_ms: null, trusted: false };

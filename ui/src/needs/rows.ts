@@ -43,7 +43,7 @@ function lineOf(need: Need): string {
     case "signed-out":
       return "Its account is signed out";
     case "failed":
-      return `Failed: ${plainError(need.message)}`;
+      return plainError(need.message);
     case "setup":
       return `Could not set up its copy: ${need.message}`;
     case "check":

@@ -138,8 +138,11 @@ $effect(() => {
   if (!full) tasksPanel.open = false;
 });
 
-function title(lead: SessionId): string {
-  return sessions.partTitle(lead) ?? (sessions.byId.get(lead)?.title || "Task");
+/** A part by its own name; a task, one agent in its own copy included, by the task's. */
+function title(id: SessionId): string {
+  const role = sessions.roles.get(id);
+  const part = role?.kind === "worker" && role.coordinator !== null ? sessions.partTitle(id) : undefined;
+  return part ?? (sessions.byId.get(id)?.title || "Task");
 }
 
 function mark(session: SessionId): string | null {
