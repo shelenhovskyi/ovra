@@ -100,7 +100,9 @@ it("copies the conversation as Markdown and saves it in the project", async () =
   expect(writeText).toHaveBeenCalledOnce();
   const copied = String(writeText.mock.calls[0]?.[0 as never]);
   expect(copied).toMatch(/^# Fix the export\n\n_Task with Claude, saved from Ovra /);
-  expect(copied).toContain("**You**\n\nFix the export\n\n_Ran 2 commands_\n\n**Claude**\n\nThe export works now.\n");
+  expect(copied).toContain(
+    "**You**\n\nFix the export\n\n_Ran 2 commands_\n\n```console\n$ npm test\n$ npm run build\n```\n\n**Claude**\n\nThe export works now.\n",
+  );
   expect(document.querySelector("[data-testid=task-more-done]")?.textContent).toBe("Copied as Markdown");
 
   more("Save as Markdown…");
