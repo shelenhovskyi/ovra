@@ -38,9 +38,16 @@ Claude once whether it can answer:
    folder), the person's own settings only (`--setting-sources user`, never
    the project's hooks), no MCP server. It runs in the read-only research
    sandbox profile; its netproxy allows Claude's own hosts and nothing else,
-   with no keys. No Bash, no writes, no web.
+   with no keys. No Bash, no writes, no web. It never tells the person what
+   it cannot do: it answers from the facts and what it reads, or starts a
+   task.
 2. The prompt (`agents/roles/coordinator-answer.md`) carries what Ovra knows:
-   the project, its git state (branch, upstream, ahead/behind, changed files),
+   the project, its git state (branch, upstream, ahead/behind, changed files;
+   the local branches, latest first; and, read through the git service, how
+   HEAD stands next to the branch it most likely left, the one of `develop`,
+   `development`, `dev`, `main`, `master` or `trunk` it has the fewest own
+   commits on: counts, its own commits and the files they changed, so "how
+   is this branch different from develop?" needs no command),
    its latest tasks and their states, what each agent said in its latest
    turn and the summary it asked for review with (newest first; 4,000
    characters an agent and 24,000 in all, cut in the middle), the latest 10

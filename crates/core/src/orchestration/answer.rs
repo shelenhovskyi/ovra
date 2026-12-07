@@ -1011,6 +1011,7 @@ async fn facts(core: &Core, project: &ProjectId) -> (String, Labels) {
         Ok(None) => "Git: not a git repository\n".to_owned(),
         Err(_) => "Git: unknown\n".to_owned(),
     });
+    out.push_str(&super::git_facts::lines(core, &found.root).await);
     out.push_str(&rules(core, &found.root).await);
     let sessions = core.sessions().list(project);
     let mut tasks: Vec<_> = sessions.iter().rev().take(TASKS).collect();

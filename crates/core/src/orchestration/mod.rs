@@ -22,6 +22,7 @@ mod copies;
 pub(crate) mod direct;
 mod elsewhere;
 mod follow;
+mod git_facts;
 mod hunks;
 mod ide;
 mod lead;
