@@ -214,7 +214,9 @@ async fn a_folder_only_tightens_and_its_pages_reach_no_name_without_scripts() {
         "<link rel=stylesheet href=a.css><LINK rel=\"preconnect\" href=\"https://x.example\">\
          <link rel=dns-prefetch href=//y.example><link rel=\"pre&#99;onnect\" href=https://z.example>\
          <link href=b.css rel='stylesheet'><meta charset=utf-8>\
-         <META HTTP-EQUIV=refresh content=\"0;url=http://localhost:9/x\"><p>ok</p>",
+         <META HTTP-EQUIV=refresh content=\"0;url=http://localhost:9/x\">\
+         <link title=\"x rel=stylesheet >\" rel=preconnect href=https://s.example>\
+         <meta name=\"a>\" http-equiv=refresh content=\"0;url=http://s.example/\"><p>ok</p>",
     )
     .unwrap();
     let pages = Pages::default();
@@ -242,10 +244,26 @@ async fn a_folder_only_tightens_and_its_pages_reach_no_name_without_scripts() {
     assert!(hints.contains("X-DNS-Prefetch-Control: off\r\n"), "{hints}");
     assert!(
         hints.ends_with(
-            "<link rel=stylesheet href=a.css><link href=b.css rel='stylesheet'><meta charset=utf-8><p>ok</p>"
+            "<link rel=stylesheet href=a.css><xoff rel=\"preconnect\" href=\"https://x.example\">\
+             <xoff rel=dns-prefetch href=//y.example><xoff rel=\"pre&#99;onnect\" href=https://z.example>\
+             <link href=b.css rel='stylesheet'><xoff charset=utf-8>\
+             <xoff HTTP-EQUIV=refresh content=\"0;url=http://localhost:9/x\">\
+             <xoff title=\"x rel=stylesheet >\" rel=preconnect href=https://s.example>\
+             <xoff name=\"a>\" http-equiv=refresh content=\"0;url=http://s.example/\"><p>ok</p>"
         ),
         "{hints}"
     );
+    // An SVG shows as a picture, never as a document that could hold hints of its own.
+    std::fs::write(dir.path().join("site/img/a.svg"), "<svg/>").unwrap();
+    let svg = format!("/{}/site/img/a.svg", token(&closed));
+    assert!(
+        get(&closed, "GET", &svg, None)
+            .await
+            .starts_with("HTTP/1.1 404")
+    );
+    let as_image = format!("localhost:{}\r\nSec-Fetch-Dest: image", port(&closed));
+    let picture = get(&closed, "GET", &svg, Some(&as_image)).await;
+    assert!(picture.starts_with("HTTP/1.1 200"), "{picture}");
     // Asked for with the web again (no sandbox any more): a new address, never the old one.
     let again = pages.serve(dir.path().to_owned(), true).await.unwrap();
     assert_ne!(again, open);

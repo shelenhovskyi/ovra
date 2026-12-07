@@ -321,10 +321,13 @@ the page in its work dir (a part's copy, else the project), served by
   and shows only in the app's frame, whose CSP (`frame-src
   http://localhost:*`) keeps its navigations on this computer: a script
   could navigate its frame or open a WebRTC or DNS side channel, which no
-  CSP covers, and so take what the agent wrote past its netproxy. Its
-  HTML loses every `<link>` but a plain `rel=stylesheet` or `rel=icon`
-  (`dns-prefetch`, `preconnect`) and every `<meta http-equiv>` (a
-  refresh), and each answer says `X-DNS-Prefetch-Control: off`. No
+  CSP covers, and so take what the agent wrote past its netproxy. In its
+  HTML every `<link>` but one whose whole tag reads (quotes and all) as a
+  plain `rel=stylesheet` or `rel=icon`, and every `<meta>`, is renamed to
+  an element that does nothing (`<xoff`): no `dns-prefetch`,
+  `preconnect` or refresh. An SVG shows only as a picture
+  (`Sec-Fetch-Dest: image`), never as a document with hints of its own.
+  Each answer says `X-DNS-Prefetch-Control: off`. No
   reload, no Point at, no "Open in browser" or "New window", and in a
   browser tab the page does not show. A folder only tightens: once asked
   for this way, its address with scripts stops answering. Running scripts

@@ -234,6 +234,8 @@ struct Request {
     method: String,
     target: String,
     host: Option<String>,
+    /// `Sec-Fetch-Dest`: what the browser loads it as.
+    dest: Option<String>,
 }
 
 fn parse(head: &str) -> Option<Request> {
@@ -245,8 +247,12 @@ fn parse(head: &str) -> Option<Request> {
         return None;
     }
     let mut host = None;
+    let mut dest = None;
     for line in lines {
         let (name, value) = line.split_once(':')?;
+        if name.eq_ignore_ascii_case("sec-fetch-dest") {
+            dest = Some(value.trim().to_ascii_lowercase());
+        }
         if name.eq_ignore_ascii_case("host") {
             if host.is_some() {
                 return None;
@@ -258,6 +264,7 @@ fn parse(head: &str) -> Option<Request> {
         method,
         target,
         host,
+        dest,
     })
 }
 
@@ -312,7 +319,10 @@ fn route(request: Request, port: u16, sites: &Sites) -> Route {
     let script = format!("/{token}/{OWN}live.js");
     // Said again from the decoded parts: nothing of the request is echoed.
     let asked = format!("/{token}/{}", encode(&parts));
-    Route::Blocking(Box::new(move || file(&site, &parts, &script, &asked)))
+    let image = request.dest.as_deref() == Some("image");
+    Route::Blocking(Box::new(move || {
+        file(&site, &parts, &script, &asked, image)
+    }))
 }
 
 /// Parts percent-encoded but for `[A-Za-z0-9-._~]`, joined with `/`.
@@ -375,8 +385,14 @@ enum Opened {
     Dir,
 }
 
-fn file(site: &Site, parts: &[String], script: &str, asked: &str) -> Answer {
+fn file(site: &Site, parts: &[String], script: &str, asked: &str, image: bool) -> Answer {
     let not_found = || Answer::plain(404, "not found");
+    let name = parts.last().map(String::as_str).unwrap_or_default();
+    // Without scripts an SVG shows only as a picture: as a document of its
+    // own it could hold link hints in other namespaces.
+    if !site.open_web && kind(name) == "image/svg+xml" && !image {
+        return not_found();
+    }
     let mut file = match open(&site.root, parts) {
         Some(Opened::File(file)) => file,
         // A folder asked for without its slash: its page is under it.
@@ -395,7 +411,6 @@ fn file(site: &Site, parts: &[String], script: &str, asked: &str) -> Answer {
     if body.len() as u64 > MAX_FILE {
         return Answer::plain(413, "too large for Preview");
     }
-    let name = parts.last().map(String::as_str).unwrap_or_default();
     let kind = kind(name);
     if kind.starts_with("text/html") {
         if site.open_web {
@@ -508,36 +523,26 @@ fn version(root: &Path, parts: &[String]) -> Answer {
     }
 }
 
-/// `html` without what makes the browser reach elsewhere by itself, which
-/// no CSP covers: a `<link>` that is not a plain `rel=stylesheet` or
-/// `rel=icon` (`dns-prefetch`, `preconnect` and the like, or one with a
-/// character reference that could spell another `rel`), and any
-/// `<meta http-equiv>` (a refresh to another address on this computer).
+/// `html` with nothing that makes the browser reach elsewhere by itself,
+/// which no CSP covers: every `<link>` but a plain stylesheet or icon
+/// (`dns-prefetch`, `preconnect` and the like) and every `<meta>` (a
+/// refresh) is renamed to an element that does nothing (`<xoff`), so
+/// where such a tag ends never matters. A link stays only when its whole
+/// tag reads, quotes and all, as `rel` `stylesheet` or `icon` with plain
+/// `href`, `type`, `media`, `sizes` or `title`, and no character reference.
 fn without_hints(html: &[u8]) -> Vec<u8> {
     let lower = html.to_ascii_lowercase();
-    let mut out = Vec::with_capacity(html.len());
-    let mut at = 0;
-    loop {
-        let next = [b"<link".as_slice(), b"<meta".as_slice()]
-            .iter()
-            .filter_map(|tag| find(&lower[at..], tag))
-            .min();
-        let Some(found) = next else { break };
-        let start = at + found;
-        let end = find(&lower[start..], b">").map_or(html.len(), |e| start + e + 1);
-        out.extend_from_slice(&html[at..start]);
-        let tag = &lower[start..end];
-        let keep = if tag.starts_with(b"<link") {
-            plain_link(tag)
-        } else {
-            find(tag, b"http-equiv").is_none()
-        };
-        if keep {
-            out.extend_from_slice(&html[start..end]);
+    let mut out = html.to_vec();
+    for tag in [b"<link".as_slice(), b"<meta".as_slice()] {
+        let mut at = 0;
+        while let Some(found) = find(&lower[at..], tag) {
+            let start = at + found;
+            if tag == b"<meta" || !plain_link(&lower[start..]) {
+                out[start + 1..start + 5].copy_from_slice(b"xoff");
+            }
+            at = start + tag.len();
         }
-        at = end;
     }
-    out.extend_from_slice(&html[at..]);
     out
 }
 
@@ -545,21 +550,76 @@ fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
     hay.windows(needle.len()).position(|w| w == needle)
 }
 
-fn plain_link(tag: &[u8]) -> bool {
-    let Ok(tag) = std::str::from_utf8(tag) else {
-        return false;
-    };
-    if tag.contains('&') {
+/// Whether the lower-cased text from a `<link` on is one plain stylesheet
+/// or icon link, read as the HTML tokenizer reads attributes.
+fn plain_link(text: &[u8]) -> bool {
+    let mut i = b"<link".len();
+    // The tag name ends here, or it is another element.
+    if !text.get(i).is_some_and(|c| c.is_ascii_whitespace()) {
         return false;
     }
-    let rels: Vec<&str> = tag
-        .split(|c: char| c.is_whitespace() || c == '<' || c == '>' || c == '/')
-        .filter_map(|word| word.strip_prefix("rel="))
-        .collect();
-    matches!(
-        rels.as_slice(),
-        [rel] if ["stylesheet", "\"stylesheet\"", "'stylesheet'", "icon", "\"icon\"", "'icon'"].contains(rel)
-    )
+    let mut rel = None;
+    loop {
+        while text
+            .get(i)
+            .is_some_and(|c| c.is_ascii_whitespace() || *c == b'/')
+        {
+            i += 1;
+        }
+        match text.get(i) {
+            None => return false,
+            Some(b'>') => break,
+            Some(_) => {}
+        }
+        let name_start = i;
+        while text
+            .get(i)
+            .is_some_and(|c| !c.is_ascii_whitespace() && !b"/>=".contains(c))
+        {
+            i += 1;
+        }
+        let name = &text[name_start..i];
+        while text.get(i).is_some_and(u8::is_ascii_whitespace) {
+            i += 1;
+        }
+        let mut value: &[u8] = b"";
+        if text.get(i) == Some(&b'=') {
+            i += 1;
+            while text.get(i).is_some_and(u8::is_ascii_whitespace) {
+                i += 1;
+            }
+            match text.get(i) {
+                Some(&q) if q == b'"' || q == b'\'' => {
+                    let end = match find(&text[i + 1..], &[q]) {
+                        Some(e) => i + 1 + e,
+                        None => return false,
+                    };
+                    value = &text[i + 1..end];
+                    i = end + 1;
+                }
+                Some(_) => {
+                    let start = i;
+                    while text
+                        .get(i)
+                        .is_some_and(|c| !c.is_ascii_whitespace() && *c != b'>')
+                    {
+                        i += 1;
+                    }
+                    value = &text[start..i];
+                }
+                None => return false,
+            }
+        }
+        if value.contains(&b'&') || value.contains(&b'<') {
+            return false;
+        }
+        match name {
+            b"rel" if rel.is_none() => rel = Some(value),
+            b"href" | b"type" | b"media" | b"sizes" | b"title" => {}
+            _ => return false,
+        }
+    }
+    matches!(rel, Some(b"stylesheet" | b"icon"))
 }
 
 fn head_of(answer: &Answer) -> Vec<u8> {
