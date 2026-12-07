@@ -30,4 +30,10 @@ test("! in the Coordinator's box runs a command in the project's folder and its 
   await field.fill("What is here?");
   await field.press("Enter");
   await expect(run).toContainText("Went to the Coordinator with your message");
+
+  // The same command goes on in the side's Terminal, typed and run there.
+  await run.getByRole("button", { name: "Continue in Terminal" }).click();
+  const terminal = page.getByRole("tabpanel", { name: "Terminal 1" });
+  await expect(page.getByRole("tab", { name: "Terminal 2" })).toHaveCount(0);
+  await expect(terminal.locator(".xterm-rows")).toContainText("ls");
 });

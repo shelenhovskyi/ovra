@@ -1,10 +1,13 @@
 // How other areas open a terminal in a folder (the file tree's "Open in
-// terminal") or show one the core opened (a task's "Continue in terminal"):
-// the terminal panel, once mounted, handles the request.
+// terminal", a `!` command's "Continue in Terminal") or show one the core
+// opened (a task's "Continue in terminal"): the terminal panel, once
+// mounted, handles the request.
 
-import type { ProjectId, TerminalId } from "../lib/protocol";
+import type { ProjectId, SessionId, TerminalId } from "../lib/protocol";
 
-type Handler = (cwd: string) => void | Promise<void>;
+/** A shell in a task's folder instead (its copy, or the project's), with a command typed and run once it starts. */
+export type OpenIn = { task?: SessionId; run?: string };
+type Handler = (cwd: string, more?: OpenIn) => void | Promise<void>;
 /** True when it shows the terminal: the panel's project is `project`. */
 type Shower = (id: TerminalId, title: string, project: ProjectId) => boolean;
 
@@ -24,15 +27,28 @@ export function handleShowTerminal(next: Shower): () => void {
 }
 
 let handler: Handler | null = null;
+/** A request made while no panel was mounted (the side was just opened): the panel takes it when it mounts. */
+let pending: [string, OpenIn | undefined] | null = null;
 
 /** Opens a new terminal tab in the open project, its shell starting in the project-relative folder `cwd`. */
-export function openTerminalIn(cwd: string): void {
-  void handler?.(cwd);
+export function openTerminalIn(cwd: string, more?: OpenIn): void {
+  if (handler) void handler(cwd, more);
+  else pending = [cwd, more];
+}
+
+/** True while a request waits for the panel: it then needs no empty first shell of its own. */
+export function openWaiting(): boolean {
+  return pending !== null;
 }
 
 /** Called by the terminal panel; returns a function that stops handling. */
 export function handleOpenTerminalIn(next: Handler): () => void {
   handler = next;
+  if (pending) {
+    const [cwd, more] = pending;
+    pending = null;
+    void next(cwd, more);
+  }
   return () => {
     if (handler === next) handler = null;
   };
