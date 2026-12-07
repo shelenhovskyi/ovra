@@ -121,6 +121,7 @@ check it yet. Merging the two tables is a follow-up.
 | Ask first (access level)                                                                | Ask me first                                                       |
 | Edit files (access level)                                                               | Ask before commands                                                |
 | Work alone (access level)                                                               | Work on its own, quiet mode                                        |
+| Auto (access level, ADR 0032: Claude's auto mode decides)                               | Smart mode, Auto mode                                              |
 | Full access (access level, ADR 0019)                                                    | Never asks, Unrestricted                                           |
 | Bypass (access level, ADR 0024; red in the task's header)                               | Bypass permissions, YOLO, Dangerous mode                           |
 | Access (the Settings group, the chip: "Access: Edit files")                             | Safety, Rules; a bare level name on the chip                       |

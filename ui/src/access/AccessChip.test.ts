@@ -188,7 +188,15 @@ it("without its chip, the access names its level for a menu item and opens when 
   $("open-access")?.click();
   await settle();
   expect($("access-level-edit_files")).not.toBeNull();
-
   unmount(app);
+
+  // A task whose level differs from the project's shows it in its header.
+  const other = mount(TestHost, {
+    target,
+    props: { transport, workspace, chipless: { ...chipless, access: "full_access" } as SessionInfo },
+  });
+  await settle();
+  expect($("task-access")?.textContent).toBe("Access: Full access");
+  unmount(other);
   target.remove();
 });

@@ -38,10 +38,11 @@ export function levelLine(level: AccessLevel, here: Here, counts: boolean, comma
       return commands ? "Edits a copy and runs plain commands." : "Edits a copy and runs commands that only read.";
     case "auto":
       // ADR 0032: Claude's own auto mode decides; Ovra's switches ask.
-      return "Works as you. Asks about risky steps.";
+      return "Claude's check decides each step. Asks about risky ones.";
     case "full_access":
-      // A full-access task starts outside the sandbox (AC5c); one raised while it runs leaves at its next start.
-      return here.sandbox ? "Works as you, outside the sandbox." : "Works as you, on the whole computer.";
+      // ADR 0032, 2026-12-07: Claude's tasks are decided as at Auto; agents without auto mode keep its own rules.
+      // Where a sandbox works, its commands still run inside it (ADR 0026), so no line says "outside".
+      return "As Auto. Other agents ask only about keys and pushes.";
     case "bypass":
       return "Does anything you can. Nothing asks.";
   }
@@ -49,13 +50,13 @@ export function levelLine(level: AccessLevel, here: Here, counts: boolean, comma
 
 /**
  * The grey line under the levels (ROUND-2 rule 1), or null where it would
- * contradict the level: Full access and Bypass run outside the sandbox, and
- * their own line says so.
+ * contradict the level: Bypass runs outside the sandbox. Auto and Full access
+ * run their commands inside it where it works (ADR 0026).
  */
 export function sandboxSentence(here: Here, level: AccessLevel): string | null {
   if (!here.sandbox)
     return `${capital(here.computer)} has no sandbox. Ovra cannot limit what a command does once it runs.`;
-  if (level === "full_access" || level === "bypass") return null;
+  if (level === "bypass") return null;
   return "Agents here run in a sandbox, kept to their folders and allowed sites.";
 }
 
@@ -81,11 +82,11 @@ export function riskSentence(level: AccessLevel, here: Here, levelsCount: boolea
     case "work_alone":
       return here.sandbox ? null : sandboxSentence(here, level);
     case "auto":
-      return `${AUTO_RISK}${direct ? " There is no copy to discard." : ""}${here.sandbox ? " A task leaves the sandbox from its next start." : ""}`;
+      return `${AUTO_RISK}${direct ? " There is no copy to discard." : ""}`;
     case "full_access":
-      return `The agent can change or delete anything you can and use the network, without asking.${direct ? " There is no copy to discard." : ""}${here.sandbox ? " A task leaves the sandbox from its next start." : ""}`;
+      return `The agent can change or delete anything you can and use the network, without asking.${direct ? " There is no copy to discard." : ""}`;
     case "bypass":
-      return `${BYPASS_RISK}${direct ? " There is no copy to discard." : ""}${here.sandbox ? " A task leaves the sandbox from its next start." : ""}`;
+      return `${BYPASS_RISK}${direct ? " There is no copy to discard." : ""}${here.sandbox ? " Its commands run outside the sandbox." : ""}`;
   }
 }
 
@@ -151,6 +152,9 @@ export const MARK_MEANS: Record<string, string> = {
 };
 
 export const OWN_FOLDER = "It works in your folder, so it asks before each change unless it has Full access.";
+
+/** Under a split task's levels: what its parts get. */
+export const PARTS_USE = "Its parts use this level, or less where their role allows less.";
 
 /** The "Always asks, even with full access" list (round-1 section 5.3, with the ROUND-3 sentences). */
 export const ALWAYS_ASKS: { title: string; line: string }[] = [

@@ -2,7 +2,7 @@
 // A Claude task's model and effort as one quiet word in its reply box, where
 // such a choice is looked for (docs/specs/model-effort.md, variant A, owner's
 // pick 2026-12-02; moved from the header 2026-12-03): "Sonnet · medium", or
-// "Auto" while the Coordinator picks for each part. Pressing it opens why, and
+// "Models per part" while the Coordinator picks for each part. Pressing it opens why, and
 // the choices for the whole task, above the box, under the plan's use (as in
 // the new-task box's run settings). Beside it, when turned on
 // in Settings: how full the context is, and a word near the plan's limit.

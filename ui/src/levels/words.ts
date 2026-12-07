@@ -53,13 +53,14 @@ export function whyLine(pick: LevelPick | undefined): string {
 }
 
 /**
- * The header's word for a task: a split task whose parts the Coordinator picks for says "Auto", with each
+ * The header's word for a task: a split task whose parts the Coordinator picks for says "Models per part" (not
+ * "Auto", the access level's name), with each
  * part's level in the menu; otherwise the session's own.
  */
 export function taskWord(info: SessionInfo, parts: readonly SessionInfo[]): { word: string; auto: boolean } {
   const fixed = info.pick?.by === "person" || info.pick?.by === "settings";
   const picked = parts.some((p) => p.pick?.by === "coordinator" || p.pick?.by === "cap");
-  if (!fixed && picked) return { word: "Auto", auto: true };
+  if (!fixed && picked) return { word: "Models per part", auto: true };
   return { word: levelWord(levelOf(info)), auto: false };
 }
 

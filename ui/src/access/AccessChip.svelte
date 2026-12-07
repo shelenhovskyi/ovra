@@ -4,8 +4,10 @@
 // its sandbox lets the network through. "No sandbox" is the computer's, said
 // once by the Coordinator's setup line and Setup check, not on every task.
 // Its menu changes the level of the whole task, the coordinator and every part.
-// Without `chip` it draws no button: a task's More menu opens it (`open`) and
-// names the level (`label`), so the header stays the title and its state.
+// Without `chip` it draws a button only while the task's level differs from
+// the project's (Bypass has its own red mark): a task's More menu opens it
+// (`open`) and names the level (`label`), so the header stays the title and
+// its state.
 import { untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
@@ -20,7 +22,7 @@ import Icon from "../shell/Icon.svelte";
 import AccessMenu from "./AccessMenu.svelte";
 import { thisComputer } from "./here.svelte";
 import { type Choice, inForce, levelsCount, offered, outside, taskHere, taskLevel, taskMark } from "./levels";
-import { commandsReach, LEVEL_NAMES, MARK_MEANS, OWN_FOLDER, optInReach } from "./words";
+import { commandsReach, LEVEL_NAMES, MARK_MEANS, OWN_FOLDER, optInReach, PARTS_USE } from "./words";
 
 let {
   session,
@@ -62,6 +64,12 @@ const stored = $derived(taskLevel(session, policy.newTasks));
 const level = $derived(inForce(stored, counts, mode));
 const levels = $derived(offered(mode, policy.levels));
 const mark = $derived(taskMark(session));
+/** Not the project's level for new tasks: the header says so. */
+const differs = $derived(
+  policy.rules !== null && level !== "bypass" && level !== inForce(policy.newTasks, counts, mode),
+);
+/** A split task: its coordinator hands the level to its parts. */
+const split = $derived(sessions.roles.get(session.id)?.kind === "coordinator");
 $effect.pre(() => {
   label = levels.length > 0 ? `Access: ${LEVEL_NAMES[level]}${mark ? ` · ${mark}` : ""}` : "";
 });
@@ -93,7 +101,7 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
 
 {#if levels.length > 0}
   <span class="access">
-    {#if chip}<button
+    {#if chip || differs}<button
       type="button"
       class="btn quiet sm chip"
       class:full={level === "full_access"}
@@ -125,7 +133,7 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
             direct={mode === "direct"}
             reach={optInReach(here, workspace.project?.name ?? "this project", policy.newTasks)}
             waiting={{ count: waiting.length, commands: waiting.every((r) => r.tool === "Bash") }}
-            note={mode === "direct" ? OWN_FOLDER : null}
+            note={mode === "direct" ? OWN_FOLDER : split ? PARTS_USE : null}
             {stay}
             onsandbox={computer.switch === false ? () => computer.setSandbox(true) : null}
             onchoose={choose}

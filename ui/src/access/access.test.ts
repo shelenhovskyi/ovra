@@ -110,8 +110,8 @@ describe("levels", () => {
 describe("words", () => {
   it("say both variants of the sandbox line and the defaults", () => {
     expect(sandboxSentence(LINUX, "work_alone")).toMatch(/^Agents here run in a sandbox/);
-    // Their own line says they run outside it.
-    expect(sandboxSentence(LINUX, "full_access")).toBeNull();
+    // Full access runs its commands in the sandbox too (ADR 0026); Bypass does not.
+    expect(sandboxSentence(LINUX, "full_access")).toMatch(/^Agents here run in a sandbox/);
     expect(sandboxSentence(LINUX, "bypass")).toBeNull();
     expect(sandboxSentence(MAC, "full_access")).toBe(
       "This Mac has no sandbox. Ovra cannot limit what a command does once it runs.",
@@ -136,9 +136,10 @@ describe("words", () => {
     // A task in the person's own folder has no copy, and nothing to Discard.
     expect(riskSentence("full_access", MAC, true, true)).toMatch(/There is no copy to discard\.$/);
     expect(riskSentence("full_access", MAC, true)).not.toMatch(/discard/);
-    // A full-access task leaves the sandbox at its next start (AC5c).
-    expect(riskSentence("full_access", LINUX, true)).toMatch(/leaves the sandbox from its next start/);
-    expect(levelLine("full_access", LINUX, true)).toBe("Works as you, outside the sandbox.");
+    // Full access keeps its commands in the sandbox where it works; Bypass leaves it.
+    expect(riskSentence("full_access", LINUX, true)).not.toMatch(/sandbox/);
+    expect(riskSentence("bypass", LINUX, true)).toMatch(/Its commands run outside the sandbox\.$/);
+    expect(levelLine("full_access", LINUX, true)).toBe("As Auto. Other agents ask only about keys and pushes.");
   });
 
   it("name the confirm button short and say the waiting work it runs beside it", () => {
