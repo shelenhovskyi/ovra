@@ -175,6 +175,11 @@ impl Git {
     }
 
     fn build(dir: &Path, subcommand: &str, ours: bool, no_hooks: bool) -> Self {
+        #[cfg(test)]
+        ran()
+            .entry(dir.to_path_buf())
+            .or_default()
+            .push(subcommand.to_owned());
         let mut command = Command::new(program());
         command.env(
             "PATH",
@@ -488,6 +493,34 @@ pub(crate) fn known_commit(dir: &Path, id: &str) {
     found().insert((dir.to_path_buf(), id.to_owned()));
 }
 
+/// The tree of each snapshot this process wrote, by folder and commit id.
+fn snapshot_trees() -> MutexGuard<'static, HashMap<(PathBuf, String), String>> {
+    static TREES: OnceLock<Mutex<HashMap<(PathBuf, String), String>>> = OnceLock::new();
+    TREES
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+/// `id` is a snapshot of `tree` just written in the repository at `dir`.
+pub(crate) fn known_snapshot(dir: &Path, id: &str, tree: &str) {
+    known_commit(dir, id);
+    let mut trees = snapshot_trees();
+    if trees.len() >= 4096 {
+        trees.clear();
+    }
+    trees.insert((dir.to_path_buf(), id.to_owned()), tree.to_owned());
+}
+
+/// The tree `rev` names, when it is a tree or a snapshot this process
+/// wrote; `rev` itself otherwise.
+pub(crate) fn tree_of(dir: &Path, rev: &str) -> String {
+    snapshot_trees()
+        .get(&(dir.to_path_buf(), rev.to_owned()))
+        .cloned()
+        .unwrap_or_else(|| rev.to_owned())
+}
+
 pub(crate) fn commit_id(dir: &Path, rev: &str) -> Result<String> {
     let key = (dir.to_path_buf(), rev.to_owned());
     if found().contains(&key) {
@@ -709,6 +742,7 @@ pub(crate) fn working_tree(dir: &Path) -> Result<String> {
     // The first time, the real index has the stats of the tracked files.
     let cached = std::fs::metadata(&cache).and_then(|m| m.modified()).ok();
     let index = TempIndex::copy_of(git_dir, if cached.is_some() { &cache } else { &real })?;
+    let start = checksum(&index.path);
     // Without a pathspec `add --all` covers the whole working tree.
     let added = Git::new(dir, "add")
         .args(["--all", "--verbose"])
@@ -738,9 +772,79 @@ pub(crate) fn working_tree(dir: &Path) -> Result<String> {
         let paths: Vec<&str> = std::iter::once("--").chain(by_products).collect();
         forget_untracked(dir, &index, &paths)?;
     }
-    let tree = Git::new(dir, "write-tree").index(&index).text()?;
+    // `add` printed nothing: no entry of the index changed, only file
+    // stats, so the tree is the one written from this same index before.
+    let same = added.is_empty() && !(cached.is_some() && rules_changed);
+    let reused = same.then(|| looked(&cache, start.as_ref())).flatten();
+    let written = reused.is_none();
+    let tree = match reused {
+        Some(tree) => tree,
+        None => Git::new(dir, "write-tree").index(&index).text()?,
+    };
+    remember_look(&cache, &index.path, &tree, written);
     index.keep_as(&cache);
     Ok(tree)
+}
+
+/// The tree last written from each kept index, by the index's checksum.
+/// A tree object nothing refers to may be pruned by `git gc` after two
+/// weeks, so one is reused only while it is young.
+struct Looked {
+    checksum: [u8; 32],
+    tree: String,
+    written: Instant,
+}
+
+const REUSE_TREE: Duration = Duration::from_secs(5 * 60);
+
+fn looks() -> MutexGuard<'static, HashMap<PathBuf, Looked>> {
+    static LOOKS: OnceLock<Mutex<HashMap<PathBuf, Looked>>> = OnceLock::new();
+    LOOKS
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The end of an index file, which holds its checksum: two index files
+/// that end the same hold the same entries. `None` without one: an index
+/// git wrote with `index.skipHash` ends in zeros.
+fn checksum(index: &Path) -> Option<[u8; 32]> {
+    use std::io::{Seek, SeekFrom};
+    let mut file = std::fs::File::open(index).ok()?;
+    file.seek(SeekFrom::End(-32)).ok()?;
+    let mut end = [0; 32];
+    file.read_exact(&mut end).ok()?;
+    (end[12..] != [0; 20]).then_some(end)
+}
+
+/// The tree written from the index `start` is the checksum of, if known.
+fn looked(cache: &Path, start: Option<&[u8; 32]>) -> Option<String> {
+    let start = start?;
+    let looks = looks();
+    let last = looks.get(cache)?;
+    (&last.checksum == start && last.written.elapsed() < REUSE_TREE).then(|| last.tree.clone())
+}
+
+/// Notes `tree` as the tree of `index`, about to be kept as `cache`;
+/// `written` when git wrote it just now.
+fn remember_look(cache: &Path, index: &Path, tree: &str, written: bool) {
+    let mut looks = looks();
+    let Some(checksum) = checksum(index) else {
+        looks.remove(cache);
+        return;
+    };
+    let written = match looks.get(cache) {
+        Some(last) if !written && last.tree == tree => last.written,
+        _ => Instant::now(),
+    };
+    looks.insert(
+        cache.to_path_buf(),
+        Looked {
+            checksum,
+            tree: tree.to_owned(),
+            written,
+        },
+    );
 }
 
 /// Drops from `index` the files `ls-files` lists with `which`, unless the
@@ -777,6 +881,16 @@ fn forget_untracked(dir: &Path, index: &TempIndex, which: &[&str]) -> Result<()>
             .run()?;
     }
     Ok(())
+}
+
+/// The git commands made to run in each folder, in order; for tests that
+/// count them.
+#[cfg(test)]
+pub(crate) fn ran() -> MutexGuard<'static, HashMap<PathBuf, Vec<String>>> {
+    static RAN: OnceLock<Mutex<HashMap<PathBuf, Vec<String>>>> = OnceLock::new();
+    RAN.get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(test)]

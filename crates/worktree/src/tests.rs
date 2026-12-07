@@ -236,6 +236,49 @@ async fn later_snapshots_see_every_change_since_the_last() {
     );
 }
 
+/// Looking again at a folder nothing changed in starts only `git add`:
+/// the tree, the snapshot and an empty diff are the ones already known.
+/// A change right after, of the same size, is still seen.
+#[tokio::test]
+async fn an_unchanged_folder_is_not_written_again() {
+    let repo = Repo::new(&[("a.txt", "one\n")]);
+    let root = &repo.root;
+    let w = GitWorktrees::new();
+    let ran = || crate::git::ran().remove(root).unwrap_or_default();
+    let first = w.snapshot(root.clone()).await;
+    let first = first.unwrap_or_else(|e| panic!("{e:?}"));
+    let tree = w
+        .look(root.clone())
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    ran();
+
+    let again = w.snapshot(root.clone()).await;
+    assert_eq!(again.ok().as_ref(), Some(&first), "the same snapshot");
+    let look = w.look(root.clone()).await;
+    assert_eq!(look.ok().as_ref(), Some(&tree));
+    let diff = w.diff(root.clone(), first.clone(), tree.clone()).await;
+    assert_eq!(diff.map(|d| d.len()).ok(), Some(0));
+    assert_eq!(ran(), ["add", "add"], "no write-tree, commit or diff-tree");
+
+    put(root, "a.txt", "two\n");
+    let changed = w.snapshot(root.clone()).await;
+    let changed = changed.unwrap_or_else(|e| panic!("{e:?}"));
+    assert_ne!(changed, first);
+    assert_eq!(git(root, &["show", &format!("{changed}:a.txt")]), "two");
+
+    // Back as it was, with HEAD moved: a new snapshot on the new HEAD.
+    put(root, "a.txt", "one\n");
+    git(root, &["commit", "--quiet", "--allow-empty", "-m", "moved"]);
+    let moved = w.snapshot(root.clone()).await;
+    let moved = moved.unwrap_or_else(|e| panic!("{e:?}"));
+    assert_ne!(moved, first);
+    assert_eq!(
+        git(root, &["rev-parse", &format!("{moved}^")]),
+        git(root, &["rev-parse", "HEAD"])
+    );
+}
+
 /// Commits everything in `dir`, a repository without Ovra's test config.
 fn commit_all(dir: &Path, message: &str) {
     git(dir, &["add", "--all"]);

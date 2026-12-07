@@ -41,8 +41,13 @@ fn diff_tree(dir: &Path, kind: &'static [&'static str], from: &str, to: &str) ->
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     };
-    let key = (is_id(from) && is_id(to))
-        .then(|| (dir.to_path_buf(), kind, from.to_owned(), to.to_owned()));
+    let ids = is_id(from) && is_id(to);
+    // A snapshot against its own tree, or the same tree twice: no git
+    // needed to know that nothing differs.
+    if ids && git::tree_of(dir, from) == git::tree_of(dir, to) {
+        return Ok(Vec::new());
+    }
+    let key = ids.then(|| (dir.to_path_buf(), kind, from.to_owned(), to.to_owned()));
     if let Some(out) = key.as_ref().and_then(|key| read().get(key).cloned()) {
         return Ok(out);
     }

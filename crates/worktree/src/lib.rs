@@ -26,10 +26,10 @@ mod tracked;
 mod usage;
 mod xcode;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ovra_core::path::RelPath;
 use ovra_core::protocol::git::Hunk;
@@ -82,9 +82,34 @@ fn blocking<T: Send + 'static>(
     })
 }
 
+/// The last snapshot of each folder: taken again with the same tree and
+/// HEAD, it is the same snapshot. Only while `prune_snapshots` keeps it
+/// as young.
+struct LastSnapshot {
+    tree: String,
+    parent: Option<String>,
+    id: String,
+    taken: Instant,
+}
+
+fn last_snapshots() -> MutexGuard<'static, HashMap<PathBuf, LastSnapshot>> {
+    static LAST: OnceLock<Mutex<HashMap<PathBuf, LastSnapshot>>> = OnceLock::new();
+    LAST.get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
 fn snapshot(dir: &Path, snapshot_ref: &Mutex<()>) -> Result<String> {
     let tree = git::working_tree(dir)?;
     let parent = git::head(dir)?;
+    if let Some(last) = last_snapshots().get(dir)
+        && last.tree == tree
+        && last.parent == parent
+        && last.taken.elapsed() < KEEP_YOUNG / 2
+    {
+        return Ok(last.id.clone());
+    }
+    let taken = Instant::now();
     let mut commit = Git::new(dir, "commit-tree").arg("--no-gpg-sign").arg(&tree);
     if let Some(parent) = &parent {
         commit = commit.args(["-p", parent]);
@@ -100,7 +125,16 @@ fn snapshot(dir: &Path, snapshot_ref: &Mutex<()>) -> Result<String> {
         .text()?;
     let _held = hold(snapshot_ref);
     log_snapshot(dir, &id)?;
-    git::known_commit(dir, &id);
+    git::known_snapshot(dir, &id, &tree);
+    last_snapshots().insert(
+        dir.to_path_buf(),
+        LastSnapshot {
+            tree,
+            parent,
+            id: id.clone(),
+            taken,
+        },
+    );
     Ok(id)
 }
 
