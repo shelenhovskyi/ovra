@@ -336,6 +336,12 @@ pub trait Extensions: Send + Sync + Debug {
     /// screen (level 4). Refused when the file, or a folder on the way to
     /// it, is a link or anything but a plain file or folder.
     fn read_file(&self, id: &str, path: &RelPath) -> Result<Vec<u8>>;
+    /// The bytes of the plain file `path` in `folder`, which is `root` or
+    /// inside it with no link on the way from it: no link on the way to the
+    /// file or at its end, opened without following any, so a link swapped
+    /// in after a check is never read (a draft's script, a Python tool's
+    /// `read_file`).
+    fn read_plain(&self, root: &Path, folder: &Path, path: &RelPath) -> Result<Vec<u8>>;
 }
 
 /// The iOS Simulator for the side panel (implemented by `ovra-simulator`
@@ -3994,6 +4000,9 @@ impl Extensions for Unavailable {
         Ok(crate::ext::Accepted::default())
     }
     fn set_accepted(&self, _: &crate::ext::Accepted) -> Result<()> {
+        self.err()
+    }
+    fn read_plain(&self, _: &Path, _: &Path, _: &RelPath) -> Result<Vec<u8>> {
         self.err()
     }
     fn read_file(&self, _: &str, _: &RelPath) -> Result<Vec<u8>> {

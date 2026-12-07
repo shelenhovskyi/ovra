@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use ovra_core::ext::{Accepted, AcceptedExt};
+use ovra_core::path::RelPath;
 use ovra_core::protocol::ErrorCode;
 use ovra_core::services::{ExtFolder, Extensions};
 
@@ -293,6 +294,40 @@ fn a_draft_is_read_only_inside_its_root_with_no_link_on_the_way() {
     assert!(refused(&root.join("x")).is_err());
     ok(symlink(t.data.parent().unwrap_or(&t.data), root.join("up")));
     assert!(refused(&root.join("up").join("elsewhere")).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_plain_read_follows_no_link_on_the_way_or_at_the_end() {
+    use std::os::unix::fs::symlink;
+    let t = Test::new();
+    let root = t.folder(
+        "task",
+        &[
+            ("notes.txt", "fine"),
+            ("docs/a.txt", "a"),
+            (".env", "KEY=1"),
+        ],
+    );
+    let draft = t.folder("task/.ovra/extensions/acme", &[("t.py", "1")]);
+    let read = |folder: &Path, path: &str| {
+        let rel = RelPath::parse(path).unwrap_or_else(|e| panic!("{e}"));
+        t.host
+            .read_plain(&root, folder, &rel)
+            .map_err(|e| e.message)
+    };
+    assert_eq!(read(&root, "notes.txt"), Ok(b"fine".to_vec()));
+    assert_eq!(read(&root, "docs/a.txt"), Ok(b"a".to_vec()));
+    assert_eq!(read(&draft, "t.py"), Ok(b"1".to_vec()));
+    ok(symlink(root.join(".env"), root.join("link.txt")));
+    assert!(read(&root, "link.txt").is_err());
+    ok(symlink(root.join("docs"), root.join("via")));
+    assert!(read(&root, "via/a.txt").is_err());
+    ok(symlink(root.join(".env"), draft.join("k.py")));
+    assert!(read(&draft, "k.py").is_err());
+    // A folder that is not inside the root, or is reached through a link.
+    ok(symlink(&draft, root.join("d")));
+    assert!(read(&root.join("d"), "t.py").is_err());
 }
 
 fn accepted_one(added: ExtFolder) -> Accepted {

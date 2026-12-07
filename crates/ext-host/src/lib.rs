@@ -257,6 +257,16 @@ impl Extensions for ExtHost {
         }
         tree::read_one(&self.child(id)?, path.as_str())
     }
+
+    fn read_plain(&self, root: &Path, folder: &Path, path: &RelPath) -> Result<Vec<u8>> {
+        if path.is_root() {
+            return Err(refuse("not a file"));
+        }
+        if folder != root {
+            tree::inside(root, folder)?;
+        }
+        tree::read_one(folder, path.as_str())
+    }
 }
 
 /// A name no other call of this process uses.

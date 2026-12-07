@@ -145,6 +145,26 @@ impl Extensions for FakeExtensions {
         Ok(())
     }
 
+    /// Reads `path` from the files [`FakeExtensions::put_folder`] gave
+    /// `folder`; a link (`put_link`) at the file or on the way is refused.
+    fn read_plain(&self, _root: &Path, folder: &Path, path: &RelPath) -> Result<Vec<u8>> {
+        let mut at = folder.to_path_buf();
+        for part in path.as_str().split('/') {
+            at.push(part);
+            if lock(&self.links).contains(&at) {
+                return Err(ProtocolError::new(
+                    ErrorCode::Forbidden,
+                    format!("{path} goes through a link"),
+                ));
+            }
+        }
+        lock(&self.folders)
+            .get(folder)
+            .and_then(|files| files.get(path.as_str()))
+            .cloned()
+            .ok_or_else(|| not_found(path.as_str()))
+    }
+
     fn read_file(&self, id: &str, path: &RelPath) -> Result<Vec<u8>> {
         lock(&self.files)
             .get(id)
