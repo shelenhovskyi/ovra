@@ -43,6 +43,19 @@ pub(crate) fn for_agent<'a>(parts: impl IntoIterator<Item = (&'a str, MessageFro
 /// their language ("ok", "alles ok", "go").
 const FEW_LETTERS: usize = 24;
 
+/// The person's last message in `earlier` long enough to show their
+/// language.
+pub(crate) fn person_sample(earlier: &[AgentMessage]) -> Option<&str> {
+    let letters = |t: &str| t.chars().filter(|c| c.is_alphabetic()).count();
+    earlier.iter().rev().find_map(|m| match m {
+        AgentMessage::UserText {
+            text,
+            from: MessageFrom::Person,
+        } if letters(text) >= FEW_LETTERS => Some(text.as_str()),
+        _ => None,
+    })
+}
+
 /// Ovra's note that keeps the reply in the person's language, for a
 /// message that carries none or too few of their words (Ovra's notes,
 /// another agent's, "alles ok"). `earlier` is the agent's transcript before
@@ -74,13 +87,7 @@ pub(crate) fn language_note(
     if said >= FEW_LETTERS {
         return None;
     }
-    let sample = earlier.iter().rev().find_map(|m| match m {
-        AgentMessage::UserText {
-            text,
-            from: MessageFrom::Person,
-        } if letters(text) >= FEW_LETTERS => Some(text.as_str()),
-        _ => None,
-    });
+    let sample = person_sample(earlier);
     let mut note = String::from(
         "Write whatever the person reads in the language of their own messages to you, \
          questions for the person too",

@@ -37,9 +37,9 @@ files and commands.
   To merge one branch into another ("merge feature into dev"), use
   `merge`. `push` sends your changes alone to your own branch (or one you
   name). Protected files, such as workflows, go through review instead.
-- Write what the person reads (questions for them, your review summary)
-  in the language your prompt says the person writes in, English if it
-  names none, whatever language the code and Ovra's notes are in. What
+- Write all you say (progress lines, questions, your review summary) in
+  the person's language, as your prompt or Ovra's note shows it, English
+  if neither does, whatever language the code and Ovra's notes are in. What
   you write into files (code, comments, docs, README) follows the language
   those files are already in, not the person's.
 - Use `open_in_ui` to show the person a file that matters for the review.

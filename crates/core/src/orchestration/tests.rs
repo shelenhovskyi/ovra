@@ -267,6 +267,44 @@ async fn a_tasks_workers_ask_for_its_coordinators_model() {
 }
 
 #[tokio::test]
+async fn a_part_writes_in_the_language_the_person_gave_its_task_in() {
+    let f = fx(say()).await;
+    let asked = "\u{417}\u{440}\u{43e}\u{431}\u{438} \u{441}\u{430}\u{439}\u{442}-\u{43f}\u{440}\u{435}\u{437}\u{435}\u{43d}\u{442}\u{430}\u{446}\u{456}\u{44e} \u{43f}\u{440}\u{43e}\u{454}\u{43a}\u{442}\u{443} \u{437} \u{43f}\u{2bc}\u{44f}\u{442}\u{44c}\u{43c}\u{430} \u{441}\u{43b}\u{430}\u{439}\u{434}\u{430}\u{43c}\u{438}";
+    ok(
+        &f.core,
+        json!({"method": "orchestration.start", "params": {"project": "p1", "prompt": asked}}),
+    )
+    .await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    f.core
+        .spawn_agent(&boss, "slides", "Fix the first slide", false)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let prompts: Vec<String> = f
+        .agent
+        .started
+        .lock()
+        .map(|s| s.iter().map(|spec| spec.prompt.clone()).collect())
+        .unwrap_or_default();
+    // The person's own words go as they are; the part hears them only
+    // through its coordinator, so it is told whose language to keep.
+    assert!(
+        !prompts[0].contains("<ovra-note>\nWrite whatever"),
+        "{}",
+        prompts[0]
+    );
+    let part = &prompts[1];
+    assert!(
+        part.contains("<ovra-note>\nWrite whatever the person reads"),
+        "{part}"
+    );
+    assert!(part.contains(asked), "{part}");
+    // The note is said to the agent, not shown as the part's message.
+    let shown = transcript(&f.core, "s2").await;
+    assert!(!format!("{shown:?}").contains("Write whatever"));
+}
+
+#[tokio::test]
 async fn a_coordinator_reads_the_main_checkout_next_to_a_direct_session() {
     let f = fx(say()).await;
     let task = start_task(&f.core, 3).await;

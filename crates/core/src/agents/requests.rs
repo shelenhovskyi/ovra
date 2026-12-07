@@ -594,6 +594,30 @@ fn with_note(ctx: &Ctx<'_>, session: &SessionId, parts: Parts) -> Parts {
         .collect()
 }
 
+/// The coordinator of the task whose part `session` is; `None` for a lead
+/// and for a session outside a task.
+fn leading_part(ctx: &Ctx<'_>, session: &SessionId) -> Option<SessionId> {
+    let core = ctx.sessions.core()?;
+    crate::orchestration::with_task_sessions(&core, session, |ids| {
+        ids.first().filter(|lead| *lead != session).cloned()
+    })
+}
+
+/// What was said before the next message to `session`, for the note that
+/// keeps its reply in the person's language: its transcript, after its
+/// coordinator's when it is a task's part, as a part hears the person only
+/// through its coordinator.
+fn said_before(ctx: &Ctx<'_>, session: &SessionId) -> Vec<AgentMessage> {
+    let lead = leading_part(ctx, session)
+        .and_then(|lead| ctx.sessions.find(&lead, |s| s.transcript()).ok())
+        .unwrap_or_default();
+    let own = ctx
+        .sessions
+        .find(session, |s| s.transcript())
+        .unwrap_or_default();
+    lead.into_iter().chain(own).collect()
+}
+
 /// `parts` and then what waits for the agent on its task's board, so one
 /// message starts the turn with the sender's words first. The entries stay
 /// queued until [`delivered`]: a message that would be too long with them
@@ -1544,10 +1568,17 @@ async fn run(
     let sessions = ctx.sessions;
     // A resume that carries only Ovra's words keeps the reply in the
     // person's language, as `send` does.
-    if resume.is_some() && !target.terminal {
-        let note = sessions.find(id, |s| {
-            crate::provenance::language_note(&parts, &s.transcript())
-        })?;
+    // A part's first message is its coordinator's, not the person's: it
+    // gets the note too when its coordinator heard enough of the person's
+    // words to show their language.
+    if !target.terminal {
+        let earlier = said_before(ctx, id);
+        let part_first = resume.is_none()
+            && leading_part(ctx, id).is_some()
+            && crate::provenance::person_sample(&earlier).is_some();
+        let note = (resume.is_some() || part_first)
+            .then(|| crate::provenance::language_note(&parts, &earlier))
+            .flatten();
         if let Some(note) = note {
             prompt.push_str(&format!("\n\n<ovra-note>\n{note}\n</ovra-note>"));
             check_text(&prompt)?;
@@ -2086,12 +2117,7 @@ pub(super) fn send_parts(
     let note = if info.terminal {
         None
     } else {
-        sessions
-            .find(&session, |s| {
-                crate::provenance::language_note(&parts, &s.transcript())
-            })
-            .ok()
-            .flatten()
+        crate::provenance::language_note(&parts, &said_before(ctx, &session))
     };
     if let Some(note) = note {
         text.push_str("\n\n<ovra-note>\n");
