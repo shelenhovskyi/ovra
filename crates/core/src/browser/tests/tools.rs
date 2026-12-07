@@ -697,3 +697,41 @@ async fn a_component_list_that_does_not_parse_is_an_error() {
         .await;
     assert_eq!(read.err().map(|e| e.code), Some(ErrorCode::Internal));
 }
+
+#[tokio::test]
+async fn a_pages_requests_join_the_tasks_network_once_they_end() {
+    let f = fx(true).await;
+    ready_web(&f).await;
+    let page = open(&f.core, "http://localhost:5173/").await;
+    let page = page.unwrap_or_else(|e| panic!("{e}")).id;
+    let entry = |n: u64, status: Option<u16>| crate::services::NetworkEntry {
+        n,
+        method: "GET".into(),
+        url: format!("http://localhost:5173/api/{n}"),
+        status,
+        error: None,
+    };
+    f.browser.with_page(&page, |p| {
+        p.network
+            .extend([entry(1, Some(200)), entry(2, None), entry(3, Some(404))]);
+    });
+    let project = ProjectId("p1".into());
+    let s1 = SessionId("s1".into());
+    let paths = |core: &crate::Core| {
+        let page = core.net_page(&project, Some(&s1), Some(0));
+        let page = page.unwrap_or_else(|e| panic!("{e}"));
+        page.requests
+            .into_iter()
+            .map(|r| (r.path.unwrap_or_default(), r.status))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        paths(&f.core),
+        [("/api/1".into(), Some(200)), ("/api/3".into(), Some(404))]
+    );
+    // The running one is taken once it ends, and none twice.
+    f.browser
+        .with_page(&page, |p| p.network[1].status = Some(201));
+    assert_eq!(paths(&f.core).len(), 3);
+    assert_eq!(paths(&f.core)[2], ("/api/2".into(), Some(201)));
+}

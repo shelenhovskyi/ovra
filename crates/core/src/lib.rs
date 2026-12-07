@@ -23,6 +23,7 @@ pub mod fakes;
 mod git;
 mod logs;
 mod lsp;
+mod net;
 pub mod netproxy;
 pub mod no_prompts;
 mod orchestration;

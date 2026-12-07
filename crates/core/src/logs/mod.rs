@@ -362,7 +362,7 @@ fn cost(entry: &LogEntry) -> usize {
 /// Whose lines a reader sees: some sessions of a project, and maybe the
 /// project's own.
 #[derive(Debug)]
-struct Owners {
+pub(crate) struct Owners {
     project: ProjectId,
     /// `None`: all of the project's.
     sessions: Option<Vec<SessionId>>,
@@ -371,7 +371,17 @@ struct Owners {
 }
 
 impl Owners {
-    fn has(&self, project: &ProjectId, session: Option<&SessionId>) -> bool {
+    /// Everything of `project`, for tests that have no core.
+    #[cfg(test)]
+    pub(crate) fn all_of(project: &ProjectId) -> Self {
+        Self {
+            project: project.clone(),
+            sessions: None,
+            own: true,
+        }
+    }
+
+    pub(crate) fn has(&self, project: &ProjectId, session: Option<&SessionId>) -> bool {
         if project != &self.project {
             return false;
         }
@@ -383,10 +393,20 @@ impl Owners {
     }
 }
 
+/// The owners of everything in `project`.
+pub(crate) fn project_owners(core: &Core, project: &ProjectId) -> Result<Owners> {
+    core.root(project)?;
+    Ok(Owners {
+        project: project.clone(),
+        sessions: None,
+        own: true,
+    })
+}
+
 /// The owners of `session`'s task: its sessions, and the project's own
 /// sources when one of them works in the main checkout (where the
 /// project's own servers run).
-fn task_owners(core: &Core, project: &ProjectId, session: &SessionId) -> Result<Owners> {
+pub(crate) fn task_owners(core: &Core, project: &ProjectId, session: &SessionId) -> Result<Owners> {
     let found = core
         .sessions()
         .find(session, |s| s.info().project.clone())?;
@@ -413,7 +433,11 @@ fn task_owners(core: &Core, project: &ProjectId, session: &SessionId) -> Result<
 /// `task_owners`), any other session its own, and the project's own
 /// sources only when it works in the main checkout itself, as with
 /// `server_logs` and `browser_console`.
-fn agent_owners(core: &Core, project: &ProjectId, session: &SessionId) -> Result<Owners> {
+pub(crate) fn agent_owners(
+    core: &Core,
+    project: &ProjectId,
+    session: &SessionId,
+) -> Result<Owners> {
     if crate::orchestration::leads_a_task(core, session) {
         return task_owners(core, project, session);
     }
@@ -460,14 +484,7 @@ impl Core {
     ) -> Result<LogsPage> {
         let owners = match session {
             Some(session) => task_owners(self, project, session)?,
-            None => {
-                self.root(project)?;
-                Owners {
-                    project: project.clone(),
-                    sessions: None,
-                    own: true,
-                }
-            }
+            None => project_owners(self, project)?,
         };
         if owners.own {
             containers::watch(self, project);

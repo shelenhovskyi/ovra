@@ -304,6 +304,7 @@ impl CoreBuilder {
                 term_tools: crate::agents::term_tools::State::default(),
                 profiles: crate::agents::profile::Kept::default(),
                 logs: crate::logs::Logs::default(),
+                net: crate::net::Net::default(),
                 schedules: crate::schedules::State::default(),
                 shell: crate::shell::State::default(),
             }),
@@ -379,6 +380,7 @@ struct Inner {
     term_tools: crate::agents::term_tools::State,
     profiles: crate::agents::profile::Kept,
     logs: crate::logs::Logs,
+    net: crate::net::Net,
     schedules: crate::schedules::State,
     shell: crate::shell::State,
 }
@@ -644,6 +646,7 @@ impl Core {
             Request::Ext(r) => Box::pin(crate::ext::handle::handle(self, r)).await,
             Request::Logs(r) => crate::logs::handle(self, r),
             Request::Profiles(r) => crate::agents::profile::handle(self, r),
+            Request::Net(r) => crate::net::handle(self, r),
         }
     }
 
@@ -788,6 +791,11 @@ impl Core {
     /// The log of tasks and projects (`docs/specs/logs.md`).
     pub(crate) fn logs(&self) -> &crate::logs::Logs {
         &self.inner.logs
+    }
+
+    /// The network requests of tasks (`docs/specs/network-tab.md`).
+    pub(crate) fn net(&self) -> &crate::net::Net {
+        &self.inner.net
     }
 
     pub(crate) fn sandbox(&self) -> Option<&Arc<dyn Sandbox>> {

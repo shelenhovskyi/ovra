@@ -231,6 +231,7 @@ pub(crate) fn allows(request: &Request) -> bool {
         Request::Logs(_) => false,
         // Profiles are a flame graph beside the task, on the computer.
         Request::Profiles(_) => false,
+        Request::Net(_) => false,
     }
 }
 

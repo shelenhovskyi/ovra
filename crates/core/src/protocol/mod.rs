@@ -21,6 +21,7 @@ pub mod info;
 pub mod levels;
 pub mod logs;
 pub mod lsp;
+pub mod net;
 pub mod netproxy;
 pub mod open;
 pub mod orchestration;
@@ -90,6 +91,7 @@ pub enum Request {
     Ext(ext::ExtRequest),
     Team(team::TeamRequest),
     Logs(logs::LogsRequest),
+    Net(net::NetRequestMsg),
 }
 
 /// The core's answer to a [`Request`]. Wire form: `{"type": "<domain>.<name>", "data": ...}`.
@@ -133,6 +135,7 @@ pub enum Response {
     Ext(ext::ExtResponse),
     Team(team::TeamResponse),
     Logs(logs::LogsResponse),
+    Net(net::NetResponse),
     /// The request succeeded and has nothing to return.
     Ok(OkResponse),
 }

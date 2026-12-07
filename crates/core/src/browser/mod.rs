@@ -120,6 +120,17 @@ impl BrowserState {
         self.browser.console(page, since, limit)
     }
 
+    /// Up to `limit` requests of `page` numbered above `since`, for the
+    /// task's Network tab (`docs/specs/network-tab.md`).
+    pub(crate) fn network(
+        &self,
+        page: &PageId,
+        since: u64,
+        limit: usize,
+    ) -> Result<Vec<crate::services::NetworkEntry>> {
+        self.browser.network(page, since, limit)
+    }
+
     pub(crate) fn new(browser: Arc<dyn Browser>) -> Self {
         Self {
             browser,
@@ -444,6 +455,7 @@ fn upsert(core: &Core, session: &SessionId, pages: &mut Pages, info: PageInfo) {
         } else {
             info.title.clone()
         };
+        core.net().page_opened(&project, session, &info.id);
         core.logs().add(
             crate::logs::NewSource {
                 project,
@@ -524,6 +536,7 @@ impl BrowserSink for Sink {
             // What it recorded until it closed is kept.
             st.recordings.stop(page);
             core.logs().end(&format!("browser:{}", page.0));
+            core.net().page_closed(page);
             if let Some(pages) = st.sessions.get_mut(&self.session) {
                 let before = pages.open.len();
                 pages.open.retain(|p| p.id != *page);

@@ -1470,6 +1470,21 @@ pub struct NetStarted {
     pub ca_bundle: Option<PathBuf>,
 }
 
+/// A request a netproxy saw end (`docs/specs/network-tab.md`). A tunnel
+/// it does not look into has no method, path or status.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NetRecord {
+    pub method: Option<String>,
+    pub host: String,
+    pub port: u16,
+    pub path: Option<String>,
+    pub status: Option<u16>,
+    pub sent: Option<u64>,
+    pub received: Option<u64>,
+    pub ms: Option<u64>,
+    pub error: Option<String>,
+}
+
 /// How a netproxy reports one session's refusals to the core. Cheap to clone.
 #[derive(Debug, Clone)]
 pub struct NetReporter {
@@ -1577,6 +1592,14 @@ impl NetReporter {
         self
     }
 
+    /// The proxy let a request through and it ended: kept for the task's
+    /// Network tab, in memory only.
+    pub fn passed(&self, record: NetRecord) {
+        if let Some(core) = self.core.as_ref().and_then(|c| c.upgrade()) {
+            core.net().record(&self.project, &self.session, record);
+        }
+    }
+
     /// The proxy refused a connection to `host` (`host:port`): written to
     /// the audit log as `NetworkRefused` and shown to every front end, at
     /// most 30 a minute for one session. The first refusal after a full
@@ -1617,6 +1640,17 @@ impl NetReporter {
         let (host, reason) = (cut(host), cut(reason));
         let (host, reason) = (host.as_str(), reason.as_str());
         if let Some(core) = self.core.as_ref().and_then(|c| c.upgrade()) {
+            let (name, port) = match host.rsplit_once(':') {
+                Some((name, port)) => (name, port.parse().unwrap_or(0)),
+                None => (host, 0),
+            };
+            let row = NetRecord {
+                host: name.to_owned(),
+                port,
+                error: Some(reason.to_owned()),
+                ..NetRecord::default()
+            };
+            core.net().record(&self.project, &self.session, row);
             crate::browser::refused(&core, &self.session, host, reason);
             crate::audit::record(
                 &core,
