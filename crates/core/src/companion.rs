@@ -63,6 +63,8 @@ pub(crate) fn allows(request: &Request) -> bool {
             | AgentsRequest::Unqueue { .. }
             | AgentsRequest::CancelPlanWait { .. }
             | AgentsRequest::Interrupt { .. }
+            // A reaction says no more than a reply would.
+            | AgentsRequest::React { .. }
             | AgentsRequest::Stop { .. }
             | AgentsRequest::Transcript { .. }
             | AgentsRequest::Capacity { .. }
@@ -194,6 +196,7 @@ pub(crate) fn allows(request: &Request) -> bool {
             | CoordinatorRequest::Read { .. }
             | CoordinatorRequest::Start { .. }
             | CoordinatorRequest::NotNow { .. }
+            | CoordinatorRequest::React { .. }
             // How much it decides alone stays below the access the person
             // set at the computer (ADR 0028).
             | CoordinatorRequest::SetDecides { .. } => true,

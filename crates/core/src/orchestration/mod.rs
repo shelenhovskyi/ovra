@@ -286,6 +286,12 @@ pub(crate) fn leads_a_task(core: &Core, session: &SessionId) -> bool {
     tasks::of_coordinator(core, session).is_ok()
 }
 
+/// Whether `session` is a part of a split task: it talks to its lead,
+/// never to the person.
+pub(crate) fn is_part(core: &Core, session: &SessionId) -> bool {
+    tasks::of_worker(core, session).is_some_and(|t| !t.solo)
+}
+
 /// Runs `f` on the sessions of the task `session` belongs to, the
 /// coordinator first, then its parts (`session` alone outside a task),
 /// with the task list held: no part joins meanwhile. A part that joins

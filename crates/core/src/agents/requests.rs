@@ -479,6 +479,15 @@ pub(crate) async fn agents(
                 .emit(crate::protocol::agents::AgentsEvent::Kind { session, kind });
             Ok(OK)
         }
+        AgentsRequest::React {
+            session,
+            seq,
+            emoji,
+            on,
+        } => {
+            super::reactions::person(ctx, session, seq, &emoji, on)?;
+            Ok(OK)
+        }
         AgentsRequest::Interrupt { session } => {
             let (process, project, stopping) =
                 sessions.find(&session, |s| (s.process(), s.info().project, s.stopping()))?;
@@ -617,9 +626,13 @@ fn writes_main(ctx: &Ctx<'_>, session: &SessionId) -> Result<()> {
 /// background work its last process took with it, if any.
 fn with_note(ctx: &Ctx<'_>, session: &SessionId, parts: Parts) -> Parts {
     let note = ctx.sessions.direct.note(session);
-    let cut = ctx.sessions.find(session, |s| s.take_cut()).ok().flatten();
+    let (cut, reacted) = ctx
+        .sessions
+        .find(session, |s| (s.take_cut(), s.take_reacted()))
+        .unwrap_or_default();
     note.into_iter()
         .chain(cut)
+        .chain(reacted)
         .map(|n| (n, MessageFrom::Ovra))
         .chain(parts)
         .collect()

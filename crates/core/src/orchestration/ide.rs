@@ -410,6 +410,12 @@ impl Core {
         review::item(self, &entry).await
     }
 
+    /// `react`: the caller reacts with `emoji` to the latest message it
+    /// got, or the latest one with `words` (`docs/specs/reactions.md`).
+    pub fn react(&self, caller: &ToolCaller, emoji: &str, words: Option<&str>) -> Result<()> {
+        agents::reactions::agent(self.sessions(), &self.sink(), &caller.session, emoji, words)
+    }
+
     /// `open_in_ui`: asks the UI to show something of the caller's project.
     pub fn open_in_ui(&self, caller: &ToolCaller, target: ShowTarget) -> Result<()> {
         let target = match target {
@@ -580,6 +586,7 @@ fn is_text(message: &AgentMessage) -> bool {
         AgentMessage::ToolResult { is_error, .. } => *is_error,
         AgentMessage::ToolUse { .. }
         | AgentMessage::TurnEnd { .. }
+        | AgentMessage::Reacted { .. }
         | AgentMessage::Started { .. } => false,
     }
 }

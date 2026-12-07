@@ -2372,6 +2372,7 @@ mod long_runs;
 mod no_fable;
 mod plan_queue;
 mod plan_wait;
+mod reactions;
 mod rename;
 mod sign_in;
 mod term_tools;

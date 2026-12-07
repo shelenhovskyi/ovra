@@ -137,6 +137,7 @@ fn clip(mut message: AgentMessage) -> AgentMessage {
         | AgentMessage::Compacted { .. }
         | AgentMessage::Cleared
         | AgentMessage::CommandStopped { .. }
+        | AgentMessage::Reacted { .. }
         | AgentMessage::Started { .. } => {}
     }
     message

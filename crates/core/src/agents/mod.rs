@@ -29,6 +29,7 @@ pub(crate) mod plan_wait;
 pub(crate) mod profile;
 mod prompts;
 mod queue;
+pub(crate) mod reactions;
 pub(crate) mod relaunch;
 mod requests;
 mod screen;
@@ -218,6 +219,8 @@ struct Session {
     auto_mode: bool,
     /// Its new access level needs another launch (`relaunch`).
     relaunch: relaunch::Relaunch,
+    /// The person's reactions it has not heard of yet (`reactions`).
+    reacted: reactions::Waiting,
 }
 
 /// A session that has not ended, as the resource monitor sees it.
@@ -339,6 +342,7 @@ impl Sessions {
                 long_runs: Vec::new(),
                 auto_mode: false,
                 relaunch: relaunch::Relaunch::default(),
+                reacted: reactions::Waiting::default(),
                 spec: None,
                 aside: None,
                 asked_name: false,
@@ -465,6 +469,7 @@ impl Sessions {
             long_runs: Vec::new(),
             auto_mode: false,
             relaunch: relaunch::Relaunch::default(),
+            reacted: reactions::Waiting::default(),
             spec: None,
             aside: None,
             asked_name: false,
