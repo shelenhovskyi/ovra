@@ -223,9 +223,10 @@ project with the person's settings; the default is not kept):
   board; a failure leaves the Keep as it is, and the part's copy too,
   so the person's Create pull request can go on from it (only when a
   pull request was wanted; a push-only After Keep lets the copy go, and
-  Create pull request still goes on from its branch). Known limit: if
-  someone else pushes to that branch meanwhile, the copy stays until the
-  person decides the item again. What is sent
+  Create pull request still goes on from its branch). Known limit: a
+  pushed branch whose pull request never opens (for example someone
+  else pushed to it meanwhile) keeps its copy until a pull request opens
+  from it. What is sent
   is the snapshot the Keep took in, never the folder as it is later. An
   item that has a pull request already is the person's to update. A
   Keep by Ovra (auto keep) or by the Coordinator on the person's words

@@ -1011,7 +1011,9 @@ pub(super) async fn after_keep(
     let said = match kept_out(core, id, open, include_protected).await {
         Ok(said) => said,
         // A push this run made, not one an earlier dialog left.
-        Err(e) => match pending(core).filter(|p| open && before.as_ref() != Some(p)) {
+        Err(e) => match pending(core)
+            .filter(|p| open && before.as_ref().map(|b| &b.commit) != Some(&p.commit))
+        {
             Some(p) => format!(
                 "After Keep pushed the kept work to {}/{}, but could not open the pull \
                  request: {}. Create pull request goes on from that branch.",
