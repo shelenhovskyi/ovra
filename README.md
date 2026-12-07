@@ -55,7 +55,10 @@ think.
   to a dev server through your own cloudflared or ngrok (for webhooks and
   phones; asks you first, Stop in Preview), and the iOS
   simulator on a Mac with Xcode (tap and type, logs, crash reports,
-  device settings, Instruments profiles, and Xcode's own tools).
+  device settings, Instruments profiles, and Xcode's own tools). A part
+  can chain these tools in one short Python script and get back only the
+  summary (on Linux for now); each call is checked and logged as if made
+  on its own.
 - **A light IDE beside it.** The side panel holds Changes, Files with an
   editor and language servers, Terminal, Preview (Follow shows where the
   agent clicks and types, as it does), Logs, Data (what agents

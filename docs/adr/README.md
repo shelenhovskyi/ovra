@@ -41,4 +41,4 @@ layout of `docs/specs/redesign-board.md`):
 - [0035](0035-parts-in-the-cloud.md) Parts in the cloud through the
   person's own `claude --cloud` (accepted).
 - [0036](0036-code-mode.md) Code mode: agent scripts call Ovra's tools
-  through Monty (proposed).
+  through Monty (accepted).

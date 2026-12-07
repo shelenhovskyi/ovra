@@ -1,8 +1,8 @@
 # Code mode: agents call Ovra's tools from a short Python script
 
-Status: proposed 2026-12-07. The owner asked to build our own Code Mode on
+Status: accepted 2026-12-07 (owner picked "yes, as in the spec"). The owner asked to build our own Code Mode on
 Monty after the research (`/mnt/project-files/ovra/research/code-mode.md`).
-ADR 0036. Tool group: `code`.
+ADR 0036. Tool group: `shell`.
 
 ## Problem
 
@@ -15,12 +15,11 @@ and other providers (Gemini, Codex) have nothing like it.
 
 ## What the agent sees
 
-Two tools in group `code`, loaded on search like the others:
+One tool, `run_code`, in group `shell` (with `run_long`), for workers
+only (a lead steers workers and rarely chains tools), loaded on search
+like the others. One tool and no group of its own keep a worker's tools
+at start within their budget (1,599 of 1,600 tokens when it landed).
 
-- `find_api(words)`: Python signatures, one line each with the first
-  sentence of the description, of the Ovra tools that match `words` (a
-  group's name or words in a tool's name or description). Only tools the
-  caller's role may call and that code may call.
 - `run_code(code)`: runs a Python script in Monty (pydantic's interpreter
   in Rust, MIT). Every Ovra tool the role may call from code is a function
   by its own name, with keyword arguments as in its schema, e.g.
@@ -28,23 +27,35 @@ Two tools in group `code`, loaded on search like the others:
   JSON when the text is JSON, else the text. A failed call raises
   `ToolError`. The value of the last expression is the result; `print`
   output comes back too.
+- `find_api(words)`, a function inside the script: Python signatures, one
+  line each with the first sentence of the description, of the Ovra tools
+  that match `words` (a group's name or words in a tool's name or
+  description). Only tools the caller's role may call and that code may
+  call. A first script is usually `print(find_api("browser"))`.
 
+Tools take keyword arguments only; a positional one raises `TypeError`.
 The script has no files, no network, no environment and no imports beyond
 Monty's built-in modules: each `open`, `os.*` or unknown import stops at
 Ovra and is refused.
 
 ## What the person sees and what is checked
 
-- Each call from code goes through the same path as a direct call:
-  `mcp-server` dispatch, the core's role and task checks. It is recorded in
-  the activity log as its own entry (`mcp__ovra__<tool>`, decided by role),
-  so the log lists what the code did, not only that it ran.
+- Each call from code is decided as a direct call would be, before it
+  runs: a stopping or ended session's script makes no more calls; the
+  research, coordinator and plan-first checks (a planning part may read,
+  never start a server or change a database); the role rules
+  (`orchestration::decide`). Then it goes through `mcp-server` dispatch
+  and the tool's own checks. It is recorded in the activity log as its
+  own entry (`mcp__ovra__<tool>`, with the verdict), so the log lists what
+  the code did, not only that it ran.
 - Not callable from code: tools that wait for the person or change the
   task's course (`ask`, `answer`, `push`, `request_review`,
   `request_settings_change`, `start_task`, `spawn_agent`, `stop_agent`,
-  `send_message`, `settle_review`, `set_steps`), the agent terminals
-  (`term_*`, which ask outside a sandbox), and `run_code`/`find_api`
-  themselves. The agent calls those directly.
+  `send_message`, `settle_review`, `set_steps`), tools that may ask the
+  person on each call (`ext_try`, `db_exec`, `db_restore`, `tunnel_open`;
+  reading a database asks once per database, so it stays), the agent terminals
+  (`term_*`, which ask outside a sandbox), and `run_code`
+  itself. The agent calls those directly.
 - Images (screenshots) a call returns are kept and sent with the result;
   the script sees a short placeholder for each.
 - The result and printed text are cut to 20,000 characters and the
@@ -57,9 +68,34 @@ Ovra and is refused.
   stops with a plain error and the calls made so far stand.
 - The interpreter runs in its own process (Ovra's own binary with
   `--ovra-code-worker`), so a crash in it (stack overflow, allocator abort)
-  ends only that run. On Linux and macOS the worker limits its own memory
-  (512 MiB, `RLIMIT_AS`/`RLIMIT_DATA`); on Windows only time is limited.
-- One worker per run, started fresh; stopping the agent's turn kills it.
+  ends only that run. On Linux the worker limits its own memory (512 MiB
+  of data, `RLIMIT_DATA`); macOS sets the same limit but does not count
+  mapped memory against it, and Windows has none, so there only time is
+  limited. The worker starts with an empty environment.
+- Ovra reads at most 4 MiB per message from the worker (a call or the
+  result); past that the run stops.
+- Monty calls the host for any unknown name a script calls; the worker
+  answers `NameError` for every name not in the run's list, and the core
+  checks the list again before a call goes anywhere.
+- One worker per run, started fresh. Once the agent is stopped, the
+  script's next call is refused, which ends it; the worker is killed when
+  its run ends or is dropped.
+
+## Isolation
+
+The interpreter refuses every file, network, environment and process
+call itself, and the worker runs with an empty environment. On Linux the
+worker also confines itself before the script's thread starts: Landlock
+with no file access, no TCP and its scopes (where the kernel has them),
+and a seccomp filter that refuses new programs, new processes, sockets,
+reaching other processes and kernel surfaces such as `bpf` and
+`io_uring`; files are refused by seccomp too, so a kernel without
+Landlock still opens none. On macOS and Windows the containment would
+rest on the interpreter and the separate process only, so `run_code`
+answers there that running code is not available, until the owner
+decides whether that is enough or the worker gets the OS's own
+confinement (Seatbelt, a restricted token). The worker is only ever
+Ovra's own binary: without its path, scripts are refused too.
 
 ## Where it lives
 
@@ -67,12 +103,14 @@ Ovra and is refused.
   `CodeHost`), fake in `fakes.rs` (runs `name {json}` lines).
 - `crates/code-mode` (new, ADR 0036): `MontyRunner` (host side, tokio
   process, JSON lines) and `worker_if_asked()` (worker side, Monty).
-  Depends on `ovra-core`, `monty`, `monty-types`. Wired by `daemon` and
+  Depends on `ovra-core`, `monty`, `monty-types`, and on Linux
+  `landlock`, `seccompiler`, `libc` (as `ovra-sandbox-linux`). Wired by `daemon` and
   `app`; their `main` calls `worker_if_asked()` first.
 - `crates/mcp-server`: the two tools, the dispatch shared with
   `tools/call`, signatures from `tools.json`.
 - `deny.toml`: `Python-2.0.1` allowed for `monty` only (CPython stdlib
-  parts in the crate; permissive).
+  parts in the crate), `BlueOak-1.0.0` for `minicbor`/`minicbor-serde`,
+  `Unicode-DFS-2016` for the two `unicode_names2` crates; all permissive.
 
 ## Not now
 
@@ -80,15 +118,16 @@ Ovra and is refused.
   arguments, never seen by the script): next step, after the first
   measurements.
 - Each call from code as its own row in the task conversation: the
-  `run_code` row lists the calls for now.
+  activity log lists them; the conversation shows the `run_code` row.
 - The person's own MCP servers from code (Ovra as their gateway).
 
 ## Tests
 
 - core: fake runner, the run reaches dispatch, refused tools, audit
-  entries per call.
-- mcp-server: signatures snapshot, `find_api`, `run_code` with the fake.
-- code-mode: real Monty worker in-process for the step loop; one test
-  that spawns the worker binary, one for a refused `open`, one for the
-  time limit (fake clock where Monty allows, else a small limit).
-- Token budget snapshot updated (`tool-budget.json`).
+  entries per call with the verdict, plan first, a stopped session.
+- mcp-server: `find_api` lines, `run_code` with the fake.
+- code-mode: real Monty worker in-process for the step loop; tests that
+  spawn the worker binary (calls, memory on Linux, a result over 4 MiB),
+  one for a refused `open`, one for the time limit, one that the Linux
+  confinement leaves no files, network or programs.
+- Token budget snapshot updated; `tool-budget.json` unchanged.

@@ -1,7 +1,7 @@
 # 0036. Code mode: agent scripts call Ovra's tools through Monty
 
-- Status: proposed (owner, 2026-12-07: "take our own code mode on Monty into
-  work"; spec waits for the owner's yes)
+- Status: accepted (owner, 2026-12-07: "take our own code mode on Monty into
+  work", then "yes, as in the spec")
 - Date: 2026-12-07
 - Extends: ADR 0007 (MCP tools), tool groups (`docs/specs/tool-groups.md`)
 
@@ -19,8 +19,8 @@ Python well.
 
 - A new crate `crates/code-mode` runs agent scripts in Monty inside a
   worker process (Ovra's own binary, `--ovra-code-worker`). The core gets
-  a `CodeRunner` service trait; `mcp-server` adds `find_api` and
-  `run_code` in group `code`.
+  a `CodeRunner` service trait; `mcp-server` adds `run_code` (group
+  `shell`), with `find_api` as a function inside scripts.
 - Every call a script makes goes through the same dispatch and checks as a
   direct call and is recorded in the activity log as its own entry. Tools
   that wait for the person or steer the task are not callable from code.
