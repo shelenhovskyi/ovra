@@ -125,7 +125,7 @@ test("pair a phone, answer an agent's requests, reply and stop it", async ({ pag
   // Commands are in mono, so `ls` never reads as "Is".
   await expect(card.getByRole("heading", { name: "Run ls -la" }).locator("code")).toHaveText("ls -la");
   await card.getByRole("link", { name: title }).tap();
-  // Requests show inside the task, one card each; Always allow stays on the computer.
+  // Requests show inside the task, one card each; Always allow only with a rule the phone may add.
   const approval = page.getByTestId("approval");
   await expect(approval.getByRole("heading", { name: "Run ls -la" })).toBeVisible();
   await expect(approval.getByRole("heading", { name: "Run ls -la" }).locator("code")).toHaveText("ls -la");

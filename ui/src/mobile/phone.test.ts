@@ -174,7 +174,7 @@ it("a project that cannot load hides only itself", async () => {
   expect(phoneTasks(phone).map((t) => t.lead)).toEqual(["a"]);
 });
 
-it("arms Allow only after 500 ms and never sends Always allow", async () => {
+it("arms Allow only after 500 ms and offers no Always allow where the request has no rule", async () => {
   vi.useFakeTimers();
   const { transport, sent } = fake([session("a", "waiting_for_approval")], [ask("r1", "a")]);
   const phone = new Phone(transport);
@@ -186,6 +186,7 @@ it("arms Allow only after 500 ms and never sends Always allow", async () => {
   app = mount(ApprovalCard, { target, props: { phone, request } });
   flushSync();
   expect(target.querySelector("h2")?.textContent).toBe("Run ls -la");
+  expect(target.querySelector("[data-testid=always]")).toBeNull();
   const allow = [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Allow");
   allow?.click();
   await vi.advanceTimersByTimeAsync(0);
@@ -383,15 +384,94 @@ it("shows an action with its title, the text under it and Done with its fallback
   target.remove();
 });
 
-it("a settings request is answered on the computer only: no options and no answer box", async () => {
+it("offers Always allow with the request's own rule, never for a key or with saved answers", async () => {
+  vi.useFakeTimers();
+  const rule = { tool: "Bash", match: "npm test", exact: true, action: "auto" as const };
+  const test: PermissionRequest = {
+    ...ask("r1", "a"),
+    input: { command: "npm test" },
+    call: { kind: "execute", command: "npm test" },
+    always: rule,
+  };
+  const key: PermissionRequest = { ...ask("r2", "a"), tool: "UseKey", input: { key: "github" }, always: rule };
+  const saved: PermissionRequest = { ...test, id: "r3", always_needs_saved_answers: true };
+  const { transport, sent } = fake([session("a", "waiting_for_approval")], [test, key, saved]);
+  const phone = new Phone(transport);
+  await vi.waitFor(() => expect(phone.approvals.pending).toHaveLength(3));
+  const target = document.createElement("div");
+  document.body.append(target);
+  for (const request of [key, saved]) {
+    app = mount(ApprovalCard, { target, props: { phone, request } });
+    flushSync();
+    expect(target.querySelector("[data-testid=always]"), request.id).toBeNull();
+    unmount(app);
+  }
+  app = mount(ApprovalCard, { target, props: { phone, request: test } });
+  flushSync();
+  const always = target.querySelector<HTMLButtonElement>("[data-testid=always]");
+  expect(always?.textContent?.trim()).toBe("Always allow exactly this command in this project");
+  await vi.advanceTimersByTimeAsync(500);
+  always?.click();
+  await vi.waitFor(() =>
+    expect(sent.at(-1)).toEqual({
+      method: "permissions.answer",
+      params: { id: "r1", decision: "allow", always: true },
+    }),
+  );
+  target.remove();
+});
+
+it("an agreement the phone may make shows its items and Agree applies them before it answers", async () => {
+  vi.useFakeTimers();
+  const question: BoardEntry = {
+    id: "b4",
+    author: { kind: "worker", name: "w" },
+    body: {
+      kind: "question",
+      to: { kind: "person" },
+      text: "Build on the device?",
+      agreement: true,
+      settings: [{ key: "folder", path: "/opt/sdk" }, { key: "push_branch" }],
+    },
+  };
+  const tasks = [{ id: "t1", project: "p1", coordinator: "c", workers: [] } as unknown as Task];
+  const { transport, sent } = fake([session("c", "idle")], [], tasks, [question]);
+  const phone = new Phone(transport);
+  await vi.waitFor(() => expect(phone.loaded).toBe(true));
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(QuestionCard, { target, props: { phone, task: "t1", entry: question } });
+  flushSync();
+  expect(
+    [...target.querySelectorAll("[data-testid=settings-request] li > span:first-child")].map((l) => l.textContent),
+  ).toEqual(["Let this task read /opt/sdk", "Push its parts' own branches without asking"]);
+  await vi.advanceTimersByTimeAsync(500);
+  [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Agree")?.click();
+  await vi.waitFor(() => expect(sent.at(-1)?.method).toBe("board.answer"));
+  expect(sent.slice(-3)).toEqual([
+    { method: "agents.grant", params: { session: "c", path: "/opt/sdk", write: false } },
+    { method: "agents.agree", params: { session: "c", item: { key: "push_branch" } } },
+    {
+      method: "board.answer",
+      params: {
+        task: "t1",
+        question: "b4",
+        text: "Applied: Let this task read /opt/sdk; Push its parts' own branches without asking.",
+      },
+    },
+  ]);
+  target.remove();
+});
+
+it("a settings request the phone may not make is answered on the computer: no options and no answer box", async () => {
   const question: BoardEntry = {
     id: "b3",
     author: { kind: "worker", name: "w" },
     body: {
       kind: "question",
       to: { kind: "person" },
-      text: "Let this task edit files?",
-      settings: [{ key: "task_access", level: "edit_files" }],
+      text: "Let this task run as you?",
+      settings: [{ key: "task_access", level: "full_access" }],
     },
   };
   const tasks = [{ id: "t1", project: "p1", coordinator: "c", workers: [] } as unknown as Task];
@@ -520,7 +600,6 @@ it("tells the Coordinator, starts what it proposed, keeps work, undoes it and ap
   // Keep without a commit, then Undo once it shows as kept.
   app = mount(TaskScreen, { target, props: { phone, session: "a" } });
   flushSync();
-  expect(target.querySelector("[data-testid=ready]")?.textContent).toContain("Discard is on your computer.");
   [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Keep")?.click();
   await vi.waitFor(() =>
     expect(sent.at(-1)).toEqual({ method: "review.approve", params: { id: "v1", commit: null, fingerprint: "f1" } }),
@@ -541,6 +620,60 @@ it("tells the Coordinator, starts what it proposed, keeps work, undoes it and ap
   emit({ type: "agents.planning", data: { session: "b", planning: false } });
   flushSync();
   expect(target.querySelector("[data-testid=plan-ready]")).toBeNull();
+  target.remove();
+});
+
+it("sets how much the Coordinator decides alone", async () => {
+  const { transport, sent } = fake([]);
+  const phone = new Phone(transport);
+  await vi.waitFor(() => expect(phone.loaded).toBe(true));
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(CoordinatorScreen, { target, props: { phone } });
+  const select = () => target.querySelector<HTMLSelectElement>("select[aria-label=Decides]");
+  await vi.waitFor(() => expect(select()?.value).toBe("asks"));
+  const picked = select();
+  if (!picked) throw new Error("no select");
+  picked.value = "alone";
+  picked.dispatchEvent(new Event("change", { bubbles: true }));
+  await vi.waitFor(() =>
+    expect(sent.at(-1)).toEqual({ method: "coordinator.set_decides", params: { project: "p1", decides: "alone" } }),
+  );
+  target.remove();
+});
+
+it("discards from the phone and undoes it", async () => {
+  const review = {
+    id: "v1",
+    project: "p1",
+    session: "a",
+    state: "open",
+    files: [{ path: "a.rs", kind: "modified", additions: 2, deletions: 1 }],
+    fingerprint: "f1",
+    can_undo: false,
+    can_undo_keep: false,
+    git_changes: [],
+  } as unknown as ReviewItem;
+  const { transport, sent } = fake([session("a", "idle")], [], [], [], undefined, { reviews: [review] });
+  const phone = new Phone(transport);
+  await vi.waitFor(() => expect(phone.loaded).toBe(true));
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TaskScreen, { target, props: { phone, session: "a" } });
+  flushSync();
+  [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Discard")?.click();
+  await vi.waitFor(() => expect(sent.at(-1)).toEqual({ method: "review.reject", params: { id: "v1" } }));
+  await vi.waitFor(() =>
+    expect(
+      [...target.querySelectorAll("button")]
+        .find((b) => b.textContent?.trim() === "Discard")
+        ?.getAttribute("aria-disabled"),
+    ).toBe("false"),
+  );
+  phone.reviews = [{ ...review, state: "rejected", can_undo: true }];
+  flushSync();
+  [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Undo")?.click();
+  await vi.waitFor(() => expect(sent.at(-1)).toEqual({ method: "review.undo_reject", params: { id: "v1" } }));
   target.remove();
 });
 

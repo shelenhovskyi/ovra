@@ -5,11 +5,14 @@
 // the options wait ARM_MS after the card appears, as approvals do, so the
 // tap that opened the task cannot answer it. A question without options
 // takes an answer in words, sent to the board; one with options takes one
-// too under "Other", as the computer's question cards do.
+// too under "Other", as the computer's question cards do. A settings request
+// or an agreement shows its changes and Apply (or Agree) when the phone may
+// make each of them (`phoneApplies`); otherwise it waits for the computer.
 import { onDestroy, type Snippet } from "svelte";
 import { ARM_MS } from "../approvals/queue.svelte";
 import type { BoardEntry, TaskId } from "../lib/protocol";
 import { askLines } from "../needs/ask";
+import { AppliedSome, appliedAnswer, apply, describe, NOT_APPLIED, phoneApplies } from "../requests/changes";
 import Icon from "../shell/Icon.svelte";
 import type { Phone } from "./phone.svelte";
 
@@ -37,6 +40,22 @@ let words = $state("");
 /** Own words open under the choices ("Other"), as on the computer's cards. */
 let other = $state(false);
 let otherButton = $state<HTMLButtonElement>();
+/** The asking task's lead: the session a change names. */
+const lead = $derived.by(() => {
+  const coordinator = phone.tasks.find((t) => t.id === task)?.coordinator;
+  return phone.sessions.find((s) => s.id === coordinator);
+});
+const settings = $derived(body?.settings ?? []);
+/** Every change one the phone may make, for a task still there. */
+const applies = $derived(settings.length > 0 && !!lead && settings.every(phoneApplies));
+const changeLines = $derived(
+  lead
+    ? settings.map((change) =>
+        describe(change, { session: lead, newTasks: null, here: { sandbox: true, computer: "your computer" } }),
+      )
+    : [],
+);
+let applyError = $state<string | null>(null);
 const timer = setTimeout(() => (armed = true), ARM_MS);
 onDestroy(() => clearTimeout(timer));
 
@@ -45,6 +64,23 @@ async function pick(option: string): Promise<void> {
   sending = true;
   await phone.answer(task, entry.id, option);
   sending = false;
+}
+
+/** Makes the changes as the person, then answers as the computer's card does. */
+async function applyAll(): Promise<void> {
+  if (!armed || sending || !lead) return;
+  sending = true;
+  applyError = null;
+  try {
+    await apply(phone.transport, lead, settings);
+    await phone.answer(task, entry.id, appliedAnswer(changeLines));
+  } catch (err) {
+    const made = err instanceof AppliedSome ? err.made : 0;
+    const why = err instanceof Error ? err.message : String(err);
+    applyError = made > 0 ? `${made} of ${settings.length} applied, then: ${why}` : why;
+  } finally {
+    sending = false;
+  }
 }
 
 async function send(event: SubmitEvent): Promise<void> {
@@ -62,10 +98,28 @@ async function send(event: SubmitEvent): Promise<void> {
     {#if head}{@render head()}{/if}
     <h2 id="q-{task}-{entry.id}">{lines.title}</h2>
     {#if lines.more}<p class="more">{lines.more}</p>{/if}
-    {#if body.settings?.length}
-      <!-- Settings change on the computer only: the phone never widens what an agent may do. -->
+    {#if applies}
+      <ul class="changes" data-testid="settings-request">
+        {#each changeLines as line, i (i)}
+          <li>
+            <span>{line.text}</span>
+            {#if line.risk}<span class="fine">{line.risk}</span>{/if}
+          </li>
+        {/each}
+      </ul>
+      {#if applyError}<p class="error" role="alert">{applyError}</p>{/if}
+      <div class="options pair">
+        <button type="button" class="btn" aria-disabled={!armed || sending} onclick={() => void pick(NOT_APPLIED)}
+          >Not now</button
+        >
+        <button type="button" class="btn primary" aria-disabled={!armed || sending} onclick={() => void applyAll()}
+          >{body.agreement ? "Agree" : "Apply"}</button
+        >
+      </div>
+    {:else if settings.length > 0}
+      <!-- The rest waits for the computer: Full access, a project's rules or network list, a call Claude stopped. -->
       <p class="fine">
-        {body.settings.some((s) => s.key === "once")
+        {settings.some((s) => s.key === "once")
           ? "Claude's check stopped a step. Answer it on your computer."
           : "This asks to change a setting. Answer it on your computer."}
       </p>
@@ -155,6 +209,25 @@ async function send(event: SubmitEvent): Promise<void> {
     font: var(--t-caption);
     font-weight: 400;
     opacity: 0.8;
+  }
+  .pair {
+    grid-template-columns: 1fr 1fr;
+  }
+  .changes {
+    display: grid;
+    gap: var(--sp-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .changes li {
+    display: grid;
+    gap: var(--sp-1);
+    overflow-wrap: anywhere;
+  }
+  .error {
+    margin: 0;
+    color: var(--danger);
   }
   .words {
     display: flex;

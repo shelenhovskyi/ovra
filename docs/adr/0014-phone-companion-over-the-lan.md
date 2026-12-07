@@ -39,9 +39,13 @@ has none and keeps code on the person's computer.
   Deny one request; reply; interrupt and stop; the keep-awake mode;
   forgetting itself. Since ADR 0032 (owner, 2026-12-05) also: writing the
   Coordinator, which starts tasks for it never at Bypass; Keep without a
-  commit or protected files, and its Undo; Approve plan. Never: Always
-  allow, Discard, access levels, starting agents any other way,
-  terminals, files, policies, network, secrets, settings, pairing.
+  commit or protected files, and its Undo; Approve plan. Since the
+  amendment below also: Discard and its Undo; Always allow with the
+  request's own rule, never for a key or with saved answers; what an open
+  settings request or agreement on the task's board asks for, never Full
+  access or Bypass; how much the Coordinator decides. Never: access
+  levels other than so, starting agents any other way, terminals, files,
+  policies, network lists, secrets, keys, pairing.
 - **Push** (later step) goes through the browser vendor's push service,
   outbound only, with no content in the message.
 - **Keep awake** is a `KeepAwake` service (`crates/power`) the core holds
@@ -69,3 +73,21 @@ has none and keeps code on the person's computer.
   pairing still needs the person's Allow.
 - Code in `crates/remote`, the companion allowlist and the CA are security
   code: an independent reviewer checks them before they land.
+
+## Amendment 2026-12-07: what is undone at the computer
+
+The owner found the phone too limited for what its pairing already
+protects: LAN only, a QR code with the computer's Allow, a signed key per
+socket. The one risk left is someone holding the person's unlocked phone.
+So the phone now does what the person can see and take back at the
+computer: Discard (its copy keeps the work for Undo), Always allow with
+the request's own narrow rule (a rule in Settings > Access > Rules; never
+a key, never turning saved answers on), Apply or Agree on a settings
+request or agreement, limited to exactly the changes an open question on
+the task's board names and never Full access or Bypass
+(`companion::checked`), and the Coordinator's Decides. Answers keep the
+phone's name in the log, rules added included. Face ID / Touch ID as a
+step-up for the wide steps would need WebAuthn, whose relying party must
+be a domain; the phone talks to an IP address, so Full access, Bypass,
+keys, project rules and network lists stay on the computer
+(`docs/specs/companion.md`, "More from the phone").

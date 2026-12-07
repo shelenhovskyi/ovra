@@ -1,7 +1,7 @@
 <script lang="ts">
 // What a task did, opened from Needs you: its summary, the files it changed,
-// Keep (and its Undo), and Ask for changes in its conversation. Discard
-// stays on the computer (ADR 0014).
+// Keep or Discard (each with its Undo), and Ask for changes in its
+// conversation (ADR 0014, amendment 2026-12-07).
 import { sessionSummary } from "../agents/summary";
 import TaskSummary from "../agents/TaskSummary.svelte";
 import Header from "./Header.svelte";
@@ -23,6 +23,11 @@ const files = $derived(task?.reviews.flatMap((r) => r.files) ?? []);
 const undoable = $derived(
   task?.word === "kept"
     ? phone.reviews.filter((r) => task.sessions.includes(r.session) && r.state === "approved" && r.can_undo_keep)
+    : [],
+);
+const undiscardable = $derived(
+  task?.word === "discarded"
+    ? phone.reviews.filter((r) => task.sessions.includes(r.session) && r.state === "rejected" && r.can_undo)
     : [],
 );
 let deciding = $state(false);
@@ -52,12 +57,24 @@ async function decide(work: () => Promise<boolean>): Promise<void> {
 {#snippet foot()}
   {#if task?.word === "ready-for-review"}
     <div class="actions">
-      <a class="btn" href={href({ screen: "task", session: id })}>Ask for changes</a>
+      <button type="button" class="btn" aria-disabled={deciding} onclick={() => void decide(() => phone.discard(task.reviews))}
+        >Discard</button
+      >
       <button type="button" class="btn primary" aria-disabled={deciding} onclick={() => void decide(() => phone.keep(task.reviews))}
         >Keep</button
       >
     </div>
-    <p class="fine">Discard is on your computer.</p>
+    <a class="btn quiet sm ask" href={href({ screen: "task", session: id })}>Ask for changes</a>
+  {:else if undiscardable.length > 0}
+    <p class="kept" role="status">
+      Discarded.
+      <button
+        type="button"
+        class="btn quiet sm"
+        aria-disabled={deciding}
+        onclick={() => void decide(() => phone.undoDiscard(undiscardable))}>Undo</button
+      >
+    </p>
   {:else if undoable.length > 0}
     <p class="kept" role="status">
       Kept in the project.
@@ -68,7 +85,7 @@ async function decide(work: () => Promise<boolean>): Promise<void> {
   {/if}
 {/snippet}
 
-<Screen {top} foot={task?.word === "ready-for-review" || undoable.length > 0 ? foot : undefined}>
+<Screen {top} foot={task?.word === "ready-for-review" || undoable.length > 0 || undiscardable.length > 0 ? foot : undefined}>
   {#if task}
     {#if summary}
       <section class="card" aria-label="What it did"><TaskSummary {summary} /></section>
@@ -124,9 +141,10 @@ async function decide(work: () => Promise<boolean>): Promise<void> {
     grid-template-columns: 1fr 1fr;
     gap: var(--sp-3);
   }
-  .fine {
-    margin: var(--sp-2) 0 0;
-    text-align: center;
+  .ask {
+    display: flex;
+    width: fit-content;
+    margin: var(--sp-2) auto 0;
   }
   .kept {
     display: flex;

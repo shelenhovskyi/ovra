@@ -2,9 +2,12 @@
 // A project's Coordinator on the phone (ADR 0032, item 19): its conversation
 // since the person last started over, a box to tell it something, and Start
 // or Not now on a task it proposed. The tasks it starts from here never run
-// at Bypass; the core decides that (`crates/core/src/companion.rs`).
+// at Bypass; the core decides that (`crates/core/src/companion.rs`). How
+// much it decides alone is picked here too (ADR 0028): never the access.
 import { coordinatorRows } from "../coordinator/export";
+import { DECIDES } from "../coordinator/setup/words";
 import { openProposals, sinceFresh } from "../coordinator/thread.svelte";
+import type { Decides } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
 import Compose from "./Compose.svelte";
 import { renderPhoneChat } from "./chat";
@@ -48,6 +51,15 @@ async function send(): Promise<void> {
   sending = false;
 }
 
+const decides = $derived(phone.coordinator.decides(project));
+
+function setDecides(event: Event): void {
+  const picked = (event.currentTarget as HTMLSelectElement).value as Decides;
+  void phone.coordinator.setDecides(project, picked).catch((err: unknown) => {
+    phone.error = err instanceof Error ? err.message : String(err);
+  });
+}
+
 function pick(event: Event): void {
   location.hash = href({ screen: "coordinator", project: (event.currentTarget as HTMLSelectElement).value });
 }
@@ -65,6 +77,19 @@ function pick(event: Event): void {
         </select>
       {:else if phone.project(project)}
         <Mark projects={phone.projects} id={project} />{phone.project(project)?.name}
+      {/if}
+      {#if project}
+        {" · "}<select
+          class="bare decides"
+          aria-label="Decides"
+          title={DECIDES.find(([v]) => v === decides)?.[2]}
+          value={decides}
+          onchange={setDecides}
+        >
+          {#each DECIDES as [value, label] (value)}
+            <option {value}>{label}</option>
+          {/each}
+        </select>
       {/if}
     {/snippet}
   </Header>
@@ -126,7 +151,8 @@ function pick(event: Event): void {
 
 <style>
   /* The project's name, opening the list of projects: a word, not a field. */
-  .project {
+  .project,
+  .decides {
     appearance: none;
     border: 0;
     background: transparent;

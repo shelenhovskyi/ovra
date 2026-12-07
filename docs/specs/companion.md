@@ -185,9 +185,40 @@ takes a pasted pairing link (same origin, same single-use secret, same
 Allow on the computer). Android shares one storage between Chrome and the
 installed app.
 
+More from the phone (2026-12-07, owner): the protections above (LAN
+only, QR pairing with the computer's Allow, a signed key per socket) leave
+one real risk, someone with the person's unlocked phone, so the phone now
+does what is undone at the computer and keeps on the computer only what
+is wide and hard to take back:
+
+- **Discard** and its Undo (`review.reject`, `review.undo_reject`): a copy
+  keeps the dropped work for its Undo.
+- **Always allow** with the request's own narrow rule (`permissions.answer`
+  with `always`, `prefix` too), recorded as the phone's in the log. Never
+  for a key (`UseKey`), never with `saved_answers` (it changes what every
+  rule of the project means), never for a draft extension's card.
+- **A settings request or an agreement**, Apply or Agree, but only the
+  changes an open question for the person on the task's board names
+  (`companion::checked`, `board::person_asked`): the task's level up to
+  Auto (never Full access or Bypass, nor Auto where `capped` lowers it), a
+  folder (`agents.grant`, reading where reading was asked), a site in the
+  task's browser alone (`browser.allow_site`), an agreed Ovra tool or push
+  (`agents.agree`), model, effort, agents at once. A request that holds
+  anything else (a project rule, the level of new tasks, the project's
+  network list, a dev server, a call Claude's check stopped, Full access)
+  waits for the computer as before. `agents.revoke` only narrows a task.
+- **Decides** for the Coordinator (`coordinator.set_decides`), a select
+  beside the project's name: it never changes access (ADR 0028).
+
+Face ID / Touch ID before the wide steps was considered and is not built:
+a passkey's relying party must be a domain, and the phone reaches the
+computer at a private IP address (the owner chose the certificate and one
+QR over an Ovra DNS name, 2026-12-06). Full access, Bypass, keys and Keep
+with protected files or a commit stay on the computer.
+
 ## Not in this spec
 
-Always allow, Discard, access levels, starting agents other than through
-the Coordinator, the Coordinator's settings, Keep with a commit or
-protected files,
-use away from home other than through the person's own Tailscale.
+Access levels other than through an agent's settings request, starting
+agents other than through the Coordinator, the Coordinator's other
+settings, Keep with a commit or protected files, use away from home other
+than through the person's own Tailscale.

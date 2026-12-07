@@ -272,6 +272,20 @@ export class Phone {
     });
   }
 
+  /** Discards each of `items`: its copy keeps the work for its Undo (ADR 0014, amendment 2026-12-07). */
+  discard(items: readonly ReviewItem[]): Promise<boolean> {
+    return this.run(async () => {
+      for (const item of items) await this.transport.call({ method: "review.reject", params: { id: item.id } });
+    });
+  }
+
+  /** Brings back what the last discard of each of `items` dropped. */
+  undoDiscard(items: readonly ReviewItem[]): Promise<boolean> {
+    return this.run(async () => {
+      for (const item of items) await this.transport.call({ method: "review.undo_reject", params: { id: item.id } });
+    });
+  }
+
   /** Approves the plan of a session in plan first: it may change files and goes ahead. */
   approvePlan(session: SessionId): Promise<boolean> {
     return this.run(() => this.transport.call({ method: "agents.approve_plan", params: { session } }));

@@ -107,6 +107,29 @@ export function describe(change: SettingsChange, now: Now, wide = false): Change
   }
 }
 
+/**
+ * Whether a paired phone may apply `change` (ADR 0014, amendment 2026-12-07): what loosens a task a
+ * little and is taken back at the computer. Never Full access or Bypass, a project's rules, its level
+ * for new tasks, its network list, a dev server or a call Claude's check stopped. The core checks it too.
+ */
+export function phoneApplies(change: SettingsChange): boolean {
+  switch (change.key) {
+    case "task_access":
+      return change.level !== "full_access" && change.level !== "bypass";
+    case "site":
+      return !change.commands;
+    case "model":
+    case "effort":
+    case "agent_limit":
+    case "folder":
+    case "ovra_tool":
+    case "push_branch":
+      return true;
+    default:
+      return false;
+  }
+}
+
 /** What an agreed Ovra tool then does without asking. */
 const AGREED_TOOLS: Record<AgreedTool, string> = {
   simulator_install: "Install its build in the simulator without asking",

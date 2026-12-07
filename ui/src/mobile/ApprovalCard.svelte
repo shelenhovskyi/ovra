@@ -1,10 +1,12 @@
 <script lang="ts">
 // One request, inside its task: what the agent wants, word for word, with
-// Deny and Allow. Allow once only: "Always allow" changes the project's rules
-// and stays on the computer (ADR 0014). Both buttons wait ARM_MS after the
+// Deny and Allow, and "Always allow" with the request's own rule; never for a
+// key, nor where it turns the project's saved answers on: those stay on the
+// computer (ADR 0014, amendment 2026-12-07). The buttons wait ARM_MS after the
 // request and the card appear, so the tap that opened the task cannot answer it.
 import { onDestroy, type Snippet } from "svelte";
-import { describeTool, verbAndObject } from "../approvals/describe";
+import { alwaysOffer } from "../approvals/box";
+import { describeTool, KEY_TOOL, verbAndObject } from "../approvals/describe";
 import { ARM_MS } from "../approvals/queue.svelte";
 import type { PermissionRequest } from "../lib/protocol";
 import type { Phone } from "./phone.svelte";
@@ -32,6 +34,11 @@ const PROSE = new Set(["description", "what happens", "shared branch", "not its 
 /** The title says it already, whole: `ls -la` for a one-line command. */
 const details = $derived(summary.details.filter((d) => !(what.object && d.text === what.object)));
 
+const always = $derived.by(() => {
+  const offer = request.tool === KEY_TOOL ? null : alwaysOffer(request, "");
+  return offer && !offer.optIn ? offer : null;
+});
+
 let armed = $state(false);
 let denying = $state(false);
 let note = $state("");
@@ -46,9 +53,10 @@ $effect(() => {
 });
 onDestroy(() => clearTimeout(timer));
 
-function answer(decision: "allow" | "deny"): void {
+function answer(decision: "allow" | "deny", forever = false): void {
   if (!armed) return;
-  void phone.approvals.answer(request.id, decision, decision === "deny" ? note.trim() || undefined : undefined);
+  const why = decision === "deny" ? note.trim() || undefined : undefined;
+  void phone.approvals.answer(request.id, decision, why, forever);
 }
 </script>
 
@@ -94,7 +102,16 @@ function answer(decision: "allow" | "deny"): void {
     {#if !brief}
       <div class="more">
         <button type="button" class="btn quiet sm" onclick={() => (denying = true)}>Deny and explain…</button>
-        <span class="fine">Always allow is on your computer.</span>
+        {#if always}
+          <button
+            type="button"
+            class="btn quiet sm"
+            title={always.note || undefined}
+            aria-disabled={!armed}
+            data-testid="always"
+            onclick={() => answer("allow", true)}>{always.label}</button
+          >
+        {/if}
       </div>
     {/if}
   {/if}
@@ -159,9 +176,6 @@ function answer(decision: "allow" | "deny"): void {
     justify-content: space-between;
     gap: 0 var(--sp-2);
     margin-top: calc(-1 * var(--sp-1));
-  }
-  .more .fine {
-    font: var(--t-caption);
   }
   form {
     display: grid;

@@ -61,6 +61,11 @@ const undoable = $derived(
     ? phone.reviews.filter((r) => task.sessions.includes(r.session) && r.state === "approved" && r.can_undo_keep)
     : [],
 );
+const undiscardable = $derived(
+  task?.word === "discarded"
+    ? phone.reviews.filter((r) => task.sessions.includes(r.session) && r.state === "rejected" && r.can_undo)
+    : [],
+);
 /** Plan first: the plan is ready once its turn ended (docs/specs/plan-first.md). */
 const planReady = $derived(!!session?.planning && live && !isBusy(session.status));
 let deciding = $state(false);
@@ -156,8 +161,14 @@ function who(requestSession: string): string | undefined {
       {:else if task.reviews[0]?.summary}
         <p>{task.reviews[0].summary}</p>
       {/if}
-      <p class="fine">+{changed.reduce((n, f) => n + f.additions, 0)} −{changed.reduce((n, f) => n + f.deletions, 0)} · {files(changed.length)}. Discard is on your computer.</p>
+      <p class="fine">+{changed.reduce((n, f) => n + f.additions, 0)} −{changed.reduce((n, f) => n + f.deletions, 0)} · {files(changed.length)}</p>
       <span class="buttons">
+        <button
+          type="button"
+          class="btn"
+          aria-disabled={deciding}
+          onclick={() => void decide(() => phone.discard(task.reviews))}>Discard</button
+        >
         <button
           type="button"
           class="btn primary"
@@ -166,6 +177,16 @@ function who(requestSession: string): string | undefined {
         >
       </span>
     </section>
+  {:else if undiscardable.length > 0}
+    <p class="kept" role="status">
+      Discarded.
+      <button
+        type="button"
+        class="btn quiet sm"
+        aria-disabled={deciding}
+        onclick={() => void decide(() => phone.undoDiscard(undiscardable))}>Undo</button
+      >
+    </p>
   {:else if undoable.length > 0}
     <p class="kept" role="status">
       Kept in the project.
