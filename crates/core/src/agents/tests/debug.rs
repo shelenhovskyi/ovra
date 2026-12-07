@@ -12,13 +12,34 @@ struct Fx {
 
 /// A session outside a sandbox at the default level.
 async fn fx() -> Fx {
+    fx_in(false).await
+}
+
+/// A session in a sandbox when `sandboxed`, on a computer without one
+/// otherwise.
+async fn fx_in(sandboxed: bool) -> Fx {
     let dbg = Arc::new(FakeDebuggers::default());
-    let core = Core::builder("test")
+    let agent = ScriptedAgent::new(vec![vec![]]);
+    if sandboxed {
+        *agent
+            .sandbox
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            Some(crate::protocol::agents::SandboxReport {
+                name: "fake".into(),
+                network: crate::protocol::agents::SandboxNetwork::Open,
+                gaps: Vec::new(),
+            });
+    }
+    let mut core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
         .fs(Arc::new(MemoryFs::default()))
-        .agents(Arc::new(ScriptedAgent::new(vec![vec![]])))
-        .debuggers(dbg.clone())
-        .build();
+        .agents(Arc::new(agent))
+        .debuggers(dbg.clone());
+    if sandboxed {
+        core = core.sandbox(Arc::new(crate::fakes::FakeSandbox::available()));
+    }
+    let core = core.build();
     project(&core).await;
     let mut rx = core.subscribe();
     ok(&core, start("fix it")).await;
@@ -34,7 +55,7 @@ fn caller() -> ToolCaller {
     }
 }
 
-/// Calls `debug_start` and allows the program when the person is asked.
+/// Calls `debug_start` and allows the program if the person is asked.
 async fn debug_start(
     core: &Core,
     command: &'static str,
@@ -48,12 +69,19 @@ async fn debug_start(
                 .await
         })
     };
-    let id = loop {
-        if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
-            Core::next_event(&mut rx).await
-        {
-            break r.id.0;
+    let asked = async {
+        loop {
+            if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+                Core::next_event(&mut rx).await
+            {
+                break r.id.0;
+            }
         }
+    };
+    tokio::pin!(call);
+    let id = tokio::select! {
+        done = &mut call => return done.unwrap_or_else(|e| panic!("{e}")),
+        id = asked => id,
     };
     ok(
         core,
@@ -127,7 +155,14 @@ async fn an_agent_stops_its_program_at_a_breakpoint_looks_around_and_runs_it_to_
         .lock()
         .map(|s| s[0].1.clone())
         .unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(line.args[1], "exec 'python3' -m debugpy.adapter");
+    // Its adapter, without the folder on `sys.path`.
+    assert!(
+        line.args[1]
+            .to_string_lossy()
+            .starts_with("exec 'python3' -c 'import sys; sys.path.pop(0); import runpy;"),
+        "{:?}",
+        line.args[1]
+    );
     let launch = fx
         .dbg
         .requests
@@ -262,13 +297,14 @@ async fn a_missing_adapter_is_named_and_what_cannot_be_debugged_is_refused_unask
     let fx = fx().await;
     *fx.dbg.missing.lock().unwrap_or_else(|e| panic!("{e}")) =
         Some("/usr/bin/python3: No module named debugpy.adapter".into());
-    let missing = debug_start(&fx.core, "pytest -k cart", Vec::new()).await;
+    let missing = debug_start(&fx.core, "python3 -m pytest -k cart", Vec::new()).await;
     let message = missing.err().map(|e| e.message).unwrap_or_default();
     assert!(message.starts_with("debugpy is not installed"), "{message}");
 
     for command in [
         "python3 a.py | tee log",
         "node server.js",
+        "pytest -x",
         "python3 $HOME/a.py",
         "make test",
     ] {
@@ -282,19 +318,69 @@ async fn a_missing_adapter_is_named_and_what_cannot_be_debugged_is_refused_unask
             "{command}"
         );
     }
-    // Outside a sandbox only the task's own code: an eval would run unasked.
+    // Outside a sandbox only the task's own code, as an eval would run
+    // unasked; on a computer without one, refused before anyone is asked.
     for command in [
         "/usr/bin/git status",
         "python3 -m http.server",
         "python3 ../other/a.py",
     ] {
-        let outside = debug_start(&fx.core, command, Vec::new()).await;
+        let outside = fx
+            .core
+            .debug_start(&caller(), command, "Find the bug", &[])
+            .await;
         assert_eq!(
             outside.err().map(|e| e.code),
             Some(ErrorCode::Forbidden),
             "{command}"
         );
     }
+    let nothing = fx.core.debug_stack(&caller(), None).await;
+    assert_eq!(nothing.err().map(|e| e.code), Some(ErrorCode::Conflict));
+}
+
+#[tokio::test(start_paused = true)]
+async fn in_a_sandbox_any_program_is_debugged_inside_it() {
+    let fx = fx_in(true).await;
+    let started = debug_start(&fx.core, "/usr/bin/git status", Vec::new()).await;
+    assert!(started.is_ok(), "{started:?}");
+    let line = fx
+        .dbg
+        .started
+        .lock()
+        .map(|s| s[0].1.clone())
+        .unwrap_or_else(|e| panic!("{e}"));
+    // The fake sandbox wrapped the adapter line.
+    assert!(
+        line.args
+            .iter()
+            .any(|a| a.to_string_lossy().contains("lldb-dap")),
+        "{line:?}"
+    );
+    assert!(
+        line.env.iter().any(|(k, _)| k == "OVRA_FAKE_SANDBOX"),
+        "{line:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn stopping_the_agent_asks_the_debugger_to_end_its_program() {
+    let fx = fx().await;
+    debug_start(&fx.core, "./target/debug/app", Vec::new())
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    ok(
+        &fx.core,
+        json!({"method": "agents.stop", "params": {"session": "s1"}}),
+    )
+    .await;
+    for _ in 0..50 {
+        if requests(&fx.dbg).contains(&"disconnect".to_owned()) {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(last(&fx.dbg, "disconnect")["terminateDebuggee"], true);
     let nothing = fx.core.debug_stack(&caller(), None).await;
     assert_eq!(nothing.err().map(|e| e.code), Some(ErrorCode::Conflict));
 }

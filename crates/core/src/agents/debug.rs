@@ -43,6 +43,14 @@ const LLDB_DAP: &str = "if command -v lldb-dap >/dev/null 2>&1; then exec lldb-d
 elif command -v xcrun >/dev/null 2>&1; then exec xcrun lldb-dap; \
 else echo 'lldb-dap is not installed' >&2; exit 127; fi";
 
+/// Starts debugpy's adapter with the folder taken off `sys.path`.
+const ADAPTER_MAIN: &str = "import sys; sys.path.pop(0); import runpy; \
+runpy.run_module('debugpy.adapter', run_name='__main__', alter_sys=True)";
+
+/// Why a program is not debugged outside a sandbox.
+const OWN_ONLY: &str = "outside a sandbox debug_start debugs only a script or program in your \
+folder (by a relative path), or `python -m pytest`";
+
 /// The debug adapter for a program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Adapter {
@@ -120,7 +128,9 @@ impl Launch {
             arguments[target.0] = Value::from(target.1);
             Launch {
                 adapter: Adapter::Debugpy,
-                runs: format!("exec {} -m debugpy.adapter", quote(python)),
+                // Not `-m`: that puts the folder first on the adapter's
+                // `sys.path`, and the project's own modules would load in it.
+                runs: format!("exec {} -c {}", quote(python), quote(ADAPTER_MAIN)),
                 arguments,
             }
         };
@@ -136,8 +146,12 @@ impl Launch {
                 _ => Err("debug_start runs a Python script or `-m module`".to_owned()),
             };
         }
-        if name == "pytest" && !first.contains('/') {
-            return Ok(python("python3", ("module", "pytest"), &rest[1..]));
+        // Which Python a bare `pytest` runs is its own business: the
+        // debugged one must be the one the command names.
+        if name == "pytest" {
+            return Err(
+                "debug pytest as `python -m pytest ...` with the project's Python".to_owned(),
+            );
         }
         if first.contains('/') {
             let program = cwd.join(first);
@@ -452,6 +466,14 @@ impl Core {
         // Checked before anything is asked: the person never sees a command
         // that cannot be debugged.
         let adapter = Launch::of(command.trim(), Path::new("/")).map_err(|why| bad(&why))?;
+        // On a computer without a sandbox, what would be refused after the
+        // decision is refused before the person is asked.
+        let probe = Path::new("/ovra-probe");
+        if self.sandbox().is_none()
+            && !Launch::of(command.trim(), probe).is_ok_and(|l| l.own(probe))
+        {
+            return Err(forbidden(OWN_ONLY));
+        }
         // Decided as the command itself; the adapter is what runs it.
         let (line, _host, boxed) = self
             .agent_command_as(caller, command, description, false, Some(&adapter.runs))
@@ -461,10 +483,7 @@ impl Core {
         // Outside a sandbox `debug_eval` and conditions run code no rule
         // sees: only the task's own code is debugged there.
         if !boxed && !launch.own(&cwd) {
-            return Err(forbidden(
-                "outside a sandbox debug_start debugs only a script or program in your folder, \
-                 or pytest",
-            ));
+            return Err(forbidden(OWN_ONLY));
         }
         let mut placed: BTreeMap<PathBuf, Vec<Breakpoint>> = BTreeMap::new();
         for (file, line, condition) in breakpoints {
@@ -511,6 +530,17 @@ impl Core {
         if let Err(e) = debuggers.start(&id, line, sink) {
             self.debug_state().lock().by_session.remove(&caller.session);
             return Err(e);
+        }
+        // Another start of the session replaced this one before it started.
+        let current = self
+            .debug_state()
+            .lock()
+            .by_session
+            .get(&caller.session)
+            .is_some_and(|d| d.id == id);
+        if !current {
+            debuggers.stop(&id);
+            return Err(conflict("another debug_start replaced this one"));
         }
         // The session stopped while the person was asked: it does not stay.
         // Checked after the insert, so a stop from now on ends it itself.
@@ -668,7 +698,7 @@ impl Core {
 
     /// `debug_stack`: the stopped thread's frames and the top frame's locals.
     pub async fn debug_stack(&self, caller: &ToolCaller, thread: Option<i64>) -> Result<String> {
-        let (id, stopped, cwd) = self.stopped(&caller.session)?;
+        let (id, stopped, cwd, _) = self.stopped(&caller.session)?;
         let thread = thread.unwrap_or(stopped.thread);
         let frames = self.frames(&id, thread).await?;
         let mut out = format!("Thread {thread}, stopped ({}):\n", stopped.reason);
@@ -698,18 +728,12 @@ impl Core {
         if expression.trim().is_empty() || expression.len() > MAX_EVAL {
             return Err(bad("the expression is empty or too long"));
         }
-        let (id, stopped, _) = self.stopped(&caller.session)?;
+        let (id, stopped, _, adapter) = self.stopped(&caller.session)?;
         // lldb-dap takes LLDB commands in the `repl` context: `watch` only
         // evaluates in the program.
-        let context = match self
-            .debug_state()
-            .lock()
-            .by_session
-            .get(&caller.session)
-            .map(|d| d.adapter)
-        {
-            Some(Adapter::Debugpy) => "repl",
-            _ => "watch",
+        let context = match adapter {
+            Adapter::Debugpy => "repl",
+            Adapter::Lldb => "watch",
         };
         let frames = self.frames(&id, stopped.thread).await?;
         let frame_id = frames
@@ -853,13 +877,13 @@ impl Core {
             .unwrap_or_default())
     }
 
-    fn stopped(&self, session: &SessionId) -> Result<(String, Stopped, PathBuf)> {
+    fn stopped(&self, session: &SessionId) -> Result<(String, Stopped, PathBuf, Adapter)> {
         let mut state = self.debug_state().lock();
         let d = running(&mut state, session)?;
         let stopped = d.stopped.clone().ok_or_else(|| {
             conflict("the program is running, not stopped; debug_continue waits for a stop")
         })?;
-        Ok((d.id.clone(), stopped, d.cwd.clone()))
+        Ok((d.id.clone(), stopped, d.cwd.clone(), d.adapter))
     }
 
     /// Waits until `f` holds for the session's debugging, it ends, or `wait`.
@@ -964,8 +988,25 @@ impl Core {
 /// The agent session stopped: its debugging ends with it.
 pub(crate) fn session_stopped(core: &Core, session: &SessionId) {
     let d = core.debug_state().lock().by_session.remove(session);
-    if let Some(d) = d {
-        core.debuggers().stop(&d.id);
+    let Some(d) = d else {
+        return;
+    };
+    // Asked first to end the program: debugpy's may be in a process group
+    // of its own, which killing the adapter's group leaves running.
+    match tokio::runtime::Handle::try_current() {
+        Ok(runtime) => {
+            let core = core.clone();
+            runtime.spawn(async move {
+                if d.ended.is_none() {
+                    let end = json!({"terminateDebuggee": true});
+                    let _ = core
+                        .ask(&d.id, "disconnect", end, Duration::from_secs(2))
+                        .await;
+                }
+                core.debuggers().stop(&d.id);
+            });
+        }
+        Err(_) => core.debuggers().stop(&d.id),
     }
 }
 

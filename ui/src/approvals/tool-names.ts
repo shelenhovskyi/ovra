@@ -105,7 +105,7 @@ const OVRA: Record<string, string> = {
   debug_break: "Place a breakpoint",
   debug_continue: "Run the program on",
   debug_stack: "Read the program's stack",
-  debug_eval: "Read a value in the program",
+  debug_eval: "Run an expression in the program",
   debug_stop: "Stop debugging",
 };
 
