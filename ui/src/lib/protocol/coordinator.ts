@@ -187,6 +187,8 @@ export type CoordinatorRequest =
     }
   /** The person saw every line so far. */
   | { method: "coordinator.read"; params: { project: ProjectId } }
+  /** Stops the answer being written and the ones waiting for it; a task already started goes on. */
+  | { method: "coordinator.stop"; params: { project: ProjectId } }
   /** Starts the conversation over with a `fresh` line, unless the last line is one. Nothing is deleted. */
   | { method: "coordinator.start_over"; params: { project: ProjectId } }
   /** Undo of a start over: the `fresh` line `id` goes, and the lines before it count again. */

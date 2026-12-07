@@ -451,6 +451,12 @@ pub enum CoordinatorRequest {
     /// The person saw every line so far. Answers `ok`.
     #[serde(rename = "coordinator.read")]
     Read { project: ProjectId },
+    /// The person stops the Coordinator's answer that is being written and
+    /// the ones that wait for it: each of their lines goes without an
+    /// answer, and a task already started goes on. Answers `ok`, also
+    /// when nothing was being answered.
+    #[serde(rename = "coordinator.stop")]
+    Stop { project: ProjectId },
     /// The person starts the conversation over: a [`Said::Fresh`] line,
     /// unless the last line is one already. Nothing is deleted. Answers `ok`.
     #[serde(rename = "coordinator.start_over")]
@@ -728,6 +734,7 @@ mod tests {
             "requests": [
                 Request::Coordinator(CoordinatorRequest::History { project: project.clone() }),
                 Request::Coordinator(CoordinatorRequest::Read { project: project.clone() }),
+                Request::Coordinator(CoordinatorRequest::Stop { project: project.clone() }),
                 Request::Coordinator(CoordinatorRequest::StartOver { project: project.clone() }),
                 Request::Coordinator(CoordinatorRequest::UndoStartOver { project: project.clone(), id: 10 }),
                 Request::Coordinator(CoordinatorRequest::SetDecides { project: project.clone(), decides: Decides::Asks }),

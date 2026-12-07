@@ -33,20 +33,25 @@ pub(super) fn after_report(core: &Core, project: &ProjectId) {
     };
     let (core, project) = (core.downgrade(), project.clone());
     runtime.spawn(async move {
-        let Some(turn) = core
+        let Some(turns) = core
             .upgrade()
             .map(|c| c.orchestration_state().answers.of(&project))
         else {
             return;
         };
-        let _turn = turn.lock().await;
+        // The person's Stop ends it as it ends their answers.
+        let stops = turns.stops();
+        let _turn = tokio::select! {
+            turn = turns.lock() => turn,
+            () = answer::stopped(stops.clone()) => return,
+        };
         if let Some(core) = core.upgrade() {
-            follow(&core, &project).await;
+            follow(&core, &project, stops).await;
         }
     });
 }
 
-async fn follow(core: &Core, project: &ProjectId) {
+async fn follow(core: &Core, project: &ProjectId, stops: tokio::sync::watch::Receiver<u64>) {
     // Only within what the person asked: their latest line since they last
     // started over, which the note quotes as theirs when work goes on.
     let entries = coordinator::entries(core, project);
@@ -73,16 +78,18 @@ async fn follow(core: &Core, project: &ProjectId) {
         return;
     };
     let ctx = core.agents_ctx();
-    let Ok(said) = crate::agents::answer_once(
-        &ctx,
-        project,
-        None,
-        prompt,
-        Default::default(),
-        Box::new(|_| {}),
-    )
-    .await
-    else {
+    let said = tokio::select! {
+        said = crate::agents::answer_once(
+            &ctx,
+            project,
+            None,
+            prompt,
+            Default::default(),
+            Box::new(|_| {}),
+        ) => said,
+        () = answer::stopped(stops) => return,
+    };
+    let Ok(said) = said else {
         return;
     };
     let said = said.trim();

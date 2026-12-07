@@ -1456,6 +1456,8 @@ pub struct ScriptedAgent {
     pub asides: Mutex<Vec<AgentSpec>>,
     /// ...once this is notified, if set.
     pub aside_gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
+    /// The Coordinator's turns (`converse`) answer once this is notified, if set.
+    pub converse_gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
     /// What `ask_once` answers; `None` refuses, as a runtime that cannot.
     pub once: Mutex<Option<String>>,
     /// Every `ask_once` spec, in order.
@@ -2025,8 +2027,12 @@ impl AgentRuntime for ScriptedAgent {
             conversed.len()
         };
         let context_tokens = lock(&self.context_tokens).unwrap_or(1000);
+        let gate = lock(&self.converse_gate).clone();
         let answer = self.answer_streaming(spec, partial);
         Box::pin(async move {
+            if let Some(gate) = gate {
+                gate.notified().await;
+            }
             if let Some(error) = failed {
                 return Err(ProtocolError::new(ErrorCode::Internal, error));
             }

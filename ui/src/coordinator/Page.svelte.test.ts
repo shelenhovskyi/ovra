@@ -75,6 +75,8 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   await settle();
   expect(target.querySelector('[data-testid="coordinator-thinking"]')?.textContent).toContain("On");
   expect(target.querySelector('[data-testid="coordinator-thinking"] .dots')).toBeNull();
+  // Its Stop is a control though the line is not read out.
+  expect(target.querySelector('[data-testid="coordinator-stop"]')?.closest("[aria-hidden]")).toBeNull();
   core.say("p1", { kind: "reply", reply_to: 3, text: "On **main**." });
   core.answers = "answer";
   await settle();
@@ -192,6 +194,22 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   await settle();
   expect(dock()?.value).toBe("Half a thought");
+});
+
+it("stops an answer being written; the box keeps the focus", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  core.answers = "hold";
+  type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Which branch are we on?");
+  await settle();
+  target.querySelector<HTMLButtonElement>('[data-testid="coordinator-stop"]')?.click();
+  await settle();
+  expect(core.sent("coordinator.stop")[0]?.params).toEqual({ project: "p1" });
+  expect(target.querySelector('[data-testid="coordinator-thinking"]')).toBeNull();
+  expect(document.activeElement?.id).toBe("coordinator-dock");
 });
 
 it("names what the setup check found, and the API key warning until Got it", async () => {

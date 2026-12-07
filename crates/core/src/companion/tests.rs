@@ -58,6 +58,7 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         // The Coordinator's conversation, which starts tasks (item 19).
         json!({"method": "coordinator.history", "params": p}),
         json!({"method": "coordinator.read", "params": p}),
+        json!({"method": "coordinator.stop", "params": p}),
         json!({"method": "coordinator.send", "params": {"project": "p1", "text": "x"}}),
         json!({"method": "coordinator.start", "params": {"project": "p1", "reply_to": 1}}),
         json!({"method": "coordinator.not_now", "params": {"project": "p1", "reply_to": 1}}),

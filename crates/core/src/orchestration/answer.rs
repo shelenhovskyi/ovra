@@ -117,38 +117,91 @@ pub(super) struct Message {
 
 /// One answer at a time per project: a follow-up's prompt usually has the
 /// answer before it (two quick sends may still swap places), and a burst
-/// of messages runs one `claude` at a time.
+/// of messages runs one `claude` at a time. The person's Stop
+/// (`coordinator.stop`) ends the one being written and the ones waiting.
 #[derive(Debug, Default)]
-pub(super) struct Queue(
-    std::sync::Mutex<std::collections::BTreeMap<ProjectId, std::sync::Arc<tokio::sync::Mutex<()>>>>,
-);
+pub(super) struct Queue(std::sync::Mutex<std::collections::BTreeMap<ProjectId, Turns>>);
+
+/// A project's answers: the turn that runs, and how many times the person
+/// pressed Stop.
+#[derive(Debug, Clone)]
+pub(super) struct Turns {
+    turn: std::sync::Arc<tokio::sync::Mutex<()>>,
+    stops: std::sync::Arc<tokio::sync::watch::Sender<u64>>,
+}
+
+impl Default for Turns {
+    fn default() -> Self {
+        Self {
+            turn: std::sync::Arc::default(),
+            stops: std::sync::Arc::new(tokio::sync::watch::Sender::new(0)),
+        }
+    }
+}
 
 impl Queue {
-    pub(super) fn of(&self, project: &ProjectId) -> std::sync::Arc<tokio::sync::Mutex<()>> {
+    pub(super) fn of(&self, project: &ProjectId) -> Turns {
         let mut map = self
             .0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         map.entry(project.clone()).or_default().clone()
     }
+
+    /// Stops `project`'s answer that is being written and the ones that
+    /// wait for it.
+    pub(super) fn stop(&self, project: &ProjectId) {
+        self.of(project).stops.send_modify(|n| *n += 1);
+    }
+}
+
+impl Turns {
+    /// Waits for the turn before this one to end.
+    pub(super) async fn lock(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.turn.lock().await
+    }
+
+    /// The person's Stop from now on ([`stopped`]).
+    pub(super) fn stops(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.stops.subscribe()
+    }
+}
+
+/// Resolves once the person pressed Stop after `stops` was taken.
+pub(super) async fn stopped(mut stops: tokio::sync::watch::Receiver<u64>) {
+    // The sender lives as long as the queue; were it gone, never.
+    if stops.changed().await.is_err() {
+        std::future::pending::<()>().await;
+    }
 }
 
 /// Answers the person's line `message.reply_to`, or starts its task. Ovra
 /// shutting down meanwhile drops it; the next start says so in the
-/// conversation ([`coordinator::Log::close_unanswered`]).
+/// conversation ([`coordinator::Log::close_unanswered`]). The person's
+/// Stop, while it waits or while `claude` writes the answer, leaves the
+/// line without one.
 pub(super) async fn reply(core: &crate::core::WeakCore, message: Message) {
-    let Some(turn) = core
+    let Some(turns) = core
         .upgrade()
         .map(|c| c.orchestration_state().answers.of(&message.project))
     else {
         return;
     };
-    let _turn = turn.lock().await;
+    let stops = turns.stops();
+    let _turn = tokio::select! {
+        turn = turns.lock() => turn,
+        () = stopped(stops.clone()) => {
+            if let Some(core) = core.upgrade() {
+                coordinator::answered_by_what_follows(&core, &message.project, message.reply_to);
+            }
+            return;
+        }
+    };
     let Some(core) = core.upgrade() else { return };
-    answer(&core, message).await;
+    answer(&core, message, stops).await;
 }
 
-async fn answer(core: &Core, message: Message) {
+async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiver<u64>) {
     let Message {
         project,
         reply_to,
@@ -167,7 +220,17 @@ async fn answer(core: &Core, message: Message) {
         account,
         acts,
     };
-    match answered(core, &project, reply_to, &text, &context, &how).await {
+    // Only writing the answer stops: what it then starts or says is done
+    // whole, so no task starts halfway.
+    let answer = tokio::select! {
+        answer = answered(core, &project, reply_to, &text, &context, &how) => answer,
+        () = stopped(stops) => {
+            tracing::info!(project = %project.0, "the person stopped the Coordinator's answer");
+            coordinator::answered_by_what_follows(core, &project, reply_to);
+            return;
+        }
+    };
+    match answer {
         Ok(Answer::Reply(answer, changes, steps, lesson)) => {
             coordinator::say(
                 core,

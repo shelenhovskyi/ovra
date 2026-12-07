@@ -254,6 +254,11 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
                 },
             )))
         }
+        CoordinatorRequest::Stop { project } => {
+            core.project_store().get(&project)?;
+            core.orchestration_state().answers.stop(&project);
+            Ok(Response::Ok(OkResponse::Ok))
+        }
         CoordinatorRequest::Read { project } => {
             core.project_store().get(&project)?;
             let orchestration = core.orchestration_state();

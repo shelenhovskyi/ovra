@@ -486,6 +486,13 @@ function titleOf(session: string): string {
   return sessions.byId.get(session)?.title || "the task";
 }
 
+/** Stops the answer being written and the ones waiting for it; the box stays the person's. */
+function stopAnswer(): void {
+  if (!project) return;
+  void transport.call({ method: "coordinator.stop", params: { project: project.id } }).catch(() => {});
+  field?.focus();
+}
+
 /** Stops the task a check-in asked about (More settings, "Check in after"). */
 /** Proposals the person applied, by their line. */
 const applied = $derived(new Set(all.flatMap((e) => (e.kind === "applied" ? [e.settings] : []))));
@@ -1030,14 +1037,25 @@ export function focus(): void {
           {#if away && (awayAfter === null || !entries.some((e) => e.id === awayAfter))}{@render awayLine()}{/if}
           {#if lastRuns.length > 0}<li class="ran"><CommandRuns runs={lastRuns} agent="the Coordinator" /></li>{/if}
           {#if thinking}
-            <!-- Not read out: the answer that follows is (one action, one announcement). -->
-            <li class="said" data-testid="coordinator-thinking" aria-hidden="true" in:rise={{ y: 0 }}>
-              <p class="who" data-copy-skip>Coordinator</p>
-              {#if streaming}
-                <AgentText text={streaming.text} streaming onlink={openLink} />
-              {:else}
-                <Pulse word="Thinking" since={thinkingSince} />
-              {/if}
+            <!-- Not read out: the answer that follows is (one action, one announcement). Its Stop is a control. -->
+            <li class="said" data-testid="coordinator-thinking" in:rise={{ y: 0 }}>
+              <p class="who" data-copy-skip aria-hidden="true">Coordinator</p>
+              <span class="acts on" data-copy-skip>
+                <button
+                  type="button"
+                  class="btn quiet sm"
+                  data-testid="coordinator-stop"
+                  title="Stops this answer; you can write again"
+                  onclick={stopAnswer}><Icon name="stop" small />Stop</button
+                >
+              </span>
+              <div aria-hidden="true">
+                {#if streaming}
+                  <AgentText text={streaming.text} streaming onlink={openLink} />
+                {:else}
+                  <Pulse word="Thinking" since={thinkingSince} />
+                {/if}
+              </div>
             </li>
           {/if}
         </ol>
@@ -1242,7 +1260,8 @@ export function focus(): void {
     box-shadow: 0 0 0 1px var(--separator);
   }
   li:hover > .acts,
-  .acts:focus-within {
+  .acts:focus-within,
+  .acts.on {
     opacity: 1;
   }
   /* On its own page every line that is not the person's is the Coordinator's: its name is only read out. */

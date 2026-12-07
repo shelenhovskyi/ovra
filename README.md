@@ -87,8 +87,6 @@ your own plan.
 
 **Known limits**
 
-- When the Coordinator works itself (Auto and above), its turn cannot be
-  stopped yet: your next message waits until it ends.
 - The sandbox is on by default on Linux. On macOS it is off until you turn
   it on in Settings > Access. The Windows sandbox is in progress.
 - Gemini CLI and Codex support is early. Extensions are early, and their

@@ -53,9 +53,9 @@ mean". In a folder without git the task also failed to start.
 
 ## Follow-ups
 
-- A Stop for the Coordinator's turn: today a long acting turn holds the
-  conversation until it ends (up to 20 minutes) or Ovra quits.
-
+- Done: Stop on the Coordinator's Thinking line (`coordinator.stop`) ends
+  the turn being written (its `claude` is killed; commands it started may
+  run on) and the messages that wait for it, which stay without an answer.
 - The lead as a fork of the Coordinator's conversation (thread "Make the
   Coordinator smarter", step S2b).
 - No `git init` error for tasks: start one agent in the folder instead.

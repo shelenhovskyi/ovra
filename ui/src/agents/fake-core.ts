@@ -329,6 +329,14 @@ export class FakeAgentCore implements Transport {
           },
         };
       }
+      case "coordinator.stop": {
+        // As the core: the lines being answered go without an answer.
+        const { project } = request.params;
+        const log = this.coordinator.get(project);
+        if (log) log.answering = [];
+        this.emit({ type: "coordinator.message", data: { project, unread: this.unread(project) } });
+        return { type: "ok" };
+      }
       case "coordinator.read": {
         const { project } = request.params;
         const log = this.coordinator.get(project);

@@ -194,6 +194,8 @@ pub(crate) fn allows(request: &Request) -> bool {
             CoordinatorRequest::Send { context, .. } => context.is_empty(),
             CoordinatorRequest::History { .. }
             | CoordinatorRequest::Read { .. }
+            // Stopping an answer, as `agents.stop` stops an agent.
+            | CoordinatorRequest::Stop { .. }
             | CoordinatorRequest::Start { .. }
             | CoordinatorRequest::NotNow { .. }
             | CoordinatorRequest::React { .. }

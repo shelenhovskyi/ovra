@@ -2646,3 +2646,71 @@ async fn a_proposed_lesson_is_kept_only_by_the_persons_keep_and_notes_have_subje
         json!({"method": "coordinator.keep_lesson", "params": {"project": "p1", "line": 1}});
     assert_eq!(code(call(&core, missing).await), ErrorCode::NotFound);
 }
+
+#[tokio::test]
+async fn stop_leaves_the_line_being_answered_and_the_waiting_ones_without_an_answer() {
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let gate = Arc::new(tokio::sync::Notify::new());
+    *agent
+        .converse_gate
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(gate.clone());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    let send = |text: &str| json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}});
+    ok(&core, send("Which branch are we on?")).await;
+    ok(&core, send("And the last commit?")).await;
+    let (_, answering) = next_line(&mut events).await;
+    assert_eq!(answering.len(), 1);
+    let (_, answering) = next_line(&mut events).await;
+    assert_eq!(answering.len(), 2);
+    // The first turn is under way, the second waits for it.
+    while turns(&agent).is_empty() {
+        tokio::task::yield_now().await;
+    }
+    ok(
+        &core,
+        json!({"method": "coordinator.stop", "params": {"project": "p1"}}),
+    )
+    .await;
+    while !history(&core).await.answering.is_empty() {
+        tokio::task::yield_now().await;
+    }
+    // Neither got an answer, and the second never ran.
+    gate.notify_waiters();
+    tokio::task::yield_now().await;
+    let thread = history(&core).await;
+    assert!(
+        said(&thread).iter().all(|s| matches!(s, Said::You { .. })),
+        "{thread:?}"
+    );
+    assert_eq!(turns(&agent).len(), 1);
+
+    // The next message is answered as always; an earlier Stop does not
+    // hold it.
+    *agent
+        .converse_gate
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    ok(&core, send("Which branch are we on?")).await;
+    loop {
+        let (said, _) = next_line(&mut events).await;
+        if matches!(said, Said::Reply { .. }) {
+            break;
+        }
+    }
+    // Stop with nothing to stop is fine.
+    ok(
+        &core,
+        json!({"method": "coordinator.stop", "params": {"project": "p1"}}),
+    )
+    .await;
+}
