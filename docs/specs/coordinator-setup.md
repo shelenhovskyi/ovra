@@ -210,9 +210,23 @@ project with the person's settings; the default is not kept):
   task; the line is `Said::CheckIn` with Stop while the task works.
 - Done means: up to 8 lines of 200 characters, in a task's first message
   (`<done-means>`, lead or one agent) and in the checker's prompt.
-- After Keep: Nothing or Commit (a Keep without a message commits with
-  the summary's `Done:` line; such a Keep cannot be undone). Push and
-  pull request come later, through the push and PR flows.
+- After Keep: Nothing, Commit (a Keep without a message commits with
+  the summary's `Done:` line; such a Keep cannot be undone), Push or Pull
+  request. Push and Pull request also commit, then send a full Keep of
+  a part in a copy of its own to the task's own branch on `origin`
+  (`ovra/<task>/<part>`), never another, through the pull request
+  flow's pick and push (`publish::after_keep`): built on the branch the
+  checkout tracks, protected files only when the Keep took them in.
+  Pull request then opens one with the drafted title and body, as
+  Create pull request would. A partly kept item or a direct session's
+  is not sent. The outcome, or why it failed, is a line on the task's
+  board; a failure leaves the Keep as it is, and the part's copy too,
+  so the person's Create pull request can go on from it. What is sent
+  is the snapshot the Keep took in, never the folder as it is later. An
+  item that has a pull request already is the person's to update. A
+  Keep by Ovra (auto keep) or by the Coordinator on the person's words
+  sends too, as the person's setting covers every Keep; those never
+  take protected files in, so they never send them.
 - What it remembers is the memory page of ADR 0034.
 - Its own model: Sonnet unless set to Opus; the message's effort stays.
 - When Claude hits its limit: Wait, or a template that builds on

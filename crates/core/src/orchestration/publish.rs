@@ -1,8 +1,10 @@
 //! `pr.*` for a worker's review item (`docs/specs/pr-flow.md`, ADR 0010):
 //! what the person reviewed, picked onto the remote's base branch, pushed
 //! and opened as a pull request with their own `gh`; then its checks,
-//! polled with a backoff. Only the person's requests get here; agents
-//! have no tool for any of it.
+//! polled with a backoff. Only the person's requests get here, or a Keep
+//! when the person's More settings say "After Keep: Push" or "Pull
+//! request" ([`after_keep`]: the task's own branch only); agents have no
+//! tool for any of it.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -79,7 +81,7 @@ pub(super) async fn handle(core: &Core, request: PrRequest) -> Result<Response> 
                 fingerprint,
                 include_protected,
             };
-            pull_request(create(core, &id, draft, seen).await?)
+            pull_request(create(core, &id, draft, Source::Person(seen)).await?)
         }
         PrRequest::Update {
             id,
@@ -392,29 +394,34 @@ fn message(title: &str, body: &str) -> String {
     }
 }
 
-async fn create(core: &Core, id: &ReviewId, draft: PrDraft, seen: Seen) -> Result<PullRequest> {
-    let (entry, root) = item_root(core, id)?;
-    if entry.pull_request.is_some() {
-        return Err(conflict(
-            "this item has a pull request already; update it instead",
-        ));
-    }
-    // A kept item is pushed as it was kept, and stays kept.
-    let (entry, kept) = review::kept_view(core, entry).await?;
-    let remote = crate::pr::remote_name(Some(draft.remote.clone()))?;
-    let (base, branch) = (
-        crate::pr::ref_name(&draft.base)?,
-        crate::pr::ref_name(&draft.branch)?,
+/// Where [`push_picked`] sends a commit: `branch` on `remote`, a new one
+/// built on `base`.
+#[derive(Clone, Copy)]
+struct Branch<'a> {
+    remote: &'a str,
+    base: &'a str,
+    branch: &'a str,
+}
+
+/// The worker's changes up to `snapshot` picked onto `branch` (or, when it
+/// is new, onto `base`) and pushed there; the commit. A push before this
+/// one that `gh` never followed with a pull request goes on from where it
+/// left the branch.
+async fn push_picked(
+    core: &Core,
+    id: &ReviewId,
+    entry: &review::Entry,
+    root: PathBuf,
+    to: Branch<'_>,
+    message: String,
+    snapshot: &str,
+) -> Result<String> {
+    let (remote, base, branch) = (
+        to.remote.to_owned(),
+        to.base.to_owned(),
+        to.branch.to_owned(),
     );
-    let title = draft.title.trim().to_owned();
-    if title.is_empty() || title.contains('\n') {
-        return Err(ProtocolError::new(
-            ErrorCode::BadRequest,
-            "the title is one line of text",
-        ));
-    }
-    signed_in(core, root.clone(), &remote).await?;
-    let snapshot = reviewed(core, &entry, seen).await?;
+    let snapshot = snapshot.to_owned();
     let forge = core.forge();
     // A retry after `gh pr create` failed: the branch is still where that
     // attempt pushed it, so go on from there.
@@ -450,7 +457,6 @@ async fn create(core: &Core, id: &ReviewId, draft: PrDraft, seen: Seen) -> Resul
                     (head.await?, start, None, format!("{remote}/{base}"))
                 }
             };
-            let message = message(&title, &draft.body);
             let commit = pick(
                 core,
                 root.clone(),
@@ -475,7 +481,7 @@ async fn create(core: &Core, id: &ReviewId, draft: PrDraft, seen: Seen) -> Resul
                 branch: branch.clone(),
                 commit: commit.clone(),
             };
-            audit(core, &entry, pushed);
+            audit(core, entry, pushed);
             let pending = PendingPush {
                 remote: remote.clone(),
                 base: base.clone(),
@@ -487,6 +493,59 @@ async fn create(core: &Core, id: &ReviewId, draft: PrDraft, seen: Seen) -> Resul
             commit
         }
     };
+    Ok(commit)
+}
+
+/// What a pull request is made of: what the person saw in the dialog, or
+/// the very snapshot a Keep took in ([`after_keep`]).
+enum Source {
+    Person(Seen),
+    AfterKeep(String),
+}
+
+async fn create(core: &Core, id: &ReviewId, draft: PrDraft, from: Source) -> Result<PullRequest> {
+    let (entry, root) = item_root(core, id)?;
+    if entry.pull_request.is_some() {
+        return Err(conflict(
+            "this item has a pull request already; update it instead",
+        ));
+    }
+    // A kept item is pushed as it was kept, and stays kept.
+    let (entry, kept) = review::kept_view(core, entry).await?;
+    let remote = crate::pr::remote_name(Some(draft.remote.clone()))?;
+    let (base, branch) = (
+        crate::pr::ref_name(&draft.base)?,
+        crate::pr::ref_name(&draft.branch)?,
+    );
+    let title = draft.title.trim().to_owned();
+    if title.is_empty() || title.contains('\n') {
+        return Err(ProtocolError::new(
+            ErrorCode::BadRequest,
+            "the title is one line of text",
+        ));
+    }
+    signed_in(core, root.clone(), &remote).await?;
+    let by_person = matches!(from, Source::Person(_));
+    let snapshot = match from {
+        Source::Person(seen) => reviewed(core, &entry, seen).await?,
+        Source::AfterKeep(snapshot) => snapshot,
+    };
+    let message = message(&title, &draft.body);
+    let commit = push_picked(
+        core,
+        id,
+        &entry,
+        root.clone(),
+        Branch {
+            remote: &remote,
+            base: &base,
+            branch: &branch,
+        },
+        message,
+        &snapshot,
+    )
+    .await?;
+    let forge = core.forge();
     let draft = PrDraft {
         remote: remote.clone(),
         base: base.clone(),
@@ -532,11 +591,14 @@ async fn create(core: &Core, id: &ReviewId, draft: PrDraft, seen: Seen) -> Resul
     })?;
     emit(core, &entry);
     poll(core, &entry);
-    let what = format!(
-        "had its work opened as pull request #{} by the person",
-        pr.number
-    );
-    tasks::tell_coordinator(core, &entry.session, &what);
+    // After Keep says so on the task's board.
+    if by_person {
+        let what = format!(
+            "had its work opened as pull request #{} by the person",
+            pr.number
+        );
+        tasks::tell_coordinator(core, &entry.session, &what);
+    }
     Ok(pr)
 }
 
@@ -902,6 +964,95 @@ async fn ask_update(
         untrusted("git", &files.join(", "))
     );
     review::continue_session(core, &entry.session, vec![(text, MessageFrom::Ovra)]).await
+}
+
+/// "After Keep: Push" or "Pull request" (the Coordinator's More
+/// settings, ADR 0033): the snapshot the Keep of work item `id` took in
+/// goes to the task's own branch on `origin`, never another, as the
+/// person's dialog would send it: protected files only when the Keep took
+/// them in. A pull request asks to merge into the branch the project's
+/// checkout tracks. Its outcome is a line on the task's board; a failure
+/// leaves the Keep as it is. `false` when it failed, so the worker's copy
+/// stays for the person's Create pull request.
+pub(super) async fn after_keep(
+    core: &Core,
+    id: &ReviewId,
+    open: bool,
+    include_protected: bool,
+) -> bool {
+    let (said, done) = match kept_out(core, id, open, include_protected).await {
+        Ok(said) => (said, true),
+        Err(e) => {
+            let pushed = item_root(core, id)
+                .ok()
+                .and_then(|(entry, _)| entry.pending_push)
+                .filter(|_| open);
+            let said = match pushed {
+                Some(p) => format!(
+                    "After Keep pushed the kept work to {}/{}, but could not open the pull \
+                     request: {}",
+                    p.remote, p.branch, e.message
+                ),
+                None if open => format!("After Keep could not open a pull request: {}", e.message),
+                None => format!("After Keep could not push the kept work: {}", e.message),
+            };
+            (said, false)
+        }
+    };
+    if let Ok((entry, _)) = item_root(core, id)
+        && let Some(task) = tasks::of_worker(core, &entry.session)
+    {
+        super::board::record(core, &task.id, said);
+    }
+    done
+}
+
+async fn kept_out(
+    core: &Core,
+    id: &ReviewId,
+    open: bool,
+    include_protected: bool,
+) -> Result<String> {
+    const REMOTE: &str = "origin";
+    let (entry, worker, root) = worker_item(core, id)?;
+    let branch = crate::pr::ref_name(&worker.branch)?;
+    let (title, body) = drafted(core, &entry, &worker);
+    // The Keep's own snapshot, not the folder as it is now: nothing
+    // written there since goes out unreviewed.
+    let kept = entry.workspace.base.clone();
+    let (view, _) = review::kept_view(core, entry).await?;
+    let (files, _, _) = review::listed(core, &view, Some(&kept)).await?;
+    if !include_protected && files.iter().any(|f| f.protected) {
+        return Err(conflict(
+            "the kept changes include protected files the Keep did not take in",
+        ));
+    }
+    no_placeholders(core, &view, &kept).await?;
+    let base = default_base(core, root.clone(), REMOTE).await;
+    if open {
+        let draft = PrDraft {
+            remote: REMOTE.to_owned(),
+            base,
+            branch,
+            title,
+            body,
+            draft: false,
+        };
+        let pr = create(core, id, draft, Source::AfterKeep(kept)).await?;
+        return Ok(format!(
+            "Opened pull request #{} from the kept work, as the person's More settings say.",
+            pr.number
+        ));
+    }
+    let to = Branch {
+        remote: REMOTE,
+        base: &base,
+        branch: &branch,
+    };
+    push_picked(core, id, &view, root, to, message(&title, &body), &kept).await?;
+    Ok(format!(
+        "Pushed the kept work to {REMOTE}/{branch}, as the person's More settings say."
+    ))
 }
 
 #[cfg(test)]

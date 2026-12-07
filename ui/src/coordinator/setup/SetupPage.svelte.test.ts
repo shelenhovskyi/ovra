@@ -376,9 +376,16 @@ it("keeps what done means and commits after Keep, naming both while folded", asy
     more: { done_means: ["The tests pass", "Docs updated"], after_keep: "commit" },
   });
   expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("Commits after Keep");
+  target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-after-keep] [role=radio]")[3]?.click();
+  await settle();
+  expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain(
+    "Opens a pull request after Keep",
+  );
+  target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-after-keep] [role=radio]")[1]?.click();
+  await settle();
   target.querySelectorAll<HTMLButtonElement>("[data-testid=setup-leave] [role=radio]")[2]?.click();
   await settle();
-  expect(core.sent("team.set_more")[2]?.params.more).toMatchObject({ leave_for_me: 20 });
+  expect(core.sent("team.set_more")[4]?.params.more).toMatchObject({ leave_for_me: 20 });
   expect(target.querySelector("[data-testid=setup-more] summary")?.textContent).toContain("Leaves 20% of plan");
 });
 

@@ -1435,8 +1435,20 @@ pub(super) async fn keep(
             }
         }
     };
+    // "After Keep: Push" or "Pull request", from the worker's copy while
+    // it is still there: only a full Keep, of work in a copy of its own.
+    // An item with a pull request already is the person's to update.
+    let own_copy = entry.mode != SessionMode::Direct && item.pull_request.is_none();
+    let mut sent = true;
+    if let Some(open) = after_keep_publish(core, &entry).filter(|_| !partly && own_copy) {
+        sent = super::publish::after_keep(core, id, open, include_protected).await;
+    }
     prune(core, &item.project).await;
-    clean_up(core, item.project.clone(), item.session.clone()).await;
+    // A copy whose After Keep failed stays, for the person's Create pull
+    // request; the next decision in the project cleans it up.
+    if sent {
+        clean_up(core, item.project.clone(), item.session.clone()).await;
+    }
     let mut copied = files_line(
         item.files
             .iter()
@@ -1511,7 +1523,7 @@ fn after_keep_commit(core: &Core, entry: &Entry) -> Option<String> {
     use crate::protocol::team::AfterKeep;
     let settings = core.project_store().agent_settings().ok()?;
     let after = settings.more.get(&entry.project).map(|m| m.after_keep)?;
-    if after != AfterKeep::Commit {
+    if after == AfterKeep::Nothing {
         return None;
     }
     let summary = entry.summary.as_deref().unwrap_or("");
@@ -1529,6 +1541,18 @@ fn after_keep_commit(core: &Core, entry: &Entry) -> Option<String> {
     let mut chars = line.chars();
     let first = chars.next()?.to_uppercase();
     Some(format!("{first}{}", chars.as_str()))
+}
+
+/// Whether the project's More settings publish what a Keep took in:
+/// `Some(true)` for a pull request, `Some(false)` for a push.
+fn after_keep_publish(core: &Core, entry: &Entry) -> Option<bool> {
+    use crate::protocol::team::AfterKeep;
+    let settings = core.project_store().agent_settings().ok()?;
+    match settings.more.get(&entry.project)?.after_keep {
+        AfterKeep::Push => Some(false),
+        AfterKeep::PullRequest => Some(true),
+        AfterKeep::Nothing | AfterKeep::Commit => None,
+    }
 }
 
 /// What the person chose in `review.approve`.

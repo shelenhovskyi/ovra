@@ -759,3 +759,151 @@ async fn a_kept_worker_that_worked_again_or_a_rejected_one_is_not_published() {
     .await;
     assert_eq!(code(prepared), ErrorCode::Conflict);
 }
+
+/// What Ovra wrote on task t1's board.
+fn ovra_notes(core: &Core) -> Vec<String> {
+    let boss = ToolCaller {
+        session: SessionId("s1".into()),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Coordinator,
+    };
+    let (entries, _) = core.board_read(&boss, 0).unwrap_or_else(|e| panic!("{e}"));
+    entries
+        .into_iter()
+        .filter_map(|e| match e.body {
+            crate::protocol::board::EntryBody::Ovra { text } => Some(text),
+            _ => None,
+        })
+        .collect()
+}
+
+async fn keep_after(f: &Fx, after_keep: &str) -> String {
+    ok(
+        &f.core,
+        json!({"method": "team.set_more", "params": {"project": "p1",
+            "more": {"after_keep": after_keep}}}),
+    )
+    .await;
+    let shown = item(&f.core).await;
+    let keep = json!({"method": "review.approve", "params": {
+        "id": shown.id.0, "commit": null, "fingerprint": shown.fingerprint}});
+    ok(&f.core, keep).await;
+    shown.id.0
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_keep_pushes_the_kept_work_to_the_tasks_own_branch_only() {
+    let f = fx().await;
+    keep_after(&f, "push").await;
+    let now = item(&f.core).await;
+    assert_eq!(now.state, ReviewState::Approved);
+    assert!(now.pull_request.is_none());
+    let pushed = lock(&f.forge.pushed).clone();
+    assert_eq!(pushed.len(), 1);
+    assert_eq!(
+        (pushed[0].0.as_str(), pushed[0].2.as_str()),
+        ("origin", "ovra/t1/w")
+    );
+    let files = files_of(&f.wt, &pushed[0].1).await;
+    assert_eq!(
+        files,
+        [
+            ("a.rs".into(), "one\n".into()),
+            ("b.rs".into(), "two\n".into())
+        ]
+    );
+    assert_eq!(
+        ovra_notes(&f.core),
+        ["Pushed the kept work to origin/ovra/t1/w, as the person's More settings say."]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_keep_opens_a_pull_request_from_the_tasks_own_branch() {
+    let f = fx().await;
+    keep_after(&f, "pull_request").await;
+    let now = item(&f.core).await;
+    assert_eq!(now.state, ReviewState::Approved);
+    let pr = now
+        .pull_request
+        .unwrap_or_else(|| panic!("no pull request"));
+    assert_eq!(
+        (pr.number, pr.branch.as_str(), pr.base.as_str()),
+        (1, "ovra/t1/w", "main")
+    );
+    assert!(!lock(&f.forge.created)[0].draft);
+    assert_eq!(
+        ovra_notes(&f.core),
+        ["Opened pull request #1 from the kept work, as the person's More settings say."]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_keep_that_cannot_push_says_why_and_the_keep_stands() {
+    let f = fx().await;
+    // The remote has no branch to build on.
+    lock(&f.forge.branches).clear();
+    keep_after(&f, "push").await;
+    assert_eq!(item(&f.core).await.state, ReviewState::Approved);
+    assert!(lock(&f.forge.pushed).is_empty());
+    let notes = ovra_notes(&f.core);
+    assert_eq!(notes.len(), 1);
+    assert!(
+        notes[0].starts_with("After Keep could not push the kept work: "),
+        "{notes:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_keep_whose_pull_request_failed_says_it_pushed_and_leaves_the_copy_to_retry() {
+    let f = fx().await;
+    *lock(&f.forge.refuse_create) = true;
+    let id = keep_after(&f, "pull_request").await;
+    assert_eq!(lock(&f.forge.pushed).len(), 1);
+    let notes = ovra_notes(&f.core);
+    assert_eq!(notes.len(), 1);
+    assert!(
+        notes[0].starts_with(
+            "After Keep pushed the kept work to origin/ovra/t1/w, but could not open the pull request: "
+        ),
+        "{notes:?}"
+    );
+    // The person's Create pull request goes on from the pushed branch.
+    *lock(&f.forge.refuse_create) = false;
+    let prepared = prepare(&f.core, &id).await;
+    let pr = pull_request(ok(&f.core, create(&prepared, &id)).await);
+    assert_eq!(pr.number, 1);
+    assert_eq!(lock(&f.forge.pushed).len(), 1, "no second push");
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_keep_never_overwrites_a_branch_already_on_the_remote() {
+    let f = fx().await;
+    lock(&f.forge.branches).insert(("origin".into(), "ovra/t1/w".into()), "theirs".into());
+    keep_after(&f, "push").await;
+    assert!(lock(&f.forge.pushed).is_empty());
+    assert_eq!(
+        lock(&f.forge.branches).get(&("origin".into(), "ovra/t1/w".into())),
+        Some(&"theirs".to_owned())
+    );
+    let notes = ovra_notes(&f.core);
+    assert!(
+        notes[0].starts_with("After Keep could not push the kept work: "),
+        "{notes:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_keep_leaves_an_item_with_a_pull_request_to_the_person() {
+    let f = fx().await;
+    let shown = item(&f.core).await;
+    let prepared = prepare(&f.core, &shown.id.0).await;
+    ok(&f.core, create(&prepared, &shown.id.0)).await;
+    keep_after(&f, "push").await;
+    assert_eq!(
+        lock(&f.forge.pushed).len(),
+        1,
+        "only the pull request's push"
+    );
+    assert!(ovra_notes(&f.core).is_empty());
+}

@@ -69,7 +69,7 @@ export type Setup = {
 };
 
 /** What the Coordinator does with a task's changes once kept; "nothing" is today's. */
-export type AfterKeep = "nothing" | "commit";
+export type AfterKeep = "nothing" | "commit" | "push" | "pull_request";
 
 /** The Coordinator's More settings for one project (spec section 6); each left out is the default. */
 /** When the Coordinator says how its tasks go: also each step, when a task settles (default), or finished work once a day. */

@@ -76,6 +76,12 @@ export const LEAVE: readonly Choice<"off" | "10" | "20" | "30">[] = [
 export const AFTER_KEEP: readonly Choice<AfterKeep>[] = [
   ["nothing", "Nothing", "Kept changes wait in your project for you to commit; Keep can be undone."],
   ["commit", "Commit", "Each Keep commits what it took in, named by the agent's summary; Keep can then not be undone."],
+  ["push", "Push", "Also pushes the kept work to the task's own branch on origin, never another branch."],
+  [
+    "pull_request",
+    "Pull request",
+    "Also opens a pull request from the task's own branch, as Create pull request would.",
+  ],
 ];
 
 /**
@@ -124,6 +130,8 @@ export function moreDiffers(more: More): string[] {
   return [
     ...(more.leave_for_me ? [`Leaves ${more.leave_for_me}% of plan`] : []),
     ...(more.after_keep === "commit" ? ["Commits after Keep"] : []),
+    ...(more.after_keep === "push" ? ["Pushes after Keep"] : []),
+    ...(more.after_keep === "pull_request" ? ["Opens a pull request after Keep"] : []),
     ...(more.at_limit ? [`Switches at Claude's limit`] : []),
     ...(more.reports === "steps" ? ["Reports each step"] : more.reports === "daily" ? ["Reports once a day"] : []),
     ...(more.quiet ? [`Quiet ${more.quiet.from}–${more.quiet.to}`] : []),

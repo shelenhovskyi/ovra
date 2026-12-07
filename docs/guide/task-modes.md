@@ -60,8 +60,9 @@ per project:
   reset, or start new parts on another agent's template), **Reports**
   (also each step, or finished work once a day), **Quiet hours** (only
   what must be answered reaches your phone; one line when they end says
-  what came), **After Keep: Commit**, **Done means** (lines
-  every task must meet; the check before Keep reads against them) and
+  what came), **After Keep** (commit, push to the task's own branch, or
+  open a pull request), **Done means** (lines every task must meet; the
+  check before Keep reads against them) and
   **Its own model** (the Coordinator answers on Sonnet or Opus).
 
 While a check before Keep reads a part's changes, Keep says so and waits.

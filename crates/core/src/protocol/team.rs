@@ -161,6 +161,10 @@ pub enum AfterKeep {
     Nothing,
     /// Commits what the Keep took in, with the summary's `Done:` line.
     Commit,
+    /// Also pushes the kept work to the task's own branch on `origin`.
+    Push,
+    /// Also opens a pull request from the task's own branch.
+    PullRequest,
 }
 
 /// The Coordinator's More settings for one project
