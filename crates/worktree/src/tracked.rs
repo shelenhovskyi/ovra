@@ -51,9 +51,6 @@ pub(crate) fn prepare(root: &Path, dir: &Path, clone: Clone) -> Result<bool> {
         std::fs::create_dir_all(parent).map_err(|e| made("its folder", e))?;
     }
     std::fs::create_dir(dir).map_err(|e| made("it", e))?;
-    if !runs_hooks() {
-        return Ok(false);
-    }
     let device = |path: &Path| rustix::fs::stat(path).map(|s| s.st_dev).ok();
     if device(root).is_none() || device(root) != device(dir) {
         return Ok(false);
@@ -78,7 +75,8 @@ pub(crate) fn prepare(root: &Path, dir: &Path, clone: Clone) -> Result<bool> {
     .is_ok();
     let _ = std::fs::remove_file(&probe);
     let _ = std::fs::remove_file(dir.join(format!("{PROBE}-2")));
-    Ok(works)
+    // Asked last: it starts git, which a volume that cannot clone never needs.
+    Ok(works && runs_hooks())
 }
 
 /// Fills the worktree `dir`, made with `git worktree add --no-checkout` at
