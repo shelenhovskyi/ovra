@@ -724,3 +724,44 @@ async fn a_profiled_run_that_never_got_to_its_profile_gives_its_output() {
     assert!(note.contains("pipx install py-spy"), "{note}");
     assert!(!note.contains("Where the time went"));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_tasks_log_shows_only_its_own_lines_and_the_project_page_the_projects() {
+    use crate::protocol::logs::{LogQuery, LogSourceKind};
+    let fx = fx(false).await;
+    let project = crate::protocol::projects::ProjectId("p1".into());
+    let session = crate::protocol::agents::SessionId("s1".into());
+    let mode = fx
+        .core
+        .sessions()
+        .find(&session, |s| s.info().mode)
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_ne!(mode, crate::protocol::agents::SessionMode::Isolated);
+    // A server the person started before the task, in the main checkout.
+    let source = crate::logs::NewSource {
+        project: project.clone(),
+        session: None,
+        kind: LogSourceKind::Server,
+        key: "api".into(),
+        label: "api".into(),
+    };
+    fx.core.logs().add(source, None);
+    fx.core.logs().push("server:api", None, "error: db down");
+    let texts = |page: crate::protocol::logs::LogsPage| -> Vec<String> {
+        page.entries.into_iter().map(|e| e.text).collect()
+    };
+    let query = LogQuery::default();
+    let task = fx.core.logs_page(&project, Some(&session), &query);
+    assert!(texts(task.unwrap_or_else(|e| panic!("{e}"))).is_empty());
+    let whole = fx.core.logs_page(&project, None, &query);
+    assert_eq!(
+        texts(whole.unwrap_or_else(|e| panic!("{e}"))),
+        ["error: db down"]
+    );
+    // Its agent, in the same checkout, still reads them to debug.
+    let agent = fx.core.agent_logs_page(&project, &session, &query);
+    assert_eq!(
+        texts(agent.unwrap_or_else(|e| panic!("{e}"))),
+        ["error: db down"]
+    );
+}

@@ -479,7 +479,12 @@ impl Core {
         query: &LogQuery,
     ) -> Result<LogsPage> {
         let owners = match session {
-            Some(session) => task_owners(self, project, session)?,
+            // The person reads the project's own lines on the Coordinator
+            // page alone, so a task's never mix in what it did not start.
+            Some(session) => Owners {
+                own: false,
+                ..task_owners(self, project, session)?
+            },
             None => project_owners(self, project)?,
         };
         if owners.own {

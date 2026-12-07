@@ -21,9 +21,10 @@ it with one tool, `logs_read`.
 
 - **Whose lines.** A source belongs to a session (a server in a worker's
   copy, that worker's page, its long run) or to the project (a server in
-  the main checkout). A task's log has the lines of its sessions, and the
-  project's own when one of them works in the main checkout. The
-  Coordinator page's side shows the whole project.
+  the main checkout). A task's Logs tab has the lines of its sessions
+  only; the project's own are on the Coordinator page's side, which shows
+  the whole project. Agents read the project's own too when they work in
+  the main checkout (see Agents below).
 - **How much.** A ring of 4 MiB per session (and per project), 48 MiB in
   all; past that, the ring written to least recently loses its oldest
   lines. A line is cut at 16 KiB. Nothing is written to disk: a log is for
