@@ -486,9 +486,13 @@ it("lists five groups, opens a pane from its group page and goes back to it", as
   await run("settings.general");
   await settle();
   expect(workspace.place.settings).toBe("general");
-  target.querySelector<HTMLButtonElement>("[data-testid=open-editor]")?.click();
-  flushSync();
+  const row = target.querySelector<HTMLButtonElement>("[data-testid=open-editor]");
+  row?.focus();
+  row?.click();
+  await settle();
   expect(title()).toBe("Editor");
+  // The row that opened it went with its pane: the way back has the focus, so Escape still closes the window.
+  expect(document.activeElement).toBe(target.querySelector("[data-testid=settings-back]"));
   // The group stays marked in the list while one of its panes shows.
   expect(target.querySelector("nav [aria-current=page]")?.textContent).toBe("General");
   expect(workspace.place.settings).toBe("general");

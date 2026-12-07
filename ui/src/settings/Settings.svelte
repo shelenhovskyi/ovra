@@ -205,6 +205,13 @@ function onWindowKeydown(event: KeyboardEvent): void {
   }
 }
 
+/** Takes the focus the press that opened this pane left on nothing (its row went with the pane it was in). */
+function keepFocus(el: HTMLElement): void {
+  queueMicrotask(() => {
+    if (!windowBox?.contains(document.activeElement)) el.focus();
+  });
+}
+
 /** The search field takes the focus when the window opens, so typing finds a setting. */
 function focusSearch(field: HTMLInputElement): void {
   field.focus();
@@ -357,7 +364,8 @@ function onListKeydown(event: KeyboardEvent): void {
             </h2>
           {:else}
             {#if parent}
-              <button type="button" class="back" onclick={() => choose(parent.id)} data-testid="settings-back"
+              <!-- Opened by a row of its parent pane, which is gone now: the focus comes here, so Escape still closes the window. -->
+              <button type="button" class="back" onclick={() => choose(parent.id)} {@attach keepFocus} data-testid="settings-back"
                 ><Icon name="chevron-left" small />{parent.title}</button
               >
             {:else if narrow}
