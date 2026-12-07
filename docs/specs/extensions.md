@@ -420,6 +420,12 @@ notebooks become extensions instead of Ovra code.
 - Reach: a new tool, server, source or tab; any change to a program,
   argument, input or a tool's description (agents read it as the tool's
   own words); `reads` turned on; a changed tab entry.
+- **Python tools** (`docs/specs/ext-python-tools.md`): a tool may name
+  `"python": "tools/x.py"` instead of `run`. Its script runs in the code
+  mode worker and reaches only the functions its `uses` names
+  (`read_files`, `logs`, `settings`, and `http` with the tool's own
+  `hosts`, fetched through the netproxy). One that fetches nothing runs
+  without asking, a draft's too; its `.py` file changing is not reach.
 
 ## Install, update, remove
 

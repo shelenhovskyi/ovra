@@ -120,3 +120,20 @@ sources and a side tab" and "Live extensions").
 - "An extension adds no place" gains one exception: its `side_tab`.
 - New worker tools `ext_check`, `ext_try` and `ext_logs` go in
   `tools.json` (security code, reviewer).
+
+## Amendment (2026-12-07): agent tools in Python
+
+Owner 2026-12-07 ("yes, with http_get"; `docs/specs/ext-python-tools.md`).
+
+- An agent tool may be a Python file of the extension run in the code
+  mode worker (ADR 0036) instead of a program. It reaches only what its
+  `uses` names: the task's files (read only, protected paths refused),
+  the task's log, the extension's settings, and `http_get` to the hosts
+  the tool names, accepted at Add like a background extension's hosts:
+  one GET over `https://` on 443 through the netproxy's checks, nothing
+  of the person's sent.
+- Such a tool that fetches nothing runs without asking at every level,
+  with or without a sandbox, and in a live draft too: what it can reach
+  is fixed by the manifest, not by its script. One with `http` is
+  decided by the task's access. A new use or host is reach; the
+  script's content is not.

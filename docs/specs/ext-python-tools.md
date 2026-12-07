@@ -1,8 +1,9 @@
 # Extension agent tools written in Python
 
-Status: proposed 2026-12-07. The owner took the idea ("both" of the Monty
-follow-ups, `/mnt/project-files/ovra/research/monty-uses.md`, idea 3);
-this spec waits for the owner's yes. Builds on `docs/specs/extensions.md`
+Status: accepted 2026-12-07 (owner: "yes, with http_get"). The owner took
+the idea ("both" of the Monty follow-ups,
+`/mnt/project-files/ovra/research/monty-uses.md`, idea 3) and asked for
+`http_get` to the hosts accepted at Add in the same step. Builds on `docs/specs/extensions.md`
 ("Agent tools") and `docs/specs/code-mode.md` (the Monty worker).
 
 ## Problem
@@ -44,23 +45,39 @@ A tool may name a Python file instead of a program:
   - `logs`: `logs(source=None, level=None, grep=None, limit=100)`, the
     task's log as `logs_read` reads it.
   - `settings`: `settings()`, the extension's own settings.
-- No `http_get` in this step: a tool that reaches the network keeps a
-  program and its rules. It can come later through the netproxy with the
-  hosts the person accepted, as background extensions do.
+  - `http`: `http_get(url)` returns `{"status": n, "body": text, "cut": bool}`. Only
+    `https://` on port 443 to a host the tool names in `"hosts"` (exact
+    names, public DNS, at most 16, the same check as `background.hosts`),
+    through the netproxy's own checks (the address it resolves to must be
+    public: no loopback, private, link-local or metadata addresses). GET
+    only, no cookies, no credentials, no redirects followed; the body is
+    cut to 1 MiB and read as UTF-8 (lossy). At most 20 calls a run.
 - A Python tool whose `uses` only read runs without asking at every level,
   like `"reads": true`, and with or without a sandbox: Ovra knows exactly
   what it can reach. The sentence on the extension's page comes from
   `uses`: "Gives agents the tool "emulator_errors". It reads the task's
-  files and log, and nothing leaves this computer."
+  files and log, and nothing leaves this computer." A tool with `http`
+  says "and fetches pages from api.example.com" instead ("can send what
+  it reads to api.example.com" when it also reads), and is decided by
+  the task's access like a program tool: the hosts are accepted with the
+  extension at Add, and a new host is reach. A run's fetches take 30 s
+  at most together.
+- A file read goes through no link (a link on the way is refused), so
+  the name checked is the file read; a listing leaves out the kept
+  paths. What the script returns, settings included, reaches the agent:
+  an extension keeps no secret in a text setting.
 - Reach (what makes the person look again on update): a new Python tool,
-  a changed `uses`, a changed description. A change to the `.py` file
+  a changed `uses`, a host not accepted before, a changed description. A change to the `.py` file
   alone is not reach: whatever it does stays within `uses`.
 
 ## Live drafts
 
 An agent's draft in `.ovra/extensions/` may add Python tools and try them
 at once with `ext_try` (no card, as for a reading program tool today),
-since the script cannot do more than its `uses`.
+since the script cannot do more than its `uses`. The call runs only the
+draft the decision saw: a draft changed in between is refused. A
+draft's tool with `http` is refused until a card can show its hosts:
+they are the agent's own words, never accepted at Add.
 
 ## Where it lives
 
@@ -83,10 +100,12 @@ main win (works without a sandbox) waits for that decision.
 
 Manifest checks (exactly one of `run`/`python`, known `uses`, file inside
 the folder), reach and sentences (snapshots), a Python tool run with the
-fake code runner (inputs, `uses` functions only, protected path refused),
+fake code runner (inputs, `uses` functions only, protected path refused,
+`http_get` to a host not named refused), the netproxy fetch (scheme, port,
+host, private address, body cap),
 one real Monty test in `crates/code-mode`, `ext_try` on a draft's Python
 tool.
 
 ## Not now
 
-`http_get`; Python `agent_server`; Python log sources or side tabs.
+POST or other methods, headers, secrets in requests; Python `agent_server`; Python log sources or side tabs.
