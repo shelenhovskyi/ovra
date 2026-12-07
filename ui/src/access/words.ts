@@ -38,11 +38,11 @@ export function levelLine(level: AccessLevel, here: Here, counts: boolean, comma
       return commands ? "Edits a copy and runs plain commands." : "Edits a copy and runs commands that only read.";
     case "auto":
       // ADR 0032: Claude's own auto mode decides; Ovra's switches ask.
-      return "Claude's check decides each step. Asks about risky ones.";
+      return "Claude decides each step. Risky ones ask.";
     case "full_access":
       // ADR 0032, 2026-12-07: Claude's tasks are decided as at Auto; agents without auto mode keep its own rules.
       // Where a sandbox works, its commands still run inside it (ADR 0026), so no line says "outside".
-      return "As Auto. Other agents ask only about keys and pushes.";
+      return "Like Auto, for every agent.";
     case "bypass":
       return "Does anything you can. Nothing asks.";
   }

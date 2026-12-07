@@ -139,7 +139,7 @@ describe("words", () => {
     // Full access keeps its commands in the sandbox where it works; Bypass leaves it.
     expect(riskSentence("full_access", LINUX, true)).not.toMatch(/sandbox/);
     expect(riskSentence("bypass", LINUX, true)).toMatch(/Its commands run outside the sandbox\.$/);
-    expect(levelLine("full_access", LINUX, true)).toBe("As Auto. Other agents ask only about keys and pushes.");
+    expect(levelLine("full_access", LINUX, true)).toBe("Like Auto, for every agent.");
   });
 
   it("name the confirm button short and say the waiting work it runs beside it", () => {
