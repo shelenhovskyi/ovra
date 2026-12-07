@@ -58,8 +58,6 @@ const IDLE: Duration = Duration::from_secs(90);
 const PING_EVERY: Duration = Duration::from_secs(30);
 /// Requests one phone may have running at once.
 const MAX_IN_FLIGHT: usize = 32;
-/// The app's CSP. `connect-src` names the WebSocket's `wss://` origin as
-/// well, since older Safari does not count it as `'self'`.
 /// The certificate page's policy: its own script, and a request to the
 /// HTTPS side that tells whether this phone trusts the certificate.
 fn plain_csp(origin: &str) -> String {
@@ -70,6 +68,8 @@ fn plain_csp(origin: &str) -> String {
     )
 }
 
+/// The app's CSP. `connect-src` names the WebSocket's `wss://` origin as
+/// well, since older Safari does not count it as `'self'`.
 fn csp(origin: &str) -> String {
     let wss = origin.replacen("https://", "wss://", 1);
     format!(

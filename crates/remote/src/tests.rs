@@ -352,6 +352,10 @@ async fn plain_http_serves_the_certificate_page_only_while_pairing() {
     let s = setup();
     let get = |path: &str| format!("GET {path} HTTP/1.1\r\nHost: {}", s.host);
     let plain = || async { TcpStream::connect(&s.host).await.expect("connect") };
+    let mut events = s.core.subscribe();
+    let (status, _, _) = http(tls(&s).await, &get("/api/trusted"), "", "x").await;
+    assert_eq!(status, 204);
+    assert!(events.try_recv().is_err(), "no code open, nothing said");
     for path in ["/phone", "/ca.crt", "/"] {
         let (status, location, _) = http(plain().await, &get(path), "", "location").await;
         assert_eq!(status, 308, "{path}");
@@ -363,7 +367,6 @@ async fn plain_http_serves_the_certificate_page_only_while_pairing() {
         pairing.certificate_url,
         format!("{}/phone", s.origin.replacen("https", "http", 1))
     );
-    let mut events = s.core.subscribe();
     let (status, _, body) = http(plain().await, &get("/ca.crt"), "", "x").await;
     assert_eq!((status, body), (200, s.ca.clone()));
     let (status, csp, page) =
@@ -374,8 +377,15 @@ async fn plain_http_serves_the_certificate_page_only_while_pairing() {
         csp.as_deref().map(|c| c.contains("script-src 'self'")),
         Some(true)
     );
-    let (status, _, script) = http(plain().await, &get("/phone.js"), "", "x").await;
+    let (status, sniff, script) = http(
+        plain().await,
+        &get("/phone.js"),
+        "",
+        "x-content-type-options",
+    )
+    .await;
     assert!(status == 200 && String::from_utf8_lossy(&script).contains("/api/trusted"));
+    assert_eq!(sniff.as_deref(), Some("nosniff"));
     // The app and its pairing stay on HTTPS.
     let (status, _, _) = http(plain().await, &get("/"), "", "x").await;
     assert_eq!(status, 308);

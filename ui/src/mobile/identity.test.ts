@@ -72,8 +72,8 @@ it("hands the code from Safari to the Home Screen app once", () => {
   const jar = {
     get: () => cookies.join("; "),
     set: (cookie: string) => {
-      const [pair] = cookie.split(";");
-      const name = pair.split("=")[0];
+      const pair = cookie.split(";")[0] ?? "";
+      const name = pair.split("=")[0] ?? "";
       cookies = cookies.filter((c) => !c.startsWith(`${name}=`));
       if (!cookie.includes("Max-Age=0")) cookies.push(pair);
     },
@@ -84,7 +84,7 @@ it("hands the code from Safari to the Home Screen app once", () => {
   expect(takeHandOff(jar)).toBe("AbCdEfGhIjKlMnOpQrStUv");
   expect(takeHandOff(jar)).toBeNull();
   expect(cookies).toEqual(["other=1"]);
-  cookies.push("ovra_pair=x;y");
+  cookies.push("__Host-ovra_pair=x;y");
   expect(takeHandOff(jar)).toBeNull();
 });
 
