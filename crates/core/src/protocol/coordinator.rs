@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::agents::{AgentKind, AgentModel, NotResumed, SessionId};
+use super::agents::{AgentKind, AgentModel, NotResumed, Reaction, SessionId};
 use super::context::ContextItem;
 use super::levels::TaskLevels;
 use super::orchestration::TaskId;
@@ -22,6 +22,10 @@ pub struct Entry {
     pub at_ms: u64,
     #[serde(flatten)]
     pub said: Said,
+    /// The person's reactions to a Coordinator's line, and the
+    /// Coordinator's to the person's (`docs/specs/reactions.md`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reactions: Vec<Reaction>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,6 +147,10 @@ pub enum Said {
         reply_to: u64,
         changes: Vec<super::team::Setting>,
     },
+    /// The person's 👍 or ✅ on the Coordinator's latest answer `to`
+    /// (`coordinator.react`): yes to what it recommends. The Coordinator
+    /// answers it as the person's line; the page shows only the reaction.
+    Reacted { to: u64, emoji: String },
     /// The person applied the proposal of line `settings`.
     Applied { settings: u64 },
     /// Once a day, or when quiet hours end: `settled` tasks were reported
@@ -304,7 +312,7 @@ pub enum Outcome {
 impl Said {
     /// The Coordinator's own lines, which count as unread.
     pub(crate) fn is_reply(&self) -> bool {
-        !matches!(self, Self::You { .. } | Self::Fresh)
+        !matches!(self, Self::You { .. } | Self::Reacted { .. } | Self::Fresh)
     }
 
     /// A line the person has news in: a reply, but not a report of only
@@ -334,6 +342,7 @@ impl Said {
             | Self::CheckIn { .. }
             | Self::Step { .. }
             | Self::Applied { .. }
+            | Self::Reacted { .. }
             | Self::Digest { .. } => None,
             Self::Reply { reply_to, .. }
             | Self::Started { reply_to, .. }
@@ -483,6 +492,17 @@ pub enum CoordinatorRequest {
     /// Undo of `forget`: `note` comes back as it was. Answers `ok`.
     #[serde(rename = "coordinator.unforget")]
     Unforget { project: ProjectId, note: Note },
+    /// The person reacts with `emoji` to line `id`, one the Coordinator
+    /// wrote, or takes it back (`on` false). 👍 or ✅ on its latest answer
+    /// also answers it: a [`Said::Reacted`] line. Answers `ok`, also when
+    /// nothing changes.
+    #[serde(rename = "coordinator.react")]
+    React {
+        project: ProjectId,
+        id: u64,
+        emoji: String,
+        on: bool,
+    },
     /// The project's plan, read from `.ovra/plan.md`.
     #[serde(rename = "coordinator.plan")]
     Plan { project: ProjectId },
@@ -552,6 +572,7 @@ mod tests {
         let you = Entry {
             id: 1,
             at_ms: 1_000,
+            reactions: Vec::new(),
             said: Said::You {
                 text: "Add a dark theme".into(),
                 context: Vec::new(),
@@ -560,6 +581,7 @@ mod tests {
         let started = Entry {
             id: 2,
             at_ms: 1_200,
+            reactions: Vec::new(),
             said: Said::Started {
                 reply_to: 1,
                 task: TaskId("t1".into()),
@@ -570,6 +592,7 @@ mod tests {
         let reply = Entry {
             id: 4,
             at_ms: 1_400,
+            reactions: Vec::new(),
             said: Said::Reply {
                 reply_to: 1,
                 text: "You are on `main`.".into(),
@@ -578,6 +601,7 @@ mod tests {
         let failed = Entry {
             id: 3,
             at_ms: 1_300,
+            reactions: Vec::new(),
             said: Said::NotStarted {
                 reply_to: 1,
                 message: "Split among agents needs a git repository".into(),
@@ -586,6 +610,7 @@ mod tests {
         let report = Entry {
             id: 5,
             at_ms: 1_500,
+            reactions: Vec::new(),
             said: Said::Report {
                 items: vec![
                     ReportItem {
@@ -617,6 +642,7 @@ mod tests {
         let forwarded = Entry {
             id: 7,
             at_ms: 1_700,
+            reactions: Vec::new(),
             said: Said::Forwarded {
                 reply_to: 6,
                 task: TaskId("t1".into()),
@@ -626,6 +652,7 @@ mod tests {
         let resumed = Entry {
             id: 9,
             at_ms: 1_900,
+            reactions: Vec::new(),
             said: Said::Resumed {
                 reply_to: 8,
                 sessions: vec![SessionId("s1".into()), SessionId("s2".into())],
@@ -638,6 +665,7 @@ mod tests {
         let answered = Entry {
             id: 11,
             at_ms: 2_100,
+            reactions: Vec::new(),
             said: Said::Answered {
                 reply_to: 8,
                 answers: vec![QuestionAnswer {
@@ -657,6 +685,7 @@ mod tests {
         let decided = Entry {
             id: 12,
             at_ms: 2_200,
+            reactions: Vec::new(),
             said: Said::Decided {
                 task: TaskId("t1".into()),
                 session: SessionId("s1".into()),
@@ -668,11 +697,13 @@ mod tests {
         let proposed = Entry {
             id: 13,
             at_ms: 2_300,
+            reactions: Vec::new(),
             said: Said::Proposed { reply_to: 8 },
         };
         let fresh = Entry {
             id: 10,
             at_ms: 2_000,
+            reactions: Vec::new(),
             said: Said::Fresh,
         };
         insta::assert_json_snapshot!(serde_json::json!({
@@ -821,6 +852,7 @@ mod tests {
         let remembered = Entry {
             id: 12,
             at_ms: 2_000,
+            reactions: Vec::new(),
             said: Said::Remembered {
                 note: 3,
                 text: note.text.clone(),

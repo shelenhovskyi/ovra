@@ -1,6 +1,6 @@
 // Mirrors crates/core/src/protocol/coordinator.rs (docs/specs/redesign-list.md).
 
-import type { AgentKind, AgentModel, NotResumed, SessionId } from "./agents";
+import type { AgentKind, AgentModel, NotResumed, Reaction, SessionId } from "./agents";
 import type { ContextItem } from "./context";
 import type { TaskLevels } from "./levels";
 import type { TaskId } from "./orchestration";
@@ -54,7 +54,9 @@ export type Said =
   /** Once a day, or when quiet hours end: `settled` tasks were reported quietly since the last one, `waiting` of them need the person. */
   | { kind: "digest"; settled: number; waiting: number }
   /** Next steps the Coordinator offers after its reply to line `reply_to` (`NEXT` lines): each a message the person sends with one press. */
-  | { kind: "next"; reply_to: number; steps: string[] };
+  | { kind: "next"; reply_to: number; steps: string[] }
+  /** The person's 👍 or ✅ on the Coordinator's latest answer `to`: a yes it answers; the page shows only the reaction. */
+  | { kind: "reacted"; to: number; emoji: string };
 
 /** A project's plan, kept in `.ovra/plan.md` while the person keeps one (ADR 0034). */
 export type Plan = {
@@ -140,6 +142,8 @@ export type CoordinatorEntry = {
   id: number;
   /** ms since the Unix epoch. */
   at_ms: number;
+  /** The person's reactions to a Coordinator's line, and the Coordinator's to the person's; absent when none. */
+  reactions?: Reaction[];
 } & Said;
 
 export type CoordinatorThread = {
@@ -191,6 +195,8 @@ export type CoordinatorRequest =
   | { method: "coordinator.not_now"; params: { project: ProjectId; reply_to: number } }
   /** Applies the changes proposed on line `id`, once; `time_zone` for quiet hours. */
   | { method: "coordinator.apply_settings"; params: { project: ProjectId; id: number; time_zone?: string } }
+  /** The person reacts to the Coordinator's line `id`, or takes it back; 👍 or ✅ on its latest answer also answers it. */
+  | { method: "coordinator.react"; params: { project: ProjectId; id: number; emoji: string; on: boolean } }
   /** What the Coordinator remembers, newest first. */
   | { method: "coordinator.notes"; params: { project: ProjectId } }
   /** The person's own words for note `id`; the next message starts a new conversation. */

@@ -420,7 +420,24 @@ export type AgentMessage =
   | { kind: "started"; passport: SessionPassport }
   | { kind: "error"; message: string }
   /** The turn hit the plan's usage limit, which resets at `resets_at_ms`; Ovra continues then. */
-  | { kind: "plan_limit"; resets_at_ms: number; message: string };
+  | { kind: "plan_limit"; resets_at_ms: number; message: string }
+  /**
+   * A reaction to the message `back` places before this one: the person's to the agent's text, or the agent's to a
+   * message it got; `off`: taken back (docs/specs/reactions.md).
+   */
+  | {
+      kind: "reacted";
+      back: number;
+      emoji: string;
+      by: ReactedBy;
+      off?: boolean;
+    };
+
+/** Who reacted to a message. */
+export type ReactedBy = "person" | "agent";
+
+/** One reaction to a line of the Coordinator's conversation. */
+export type Reaction = { emoji: string; by: ReactedBy };
 
 /** Why an agent compacted its context: it was full, or someone asked (`/compact`). */
 export type CompactTrigger = "auto" | "manual";
@@ -635,6 +652,8 @@ export type AgentsRequest =
   | { method: "agents.continue_in_terminal"; params: { session: SessionId; size: TermSize } }
   /** Continues the sessions Ovra's quit cut off: `session`, or all of `project`'s, coordinators first. Answers `agents.resumed`. */
   | { method: "agents.resume_interrupted"; params: { project: ProjectId; session?: SessionId } }
+  /** The person reacts to the agent's message `seq` (as `agents.message` numbers it), or takes it back (`on` false). */
+  | { method: "agents.react"; params: { session: SessionId; seq: number; emoji: string; on: boolean } }
   | { method: "agents.interrupt"; params: { session: SessionId } }
   /**
    * Sets the level of the session's task: its coordinator and every part (ADR 0019). Computer only.

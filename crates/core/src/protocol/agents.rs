@@ -739,6 +739,32 @@ pub enum AgentMessage {
         /// The agent's own words about it.
         message: String,
     },
+    /// A reaction to the message `back` places before this one: the
+    /// person's to the agent's text, or the agent's to a message it got
+    /// (`docs/specs/reactions.md`). `off`: the reaction was taken back.
+    /// Counting back keeps the target when the oldest messages go.
+    Reacted {
+        back: u32,
+        emoji: String,
+        by: ReactedBy,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        off: bool,
+    },
+}
+
+/// Who reacted to a message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReactedBy {
+    Person,
+    Agent,
+}
+
+/// One reaction to a line of the Coordinator's conversation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reaction {
+    pub emoji: String,
+    pub by: ReactedBy,
 }
 
 /// Why an agent compacted its context.
@@ -1556,6 +1582,18 @@ pub enum AgentsRequest {
         project: ProjectId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         session: Option<SessionId>,
+    },
+    /// The person reacts with `emoji` to the agent's message `seq` (as
+    /// `agents.message` numbers it), or takes that reaction back (`on`
+    /// false): an [`AgentMessage::Reacted`] joins the transcript, and the
+    /// agent hears of it (`docs/specs/reactions.md`). Only the agent's own
+    /// text takes one. Answers `ok`, also when nothing changes.
+    #[serde(rename = "agents.react")]
+    React {
+        session: SessionId,
+        seq: u64,
+        emoji: String,
+        on: bool,
     },
     /// Ends the current turn; the session then waits for the next message.
     /// Pending permission requests are denied. Answers `ok`.
