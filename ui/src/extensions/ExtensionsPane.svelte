@@ -292,6 +292,12 @@ function line(row: ExtRow): string {
       {/each}
     </div>
   {/if}
+  {#if rows && rows.length === 0 && !picked}
+    <p class="note" data-testid="ext-empty">
+      An extension shows a kind of file its own way, formats or checks code, or gives agents tools. Add its folder, the one
+      with its <code>ovra-extension.json</code>.
+    </p>
+  {/if}
   <p class="add">
     <button type="button" class="btn sm" onclick={() => void pick()} data-testid="ext-add-folder"
       >Add from folder…</button

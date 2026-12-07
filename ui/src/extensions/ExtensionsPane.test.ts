@@ -121,6 +121,7 @@ function show(
 it("lists each extension with what it brings first and a switch", async () => {
   const t = show();
   await settle();
+  expect(t.q("[data-testid=ext-empty]")).toBeNull();
   expect(t.sent("ext.list")).toEqual([{ project: "p1" }]);
   const row = t.q("[data-ext='acme.csv-table']");
   expect(row?.querySelector(".name")?.textContent).toBe("CSV table");
@@ -140,7 +141,10 @@ it("shows what a picked folder brings and adds it only on Add", async () => {
   const t = show({ rows: [] });
   await settle();
   expect(t.q("[data-testid=ext-rows]")).toBeNull();
+  // An empty list says what an extension is and which folder to add, once, until a folder is picked.
+  expect(t.q("[data-testid=ext-empty]")?.textContent).toContain("ovra-extension.json");
   await t.click("[data-testid=ext-add-folder]");
+  expect(t.q("[data-testid=ext-empty]")).toBeNull();
   expect(t.sent("ext.inspect")).toEqual([{ folder: "/home/a/csv" }]);
   expect([...t.target.querySelectorAll("[data-testid=ext-sentences] li")].map((li) => li.textContent)).toEqual(
     CSV.sentences,
