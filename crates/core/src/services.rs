@@ -3502,6 +3502,10 @@ pub trait GitService: Send + Sync + Debug {
     /// `root`, at most [`MAX_ACTIVITY_FILES`]. Empty outside a repository
     /// or before the first commit.
     fn activity(&self, root: PathBuf, since: i64) -> BoxFuture<'_, Result<GitActivity>>;
+    /// How HEAD stands next to the local branch `base`, read only: see
+    /// [`Compared`]. `None` when `base` is no local branch or HEAD has no
+    /// commit.
+    fn compare(&self, root: PathBuf, base: String) -> BoxFuture<'_, Result<Option<Compared>>>;
     /// Where the current branch's upstream lives on a remote, as git's
     /// config says (`%(upstream:remotename)`, `%(upstream:remoteref)`);
     /// `None` without one, or when it is a local branch.
@@ -3549,6 +3553,26 @@ pub struct GitActivity {
     pub commits: Vec<CommitStat>,
     /// More commits than [`MAX_ACTIVITY_COMMITS`] were made since then.
     pub truncated: bool,
+}
+
+/// The most commits [`GitService::compare`] lists.
+pub const MAX_COMPARED_COMMITS: usize = 20;
+/// The most files [`GitService::compare`] lists.
+pub const MAX_COMPARED_FILES: usize = 40;
+
+/// What [`GitService::compare`] found: HEAD next to a local branch.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Compared {
+    /// Commits HEAD has that the branch lacks, and the reverse.
+    pub ahead: u32,
+    pub behind: u32,
+    /// HEAD's own commits, newest first, at most [`MAX_COMPARED_COMMITS`].
+    pub commits: Vec<CommitInfo>,
+    /// The files HEAD changed since the two parted, relative to `root`, at
+    /// most [`MAX_COMPARED_FILES`].
+    pub files: Vec<String>,
+    /// Files left out after [`MAX_COMPARED_FILES`].
+    pub more_files: u32,
 }
 
 /// One commit of [`GitActivity`].
@@ -3677,6 +3701,9 @@ impl GitService for Unavailable {
         self.later()
     }
     fn activity(&self, _: PathBuf, _: i64) -> BoxFuture<'_, Result<GitActivity>> {
+        self.later()
+    }
+    fn compare(&self, _: PathBuf, _: String) -> BoxFuture<'_, Result<Option<Compared>>> {
         self.later()
     }
     fn upstream(&self, _: PathBuf) -> BoxFuture<'_, Result<Option<RemoteBranch>>> {

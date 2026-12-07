@@ -12,7 +12,7 @@ use crate::protocol::git::{
 };
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
-    Ancestry, BoxFuture, GitActivity, GitService, Recorded, RemoteBranch, Result,
+    Ancestry, BoxFuture, Compared, GitActivity, GitService, Recorded, RemoteBranch, Result,
 };
 
 /// Answers `status` with [`MemoryGit::status`] (`None`: not a repository)
@@ -27,6 +27,8 @@ pub struct MemoryGit {
     pub pulled: Mutex<Pulled>,
     /// What `activity` answers, whatever its `since`.
     pub activity: Mutex<GitActivity>,
+    /// What `compare` answers, by base branch; `None` for any other.
+    pub compared: Mutex<Vec<(String, Compared)>>,
     pub calls: Mutex<Vec<String>>,
     /// What `record_upstream` answers; `Behind` at first.
     pub ancestry: Mutex<Ancestry>,
@@ -238,6 +240,13 @@ impl GitService for MemoryGit {
     fn activity(&self, root: PathBuf, since: i64) -> BoxFuture<'_, Result<GitActivity>> {
         let activity = lock(&self.activity).clone();
         self.read("activity", &root, &since.to_string(), activity)
+    }
+    fn compare(&self, root: PathBuf, base: String) -> BoxFuture<'_, Result<Option<Compared>>> {
+        let found = lock(&self.compared)
+            .iter()
+            .find(|(name, _)| *name == base)
+            .map(|(_, compared)| compared.clone());
+        self.read("compare", &root, &base, found)
     }
     fn upstream(&self, root: PathBuf) -> BoxFuture<'_, Result<Option<RemoteBranch>>> {
         let found = self.remote_branch();

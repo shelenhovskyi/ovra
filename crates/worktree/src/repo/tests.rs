@@ -894,3 +894,43 @@ async fn activity_lists_the_project_commits_since_a_time_with_their_files() {
         )]
     );
 }
+
+#[tokio::test]
+async fn compare_says_what_head_has_that_a_branch_lacks_and_the_reverse() {
+    let repo = Repo::new(&[("sub/a.txt", "a\n"), ("other.txt", "o\n")]);
+    let root = &repo.root;
+    git(root, &["checkout", "--quiet", "-b", "develop"]);
+    git(
+        root,
+        &["commit", "--quiet", "--allow-empty", "-m", "On develop"],
+    );
+    git(root, &["checkout", "--quiet", "-b", "fix", "main"]);
+    put(root, "sub/a.txt", "a2\n");
+    put(root, "other.txt", "o2\n");
+    git(root, &["commit", "--quiet", "-am", "Fix a"]);
+    put(root, "sub/b.txt", "b\n");
+    git(root, &["add", "--all"]);
+    git(root, &["commit", "--quiet", "-m", "Add b"]);
+
+    let g = GitRepo::new();
+    let compared = ok(g.compare(root.join("sub"), "develop".into()).await)
+        .unwrap_or_else(|| panic!("no comparison"));
+    assert_eq!((compared.ahead, compared.behind), (2, 1));
+    let summaries: Vec<_> = compared
+        .commits
+        .iter()
+        .map(|c| c.summary.as_str())
+        .collect();
+    assert_eq!(summaries, ["Add b", "Fix a"]);
+    // Relative to the project folder; files outside it are left out.
+    assert_eq!(compared.files, ["a.txt", "b.txt"]);
+    assert_eq!(compared.more_files, 0);
+    // A name that is no local branch, or reads as an option, finds nothing.
+    for base in ["nope", "--all", "origin/main"] {
+        assert_eq!(
+            ok(g.compare(root.clone(), base.into()).await),
+            None,
+            "{base}"
+        );
+    }
+}

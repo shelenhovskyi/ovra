@@ -29,8 +29,8 @@ use ovra_core::protocol::git::{
 };
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
-    Ancestry, BoxFuture, CommitStat, GitActivity, GitService, MAX_ACTIVITY_COMMITS,
-    MAX_ACTIVITY_FILES, Recorded, RemoteBranch, Result,
+    Ancestry, BoxFuture, CommitStat, Compared, GitActivity, GitService, MAX_ACTIVITY_COMMITS,
+    MAX_ACTIVITY_FILES, MAX_COMPARED_COMMITS, MAX_COMPARED_FILES, Recorded, RemoteBranch, Result,
 };
 
 use crate::blocking;
@@ -749,6 +749,66 @@ fn log(root: &Path, limit: u32) -> Result<Vec<CommitInfo>> {
         .collect())
 }
 
+/// [`GitService::compare`]: three reads (`rev-list --count`, `log`, `diff
+/// --name-only`) of HEAD next to `refs/heads/<base>`, which the full ref
+/// name keeps from being read as an option.
+fn compare(root: &Path, base: &str) -> Result<Option<Compared>> {
+    git::dirs(root)?;
+    let Some(head) = git::head(root)? else {
+        return Ok(None);
+    };
+    let base = Git::new(root, "rev-parse")
+        .args(["--verify", "--quiet"])
+        .arg(format!("refs/heads/{base}^{{commit}}"))
+        .try_text()?
+        .filter(|id| !id.is_empty());
+    let Some(base) = base else {
+        return Ok(None);
+    };
+    let counts = Git::new(root, "rev-list")
+        .args(["--left-right", "--count"])
+        .arg(format!("{base}...{head}"))
+        .text()?;
+    let mut counts = counts.split_whitespace().map(str::parse::<u32>);
+    let (Some(Ok(behind)), Some(Ok(ahead))) = (counts.next(), counts.next()) else {
+        return Err(internal("git rev-list printed bad counts"));
+    };
+    let out = Git::new(root, "log")
+        .arg(format!("--max-count={MAX_COMPARED_COMMITS}"))
+        .args(["--no-show-signature", COMMIT_FORMAT])
+        .arg(format!("{base}..{head}"))
+        .arg("--")
+        .run()?;
+    let commits = String::from_utf8_lossy(&out)
+        .lines()
+        .filter_map(commit_info)
+        .collect();
+    let out = Git::new(root, "diff")
+        .args([
+            "--name-only",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            // Paths relative to the project, which may be a folder inside
+            // the repository; files outside it are left out.
+            "--relative",
+            "-z",
+        ])
+        .arg(format!("{base}...{head}"))
+        .args(["--", "."])
+        .run()?;
+    let mut files: Vec<String> = git::fields(&out).collect();
+    let more_files = files.len().saturating_sub(MAX_COMPARED_FILES) as u32;
+    files.truncate(MAX_COMPARED_FILES);
+    Ok(Some(Compared {
+        ahead,
+        behind,
+        commits,
+        files,
+        more_files,
+    }))
+}
+
 /// `ORIG_HEAD..HEAD` with each commit's body and changed files. One `git
 /// log` with `--numstat`: each commit starts with a NUL-led header record,
 /// then its files as `added\tremoved\tpath` (`-` for binary files).
@@ -986,6 +1046,9 @@ impl GitService for GitRepo {
     }
     fn activity(&self, root: PathBuf, since: i64) -> BoxFuture<'_, Result<GitActivity>> {
         blocking(move || activity(&root, since))
+    }
+    fn compare(&self, root: PathBuf, base: String) -> BoxFuture<'_, Result<Option<Compared>>> {
+        blocking(move || compare(&root, &base))
     }
     fn upstream(&self, root: PathBuf) -> BoxFuture<'_, Result<Option<RemoteBranch>>> {
         blocking(move || Ok(tracking(&root)?.map(|(remote, _)| remote)))
