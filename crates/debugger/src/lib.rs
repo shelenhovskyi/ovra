@@ -77,11 +77,11 @@ impl Debuggers for Adapters {
                 command.env(name, value);
             }
         }
-        let path = match ovra_core::child_path::login() {
-            Some(path) => path.to_owned(),
-            None => ovra_core::child_path::absolute(std::env::var_os("PATH")),
-        };
-        command.env("PATH", path);
+        // Absolute directories only: never a program from the folder.
+        command.env(
+            "PATH",
+            ovra_core::child_path::absolute(std::env::var_os("PATH")),
+        );
         for (name, value) in &line.env {
             match value {
                 Some(value) => command.env(name, value),

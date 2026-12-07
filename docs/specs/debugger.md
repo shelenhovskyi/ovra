@@ -38,10 +38,10 @@ Ovra picks the adapter by how the command starts, as `profile_run` picks
 its profiler (only ones the person installed; a missing one is named in
 the answer with how to get it, never installed by Ovra):
 
-| command starts with                                             | adapter                               | speaks over |
-| --------------------------------------------------------------- | ------------------------------------- | ----------- |
-| `python...`, `pytest`, `uv run python`...                       | debugpy (`python -m debugpy.adapter`) | stdio       |
-| a built program (`./target/debug/app`, `.build/debug/App`, ...) | `lldb-dap` (C, C++, Rust, Swift, Zig) | stdio       |
+| command starts with                                             | adapter                                                 | speaks over |
+| --------------------------------------------------------------- | ------------------------------------------------------- | ----------- |
+| `python script.py ...`, `python -m module ...` (pytest too)     | debugpy (its adapter, without the folder on `sys.path`) | stdio       |
+| a built program (`./target/debug/app`, `.build/debug/App`, ...) | `lldb-dap` (C, C++, Rust, Swift, Zig)                   | stdio       |
 
 The command is split into words (leading `NAME=value` words become the
 environment); a pipe, `&&`, `;` or redirection is refused with a sentence,
@@ -63,8 +63,10 @@ js-debug (a TCP server the person rarely has).
   agent itself launched, and are not asked again. In a sandbox that code
   stays in the sandbox. Outside one no rule would see it, so there only
   the task's own code is debugged: a script or built program inside the
-  session's folder, or pytest; `/usr/bin/...` or `python -m <module>` is
-  refused after the decision, with a sentence.
+  session's folder by a relative path, or `python -m pytest`; `/usr/bin/...`
+  or `python -m <module>` is refused, before the person is asked on a
+  computer without a sandbox. A bare `pytest` is refused for
+  `python -m pytest`, so the debugged Python is the one named.
 - lldb-dap reads LLDB commands (`platform shell`, `script`) in the `repl`
   context, so its expressions go in the `watch` context, which only
   evaluates in the program; debugpy's go in `repl`.
