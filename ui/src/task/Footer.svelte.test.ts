@@ -459,7 +459,7 @@ it("shows an agent's settings request with Apply, makes the change, and answers 
   await settle();
   await settle();
   const lines = [...document.querySelectorAll("[data-testid=settings-change]")].map((l) => l.textContent);
-  expect(lines[0]).toContain("This task's access: Work alone");
+  expect(lines[0]).toContain("This task's access: Edit files → Work alone");
   // The risk stays beside Apply, in one quiet line.
   expect(document.querySelector("[data-testid=settings-change] .why")?.textContent).toBeTruthy();
   // A press as the card appears is not meant for it, as on approvals.
@@ -474,7 +474,7 @@ it("shows an agent's settings request with Apply, makes the change, and answers 
   expect(core.sent("board.answer")[0]?.params).toMatchObject({
     task: "t1",
     question: "b1",
-    text: "Applied: This task's access: Work alone.",
+    text: "Applied: This task's access: Edit files → Work alone.",
   });
 });
 
@@ -512,7 +512,7 @@ it("shows a refused settings request on its card, and Not now answers Not applie
   await settle();
   await settle();
   const lines = [...document.querySelectorAll("[data-testid=settings-change]")].map((l) => l.textContent);
-  expect(lines[0]).toContain("This task's access: Work alone");
+  expect(lines[0]).toContain("This task's access: Edit files → Work alone");
   // The risk stays beside Apply, in one quiet line.
   expect(document.querySelector("[data-testid=settings-change] .why")?.textContent).toBeTruthy();
   core.failNext.set("agents.set_access", new CoreError({ code: "bad_request", message: "refused" }));

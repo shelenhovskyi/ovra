@@ -52,7 +52,9 @@ export function describe(change: SettingsChange, now: Now, wide = false): Change
   switch (change.key) {
     case "task_access":
       return {
-        text: `This task's access: ${LEVEL_NAMES[change.level]}`,
+        // From what to what: an agent may ask for a level below the one the task has (seen in
+        // real runs, where it hoped a lower level would unlock a folder), and only both names show it.
+        text: `This task's access: ${now.session.access && now.session.access !== change.level ? `${LEVEL_NAMES[now.session.access]} → ` : ""}${LEVEL_NAMES[change.level]}`,
         risk: looser(change.level, now.session.access) ? levelRisk(change.level, now.here) : null,
       };
     case "new_tasks_access":

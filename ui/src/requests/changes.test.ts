@@ -33,9 +33,10 @@ group("a settings request", () => {
         { key: "folder", path: "/data/out", write: true },
       ] as SettingsChange[]
     ).map((c) => describe(c, now));
+    expect(describe({ key: "task_access", level: "edit_files" }, now).text).toBe("This task's access: Edit files");
     expect(lines.map((l) => `${l.text}${l.risk ? " [red]" : ""}`)).toEqual([
-      "This task's access: Work alone [red]",
-      "This task's access: Ask first",
+      "This task's access: Edit files → Work alone [red]",
+      "This task's access: Edit files → Ask first",
       "Access of new tasks: Edit files",
       "Rule: Bash(npm test) auto [red]",
       "Rule: Bash(rm) deny",

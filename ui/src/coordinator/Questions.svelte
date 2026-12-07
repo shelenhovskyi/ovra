@@ -185,6 +185,8 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
               <div class="more">
                 {#if row.choices.settings?.length && sessions.byId.get(group.lead)}
                   {@const asking = sessions.byId.get(group.lead) as SessionInfo}
+                  <!-- The row says the change; why the agent asks for it shows here, not only in a tooltip. -->
+                  {#if row.text.trim() && row.text !== rowText(row, group.lead)}<p class="fine" data-testid="settings-why">{row.text}</p>{/if}
                   <SettingsRequest
                     changes={row.choices.settings}
                     agreement={row.choices.agreement}

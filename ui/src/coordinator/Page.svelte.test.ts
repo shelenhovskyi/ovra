@@ -753,6 +753,40 @@ it("says the sites the person allowed, and Undo takes them out of the network li
   expect(target.querySelector('[data-testid="coordinator-answered-row"]')).toBeNull();
 });
 
+it("says why an agent asks for a setting under the row that names the change", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Merge the branch", { state: "working" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  core.boards.set("t1", [
+    {
+      id: "b1",
+      author: { kind: "coordinator" },
+      body: {
+        kind: "question",
+        to: { kind: "person" },
+        text: "The merge cannot write its git folder.",
+        settings: [{ key: "task_access", level: "work_alone" }],
+      },
+    },
+  ]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  target.querySelector<HTMLButtonElement>('[data-testid="coordinator-questions"] button[data-row]')?.click();
+  await settle();
+  expect(target.querySelector('[data-testid="settings-why"]')?.textContent).toBe(
+    "The merge cannot write its git folder.",
+  );
+});
+
 it("lets a line of what the person decided fade after 10 s, but not while the pointer is on it", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   try {
