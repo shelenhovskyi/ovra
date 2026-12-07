@@ -3,13 +3,12 @@
 // It only ever posts what was picked to the frame's parent; it reads nothing
 // from it but "pick on" and "pick off".
 (() => {
-  "use strict";
-  const me = document.currentScript && document.currentScript.src;
+  const me = document.currentScript?.src;
   if (!me) return;
   const tail = ".ovra/live.js";
   const root = new URL(me).pathname.slice(0, -tail.length);
   const dir = location.pathname.startsWith(root) ? location.pathname.slice(root.length).replace(/[^/]*$/, "") : "";
-  const version = root + ".ovra/v/" + dir;
+  const version = `${root}.ovra/v/${dir}`;
 
   let seen = null;
   async function check() {
@@ -45,10 +44,10 @@
     }
     const r = el.getBoundingClientRect();
     box.style.display = "block";
-    box.style.left = r.left + "px";
-    box.style.top = r.top + "px";
-    box.style.width = r.width + "px";
-    box.style.height = r.height + "px";
+    box.style.left = `${r.left}px`;
+    box.style.top = `${r.top}px`;
+    box.style.width = `${r.width}px`;
+    box.style.height = `${r.height}px`;
   }
 
   function selector(el) {
@@ -56,7 +55,7 @@
     for (let node = el; node && node.nodeType === 1 && parts.length < 6; node = node.parentElement) {
       const tag = node.tagName.toLowerCase();
       if (node.id && /^[A-Za-z][\w-]*$/.test(node.id)) {
-        parts.unshift(tag + "#" + node.id);
+        parts.unshift(`${tag}#${node.id}`);
         break;
       }
       const parent = node.parentElement;
@@ -95,7 +94,7 @@
       if (!picking || !(event.target instanceof Element)) return;
       block(event);
       const el = event.target;
-      const text = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 200);
+      const text = (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 200);
       parent.postMessage(
         {
           ovra: "picked",
