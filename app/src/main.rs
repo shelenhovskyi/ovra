@@ -510,6 +510,7 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .databases(Arc::new(ovra_db::PersonDatabases))
         .code(ovra_code_mode::runner())
         .tunnels(tunnels.clone())
+        .debuggers(Arc::new(ovra_debugger::Adapters::new()))
         .worktrees_dir(data_dir.join("worktrees"))
         .data_dir(data_dir.clone())
         .ide_tools(Arc::new(IdeServer::new()))

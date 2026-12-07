@@ -2400,3 +2400,169 @@ impl crate::services::ResourceMonitor for FakeResources {
         stopped
     }
 }
+
+/// What a [`FakeDebuggers`] program does when it runs on.
+#[derive(Debug, Clone)]
+pub enum FakeDebugStep {
+    /// It stops on thread 1 for `reason`, with this top frame
+    /// (`stackTrace`'s first entry).
+    Stop {
+        reason: String,
+        frame: serde_json::Value,
+    },
+    /// It writes `output` and ends with `code`.
+    Exit { code: i64, output: String },
+}
+
+/// A debug adapter that runs nothing: it answers the requests Ovra sends as
+/// an adapter would, and each start, continue or step takes the next
+/// scripted [`FakeDebugStep`] (none: it keeps running).
+#[derive(Default)]
+pub struct FakeDebuggers {
+    /// Each adapter started: its id and line.
+    pub started: Mutex<Vec<(String, CommandLine)>>,
+    /// Each request: the session id, command and arguments.
+    pub requests: Mutex<Vec<(String, String, serde_json::Value)>>,
+    /// What the program does next, in order.
+    pub steps: Mutex<std::collections::VecDeque<FakeDebugStep>>,
+    /// The next start fails to set up, the adapter saying this on stderr.
+    pub missing: Mutex<Option<String>>,
+    /// Breakpoint lines the adapter cannot place.
+    pub unplaceable: Mutex<BTreeSet<u64>>,
+    /// The locals `variables` gives.
+    pub locals: Mutex<Vec<(String, String)>>,
+    sinks: Mutex<BTreeMap<String, Arc<dyn crate::services::DebugSink>>>,
+    frame: Mutex<serde_json::Value>,
+}
+
+impl std::fmt::Debug for FakeDebuggers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FakeDebuggers").finish_non_exhaustive()
+    }
+}
+
+impl FakeDebuggers {
+    fn run_on(&self, sink: &Arc<dyn crate::services::DebugSink>) {
+        let step = lock(&self.steps).pop_front();
+        match step {
+            Some(FakeDebugStep::Stop { reason, frame }) => {
+                *lock(&self.frame) = frame;
+                sink.event(
+                    "stopped",
+                    serde_json::json!({"reason": reason, "threadId": 1}),
+                );
+            }
+            Some(FakeDebugStep::Exit { code, output }) => {
+                sink.event(
+                    "output",
+                    serde_json::json!({"category": "stdout", "output": output}),
+                );
+                sink.event("exited", serde_json::json!({"exitCode": code}));
+                sink.event("terminated", serde_json::json!({}));
+            }
+            None => {}
+        }
+    }
+
+    fn end(&self, id: &str, stderr: &str) {
+        let sink = lock(&self.sinks).remove(id);
+        if let Some(sink) = sink {
+            sink.ended(stderr.to_owned());
+        }
+    }
+}
+
+impl crate::services::Debuggers for FakeDebuggers {
+    fn start(
+        &self,
+        id: &str,
+        line: CommandLine,
+        sink: Arc<dyn crate::services::DebugSink>,
+    ) -> Result<()> {
+        lock(&self.started).push((id.to_owned(), line));
+        lock(&self.sinks).insert(id.to_owned(), sink);
+        Ok(())
+    }
+
+    fn request(
+        &self,
+        id: &str,
+        command: &str,
+        arguments: serde_json::Value,
+    ) -> BoxFuture<'static, Result<serde_json::Value>> {
+        use serde_json::json;
+        lock(&self.requests).push((id.to_owned(), command.to_owned(), arguments.clone()));
+        let Some(sink) = lock(&self.sinks).get(id).cloned() else {
+            return Box::pin(async { Err(ProtocolError::new(ErrorCode::NotFound, "ended")) });
+        };
+        let answer = match command {
+            "initialize" => match lock(&self.missing).take() {
+                Some(stderr) => {
+                    self.end(id, &stderr);
+                    Err(ProtocolError::new(
+                        ErrorCode::NotFound,
+                        "the debugger ended",
+                    ))
+                }
+                None => Ok(json!({"supportsConfigurationDoneRequest": true})),
+            },
+            "launch" => {
+                sink.event("initialized", json!({}));
+                Ok(json!({}))
+            }
+            "setBreakpoints" => {
+                let unplaceable = lock(&self.unplaceable).clone();
+                let placed: Vec<serde_json::Value> = arguments["breakpoints"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|b| {
+                        let line = b["line"].as_u64().unwrap_or(0);
+                        if unplaceable.contains(&line) {
+                            json!({"verified": false, "message": "no code here"})
+                        } else {
+                            json!({"verified": true, "line": line})
+                        }
+                    })
+                    .collect();
+                Ok(json!({ "breakpoints": placed }))
+            }
+            "setExceptionBreakpoints" => Ok(json!({})),
+            "configurationDone" | "continue" | "next" | "stepIn" | "stepOut" => {
+                self.run_on(&sink);
+                Ok(json!({}))
+            }
+            "stackTrace" => {
+                let top = lock(&self.frame).clone();
+                Ok(json!({"stackFrames": [top, {"id": 2, "name": "main", "line": 1}]}))
+            }
+            "scopes" => Ok(json!({"scopes": [
+                {"name": "Locals", "presentationHint": "locals", "variablesReference": 7}
+            ]})),
+            "variables" => {
+                let locals: Vec<serde_json::Value> = lock(&self.locals)
+                    .iter()
+                    .map(|(name, value)| json!({"name": name, "value": value}))
+                    .collect();
+                Ok(json!({ "variables": locals }))
+            }
+            "evaluate" => Ok(
+                json!({"result": format!("= {}", arguments["expression"].as_str().unwrap_or(""))}),
+            ),
+            "disconnect" => {
+                self.end(id, "");
+                Ok(json!({}))
+            }
+            other => Err(ProtocolError::new(
+                ErrorCode::BadRequest,
+                format!("unknown {other}"),
+            )),
+        };
+        Box::pin(async move { answer })
+    }
+
+    fn stop(&self, id: &str) {
+        self.end(id, "");
+    }
+}

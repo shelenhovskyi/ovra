@@ -37,6 +37,7 @@ ovra-simulator = { path = "crates/simulator" }
 ovra-code-mode = { path = "crates/code-mode" }
 ovra-db = { path = "crates/db" }
 ovra-tunnel = { path = "crates/tunnel" }
+ovra-debugger = { path = "crates/debugger" }
 ovra-remote = { path = "crates/remote" }
 ovra-ssh = { path = "crates/ssh" }
 ovra-acp-client = { path = "crates/acp-client" }

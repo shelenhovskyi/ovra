@@ -64,6 +64,7 @@ pub struct CoreBuilder {
     sandbox: Option<Arc<dyn Sandbox>>,
     long_runs: Arc<dyn LongRuns>,
     containers: Arc<dyn crate::services::Containers>,
+    debuggers: Arc<dyn crate::services::Debuggers>,
 }
 
 impl CoreBuilder {
@@ -235,6 +236,12 @@ impl CoreBuilder {
         self
     }
 
+    /// Debug adapters for agents' `debug_*` tools (`docs/specs/debugger.md`).
+    pub fn debuggers(mut self, debuggers: Arc<dyn crate::services::Debuggers>) -> Self {
+        self.debuggers = debuggers;
+        self
+    }
+
     /// Phone access over the LAN (ADR 0014).
     pub fn remote(mut self, remote: Arc<dyn RemoteAccess>) -> Self {
         self.remote = remote;
@@ -308,9 +315,11 @@ impl CoreBuilder {
                 sandbox: self.sandbox,
                 long_runs: self.long_runs,
                 containers: self.containers,
+                debuggers: self.debuggers,
                 long_run: crate::agents::long_runs::State::default(),
                 term_tools: crate::agents::term_tools::State::default(),
                 profiles: crate::agents::profile::Kept::default(),
+                debug: crate::agents::debug::State::default(),
                 logs: crate::logs::Logs::default(),
                 net: crate::net::Net::default(),
                 schedules: crate::schedules::State::default(),
@@ -385,9 +394,11 @@ struct Inner {
     sandbox: Option<Arc<dyn Sandbox>>,
     long_runs: Arc<dyn LongRuns>,
     containers: Arc<dyn crate::services::Containers>,
+    debuggers: Arc<dyn crate::services::Debuggers>,
     long_run: crate::agents::long_runs::State,
     term_tools: crate::agents::term_tools::State,
     profiles: crate::agents::profile::Kept,
+    debug: crate::agents::debug::State,
     logs: crate::logs::Logs,
     net: crate::net::Net,
     schedules: crate::schedules::State,
@@ -510,6 +521,7 @@ impl Core {
             sandbox: None,
             long_runs: Arc::new(Unavailable("long runs")),
             containers: Arc::new(Unavailable("containers")),
+            debuggers: Arc::new(Unavailable("debuggers")),
         }
     }
 
@@ -787,8 +799,16 @@ impl Core {
         self.inner.long_runs.clone()
     }
 
+    pub(crate) fn debuggers(&self) -> Arc<dyn crate::services::Debuggers> {
+        self.inner.debuggers.clone()
+    }
+
     pub(crate) fn long_run_state(&self) -> &crate::agents::long_runs::State {
         &self.inner.long_run
+    }
+
+    pub(crate) fn debug_state(&self) -> &crate::agents::debug::State {
+        &self.inner.debug
     }
 
     pub(crate) fn term_state(&self) -> &crate::agents::term_tools::State {
