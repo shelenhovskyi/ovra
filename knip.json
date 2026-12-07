@@ -7,7 +7,8 @@
         "examples/extensions/*/*.js",
         "tests/security/screens/hostile/view/*.js",
         "crates/core/src/browser/components.js",
-        "crates/remote/src/page/phone.js"
+        "crates/remote/src/page/phone.js",
+        "crates/servers/src/pages/live.js"
       ]
     },
     "ui": {
