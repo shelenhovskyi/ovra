@@ -113,18 +113,19 @@ it("stays closed until toggled, shows a task's changes with their count, and lay
   // One line over it: the open button's name, expand and close; no Task | Project switch.
   expect(target.querySelector("[data-testid=side] .head h2")?.textContent).toBe("Changes");
   expect(target.querySelector("[role=radiogroup]")).toBeNull();
-  // The rail says whose: the task's buttons, then the project's.
+  // The rail says whose: the project's buttons first, in the same place on every page, then the task's.
   const rail = target.querySelector("[data-testid=side-rail]");
   expect(rail?.getAttribute("aria-orientation")).toBe("vertical");
   expect([...(rail?.querySelectorAll("[role=tab]") ?? [])].map((b) => b.textContent)).toEqual([
+    "Files",
+    "Git",
+    "Terminal",
     "Changes",
     "Commands",
     "Preview",
     "Activity",
-    "Files",
-    "Git",
-    "Terminal",
   ]);
+  expect([...(rail?.querySelectorAll(".cap") ?? [])].map((c) => c.textContent)).toEqual(["Project", "Task"]);
   // Each says its name under its icon (round 12, NEW-2), and Commands is not drawn like Terminal.
   expect(rail?.querySelector("[data-testid=side-tab-files] .word")?.textContent).toBe("Files");
   const drawn = (id: string) => rail?.querySelector(`[data-testid=side-tab-${id}] svg`)?.innerHTML;
@@ -453,7 +454,8 @@ it("lists a task's parts on the Parts tab, the one that waits first, and opens o
   flushSync();
 
   const tabs = [...target.querySelectorAll("[role=tab]")].map((t) => t.getAttribute("data-testid"));
-  expect(tabs[0]).toBe("side-tab-parts");
+  // The task's group starts with Parts, under the project's group (Files, Git, Terminal).
+  expect(tabs[3]).toBe("side-tab-parts");
   expect(target.querySelector("[data-testid=side-tab-parts] .warm-dot")).not.toBeNull();
   const rows = () => [...target.querySelectorAll<HTMLButtonElement>("[data-testid=part-row]")];
   const names = () => rows().map((b) => b.querySelector(".part-name")?.textContent);
@@ -966,13 +968,13 @@ it("chooses its buttons from a right-click on the rail", () => {
   );
   const entries = () => (contextMenu.open?.entries ?? []).filter((e) => e !== "separator");
   expect(entries().map((e) => `${e.label}${e.checked ? " ✓" : ""}`)).toEqual([
+    "Files ✓",
+    "Git ✓",
+    "Terminal ✓",
     "Changes ✓",
     "Commands ✓",
     "Preview ✓",
     "Activity ✓",
-    "Files ✓",
-    "Git ✓",
-    "Terminal ✓",
   ]);
   void entries()
     .find((e) => e.label === "Preview")

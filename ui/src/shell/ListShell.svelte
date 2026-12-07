@@ -583,7 +583,7 @@ $effect(() => {
         class:with-side={side.open}
         class:no-main={!parts.centre && sideBeside}
         class:beside={sideBeside}
-        class:sized={sideBeside && split.side !== null}
+        class:sized={sideBeside && parts.centre && split.side !== null}
         style:--side-share={split.side ?? undefined}
         bind:clientWidth={centreWidth}
       >
@@ -937,7 +937,8 @@ $effect(() => {
   .centre > :global(.side) {
     min-width: var(--side-min);
   }
-  /* A dragged side keeps its share of the room; the conversation keeps its least. */
+  /* A dragged side keeps its share of the room; the conversation keeps its least. With the conversation
+     hidden there is nothing to share with: the side fills the room (no-main), whatever was dragged. */
   .sized .centre-main {
     flex: 1 1 0;
     min-width: min(360px, max(0px, 100% - var(--side-min) - var(--gap-island)));

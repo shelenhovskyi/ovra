@@ -4,14 +4,16 @@ import type { CoreEvent, ProjectId } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 import { type View, viewFor } from "./kind";
 
-export type Loaded = { view: View; size: number } | { error: string };
+/** `missing`: the file is not there (deleted, or a tab kept from before it was). */
+export type Loaded = { view: View; size: number } | { error: string; missing?: true };
 
 export async function loadView(transport: Transport, project: ProjectId, path: string): Promise<Loaded> {
   try {
     const file = await transport.call({ method: "fs.read_file", params: { project, path } });
     return { view: viewFor(file.data.path, file.data.body), size: file.data.size };
   } catch (err) {
-    if (err instanceof CoreError && err.code === "not_found") return { error: `${path} no longer exists.` };
+    if (err instanceof CoreError && err.code === "not_found")
+      return { error: `${path} no longer exists.`, missing: true };
     if (err instanceof CoreError) return { error: `Could not read ${path}: ${err.error.message}` };
     // Anything else comes from the transport: the core is not reachable.
     return { error: `Not connected to Ovra's core, so ${path} cannot be read right now.` };

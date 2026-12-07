@@ -300,6 +300,8 @@ describe("ListShell", () => {
 
   it("hides the conversation from the top bar, and a list row then opens it beside the row until Esc", async () => {
     localStorage.removeItem("ovra.side");
+    // A side dragged to a share earlier: with the conversation hidden it still fills the room.
+    localStorage.setItem("ovra.split", JSON.stringify({ list: null, side: 0.3 }));
     const target = document.createElement("div");
     document.body.append(target);
     const workspace = new Workspace();
@@ -318,6 +320,7 @@ describe("ListShell", () => {
     // The side opens beside the list and takes the conversation's room; the row looks chosen only with its panel.
     expect(workspace.side).toMatchObject({ open: true, width: "side" });
     expect(target.querySelector(".centre")?.classList.contains("no-main")).toBe(true);
+    expect(target.querySelector(".centre")?.classList.contains("sized")).toBe(false);
     expect(target.querySelector(".places")?.classList.contains("quiet-pick")).toBe(true);
     target.querySelector<HTMLElement>('nav[aria-label=Tasks] [data-row="coordinator"]')?.click();
     flushSync();

@@ -1,5 +1,9 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
+import { Buffers } from "../editor/buffers.svelte";
+import { Drafts } from "../editor/drafts.svelte";
+import { FakeCore, MemoryStorage } from "../editor/fake-core";
+import { OpenFiles, tabs } from "../editor/open-files.svelte";
 import { registerCommand } from "../keys/commands";
 import { formatShortcut, isApple, liveKeys } from "../keys/shortcut";
 import type { CoreEvent, FileBody, Request } from "../lib/protocol";
@@ -188,6 +192,51 @@ describe("Viewer", () => {
     expect(target.textContent).toContain("x.patch no longer exists.");
     expect(target.textContent).not.toContain("Open in default app");
     expect(target.querySelector("[aria-label='Open in default app']")).toBeNull();
+    // A file that is not there cannot be edited: its tab offers Close tab instead.
+    expect(target.querySelector(".edit")).toBeNull();
+    expect(target.querySelector("[data-testid=close-missing]")?.textContent).toBe("Close tab");
+  });
+
+  it("selects only the file's text on Mod+A, not the whole window", async () => {
+    const { target } = show({ "a.md": { kind: "text", text: "# A" } }, "a.md");
+    await settle();
+    const content = target.querySelector<HTMLElement>(".content");
+    const mod = isApple() ? { metaKey: true } : { ctrlKey: true };
+    const key = new KeyboardEvent("keydown", { code: "KeyA", key: "a", bubbles: true, cancelable: true, ...mod });
+    content?.dispatchEvent(key);
+    expect(key.defaultPrevented).toBe(true);
+    const range = window.getSelection()?.getRangeAt(0);
+    expect([range?.startContainer, range?.endContainer]).toEqual([content, content]);
+  });
+
+  it("closes the tab of a shown file that another app deleted", async () => {
+    const files: Files = { "a.md": { kind: "text", text: "# A" }, "b.md": { kind: "text", text: "# B" } };
+    const { target, workspace, emit } = show(files, null);
+    const core = new FakeCore();
+    const drafts = new Drafts(new MemoryStorage());
+    const open = new OpenFiles(
+      core,
+      "p1",
+      new Buffers({ transport: core, project: "p1", drafts, highlighter: () => null }),
+    );
+    tabs.current = open;
+    try {
+      for (const path of ["a.md", "b.md"]) {
+        core.put(path, "text");
+        workspace.openFile(path);
+        await open.opened(path);
+        open.makePermanent(path);
+      }
+      await settle();
+      expect(target.querySelector(".edit")).not.toBeNull();
+      delete files["b.md"];
+      emit({ type: "fs.changed", data: { project: "p1", paths: ["b.md"] } });
+      await settle();
+      expect([open.files, workspace.openPath]).toEqual([["a.md"], "a.md"]);
+      expect(target.textContent).not.toContain("no longer exists");
+    } finally {
+      tabs.current = null;
+    }
   });
 
   it("renders a patch with a summary, line numbers and spoken change labels", async () => {

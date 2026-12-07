@@ -1016,9 +1016,12 @@ function onkeydown(e: KeyboardEvent): void {
     padding: 0 calc(var(--sp-2) + var(--corner-room, 0px)) 0 var(--pad-panel);
   }
 
+  /* The panel's name is chrome: Select all in the viewer beside it never takes it in. */
   .title {
     flex: 1;
     font-weight: 600;
+    -webkit-user-select: none;
+    user-select: none;
   }
   /* Secondary chrome: muted until the panel is hovered or a button is focused. */
   .icon {

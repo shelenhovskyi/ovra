@@ -36,7 +36,7 @@ describe("loadView", () => {
     const missing = fakeTransport(() => {
       throw new CoreError({ code: "not_found", message: "gone" });
     });
-    await expect(loadView(missing, "p1", "a.md")).resolves.toEqual({ error: "a.md no longer exists." });
+    await expect(loadView(missing, "p1", "a.md")).resolves.toEqual({ error: "a.md no longer exists.", missing: true });
     const broken = fakeTransport(() => {
       throw new CoreError({ code: "unavailable", message: "no fs" });
     });

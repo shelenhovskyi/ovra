@@ -219,7 +219,7 @@ $effect(() =>
 );
 /** The task's parts, for its Parts tab: each one's conversation beside the task (docs/specs/several-projects.md, S3). */
 const parts = $derived(info ? sessions.workers(info.id) : []);
-/** The rail's buttons this place has: the task's group, then the project's. */
+/** The rail's buttons this place has: the project's group (the same at the top on every page), then the task's. */
 const groups = $derived(
   railItems(selected, {
     simulator: showsTab(simulator),
@@ -229,7 +229,7 @@ const groups = $derived(
     data,
   }),
 );
-const available = $derived([...groups.task, ...groups.project]);
+const available = $derived([...groups.project, ...groups.task]);
 /**
  * Whose the side shows. A task's own files are its changes, so Files (and the simulator) are always the
  * project's; the Coordinator page has no task.
@@ -242,7 +242,8 @@ const opened = $derived(railShown(available, side.tab, asked));
 /** The buttons the rail shows: those the person did not hide (`hiddenTabs`) and the open one. */
 const tabs = $derived(shownTabs(available, hiddenTabs.ids, opened?.id ?? null));
 const shownIds = $derived(new Set(tabs.map((t) => t.id)));
-const current = $derived<RailItem | null>(opened ?? tabs[0] ?? null);
+// Nothing asked for: a task's own first button (Changes), else the first.
+const current = $derived<RailItem | null>(opened ?? tabs.find((t) => t.scope === "task") ?? tabs[0] ?? null);
 const tab = $derived<SideTab>(current?.tab ?? "changes");
 /**
  * The part whose conversation the Parts tab shows: the one picked (here, by Open Parts, by a part's link),
@@ -646,13 +647,14 @@ $effect(() => {
     oncontextmenu={chooseTabs}
     onkeydown={(event) => isMenuKey(event) && chooseTabs(event)}
   >
+    <!-- The project's group comes first, so Files, Git and Terminal keep their place on every page (round 12,
+         NEW-2); at the foot, with no task group above it, it hung alone at the bottom of the window. -->
+    {#if project.length > 0}<span class="cap" aria-hidden="true">Project</span>{/if}
+    {#each project as each (each.id)}{@render railButton(each, tabs.indexOf(each))}{/each}
     {#if task.length > 0}
-      <span class="cap" aria-hidden="true">Task</span>
+      <span class="cap" class:line={project.length > 0} aria-hidden="true">Task</span>
       {#each task as each (each.id)}{@render railButton(each, tabs.indexOf(each))}{/each}
     {/if}
-    <!-- The project's group keeps its place at the rail's foot on every page (round 12, NEW-2). -->
-    {#if project.length > 0}<span class="cap line" aria-hidden="true">Project</span>{/if}
-    {#each project as each (each.id)}{@render railButton(each, tabs.indexOf(each))}{/each}
   </div>
 {/snippet}
 
@@ -974,7 +976,7 @@ $effect(() => {
   }
   .cap.line {
     width: 100%;
-    margin-top: auto;
+    margin-top: var(--sp-2);
     padding-top: var(--sp-2);
     text-align: center;
     border-top: 1px solid var(--separator);

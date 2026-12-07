@@ -8,7 +8,7 @@ import Code from "../editor/highlight/Code.svelte";
 import { highlightLines, type Segment } from "../editor/highlight/static";
 import { languageFor } from "../editor/languages";
 import { serverFor } from "../editor/lsp/clients";
-import { tabs, unsavedText } from "../editor/open-files.svelte";
+import { forgetTabs, requestClose, tabs, unsavedText } from "../editor/open-files.svelte";
 import { editorPrefs } from "../editor/prefs.svelte";
 import { clearFacts, detectIndent, lineEndingOf, publishFacts } from "../editor/status.svelte";
 import ExtScreen from "../extensions/ExtScreen.svelte";
@@ -147,10 +147,19 @@ $effect(() => {
   notice = "";
   if (!project || !path) return;
   let latest = 0;
+  // Shown once and gone since (an agent, git or another app deleted it): its tab closes by itself, as
+  // after Move to Trash, unless the editor holds unsaved text for it.
+  let wasThere = false;
   const load = () => {
     const seq = ++latest;
     void loadView(transport, project, path).then((result) => {
-      if (seq === latest) loaded = result;
+      if (seq !== latest) return;
+      if ("view" in result) wasThere = true;
+      else if (result.missing && wasThere && unsavedText(project, path) === null) {
+        forgetTabs(workspace, [path]);
+        if (workspace.openPath !== path) return;
+      }
+      loaded = result;
     });
   };
   load();
@@ -172,8 +181,27 @@ $effect(() => {
   }
 });
 
+/** A tab whose file is not there: it offers Close tab, not Edit. */
+const missing = $derived(!!loaded && "error" in loaded && loaded.missing === true);
 /** Text kinds open in the editor; images and files too big or binary do not. */
-const editable = $derived(!loaded || "error" in loaded || ["markdown", "patch", "text"].includes(loaded.view.kind));
+const editable = $derived(
+  !loaded || ("error" in loaded ? !missing : ["markdown", "patch", "text"].includes(loaded.view.kind)),
+);
+
+/**
+ * Mod+A in the view selects the file's text alone: the browser's own Select all, with focus on this
+ * non-editable area, takes the whole window (the Files title, the panels beside it).
+ */
+function selectAll(event: KeyboardEvent): boolean {
+  if (event.code !== "KeyA" || event.altKey || event.shiftKey || !(isApple() ? event.metaKey : event.ctrlKey))
+    return false;
+  if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable]"))
+    return false;
+  if (!content) return false;
+  event.preventDefault();
+  window.getSelection()?.selectAllChildren(content);
+  return true;
+}
 
 /** A printable key typed into the read-only view: say so instead of dropping it. */
 function ontyping(event: KeyboardEvent): void {
@@ -252,7 +280,14 @@ async function openExternal() {
           <button type="button" role="radio" aria-checked={!screen} onclick={() => pick(TEXT)}>Text</button>
         </div>
       {/if}
-      {#if editable}
+      {#if missing}
+        <button
+          type="button"
+          class="btn sm"
+          data-testid="close-missing"
+          onclick={() => workspace.openPath && requestClose(workspace, workspace.openPath)}>Close tab</button
+        >
+      {:else if editable}
         <button
           type="button"
           class="btn sm edit"
@@ -278,7 +313,7 @@ async function openExternal() {
       class="content"
       bind:this={content}
       tabindex="-1"
-      onkeydown={(event) => (isMenuKey(event) ? openMenu(event) : ontyping(event))}
+      onkeydown={(event) => (isMenuKey(event) ? openMenu(event) : selectAll(event) || ontyping(event))}
       oncontextmenu={openMenu}
     >
       {#if unsaved !== null}
