@@ -206,19 +206,7 @@ async fn push(core: &Core, caller: &ToolCaller, args: PushArgs) -> Result<Pushed
             d.path
         )));
     }
-    // The card lists the paths one a line: none may fake or turn a row.
-    if let Some(d) = deltas.iter().find(|d| {
-        std::iter::once(&d.path).chain(d.from.as_ref()).any(|p| {
-            p.chars()
-                .any(|c| c == '\n' || c == '\t' || crate::untrusted::hides_text(c))
-        })
-    }) {
-        return Err(forbidden(format!(
-            "the push holds a file whose name has control or text-direction characters ({:?}); \
-             rename it, or ask for review",
-            d.path
-        )));
-    }
+    card_safe(&deltas)?;
     let host = forge.status(root.clone(), remote.clone()).await.ok();
     // A remote git cannot read a host from may be a folder on this
     // computer: nothing a card can name.
@@ -325,9 +313,11 @@ async fn push(core: &Core, caller: &ToolCaller, args: PushArgs) -> Result<Pushed
 /// use), under the `Push` rules and card, asked through the worker's
 /// session. Runs on its own: a card may wait. The task's coordinator
 /// hears how it ended.
-pub(super) fn after_keep(core: &Core, entry: &review::Entry) {
+pub(super) fn after_keep(core: &Core, id: &crate::protocol::review::ReviewId) {
+    let Ok(entry) = review::find(core, id) else {
+        return;
+    };
     let core = core.clone();
-    let entry = entry.clone();
     tokio::spawn(async move {
         let said = match folder_push(&core, &entry).await {
             Ok(said) => said,
@@ -347,6 +337,19 @@ async fn folder_push(core: &Core, entry: &review::Entry) -> Result<String> {
     let (Some(branch), Some(head)) = (status.branch.clone(), status.head.clone()) else {
         return Err(conflict("the project folder is on no branch"));
     };
+    // Only the Keep's own commit goes out, and only while it is still the
+    // branch's head: nothing the person committed or switched to since.
+    let kept = entry.wants.as_ref().and_then(|w| w.committed.clone());
+    let Some(kept) = kept else {
+        return Err(conflict(
+            "the Keep committed nothing, so nothing was pushed",
+        ));
+    };
+    if head != kept {
+        return Err(conflict(format!(
+            "{branch} moved on since the Keep's commit, so nothing was pushed"
+        )));
+    }
     let (remote, target) = match status.upstream.as_deref().and_then(|u| u.split_once('/')) {
         Some((remote, target)) => (remote.to_owned(), target.to_owned()),
         None => {
@@ -379,6 +382,7 @@ async fn folder_push(core: &Core, entry: &review::Entry) -> Result<String> {
         }
         None => Vec::new(),
     };
+    card_safe(&deltas)?;
     let host = forge.status(root.clone(), remote.clone()).await.ok();
     let Some(host) = host.and_then(|h| h.host) else {
         return Err(forbidden(format!(
@@ -440,6 +444,23 @@ async fn folder_push(core: &Core, entry: &review::Entry) -> Result<String> {
     Ok(format!(
         "Ovra pushed the kept commit {short} of {branch} to {remote}/{target}."
     ))
+}
+
+/// The card lists the paths one a line: none may fake or turn a row.
+fn card_safe(deltas: &[crate::services::Delta]) -> Result<()> {
+    if let Some(d) = deltas.iter().find(|d| {
+        std::iter::once(&d.path).chain(d.from.as_ref()).any(|p| {
+            p.chars()
+                .any(|c| c == '\n' || c == '\t' || crate::untrusted::hides_text(c))
+        })
+    }) {
+        return Err(forbidden(format!(
+            "the push holds a file whose name has control or text-direction characters ({:?}); \
+             rename it, or ask for review",
+            d.path
+        )));
+    }
+    Ok(())
 }
 
 /// Whose `branch` on `remote` is, when it is another worker's branch or

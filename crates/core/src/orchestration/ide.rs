@@ -385,6 +385,7 @@ impl Core {
             Some(ReviewGit { commit, push }) => Some(review::Wants {
                 commit: super::push::commit_message(&commit)?,
                 push,
+                committed: None,
             }),
             None => None,
         };

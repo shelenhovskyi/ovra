@@ -55,11 +55,13 @@ sessions.
 
 | Input      | Meaning                                                                  |
 | ---------- | ------------------------------------------------------------------------ |
-| `from`     | Required. A local branch, or a remote one as `origin/x`.                 |
+| `from`     | Required. A local branch, or a remote one as last fetched (`origin/x`).  |
 | `into`     | Required. A local branch.                                                |
 | `message`  | Optional. Default `Merge branch '<from>' into <into>`.                   |
 | `resolved` | Optional. `true` once the agent resolved the conflicts of its last call. |
 
+0. Neither may be a task copy's branch (`ovra/...`, local or on a
+   remote): an agent's work reaches the project only through review.
 1. Ovra reads both heads. `from` already in `into`: nothing to do, said so.
 2. `git merge-tree --write-tree` of the two heads (git 2.38 or later).
    Clean: Ovra commits the tree with the two heads as parents, as the
@@ -86,7 +88,9 @@ worktree has it checked out, the merge is refused. Otherwise
 head stays in the audit line and git's reflog, so it is undone without
 loss. It goes ahead without a card at Work alone, Auto, Full access and
 Bypass; at Ask first and Edit files the person allows it on a card
-("Merge feature/x into dev", with the files a conflict touched).
+("Merge feature/x into dev", with the files a conflict touched). On a
+remote machine every merge asks. While a merge waits on conflicts, the
+worker cannot ask for review and the item cannot be kept.
 
 Every merge is a `branch_merged` line in the audit log, with the branch,
 the old and new head.
@@ -100,8 +104,11 @@ the old and new head.
   uses theirs. A Keep that took in nothing commits nothing.
 - The push runs after the Keep's commit, asked through the worker's
   session like `push`; a session that ended pushes nothing and says so.
-  What goes out is the folder branch's head; the card lists the files from
-  the remote's head to it.
+  What goes out is the Keep's own commit, and only while it is still the
+  folder branch's head: a Keep that committed nothing, or a branch that
+  moved on since, pushes nothing and says so. The card lists the files
+  from the remote's head to it and refuses names with control or
+  text-direction characters.
 
 ## Prompts
 

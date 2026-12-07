@@ -77,6 +77,26 @@ pub(crate) fn merge(
     }))
 }
 
+/// The mode and blob of `path` in `tree`; `None` where it has no blob.
+fn entry(root: &Path, tree: &str, path: &str) -> Result<Option<(String, String)>> {
+    // `<mode> <type> <id>\t<path>`.
+    let listed = Git::new(root, "ls-tree")
+        .args(["-z", tree, "--", path])
+        .run()?;
+    let listed = String::from_utf8_lossy(&listed);
+    let Some((meta, _)) = listed.trim_end_matches('\0').split_once('\t') else {
+        return Ok(None);
+    };
+    let mut meta = meta.split(' ');
+    match (meta.next(), meta.next(), meta.next()) {
+        (Some(mode), Some("blob"), Some(id)) => Ok(Some((mode.to_owned(), id.to_owned()))),
+        (Some(_), Some(_), Some(_)) => Err(conflict(format!(
+            "{path} is not a file in the resolved worktree"
+        ))),
+        _ => Err(git::internal(format!("git ls-tree printed {listed:?}"))),
+    }
+}
+
 /// Whether `text` still holds a line git's conflict markers start.
 fn marked(text: &[u8]) -> bool {
     text.split(|b| *b == b'\n')
@@ -95,29 +115,28 @@ pub(crate) fn commit_resolved(root: &Path, resolve: &Resolve, stop: &AtomicBool)
     let mut still = Vec::new();
     for path in paths {
         let path = path.as_str();
-        // `<mode> <type> <id>\t<path>`; nothing when the agent deleted it.
-        let listed = Git::new(root, "ls-tree")
-            .args(["-z", resolved, "--", path])
-            .run()?;
-        let listed = String::from_utf8_lossy(&listed);
-        let Some((meta, _)) = listed.trim_end_matches('\0').split_once('\t') else {
-            entries.push_str(&format!("0 {}\t{path}\n", "0".repeat(40)));
+        // Each entry ends in NUL: a name may hold no record of its own.
+        if path.contains(['\n', '\r', '\0']) {
+            return Err(conflict(format!("{path:?} is not a name Ovra commits")));
+        }
+        let Some((mode, id)) = entry(root, resolved, path)? else {
+            entries.push_str(&format!("0 {}\t{path}\0", "0".repeat(40)));
             continue;
         };
-        let mut meta = meta.split(' ');
-        let (Some(mode), Some(kind), Some(id)) = (meta.next(), meta.next(), meta.next()) else {
-            return Err(git::internal(format!("git ls-tree printed {listed:?}")));
-        };
-        if kind != "blob" {
+        // A plain file, as in the merge; a link only where the merge had
+        // one: a resolution never makes a link into the person's folder.
+        let was = entry(root, tree, path)?.map(|(m, _)| m);
+        let plain = matches!(mode.as_str(), "100644" | "100755");
+        if !plain && !(mode == "120000" && was.as_deref() == Some("120000")) {
             return Err(conflict(format!(
-                "{path} is not a file in the resolved worktree"
+                "{path} is not a plain file in the resolved worktree"
             )));
         }
-        let text = Git::new(root, "cat-file").args(["blob", id]).run()?;
+        let text = Git::new(root, "cat-file").args(["blob", &id]).run()?;
         if marked(&text) {
             still.push(path.to_owned());
         }
-        entries.push_str(&format!("{mode} {id}\t{path}\n"));
+        entries.push_str(&format!("{mode} {id}\t{path}\0"));
     }
     if !still.is_empty() {
         return Err(conflict(format!(
@@ -133,7 +152,7 @@ pub(crate) fn commit_resolved(root: &Path, resolve: &Resolve, stop: &AtomicBool)
     Git::without_hooks(root, "update-index")
         .index(&index)
         .args(["-z", "--index-info"])
-        .input(entries.replace('\n', "\0"))
+        .input(entries)
         .run()?;
     let merged = Git::without_hooks(root, "write-tree")
         .index(&index)

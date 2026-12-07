@@ -1333,6 +1333,18 @@ pub(super) async fn direct_touched(core: &Core, project: &ProjectId) -> BTreeSet
     touched
 }
 
+/// Refused while a `merge`'s conflict markers are in the worktree: those
+/// files are another branch's, not the worker's work.
+pub(super) fn no_merge_waits(entry: &Entry) -> Result<()> {
+    match entry.merging {
+        Some(_) => Err(conflict(
+            "a merge waits in the worktree for its conflicts: resolve them and call merge with \
+             resolved: true first",
+        )),
+        None => Ok(()),
+    }
+}
+
 pub(super) fn check_open(entry: &Entry) -> Result<()> {
     match entry.state {
         // Keep and discard stay possible for a published item.
@@ -1406,6 +1418,7 @@ pub(super) async fn keep(
     // A part of a split task merges with what the project holds
     // now, only once Keep's own checks that write nothing passed.
     check_open(&entry)?;
+    no_merge_waits(&entry)?;
     super::after::may_keep(core, &entry.session)?;
     // The check before Keep reads these changes (ADR 0033).
     if super::checker::running(&core.orchestration_state().lock(), id) {
@@ -1510,7 +1523,7 @@ pub(super) async fn keep(
     super::tasks::tell_coordinator(core, &item.session, &what);
     // The push the agent's `request_review` asked for, once Keep committed.
     if push_after && !partly && own_copy {
-        super::push::after_keep(core, &entry);
+        super::push::after_keep(core, id);
     }
     super::after::decided(core, &item.session);
     super::after::kept(core, &item.project).await;
@@ -1781,7 +1794,15 @@ async fn approve(
     if let Some(message) = commit
         && !applied.is_empty()
     {
-        worktrees.commit(root, applied, message).await?;
+        let made = worktrees.commit(root, applied, message).await?;
+        // The push the agent asked for sends this commit and no other.
+        if entry.wants.as_ref().is_some_and(|w| w.push) {
+            update(core, id, |e| {
+                if let Some(w) = e.wants.as_mut() {
+                    w.committed = Some(made.clone());
+                }
+            })?;
+        }
     }
     // Both paths of a waiting rename: a later take then moves the file too.
     conflicts.extend(
@@ -2611,6 +2632,9 @@ fn rejected_note(comment_len: usize, diff: &str) -> String {
 pub(super) struct Wants {
     pub(super) commit: String,
     pub(super) push: bool,
+    /// The commit the Keep made with it: the push sends only that.
+    #[serde(default)]
+    pub(super) committed: Option<String>,
 }
 
 pub(super) fn request(
@@ -2621,6 +2645,7 @@ pub(super) fn request(
 ) -> Result<Entry> {
     let mut entry = of_session(core, session)
         .ok_or_else(|| conflict("this session has no changes to review"))?;
+    no_merge_waits(&entry)?;
     if entry.state == ReviewState::Published {
         entry.state = ReviewState::Open;
     } else if entry.state != ReviewState::Open {

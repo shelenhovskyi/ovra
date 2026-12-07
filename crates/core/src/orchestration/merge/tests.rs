@@ -173,3 +173,62 @@ async fn at_edit_files_the_person_allows_each_merge() {
     let refused = f.core.merge_branches(&boss, args(false)).await;
     assert_eq!(refused.map_err(|e| e.code), Err(ErrorCode::Forbidden));
 }
+
+#[tokio::test]
+async fn agents_branches_and_protected_conflicts_are_never_merged() {
+    let f = fx("auto", vec![MergeOutcome::Commit("m1".into())]).await;
+    for (from, into) in [
+        ("ovra/t1/other", "main"),
+        ("origin/ovra/t1/other", "main"),
+        ("feature", "ovra/t1/worker"),
+    ] {
+        let args = MergeArgs {
+            from: from.into(),
+            into: into.into(),
+            message: None,
+            resolved: false,
+        };
+        let refused = f.core.merge_branches(&worker(), args).await;
+        assert_eq!(
+            refused.map_err(|e| e.code),
+            Err(ErrorCode::Forbidden),
+            "{from}"
+        );
+    }
+    assert!(lock(&f.wt.advanced).is_empty());
+
+    // A conflict in a protected file stays out of the worktree.
+    let f = fx("auto", Vec::new()).await;
+    f.wt.put("/merged", ".envrc", "<<<<<<< dev\n");
+    let tree = f.wt.snapshot("/merged".into()).await.unwrap_or_default();
+    lock(&f.wt.merge_outcomes).push_back(MergeOutcome::Conflicts {
+        tree,
+        conflicts: vec![".envrc".into()],
+        whole: Vec::new(),
+    });
+    let refused = merge(&f, false).await;
+    assert_eq!(refused.map_err(|e| e.code), Err(ErrorCode::Forbidden));
+    assert!(!f.wt.files(dir()).contains_key(".envrc"));
+}
+
+#[tokio::test]
+async fn a_waiting_merge_holds_review_and_keep() {
+    let marked = "<<<<<<< dev\ndev\n=======\nfeature\n>>>>>>> feature\n";
+    let f = fx("work_alone", Vec::new()).await;
+    let item = super::super::publish::tests::item(&f.core).await;
+    f.wt.put("/merged", "a.rs", marked);
+    let tree = f.wt.snapshot("/merged".into()).await.unwrap_or_default();
+    lock(&f.wt.merge_outcomes).push_back(MergeOutcome::Conflicts {
+        tree,
+        conflicts: vec!["a.rs".into()],
+        whole: Vec::new(),
+    });
+    assert!(merge(&f, false).await.is_ok());
+    let asked = f.core.request_review(&worker(), None, "Done").await;
+    assert_eq!(asked.map_err(|e| e.code), Err(ErrorCode::Conflict));
+    let keep = json!({"method": "review.approve", "params": {
+        "id": item.id, "commit": null, "fingerprint": item.fingerprint}});
+    let kept = call(&f.core, keep).await.map(|_| ()).map_err(|e| e.code);
+    assert_eq!(kept, Err(ErrorCode::Conflict));
+    assert!(lock(&f.wt.committed).is_empty());
+}

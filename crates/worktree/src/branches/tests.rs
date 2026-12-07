@@ -142,6 +142,16 @@ async fn conflicts_resolved_in_a_worktree_make_the_merge_commit() {
     let refused = w.commit_resolved(root.clone(), resolve(snapshot)).await;
     assert_eq!(refused.map_err(|e| e.code), Err(ErrorCode::Conflict));
 
+    // A link made in place of the file never reaches the person's folder.
+    #[cfg(unix)]
+    {
+        let _ = std::fs::remove_file(wt.join("a.txt"));
+        ok(std::os::unix::fs::symlink("/etc/hosts", wt.join("a.txt")));
+        let snapshot = ok(w.snapshot(wt.clone()).await);
+        let refused = w.commit_resolved(root.clone(), resolve(snapshot)).await;
+        assert_eq!(refused.map_err(|e| e.code), Err(ErrorCode::Conflict));
+        ok(std::fs::remove_file(wt.join("a.txt")));
+    }
     put(&wt, "a.txt", "dev and feature\n2\n3\n4\n5\n6\n");
     let snapshot = ok(w.snapshot(wt.clone()).await);
     let commit = ok(w.commit_resolved(root.clone(), resolve(snapshot)).await);

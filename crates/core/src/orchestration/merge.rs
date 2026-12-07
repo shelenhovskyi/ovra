@@ -81,6 +81,11 @@ async fn merge(core: &Core, caller: &ToolCaller, args: MergeArgs) -> Result<Merg
     }
     let from = crate::pr::ref_name(&args.from)?;
     let into = crate::pr::ref_name(&args.into)?;
+    if let Some(name) = [&from, &into].into_iter().find(|n| agents_branch(n)) {
+        return Err(forbidden(format!(
+            "{name} is an agent's branch; its work reaches the project only through review"
+        )));
+    }
     let message = match args.message {
         Some(message) => push::commit_message(&message)?,
         None => format!("Merge branch '{from}' into {into}"),
@@ -239,6 +244,13 @@ async fn land(
     Ok(())
 }
 
+/// A task copy's branch (`ovra/...`), local or as a remote has it.
+fn agents_branch(name: &str) -> bool {
+    let mut parts = name.split('/');
+    let first = parts.next();
+    first == Some("ovra") || parts.next() == Some("ovra")
+}
+
 /// Goes on at the levels where nothing routine asks; at Ask first and
 /// Edit files the person allows the merge on a card.
 async fn allowed(
@@ -252,10 +264,12 @@ async fn allowed(
         .sessions()
         .find(&caller.session, |s| s.info().access)
         .map_err(|_| conflict("the session ended"))?;
-    let asks = matches!(
-        access,
-        None | Some(AccessLevel::AskFirst | AccessLevel::EditFiles)
-    );
+    // On a remote machine the person is not at the folder: every merge asks.
+    let asks = core.on_remote_machine()
+        || matches!(
+            access,
+            None | Some(AccessLevel::AskFirst | AccessLevel::EditFiles)
+        );
     let tool = ToolRequest {
         name: MERGE_TOOL.to_owned(),
         input: serde_json::json!({ "from": from, "into": into, "files": files }),

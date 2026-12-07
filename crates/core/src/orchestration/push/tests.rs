@@ -557,7 +557,6 @@ async fn an_agreed_push_from_an_open_network_still_asks() {
 async fn a_kept_commit_the_person_asked_for_goes_out_on_the_folders_branch() {
     use crate::fakes::MemoryGit;
     use crate::protocol::git::RepoStatus;
-    use crate::services::Worktrees;
     let git = std::sync::Arc::new(MemoryGit::default());
     let f = super::super::publish::tests::fx_git(
         vec![vec![Step::Say("done")]],
@@ -565,7 +564,6 @@ async fn a_kept_commit_the_person_asked_for_goes_out_on_the_folders_branch() {
         Some(git.clone()),
     )
     .await;
-    let root = std::path::PathBuf::from(super::super::publish::tests::ROOT);
     let worker = caller(ToolRole::Worker);
     let wants = crate::ReviewGit {
         commit: "Add b\n\nThe second file.".into(),
@@ -580,17 +578,6 @@ async fn a_kept_commit_the_person_asked_for_goes_out_on_the_folders_branch() {
         (item.commit.as_deref(), item.push),
         (Some("Add b\n\nThe second file."), true)
     );
-    // The folder after the Keep's commit: main, upstream origin/main.
-    f.wt.put(root.clone(), "b.rs", "two\n");
-    let head = f.wt.snapshot(root.clone()).await.unwrap_or_default();
-    f.wt.delete(root.clone(), "b.rs");
-    *lock(&git.status) = Some(RepoStatus {
-        branch: Some("main".into()),
-        head: Some(head.clone()),
-        upstream: Some("origin/main".into()),
-        ..RepoStatus::default()
-    });
-
     let mut rx = f.core.subscribe();
     let keep = json!({"method": "review.approve", "params": {
         "id": item.id, "commit": null, "fingerprint": item.fingerprint}});
@@ -603,6 +590,18 @@ async fn a_kept_commit_the_person_asked_for_goes_out_on_the_folders_branch() {
             .collect::<Vec<_>>(),
         ["Add b\n\nThe second file."]
     );
+    // The folder after the Keep's commit: main, upstream origin/main. The
+    // push looks at it only once this test yields.
+    let entry = super::super::review::find(&f.core, &item.id).unwrap_or_else(|e| panic!("{e}"));
+    let head = entry.wants.as_ref().and_then(|w| w.committed.clone());
+    let head = head.unwrap_or_else(|| panic!("the Keep made no commit"));
+    let status = |head: &str| RepoStatus {
+        branch: Some("main".into()),
+        head: Some(head.into()),
+        upstream: Some("origin/main".into()),
+        ..RepoStatus::default()
+    };
+    *lock(&git.status) = Some(status(&head));
     let request = asked(&mut rx).await;
     assert_eq!(request.title.as_deref(), Some("Push to origin/main"));
     let shown = plan(&request);
@@ -621,6 +620,30 @@ async fn a_kept_commit_the_person_asked_for_goes_out_on_the_folders_branch() {
     }
     assert_eq!(
         *lock(&f.forge.pushed),
-        [("origin".to_owned(), head, "main".to_owned())]
+        [("origin".to_owned(), head.clone(), "main".to_owned())]
     );
+    // The person committed again since the Keep: nothing of theirs goes out.
+    *lock(&git.status) = Some(status("theirs"));
+    let moved = super::folder_push(&f.core, &entry)
+        .await
+        .map_err(|e| e.message);
+    assert!(
+        matches!(&moved, Err(m) if m.contains("moved on")),
+        "{moved:?}"
+    );
+    // A Keep that committed nothing pushes nothing.
+    *lock(&git.status) = Some(status(&head));
+    let mut bare = entry.clone();
+    bare.wants = bare.wants.map(|w| crate::orchestration::review::Wants {
+        committed: None,
+        ..w
+    });
+    let none = super::folder_push(&f.core, &bare)
+        .await
+        .map_err(|e| e.message);
+    assert!(
+        matches!(&none, Err(m) if m.contains("committed nothing")),
+        "{none:?}"
+    );
+    assert_eq!(lock(&f.forge.pushed).len(), 1);
 }

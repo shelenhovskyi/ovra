@@ -246,7 +246,7 @@
         "from": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$",
-          "description": "The branch to merge: a local one, or a remote one as origin/<name>."
+          "description": "The branch to merge: a local one, or a remote one as origin/<name> (as last fetched)."
         },
         "into": {
           "type": "string",
