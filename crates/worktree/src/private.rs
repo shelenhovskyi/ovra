@@ -193,7 +193,10 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
         let dir = tmp.path();
         put(dir, "a.bin", &"a".repeat(100_000));
-        fs::File::open(dir.join("a.bin"))
+        // Windows flushes only a handle opened for writing.
+        fs::OpenOptions::new()
+            .write(true)
+            .open(dir.join("a.bin"))
             .and_then(|f| f.sync_all())
             .unwrap_or_else(|e| panic!("{e}"));
         if let Some(bytes) = private_bytes(&dir.join("a.bin")) {
