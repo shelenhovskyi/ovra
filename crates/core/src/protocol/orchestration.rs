@@ -159,6 +159,18 @@ pub struct Task {
     /// 0028); empty for a task without one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<Step>,
+    /// The task of another project an agent started this one for
+    /// (`start_task`, `docs/specs/tasks-in-other-projects.md`): it is
+    /// listed under that task, not with this project's own tasks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serves: Option<Serves>,
+}
+
+/// The task, of another project, that a task was started for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Serves {
+    pub project: ProjectId,
+    pub task: TaskId,
 }
 
 /// One step of a task's plan.

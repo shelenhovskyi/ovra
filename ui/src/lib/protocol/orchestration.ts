@@ -158,7 +158,12 @@ export type Task = {
   after_state?: AfterState;
   /** The lead's plan as steps worded for the task (`set_steps`, ADR 0028); absent without one. */
   steps?: Step[];
+  /** The task of another project an agent started it for (`start_task`): listed under that task; absent otherwise. */
+  serves?: Serves;
 };
+
+/** The task, of another project, that a task was started for. */
+export type Serves = { project: ProjectId; task: TaskId };
 
 /** One step of a task's plan: done, being worked on now, or next. */
 export type Step = { text: string; state: "done" | "now" | "next" };
