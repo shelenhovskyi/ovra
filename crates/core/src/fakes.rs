@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 mod browser;
+mod code;
 mod db;
 mod desktop;
 mod ext;
@@ -37,6 +38,7 @@ macro_rules! test_path {
 }
 
 pub use browser::{FAKE_PNG, FakeBrowser, FakePage};
+pub use code::FakeCodeRunner;
 pub use db::FakeDatabases;
 pub use desktop::FakeDesktopApps;
 pub use ext::FakeExtensions;

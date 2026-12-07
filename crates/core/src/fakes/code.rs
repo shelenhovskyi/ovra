@@ -1,0 +1,65 @@
+use std::sync::Mutex;
+
+use crate::services::{BoxFuture, CodeHost, CodeLimits, CodeOutcome, CodeRunner};
+
+use super::lock;
+
+/// Plays a script of lines instead of Python: `name {json}` calls the host
+/// (stopping at the first failed call, as an uncaught `ToolError`),
+/// `print text` prints, `fail text` ends in an error, and the result is the
+/// last call's answer. A function not in the run's list is a `NameError`;
+/// more calls than the limit end the run. Each run is recorded with its
+/// functions.
+#[derive(Debug, Default)]
+pub struct FakeCodeRunner {
+    pub runs: Mutex<Vec<(String, Vec<String>)>>,
+}
+
+impl CodeRunner for FakeCodeRunner {
+    fn run<'a>(
+        &'a self,
+        code: &'a str,
+        functions: &'a [String],
+        limits: CodeLimits,
+        host: &'a dyn CodeHost,
+    ) -> BoxFuture<'a, CodeOutcome> {
+        lock(&self.runs).push((code.to_owned(), functions.to_vec()));
+        Box::pin(async move {
+            let mut printed = String::new();
+            let mut last = serde_json::Value::Null;
+            let mut calls = 0;
+            for line in code.lines().map(str::trim).filter(|l| !l.is_empty()) {
+                let (head, rest) = line.split_once(' ').unwrap_or((line, ""));
+                let end = |error: String| CodeOutcome {
+                    result: Err(error),
+                    printed: printed.clone(),
+                };
+                match head {
+                    "print" => {
+                        printed.push_str(rest);
+                        printed.push('\n');
+                    }
+                    "fail" => return end(rest.to_owned()),
+                    name if !functions.iter().any(|f| f == name) => {
+                        return end(format!("NameError: name '{name}' is not defined"));
+                    }
+                    name => {
+                        calls += 1;
+                        if calls > limits.calls {
+                            return end("too many calls".to_owned());
+                        }
+                        let arguments = serde_json::from_str(rest).unwrap_or_default();
+                        match host.call(name, arguments).await {
+                            Ok(answer) => last = answer,
+                            Err(error) => return end(format!("ToolError: {error}")),
+                        }
+                    }
+                }
+            }
+            CodeOutcome {
+                result: Ok(last),
+                printed,
+            }
+        })
+    }
+}
