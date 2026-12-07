@@ -48,6 +48,13 @@ it("stops following at the first move up, before the scroll lands, and again onc
   f.destroy();
 });
 
+/** A press at `x` px from the scroller's left edge (its bar starts at 100). */
+function press(x: number): Event {
+  const event = new Event("pointerdown");
+  Object.defineProperty(event, "offsetX", { value: x });
+  return event;
+}
+
 it("stops on keys up and on a drag up of the scroll bar, not on keys typed in a field", () => {
   const { box, scrollTo } = scroller(1000);
   const f = followEnd(box);
@@ -59,9 +66,11 @@ it("stops on keys up and on a drag up of the scroll bar, not on keys typed in a 
   expect(f.following).toBe(false);
 
   f.toEnd();
-  // A press on the scroller itself (its bar) holds it until let go at the end.
-  box.dispatchEvent(new Event("pointerdown"));
-  expect(f.following).toBe(false);
+  // A press between the lines moves nothing; one on the scroll bar holds it until let go at the end.
+  box.dispatchEvent(press(40));
+  window.dispatchEvent(new Event("pointerup"));
+  expect(f.following).toBe(true);
+  box.dispatchEvent(press(105));
   scrollTo(500);
   scrollTo(900);
   expect(f.following).toBe(false);
@@ -78,6 +87,48 @@ it("keeps following when nothing is above to go to, or the content shrinks under
   f.toEnd();
   content.height = 800;
   scrollTo(box.scrollTop);
+  expect(f.following).toBe(true);
+  f.destroy();
+});
+
+it("keeps following on a wheel inside a code block that scrolls, and on a tap's jitter", () => {
+  const { box } = scroller(1000);
+  const f = followEnd(box);
+  f.toEnd();
+  const code = box.appendChild(document.createElement("pre"));
+  Object.defineProperty(code, "clientHeight", { value: 200 });
+  Object.defineProperty(code, "scrollHeight", { value: 600 });
+  code.scrollTop = 50;
+  code.dispatchEvent(new WheelEvent("wheel", { deltaY: -3, bubbles: true }));
+  expect(f.following).toBe(true);
+  const touch = (type: string, y: number) => {
+    const event = new Event(type);
+    Object.defineProperty(event, "touches", { value: [{ clientY: y }] });
+    box.dispatchEvent(event);
+  };
+  touch("touchstart", 300);
+  touch("touchmove", 303);
+  expect(f.following).toBe(true);
+  touch("touchmove", 320);
+  expect(f.following).toBe(false);
+  f.destroy();
+});
+
+it("keeps a place a script scrolled to before its scroll event, and follows again once the end comes to the view", () => {
+  const { box, content, scrollTo } = scroller(1000);
+  const f = followEnd(box);
+  f.toEnd();
+  // Find put a match in view: the next bit of text does not pull it away.
+  box.scrollTop = 400;
+  content.height = 1100;
+  f.keep();
+  expect(box.scrollTop).toBe(400);
+  expect(f.following).toBe(false);
+  // The person reads near the end; what was under them goes, and the view lands at the end.
+  scrollTo(970);
+  expect(f.following).toBe(false);
+  content.height = 1050;
+  scrollTo(950);
   expect(f.following).toBe(true);
   f.destroy();
 });

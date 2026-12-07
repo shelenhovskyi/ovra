@@ -260,7 +260,9 @@ async function showQuote(quote: string, sentAt: HTMLElement): Promise<void> {
     await showAll();
     found = findQuoted(box, quote, sentAt);
   }
-  if (found) showQuoted(found);
+  if (!found) return;
+  follower?.stop();
+  showQuoted(found);
 }
 
 /** Draws `MORE` older entries above, and keeps what the person reads where it was. */
@@ -403,13 +405,18 @@ function jump(): void {
 // Keyed by what changes the end, not by the status object: every activity
 // of the agent brings a new one, and each follow costs a layout of the log.
 const end = $derived(`${messages.length} ${partial.length} ${status?.state ?? ""}`);
-/** The person's latest message already brought into view: their reply's streaming text is not theirs. */
-let lastSent: AgentMessage | undefined;
+/**
+ * Where the person's latest message, already brought into view, stands: the text streaming in
+ * after it is not theirs, and the same conversation read again is not a new message.
+ */
+let lastSent = -1;
+// Runs after the follower's effect above, which `bind:this` has given the log by then.
 $effect(() => {
   void [end, tail];
-  const last = messages[messages.length - 1];
-  const sent = last?.kind === "user_text" && last.from === "person" && last !== lastSent;
-  if (sent) lastSent = last;
+  const at = messages.length - 1;
+  const last = messages[at];
+  const sent = last?.kind === "user_text" && last.from === "person" && at !== lastSent;
+  if (sent) lastSent = at;
   if (sent) follower?.toEnd();
   else follower?.keep();
 });

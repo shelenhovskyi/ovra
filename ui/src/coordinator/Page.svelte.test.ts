@@ -1131,3 +1131,27 @@ it("a stopped command offers to put it in the side's Terminal, typed for the per
   expect(workspace.side).toMatchObject({ open: true, tab: "terminal" });
   expect(opened).toEqual([["", { type: "npm init" }]]);
 });
+
+it("leaves the person reading up while the Coordinator's lines come, and their own line brings the end back", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "What is left?");
+  await settle();
+  const body = target.querySelector<HTMLElement>("[data-testid=centre-body]");
+  if (!body) throw new Error("no body");
+  // jsdom lays nothing out: give the body a height.
+  Object.defineProperty(body, "scrollHeight", { value: 1000 });
+  Object.defineProperty(body, "clientHeight", { value: 200 });
+  body.scrollTop = 780;
+  body.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+  body.dispatchEvent(new Event("scroll"));
+  core.say("p1", { kind: "reply", reply_to: 1, text: "One more thing." });
+  await settle();
+  expect(body.scrollTop).toBe(780);
+  type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Go on");
+  await settle();
+  expect(body.scrollTop).toBe(1000);
+});

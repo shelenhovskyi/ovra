@@ -361,14 +361,16 @@ $effect(() => {
   if (id !== drawnFor) {
     drawnFor = id;
     drawn = 0;
+    lastMine = 0;
   }
   // A chat opens at its latest lines, and moves only when a new one comes, unless the person
   // scrolled up to read; their own line always brings the view down.
   const first = drawn === 0;
   const grew = count > drawn;
   drawn = count;
-  const last = entries[entries.length - 1];
-  const mine = last?.kind === "you" && last.id !== lastMine;
+  // The person's newest line, even when an answer to it came in the same moment.
+  const last = entries.findLast((e) => e.kind === "you");
+  const mine = last !== undefined && last.id > lastMine;
   if (mine) lastMine = last.id;
   if ((!grew || !(first || (follower?.following ?? true) || mine)) && shown === null) return;
   void tick().then(() => {
@@ -376,6 +378,7 @@ $effect(() => {
       const line = scroller?.querySelector<HTMLElement>(`[data-entry="${shown}"]`);
       if (!line) return;
       threads.shown = null;
+      follower?.stop();
       line.scrollIntoView?.({ block: "center" });
       line.focus();
     } else {
@@ -643,7 +646,9 @@ async function showQuote(quote: string, sentAt: HTMLElement): Promise<void> {
     await tick();
     found = findQuoted(talk, quote, sentAt);
   }
-  if (found) showQuoted(found);
+  if (!found) return;
+  follower?.stop();
+  showQuoted(found);
 }
 
 async function start(reply_to: number): Promise<void> {

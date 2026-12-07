@@ -4,10 +4,19 @@
 // view back under their hand. It follows again once they are back at the end.
 
 /** This close to the end, moving down (or letting go there) follows the end again. */
-export const BACK_PX = 16;
+const BACK_PX = 16;
+/** A finger travels this far down before it counts as a move up, not a tap. */
+const TOUCH_PX = 8;
 
 /** Keys that move a scroller up. */
 const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
+
+/** Something inside `box`, at or around `target`, that scrolls up itself (a long code block): the log stays. */
+function innerScrollsUp(target: EventTarget | null, box: HTMLElement): boolean {
+  for (let el = target instanceof Element ? target : null; el && el !== box; el = el.parentElement)
+    if (el.scrollTop > 0 && el.scrollHeight > el.clientHeight) return true;
+  return false;
+}
 
 /** Keys typed into a field move its caret, not the log around it. */
 function typing(target: EventTarget | null): boolean {
@@ -24,6 +33,8 @@ export interface FollowEnd {
   toEnd(): void;
   /** Scrolls to the end only while following. */
   keep(): void;
+  /** Stops following: something is about to scroll the log to a place inside it (a quote, a find). */
+  stop(): void;
   destroy(): void;
 }
 
@@ -34,7 +45,7 @@ export interface FollowEnd {
 export function followEnd(box: HTMLElement, changed: (following: boolean) => void = () => {}): FollowEnd {
   let following = true;
   let last = box.scrollTop;
-  /** A press on the scroller itself (its scroll bar): it follows again only once let go at the end. */
+  /** A press on the scroll bar: it follows again only once let go at the end. */
   let held = false;
   let touchY: number | null = null;
 
@@ -50,7 +61,7 @@ export function followEnd(box: HTMLElement, changed: (following: boolean) => voi
   };
 
   const onwheel = (event: WheelEvent) => {
-    if (!event.ctrlKey && event.deltaY < 0) up();
+    if (!event.ctrlKey && event.deltaY < 0 && !innerScrollsUp(event.target, box)) up();
   };
   const onkeydown = (event: KeyboardEvent) => {
     if (typing(event.target) || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -61,13 +72,14 @@ export function followEnd(box: HTMLElement, changed: (following: boolean) => voi
   };
   const ontouchmove = (event: TouchEvent) => {
     const y = event.touches[0]?.clientY;
-    if (touchY !== null && y !== undefined && y > touchY) up();
-    touchY = y ?? null;
+    if (touchY === null || y === undefined || y - touchY < TOUCH_PX) return;
+    touchY = null;
+    if (!innerScrollsUp(event.target, box)) up();
   };
   const onpointerdown = (event: PointerEvent) => {
-    if (event.target !== box) return;
-    held = true;
-    up();
+    // Only the scroll bar: a press on the log's own background between its lines moves nothing.
+    // Overlay scroll bars (macOS) take no width; there the scroll that follows tells.
+    if (event.target === box && event.offsetX >= box.clientWidth) held = true;
   };
   const onpointerup = () => {
     if (!held) return;
@@ -76,8 +88,9 @@ export function followEnd(box: HTMLElement, changed: (following: boolean) => voi
   };
   const onscroll = () => {
     const top = box.scrollTop;
-    if (top < last - 1 && gap() > 1) set(false);
-    else if (top >= last && !held && gap() <= BACK_PX) set(true);
+    const left = gap();
+    if (!held && (left <= 1 || (top >= last && left <= BACK_PX))) set(true);
+    else if (top < last - 1) set(false);
     last = top;
   };
 
@@ -100,9 +113,14 @@ export function followEnd(box: HTMLElement, changed: (following: boolean) => voi
       set(true);
     },
     keep() {
-      if (!following) return;
+      // Moved up by a script (find, a quote) before its scroll event came: that place stays.
+      if (box.scrollTop < last - 1 && gap() > 1) set(false);
+      if (!following || held) return;
       box.scrollTop = box.scrollHeight;
       last = box.scrollTop;
+    },
+    stop() {
+      set(false);
     },
     destroy() {
       box.removeEventListener("wheel", onwheel);
