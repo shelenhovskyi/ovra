@@ -8,6 +8,7 @@ import { absolutePath } from "../editor/context-menu";
 import { filesOut } from "../lib/files-out.svelte";
 import type { EntryKind, ProjectId } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
+import type { FileHost } from "../menu/file-items";
 import { draftPath, joinPath, parentOf, type TreeModel } from "./model";
 import { baseName, copyName, moveTarget, nameProblem } from "./ops";
 import { topLevel } from "./selection";
@@ -66,6 +67,29 @@ export class FileActions {
   private infoTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly host: ActionsHost) {}
+
+  /** What the shared file menu items (`menu/file-items.ts`) act on; their failures show as this tree's notice. */
+  get files(): FileHost {
+    return {
+      transport: this.host.transport,
+      project: this.host.project,
+      fail: (message) => this.fail(new Error(message)),
+    };
+  }
+
+  /** Copies `text`, through the host's clipboard when it has one. */
+  copyText(text: string): Promise<void> {
+    return (this.host.copy ?? ((t: string) => navigator.clipboard.writeText(t)))(text);
+  }
+
+  /** Stages the changes of `paths` (`git.stage`); the git panel follows by itself. */
+  async stage(paths: string[]): Promise<void> {
+    try {
+      await this.host.transport.call({ method: "git.stage", params: { project: this.host.project, paths } });
+    } catch (err) {
+      this.fail(err);
+    }
+  }
 
   /** Starts naming a new file or folder in `dir`. */
   async startNew(dir: string, entry: EntryKind): Promise<void> {

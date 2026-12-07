@@ -12,10 +12,12 @@ import { PATHS_DRAG_TYPE } from "../lib/drag";
 import { filesOut } from "../lib/files-out.svelte";
 import type { GitChange, StatusFile } from "../lib/protocol";
 import { isMenuKey, type MenuEntry, type MenuItem, openContextMenu } from "../menu/context-menu.svelte";
+import { copyNameItem, type FileHost, ignoreItem, openElsewhereItems, revealItem } from "../menu/file-items";
 import { useOvra } from "../shell/context";
 import FileIcon from "../shell/file-icons/FileIcon.svelte";
 import Icon from "../shell/Icon.svelte";
-import { type KeyAction, keyAction } from "../tree/ops";
+import { taskItem } from "../tree/menu";
+import { type KeyAction, keyAction, revealLabel } from "../tree/ops";
 import { rowOf } from "./focus";
 import { CHANGE_LABEL, CHANGE_LETTER, type GitModel } from "./model.svelte";
 
@@ -142,8 +144,16 @@ function copies(file: StatusFile): Partial<Record<KeyAction, MenuItem>> {
 
 function copyItems(file: StatusFile): MenuEntry[] {
   const items = copies(file);
-  return [items.copy, items.copy_path, items.copy_relative_path];
+  return [items.copy, copyNameItem(host, file.path), items.copy_path, items.copy_relative_path];
 }
+
+const host: FileHost = {
+  transport,
+  get project() {
+    return model.project;
+  },
+  fail: (message) => (model.notice = message),
+};
 
 /** The page's own drag, where the app cannot drag files out (`filesOut`). */
 function ondragstart(event: DragEvent, file: StatusFile): void {
@@ -163,16 +173,25 @@ function onpointerdown(event: PointerEvent, file: StatusFile): void {
   );
 }
 
-/** The row's menu: show and open first, then stage or unstage, copy, Discard last. */
+/**
+ * The row's menu: show and open first (here, in another app, in Finder), then
+ * the agent, stage or unstage, copy, Discard last.
+ */
 function rowMenu(file: StatusFile, i: number): MenuEntry[] {
   const what = change(file);
+  const there = what !== "deleted";
   return [
     kind !== "conflicts" && { label: "Show diff", run: () => primary(file) },
-    what !== "deleted" && { label: "Open file", keys: "O", run: () => onopen(file.path) },
+    there && { label: "Open file", keys: "O", run: () => onopen(file.path) },
+    ...(there ? openElsewhereItems(host, file.path) : []),
+    there && revealItem(host, file.path, revealLabel()),
+    "separator",
+    there && taskItem([file.path], () => false),
     "separator",
     kind === "changes" && !simple && { label: "Stage", keys: "S", disabled: model.busy, run: () => stage(file, i) },
     kind === "conflicts" && { label: "Mark resolved", keys: "S", disabled: model.busy, run: () => stage(file, i) },
     kind === "staged" && { label: "Unstage", keys: "U", disabled: model.busy, run: () => unstage(file, i) },
+    what === "untracked" && ignoreItem(host, file.path, false),
     "separator",
     ...copyItems(file),
     "separator",

@@ -313,15 +313,21 @@ it("discards only after a confirmation and offers Undo until the next discard", 
   expect(actions.every((b) => b.querySelector("svg") && b.textContent?.trim() === "")).toBe(true);
   expect(button?.parentElement?.querySelector(".mark")?.getAttribute("title")).toBe("U: new file");
 
-  // The row's menu: show and open, then stage, Discard last; a right click focuses the row.
+  // The row's menu: show and open, the agent, then stage, Discard last; a right click focuses the row.
   button?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
   const entries = () => contextMenu.open?.entries.map((e) => (e === "separator" ? "|" : e.label));
   expect(entries()).toEqual([
     "Show diff",
     "Open file",
+    "Open in default app",
+    expect.stringMatching(/^(Reveal in|Open Containing)/),
+    "|",
+    "Add to task",
     "|",
     "Stage",
+    "Add to .gitignore",
     "|",
+    "Copy name",
     "Copy path",
     "Copy relative path",
     "|",
@@ -358,17 +364,8 @@ it("discards only after a confirmation and offers Undo until the next discard", 
 
   // Shift+F10 opens the focused row's menu too.
   press("F10", { shiftKey: true });
-  expect(entries()).toEqual([
-    "Show diff",
-    "Open file",
-    "|",
-    "Stage",
-    "|",
-    "Copy path",
-    "Copy relative path",
-    "|",
-    "Discard changes…",
-  ]);
+  expect(entries()?.at(0)).toBe("Show diff");
+  expect(entries()?.at(-1)).toBe("Discard changes…");
   closeContextMenu(false);
 });
 

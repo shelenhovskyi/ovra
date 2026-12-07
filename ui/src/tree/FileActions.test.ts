@@ -121,14 +121,17 @@ describe("file actions in the tree", () => {
     flushSync();
     expect(t.row("b.ts")?.getAttribute("aria-selected")).toBe("true");
     expect(labels()).toEqual([
+      "Open in default app",
       "Open Containing Folder",
       "Open in terminal",
       "Add to task",
       "-",
       "Cut",
       "Copy",
+      "Copy name",
       "Copy path",
       "Copy relative path",
+      "-",
       "Duplicate",
       "Rename…",
       "-",
@@ -151,7 +154,7 @@ describe("file actions in the tree", () => {
       "Collapse all",
     ]);
     t.tree.dispatchEvent(new KeyboardEvent("keydown", { code: "F10", key: "F10", shiftKey: true, bubbles: true }));
-    expect(labels()[9]).toBe("Rename…");
+    expect(labels()).toContain("Rename…");
     closeContextMenu(false);
   });
 

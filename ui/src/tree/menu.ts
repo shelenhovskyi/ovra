@@ -1,12 +1,13 @@
-// The tree's context menus (docs/design/components.md): at most 3 groups and
-// about 10 items, in VS Code's order. Create and find your way first, then
-// change, Move to Trash last. Every item is also a palette command (`tree.*`)
+// The tree's context menus (docs/design/components.md): a row's at most 4
+// groups and about 15 items, in VS Code's order. Create, open elsewhere and
+// find your way first, then copy, then change, Move to Trash last. Every item is also a palette command (`tree.*`)
 // or a row key; what a menu leaves out (New file… on a file) stays in the
 // palette. Copy copies the files themselves, as Finder does; Copy path and
 // Copy relative path copy text, as in VS Code.
 
 import { askInThisTask, overTask } from "../code/task-asks.svelte";
 import type { MenuEntry, MenuItem } from "../menu/context-menu.svelte";
+import { copyNameItem, ignoreItem, openElsewhereItems } from "../menu/file-items";
 import { findInFolder } from "../search/find-in";
 import { openTerminalIn } from "../terminal/open-in";
 import type { FileActions } from "./actions.svelte";
@@ -44,7 +45,7 @@ function copyPathItems(actions: FileActions, paths: string[]): MenuItem[] {
  * Add to task for the rows at `paths`; `isDir` tells folders from files. In
  * the Code sheet over a task, they are mentioned in that task instead.
  */
-function taskItem(paths: string[], isDir: (path: string) => boolean): MenuItem {
+export function taskItem(paths: string[], isDir: (path: string) => boolean): MenuItem {
   const rows = paths.map((path) => ({ path, dir: isDir(path) }));
   if (overTask())
     return {
@@ -65,18 +66,23 @@ function trashItem(actions: FileActions, paths: string[]): MenuItem {
   return { label: "Move to Trash", keys: trashKeys(), danger: true, run: () => void actions.trash(paths) };
 }
 
-/** The menu of a file or folder row; New file…, New folder… and Find in folder… on folders only. */
+/**
+ * The menu of a file or folder row: make and find (folders), open elsewhere,
+ * the agent; then copy; then change (git too); Move to Trash last.
+ */
 export function rowMenu(
   actions: FileActions,
-  row: Pick<Row, "path" | "kind"> & Partial<Pick<Row, "git">>,
+  row: Pick<Row, "path" | "kind"> & Partial<Pick<Row, "git" | "ignored">>,
 ): MenuEntry[] {
   // A deleted file has only its path left.
   if (isGone({ kind: row.kind, git: row.git ?? null })) return copyPathItems(actions, [row.path]);
   const dir = folderFor(row);
   const folder = row.kind === "dir";
+  const files = actions.files;
   return [
     ...(folder ? newItems(actions, dir) : []),
     folder && { label: "Find in folder…", run: () => findInFolder(row.path) },
+    ...(folder ? [] : openElsewhereItems(files, row.path)),
     { label: revealLabel(), run: () => actions.reveal(row.path) },
     terminalItem(dir),
     taskItem([row.path], () => folder),
@@ -84,9 +90,13 @@ export function rowMenu(
     { label: "Cut", keys: "Mod+X", run: () => actions.cut([row.path]) },
     { label: "Copy", keys: "Mod+C", run: () => actions.copy([row.path]) },
     pasteItem(actions, dir),
+    copyNameItem(files, row.path, (text) => actions.copyText(text)),
     ...copyPathItems(actions, [row.path]),
+    "separator",
     { label: "Duplicate", keys: "Mod+D", run: () => actions.duplicate(row.path) },
     { label: "Rename…", keys: renameKeys(), run: () => actions.startRename(row.path) },
+    !folder && row.git && !row.ignored && { label: "Stage changes", run: () => actions.stage([row.path]) },
+    row.git === "untracked" && !row.ignored && ignoreItem(files, row.path, folder),
     "separator",
     trashItem(actions, [row.path]),
   ];

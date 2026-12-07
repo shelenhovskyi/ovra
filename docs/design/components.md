@@ -131,7 +131,9 @@ word beside it (`ui/src/kit/status.ts`); the glyph is decorative.
   item, so the menu's edge never clips it. A chosen option (a radio menu such
   as the task mode) shows a check in a leading 16 px column. Shortcuts right-aligned in `--text-2` as glyphs in Apple
   order (⌃⌥⇧⌘). One line per item; descriptions go in tooltips.
-- Context menus: at most 3 groups and about 10 items. Open/navigate first,
+- Context menus: at most 3 groups and about 10 items; a file's menu (Files,
+  Git, shared items in `ui/src/menu/file-items.ts`) may take 4 groups and
+  about 15, as Finder's and VS Code's do. Open/navigate first,
   then change, then destructive last in `--danger` with an ellipsis when it
   asks first. Items that do not apply are hidden. Every item is also a
   palette command or a row key. Open with right click, Shift+F10, the Menu

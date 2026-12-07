@@ -226,6 +226,8 @@ export type FilesOut = {
   copyFiles(project: ProjectId, paths: string[]): Promise<void>;
   /** Hears the drag start, end, or fail to start (with the app's words). */
   onDragOut(listener: (phase: "start" | "end" | { failed: string }) => void): () => void;
+  /** Asks the person for an app with the system's dialog (Open with…): its full path, or null when they cancel. */
+  pickApp?(): Promise<string | null>;
 };
 
 /** A point in the page, in CSS pixels. */
@@ -363,6 +365,7 @@ function appFilesOut(
   return {
     dragOut: (project, paths) => send("ovra_drag_out", project, paths),
     copyFiles: (project, paths) => send("ovra_copy_files", project, paths),
+    pickApp: () => ready.then((invoke) => invoke<string | null>("ovra_pick_app")),
     onDragOut: (listener) => {
       outListeners.add(listener);
       return () => outListeners.delete(listener);

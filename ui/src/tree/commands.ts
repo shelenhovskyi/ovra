@@ -4,6 +4,7 @@
 
 import { askAgent } from "../agents/context.svelte";
 import { registerCommand } from "../keys/commands";
+import { addToGitignore, openInDefaultApp, openWithApp } from "../menu/file-items";
 import { findInFolder } from "../search/find-in";
 import { openTerminalIn } from "../terminal/open-in";
 import type { FileActions } from "./actions.svelte";
@@ -98,6 +99,39 @@ export function registerFileCommands(
     }),
     registerCommand({ id: "tree.undo", title: "Undo file operation", run: () => void actions.undo() }),
     registerCommand({ id: "tree.redo", title: "Redo file operation", run: () => void actions.redo() }),
+    registerCommand({
+      id: "tree.open_default",
+      title: "Open selected file in default app",
+      keywords: ["external", "system"],
+      run: on((row) => row.kind !== "dir" && openInDefaultApp(actions.files, row.path)),
+    }),
+    registerCommand({
+      id: "tree.open_with",
+      title: "Open selected file with…",
+      keywords: ["external", "app"],
+      run: on((row) => row.kind !== "dir" && openWithApp(actions.files, row.path)),
+    }),
+    registerCommand({
+      id: "tree.copy_name",
+      title: "Copy name of selected file",
+      run: all((paths) =>
+        actions
+          .copyText(paths.map((p) => p.slice(p.lastIndexOf("/") + 1)).join("\n"))
+          .catch(() => actions.fail(new Error("Could not copy"))),
+      ),
+    }),
+    registerCommand({
+      id: "tree.add_to_gitignore",
+      title: "Add selected file to .gitignore",
+      category: "Git",
+      run: on((row) => addToGitignore(actions.files, row.path, row.kind === "dir")),
+    }),
+    registerCommand({
+      id: "tree.stage",
+      title: "Stage selected file",
+      category: "Git",
+      run: all((paths) => actions.stage(paths)),
+    }),
     registerCommand({
       id: "tree.reveal_in_os",
       title: revealLabel(),

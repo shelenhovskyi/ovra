@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { agentAsks } from "../agents/context.svelte";
+import type { Transport } from "../lib/transport";
 import type { MenuEntry, MenuItem } from "../menu/context-menu.svelte";
 import { handleFindInFolder } from "../search/find-in";
 import { handleOpenTerminalIn } from "../terminal/open-in";
 import type { FileActions } from "./actions.svelte";
 import { rowMenu, selectionMenu } from "./menu";
 
-const actions = { clip: null } as unknown as FileActions;
+const fileHost = { transport: {} as Transport, project: "p1", fail: () => {} };
+const actions = { clip: null, files: fileHost } as unknown as FileActions;
 
 function item(entries: MenuEntry[], label: string): MenuItem | undefined {
   return entries.find((e): e is MenuItem => typeof e === "object" && e?.label === label);
@@ -16,8 +18,8 @@ const layout = (entries: MenuEntry[]) =>
   entries.filter(Boolean).map((e) => (e === "separator" ? "-" : (e as MenuItem).label));
 
 describe("rowMenu", () => {
-  it("keeps a folder's menu to 3 groups, with Paste only after a cut or copy", () => {
-    const clipped = { clip: { paths: ["x"], cut: false } } as unknown as FileActions;
+  it("keeps a folder's menu to 4 groups, with Paste only after a cut or copy", () => {
+    const clipped = { clip: { paths: ["x"], cut: false }, files: fileHost } as unknown as FileActions;
     const folder = rowMenu(clipped, { path: "src", kind: "dir" });
     expect(layout(folder)).toEqual([
       "New file…",
@@ -30,14 +32,34 @@ describe("rowMenu", () => {
       "Cut",
       "Copy",
       "Paste",
+      "Copy name",
       "Copy path",
       "Copy relative path",
+      "-",
       "Duplicate",
       "Rename…",
       "-",
       "Move to Trash",
     ]);
     expect(layout(rowMenu(actions, { path: "a.ts", kind: "file" }))).not.toContain("Paste");
+  });
+
+  it("hands a file to other apps and offers git's steps by its state", () => {
+    const plain = layout(rowMenu(actions, { path: "a.ts", kind: "file" }));
+    expect(plain.slice(0, 2)).toEqual(["Open in default app", expect.any(String)]);
+    expect(plain).not.toContain("Open with…"); // the app picker is the macOS app's
+    expect(plain).not.toContain("Stage changes");
+    const picker = { ...fileHost, transport: { filesOut: { pickApp: async () => null } } as unknown as Transport };
+    const mac = { clip: null, files: picker } as unknown as FileActions;
+    expect(layout(rowMenu(mac, { path: "a.ts", kind: "file" }))).toContain("Open with…");
+    const untracked = layout(rowMenu(actions, { path: "out", kind: "dir", git: "untracked" }));
+    expect(untracked).toContain("Add to .gitignore");
+    expect(untracked).not.toContain("Stage changes"); // a folder is staged from the Git panel
+    const changed = layout(rowMenu(actions, { path: "a.ts", kind: "file", git: "modified" }));
+    expect(changed).toContain("Stage changes");
+    expect(changed).not.toContain("Add to .gitignore");
+    const ignored = layout(rowMenu(actions, { path: "x.log", kind: "file", git: "untracked", ignored: true }));
+    expect(ignored).not.toContain("Add to .gitignore");
   });
 
   it("adds a row or the selection to the agent's task box, folders as folders", () => {
@@ -67,6 +89,7 @@ describe("rowMenu", () => {
     const files: string[][] = [];
     const spy = {
       clip: null,
+      files: fileHost,
       copy: (p: string[]) => void files.push(p),
       copyPaths: (p: string[], rel: boolean) => void copied.push([p, rel]),
     };

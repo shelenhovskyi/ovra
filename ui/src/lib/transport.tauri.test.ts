@@ -57,6 +57,8 @@ describe("the Tauri transport", () => {
       const out = connectTauri().filesOut;
       await out?.copyFiles("p1", ["src/a.ts"]);
       expect(tauri.invoke).toHaveBeenCalledWith("ovra_copy_files", { project: "p1", paths: ["src/a.ts"] });
+      await out?.pickApp?.();
+      expect(tauri.invoke).toHaveBeenCalledWith("ovra_pick_app");
       await out?.dragOut("p1", ["b.png"]);
       expect(tauri.invoke).toHaveBeenCalledWith("ovra_drag_out", { project: "p1", paths: ["b.png"] });
       const heard: unknown[] = [];
