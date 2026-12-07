@@ -43,21 +43,12 @@ const step = $derived(
 const hint = $derived(session.status.state === "working" ? stuckLine(session.stuck ?? null) : null);
 let since = $state(Date.now());
 let now = $state(Date.now());
-/**
- * The step began while this page was open, so its time is known. The step
- * found on opening began earlier: counting it from the opening would say
- * "32s" of a step ten minutes old.
- */
-let counted = $state(false);
-let first = true;
 
 // Each new step counts from zero.
 $effect.pre(() => {
   void step;
   since = Date.now();
   now = since;
-  counted = !first;
-  first = false;
 });
 $effect(() => {
   if (!step) return;
@@ -67,7 +58,7 @@ $effect(() => {
   return () => clearInterval(timer);
 });
 // The stuck hint says how long nothing came: no second time beside it.
-const time = $derived(counted && !hint && now - since >= 1000 ? elapsed(now - since) : "");
+const time = $derived(!hint && now - since >= 1000 ? elapsed(now - since) : "");
 const stoppable = $derived(session.status.state === "working" || session.status.state === "waiting_for_approval");
 </script>
 
