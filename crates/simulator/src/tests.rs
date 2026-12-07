@@ -1390,3 +1390,46 @@ async fn a_shown_device_gets_a_warming_key_until_the_tab_stops_asking() {
     assert!(!warm.keeps(&id()), "stops once the tab stops asking");
     serves.forget(&id());
 }
+
+/// Taps, held fingers and swipes become SimulatorKit touch messages in
+/// 0..1 of the screen; keys and text stay with AXe.
+#[test]
+fn touches_become_steps_of_one_finger() {
+    use std::time::Duration;
+
+    use ovra_core::protocol::simulator::TouchPhase;
+
+    use super::hid::{Step, steps};
+    let step = |up, x, y, ms| Step {
+        up,
+        x,
+        y,
+        after: Duration::from_millis(ms),
+    };
+    assert_eq!(
+        steps(&SimInput::Tap { x: 5000, y: 2500 }),
+        Some(vec![step(false, 0.5, 0.25, 0), step(true, 0.5, 0.25, 0)])
+    );
+    let up = SimInput::Touch {
+        phase: TouchPhase::Up,
+        x: 10_000,
+        y: 0,
+    };
+    assert_eq!(steps(&up), Some(vec![step(true, 1.0, 0.0, 0)]));
+    let swipe = steps(&SimInput::Swipe {
+        from_x: 5000,
+        from_y: 8000,
+        to_x: 5000,
+        to_y: 2000,
+    })
+    .unwrap_or_default();
+    assert_eq!(swipe.len(), 14);
+    assert_eq!(swipe.first(), Some(&step(false, 0.5, 0.8, 0)));
+    assert_eq!(swipe[6], step(false, 0.5, 0.5, 20));
+    assert_eq!(swipe.last(), Some(&step(true, 0.5, 0.2, 0)));
+    let typed = SimInput::Key {
+        key: SimKey::Return,
+        times: 1,
+    };
+    assert_eq!(steps(&typed), None);
+}

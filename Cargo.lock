@@ -4383,6 +4383,7 @@ name = "ovra-simulator"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "block2",
  "libc",
  "ovra-core",
  "quick-xml",

@@ -5,6 +5,7 @@
 //! installs either. Only macOS has them: elsewhere nothing is available.
 
 mod args;
+mod hid;
 mod look;
 mod parse;
 mod profile;
@@ -102,6 +103,8 @@ pub struct XcodeSimulators {
     streams: stream::Streams,
     /// The devices the tab shows, their input kept warm.
     warm: warm::Warm,
+    /// Touches straight through SimulatorKit, AXe's path the fallback.
+    hid: hid::Hid,
 }
 
 impl XcodeSimulators {
@@ -297,6 +300,7 @@ impl Simulators for XcodeSimulators {
             self.streams.forget(device);
             self.warm.forget(device);
             self.touches.forget(device);
+            self.hid.forget(device);
             match self.simctl(args::shutdown(device)).await {
                 // simctl refuses a simulator that is not running: it is down.
                 Err(e) if e.message.contains("current state: Shutdown") => Ok(()),
@@ -338,7 +342,11 @@ impl Simulators for XcodeSimulators {
     fn frame<'a>(&'a self, device: &'a DeviceId, after: u64) -> BoxFuture<'a, Result<SimFrame>> {
         Box::pin(async move {
             if let Some(axe) = self.working_axe().await {
-                self.warm.keep(&self.serves, axe.clone(), device);
+                // Only AXe's input waits after a pause; touches that go
+                // straight through SimulatorKit need no warming.
+                if !self.hid.works() {
+                    self.warm.keep(&self.serves, axe.clone(), device);
+                }
                 if let Some(frame) = self.streams.frame(&axe, device, after).await {
                     return Ok(frame);
                 }
@@ -369,6 +377,18 @@ impl Simulators for XcodeSimulators {
     fn input<'a>(&'a self, device: &'a DeviceId, input: &'a SimInput) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             input.check()?;
+            if let Some(steps) = hid::steps(input) {
+                match self.hid.send(device, &steps).await {
+                    hid::Sent::All => return Ok(()),
+                    hid::Sent::Part => {
+                        return Err(ProtocolError::new(
+                            ErrorCode::Internal,
+                            "the simulator stopped taking touches part way",
+                        ));
+                    }
+                    hid::Sent::Nothing => {}
+                }
+            }
             let size = match input {
                 SimInput::Tap { .. } | SimInput::Swipe { .. } | SimInput::Touch { .. } => {
                     self.points(device).await?
