@@ -163,7 +163,13 @@ async fn conflicts_resolved_in_a_worktree_make_the_merge_commit() {
             let refused = w.commit_resolved(root.clone(), bad).await;
             assert_eq!(refused.map_err(|e| e.code), Err(ErrorCode::Conflict));
         }
-        Err(e) => assert!(cfg!(windows), "{e:?}"),
+        // Windows refuses the name as a path; elsewhere that is a bug.
+        Err(e) => {
+            #[cfg(not(windows))]
+            panic!("{e:?}");
+            #[cfg(windows)]
+            drop(e);
+        }
     }
     // A resolution never makes a file runnable.
     #[cfg(unix)]
