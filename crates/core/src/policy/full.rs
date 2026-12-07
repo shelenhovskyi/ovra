@@ -673,7 +673,7 @@ fn always_asks(
                 .is_some_and(|p| {
                     !p.is_empty()
                         && protected(p)
-                        && !(guard.drafts && !path.is_glob() && crate::protected::in_drafts(p))
+                        && !(guard.drafts && !path.shell && crate::protected::in_drafts(p))
                 }))
         || (removes
             && [guard.data_dir, guard.project_copies]

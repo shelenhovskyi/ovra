@@ -1225,8 +1225,8 @@ fn a_worker_in_its_own_copy_changes_its_extension_drafts_unasked() {
     assert!(runs_in(true, "Write", draft.clone()));
     assert!(runs_in(
         true,
-        "Bash",
-        bash("mkdir -p .ovra/extensions/firebase/bin")
+        "Edit",
+        json!({"file_path": ".ovra/extensions/firebase/bin/deploy.sh"})
     ));
     // Elsewhere (the project's own folder, a direct session) it asks.
     assert!(!runs_in(false, "Write", draft));
@@ -1251,7 +1251,17 @@ fn a_worker_in_its_own_copy_changes_its_extension_drafts_unasked() {
             "Write",
             json!({"file_path": ".ovra/extensions/../servers.json"}),
         ),
-        // A shell's expansion may too.
+        // A shell word may expand to anything (`$'\x2e'`, `` `..` ``):
+        // only the file tools write drafts unasked.
+        ("Bash", bash("mkdir -p .ovra/extensions/firebase/bin")),
+        (
+            "Bash",
+            bash("echo hi > .ovra/extensions/$'\\x2e\\x2e'/servers.json"),
+        ),
+        (
+            "Bash",
+            bash("echo hi > .ovra/extensions/a/`printf ..`/../servers.json"),
+        ),
         ("Bash", bash("echo hi > .ovra/extensions/$X")),
         (
             "Bash",

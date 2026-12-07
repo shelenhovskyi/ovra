@@ -505,8 +505,9 @@ agent builds and tests the extension; it works without restarting Ovra.
   bubblewrap mounts it writable over the read-only `.ovra`, Seatbelt
   allows writes under it, the Windows sandbox grants Modify on it. Names
   protected anywhere (`CLAUDE.md`, `.claude`, `.git`, ...) stay
-  read-only inside it. Without the sandbox, Full access and Auto change
-  the same files there unasked; the rest of `.ovra` still asks. The
+  read-only inside it. Without the sandbox, Full access and Auto let
+  the file tools (Write, Edit) change the same files there unasked; a
+  shell command there and the rest of `.ovra` still ask. The
   project's own folder, a direct session and a research session get no
   such folder; a missing one is made, one that is a link is refused.
 - `ext_check {folder}` runs the manifest checks of Add and answers the
