@@ -592,10 +592,12 @@ function pageKeydown(event: KeyboardEvent): void {
     flex-shrink: 0;
   }
   .top > .where {
-    flex-shrink: 1;
+    flex-shrink: 100;
   }
-  .head {
-    flex: none;
+  /* Past a cut place, a long question wraps under itself rather than push the button out. */
+  .top > .head {
+    flex: 0 1 auto;
+    min-width: 0;
     font-weight: 600;
   }
   .head.waits {
