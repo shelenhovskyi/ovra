@@ -941,7 +941,8 @@ export function focus(): void {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    margin-top: var(--sp-4);
+    /* In the conversation's column, as its lines are, hairline included. */
+    margin: var(--sp-4) var(--centre-inset) 0;
     padding-top: var(--sp-3);
     border-top: 1px solid var(--separator);
   }

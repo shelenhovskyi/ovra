@@ -28,6 +28,12 @@ test("an agent's questions wait on the Coordinator page, one row each, and Send 
   const rows = questions.locator("button[data-row]");
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText("Switch to SF Symbols");
+  // What waits keeps to the conversation's column, as its lines do.
+  const edges = await coordinator.evaluate((main) => {
+    const left = (sel: string) => main.querySelector(sel)?.getBoundingClientRect().left ?? -1;
+    return [left("[data-testid=coordinator-waits]"), left(".talk p:not(.visually-hidden)")].map(Math.round);
+  });
+  expect(edges[0]).toBe(edges[1]);
   await rows.first().click();
   await expect(questions.getByRole("radio", { name: /Redraw at @3x/ })).toContainText("needs the designer's files");
   await questions.getByRole("radio", { name: /Redraw at @3x/ }).click();
