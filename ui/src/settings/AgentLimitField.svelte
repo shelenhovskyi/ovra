@@ -84,6 +84,26 @@ async function save(input: HTMLInputElement): Promise<void> {
 {/if}
 
 <style>
+  /* Its name and line on the left, the field at the end: here, not only in
+     Settings' rows, as the Coordinator's setup page shows it too. */
+  .limit {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 var(--sp-4);
+  }
+  .text {
+    display: flex;
+    flex-direction: column;
+  }
+  .hint {
+    font: var(--t-caption);
+    color: var(--text-2);
+  }
+  .limit > .error {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
   /* A field as in the other panes: a grey capsule, no browser border. */
   input {
     box-sizing: border-box;

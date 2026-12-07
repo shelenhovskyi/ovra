@@ -94,8 +94,19 @@ function lines(text: string): string[] {
     flex-direction: column;
     gap: var(--sp-1);
   }
+  /* A field as in the other panes: a grey box, no browser border. */
   .done textarea {
+    padding: var(--sp-2) var(--sp-3);
+    color: var(--text);
+    background: var(--s3);
+    border: 0;
+    border-radius: var(--r-control);
     resize: vertical;
+  }
+  @media (forced-colors: active) {
+    .done textarea {
+      border: 1px solid ButtonText;
+    }
   }
   .mrow {
     display: grid;
