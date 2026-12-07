@@ -8,15 +8,16 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::sync::Arc;
+use std::time::Instant;
 
-use ovra_core::services::LoopbackGrant;
+use ovra_core::services::{LoopbackGrant, NetReporter};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::watch;
 use tokio::time::timeout;
 
 use super::{
-    DIAL_TIMEOUT, HEAD_TIMEOUT, IDLE_TIMEOUT, Request, SessionNet, one_request, read_head, relay,
-    relay_one_way, respond,
+    DIAL_TIMEOUT, HEAD_TIMEOUT, IDLE_TIMEOUT, Request, SessionNet, Tally, one_request, read_head,
+    record, relay, relay_one_way, respond,
 };
 use crate::dial::Stream;
 
@@ -136,7 +137,7 @@ pub(super) async fn serve(
     };
     // A revoked or replaced grant ends what it opened.
     tokio::select! {
-        result = exchange(client, server, &request, &rest) => result,
+        result = exchange(client, server, &request, &rest, &session.reporter) => result,
         () = stale(&mut watch, &grant) => Ok(()),
     }
 }
@@ -146,10 +147,20 @@ async fn exchange(
     mut server: impl Stream,
     request: &Request,
     rest: &[u8],
+    reporter: &NetReporter,
 ) -> io::Result<()> {
     if !request.websocket {
+        let started = Instant::now();
         let head = request.head(None, false);
-        return one_request(client, server, &head, rest, request.body).await;
+        let (up, down) = (Tally::default(), Tally::default());
+        up.add(&head);
+        let result = one_request(client, server, &head, rest, request.body, [&up, &down]).await;
+        let mut done = record(request, started);
+        done.sent = Some(up.bytes());
+        done.received = Some(down.bytes());
+        done.status = down.status();
+        reporter.passed(done);
+        return result;
     }
     server.write_all(&request.head(None, true)).await?;
     // Only a `101` opens the relay, so no second request passes unchecked.
@@ -167,7 +178,8 @@ async fn exchange(
         && response.code == Some(101);
     if switched {
         server.write_all(rest).await?;
-        return relay(client, &mut server, IDLE_TIMEOUT).await;
+        let (up, down) = (Tally::default(), Tally::default());
+        return relay(client, &mut server, IDLE_TIMEOUT, [&up, &down]).await;
     }
     // Refused: the answer goes back, and the client's next bytes (its close
     // or a second request) end the connection.

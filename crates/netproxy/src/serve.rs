@@ -7,12 +7,12 @@ pub(crate) use loopback::{Grants, grants};
 
 use std::io;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ovra_core::netproxy::is_reachable;
-use ovra_core::services::NetReporter;
+use ovra_core::services::{NetRecord, NetReporter};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::watch;
 use tokio::time::timeout;
@@ -189,6 +189,7 @@ async fn handle(client: &mut impl Stream, shared: &Shared, session: &SessionNet)
             secrets.push(secret);
         }
     }
+    let started = Instant::now();
     let opened = open(&request, shared, session).await;
     let (mut server, early) = match opened {
         Ok(opened) => opened,
@@ -196,7 +197,12 @@ async fn handle(client: &mut impl Stream, shared: &Shared, session: &SessionNet)
             session.reporter.refused(&request.name(), &why);
             return respond(client, 403, &why).await;
         }
-        Err(Problem::Failed(why)) => return respond(client, 502, &why).await,
+        Err(Problem::Failed(why)) => {
+            let mut failed = record(&request, started);
+            failed.error = Some(why.clone());
+            session.reporter.passed(failed);
+            return respond(client, 502, &why).await;
+        }
     };
     // Without consent the agent's own header goes as it is: a placeholder
     // at most, never a key.
@@ -211,19 +217,99 @@ async fn handle(client: &mut impl Stream, shared: &Shared, session: &SessionNet)
             .await?;
         let (host, port) = (request.host.as_str(), request.port);
         let reporter = &session.reporter;
-        return crate::inject::serve(client, server, host, port, secrets, bound, reporter).await;
+        let served =
+            crate::inject::serve(client, server, host, port, secrets, bound, reporter).await;
+        session.reporter.passed(record(&request, started));
+        return served;
     }
-    if request.connect {
+    let (up, down) = (Tally::default(), Tally::default());
+    let result = if request.connect {
         client
             .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
             .await?;
         client.write_all(&early).await?;
         server.write_all(&rest).await?;
-        return relay(client, &mut server, IDLE_TIMEOUT).await;
+        relay(client, &mut server, IDLE_TIMEOUT, [&up, &down]).await
+    } else {
+        let upstream = shared.upstream.server(&request.host, false);
+        let head = request.head(upstream, false);
+        up.add(&head);
+        up.add(
+            &rest[..rest
+                .len()
+                .min(usize::try_from(request.body).unwrap_or(usize::MAX))],
+        );
+        one_request(client, server, &head, &rest, request.body, [&up, &down]).await
+    };
+    let mut done = record(&request, started);
+    done.sent = Some(up.bytes());
+    done.received = Some(down.bytes());
+    if !request.connect {
+        done.status = down.status();
     }
-    let upstream = shared.upstream.server(&request.host, false);
-    let head = request.head(upstream, false);
-    one_request(client, server, &head, &rest, request.body).await
+    session.reporter.passed(done);
+    result
+}
+
+/// What the Network tab shows of `request`: a tunnel by its host and port
+/// alone, plain HTTP with its method and path.
+fn record(request: &Request, started: Instant) -> NetRecord {
+    let plain = !request.connect;
+    let path = || {
+        let target = request.target.as_str();
+        let after = target.split_once("://").map_or(target, |(_, rest)| rest);
+        match (target.starts_with('/'), after.find('/')) {
+            (true, _) => target.to_owned(),
+            (false, Some(at)) => after[at..].to_owned(),
+            (false, None) => "/".to_owned(),
+        }
+    };
+    NetRecord {
+        method: plain.then(|| request.method.clone()),
+        host: request.host.clone(),
+        port: request.port,
+        path: plain.then(path),
+        ms: Some(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)),
+        ..NetRecord::default()
+    }
+}
+
+/// Bytes that passed one way, and the first of them: an answer's status
+/// line.
+#[derive(Default)]
+pub(crate) struct Tally {
+    bytes: AtomicU64,
+    first: std::sync::Mutex<Vec<u8>>,
+}
+
+/// Bytes kept of a stream's start, enough for `HTTP/1.1 200`.
+const FIRST_BYTES: usize = 16;
+
+impl Tally {
+    fn add(&self, bytes: &[u8]) {
+        self.bytes.fetch_add(bytes.len() as u64, Ordering::Relaxed);
+        let mut first = self
+            .first
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let room = FIRST_BYTES.saturating_sub(first.len());
+        first.extend_from_slice(&bytes[..bytes.len().min(room)]);
+    }
+
+    fn bytes(&self) -> u64 {
+        self.bytes.load(Ordering::Relaxed)
+    }
+
+    /// The status of an HTTP answer that started this way.
+    fn status(&self) -> Option<u16> {
+        let first = self
+            .first
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let line = std::str::from_utf8(&first).ok()?;
+        let rest = line.strip_prefix("HTTP/1.")?;
+        rest.get(2..5)?.parse().ok()
+    }
 }
 
 /// Whether the target is an endpoint the user configured on this machine
@@ -246,6 +332,7 @@ async fn one_request(
     head: &[u8],
     rest: &[u8],
     body: u64,
+    [up, down]: [&Tally; 2],
 ) -> io::Result<()> {
     server.write_all(head).await?;
     let first = rest.len().min(usize::try_from(body).unwrap_or(usize::MAX));
@@ -259,8 +346,8 @@ async fn one_request(
     // half-closed request.
     let both = async {
         tokio::try_join!(
-            pump(&mut body_in, &mut to_server, &moved, false),
-            pump(&mut from_server, &mut to_client, &moved, true),
+            pump(&mut body_in, &mut to_server, &moved, false, Some(up)),
+            pump(&mut from_server, &mut to_client, &moved, true, Some(down)),
         )
     };
     tokio::select! {
@@ -281,14 +368,19 @@ pub(crate) async fn idle(moved: &AtomicBool, period: Duration) {
 
 /// Passes bytes both ways until either side closes or nothing moves for
 /// `idle`.
-async fn relay(a: &mut impl Stream, b: &mut impl Stream, period: Duration) -> io::Result<()> {
+async fn relay(
+    a: &mut impl Stream,
+    b: &mut impl Stream,
+    period: Duration,
+    [a_to_b, b_to_a]: [&Tally; 2],
+) -> io::Result<()> {
     let (mut a_read, mut a_write) = tokio::io::split(a);
     let (mut b_read, mut b_write) = tokio::io::split(b);
     let moved = AtomicBool::new(false);
     let both = async {
         tokio::try_join!(
-            pump(&mut a_read, &mut b_write, &moved, true),
-            pump(&mut b_read, &mut a_write, &moved, true)
+            pump(&mut a_read, &mut b_write, &moved, true, Some(a_to_b)),
+            pump(&mut b_read, &mut a_write, &moved, true, Some(b_to_a))
         )
     };
     tokio::select! {
@@ -306,7 +398,7 @@ pub(crate) async fn relay_one_way(
 ) -> io::Result<()> {
     let moved = AtomicBool::new(false);
     tokio::select! {
-        result = pump(from, to, &moved, true) => result,
+        result = pump(from, to, &moved, true, None) => result,
         () = idle(&moved, period) => Ok(()),
     }
 }
@@ -316,6 +408,7 @@ async fn pump(
     to: &mut (impl tokio::io::AsyncWrite + Unpin),
     moved: &AtomicBool,
     shutdown: bool,
+    tally: Option<&Tally>,
 ) -> io::Result<()> {
     let mut buf = vec![0u8; 16 * 1024];
     loop {
@@ -327,6 +420,9 @@ async fn pump(
             return Ok(());
         }
         to.write_all(&buf[..n]).await?;
+        if let Some(tally) = tally {
+            tally.add(&buf[..n]);
+        }
         moved.store(true, Ordering::Relaxed);
     }
 }

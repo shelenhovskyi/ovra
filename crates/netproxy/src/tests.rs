@@ -1199,3 +1199,59 @@ async fn an_extensions_proxy_starts_with_its_hosts_and_no_secrets() {
     proxies.stop(&session);
     assert!(UnixStream::connect(&started.address).await.is_err());
 }
+
+#[tokio::test]
+async fn what_passes_is_reported_plain_http_in_full_and_tunnels_by_host() {
+    let mut p = proxy(web(), rules(&[("crates.io", None)]), Upstream::default());
+    let seen: Arc<Mutex<Vec<ovra_core::services::NetRecord>>> = Arc::default();
+    let into = seen.clone();
+    let reporter = p
+        .net
+        .reporter
+        .clone()
+        .watch_passed(move |r| lock(&into).push(r.clone()));
+    p.net = Arc::new(SessionNet {
+        rules: RwLock::new(rules(&[("crates.io", None)])),
+        reporter,
+        bound: None,
+        grants: tokio::sync::watch::Sender::new(Arc::default()),
+        tunnels_only: false,
+    });
+    let (head, mut plain) = p.ask("GET http://crates.io/api?q=1 HTTP/1.1\r\n\r\n").await;
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    let _ = plain.read_to_string(&mut String::new()).await;
+    let (_, mut tunnel) = p.ask("CONNECT crates.io:443 HTTP/1.1\r\n\r\n").await;
+    assert_eq!(roundtrip(&mut tunnel).await, "hello");
+    drop(tunnel);
+    let (head, _) = p.ask("CONNECT evil.example:443 HTTP/1.1\r\n\r\n").await;
+    assert!(head.starts_with("HTTP/1.1 403"), "{head}");
+    while lock(&seen).len() < 2 {
+        tokio::task::yield_now().await;
+    }
+    let seen = lock(&seen).clone();
+    let get = &seen[0];
+    assert_eq!(
+        (
+            get.method.as_deref(),
+            get.host.as_str(),
+            get.port,
+            get.path.as_deref(),
+            get.status
+        ),
+        (Some("GET"), "crates.io", 80, Some("/api?q=1"), Some(200))
+    );
+    assert!(get.received.is_some_and(|n| n > 0));
+    let tunnel = &seen[1];
+    assert_eq!(
+        (
+            tunnel.method.as_deref(),
+            tunnel.host.as_str(),
+            tunnel.port,
+            tunnel.status
+        ),
+        (None, "crates.io", 443, None)
+    );
+    assert_eq!((tunnel.sent, tunnel.received), (Some(5), Some(5)));
+    // A refusal is reported as one, not as passed.
+    assert_eq!(p.refused().len(), 1);
+}

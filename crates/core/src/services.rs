@@ -1498,6 +1498,17 @@ pub struct NetReporter {
     limit: Arc<std::sync::Mutex<RefusalWindow>>,
     /// Whether the person lets the session use a key; `None` refuses.
     consent: Option<KeyConsent>,
+    /// Where passed requests go besides the core: tests of netproxies.
+    watch: Option<PassedWatch>,
+}
+
+#[derive(Clone)]
+struct PassedWatch(Arc<dyn Fn(&NetRecord) + Send + Sync>);
+
+impl Debug for PassedWatch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PassedWatch")
+    }
 }
 
 /// Asks whether a session may use a key, by the project's `UseKey` rules
@@ -1548,7 +1559,15 @@ impl NetReporter {
                 left_out: 0,
             })),
             consent: None,
+            watch: None,
         }
+    }
+
+    /// Also hands each passed request to `watch`, for tests of netproxies
+    /// that have no core behind the reporter.
+    pub fn watch_passed(mut self, watch: impl Fn(&NetRecord) + Send + Sync + 'static) -> Self {
+        self.watch = Some(PassedWatch(Arc::new(watch)));
+        self
     }
 
     /// Who decides whether the session may use a key.
@@ -1595,6 +1614,9 @@ impl NetReporter {
     /// The proxy let a request through and it ended: kept for the task's
     /// Network tab, in memory only.
     pub fn passed(&self, record: NetRecord) {
+        if let Some(watch) = &self.watch {
+            (watch.0)(&record);
+        }
         if let Some(core) = self.core.as_ref().and_then(|c| c.upgrade()) {
             core.net().record(&self.project, &self.session, record);
         }

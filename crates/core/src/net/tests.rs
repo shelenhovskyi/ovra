@@ -93,3 +93,26 @@ fn a_session_keeps_its_latest_requests() {
     assert_eq!(page.requests[0].id, 6);
     assert_eq!(net.page(&owners, None).requests.len(), LAST);
 }
+
+#[test]
+fn a_netproxys_reporter_hands_passed_requests_and_refusals_to_the_core() {
+    let core = Core::new("test");
+    let (p, s) = (ProjectId("p".into()), SessionId("s".into()));
+    let reporter = crate::services::NetReporter::new(p.clone(), s.clone(), core.sink())
+        .with_core(Some(core.downgrade()));
+    reporter.passed(record("a.test", Some(200)));
+    reporter.refused("evil.example:443", "not on the list");
+    let page = core.net().page(&Owners::all_of(&p), Some(0));
+    let rows: Vec<(&str, u16, Option<&str>)> = page
+        .requests
+        .iter()
+        .map(|r| (r.host.as_str(), r.port, r.error.as_deref()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("a.test", 80, None),
+            ("evil.example", 443, Some("not on the list"))
+        ]
+    );
+}
