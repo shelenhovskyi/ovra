@@ -459,6 +459,65 @@ async fn a_task_goes_on_when_its_part_ends_the_turn_it_asked_for_review_in() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_part_that_seems_stuck_is_named_to_its_lead() {
+    let agent = Arc::new(
+        ScriptedAgent::new(Vec::new())
+            .for_role(
+                ToolRole::Coordinator,
+                vec![
+                    vec![Step::Say("A part is on it.")],
+                    vec![Step::Say("I look.")],
+                ],
+            )
+            .for_role(ToolRole::Worker, vec![vec![Step::Partial("Still reading")]]),
+    );
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent)
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut rx = core.subscribe();
+    ok(
+        &core,
+        json!({"method": "orchestration.start", "params": {
+            "project": "p1", "prompt": "Read the file", "from_coordinator": true}}),
+    )
+    .await;
+    until(&mut rx, "s1", AgentStatus::Idle).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = core.spawn_agent(&boss, "reader", "Read a.rs.", false).await;
+    assert!(worker.is_ok(), "{worker:?}");
+    until(&mut rx, "s2", AgentStatus::Working).await;
+    let hint = crate::protocol::agents::Stuck::Failing { times: 5 };
+    crate::orchestration::on_stuck(&core, &SessionId("s2".into()), &hint);
+    // The lead itself is no part: nothing to tell.
+    crate::orchestration::on_stuck(&core, &SessionId("s1".into()), &hint);
+    until(&mut rx, "s1", AgentStatus::Idle).await;
+    let notes: Vec<String> = transcript(&core, "s1")
+        .await
+        .into_iter()
+        .filter_map(|m| match m {
+            AgentMessage::UserText { text, .. } if text.contains("tool calls fail") => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(
+        notes[0].starts_with("Ovra: Worker reader had its last 5 tool calls fail. Read its output"),
+        "{}",
+        notes[0]
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_part_s_turn_that_only_ovra_started_tells_its_lead_nothing() {
     // Otherwise a lead and its part would wake each other in turn.
     let agent = Arc::new(

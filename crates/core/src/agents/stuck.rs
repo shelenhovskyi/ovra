@@ -203,12 +203,18 @@ async fn watch(core: WeakCore) {
             return;
         };
         let sessions = core.sessions();
+        // Told once the flag is let go: telling a lead may wake it, and
+        // waking takes the flag.
+        let mut hints = Vec::new();
         let next = {
             // Under the flag `wake` takes, so a session that starts working
             // now either is seen here or starts a new watch.
             let mut running = super::lock(&sessions.silence_watch);
             let (changed, next) = sessions.silence(Instant::now());
             for (session, stuck) in changed {
+                if let Some(hint) = &stuck {
+                    hints.push((session.clone(), hint.clone()));
+                }
                 core.sink().emit(AgentsEvent::Stuck { session, stuck });
             }
             if next.is_none() {
@@ -217,6 +223,9 @@ async fn watch(core: WeakCore) {
             }
             next
         };
+        for (session, hint) in hints {
+            crate::orchestration::on_stuck(&core, &session, &hint);
+        }
         drop(core);
         if let Some(next) = next {
             tokio::time::sleep_until(next).await;

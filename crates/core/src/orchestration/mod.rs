@@ -371,6 +371,28 @@ pub(crate) fn relaunch_failed(core: &Core, session: &SessionId) {
     tasks::tell_coordinator(core, session, "stopped");
 }
 
+/// A part of a task looks stuck (`agents/stuck.rs`): its lead hears it
+/// once per new hint, so it can redirect or stop the part before the
+/// person ever has to (`docs/specs/coordinator-smarter.md`, S7).
+pub(crate) fn on_stuck(core: &Core, session: &SessionId, stuck: &crate::protocol::agents::Stuck) {
+    use crate::protocol::agents::Stuck;
+    let what = match stuck {
+        Stuck::Repeating { name, times, .. } => format!(
+            "seems stuck: it made the same {} call {times} times with the same result",
+            crate::untrusted::untrusted("agent", name)
+        ),
+        Stuck::Failing { times } => format!("had its last {times} tool calls fail"),
+        Stuck::Silent { minutes } => {
+            format!("has shown nothing for {minutes} minutes while it works")
+        }
+    };
+    tasks::tell_coordinator(
+        core,
+        session,
+        &format!("{what}. Read its output, then send it another way or stop it"),
+    );
+}
+
 pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) {
     let Ok(project) = core.sessions().find(session, |s| s.info().project) else {
         return;

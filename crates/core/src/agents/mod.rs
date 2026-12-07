@@ -2132,6 +2132,9 @@ impl AgentHost {
     }
 
     fn stuck(&self, stuck: Option<crate::protocol::agents::Stuck>) {
+        if let (Some(hint), Some(core)) = (&stuck, self.sessions.core()) {
+            crate::orchestration::on_stuck(&core, &self.session, hint);
+        }
         self.sink.emit(AgentsEvent::Stuck {
             session: self.session.clone(),
             stuck,
