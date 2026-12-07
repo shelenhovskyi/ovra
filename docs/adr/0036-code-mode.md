@@ -59,5 +59,5 @@ other call that would put a card to the person is
 refused when it comes to that (`code::from_code`, checked in
 `AgentHost::ask_person_by`), so a script never waits for the person and
 never gets more than the agent's own call would unasked; only a
-browser click that leads to a new origin can still wait up to 20 s for
-the browser's own card.
+navigation a page starts itself (a click, a redirect, a script, a frame)
+to a new origin can still wait up to 20 s for the browser's own card.

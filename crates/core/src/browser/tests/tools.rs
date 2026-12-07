@@ -341,6 +341,52 @@ async fn a_script_asks_the_person_first_only_where_they_typed() {
 }
 
 #[tokio::test]
+async fn a_scripts_call_puts_no_card_for_a_typed_page_or_a_new_origin() {
+    let f = fx(true).await;
+    ready_web(&f).await;
+    let me = caller("s1");
+    let page = open(&f.core, "http://localhost:5173/").await;
+    let page = page.unwrap_or_else(|e| panic!("{e}")).id;
+    let key = json!({"kind": "key_down", "key": "a", "code": "KeyA", "text": "a", "modifiers": 0});
+    let input = json!({"method": "browser.input", "params": {"page": page, "event": key}});
+    ok(&f.core, input).await;
+    let mut rx = f.core.subscribe();
+    // Where the person typed, a script's eval is refused, not asked.
+    let (ran, waits) = crate::code::as_script_call(
+        me.session.clone(),
+        f.core.browser_eval(&me, &page, "return 1".into()),
+    )
+    .await;
+    assert_eq!(
+        (ran.err().map(|e| e.code), waits),
+        (Some(ErrorCode::Forbidden), true)
+    );
+    // A navigation to an origin nobody answered for is refused before it starts.
+    let away = PageAction::Navigate {
+        url: "https://example.com/".into(),
+    };
+    let (moved, waits) =
+        crate::code::as_script_call(me.session.clone(), f.core.browser_act(&me, &page, away)).await;
+    assert_eq!(
+        (moved.err().map(|e| e.code), waits),
+        (Some(ErrorCode::Forbidden), true)
+    );
+    while let Ok(event) = rx.try_recv() {
+        assert!(
+            !matches!(
+                event,
+                crate::protocol::Event::Browser(
+                    crate::protocol::browser::BrowserEvent::NavigationAsked { .. }
+                )
+            ),
+            "{event:?}"
+        );
+    }
+    let scripts = f.browser.page(&page).map(|p| p.scripts);
+    assert_eq!(scripts, Some(Vec::new()));
+}
+
+#[tokio::test]
 async fn once_allowed_scripts_run_where_the_person_typed_without_asking_again() {
     let f = fx(true).await;
     ready_web(&f).await;

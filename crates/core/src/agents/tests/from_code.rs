@@ -150,6 +150,7 @@ async fn tools_that_wait_for_the_person_or_end_the_turn_are_not_given_to_code() 
     let fx = fx().await;
     for name in [
         "ask",
+        "propose_agreement",
         "push",
         "request_review",
         "request_settings_change",

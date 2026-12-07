@@ -522,8 +522,8 @@ impl crate::services::CodeHost for ReadsRemote {
     }
 }
 
-#[tokio::test]
-async fn a_scripts_read_that_would_ask_is_refused_and_the_agents_own_still_asks() {
+/// A core that runs scripts, and a direct worker of `p1` with Ovra's tools.
+async fn scripted() -> (Core, ToolCaller) {
     let dbs = Arc::new(FakeDatabases::local_and_remote());
     let core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
@@ -549,6 +549,12 @@ async fn a_scripts_read_that_would_ask_is_refused_and_the_agents_own_still_asks(
         });
     });
     assert!(launched.is_ok());
+    (core, me)
+}
+
+#[tokio::test]
+async fn a_scripts_read_that_would_ask_is_refused_and_the_agents_own_still_asks() {
+    let (core, me) = scripted().await;
     let mut rx = core.subscribe();
     let host = ReadsRemote {
         core: core.clone(),
@@ -573,4 +579,40 @@ async fn a_scripts_read_that_would_ask_is_refused_and_the_agents_own_still_asks(
         answer(&core, &mut rx, super::REMOTE_DB, "allow", 1),
     );
     assert_eq!((allowed.is_ok(), asked), (true, 1));
+}
+
+#[tokio::test]
+async fn a_scripts_read_does_not_wait_behind_the_agents_card() {
+    let (core, me) = scripted().await;
+    let mut rx = core.subscribe();
+    // The agent's own read shows its card and holds the database's gate.
+    let mut own = Box::pin(core.db_query(&me, remote(), "select 1", 10));
+    let polled = std::future::poll_fn(|cx| std::task::Poll::Ready(own.as_mut().poll(cx))).await;
+    assert!(polled.is_pending());
+    let host = ReadsRemote {
+        core: core.clone(),
+        me: me.clone(),
+    };
+    let run = core
+        .run_code(&me, "db_query {}", &["db_query".to_owned()], &host)
+        .await;
+    assert_eq!(
+        run.result,
+        Err(format!("ToolError: {}", crate::code::NEEDS_THE_PERSON))
+    );
+    let mut cards = Vec::new();
+    while let Ok(event) = rx.try_recv() {
+        if let Event::Permissions(PermissionsEvent::Requested(r)) = event {
+            cards.push(r.id);
+        }
+    }
+    assert_eq!(cards.len(), 1);
+    let answered = call(
+        &core,
+        json!({"method": "permissions.answer", "params": {
+            "id": cards[0], "decision": "allow", "always": false}}),
+    )
+    .await;
+    assert!(answered.is_ok());
+    assert!(own.await.is_ok());
 }

@@ -60,9 +60,9 @@ Ovra and is refused.
   as before), and a script's call does not wait behind a card another
   call is showing. The browser refuses a script's `browser_open` or
   `browser_navigate` to an origin the person has not answered for, and a
-  script on a page the person typed into; a click that leads to a new
-  origin still shows its card and waits up to 20 s, then is refused as
-  unanswered. Work a call hands to its own tasks (a long run's process
+  script on a page the person typed into; a navigation the page starts
+  itself (a click, a redirect, a script, a frame) to a new origin still
+  shows its card and waits up to 20 s, then is refused as unanswered. Work a call hands to its own tasks (a long run's process
   asking for a key later) asks as usual.
 - Images (screenshots) a call returns are kept and sent with the result;
   the script sees a short placeholder for each.
