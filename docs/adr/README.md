@@ -42,3 +42,5 @@ layout of `docs/specs/redesign-board.md`):
   person's own `claude --cloud` (accepted).
 - [0036](0036-code-mode.md) Code mode: agent scripts call Ovra's tools
   through Monty (accepted).
+- [0037](0037-notes-by-subject-and-lessons.md) Notes by subject, and
+  lessons the person keeps (accepted).
