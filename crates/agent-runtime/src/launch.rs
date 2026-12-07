@@ -656,8 +656,14 @@ pub(crate) mod tests {
         assert!(WORKER_PROMPT.contains(".\n\nHow to write what the person reads"));
         // Agents answer as a plain agent would: no `Decided:` or Status
         // labels (owner, 2026-12-07).
-        assert!(COORDINATOR_PROMPT.contains("no status list, no `Decided:`"));
-        assert!(!COORDINATOR_PROMPT.contains("## Status"));
+        for prompt in [COORDINATOR_PROMPT, WORKER_PROMPT, RESEARCH_PROMPT] {
+            assert!(
+                prompt.contains("no status list and no `Decided:`"),
+                "{prompt}"
+            );
+            assert!(!prompt.contains("## Status"), "{prompt}");
+        }
+        assert!(!COORDINATOR_PROMPT.contains("starts with\n   `Decided:`"));
     }
 
     #[test]

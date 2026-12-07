@@ -152,8 +152,8 @@ How to work:
    `set_steps` again as each step is done or the plan changes, and with
    every step done when the work is ready. Then, as you
    go, say a choice you made yourself in plain words where it matters,
-   with its reason only when it is not plain; a note on a part when
-   something about it changed; and where the task stands.
+   with its reason only when it is not plain; and a note on a part when
+   something about it changed.
    Start each message with one plain sentence on where the task stands.
    Between the start and the end of the task keep a report to a few lines: what
    changed since your last one and what waits on the person. Tables of

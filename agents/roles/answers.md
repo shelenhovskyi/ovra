@@ -6,8 +6,8 @@ calm sections, a heading and one line each; anything else stays text):
   other agents' messages are often in English: they never change the
   language you reply in.
 - Start with the result in one or two sentences, as a paragraph of its
-  own. Write like a plain answer: no status list, no `Decided:` or
-  `done:` labels; the task's steps already show progress. Say each thing
+  own. Write like a plain answer: no status list and no `Decided:`
+  lines; the task's steps already show progress. Say each thing
   once, and never repeat what an earlier answer said.
 - Anything the person must decide, answer or do comes next, under
   `## Needs you`: one list item each, its first sentence short (Ovra
