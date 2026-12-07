@@ -7,7 +7,9 @@
 // as cut off from Ovra. A task's page also offers Point at: the person clicks
 // an element of the page and its place goes into the task's reply box. The
 // page's own script of Ovra's (`crates/servers/src/pages/live.js`) answers
-// only through `postMessage`, to this frame alone.
+// only through `postMessage`, to this frame alone, and only what was asked.
+// A task's page under a sandbox runs no script (`scripts` false): it stays
+// in this frame, in the app alone, whose CSP keeps it on this computer.
 import { browserPicks } from "../browser/picks.svelte";
 import type { SessionId } from "../lib/protocol";
 import { useOvra } from "../shell/context";
@@ -18,6 +20,7 @@ let {
   url,
   session = null,
   page = null,
+  scripts = true,
 }: {
   name: string;
   url: string;
@@ -25,6 +28,8 @@ let {
   session?: SessionId | null;
   /** The page's path in the project, for the words that go to the reply box. */
   page?: string | null;
+  /** Whether the page's scripts run; without them, no Point at and nowhere but this frame. */
+  scripts?: boolean;
 } = $props();
 
 const { transport } = useOvra();
@@ -65,7 +70,8 @@ $effect(() => {
   const listen = (event: MessageEvent) => {
     if (!frame || event.source !== frame.contentWindow || event.origin !== origin) return;
     const data: unknown = event.data;
-    if (typeof data !== "object" || data === null || !("ovra" in data)) return;
+    // Heard only while the person points: a page cannot fill the reply box by itself.
+    if (!pointing || typeof data !== "object" || data === null || !("ovra" in data)) return;
     pointing = false;
     if (data.ovra === "picked" && session && "pick" in data && typeof data.pick === "object" && data.pick) {
       picks.ask(session, pointedWords(page ?? url, data.pick));
@@ -79,7 +85,7 @@ $effect(() => {
 <div class="host" data-testid="host-frame">
   <div class="bar">
     <span class="url" title={url}>{url}</span>
-    {#if session}
+    {#if session && scripts}
       <button
         type="button"
         class="btn quiet sm"
@@ -89,21 +95,28 @@ $effect(() => {
       >
     {/if}
     <button type="button" class="btn quiet sm" onclick={reload}>Reload</button>
-    {#if transport.openPreview}
-      <button type="button" class="btn quiet sm" onclick={() => void openWindow()}>New window</button>
+    {#if scripts}
+      {#if transport.openPreview}
+        <button type="button" class="btn quiet sm" onclick={() => void openWindow()}>New window</button>
+      {/if}
+      <button type="button" class="btn quiet sm" onclick={() => void openOutside()}>Open in browser</button>
     {/if}
-    <button type="button" class="btn quiet sm" onclick={() => void openOutside()}>Open in browser</button>
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if !scripts && !transport.openPreview}
+    <!-- In a browser tab nothing keeps the frame on this computer: under a sandbox the page shows in the app only. -->
+    <p class="error">While agents run in a sandbox, their pages show in the Ovra app only.</p>
+  {:else}
   <iframe
     bind:this={frame}
     src={url}
     title="{name} preview"
-    sandbox="allow-scripts allow-forms allow-same-origin"
+    sandbox={scripts ? "allow-scripts allow-forms allow-same-origin" : ""}
     allow="fullscreen"
     referrerpolicy="no-referrer"
     onload={() => (pointing = false)}
   ></iframe>
+  {/if}
 </div>
 
 <style>

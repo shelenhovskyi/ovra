@@ -11,7 +11,7 @@ import { PROJECT, pageWish, takePage } from "./preview-wish.svelte";
 let { project, children }: { project: ProjectId; children: Snippet } = $props();
 
 const { transport } = useOvra();
-let page = $state<{ path: string; url: string } | null>(null);
+let page = $state<{ path: string; url: string; scripts: boolean } | null>(null);
 let error = $state<string | null>(null);
 
 $effect(() => {
@@ -26,7 +26,7 @@ async function show(path: string): Promise<void> {
   error = null;
   try {
     const answer = await transport.call({ method: "servers.page", params: { project, work_dir: null, path } });
-    page = { path, url: answer.data.url };
+    page = { path, ...answer.data };
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
   }
@@ -37,7 +37,7 @@ async function show(path: string): Promise<void> {
 {#if page}
   <div class="page" data-testid="project-page">
     <button type="button" class="btn quiet sm" onclick={() => (page = null)}>Back</button>
-    {#key page.url}<HostFrame name={page.path} url={page.url} />{/key}
+    {#key page.url}<HostFrame name={page.path} url={page.url} scripts={page.scripts} />{/key}
   </div>
 {:else}
   {@render children()}

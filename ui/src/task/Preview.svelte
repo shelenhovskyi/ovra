@@ -40,7 +40,7 @@ let chosen = $state<PageId | null>(null);
 let framed = $state<string | null>(null);
 let error = $state<string | null>(null);
 /** The task's own page shown, at its address. */
-let sitePage = $state<(TaskPage & { url: string }) | null>(null);
+let sitePage = $state<(TaskPage & { url: string; scripts: boolean }) | null>(null);
 
 const pages = $derived(browsers.of(session.id));
 const page = $derived(pages.find((p) => p.id === chosen) ?? pages[0] ?? null);
@@ -88,7 +88,7 @@ async function showPage(page: TaskPage): Promise<void> {
       params: { project: session.project, work_dir: page.work_dir, path: page.path },
     });
     framed = null;
-    sitePage = { ...page, url: answer.data.url };
+    sitePage = { ...page, ...answer.data };
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
   }
@@ -164,7 +164,13 @@ async function show(server: ServerInfo): Promise<void> {
   {/if}
   {#if error ?? links.error}<p class="error" role="alert">{error ?? links.error}</p>{/if}
   {#if sitePage}
-    {#key sitePage.url}<HostFrame name={sitePage.path} url={sitePage.url} session={session.id} page={sitePage.path} />{/key}
+    {#key sitePage.url}<HostFrame
+        name={sitePage.path}
+        url={sitePage.url}
+        session={session.id}
+        page={sitePage.path}
+        scripts={sitePage.scripts}
+      />{/key}
   {:else if frame?.host_url}
     {#key frame.id}<HostFrame name={frame.name} url={frame.host_url} />{/key}
   {:else if page}

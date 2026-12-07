@@ -168,7 +168,7 @@ pub enum ServersRequest {
     /// A page of a work dir for Preview, without a dev server: `path`
     /// relative to it, an `.html` or `.htm` file outside hidden folders,
     /// served read only with the work dir's other files. Answers
-    /// `servers.opened` with its address.
+    /// `servers.page`.
     #[serde(rename = "servers.page")]
     Page {
         project: ProjectId,
@@ -195,6 +195,10 @@ pub enum ServersResponse {
     Logs(LogPage),
     #[serde(rename = "servers.opened")]
     Opened { url: String },
+    /// A page's address, and whether its scripts run: not where an agent
+    /// of the project runs in a sandbox, as a script could get past it.
+    #[serde(rename = "servers.page")]
+    Page { url: String, scripts: bool },
     /// What would run without a sandbox, for the person to see first.
     #[serde(rename = "servers.confirm")]
     Confirm { definition: ServerDef },

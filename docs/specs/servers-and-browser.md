@@ -301,26 +301,37 @@ seen. `servers.page {project, work_dir?, path}` answers the address of
 the page in its work dir (a part's copy, else the project), served by
 `DevServers::pages` (`crates/servers/src/pages.rs`):
 
-- One loopback HTTP server per Ovra (`127.0.0.1`, a free port), started
-  at its first use. Each work dir gets its own path, `/<token>/`, a
-  random 128-bit token that only the UI learns; the same work dir keeps
-  its address.
-- Read only: `GET` and `HEAD`. Only the server's own `Host`
+- A loopback HTTP listener per work dir (`127.0.0.1`, a free port),
+  started at its first use: each folder is an origin of its own, so a
+  page cannot read another folder's frame, address or storage. Its path
+  is `/<token>/`, a random 128-bit token that only the UI learns; the
+  same work dir keeps its address.
+- Read only: `GET` and `HEAD`. Only the listener's own `Host`
   (`localhost:<port>` or `127.0.0.1:<port>`), so no web page reaches it
   under a name of its own. Never a name that starts with a dot (`.git`,
   `.env`, `.ovra-copies`) and never through a symbolic link: each part
-  of the path is opened beside the last one with `O_NOFOLLOW`, so a link
-  swapped in meanwhile is refused too (on Windows the canonical path must
-  stay in the work dir). Files up to 64 MiB.
-- Each answer has a Content-Security-Policy. Where servers have a sandbox
-  the page reaches only this server (`'self'`, `data:`, `blob:`): a
-  page an agent wrote must not be the agent's way past its netproxy.
-  Where they have none, the agent reaches the web itself, and so may its
-  page (`https:` too). No forms anywhere (`form-action 'none'`).
-- HTML gets one script of Ovra's at its end (`pages/live.js`): it reloads
-  the page when the files of its folder change (a fingerprint of names,
-  sizes and times at `/<token>/.ovra/v/<folder>/`, asked each second
-  while the page is visible), and runs the person's element pick.
+  of the path is opened beside the last one with `O_NOFOLLOW` (and
+  `O_NOCTTY`, `O_NONBLOCK`), so a link swapped in meanwhile is refused
+  too (on Windows the canonical path must stay in the work dir, checked
+  before the open). Files up to 32 MiB; an answer not read in 30 s is
+  dropped.
+- Where an agent of the project runs in a sandbox that limits its
+  network, a page runs **no script**, reaches only
+  its listener (`script-src 'none'`, `connect-src 'none'`) and shows
+  only in the app's frame, whose CSP (`frame-src http://localhost:*`)
+  keeps its navigations on this computer: a script could navigate its
+  frame or open a WebRTC or DNS side channel, which no CSP covers, and so
+  take what the agent wrote past its netproxy. No reload, no Point at,
+  no "Open in browser" or "New window" there, and in a browser tab the
+  page does not show. Running its scripts there would weaken the sandbox:
+  the owner's call. Elsewhere the agents reach the web
+  themselves, and so may a page (`https:` too).
+- With scripts, HTML gets one script of Ovra's at its end
+  (`pages/live.js`): it reloads the page when the files of its folder
+  change (a fingerprint of names, sizes and times at
+  `/<token>/.ovra/v/<folder>/`, asked each second while the page is
+  visible), and runs the person's element pick. No forms anywhere
+  (`form-action 'none'`).
 
 Preview shows the page in the same frame as a server on the host
 (`HostFrame`: another origin, `sandbox` without top navigation or
@@ -330,7 +341,8 @@ else to show, and the dock offers "Open preview" for them, also beside
 Keep and Discard. **Point at** asks the page's script for a pick mode:
 the element the person clicks goes to the task's reply box as its
 selector and text. The script answers only with `postMessage` to its
-parent, and Ovra hears only its own frame from that frame's origin. An
+parent, and Ovra hears only its own frame, from that frame's origin,
+while the person points. An
 agent shows a page with `open_in_ui {path}` (an `.html` path without a
 line), which opens Preview beside its task under the same rules as a
 server. Never on a remote machine.

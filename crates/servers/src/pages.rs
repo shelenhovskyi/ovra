@@ -1,7 +1,7 @@
 //! A task's own web pages in Preview without a dev server
-//! (`docs/specs/servers-and-browser.md`, "Static pages"): one loopback HTTP
-//! server per Ovra, read only, that serves each folder it is asked for
-//! under a path nobody can guess (`/<token>/`).
+//! (`docs/specs/servers-and-browser.md`, "Static pages"): a loopback HTTP
+//! listener per folder asked for (an origin of its own), read only, under a
+//! path nobody can guess (`/<token>/`).
 //!
 //! What it serves: regular files under that folder, never a name that
 //! starts with a dot (`.git`, `.env`, `.ovra-copies`) and never through a
@@ -9,9 +9,10 @@
 //! with `O_NOFOLLOW`, so a link swapped in meanwhile is refused too). Only
 //! `GET` and `HEAD`, only with this server's own `Host` (a web page cannot
 //! reach it through a name of its own), with a Content-Security-Policy
-//! that lets the page reach only this server unless `open_web`. HTML gets
-//! one script of Ovra's (`pages/live.js`): reload when the folder
-//! changes, and the person's element pick.
+//! that lets the page run no script and reach only this server unless
+//! `open_web`. With `open_web`, HTML gets one script of Ovra's
+//! (`pages/live.js`): reload when the folder changes, and the person's
+//! element pick.
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -27,11 +28,13 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 /// The largest file served; Preview is for pages, not downloads.
-const MAX_FILE: u64 = 64 * 1024 * 1024;
+const MAX_FILE: u64 = 32 * 1024 * 1024;
 /// The largest request head read.
 const MAX_HEAD: usize = 16 * 1024;
 /// How long a connection may take to send its request.
 const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long an answer may take to be read.
+const SEND_TIMEOUT: Duration = Duration::from_secs(30);
 /// At most this many connections at once.
 const MAX_CONNECTIONS: usize = 64;
 /// The folder a page's reload check looks at counts at most this many entries.
@@ -41,12 +44,13 @@ const LIVE_JS: &str = include_str!("pages/live.js");
 /// Ovra's own paths under a folder's token: a name with a dot is never a file served.
 const OWN: &str = ".ovra/";
 
-/// Everything but `connect-src` and the web: inline scripts and styles are
-/// the page's own.
-const CSP_SELF: &str = "default-src 'self' data: blob:; \
-    script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; \
-    style-src 'self' 'unsafe-inline'; connect-src 'self'; \
+/// Under a sandbox: no scripts at all and nothing but this server. A
+/// script could navigate its frame, or open a WebRTC or DNS side channel,
+/// which no CSP covers: a way past the agent's netproxy.
+const CSP_SELF: &str = "default-src 'self' data: blob:; script-src 'none'; \
+    style-src 'self' 'unsafe-inline'; connect-src 'none'; \
     form-action 'none'; base-uri 'self'; object-src 'none'";
+/// Where the agent reaches the web itself: the page's own scripts too.
 const CSP_WEB: &str = "default-src 'self' https: data: blob:; \
     script-src 'self' 'unsafe-inline' 'unsafe-eval' https: blob:; \
     style-src 'self' 'unsafe-inline' https:; connect-src 'self' https:; \
@@ -61,21 +65,29 @@ struct Site {
 
 type Sites = Arc<Mutex<HashMap<String, Site>>>;
 
+/// The pages server: one listener per folder, each started at the
+/// folder's first use, so no two folders share an origin (a page could
+/// otherwise read another folder's frame, its token and its storage).
 #[derive(Debug)]
-struct Running {
-    port: u16,
-    sites: Sites,
+pub struct StaticPages {
+    /// Each folder served and its address.
+    served: tokio::sync::Mutex<Vec<(Site, String)>>,
+    /// Connections of all folders at once.
+    room: Arc<tokio::sync::Semaphore>,
 }
 
-/// The pages server, started at its first use.
-#[derive(Debug, Default)]
-pub struct StaticPages {
-    running: tokio::sync::Mutex<Option<Running>>,
+impl Default for StaticPages {
+    fn default() -> Self {
+        Self {
+            served: tokio::sync::Mutex::default(),
+            room: Arc::new(tokio::sync::Semaphore::new(MAX_CONNECTIONS)),
+        }
+    }
 }
 
 impl StaticPages {
-    /// Where `root`'s pages are served: `http://localhost:<port>/<token>/`.
-    /// The same folder asked for again keeps its address.
+    /// Where `root`'s pages are served: `http://localhost:<port>/<token>/`,
+    /// a port of its own. The same folder asked for again keeps its address.
     pub async fn serve(&self, root: PathBuf, open_web: bool) -> Result<String> {
         let root = std::fs::canonicalize(&root)
             .ok()
@@ -86,28 +98,25 @@ impl StaticPages {
                     format!("no folder at {}", root.display()),
                 )
             })?;
-        let mut running = self.running.lock().await;
-        if running.is_none() {
-            *running = Some(start().await?);
-        }
-        let Some(running) = running.as_ref() else {
-            unreachable!("started above");
-        };
         let site = Site { root, open_web };
-        let mut sites = lock(&running.sites);
-        let token = match sites.iter().find(|(_, s)| **s == site) {
-            Some((token, _)) => token.clone(),
-            None => {
-                let token = format!("{:032x}", rand::random::<u128>());
-                sites.insert(token.clone(), site);
-                token
-            }
-        };
-        Ok(format!("http://localhost:{}/{token}/", running.port))
+        let mut served = self.served.lock().await;
+        if let Some((_, url)) = served.iter().find(|(s, _)| *s == site) {
+            return Ok(url.clone());
+        }
+        let token = format!("{:032x}", rand::random::<u128>());
+        let port = start(
+            Arc::new(Mutex::new(HashMap::from([(token.clone(), site.clone())]))),
+            self.room.clone(),
+        )
+        .await?;
+        let url = format!("http://localhost:{port}/{token}/");
+        served.push((site, url.clone()));
+        Ok(url)
     }
 }
 
-async fn start() -> Result<Running> {
+/// Listens for one folder's pages; answers its port.
+async fn start(sites: Sites, room: Arc<tokio::sync::Semaphore>) -> Result<u16> {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.map_err(|e| {
         ProtocolError::new(
             ErrorCode::Unavailable,
@@ -118,9 +127,6 @@ async fn start() -> Result<Running> {
         .local_addr()
         .map_err(|e| ProtocolError::new(ErrorCode::Internal, e.to_string()))?
         .port();
-    let sites = Sites::default();
-    let served = sites.clone();
-    let room = Arc::new(tokio::sync::Semaphore::new(MAX_CONNECTIONS));
     tokio::spawn(async move {
         loop {
             let Ok((stream, _)) = listener.accept().await else {
@@ -129,14 +135,14 @@ async fn start() -> Result<Running> {
             let Ok(permit) = room.clone().try_acquire_owned() else {
                 continue;
             };
-            let sites = served.clone();
+            let sites = sites.clone();
             tokio::spawn(async move {
                 let _permit = permit;
                 let _ = connection(stream, port, &sites).await;
             });
         }
     });
-    Ok(Running { port, sites })
+    Ok(port)
 }
 
 /// An answer: status, content type and body, or a redirect.
@@ -180,11 +186,17 @@ async fn connection(mut stream: TcpStream, port: u16, sites: &Sites) -> std::io:
         }
         None => (String::new(), Answer::plain(400, "bad request")),
     };
-    stream.write_all(&head_of(&answer)).await?;
-    if method != "HEAD" {
-        stream.write_all(&answer.body).await?;
-    }
-    stream.shutdown().await
+    let send = async {
+        stream.write_all(&head_of(&answer)).await?;
+        if method != "HEAD" {
+            stream.write_all(&answer.body).await?;
+        }
+        stream.shutdown().await
+    };
+    // A reader that stops reading lets go of its connection and the file.
+    tokio::time::timeout(SEND_TIMEOUT, send)
+        .await
+        .unwrap_or(Ok(()))
 }
 
 async fn read_head(stream: &mut TcpStream) -> std::io::Result<Option<String>> {
@@ -287,8 +299,27 @@ fn route(request: Request, port: u16, sites: &Sites) -> Route {
         parts.push("index.html".to_owned());
     }
     let script = format!("/{token}/{OWN}live.js");
-    let asked = format!("/{token}/{rest}");
+    // Said again from the decoded parts: nothing of the request is echoed.
+    let asked = format!("/{token}/{}", encode(&parts));
     Route::Blocking(Box::new(move || file(&site, &parts, &script, &asked)))
+}
+
+/// Parts percent-encoded but for `[A-Za-z0-9-._~]`, joined with `/`.
+fn encode(parts: &[String]) -> String {
+    let mut out = String::new();
+    for (i, part) in parts.iter().enumerate() {
+        if i > 0 {
+            out.push('/');
+        }
+        for byte in part.bytes() {
+            if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+                out.push(char::from(byte));
+            } else {
+                out.push_str(&format!("%{byte:02X}"));
+            }
+        }
+    }
+    out
 }
 
 fn redirect(location: String) -> Answer {
@@ -353,7 +384,7 @@ fn file(site: &Site, parts: &[String], script: &str, asked: &str) -> Answer {
     }
     let name = parts.last().map(String::as_str).unwrap_or_default();
     let kind = kind(name);
-    if kind.starts_with("text/html") {
+    if kind.starts_with("text/html") && site.open_web {
         body.extend_from_slice(format!("\n<script src=\"{script}\"></script>\n").as_bytes());
     }
     Answer {
@@ -370,7 +401,7 @@ fn file(site: &Site, parts: &[String], script: &str, asked: &str) -> Answer {
 #[cfg(unix)]
 fn open(root: &Path, parts: &[String]) -> Option<Opened> {
     use rustix::fs::{CWD, FileType, Mode, OFlags, fstat, openat};
-    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW;
+    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NOCTTY;
     let mut fd = openat(CWD, root, flags | OFlags::DIRECTORY, Mode::empty()).ok()?;
     for (i, part) in parts.iter().enumerate() {
         let last = i + 1 == parts.len();
@@ -428,10 +459,13 @@ fn version(root: &Path, parts: &[String]) -> Answer {
     let mut stack = vec![start];
     let mut count = 0;
     while let Some(dir) = stack.pop() {
+        if count > MAX_WATCHED {
+            break;
+        }
         let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
         };
-        let mut entries: Vec<_> = entries.flatten().collect();
+        let mut entries: Vec<_> = entries.flatten().take(MAX_WATCHED).collect();
         entries.sort_by_key(std::fs::DirEntry::file_name);
         for entry in entries {
             let name = entry.file_name();

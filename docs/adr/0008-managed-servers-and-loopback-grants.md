@@ -69,9 +69,11 @@ its folder, reached on the loopback, its process tree ended with
 
 A task that makes a plain web page needs no dev server: `ovra-servers`
 also serves work dirs read only for Preview (`DevServers::pages`,
-`servers.page`), one loopback server per Ovra with an unguessable path
-per work dir, no dot names, no symbolic links, its own `Host` only, and a
-CSP that keeps a page to that server wherever servers have a sandbox
-(`docs/specs/servers-and-browser.md`, "Static pages"). Nothing of the
-page runs outside the frame Ovra already uses for servers on the host,
-and nothing reaches it but the UI that asked for its address.
+`servers.page`): a loopback listener per work dir (an origin of its own)
+with an unguessable path, no dot names, no symbolic links and its own
+`Host` only (`docs/specs/servers-and-browser.md`, "Static pages").
+Where an agent of the project runs in a sandbox that limits its network,
+a page runs no script and shows only in the app's frame, so nothing an
+agent wrote gets past its netproxy; elsewhere its scripts run and it
+reaches the web, as the agents do. Nothing reaches a page but the UI
+that asked for its address.

@@ -794,7 +794,7 @@ it("shows a page the task made without a server, from its copy, and Point at fil
       if (request.method === "servers.list")
         return Promise.resolve({ data: { definitions: [], servers: [], error: null } });
       if (request.method === "servers.page")
-        return Promise.resolve({ data: { url: `http://localhost:4100/tok/${request.params.path}` } });
+        return Promise.resolve({ data: { url: `http://localhost:4100/tok/${request.params.path}`, scripts: true } });
       return new Promise(() => {});
     }) as unknown as Transport["call"],
     onEvent: () => () => {},
@@ -831,11 +831,15 @@ it("shows a page the task made without a server, from its copy, and Point at fil
   const point = [...target.querySelectorAll<HTMLButtonElement>("[data-testid=host-frame] button")].find(
     (b) => b.textContent === "Point at",
   );
+  // A page cannot fill the reply box unasked.
+  const picked = { ovra: "picked", pick: { selector: "section#s2 > h2", text: "How it works" } };
+  const own = { data: picked, origin: "http://localhost:4100", source: frame?.contentWindow };
+  window.dispatchEvent(new MessageEvent("message", own));
+  expect(browserPicks(transport).asks.has("t8")).toBe(false);
   point?.click();
   flushSync();
   expect(point?.getAttribute("aria-pressed")).toBe("true");
   // Only the frame's own page, from its own origin, is heard.
-  const picked = { ovra: "picked", pick: { selector: "section#s2 > h2", text: "How it works" } };
   window.dispatchEvent(new MessageEvent("message", { data: picked, origin: "http://localhost:4100" }));
   expect(browserPicks(transport).asks.has("t8")).toBe(false);
   window.dispatchEvent(
@@ -847,6 +851,44 @@ it("shows a page the task made without a server, from its copy, and Point at fil
   );
   expect(point?.getAttribute("aria-pressed")).toBe("false");
   target.remove();
+});
+
+it("under a sandbox shows a task's page without scripts, in the app only", async () => {
+  for (const app_ of [true, false]) {
+    const transport: Transport = {
+      call: ((request: { method: string; params: Record<string, unknown> }) => {
+        if (request.method === "servers.list")
+          return Promise.resolve({ data: { definitions: [], servers: [], error: null } });
+        if (request.method === "servers.page")
+          return Promise.resolve({ data: { url: "http://localhost:4101/tok/index.html", scripts: false } });
+        return new Promise(() => {});
+      }) as unknown as Transport["call"],
+      onEvent: () => () => {},
+      ...(app_ ? { openPreview: async () => {} } : {}),
+    };
+    agentSessions(transport).byId.set("t9", {
+      id: "t9",
+      project: "p1",
+      title: "Page",
+      mode: "direct",
+      status: { state: "working" },
+    } as unknown as SessionInfo);
+    reviewInbox(transport).items = [review("r9", { session: "t9", files: [change("index.html")] })];
+    const workspace = new Workspace();
+    workspace.openTask("t9");
+    workspace.setSide({ open: true, tab: "preview", scope: "task" });
+    const target = document.createElement("div");
+    document.body.append(target);
+    app = mount(TestHost, { target, props: { transport, workspace } });
+    for (let i = 0; i < 5; i++) await tick();
+    flushSync();
+    const host = target.querySelector("[data-testid=host-frame]");
+    const buttons = [...(host?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
+    expect(buttons).toEqual(["Reload"]);
+    expect(host?.querySelector("iframe")?.getAttribute("sandbox") ?? null).toBe(app_ ? "" : null);
+    unmount(app);
+    target.remove();
+  }
 });
 
 it("reads nothing of a closed side when the simulators' answer comes after it went", async () => {

@@ -7,7 +7,7 @@ use super::{
 };
 use crate::Core;
 use crate::fakes::FakeDevServers;
-use crate::protocol::agents::SessionId;
+use crate::protocol::agents::{SandboxNetwork, SandboxReport, SessionId};
 use crate::protocol::orchestration::{OrchestrationEvent, ShowTarget};
 use std::path::Path;
 
@@ -302,6 +302,13 @@ async fn without_a_sandbox_the_person_sees_each_new_command_once_before_it_runs(
 #[tokio::test]
 async fn a_task_page_shows_from_its_own_copy_and_an_agent_opens_it_in_its_preview() {
     let f: Fx = fx().await;
+    if let Ok(mut sandbox) = f.agent.sandbox.lock() {
+        *sandbox = Some(SandboxReport {
+            name: "fake".into(),
+            network: SandboxNetwork::Proxy,
+            gaps: Vec::new(),
+        });
+    }
     let worktree = coordinator_and_worker(&f).await;
     let mut rx = f.core.subscribe();
     let page = |work_dir: Option<&str>, path: &str| {
@@ -312,7 +319,10 @@ async fn a_task_page_shows_from_its_own_copy_and_an_agent_opens_it_in_its_previe
         })
     };
     let url = |response| match response {
-        Ok(Response::Servers(ServersResponse::Opened { url })) => url,
+        Ok(Response::Servers(ServersResponse::Page { url, scripts })) => {
+            assert!(!scripts, "its agents run in a sandbox");
+            url
+        }
         other => panic!("{other:?}"),
     };
     let copy = f.core.handle(page(Some("s2"), "site/My deck.html")).await;
@@ -320,7 +330,7 @@ async fn a_task_page_shows_from_its_own_copy_and_an_agent_opens_it_in_its_previe
     let project = f.core.handle(page(None, "./index.htm")).await;
     assert_eq!(url(project), "http://localhost:1/1/index.htm");
     let asked = f.dev.pages.lock().map(|p| p.clone()).unwrap_or_default();
-    // Under the fake's sandbox the pages reach only their own server.
+    // Under the agents' sandbox the pages run no scripts and reach only their own server.
     assert_eq!(
         asked,
         [
@@ -365,5 +375,27 @@ async fn a_task_page_shows_from_its_own_copy_and_an_agent_opens_it_in_its_previe
             file("site/index.html", Some(3)),
         ],
         "a line asks for the file itself"
+    );
+}
+
+#[tokio::test]
+async fn pages_run_their_scripts_where_the_agents_reach_the_web_themselves() {
+    let f: Fx = fx().await;
+    coordinator_and_worker(&f).await;
+    let page = crate::protocol::Request::Servers(crate::protocol::servers::ServersRequest::Page {
+        project: crate::protocol::projects::ProjectId("p1".into()),
+        work_dir: None,
+        path: "index.html".into(),
+    });
+    let answer = f.core.handle(page).await;
+    assert!(
+        matches!(
+            answer,
+            Ok(Response::Servers(ServersResponse::Page {
+                scripts: true,
+                ..
+            }))
+        ),
+        "{answer:?}"
     );
 }

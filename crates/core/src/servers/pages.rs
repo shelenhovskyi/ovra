@@ -5,19 +5,21 @@
 
 use crate::Core;
 use crate::path::RelPath;
+use crate::protocol::agents::SandboxNetwork;
 use crate::protocol::agents::SessionId;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::{ErrorCode, ProtocolError};
-use crate::services::{Result, SandboxStatus};
+use crate::services::Result;
 
 /// Where the page at `raw` (relative to the work dir, `.html` or `.htm`)
-/// of `work_dir` (a worker's copy, else the project) shows.
+/// of `work_dir` (a worker's copy, else the project) shows, and whether
+/// its scripts run there.
 pub(crate) async fn page(
     core: &Core,
     project: &ProjectId,
     work_dir: Option<&SessionId>,
     raw: &str,
-) -> Result<String> {
+) -> Result<(String, bool)> {
     let path = page_path(raw)?;
     if core.on_remote_machine() {
         return Err(ProtocolError::new(
@@ -27,11 +29,16 @@ pub(crate) async fn page(
     }
     let place = super::place(core, project, work_dir)?;
     let servers = core.dev_servers();
-    // A page reaches the web only where servers run without a sandbox: an
-    // agent there reaches it itself. Under a sandbox it would be a way out.
-    let open_web = !matches!(servers.dev.status(), SandboxStatus::Available { .. });
+    // A page runs scripts and reaches the web only where the project's
+    // agents reach it themselves. Where one runs in a sandbox that limits
+    // its network, a script could navigate or signal its way past it.
+    let open_web = !core.sessions().list(project).iter().any(|s| {
+        s.sandbox
+            .as_ref()
+            .is_some_and(|b| b.network != SandboxNetwork::Open)
+    });
     let base = servers.dev.pages(place.dir, open_web).await?;
-    Ok(format!("{base}{}", encode(&path)))
+    Ok((format!("{base}{}", encode(&path)), open_web))
 }
 
 /// `raw` as a path inside the work dir, if it names a page that can show:

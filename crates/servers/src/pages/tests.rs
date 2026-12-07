@@ -25,6 +25,14 @@ async fn get(base: &str, method: &str, path: &str, host: Option<&str>) -> String
     answer
 }
 
+fn port(base: &str) -> String {
+    base.trim_start_matches("http://localhost:")
+        .split('/')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
 fn token(base: &str) -> String {
     base.trim_end_matches('/')
         .rsplit('/')
@@ -47,11 +55,11 @@ async fn serves_the_folders_files_with_the_live_script_in_pages() {
     let dir = tempfile::tempdir().unwrap();
     site(dir.path());
     let pages = Pages::default();
-    let base = pages.serve(dir.path().to_owned(), false).await.unwrap();
+    let base = pages.serve(dir.path().to_owned(), true).await.unwrap();
     let t = token(&base);
     assert_eq!(
         base,
-        pages.serve(dir.path().to_owned(), false).await.unwrap(),
+        pages.serve(dir.path().to_owned(), true).await.unwrap(),
         "same folder, same address"
     );
 
@@ -59,15 +67,15 @@ async fn serves_the_folders_files_with_the_live_script_in_pages() {
     assert!(page.starts_with("HTTP/1.1 200"), "{page}");
     assert!(page.contains("Content-Type: text/html; charset=utf-8"));
     assert!(
-        page.contains("connect-src 'self';"),
-        "only this server: {page}"
+        page.contains("connect-src 'self' https:;"),
+        "the web where the agent reaches it: {page}"
     );
     assert!(page.contains("<h1>Slides</h1>"));
     assert!(page.contains(&format!("<script src=\"/{t}/.ovra/live.js\"></script>")));
 
     let index = get(&base, "GET", &format!("/{t}/site/"), None).await;
     assert!(index.contains("<h1>Slides</h1>"));
-    let bare = get(&base, "GET", &format!("/{t}/site"), None).await;
+    let bare = get(&base, "GET", &format!("/{t}/s%69te"), None).await;
     assert!(
         bare.starts_with("HTTP/1.1 301") && bare.contains(&format!("Location: /{t}/site/\r\n")),
         "{bare}"
@@ -77,6 +85,28 @@ async fn serves_the_folders_files_with_the_live_script_in_pages() {
     assert!(
         script.contains("text/javascript") && script.ends_with("go()"),
         "not a page: no live script"
+    );
+
+    // Under a sandbox: no scripts, Ovra's neither, and its own origin.
+    let boxed = pages.serve(dir.path().to_owned(), false).await.unwrap();
+    assert_ne!(port(&boxed), port(&base));
+    let quiet = get(
+        &boxed,
+        "GET",
+        &format!("/{}/site/index.html", token(&boxed)),
+        None,
+    )
+    .await;
+    assert!(
+        quiet.contains("script-src 'none'") && quiet.contains("connect-src 'none'"),
+        "{quiet}"
+    );
+    assert!(quiet.ends_with("<h1>Slides</h1>"), "{quiet}");
+    assert!(
+        get(&boxed, "GET", &format!("/{t}/site/index.html"), None)
+            .await
+            .starts_with("HTTP/1.1 404"),
+        "another folder's token"
     );
 
     let head = get(&base, "HEAD", &format!("/{t}/site/index.html"), None).await;
@@ -126,6 +156,9 @@ async fn refuses_what_is_outside_hidden_or_asked_wrongly() {
     }
     let whole = pages.serve(dir.path().to_owned(), true).await.unwrap();
     let w = token(&whole);
+    // Each folder on a port of its own: another folder's token is unknown there.
+    let theirs = get(&whole, "GET", &format!("/{t}/index.html"), None).await;
+    assert!(theirs.starts_with("HTTP/1.1 404"), "{theirs}");
     for path in [
         format!("/{w}/.env"),
         format!("/{w}/.git/config"),

@@ -90,6 +90,8 @@ export type ServersResponse =
   | { type: "servers.server"; data: ServerInfo }
   | { type: "servers.logs"; data: LogPage }
   | { type: "servers.opened"; data: { url: string } }
+  /** A page's address, and whether its scripts run: not where an agent of the project runs in a sandbox. */
+  | { type: "servers.page"; data: { url: string; scripts: boolean } }
   /** What would run without a sandbox, for the person to see first. */
   | { type: "servers.confirm"; data: { definition: ServerDef } };
 
@@ -109,6 +111,8 @@ export type ServersResponseFor<M extends ServersRequest["method"]> = M extends "
       ? Extract<ServersResponse, { type: "servers.server" | "servers.confirm" }>
       : M extends "servers.logs"
         ? Extract<ServersResponse, { type: "servers.logs" }>
-        : M extends "servers.open" | "servers.page"
+        : M extends "servers.open"
           ? Extract<ServersResponse, { type: "servers.opened" }>
-          : { type: "ok" };
+          : M extends "servers.page"
+            ? Extract<ServersResponse, { type: "servers.page" }>
+            : { type: "ok" };

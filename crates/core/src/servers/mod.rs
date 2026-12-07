@@ -221,9 +221,10 @@ pub(crate) async fn handle(core: &Core, request: ServersRequest) -> Result<Respo
             project,
             work_dir,
             path,
-        } => ServersResponse::Opened {
-            url: pages::page(core, &project, work_dir.as_ref(), &path).await?,
-        },
+        } => {
+            let (url, scripts) = pages::page(core, &project, work_dir.as_ref(), &path).await?;
+            ServersResponse::Page { url, scripts }
+        }
         // A follow-up: the person's forward on the host.
         ServersRequest::Open { .. } => {
             return Err(ProtocolError::new(
