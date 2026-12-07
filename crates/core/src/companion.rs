@@ -5,7 +5,7 @@
 
 use crate::Core;
 use crate::policy::keys::KEY_TOOL;
-use crate::protocol::agents::{AgentsEvent, AgentsRequest, Agreed, SessionId};
+use crate::protocol::agents::{AgentKind, AgentsEvent, AgentsRequest, Agreed, SessionId};
 use crate::protocol::board::{BoardEvent, BoardRequest, SettingsChange};
 use crate::protocol::browser::BrowserRequest;
 use crate::protocol::coordinator::{CoordinatorEvent, CoordinatorRequest};
@@ -289,27 +289,35 @@ pub(crate) fn checked(core: &Core, request: &Request) -> Result<(), ProtocolErro
                 _ => false,
             })
         }
-        // Only the asked field may differ from the task's level now.
+        // Only the asked field may differ from the level of each of the
+        // task's Claude sessions now, which all take the new one.
         Request::Agents(AgentsRequest::SetLevel { session, level }) => {
-            let now = core
-                .sessions()
-                .find(session, |s| {
-                    let info = s.info();
-                    (info.model, info.effort, info.context_size)
-                })
-                .ok();
-            now.is_some_and(|(model, effort, context)| {
-                level.context == context
-                    && asked(core, session, |c| match c {
-                        SettingsChange::Model { model: m } => {
-                            level.model == Some(*m) && level.effort == effort
-                        }
-                        SettingsChange::Effort { effort: e } => {
-                            level.effort == Some(*e) && level.model == model
-                        }
-                        _ => false,
+            let same_but = |model: bool| {
+                crate::orchestration::with_task_sessions(core, session, |ids| {
+                    ids.iter().all(|id| {
+                        core.sessions()
+                            .find(id, |s| {
+                                let info = s.info();
+                                info.agent != AgentKind::Claude
+                                    || (info.context_size == level.context
+                                        && (model || info.model == level.model)
+                                        && (!model || info.effort == level.effort))
+                            })
+                            .unwrap_or(true)
                     })
-            })
+                })
+            };
+            let model = asked(
+                core,
+                session,
+                |c| matches!(c, SettingsChange::Model { model } if level.model == Some(*model)),
+            );
+            let effort = asked(
+                core,
+                session,
+                |c| matches!(c, SettingsChange::Effort { effort } if level.effort == Some(*effort)),
+            );
+            (model && same_but(true)) || (effort && same_but(false))
         }
         Request::Agents(AgentsRequest::SetLimit { limit }) => crate::orchestration::person_asked(
             core,

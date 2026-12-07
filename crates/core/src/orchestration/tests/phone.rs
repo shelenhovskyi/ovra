@@ -158,3 +158,31 @@ async fn a_phone_changes_only_the_asked_part_of_a_level() {
     // Let through by the companion; the fake core may refuse it otherwise.
     assert_ne!(code(phone_call(&phone, site).await), ErrorCode::Forbidden);
 }
+
+#[tokio::test]
+async fn a_phone_never_moves_another_session_of_the_task_to_a_new_model() {
+    let f = fx_in_sandbox(say()).await;
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "split the work"}});
+    ok(&f.core, start).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    assert!(f.core.spawn_agent(&boss, "w", "x", false).await.is_ok());
+    // The part runs another model than its lead.
+    let sessions = f.core.inner_sessions();
+    let level = crate::protocol::levels::Level {
+        model: Some(crate::protocol::agents::AgentModel::Haiku),
+        ..Default::default()
+    };
+    assert!(
+        sessions
+            .find(&sid("s2"), |s| s.set_level(level, None))
+            .is_ok()
+    );
+    let part = caller("s2", ToolRole::Worker);
+    let settings = items(json!([{"key": "effort", "effort": "high"}]));
+    assert!(f.core.board_request_settings(&part, settings, "x").is_ok());
+    let phone = f.core.connect_phone("Pixel");
+    let set = json!({"method": "agents.set_level", "params": {"session": "s2",
+        "level": {"effort": "high", "model": "haiku"}}});
+    assert_eq!(code(phone_call(&phone, set).await), ErrorCode::Forbidden);
+}

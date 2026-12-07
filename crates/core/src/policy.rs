@@ -670,6 +670,18 @@ pub(crate) fn answer_always(
     let Some(taken) = permissions.take(id) else {
         return gone();
     };
+    // Checked again on the request taken: a key's or the computer's own
+    // card is never a phone's to always allow (ADR 0014).
+    if matches!(by, DecidedBy::Phone { .. })
+        && (taken.request.tool == keys::KEY_TOOL || crate::companion::desktop_only(&taken.request))
+    {
+        drop(setting);
+        core.sessions().put_back(taken, &core.sink());
+        return Err(ProtocolError::new(
+            ErrorCode::Forbidden,
+            "this is answered on the computer only",
+        ));
+    }
     let request = &taken.request;
     let offered = if prefix {
         &request.always_prefix
