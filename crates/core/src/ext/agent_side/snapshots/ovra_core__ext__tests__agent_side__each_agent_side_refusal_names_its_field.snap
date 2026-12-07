@@ -20,4 +20,4 @@ source with ext placeholder: log_sources[0].run.args: the only placeholder is ${
 tab entry not html: side_tab.entry: an .html file
 tab entry outside: side_tab.entry: a relative path inside the folder (letters, digits, . _ -)
 tab title like Ovra's: side_tab.title: only Ovra's own extensions start with "Ovra"
-unknown tool key: ovra-extension.json: unknown field `shell`, expected one of `name`, `description`, `run`, `inputs`, `reads` at line 1 column 360
+unknown tool key: ovra-extension.json: unknown field `shell`, expected one of `name`, `description`, `run`, `python`, `uses`, `hosts`, `inputs`, `reads` at line 1 column 360

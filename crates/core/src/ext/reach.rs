@@ -39,12 +39,17 @@ pub fn adds_reach(accepted: &Manifest, new: &Manifest) -> bool {
         || (new.side_tab.is_some() && new.side_tab != accepted.side_tab)
 }
 
-/// Only `reads` may change quietly, and only to off: the description
-/// reaches agents as the tool's own words, so it is read again.
+/// Only `reads` may change quietly, and only to off, and a Python tool's
+/// `uses` and hosts only to fewer: the description reaches agents as the
+/// tool's own words, so it is read again. The Python file's content is
+/// not reach: whatever it does stays within `uses`.
 fn agent_tool(a: &AgentTool, n: &AgentTool) -> bool {
     a.name == n.name
         && a.description == n.description
         && a.run == n.run
+        && a.python == n.python
+        && n.uses.iter().all(|u| a.uses.contains(u))
+        && within(&a.hosts, &n.hosts)
         && a.inputs == n.inputs
         && (a.reads || !n.reads)
 }

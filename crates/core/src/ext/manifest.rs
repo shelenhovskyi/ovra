@@ -19,8 +19,52 @@ const MAX_ARGS: usize = 64;
 const MAX_ARG: usize = 1024;
 /// A text setting, at most, in bytes.
 const MAX_TEXT_SETTING: usize = 1000;
-/// Hosts a background extension names at most.
+/// Hosts a background extension or an agent tool names at most.
 const MAX_HOSTS: usize = 16;
+/// Names a Python tool's input cannot take: Python's keywords, and the
+/// functions Ovra gives its script.
+const PYTHON_TAKEN: [&str; 40] = [
+    "and",
+    "as",
+    "assert",
+    "async",
+    "await",
+    "break",
+    "case",
+    "class",
+    "continue",
+    "def",
+    "del",
+    "elif",
+    "else",
+    "except",
+    "finally",
+    "for",
+    "from",
+    "global",
+    "if",
+    "import",
+    "in",
+    "is",
+    "lambda",
+    "match",
+    "nonlocal",
+    "not",
+    "or",
+    "pass",
+    "raise",
+    "return",
+    "try",
+    "type",
+    "while",
+    "with",
+    "yield",
+    "read_file",
+    "list_dir",
+    "logs",
+    "settings",
+    "http_get",
+];
 /// The only placeholder, and only in formatters' and linters' arguments.
 const FILE_PLACEHOLDER: &str = "${file}";
 /// The publisher only Ovra's own extensions take.
@@ -71,9 +115,10 @@ pub struct Manifest {
     pub side_tab: Option<SideTab>,
 }
 
-/// Level 1: a tool agents get, a program with arguments run without a
-/// shell. `${<input>}` stands for a whole argument, `${ext}` for the
-/// extension's folder.
+/// Level 1: a tool agents get. Either a program with arguments run
+/// without a shell (`${<input>}` stands for a whole argument, `${ext}` for
+/// the extension's folder), or a Python file run in the code worker that
+/// reaches only what `uses` names (`docs/specs/ext-python-tools.md`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AgentTool {
@@ -81,12 +126,50 @@ pub struct AgentTool {
     pub name: String,
     /// One line the agent reads, at most 120 characters.
     pub description: String,
-    pub run: Run,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<Run>,
+    /// A `.py` file inside the extension's folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub python: Option<String>,
+    /// What a Python tool's script may call.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uses: Vec<Use>,
+    /// The hosts a Python tool with `http` may fetch from, accepted by the
+    /// person at Add.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hosts: Vec<String>,
     #[serde(default)]
     pub inputs: Vec<ToolInput>,
-    /// It only reads: it runs without asking.
+    /// It only reads: it runs without asking. A program tool's own claim;
+    /// a Python tool's follows from `uses`.
     #[serde(default)]
     pub reads: bool,
+}
+
+/// What a Python tool's script may call besides its own code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Use {
+    /// `read_file(path)`, `list_dir(path)` in the task's folder.
+    ReadFiles,
+    /// `logs(...)`: the task's log.
+    Logs,
+    /// `settings()`: the extension's own settings.
+    Settings,
+    /// `http_get(url)` to the tool's `hosts`.
+    Http,
+}
+
+impl AgentTool {
+    /// Whether it can only read: a Python tool that fetches nothing, or a
+    /// program tool that says so.
+    pub fn only_reads(&self) -> bool {
+        if self.python.is_some() {
+            !self.uses.contains(&Use::Http)
+        } else {
+            self.reads
+        }
+    }
 }
 
 /// One input of an agent tool.
@@ -445,7 +528,18 @@ fn check_agent_tools(tools: &[AgentTool]) -> Checked {
             return Err(refuse(&format!("{at}.name"), "used twice"));
         }
         check_text(&format!("{at}.description"), &t.description, 1, 120)?;
-        check_program(&format!("{at}.run.program"), &t.run.program)?;
+        match (&t.run, &t.python) {
+            (Some(run), None) => {
+                check_program(&format!("{at}.run.program"), &run.program)?;
+                if !t.uses.is_empty() || !t.hosts.is_empty() {
+                    return Err(refuse(&format!("{at}.uses"), "only with \"python\""));
+                }
+            }
+            (None, Some(file)) => check_python(&at, t, file)?,
+            _ => {
+                return Err(refuse(&at, "names exactly one of \"run\" and \"python\""));
+            }
+        }
         if t.inputs.len() > 16 {
             return Err(refuse(&format!("{at}.inputs"), "more than 16"));
         }
@@ -472,9 +566,45 @@ fn check_agent_tools(tools: &[AgentTool]) -> Checked {
                 ));
             }
         }
-        check_agent_args(&format!("{at}.run.args"), &t.run.args, &names)?;
+        if let Some(run) = &t.run {
+            check_agent_args(&format!("{at}.run.args"), &run.args, &names)?;
+        }
     }
     Ok(())
+}
+
+/// A Python tool: its file, its `uses` and, with `http`, its hosts.
+fn check_python(at: &str, t: &AgentTool, file: &str) -> Checked {
+    let field = format!("{at}.python");
+    check_entry(&field, file)?;
+    if !file.ends_with(".py") {
+        return Err(refuse(&field, "a .py file"));
+    }
+    if t.reads {
+        return Err(refuse(
+            &format!("{at}.reads"),
+            "follows from \"uses\" for a Python tool",
+        ));
+    }
+    let mut uses = t.uses.clone();
+    uses.sort();
+    uses.dedup();
+    if uses.len() != t.uses.len() {
+        return Err(refuse(&format!("{at}.uses"), "named twice"));
+    }
+    for (j, input) in t.inputs.iter().enumerate() {
+        if PYTHON_TAKEN.contains(&input.name.as_str()) || input.name.starts_with("ovra_") {
+            return Err(refuse(
+                &format!("{at}.inputs[{j}].name"),
+                "a Python keyword or one of Ovra's names",
+            ));
+        }
+    }
+    let hosts = format!("{at}.hosts");
+    if t.uses.contains(&Use::Http) == t.hosts.is_empty() {
+        return Err(refuse(&hosts, "needed with \"http\" and only with it"));
+    }
+    check_hosts(&hosts, &t.hosts)
 }
 
 /// Arguments of an agent tool or server: `${ext}` anywhere, an input's
@@ -870,14 +1000,18 @@ fn check_background(b: &Background) -> Checked {
     }
     check_entry("background.run.entry", &b.run.entry)?;
     check_program("background.run.interpreter", &b.run.interpreter)?;
-    if b.hosts.len() > MAX_HOSTS {
-        return Err(refuse("background.hosts", "more than 16"));
+    check_hosts("background.hosts", &b.hosts)
+}
+
+fn check_hosts(field: &str, hosts: &[String]) -> Checked {
+    if hosts.len() > MAX_HOSTS {
+        return Err(refuse(field, "more than 16"));
     }
     let mut seen = std::collections::BTreeSet::new();
-    for host in &b.hosts {
-        check_host(host)?;
+    for host in hosts {
+        check_host(field, host)?;
         if !seen.insert(host) {
-            return Err(refuse("background.hosts", "named twice"));
+            return Err(refuse(field, "named twice"));
         }
     }
     Ok(())
@@ -886,7 +1020,7 @@ fn check_background(b: &Background) -> Checked {
 /// A DNS name in lower case: no wildcard, no address, no trailing dot, no
 /// name that stays on this computer or network. The netproxy's check of
 /// resolved addresses is the real guard; this keeps the sentence honest.
-fn check_host(host: &str) -> Checked {
+fn check_host(field: &str, host: &str) -> Checked {
     let labels: Vec<&str> = host.split('.').collect();
     let label_ok = |l: &&str| {
         !l.is_empty()
@@ -914,7 +1048,7 @@ fn check_host(host: &str) -> Checked {
     let numeric = top.chars().all(|c| c.is_ascii_digit());
     if host.len() > 253 || labels.len() < 2 || !labels.iter().all(label_ok) || local || numeric {
         return Err(refuse(
-            "background.hosts",
+            field,
             "public DNS names only, no wildcards or addresses",
         ));
     }

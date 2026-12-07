@@ -1,0 +1,18 @@
+---
+source: crates/core/src/ext/agent_side/python_manifest_tests.rs
+expression: "said.join(\"\\n\")"
+---
+both run and python: agent_tools[0]: names exactly one of "run" and "python"
+neither: agent_tools[1]: names exactly one of "run" and "python"
+not a .py file: agent_tools[0].python: a .py file
+file outside: agent_tools[0].python: a relative path inside the folder (letters, digits, . _ -)
+reads claimed: agent_tools[0].reads: follows from "uses" for a Python tool
+unknown use: ovra-extension.json: unknown variant `shell`, expected one of `read_files`, `logs`, `settings`, `http` at line 1 column 214
+use twice: agent_tools[0].uses: named twice
+http without hosts: agent_tools[2].hosts: needed with "http" and only with it
+hosts without http: agent_tools[0].hosts: needed with "http" and only with it
+a local host: agent_tools[2].hosts: public DNS names only, no wildcards or addresses
+an address: agent_tools[2].hosts: public DNS names only, no wildcards or addresses
+input named like a keyword: agent_tools[0].inputs[0].name: a Python keyword or one of Ovra's names
+input named like Ovra's: agent_tools[0].inputs[0].name: a Python keyword or one of Ovra's names
+uses on a program tool: agent_tools[0].uses: only with "python"

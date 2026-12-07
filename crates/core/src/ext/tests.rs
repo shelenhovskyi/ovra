@@ -668,3 +668,6 @@ fn each_field_that_adds_reach_asks_again() {
 
 #[path = "agent_side/manifest_tests.rs"]
 mod agent_side;
+
+#[path = "agent_side/python_manifest_tests.rs"]
+mod python_tools;

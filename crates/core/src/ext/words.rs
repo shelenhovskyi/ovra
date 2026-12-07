@@ -3,7 +3,7 @@
 //! extension's own description never takes part. Shown before Add and on
 //! the extension's page.
 
-use super::manifest::{Event, Manifest};
+use super::manifest::{AgentTool, Event, Manifest, Use};
 
 /// One sentence per thing the extension brings, in the manifest's order:
 /// languages, formatters, linters, screens, commands, background, agent
@@ -72,15 +72,21 @@ pub fn sentences(m: &Manifest) -> Vec<String> {
         }
     }
     for t in &m.agent_tools {
-        let when = if t.reads {
+        let when = if t.only_reads() {
             "without asking"
         } else {
             "when the task's access allows it"
         };
+        let what = match &t.run {
+            Some(run) => format!(
+                "runs `{}` in the task's folder",
+                agent_line(&run.program, &run.args)
+            ),
+            None => format!("runs a Python script that {}", python_reach(t)),
+        };
         out.push(format!(
-            "Gives agents the tool \"{}\". It runs `{}` in the task's folder {when}.",
-            t.name,
-            agent_line(&t.run.program, &t.run.args)
+            "Gives agents the tool \"{}\". It {what} {when}.",
+            t.name
         ));
     }
     if let Some(server) = &m.agent_server {
@@ -103,6 +109,38 @@ pub fn sentences(m: &Manifest) -> Vec<String> {
         ));
     }
     out
+}
+
+/// What a Python tool's script reaches, from its `uses`.
+fn python_reach(t: &AgentTool) -> String {
+    let reads: Vec<String> = t
+        .uses
+        .iter()
+        .filter_map(|u| match u {
+            Use::ReadFiles => Some("the task's files"),
+            Use::Logs => Some("the task's log"),
+            Use::Settings => Some("this extension's settings (agents see them)"),
+            Use::Http => None,
+        })
+        .map(Into::into)
+        .collect();
+    let mut parts = Vec::new();
+    if !reads.is_empty() {
+        parts.push(format!("reads {}", list(&reads, "and")));
+    }
+    if t.uses.contains(&Use::Http) {
+        let hosts = list(&t.hosts, "and");
+        parts.push(if reads.is_empty() {
+            format!("fetches pages from {hosts}")
+        } else {
+            format!("can send what it reads to {hosts}")
+        });
+    }
+    if parts.is_empty() {
+        "sees only what the agent passes it".into()
+    } else {
+        parts.join(" and ")
+    }
 }
 
 /// An agent tool's or server's line: an input reads as `<name>`, the
