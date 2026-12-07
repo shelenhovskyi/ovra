@@ -55,6 +55,7 @@ pub(crate) fn args(id: Option<&str>, level: Level) -> Vec<OsString> {
         args.extend(["--append-system-prompt", PROMPT]);
     }
     let mut args: Vec<OsString> = args.into_iter().map(OsString::from).collect();
+    args.extend(crate::launch::settings_args(serde_json::json!({})));
     args.extend(crate::launch::level_args(level));
     args.extend(["--tools", ""].map(OsString::from));
     args
@@ -367,6 +368,10 @@ mod tests {
         );
         assert!(!next.iter().any(|a| a == "--fork-session" || a == "--bare"));
         assert_eq!(next[next.len() - 2..], ["--tools", "Read,Grep,Glob"]);
+        assert!(
+            next.iter()
+                .any(|a| a.contains(r#""crossSessionInbound":"refuse""#))
+        );
 
         // The result line names the conversation and what the turn read.
         let result = r#"{"type":"result","subtype":"success","is_error":false,"result":"Hi","session_id":"c2","usage":{"input_tokens":4,"cache_read_input_tokens":20000,"cache_creation_input_tokens":6}}"#;
@@ -388,6 +393,10 @@ mod tests {
         assert_eq!(after("--resume"), Some("c1"));
         assert_eq!(after("--setting-sources"), Some("user"));
         assert_eq!(after("--mcp-config"), Some(r#"{"mcpServers":{}}"#));
+        assert_eq!(
+            after("--settings"),
+            Some(r#"{"crossSessionInbound":"refuse"}"#)
+        );
         for flag in [
             "--fork-session",
             "--no-session-persistence",

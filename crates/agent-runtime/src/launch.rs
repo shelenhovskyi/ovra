@@ -446,9 +446,44 @@ pub(crate) fn add_dirs(dirs: &[std::path::PathBuf]) -> Vec<OsString> {
         .collect()
 }
 
+/// `settings` with what every Ovra session of Claude gets: messages from
+/// the person's other Claude sessions are dropped, so nothing reaches an
+/// agent past Ovra (`docs/specs/other-tasks.md`). Claude lets
+/// `--settings` set this over the person's own settings; a project's
+/// `refuse` only narrows it further.
+pub(crate) fn no_peers(mut settings: serde_json::Value) -> serde_json::Value {
+    if let Some(fields) = settings.as_object_mut() {
+        fields.insert("crossSessionInbound".to_owned(), "refuse".into());
+    }
+    settings
+}
+
+/// `--settings` with `settings` and [`no_peers`]: one flag for all of them.
+pub(crate) fn settings_args(settings: serde_json::Value) -> Vec<OsString> {
+    vec![
+        OsString::from("--settings"),
+        OsString::from(no_peers(settings).to_string()),
+    ]
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn every_session_refuses_messages_from_other_claude_sessions() {
+        let args = settings_args(serde_json::json!({"enabledPlugins": {"a@m": false}}));
+        assert_eq!(
+            args,
+            [
+                "--settings",
+                r#"{"crossSessionInbound":"refuse","enabledPlugins":{"a@m":false}}"#
+            ]
+        );
+        // The value is Ovra's whatever the caller put there.
+        let own = no_peers(serde_json::json!({"crossSessionInbound": "accept"}));
+        assert_eq!(own["crossSessionInbound"], "refuse");
+    }
 
     #[test]
     fn each_more_folder_follows_its_own_add_dir() {

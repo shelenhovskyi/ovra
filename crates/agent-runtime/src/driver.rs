@@ -121,6 +121,8 @@ struct Driver {
     /// The calls whose command runs in the sandbox, by tool use id, until
     /// they end: what the sandbox kept them out of is asked for then.
     contained: crate::crossing::Contained,
+    /// The subagents it started: the only sessions `SendMessage` reaches.
+    peers: crate::peers::Peers,
 }
 
 /// Who the conversation is for: the session's folder, its host, its IDE
@@ -317,16 +319,21 @@ impl Driver {
                 let line = if callback_id == wire::POLICY_HOOK {
                     // The CLI waits for the hook, so the tool has not run yet:
                     // a direct session snapshots the tree first (ADR 0005).
-                    let verdict = match self.before_tool(&input).await {
-                        BeforeTool::Deny(reason) => policy::Verdict::Deny(reason),
-                        BeforeTool::Ask(reason) => policy::Verdict::Ask(reason),
-                        BeforeTool::Proceed => policy::pre_tool_use(&self.cwd, &input),
-                        // Never run as the session does: without a
-                        // container, the command is refused.
-                        BeforeTool::Contain(grants) => {
-                            self.contained.started(&input);
-                            crate::contain::verdict(self.contain.as_ref(), &input, &grants)
-                        }
+                    // Other Claude sessions are out of reach before
+                    // anything else is asked.
+                    let verdict = match self.peers.verdict(&input) {
+                        Some(refused) => refused,
+                        None => match self.before_tool(&input).await {
+                            BeforeTool::Deny(reason) => policy::Verdict::Deny(reason),
+                            BeforeTool::Ask(reason) => policy::Verdict::Ask(reason),
+                            BeforeTool::Proceed => policy::pre_tool_use(&self.cwd, &input),
+                            // Never run as the session does: without a
+                            // container, the command is refused.
+                            BeforeTool::Contain(grants) => {
+                                self.contained.started(&input);
+                                crate::contain::verdict(self.contain.as_ref(), &input, &grants)
+                            }
+                        },
                     };
                     wire::success(&request_id, verdict.to_hook_output())
                 } else if callback_id == wire::AFTER_HOOK {
@@ -334,6 +341,7 @@ impl Driver {
                         .get("hook_event_name")
                         .and_then(Value::as_str)
                         .unwrap_or("PostToolUse");
+                    self.peers.after(&input);
                     let crossing = self.crossing(&input);
                     let note = match (self.host.after_tool(), crossing) {
                         (Some(a), Some(b)) => Some(format!("{a}\n{b}")),
@@ -521,6 +529,7 @@ pub(crate) async fn run(
         rules,
         contain,
         contained: Default::default(),
+        peers: Default::default(),
         passport: None,
         cleared: false,
         limit_resets_ms: None,

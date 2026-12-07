@@ -16,6 +16,7 @@ mod env;
 mod launch;
 mod market;
 mod own_servers;
+mod peers;
 mod plugins;
 mod policy;
 mod project;
@@ -640,15 +641,16 @@ async fn session(
 }
 
 /// `--settings` with the plugins turned off or on here
-/// (`docs/specs/plugins.md`); nothing when none are.
+/// (`docs/specs/plugins.md`), if any, and what every session gets
+/// ([`launch::settings_args`]).
 fn plugin_settings(spec: &AgentSpec) -> Vec<std::ffi::OsString> {
     let account = market::account(spec.config_dir.clone());
     let enabled = plugins::enabled(&spec.plugins, account.as_deref());
-    if enabled.is_empty() {
-        return Vec::new();
+    let mut settings = serde_json::json!({});
+    if !enabled.is_empty() {
+        settings["enabledPlugins"] = serde_json::Value::Object(enabled);
     }
-    let settings = serde_json::json!({ "enabledPlugins": enabled });
-    vec!["--settings".into(), settings.to_string().into()]
+    launch::settings_args(settings)
 }
 
 /// `line` wrapped by the session's sandbox, with the report the session

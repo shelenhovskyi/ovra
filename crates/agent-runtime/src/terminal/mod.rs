@@ -254,7 +254,7 @@ fn line(
     if !enabled.is_empty() {
         settings["enabledPlugins"] = serde_json::Value::Object(enabled);
     }
-    args.push(OsString::from(settings.to_string()));
+    args.push(OsString::from(launch::no_peers(settings).to_string()));
     let mut line = launch::line(executable, args, &spec.cwd, spec.config_dir.as_deref());
     line.env.push((
         OsString::from("TERM"),

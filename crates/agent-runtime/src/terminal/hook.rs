@@ -167,6 +167,11 @@ pub(crate) fn decide(rules: &Rules, hook: &Value) -> Verdict {
             only.join(", ")
         ));
     }
+    // This hook keeps no state between calls, so it knows no subagent of
+    // the session's own: every message to another session is refused.
+    if let Some(refused) = crate::peers::Peers::default().verdict(hook) {
+        return refused;
+    }
     let input = hook.get("tool_input").cloned().unwrap_or(Value::Null);
     let call = crate::tools::tool(name, input).call;
     let project = ovra_core::decide_in_hook(&rules.policy, name, &call, &rules.cwd);
@@ -320,6 +325,21 @@ mod tests {
     fn bash(command: &str) -> Value {
         json!({"hook_event_name": "PreToolUse", "tool_name": "Bash",
             "tool_input": {"command": command}, "tool_use_id": "toolu_1"})
+    }
+
+    #[test]
+    fn a_terminal_session_lists_and_messages_no_other_claude_session() {
+        for (tool, input) in [
+            ("ListAgents", json!({})),
+            ("SendMessage", json!({"to": "api-worker", "message": "hi"})),
+        ] {
+            let call = json!({"hook_event_name": "PreToolUse", "tool_name": tool,
+                "tool_input": input, "tool_use_id": "toolu_1"});
+            assert!(
+                matches!(decide(&rules(), &call), Verdict::Deny(_)),
+                "{tool}"
+            );
+        }
     }
 
     #[test]

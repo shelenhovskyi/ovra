@@ -427,6 +427,55 @@ async fn the_hook_refuses_what_the_projects_policy_denies() {
     assert_eq!(end(&mut rx).await, AgentStatus::Stopped);
 }
 
+/// Other Claude sessions are out of reach before the core is asked; the
+/// session's own subagent, once an `Agent` call started it, is not.
+#[tokio::test]
+async fn the_hook_lets_messages_reach_only_the_sessions_own_subagents() {
+    let pre = |id: &str, tool: &str, input: &str| {
+        format!(
+            r#"{{"cli":{{"type":"control_request","request_id":"{id}","request":{{"subtype":"hook_callback","callback_id":"ovra_policy","input":{{"hook_event_name":"PreToolUse","tool_name":"{tool}","tool_input":{input},"tool_use_id":"toolu_{id}"}}}}}}}}"#
+        )
+    };
+    let answer = |id: &str, output: serde_json::Value| {
+        serde_json::json!({"ovra": {"response": {"request_id": id, "response": output,
+            "subtype": "success"}, "type": "control_response"}})
+        .to_string()
+    };
+    let deny = serde_json::json!({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+        "permissionDecision": "deny", "permissionDecisionReason": crate::peers::REFUSED}});
+    let lines = [
+        r#"{"ovra":{"type":"user","message":{"role":"user","content":"hi"}}}"#.to_owned(),
+        pre("h1", "ListAgents", "{}"),
+        answer("h1", deny.clone()),
+        pre("h2", "SendMessage", r#"{"to":"a1","message":"ping"}"#),
+        answer("h2", deny),
+        r#"{"cli":{"type":"control_request","request_id":"h3","request":{"subtype":"hook_callback","callback_id":"ovra_after","input":{"hook_event_name":"PostToolUse","tool_name":"Agent","tool_input":{"prompt":"x"},"tool_response":{"status":"async_launched","agentId":"a1"},"tool_use_id":"toolu_03"}}}}"#.to_owned(),
+        answer("h3", serde_json::json!({})),
+        pre("h4", "SendMessage", r#"{"to":"a1","message":"ping"}"#),
+        answer("h4", serde_json::json!({})),
+        r#"{"core":{"method":"agents.stop","params":{"session":"s1"}}}"#.to_owned(),
+        r#"{"ovra":{"request":{"subtype":"interrupt"},"request_id":"interrupt1","type":"control_request"}}"#.to_owned(),
+        r#"{"cli":{"type":"control_response","response":{"subtype":"success","request_id":"interrupt1","response":{"still_queued":[]}}}}"#.to_owned(),
+    ];
+    let runtime = Arc::new(Replay {
+        steps: steps(&format!("{INIT}\n{}", lines.join("\n"))),
+        ..Replay::default()
+    });
+    let core = core_with(runtime.clone());
+    let _ = runtime.core.set(core.clone());
+    let mut rx = core.subscribe();
+    start(&core, ROOT, "hi").await;
+    let cli = lock(&runtime.cli).take();
+    match cli {
+        Some(cli) => cli
+            .await
+            .unwrap_or_else(|e| panic!("{e}"))
+            .unwrap_or_else(|e| panic!("{e}")),
+        None => panic!("the session did not start"),
+    }
+    assert_eq!(end(&mut rx).await, AgentStatus::Stopped);
+}
+
 /// After each call the CLI asks whether Ovra has words for the agent; with
 /// nothing stopped there are none (`docs/specs/stuck-commands.md`).
 #[tokio::test]
@@ -723,7 +772,9 @@ echo '{"type":"result","subtype":"success","usage":{"input_tokens":1,"output_tok
         assert_eq!(wait_named(&mut rx).await, "Say hi");
         let named = dir.read("claude.named");
         assert!(
-            named.contains("--no-session-persistence --model haiku --tools"),
+            named.contains(
+                r#"--no-session-persistence --settings {"crossSessionInbound":"refuse"} --model haiku --tools"#
+            ),
             "{named}"
         );
         assert!(
@@ -1546,7 +1597,7 @@ fn a_plugin_that_runs_code_is_on_without_a_sandbox_too() {
     };
     // On with or without a sandbox, at any level: the person turned it on
     // (`docs/specs/auto-level.md`, default 3).
-    let on = r#"--settings {"enabledPlugins":{"hooky@mk":true}}"#;
+    let on = r#"--settings {"crossSessionInbound":"refuse","enabledPlugins":{"hooky@mk":true}}"#;
     assert_eq!(shown(&spec), on);
     spec.outside_sandbox = true;
     assert_eq!(shown(&spec), on);
