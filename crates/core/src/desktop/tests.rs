@@ -380,7 +380,16 @@ async fn shells_and_drive_relative_programs_are_refused() {
     let f = fx().await;
     rule(&f, PolicyAction::Auto);
     let me = agent(&f, json!({})).await;
-    for program in ["sh", "/bin/bash", "PowerShell.exe", "C:App"] {
+    for program in [
+        "sh",
+        "/bin/bash",
+        "PowerShell.exe",
+        "C:App",
+        "/usr/bin/python3.12",
+        "cmd. ",
+        "run.bat",
+        "node",
+    ] {
         let command = vec![program.to_owned(), "-c".to_owned()];
         assert_eq!(
             code(f.core.desktop_launch(&me, &command, None).await),
@@ -389,4 +398,27 @@ async fn shells_and_drive_relative_programs_are_refused() {
         );
     }
     assert!(f.apps.running.lock().is_ok_and(|r| r.is_empty()));
+}
+
+#[tokio::test]
+async fn a_dropped_launch_closes_what_it_started() {
+    let f = fx().await;
+    rule(&f, PolicyAction::Auto);
+    let me = agent(&f, json!({})).await;
+    if let Ok(mut h) = f.apps.hold.lock() {
+        *h = Some(Arc::new(tokio::sync::Notify::new()));
+    }
+    let command = app();
+    let mut launch = Box::pin(f.core.desktop_launch(&me, &command, None));
+    while f.apps.running.lock().is_ok_and(|r| r.is_empty()) {
+        tokio::select! {
+            biased;
+            _ = &mut launch => panic!("the launch finished while held"),
+            () = tokio::task::yield_now() => {}
+        }
+    }
+    drop(launch);
+    assert!(f.apps.running.lock().is_ok_and(|r| r.is_empty()));
+    assert_eq!(f.apps.closed.lock().map(|c| c.len()).unwrap_or_default(), 1);
+    assert!(listed(&f).await.is_empty());
 }

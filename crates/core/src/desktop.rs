@@ -35,7 +35,7 @@ pub(crate) const DESKTOP_APPS: &str = "DesktopApps";
 const MAX_APPS: usize = 3;
 /// Programs that would run any command they are given: a shell or a
 /// script interpreter is not an app to look at.
-const NOT_APPS: [&str; 14] = [
+const NOT_APPS: [&str; 39] = [
     "sh",
     "bash",
     "zsh",
@@ -43,13 +43,38 @@ const NOT_APPS: [&str; 14] = [
     "dash",
     "ksh",
     "csh",
+    "tcsh",
+    "busybox",
     "env",
     "cmd",
     "powershell",
     "pwsh",
+    "wscript",
+    "cscript",
+    "mshta",
+    "rundll32",
     "python",
     "python3",
+    "node",
+    "deno",
+    "bun",
+    "perl",
+    "ruby",
+    "php",
+    "lua",
+    "tclsh",
     "osascript",
+    "open",
+    "xargs",
+    "nohup",
+    "sudo",
+    "doas",
+    "nice",
+    "timeout",
+    "exec",
+    "xdg-open",
+    "start",
+    "script",
 ];
 /// The most words a command has, and the longest word.
 const MAX_WORDS: usize = 64;
@@ -125,8 +150,16 @@ impl Core {
             return Err(bad("command is too long"));
         }
         let bare = name_of(program).to_ascii_lowercase();
-        let bare = bare.strip_suffix(".exe").unwrap_or(&bare);
-        if NOT_APPS.contains(&bare) {
+        // Windows drops a trailing dot or space from a name.
+        let bare = bare.trim_end_matches(['.', ' ']);
+        let stem = [".exe", ".com", ".bat", ".cmd"]
+            .iter()
+            .find_map(|ext| bare.strip_suffix(ext))
+            .unwrap_or(bare);
+        // `python3.12` is `python3`.
+        let unversioned = stem.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+        let script = [".bat", ".cmd"].iter().any(|ext| bare.ends_with(ext));
+        if script || NOT_APPS.contains(&stem) || NOT_APPS.contains(&unversioned) {
             return Err(forbidden(format!(
                 "{bare} runs commands, not an app: launch the app's own program"
             )));
