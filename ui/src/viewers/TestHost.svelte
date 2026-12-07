@@ -3,12 +3,17 @@
 import type { Transport } from "../lib/transport";
 import { provideOvra } from "../shell/context";
 import type { Workspace } from "../shell/workspace.svelte";
+import QuickLook from "./QuickLook.svelte";
 import Viewer from "./Viewer.svelte";
 
-let { transport, workspace }: { transport: Transport; workspace: Workspace } = $props();
+let {
+  transport,
+  workspace,
+  quick = false,
+}: { transport: Transport; workspace: Workspace /** Quick Look instead of the viewer. */; quick?: boolean } = $props();
 
 // svelte-ignore state_referenced_locally
 provideOvra({ transport, workspace });
 </script>
 
-<Viewer />
+{#if quick}<QuickLook />{:else}<Viewer />{/if}

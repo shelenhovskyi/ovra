@@ -30,7 +30,9 @@ const peek = $derived(peeking.shown);
 const name = $derived(peek ? peek.path.slice(peek.path.lastIndexOf("/") + 1) : "");
 const folder = $derived(peek?.path.includes("/") ? peek.path.slice(0, peek.path.lastIndexOf("/")) : "");
 
-let loaded = $state<{ view: View; size: number } | { error: string } | null>(null);
+let loaded = $state<{ view: View; size: number } | { error: string; missing?: true } | null>(null);
+/** A link to a file the project does not have (an agent named one it never wrote): one plain line, nothing to open. */
+const missing = $derived(loaded !== null && "missing" in loaded);
 $effect(() => {
   const now = peek;
   loaded = null;
@@ -44,7 +46,8 @@ $effect(() => {
     })
     .catch((err: unknown) => {
       if (!live) return;
-      if (err instanceof CoreError && err.code === "not_found") loaded = { error: `${now.path} no longer exists.` };
+      if (err instanceof CoreError && err.code === "not_found")
+        loaded = { error: "This file is not in the project.", missing: true };
       else if (err instanceof CoreError) loaded = { error: `Could not read ${now.path}: ${err.error.message}` };
       else loaded = { error: `Not connected to Ovra's core, so ${now.path} cannot be read right now.` };
     });
@@ -134,6 +137,7 @@ function openLinked(path: string): void {
 
 <dialog
   class="quick-look"
+  class:missing
   aria-labelledby="quick-look-title"
   data-testid="quick-look"
   bind:this={dialog}
@@ -144,7 +148,7 @@ function openLinked(path: string): void {
   {#if peek}
     <header>
       <h2 id="quick-look-title"><span class="name">{name}</span>{#if folder}<span class="folder">{folder}</span>{/if}</h2>
-      <button type="button" class="btn sm" onclick={() => peeking.openBeside()}>Open beside</button>
+      {#if !missing}<button type="button" class="btn sm" onclick={() => peeking.openBeside()}>Open beside</button>{/if}
       <button type="button" class="btn quiet sm icon" aria-label="Close" title="Close (Space)" onclick={() => dialog?.close()}
         ><Icon name="close" small /></button
       >
@@ -155,7 +159,7 @@ function openLinked(path: string): void {
       {#if !loaded}
         <p class="note">Loading {peek.path}…</p>
       {:else if "error" in loaded}
-        <p class="note error">{loaded.error}</p>
+        <p class="note" class:error={!missing} data-testid="quick-look-error">{loaded.error}</p>
       {:else if loaded.view.kind === "markdown"}
         <MarkdownView text={loaded.view.text} path={peek.path} open={openLinked} notify={(m) => (notice = m)} />
       {:else if loaded.view.kind === "image"}
@@ -197,6 +201,9 @@ function openLinked(path: string): void {
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow);
     overflow: hidden;
+  }
+  dialog.missing {
+    height: auto;
   }
   dialog[open] {
     display: flex;
