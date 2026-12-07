@@ -774,7 +774,8 @@ impl Core {
         ))
     }
 
-    /// `debug_stop`: ends the debugged program and its adapter.
+    /// `debug_continue` with step "stop": ends the debugged program and its
+    /// adapter.
     pub async fn debug_stop(&self, caller: &ToolCaller) -> Result<String> {
         if !self
             .debug_state()
@@ -1017,7 +1018,7 @@ impl Core {
             }
             Outcome::Running => Ok(format!(
                 "{did}; still running after {} s without a stop. debug_continue waits again; \
-                 debug_stop ends it.",
+                 its step \"stop\" ends it.",
                 WAIT.as_secs()
             )),
         }

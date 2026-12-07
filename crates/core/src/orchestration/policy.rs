@@ -122,7 +122,7 @@ const DB_TOOLS: [&str; 6] = [
 /// extensions"), opens no public links (`docs/specs/tunnels.md`), launches no
 /// desktop apps (`docs/specs/desktop-apps.md`) and debugs nothing
 /// (`docs/specs/debugger.md`).
-const WORKER_TOOLS: [&str; 29] = [
+const WORKER_TOOLS: [&str; 28] = [
     "run_code",
     "find_api",
     "run_long",
@@ -151,7 +151,6 @@ const WORKER_TOOLS: [&str; 29] = [
     "debug_continue",
     "debug_stack",
     "debug_eval",
-    "debug_stop",
 ];
 
 /// Decides a call of the IDE tool `name` (without the prefix) by `session`.
@@ -286,7 +285,7 @@ mod tests {
         }
         assert_eq!(call(ToolRole::Worker, "profile_run"), Ok(()));
         assert!(call(ToolRole::Coordinator, "profile_run").is_err());
-        for name in ["debug_start", "debug_eval", "debug_stop"] {
+        for name in ["debug_start", "debug_eval", "debug_continue"] {
             assert_eq!(call(ToolRole::Worker, name), Ok(()));
             assert!(call(ToolRole::Coordinator, name).is_err());
         }

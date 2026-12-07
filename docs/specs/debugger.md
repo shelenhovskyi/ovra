@@ -24,14 +24,16 @@ loaded on search like every worker group, `docs/specs/tool-groups.md`):
 | ---------------- | ---------------------------------------------- | -------------------------------------------------------------- |
 | `debug_start`    | `command`, `description`, `breakpoints?`       | where it stopped first, or how it ended (waits up to 60 s)     |
 | `debug_break`    | `file`, `line`, `condition?`, `remove?`        | whether the debugger could place it (the line it moved to)     |
-| `debug_continue` | `step?` = `over`, `into`, `out` (none: run on) | where it stopped next, or how it ended (waits up to 60 s)      |
+| `debug_continue` | `step?` = `over`, `into`, `out`, `stop` (none: run on) | where it stopped next, or how it ended (waits up to 60 s); `stop` ends the program and the adapter |
 | `debug_stack`    | `thread?`                                      | the stopped thread's frames, the top frame's locals, one level |
 | `debug_eval`     | `expression`, `frame?`                         | the value, cut at 2,000 characters                             |
-| `debug_stop`     | none                                           | ends the debugged program and the adapter                      |
+
+Stopping is a step of `debug_continue`, not a tool of its own, to keep
+the worker's tool list within its token budget.
 
 One debug session per agent session at a time; `debug_start` while one
 runs ends it first. A wait that runs out says "still running" and the
-agent calls `debug_continue` again or `debug_stop`. The session ends with
+agent calls `debug_continue` again, or with step `stop`. The session ends with
 the agent's turn being stopped or the task ending, like its long runs.
 
 Ovra picks the adapter by how the command starts, as `profile_run` picks

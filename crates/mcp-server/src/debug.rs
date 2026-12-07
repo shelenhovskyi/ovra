@@ -47,10 +47,6 @@ struct Eval {
     frame: Option<usize>,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Nothing {}
-
 /// Runs the debugger tool `name`; `None` when there is no such tool.
 pub(crate) async fn call(
     core: &Core,
@@ -82,6 +78,7 @@ pub(crate) async fn call(
             Err(e) => return Some(Err(e)),
         },
         "debug_continue" => match parse::<Continue>(arguments) {
+            Ok(c) if c.step.as_deref() == Some("stop") => core.debug_stop(caller).await,
             Ok(c) => core.debug_continue(caller, c.step.as_deref()).await,
             Err(e) => return Some(Err(e)),
         },
@@ -91,10 +88,6 @@ pub(crate) async fn call(
         },
         "debug_eval" => match parse::<Eval>(arguments) {
             Ok(e) => core.debug_eval(caller, &e.expression, e.frame).await,
-            Err(e) => return Some(Err(e)),
-        },
-        "debug_stop" => match parse::<Nothing>(arguments) {
-            Ok(Nothing {}) => core.debug_stop(caller).await,
             Err(e) => return Some(Err(e)),
         },
         _ => return None,

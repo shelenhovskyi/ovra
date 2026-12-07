@@ -71,6 +71,6 @@
   {
     "name": "debugger",
     "prefix": "debug_",
-    "about": "Debug a program: breakpoints, stepping, its stack and values."
+    "about": "Debug programs: breakpoints, steps, stack, values."
   }
 ]

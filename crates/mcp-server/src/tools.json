@@ -2582,7 +2582,7 @@
   {
     "name": "debug_start",
     "group": "debugger",
-    "description": "Debug a Python script, `python -m module`, pytest or a built program (lldb-dap) under the person's debugger, decided as Bash would; answers when it first stops or ends (60 s).",
+    "description": "Debug a Python script, `python -m module`, pytest or a built program (lldb-dap), decided as Bash would; answers at first stop or end (60 s).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -2590,13 +2590,13 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 4000,
-          "description": "One program and its arguments; no pipes, `&&` or `$`."
+          "description": "One program and arguments; no pipes, `&&` or `$`."
         },
         "description": {
           "type": "string",
           "minLength": 1,
           "maxLength": 200,
-          "description": "What you look for in a few words."
+          "description": "What you look for."
         },
         "breakpoints": {
           "type": "array",
@@ -2630,7 +2630,7 @@
   {
     "name": "debug_break",
     "group": "debugger",
-    "description": "Place or remove a breakpoint in the program you debug.",
+    "description": "Place or remove a breakpoint.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -2646,8 +2646,7 @@
         },
         "condition": {
           "type": "string",
-          "maxLength": 2000,
-          "description": "Stop only when this is true."
+          "maxLength": 2000
         },
         "remove": {
           "type": "boolean"
@@ -2660,13 +2659,13 @@
   {
     "name": "debug_continue",
     "group": "debugger",
-    "description": "Run the stopped program on, or one step; answers when it stops or ends (60 s).",
+    "description": "Run on, step, or stop (end it); answers at next stop or end (60 s).",
     "inputSchema": {
       "type": "object",
       "properties": {
         "step": {
           "type": "string",
-          "enum": ["over", "into", "out"]
+          "enum": ["over", "into", "out", "stop"]
         }
       },
       "additionalProperties": false
@@ -2675,7 +2674,7 @@
   {
     "name": "debug_stack",
     "group": "debugger",
-    "description": "The stopped thread's frames and the top frame's locals.",
+    "description": "Stopped thread's frames, top locals.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -2689,7 +2688,7 @@
   {
     "name": "debug_eval",
     "group": "debugger",
-    "description": "Evaluate an expression in a frame of the stopped program (0: the top).",
+    "description": "Evaluate an expression in a stopped frame (0: top).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -2705,16 +2704,6 @@
         }
       },
       "required": ["expression"],
-      "additionalProperties": false
-    }
-  },
-  {
-    "name": "debug_stop",
-    "group": "debugger",
-    "description": "End the program you debug and its debugger.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {},
       "additionalProperties": false
     }
   }

@@ -106,7 +106,6 @@ const OVRA: Record<string, string> = {
   debug_continue: "Run the program on",
   debug_stack: "Read the program's stack",
   debug_eval: "Run an expression in the program",
-  debug_stop: "Stop debugging",
 };
 
 function str(input: unknown, key: string): string | undefined {
