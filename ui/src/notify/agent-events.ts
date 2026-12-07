@@ -121,7 +121,7 @@ export function watchAgents(
     if (members.some(unfinished)) return;
     const title = sessions.byId.get(task.coordinator)?.title || "A task";
     if (setupFailed.length > 0) {
-      const which = setupFailed.length === 1 ? (setupFailed[0]?.name ?? "") : `${setupFailed.length} workers`;
+      const which = setupFailed.length === 1 ? (setupFailed[0]?.name ?? "") : `${setupFailed.length} agents`;
       notifier.notify(
         {
           key: `task:${task.id}`,

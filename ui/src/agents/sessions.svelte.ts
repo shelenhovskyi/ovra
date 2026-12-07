@@ -486,16 +486,16 @@ export class AgentSessions {
       const workers = [...this.roles]
         .filter(([, r]) => r.kind === "worker" && r.coordinator === id)
         .map(([session]) => this.byId.get(session)?.status ?? null);
-      if (this.workers(id).some((w) => this.setupFailed(w))) return "A worker's setup failed";
+      if (this.workers(id).some((w) => this.setupFailed(w))) return "An agent's setup failed";
       if (workers.some(isBusy)) return "Agents are on it";
       if (workers.some((s) => s?.state === "queued")) {
         const pressure = this.pressure.get(info.project);
-        return pressure ? `Agents are waiting: ${pressureNote(pressure)}` : "Agents are waiting for a free place";
+        return pressure ? `Agents are waiting: ${pressureNote(pressure)}` : "Agents are waiting for a free slot";
       }
       // Never done while a worker failed or did not start.
       const missed = this.failedStarts.get(id)?.length ?? 0;
       const failed = missed + workers.filter((s) => s?.state === "failed").length;
-      if (failed > 0) return `Failed: ${failed} of ${workers.length + missed} workers`;
+      if (failed > 0) return `Failed: ${failed} of ${workers.length + missed} agents`;
     }
     if (info.interrupted && isEnded(info.status)) return "Stopped when Ovra closed";
     const transcript = this.transcripts.get(id);

@@ -53,7 +53,7 @@ function choose(id: SessionId | null): void {
   <button
     type="button"
     class="btn sm quiet icon"
-    aria-label="Previous part"
+    aria-label="Previous agent"
     disabled={at <= 0}
     onclick={() => step(-1)}><Icon name="chevron-left" small /></button
   >
@@ -73,7 +73,7 @@ function choose(id: SessionId | null): void {
   <button
     type="button"
     class="btn sm quiet icon"
-    aria-label="Next part"
+    aria-label="Next agent"
     disabled={at >= parts.length - 1}
     onclick={() => step(1)}><Icon name="chevron-right" small /></button
   >

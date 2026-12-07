@@ -280,7 +280,7 @@ function personWords(text: string): string {
     .replace(/\bWorker\b/g, "Agent")
     .replace(/\bworkers\b/g, "agents")
     .replace(/\bworker\b/g, "agent")
-    .replace(/\bsubtask\b/g, "task")
+    .replace(/\bsubtask\b/g, "part")
     .replace(/\bPart (?=\S+ of your task\b)/g, "Agent ")
     .replace(/\bthe coordinator\b/g, "the Coordinator");
 }

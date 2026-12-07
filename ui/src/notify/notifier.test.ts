@@ -344,6 +344,6 @@ describe("watchAgents", () => {
     for (const w of workers) w.setup = { ...setup, failed: "exited with code 1" };
     core.status("s1", { state: "working" });
     core.status("s1", { state: "idle" });
-    expect(await toasts()).toEqual([["attention", "Add notes: setup failed for 3 workers"]]);
+    expect(await toasts()).toEqual([["attention", "Add notes: setup failed for 3 agents"]]);
   });
 });

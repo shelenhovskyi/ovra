@@ -196,7 +196,7 @@ export function leaves(here: Here): { title: string; line: string }[] {
     },
     {
       title: "Only when you turn it on or ask",
-      line: "Uploads to your git remote and pull requests on GitHub; tasks, changes and requests on a paired phone (a notice to it has no text); tasks on a remote machine; parts of a task sent to Claude's cloud, which take the project's code to GitHub and Anthropic.",
+      line: "Uploads to your git remote and pull requests on GitHub; tasks, changes and requests on a paired phone (a notice to it has no text); tasks on a remote machine; a task's agents sent to Claude's cloud, which take the project's code to GitHub and Anthropic.",
     },
     {
       title: "Ovra itself",

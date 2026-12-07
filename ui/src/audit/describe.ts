@@ -119,7 +119,7 @@ const REVIEW: Record<ReviewAction, string> = {
   partly_approved: "partly kept",
   rejected: "discarded",
   undone_reject: "discard undone",
-  taken: "replaced with the worker's version",
+  taken: "replaced with the agent's version",
   undone_take: "replace undone",
   hunk_discarded: "part of a file discarded",
   undone_discard: "discarded part put back",
@@ -304,7 +304,7 @@ export function describe(entry: AuditEntry): Described {
     case "branch_pushed":
       return {
         title: `Pushed to ${event.remote}/${event.branch}`,
-        detail: `The worker changes of review ${event.review}, pushed with the person's git after their approval or a rule.`,
+        detail: `The agent's changes of review ${event.review}, pushed with the person's git after their approval or a rule.`,
         input: null,
         raw: event.commit,
         tone: "plain",

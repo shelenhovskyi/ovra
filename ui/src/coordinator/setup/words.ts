@@ -40,9 +40,9 @@ export const COMPUTER: readonly Choice<Computer>[] = [
 
 export const DOES: readonly Choice<Does>[] = [
   ["plans", "Plans", "Leads the task: plans it and splits it among agents."],
-  ["builds", "Builds", "Does an agent's share: changes files."],
+  ["builds", "Builds", "Changes files."],
   ["checks", "Checks", "Reads an agent's work before Keep."],
-  ["researches", "Researches", "Does an agent's share that only reads."],
+  ["researches", "Researches", "Only reads."],
 ];
 
 /** The label of `value` among `choices`. */

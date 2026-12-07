@@ -43,7 +43,7 @@ export function ideResult(tool: string, output: string, part?: (id: string) => s
     case "send_message":
       return "Message sent";
     case "stop_agent":
-      return "Worker stopped";
+      return "Agent stopped";
     case "open_in_ui":
       return "Shown in Ovra";
     default:

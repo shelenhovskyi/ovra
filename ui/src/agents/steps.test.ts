@@ -233,7 +233,7 @@ describe("notes", () => {
         "Ovra: Part lint of your task stopped. Leave these files unless your subtask needs them; the coordinator knows.",
       ),
     ).toBe(
-      "Ovra: Agent lint of your task stopped. Leave these files unless your task needs them; the Coordinator knows",
+      "Ovra: Agent lint of your task stopped. Leave these files unless your part needs them; the Coordinator knows",
     );
     expect(noteLine("Worker lint had its work rejected by the person; its changes were discarded.")).toBe(
       "You discarded lint",
@@ -265,7 +265,7 @@ describe("notes", () => {
     );
     expect(one).toEqual({ line: "Agent docs also changed NOTES.md", rest: "", files: true });
     const [many] = notesOf(
-      "Ovra: Part cr5 of your task also changed Equip/Sub/Buy.swift, openspec/pw/design.md, openspec/pw/tasks.md and 3 more files. Leave these files to it unless your task needs them; the Coordinator knows",
+      "Ovra: Part cr5 of your task also changed Equip/Sub/Buy.swift, openspec/pw/design.md, openspec/pw/tasks.md and 3 more files. Leave these files to it unless your part needs them; the Coordinator knows",
     );
     expect(many).toEqual({
       line: "Agent cr5 also changed 6 of the same files",

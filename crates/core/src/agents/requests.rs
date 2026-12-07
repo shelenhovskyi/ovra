@@ -608,12 +608,30 @@ fn leading_part(ctx: &Ctx<'_>, session: &SessionId) -> Option<SessionId> {
 /// coordinator's when it is a task's part, as a part hears the person only
 /// through its coordinator.
 fn said_before(ctx: &Ctx<'_>, session: &SessionId) -> Vec<AgentMessage> {
+    // Only the person's messages show their language.
+    let persons = |id: &SessionId| -> Vec<AgentMessage> {
+        let all = ctx
+            .sessions
+            .find(id, |s| s.transcript())
+            .unwrap_or_default();
+        all.into_iter()
+            .filter(|m| {
+                matches!(
+                    m,
+                    AgentMessage::UserText {
+                        from: MessageFrom::Person,
+                        ..
+                    }
+                )
+            })
+            .collect()
+    };
+    let own = persons(session);
+    if crate::provenance::person_sample(&own).is_some() {
+        return own;
+    }
     let lead = leading_part(ctx, session)
-        .and_then(|lead| ctx.sessions.find(&lead, |s| s.transcript()).ok())
-        .unwrap_or_default();
-    let own = ctx
-        .sessions
-        .find(session, |s| s.transcript())
+        .map(|lead| persons(&lead))
         .unwrap_or_default();
     lead.into_iter().chain(own).collect()
 }
