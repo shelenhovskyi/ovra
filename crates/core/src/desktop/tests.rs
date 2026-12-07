@@ -198,7 +198,8 @@ async fn an_app_runs_after_the_persons_yes_and_always_allow_is_the_switch() {
         Some((
             vec![
                 PathBuf::from(ROOT)
-                    .join("dist/App")
+                    .join("dist")
+                    .join("App")
                     .to_string_lossy()
                     .into_owned(),
                 "--flag".into()
