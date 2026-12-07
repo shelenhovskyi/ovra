@@ -58,7 +58,7 @@ function daemonEnv(world: World, model: string): NodeJS.ProcessEnv {
     ANTHROPIC_MODEL: model,
     ANTHROPIC_SMALL_FAST_MODEL: "haiku",
   };
-  for (const name of ["HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS"]) {
+  for (const name of ["HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "RUST_LOG"]) {
     if (process.env[name]) env[name] = process.env[name];
   }
   return env;

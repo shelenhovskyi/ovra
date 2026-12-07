@@ -572,7 +572,7 @@ fn finish(core: &Core, entry: &Entry, generation: u64, ran: Ran, tree: Option<St
         }
         Err(err) => (ReviewCheckState::Failed, Some(err.message)),
     };
-    {
+    let found = {
         let orchestration = core.orchestration_state();
         let mut guard = orchestration.lock();
         let Some(run) = guard.checks.get_mut(&entry.session) else {
@@ -603,9 +603,13 @@ fn finish(core: &Core, entry: &Entry, generation: u64, ran: Ran, tree: Option<St
             e.check = Some(saved);
             orchestration.save(&guard);
         }
-    }
+        found
+    };
     changed(core, entry);
-    if state == ReviewCheckState::Passed || missing {
+    // A run that lets Ovra keep looks again, as `Saved::lets_keep` reads
+    // it: passed, or a found check that could not run here (no sandbox to
+    // run it in, or its runner missing).
+    if state == ReviewCheckState::Passed || found && state == ReviewCheckState::NotRun {
         super::auto_keep::consider(core, &entry.session);
     }
 }

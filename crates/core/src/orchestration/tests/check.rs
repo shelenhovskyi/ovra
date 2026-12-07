@@ -924,3 +924,43 @@ async fn ovra_finds_the_projects_tests_and_only_their_failure_holds_its_keep() {
         assert_eq!(is_kept, kept, "{log}");
     }
 }
+
+/// A found check that cannot run without a sandbox (Linux without
+/// bubblewrap) says "Not run", which lets Ovra keep: its end keeps the
+/// work, as a passed check's does, even when nothing else looks again
+/// (the turn's own end looked while it still ran).
+#[tokio::test]
+async fn a_found_check_that_cannot_run_here_keeps_when_it_ends() {
+    let mut dev = FakeDevServers::default();
+    dev.no_sandbox = true;
+    dev.no_bare_pods = true;
+    let f = checked_on(None, ScriptedAgent::new(say()), dev).await;
+    f.fs.put(
+        std::path::Path::new(ROOT),
+        "test_a.py",
+        "def test_a():\n    assert True\n",
+    );
+    let mut rx = f.core.subscribe();
+    let me = worker(&f, &mut rx).await;
+    assert!(f.core.request_review(&me, None, "done").await.is_ok());
+    let done = settled(&f.core, &mut rx).await.map(|c| c.state);
+    assert_eq!(done, Some(ReviewCheckState::NotRun));
+    // Keep changes: Automatically, set without the switch's own look.
+    let set = crate::agents::change_settings(f.core.project_store(), |s| {
+        s.review_each = false;
+        Ok(())
+    });
+    assert!(set.is_ok());
+    let again = json!({"method": "review.run_check", "params": {"id": "r1"}});
+    ok(&f.core, again).await;
+    let kept = async {
+        while f.wt.files(ROOT).get("a.rs").map(String::as_str) != Some("two\n") {
+            if Core::next_event(&mut rx).await.is_none() {
+                return false;
+            }
+        }
+        true
+    };
+    let kept = tokio::time::timeout(std::time::Duration::from_secs(1), kept).await;
+    assert_eq!(kept.ok(), Some(true));
+}
