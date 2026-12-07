@@ -39,6 +39,8 @@ const BROWSER_KEPT: u64 = 1000;
 const ALL: usize = 40_000;
 #[cfg(test)]
 const ALL: usize = 5_000;
+/// How long a session's requests stay after it ended.
+const KEPT_AFTER_END_MS: u64 = 60 * 60 * 1000;
 
 #[derive(Debug, Default)]
 pub(crate) struct Net {
@@ -52,6 +54,8 @@ struct Inner {
     /// Requests in all rings.
     count: usize,
     pages: BTreeMap<PageId, Page>,
+    /// When sessions that ended did, in ms; their rings go an hour later.
+    ended: BTreeMap<SessionId, u64>,
 }
 
 /// A page of an agent browser whose requests are read when the log is.
@@ -133,6 +137,31 @@ impl Net {
         self.lock().pages.remove(page);
     }
 
+    /// Takes what `session`'s pages asked for while its browser still
+    /// answers, and keeps its requests for an hour more.
+    pub(crate) fn session_ended(&self, core: &Core, session: &SessionId) {
+        let pages: Vec<PageId> = self
+            .lock()
+            .pages
+            .iter()
+            .filter(|(_, p)| p.session == *session)
+            .map(|(id, _)| id.clone())
+            .collect();
+        for page in &pages {
+            self.pull_page(core, page);
+        }
+        let mut inner = self.lock();
+        for page in &pages {
+            inner.pages.remove(page);
+        }
+        inner.ended.insert(session.clone(), crate::agents::now_ms());
+    }
+
+    /// `session` works again: its requests are kept again.
+    pub(crate) fn session_working(&self, session: &SessionId) {
+        self.lock().ended.remove(session);
+    }
+
     /// Takes the ended requests of the pages `owners` covers.
     fn pull(&self, core: &Core, owners: &Owners) {
         let pages: Vec<PageId> = self
@@ -161,10 +190,18 @@ impl Net {
         };
         let browser = core.browser_state();
         let mut entries = Vec::new();
-        if let Some(first) = oldest_pending
-            && let Ok(batch) = browser.network(page, first - 1, BROWSER_BATCH)
-        {
+        // Running ones seen before, up to where new ones start.
+        let mut from = oldest_pending.map_or(seen, |first| first - 1);
+        while from < seen {
+            let Ok(batch) = browser.network(page, from, BROWSER_BATCH) else {
+                break;
+            };
+            let full = batch.len() == BROWSER_BATCH;
+            from = batch.last().map_or(seen, |e| e.n);
             entries.extend(batch.into_iter().filter(|e| e.n <= seen));
+            if !full {
+                break;
+            }
         }
         let mut from = seen;
         for _ in 0..BROWSER_ROUNDS {
@@ -209,7 +246,8 @@ impl Net {
     }
 
     fn page(&self, owners: &Owners, since: Option<u64>) -> NetPage {
-        let inner = self.lock();
+        let mut inner = self.lock();
+        inner.forget_ended(crate::agents::now_ms());
         let mut requests: Vec<NetRequest> = inner
             .rings
             .iter()
@@ -228,7 +266,30 @@ impl Net {
 }
 
 impl Inner {
+    /// Drops the rings of sessions that ended over an hour before `now`.
+    fn forget_ended(&mut self, now: u64) {
+        let gone: BTreeSet<SessionId> = self
+            .ended
+            .iter()
+            .filter(|(_, at)| now.saturating_sub(**at) > KEPT_AFTER_END_MS)
+            .map(|(session, _)| session.clone())
+            .collect();
+        if gone.is_empty() {
+            return;
+        }
+        self.ended.retain(|session, _| !gone.contains(session));
+        let count = &mut self.count;
+        self.rings.retain(|(_, session), ring| {
+            let keep = !gone.contains(session);
+            if !keep {
+                *count -= ring.len();
+            }
+            keep
+        });
+    }
+
     fn keep(&mut self, project: &ProjectId, mut row: NetRequest) {
+        self.forget_ended(row.at_ms);
         self.last += 1;
         row.id = self.last;
         let ring = self

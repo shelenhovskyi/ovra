@@ -207,20 +207,34 @@ async fn handle(client: &mut impl Stream, shared: &Shared, session: &SessionNet)
     // Without consent the agent's own header goes as it is: a placeholder
     // at most, never a key.
     if let (Some(bound), false) = (&session.bound, secrets.is_empty()) {
-        if !early.is_empty() || !rest.is_empty() {
+        let served = if !early.is_empty() || !rest.is_empty() {
             // TLS must start after our answer; anything sooner is not TLS
             // the proxy can answer.
-            return respond(client, 400, "wait for the CONNECT answer before TLS").await;
-        }
-        client
-            .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
-            .await?;
-        let (host, port) = (request.host.as_str(), request.port);
-        let reporter = &session.reporter;
-        let served =
-            crate::inject::serve(client, server, host, port, secrets, bound, reporter).await;
-        session.reporter.passed(record(&request, started));
-        return served;
+            let why = "wait for the CONNECT answer before TLS";
+            respond(client, 400, why)
+                .await
+                .and(Err(io::Error::other(why)))
+        } else {
+            let answered = client
+                .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                .await;
+            let (host, port) = (request.host.as_str(), request.port);
+            let reporter = &session.reporter;
+            match answered {
+                Ok(()) => {
+                    crate::inject::serve(client, server, host, port, secrets, bound, reporter).await
+                }
+                Err(e) => Err(e),
+            }
+        };
+        // A tunnel the proxy adds a key to: its host and time alone.
+        let mut done = record(&request, started);
+        done.error = served.as_ref().err().map(ToString::to_string);
+        session.reporter.passed(done);
+        return match served {
+            Err(e) if e.to_string() == "wait for the CONNECT answer before TLS" => Ok(()),
+            other => other,
+        };
     }
     let (up, down) = (Tally::default(), Tally::default());
     let result = if request.connect {
@@ -314,6 +328,9 @@ impl Tally {
             .first
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if first.get(8) != Some(&b' ') {
+            return None;
+        }
         let code = first.strip_prefix(b"HTTP/1.")?.get(2..5)?;
         let after = first.get(12).copied();
         if !code.iter().all(u8::is_ascii_digit) || after.is_some_and(|b| b != b' ') {

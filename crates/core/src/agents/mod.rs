@@ -2061,6 +2061,7 @@ impl AgentHost {
             }
             if let Some(core) = self.sessions.core() {
                 if status == AgentStatus::Working {
+                    core.net().session_working(&self.session);
                     stuck::wake(&core);
                 }
                 crate::resources::wake(&core);
@@ -2070,6 +2071,8 @@ impl AgentHost {
                 crate::power::sessions_changed(&core);
                 if status.is_ended() {
                     crate::servers::session_ended(&core, &self.session, run);
+                    // Before its browser ends, while its pages still answer.
+                    core.net().session_ended(&core, &self.session);
                     crate::browser::session_ended(&core, &self.session);
                     // An ended agent drives its terminals no more.
                     term_tools::session_stopped(&core, &self.session);

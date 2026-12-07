@@ -761,12 +761,50 @@ async fn a_request_that_never_ends_holds_up_no_other_and_a_closed_page_keeps_its
         .with_page(&page, |p| p.network.push(entry(1, None)));
     assert_eq!(count(&f.core), 0);
     f.browser.with_page(&page, |p| {
-        p.network.extend((2..=700).map(|n| entry(n, Some(200))));
+        p.network
+            .extend((2..=700).map(|n| entry(n, (n != 600).then_some(200))));
     });
-    assert_eq!(count(&f.core), 699);
+    assert_eq!(count(&f.core), 698);
+    // Running ones are read again past one batch, and taken once they end.
+    f.browser.with_page(&page, |p| {
+        for e in &mut p.network {
+            if e.n == 1 || e.n == 600 {
+                e.status = Some(200);
+            }
+        }
+    });
+    assert_eq!(count(&f.core), 700);
     // Ones that end after the last read are still taken once the page closes.
     f.browser
         .with_page(&page, |p| p.network.push(entry(701, Some(200))));
     assert!(f.core.browser_close(&me, &page).await.is_ok());
-    assert_eq!(count(&f.core), 700);
+    assert_eq!(count(&f.core), 701);
+}
+
+#[tokio::test]
+async fn an_ended_sessions_pages_give_their_last_requests_before_its_browser_ends() {
+    let f = fx(true).await;
+    ready_web(&f).await;
+    let page = open(&f.core, "http://localhost:5173/").await;
+    let page = page.unwrap_or_else(|e| panic!("{e}")).id;
+    f.browser.with_page(&page, |p| {
+        p.network.push(crate::services::NetworkEntry {
+            n: 1,
+            method: "GET".into(),
+            url: "http://localhost:5173/last".into(),
+            status: Some(200),
+            error: None,
+        });
+    });
+    let s1 = SessionId("s1".into());
+    f.core.net().session_ended(&f.core, &s1);
+    crate::browser::session_ended(&f.core, &s1);
+    let listed = f.core.net_page(&ProjectId("p1".into()), Some(&s1), Some(0));
+    let paths: Vec<_> = listed
+        .unwrap_or_else(|e| panic!("{e}"))
+        .requests
+        .into_iter()
+        .filter_map(|r| r.path)
+        .collect();
+    assert_eq!(paths, ["/last"]);
 }

@@ -84,7 +84,8 @@ These tools are in the `network` group and load on search:
 - At most 2,000 requests per session and 40,000 in all; past that the
   session written to longest ago goes first, whole. Bodies (step 2) at most
   64 KiB each.
-- Nothing is written to disk.
+- Nothing is written to disk, and nothing is kept past the session's end
+  plus one hour.
 - A page's requests are read when the tab or an agent reads, and once more
-  before Ovra closes the page. A request that never ends (a stream) holds
+  before Ovra closes the page or the session ends. A request that never ends (a stream) holds
   up no other; one the browser no longer keeps is forgotten.

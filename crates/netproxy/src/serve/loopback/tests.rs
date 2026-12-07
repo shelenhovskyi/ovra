@@ -336,6 +336,16 @@ async fn a_websocket_upgrade_is_relayed_both_ways() {
         "GET /hmr HTTP/1.1\r\nOrigin: http://localhost:5173\r\nSec-WebSocket-Key: dGhlIHNhbXBsZQ==\r\nSec-WebSocket-Version: 13\r\nHost: localhost:8000\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n",
     ]
     "#);
+    // Once the socket closes it is one row: the upgrade and every frame.
+    drop(stream);
+    while lock(&p.passed).is_empty() {
+        tokio::task::yield_now().await;
+    }
+    let row = lock(&p.passed)[0].clone();
+    assert_eq!((row.status, row.error.as_deref()), (Some(101), None));
+    let frames = ("frame one".len() + "frame two".len()) as u64;
+    assert!(row.sent.unwrap_or(0) > frames, "{row:?}");
+    assert!(row.received.unwrap_or(0) > frames, "{row:?}");
 }
 
 #[tokio::test]

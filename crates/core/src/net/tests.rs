@@ -137,3 +137,27 @@ fn past_the_total_the_session_written_to_longest_ago_goes_whole() {
         page.requests.iter().map(|r| r.session.0.as_str()).collect();
     assert_eq!(sessions.into_iter().collect::<Vec<_>>(), ["mid", "new"]);
 }
+
+#[test]
+fn an_ended_sessions_requests_go_an_hour_later_unless_it_works_again() {
+    let core = Core::new("test");
+    let net = core.net();
+    let p = ProjectId("p".into());
+    let (done, back) = (SessionId("done".into()), SessionId("back".into()));
+    for s in [&done, &back] {
+        net.record(&p, s, record("a.test", Some(200)));
+        net.session_ended(&core, s);
+    }
+    net.session_working(&back);
+    let owners = Owners::all_of(&p);
+    assert_eq!(net.page(&owners, Some(0)).requests.len(), 2);
+    let hour_later = crate::agents::now_ms() + KEPT_AFTER_END_MS + 1;
+    net.lock().forget_ended(hour_later);
+    let left: Vec<_> = net
+        .page(&owners, Some(0))
+        .requests
+        .into_iter()
+        .map(|r| r.session.0)
+        .collect();
+    assert_eq!(left, ["back"]);
+}

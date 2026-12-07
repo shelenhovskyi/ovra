@@ -10,7 +10,7 @@ use std::io;
 use std::sync::Arc;
 use std::time::Instant;
 
-use ovra_core::services::{LoopbackGrant, NetReporter};
+use ovra_core::services::LoopbackGrant;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::watch;
 use tokio::time::timeout;
@@ -120,6 +120,7 @@ pub(super) async fn serve(
         }
     };
     request.host = host;
+    let started = Instant::now();
     let opened = tokio::select! {
         opened = timeout(DIAL_TIMEOUT, (grant.dial)()) => opened,
         () = stale(&mut watch, &grant) => {
@@ -131,15 +132,37 @@ pub(super) async fn serve(
         Ok(Ok(server)) => server,
         Ok(Err(e)) => {
             let why = format!("could not reach the server: {}", e.message);
+            let mut failed = record(&request, started);
+            failed.error = Some(why.clone());
+            session.reporter.passed(failed);
             return respond(client, 502, &why).await;
         }
-        Err(_) => return respond(client, 502, "reaching the server timed out").await,
+        Err(_) => {
+            let why = "reaching the server timed out";
+            let mut failed = record(&request, started);
+            failed.error = Some(why.to_owned());
+            session.reporter.passed(failed);
+            return respond(client, 502, why).await;
+        }
     };
     // A revoked or replaced grant ends what it opened.
-    tokio::select! {
-        result = exchange(client, server, &request, &rest, &session.reporter) => result,
-        () = stale(&mut watch, &grant) => Ok(()),
-    }
+    let (up, down) = (Tally::default(), Tally::default());
+    let (result, cut) = tokio::select! {
+        result = exchange(client, server, &request, &rest, [&up, &down]) => (result, None),
+        () = stale(&mut watch, &grant) => (Ok(()), Some("the server's grant ended")),
+    };
+    // Reported once it ends, whatever way: a request, or a WebSocket by
+    // its upgrade and the bytes that passed.
+    let mut done = record(&request, started);
+    done.sent = Some(up.bytes());
+    done.received = Some(down.bytes());
+    done.status = down.status();
+    done.error = match (&result, cut) {
+        (Err(e), _) => Some(e.to_string()),
+        (Ok(()), cut) => cut.map(str::to_owned),
+    };
+    session.reporter.passed(done);
+    result
 }
 
 async fn exchange(
@@ -147,55 +170,44 @@ async fn exchange(
     mut server: impl Stream,
     request: &Request,
     rest: &[u8],
-    reporter: &NetReporter,
+    [up, down]: [&Tally; 2],
 ) -> io::Result<()> {
     if !request.websocket {
-        let started = Instant::now();
         let head = request.head(None, false);
-        let (up, down) = (Tally::default(), Tally::default());
         up.add(&head);
         up.add(
             &rest[..rest
                 .len()
                 .min(usize::try_from(request.body).unwrap_or(usize::MAX))],
         );
-        let result = one_request(client, server, &head, rest, request.body, [&up, &down]).await;
-        let mut done = record(request, started);
-        done.sent = Some(up.bytes());
-        done.received = Some(down.bytes());
-        done.status = down.status();
-        done.error = result.as_ref().err().map(ToString::to_string);
-        reporter.passed(done);
-        return result;
+        return one_request(client, server, &head, rest, request.body, [up, down]).await;
     }
-    server.write_all(&request.head(None, true)).await?;
+    let upgrade = request.head(None, true);
+    server.write_all(&upgrade).await?;
+    up.add(&upgrade);
     // Only a `101` opens the relay, so no second request passes unchecked.
     let Ok(answer) = timeout(HEAD_TIMEOUT, read_head(&mut server)).await else {
-        return Ok(());
+        return Err(io::Error::other(
+            "the server did not answer the upgrade in time",
+        ));
     };
     let Some((head, early)) = answer? else {
-        return Ok(());
+        return Err(io::Error::other(
+            "the server's answer to the upgrade was cut off",
+        ));
     };
     client.write_all(&head).await?;
     client.write_all(&early).await?;
+    down.add(&head);
+    down.add(&early);
     let mut headers = [httparse::EMPTY_HEADER; super::MAX_HEADERS];
     let mut response = httparse::Response::new(&mut headers);
     let switched = matches!(response.parse(&head), Ok(httparse::Status::Complete(_)))
         && response.code == Some(101);
     if switched {
         server.write_all(rest).await?;
-        // A WebSocket: reported once it ends, as its upgrade and the
-        // bytes that passed.
-        let started = Instant::now();
-        let (up, down) = (Tally::default(), Tally::default());
-        let result = relay(client, &mut server, IDLE_TIMEOUT, [&up, &down]).await;
-        let mut done = record(request, started);
-        done.status = Some(101);
-        done.sent = Some(up.bytes());
-        done.received = Some(down.bytes());
-        done.error = result.as_ref().err().map(ToString::to_string);
-        reporter.passed(done);
-        return result;
+        up.add(rest);
+        return relay(client, &mut server, IDLE_TIMEOUT, [up, down]).await;
     }
     // Refused: the answer goes back, and the client's next bytes (its close
     // or a second request) end the connection.
