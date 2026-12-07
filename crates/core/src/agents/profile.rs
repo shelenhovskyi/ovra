@@ -2,7 +2,85 @@
 //! profilers' files read into one shape, call stacks with a weight, and the
 //! short summary the agent gets instead of the file.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::{Mutex, PoisonError};
+
+use crate::Core;
+use crate::protocol::agents::SessionId;
+use crate::protocol::profiles::{
+    Profile, ProfileStack, ProfilesEvent, ProfilesRequest, ProfilesResponse,
+};
+use crate::protocol::{ProtocolError, Response};
+
+/// The profiles kept for the person, newest last, across all sessions.
+const KEPT: usize = 30;
+/// The heaviest stacks of a profile the person's flame graph gets.
+const KEPT_STACKS: usize = 2_000;
+
+/// The last profiles, for `profiles.list` (in memory: a restart forgets
+/// them; the agent had its summary).
+#[derive(Debug, Default)]
+pub(crate) struct Kept(Mutex<VecDeque<Profile>>);
+
+impl Kept {
+    fn lock(&self) -> std::sync::MutexGuard<'_, VecDeque<Profile>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Keeps what run `id` of `session` measured and tells the person's window.
+pub(crate) fn keep(
+    core: &Core,
+    id: &str,
+    session: &SessionId,
+    description: &str,
+    profiler: Profiler,
+    stacks: Stacks,
+) {
+    let mut stacks = stacks.stacks;
+    stacks.sort_by_key(|s| std::cmp::Reverse(s.1));
+    stacks.truncate(KEPT_STACKS);
+    let profile = Profile {
+        id: id.to_owned(),
+        session: session.clone(),
+        description: description.to_owned(),
+        profiler: profiler.name().to_owned(),
+        ended_ms: crate::agents::now_ms(),
+        stacks: stacks
+            .into_iter()
+            .map(|(frames, weight)| ProfileStack { frames, weight })
+            .collect(),
+    };
+    {
+        let mut kept = core.profiles().lock();
+        kept.push_back(profile);
+        while kept.len() > KEPT {
+            kept.pop_front();
+        }
+    }
+    core.emit(ProfilesEvent::Changed {
+        session: session.clone(),
+    });
+}
+
+pub(crate) fn handle(core: &Core, request: ProfilesRequest) -> Result<Response, ProtocolError> {
+    match request {
+        ProfilesRequest::List { session } => {
+            // A task's profiles are its parts' too.
+            let task =
+                crate::orchestration::with_task_sessions(core, &session, <[SessionId]>::to_vec);
+            let profiles = core
+                .profiles()
+                .lock()
+                .iter()
+                .rev()
+                .filter(|p| p.session == session || task.contains(&p.session))
+                .cloned()
+                .collect();
+            Ok(Response::Profiles(ProfilesResponse::List { profiles }))
+        }
+    }
+}
 
 /// The line a wrapped command prints between its own output and the
 /// profile, in the run's log.

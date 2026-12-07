@@ -29,6 +29,7 @@ import type { PermissionsEvent, PermissionsRequest, PermissionsResponse } from "
 import type { PolicyEvent, PolicyRequest, PolicyResponse } from "./policy";
 import type { PowerEvent, PowerRequest, PowerResponse } from "./power";
 import type { PrEvent, PrRequest, PrResponse, PrResponseFor } from "./pr";
+import type { ProfilesEvent, ProfilesRequest, ProfilesResponse, ProfilesResponseFor } from "./profiles";
 import type { ProjectsEvent, ProjectsRequest, ProjectsResponse } from "./projects";
 import type { RemoteEvent, RemoteRequest, RemoteResponse, RemoteResponseFor } from "./remote";
 import type { ResourcesEvent } from "./resources";
@@ -74,6 +75,7 @@ export type * from "./permissions";
 export type * from "./policy";
 export type * from "./power";
 export type * from "./pr";
+export type * from "./profiles";
 export type * from "./projects";
 export type * from "./remote";
 export type * from "./resources";
@@ -128,7 +130,8 @@ export type Request =
   | ExtRequest
   | TeamRequest
   | DbRequest
-  | TunnelsRequest;
+  | TunnelsRequest
+  | ProfilesRequest;
 
 export type Response =
   | InfoResponse
@@ -166,6 +169,7 @@ export type Response =
   | TeamResponse
   | DbResponse
   | TunnelsResponse
+  | ProfilesResponse
   | { type: "ok" };
 
 export type CoreEvent =
@@ -197,7 +201,8 @@ export type CoreEvent =
   | CoordinatorEvent
   | TeamEvent
   | DbEvent
-  | TunnelsEvent;
+  | TunnelsEvent
+  | ProfilesEvent;
 
 export type ErrorCode = "bad_request" | "not_found" | "conflict" | "forbidden" | "unavailable" | "internal";
 
@@ -454,4 +459,6 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                                                         ? DbResponseFor<R["method"]>
                                                         : R extends TunnelsRequest
                                                           ? TunnelsResponseFor<R["method"]>
-                                                          : never;
+                                                          : R extends ProfilesRequest
+                                                            ? ProfilesResponseFor<R["method"]>
+                                                            : never;

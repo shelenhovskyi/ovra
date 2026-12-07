@@ -193,6 +193,8 @@ impl Core {
             },
             Some(std::sync::Arc::new(crate::logs::sources::RunLog::new(
                 log.clone(),
+                // A profile is no output for people.
+                profiler.map(|_| profile::MARKER),
             ))),
         );
         // The person stopped the session while it started: it stops too.
@@ -456,7 +458,11 @@ async fn ended(core: &Core, id: &str, code: Option<i32>) {
             })
             .await;
             match read_note {
-                Ok(text) => text,
+                Ok((text, Some(stacks))) => {
+                    profile::keep(core, id, &run.session, &run.description, profiler, stacks);
+                    text
+                }
+                Ok((text, None)) => text,
                 Err(_) => note((&run.description, &run.log), code, None),
             }
         }
@@ -500,14 +506,15 @@ const PASSED_TAIL_BYTES: usize = 1_500;
 const PROFILE_BYTES: usize = 32 << 20;
 
 /// What the agent is told when a profiled run ended: where the time went,
-/// and the end of the command's own output.
+/// and the end of the command's own output; and the stacks, when the
+/// profile was there.
 fn profile_note(
     description: &str,
     log_path: &std::path::Path,
     profiler: Profiler,
     code: Option<i32>,
     log: Option<(String, bool)>,
-) -> String {
+) -> (String, Option<profile::Stacks>) {
     let Some((own, data)) = log.as_ref().and_then(|(text, _)| profile::split(text)) else {
         // The wrapper never got to the profile: the log says why.
         let tail = log.map(|(text, more)| {
@@ -517,14 +524,15 @@ fn profile_note(
                 .unwrap_or(text.len());
             (text[end..].to_owned(), more || end > 0)
         });
-        return note((description, log_path), code, tail);
+        return (note((description, log_path), code, tail), None);
     };
     let mut text = note((description, log_path), code, None)
         .lines()
         .take(2)
         .collect::<Vec<_>>()
         .join("\n");
-    let summary = profile::summary(&profiler.read(data));
+    let stacks = profiler.read(data);
+    let summary = profile::summary(&stacks);
     text.push_str(&format!(
         "\nWhere the time went ({}):\n{}",
         profiler.name(),
@@ -541,7 +549,7 @@ fn profile_note(
             crate::untrusted::untrusted("long run", own)
         ));
     }
-    text
+    (text, Some(stacks))
 }
 
 /// What the agent is told when a run ended. The first line is the one the

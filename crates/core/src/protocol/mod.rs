@@ -27,6 +27,7 @@ pub mod permissions;
 pub mod policy;
 pub mod power;
 pub mod pr;
+pub mod profiles;
 pub mod projects;
 pub mod remote;
 pub mod resources;
@@ -72,6 +73,7 @@ pub enum Request {
     Browser(browser::BrowserRequest),
     Pr(pr::PrRequest),
     Power(power::PowerRequest),
+    Profiles(profiles::ProfilesRequest),
     Context(context::ContextRequest),
     Remote(remote::RemoteRequest),
     Setup(setup::SetupRequest),
@@ -113,6 +115,7 @@ pub enum Response {
     Browser(browser::BrowserResponse),
     Pr(pr::PrResponse),
     Power(power::PowerResponse),
+    Profiles(profiles::ProfilesResponse),
     Context(context::ContextResponse),
     Remote(remote::RemoteResponse),
     Setup(setup::SetupResponse),
@@ -162,6 +165,7 @@ pub enum Event {
     Pr(pr::PrEvent),
     Resources(resources::ResourcesEvent),
     Power(power::PowerEvent),
+    Profiles(profiles::ProfilesEvent),
     Remote(remote::RemoteEvent),
     Ssh(ssh::SshEvent),
     Schedules(schedules::SchedulesEvent),
@@ -372,6 +376,12 @@ impl From<ext::ExtEvent> for Event {
 impl From<power::PowerEvent> for Event {
     fn from(e: power::PowerEvent) -> Self {
         Self::Power(e)
+    }
+}
+
+impl From<profiles::ProfilesEvent> for Event {
+    fn from(e: profiles::ProfilesEvent) -> Self {
+        Self::Profiles(e)
     }
 }
 

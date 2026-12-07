@@ -67,15 +67,19 @@ impl Pull for Console {
 #[derive(Debug)]
 pub(crate) struct RunLog {
     log: PathBuf,
-    /// Bytes of the file taken so far.
-    read: Mutex<u64>,
+    /// Bytes of the file taken so far; `None` once `until` was seen.
+    read: Mutex<Option<u64>>,
+    /// A line after which the file holds no more output for people: a
+    /// profiled run's profile follows it (`agents::profile::MARKER`).
+    until: Option<&'static str>,
 }
 
 impl RunLog {
-    pub(crate) fn new(log: PathBuf) -> Self {
+    pub(crate) fn new(log: PathBuf, until: Option<&'static str>) -> Self {
         Self {
             log,
-            read: Mutex::new(0),
+            read: Mutex::new(Some(0)),
+            until,
         }
     }
 }
@@ -89,7 +93,8 @@ impl Pull for RunLog {
         let mut out = Vec::new();
         let mut taken = 0;
         while taken < RUN_PULL {
-            let Ok(bytes) = core.long_runs().read_at(&self.log, *read, RUN_BATCH) else {
+            let Some(at) = *read else { return out };
+            let Ok(bytes) = core.long_runs().read_at(&self.log, at, RUN_BATCH) else {
                 return out;
             };
             // A line still being written waits for its end; a batch with
@@ -104,9 +109,15 @@ impl Pull for RunLog {
                 },
                 None => return out,
             };
-            *read += whole as u64;
+            *read = Some(at + whole as u64);
             taken += whole;
-            out.push((None, String::from_utf8_lossy(&bytes[..whole]).into_owned()));
+            let text = String::from_utf8_lossy(&bytes[..whole]).into_owned();
+            if let Some(cut) = self.until.and_then(|until| text.find(until)) {
+                *read = None;
+                out.push((None, text[..cut].to_owned()));
+                return out;
+            }
+            out.push((None, text));
             if bytes.len() < RUN_BATCH {
                 return out;
             }

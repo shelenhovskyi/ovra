@@ -55,9 +55,14 @@ takes, before anything is asked.
   samples, then the end of the command's own output. All of it is
   untrusted data; a frame name is cut at 200 characters.
 - **The person sees it.** The task's Monitor tab shows the task's last
-  profiles as a flame graph (icicle: callers on top, width = share of
-  samples) with the description; hover names a frame, a press zooms into
-  it. Protocol `profiles.list {session}` and the event `profiles.changed`.
+  profiles (its parts' too, the last 30 in memory, each with its 2,000
+  heaviest stacks) as a flame graph (icicle: callers on top, width =
+  share of samples) with the description; hover names a frame and its
+  share, a press shows only its calls, Whole run goes back. The tab is
+  there once a task has a profile, even with Resource usage off.
+  Protocol `profiles.list {session}` and the event `profiles.changed`;
+  the phone gets neither. A profiled run's Logs source stops at the
+  marker, so the profile itself never shows as log lines.
 
 The parsers (py-spy's speedscope JSON, whose names are escaped, Node's `.cpuprofile`
 JSON, `go tool pprof -traces` text) live in the core
@@ -70,7 +75,10 @@ checked against py-spy 0.4.4, Node 22 and Go 1.24 on Linux.
   needs its symbol file to name functions; next, once it is checked on a
   Mac.
 - `target: server | pid` (attach to what already runs): py-spy and samply
-  need root or a signed helper to attach on macOS. A server is profiled by
+  need root or a signed helper to attach on macOS.
+- py-spy on macOS needs root even for a program it starts itself, so
+  `profile_run` with Python works on Linux only for now;
+  Python's own cProfile is the likely fallback there. A server is profiled by
   running its start command through `profile_run` instead.
 - Memory profiles, and Instruments (item 12) and the browser's own
   profiler (item 23), which have their own tools.

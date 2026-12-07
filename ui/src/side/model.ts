@@ -74,7 +74,7 @@ const item = (id: RailId, scope: "task" | "project"): RailItem => ({ id, scope, 
  * page there is no task: Preview, Logs and Monitor show the project's, in its
  * group. Parts only for a task that has parts (docs/specs/several-projects.md,
  * S3); Simulator only where `simulator` says (simulator/model.ts, `showsTab`);
- * Monitor only with Resource usage on (`monitor`): the owner wants usage on
+ * Monitor only with Resource usage on or a profiled run (`monitor`): the owner wants usage on
  * request; Logs only once something writes them (`logs`, docs/specs/logs.md);
  * Data only where the work dir has a database (`data`, docs/specs/databases.md).
  */

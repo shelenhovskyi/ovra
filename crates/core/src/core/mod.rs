@@ -293,6 +293,7 @@ impl CoreBuilder {
                 containers: self.containers,
                 long_run: crate::agents::long_runs::State::default(),
                 term_tools: crate::agents::term_tools::State::default(),
+                profiles: crate::agents::profile::Kept::default(),
                 logs: crate::logs::Logs::default(),
                 schedules: crate::schedules::State::default(),
                 shell: crate::shell::State::default(),
@@ -365,6 +366,7 @@ struct Inner {
     containers: Arc<dyn crate::services::Containers>,
     long_run: crate::agents::long_runs::State,
     term_tools: crate::agents::term_tools::State,
+    profiles: crate::agents::profile::Kept,
     logs: crate::logs::Logs,
     schedules: crate::schedules::State,
     shell: crate::shell::State,
@@ -628,6 +630,7 @@ impl Core {
             Request::Tunnels(r) => crate::tunnels::handle(self, r),
             Request::Ext(r) => Box::pin(crate::ext::handle::handle(self, r)).await,
             Request::Logs(r) => crate::logs::handle(self, r),
+            Request::Profiles(r) => crate::agents::profile::handle(self, r),
         }
     }
 
@@ -763,6 +766,10 @@ impl Core {
 
     pub(crate) fn term_state(&self) -> &crate::agents::term_tools::State {
         &self.inner.term_tools
+    }
+
+    pub(crate) fn profiles(&self) -> &crate::agents::profile::Kept {
+        &self.inner.profiles
     }
 
     /// The log of tasks and projects (`docs/specs/logs.md`).

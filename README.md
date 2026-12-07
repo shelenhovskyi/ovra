@@ -46,7 +46,9 @@ think.
   Codex writes the code, Gemini checks it".
 - **Agent tools.** Agents get their own sandboxed browser (console with
   source-mapped stacks, network, storage), terminals whose screen they
-  read, the project's dev servers, one log per task (servers, page
+  read and you can take over, hot reload for Flutter and React Native
+  apps, a profiler for Python, Node and Go commands (a flame graph in the
+  task's Monitor tab), the project's dev servers, one log per task (servers, page
   consoles, long runs and the project's docker compose containers), the work folder's
   databases (Postgres, MySQL and SQLite: read freely, change local data,
   snapshots before a schema change, remote ones ask you), public links

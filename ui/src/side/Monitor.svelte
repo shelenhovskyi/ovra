@@ -1,16 +1,19 @@
 <script lang="ts">
-// The side's Monitor tab, there only with Settings > Extras > Resource usage
-// on (owner: usage shows on request). A task: itself and each part; the
+// The side's Monitor tab, there with Settings > Extras > Resource usage on
+// (owner: usage shows on request), or when an agent profiled a task's
+// command: its flame graph shows first. A task: itself and each part; the
 // project: each task that runs or keeps a copy. Memory and CPU come from the
 // core's samples (`resources.sample`, every 2 s while agents run), a copy's
 // size from its last count. Under them, what all copies take and the git
 // history they share instead of holding it again.
+import { agentPrefs } from "../agents/prefs.svelte";
 import { resourcesTip } from "../agents/resources";
 import { agentSessions } from "../agents/sessions.svelte";
 import Cut from "../kit/Cut.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import type { Copies, DiskUsage, ProjectId, SessionId, SessionInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
+import Flame from "./Flame.svelte";
 import { busiest, cleanedText, computerText, cpuText, diskText, type MonitorRow, memoryText, row } from "./monitor";
 
 const { info, project }: { info: SessionInfo | null; project: ProjectId | null } = $props();
@@ -99,6 +102,8 @@ const DISK_TIP =
 </script>
 
 <div class="monitor" data-testid="monitor">
+  {#if info}<Flame session={info.id} />{/if}
+  {#if agentPrefs.showResources}
   {#if sessions.system}
     <p class="computer" data-testid="monitor-computer">
       <span class="label">This computer</span><span class="num">{computerText(sessions.system)}</span>
@@ -161,6 +166,7 @@ const DISK_TIP =
         </p>
       {/if}
     </div>
+  {/if}
   {/if}
 </div>
 

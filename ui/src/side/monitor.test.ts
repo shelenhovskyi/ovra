@@ -137,3 +137,63 @@ it("says what Clean up freed, or why nothing went", () => {
   expect(cleanedText(copies(300, 1), copies(0, 0))).toBe("Freed 300 MB.");
   expect(cleanedText(null, copies(0, 0))).toBe("Nothing to free.");
 });
+
+it("shows a profiled task's Monitor with its flame graph, Resource usage off; a bar shows only its calls", async () => {
+  const listeners: ((event: CoreEvent) => void)[] = [];
+  let profiles: unknown[] = [];
+  const transport: Transport = {
+    call: ((request: { method: string }) => {
+      if (request.method !== "profiles.list") return new Promise(() => {});
+      return Promise.resolve({ type: "profiles.list", data: { profiles } });
+    }) as unknown as Transport["call"],
+    onEvent: (fn: (event: CoreEvent) => void) => {
+      listeners.push(fn);
+      return () => {};
+    },
+  };
+  const sessions = agentSessions(transport);
+  sessions.byId.set("t1", {
+    id: "t1",
+    project: "p1",
+    title: "Speed up export",
+    status: { state: "working" },
+  } as unknown as SessionInfo);
+  const workspace = new Workspace();
+  workspace.openTask("t1");
+  workspace.setSide({ open: true, tab: "monitor", scope: "task" });
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  await Promise.resolve();
+  flushSync();
+  expect(target.querySelector("[data-testid=side-tab-monitor]")).toBeNull();
+
+  profiles = [
+    {
+      id: "ovra-run-1",
+      session: "t1",
+      description: "Profile the export",
+      profiler: "py-spy",
+      ended_ms: 1,
+      stacks: [
+        { frames: ["main", "slow"], weight: 90 },
+        { frames: ["main", "fast"], weight: 10 },
+      ],
+    },
+  ];
+  for (const fn of listeners) fn({ type: "profiles.changed", data: { session: "t1" } } as CoreEvent);
+  for (let i = 0; i < 4; i++) await Promise.resolve();
+  flushSync();
+  expect(target.querySelector("[data-testid=side-tab-monitor]")?.getAttribute("aria-selected")).toBe("true");
+  expect(target.querySelector("[data-testid=monitor-computer]")).toBeNull();
+  const names = () => [...target.querySelectorAll("[data-testid=flame-bar]")].map((b) => b.textContent);
+  expect(names()).toEqual(["main", "slow", "fast"]);
+  const slow = target.querySelectorAll<HTMLButtonElement>("[data-testid=flame-bar]")[1];
+  expect(slow?.title).toBe("slow: 90% of the run (py-spy)");
+  target.querySelectorAll<HTMLButtonElement>("[data-testid=flame-bar]")[0]?.click();
+  flushSync();
+  expect(names()).toEqual(["slow", "fast"]);
+  [...target.querySelectorAll("button")].find((b) => b.textContent === "Whole run")?.click();
+  flushSync();
+  expect(names()).toEqual(["main", "slow", "fast"]);
+});

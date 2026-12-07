@@ -192,6 +192,28 @@ $effect(() => {
   const [of, task] = [project, info?.id ?? null];
   untrack(() => void findData(of, task));
 });
+/** Whether an agent profiled a command of the task: its Monitor tab then shows the flame graph. */
+let profiled = $state(false);
+async function findProfiles(task: SessionId | null): Promise<void> {
+  let found = false;
+  if (task) {
+    try {
+      found = (await transport.call({ method: "profiles.list", params: { session: task } })).data.profiles.length > 0;
+    } catch {
+      // An older core: no flame graph.
+    }
+  }
+  if (mounted && task === (info?.id ?? null)) profiled = found;
+}
+$effect(() => {
+  const task = info?.id ?? null;
+  untrack(() => void findProfiles(task));
+});
+$effect(() =>
+  transport.onEvent((event) => {
+    if (event.type === "profiles.changed" && !profiled) void findProfiles(info?.id ?? null);
+  }),
+);
 /** The task's parts, for its Parts tab: each one's conversation beside the task (docs/specs/several-projects.md, S3). */
 const parts = $derived(info ? sessions.workers(info.id) : []);
 /** The rail's buttons this place has: the task's group, then the project's. */
@@ -199,7 +221,7 @@ const groups = $derived(
   railItems(selected, {
     simulator: showsTab(simulator),
     parts: parts.length > 0,
-    monitor: agentPrefs.showResources,
+    monitor: agentPrefs.showResources || profiled,
     logs,
     data,
   }),

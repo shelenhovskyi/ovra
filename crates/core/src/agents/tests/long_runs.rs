@@ -656,6 +656,27 @@ async fn a_profiled_run_is_asked_as_its_wrapped_command_and_tells_where_the_time
     The end of its output:
     <untrusted origin="long run">bench done</untrusted>
     "#);
+    // The person's flame graph gets the stacks, heaviest first.
+    let listed = ok(
+        &fx.core,
+        json!({"method": "profiles.list", "params": {"session": "s1"}}),
+    )
+    .await;
+    let Response::Profiles(crate::protocol::profiles::ProfilesResponse::List { profiles }) = listed
+    else {
+        panic!("{listed:?}")
+    };
+    assert_eq!(profiles.len(), 1);
+    assert_eq!(profiles[0].profiler, "py-spy");
+    assert_eq!(
+        profiles[0].stacks[0].frames,
+        [
+            "<module> (bench.py:9)",
+            "main (bench.py:5)",
+            "slow (bench.py:2)"
+        ]
+    );
+    assert_eq!(profiles[0].stacks[0].weight, 90);
 }
 
 #[tokio::test]

@@ -229,6 +229,8 @@ pub(crate) fn allows(request: &Request) -> bool {
         Request::Team(_) => false,
         // Logs are read at the computer, beside the task.
         Request::Logs(_) => false,
+        // Profiles are a flame graph beside the task, on the computer.
+        Request::Profiles(_) => false,
     }
 }
 
@@ -277,6 +279,7 @@ pub(crate) fn shows(event: &Event) -> bool {
         | Event::Team(_)
         | Event::Db(_)
         | Event::Tunnels(_)
+        | Event::Profiles(_)
         | Event::Resources(_)
         | Event::Fs(_)
         | Event::Terminals(_)

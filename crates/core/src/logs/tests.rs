@@ -286,7 +286,6 @@ fn an_ended_source_still_to_be_pulled_stays_when_its_lines_are_gone() {
 
 #[tokio::test]
 async fn a_runs_log_is_read_in_whole_lines_a_bounded_amount_at_a_time() {
-    use crate::services::LongRuns;
     let runs = Arc::new(crate::fakes::FakeLongRuns::default());
     let core = Core::builder("test").long_runs(runs.clone()).build();
     let log = std::path::PathBuf::from(crate::test_path!("/data/r1.log"));
@@ -297,10 +296,9 @@ async fn a_runs_log_is_read_in_whole_lines_a_bounded_amount_at_a_time() {
         cwd: crate::test_path!("/work").into(),
     };
     assert!(
-        runs.start("r1", line, log.clone(), Box::new(|_| {}))
-            .is_ok()
+        crate::services::LongRuns::start(&*runs, "r1", line, log.clone(), Box::new(|_| {})).is_ok()
     );
-    let pull = sources::RunLog::new(log);
+    let pull = sources::RunLog::new(log, None);
     // A character split at a batch's end waits for its rest.
     let split = format!("{}é", "a".repeat(sources::RUN_BATCH - 1));
     runs.write("r1", &split);
@@ -420,4 +418,30 @@ async fn compose_containers_join_the_projects_log_once_someone_reads_it() {
     let texts: Vec<&str> = page.entries.iter().map(|e| e.text.as_str()).collect();
     assert_eq!(texts[1..], ["Stopped", "exited with code 1", "ready"]);
     assert!(page.sources.iter().all(|s| !s.ended));
+}
+
+#[test]
+fn a_profiled_run_shows_its_output_but_not_its_profile() {
+    let runs = Arc::new(crate::fakes::FakeLongRuns::default());
+    let core = Core::builder("test").long_runs(runs.clone()).build();
+    let log = std::path::PathBuf::from(crate::test_path!("/data/r1.log"));
+    let line = crate::services::CommandLine {
+        program: "/bin/sh".into(),
+        args: Vec::new(),
+        env: Vec::new(),
+        cwd: crate::test_path!("/work").into(),
+    };
+    assert!(
+        crate::services::LongRuns::start(&*runs, "r1", line, log.clone(), Box::new(|_| {})).is_ok()
+    );
+    let marker = crate::agents::profile::MARKER;
+    let pull = sources::RunLog::new(log, Some(marker));
+    runs.write(
+        "r1",
+        &format!("bench done\n\n{marker}\n{{\"shared\": 1}}\n"),
+    );
+    let text: String = pull.pull(&core).into_iter().map(|(_, t)| t).collect();
+    assert_eq!(text, "bench done\n\n");
+    runs.write("r1", "more\n");
+    assert!(pull.pull(&core).is_empty());
 }
