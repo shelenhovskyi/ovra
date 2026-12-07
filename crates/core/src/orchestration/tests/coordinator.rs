@@ -750,9 +750,11 @@ async fn the_projects_rules_files_go_with_every_message() {
 async fn the_coordinator_acts_itself_where_tasks_would_run_as_auto() {
     let wt = Arc::new(MemoryWorktrees::default());
     let agent = Arc::new(ScriptedAgent::new(say()));
+    let secrets = Arc::new(crate::fakes::MemorySecrets::default());
     let core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
         .agents(agent.clone())
+        .secrets(secrets.clone())
         .worktrees(wt)
         .worktrees_dir(PathBuf::from(WORKTREES))
         .build();
@@ -762,6 +764,23 @@ async fn the_coordinator_acts_itself_where_tasks_would_run_as_auto() {
     )
     .await;
     let p1 = ProjectId("p1".into());
+    // A key with a variable, which a task outside the sandbox would get:
+    // the Coordinator never does.
+    let key = crate::protocol::secrets::SecretInfo {
+        simulator: false,
+        name: "github".into(),
+        host: "api.github.com".into(),
+        header: "Authorization".into(),
+        prefix: "Bearer ".into(),
+        variable: Some("GH_TOKEN".into()),
+    };
+    crate::services::Secrets::set(
+        &*secrets,
+        &p1,
+        key,
+        crate::protocol::secrets::SecretValue::new("ghp_value"),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
     let asked = |agent: &ScriptedAgent| {
         agent
             .answered_once
