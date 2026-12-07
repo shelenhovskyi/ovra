@@ -213,5 +213,9 @@ async fn the_coordinator_s_turn_stays_within_its_budget_at_every_limit() {
     }
     check("new conversation", tokens(&new));
     check("kept conversation", tokens(&kept));
-    insta::assert_snapshot!("coordinator_turn", table);
+    // Windows paths (`C:` before the project root) cost a token here and
+    // there; the budgets above hold everywhere, the exact table on Unix.
+    if cfg!(unix) {
+        insta::assert_snapshot!("coordinator_turn", table);
+    }
 }

@@ -402,7 +402,10 @@ mod tests {
         assert!(
             found("postgres://u@localhost/app?host=db.example.com").is_some_and(|f| !f.info.local)
         );
-        assert!(found("postgres://u@localhost/app?host=/tmp").is_some_and(|f| f.info.local));
+        // A socket folder that cannot be resolved counts as inside the work
+        // dir: on Windows `/tmp` names no folder.
+        let tmp_socket = found("postgres://u@localhost/app?host=/tmp");
+        assert!(tmp_socket.is_some_and(|f| f.info.local == cfg!(unix)));
         assert!(found("postgres://u@localhost/app?host=/tmp,evil.example.com").is_none());
         assert!(found("postgres://u@localhost/app?host=/tmp&host=/var/run").is_none());
         assert!(found("postgres://u@localhost/app?host=/w/s").is_some_and(|f| !f.info.local));
