@@ -228,6 +228,15 @@ fn resume(host: AgentHost, with: Parts) {
                     .find(&session, |s| *s.status() == AgentStatus::Starting)
                     .unwrap_or(false);
                 if starting {
+                    // Its words wait for the person's Continue, as when
+                    // it could not start at all.
+                    if ctx
+                        .sessions
+                        .find(&session, |s| keep_words(s, with))
+                        .unwrap_or(false)
+                    {
+                        super::queue::changed(&ctx, &session);
+                    }
                     host.status(AgentStatus::Failed {
                         message: err.message,
                     });

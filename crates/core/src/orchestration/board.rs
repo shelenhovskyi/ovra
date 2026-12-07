@@ -397,7 +397,7 @@ pub(super) fn handle(core: &Core, request: BoardRequest, by: &DecidedBy) -> Resu
             // Parts that asked for the very same settings get the same
             // answer: the person applied them once, for all of them.
             for twin in settings_twins(core, &seat.task.id, &question) {
-                answer(core, &seat, &twin, &text).ok();
+                answer_said(core, &seat, &twin, &text, None).ok();
             }
             Ok(Response::Board(BoardResponse::Entry(Box::new(entry))))
         }
@@ -547,7 +547,9 @@ pub(super) fn answer_from_words(
     let picked = picked_option(core, task, question, option)?;
     let seat = person(core, task, &DecidedBy::Person)?;
     let text = format!("{picked}. The person chose it in the Coordinator conversation.");
-    answer_said(core, &seat, question, &text, None)?;
+    // The Coordinator picked the option from their words: the option is
+    // not words of theirs, so it stays inside the board's mark.
+    answer(core, &seat, question, &text)?;
     Ok(picked)
 }
 

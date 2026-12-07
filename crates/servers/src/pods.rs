@@ -545,7 +545,6 @@ impl Drop for Lease {
 /// What servers may do when pod-init cannot confine them (`confine`).
 const NO_LAYER: &str = "servers may make, remove or rename entries in their pod's folder";
 
-/// `status` with [`NO_LAYER`] among its gaps unless the layer holds.
 /// Whether this system's sandbox can hold a pod: not the macOS one, whose
 /// servers would listen on the Mac's own loopback (no network namespace).
 /// There, with the sandbox on as off, pods run as the person where they
@@ -558,12 +557,13 @@ const POD_SANDBOX: bool = !cfg!(target_os = "macos");
 fn pods_status(status: SandboxStatus, layer: bool, holds: bool) -> SandboxStatus {
     match status {
         SandboxStatus::Available { .. } if !holds => SandboxStatus::Unavailable {
-            reason: "this system's sandbox cannot hold servers yet".into(),
+            reason: "the sandbox cannot hold servers here yet".into(),
         },
         status => with_layer(status, layer),
     }
 }
 
+/// `status` with [`NO_LAYER`] among its gaps unless the layer holds.
 fn with_layer(mut status: SandboxStatus, layer: bool) -> SandboxStatus {
     if let SandboxStatus::Available { gaps, .. } = &mut status
         && !layer
