@@ -60,7 +60,9 @@ async function undoFromMore(page: Page): Promise<void> {
   // the other items down. Wait for it there, so the click lands on Undo and not on what was there.
   const first = page.getByRole("menuitem").first();
   await expect(first).toHaveText(/^Undo /);
-  await first.click();
+  // By its name: the menu can change again between the look and the click, and `first` is what is first then
+  // (Access, once).
+  await page.getByRole("menuitem", { name: /^Undo / }).click();
 }
 
 function readIfThere(path: string): string | null {
@@ -126,18 +128,29 @@ async function openPart(page: Page, name: string): Promise<Locator> {
   return side.getByTestId("part-chat");
 }
 
+/**
+ * Picks `item` from the bar's More menu. While the task's lead takes a turn (a part's report wakes it) the
+ * decision bar steps aside, as no Keep shows while an agent works, and its open menu goes with it: the menu
+ * opens again once the bar is back, as a person would open it again.
+ */
+async function fromMore(page: Page, bar: Locator, item: string): Promise<void> {
+  const pick = page.getByRole("menuitem", { name: item });
+  await expect(async () => {
+    if (!(await pick.isVisible())) await bar.getByRole("button", { name: "More" }).click({ timeout: 500 });
+    await pick.click({ timeout: 500 });
+  }).toPass({ intervals: [25] });
+}
+
 /** Show changes from the bar: its own button where it takes Keep's place (a split task), else in More. */
 async function showChanges(page: Page, bar: Locator): Promise<void> {
   const own = bar.getByTestId("review-show-changes");
   if (await own.isVisible()) return own.click();
-  await bar.getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: "Show changes" }).click();
+  await fromMore(page, bar, "Show changes");
 }
 
 /** Discard waits in the bar's More. */
 async function discard(page: Page, bar: Locator): Promise<void> {
-  await bar.getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: "Discard" }).click();
+  await fromMore(page, bar, "Discard");
 }
 
 test("a task's three parts are kept, discarded and sent back from their dock, with Undo after the Keep", async ({
@@ -202,12 +215,13 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   dock = await openPart(page, "lint");
   await expect(dock).toContainText("Write the lint notes.");
   // In the side's narrow dock Ask for changes waits in More.
-  await dock.getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: "Ask for changes" }).click();
+  await fromMore(page, dock, "Ask for changes");
   await dock.getByRole("textbox", { name: "What should the agent change?" }).fill("Say what lint checks.");
   await dock.getByRole("button", { name: "Send to the agent" }).click();
   const rework = dock.getByRole("group", { name: "Approval: Wants to change a file" });
   await clickWhenArmed(page, rework.getByRole("button", { name: /^Allow once/ }), { goOn: true });
+  // Its bar changes as the rework asks for review: More is opened on the new one.
+  await expect(dock).toContainText("Reworked NOTES.md.");
   await showChanges(page, dock);
   await expect(review).toContainText("Notes reworked after your comment.");
   // The project moved on with the docs part's Keep, on the same line: no Bring in. Keep merges what it can and
@@ -557,6 +571,8 @@ test("a long review diff draws the lines near the screen, keeps comments and cop
   // The fake agent writes huge-review.ts, 3,000 lines.
   await start(page, "Huge 1: a long review", "One agent");
   await allowWrites(page, 1, /Wants approval/);
+  // Opened once the work waits for review, the side shows its changes; opened while it works, it keeps to Activity.
+  await expect(page.getByTestId("review-decision")).toBeVisible();
   await page.getByTestId("centre-side").click();
   const side = page.getByTestId("side");
   const diff = side.getByTestId("hunk-diff");
