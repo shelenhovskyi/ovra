@@ -384,8 +384,8 @@ async fn guard(
         // Settings moves on to the pairing code, saying how to trust it:
         // once per window, whoever fetches it how often.
         let first_take = match window {
-            Some(w) if certificate && !w.certificate_taken => {
-                w.certificate_taken = true;
+            Some(w) if certificate && !w.certificate_trusted => {
+                w.certificate_trusted = true;
                 Some(core)
             }
             _ => None,
@@ -393,7 +393,7 @@ async fn guard(
         (origin, host, pairing, ca, first_take)
     };
     if let Some(core) = first_take {
-        core.emit(RemoteEvent::CertificateTaken);
+        core.emit(RemoteEvent::CertificateTrusted);
     }
     if !peer.tls {
         if certificate && pairing {
