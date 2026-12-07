@@ -298,3 +298,72 @@ async fn without_a_sandbox_the_person_sees_each_new_command_once_before_it_runs(
     assert_eq!(program, Some(std::path::PathBuf::from("sh")));
     assert_eq!(stopped(), 2);
 }
+
+#[tokio::test]
+async fn a_task_page_shows_from_its_own_copy_and_an_agent_opens_it_in_its_preview() {
+    let f: Fx = fx().await;
+    let worktree = coordinator_and_worker(&f).await;
+    let mut rx = f.core.subscribe();
+    let page = |work_dir: Option<&str>, path: &str| {
+        crate::protocol::Request::Servers(crate::protocol::servers::ServersRequest::Page {
+            project: crate::protocol::projects::ProjectId("p1".into()),
+            work_dir: work_dir.map(|s| SessionId(s.into())),
+            path: path.into(),
+        })
+    };
+    let url = |response| match response {
+        Ok(Response::Servers(ServersResponse::Opened { url })) => url,
+        other => panic!("{other:?}"),
+    };
+    let copy = f.core.handle(page(Some("s2"), "site/My deck.html")).await;
+    assert_eq!(url(copy), "http://localhost:1/0/site/My%20deck.html");
+    let project = f.core.handle(page(None, "./index.htm")).await;
+    assert_eq!(url(project), "http://localhost:1/1/index.htm");
+    let asked = f.dev.pages.lock().map(|p| p.clone()).unwrap_or_default();
+    // Under the fake's sandbox the pages reach only their own server.
+    assert_eq!(
+        asked,
+        [
+            (worktree, false),
+            (Path::new(super::ROOT).to_owned(), false)
+        ]
+    );
+    for bad in ["site/app.js", ".git/x.html", "../x.html"] {
+        assert!(f.core.handle(page(Some("s2"), bad)).await.is_err(), "{bad}");
+    }
+
+    let worker = caller("s2", ToolRole::Worker);
+    let file = |path: &str, line| ShowTarget::File {
+        path: path.into(),
+        line,
+    };
+    assert!(
+        f.core
+            .open_in_ui(&worker, file("site/index.html", None))
+            .is_ok()
+    );
+    assert!(
+        f.core
+            .open_in_ui(&worker, file("site/index.html", Some(3)))
+            .is_ok()
+    );
+    let mut shown = Vec::new();
+    while shown.len() < 2 {
+        if let Some(Event::Orchestration(OrchestrationEvent::Show { target, .. })) =
+            Core::next_event(&mut rx).await
+        {
+            shown.push(target);
+        }
+    }
+    assert_eq!(
+        shown,
+        [
+            ShowTarget::Page {
+                path: "site/index.html".into(),
+                session: SessionId("s2".into())
+            },
+            file("site/index.html", Some(3)),
+        ],
+        "a line asks for the file itself"
+    );
+}

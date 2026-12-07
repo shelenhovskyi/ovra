@@ -413,9 +413,20 @@ impl Core {
     /// `open_in_ui`: asks the UI to show something of the caller's project.
     pub fn open_in_ui(&self, caller: &ToolCaller, target: ShowTarget) -> Result<()> {
         let target = match target {
-            ShowTarget::File { path, line } => ShowTarget::File {
-                path: shown_file(&path)?,
-                line,
+            // A page (without a line) shows in the caller's task's Preview, from its own work dir.
+            ShowTarget::File { path, line } => {
+                let path = shown_file(&path)?;
+                match (line, crate::servers::page_path(&path)) {
+                    (None, Ok(page)) => ShowTarget::Page {
+                        path: page,
+                        session: caller.session.clone(),
+                    },
+                    _ => ShowTarget::File { path, line },
+                }
+            }
+            ShowTarget::Page { path, .. } => ShowTarget::Page {
+                path: crate::servers::page_path(&shown_file(&path)?)?,
+                session: caller.session.clone(),
             },
             ShowTarget::Agent { session } => {
                 let project = self.sessions().find(&session, |s| s.info().project)?;

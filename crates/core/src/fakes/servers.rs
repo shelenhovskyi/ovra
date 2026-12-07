@@ -44,6 +44,8 @@ pub struct FakeDevServers {
     setup_done: tokio::sync::Notify,
     queued: Mutex<BTreeMap<(PathBuf, u16), Vec<PodConn>>>,
     held: Mutex<BTreeSet<PathBuf>>,
+    /// Every `pages` call: the folder and whether its pages may reach the web.
+    pub pages: Mutex<Vec<(PathBuf, bool)>>,
     /// Bumped whenever a server or a held pod ends.
     changed: tokio::sync::watch::Sender<u64>,
 }
@@ -144,6 +146,19 @@ impl DevServers for FakeDevServers {
 
     fn runs_unsandboxed(&self) -> bool {
         self.no_sandbox && !self.no_bare_pods
+    }
+
+    /// `http://localhost:1/<n>/`, `n` counting the folders asked for.
+    fn pages(&self, root: PathBuf, open_web: bool) -> BoxFuture<'_, Result<String>> {
+        let mut pages = lock(&self.pages);
+        let n = match pages.iter().position(|(r, w)| *r == root && *w == open_web) {
+            Some(at) => at,
+            None => {
+                pages.push((root, open_web));
+                pages.len() - 1
+            }
+        };
+        Box::pin(async move { Ok(format!("http://localhost:1/{n}/")) })
     }
 
     fn start(&self, pod: &PodSpec, server: DevServerSpec, sink: Arc<dyn ServerSink>) -> Result<()> {

@@ -187,7 +187,9 @@ export type ShowTarget =
   | { kind: "agent"; session: SessionId }
   | { kind: "review"; id: ReviewId }
   /** A ready dev server of the asking agent's work dir, shown in that agent's task (its Preview). */
-  | { kind: "server"; id: ServerId; session: SessionId };
+  | { kind: "server"; id: ServerId; session: SessionId }
+  /** An `.html` page of the asking agent's work dir, shown in that agent's task's Preview (`servers.page`). */
+  | { kind: "page"; path: string; session: SessionId };
 
 export type OrchestrationRequest =
   | {

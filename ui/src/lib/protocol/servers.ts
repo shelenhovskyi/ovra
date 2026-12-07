@@ -76,6 +76,11 @@ export type ServersRequest =
       method: "servers.logs";
       params: { id: ServerId; since?: number | null; limit?: number | null; grep?: string | null };
     }
+  /**
+   * A page of a work dir for Preview, without a dev server: `path` relative to it, an `.html` or `.htm` file outside
+   * hidden folders, served read only with the work dir's other files.
+   */
+  | { method: "servers.page"; params: { project: ProjectId; work_dir?: SessionId | null; path: string } }
   /** Makes a ready server reachable on the host for the person's browser. */
   | { method: "servers.open"; params: { id: ServerId } };
 
@@ -104,6 +109,6 @@ export type ServersResponseFor<M extends ServersRequest["method"]> = M extends "
       ? Extract<ServersResponse, { type: "servers.server" | "servers.confirm" }>
       : M extends "servers.logs"
         ? Extract<ServersResponse, { type: "servers.logs" }>
-        : M extends "servers.open"
+        : M extends "servers.open" | "servers.page"
           ? Extract<ServersResponse, { type: "servers.opened" }>
           : { type: "ok" };

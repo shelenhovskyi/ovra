@@ -165,6 +165,17 @@ pub enum ServersRequest {
         #[serde(default)]
         grep: Option<String>,
     },
+    /// A page of a work dir for Preview, without a dev server: `path`
+    /// relative to it, an `.html` or `.htm` file outside hidden folders,
+    /// served read only with the work dir's other files. Answers
+    /// `servers.opened` with its address.
+    #[serde(rename = "servers.page")]
+    Page {
+        project: ProjectId,
+        #[serde(default)]
+        work_dir: Option<SessionId>,
+        path: String,
+    },
     /// Makes a ready server reachable on the host's loopback for the
     /// person's browser. Answers `servers.opened`.
     #[serde(rename = "servers.open")]

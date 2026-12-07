@@ -1911,6 +1911,19 @@ pub trait DevServers: Send + Sync + Debug {
     fn runs_unsandboxed(&self) -> bool {
         false
     }
+    /// Where the files of `root` are served read only for Preview, without
+    /// a dev server: `http://localhost:<port>/<token>/`, the same address
+    /// for the same folder. Pages may reach the web (`https:`) only when
+    /// `open_web`; otherwise only that server.
+    fn pages(&self, root: PathBuf, open_web: bool) -> BoxFuture<'_, Result<String>> {
+        let _ = (root, open_web);
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "pages cannot be shown here",
+            ))
+        })
+    }
 }
 
 /// How a session's browser reports to the core.

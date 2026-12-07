@@ -10,6 +10,8 @@
 pub(crate) mod defs;
 mod grants;
 mod logs;
+mod pages;
+pub(crate) use pages::page_path;
 mod pods;
 mod tools;
 
@@ -215,6 +217,13 @@ pub(crate) async fn handle(core: &Core, request: ServersRequest) -> Result<Respo
                 .page(since.unwrap_or(0), limit, grep.as_deref(), false);
             ServersResponse::Logs(page)
         }
+        ServersRequest::Page {
+            project,
+            work_dir,
+            path,
+        } => ServersResponse::Opened {
+            url: pages::page(core, &project, work_dir.as_ref(), &path).await?,
+        },
         // A follow-up: the person's forward on the host.
         ServersRequest::Open { .. } => {
             return Err(ProtocolError::new(

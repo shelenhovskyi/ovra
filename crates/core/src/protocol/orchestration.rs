@@ -241,6 +241,12 @@ pub enum ShowTarget {
         id: ServerId,
         session: SessionId,
     },
+    /// An `.html` page of the asking agent's work dir, shown in that
+    /// agent's task's Preview without a dev server (`servers.page`).
+    Page {
+        path: String,
+        session: SessionId,
+    },
 }
 
 /// A worker's `push` waiting for the person (`docs/specs/agent-push.md`):
