@@ -670,6 +670,7 @@ impl Core {
             Request::Logs(r) => crate::logs::handle(self, r),
             Request::Profiles(r) => crate::agents::profile::handle(self, r),
             Request::Net(r) => crate::net::handle(self, r),
+            Request::Debug(r) => crate::agents::debug::handle(self, r),
         }
     }
 

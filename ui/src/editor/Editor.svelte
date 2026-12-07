@@ -42,6 +42,8 @@ import { clearFacts, cursorOf, type FileFacts, publishFacts } from "./status.sve
 import { parseHunks } from "../inbox/hunks";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { agentParts, setAgentParts } from "./agent-parts";
+import { marksOf, setDebugMarks } from "./debug-marks";
+import type { DebugMark } from "../lib/protocol";
 import { agentFile } from "./agent-file";
 
 const { workspace, transport } = useOvra();
@@ -178,6 +180,33 @@ $effect(() => {
   return () => {
     live = false;
   };
+});
+
+// The agents' breakpoints and where a debugged program stopped, in the
+// shown file (debug-marks.ts): asked again whenever an agent's debugger changes.
+let debugMarks = $state.raw<DebugMark[]>([]);
+$effect(() => {
+  const project = tabs.current?.project ?? null;
+  debugMarks = [];
+  if (!project) return;
+  const read = () =>
+    transport
+      .call({ method: "debug.marks", params: { project } })
+      .then(({ data }) => {
+        if ((tabs.current?.project ?? null) === project) debugMarks = data.marks;
+      })
+      // An older core: no marks.
+      .catch(() => undefined);
+  void read();
+  return transport.onEvent((event) => {
+    if (event.type === "debug.changed" && event.data.project === project) void read();
+  });
+});
+$effect(() => {
+  const target = shownView;
+  const path = shown?.path ?? null;
+  const marks = path ? marksOf(debugMarks, path) : [];
+  untrack(() => target?.dispatch({ effects: setDebugMarks.of(marks) }));
 });
 
 /** The cursor and a count of changes of the shown text, for the breadcrumbs. */

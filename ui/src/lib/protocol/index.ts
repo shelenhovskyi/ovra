@@ -16,6 +16,7 @@ import type { CatalogRequest, CatalogResponse } from "./catalog";
 import type { ContextRequest, ContextResponse, ContextResponseFor } from "./context";
 import type { CoordinatorEvent, CoordinatorRequest, CoordinatorResponse, CoordinatorResponseFor } from "./coordinator";
 import type { DbEvent, DbRequest, DbResponse, DbResponseFor } from "./db";
+import type { DebugEvent, DebugRequest, DebugResponse, DebugResponseFor } from "./debug";
 import type { DesktopEvent, DesktopRequest, DesktopResponse, DesktopResponseFor } from "./desktop";
 import type { ExtEvent, ExtRequest, ExtResponse, ExtResponseFor } from "./ext";
 import type { FsEvent, FsRequest, FsResponse } from "./fs";
@@ -57,6 +58,7 @@ export type * from "./catalog";
 export type * from "./context";
 export type * from "./coordinator";
 export type * from "./db";
+export type * from "./debug";
 export type * from "./desktop";
 export type * from "./ext";
 export type * from "./fs";
@@ -137,7 +139,8 @@ export type Request =
   | DbRequest
   | TunnelsRequest
   | ProfilesRequest
-  | DesktopRequest;
+  | DesktopRequest
+  | DebugRequest;
 
 export type Response =
   | InfoResponse
@@ -178,6 +181,7 @@ export type Response =
   | TunnelsResponse
   | ProfilesResponse
   | DesktopResponse
+  | DebugResponse
   | { type: "ok" };
 
 export type CoreEvent =
@@ -211,7 +215,8 @@ export type CoreEvent =
   | DbEvent
   | TunnelsEvent
   | ProfilesEvent
-  | DesktopEvent;
+  | DesktopEvent
+  | DebugEvent;
 
 export type ErrorCode = "bad_request" | "not_found" | "conflict" | "forbidden" | "unavailable" | "internal";
 
@@ -474,4 +479,6 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                                                               ? DesktopResponseFor<R["method"]>
                                                               : R extends NetRequestMsg
                                                                 ? NetResponse
-                                                                : never;
+                                                                : R extends DebugRequest
+                                                                  ? DebugResponseFor<R["method"]>
+                                                                  : never;

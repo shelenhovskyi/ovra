@@ -13,6 +13,7 @@ pub mod catalog;
 pub mod context;
 pub mod coordinator;
 pub mod db;
+pub mod debug;
 pub mod desktop;
 pub mod ext;
 pub mod fs;
@@ -76,6 +77,7 @@ pub enum Request {
     Pr(pr::PrRequest),
     Power(power::PowerRequest),
     Profiles(profiles::ProfilesRequest),
+    Debug(debug::DebugRequest),
     Context(context::ContextRequest),
     Remote(remote::RemoteRequest),
     Setup(setup::SetupRequest),
@@ -120,6 +122,7 @@ pub enum Response {
     Pr(pr::PrResponse),
     Power(power::PowerResponse),
     Profiles(profiles::ProfilesResponse),
+    Debug(debug::DebugResponse),
     Context(context::ContextResponse),
     Remote(remote::RemoteResponse),
     Setup(setup::SetupResponse),
@@ -172,6 +175,7 @@ pub enum Event {
     Resources(resources::ResourcesEvent),
     Power(power::PowerEvent),
     Profiles(profiles::ProfilesEvent),
+    Debug(debug::DebugEvent),
     Remote(remote::RemoteEvent),
     Ssh(ssh::SshEvent),
     Schedules(schedules::SchedulesEvent),
@@ -389,6 +393,12 @@ impl From<ext::ExtEvent> for Event {
 impl From<power::PowerEvent> for Event {
     fn from(e: power::PowerEvent) -> Self {
         Self::Power(e)
+    }
+}
+
+impl From<debug::DebugEvent> for Event {
+    fn from(e: debug::DebugEvent) -> Self {
+        Self::Debug(e)
     }
 }
 

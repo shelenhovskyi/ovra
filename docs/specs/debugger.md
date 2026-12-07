@@ -84,14 +84,15 @@ js-debug (a TCP server the person rarely has).
 
 ### The person sees it
 
-- The agent's breakpoints show in the editor's gutter for the files of
-  its task, in the accent colour with the tooltip "Agent's breakpoint";
-  the line where the program stopped is marked while it is stopped.
-- The task's conversation gets one line per stop: "Stopped at
-  Cart.swift:42" (a link that opens the line), and "Debugging ended".
-- The program's output is a source in the task's Logs tab, as a long
-  run's is.
-- The running-now popover lists a debug session with Stop.
+- The agent's breakpoints show in the editor for the files of its task
+  (by the same path in the project), as an accent edge on the line with
+  the tooltip "Agent's breakpoint"; the line where the program stopped is
+  tinted while it is stopped (`ui/src/editor/debug-marks.ts`).
+- Next, after the first real use: one line per stop in the task's
+  conversation ("Stopped at Cart.swift:42", a link that opens the line)
+  and "Debugging ended"; the program's output as a source in the task's
+  Logs tab; the running-now popover listing a debug session with Stop.
+  Until then the tool rows of the conversation say what the agent did.
 
 ## How it is built
 
@@ -109,14 +110,14 @@ js-debug (a TCP server the person rarely has).
 - `crates/core/src/agents/debug.rs`: the tools, adapter choice and launch
   arguments per adapter, the one-session-per-agent state, the waits and
   the answers' text.
-- Protocol domain `debug`: request `debug.list {session}` and event
-  `debug.changed {session}` with each session's breakpoints (file, line,
-  placed or not) and where it stands stopped. The phone gets neither.
-- UI: `ui/src/editor/` draws the gutter marks from `debug.list` for the
-  open file; the transcript line comes from an agent message like
-  `CommandStopped`.
+- Protocol domain `debug`: request `debug.marks {project}` and event
+  `debug.changed {project}`: each
+  breakpoint (file relative to the agent's folder, line) and where a
+  program stands stopped. The phone gets neither.
+- UI: `ui/src/editor/debug-marks.ts` draws the marks from `debug.marks`
+  for the open file.
 - `tools.json` gets the six tools (security code: an independent reviewer
-  before it lands); about 1,500 tokens against the worker budget.
+  before it lands); about 800 tokens against the worker budget.
 
 Order: the stub crate and `crate-graph.json` edge land first; then core
 and tools with the fake adapter; then the editor marks; then checks

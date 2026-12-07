@@ -1,0 +1,37 @@
+---
+source: crates/core/src/protocol/debug.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Debug(DebugRequest::Marks { project: project.clone() })],\n    \"responses\":\n    [Response::Debug(DebugResponse::Marks\n    {\n        marks:\n        vec![DebugMark\n        {\n            session: SessionId(\"s1\".into()), file: \"src/cart.py\".into(), line:\n            42, stopped: true,\n        }],\n    })], \"events\": [Event::from(DebugEvent::Changed { project })],\n})"
+---
+{
+  "events": [
+    {
+      "data": {
+        "project": "p1"
+      },
+      "type": "debug.changed"
+    }
+  ],
+  "requests": [
+    {
+      "method": "debug.marks",
+      "params": {
+        "project": "p1"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": {
+        "marks": [
+          {
+            "file": "src/cart.py",
+            "line": 42,
+            "session": "s1",
+            "stopped": true
+          }
+        ]
+      },
+      "type": "debug.marks"
+    }
+  ]
+}

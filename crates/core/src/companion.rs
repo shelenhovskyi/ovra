@@ -243,6 +243,8 @@ pub(crate) fn allows(request: &Request) -> bool {
         // Profiles are a flame graph beside the task, on the computer.
         Request::Profiles(_) => false,
         Request::Net(_) => false,
+        // Debug marks show in the editor, at the computer.
+        Request::Debug(_) => false,
     }
 }
 
@@ -401,6 +403,7 @@ pub(crate) fn shows(event: &Event) -> bool {
         | Event::Tunnels(_)
         | Event::Profiles(_)
         | Event::Desktop(_)
+        | Event::Debug(_)
         | Event::Resources(_)
         | Event::Fs(_)
         | Event::Terminals(_)

@@ -423,3 +423,65 @@ fn commands_split_as_a_shell_would_and_pick_their_adapter() {
     assert!(module.own(cwd));
     assert!(!Launch::of("python3 -m http.server", cwd).is_ok_and(|l| l.own(cwd)));
 }
+
+#[tokio::test(start_paused = true)]
+async fn the_editor_gets_the_agents_breakpoints_and_where_it_stopped() {
+    let fx = fx().await;
+    let dir = crate::test_path!("/work/a");
+    fx.dbg
+        .steps
+        .lock()
+        .unwrap_or_else(|e| panic!("{e}"))
+        .push_back(FakeDebugStep::Stop {
+            reason: "breakpoint".into(),
+            frame: frame("slow", &format!("{dir}/src/app.py"), 3),
+        });
+    let mut rx = fx.core.subscribe();
+    debug_start(
+        &fx.core,
+        "python3 src/app.py",
+        vec![("src/app.py".into(), 3, None)],
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    let told = loop {
+        if let Some(Event::Debug(e)) = Core::next_event(&mut rx).await {
+            break e;
+        }
+    };
+    assert_eq!(
+        told,
+        crate::protocol::debug::DebugEvent::Changed {
+            project: crate::protocol::projects::ProjectId("p1".into())
+        }
+    );
+    let marks = |core: &Core| {
+        let core = core.clone();
+        async move {
+            match ok(
+                &core,
+                json!({"method": "debug.marks", "params": {"project": "p1"}}),
+            )
+            .await
+            {
+                Response::Debug(crate::protocol::debug::DebugResponse::Marks { marks }) => marks
+                    .into_iter()
+                    .map(|m| (m.file, m.line, m.stopped))
+                    .collect::<Vec<_>>(),
+                other => panic!("{other:?}"),
+            }
+        }
+    };
+    assert_eq!(
+        marks(&fx.core).await,
+        [
+            ("src/app.py".to_owned(), 3, false),
+            ("src/app.py".to_owned(), 3, true)
+        ]
+    );
+    fx.core
+        .debug_stop(&caller())
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(marks(&fx.core).await.is_empty());
+}

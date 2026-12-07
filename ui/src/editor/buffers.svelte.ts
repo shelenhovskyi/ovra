@@ -43,6 +43,7 @@ import { CoreError, type Transport } from "../lib/transport";
 import { agentPartsExtension } from "./agent-parts";
 import type { AutoSaver } from "./autosave";
 import { autoClose, bracketMarks } from "./brackets";
+import { debugMarksExtension } from "./debug-marks";
 import type { Drafts } from "./drafts.svelte";
 import { configuredIndent, type EditorConfig, EditorConfigs, saveEdits } from "./editorconfig";
 import { folding, foldKeys, isMarkdown } from "./folding";
@@ -614,6 +615,7 @@ export class Buffer {
       mirror ? [] : [this.server.of(this.serverExtension), linted],
       gitExtension({ file: this.git, dirty: () => this.dirty, saved: () => this.saved }),
       agentPartsExtension(),
+      debugMarksExtension(),
       inlineEditExtension(this.askEdit),
     ];
   }

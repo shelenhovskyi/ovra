@@ -15,7 +15,9 @@ use tokio::sync::watch;
 
 use crate::Core;
 use crate::protocol::agents::SessionId;
-use crate::protocol::{ErrorCode, ProtocolError};
+use crate::protocol::debug::{DebugEvent, DebugMark, DebugRequest, DebugResponse};
+use crate::protocol::projects::ProjectId;
+use crate::protocol::{ErrorCode, ProtocolError, Response};
 use crate::services::{DebugSink, ToolCaller};
 
 type Result<T> = std::result::Result<T, ProtocolError>;
@@ -324,8 +326,11 @@ struct Breakpoint {
 #[derive(Debug)]
 struct Debugging {
     id: String,
+    project: ProjectId,
     adapter: Adapter,
     cwd: PathBuf,
+    /// The line it stands stopped at, once known (the editor's mark).
+    at: Option<(PathBuf, u64)>,
     initialized: bool,
     stopped: Option<Stopped>,
     /// How it ended, once it did.
@@ -366,13 +371,22 @@ struct Sink {
 
 impl Sink {
     fn with(&self, f: impl FnOnce(&mut Debugging)) {
-        let mut state = self.core.debug_state().lock();
-        if let Some(d) = state.by_session.get_mut(&self.session)
-            && d.id == self.id
-        {
+        let project = {
+            let mut state = self.core.debug_state().lock();
+            let Some(d) = state.by_session.get_mut(&self.session) else {
+                return;
+            };
+            if d.id != self.id {
+                return;
+            }
             f(d);
+            if d.stopped.is_none() {
+                d.at = None;
+            }
             d.changed();
-        }
+            d.project.clone()
+        };
+        changed(&self.core, project);
     }
 }
 
@@ -505,8 +519,10 @@ impl Core {
                 caller.session.clone(),
                 Debugging {
                     id: id.clone(),
+                    project: caller.project.clone(),
                     adapter: launch.adapter,
                     cwd: cwd.clone(),
+                    at: None,
                     initialized: false,
                     stopped: None,
                     ended: None,
@@ -517,6 +533,7 @@ impl Core {
             );
             (id, old)
         };
+        changed(self, caller.project.clone());
         // Another start of the same session won the race: its adapter ends.
         if let Some(old) = old {
             self.debuggers().stop(&old.id);
@@ -624,6 +641,7 @@ impl Core {
             (d.id.clone(), path, lines.clone())
         };
         let placed = self.place(&id, &path, &lines).await?;
+        changed(self, caller.project.clone());
         if remove {
             return Ok(format!("Removed the breakpoint at {file}:{line}."));
         }
@@ -668,6 +686,7 @@ impl Core {
             let mut state = self.debug_state().lock();
             let d = running(&mut state, &caller.session)?;
             let seen = d.changes.subscribe();
+            d.at = None;
             (d.id.clone(), d.stopped.take(), seen)
         };
         seen.borrow_and_update();
@@ -772,6 +791,7 @@ impl Core {
     /// Ends `session`'s debug session, if any: how it had ended, if it had.
     async fn debug_end(&self, session: &SessionId) -> Option<String> {
         let d = self.debug_state().lock().by_session.remove(session)?;
+        changed(self, d.project.clone());
         if d.ended.is_none() {
             let _ = self
                 .ask(
@@ -942,6 +962,25 @@ impl Core {
                     .map(|d| d.cwd.clone())
                     .unwrap_or_default();
                 let top = self.frames(id, stopped.thread).await.ok();
+                let at = top.as_ref().and_then(|f| f.first()).and_then(|f| {
+                    Some((
+                        PathBuf::from(f["source"]["path"].as_str()?),
+                        f["line"].as_u64()?,
+                    ))
+                });
+                let project = {
+                    let mut state = self.debug_state().lock();
+                    state.by_session.get_mut(session).and_then(|d| {
+                        let still = d.id == id && d.stopped.is_some();
+                        still.then(|| {
+                            d.at = at;
+                            d.project.clone()
+                        })
+                    })
+                };
+                if let Some(project) = project {
+                    changed(self, project);
+                }
                 let place = top
                     .as_ref()
                     .and_then(|f| f.first())
@@ -991,6 +1030,7 @@ pub(crate) fn session_stopped(core: &Core, session: &SessionId) {
     let Some(d) = d else {
         return;
     };
+    changed(core, d.project.clone());
     // Asked first to end the program: debugpy's may be in a process group
     // of its own, which killing the adapter's group leaves running.
     match tokio::runtime::Handle::try_current() {
@@ -1008,6 +1048,57 @@ pub(crate) fn session_stopped(core: &Core, session: &SessionId) {
         }
         Err(_) => core.debuggers().stop(&d.id),
     }
+}
+
+/// Tells the person's window that the project's debug marks changed.
+fn changed(core: &Core, project: ProjectId) {
+    core.emit(DebugEvent::Changed { project });
+}
+
+pub(crate) fn handle(core: &Core, request: DebugRequest) -> Result<Response> {
+    match request {
+        DebugRequest::Marks { project } => {
+            let state = core.debug_state().lock();
+            let mut marks = Vec::new();
+            for (session, d) in &state.by_session {
+                if d.project != project || d.ended.is_some() {
+                    continue;
+                }
+                let mut mark = |path: &Path, line: u64, stopped: bool| {
+                    if let Some(file) = relative(&d.cwd, path) {
+                        marks.push(DebugMark {
+                            session: session.clone(),
+                            file,
+                            line,
+                            stopped,
+                        });
+                    }
+                };
+                for (path, lines) in &d.breakpoints {
+                    for b in lines {
+                        mark(path, b.line, false);
+                    }
+                }
+                if let Some((path, line)) = &d.at {
+                    mark(path, *line, true);
+                }
+            }
+            Ok(Response::Debug(DebugResponse::Marks { marks }))
+        }
+    }
+}
+
+/// `path` relative to `cwd`, `/` between parts; `None` outside it.
+fn relative(cwd: &Path, path: &Path) -> Option<String> {
+    let rest = path.strip_prefix(cwd).ok()?;
+    let parts: Vec<String> = rest
+        .components()
+        .map(|c| match c {
+            Component::Normal(part) => Some(part.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
+    (!parts.is_empty()).then(|| parts.join("/"))
 }
 
 fn running<'a>(state: &'a mut Inner, session: &SessionId) -> Result<&'a mut Debugging> {
