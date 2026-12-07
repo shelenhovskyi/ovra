@@ -45,6 +45,7 @@ const OTHER_COMMANDS = [
   ["plugin:event|emit", { event: "x", payload: {} }],
   ["plugin:window|close", {}],
   ["plugin:webview|create_webview_window", {}],
+  ["plugin:webview|internal_toggle_devtools", {}],
   ["plugin:dialog|open", {}],
   ["plugin:notification|notify", { options: { title: "x" } }],
   ["plugin:app|version", {}],

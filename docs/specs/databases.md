@@ -62,14 +62,14 @@ in the history or in an error.
 Following the standing principle (default = what Claude's auto mode
 allows), local work is free and remote work asks:
 
-|                                  | local                                                        | remote                                                   |
-| -------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------- |
-| `db_list`                        | free                                                         | free (no connection)                                     |
-| first use of a server connection | the person once per project and connection                   | —                                                        |
-| `db_schema`                      | free                                                         | the person once per database and task                    |
-| `db_query`                       | free                                                         | the person once per database and task (Bypass: free)     |
+|                                  | local                                                        | remote                                                                 |
+| -------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| `db_list`                        | free                                                         | free (no connection)                                                   |
+| first use of a server connection | the person once per project and connection                   | —                                                                      |
+| `db_schema`                      | free                                                         | the person once per database and task                                  |
+| `db_query`                       | free                                                         | the person once per database and task (Bypass: free)                   |
 | `db_exec`, `db_restore`          | free from Work alone up; below it the person, like a command | the person every time, with the statement (Bypass or the switch: free) |
-| `db_snapshot`                    | free                                                         | the person once per database and task                    |
+| `db_snapshot`                    | free                                                         | the person once per database and task                                  |
 
 An agent can write `.env` and compose files in its own folder, so a
 connection it names is not the person's until they say so: the first use
@@ -86,8 +86,8 @@ Bypass does not ask.
 
 A remote connection has its own switch, "Allow changes to this database":
 the project rule `DatabaseChanges` whose match is the connection as Ovra
-shows it (`postgres://app@db.example.com:5432/app`, every host and port
-parameter included, no password). "Always allow" on a change card turns it
+shows it (`postgres://app@db.example.com:5432/app`, every host, port and
+`sslmode` parameter included, no password). "Always allow" on a change card turns it
 on; it then lets agents read and change that connection without asking.
 A deny rule refuses agents that database, even under Bypass. Off by
 default, as Claude's auto mode also stops writes to databases it does not

@@ -1,11 +1,32 @@
 <script lang="ts">
 // Settings > Extras: the app window's Web Inspector, to read its console when
-// something breaks. Off by default; turning it on opens it once. Shown only in
-// the app window, whose build can have one (`app/src/devtools.rs`).
+// something breaks. Off by default; turning it on opens it once. Shown only
+// where the build has one (`app/src/devtools.rs`): the app asks once, keeping
+// what the switch says.
+import { untrack } from "svelte";
 import { agentPrefs } from "../agents/prefs.svelte";
 import { useOvra } from "../shell/context";
 
 const { transport } = useOvra();
+/** Whether this window's build has an inspector; unknown until the app says. */
+let has = $state(false);
+$effect(() => {
+  let gone = false;
+  void transport
+    .setDevtools?.(
+      untrack(() => agentPrefs.webInspector),
+      false,
+    )
+    .then(
+      (yes) => {
+        if (!gone) has = yes;
+      },
+      () => {},
+    );
+  return () => {
+    gone = true;
+  };
+});
 
 function set(on: boolean): void {
   agentPrefs.webInspector = on;
@@ -13,7 +34,7 @@ function set(on: boolean): void {
 }
 </script>
 
-{#if transport.setDevtools}
+{#if has}
   <div class="xrow">
     <span class="text">
       <label for="web-inspector">Web Inspector</label>

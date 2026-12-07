@@ -736,16 +736,24 @@ it("offers the Web Inspector only in the app window, and turning it on opens it"
   expect(inspector?.checked).toBe(false);
   inspector?.click();
   await settle();
-  expect([agentPrefs.webInspector, calls]).toEqual([true, [[true, true]]]);
+  // The app was asked once whether it has one, keeping the switch as it was.
+  expect([agentPrefs.webInspector, calls]).toEqual([
+    true,
+    [
+      [false, false],
+      [true, true],
+    ],
+  ]);
   inspector?.click();
   await settle();
   expect([agentPrefs.webInspector, calls.at(-1)]).toEqual([false, [false, false]]);
 });
 
-it("has no Web Inspector switch in a browser tab", async () => {
+it("has no Web Inspector switch in a browser tab or a build without one", async () => {
   const target = document.createElement("div");
   document.body.append(target);
-  const app = mount(TestHost, { target, props: { transport, workspace: new Workspace() } });
+  const without: Transport = { ...transport, setDevtools: () => Promise.resolve(false) };
+  const app = mount(TestHost, { target, props: { transport: without, workspace: new Workspace() } });
   cleanup.push(() => {
     unmount(app);
     target.remove();

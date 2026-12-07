@@ -52,6 +52,8 @@ pub(crate) fn open(app: &AppHandle, url: &str) -> Result<(), String> {
         .inner_size(1100.0, 800.0)
         .min_inner_size(320.0, 240.0)
         .disable_drag_drop_handler()
+        // No Web Inspector in a release build (`devtools.rs`).
+        .devtools(cfg!(debug_assertions))
         .on_navigation(loopback)
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
         .on_download(|_, _| false);

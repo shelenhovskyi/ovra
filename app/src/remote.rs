@@ -307,6 +307,8 @@ fn build(app: &AppHandle, id: &HostId, host: &RemoteHost) -> Result<(), String> 
         .min_inner_size(640.0, 400.0)
         .initialization_script(script)
         .disable_drag_drop_handler()
+        // No Web Inspector in a release build (`devtools.rs`).
+        .devtools(cfg!(debug_assertions))
         .on_navigation(move |url| {
             let own = matches!(url.scheme(), "tauri") || url.host_str() == Some("tauri.localhost");
             let dev_server =

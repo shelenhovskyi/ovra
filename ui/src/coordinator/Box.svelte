@@ -105,13 +105,17 @@ const folderSwitch = $derived(
 $effect(() => {
   if (folderSwitch && policy.project !== project.id) void policy.show(project.id);
 });
+/** The project's rules for the switch, as the core reads them: a deny wins over an auto rule. */
+const folderRule = $derived.by(() => {
+  const rules = policy.project === project.id ? policy.rules : null;
+  if (rules === null) return null;
+  const has = (action: string) => rules.some((r) => r.tool === "AgentsInFolder" && r.action === action);
+  return has("deny") ? "denied" : has("auto") ? "allowed" : "off";
+});
 /** The folder waits for the person's yes: the agent there follows only its own asking. */
-const folderAsk = $derived(
-  folderSwitch &&
-    policy.project === project.id &&
-    policy.rules !== null &&
-    !policy.rules.some((r) => r.tool === "AgentsInFolder" && r.action === "auto"),
-);
+const folderAsk = $derived(folderSwitch && folderRule === "off");
+/** The project's own policy refuses it: nothing to press here. */
+const folderDenied = $derived(folderSwitch && folderRule === "denied");
 let folderError = $state<string | null>(null);
 
 async function allowFolder(): Promise<void> {
@@ -199,7 +203,7 @@ async function runCommand(): Promise<void> {
 
 async function start(): Promise<void> {
   if (command !== null) return runCommand();
-  if (folderAsk) return;
+  if (folderAsk || folderDenied) return;
   const title = composer.text.trim().split("\n")[0] ?? "";
   // "" when the Coordinator was told: it answers or starts a task itself.
   const session = await composer.start();
@@ -285,6 +289,8 @@ export function focus(): void {
           ? "Another command runs here: stop it or wait for it."
           : "Runs in the project's folder.")}
     </p>
+  {:else if folderDenied}
+    <p class="note">The project's policy keeps {agents.name(composer.agent)} out of your folder.</p>
   {:else if folderAsk}
     <p class="note" role={folderError ? "alert" : undefined}>
       <span
@@ -466,7 +472,7 @@ export function focus(): void {
     </div>
     <SeesToggle />
     {#if composer.agent === "claude"}<RunSettings {composer} />{/if}
-    <button type="submit" class="btn primary" disabled={!composer.canStart || folderAsk}>Start</button>
+    <button type="submit" class="btn primary" disabled={!composer.canStart || folderAsk || folderDenied}>Start</button>
     {/if}
   </div>
 </form>
