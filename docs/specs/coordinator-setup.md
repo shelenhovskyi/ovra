@@ -221,7 +221,11 @@ project with the person's settings; the default is not kept):
   Create pull request would. A partly kept item or a direct session's
   is not sent. The outcome, or why it failed, is a line on the task's
   board; a failure leaves the Keep as it is, and the part's copy too,
-  so the person's Create pull request can go on from it. What is sent
+  so the person's Create pull request can go on from it (only when a
+  pull request was wanted; a push-only After Keep lets the copy go, and
+  Create pull request still goes on from its branch). Known limit: if
+  someone else pushes to that branch meanwhile, the copy stays until the
+  person decides the item again. What is sent
   is the snapshot the Keep took in, never the folder as it is later. An
   item that has a pull request already is the person's to update. A
   Keep by Ovra (auto keep) or by the Coordinator on the person's words

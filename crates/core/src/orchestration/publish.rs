@@ -52,6 +52,16 @@ pub(super) struct PendingPush {
     commit: String,
     /// The worker's snapshot it was picked from.
     snapshot: String,
+    /// It was pushed for a pull request that did not open yet: the copy
+    /// stays for Create pull request ([`review::settled`]).
+    #[serde(default)]
+    pr_wanted: bool,
+}
+
+impl PendingPush {
+    pub(super) fn waits_for_pr(&self) -> bool {
+        self.pr_wanted
+    }
 }
 
 /// One pull request being polled.
@@ -401,6 +411,8 @@ struct Branch<'a> {
     remote: &'a str,
     base: &'a str,
     branch: &'a str,
+    /// A pull request follows the push.
+    for_pr: bool,
 }
 
 /// The worker's changes up to `snapshot` picked onto `branch` (or, when it
@@ -416,6 +428,7 @@ async fn push_picked(
     message: String,
     snapshot: &str,
 ) -> Result<String> {
+    let pr_wanted = to.for_pr;
     let (remote, base, branch) = (
         to.remote.to_owned(),
         to.base.to_owned(),
@@ -488,11 +501,20 @@ async fn push_picked(
                 branch: branch.clone(),
                 commit: commit.clone(),
                 snapshot: snapshot.clone(),
+                pr_wanted,
             };
             review::update(core, id, |e| e.pending_push = Some(pending))?;
             commit
         }
     };
+    // A push-only push that a pull request now goes on from.
+    if pr_wanted {
+        review::update(core, id, |e| {
+            if let Some(p) = &mut e.pending_push {
+                p.pr_wanted = true;
+            }
+        })?;
+    }
     Ok(commit)
 }
 
@@ -540,6 +562,7 @@ async fn create(core: &Core, id: &ReviewId, draft: PrDraft, from: Source) -> Res
             remote: &remote,
             base: &base,
             branch: &branch,
+            for_pr: true,
         },
         message,
         &snapshot,
@@ -972,39 +995,38 @@ async fn ask_update(
 /// person's dialog would send it: protected files only when the Keep took
 /// them in. A pull request asks to merge into the branch the project's
 /// checkout tracks. Its outcome is a line on the task's board; a failure
-/// leaves the Keep as it is. `false` when it failed, so the worker's copy
-/// stays for the person's Create pull request.
+/// leaves the Keep as it is. The line, for the task's coordinator too.
 pub(super) async fn after_keep(
     core: &Core,
     id: &ReviewId,
     open: bool,
     include_protected: bool,
-) -> bool {
-    let (said, done) = match kept_out(core, id, open, include_protected).await {
-        Ok(said) => (said, true),
-        Err(e) => {
-            let pushed = item_root(core, id)
-                .ok()
-                .and_then(|(entry, _)| entry.pending_push)
-                .filter(|_| open);
-            let said = match pushed {
-                Some(p) => format!(
-                    "After Keep pushed the kept work to {}/{}, but could not open the pull \
-                     request: {}",
-                    p.remote, p.branch, e.message
-                ),
-                None if open => format!("After Keep could not open a pull request: {}", e.message),
-                None => format!("After Keep could not push the kept work: {}", e.message),
-            };
-            (said, false)
-        }
+) -> String {
+    let pending = |core: &Core| {
+        item_root(core, id)
+            .ok()
+            .and_then(|(entry, _)| entry.pending_push)
+    };
+    let before = pending(core);
+    let said = match kept_out(core, id, open, include_protected).await {
+        Ok(said) => said,
+        // A push this run made, not one an earlier dialog left.
+        Err(e) => match pending(core).filter(|p| open && before.as_ref() != Some(p)) {
+            Some(p) => format!(
+                "After Keep pushed the kept work to {}/{}, but could not open the pull \
+                 request: {}. Create pull request goes on from that branch.",
+                p.remote, p.branch, e.message
+            ),
+            None if open => format!("After Keep could not open a pull request: {}", e.message),
+            None => format!("After Keep could not push the kept work: {}", e.message),
+        },
     };
     if let Ok((entry, _)) = item_root(core, id)
         && let Some(task) = tasks::of_worker(core, &entry.session)
     {
-        super::board::record(core, &task.id, said);
+        super::board::record(core, &task.id, said.clone());
     }
-    done
+    said
 }
 
 async fn kept_out(
@@ -1048,6 +1070,7 @@ async fn kept_out(
         remote: REMOTE,
         base: &base,
         branch: &branch,
+        for_pr: false,
     };
     push_picked(core, id, &view, root, to, message(&title, &body), &kept).await?;
     Ok(format!(

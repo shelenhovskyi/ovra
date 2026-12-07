@@ -868,6 +868,10 @@ async fn after_keep_whose_pull_request_failed_says_it_pushed_and_leaves_the_copy
         ),
         "{notes:?}"
     );
+    // The copy stays when the task ends: its work is not settled.
+    let (worker, project) = (SessionId("s2".into()), ProjectId("p1".into()));
+    let settled = crate::orchestration::review::settled(&f.core, &worker, &project).await;
+    assert_eq!(settled, None);
     // The person's Create pull request goes on from the pushed branch.
     *lock(&f.forge.refuse_create) = false;
     let prepared = prepare(&f.core, &id).await;
@@ -906,4 +910,60 @@ async fn after_keep_leaves_an_item_with_a_pull_request_to_the_person() {
         "only the pull request's push"
     );
     assert!(ovra_notes(&f.core).is_empty());
+}
+
+fn told_s1(core: &Core) -> Vec<String> {
+    core.sessions()
+        .find(&SessionId("s1".into()), |s| s.transcript())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|m| match m {
+            AgentMessage::UserText { text, .. } if text.contains("had its work") => Some(text),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_push_only_after_keep_lets_its_copy_go_and_create_pull_request_goes_on_from_it() {
+    let f = fx().await;
+    let id = keep_after(&f, "push").await;
+    let (worker, project) = (SessionId("s2".into()), ProjectId("p1".into()));
+    let settled = crate::orchestration::review::settled(&f.core, &worker, &project).await;
+    assert!(settled.is_some(), "nothing waits on a push-only push");
+    // The coordinator hears it, in one sentence each.
+    let told = told_s1(&f.core);
+    assert!(
+        told.iter().any(|t| t.contains(
+            "`b.rs`. Pushed the kept work to origin/ovra/t1/w, as the person's More settings say."
+        ) && !t.contains("..")),
+        "{told:?}"
+    );
+    let prepared = prepare(&f.core, &id).await;
+    let pr = pull_request(ok(&f.core, create(&prepared, &id)).await);
+    assert_eq!(pr.number, 1);
+    assert_eq!(lock(&f.forge.pushed).len(), 1, "no second push");
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_keep_says_pushed_only_for_a_push_it_made() {
+    let f = fx().await;
+    let shown = item(&f.core).await;
+    let id = shown.id.0.clone();
+    // The person's own Create pull request pushed, and gh failed.
+    *lock(&f.forge.refuse_create) = true;
+    let prepared = prepare(&f.core, &id).await;
+    assert!(call(&f.core, create(&prepared, &id)).await.is_err());
+    keep_after(&f, "pull_request").await;
+    let notes = ovra_notes(&f.core);
+    assert!(
+        notes[0].starts_with("After Keep could not open a pull request: "),
+        "{notes:?}"
+    );
+    let told = told_s1(&f.core);
+    assert!(
+        told.iter()
+            .any(|t| t.contains("After Keep could not open a pull request")),
+        "{told:?}"
+    );
 }

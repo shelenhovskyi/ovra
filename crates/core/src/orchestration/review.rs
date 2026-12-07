@@ -798,7 +798,14 @@ pub(super) async fn settled(
         // A replace that can still be undone keeps the worker's folder too.
         // A keep's undo does not: it lasts until a commit, and once the
         // task ended an undo puts the person's files back without it.
-        let partial = mine().any(|r| r.state == ReviewState::PartlyApproved || r.taken.is_some());
+        // So does a push whose pull request did not open: Create pull
+        // request goes on from it.
+        let partial = mine().any(|r| {
+            r.state == ReviewState::PartlyApproved
+                || r.taken.is_some()
+                || (r.pending_push.as_ref().is_some_and(|p| p.waits_for_pr())
+                    && r.pull_request.is_none())
+        });
         (partial, mine().next_back().cloned())
     };
     let latest = latest.filter(|_| !partial)?;
@@ -1439,16 +1446,12 @@ pub(super) async fn keep(
     // it is still there: only a full Keep, of work in a copy of its own.
     // An item with a pull request already is the person's to update.
     let own_copy = entry.mode != SessionMode::Direct && item.pull_request.is_none();
-    let mut sent = true;
+    let mut sent = None;
     if let Some(open) = after_keep_publish(core, &entry).filter(|_| !partly && own_copy) {
-        sent = super::publish::after_keep(core, id, open, include_protected).await;
+        sent = Some(super::publish::after_keep(core, id, open, include_protected).await);
     }
     prune(core, &item.project).await;
-    // A copy whose After Keep failed stays, for the person's Create pull
-    // request; the next decision in the project cleans it up.
-    if sent {
-        clean_up(core, item.project.clone(), item.session.clone()).await;
-    }
+    clean_up(core, item.project.clone(), item.session.clone()).await;
     let mut copied = files_line(
         item.files
             .iter()
@@ -1479,6 +1482,15 @@ pub(super) async fn keep(
         format!("had its work {by}. {copied}")
     } else {
         format!("had its work {by}; files they had changed too keep their version. {copied}")
+    };
+    // What After Keep did, so the coordinator never asks for it again.
+    let what = match sent {
+        Some(sent) => format!(
+            "{}. {}",
+            what.trim_end_matches('.'),
+            sent.trim_end_matches('.')
+        ),
+        None => what,
     };
     super::tasks::tell_coordinator(core, &item.session, &what);
     super::after::decided(core, &item.session);
