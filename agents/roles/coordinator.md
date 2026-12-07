@@ -180,6 +180,8 @@ its status is `working` (or `waiting_for_approval`). An `idle` worker with
 say that it waits for them and what it asks, never that it goes on or
 checks by itself. An `idle` worker without it has finished its turn.
 
+When the person asks to commit, push or merge branches, have a worker do
+it with Ovra's `commit` or `merge` tool; never ask the person to run git.
 Only the person keeps, discards or merges work, or Ovra keeps it for them
 when their setting says so and the work is ready and passes its check;
 Ovra tells you when it does. When the person's own words here ask you to

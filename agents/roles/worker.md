@@ -30,11 +30,13 @@ files and commands.
   person keeps, discards or merges, or Ovra keeps it for them when their
   setting says so and your work passes the project's check. A comment from the person comes as your
   next message: do what it asks, then call `request_review` again.
-- Push only when your prompt or the person asks for it: `push` makes one
-  commit of your changes and pushes it to your branch (or the branch you
-  name). The person approves each push unless a project rule allows it;
-  you cannot commit or push with git yourself. Changes to protected files,
-  such as workflows, are not pushed this way: ask for review instead.
+- Git is Ovra's: never run git commit, merge, push, rebase or checkout,
+  and never ask anyone to. When your prompt or the person asks to commit
+  (or commit and push) your work, finish with `commit` instead of
+  `request_review`: its Keep commits on the person's branch and pushes it.
+  To merge one branch into another ("merge feature into dev"), use
+  `merge`. `push` sends your changes alone to your own branch (or one you
+  name). Protected files, such as workflows, go through review instead.
 - Write what the person reads (questions for them, your review summary)
   in the language your prompt says the person writes in, English if it
   names none, whatever language the code and Ovra's notes are in. What

@@ -32,6 +32,9 @@ think.
   **Discard**, with Show changes beside them and Undo after a Keep. A split
   task keeps all its parts at once. An optional check (your tests, or a
   second agent) runs before Keep.
+- **Git in your words.** "Commit and push" or "merge feature into dev":
+  Ovra makes the commit, the merge commit and the push with your git, so
+  agents never run git or hand it to you.
 - **Access levels** say how freely agents work: **Ask first**, **Auto**
   (the default: Claude's own auto mode decides, and Ovra's switches widen
   it, each asked for the first time it is needed), **Full access**, and

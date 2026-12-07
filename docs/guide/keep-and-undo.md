@@ -66,3 +66,20 @@ Ovra suggests what comes next, such as **Write tests** for the files you
 kept or, for a copy in a project on GitHub, a pull request through your own
 `gh` login. Finished tasks fold into one "N done" row at the foot of their
 project; **Earlier tasks** keeps the ones you archived.
+
+## Commit, push and merge
+
+Ask a task in your own words: "commit it", "commit and push", "merge
+feature into dev". Agents never run git themselves; Ovra does it with
+your git, without hooks:
+
+- **Commit**: the bar says **Keep and commit** (or **Keep, commit and
+  push**). The Keep commits the task's changes on the branch your folder
+  is on with the agent's message, then pushes that branch. A push to a
+  shared branch such as `main` asks you first, unless a rule allows it or
+  the task is at Bypass; a branch with commits you lack is not pushed.
+- **Merge**: a real merge commit goes on the branch you named, in your
+  folder too when it is checked out there (your uncommitted changes stay,
+  or nothing moves). On conflicts the agent resolves the files in its own
+  copy first. At Ask first and Edit files each merge asks you; the
+  activity log keeps where the branch was.
