@@ -182,7 +182,7 @@ impl Run<'_> {
                 .unwrap_or(0);
             return Err(ProtocolError::new(
                 ErrorCode::BadRequest,
-                format!("{}: {}", self.program, &text[start..]),
+                said(self.program, &text[start..]),
             ));
         }
         let mut stdout = stdout;
@@ -194,9 +194,28 @@ impl Run<'_> {
     }
 }
 
+/// What the program said, named once: psql begins its own errors with
+/// `psql:`, so it gets no second name in front.
+fn said(program: &str, text: &str) -> String {
+    if text.starts_with(&format!("{program}:")) {
+        text.to_owned()
+    } else {
+        format!("{program}: {text}")
+    }
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_program_that_names_itself_is_named_once() {
+        assert_eq!(said("psql", "psql: error: refused"), "psql: error: refused");
+        assert_eq!(
+            said("mysql", "ERROR 2002: no socket"),
+            "mysql: ERROR 2002: no socket"
+        );
+    }
 
     #[tokio::test]
     async fn a_missing_program_says_which() {
