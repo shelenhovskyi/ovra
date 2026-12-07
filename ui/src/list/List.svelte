@@ -26,7 +26,7 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { openAnotherFolder } from "../shell/open-folder";
 import { closeBlock, openProjects } from "../shell/open-projects.svelte";
-import { keepSame } from "./groups";
+import { keepSame, underServed } from "./groups";
 import KindPicker from "./KindPicker.svelte";
 import ProjectBlock from "./ProjectBlock.svelte";
 
@@ -64,12 +64,17 @@ const several = $derived(projects.length > 1);
 /** The cards last drawn, by project and task: a card that did not change keeps its object, and its row stays as it is. */
 let drawn = new Map<ProjectId, Map<SessionId, Card>>();
 const byProject = $derived.by(() => {
+  const fresh = new Map<ProjectId, Card[]>();
+  for (const p of projects) fresh.set(p.id, cards(factsOf(sessions, approvals, boards, p.id, waiting.list)));
+  // A task an agent started for a task of another block sits under that task.
+  const names = new Map(projects.map((p) => [p.id, p.name]));
+  const gathered = underServed(
+    fresh,
+    (id) => names.get(id) ?? "",
+    (id) => sessions.roles.get(id)?.task ?? null,
+  );
   const next = new Map<ProjectId, Card[]>();
-  for (const p of projects)
-    next.set(
-      p.id,
-      keepSame(drawn.get(p.id) ?? new Map(), cards(factsOf(sessions, approvals, boards, p.id, waiting.list))),
-    );
+  for (const [id, list] of gathered) next.set(id, keepSame(drawn.get(id) ?? new Map(), list));
   drawn = new Map([...next].map(([id, list]) => [id, new Map(list.map((c) => [c.id, c]))]));
   return next;
 });

@@ -24,6 +24,7 @@ import type {
   Pressure,
   ProjectId,
   ReviewItem,
+  Serves,
   SessionId,
   SessionInfo,
   SessionResources,
@@ -81,6 +82,8 @@ export type SessionRole =
        * starts, and where that task stands (null once it was kept).
        */
       after: { first: SessionId | null; start: After["start"]; state: AfterState | null } | null;
+      /** The task of another project an agent started this one for (`start_task`): listed under that task. */
+      serves?: Serves;
     };
 
 /** What the person chose for a start: a model, or a model and effort from the run settings. */
@@ -261,7 +264,17 @@ export class AgentSessions {
    */
   taskWorks(id: SessionId): boolean {
     const lead = this.leadOf(id);
-    return [lead, ...this.workers(lead)].some((s) => stillWorks(this.byId.get(s)));
+    return [lead, ...this.workers(lead), ...this.serving(lead)].some((s) => stillWorks(this.byId.get(s)));
+  }
+
+  /** Tasks of other projects an agent started for `lead`'s task (`start_task`): it waits on their answers. */
+  private serving(lead: SessionId): SessionId[] {
+    const task = this.roles.get(lead)?.task;
+    if (task === undefined) return [];
+    const project = this.byId.get(lead)?.project;
+    return [...this.roles]
+      .filter(([, role]) => role.kind === "worker" && role.serves?.task === task && role.serves.project === project)
+      .map(([id]) => id);
   }
 
   /**
@@ -383,6 +396,7 @@ export class AgentSessions {
             after: task.after
               ? { first: sessionOf(task.after.task), start: task.after.start, state: task.after_state ?? null }
               : null,
+            ...(task.serves ? { serves: task.serves } : {}),
           });
       }
     } catch {

@@ -91,7 +91,9 @@ $effect.pre(() => {
     />{/if}
   {#if fresh}<span class="new" data-testid="row-new"></span>{/if}
   <span class="text">
-    <span class="title">{card.title}</span>{#if fresh}<span class="visually-hidden">, {fresh}</span>{/if}
+    {#if card.elsewhere}<span class="repo" title="Runs in {card.elsewhere}">{card.elsewhere}</span>{/if}<span
+      class="title">{card.title}</span
+    >{#if fresh}<span class="visually-hidden">, {fresh}</span>{/if}
     <span class="state" class:visually-hidden={selected !== card.id || card.after === null}
       >{card.after ?? WORD[card.word]}</span
     >
@@ -152,6 +154,15 @@ $effect.pre(() => {
     gap: var(--sp-2);
     align-items: baseline;
     min-width: 0;
+  }
+  /* The project a task started for this one runs in. */
+  .repo {
+    flex: none;
+    max-width: 40%;
+    overflow: hidden;
+    color: var(--text-2);
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .title {
     flex: 1;

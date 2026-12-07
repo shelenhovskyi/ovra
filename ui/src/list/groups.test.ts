@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Card } from "../home/cards";
-import { arrange, foldDone, keepSame, nest, placeOf, toEarlier, waits } from "./groups";
+import { arrange, foldDone, keepSame, nest, placeOf, toEarlier, underServed, waits } from "./groups";
 
 const HOUR = 3_600_000;
 
@@ -152,4 +152,38 @@ it("folds finished tasks that wait for nothing, not the open one, an anchor, or 
   expect(foldDone(cards, "open", null, (id) => id === "gone")).toEqual(["kept", "none", "stop"]);
   // One alone folds too: finished rows never pile up.
   expect(foldDone([card("live"), fin("kept", "kept")], null, null)).toEqual(["kept"]);
+});
+
+it("draws a task an agent started for another block's task under that task, named by its project", () => {
+  const serves = { project: "ios", task: "t1" };
+  const blocks = new Map([
+    ["ios", [card("lead"), card("other")]],
+    ["backend", [card("check", { serves }), card("own")]],
+  ]);
+  const tasks: Record<string, string> = { lead: "t1", other: "t2", check: "t9", own: "t8" };
+  const gathered = underServed(
+    blocks,
+    (id) => id,
+    (id) => tasks[id] ?? null,
+  );
+  expect(gathered.get("backend")?.map((c) => c.id)).toEqual(["own"]);
+  const moved = gathered.get("ios")?.find((c) => c.id === "check");
+  expect(moved).toMatchObject({ follows: "lead", elsewhere: "backend" });
+  // Nested, it sits right under the task it serves.
+  const list = gathered.get("ios") ?? [];
+  const byId = new Map(list.map((c) => [c.id, c]));
+  expect(nest(arrange(list, null), (id) => byId.get(id)?.follows ?? null).other).toEqual(["lead", "check", "other"]);
+  // Its task's block not open, or its task not drawn: it stays in its own block.
+  const alone = underServed(
+    new Map([["backend", [card("check", { serves })]]]),
+    (id) => id,
+    () => null,
+  );
+  expect(alone.get("backend")?.map((c) => c.id)).toEqual(["check"]);
+  const gone = underServed(
+    blocks,
+    (id) => id,
+    () => null,
+  );
+  expect(gone.get("backend")?.map((c) => c.id)).toEqual(["check", "own"]);
 });

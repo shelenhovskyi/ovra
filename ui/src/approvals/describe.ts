@@ -95,14 +95,18 @@ export function describeTool(
     const project = str(input, "project");
     const prompt = str(input, "prompt");
     if (project !== undefined && prompt !== undefined) {
+      // A folder not yet in Ovra opens as a project on Allow (`docs/specs/tasks-in-other-projects.md`).
+      const opens = (input as { new_project?: unknown } | null)?.new_project === true;
+      const root = str(input, "root");
       return {
-        action: `Start a task in ${project}`,
+        action: opens ? `Open ${project} and start a task there` : `Start a task in ${project}`,
         object: "",
         details: [
           { label: "task", text: prompt },
+          ...(opens && root !== undefined ? [{ label: "folder", text: root }] : []),
           {
             label: "what happens",
-            text: `One agent works on it in its own copy of ${project}. You keep or discard its changes there.`,
+            text: `${opens ? `${project} joins your projects. ` : ""}One agent works on it in its own copy of ${project}. You keep or discard its changes there.`,
           },
         ],
       };

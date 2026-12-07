@@ -121,3 +121,31 @@ it("names a task's part by its title once it has one, with its task, and by its 
   expect(sessions.partTitle("w1")).toBe("Check the paywall against Figma");
   expect(sessions.partTitle("t1")).toBeUndefined();
 });
+
+it("keeps a task at work while a task an agent started for it in another project works", () => {
+  const sessions = new AgentSessions(new FakeAgentCore());
+  const info = (id: string, project: string, state: string) =>
+    ({ id, project, title: id, named: true, status: { state } }) as unknown as SessionInfo;
+  sessions.byId.set("lead", info("lead", "ios", "idle"));
+  sessions.roles.set("lead", { kind: "coordinator", task: "t1" });
+  sessions.byId.set("check", info("check", "backend", "working"));
+  sessions.roles.set("check", {
+    kind: "worker",
+    task: "t9",
+    coordinator: null,
+    serves: { project: "ios", task: "t1" },
+  } as never);
+  expect(sessions.taskWorks("lead")).toBe(true);
+  // Its answer is back: the lead's task stands on its own again.
+  sessions.byId.set("check", info("check", "backend", "idle"));
+  expect(sessions.taskWorks("lead")).toBe(false);
+  // The same task id in another project is another task.
+  sessions.byId.set("check", info("check", "backend", "working"));
+  sessions.roles.set("check", {
+    kind: "worker",
+    task: "t9",
+    coordinator: null,
+    serves: { project: "android", task: "t1" },
+  } as never);
+  expect(sessions.taskWorks("lead")).toBe(false);
+});

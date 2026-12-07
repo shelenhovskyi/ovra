@@ -30,6 +30,7 @@ import type {
   ProjectId,
   ReviewItem,
   ReviewState,
+  Serves,
   SessionId,
   SessionInfo,
   Step,
@@ -75,6 +76,10 @@ export type Card = {
   steps?: string;
   /** What kind of work it is, for its icon in the list; absent until the agent that names it says. */
   kind?: TaskKind;
+  /** The task of another project an agent started it for (`start_task`); absent otherwise. */
+  serves?: Serves;
+  /** Drawn under the task it serves, in that task's project: the name of the project it runs in. */
+  elsewhere?: string;
 };
 
 /** What the cards are read from; `AgentSessions` and its neighbours give it (`factsOf`). */
@@ -251,6 +256,7 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
     after: afterWords(facts, head),
     ...(role?.kind === "coordinator" && role.steps?.length ? { steps: stepsDone(role.steps, settled(shown)) } : {}),
     ...(head.kind ? { kind: head.kind } : {}),
+    ...(role?.kind === "worker" && role.serves ? { serves: role.serves } : {}),
   };
 }
 

@@ -174,6 +174,14 @@ it("shows a task for another project whole, and offers Always allow for that pro
   expect(alwaysOffer(asked.request, "equip")?.label).toBe("Always allow tasks in product-docs");
 });
 
+it("says a folder not yet in Ovra opens as a project on Allow, and names the folder", () => {
+  const input = { project: "backend", root: "/w/backend", from: "ios", prompt: "Check the API.", new_project: true };
+  const text = boxText(tool(START_TASK_TOOL, input, { cwd: "/w/ios" }));
+  expect(text.code.split("\n")[0]).toBe("Open backend and start a task there");
+  expect(text.code).toContain("/w/backend");
+  expect(text.code).toContain("backend joins your projects.");
+});
+
 it("names the running simulator an agent asks to use, and the build it asks to run there", () => {
   const use = tool(USE_SIMULATOR_TOOL, { device: "iPhone 16", device_id: "A1" }, { call: undefined });
   expect(boxText(use).head).toBe("Wants to use your simulator");

@@ -8,7 +8,7 @@ import type { Rules } from "../home/archive";
 import { due, type Finished } from "../home/archive";
 import { type Card, NEEDS_ORDER } from "../home/cards";
 import type { Word } from "../kit/status";
-import type { SessionId } from "../lib/protocol";
+import type { ProjectId, SessionId, TaskId } from "../lib/protocol";
 
 /** The words of a task or part that waits for the person. */
 const NEED_WORDS: ReadonlySet<Word> = new Set([
@@ -94,6 +94,7 @@ export function keepSame(before: ReadonlyMap<SessionId, Card>, next: Card[]): Ca
 function same(a: Card, b: Card): boolean {
   return (
     a.follows === b.follows &&
+    a.elsewhere === b.elsewhere &&
     a.after === b.after &&
     a.title === b.title &&
     a.kind === b.kind &&
@@ -191,4 +192,34 @@ export function foldDone(
   return cards
     .filter((c) => done(c) && c.id !== open && !anchors.has(c.id) && (was === null || was.has(c.id)))
     .map((c) => c.id);
+}
+
+/**
+ * Each block's cards with every task an agent started for a task of another
+ * open block (`start_task`, `docs/specs/tasks-in-other-projects.md`) moved
+ * into that block, right under the task it serves and named by the project it
+ * runs in; one whose task is not drawn stays in its own block. `taskOf` names
+ * a card's task.
+ */
+export function underServed(
+  blocks: ReadonlyMap<ProjectId, Card[]>,
+  name: (project: ProjectId) => string,
+  taskOf: (id: SessionId) => TaskId | null,
+): Map<ProjectId, Card[]> {
+  const out = new Map([...blocks].map(([id, list]) => [id, [...list]]));
+  for (const [from, list] of blocks) {
+    for (const card of list) {
+      const serves = card.serves;
+      if (!serves || serves.project === from) continue;
+      const into = out.get(serves.project);
+      const lead = into?.find((c) => !c.serves && taskOf(c.id) === serves.task);
+      if (!into || !lead) continue;
+      out.set(
+        from,
+        (out.get(from) ?? []).filter((c) => c.id !== card.id),
+      );
+      into.push({ ...card, follows: lead.id, elsewhere: name(from) });
+    }
+  }
+  return out;
 }
