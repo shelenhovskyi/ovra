@@ -370,8 +370,10 @@ async fn a_phone_always_allows_a_command_but_never_a_key() {
         let call = crate::fakes::tool(tool, input);
         let answered = tokio::spawn(async move { asking.ask(call, None, None).await });
         let id = loop {
+            // The key's request, put back below, is announced again.
             if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
                 Core::next_event(&mut rx).await
+                && r.tool == tool
             {
                 // A key's own request is the proxy's; the refusal does
                 // not depend on the rule it offers.
@@ -387,6 +389,24 @@ async fn a_phone_always_allows_a_command_but_never_a_key() {
             answered.await.unwrap_or_else(|e| panic!("{e}"));
         } else {
             assert_eq!(result.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+            // Past the early check too: the request taken is checked again,
+            // put back and still pending, with no rule added.
+            let direct = crate::policy::answer_always(
+                &core,
+                &crate::protocol::permissions::PermissionId(id.clone()),
+                crate::protocol::permissions::PermissionAnswer::allow(),
+                false,
+                false,
+                pixel(),
+            );
+            assert_eq!(direct.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+            assert!(
+                core.sessions()
+                    .permissions
+                    .pending()
+                    .iter()
+                    .any(|r| r.id.0 == id)
+            );
             answered.abort();
         }
     }
