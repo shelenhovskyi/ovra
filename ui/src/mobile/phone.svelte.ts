@@ -138,7 +138,7 @@ export class Phone {
       for (const id of this.transcripts.keys()) void this.loadTranscript(id);
       void this.loadQuiet();
       void this.transport.call({ method: "agents.access_switches" }).then(
-        ({ data }) => (this.changeAccess = data.phone_access),
+        ({ data }) => (this.changeAccess = data?.phone_access === true),
         () => (this.changeAccess = false),
       );
       this.error = null;
