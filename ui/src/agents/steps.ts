@@ -161,7 +161,7 @@ function note(text: string): Note {
   // A delivery of the board says what is new on it, not only that something is.
   if (plain.startsWith(BOARD_HEADER)) {
     const line = boardLine(boardEntries(plain));
-    if (line) return { line, rest: plain.slice(plain.indexOf("\n") + 1).trim() };
+    if (line) return { line, rest: "" };
   }
   // The core's note that resumes a failed turn (lead.rs `resume`): the person reads
   // what failed and that it goes on, not the wording and wrapper meant for the agent.
@@ -177,8 +177,12 @@ function note(text: string): Note {
     return { line: both.map((o) => `Workers ${o.names.join(" and ")} both changed ${o.files}.`).join(" "), rest: "" };
   const also = alsoChanged(plain);
   if (also) return also;
+  // The first line is for the person; the rest is Ovra's hints to the agent
+  // ("For the coordinator: its agent_id is s70…", the board's raw entries).
+  // The person never sees ids or tool names (owner, 2026-12-07: they read as
+  // a glitch), so it stays out of the conversation, folded or not.
   const end = plain.indexOf("\n");
-  return end < 0 ? { line: plain, rest: "" } : { line: plain.slice(0, end), rest: plain.slice(end + 1).trim() };
+  return { line: end < 0 ? plain : plain.slice(0, end), rest: "" };
 }
 
 /**

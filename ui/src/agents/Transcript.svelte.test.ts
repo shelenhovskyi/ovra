@@ -235,6 +235,9 @@ it("folds Ovra's notes in a row into one quiet line, and a tool's raw answer beh
     "You kept lint",
   ]);
   expect(items[3]?.querySelector("summary")?.textContent).toBe("Part docs stopped · Part lint failed: claude exited");
+  // Ovra's hints to the agent (ids, tool names) are never the person's to read, folded or not (owner, 2026-12-07).
+  expect(items[1]?.textContent).not.toContain("agent_id");
+  expect(document.body.textContent).not.toContain("Message sent to");
   expect(items[1]?.querySelector("details")?.hasAttribute("open")).toBe(false);
   // The spawn result's JSON is folded under its plain sentence.
   const body = items[0]?.querySelector(".body");
