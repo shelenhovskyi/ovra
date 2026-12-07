@@ -54,7 +54,9 @@ about 45 s; a repeat start under a second, as each step runs only when what
 it installs is missing or its lockfile changed. It also sets
 `CARGO_INCREMENTAL=0` and one `CARGO_TARGET_DIR` for the checkout and its git
 worktrees, and runs `cargo clean` once that dir reaches 40 GB. On your own
-computer the hook does nothing.
+computer the hook does nothing. Project threads do not run repository hooks:
+they get the same setup, a snapshot of prebuilt crates and an optional shared
+compile cache from the environment's setup script (`docs/cloud.md`).
 
 ```sh
 pnpm install
