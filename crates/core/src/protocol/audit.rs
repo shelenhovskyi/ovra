@@ -140,6 +140,7 @@ pub enum AuditEvent {
         app: String,
         name: String,
         command: Vec<String>,
+        cwd: String,
     },
     /// It ended; `why` is `person`, `agent`, `quit` or `session`.
     DesktopAppClosed {

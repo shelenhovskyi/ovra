@@ -362,7 +362,7 @@ export function describe(entry: AuditEntry): Described {
     case "desktop_app_launched":
       return {
         title: `Ran ${event.name}`,
-        detail: "As you, outside the sandbox.",
+        detail: `As you, outside the sandbox, in ${event.cwd}.`,
         input: event.command.join(" "),
         raw: null,
         tone: "plain",

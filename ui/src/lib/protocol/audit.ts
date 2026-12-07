@@ -64,7 +64,7 @@ export type AuditEvent =
   /** A public link to the server opened (docs/specs/tunnels.md). */
   | { kind: "public_link_opened"; server: ServerId; name: string; url: string; generation: number }
   /** An agent launched a desktop app (docs/specs/desktop-apps.md). */
-  | { kind: "desktop_app_launched"; app: string; name: string; command: string[] }
+  | { kind: "desktop_app_launched"; app: string; name: string; command: string[]; cwd: string }
   /** `why`: person, agent, quit or session. */
   | { kind: "desktop_app_closed"; app: string; name: string; why: string }
   /** `why`: person, agent, server, program or session. */

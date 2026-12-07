@@ -33,6 +33,24 @@ type Result<T> = std::result::Result<T, ProtocolError>;
 pub(crate) const DESKTOP_APPS: &str = "DesktopApps";
 /// Apps one session may run at once.
 const MAX_APPS: usize = 3;
+/// Programs that would run any command they are given: a shell or a
+/// script interpreter is not an app to look at.
+const NOT_APPS: [&str; 14] = [
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "dash",
+    "ksh",
+    "csh",
+    "env",
+    "cmd",
+    "powershell",
+    "pwsh",
+    "python",
+    "python3",
+    "osascript",
+];
 /// The most words a command has, and the longest word.
 const MAX_WORDS: usize = 64;
 const MAX_WORD: usize = 4096;
@@ -106,26 +124,32 @@ impl Core {
         {
             return Err(bad("command is too long"));
         }
+        let bare = name_of(program).to_ascii_lowercase();
+        let bare = bare.strip_suffix(".exe").unwrap_or(&bare);
+        if NOT_APPS.contains(&bare) {
+            return Err(forbidden(format!(
+                "{bare} runs commands, not an app: launch the app's own program"
+            )));
+        }
         let dir = crate::servers::place(self, &caller.project, Some(&caller.session))?.dir;
         let cwd = RelPath::parse(cwd.unwrap_or(""))?.under(&dir);
         let mut command = command.to_vec();
-        let relative = !Path::new(program).is_absolute() && program.contains(['/', '\\']);
+        // A drive-relative `C:App` counts as relative too, so it is refused.
+        // "Inside" is by name: a link in the work dir may point elsewhere,
+        // as an absolute path may.
+        let relative = !Path::new(program).is_absolute() && program.contains(['/', '\\', ':']);
         if relative {
             let inside = RelPath::parse(&program.replace('\\', "/"))?.under(&dir);
             command[0] = inside.to_string_lossy().into_owned();
         }
-        let running = self
-            .desktop_state()
-            .lock()
-            .apps
-            .iter()
-            .filter(|a| a.session == caller.session)
-            .count();
-        if running >= MAX_APPS {
-            return Err(ProtocolError::new(
+        let too_many = || {
+            ProtocolError::new(
                 ErrorCode::Conflict,
                 format!("{MAX_APPS} apps already run for you: close one with desktop_close"),
-            ));
+            )
+        };
+        if self.desktop_count(&caller.session) >= MAX_APPS {
+            return Err(too_many());
         }
         let name = name_of(&command[0]);
         self.desktop().ready()?;
@@ -142,6 +166,11 @@ impl Core {
                 core.desktop_ended(&ended_id);
             }
         });
+        // Ends the app if this call is dropped before it is recorded.
+        let mut unrecorded = Unrecorded {
+            core: self,
+            id: Some(id.clone()),
+        };
         let kind = self.desktop().launch(&id, &command, &cwd, ended).await?;
         let info = DesktopAppInfo {
             id: id.clone(),
@@ -151,19 +180,40 @@ impl Core {
             kind,
             started_ms: now_ms(),
         };
-        let live = {
+        let refused = {
             let mut inner = self.desktop_state().lock();
-            let live = !inner.ended.remove(&id);
-            if live {
+            // `session_ended` marks the session ended before it takes this
+            // lock, so a session that ended meanwhile is seen here.
+            let session_live = self
+                .sessions()
+                .find(&caller.session, |s| !s.stopping() && !s.status().is_ended())
+                == Ok(true);
+            let mine = inner
+                .apps
+                .iter()
+                .filter(|a| a.session == caller.session)
+                .count();
+            if inner.ended.remove(&id) {
+                Some(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    format!("{} quit as soon as it started", info.name),
+                ))
+            } else if !session_live {
+                Some(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    "your session ended while the app started",
+                ))
+            } else if mine >= MAX_APPS {
+                Some(too_many())
+            } else {
                 inner.apps.push(info.clone());
+                None
             }
-            live
         };
-        if !live {
-            return Err(ProtocolError::new(
-                ErrorCode::Conflict,
-                format!("{} quit as soon as it started", info.name),
-            ));
+        unrecorded.id = None;
+        if let Some(error) = refused {
+            self.desktop().close(&id);
+            return Err(error);
         }
         crate::audit::record(
             self,
@@ -173,6 +223,7 @@ impl Core {
                 app: id.0.clone(),
                 name: info.name.clone(),
                 command,
+                cwd: cwd.to_string_lossy().into_owned(),
             },
         );
         self.emit(DesktopEvent::Changed {
@@ -209,6 +260,15 @@ impl Core {
         let id = self.desktop_own(caller, app)?;
         self.desktop_end(&id, "agent");
         Ok(())
+    }
+
+    fn desktop_count(&self, session: &SessionId) -> usize {
+        self.desktop_state()
+            .lock()
+            .apps
+            .iter()
+            .filter(|a| &a.session == session)
+            .count()
     }
 
     /// The caller's own running app `app`.
@@ -353,6 +413,20 @@ impl Core {
             .filter(|a| &a.project == project)
             .cloned()
             .collect()
+    }
+}
+
+/// Closes an app whose launch call was dropped before it was recorded.
+struct Unrecorded<'a> {
+    core: &'a Core,
+    id: Option<DesktopAppId>,
+}
+
+impl Drop for Unrecorded<'_> {
+    fn drop(&mut self) {
+        if let Some(id) = self.id.take() {
+            self.core.desktop().close(&id);
+        }
     }
 }
 

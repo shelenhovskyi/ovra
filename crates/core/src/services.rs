@@ -516,7 +516,8 @@ pub trait DesktopApps: Send + Sync + Debug {
     fn ready(&self) -> Result<()>;
     /// Starts `command` (no shell) in `cwd` and answers how it is driven.
     /// `ended` runs once if it stops on its own later; not after
-    /// [`Self::close`].
+    /// [`Self::close`]. The core calls `close` for an app it did not keep,
+    /// even one whose launch is still starting.
     fn launch<'a>(
         &'a self,
         id: &'a DesktopAppId,

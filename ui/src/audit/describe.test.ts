@@ -190,7 +190,7 @@ group("describe", () => {
     expect(line({ kind: "loopback_granted", server: "srv1", port: 5173, generation: 2 }).title).toBe(
       "Server reachable on localhost:5173",
     );
-    const ran = line({ kind: "desktop_app_launched", app: "1", name: "App", command: ["dist/App", "-v"] });
+    const ran = line({ kind: "desktop_app_launched", app: "1", name: "App", command: ["dist/App", "-v"], cwd: "/w" });
     expect([ran.title, ran.input]).toEqual(["Ran App", "dist/App -v"]);
     expect(line({ kind: "desktop_app_closed", app: "1", name: "App", why: "quit" }).detail).toBe("It quit.");
     const url = "https://a.trycloudflare.com";

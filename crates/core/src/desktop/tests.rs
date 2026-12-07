@@ -351,3 +351,42 @@ async fn without_desktop_support_nothing_is_asked() {
         ErrorCode::Unavailable
     );
 }
+
+#[tokio::test]
+async fn an_app_whose_session_ends_while_it_starts_is_closed() {
+    let f = fx().await;
+    rule(&f, PolicyAction::Auto);
+    let me = agent(&f, json!({})).await;
+    let hold = Arc::new(tokio::sync::Notify::new());
+    if let Ok(mut h) = f.apps.hold.lock() {
+        *h = Some(hold.clone());
+    }
+    let command = app();
+    let end_meanwhile = async {
+        while f.apps.running.lock().is_ok_and(|r| r.is_empty()) {
+            tokio::task::yield_now().await;
+        }
+        stop(&f, &me).await;
+        hold.notify_one();
+    };
+    let (launched, ()) = tokio::join!(f.core.desktop_launch(&me, &command, None), end_meanwhile);
+    assert_eq!(code(launched), ErrorCode::Conflict);
+    assert!(f.apps.running.lock().is_ok_and(|r| r.is_empty()));
+    assert!(listed(&f).await.is_empty());
+}
+
+#[tokio::test]
+async fn shells_and_drive_relative_programs_are_refused() {
+    let f = fx().await;
+    rule(&f, PolicyAction::Auto);
+    let me = agent(&f, json!({})).await;
+    for program in ["sh", "/bin/bash", "PowerShell.exe", "C:App"] {
+        let command = vec![program.to_owned(), "-c".to_owned()];
+        assert_eq!(
+            code(f.core.desktop_launch(&me, &command, None).await),
+            ErrorCode::Forbidden,
+            "{program}"
+        );
+    }
+    assert!(f.apps.running.lock().is_ok_and(|r| r.is_empty()));
+}

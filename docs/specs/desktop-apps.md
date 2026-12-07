@@ -45,8 +45,10 @@ research and planning sessions:
 
 - `desktop_launch {command, cwd?}`: a program in the agent's work dir
   (its build output, such as `dist/mac/App.app` or `node_modules/.bin/
-  electron .`) or an installed app by its bundle path. No shell. Answers
-  `{app, kind, windows}`.
+  electron .`) or an installed app by its bundle path. No shell; a shell
+  or script interpreter as the program (`sh`, `bash`, `cmd`, `powershell`,
+  `python`, `osascript`, `env`, ...) is refused. Answers `{app, name,
+  kind}`. At most 3 apps a session.
 - `desktop_snapshot {app}`: the windows and their elements with refs, in
   the browser snapshot's format.
 - `desktop_click {app, ref}`, `desktop_type {app, ref?, text}`,
@@ -68,7 +70,10 @@ off until the person says so, as public links are (`tunnels.md`):
   the agent no.
 - A `DesktopApps` deny rule wins, then ask (a card each time), then
   allow; the rule has no match. Bypass skips the card, never a deny.
-- Each launch and close goes to the audit log.
+- Each launch (command and folder) and close goes to the audit log.
+- Said plainly: with the switch on, agents of the project may run
+  programs as the person outside the sandbox. Refusing shells keeps it to
+  apps, but an app is code too.
 
 The person sees the session's running apps in its Activity and can stop
 each one there.

@@ -17,6 +17,8 @@ pub struct FakeDesktopApps {
     pub running: Mutex<BTreeMap<DesktopAppId, (Vec<String>, PathBuf)>>,
     pub actions: Mutex<Vec<(DesktopAppId, DesktopAction)>>,
     pub closed: Mutex<Vec<DesktopAppId>>,
+    /// Each launch waits for this before it answers.
+    pub hold: Mutex<Option<std::sync::Arc<tokio::sync::Notify>>>,
     ended: Mutex<BTreeMap<DesktopAppId, Box<dyn FnOnce() + Send>>>,
 }
 
@@ -65,6 +67,10 @@ impl DesktopApps for FakeDesktopApps {
             }
             lock(&self.running).insert(id.clone(), (command.to_vec(), cwd.to_path_buf()));
             lock(&self.ended).insert(id.clone(), ended);
+            let hold = lock(&self.hold).clone();
+            if let Some(hold) = hold {
+                hold.notified().await;
+            }
             Ok(DesktopKind::Web)
         })
     }
