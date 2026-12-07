@@ -18,6 +18,8 @@
 //                 and conversation-trackpad as above
 //   arriving      the same conversation while a new answer arrives every 100 ms
 //   diff          the project's 3,000-line new file in Changes, over the whole window
+//   review        a task's review of a new file of 3,000 lines ("Huge" in the fake
+//                 agent), in its Changes over the whole window
 //
 // For each it reports frame time p50/p95/p99/max, dropped frames (a frame
 // is 16.7 ms; a 50 ms gap drops two), freezes (gaps of 50 ms and more),
@@ -381,6 +383,14 @@ async function seed(root: string, url: string, project: string, want: (place: st
   })) as Started;
   const reader = scroll.workers[0]?.session ?? "";
   await idle(url, project, reader);
+  if (want("review")) {
+    const huge = (await call(url, "orchestration.start", {
+      project,
+      prompt: "Huge 1: a long review",
+      solo: true,
+    })) as Started;
+    await idle(url, project, huge.workers[0]?.session ?? "");
+  }
   // The Coordinator conversation, twice over: twenty long answers.
   for (let i = 0; want("coordinator") && i < 4; i++)
     for (const text of COORDINATOR) {
@@ -450,42 +460,58 @@ export default async function smooth(session: Session): Promise<void> {
         await page.screenshot({ path: join(out, `smooth-${engine}-coordinator.png`) });
       }
 
+      const over = page.getByTestId("side-over");
       // Finished tasks fold under "N done".
-      const done = list.getByRole("button", { name: /\d+ done/ });
-      await row("Scroll 1:").or(done).first().waitFor({ timeout: 20000 });
-      if (await done.isVisible()) await done.click();
-      await row("Scroll 1:").waitFor({ timeout: 20000 });
-      await take("list", "nav[aria-label=Tasks] .body");
+      if (["list", "conversation", "arriving", "diff"].some(want)) {
+        const done = list.getByRole("button", { name: /\d+ done/ });
+        await row("Scroll 1:").or(done).first().waitFor({ timeout: 20000 });
+        if (await done.isVisible()) await done.click();
+        await row("Scroll 1:").waitFor({ timeout: 20000 });
+        await take("list", "nav[aria-label=Tasks] .body");
 
-      await open("Scroll 1:");
-      await page.waitForTimeout(500);
-      await take("conversation", body, -1);
-      await take("conversation-trackpad", body, -1, true);
-      await page.screenshot({ path: join(out, `smooth-${engine}-conversation.png`) });
+        await open("Scroll 1:");
+        await page.waitForTimeout(500);
+        await take("conversation", body, -1);
+        await take("conversation-trackpad", body, -1, true);
+        await page.screenshot({ path: join(out, `smooth-${engine}-conversation.png`) });
 
-      // New answers every 100 ms while the person reads back.
-      if (want("arriving")) {
-        await call(url, "agents.send", { session: reader, text: "Go on" });
-        await take("arriving", body, -1);
-        await idle(url, project, reader);
+        // New answers every 100 ms while the person reads back.
+        if (want("arriving")) {
+          await call(url, "agents.send", { session: reader, text: "Go on" });
+          await take("arriving", body, -1);
+          await idle(url, project, reader);
+        }
+
+        // The 3,000-line new file in the project's changes, over the whole window.
+        await page.getByTestId("centre-side").click();
+        const side = page.getByTestId("side");
+        await side.waitFor();
+        await side.getByRole("button", { name: "Expand the side" }).click();
+        await over.waitFor();
+        await over.getByRole("tab", { name: /^Changes/ }).click();
+        await over.getByRole("radio", { name: "Your project" }).click();
+        await over
+          .getByText(/huge-schema-dump/)
+          .first()
+          .click({ timeout: 10000 });
+        await page.waitForTimeout(500);
+        await take("diff", "[data-testid=side-over]");
+        await page.screenshot({ path: join(out, `smooth-${engine}-diff.png`) });
+        await over.getByRole("button", { name: /^(Collapse the side|Back to the task)/ }).click();
       }
 
-      // The 3,000-line new file in the project's changes, over the whole window.
-      await page.getByTestId("centre-side").click();
-      const side = page.getByTestId("side");
-      await side.waitFor();
-      await side.getByRole("button", { name: "Expand the side" }).click();
-      const over = page.getByTestId("side-over");
-      await over.waitFor();
-      await over.getByRole("tab", { name: /^Changes/ }).click();
-      await over.getByRole("radio", { name: "Your project" }).click();
-      await over
-        .getByText(/huge-schema-dump/)
-        .first()
-        .click({ timeout: 10000 });
-      await page.waitForTimeout(500);
-      await take("diff", "[data-testid=side-over]");
-      await page.screenshot({ path: join(out, `smooth-${engine}-diff.png`) });
+      // A task's review of a 3,000-line new file, over the whole window.
+      if (want("review")) {
+        await open("Huge 1:");
+        await page.getByTestId("centre-side").click();
+        const sheet = page.getByTestId("side");
+        await sheet.getByTestId("review-tab").waitFor();
+        if (!(await over.isVisible())) await sheet.getByRole("button", { name: "Expand the side" }).click();
+        await over.getByTestId("review-file").waitFor({ timeout: 10000 });
+        await page.waitForTimeout(500);
+        await take("review", "[data-testid=side-over]");
+        await page.screenshot({ path: join(out, `smooth-${engine}-review.png`) });
+      }
     } catch (err) {
       await page.screenshot({ path: join(out, `smooth-${engine}-failure.png`) });
       throw err;

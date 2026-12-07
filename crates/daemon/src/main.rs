@@ -1121,6 +1121,34 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
             })
             .collect(),
     ]);
+    // Tasks that start with "Huge" write a new file of 3,000 lines and ask
+    // for review, to measure scrolling a long review diff (smooth.ts).
+    let huge_text: String = (0..3000)
+        .map(|i| {
+            if i % 50 == 0 {
+                format!(
+                    "export const row{i} = \"{}\";\n",
+                    "a-very-long-generated-identifier-without-any-space-".repeat(8)
+                )
+            } else {
+                format!(
+                    "export const row{i} = {{ id: {i}, name: \"row {i}\", enabled: {} }};\n",
+                    i % 2 == 0
+                )
+            }
+        })
+        .collect();
+    let huge = ScriptedAgent::new(vec![vec![
+        Step::Use {
+            tool: "Write",
+            input: serde_json::json!({ "file_path": "huge-review.ts", "content": huge_text }),
+        },
+        Step::Use {
+            tool: "mcp__ovra__request_review",
+            input: serde_json::json!({ "summary": "Wrote huge-review.ts." }),
+        },
+    ]])
+    .writes_files(|path, text| std::fs::write(path, text));
     // Tasks that start with "Triage" go through the Coordinator: its one
     // part asks for review mid-turn and then writes its report; the task
     // goes on once the part's turn ends (docs/specs/coordinator-lead.md).
@@ -1280,6 +1308,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
         split,
         long,
         scroll,
+        huge,
         git_actions,
         browsing,
         sandboxed,
@@ -1400,6 +1429,8 @@ struct FakeAgent {
     long: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Scroll".
     scroll: ovra_core::fakes::ScriptedAgent,
+    /// For tasks that start with "Huge".
+    huge: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Broken", and Ovra's retry of them.
     broken: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Triage", and their part.
@@ -1455,6 +1486,9 @@ impl AgentRuntime for FakeAgent {
         }
         if spec.prompt.starts_with("Scroll") {
             return self.scroll.start(spec, host);
+        }
+        if spec.prompt.starts_with("Huge") {
+            return self.huge.start(spec, host);
         }
         if spec.prompt.starts_with("Triage") || spec.prompt.contains("Sort the feedback") {
             return self.triage.start(spec, host);
