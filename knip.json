@@ -23,7 +23,7 @@
       "entry": ["screenshots.ts"]
     },
     "tests/agents": {
-      "entry": ["specs/**/*.ts", "recorder.ts"]
+      "entry": ["specs/**/*.ts", "recorder.ts", "flows/run.ts"]
     }
   }
 }

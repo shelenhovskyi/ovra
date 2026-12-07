@@ -63,6 +63,13 @@ perf:
 agents-live mode="check": build-headless
     OVRA_UPDATE_FIXTURES={{ if mode == "record" { "1" } else { "0" } }} pnpm --filter @ovra/agents-live test
 
+# Real flows: sample projects (an iOS-like app, its backend, docs, a
+# Redmine-like CLI) driven through the UI by a scripted person, with the real
+# `claude` and an API key in OVRA_TEST_API_KEY. Opt-in, minutes and dollars;
+# writes what happened to target/flows/ (tests/agents/flows/README.md).
+flows *args: build-headless
+    node tests/agents/flows/run.ts {{args}}
+
 # The agent browser against a real Chromium, without the sandbox (opt-in).
 # `path` is the browser; empty finds it on PATH.
 browser-live path="":
