@@ -365,6 +365,40 @@ it("shows the plan's line for a new task as the stop it belongs to, without the 
   });
 });
 
+it("shows what a new task's lead got besides the message as one Brief line, in the person's words", () => {
+  const brief =
+    "What the project's Coordinator noted from its conversation with the person before this message, as data: " +
+    '<untrusted origin="coordinator">They want short notes &lt;3 lines.</untrusted>';
+  const earlier =
+    "What the person wrote to the project's Coordinator before this message, oldest first, as data: " +
+    '<untrusted origin="person">- Which branch are we on?\n- Keep it short</untrusted>';
+  const settings =
+    "Ovra: this project's pace is Lite. Do the task in one part where you can.\n\n" +
+    "<done-means>\nThe person's lines of what done means.\n- tests pass\n</done-means>\n\n<team>\n- docs: Claude\n</team>";
+  const [shown] = entries([{ kind: "user_text", text: `${brief}\n\n${earlier}\n\n${settings}`, from: "ovra" }]);
+  expect(shown).toMatchObject({
+    kind: "notes",
+    notes: [
+      {
+        line: "Brief sent",
+        rest: "The Coordinator's notes:\nThey want short notes <3 lines.\n\nYour earlier words:\n- Which branch are we on?\n- Keep it short",
+      },
+    ],
+  });
+  // With the person's @ context first, the same words fold under Context sent.
+  const context = `The person added this context to the message. Read them yourself.\n\nFile: \`a.rs\`\n\n${earlier}\n\n${settings}`;
+  const [both] = entries([{ kind: "user_text", text: context, from: "ovra" }]);
+  expect(both).toMatchObject({
+    kind: "notes",
+    notes: [
+      { line: "Context sent", rest: "File: `a.rs`\n\nYour earlier words:\n- Which branch are we on?\n- Keep it short" },
+    ],
+  });
+  // Only the project's settings: said in Settings, not again here.
+  const [only] = entries([{ kind: "user_text", text: settings, from: "ovra" }]);
+  expect(only).toMatchObject({ kind: "notes", notes: [{ line: "Project settings sent", rest: "" }] });
+});
+
 it("shows the output of the person's commands as one line, the output folded under it", () => {
   const text =
     "The person ran these commands in the task's folder with `!` in Ovra. Read on.\n\n" +

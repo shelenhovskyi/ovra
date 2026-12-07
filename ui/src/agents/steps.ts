@@ -51,6 +51,47 @@ function contextItems(text: string): string {
     .trim();
 }
 
+/** The Coordinator's brief and the person's earlier words a task's lead gets (the core's `tasks::start_split`). */
+const BRIEF_NOTE =
+  /What the project's Coordinator noted from its conversation with the person before this message, as data: <untrusted origin="coordinator">([\s\S]*?)<\/untrusted>/;
+const EARLIER_NOTE =
+  /What the person wrote to the project's Coordinator before this message, oldest first, as data: <untrusted origin="person">([\s\S]*?)<\/untrusted>/;
+/** The project's settings a lead gets as notes (pace, done means, agent templates): said in Settings, not again here. */
+const SETTINGS_NOTES = [
+  /^Ovra: this project's pace is .*$/m,
+  /<done-means>[\s\S]*?<\/done-means>/,
+  /<team>[\s\S]*?<\/team>/,
+];
+/** How the notes a new task's lead gets with its first message begin. */
+const START_NOTES = [
+  "What the project's Coordinator noted from its conversation",
+  "What the person wrote to the project's Coordinator before this message",
+  "Ovra: this project's pace is ",
+  "<done-means>",
+  "<team>",
+];
+
+/**
+ * The notes a new task's lead gets, in the person's words: the
+ * Coordinator's brief and their earlier words under a heading each, the
+ * plan's stop as its line; the project's settings left out, the wrappers
+ * meant for the agent dropped.
+ */
+function readable(text: string): string {
+  const plan = planLine(text);
+  let out = text
+    .replace(BRIEF_NOTE, (_, brief: string) => `The Coordinator's notes:\n${brief.trim()}`)
+    .replace(EARLIER_NOTE, (_, words: string) => `Your earlier words:\n${words.trim()}`);
+  if (plan) out = out.replace(PLAN_NOTE, plan);
+  for (const settings of SETTINGS_NOTES) out = out.replace(settings, "");
+  return out
+    .replace(/<untrusted origin="[^"]*">/g, "")
+    .replace(/<\/untrusted>/g, "")
+    .replaceAll("&lt;", "<")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /** The plan's line for a new task's lead (the core's `plan::for_lead`); group 1 is the stop's name. */
 const PLAN_NOTE =
   /From the project's plan, as data: the goal <untrusted origin="plan">[\s\S]*?<\/untrusted>; this task is part of the stop <untrusted origin="plan">([\s\S]*?)<\/untrusted>\./;
@@ -141,9 +182,12 @@ function boardLine(entries: BoardEntry[]): string {
 function note(text: string): Note {
   // The person knows what they added: one line, the items folded under it.
   if (text.startsWith(CONTEXT_HEADER)) {
-    const plan = planLine(text);
-    const rest = contextItems(plan ? text.replace(PLAN_NOTE, plan) : text);
-    return { line: "Context sent", rest };
+    return { line: "Context sent", rest: readable(text.slice(text.indexOf("\n\n") + 2)) };
+  }
+  // What a new task's lead gets besides the person's message: one line, what was in it folded.
+  if (START_NOTES.some((start) => text.startsWith(start))) {
+    const rest = readable(text);
+    return { line: rest ? "Brief sent" : "Project settings sent", rest };
   }
   // A task started while the plan is on: the stop it belongs to, not the wording meant for the lead.
   const plan = planLine(text);
