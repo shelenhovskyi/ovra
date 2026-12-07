@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { columns, drawnLines, FIRST_DRAW, OVERSCAN, WINDOW_FROM, windowSpans } from "./diff-window";
+import { columns } from "../viewers/lines";
+import { drawnLines, FIRST_DRAW, OVERSCAN, WINDOW_FROM, windowSpans } from "./diff-window";
 
 describe("windowSpans", () => {
   it("draws a short diff whole", () => {

@@ -30,3 +30,28 @@ export function visibleRange(
   const end = Math.min(count, Math.ceil((scrollTop + Math.max(height, rowHeight)) / rowHeight) + overscan);
   return { start, end: Math.max(start, end) };
 }
+
+/** Whether `cp` is drawn two columns wide (East Asian wide characters, emoji), roughly. */
+function wide(cp: number): boolean {
+  return (
+    (cp >= 0x1100 && cp <= 0x115f) ||
+    (cp >= 0x2e80 && cp <= 0xa4cf) ||
+    (cp >= 0xac00 && cp <= 0xd7a3) ||
+    (cp >= 0xf900 && cp <= 0xfaff) ||
+    (cp >= 0xfe30 && cp <= 0xfe4f) ||
+    (cp >= 0xff00 && cp <= 0xff60) ||
+    (cp >= 0xffe0 && cp <= 0xffe6) ||
+    (cp >= 0x1f300 && cp <= 0x1faff) ||
+    cp >= 0x20000
+  );
+}
+
+/** How many columns `text` takes in a monospace font, a tab to the next multiple of `tab`. */
+export function columns(text: string, tab = 8): number {
+  let col = 0;
+  for (const ch of text) {
+    const cp = ch.codePointAt(0) ?? 0;
+    col = ch === "\t" ? col + tab - (col % tab) : col + (wide(cp) ? 2 : 1);
+  }
+  return col;
+}

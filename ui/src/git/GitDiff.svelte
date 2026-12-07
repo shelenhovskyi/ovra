@@ -15,7 +15,8 @@ import { inBrowserTab, isApple, liveKeys, matchesShortcut, parseShortcut } from 
 import type { FileDiff, Hunk } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import type { GitDiffTarget } from "../shell/workspace.svelte";
-import { columns, drawnLines, type Span, WINDOW_FROM, windowSpans } from "./diff-window";
+import { columns } from "../viewers/lines";
+import { drawnLines, type Span, WINDOW_FROM, windowSpans } from "./diff-window";
 import { focusDiffRow } from "./focus";
 import { gitModel, message, showsStaging } from "./model.svelte";
 

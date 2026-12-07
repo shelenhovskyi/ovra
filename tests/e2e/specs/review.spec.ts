@@ -549,3 +549,66 @@ test("a folder task's part is undone in the editor, from the line above it", asy
   await expect.poll(() => readIfThere(join(dir, "one.txt")), { intervals: [25] }).toBe("first\nsecond\n");
   await expect(code.locator(".cm-line").first()).toHaveText("first");
 });
+
+test("a long review diff draws the lines near the screen, keeps comments and copies a selection over all of them", async ({
+  page,
+}) => {
+  await openGitProject(page, "ovra-review-huge-");
+  // The fake agent writes huge-review.ts, 3,000 lines.
+  await start(page, "Huge 1: a long review", "One agent");
+  await allowWrites(page, 1, /Wants approval/);
+  await page.getByTestId("centre-side").click();
+  const side = page.getByTestId("side");
+  const diff = side.getByTestId("hunk-diff");
+  const rows = diff.locator("[data-at]");
+  await expect(rows.first()).toContainText("export const row0");
+  await expect.poll(() => rows.count(), { intervals: [25] }).toBeLessThan(400);
+
+  // A comment's line stays drawn, wherever the diff is scrolled.
+  await diff.getByRole("button", { name: "Comment on added line 2", exact: true }).click();
+  await diff.getByRole("textbox").fill("Name it better.");
+  await diff.getByTestId("line-comment-add").click();
+  await expect(diff.getByTestId("line-comment")).toContainText("Name it better.");
+
+  const copied = await diff.evaluate(async (view) => {
+    let scroller: HTMLElement | null = view;
+    while (
+      scroller &&
+      !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY))
+    )
+      scroller = scroller.parentElement;
+    if (!scroller) throw new Error("nothing scrolls");
+    const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const code = (at: number) => {
+      const text = view.querySelector(`[data-at="${at}"] .code`) as Node;
+      return document.createTreeWalker(text, NodeFilter.SHOW_TEXT).nextNode() as Node;
+    };
+    // Once coloured: colouring fills the code again, which would move the selection.
+    for (let i = 0; i < 200 && !view.querySelector('[data-at="4"] .code span'); i++) await frame();
+    const selection = document.getSelection() as Selection;
+    selection.setBaseAndExtent(code(4), 2, code(5), 3);
+    await frame();
+    for (let i = 0; i < 40 && !view.querySelector('[data-at="2999"]'); i++) {
+      scroller.scrollTop = scroller.scrollHeight;
+      await frame();
+    }
+    selection.extend(code(2999), 5);
+    const data = new DataTransfer();
+    code(2999).parentElement?.dispatchEvent(new ClipboardEvent("copy", { clipboardData: data, bubbles: true }));
+    return {
+      text: data.getData("text/plain"),
+      drawn: view.querySelectorAll("[data-at]").length,
+      comment: !!view.querySelector("[data-testid=line-comment]"),
+    };
+  });
+  expect(copied.drawn).toBeLessThan(400);
+  expect(copied.comment).toBe(true);
+  const lines = copied.text.split("\n");
+  expect(lines).toHaveLength(2996);
+  expect(lines[0]).toBe('port const row4 = { id: 4, name: "row 4", enabled: true };');
+  expect(lines.at(-1)).toBe("expor");
+
+  // Mark as read is the file's, not the lines': it still marks the file.
+  await side.getByTestId("review-mark-read").click();
+  await expect(side.getByTestId("review-mark-read")).toHaveAttribute("aria-pressed", "true");
+});

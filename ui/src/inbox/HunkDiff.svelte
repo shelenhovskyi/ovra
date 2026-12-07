@@ -3,16 +3,17 @@
 // discarded from the agent's work, or commented on line by line. Nothing
 // here acts on its own: discard is one call made for a person's press, and
 // line comments wait in the draft until the person sends the comment.
-import Code from "../editor/highlight/Code.svelte";
+import { flushSync, tick } from "svelte";
 import { highlightLines, type Segment } from "../editor/highlight/static";
 import { languageFor } from "../editor/languages";
 import type { Hunk, LineComment } from "../lib/protocol";
 import PatchView from "../viewers/PatchView.svelte";
+import { CHUNK, type Chunk, chunksOf, estimate, FIRST_CHUNKS, MARGIN_PX, type Metrics, WINDOW_FROM } from "./chunks";
 import { commentLine, type HunkLine, hunkPlace, type ParsedHunk, parseHunks } from "./hunks";
 import type { Step } from "./steps";
 
 /** Longer diffs are shown whole, without per-part actions. */
-const MAX_LINES = 2000;
+const MAX_LINES = 10000;
 
 let {
   patch,
@@ -49,17 +50,24 @@ function stepText(step: Step): string {
   return `Step ${step.number} (${step.tool})${said}`;
 }
 
-const hunks = $derived(parseHunks(patch));
+/** The last patch parsed: a reload that brings the same text keeps the same parts, so nothing is drawn again. */
+let parsed: { patch: string; hunks: ParsedHunk[] } | null = null;
+const hunks = $derived.by(() => {
+  if (parsed?.patch !== patch) parsed = { patch, hunks: parseHunks(patch) };
+  return parsed.hunks;
+});
 const size = $derived(hunks.reduce((n, h) => n + h.lines.length, 0));
 const shownWhole = $derived(hunks.length === 0 || size > MAX_LINES);
 
 /** Syntax colour per line, the file highlighted as one text once the worker answers. */
 let painted = $state.raw(new WeakMap<HunkLine, Segment[]>());
+/** The file's name: a derived, so a review reload with the same path does not colour it again. */
+const name = $derived(path.split("/").pop() ?? path);
 $effect(() => {
   const lines = hunks.flatMap((h) => h.lines.filter((l) => l.kind !== "note"));
   let live = true;
   void highlightLines(
-    languageFor(path.split("/").pop() ?? path),
+    languageFor(name),
     lines.map((l) => l.text),
   ).then((segments) => {
     if (!live) return;
@@ -137,6 +145,216 @@ function firstChanged(lines: HunkLine[]): { line: number; old: boolean } | null 
   return line ? commentLine(line) : null;
 }
 
+// Windowing (chunks.ts): a long diff draws only the chunks of lines near the screen.
+/** Where each part's lines start in the diff as a whole. */
+const starts = $derived.by(() => {
+  let at = 0;
+  return new Map(
+    hunks.map((h) => {
+      const start = at;
+      at += h.lines.length;
+      return [h.key, start] as const;
+    }),
+  );
+});
+const windowed = $derived(!shownWhole && size > WINDOW_FROM && typeof IntersectionObserver !== "undefined");
+/** Each part's chunks, named by the part's place: a part's key is its whole text. */
+const chunks = $derived(new Map(hunks.map((h, i) => [h.key, chunksOf(String(i), h.lines.length)] as const)));
+const partAt = $derived(new Map(hunks.map((h, i) => [h.key, i] as const)));
+/** Chunks near the screen. */
+let near = $state.raw(new Set<string>());
+/** Chunks holding the focus or a selection's ends. */
+let held = $state.raw(new Set<string>());
+let metrics = $state.raw<Metrics | null>(null);
+/** Heights of chunks as last drawn; `measuredAt` changes with it. */
+const measured = new Map<string, number>();
+let measuredAt = $state(0);
+let probe = $state<HTMLElement | null>(null);
+
+/** The chunk of part `key` that holds line `index`. */
+const chunkAt = (key: string, index: number): string => `${partAt.get(key) ?? 0}#${Math.floor(index / CHUNK)}`;
+
+/** Chunks always drawn: comments, the one written, and each part's first changed line (its Tab stop). */
+const pinned = $derived.by(() => {
+  const out = new Set<string>(held);
+  if (!windowed) return out;
+  const said = new Set(comments.map(lineKey));
+  for (const part of hunks) {
+    const first = part.lines.findIndex((l) => l.kind === "added" || l.kind === "removed");
+    out.add(chunkAt(part.key, Math.max(0, first)));
+    const open = writing?.hunk === part.key ? lineKey(writing) : null;
+    if (said.size === 0 && open === null) continue;
+    part.lines.forEach((line, i) => {
+      const at = commentLine(line);
+      if (at && (said.has(lineKey(at)) || lineKey(at) === open)) out.add(chunkAt(part.key, i));
+    });
+  }
+  return out;
+});
+
+const isDrawn = (id: string): boolean => !windowed || near.has(id) || pinned.has(id);
+
+function heightOf(part: ParsedHunk, chunk: Chunk): number {
+  void measuredAt;
+  return (
+    measured.get(chunk.id) ??
+    estimate(part.lines.slice(chunk.start, chunk.start + chunk.count), metrics ?? { line: 18, row: 20, cols: 100 })
+  );
+}
+
+// A newly loaded diff starts with its first chunks drawn.
+$effect(() => {
+  const first = new Set<string>();
+  for (const part of hunks)
+    for (const chunk of chunks.get(part.key) ?? []) if (first.size < FIRST_CHUNKS) first.add(chunk.id);
+  near = first;
+  measured.clear();
+});
+
+/** The nearest box that scrolls `el` up and down, `el` itself included. */
+function scrollerOf(el: HTMLElement): HTMLElement | null {
+  for (let at: HTMLElement | null = el; at; at = at.parentElement)
+    if (/auto|scroll/.test(getComputedStyle(at).overflowY) && at.scrollHeight > at.clientHeight) return at;
+  return null;
+}
+
+/** How tall a code line is and how many columns fit, for chunks not drawn yet. */
+function measure(): void {
+  const code = diff?.querySelector<HTMLElement>(".code");
+  if (!probe || !code) return;
+  const box = probe.getBoundingClientRect();
+  if (box.width === 0) return;
+  const next = { line: box.height, row: 20, cols: Math.max(1, Math.floor(code.clientWidth / (box.width / 10))) };
+  // Only a new width changes it: chunks drawn and not drawn change the diff's height, not this.
+  if (metrics?.line !== next.line || metrics.cols !== next.cols) metrics = next;
+}
+$effect(() => {
+  const el = diff;
+  if (!windowed || !el) return;
+  void tick().then(measure);
+  if (typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(() => measure());
+  observer.observe(el);
+  return () => observer.disconnect();
+});
+
+// Chunks come into reach of the screen and leave it. One drawn above the
+// screen grows from its estimate to its real height: the scroll moves by as
+// much, so what the person reads stays put.
+$effect(() => {
+  const el = diff;
+  void chunks;
+  if (!windowed || !el) return;
+  const root = scrollerOf(el);
+  const observer = new IntersectionObserver(
+    (entries) => {
+      // Read once: a derived read outside an effect is worked out again at each read.
+      const [keep, was] = [pinned, near];
+      let next: Set<string> | null = null;
+      const grew: { el: Element; old: number }[] = [];
+      for (const entry of entries) {
+        const id = (entry.target as HTMLElement).dataset.chunk ?? "";
+        const has = (next ?? was).has(id);
+        if (entry.isIntersecting && !has) {
+          next ??= new Set(was);
+          next.add(id);
+          if (!keep.has(id) && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 0))
+            grew.push({ el: entry.target, old: entry.boundingClientRect.height });
+        } else if (!entry.isIntersecting && has) {
+          next ??= new Set(was);
+          next.delete(id);
+          measured.set(id, entry.boundingClientRect.height);
+        }
+      }
+      if (!next) return;
+      measuredAt++;
+      near = next;
+      flushSync();
+      const moved = grew.reduce((sum, g) => sum + g.el.getBoundingClientRect().height - g.old, 0);
+      if (moved && root) root.scrollTop += moved;
+    },
+    { root, rootMargin: `${MARGIN_PX}px 0px` },
+  );
+  for (const node of el.querySelectorAll("[data-chunk]")) observer.observe(node);
+  return () => observer.disconnect();
+});
+
+// The focus and a selection's ends keep their chunks drawn.
+$effect(() => {
+  if (!windowed) return;
+  const update = (): void => {
+    const selection = document.getSelection();
+    const ids = [document.activeElement, selection?.anchorNode, selection?.focusNode]
+      .map((n) => (n instanceof Element ? n : (n?.parentElement ?? null))?.closest<HTMLElement>("[data-chunk]"))
+      .filter((n): n is HTMLElement => !!n && !!diff?.contains(n))
+      .map((n) => n.dataset.chunk ?? "");
+    const next = new Set(ids);
+    if (next.size !== held.size || ids.some((id) => !held.has(id))) held = next;
+  };
+  document.addEventListener("selectionchange", update);
+  document.addEventListener("focusin", update);
+  return () => {
+    document.removeEventListener("selectionchange", update);
+    document.removeEventListener("focusin", update);
+  };
+});
+
+/** How many characters of `row`'s code come before `node`/`offset`, or null when that is outside its code. */
+function codeOffset(row: HTMLElement, node: Node, offset: number): number | null {
+  const code = row.querySelector(".code");
+  if (!code?.contains(node)) return null;
+  const before = document.createRange();
+  before.setStart(code, 0);
+  before.setEnd(node, offset);
+  return before.toString().length;
+}
+
+/** A selection over lines not drawn: copy them from the diff itself, code only. */
+function oncopy(event: ClipboardEvent): void {
+  const selection = document.getSelection();
+  if (!windowed || !diff || !selection || selection.rangeCount === 0 || selection.isCollapsed) return;
+  const range = selection.getRangeAt(0);
+  const row = (node: Node) =>
+    (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>("[data-at]") ?? null;
+  const [first, last] = [row(range.startContainer), row(range.endContainer)];
+  if (!first || !last) return;
+  const [from, to] = [Number(first.dataset.at), Number(last.dataset.at)];
+  const shown = [...diff.querySelectorAll<HTMLElement>("[data-at]")].filter((r) => {
+    const at = Number(r.dataset.at);
+    return at >= from && at <= to;
+  });
+  if (shown.length === to - from + 1) return;
+  const texts = hunks
+    .flatMap((h) => h.lines)
+    .slice(from, to + 1)
+    .map((line) => line.text);
+  const end = codeOffset(last, range.endContainer, range.endOffset);
+  if (end !== null) texts[texts.length - 1] = (texts.at(-1) ?? "").slice(0, end);
+  const start = codeOffset(first, range.startContainer, range.startOffset);
+  if (start !== null) texts[0] = (texts[0] ?? "").slice(start);
+  event.preventDefault();
+  event.clipboardData?.setData("text/plain", texts.join("\n"));
+}
+
+/** Fills a line's code, coloured once highlighted: plain DOM, cheaper than a component per part. */
+function codeOf(text: string, segments: readonly Segment[] | undefined) {
+  return (node: HTMLElement): void => {
+    if (!segments) {
+      node.textContent = text;
+      return;
+    }
+    node.replaceChildren(
+      ...segments.map(({ text: part, cls }) => {
+        if (!cls) return part;
+        const span = document.createElement("span");
+        span.className = cls;
+        span.textContent = part;
+        return span;
+      }),
+    );
+  };
+}
+
 const SIGN = { context: " ", added: "+", removed: "-" } as const;
 const LABEL = { context: "unchanged", added: "added", removed: "removed" } as const;
 </script>
@@ -149,7 +367,8 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
   {/if}
   <PatchView text={patch} alone />
 {:else}
-  <div class="hunks" data-testid="hunk-diff" bind:this={diff}>
+  <div class="hunks" class:windowed data-testid="hunk-diff" bind:this={diff} {oncopy}>
+    {#if windowed}<span class="probe" aria-hidden="true" bind:this={probe}>0000000000</span>{/if}
     {#if discard !== true}
       <p class="note" data-testid="hunks-why">{discard}</p>
     {/if}
@@ -202,14 +421,18 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
         {/if}
         {#if !isKept || writing?.hunk === part.key}
           <div class="lines" role="list" aria-label="Lines of part {index + 1}">
-            {#each part.lines as line, l (l)}
+            {#each chunks.get(part.key) ?? [] as chunk (chunk.id)}
+            {@const drawn = isDrawn(chunk.id)}
+            <div class="chunk" role="none" data-chunk={chunk.id} style:height={drawn ? null : `${heightOf(part, chunk)}px`}>
+            {#if drawn}
+            {#each part.lines.slice(chunk.start, chunk.start + chunk.count) as line, k (chunk.start + k)}
               {#if line.kind === "note"}
                 <div class="row note-line" role="listitem">{line.text}</div>
               {:else}
                 {@const at = commentLine(line)}
                 {@const said = at ? comments.find((c) => lineKey(c) === lineKey(at)) : undefined}
                 {@const first = at !== null && lineKey(at) === lineKey(firstChanged(part.lines) ?? { line: -1 })}
-                <div class="row {line.kind}" role="listitem">
+                <div class="row {line.kind}" role="listitem" data-at={(starts.get(part.key) ?? 0) + chunk.start + k}>
                   <button
                     type="button"
                     class="no"
@@ -224,7 +447,7 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
                   </button>
                   <span class="sign" aria-hidden="true">{SIGN[line.kind]}</span>
                   <span class="visually-hidden">{LABEL[line.kind]} line {at?.line}:</span>
-                  <span class="code"><Code text={line.text} segments={painted.get(line)} /></span>
+                  <span class="code" {@attach codeOf(line.text, painted.get(line))}></span>
                 </div>
                 {#if said && !(writing && writing.hunk === part.key && lineKey(writing) === lineKey(said))}
                   <div class="said" role="listitem" data-testid="line-comment">
@@ -278,6 +501,9 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
                 {/if}
               {/if}
             {/each}
+            {/if}
+            </div>
+            {/each}
           </div>
         {/if}
       </section>
@@ -294,6 +520,17 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
     overflow: auto;
     height: 100%;
     box-sizing: border-box;
+  }
+  /* Chunks drawn as it scrolls never move what the browser keeps in view: this diff keeps it in place itself. */
+  .hunks.windowed {
+    overflow-anchor: none;
+  }
+  .probe {
+    position: absolute;
+    visibility: hidden;
+    font-family: var(--mono);
+    font-size: var(--fs-ui-sm);
+    white-space: pre;
   }
   .note {
     margin: 0;
