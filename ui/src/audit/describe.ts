@@ -309,6 +309,14 @@ export function describe(entry: AuditEntry): Described {
         raw: event.commit,
         tone: "plain",
       };
+    case "branch_merged":
+      return {
+        title: `Merged ${event.from} into ${event.branch}`,
+        detail: `A task's merge, made with the person's git. ${event.branch} was at ${event.old.slice(0, 12)} before.`,
+        input: null,
+        raw: event.commit,
+        tone: "plain",
+      };
     case "pull_request_opened":
       return {
         title: `Pull request #${event.number} opened`,

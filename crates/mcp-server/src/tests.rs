@@ -37,7 +37,7 @@ fn names(reply: &Option<Value>) -> Vec<&str> {
 #[test]
 fn every_tool_definition_is_a_closed_object_schema() {
     let tools: Vec<Value> = serde_json::from_str(TOOLS).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(tools.len(), 110);
+    assert_eq!(tools.len(), 111);
     for tool in &tools {
         let name = tool["name"].as_str().unwrap_or("");
         assert!(
@@ -73,7 +73,8 @@ async fn initialize_lists_and_calls_like_an_mcp_server() {
     let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
     let mut worker = SHARED_TOOLS.to_vec();
     worker.insert(1, "push");
-    worker.extend(&WORKER_TOOLS[1..]);
+    worker.insert(2, "merge");
+    worker.extend(&WORKER_TOOLS[2..]);
     assert_eq!(names(&ask(ToolRole::Worker, list.clone()).await), worker);
     let listed = ask(ToolRole::Coordinator, list).await;
     let coordinator = names(&listed);

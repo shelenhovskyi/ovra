@@ -279,6 +279,8 @@ export function rowOf(entry: AuditEntry): Row {
       return row("key", `Used secret ${event.name}`, { code: event.host });
     case "branch_pushed":
       return row("branch", "Pushed", { code: `${event.remote}/${event.branch}` });
+    case "branch_merged":
+      return row("branch", `Merged ${event.from} into`, { code: event.branch });
     case "pull_request_opened":
       return row("branch", `Opened pull request #${event.number}`);
     case "coordinator_started_task":

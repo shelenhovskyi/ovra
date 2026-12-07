@@ -71,6 +71,7 @@ fn kind(event: &AuditEvent) -> &'static str {
         AuditEvent::LanguageServerStopped { .. } => "language_server_stopped",
         AuditEvent::BrowserNavigation { .. } => "browser_navigation",
         AuditEvent::BranchPushed { .. } => "branch_pushed",
+        AuditEvent::BranchMerged { .. } => "branch_merged",
         AuditEvent::PullRequestOpened { .. } => "pull_request_opened",
         AuditEvent::BoardEntry { .. } => "board_entry",
         AuditEvent::CoordinatorStartedTask { .. } => "coordinator_started_task",

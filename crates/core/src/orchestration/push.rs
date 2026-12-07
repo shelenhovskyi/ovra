@@ -79,7 +79,7 @@ impl Core {
 
 /// The commit message as given, checked: a title line of at most
 /// [`MAX_TITLE`] characters, then an optional body.
-fn commit_message(message: &str) -> Result<String> {
+pub(super) fn commit_message(message: &str) -> Result<String> {
     let message = message.trim();
     let title = message.lines().next().unwrap_or_default().trim();
     let bad = |why: &str| Err(ProtocolError::new(ErrorCode::BadRequest, why));

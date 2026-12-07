@@ -78,6 +78,8 @@ export type AuditEvent =
   | { kind: "language_server_stopped"; server: LspServerId; name: string; language: string; reason: string | null }
   /** A worker's changes went out: the person's `pr.create` or `pr.update`, or the worker's `push` after the `Push` decision before it. */
   | { kind: "branch_pushed"; review: ReviewId; remote: string; branch: string; commit: string }
+  /** A worker's `merge` moved the local branch `branch` from `old` to `commit`, a merge of `from`. */
+  | { kind: "branch_merged"; review: ReviewId; from: string; branch: string; old: string; commit: string }
   /** The person opened a pull request of a worker's item. */
   | { kind: "pull_request_opened"; review: ReviewId; remote: string; number: number; url: string }
   /** An entry on a task's board; `text` without header values or token-like words, cut to 4 KiB. */

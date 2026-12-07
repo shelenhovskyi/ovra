@@ -191,6 +191,15 @@ pub enum AuditEvent {
         branch: String,
         commit: String,
     },
+    /// A worker's `merge` moved the local branch `branch` from `old` to
+    /// `commit`, a merge of `from` (`docs/specs/task-git.md`).
+    BranchMerged {
+        review: ReviewId,
+        from: String,
+        branch: String,
+        old: String,
+        commit: String,
+    },
     /// The person opened pull request `number` of a worker's item.
     PullRequestOpened {
         review: ReviewId,

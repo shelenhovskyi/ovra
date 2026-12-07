@@ -68,6 +68,12 @@ describe("describeTool", () => {
     expect(describeTool("Bash", { command: "ls" }, undefined)).toMatchObject({ action: "Use Bash", object: "" });
   });
 
+  it("says what a task's merge does to the person's branch", () => {
+    const merge = describeTool("Merge", { from: "feature/x", into: "dev", files: ["a.swift"] }, { kind: "other" });
+    expect(merge.action).toBe("Merge feature/x into dev");
+    expect(merge.details.map((d) => d.label)).toEqual(["what happens", "resolved by the agent"]);
+  });
+
   it("cuts long one-line actions", () => {
     expect(describeClaude("Bash", { command: "x".repeat(500) }).action.length).toBeLessThanOrEqual(124);
   });

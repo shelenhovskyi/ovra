@@ -184,6 +184,8 @@ pub(super) fn waits_for_nobody(state: &State, entry: &review::Entry) -> bool {
         || entry.state != ReviewState::Open
         || !entry.requested
         || entry.manual
+        // Conflict markers of a merge still in the worktree are not work.
+        || entry.merging.is_some()
         || running(state, &entry.session, &entry.id)
         || super::checker::running(state, &entry.id)
     {

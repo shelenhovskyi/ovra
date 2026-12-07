@@ -67,6 +67,16 @@ struct Push {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Merge {
+    from: String,
+    into: String,
+    message: Option<String>,
+    #[serde(default)]
+    resolved: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ExtFolder {
     folder: String,
 }
@@ -330,6 +340,40 @@ pub(crate) async fn call(
                 "Pushed commit {short} to {}/{}{from}.",
                 pushed.remote, pushed.branch
             ))
+        }
+        "merge" => {
+            let Merge {
+                from,
+                into,
+                message,
+                resolved,
+            } = parse(arguments)?;
+            let args = ovra_core::MergeArgs {
+                from: from.clone(),
+                into: into.clone(),
+                message,
+                resolved,
+            };
+            let done = core.merge_branches(caller, args).await.map_err(failed)?;
+            Ok(match done {
+                ovra_core::MergeDone::UpToDate => {
+                    format!("{from} is in {into} already: nothing to merge.")
+                }
+                ovra_core::MergeDone::Merged { commit } => {
+                    let short: String = commit.chars().take(12).collect();
+                    format!(
+                        "Merged {from} into {into}: commit {short}. Nothing of yours to review."
+                    )
+                }
+                // File names come from the repository.
+                ovra_core::MergeDone::Conflicts { files } => escaped(&format!(
+                    "Conflicts in {} file(s), now in your worktree with git's markers: {}. \
+                     Resolve them, then call merge with from {from:?}, into {into:?} and \
+                     resolved: true.",
+                    files.len(),
+                    files.join(", ")
+                )),
+            })
         }
         "run_long" => {
             let RunLong {

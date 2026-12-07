@@ -76,6 +76,9 @@ pub(super) struct Entry {
     /// its pull request, pick from its snapshot onto it.
     #[serde(default)]
     pub(super) agent_pushed: Option<super::push::AgentPush>,
+    /// A `merge` whose conflicts the worker is resolving.
+    #[serde(default)]
+    pub(super) merging: Option<super::merge::Merging>,
     /// The last `review.discard_hunk`, while it can be undone.
     #[serde(default)]
     pub(super) discarded: Option<super::hunks::Discarded>,
@@ -289,6 +292,7 @@ fn workspace_in(core: &Core, session: &SessionId, linked: Option<ProjectId>, wor
         published_from: None,
         pending_push: None,
         agent_pushed: None,
+        merging: None,
         discarded: None,
         discards: BTreeSet::new(),
         check: None,
@@ -2674,6 +2678,7 @@ fn open_after(core: &Core, decided: &Entry) -> Entry {
         published_from: None,
         pending_push: None,
         agent_pushed: None,
+        merging: None,
         discarded: None,
         check: None,
         updates: super::behind::Updates::default(),

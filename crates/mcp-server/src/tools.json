@@ -209,6 +209,38 @@
     }
   },
   {
+    "name": "merge",
+    "group": "git",
+    "description": "Merge branch `from` into the local branch `into` when the person asks (\"merge feature into dev\"): Ovra makes a real merge commit with their git and moves `into`. Never run git merge, commit or checkout yourself. On conflicts Ovra writes the conflicted files with markers into your worktree: resolve each (remove every marker, change nothing else), then call merge again with resolved: true. Ovra commits and puts your worktree back.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$",
+          "description": "The branch to merge: a local one, or a remote one as origin/<name>."
+        },
+        "into": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$",
+          "description": "The local branch that gets the merge commit."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000,
+          "description": "The merge commit's message. Default: Merge branch '<from>' into <into>."
+        },
+        "resolved": {
+          "type": "boolean",
+          "description": "true once you resolved the conflicts the last call wrote into your worktree."
+        }
+      },
+      "required": ["from", "into"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "start_task",
     "group": "ovra",
     "description": "Start a task in another repository the work needs (a backend, a docs repo): a project by name, or a repository folder by full path, which the person's Allow opens as a project. One agent works in its own copy; you wait for the card unless a rule or the access level allows it. Unless separate, Ovra sends you its answer. Never ask the person to open or change it by hand.",

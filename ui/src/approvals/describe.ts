@@ -76,6 +76,22 @@ export function describeTool(
     const push = describePush(input);
     if (push) return push;
   }
+  if (tool === MERGE_TOOL) {
+    const from = str(input, "from");
+    const into = str(input, "into");
+    if (from !== undefined && into !== undefined) {
+      const files = (input as { files?: unknown }).files;
+      const resolved = Array.isArray(files) ? files.filter((f): f is string => typeof f === "string") : [];
+      const details: Detail[] = [
+        {
+          label: "what happens",
+          text: `Ovra makes a merge commit with your git and moves ${into} to it. The activity log keeps where ${into} was.`,
+        },
+      ];
+      if (resolved.length > 0) details.push({ label: "resolved by the agent", text: resolved.join("\n") });
+      return { action: `Merge ${from} into ${into}`, object: "", details };
+    }
+  }
   if (tool === KEY_TOOL) {
     const key = str(input, "key");
     const host = str(input, "host");
@@ -170,6 +186,9 @@ export function describeTool(
 
 /** The tool name of a worker's push put to the person (`docs/specs/agent-push.md`); its input is a `PushPlan`. */
 export const PUSH_TOOL = "Push";
+
+/** The tool name of a task's branch merge put to the person (`docs/specs/task-git.md`); its input is `{ from, into, files }`. */
+export const MERGE_TOOL = "Merge";
 
 /**
  * The tool name of a key the netproxy would add to a session's requests (`docs/specs/secrets-consent.md`); its input

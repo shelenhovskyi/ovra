@@ -10,6 +10,7 @@
  */
 const OVRA: Record<string, string> = {
   push: "Push the branch",
+  merge: "Merge branches",
   claim: "Claim files",
   release: "Release files",
   ask: "Ask a question",
