@@ -48,6 +48,13 @@ changed files (NEW-1), the two "agents at once" controls (NEW-3), project
 lines in a task's Logs (SRE-1), Run again in Terminal for a stopped run
 (SRE-2), the person's own changes in the Data tab (SRE-9).
 
+No answer in 30 minutes: the recommended A taken for all seven (2026-12-07).
+Built here: 1A words under the rail's icons, Commands with its own icon, the
+project's group at the rail's foot; 2A every side tab in the palette ("Logs
+in the side"; no digit keys, Mod+Alt+1/2 are the editor's in headless mode);
+6A a stopped or timed-out run is only typed into Terminal ("Put in
+Terminal"). Handed to other threads: 3A with the NEW-1 bug, 4A, 5A, 7A.
+
 ## Left for feature threads (small, clear)
 
 - NEW-1 bug part: starting a second in-folder task marks the first one

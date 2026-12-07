@@ -125,6 +125,17 @@ it("stays closed until toggled, shows a task's changes with their count, and lay
     "Git",
     "Terminal",
   ]);
+  // Each says its name under its icon (round 12, NEW-2), and Commands is not drawn like Terminal.
+  expect(rail?.querySelector("[data-testid=side-tab-files] .word")?.textContent).toBe("Files");
+  const drawn = (id: string) => rail?.querySelector(`[data-testid=side-tab-${id}] svg`)?.innerHTML;
+  expect(drawn("commands")).not.toBe(drawn("terminal"));
+  // Each tab opens from the palette by its name (round 12, KEY-3).
+  void listCommands()
+    .find((c) => c.id === "side.tab.activity")
+    ?.run();
+  flushSync();
+  expect(workspace.side).toMatchObject({ open: true, tab: "activity", scope: "task" });
+  expect(listCommands().find((c) => c.id === "side.tab.git")?.title).toBe("Git in the side");
   // The project's terminal and the task's commands are one tab of two owners.
   target.querySelector<HTMLButtonElement>("[data-testid=side-tab-terminal]")?.click();
   flushSync();

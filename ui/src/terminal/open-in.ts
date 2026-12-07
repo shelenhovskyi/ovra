@@ -5,8 +5,12 @@
 
 import type { ProjectId, SessionId, TerminalId } from "../lib/protocol";
 
-/** A shell in a task's folder instead (its copy, or the project's), with a command typed and run once it starts. */
-export type OpenIn = { task?: SessionId; run?: string };
+/**
+ * A shell in a task's folder instead (its copy, or the project's), with a
+ * command typed once it starts: run, or only typed for the person's Enter
+ * (`type`, a run that was cut short: it could restart something half done).
+ */
+export type OpenIn = { task?: SessionId; run?: string; type?: string };
 type Handler = (cwd: string, more?: OpenIn) => void | Promise<void>;
 /** True when it shows the terminal: the panel's project is `project`. */
 type Shower = (id: TerminalId, title: string, project: ProjectId) => boolean;

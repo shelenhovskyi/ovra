@@ -953,7 +953,7 @@ it("asks once about a task still working after the check-in hours, with Stop whi
   expect(target.querySelector("[data-testid=coordinator-check-in] button")).toBeNull();
 });
 
-it("a stopped command offers to go on in the side's Terminal, with the same command in the same folder", async () => {
+it("a stopped command offers to put it in the side's Terminal, typed for the person's Enter, in the same folder", async () => {
   const core = new FakeAgentCore();
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
@@ -967,11 +967,11 @@ it("a stopped command offers to go on in the side's Terminal, with the same comm
   core.finishRun(1, { kind: "stopped" });
   await settle();
   const button = [...target.querySelectorAll<HTMLButtonElement>("[data-testid=command-run] .foot button")].find(
-    (b) => b.textContent?.trim() === "Run again in Terminal",
+    (b) => b.textContent?.trim() === "Put in Terminal",
   );
   button?.click();
   await settle();
   stop();
   expect(workspace.side).toMatchObject({ open: true, tab: "terminal" });
-  expect(opened).toEqual([["", { run: "npm init" }]]);
+  expect(opened).toEqual([["", { type: "npm init" }]]);
 });

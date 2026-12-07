@@ -34,11 +34,14 @@ with `@`. Checking "does the test pass now?" takes four steps.
   its output, with **Show all N lines** for the rest. Copy and Run again sit
   in its corner. In the Coordinator's conversation the block stays after the
   line that was last when it ran, and says when its output went.
-- **Run again in Terminal** (a quiet icon in the corner; a visible button
-  once a command was stopped or timed out, as an interactive one would be)
-  opens a tab in the side's Terminal, in the same folder (`terminals.open
-  {project, session}` puts a task's shell in its work dir), and runs the
-  same command there, where the person can type to it.
+- **Run again in Terminal** (a quiet icon in the corner of a finished
+  command) opens a tab in the side's Terminal, in the same folder
+  (`terminals.open {project, session}` puts a task's shell in its work dir),
+  and runs the same command there, where the person can type to it. A
+  command that was stopped or timed out gets a visible **Put in Terminal**
+  instead: the command is typed there without Enter, so a half-done
+  restart or migration never runs again before the person reads it (round 12 item 6,
+  recommended option taken 2026-12-07).
 - A finished command's output goes to the agent with the person's next
   message, as Ovra's note, so a command never starts a turn by itself.
   Until then the block says "Goes to the agent with your next message" and

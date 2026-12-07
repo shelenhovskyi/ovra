@@ -53,7 +53,7 @@ export type RailId =
 const ITEM: Record<RailId, Omit<RailItem, "id" | "scope">> = {
   parts: { label: "Parts", icon: "agent", tab: "parts" },
   changes: { label: "Changes", icon: "changes", tab: "changes" },
-  commands: { label: "Commands", icon: "terminal", tab: "terminal" },
+  commands: { label: "Commands", icon: "commands", tab: "terminal" },
   preview: { label: "Preview", icon: "monitor", tab: "preview" },
   logs: { label: "Logs", icon: "text", tab: "logs" },
   data: { label: "Data", icon: "database", tab: "data" },

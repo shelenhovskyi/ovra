@@ -54,7 +54,9 @@ function copy(run: RunInfo): void {
 
 /** The same command in a terminal tab of the side, in the folder it ran in. Asked first, so the panel opens with that tab instead of an empty one. */
 function inTerminal(run: RunInfo): void {
-  openTerminalIn("", { ...("session" in run ? { task: run.session } : {}), run: run.command });
+  // A run cut short is only typed: the person reads it and presses Enter (round 12, SRE-2).
+  const command = cutShort(run) ? { type: run.command } : { run: run.command };
+  openTerminalIn("", { ...("session" in run ? { task: run.session } : {}), ...command });
   workspace.setSide({ open: true, tab: "terminal", scope: "project" });
 }
 
@@ -136,7 +138,8 @@ const busy = (run: RunInfo): boolean => commands.running(atOf(run));
           <div class="foot">
             {#if cutShort(run)}
               <button type="button" class="btn sm" onclick={() => void inTerminal(run)}
-                ><Icon name="terminal" small />Run again in Terminal</button
+                title="Types it in a terminal; press Enter there to run it"
+                ><Icon name="terminal" small />Put in Terminal</button
               >
             {/if}
             {#if run.to_agent === "waits"}

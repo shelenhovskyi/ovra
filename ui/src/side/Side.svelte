@@ -30,6 +30,7 @@ import { codeHost, codeSlot } from "../code/host.svelte";
 import TaskCode from "../code/TaskCode.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerBoardCommand } from "../keys/board-commands";
+import { registerCommand } from "../keys/commands";
 import { formatShortcut, isApple } from "../keys/shortcut";
 import { focusWhenDrawn } from "../kit/drawn";
 import { focusLost } from "../kit/focus-lost";
@@ -423,6 +424,25 @@ function pick(item: RailItem): void {
   else set({ open: true, tab: item.tab, scope: item.scope });
 }
 
+// Every rail tab from the palette, by its name (round 12, KEY-3): no Tab walk through the side to reach one.
+$effect(() => {
+  const offs = available.map((item) =>
+    registerCommand({
+      id: `side.tab.${item.id}`,
+      title: `${item.label} in the side`,
+      category: "View",
+      keywords: ["side", item.scope],
+      run: () => {
+        if (item.id === "changes" && !side.open) set({ ...changesSide(), scope: "task" });
+        else set({ open: true, tab: item.tab, scope: item.scope });
+      },
+    }),
+  );
+  return () => {
+    for (const off of offs) off();
+  };
+});
+
 const tabButtons: Partial<Record<RailId, HTMLButtonElement>> = {};
 let rail = $state<HTMLElement>();
 
@@ -606,7 +626,7 @@ $effect(() => {
     onkeydown={(event) => tabKey(event, index)}
     title={on ? `${each.label}: hide` : each.label}
     onclick={() => pick(each)}
-    ><Icon name={each.icon} /><span class="visually-hidden">{each.label}</span
+    ><Icon name={each.icon} /><span class="word">{each.label}</span
     >{#if each.id === "parts" && partWaits}<span class="warm-dot"></span
       ><span class="visually-hidden">, a part waits for you</span>{/if}</button
   >
@@ -629,8 +649,9 @@ $effect(() => {
     {#if task.length > 0}
       <span class="cap" aria-hidden="true">Task</span>
       {#each task as each (each.id)}{@render railButton(each, tabs.indexOf(each))}{/each}
-      {#if project.length > 0}<span class="cap line" aria-hidden="true">Project</span>{/if}
     {/if}
+    <!-- The project's group keeps its place at the rail's foot on every page (round 12, NEW-2). -->
+    {#if project.length > 0}<span class="cap line" aria-hidden="true">Project</span>{/if}
     {#each project as each (each.id)}{@render railButton(each, tabs.indexOf(each))}{/each}
   </div>
 {/snippet}
@@ -937,7 +958,7 @@ $effect(() => {
     flex-direction: column;
     align-items: center;
     gap: var(--sp-1);
-    width: 40px;
+    width: 64px;
     min-height: 0;
     padding-block: var(--sp-1);
     overflow-y: auto;
@@ -953,7 +974,7 @@ $effect(() => {
   }
   .cap.line {
     width: 100%;
-    margin-top: var(--sp-2);
+    margin-top: auto;
     padding-top: var(--sp-2);
     text-align: center;
     border-top: 1px solid var(--separator);
@@ -962,14 +983,44 @@ $effect(() => {
     position: relative;
     display: grid;
     flex: none;
+    grid-template-rows: 20px auto;
     place-items: center;
-    width: 32px;
-    height: 32px;
-    padding: 0;
+    width: 58px;
+    padding: var(--sp-1) 0;
     color: var(--text-2);
     background: none;
     border: 0;
     border-radius: var(--r-control);
+  }
+  /* Each tab says its name under its icon: icons alone were guessed at (round 12, NEW-2). */
+  .word {
+    max-width: 100%;
+    overflow: hidden;
+    font: 500 0.625rem / 0.875rem var(--font);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* A narrow window keeps the icons only, the names for assistive tech and the tooltip. */
+  @media (max-width: 520px) {
+    .rail {
+      width: 40px;
+    }
+    .rail > [role="tab"] {
+      grid-template-rows: auto;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+    }
+    .rail > [role="tab"] > .warm-dot {
+      right: 4px;
+    }
+    .word {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
   }
   .rail > [role="tab"]:hover {
     color: var(--text);
@@ -983,7 +1034,7 @@ $effect(() => {
   .rail > [role="tab"] > .warm-dot {
     position: absolute;
     top: 4px;
-    right: 4px;
+    right: 15px;
   }
   /* The part picker's place (PartPicker): one line, --pad-panel from the side's edges. */
   .parts {
