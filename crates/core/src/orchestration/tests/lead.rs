@@ -1191,3 +1191,21 @@ async fn each_step_the_lead_finishes_is_said_but_not_the_last() {
         }]
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_task_that_changed_nothing_brings_its_whole_answer_to_the_conversation() {
+    let said =
+        "Three issues are yours.\n\n- #41 Login fails on iOS 17 (r9).\n- #42 Typo.\n- #43 Crash.";
+    let (core, _) = core_with(vec![(vec!["Redmine"], vec![vec![Step::Say(said)]])]).await;
+    let mut rx = core.subscribe();
+    start(&core, "what is in Redmine for me?").await;
+    let (items, _) = next_report(&mut rx).await;
+    assert_eq!(items[0].outcome, Outcome::Done { decided: None });
+    // The row keeps its short words; the answer is whole, Markdown, without
+    // Ovra's ids.
+    assert_eq!(items[0].text.as_deref(), Some("Three issues are yours."));
+    assert_eq!(
+        items[0].answer.as_deref(),
+        Some("Three issues are yours.\n\n- #41 Login fails on iOS 17.\n- #42 Typo.\n- #43 Crash.")
+    );
+}

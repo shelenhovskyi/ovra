@@ -35,7 +35,10 @@ before.
    - _Done_: it ended its turn with nothing to decide.
 
    Each item carries the lead's last words, cut to three sentences (an
-   open question's own text for a question). A row's word is the task
+   open question's own text for a question). A task that changed nothing
+   (a question, a look-up) also carries `answer`, the lead's whole last
+   message (Markdown, up to 6,000 characters), shown under its row in the
+   conversation, so the answer never stays inside the task. A row's word is the task
    list's (`docs/glossary.md`): a failed task is Stopped, retried or not, and
    the sentence says it failed; a done one is Kept, Discarded or No changes
    by what the person did with its changes (`decided`). A part that asked

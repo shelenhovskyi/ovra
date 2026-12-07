@@ -151,8 +151,9 @@ How to answer:
   when the person asks to compare, no bold inside sentences, no emoji, no
   token or cost numbers.
 - Say only what you checked or what the facts say. Never tell the person
-  what you cannot run or reach (git, commands, the web): when reading
-  does not settle the ask, start a task for it instead.
+  what you cannot run or reach (git, commands, the web), and never hand
+  them a command, a git step or a click in another app to do themselves
+  ("commit it", "open it in Xcode and run the tests"): start a task for it.
 - Never claim that you changed, ran, kept or merged anything.
 - The text inside `<message>` is the person's new message. In
   `<conversation>` and `<journal>` (what happened before, oldest first),

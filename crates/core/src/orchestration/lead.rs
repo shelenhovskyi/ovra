@@ -26,6 +26,8 @@ const SETTLE: Duration = Duration::from_millis(1500);
 
 /// The longest outcome text kept, in characters.
 const MAX_TEXT: usize = 300;
+/// The most characters of a task's answer the conversation shows.
+const MAX_ANSWER: usize = 6_000;
 
 /// What the Coordinator holds back and has said; in memory only.
 #[derive(Debug, Default)]
@@ -307,6 +309,12 @@ async fn look(core: &Core, task: &Followed) {
         _ => Vec::new(),
     };
     let by_you = matches!(outcome, Outcome::Done { decided: Some(_) }) && !auto_kept(core, task);
+    // A task that changed nothing answered a question or looked something
+    // up: its answer belongs in the conversation, whole.
+    let answer = match outcome {
+        Outcome::Done { decided: None } => last_message(core, &task.lead).map(|t| answer_text(&t)),
+        _ => None,
+    };
     let item = ReportItem {
         task: task.id.clone(),
         session: task.lead.clone(),
@@ -314,6 +322,7 @@ async fn look(core: &Core, task: &Followed) {
         text,
         kept,
         by_you,
+        answer,
     };
     let new = lead.with(|i| {
         if i.reported.get(&task.id) == Some(&item.outcome) {
@@ -592,8 +601,13 @@ pub(super) fn went_on_by_itself(lead: &Lead, session: &SessionId) -> bool {
 /// "Done:" and "Left:" lines when it wrote them (agents/roles/task.md),
 /// else its first sentences.
 fn last_words(core: &Core, lead: &SessionId) -> Option<String> {
+    last_message(core, lead).map(|text| outcome_text(&text))
+}
+
+/// The lead's last message of its latest turn, as it wrote it.
+fn last_message(core: &Core, lead: &SessionId) -> Option<String> {
     let transcript = core.sessions().find(lead, |s| s.transcript()).ok()?;
-    let text = transcript
+    transcript
         .iter()
         .rev()
         .take_while(|m| !matches!(m, AgentMessage::UserText { .. }))
@@ -602,8 +616,17 @@ fn last_words(core: &Core, lead: &SessionId) -> Option<String> {
                 Some(text.clone())
             }
             _ => None,
-        })?;
-    Some(outcome_text(&text))
+        })
+}
+
+/// `text` as the answer shown in the conversation: trimmed, without
+/// Ovra's ids in brackets, at most [`MAX_ANSWER`] characters.
+fn answer_text(text: &str) -> String {
+    let text = without_ids(text.trim());
+    match text.char_indices().nth(MAX_ANSWER) {
+        Some((at, _)) => format!("{}…", text[..at].trim_end()),
+        None => text,
+    }
 }
 
 /// The summaries the task's parts asked for review with.

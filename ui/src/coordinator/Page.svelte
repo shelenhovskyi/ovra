@@ -888,6 +888,9 @@ export function focus(): void {
                           word={wordNow(row.item.session, row.key)}
                           onclick={() => workspace.openTask(row.item.session)}
                         />{/if}
+                      {#if row.item.answer}<div class="said-text" data-testid="report-answer">
+                          <AgentText text={row.item.answer} onlink={openLink} />
+                        </div>{/if}
                       {#if kept}<p class="said-text" data-testid="report-kept">{kept}</p>{/if}
                       {#if auto.length > 0}
                         <p class="said-text" data-testid="report-decided">

@@ -90,7 +90,8 @@ function counts(groups: Record<Group, number>): string {
  * that needs the person is left out: the rows of what waits, at the
  * conversation's end, show what it needs now, and say nothing once it no
  * longer does. A task whose Started line is right above, with nothing said
- * between, is left out too, unless it names files it put into the project:
+ * between, is left out too, unless it names files it put into the project
+ * or brings a question's answer:
  * that line already shows its word now, and the
  * same title twice reads as two tasks. A report left with no rows is not
  * shown.
@@ -104,7 +105,10 @@ export function shownReports(entries: readonly CoordinatorEntry[]): Map<number, 
     if (entry?.kind !== "report") continue;
     const shown = above.get(entry.id);
     const rows = entry.items.filter(
-      (i) => groupOf(i.outcome) !== "needs" && !later.has(i.session) && !(shown?.has(i.session) && !i.kept?.length),
+      (i) =>
+        groupOf(i.outcome) !== "needs" &&
+        !later.has(i.session) &&
+        !(shown?.has(i.session) && !i.kept?.length && !i.answer),
     );
     for (const i of entry.items) later.add(i.session);
     if (rows.length > 0) out.set(entry.id, rows);

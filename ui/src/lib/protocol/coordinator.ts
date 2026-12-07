@@ -129,6 +129,8 @@ export type ReportItem = {
   kept?: string[];
   /** The person decided its changes themselves, not Ovra: a report of only these is no news. */
   by_you?: boolean;
+  /** For a task that changed nothing (a question, a look-up): the lead's whole last message, Markdown; written by an agent. */
+  answer?: string;
 };
 
 export type CoordinatorEntry = {

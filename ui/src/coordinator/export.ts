@@ -79,7 +79,9 @@ function blockOf(entry: CoordinatorEntry, title: (session: SessionId) => string,
       const rows = view.rows.map(({ item, key }) => {
         const text = item.text ?? (item.outcome.state === "failed" ? item.outcome.message : "");
         const kept = keptWords(item.kept);
-        return `- ${WORD[key]}: "${title(item.session)}"${text ? `. ${text.replace(/\s+/g, " ").trim()}` : ""}${kept ? ` ${kept}` : ""}`;
+        const row = `- ${WORD[key]}: "${title(item.session)}"${text ? `. ${text.replace(/\s+/g, " ").trim()}` : ""}${kept ? ` ${kept}` : ""}`;
+        // A question's answer reads whole, as on the page.
+        return item.answer ? `${row}\n\n${item.answer}\n` : row;
       });
       const working =
         view.working.length > 0 ? `\n\nStill working: ${view.working.map((s) => `"${title(s)}"`).join(", ")}.` : "";

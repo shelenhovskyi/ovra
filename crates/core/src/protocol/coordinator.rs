@@ -267,6 +267,11 @@ pub struct ReportItem {
     /// request), not Ovra: a report of only these is no news to them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub by_you: bool,
+    /// For a task that changed nothing (a question, a look-up): the lead's
+    /// whole last message, Markdown, so the answer reads in the
+    /// conversation; written by an agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
 }
 
 /// What a settled task came to.
@@ -585,6 +590,7 @@ mod tests {
                         text: Some("Added the theme switch.".into()),
                         kept: Vec::new(),
                         by_you: false,
+                        answer: None,
                     },
                     ReportItem {
                         task: TaskId("t2".into()),
@@ -596,6 +602,7 @@ mod tests {
                         text: None,
                         kept: vec!["docs/adr/0140.md".into()],
                         by_you: true,
+                        answer: None,
                     },
                 ],
                 working: vec![SessionId("s7".into())],
@@ -759,6 +766,7 @@ mod tests {
                 text: None,
                 kept: Vec::new(),
                 by_you: false,
+                answer: None,
             }],
             working: Vec::new(),
             quiet: true,
@@ -852,6 +860,7 @@ mod tests {
             text: None,
             kept: Vec::new(),
             by_you,
+            answer: None,
         };
         let report = |items, quiet| Said::Report {
             items,

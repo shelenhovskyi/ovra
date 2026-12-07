@@ -885,6 +885,33 @@ it("says when it kept a task's work itself, its check passed, with Undo", async 
   expect(core.sent("review.undo_keep").map((c) => c.params)).toEqual([{ id: "r1" }]);
 });
 
+it("shows a question's whole answer under its task line when the task changed nothing", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Redmine for me", { state: "idle" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  core.say("p1", { kind: "started", reply_to: 1, task: "t1", session: lead.id });
+  const answer = "Three issues are yours.\n\n- #41 Login fails\n- #42 Typo";
+  core.say("p1", {
+    kind: "report",
+    items: [{ task: "t1", session: lead.id, outcome: { state: "done" }, text: "Three issues are yours.", answer }],
+  });
+  await settle();
+  const shown = target.querySelector('[data-testid="report-answer"]');
+  expect(shown?.querySelectorAll("li")).toHaveLength(2);
+  expect(shown?.textContent).toContain("#41 Login fails");
+});
+
 it("says what came while the person was away from Ovra itself, from when they last read the conversation", async () => {
   const core = new FakeAgentCore();
   const now = Date.now();
