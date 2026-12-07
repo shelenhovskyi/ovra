@@ -342,19 +342,42 @@ async fn a_draft_tool_let_run_unasked_never_runs_as_a_program_under_its_name() {
 
 #[tokio::test]
 async fn a_draft_s_reading_tool_runs_unasked_only_for_its_own_session() {
+    use crate::services::Extensions as _;
     let (fx, _, _) = python_fx("", "").await;
-    let reading = json!({"name": "greet", "description": "Says hello.", "python": "greet.py",
-        "uses": ["read_files"]});
-    live_draft(&fx, reading, "print hi").await;
-    let name = "mcp__ext_acme_hello__greet";
-    let reads = |session: &str| {
+    let root = std::path::Path::new(crate::test_path!("/work/a"));
+    let folder = root.join(".ovra/extensions/acme.hello");
+    let manifest = json!({"id": "acme.hello", "name": "Hello", "version": "1", "agent_tools": [{
+        "name": "greet", "description": "Says hello.", "python": "greet.py", "uses": ["read_files"]
+    }]});
+    fx.ext.put_folder(
+        &folder,
+        &[
+            ("ovra-extension.json", manifest.to_string().as_bytes()),
+            ("greet.py", b"print hi"),
+        ],
+    );
+    let read = fx
+        .ext
+        .inspect_draft(root, &folder)
+        .unwrap_or_else(|e| panic!("{e}"));
+    // Another session's draft, live in the same project.
+    let theirs = crate::ext::Draft {
+        folder,
+        root: root.to_path_buf(),
+        project: ProjectId("p1".into()),
+        session: crate::protocol::agents::SessionId("s9".into()),
+    };
+    assert!(fx.core.make_live(&read, theirs, true).await.is_ok());
+    let reads = |name: &str| {
         crate::ext::agent_side::reads(
             &fx.core,
-            &crate::protocol::agents::SessionId(session.into()),
+            &crate::protocol::agents::SessionId("s1".into()),
             &ProjectId("p1".into()),
             name,
         )
     };
-    assert!(!reads("s2"));
-    assert!(reads("s1"));
+    // `s1` gets extensions' tools (the person's own reading Python tool
+    // runs unasked), but never another session's draft's.
+    assert!(reads("mcp__ext_acme_firebase__errors"));
+    assert!(!reads("mcp__ext_acme_hello__greet"));
 }

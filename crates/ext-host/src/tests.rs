@@ -501,3 +501,25 @@ fn the_save_log_example_can_be_added() {
         ]
     );
 }
+
+#[cfg(windows)]
+#[test]
+fn on_windows_a_link_in_a_folder_on_the_way_is_never_followed() {
+    use std::os::windows::fs::symlink_dir;
+    let t = Test::new();
+    let root = t.folder("task", &[("docs/a.txt", "a")]);
+    let other = t.folder("other", &[("b.txt", "secret")]);
+    // Making a link needs a right Windows may not give the test: skip.
+    if symlink_dir(&other, root.join("via")).is_err() {
+        return;
+    }
+    let rel = |p: &str| RelPath::parse(p).unwrap_or_else(|e| panic!("{e}"));
+    assert!(t.host.read_plain(&root, &root, &rel("docs/a.txt")).is_ok());
+    assert!(t.host.read_plain(&root, &root, &rel("via/b.txt")).is_err());
+    assert!(t.host.list_plain(&root, &rel("via")).is_err());
+    assert!(
+        t.host
+            .read_plain(&root, &root.join("via"), &rel("b.txt"))
+            .is_err()
+    );
+}
