@@ -745,6 +745,7 @@ it("leaves the person reading up when the same messages come again", () => {
   props.messages = [...props.messages];
   flushSync();
   expect(log.scrollTop).toBe(500);
+});
 
 it("shows reactions as chips under both sides, picks one from React and takes the person's back on a press", () => {
   const onreact = vi.fn();
