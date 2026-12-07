@@ -281,6 +281,8 @@ impl Core {
         }
         let entry = tasks::of_coordinator(self, &caller.session)?;
         let done = |steps: &[Step]| steps.iter().filter(|s| s.state == StepState::Done).count();
+        let first;
+        let texts: Vec<String> = plan.iter().map(|s| s.text.clone()).collect();
         let finished = {
             let state = self.orchestration_state();
             let mut guard = state.lock();
@@ -292,6 +294,7 @@ impl Core {
                 return Ok(());
             };
             let before = done(&task.steps);
+            first = task.steps.is_empty() && started;
             let now = done(&plan);
             // The last step's end is the task's report.
             let finished = (started && now > before && now < plan.len())
@@ -313,6 +316,17 @@ impl Core {
                     done: u8::try_from(done).unwrap_or(u8::MAX),
                     of: u8::try_from(of).unwrap_or(u8::MAX),
                 },
+            );
+        }
+        // The first plan of a task the person asked for in the
+        // conversation: the Coordinator checks it against their words.
+        if first {
+            super::plan_check::first_plan(
+                self,
+                &entry.project,
+                &entry.id,
+                caller.session.clone(),
+                texts,
             );
         }
         self.emit(OrchestrationEvent::Changed {

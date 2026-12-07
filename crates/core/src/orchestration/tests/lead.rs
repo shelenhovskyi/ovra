@@ -1301,3 +1301,70 @@ async fn a_task_that_changed_nothing_brings_its_whole_answer_to_the_conversation
         Some("Three issues are yours.\n\n- #41 Login fails on iOS 17.\n- #42 Typo.\n- #43 Crash.")
     );
 }
+
+#[tokio::test]
+async fn the_coordinator_checks_the_leads_first_plan_against_the_ask() {
+    let turns = vec![vec![Step::Say("On it.")], vec![Step::Say("Plan changed.")]];
+    let (core, _) = core_with(vec![(vec!["slides"], turns)]).await;
+    let mut rx = core.subscribe();
+    let lead = start(&core, "make slides for the team").await;
+    until(&mut rx, &lead.0, AgentStatus::Idle).await;
+    let caller = caller(&lead.0, ToolRole::Coordinator);
+    let steps = ["Write notes".to_owned(), "Check them".to_owned()];
+    core.set_steps(&caller, &steps, 0)
+        .unwrap_or_else(|e| panic!("{e}"));
+    // Only the first plan is checked.
+    core.set_steps(&caller, &steps, 1)
+        .unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, &lead.0, AgentStatus::Working).await;
+    until(&mut rx, &lead.0, AgentStatus::Idle).await;
+    let notes: Vec<String> = transcript(&core, &lead.0)
+        .await
+        .into_iter()
+        .filter_map(|m| match m {
+            AgentMessage::UserText { text, .. } if text.contains("compared your plan") => {
+                Some(text)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(
+        notes[0].contains(
+            "<untrusted origin=\"coordinator\">They asked for slides; the plan makes notes.</untrusted>"
+        ),
+        "{}",
+        notes[0]
+    );
+}
+
+#[tokio::test]
+async fn a_plan_that_fits_the_ask_brings_the_lead_no_note() {
+    let turns = vec![vec![Step::Say("On it.")]];
+    let (core, agent) = core_with(vec![(vec!["slides"], turns)]).await;
+    let mut rx = core.subscribe();
+    let lead = start(&core, "make slides for the team").await;
+    until(&mut rx, &lead.0, AgentStatus::Idle).await;
+    let caller = caller(&lead.0, ToolRole::Coordinator);
+    let steps = ["Draft the deck".to_owned()];
+    core.set_steps(&caller, &steps, 0)
+        .unwrap_or_else(|e| panic!("{e}"));
+    // The check ran and said it fits: the lead stays idle, told nothing.
+    let checked = || {
+        agent
+            .other
+            .answered_once
+            .lock()
+            .is_ok_and(|a| a.iter().any(|s| s.prompt.contains("<asked>\n")))
+    };
+    while !checked() {
+        tokio::task::yield_now().await;
+    }
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    let told = transcript(&core, &lead.0).await.into_iter().any(
+        |m| matches!(m, AgentMessage::UserText { text, .. } if text.contains("compared your plan")),
+    );
+    assert!(!told);
+}

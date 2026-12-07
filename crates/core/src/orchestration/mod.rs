@@ -33,6 +33,7 @@ mod other_tasks;
 mod overlap;
 mod pace;
 mod plan;
+mod plan_check;
 mod policy;
 mod prepare;
 mod publish;

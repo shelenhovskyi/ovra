@@ -99,6 +99,15 @@ part list) goes to one read-only Coordinator check against the person's
 words and the brief's `Result:` line; a mismatch goes back to the lead
 as a note, once. The person sees only the outcome.
 
+As built (`orchestration/plan_check.rs`, role
+`agents/roles/coordinator-plan-check.md`): the first `set_steps` of a task
+started from the conversation triggers one read-only `answer_once` with
+the person's message, their earlier words and the steps, all as data. It
+answers `FITS` or one or two sentences; anything but `FITS` goes to the
+lead as an Ovra note (`<untrusted origin="coordinator">`, at most 600
+characters). Every task with a plan is checked, not only split ones: a
+solo task's single agent misreads the ask as often.
+
 ### S7 Stall watcher
 
 Ovra counts, per lead and part: tool calls that failed, the same call

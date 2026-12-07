@@ -6,6 +6,7 @@
     "solo": 370,
     "coordinator": 2950,
     "coordinator follow-up": 720,
+    "plan check": 220,
     "by rules": 400,
     "side question": 100
   },

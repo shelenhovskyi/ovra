@@ -1934,6 +1934,18 @@ impl AgentRuntime for ScriptedAgent {
             .collect();
         // The Coordinator's own look after a report: by the person's last line.
         let follow = !spec.prompt.contains("<message>\n") && spec.prompt.contains("<conversation>");
+        // The Coordinator's check of a lead's first plan: slides asked for
+        // and no deck planned is a miss.
+        let plan_check = (spec.prompt.contains("<asked>\n"))
+            .then(|| spec.prompt.split_once("<plan>\n"))
+            .flatten()
+            .map(|(asked, plan)| {
+                if asked.contains("slides") && !plan.contains("deck") {
+                    "They asked for slides; the plan makes notes.".to_owned()
+                } else {
+                    "FITS".to_owned()
+                }
+            });
         let person = spec
             .prompt
             .lines()
@@ -1946,7 +1958,9 @@ impl AgentRuntime for ScriptedAgent {
         if let Some(error) = lock(&self.answer_error).clone() {
             return Box::pin(async move { Err(ProtocolError::new(ErrorCode::Internal, error)) });
         }
-        let answer = if follow {
+        let answer = if let Some(checked) = plan_check {
+            checked
+        } else if follow {
             // The person asked, or set it to decide on its own (ADR 0028).
             if person.contains("Take it on") || spec_alone {
                 format!("RESUME {}", ended.join(" ")).trim_end().to_owned()
