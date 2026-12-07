@@ -20,16 +20,6 @@ let {
 let name = $state(guessName(navigator.userAgent));
 let step = $state<PairStep | null>(null);
 let busy = $state(false);
-let copied = $state<"no" | "yes" | "failed">("no");
-
-async function copyLink(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(`${origin}/#pair=${secret}`);
-    copied = "yes";
-  } catch {
-    copied = "failed";
-  }
-}
 
 async function start(event: SubmitEvent): Promise<void> {
   event.preventDefault();
@@ -62,12 +52,9 @@ async function start(event: SubmitEvent): Promise<void> {
     {#if homeScreenFirst}
       <div class="first" data-testid="home-screen-first">
         <p>
-          For notifications, open Ovra from the Home Screen: copy this link, tap Share, then Add to Home Screen, open
-          Ovra there and paste the link. The link works for 5 minutes.
+          For notifications, tap Share, then Add to Home Screen, and open Ovra from the Home Screen within 5 minutes.
+          It pairs there.
         </p>
-        <button type="button" class="btn" onclick={() => void copyLink()}>Copy link</button>
-        {#if copied === "yes"}<p role="status">Copied.</p>{/if}
-        {#if copied === "failed"}<p role="alert">Could not copy. In the camera, press and hold the code's link and choose Copy.</p>{/if}
         <p>Or pair here, without notifications:</p>
       </div>
     {/if}

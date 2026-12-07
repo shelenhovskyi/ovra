@@ -348,32 +348,52 @@ async fn headers_sent_a_byte_at_a_time_and_long_plain_connections_are_closed() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn plain_http_hands_out_the_certificate_only_while_pairing() {
+async fn plain_http_serves_the_certificate_page_only_while_pairing() {
     let s = setup();
-    let get = format!("GET /ca.crt HTTP/1.1\r\nHost: {}", s.host);
+    let get = |path: &str| format!("GET {path} HTTP/1.1\r\nHost: {}", s.host);
     let plain = || async { TcpStream::connect(&s.host).await.expect("connect") };
-    let (status, location, _) = http(plain().await, &get, "", "location").await;
-    assert_eq!(status, 308);
-    assert_eq!(location, Some(format!("{}/ca.crt", s.origin)));
+    for path in ["/phone", "/ca.crt", "/"] {
+        let (status, location, _) = http(plain().await, &get(path), "", "location").await;
+        assert_eq!(status, 308, "{path}");
+        assert_eq!(location, Some(format!("{}{path}", s.origin)));
+    }
 
     let pairing = s.server.start_pairing().expect("pairing");
-    assert!(pairing.certificate_qr_svg.starts_with("<?xml"));
+    assert_eq!(
+        pairing.certificate_url,
+        format!("{}/phone", s.origin.replacen("https", "http", 1))
+    );
     let mut events = s.core.subscribe();
-    let (status, _, body) = http(plain().await, &get, "", "x").await;
+    let (status, _, body) = http(plain().await, &get("/ca.crt"), "", "x").await;
+    assert_eq!((status, body), (200, s.ca.clone()));
+    let (status, csp, page) =
+        http(plain().await, &get("/phone"), "", "content-security-policy").await;
     assert_eq!(status, 200);
-    assert_eq!(body, s.ca);
-    // Settings moves on to the pairing code once the phone has it: said
-    // once per window, however often it is fetched.
-    let (status, _, _) = http(plain().await, &get, "", "x").await;
-    assert_eq!(status, 200);
-    let mut taken = 0;
+    assert!(String::from_utf8_lossy(&page).contains("/phone.js"));
+    assert_eq!(
+        csp.as_deref().map(|c| c.contains("script-src 'self'")),
+        Some(true)
+    );
+    let (status, _, script) = http(plain().await, &get("/phone.js"), "", "x").await;
+    assert!(status == 200 && String::from_utf8_lossy(&script).contains("/api/trusted"));
+    // The app and its pairing stay on HTTPS.
+    let (status, _, _) = http(plain().await, &get("/"), "", "x").await;
+    assert_eq!(status, 308);
+
+    // Settings moves on to the pairing code once the page reaches HTTPS:
+    // said once per window, however often it asks.
+    for _ in 0..2 {
+        let (status, _, _) = http(tls(&s).await, &get("/api/trusted"), "", "x").await;
+        assert_eq!(status, 204);
+    }
+    let mut trusted = 0;
     while let Ok(event) = events.try_recv() {
-        taken += usize::from(matches!(
+        trusted += usize::from(matches!(
             event,
             Event::Remote(RemoteEvent::CertificateTrusted)
         ));
     }
-    assert_eq!(taken, 1);
+    assert_eq!(trusted, 1);
 
     let status = s.server.disable().expect("disable");
     assert!(!status.enabled && status.url.is_none());

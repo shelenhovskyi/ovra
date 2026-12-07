@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Ovra</title>
+<style>
+  body { font: 17px/1.45 -apple-system, system-ui, sans-serif; margin: 0; padding: 24px 20px 40px; max-width: 520px; margin-inline: auto; }
+  h1 { font-size: 26px; line-height: 1.2; margin: 8px 0 12px; }
+  p, li { color: color-mix(in srgb, currentColor 75%, transparent); }
+  ol { padding-left: 1.2em; display: grid; gap: 12px; }
+  b { color: CanvasText; }
+  a.button { display: block; text-align: center; padding: 12px 16px; border-radius: 999px; background: #2f6fde; color: #fff; text-decoration: none; font-weight: 600; margin: 8px 0; }
+  .status { padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, currentColor 8%, transparent); }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <section id="steps">
+    <h1>Let this phone trust Ovra</h1>
+    <p>Once per phone, so that it opens Ovra without a warning.</p>
+    <ol id="iphone" hidden>
+      <li><a class="button" href="/ca.crt">Download Ovra's certificate</a>Tap <b>Allow</b>, then <b>Close</b>.</li>
+      <li>Open the <b>Settings</b> app, tap <b>Profile Downloaded</b> near the top, then <b>Install</b>.</li>
+      <li>In Settings, go to <b>General</b> &gt; <b>About</b> &gt; <b>Certificate Trust Settings</b> and turn on <b>Ovra phone access</b>.</li>
+      <li>Come back here.</li>
+    </ol>
+    <ol id="other" hidden>
+      <li><a class="button" href="/ca.crt">Download Ovra's certificate</a></li>
+      <li>Open <b>Settings</b>, search for <b>CA certificate</b> and install the file you downloaded.</li>
+      <li>Come back here.</li>
+    </ol>
+    <p class="status" role="status">Waiting for this phone to trust Ovra…</p>
+  </section>
+  <section id="done" hidden>
+    <h1>This phone trusts Ovra</h1>
+    <p class="status" role="status">Now scan the new code on your computer.</p>
+  </section>
+</main>
+<script src="/phone.js"></script>
+</body>
+</html>

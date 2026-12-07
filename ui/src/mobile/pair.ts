@@ -10,19 +10,62 @@ export function pairSecret(hash: string): string | null {
   return match?.[1] ?? null;
 }
 
+/** What a pasted text gives: the secret, or why it is not a pairing link here. */
+export type Pasted = { secret: string } | { problem: string };
+
 /**
- * The secret in a pasted pairing link, if it is a link to `origin`. The
- * Home Screen app on an iPhone keeps its own storage and cannot be opened
- * by the camera, so it pairs from a link the person copied.
+ * The secret in a pasted pairing link, if it is a link to `origin`. A fall
+ * back for the Home Screen app on an iPhone, which keeps its own storage
+ * and cannot be opened by the camera, when Safari's hand-off did not reach it.
  */
-export function pairLink(text: string, origin: string): string | null {
+export function pairLink(text: string, origin: string): Pasted {
   let url: URL;
   try {
     url = new URL(text.trim());
   } catch {
-    return null;
+    return { problem: "That is not a link. In the camera, press and hold the code's link and choose Copy." };
   }
-  return url.origin === origin ? pairSecret(url.hash) : null;
+  if (url.origin !== origin) {
+    return { problem: `That link is for ${url.host}, and this app opens ${new URL(origin).host}. Scan a new code.` };
+  }
+  const secret = pairSecret(url.hash);
+  return secret ? { secret } : { problem: "That link has no pairing code. Copy the link of the code itself." };
+}
+
+/**
+ * Safari on an iPhone hands the secret to the Home Screen app: iOS copies
+ * the site's cookies into the app when it is added. Same origin only,
+ * gone after 5 minutes, like the code, and taken once.
+ */
+export const HAND_OFF = "ovra_pair";
+
+export interface CookieJar {
+  get(): string;
+  set(cookie: string): void;
+}
+
+export const documentJar: CookieJar = {
+  get: () => document.cookie,
+  set: (cookie) => {
+    // biome-ignore lint/suspicious/noDocumentCookie: Safari has no Cookie Store API before iOS 18.4, and iOS copies cookies, not storage
+    document.cookie = cookie;
+  },
+};
+
+export function handOff(secret: string, jar: CookieJar = documentJar): void {
+  jar.set(`${HAND_OFF}=${secret}; Max-Age=300; Path=/; Secure; SameSite=Strict`);
+}
+
+/** The secret Safari handed off, once: it is cleared as it is read. */
+export function takeHandOff(jar: CookieJar = documentJar): string | null {
+  const found = jar
+    .get()
+    .split(";")
+    .map((c) => c.trim())
+    .find((c) => c.startsWith(`${HAND_OFF}=`));
+  if (!found) return null;
+  jar.set(`${HAND_OFF}=; Max-Age=0; Path=/; Secure; SameSite=Strict`);
+  return pairSecret(`#pair=${found.slice(HAND_OFF.length + 1)}`);
 }
 
 /** `waiting`: the key is made and `code` is what the computer should show. */

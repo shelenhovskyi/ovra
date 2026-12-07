@@ -34,7 +34,7 @@ function fake() {
             data: {
               url: `${ON.url}/#pair=s`,
               qr_svg: "<svg/>",
-              certificate_url: "http://192.168.1.20:52044/ca.crt",
+              certificate_url: "http://192.168.1.20:52044/phone",
               certificate_qr_svg: "<svg/>",
               certificate_fingerprint: "AB12 CD34",
               expires_in: 300,

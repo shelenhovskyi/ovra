@@ -17,7 +17,6 @@ import App from "./App.svelte";
 import ApprovalCard from "./ApprovalCard.svelte";
 import CoordinatorScreen from "./Coordinator.svelte";
 import { memoryStore } from "./identity";
-import { pairLink } from "./pair";
 import { Phone, utcOffset } from "./phone.svelte";
 import { pushSupport } from "./push";
 import QuestionCard from "./QuestionCard.svelte";
@@ -296,11 +295,34 @@ it("reads routes and where push works", () => {
   expect(pushSupport({ ...env, pushManager: false, appleMobile: false })).toBe("unsupported");
 });
 
-it("the Home Screen app pairs from a pasted link; Safari on an iPhone says to do that first", async () => {
+it("Safari on an iPhone hands the code to the Home Screen app, which also takes a pasted link", async () => {
   const origin = location.origin;
   const target = document.body.appendChild(document.createElement("div"));
+  let cookie = "";
+  const jar = {
+    get: () => cookie,
+    set: (c: string) => {
+      cookie = c.includes("Max-Age=0") ? "" : (c.split(";")[0] ?? "");
+    },
+  };
+  history.replaceState(null, "", "/#pair=AbCdEfGhIjKlMnOpQrStUv");
+  const safari = { standalone: false, appleMobile: true };
+  app = mount(App, { target, props: { store: memoryStore(), origin, homeScreen: safari, jar } });
+  await vi.waitFor(() => expect(target.querySelector('[data-testid="home-screen-first"]')).not.toBeNull());
+  expect(target.querySelector("#pair-link")).toBeNull();
+  expect(cookie).toBe("ovra_pair=AbCdEfGhIjKlMnOpQrStUv");
+  unmount(app);
+
+  // Added to the Home Screen: iOS copied the cookie, the app pairs with it.
   const homeScreen = { standalone: true, appleMobile: true };
-  app = mount(App, { target, props: { store: memoryStore(), origin, homeScreen } });
+  app = mount(App, { target, props: { store: memoryStore(), origin, homeScreen, jar } });
+  await vi.waitFor(() => expect(target.querySelector("#pair-title")).not.toBeNull());
+  expect(target.querySelector('[data-testid="home-screen-first"]')).toBeNull();
+  expect(cookie).toBe("");
+  unmount(app);
+
+  // Without it, a pasted link, and a reason when it is not one.
+  app = mount(App, { target, props: { store: memoryStore(), origin, homeScreen, jar } });
   await vi.waitFor(() => expect(target.querySelector("#unpaired")).not.toBeNull());
   const input = target.querySelector<HTMLInputElement>("#pair-link");
   const form = input?.form;
@@ -309,34 +331,12 @@ it("the Home Screen app pairs from a pasted link; Safari on an iPhone says to do
   input.dispatchEvent(new Event("input"));
   form.requestSubmit();
   flushSync();
-  expect(target.querySelector('[role="alert"]')?.textContent).toContain("Not a pairing link");
+  expect(target.querySelector('[role="alert"]')?.textContent).toContain("for elsewhere.example");
   input.value = `${origin}/#pair=AbCdEfGhIjKlMnOpQrStUv`;
   input.dispatchEvent(new Event("input"));
   form.requestSubmit();
   flushSync();
   expect(target.querySelector("#pair-title")).not.toBeNull();
-  expect(target.querySelector('[data-testid="home-screen-first"]')).toBeNull();
-  unmount(app);
-
-  history.replaceState(null, "", "/#pair=AbCdEfGhIjKlMnOpQrStUv");
-  const safari = { standalone: false, appleMobile: true };
-  app = mount(App, { target, props: { store: memoryStore(), origin, homeScreen: safari } });
-  await vi.waitFor(() => expect(target.querySelector('[data-testid="home-screen-first"]')).not.toBeNull());
-  expect(target.querySelector("#pair-link")).toBeNull();
-  let copied = "";
-  Object.defineProperty(navigator, "clipboard", {
-    configurable: true,
-    value: {
-      writeText: (text: string) => {
-        copied = text;
-        return Promise.resolve();
-      },
-    },
-  });
-  const copy = [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Copy link");
-  copy?.click();
-  await vi.waitFor(() => expect(target.querySelector('[role="status"]')?.textContent).toBe("Copied."));
-  expect(pairLink(copied, origin)).toBe("AbCdEfGhIjKlMnOpQrStUv");
   target.remove();
 });
 

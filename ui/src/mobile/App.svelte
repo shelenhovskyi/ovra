@@ -11,7 +11,7 @@ import Home from "./Home.svelte";
 import type { Identity, IdentityStore } from "./identity";
 import { arrive } from "./nav";
 import Pair from "./Pair.svelte";
-import { pairLink, pairSecret } from "./pair";
+import { type CookieJar, documentJar, handOff, pairLink, pairSecret, takeHandOff } from "./pair";
 import { Phone } from "./phone.svelte";
 import { homeScreen as browserHomeScreen } from "./push";
 import Review from "./Review.svelte";
@@ -28,12 +28,14 @@ let {
   openSocket = (url: string) => new WebSocket(url),
   post = fetch,
   homeScreen = browserHomeScreen(),
+  jar = documentJar,
 }: {
   store: IdentityStore;
   origin: string;
   openSocket?: (url: string) => RawSocket;
   post?: typeof fetch;
   homeScreen?: { standalone: boolean; appleMobile: boolean };
+  jar?: CookieJar;
 } = $props();
 
 let pasted = $state("");
@@ -42,11 +44,13 @@ let pasteError = $state<string | null>(null);
 function pairFromLink(event: SubmitEvent): void {
   event.preventDefault();
   const next = pairLink(pasted, origin);
-  pasteError = next ? null : "Not a pairing link for this computer. Copy the link from a new code.";
-  if (next) {
-    secret = next;
-    pasted = "";
+  if ("problem" in next) {
+    pasteError = next.problem;
+    return;
   }
+  pasteError = null;
+  secret = next.secret;
+  pasted = "";
 }
 
 let hash = $state(location.hash);
@@ -62,10 +66,17 @@ onDestroy(() => window.removeEventListener("hashchange", onHash));
 let identity = $state<Identity | null | "loading" | "gone">("loading");
 let phone = $state<Phone | null>(null);
 // Read once: the secret leaves the address bar before anything else runs,
-// and is dropped once used.
+// and is dropped once used. The Home Screen app on an iPhone takes the one
+// Safari handed off as it was added; Safari hands it off for that.
+// svelte-ignore state_referenced_locally
+const iphoneSafari = homeScreen.appleMobile && !homeScreen.standalone;
 const found = pairSecret(location.hash);
-let secret = $state(found);
+// svelte-ignore state_referenced_locally
+const handed = homeScreen.standalone ? takeHandOff(jar) : null;
+let secret = $state(found ?? handed);
 if (found) history.replaceState(null, "", `${location.pathname}#/`);
+// svelte-ignore state_referenced_locally
+if (found && iphoneSafari) handOff(found, jar);
 depth = arrive(history, depth);
 
 // The store does not change while the app runs.
@@ -97,6 +108,8 @@ async function forgotten(): Promise<void> {
 }
 
 async function paired(next: Identity): Promise<void> {
+  // A code pairs one phone: the Home Screen app must not try it again.
+  if (iphoneSafari) takeHandOff(jar);
   await store.save(next);
   secret = null;
   identity = next;
@@ -148,7 +161,7 @@ $effect(() => {
       {secret}
       {post}
       onPaired={paired}
-      homeScreenFirst={homeScreen.appleMobile && !homeScreen.standalone}
+      homeScreenFirst={iphoneSafari}
     /></div>
   {:else if identity === null || identity === "gone"}
     <section class="page center" aria-labelledby="unpaired">
@@ -156,7 +169,7 @@ $effect(() => {
       <p>On your computer, open Settings, then Phone, and choose Add a phone. Scan the code with this phone's camera.</p>
       {#if homeScreen.standalone && homeScreen.appleMobile}
         <form class="paste" onsubmit={pairFromLink}>
-          <label for="pair-link">Or paste the pairing link</label>
+          <label for="pair-link">Or paste the code's link</label>
           <input id="pair-link" type="url" bind:value={pasted} autocomplete="off" placeholder="https://" />
           <button type="submit" class="btn primary">Pair</button>
           {#if pasteError}<p role="alert">{pasteError}</p>{/if}
