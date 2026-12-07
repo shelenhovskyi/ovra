@@ -50,8 +50,37 @@ pub(crate) fn tool(name: &str, input: Value) -> ToolRequest {
         "WebSearch" => call.kind = ToolKind::Search,
         "WebFetch" => (call.kind, call.url) = (ToolKind::Fetch, text("url")),
         "Task" | "Agent" => call.kind = ToolKind::Subagent,
-        // `ToolSearch` loads tool schemas the session already has.
-        "TodoWrite" | "ToolSearch" => call.kind = ToolKind::Think,
+        // `Monitor` runs a command, checked as `Bash`'s; its WebSocket
+        // form reads a URL.
+        "Monitor" => {
+            if let Some(command) = text("command") {
+                (call.kind, call.command) = (ToolKind::Execute, Some(command));
+            } else if let Some(url) = text("url") {
+                (call.kind, call.url) = (ToolKind::Fetch, Some(url));
+            }
+        }
+        // Language servers read the file they are asked about.
+        "LSP" => {
+            call.kind = ToolKind::Read;
+            call.paths = path("file_path");
+            if call.paths.is_empty() {
+                call.paths = path("filePath");
+            }
+        }
+        // `ToolSearch` loads tool schemas the session already has; the
+        // others stop the session's own background work, list its
+        // schedules or what its MCP servers offer, or message
+        // its own subagents (the runtime refuses any other receiver
+        // first). Making or removing a schedule (`CronCreate`, `CronDelete`,
+        // `ScheduleWakeup`) and
+        // `Workflow`'s scripts stay `other`: they start work later or run
+        // code of their own.
+        "TodoWrite"
+        | "ToolSearch"
+        | "TaskStop"
+        | "CronList"
+        | "ListMcpResourcesTool"
+        | "SendMessage" => call.kind = ToolKind::Think,
         _ => {}
     }
     ToolRequest {
@@ -106,6 +135,25 @@ mod tests {
             ("TodoWrite", json!({"todos": []})),
             ("ToolSearch", json!({"query": "browser click"})),
             ("BashOutput", json!({"bash_id": "1"})),
+            (
+                "Monitor",
+                json!({"command": "tail -f log.txt", "description": "Log"}),
+            ),
+            ("Monitor", json!({"url": "wss://example.com/feed"})),
+            ("Monitor", json!({"file": "log.txt"})),
+            ("Workflow", json!({"script": "x"})),
+            (
+                "LSP",
+                json!({"operation": "goToDefinition", "filePath": "/w/a.rs"}),
+            ),
+            ("TaskStop", json!({"task_id": "b1"})),
+            (
+                "CronCreate",
+                json!({"cron": "*/5 * * * *", "prompt": "check"}),
+            ),
+            ("ListMcpResourcesTool", json!({})),
+            ("SendMessage", json!({"to": "helper", "message": "ping"})),
+            ("ListAgents", json!({})),
             ("mcp__ovra__spawn_agent", json!({"task": "x"})),
             ("mcp__github__create_issue", json!({"title": "x"})),
             // A field of the wrong type is left out, never guessed.

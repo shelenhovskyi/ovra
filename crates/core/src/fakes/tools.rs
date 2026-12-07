@@ -46,8 +46,37 @@ pub fn tool(name: &str, input: Value) -> ToolRequest {
         "WebSearch" => call.kind = ToolKind::Search,
         "WebFetch" => (call.kind, call.url) = (ToolKind::Fetch, text("url")),
         "Task" | "Agent" => call.kind = ToolKind::Subagent,
-        // `ToolSearch` loads tool schemas the session already has.
-        "TodoWrite" | "ToolSearch" => call.kind = ToolKind::Think,
+        // `Monitor` runs a command, checked as `Bash`'s; its WebSocket
+        // form reads a URL.
+        "Monitor" => {
+            if let Some(command) = text("command") {
+                (call.kind, call.command) = (ToolKind::Execute, Some(command));
+            } else if let Some(url) = text("url") {
+                (call.kind, call.url) = (ToolKind::Fetch, Some(url));
+            }
+        }
+        // Language servers read the file they are asked about.
+        "LSP" => {
+            call.kind = ToolKind::Read;
+            call.paths = path("file_path");
+            if call.paths.is_empty() {
+                call.paths = path("filePath");
+            }
+        }
+        // `ToolSearch` loads tool schemas the session already has; the
+        // others stop the session's own background work, list its
+        // schedules or what its MCP servers offer, or message
+        // its own subagents (the runtime refuses any other receiver
+        // first). Making or removing a schedule (`CronCreate`, `CronDelete`,
+        // `ScheduleWakeup`) and
+        // `Workflow`'s scripts stay `other`: they start work later or run
+        // code of their own.
+        "TodoWrite"
+        | "ToolSearch"
+        | "TaskStop"
+        | "CronList"
+        | "ListMcpResourcesTool"
+        | "SendMessage" => call.kind = ToolKind::Think,
         // An ACP agent's call, by kind, with the places it names.
         acp if acp.starts_with("acp:") => {
             call.kind =
