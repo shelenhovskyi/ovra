@@ -763,7 +763,8 @@ fn added(
     if turn_on {
         policy.saved_answers = Some(true);
     }
-    // Without a sandbox only deny and ask rules decide.
+    // Without a sandbox only deny and ask rules decide, but for pushes,
+    // whose rules count either way.
     let decided = match request.tool.as_str() {
         PUSH_TOOL => {
             let plan: PushPlan = serde_json::from_value(request.input.clone()).map_err(|_| {
@@ -1324,16 +1325,17 @@ fn push_matches(rule: &PolicyRule, target: &PushTarget<'_>, action: PolicyAction
 /// The rule "Always allow" offers for a push no rule decided, with or
 /// without a sandbox. For the worker's own branch, Ovra's agent branches
 /// on the remote (`Push(origin ovra/*)`), which lets each worker push to
-/// its own. For a protected branch or another one, the switch for that
-/// branch alone (`Push(origin main)`): the only way such a push stops
-/// asking, turned on by the person's press on the card that names it.
+/// its own. For a shared branch ([`protected_branch`] by name), the
+/// switch for that branch alone (`Push(origin main)`): the only way such a
+/// push stops asking, turned on by the person's press on the card that
+/// names it. Another branch gets none: only the person writes its rule.
 pub(crate) fn always_push(target: &PushTarget<'_>) -> Option<PolicyRule> {
     // Only a worker's own branch is `ovra/<task>/<name>`; under `ovra/`,
     // another worker's branch is refused before a card and another one
     // gets no rule, so no switch can reach Ovra's branches as a set.
     let pattern = if !target.protected && target.branch.starts_with(AGENT_BRANCHES) {
         format!("{} {AGENT_BRANCHES}*", target.remote)
-    } else if target.protected && !target.branch.starts_with(AGENT_BRANCHES) {
+    } else if target.protected && protected_branch(target.branch, None) {
         format!("{} {}", target.remote, target.branch)
     } else {
         return None;

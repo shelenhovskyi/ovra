@@ -758,3 +758,49 @@ async fn a_kept_commit_the_person_asked_for_goes_out_on_the_folders_branch() {
     assert_eq!(refused, Err(ErrorCode::Forbidden));
     assert_eq!(lock(&f.forge.pushed).len(), 1);
 }
+
+#[tokio::test]
+async fn at_auto_a_deny_rule_and_the_items_pull_request_still_hold() {
+    let f = fx_in(vec![vec![Step::Say("done")]], None).await;
+    let (_, pr) = opened(&f).await;
+    let auto = json!({"method": "agents.set_access",
+        "params": {"session": "s2", "level": "auto"}});
+    ok(&f.core, auto.clone()).await;
+    // The item's pull request: asks, and offers no rule.
+    f.wt.put(dir(), "c.rs", "three\n");
+    let before = lock(&f.forge.pushed).len();
+    let (request, _) = answered(&f, Some(&pr.branch), "deny").await;
+    assert_eq!(request.input["protected_branch"], json!(true));
+    assert_eq!(request.always, None);
+    assert_eq!(lock(&f.forge.pushed).len(), before);
+
+    let deny = json!({"method": "policy.set", "params": {"project": "p1",
+        "policy": {"rules": [{"tool": "Push", "match": "origin ovra/*", "action": "deny"}]}}});
+    ok(&f.core, deny).await;
+    ok(&f.core, auto).await;
+    let pushed = f
+        .core
+        .push_work(&caller(ToolRole::Worker), args(None))
+        .await;
+    assert_eq!(pushed.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+    assert_eq!(lock(&f.forge.pushed).len(), before);
+}
+
+#[tokio::test]
+async fn on_a_remote_machine_the_task_s_own_branch_still_asks() {
+    let f =
+        super::super::publish::tests::fx_mode("remote", vec![vec![Step::Say("done")]], None, None)
+            .await;
+    let agree = json!({"method": "agents.agree", "params": {
+        "session": "s2", "item": {"key": "push_branch"}}});
+    ok(&f.core, agree).await;
+    // Auto is refused there today; the push's own guard holds if that
+    // changes, and this line then has to change with it.
+    let auto = json!({"method": "agents.set_access",
+        "params": {"session": "s2", "level": "auto"}});
+    assert!(call(&f.core, auto).await.is_err());
+    let (request, pushed) = answered(&f, None, "deny").await;
+    assert_eq!(request.tool, "Push");
+    assert!(pushed.is_err());
+    assert!(lock(&f.forge.pushed).is_empty());
+}

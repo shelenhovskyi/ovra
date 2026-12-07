@@ -83,7 +83,9 @@ match a rule covers every push. As for other tools, `deny` wins, then
 `ask`, then `auto`. Unlike other tools' rules, an `auto` push rule counts
 with or without a sandbox (owner, 2026-12-07): Ovra builds and sends the
 push itself, never forced and never with protected files, so a sandbox
-never stood between the push and the remote.
+never stood between the push and the remote. That holds on a remote
+machine too: a rule the person wrote or added there with "Always allow"
+decides its pushes; only the level and the agreement below do not.
 
 - **The task's own branch from Auto up**: at Auto and Full access a push to
   the worker's own `ovra/<task>/<name>` goes out without a card (activity
@@ -108,10 +110,12 @@ never stood between the push and the remote.
   a wide rule never pushes new code into it without a card.
 - **What "Always allow" offers**, with or without a sandbox: for the
   worker's own branch `Push(<remote> ovra/*)`, which lets each worker push
-  to its own. For a protected branch or another branch outside `ovra/`, the
+  to its own. For a shared branch by name (`main`, `release/…`), the
   switch for that one branch, `Push(<remote> main)`: the only way a push to
   `main` stops asking, turned on by the person's press on the card that
-  names it. Never for another branch under `ovra/`. The card says it in
+  names it. Never for another branch (under `ovra/` or not), nor the
+  item's pull request: only the person can write such a rule, in
+  Settings. The card says it in
   words: "Always allow pushes to ovra/… on origin", "Always allow pushes
   to main on origin".
 - **Force push** does not exist for agents, with or without a rule.

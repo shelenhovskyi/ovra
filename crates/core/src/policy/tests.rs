@@ -1407,12 +1407,14 @@ fn always_allow_offers_ovras_branches_or_the_one_shared_branch() {
         offered("ovra/t1/w", false).as_deref(),
         Some("Push(origin ovra/*)")
     );
-    // A shared or another branch: the switch for that branch alone.
+    // A shared branch: the switch for that branch alone.
     assert_eq!(offered("main", true).as_deref(), Some("Push(origin main)"));
     assert_eq!(
-        offered("fix-login", true).as_deref(),
-        Some("Push(origin fix-login)")
+        offered("release/2", true).as_deref(),
+        Some("Push(origin release/2)")
     );
+    // Another branch: none, only the person writes its rule.
+    assert_eq!(offered("fix-login", true), None);
     // Never Ovra's branches as a set from another one of them.
     assert_eq!(offered("ovra/t1/other", true), None);
 }
