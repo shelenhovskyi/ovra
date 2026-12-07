@@ -89,3 +89,14 @@ it("reads every step as done once the task's work is kept or discarded", () => {
   unfold();
   expect([...target.querySelectorAll("li")].map((li) => li.dataset.state)).toEqual(["done", "done", "done"]);
 });
+
+it("leaves its line to the task's header: nothing shows until the header opens the list", () => {
+  app = mount(Steps, { target, props: { steps: plan, working: false, line: false } });
+  flushSync();
+  expect(target.querySelector("[data-testid=task-steps]")).toBeNull();
+  unmount(app);
+  app = mount(Steps, { target, props: { steps: plan, working: false, line: false, open: true, listId: "plan" } });
+  flushSync();
+  expect(target.querySelector("[data-testid=task-steps-fold]")).toBeNull();
+  expect(target.querySelector("ol")?.id).toBe("plan");
+});

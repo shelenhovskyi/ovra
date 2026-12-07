@@ -142,6 +142,17 @@ const stateInfo = $derived({
   needs: needsOf(needs.list, session),
 });
 const stateWord = $derived(headerState({ ...stateInfo, now: Date.now() }).word);
+/** The lead's plan (ADR 0028), read as all done once the work is kept or discarded. */
+const plan = $derived(role?.kind === "coordinator" && role.steps?.length ? role.steps : null);
+/** The step being worked on: while the task works, the header names it in place of "Working". */
+const onStep = $derived.by(() => {
+  const now = !over && stateWord === "working" ? plan?.find((step) => step.state === "now") : undefined;
+  if (!plan || !now) return null;
+  return { text: now.text, done: plan.filter((step) => step.state === "done").length, total: plan.length };
+});
+/** The plan's list, open from the header's step line or its own. */
+let stepsOpen = $state(false);
+const stepsId = $props.id();
 
 $effect(() => {
   const id = session;
@@ -333,7 +344,13 @@ function show(tab: SideTab): void {
       >
     {/snippet}
     {#snippet meta()}
-      <TaskState said={SAID_BELOW.has(waits.box.kind)} info={stateInfo} />
+      <TaskState
+        said={SAID_BELOW.has(waits.box.kind)}
+        info={stateInfo}
+        step={onStep}
+        bind:open={stepsOpen}
+        controls={`${stepsId}-steps`}
+      />
       <!-- Ovra kept it itself: Undo stands beside "Kept automatically", not only in More (DYS-1),
            and beside "Discarded", where Discard's own line says it is; while the task still works
            or asks, no word says what it would undo, and More has it. -->
@@ -371,10 +388,18 @@ function show(tab: SideTab): void {
       >
     {/snippet}
     {#snippet body()}
-      {#if role?.kind === "coordinator" && role.steps?.length}
-        <!-- The plan above the conversation, which scrolls below it on its own. -->
+      {#if plan}
+        <!-- The plan above the conversation, which scrolls below it on its own. Its ring
+             turns only where the header's does not: one turning ring on the page. -->
         <div class="planned">
-          <Steps steps={role.steps} working={isBusy(taskStatus(all))} {over} />
+          <Steps
+            steps={plan}
+            working={isBusy(taskStatus(all)) && stateWord !== "working" && stateWord !== "background"}
+            {over}
+            line={onStep === null}
+            bind:open={stepsOpen}
+            listId={`${stepsId}-steps`}
+          />
           <Conversation {task} session={info} {agent} root={folder()} {onlink} />
         </div>
       {:else}

@@ -384,3 +384,74 @@ it("puts the title on its own row and the state with Undo under it; Commit… wa
   expect(row?.querySelector("[data-testid=review-undo]")?.textContent).toBe("Undo");
   expect(document.querySelector("[data-testid=review-commit]")).toBeNull();
 });
+
+it("names the step at hand in the header while the task works: one line, one turning ring, the plan opens from it", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the export", { state: "working" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  const sessions = agentSessions(core);
+  await sessions.show("p1");
+  const steps = [
+    { text: "Find the bug", state: "now" as const },
+    { text: "Fix it", state: "next" as const },
+  ];
+  sessions.roles.set("s1", { kind: "coordinator", task: "t1", steps });
+  workspace.openTask("s1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+
+  const state = () => document.querySelector("[data-testid=task-state]");
+  expect(state()?.textContent?.replace(/\s+/g, " ")).toContain("Find the bug");
+  expect(state()?.textContent).toContain("0 of 2");
+  expect(document.querySelectorAll("[data-testid=centre] .glyph.working:not(.still)")).toHaveLength(1);
+  // Folded, the plan has no line of its own under the header.
+  expect(document.querySelector("[data-testid=task-steps]")).toBeNull();
+  const fold = state()?.querySelector<HTMLButtonElement>("[data-testid=task-steps-fold]");
+  fold?.click();
+  await settle();
+  const list = document.querySelector("[data-testid=task-steps] ol");
+  expect(list?.id).toBe(fold?.getAttribute("aria-controls"));
+  expect(document.querySelectorAll("[data-testid=centre] .glyph.working:not(.still)")).toHaveLength(1);
+
+  // Stopped, the header says so and the plan keeps its own line.
+  const lead = sessions.byId.get("s1");
+  if (!lead) throw new Error("no lead");
+  sessions.byId.set("s1", { ...lead, status: { state: "stopped" } });
+  await settle();
+  expect(state()?.textContent).not.toContain("Find the bug");
+  expect(document.querySelector("[data-testid=task-steps] [data-testid=task-steps-fold]")).not.toBeNull();
+});
+
+it("names a plan of one step in the header with nothing to open, and stills the plan's ring while no step is at hand", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the export", { state: "working" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  const sessions = agentSessions(core);
+  await sessions.show("p1");
+  sessions.roles.set("s1", { kind: "coordinator", task: "t1", steps: [{ text: "Find the bug", state: "now" }] });
+  workspace.openTask("s1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+  const state = () => document.querySelector("[data-testid=task-state]");
+  expect(state()?.textContent).toContain("Find the bug");
+  expect(state()?.textContent).not.toContain(" of ");
+  expect(document.querySelector("[data-testid=task-steps-fold]")).toBeNull();
+  expect(document.querySelector("[data-testid=task-steps]")).toBeNull();
+  const rings = () => document.querySelectorAll("[data-testid=centre] .glyph.working:not(.still)");
+  expect(rings()).toHaveLength(1);
+
+  sessions.roles.set("s1", {
+    kind: "coordinator",
+    task: "t1",
+    steps: [
+      { text: "Find the bug", state: "done" },
+      { text: "Fix it", state: "next" },
+    ],
+  });
+  await settle();
+  expect(state()?.textContent).toContain("Working");
+  expect(document.querySelector("[data-testid=task-steps] [data-testid=task-steps-fold]")).not.toBeNull();
+  expect(rings()).toHaveLength(1);
+});

@@ -4,7 +4,9 @@
 // being worked on (still while the task does not work) and a dashed ring for what
 // comes next. It stays above the conversation, which scrolls on its own.
 // A plan of more than one step folds to one line, the step at hand and how many
-// are done; a press on that line opens the whole list.
+// are done; a press on that line opens the whole list. While the task works on a
+// step, the task's header says it instead (TaskState) and opens the list from there
+// (`line` false): one line and one turning ring, not two.
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import type { Step } from "../lib/protocol";
 
@@ -12,15 +14,22 @@ let {
   steps,
   working,
   over = false,
+  line = true,
+  open = $bindable(false),
+  listId,
 }: {
   steps: readonly Step[];
   working: boolean;
   /** The task's work was kept or discarded: every step reads as done, though its lead never said so. */
   over?: boolean;
+  /** Shows the folded plan's own line; without it the list shows only while `open`. */
+  line?: boolean;
+  open?: boolean;
+  listId?: string;
 } = $props();
 
-const id = $props.id();
-let open = $state(false);
+const ownId = $props.id();
+const id = $derived(listId ?? `${ownId}-list`);
 const shown = $derived(steps.map((step) => ({ text: step.text, state: over ? ("done" as const) : step.state })));
 const done = $derived(shown.filter((step) => step.state === "done").length);
 /** The step being worked on, else the next one, else the last (all done). */
@@ -28,19 +37,21 @@ const atHand = $derived(
   shown.find((step) => step.state === "now") ?? shown.find((step) => step.state === "next") ?? shown[shown.length - 1],
 );
 const folds = $derived(shown.length > 1);
+const listed = $derived(folds ? open : line);
 </script>
 
 {#snippet glyph(state: Step["state"])}
   <StatusGlyph kind={state === "done" ? "done" : "working"} still={state === "next" || (state === "now" && !working)} />
 {/snippet}
 
+{#if (folds && line) || listed}
 <div class="steps" data-testid="task-steps">
-  {#if folds}
+  {#if folds && line}
     <button
       type="button"
       class="fold disclose"
       aria-expanded={open}
-      aria-controls={`${id}-list`}
+      aria-controls={id}
       data-testid="task-steps-fold"
       onclick={() => (open = !open)}
     >
@@ -59,8 +70,8 @@ const folds = $derived(shown.length > 1);
       {/if}
     </button>
   {/if}
-  {#if open || !folds}
-    <ol id={`${id}-list`} aria-label="Steps">
+  {#if listed}
+    <ol {id} aria-label="Steps">
       {#each shown as step, at (at)}
         <li data-state={step.state}>
           {@render glyph(step.state)}
@@ -70,6 +81,7 @@ const folds = $derived(shown.length > 1);
     </ol>
   {/if}
 </div>
+{/if}
 
 <style>
   /* On the text's line (Centre's --centre-inset), above the conversation's own scroll. */
