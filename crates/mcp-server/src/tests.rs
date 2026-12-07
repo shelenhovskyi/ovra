@@ -277,11 +277,9 @@ async fn a_coordinator_runs_a_worker_through_the_tools() {
 async fn bad_arguments_and_refusals_are_tool_errors() {
     let core = task().await;
     let boss = caller(ToolRole::Coordinator);
+    // A tool that takes no arguments leaves stray ones aside.
     let (text, error) = tool(&core, boss.clone(), "list_agents", json!({"all": true})).await;
-    assert!(
-        error && text.starts_with("invalid arguments: unknown field `all`"),
-        "{text}"
-    );
+    assert!(!error && text.contains("agents"), "{text}");
     let (text, error) = tool(&core, boss.clone(), "spawn_agent", json!({"task": "x"})).await;
     assert!(error && text.contains("missing field `name`"), "{text}");
     let skip = json!({"task": "x", "name": "w", "skip_setup": "yes"});

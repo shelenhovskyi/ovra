@@ -74,7 +74,6 @@ async fn bad_arguments_and_changes_through_db_query_are_refused() {
             "db_schema",
             json!({"db": "env:DATABASE_URL", "table": "t; drop"}),
         ),
-        ("db_list", json!({"extra": 1})),
     ] {
         let (answer, error) = tool(&core, me(), name, arguments.clone()).await;
         assert!(error, "{name} {arguments} {answer}");

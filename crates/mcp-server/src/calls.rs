@@ -17,8 +17,9 @@ use serde_json::{Value, json};
 /// `read_output` returns this many messages unless asked for another number.
 const DEFAULT_MESSAGES: usize = 50;
 
+/// The arguments of a tool that takes none: whatever an agent passes is
+/// left aside, so a stray argument never fails the call.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct Nothing {}
 
 #[derive(Deserialize)]
