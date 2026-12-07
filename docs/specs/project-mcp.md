@@ -19,6 +19,14 @@ keep one server or one tool off (claude-code#6915).
   arguments, or the URL) and which variable names it needs. Turning one on
   shows, once, what it can do: "This server runs `npx -y @x/server` inside
   the agent's sandbox. Every tool call still asks you first."
+- **Turn on all** (added 2026-12-07, owner's choice: Claude Code asks
+  once too). Once the project is trusted, the Coordinator page shows a
+  line under the trust card with every server that was never turned on,
+  what it runs or the host it reaches, and **Turn on all** / **Not now**.
+  The press turns each listed server on as its own switch would. A server
+  that changed since it was turned on is not in the line: it is still
+  turned on again one by one after a look. "Not now" hides the line for
+  that set of servers in this browser; a new server brings it back.
 - **Per tool.** Once a session started with the server, its tools are
   listed (from the session's `system/init`) with a switch each; a tool
   that is off is passed as `--disallowedTools mcp__<server>__<tool>`.
