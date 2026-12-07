@@ -101,6 +101,8 @@ struct Args {
 }
 
 fn main() -> anyhow::Result<()> {
+    // As a script worker, this process runs one agent's script.
+    ovra_code_mode::worker_if_asked();
     // Inside an agent's sandbox this process is the sandbox's helper.
     ovra_sandbox::helper_if_asked();
     // As a server pod, this process is the pod's init.
@@ -234,6 +236,7 @@ async fn serve() -> anyhow::Result<()> {
         ))
         .simulators(simulators(&args))
         .databases(Arc::new(ovra_db::PersonDatabases))
+        .code(ovra_code_mode::runner())
         .tunnels(tunnels.clone())
         .remote(remote)
         .build();

@@ -508,6 +508,7 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .extensions(Arc::new(ovra_ext_host::ExtHost::open(&data_dir)?))
         .simulators(Arc::new(ovra_simulator::XcodeSimulators::new()))
         .databases(Arc::new(ovra_db::PersonDatabases))
+        .code(ovra_code_mode::runner())
         .tunnels(tunnels.clone())
         .worktrees_dir(data_dir.join("worktrees"))
         .data_dir(data_dir.clone())
@@ -649,6 +650,8 @@ fn refuse_start(app: &tauri::AppHandle, reason: &str) {
 }
 
 fn main() {
+    // As a script worker, this process runs one agent's script.
+    ovra_code_mode::worker_if_asked();
     // Inside an agent's sandbox this process is the sandbox's helper.
     ovra_sandbox::helper_if_asked();
     // As a server pod, this process is the pod's init.

@@ -23,6 +23,7 @@ ovra-opener.workspace = true
 ovra-power.workspace = true
 ovra-ext-host.workspace = true
 ovra-simulator.workspace = true
+ovra-code-mode.workspace = true
 ovra-db.workspace = true
 ovra-tunnel.workspace = true
 ovra-pty.workspace = true
