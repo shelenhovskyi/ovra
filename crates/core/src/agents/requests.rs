@@ -1883,7 +1883,8 @@ async fn run(
     // Not for a research session, which only reads, nor a coordinator,
     // which only directs workers.
     let tasks = mode != SessionMode::Research && launch.tools != Some(ToolRole::Coordinator);
-    let person_env = person_env(ctx, core.as_ref(), &project, agent, unsandboxed && tasks).await;
+    let (person_env, key_names) =
+        person_env(ctx, core.as_ref(), &project, agent, unsandboxed && tasks).await;
     // What runs beside a task's Claude session: its own subagents and its
     // advisor, by the project's Pace (`docs/specs/coordinator-setup.md` §4).
     let helpers = match &core {
@@ -1938,12 +1939,6 @@ async fn run(
         person_env,
         helpers,
     };
-    let key_names: Vec<String> = spec
-        .person_env
-        .keys
-        .iter()
-        .map(|(name, _)| name.clone())
-        .collect();
     // A side question branches from what this run started with, in the
     // sandbox: it only answers.
     let base = AgentSpec {
@@ -2001,7 +1996,7 @@ pub(super) async fn person_env(
     project: &ProjectId,
     agent: AgentKind,
     unsandboxed: bool,
-) -> crate::services::PersonEnv {
+) -> (crate::services::PersonEnv, Vec<KeyVariable>) {
     let switches = ctx
         .projects
         .agent_settings()
@@ -2016,23 +2011,28 @@ pub(super) async fn person_env(
         keys: Vec::new(),
     };
     let Some(core) = core.filter(|_| unsandboxed && agent == AgentKind::Claude) else {
-        return env;
+        return (env, Vec::new());
     };
+    let mut names = Vec::new();
     if !switches.keys_proxy_only {
-        env.keys = key_variables(core, project).await;
+        for (name, value) in key_variables(core, project).await {
+            env.keys.push((name.variable.clone(), value));
+            names.push(name);
+        }
     }
-    env
+    (env, names)
 }
 
 /// The project's keys as their variables, as a Claude session without a
 /// sandbox gets them (`docs/specs/person-env.md`): not a key the person
 /// turned off, a simulator password, or any key while "Keys only through
 /// the proxy" is on (or the settings cannot be read). Its commands that
-/// run outside the sandbox (`run_long`) get the same.
+/// run outside the sandbox (`run_long`) get those of them its agent got
+/// (`Session::key_names`).
 pub(crate) async fn key_variables(
     core: &crate::Core,
     project: &ProjectId,
-) -> Vec<(String, crate::protocol::secrets::SecretValue)> {
+) -> Vec<(KeyVariable, crate::protocol::secrets::SecretValue)> {
     let store = core.project_store();
     let proxy_only = store
         .agent_settings()
@@ -2062,10 +2062,21 @@ pub(crate) async fn key_variables(
         let store = secrets.clone();
         let (project, name) = (project.clone(), secret.name.clone());
         if let Ok(value) = crate::secrets::blocking(move || store.value(&project, &name)).await {
-            keys.push((variable, value));
+            let name = KeyVariable {
+                key: secret.name,
+                variable,
+            };
+            keys.push((name, value));
         }
     }
     keys
+}
+
+/// A key a session gets as a variable: the key's name and the variable's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct KeyVariable {
+    pub(crate) key: String,
+    pub(crate) variable: String,
 }
 
 /// A session outside the project root (a worker's worktree) loads the

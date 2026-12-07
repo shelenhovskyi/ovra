@@ -179,9 +179,9 @@ struct Session {
     /// What this run's agent was started with, without its first message:
     /// a side question branches from it (`docs/specs/side-questions.md`).
     spec: Option<AgentSpec>,
-    /// The variables this run's agent got a key as (no values): its own
+    /// The keys this run's agent got as variables (no values): its own
     /// commands outside the sandbox get those keys only.
-    key_names: Vec<String>,
+    key_names: Vec<requests::KeyVariable>,
     /// Set while a side question is answered; a stop wakes it, which ends
     /// the question and its process.
     aside: Option<Arc<tokio::sync::Notify>>,
@@ -915,10 +915,10 @@ impl SessionView<'_> {
         self.session.spec.clone()
     }
     /// The variables this run's agent got a key as ([`Session::key_names`]).
-    pub(crate) fn key_names(&self) -> Vec<String> {
+    pub(crate) fn key_names(&self) -> Vec<requests::KeyVariable> {
         self.session.key_names.clone()
     }
-    pub(crate) fn set_spec(&mut self, spec: AgentSpec, key_names: Vec<String>) {
+    pub(crate) fn set_spec(&mut self, spec: AgentSpec, key_names: Vec<requests::KeyVariable>) {
         self.session.spec = Some(spec);
         self.session.key_names = key_names;
         // A new run reports its permission mode again.

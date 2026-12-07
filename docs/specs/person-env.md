@@ -61,7 +61,7 @@ The session's own commands that run outside the sandbox (a long run,
 an agent terminal, the debugger) get the keys its agent got as variables,
 and only those (owner, 2026-12-07): the names are kept with the session
 when it starts, the values read again for each command, so a key turned
-off since is left out. A session whose agent got none (in a sandbox, or
+off since, or one added or rebound since, is left out. A session whose agent got none (in a sandbox, or
 with its commands contained) gives none to a command the person lets out
 of the sandbox. In a sandbox they go through the netproxy as the agent's
 do.

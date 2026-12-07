@@ -334,7 +334,7 @@ impl Core {
                 .await
                 .into_iter()
                 .filter(|(name, _)| key_names.contains(name))
-                .map(|(name, value)| (name.into(), Some(value.expose().into())))
+                .map(|(name, value)| (name.variable.into(), Some(value.expose().into())))
                 .collect()
         };
         let line = CommandLine {

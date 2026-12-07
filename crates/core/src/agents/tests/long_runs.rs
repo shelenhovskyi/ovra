@@ -305,6 +305,56 @@ async fn a_key_turned_off_after_the_start_is_left_out() {
 }
 
 #[tokio::test]
+async fn a_key_added_or_rebound_after_the_start_is_not_its_commands() {
+    use crate::protocol::secrets::{SecretInfo, SecretValue};
+    use crate::services::Secrets;
+    let secrets = keys();
+    let fx = fx_keys(false, None, vec![vec![]], Some(secrets.clone()), false).await;
+    let p1 = crate::protocol::projects::ProjectId("p1".into());
+    let key = |name: &str, variable: &str| SecretInfo {
+        simulator: false,
+        name: name.into(),
+        host: "registry.npmjs.org".into(),
+        header: "Authorization".into(),
+        prefix: "Bearer ".into(),
+        variable: Some(variable.into()),
+    };
+    for (info, value) in [
+        // A new key, and another key now named by the agent's variable.
+        (key("npm", "NPM_TOKEN"), "npm_value"),
+        (key("other", "GH_TOKEN"), "other_value"),
+    ] {
+        secrets
+            .set(&p1, info, SecretValue::new(value))
+            .unwrap_or_else(|e| panic!("{e}"));
+    }
+    run_long(&fx.core, "allow")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let (_, line, _) = started(&fx).remove(0);
+    assert_eq!(line.env, [("GH_TOKEN".into(), Some("ghp_value".into()))]);
+}
+
+#[tokio::test]
+async fn a_contained_sessions_command_let_out_of_the_sandbox_gets_no_keys() {
+    // Full access with a working sandbox: the agent runs outside it, its
+    // commands in, and it got no key as a variable.
+    let fx = fx_keys(false, Some("full_access"), vec![vec![]], Some(keys()), true).await;
+    // A rule makes this command ask; the person lets it run outside.
+    add_rule(
+        &fx.core,
+        json!({"tool": "Bash", "match": "xcodebuild", "action": "ask"}),
+    )
+    .await;
+    run_long(&fx.core, "allow")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let (_, line, _) = started(&fx).remove(0);
+    let wrapped = fx.sandbox.wrapped.lock().map(|w| w.len()).unwrap_or(1);
+    assert_eq!((line.env, wrapped), (Vec::new(), 0));
+}
+
+#[tokio::test]
 async fn a_command_outside_the_sandbox_gets_no_key_its_agent_did_not() {
     let fx = fx_keys(false, None, vec![vec![]], Some(keys()), false).await;
     // As if its agent had started without keys (in a sandbox, or with its
