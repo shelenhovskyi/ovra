@@ -1226,6 +1226,61 @@ fn a_grant_never_reaches_keys_ovras_data_or_what_runs_as_the_person() {
 }
 
 #[test]
+fn a_grant_through_a_link_the_task_or_its_repository_made_is_refused() {
+    // The person agrees to "Read <copy>/assets"; a link there would give
+    // the task another project instead.
+    let root = Root::new("grant-link");
+    let setup = root.setup("/usr/bin");
+    let project = root.dir("project");
+    let main = root.dir("main");
+    let other = root.dir("home/code/other-client");
+    root.dir("home/code/mine/assets");
+    let out = root.dir("srv/out");
+    std::os::unix::fs::symlink(&other, project.join("assets")).unwrap();
+    std::os::unix::fs::symlink(&other, main.join("assets")).unwrap();
+    std::os::unix::fs::symlink(&other, out.join("more")).unwrap();
+    let layer = root.dir("data/sandbox-caches/p1");
+    std::os::unix::fs::symlink(&other, layer.join("npm")).unwrap();
+    let transcripts = root.dir("home/.claude/projects/key");
+    std::os::unix::fs::symlink(&other, transcripts.join("assets")).unwrap();
+    std::os::unix::fs::symlink(root.0.join("home/code"), project.join("code")).unwrap();
+    // The person's own link elsewhere is theirs.
+    std::os::unix::fs::symlink(root.0.join("home/code/mine"), root.0.join("home/mine")).unwrap();
+    let with_main = |mut given: SandboxProfile| {
+        given.work_env = Some(WorkEnv {
+            port: 4000,
+            worktree_root: project.clone(),
+            main_root: main.clone(),
+        });
+        given
+    };
+    for path in [
+        project.join("assets"),
+        project.join("code/other-client"),
+        main.join("assets"),
+        layer.join("npm"),
+        transcripts.join("assets"),
+    ] {
+        let mut given = with_main(profile(&project));
+        given.grants = vec![grant(&path, false)];
+        let refused = Plan::new(&setup, &given).err().map(|e| e.to_string());
+        assert!(
+            refused.as_deref().is_some_and(|e| e.contains("is a link")),
+            "{}: {refused:?}",
+            path.display()
+        );
+    }
+    // A link in a written grant of the same task.
+    let mut given = profile(&project);
+    given.grants = vec![grant(&out, true), grant(&out.join("more"), false)];
+    let refused = Plan::new(&setup, &given).err().map(|e| e.to_string());
+    assert!(refused.is_some_and(|e| e.contains("is a link")));
+    let mut given = with_main(profile(&project));
+    given.grants = vec![grant(&root.0.join("home/mine/assets"), false)];
+    assert!(Plan::new(&setup, &given).is_ok());
+}
+
+#[test]
 fn a_grant_not_made_yet_gives_nothing_and_fails_no_command() {
     let root = Root::new("grant-missing");
     let setup = root.setup("/usr/bin");

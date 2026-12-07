@@ -168,6 +168,16 @@ writes those words, so they only propose:
   in or holding a git repository (its hooks would run as the person); in
   it task copies and protected names stay read-only. Windows refuses
   grants until it contains commands.
+- A grant the person read as one folder never leads to another: Linux
+  refuses a grant whose path goes through a link made in the task's own
+  folders (work dir, copies of linked repositories, the main checkout,
+  written folders and grants), so neither the agent nor a repository can
+  point "Read <copy>/assets" at another project, before the agreement or
+  after it. The person's own links elsewhere still work. Open: macOS and
+  Windows follow such a link (platform tasks); the check runs when a
+  command starts, so another command of the task could swap a folder in
+  its own folders for a link before bubblewrap binds it (binding by
+  descriptor would close that).
 - Open: a written grant is walked on each command (at most 50,000 entries
   on macOS, the work dir's limit on Linux), and a refusal then reaches
   only the agent; checking once at grant time needs the home folder in

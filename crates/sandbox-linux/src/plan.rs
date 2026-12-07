@@ -1186,6 +1186,29 @@ fn granted(setup: &Setup, home: &Path, profile: &SandboxProfile) -> Result<Vec<(
     };
     let keys = places(&KEYS_IN_HOME);
     let runs = places(&RUNS_AS_PERSON_IN_HOME);
+    // Where agents or the repository make links: a link there would
+    // turn a grant the person read as "this folder" into another one.
+    // Ovra's data holds other copies and the private cache layers.
+    let made_here: Vec<PathBuf> = [&profile.work_dir, &setup.data_dir]
+        .into_iter()
+        .chain(&profile.more_work_dirs)
+        .chain(&profile.write)
+        .chain(
+            profile
+                .work_env
+                .iter()
+                .flat_map(|e| [&e.worktree_root, &e.main_root]),
+        )
+        .cloned()
+        .chain(
+            profile
+                .grants
+                .iter()
+                .filter(|g| g.write)
+                .map(|g| PathBuf::from(&g.path)),
+        )
+        .filter_map(|p| real(&p).ok())
+        .collect();
     let mut out = Vec::new();
     for grant in &profile.grants {
         // A folder not made yet gives nothing: no command of the task
@@ -1201,6 +1224,19 @@ fn granted(setup: &Setup, home: &Path, profile: &SandboxProfile) -> Result<Vec<(
                 path.display()
             )))
         };
+        // An agent writes its own transcripts in its state folder too.
+        let made = |parent: &Path| {
+            made_here.iter().any(|place| parent.starts_with(place))
+                || holds_agent_state(parent, home)
+        };
+        if let Some(link) = link_made_in(given, made) {
+            return Err(invalid(format!(
+                "the sandbox does not give a task {}: {} is a link the task or its repository made; name the folder it leads to ({})",
+                given.display(),
+                link.display(),
+                path.display()
+            )));
+        }
         if home.starts_with(&path) || meets(&path, &data) {
             return refuse("it holds the home folder or Ovra's data");
         }
@@ -1218,6 +1254,16 @@ fn granted(setup: &Setup, home: &Path, profile: &SandboxProfile) -> Result<Vec<(
         out.push((path, grant.write));
     }
     Ok(out)
+}
+
+/// The first link on the way to `given` (it or a folder above it) whose
+/// folder (a real path) is one where `made` says agents make links.
+fn link_made_in(given: &Path, made: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    given.ancestors().find_map(|step| {
+        let link = fs::symlink_metadata(step).is_ok_and(|m| m.file_type().is_symlink());
+        let parent = step.parent().and_then(|p| real(p).ok())?;
+        (link && made(&parent)).then(|| step.to_path_buf())
+    })
 }
 
 /// What stays read-only in a written grant `dir`: other projects' task
