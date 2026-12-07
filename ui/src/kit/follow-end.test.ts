@@ -48,6 +48,47 @@ it("stops following at the first move up, before the scroll lands, and again onc
   f.destroy();
 });
 
+// Under load a scroll lands a frame before its event: text that comes in between must not leave
+// the person, back at the end, unfollowed with the end moving away under them.
+it("a move down to the end follows again though text came between the scroll and its event", () => {
+  const { box, content, scrollTo } = scroller(1000);
+  const f = followEnd(box);
+  f.toEnd();
+  box.dispatchEvent(new WheelEvent("wheel", { deltaY: -30 }));
+  scrollTo(870);
+  expect(f.following).toBe(false);
+
+  // Down to the end; a line comes and is kept before the scroll event.
+  box.dispatchEvent(new WheelEvent("wheel", { deltaY: 100000 }));
+  box.scrollTop = 900;
+  content.height = 1040;
+  f.keep();
+  expect(f.following).toBe(true);
+  expect(box.scrollTop).toBe(940);
+
+  // The same with the event first, before the line is kept.
+  box.dispatchEvent(new WheelEvent("wheel", { deltaY: -30 }));
+  scrollTo(910);
+  expect(f.following).toBe(false);
+  box.dispatchEvent(new KeyboardEvent("keydown", { key: "End" }));
+  box.scrollTop = 940;
+  content.height = 1080;
+  box.dispatchEvent(new Event("scroll"));
+  expect(f.following).toBe(true);
+  expect(box.scrollTop).toBe(980);
+
+  // A move down that stops short of the end stays where it is.
+  box.dispatchEvent(new WheelEvent("wheel", { deltaY: -300 }));
+  scrollTo(600);
+  box.dispatchEvent(new WheelEvent("wheel", { deltaY: 100 }));
+  scrollTo(700);
+  content.height = 1120;
+  f.keep();
+  expect(f.following).toBe(false);
+  expect(box.scrollTop).toBe(700);
+  f.destroy();
+});
+
 /** A press at `x` px from the scroller's left edge (its bar starts at 100). */
 function press(x: number): Event {
   const event = new Event("pointerdown");
