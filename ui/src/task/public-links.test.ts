@@ -56,3 +56,26 @@ it("shows each server's link and stops it on the person's press", async () => {
   expect(links.of("srv1")).toBeUndefined();
   stop();
 });
+
+it("drops a link that closed meanwhile without an error, and says another failure in the core's words", async () => {
+  const { CoreError } = await import("../lib/transport");
+  let code = "not_found";
+  const transport = {
+    call: async (request: Request) => {
+      if (request.method === "tunnels.list") return { type: "tunnels.list", data: [link("t1", "srv1")] };
+      throw new CoreError({
+        code,
+        message: code === "not_found" ? "no such public link" : "cloudflared did not stop",
+      } as never);
+    },
+  };
+  const links = new PublicLinks(transport as never, "p1");
+  await links.load();
+  await links.stop(link("t1", "srv1"));
+  expect(links.of("srv1")).toBeUndefined();
+  expect(links.error).toBeNull();
+  code = "internal";
+  await links.load();
+  await links.stop(link("t1", "srv1"));
+  expect(links.error).toBe("cloudflared did not stop");
+});

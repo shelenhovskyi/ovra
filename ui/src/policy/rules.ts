@@ -17,6 +17,7 @@ export const KNOWN_TOOLS = [
   "WebSearch",
   "Push",
   "StartTask",
+  "PublicLink",
   ...FOLDER_TOOLS,
 ];
 
@@ -95,6 +96,8 @@ export function matchHint(tool: string): string {
     return "A remote and a branch, such as origin fix-login, or origin ovra/*. A rule ending in /* or without a match lets each worker push to its own branch only; any other branch, and shared ones such as main, are pushed to without asking only by an Auto rule that names them exactly.";
   if (name === "StartTask")
     return "Another project's folder, by its full path. Auto lets this project's agents start tasks there without asking; each task still works in its own copy and waits for your Keep.";
+  if (name === "PublicLink")
+    return "Takes no match: the rule covers every server of the project. Auto lets agents open public links without asking; anyone with a link reaches its server until it closes.";
   if (FOLDER_TOOLS.includes(name))
     return "A folder outside the project, by its full path. Settings > Safety > Folders sets these for you.";
   if (name !== "") return `${name} takes no match: the rule covers every call.`;

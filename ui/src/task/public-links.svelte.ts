@@ -3,7 +3,7 @@
 // person stops them here.
 
 import type { ProjectId, TunnelInfo } from "../lib/protocol";
-import type { Transport } from "../lib/transport";
+import { CoreError, type Transport } from "../lib/transport";
 
 export class PublicLinks {
   list = $state<TunnelInfo[]>([]);
@@ -34,7 +34,9 @@ export class PublicLinks {
       await this.transport.call({ method: "tunnels.close", params: { project: this.project, id: link.id } });
       this.list = this.list.filter((t) => t.id !== link.id);
     } catch (err) {
-      this.error = err instanceof Error ? err.message : String(err);
+      // Closed meanwhile (its server stopped): the line just goes.
+      if (err instanceof CoreError && err.code === "not_found") this.list = this.list.filter((t) => t.id !== link.id);
+      else this.error = err instanceof CoreError ? err.error.message : err instanceof Error ? err.message : String(err);
     }
   }
 

@@ -84,6 +84,9 @@ describe("policy rules", () => {
       /^One host.*Deny and Ask also cover its subdomains.*Auto covers that host only\. With a deny rule present, URLs Ovra cannot read, including private addresses.*, are denied too\.$/,
     );
     expect(matchHint("Grep")).toBe("Grep takes no match: the rule covers every call.");
+    expect(matchHint("publiclink")).toMatch(
+      /^Takes no match: the rule covers every server of the project\. Auto lets agents open public links/,
+    );
     expect(matchHint("")).toBe("Pick a tool to see what it matches.");
   });
 
