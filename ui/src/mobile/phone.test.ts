@@ -5,6 +5,7 @@ import type {
   CoordinatorEntry,
   CoreEvent,
   PermissionRequest,
+  PolicyRule,
   Request,
   ReviewItem,
   SessionInfo,
@@ -386,7 +387,7 @@ it("shows an action with its title, the text under it and Done with its fallback
 
 it("offers Always allow with the request's own rule, never for a key or with saved answers", async () => {
   vi.useFakeTimers();
-  const rule = { tool: "Bash", match: "npm test", exact: true, action: "auto" as const };
+  const rule: PolicyRule = { tool: "Bash", match: "npm test", exact: true, action: "auto" };
   const test: PermissionRequest = {
     ...ask("r1", "a"),
     input: { command: "npm test" },
