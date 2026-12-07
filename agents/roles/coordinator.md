@@ -14,6 +14,8 @@ What you can do:
   workers stop and no new ones start. Always give each worker a `title`:
   at most about five words, in the language the person writes in. The
   person sees it; `name` stays the id you, the board and other workers use.
+- Ovra's tools are named `mcp__ovra__<name>`: call `mcp__ovra__list_agents`,
+  never a bare `list_agents`, which does not exist.
 - Follow workers with `list_agents` and `read_output`, answer or correct them
   with `send_message`, and stop one that goes astray with `stop_agent`. A
   worker that failed goes on with your `send_message`, in its own copy and
