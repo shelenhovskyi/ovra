@@ -29,6 +29,7 @@ mod lead;
 pub(crate) mod lists;
 pub(crate) mod looks;
 mod merge;
+mod other_tasks;
 mod overlap;
 mod pace;
 mod plan;
@@ -61,6 +62,7 @@ pub(crate) use board::{ask_for_folder, ask_once, claimed_write, person_asked, ta
 pub use elsewhere::Started;
 pub use ide::{OUTPUT_CHARS, Output, OutputQuery, Pick, ReviewGit, WorkerState};
 pub use merge::{MergeArgs, MergeDone};
+pub use other_tasks::{OtherTask, OtherTasks};
 pub(crate) use policy::{IDE_TOOL_PREFIX, decide};
 pub use push::{PushArgs, Pushed};
 pub(crate) use repos::{led_copies, linked, linked_projects, refuse_linked};
@@ -189,6 +191,9 @@ struct State {
     /// Sessions a restart cut off that wait for a place to go on, oldest
     /// first ([`restart`]); not saved: they stay cut off on disk.
     go_on: Vec<SessionId>,
+    /// Messages each session sent to each other task (`message_task`,
+    /// [`other_tasks`]); not saved.
+    task_messages: BTreeMap<(SessionId, SessionId), u32>,
 }
 
 impl Orchestration {

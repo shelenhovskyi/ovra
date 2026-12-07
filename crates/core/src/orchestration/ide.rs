@@ -525,7 +525,7 @@ fn worker_busy(core: &crate::Core, session: &SessionId) -> bool {
 }
 
 /// The part of `transcript` that `query` asks for.
-fn window(transcript: &[AgentMessage], query: &OutputQuery) -> Output {
+pub(super) fn window(transcript: &[AgentMessage], query: &OutputQuery) -> Output {
     let total = transcript.len();
     let kept = |m: &AgentMessage| !query.text_only || is_text(m);
     let start = match query.tail {

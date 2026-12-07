@@ -4,6 +4,10 @@
     "about": "Run this task's workers: start, follow, message, stop; show the plan; keep or discard their work."
   },
   {
+    "name": "tasks",
+    "about": "This project's other tasks: list them, read a task's conversation, write to its lead."
+  },
+  {
     "name": "board",
     "about": "Task board: claim files, ask and answer questions, leave notes, put work up for review."
   },

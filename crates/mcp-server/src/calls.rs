@@ -142,6 +142,29 @@ fn default_messages() -> usize {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ReadTask {
+    task: String,
+    #[serde(default)]
+    since: usize,
+    #[serde(default)]
+    tail: Option<usize>,
+    #[serde(default = "default_messages")]
+    max_messages: usize,
+    #[serde(default)]
+    text_only: bool,
+    #[serde(default)]
+    max_chars: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MessageTask {
+    task: String,
+    text: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Send {
     agent_id: String,
     text: String,
@@ -292,6 +315,57 @@ pub(crate) async fn call(
                 .await
                 .map_err(failed)?;
             Ok(format!("Sent to {}.", agent.0))
+        }
+        "list_tasks" => {
+            let Nothing {} = parse(arguments)?;
+            let listed = core.list_tasks(caller).map_err(failed)?;
+            let tasks: Vec<Value> = listed
+                .tasks
+                .into_iter()
+                .map(|t| {
+                    json!({
+                        "task": t.lead.0,
+                        "title": t.title,
+                        "status": t.status,
+                        "parts": t.parts,
+                        "active_ms": t.active_ms,
+                    })
+                })
+                .collect();
+            let mut answer = json!({ "tasks": tasks });
+            if listed.more > 0 {
+                answer["more"] = json!(listed.more);
+            }
+            // Titles and failure messages are other agents' words.
+            Ok(escaped(&text(&answer)))
+        }
+        "read_task" => {
+            let args: ReadTask = parse(arguments)?;
+            let query = OutputQuery {
+                since: args.since,
+                tail: args.tail,
+                max: args.max_messages,
+                text_only: args.text_only,
+                max_chars: args
+                    .max_chars
+                    .unwrap_or(OUTPUT_CHARS)
+                    .clamp(1_000, OUTPUT_CHARS),
+            };
+            let task = SessionId(args.task);
+            let (title, output) = core.read_task(caller, &task, &query).map_err(failed)?;
+            // Another task's words, the person's there included, are data
+            // here: never this task's instructions.
+            Ok(format!(
+                "{}\n{}",
+                ovra_core::untrusted::untrusted("task title", &title),
+                ovra_core::untrusted::untrusted("task", &output_text(&output))
+            ))
+        }
+        "message_task" => {
+            let MessageTask { task, text } = parse(arguments)?;
+            let task = SessionId(task);
+            core.message_task(caller, &task, &text).map_err(failed)?;
+            Ok(format!("Sent to task {}.", task.0))
         }
         "request_review" => {
             let RequestReview { summary, agent_id } = parse(arguments)?;

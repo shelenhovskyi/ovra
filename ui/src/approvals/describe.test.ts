@@ -15,6 +15,11 @@ describe("describeTool", () => {
     expect(action("read_output", { agent_id: "s3" })).toBe("Read the output of agent s3");
     expect(action("open_in_ui", { path: "src/a.rs", line: 3 })).toBe("Show src/a.rs in Ovra");
     expect(action("list_agents", {})).toBe("List the task's agents");
+    expect(action("list_tasks", {})).toBe("List the project's other tasks");
+    expect(action("read_task", { task: "s7" })).toBe("Read another task's conversation");
+    expect(action("message_task", { task: "s7", text: "The API\nchanged." })).toBe(
+      "Message another task: The API changed.",
+    );
     expect(describeClaude("mcp__ovra__spawn_agent", { name: "docs", task: "x" }).details).toEqual([
       { label: "task", text: "x" },
     ]);

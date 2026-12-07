@@ -18,7 +18,7 @@ pub use filter::{MAX_FILTER, filter_script};
 /// Tools a script never calls: they wait for the person (or may ask them
 /// each time), steer the task, or run code themselves. The agent calls
 /// them directly. Reading a database asks once per database, then not.
-const NOT_FROM_CODE: [&str; 21] = [
+const NOT_FROM_CODE: [&str; 22] = [
     "ask",
     "answer",
     "push",
@@ -30,6 +30,7 @@ const NOT_FROM_CODE: [&str; 21] = [
     "spawn_agent",
     "stop_agent",
     "send_message",
+    "message_task",
     "settle_review",
     "set_steps",
     "ext_try",

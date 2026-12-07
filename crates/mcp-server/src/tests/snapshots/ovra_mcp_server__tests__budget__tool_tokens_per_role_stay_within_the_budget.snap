@@ -2,14 +2,15 @@
 source: crates/mcp-server/src/tests/budget.rs
 expression: table
 ---
-lead: instructions 248
+lead: instructions 281
   lead: tools 7, at start 1625, on search 416
+  tasks: tools 3, at start 25, on search 631
   board: tools 7, at start 252, on search 1925
   ovra: tools 5, at start 47, on search 2602
   servers: tools 5, at start 42, on search 748
   browser: tools 31, at start 292, on search 6375
   logs: tools 1, at start 8, on search 345
-  total at start 2514, all 14479
+  total at start 2572, all 15143
 worker: instructions 545
   board: tools 7, at start 252, on search 1925
   ovra: tools 5, at start 47, on search 2602

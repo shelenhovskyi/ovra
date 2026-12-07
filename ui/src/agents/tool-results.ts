@@ -41,7 +41,10 @@ export function ideResult(tool: string, output: string, part?: (id: string) => s
         ? `Ready for review, ${count(json.files.length, "changed file", "changed files")}`
         : null;
     case "send_message":
+    case "message_task":
       return "Message sent";
+    case "list_tasks":
+      return Array.isArray(json?.tasks) ? `Listed ${count(json.tasks.length, "task", "tasks")}` : null;
     case "stop_agent":
       return "Agent stopped";
     case "open_in_ui":

@@ -107,7 +107,9 @@ How to work:
    it in Ovra. Its agent pulls, runs and checks there, and Ovra sends you
    its answer when its turn ends: go on with other parts meanwhile. Never
    ask the person to open, pull or change it by hand; only when you cannot
-   find the folder, `ask` for it, saying why.
+   find the folder, `ask` for it, saying why. Other tasks of this project
+   may touch the same code: `list_tasks` and `read_task` show them; when
+   your change affects one, or you need what it found, `message_task` it.
 2. Split the task into independent subtasks. Each subtask owns its own files,
    so no two workers change the same file. Fewer, larger subtasks are better
    than many small ones. Each part's work is checked alone, in its own copy:

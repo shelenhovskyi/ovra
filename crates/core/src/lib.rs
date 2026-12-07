@@ -59,8 +59,8 @@ pub use crate::companion::desktop_only;
 pub use crate::context::names_secret;
 pub use crate::core::{Client, Core, CoreBuilder};
 pub use crate::orchestration::{
-    MergeArgs, MergeDone, OUTPUT_CHARS, Output, OutputQuery, Pick, PushArgs, Pushed, ReviewGit,
-    Settle, Started, WorkerState,
+    MergeArgs, MergeDone, OUTPUT_CHARS, OtherTask, OtherTasks, Output, OutputQuery, Pick, PushArgs,
+    Pushed, ReviewGit, Settle, Started, WorkerState,
 };
 pub use crate::simulator::look::{AgentElement, AgentTree, Finding};
 pub use crate::simulator::{AgentInput, AgentSimulators, SimOwner};

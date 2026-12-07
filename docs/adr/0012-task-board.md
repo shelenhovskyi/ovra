@@ -48,3 +48,11 @@ coordinator.
   the board instead of relaying.
 - Claude Code's own agent teams stay unused: they do not run with
   `claude -p` (ADR 0006).
+
+## Amendment (2026-12-07)
+
+Still no board across tasks, but a task's lead now lists, reads and writes
+to the project's other tasks with `list_tasks`, `read_task` and
+`message_task` (`docs/specs/other-tasks.md`, owner's choice). A message is
+an Ovra note in the receiving lead's conversation, visible in both tasks;
+Claude's own messaging between sessions is refused for Ovra's agents.

@@ -261,6 +261,9 @@ const IDE_TOOLS = new Set([
   "request_review",
   "open_in_ui",
   "start_task",
+  "list_tasks",
+  "read_task",
+  "message_task",
 ]);
 
 /** Whether `tool` is one of Ovra's own tools, by its exact name. */
@@ -302,6 +305,14 @@ function describeIdeTool(name: string, input: unknown, part?: (id: string) => st
     case "start_task": {
       const project = str(input, "project");
       return `Start a task in ${project ?? "another project"}`;
+    }
+    case "list_tasks":
+      return "List the project's other tasks";
+    case "read_task":
+      return "Read another task's conversation";
+    case "message_task": {
+      const text = str(input, "text");
+      return `Message another task${text ? `: ${oneLine(text)}` : ""}`;
     }
     case "open_in_ui": {
       const target = str(input, "path") ?? (agent ? worker : str(input, "review_id") ? "a review" : "something");

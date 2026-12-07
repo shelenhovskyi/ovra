@@ -39,6 +39,13 @@ describe("rowOf", () => {
       null,
       true,
     ]);
+    // A message to another task is not routine: the person sees it in both tasks.
+    expect(said(call("mcp__ovra__message_task", { task: "s7", text: "API changed" }))).toEqual([
+      "Sent a message to another task",
+      null,
+      "API changed",
+      false,
+    ]);
     expect(said(call("mcp__ovra__claim", { paths: ["a.js"] }))[3]).toBe(true);
     expect(said(call("mcp__other__thing", { query: "x" }))).toEqual(["Used other: thing", "x", null, false]);
   });

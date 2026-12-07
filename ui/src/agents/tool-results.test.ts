@@ -8,6 +8,8 @@ describe("ideResult", () => {
       "Ready for review, 1 changed file",
     );
     expect(ideResult("mcp__ovra__send_message", "Sent to s2.")).toBe("Message sent");
+    expect(ideResult("mcp__ovra__message_task", "Sent to task s7.")).toBe("Message sent");
+    expect(ideResult("mcp__ovra__list_tasks", '{"tasks":[{}]}')).toBe("Listed 1 task");
     // An answer it does not know, or another tool's, keeps the raw fold.
     expect(ideResult("mcp__ovra__spawn_agent", "not json")).toBeNull();
     expect(ideResult("Bash", '{"agents":[]}')).toBeNull();
