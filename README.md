@@ -59,7 +59,7 @@ think.
   simulator on a Mac with Xcode (tap and type, logs, crash reports,
   device settings, Instruments profiles, and Xcode's own tools). A part
   can chain these tools in one short Python script and get back only the
-  summary (on Linux for now); each call is checked and logged as if made
+  summary; each call is checked and logged as if made
   on its own.
 - **A light IDE beside it.** The side panel holds Changes, Files with an
   editor and language servers, Terminal, Preview (Follow shows where the

@@ -90,12 +90,13 @@ with no file access, no TCP and its scopes (where the kernel has them),
 and a seccomp filter that refuses new programs, new processes, sockets,
 reaching other processes and kernel surfaces such as `bpf` and
 `io_uring`; files are refused by seccomp too, so a kernel without
-Landlock still opens none. On macOS and Windows the containment would
-rest on the interpreter and the separate process only, so `run_code`
-answers there that running code is not available, until the owner
-decides whether that is enough or the worker gets the OS's own
-confinement (Seatbelt, a restricted token). The worker is only ever
-Ovra's own binary: without its path, scripts are refused too.
+Landlock still opens none. On macOS and Windows the containment rests on
+the interpreter and the separate process only (owner 2026-12-07:
+"enable everywhere"): Monty has no file, network, environment, import or
+process calls, each tool call is decided like a direct one, and a crash
+ends only the worker. The OS's own confinement there (Seatbelt, a
+restricted token) can come later. The worker is only ever Ovra's own
+binary: without its path, scripts are refused.
 
 ## Filters
 
@@ -113,8 +114,7 @@ failure, wrapped as data (Python's message may quote the row). With
 `next` moves on. The condition is one line of at most 500 characters,
 and one expression: its brackets close only what it opens. It
 sees only rows the tool returns anyway and calls nothing, so it gives no
-new reach. `db_query` has SQL's own `WHERE`. Off Linux the filter
-answers that running code is not available, as `run_code` does.
+new reach. `db_query` has SQL's own `WHERE`.
 
 ## Where it lives
 

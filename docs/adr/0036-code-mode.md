@@ -34,3 +34,14 @@ Python well.
 - A new attack surface (an interpreter running agent-written code) that
   gives no new reach: a script can do only what the agent could do with
   direct calls. Security reviewer verdict before it lands.
+
+## Amendment (2026-12-07): every OS
+
+The owner chose "enable everywhere": scripts run on macOS and Windows
+too, contained by the interpreter (no file, network, environment, import
+or process calls; only the functions the core lets the script call, each
+decided like a direct call) and by the worker being its own process. On
+Linux the worker still confines itself with Landlock and seccomp. The
+OS's own confinement on macOS and Windows (Seatbelt, a restricted token)
+can follow; until then a flaw in the interpreter would run with the
+person's rights there, not in a sandbox.

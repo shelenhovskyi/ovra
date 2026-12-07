@@ -52,13 +52,15 @@ impl MontyRunner {
     }
 }
 
-/// The runner for this binary: its own workers where the worker confines
-/// itself (Linux), a refusal elsewhere and when the binary's own path is
-/// not known, so nothing else on `PATH` ever runs as the worker.
+/// The runner for this binary: its own workers on every OS (on Linux the
+/// worker also confines itself; elsewhere the interpreter and the separate
+/// process are the containment, owner 2026-12-07), a refusal when the
+/// binary's own path is not known, so nothing else on `PATH` ever runs as
+/// the worker.
 pub fn runner() -> Arc<dyn CodeRunner> {
     match std::env::current_exe() {
-        Ok(program) if cfg!(target_os = "linux") => Arc::new(MontyRunner::new(program, Vec::new())),
-        _ => Arc::new(NotHere),
+        Ok(program) => Arc::new(MontyRunner::new(program, Vec::new())),
+        Err(_) => Arc::new(NotHere),
     }
 }
 

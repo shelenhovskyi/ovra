@@ -94,10 +94,9 @@ they are the agent's own words, never accepted at Add.
 
 ## Depends on
 
-The code mode worker runs only on Linux until the owner decides about
-macOS and Windows (card in the thread, 2026-12-07). Until then a Python
-tool answers there that running code is not available, so on a Mac the
-main win (works without a sandbox) waits for that decision.
+The code mode worker (`docs/specs/code-mode.md`), on every OS since the
+owner's "enable everywhere" (2026-12-07): confined by the OS on Linux,
+by the interpreter and its own process on macOS and Windows.
 
 ## Tests
 

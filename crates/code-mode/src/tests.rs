@@ -136,3 +136,10 @@ fn a_syntax_error_comes_back_as_text() {
     let (result, _, _) = run(&start("def (:", &[]), |_, _| Answer::Value(Value::Null));
     assert!(result.is_err_and(|e| e.contains("SyntaxError")));
 }
+
+#[test]
+fn scripts_run_in_this_binary_s_own_workers_on_every_os() {
+    // On macOS and Windows too (owner 2026-12-07), not only where the
+    // worker confines itself.
+    assert!(format!("{:?}", crate::runner()).starts_with("MontyRunner"));
+}
