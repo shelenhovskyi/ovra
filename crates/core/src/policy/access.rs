@@ -27,6 +27,22 @@ pub(crate) fn level(policy: &Policy) -> AccessLevel {
     }
 }
 
+/// Whether a Claude task's agent at `level` is decided as at Auto, by
+/// Claude's own auto mode (ADR 0032, "Edit files, Work alone and Full
+/// access read as Auto"): Full access always, and Edit files and Work alone
+/// where no sandbox holds the agent (`unsandboxed`). Their own rules read
+/// a command's text: anything they do not know asks, which is why plain
+/// reads (`git log --format=…`) and the person's own tools kept asking.
+/// Where a sandbox holds the agent, Edit files and Work alone keep their
+/// rules: the sandbox contains what they let run.
+pub(crate) fn reads_as_auto(level: AccessLevel, unsandboxed: bool) -> bool {
+    match level {
+        AccessLevel::Auto | AccessLevel::FullAccess => true,
+        AccessLevel::EditFiles | AccessLevel::WorkAlone => unsandboxed,
+        AccessLevel::AskFirst | AccessLevel::Bypass => false,
+    }
+}
+
 /// `bad_request` for a level this core never gives: full access or bypass
 /// on a remote machine (or a core shutting down).
 pub(crate) fn check(core: Option<&crate::Core>, level: AccessLevel) -> Result<(), ProtocolError> {

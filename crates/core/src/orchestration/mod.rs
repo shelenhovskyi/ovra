@@ -350,6 +350,20 @@ pub(crate) fn on_plan_wait(core: &Core, session: &SessionId) {
     lead::on_status(core, session);
 }
 
+/// Whether Ovra stopped `session` to start it again at its new access
+/// level (`agents::relaunch`).
+fn relaunching(core: &Core, session: &SessionId) -> bool {
+    core.sessions()
+        .find(session, |s| s.relaunching())
+        .unwrap_or(false)
+}
+
+/// `session` was stopped to start again at its new access level and could
+/// not: its task hears it stopped, as after any stop.
+pub(crate) fn relaunch_failed(core: &Core, session: &SessionId) {
+    tasks::tell_coordinator(core, session, "stopped");
+}
+
 pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) {
     let Ok(project) = core.sessions().find(session, |s| s.info().project) else {
         return;
@@ -384,9 +398,10 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
     }
     // Only a stop someone asked for ends a task: a process that exits on
     // its own, or because Ovra itself shuts down, may be resumed.
+    // A stop to start again at a new access level is neither.
     let asked_to_stop = core
         .sessions()
-        .find(session, |s| s.stopping())
+        .find(session, |s| s.stopping() && !s.relaunching())
         .unwrap_or(false);
     if status.is_ended() && asked_to_stop {
         tasks::set_ended(core, session, true);
@@ -412,7 +427,10 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
             auto_keep::consider(core, session);
         }
         // A stop its lead made itself is no news to the lead.
-        AgentStatus::Stopped if !lead::take_stopped_by_lead(core, session) => {
+        // Nor is one Ovra made to start it again at a new access level.
+        AgentStatus::Stopped
+            if !relaunching(core, session) && !lead::take_stopped_by_lead(core, session) =>
+        {
             tasks::tell_coordinator(core, session, "stopped");
         }
         AgentStatus::Failed { message } => {

@@ -445,7 +445,7 @@ async fn a_request_during_the_turn_runs_once_the_turn_ends() {
 #[tokio::test]
 async fn a_queued_check_asks_when_the_level_fell_below_auto_before_it_starts() {
     // Its second turn takes a while (of paused time), so the review asked
-    // for during it is queued.
+    // for during it is queued. Each run starts the script again.
     let agent = ScriptedAgent::new(vec![vec![Step::Say("on it")], vec![Step::Wait(60_000)]]);
     let mut dev = FakeDevServers::default();
     dev.no_sandbox = true;
@@ -462,6 +462,12 @@ async fn a_queued_check_asks_when_the_level_fell_below_auto_before_it_starts() {
             .await
             .is_ok()
     );
+    // Raised to Auto, the part starts again with the message
+    // (`agents::relaunch`): its new run's first turn is short.
+    until(&mut rx, "s2", AgentStatus::Stopped).await;
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let more = f.core.send_message(&boss, &sid("s2"), "build more").await;
+    assert!(more.is_ok(), "{more:?}");
     assert!(f.core.request_review(&me, None, "done").await.is_ok());
     let running = check(&f.core).await.map(|c| c.state);
     assert_eq!(running, Some(ReviewCheckState::Running), "queued at Auto");

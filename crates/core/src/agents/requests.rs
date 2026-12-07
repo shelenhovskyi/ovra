@@ -1372,6 +1372,50 @@ pub(crate) async fn resume(ctx: &Ctx<'_>, session: SessionId, parts: Parts) -> R
     run(ctx, &session, target, launch, parts, Some(agent_session)).await
 }
 
+/// How a session's agent runs, as its launch decides it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct RunsAs {
+    /// As the person, outside the sandbox.
+    pub(super) outside_sandbox: bool,
+    /// In Claude's own auto mode (ADR 0032).
+    pub(super) auto_mode: bool,
+}
+
+/// How a session of `agent` at `access` runs. Full access and bypass run
+/// as the person (ADR 0019, 0024), and so does a level that reads as Auto
+/// (ADR 0032): only Claude, whose every call the core decides, never a
+/// terminal session (its hook knows only the policy) or a research
+/// session, and never on a remote machine. Auto mode only for a task's
+/// agent: a coordinator and a research session keep `default`, as their
+/// tool lists already hold them (`launch::with_mode`).
+pub(super) fn runs_as(
+    core: Option<&crate::Core>,
+    agent: AgentKind,
+    terminal: bool,
+    mode: SessionMode,
+    tools: Option<ToolRole>,
+    access: Option<AccessLevel>,
+) -> RunsAs {
+    // This computer's sandbox cannot hold an agent (a Mac with the
+    // sandbox off): Edit files and Work alone then read as Auto too. A core
+    // built without a sandbox service keeps the levels' own rules.
+    let no_sandbox = core.is_some_and(|c| {
+        c.sandbox().is_some_and(|s| {
+            !matches!(s.status(), crate::services::SandboxStatus::Available { .. })
+        })
+    });
+    let as_auto = access.is_some_and(|l| crate::policy::access::reads_as_auto(l, no_sandbox));
+    let outside_sandbox = agent == AgentKind::Claude
+        && !terminal
+        && mode != SessionMode::Research
+        && core.is_some_and(|c| !c.on_remote_machine())
+        && (as_auto || access.is_some_and(AccessLevel::outside_sandbox));
+    RunsAs {
+        outside_sandbox,
+        auto_mode: outside_sandbox && as_auto && tools != Some(ToolRole::Coordinator),
+    }
+}
+
 /// What an interrupted session is told when it goes on, in Ovra's words:
 /// the first line is the one the person reads in the transcript.
 pub(crate) const INTERRUPTED_NOTE: &str = "Continued after Ovra closed in the middle of this turn.\n\
@@ -1637,20 +1681,21 @@ async fn run(
     } else {
         None
     };
-    // Full access and bypass run as the person (ADR 0019, 0024): only Claude, whose every
-    // call the core decides, never a terminal session (its hook knows only
-    // the policy) or a research session, and never on a remote machine.
-    let outside_sandbox = agent == AgentKind::Claude
-        && !target.terminal
-        && mode != SessionMode::Research
-        && core.as_ref().is_some_and(|c| !c.on_remote_machine())
-        && sessions
-            .find(id, |s| s.info().access)?
-            .is_some_and(AccessLevel::outside_sandbox);
+    let access = sessions.find(id, |s| s.info().access)?;
+    let RunsAs {
+        outside_sandbox,
+        auto_mode,
+    } = runs_as(
+        core.as_ref(),
+        agent,
+        target.terminal,
+        mode,
+        launch.tools,
+        access,
+    );
     // Full access where a sandbox works: each command runs inside it, so
     // its text need not be read (`docs/specs/task-boundary.md`). Bypass
     // keeps nothing.
-    let access = sessions.find(id, |s| s.info().access)?;
     let contain_commands = outside_sandbox
         && matches!(access, Some(AccessLevel::FullAccess | AccessLevel::Auto))
         && core
@@ -1668,15 +1713,6 @@ async fn run(
     // which only directs workers.
     let tasks = mode != SessionMode::Research && launch.tools != Some(ToolRole::Coordinator);
     let person_env = person_env(ctx, core.as_ref(), &project, agent, unsandboxed && tasks).await;
-    // Auto: Claude's own auto mode decides its calls (ADR 0032); the
-    // runtime launches only a Claude task this way, never a research
-    // session, a coordinator or a terminal session (`launch::with_mode`).
-    let auto_mode = outside_sandbox
-        && access == Some(AccessLevel::Auto)
-        && agent == AgentKind::Claude
-        && !target.terminal
-        && mode != SessionMode::Research
-        && launch.tools != Some(ToolRole::Coordinator);
     // What runs beside a task's Claude session: its own subagents and its
     // advisor, by the project's Pace (`docs/specs/coordinator-setup.md` §4).
     let helpers = match &core {
@@ -1732,7 +1768,14 @@ async fn run(
         },
         ..spec.clone()
     };
-    sessions.find(id, |s| s.set_spec(base))?;
+    sessions.find(id, |s| {
+        s.set_spec(base);
+        // How it runs, for a later level that needs another launch.
+        s.relaunch().ran(RunsAs {
+            outside_sandbox,
+            auto_mode,
+        });
+    })?;
     // A cloud part runs on Anthropic's machines; the core drives it
     // (ADR 0035).
     let started = match (spec.agent, sessions.core()) {
@@ -2000,6 +2043,11 @@ pub(super) fn send_parts(
                 "this session runs in a terminal and takes messages only from the person",
             ));
         }
+    }
+    // A new access level that needs another launch: this message starts
+    // the agent again with it (`relaunch`).
+    if !info.terminal && images.is_empty() && super::relaunch::take(ctx, &session, &parts) {
+        return Ok(());
     }
     let parts = with_note(ctx, &session, parts);
     let (parts, board) = if info.terminal {

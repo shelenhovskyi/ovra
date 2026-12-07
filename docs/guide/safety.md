@@ -8,16 +8,21 @@ press it to change the level of that task.
 
 ## The levels
 
-| Level           | What it means                                                                                     |
-| --------------- | ------------------------------------------------------------------------------------------------- |
-| **Ask first**   | Reads freely, asks before every change and command.                                               |
-| **Auto**        | The default. Claude's own auto mode decides each step; risky steps ask. Ovra's switches widen it. |
-| **Full access** | Works as you, outside the sandbox. Keys, pushes and Ovra's own settings still ask.                |
-| **Bypass**      | Does anything you can. Nothing asks. The task's header says Bypass in red.                        |
+| Level           | What it means                                                                                      |
+| --------------- | -------------------------------------------------------------------------------------------------- |
+| **Ask first**   | Reads freely, asks before every change and command.                                                |
+| **Auto**        | The default. Claude's own auto mode decides each step; risky steps ask. Ovra's switches widen it.  |
+| **Full access** | Works as you, outside the sandbox. Decided as at Auto; keys, pushes and Ovra's settings still ask. |
+| **Bypass**      | Does anything you can. Nothing asks. The task's header says Bypass in red.                         |
 
 Where a sandbox works, two levels in between are offered for tasks in a
 copy: **Edit files** (edits its copy, asks before commands) and **Work
-alone** (edits its copy and runs commands in the sandbox).
+alone** (edits its copy and runs commands in the sandbox). Without a
+working sandbox, a task left at either is decided as at Auto.
+
+A new level holds at once. A running agent that has to start differently
+for it (out of the sandbox, say) starts again with its next message, in the
+same conversation.
 
 At **Auto**, a step that needs a switch that is off (reading outside the
 project, a site that is not allowed, a protected file) shows a card the

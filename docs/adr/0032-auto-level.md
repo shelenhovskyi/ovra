@@ -48,3 +48,24 @@ person can turn on when an agent first needs it. Details:
   the session falls back to Full access's rules (owner, 2026-12-06).
 - Running `claude` with its own permission mode keeps ADR 0006: the binary
   runs unmodified.
+
+## Amendment, 2026-12-07: the levels read as Auto
+
+The owner found Full access and Edit files still asking about plain reads
+(`git log --format=…`) and their own tools (`~/.claude/bin/redmine raw
+/issues.json status_id=*`): those levels still decided by reading command
+text (`policy/reads.rs`, `policy/full.rs`), where anything the reader does
+not know asks. The step "Edit files, Work alone and Full access read as
+Auto" was never built. Now, for a Claude task:
+
+- **Full access** always runs in Claude's auto mode, as Auto does; with a
+  sandbox that contains commands they still run inside it.
+- **Edit files** and **Work alone** do too where this computer's sandbox
+  cannot hold the agent (a Mac with the sandbox off). Where it can, they
+  keep their own rules inside the sandbox.
+- Where auto mode is not available, each level keeps its own rules.
+- A running agent whose new level needs another launch (in or out of the
+  sandbox, auto mode or not) starts again in its own conversation with its
+  next message, with a note that its access changed
+  (`agents/relaunch.rs`). A task's coordinator is not restarted: it runs no
+  commands, and its stop would end its parts.

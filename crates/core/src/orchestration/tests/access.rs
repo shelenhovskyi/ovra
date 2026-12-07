@@ -541,7 +541,12 @@ async fn a_call_claudes_check_stopped_is_put_to_the_person_once() {
     let request: crate::protocol::Request =
         serde_json::from_value(answer.clone()).unwrap_or_else(|e| panic!("{e}"));
     assert!(phone.handle(request).await.is_err());
+    // Raised to Auto from the sandbox, the part starts again in its own
+    // conversation with the answer (`agents::relaunch`).
+    let mut rx = f.core.subscribe();
     ok(&f.core, answer).await;
+    until(&mut rx, "s2", AgentStatus::Stopped).await;
+    until(&mut rx, "s2", AgentStatus::Idle).await;
     assert_eq!(open(f.core.clone()).await, [asked[1].clone()]);
     // The asker hears the approval as the person's own words; the other
     // part hears nothing of it.

@@ -979,10 +979,12 @@ async fn a_contained_command_runs_unread_but_a_file_call_is_still_checked() {
     let answer = answer.await.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(answer.decision, Decision::Deny);
     // A file tool runs outside the sandbox: its path is still checked.
+    // Full access runs in Claude's auto mode (ADR 0032), so the hook asks
+    // and Ovra decides it.
     let key = crate::fakes::tool("Read", json!({"file_path": "/home/me/.ssh/id_rsa"}));
     assert!(matches!(
         host.before_tool(None, &key).await,
-        crate::agents::BeforeTool::Proceed
+        crate::agents::BeforeTool::Ask(_)
     ));
     let asking = host.clone();
     let answer = tokio::spawn(async move { asking.ask(key, None, None).await });
@@ -1165,10 +1167,84 @@ async fn only_auto_sessions_start_in_claudes_auto_mode() {
         let spec = super::lock_started(&agent, 0);
         auto.push((spec.outside_sandbox, spec.auto_mode));
     }
+    // Full access reads as Auto (ADR 0032).
     assert_eq!(
         auto,
-        [(false, false), (true, true), (true, false), (true, false)]
+        [(false, false), (true, true), (true, true), (true, false)]
     );
+}
+
+#[tokio::test]
+async fn edit_files_and_work_alone_read_as_auto_where_the_sandbox_is_off() {
+    use crate::fakes::FakeSandbox;
+    use crate::services::SandboxStatus;
+    let off = || FakeSandbox {
+        status: SandboxStatus::Unavailable {
+            reason: "off".into(),
+        },
+        ..FakeSandbox::available()
+    };
+    let mut launched = Vec::new();
+    for (level, sandbox) in [
+        ("ask_first", off()),
+        ("edit_files", off()),
+        ("work_alone", off()),
+        ("edit_files", FakeSandbox::available()),
+        ("work_alone", FakeSandbox::available()),
+    ] {
+        let (_core, agent, _audit) = started_with(level, sandbox).await;
+        let spec = super::lock_started(&agent, 0);
+        launched.push((spec.outside_sandbox, spec.auto_mode));
+    }
+    // Where a sandbox holds the agent the levels keep their own rules;
+    // Ask first always does.
+    assert_eq!(
+        launched,
+        [
+            (false, false),
+            (true, true),
+            (true, true),
+            (false, false),
+            (false, false)
+        ]
+    );
+}
+
+#[tokio::test]
+async fn in_auto_mode_reads_and_own_tools_never_ask_at_edit_files_or_full_access() {
+    use crate::fakes::FakeSandbox;
+    use crate::services::SandboxStatus;
+    let off = || FakeSandbox {
+        status: SandboxStatus::Unavailable {
+            reason: "off".into(),
+        },
+        ..FakeSandbox::available()
+    };
+    // Commands each level's own text rules asked about (2026-12-07).
+    let commands = [
+        "git log --since=2026-11-30 --no-merges --format='%h %ad %s' --date=short",
+        "~/.claude/bin/redmine raw /issues.json assigned_to_id=me status_id=* limit=100",
+        "~/.claude/bin/redmine raw /issues.json | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'",
+    ];
+    for level in ["edit_files", "work_alone", "full_access"] {
+        let (core, _agent, _audit) = started_with(level, off()).await;
+        let host = host(&core);
+        host.auto_mode(true);
+        for command in commands {
+            let request = crate::fakes::tool("Bash", json!({ "command": command }));
+            assert_eq!(
+                host.before_tool(None, &request).await,
+                crate::agents::BeforeTool::Proceed,
+                "{level}: {command}"
+            );
+        }
+        // Ovra keeps its exact path checks: a key asks.
+        let key = crate::fakes::tool("Read", json!({"file_path": "/home/me/.ssh/id_rsa"}));
+        assert!(matches!(
+            host.before_tool(None, &key).await,
+            crate::agents::BeforeTool::Ask(_)
+        ));
+    }
 }
 
 #[tokio::test]
@@ -1221,4 +1297,51 @@ async fn launched_in_auto_mode_the_hook_asks_about_files_before_the_agent_says_s
         host(&core).before_tool(None, &key).await,
         crate::agents::BeforeTool::Ask(_)
     ));
+}
+
+#[tokio::test]
+async fn a_level_that_needs_another_launch_starts_the_agent_again_with_its_next_message() {
+    let agent = Arc::new(ScriptedAgent::default());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .sandbox(Arc::new(crate::fakes::FakeSandbox::available()))
+        .build();
+    project(&core).await;
+    let mut rx = core.subscribe();
+    let mut begin = start("x");
+    begin["params"]["access"] = json!("work_alone");
+    ok(&core, begin).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    let runs = || agent.started.lock().map(|s| s.len()).unwrap_or_default();
+    // Raised after its turn ended: its finished work is left as it is.
+    ok(&core, set_access("full_access", &[])).await;
+    assert_eq!(runs(), 1);
+    // Its next message starts it again in its own conversation, as the
+    // new level runs: outside the sandbox, in Claude's auto mode.
+    let send = json!({"method": "agents.send", "params": {"session": "s1", "text": "go on"}});
+    ok(&core, send).await;
+    until(&mut rx, AgentStatus::Stopped).await;
+    until(&mut rx, AgentStatus::Starting).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    let again = super::lock_started(&agent, 1);
+    assert!(again.outside_sandbox && again.auto_mode);
+    assert!(again.resume.is_some());
+    let note = crate::agents::relaunch::NOTE
+        .lines()
+        .next()
+        .unwrap_or_default();
+    assert!(again.prompt.contains(note), "{}", again.prompt);
+    assert!(again.prompt.contains("go on"), "{}", again.prompt);
+    // A level that runs the same way changes nothing more.
+    ok(&core, set_access("auto", &[])).await;
+    let send = json!({"method": "agents.send", "params": {"session": "s1", "text": "more"}});
+    ok(&core, send).await;
+    let stopping = core
+        .sessions()
+        .find(&crate::protocol::agents::SessionId("s1".into()), |s| {
+            s.stopping()
+        });
+    assert_eq!(stopping.ok(), Some(false));
+    assert_eq!(runs(), 2);
 }

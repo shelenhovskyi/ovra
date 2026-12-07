@@ -28,6 +28,7 @@ pub(crate) mod plan_wait;
 pub(crate) mod profile;
 mod prompts;
 mod queue;
+pub(crate) mod relaunch;
 mod requests;
 mod screen;
 mod state;
@@ -214,6 +215,8 @@ struct Session {
     /// The runtime said Claude's auto mode decides this run's calls
     /// (ADR 0032); until it does, Auto decides as Full access.
     auto_mode: bool,
+    /// Its new access level needs another launch (`relaunch`).
+    relaunch: relaunch::Relaunch,
 }
 
 /// A session that has not ended, as the resource monitor sees it.
@@ -334,6 +337,7 @@ impl Sessions {
                 cut: background::Cut::default(),
                 long_runs: Vec::new(),
                 auto_mode: false,
+                relaunch: relaunch::Relaunch::default(),
                 spec: None,
                 aside: None,
                 asked_name: false,
@@ -459,6 +463,7 @@ impl Sessions {
             cut: background::Cut::default(),
             long_runs: Vec::new(),
             auto_mode: false,
+            relaunch: relaunch::Relaunch::default(),
             spec: None,
             aside: None,
             asked_name: false,
@@ -900,6 +905,15 @@ impl SessionView<'_> {
     }
     pub(crate) fn set_auto_mode(&mut self, on: bool) {
         self.session.auto_mode = on;
+    }
+    /// Its launch for a new access level, waiting or under way.
+    pub(crate) fn relaunch(&mut self) -> &mut relaunch::Relaunch {
+        &mut self.session.relaunch
+    }
+    /// Ovra stopped it to start it again at its new level: the stop is no
+    /// news to its task.
+    pub(crate) fn relaunching(&self) -> bool {
+        self.session.relaunch.under_way()
     }
     /// Marks a side question as being answered and returns what a stop
     /// wakes; `None` if one already is.
@@ -1357,6 +1371,9 @@ impl AgentHost {
             })
             .map_err(|_| ())?;
         let policy = core.project_store().policy(&self.project).map_err(|_| ())?;
+        // Edit files, Work alone and Full access decide as Auto in Claude's
+        // auto mode (ADR 0032): the classifier, not command text.
+        let access = decided_level(access, auto_mode, sandbox.as_ref());
         // The task's level, not the project's, says what runs unasked.
         let policy = crate::policy::access::for_task(policy, access);
         let cwd = cwd.ok_or(())?;
@@ -2020,6 +2037,11 @@ impl AgentHost {
         if changed && idle && self.sessions.direct.turn_ended(&self.session) {
             self.sessions.record_turns(&self.session);
         }
+        // Stopped to start again at a new level: it does, in its own
+        // conversation, its queued messages kept for the new run.
+        if changed && ended && relaunch::on_status(self) {
+            return;
+        }
         if changed && ended {
             self.drop_queue();
         }
@@ -2580,6 +2602,25 @@ mod tests;
 /// Whether full access asks about `tool` only because it is another MCP
 /// server's tool Ovra does not know: the one question a saved rule
 /// answers at Full access without saved answers on.
+/// The level a session's calls are decided at: `access`, but Auto for a
+/// level that reads as it (`policy::access::reads_as_auto`) while the
+/// agent runs in Claude's auto mode (`auto_mode`, as its first line said)
+/// with no sandbox around it (`sandbox`, the run's report). Without auto
+/// mode a level keeps its own rules.
+fn decided_level(
+    access: Option<AccessLevel>,
+    auto_mode: bool,
+    sandbox: Option<&SandboxReport>,
+) -> Option<AccessLevel> {
+    access.map(|level| {
+        if auto_mode && crate::policy::access::reads_as_auto(level, sandbox.is_none()) {
+            AccessLevel::Auto
+        } else {
+            level
+        }
+    })
+}
+
 fn unknown_tool(why: &crate::policy::full::Asks, tool: &ToolRequest) -> bool {
     *why == crate::policy::full::Asks::Unknown
         && tool.call.kind == ToolKind::Other

@@ -21,10 +21,10 @@ sandbox.
 - **Auto** (new, the default for new projects in the person's app): the
   Claude session starts with `--permission-mode auto`. Claude's own
   classifier decides each call; Ovra adds only its switches (below).
-  Stored as `AccessLevel::Auto`. Edit files, Work alone and Full access,
-  stored on a project or task, are to read as Auto once Auto's switches
-  cover them (step 5); until then they stay levels of their own, and
-  Auto is the level new projects suggest. Within bounds (ADR 0026) is
+  Stored as `AccessLevel::Auto`. Full access, and Edit files and Work
+  alone where no sandbox can hold the agent, are decided as Auto for a
+  Claude task (ADR 0032, amendment 2026-12-07); Auto is the level new
+  projects suggest. Within bounds (ADR 0026) is
   Auto with the sandbox on: commands are also run inside the task
   boundary, and a crossing shows the same request card.
 - **Bypass**: unchanged (ADR 0024); no longer the default.

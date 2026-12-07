@@ -58,6 +58,14 @@ pub(super) fn set(
     })?;
     for (id, from, level, told) in changed {
         ctx.sink.emit(told);
+        // A level that needs another launch holds at once.
+        let host = super::AgentHost::new(
+            id.clone(),
+            project.clone(),
+            sessions.clone(),
+            ctx.sink.clone(),
+        );
+        super::relaunch::after_level(&host, level);
         let event = AuditEvent::AccessChanged {
             from,
             level,
@@ -95,6 +103,13 @@ pub(crate) fn clamp(ctx: &Ctx<'_>, core: &crate::Core, project: &ProjectId, leve
         });
         if let Ok(Some((from, told))) = set {
             ctx.sink.emit(told);
+            let host = super::AgentHost::new(
+                info.id.clone(),
+                project.clone(),
+                ctx.sessions.clone(),
+                ctx.sink.clone(),
+            );
+            super::relaunch::after_level(&host, level);
             let event = AuditEvent::AccessChanged {
                 from,
                 level,
