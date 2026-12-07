@@ -239,7 +239,7 @@
   {
     "name": "merge",
     "group": "git",
-    "description": "Merge branch `from` into the local branch `into` when the person asks (\"merge feature into dev\"): Ovra makes a real merge commit with their git and moves `into`. Never run git merge, commit or checkout yourself. On conflicts Ovra writes the conflicted files with markers into your worktree: resolve each (remove every marker, change nothing else), then call merge again with resolved: true. Ovra commits and puts your worktree back.",
+    "description": "Merge branch `from` into the local branch `into` when the person asks (\"merge feature into dev\"): Ovra makes a real merge commit with their git and moves `into`. Never run git merge, commit or checkout yourself. On conflicts Ovra writes the conflicted files with markers into your worktree: resolve each (remove every marker, change nothing else), then call merge again with resolved: true in the same turn. Ovra commits and puts your worktree back.",
     "inputSchema": {
       "type": "object",
       "properties": {

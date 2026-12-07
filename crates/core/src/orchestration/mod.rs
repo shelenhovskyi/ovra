@@ -381,6 +381,7 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
     }
     if *status == AgentStatus::Idle || status.is_ended() {
         review::waits_from_now(core, session);
+        merge::turn_over(core, session);
     }
     let state = core.orchestration_state();
     if *status == AgentStatus::Starting {

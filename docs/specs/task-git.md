@@ -98,9 +98,10 @@ those files. File names with control or text-direction characters are
 refused. A resolved file keeps the merged tree's mode, and a link must
 keep its target. On a remote machine every merge asks. A project below its repository's top
 merges nothing: what a merge changes is read from the project's folder.
-When the person keeps the item while a merge waits on its conflicts,
-Ovra puts the merge's files back first. While a merge waits on conflicts, the
-worker cannot ask for review and the item cannot be kept.
+A merge's marked files never outlive the worker's turn: when the turn
+ends with the conflicts unresolved, Ovra puts the worktree back. Until
+then the worker cannot ask for review, push or publish, and the item
+cannot be kept.
 
 Every merge is a `branch_merged` line in the audit log, with the branch,
 the old and new head.

@@ -201,14 +201,24 @@ async fn resolved(
     Ok(MergeDone::Merged { commit })
 }
 
-/// Puts back a merge that waits on its conflicts, when the person acts on
-/// the item first; the entry as it is after.
-pub(super) async fn let_go(core: &Core, entry: review::Entry) -> Result<review::Entry> {
-    let Some(waiting) = entry.merging.clone() else {
-        return Ok(entry);
+/// A merge's marked files never outlive the worker's turn: when it ends
+/// with the conflicts unresolved, the worktree goes back as it was, so the
+/// person never reviews or keeps another branch's half-merged files.
+pub(super) fn turn_over(core: &Core, session: &crate::protocol::agents::SessionId) {
+    let Some(entry) = review::of_session(core, session).filter(|e| e.merging.is_some()) else {
+        return;
     };
-    put_back(core, &entry, &waiting).await?;
-    review::find(core, &entry.id)
+    let core = core.clone();
+    tokio::spawn(async move {
+        let Some(waiting) = entry.merging.clone() else {
+            return;
+        };
+        if let Err(e) = put_back(&core, &entry, &waiting).await {
+            tracing::warn!("putting back a merge left waiting: {}", e.message);
+            return;
+        }
+        super::auto_keep::consider(&core, &entry.session);
+    });
 }
 
 /// The worktree's marked files back as they were, and the merge no longer

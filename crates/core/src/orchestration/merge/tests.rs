@@ -241,10 +241,9 @@ async fn agents_branches_and_protected_conflicts_are_never_merged() {
 }
 
 #[tokio::test]
-async fn a_waiting_merge_holds_review_but_not_the_persons_keep() {
+async fn a_merge_left_waiting_goes_back_when_the_workers_turn_ends() {
     let marked = "<<<<<<< dev\ndev\n=======\nfeature\n>>>>>>> feature\n";
     let f = fx("work_alone", Vec::new()).await;
-    let item = super::super::publish::tests::item(&f.core).await;
     let tree = commit(&f, &[("a.rs", marked)]).await;
     lock(&f.wt.merge_outcomes).push_back(MergeOutcome::Conflicts {
         tree,
@@ -252,21 +251,52 @@ async fn a_waiting_merge_holds_review_but_not_the_persons_keep() {
         whole: Vec::new(),
     });
     assert!(merge(&f, false).await.is_ok());
+    // While it waits, nothing takes the marked files.
     let asked = f.core.request_review(&worker(), None, "Done").await;
     assert_eq!(asked.map_err(|e| e.code), Err(ErrorCode::Conflict));
+    let item = super::super::publish::tests::item(&f.core).await;
     let keep = json!({"method": "review.approve", "params": {
         "id": item.id, "commit": null, "fingerprint": item.fingerprint}});
-    // The person's Keep puts the merge's files back and keeps the work.
     let kept = call(&f.core, keep).await.map(|_| ()).map_err(|e| e.code);
-    assert_eq!(kept, Ok(()));
-    let root = std::path::PathBuf::from(super::super::publish::tests::ROOT);
-    let files = f.wt.files(root);
+    assert_eq!(kept, Err(ErrorCode::Conflict));
     assert_eq!(
-        (
-            files.get("a.rs").map(String::as_str),
-            files.get("b.rs").map(String::as_str)
-        ),
-        (Some("one\n"), Some("two\n"))
+        f.wt.files(dir()).get("a.rs").map(String::as_str),
+        Some(marked)
+    );
+
+    // The turn ends unresolved: the worktree is the worker's own again.
+    let session = SessionId("s2".into());
+    crate::orchestration::on_status(
+        &f.core,
+        &session,
+        &crate::protocol::agents::AgentStatus::Idle,
+    );
+    let waits =
+        || super::review::of_session(&f.core, &session).is_some_and(|e| e.merging.is_some());
+    for _ in 0..1000 {
+        if !waits() {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert!(!waits());
+    assert_eq!(
+        f.wt.files(dir()).get("a.rs").map(String::as_str),
+        Some("one\n")
+    );
+    // Nothing waits any more, so Ovra keeps the worker's own work.
+    let root = std::path::PathBuf::from(super::super::publish::tests::ROOT);
+    let kept = || f.wt.files(root.clone()).get("b.rs").cloned();
+    for _ in 0..1000 {
+        if kept().is_some() {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(kept().as_deref(), Some("two\n"));
+    assert_eq!(
+        f.wt.files(root).get("a.rs").map(String::as_str),
+        Some("one\n")
     );
 }
 

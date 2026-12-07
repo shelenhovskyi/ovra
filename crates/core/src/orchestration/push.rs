@@ -423,6 +423,13 @@ async fn folder_push(core: &Core, entry: &review::Entry) -> Result<String> {
         role: ToolRole::Worker,
     };
     approved(core, &caller, &plan).await?;
+    // The Keep may have been undone while the card waited.
+    let now = core.git_service().status(root.clone()).await?;
+    if now.and_then(|s| s.head) != Some(head.clone()) {
+        return Err(conflict(format!(
+            "{branch} moved on while the card waited, so nothing was pushed"
+        )));
+    }
     forge
         .push(root, remote.clone(), head.clone(), target.clone(), expect)
         .await

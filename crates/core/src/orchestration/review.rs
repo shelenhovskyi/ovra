@@ -1338,8 +1338,8 @@ pub(super) async fn direct_touched(core: &Core, project: &ProjectId) -> BTreeSet
 pub(super) fn no_merge_waits(entry: &Entry) -> Result<()> {
     match entry.merging {
         Some(_) => Err(conflict(
-            "a merge waits in the worktree for its conflicts: resolve them and call merge with \
-             resolved: true first",
+            "a merge's conflicts are in the worktree until the agent's turn ends (agent: \
+             resolve them and call merge with resolved: true)",
         )),
         None => Ok(()),
     }
@@ -1418,8 +1418,7 @@ pub(super) async fn keep(
     // A part of a split task merges with what the project holds
     // now, only once Keep's own checks that write nothing passed.
     check_open(&entry)?;
-    // The person's Keep wins over a merge left waiting on its conflicts.
-    let entry = super::merge::let_go(core, entry).await?;
+    no_merge_waits(&entry)?;
     super::after::may_keep(core, &entry.session)?;
     // The check before Keep reads these changes (ADR 0033).
     if super::checker::running(&core.orchestration_state().lock(), id) {
