@@ -113,6 +113,7 @@ export class LanguageClients {
   private closed = false;
   private toldUntrusted = false;
   private readonly unsubscribe: () => void;
+  private readonly forgetInstalls: () => void;
 
   constructor(private readonly options: Options) {
     this.unsubscribe = options.transport.onEvent((event) => {
@@ -127,6 +128,12 @@ export class LanguageClients {
       } else if (event.type === "info.resync") {
         this.restart();
       }
+    });
+    // A server the person installed from the status panel starts for the shown file at once
+    // (whichever language it was: connecting asks the status again and starts only what is found).
+    this.forgetInstalls = languageServers(options.transport).onInstalled(() => {
+      this.status = null;
+      if (this.shown?.buffer.status === "ready") void this.connect(this.shown.buffer);
     });
   }
 
@@ -210,6 +217,7 @@ export class LanguageClients {
   close(): void {
     this.closed = true;
     this.unsubscribe();
+    this.forgetInstalls();
     for (const server of [...this.servers.values()]) this.drop(server);
     for (const waiter of this.waiters.splice(0)) waiter.resolve(null);
   }

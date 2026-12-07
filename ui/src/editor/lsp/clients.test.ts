@@ -4,7 +4,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { CoreError } from "../../lib/transport";
-import { languageServers } from "../../lsp/servers.svelte";
+import { INSTALL_CHECK_MS, languageServers } from "../../lsp/servers.svelte";
 import { closeContextMenu, contextMenu } from "../../menu/context-menu.svelte";
 import { type Buffer, Buffers } from "../buffers.svelte";
 import { Drafts } from "../drafts.svelte";
@@ -127,6 +127,27 @@ test("a server that is known but missing or not allowed asks the footer for a hi
   await show("notes.txt"); // no server is known for plain text
   await settle();
   expect(status.needed).not.toContain("text");
+});
+
+test("a server installed from the status panel starts for the shown file without reopening it", async () => {
+  const { core, show } = setup();
+  const status = languageServers(core);
+  await status.show("p1");
+  await show("main.rs"); // rust-analyzer is known but not installed
+  await until(() => expect(status.needed).toContain("rust"));
+  expect(core.lspCalls.some((c) => c.method === "lsp.start")).toBe(false);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    status.watchInstall("rust");
+    const rust = core.known.find((k) => k.language === "rust");
+    if (rust) rust.path = "/home/me/.cargo/bin/rust-analyzer";
+    await vi.advanceTimersByTimeAsync(INSTALL_CHECK_MS);
+  } finally {
+    vi.useRealTimers();
+  }
+  await until(() =>
+    expect(core.lspCalls.find((c) => c.method === "lsp.start")?.params).toEqual({ project: "p1", language: "rust" }),
+  );
 });
 
 test("diagnostics from the server reach the view", async () => {

@@ -8,9 +8,10 @@ import { serverLanguageFor } from "../editor/lsp/clients";
 import { focusMain } from "../editor/open-files.svelte";
 import { listCommands } from "../keys/commands";
 import { runCommand } from "../keys/keybindings";
-import type { ServerInfo } from "../lib/protocol";
+import type { KnownServer, ServerInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
-import { languageServers } from "./servers.svelte";
+import { openTerminalIn } from "../terminal/open-in";
+import { languageServers, runnableInstall } from "./servers.svelte";
 
 const { transport, workspace } = useOvra();
 const lsp = languageServers(transport);
@@ -96,6 +97,14 @@ async function stop(server: ServerInfo): Promise<void> {
   if (panel?.isConnected) panel.querySelector<HTMLElement>("h2")?.focus();
   else if (button?.isConnected) button.focus();
   else await focusMain();
+}
+
+/** Types the server's install command into a terminal of the project; the server starts once it is found. */
+function install(known: KnownServer): void {
+  openTerminalIn("", { run: known.install });
+  workspace.setSide({ open: true, tab: "terminal", scope: "project" });
+  lsp.watchInstall(known.language);
+  opened = false;
 }
 
 /** The command that opens the project's trust card, while its panel is mounted. */
@@ -220,13 +229,19 @@ function onKeydown(event: KeyboardEvent): void {
         {/if}
         {#if missing.length > 0}
           <h3>Not installed</h3>
-          <p class="muted">Ovra does not install language servers. To get one, run its install command yourself.</p>
           <ul aria-label="Not installed">
             {#each missing as known (known.language)}
               <li data-testid="lsp-missing">
                 <div class="row">
                   <strong>{known.name}</strong>
                   <span class="muted">{known.language}</span>
+                  {#if !untrusted && runnableInstall(known)}
+                    {#if lsp.installing.has(known.language)}<span class="muted" role="status">Installing…</span>{/if}
+                    <!-- Stays while it waits: a failed install is pressed again, never typed by hand. -->
+                    <button class="btn sm" type="button" aria-label={`Install ${known.name}`} onclick={() => install(known)}
+                      >Install</button
+                    >
+                  {/if}
                 </div>
                 <code>{known.install}</code>
               </li>

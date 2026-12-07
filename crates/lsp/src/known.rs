@@ -1,5 +1,6 @@
 //! The language servers Ovra knows and finding them on `PATH`. Ovra never
-//! downloads or installs one; it names the command the person can run.
+//! downloads or installs one by itself; it names the command, and for its
+//! own servers the person can have it typed into a terminal (ADR 0007).
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -185,6 +186,7 @@ pub(crate) fn known(defs: &[ServerDef], path: Option<&OsStr>) -> Vec<KnownServer
             name: def.name.clone(),
             path: found.map(|p| p.display().to_string()),
             install: def.install.clone(),
+            builtin: builtin(def),
             files: def.files.clone(),
         };
         match known.iter_mut().find(|k| k.language == def.language) {
@@ -194,6 +196,16 @@ pub(crate) fn known(defs: &[ServerDef], path: Option<&OsStr>) -> Vec<KnownServer
         }
     }
     known
+}
+
+/// Whether `def` is one of Ovra's own servers with its own install
+/// command: an extension's text never becomes a one-press Install.
+fn builtin(def: &ServerDef) -> bool {
+    ovra_core::ext::builtin().languages.iter().any(|l| {
+        l.language == def.language
+            && Path::new(&l.server.program) == def.program
+            && l.server.install == def.install
+    })
 }
 
 /// The first server for `language` that is installed, and where.
@@ -248,6 +260,25 @@ fn executable(path: &Path) -> bool {
 #[cfg(not(unix))]
 fn executable(path: &Path) -> bool {
     path.is_file()
+}
+
+#[test]
+fn only_ovras_own_servers_with_their_own_install_text_are_builtin() {
+    let table = table();
+    let known = known(&table, None);
+    for language in ["rust", "go", "typescript"] {
+        let entry = known.iter().find(|k| k.language == language);
+        assert!(entry.is_some_and(|k| k.builtin), "{language}");
+    }
+    // An extension's server under the same name with its own install text is not.
+    let rust = table.iter().find(|d| d.language == "rust").expect("rust");
+    let other = ServerDef {
+        install: "brew install rust-analyzer".into(),
+        ..rust.clone()
+    };
+    assert!(!builtin(&other));
+    let same = ServerDef { ..rust.clone() };
+    assert!(builtin(&same));
 }
 
 #[test]

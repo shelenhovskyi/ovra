@@ -8,6 +8,24 @@ import { unowned } from "../kit/unowned.svelte";
 import type { CoreEvent, KnownServer, LspStatus, ProjectId, ServerId, ServerInfo } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 
+/** How often the status is asked again while a server is being installed. */
+export const INSTALL_CHECK_MS = 3000;
+/** When Ovra stops waiting for an install. */
+const INSTALL_GIVE_UP_MS = 10 * 60 * 1000;
+
+/**
+ * Whether a known server's install text is one command that a terminal can
+ * run as it is (a package manager's install, nothing chained or expanded),
+ * not words such as "install clangd with your system's package manager".
+ * Only then does the panel offer Install, which types it into a terminal.
+ */
+export function runnableInstall({ install, builtin }: { install: string; builtin?: boolean }): boolean {
+  if (!builtin) return false;
+  const managers =
+    /^(rustup component add|npm install -g|pnpm add -g|pipx install|pip install|go install|cargo install|brew install|gem install|dotnet tool install -g)( [\w@./=+][\w@./=+-]*)+$/;
+  return managers.test(install);
+}
+
 export class LanguageServerStatus {
   project = $state<ProjectId | null>(null);
   /** The last `lsp.status` answer, null until one arrives. */
@@ -17,7 +35,10 @@ export class LanguageServerStatus {
   error = $state<string | null>(null);
   /** Languages the editor needed a server for. Servers are found on `PATH`, so this holds for every project. */
   readonly needed = new SvelteSet<string>();
+  /** Languages whose server the person is installing in a terminal: checked again until it is found. */
+  readonly installing = new SvelteSet<string>();
   private latest = 0;
+  private readonly installed = new Set<(language: string) => void>();
 
   /** Known servers that are not installed. */
   readonly missing = $derived<KnownServer[]>(this.status?.known.filter((k) => k.path === null) ?? []);
@@ -53,6 +74,34 @@ export class LanguageServerStatus {
     } catch (err) {
       if (mine === this.latest) this.error = message(err);
     }
+  }
+
+  /**
+   * The person runs `language`'s install command in a terminal: the status
+   * is asked again every INSTALL_CHECK_MS until its server is found, at
+   * most INSTALL_GIVE_UP_MS, and the editor is told so it starts it.
+   */
+  watchInstall(language: string): void {
+    // Pressed again (the first try failed): the wait that runs goes on.
+    if (this.installing.has(language)) return;
+    this.installing.add(language);
+    const until = Date.now() + INSTALL_GIVE_UP_MS;
+    const check = async (): Promise<void> => {
+      await this.reload();
+      if (!this.installing.has(language)) return;
+      if (this.status?.known.some((k) => k.language === language && k.path !== null)) {
+        this.installing.delete(language);
+        for (const call of this.installed) call(language);
+      } else if (Date.now() >= until) this.installing.delete(language);
+      else setTimeout(() => void check(), INSTALL_CHECK_MS);
+    };
+    setTimeout(() => void check(), INSTALL_CHECK_MS);
+  }
+
+  /** Calls `call` with each language whose server was just installed; returns a function that stops it. */
+  onInstalled(call: (language: string) => void): () => void {
+    this.installed.add(call);
+    return () => this.installed.delete(call);
   }
 
   /** Called by the editor when it wanted a server for `language`: a missing one gets a hint. */

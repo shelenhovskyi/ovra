@@ -45,6 +45,11 @@ pub struct KnownServer {
     pub path: Option<String>,
     /// How to install it, for the person to run themselves.
     pub install: String,
+    /// One of Ovra's own servers (`ovra.languages`) with its own install
+    /// command, not an extension's: only then does the UI offer Install,
+    /// which types the command into a terminal on the person's press.
+    #[serde(default)]
+    pub builtin: bool,
     /// The file names it serves (`*.<ext>` or an exact name), for files
     /// the editor has no language of its own for.
     #[serde(default)]

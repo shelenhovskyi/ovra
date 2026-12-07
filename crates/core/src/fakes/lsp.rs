@@ -50,6 +50,7 @@ impl Default for FakeLanguageServers {
             name: "fake-ls".into(),
             path: Some(crate::test_path!("/bin/fake-ls").into()),
             install: "install fake-ls".into(),
+            builtin: false,
             files: vec!["*.rs".into()],
         }])
     }
@@ -144,6 +145,7 @@ impl LanguageServers for FakeLanguageServers {
                         name: e.server.program.clone(),
                         path: Some(e.server.program.clone()),
                         install: e.server.install.clone(),
+                        builtin: false,
                         files: e.files.clone(),
                     });
                 }

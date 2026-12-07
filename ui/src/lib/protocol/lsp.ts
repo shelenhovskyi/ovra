@@ -28,6 +28,8 @@ export type KnownServer = {
   name: string;
   path: string | null;
   install: string;
+  /** One of Ovra's own servers with its own install command: only then is Install offered. */
+  builtin?: boolean;
   /** The file names it serves (`*.<ext>` or an exact name), for files the editor has no language for. */
   files: string[];
 };

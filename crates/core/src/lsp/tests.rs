@@ -157,6 +157,7 @@ async fn at_most_four_servers_run() {
             name: format!("{language}-ls"),
             path: Some("/bin/x".into()),
             install: String::new(),
+            builtin: false,
             files: Vec::new(),
         })
         .to_vec();
@@ -458,6 +459,7 @@ async fn the_audit_log_shows_each_server_start_and_end() {
         name: "fake-ts".into(),
         path: Some(crate::test_path!("/bin/fake-ts").into()),
         install: "i".into(),
+        builtin: false,
         files: Vec::new(),
     });
     let test = setup(FakeLanguageServers::new(known), true).await;
