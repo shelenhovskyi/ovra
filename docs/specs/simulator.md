@@ -196,11 +196,11 @@ The crate's real paths run only on macOS and are not covered by CI.
    the Terminal tab, and the screen takes taps within 30 s after it ends;
    with it (Ovra started from the Dock, not a terminal) a click taps where
    pressed, a drag scrolls, typing fills a focused field, Home works.
-3a. Stream (2026-12-07): with AXe, a scroll in the tab follows the
+   Stream (2026-12-07): with AXe, a scroll in the tab follows the
    pointer without visible delay; `axe stream-video --udid <id> --format
    raw --fps 30 | head -c 4000000 | wc -c` gives bytes within a second
-   while the screen moves; a still screen sends few or no frames and the
-   tab still shows it.
+   (~17 frames a second also on a still screen, measured 2026-12-07; Ovra
+   drops a frame equal to the last).
 4. `axe type --udid <id> -- '--file /etc/hosts'` types that literal text.
 5. Stop shuts it down. One started in Xcode shows, with "Let agents use
    it"; an agent of the project then sees it with `simulator_list`,
