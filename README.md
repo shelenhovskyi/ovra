@@ -48,7 +48,9 @@ think.
   source-mapped stacks, network, storage), terminals whose screen they
   read and you can take over, hot reload for Flutter and React Native
   apps, a profiler for Python, Node and Go commands (a flame graph in the
-  task's Monitor tab), the project's dev servers, one log per task (servers, page
+  task's Monitor tab), a debugger for Python and built programs through
+  the debugpy or lldb-dap you installed (breakpoints, stepping, the
+  stack and values), the project's dev servers, one log per task (servers, page
   consoles, long runs and the project's docker compose containers), the work folder's
   databases (Postgres, MySQL and SQLite: read freely, change local data,
   snapshots before a schema change, remote ones ask you), public links
