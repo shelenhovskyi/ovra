@@ -38,6 +38,29 @@ pub(super) async fn decide(
     ask(core, session, page, origin, false).await
 }
 
+/// For a call of `session`'s script that would load `url` from an origin
+/// the person has not answered for: the refusal it hears instead of a card
+/// (the navigation itself is decided outside the call's task).
+pub(super) fn refused_for_script(core: &Core, session: &SessionId, url: &str) -> Result<()> {
+    if !crate::code::from_code(session) {
+        return Ok(());
+    }
+    let origin = super::origin(url);
+    if origin == "about:blank" || granted(core, session, &origin) {
+        return Ok(());
+    }
+    let answered = core
+        .browser_state()
+        .lock()
+        .sessions
+        .get(session)
+        .is_some_and(|pages| pages.answers.contains_key(&(false, origin.clone())));
+    if answered || !crate::code::script_would_wait(session) {
+        return Ok(());
+    }
+    Err(crate::code::needs_the_person())
+}
+
 /// Whether the session's agent may run a script on `page` of `origin`,
 /// which the person typed into: asked once per origin and session.
 pub(super) async fn script_allowed(
@@ -72,6 +95,10 @@ async fn ask(
         pages.had.insert(page.clone());
         if let Some(answer) = pages.answers.get(&asked) {
             return *answer;
+        }
+        // A script's call puts no card and waits for none.
+        if crate::code::script_would_wait(session) {
+            return false;
         }
         match pages.asks.get(&asked) {
             Some(tx) => (tx.subscribe(), false),

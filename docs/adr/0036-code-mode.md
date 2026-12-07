@@ -54,7 +54,10 @@ The owner chose to let scripts make every call that would pass without a
 card at the task's level (long runs, local database changes, the
 profiler, agent terminals, the debugger). Not callable from code: `ask`,
 `push`, `request_review`, `request_settings_change`, `start_task` and
-`run_code`. Any other call that would put a card to the person is
+`run_code` (and `propose_agreement`, which shows a card like `ask`). Any
+other call that would put a card to the person is
 refused when it comes to that (`code::from_code`, checked in
 `AgentHost::ask_person_by`), so a script never waits for the person and
-never gets more than the agent's own call would unasked.
+never gets more than the agent's own call would unasked; only a
+browser click that leads to a new origin can still wait up to 20 s for
+the browser's own card.

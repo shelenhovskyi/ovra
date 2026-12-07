@@ -4,6 +4,8 @@
 
 mod filter;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -21,8 +23,9 @@ pub use filter::{MAX_FILTER, filter_script};
 /// other call that would put a card to the person is refused when it
 /// comes to that ([`from_code`]), so a script makes only the calls that
 /// pass unasked at the task's level.
-const NOT_FROM_CODE: [&str; 9] = [
+const NOT_FROM_CODE: [&str; 10] = [
     "ask",
+    "propose_agreement",
     "push",
     "commit",
     "merge",
@@ -33,15 +36,85 @@ const NOT_FROM_CODE: [&str; 9] = [
     "run_code",
 ];
 
-tokio::task_local! {
-    /// The session whose script makes the call being run.
-    static FROM_CODE: SessionId;
+/// A script's call being run: its session, and whether it came to a
+/// point where it would have waited for the person.
+#[derive(Debug)]
+struct ScriptCall {
+    session: SessionId,
+    waits: Arc<AtomicBool>,
 }
+
+tokio::task_local! {
+    static FROM_CODE: ScriptCall;
+}
+
+/// What a script hears when a call needs the person.
+pub(crate) const NEEDS_THE_PERSON: &str = "this call needs the person's answer, which a script cannot wait for; make it directly, outside run_code";
 
 /// Whether the call being run is one of `session`'s scripts' calls: such
 /// a call may not wait for the person.
 pub(crate) fn from_code(session: &SessionId) -> bool {
-    FROM_CODE.try_with(|s| s == session).unwrap_or(false)
+    FROM_CODE
+        .try_with(|call| call.session == *session)
+        .unwrap_or(false)
+}
+
+/// For a call of `session`'s script that comes to a card or to a wait on
+/// one: notes that it would wait, so the script hears [`NEEDS_THE_PERSON`]
+/// whatever the tool says, and returns true. False for any other call,
+/// which goes on to ask as usual. A refusal this way is not the person's:
+/// nothing may keep it as their answer.
+pub(crate) fn script_would_wait(session: &SessionId) -> bool {
+    FROM_CODE
+        .try_with(|call| {
+            let ours = call.session == *session;
+            if ours {
+                call.waits.store(true, Ordering::Relaxed);
+            }
+            ours
+        })
+        .unwrap_or(false)
+}
+
+/// Runs `call` as `session`'s script's call: its answer, and whether it
+/// came to a point where it would have waited for the person.
+#[cfg(test)]
+pub(crate) async fn as_script_call<T>(
+    session: SessionId,
+    call: impl std::future::Future<Output = T>,
+) -> (T, bool) {
+    let waits = Arc::new(AtomicBool::new(false));
+    let call = FROM_CODE.scope(
+        ScriptCall {
+            session,
+            waits: waits.clone(),
+        },
+        call,
+    );
+    let answer = call.await;
+    (answer, waits.load(Ordering::Relaxed))
+}
+
+/// [`NEEDS_THE_PERSON`] as a tool's error.
+pub(crate) fn needs_the_person() -> crate::protocol::ProtocolError {
+    crate::protocol::ProtocolError::new(crate::protocol::ErrorCode::Forbidden, NEEDS_THE_PERSON)
+}
+
+/// Locks `gate`, a lock held while the person is asked; a script's call
+/// does not wait behind another call's card: `None` then.
+pub(crate) async fn lock_gate<'a, T>(
+    gate: &'a tokio::sync::Mutex<T>,
+    session: &SessionId,
+) -> Option<tokio::sync::MutexGuard<'a, T>> {
+    if from_code(session) {
+        let locked = gate.try_lock().ok();
+        if locked.is_none() {
+            script_would_wait(session);
+        }
+        locked
+    } else {
+        Some(gate.lock().await)
+    }
 }
 
 /// How far one script may go.
@@ -205,9 +278,17 @@ impl CodeHost for Recording<'_> {
             host.decide_from_code(&request).await?;
             // Work the call hands to its own tasks (a long run's process
             // asking for a key later) is not the script's call.
-            FROM_CODE
-                .scope(self.caller.session.clone(), self.host.call(name, arguments))
-                .await
+            let call = ScriptCall {
+                session: self.caller.session.clone(),
+                waits: Arc::default(),
+            };
+            let waits = call.waits.clone();
+            let answer = FROM_CODE.scope(call, self.host.call(name, arguments)).await;
+            if waits.load(Ordering::Relaxed) {
+                // Each tool words its refusal for the person's "no".
+                return Err(NEEDS_THE_PERSON.to_owned());
+            }
+            answer
         })
     }
 }

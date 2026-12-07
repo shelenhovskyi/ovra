@@ -55,8 +55,15 @@ Ovra and is refused.
   would ask the person (a command outside the sandbox that no rule
   allows, a change to a database that asks, a tunnel, a desktop app, an
   extension draft's first use) is refused at that point with "make it
-  directly", and the refusal is logged. Work a call hands to its own
-  tasks (a long run's process asking for a key later) asks as usual.
+  directly", and the refusal is logged. Such a refusal is never kept as
+  the person's answer (a database or simulator asks the agent's own call
+  as before), and a script's call does not wait behind a card another
+  call is showing. The browser refuses a script's `browser_open` or
+  `browser_navigate` to an origin the person has not answered for, and a
+  script on a page the person typed into; a click that leads to a new
+  origin still shows its card and waits up to 20 s, then is refused as
+  unanswered. Work a call hands to its own tasks (a long run's process
+  asking for a key later) asks as usual.
 - Images (screenshots) a call returns are kept and sent with the result;
   the script sees a short placeholder for each.
 - The result and printed text are cut to 20,000 characters and the

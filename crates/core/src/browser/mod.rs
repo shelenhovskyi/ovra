@@ -323,6 +323,7 @@ pub(crate) async fn open(
             format!("width and height are 1 to {MAX_SIDE}"),
         ));
     }
+    navigation::refused_for_script(core, session, &url)?;
     let mut profile = profile(core, session)?;
     // Its own door of the session's netproxy: the sites the person allowed
     // this browser reach it, and the agent's commands never do.

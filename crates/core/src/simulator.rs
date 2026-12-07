@@ -634,7 +634,9 @@ impl Core {
             .entry(caller.session.clone())
             .or_default()
             .clone();
-        let _gate = gate.lock().await;
+        let Some(_gate) = crate::code::lock_gate(&gate, &caller.session).await else {
+            return Err(crate::code::needs_the_person());
+        };
         let allowed = |state: &State| {
             state
                 .may_run
@@ -715,7 +717,9 @@ impl Core {
             .entry(device.id.clone())
             .or_default()
             .clone();
-        let _gate = gate.lock().await;
+        let Some(_gate) = crate::code::lock_gate(&gate, &caller.session).await else {
+            return Err(crate::code::needs_the_person());
+        };
         if ours(state) {
             self.follow_device(&device.id, &caller.project, Some(&caller.session));
             return Ok(());
@@ -749,7 +753,10 @@ impl Core {
         let never = |_: Option<&Path>, _: Option<&_>| None.into();
         let answer = host.ask_person(&tool, Some(title), None, never).await;
         if answer.decision != Decision::Allow {
-            state.refused().insert(key);
+            // A script's refusal is not the person's answer.
+            if !crate::code::from_code(&caller.session) {
+                state.refused().insert(key);
+            }
             return Err(refused());
         }
         state.share(&device.id, Some(&caller.project));

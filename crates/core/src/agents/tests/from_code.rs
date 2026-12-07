@@ -256,14 +256,25 @@ async fn the_agent_s_own_call_still_asks_the_person() {
         core: fx.core.clone(),
     };
     // Outside a script the same call waits for the person.
-    let call = host.call("db_exec", json!({}));
-    let waited = tokio::time::timeout(std::time::Duration::from_millis(50), call).await;
-    assert!(waited.is_err(), "{waited:?}");
+    let mut call = host.call("db_exec", json!({}));
+    let polled = futures_poll_once(&mut call).await;
+    assert!(polled.is_none(), "{polled:?}");
     let mut asked = false;
     while let Ok(event) = rx.try_recv() {
         asked |= matches!(event, Event::Permissions(PermissionsEvent::Requested(_)));
     }
     assert!(asked);
+}
+
+/// Polls `future` once: its answer if it is ready, else `None`.
+async fn futures_poll_once<T>(future: &mut BoxFuture<'_, T>) -> Option<T> {
+    std::future::poll_fn(|cx| {
+        std::task::Poll::Ready(match future.as_mut().poll(cx) {
+            std::task::Poll::Ready(value) => Some(value),
+            std::task::Poll::Pending => None,
+        })
+    })
+    .await
 }
 
 #[tokio::test]

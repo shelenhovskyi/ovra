@@ -8,7 +8,7 @@ use crate::fakes::{
     FakeBrowser, FakeDevServers, FakeNetProxy, MemoryAudit, MemoryFs, MemoryProjects,
     ScriptedAgent, Step,
 };
-use crate::protocol::agents::{AgentStatus, AgentsEvent, SandboxNetwork, SandboxReport};
+use crate::protocol::agents::{AgentStatus, AgentsEvent, SandboxNetwork, SandboxReport, SessionId};
 use crate::protocol::audit::{AuditEvent, AuditRange};
 use crate::protocol::browser::{
     BrowserAvailability, BrowserEvent, BrowserRefusal, BrowserResponse, PageId, PageInfo,
@@ -16,7 +16,7 @@ use crate::protocol::browser::{
 use crate::protocol::projects::ProjectId;
 use crate::protocol::servers::{ServerStatus, ServersResponse};
 use crate::protocol::{ErrorCode, Event, ProtocolError, Request, Response};
-use crate::services::{AuditLog, ProfileNetwork, SandboxProfile};
+use crate::services::{AuditLog, ProfileNetwork, SandboxProfile, ToolCaller, ToolRole};
 
 pub(super) const ROOT: &str = crate::test_path!("/work/a");
 
@@ -376,6 +376,34 @@ async fn other_origins_ask_the_person_once_per_session() {
       }
     ]
     "#);
+}
+
+#[tokio::test]
+async fn a_scripts_call_to_an_unanswered_origin_is_refused_without_a_card() {
+    let f = fx(true).await;
+    let mut rx = f.core.subscribe();
+    let me = ToolCaller {
+        session: SessionId("s1".into()),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Worker,
+    };
+    let (opened, waits) = crate::code::as_script_call(
+        me.session.clone(),
+        f.core
+            .browser_open(&me, "https://example.com/a".into(), None),
+    )
+    .await;
+    assert_eq!((code(opened), waits), (ErrorCode::Forbidden, true));
+    while let Ok(event) = rx.try_recv() {
+        assert!(asked(event).is_none());
+    }
+    // A blank page asks nobody, from a script too.
+    let (blank, waits) = crate::code::as_script_call(
+        me.session.clone(),
+        f.core.browser_open(&me, "about:blank".into(), None),
+    )
+    .await;
+    assert_eq!((blank.is_ok(), waits), (true, false));
 }
 
 /// One Allow covers the site: the browser's door reaches that exact host

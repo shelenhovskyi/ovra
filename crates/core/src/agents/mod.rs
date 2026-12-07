@@ -2324,13 +2324,10 @@ impl AgentHost {
         always: impl FnOnce(Option<&Path>, Option<&SandboxReport>) -> Offer,
         keep_idle: bool,
     ) -> (PermissionAnswer, DecidedBy) {
-        if crate::code::from_code(&self.session) {
+        if crate::code::script_would_wait(&self.session) {
             // A script cannot wait for an answer: the agent makes this
             // call itself, where the person can see it.
-            let answer = PermissionAnswer::deny(
-                "this call needs the person's answer, which a script cannot wait for; \
-                 make it directly, outside run_code",
-            );
+            let answer = PermissionAnswer::deny(crate::code::NEEDS_THE_PERSON);
             let by = DecidedBy::Role;
             return (self.decided(tool, answer, by.clone()).await, by);
         }

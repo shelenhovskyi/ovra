@@ -316,7 +316,9 @@ impl Core {
         let key = (caller.session.clone(), db.conn.clone());
         let state = self.db_state();
         let gate = state.gate((caller.session.clone(), db.info.id.clone()));
-        let _gate = gate.lock().await;
+        let Some(_gate) = crate::code::lock_gate(&gate, &caller.session).await else {
+            return Err(crate::code::needs_the_person());
+        };
         let refused = || {
             ProtocolError::new(
                 ErrorCode::Forbidden,
@@ -349,7 +351,10 @@ impl Core {
             inner.may_use.insert(project_key);
             Ok(())
         } else {
-            inner.refused_use.insert(key);
+            // A script's refusal is not the person's answer.
+            if !crate::code::from_code(&caller.session) {
+                inner.refused_use.insert(key);
+            }
             Err(refused())
         }
     }
@@ -370,7 +375,9 @@ impl Core {
         let key = (caller.session.clone(), db.conn.clone());
         let state = self.db_state();
         let gate = state.gate((caller.session.clone(), db.info.id.clone()));
-        let _gate = gate.lock().await;
+        let Some(_gate) = crate::code::lock_gate(&gate, &caller.session).await else {
+            return Err(crate::code::needs_the_person());
+        };
         let refused = || {
             ProtocolError::new(
                 ErrorCode::Forbidden,
@@ -394,7 +401,10 @@ impl Core {
             inner.may_read.insert(key);
             Ok(())
         } else {
-            inner.refused.insert(key);
+            // A script's refusal is not the person's answer.
+            if !crate::code::from_code(&caller.session) {
+                inner.refused.insert(key);
+            }
             Err(refused())
         }
     }

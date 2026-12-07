@@ -124,6 +124,9 @@ impl Core {
             PageAction::Navigate { url } => url.clone(),
             _ => shown.url,
         };
+        if matches!(action, PageAction::Navigate { .. }) {
+            super::navigation::refused_for_script(self, &caller.session, &url)?;
+        }
         super::acting::announce(self, caller, page, &action).await;
         let acted = self.browser_state().browser.act(page, action).await;
         acted.map_err(|e| super::unreachable(self, &caller.session, &url, e))?;

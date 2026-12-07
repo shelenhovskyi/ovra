@@ -502,3 +502,75 @@ async fn a_deny_rule_on_a_remote_database_holds_even_under_bypass() {
     assert_eq!(code(read).err(), Some(ErrorCode::Forbidden));
     assert!(dbs.runs.lock().is_ok_and(|r| r.is_empty()));
 }
+
+/// A script's host that reads the remote database for every call.
+struct ReadsRemote {
+    core: Core,
+    me: ToolCaller,
+}
+
+impl crate::services::CodeHost for ReadsRemote {
+    fn call<'a>(
+        &'a self,
+        _: &'a str,
+        _: serde_json::Value,
+    ) -> crate::services::BoxFuture<'a, Result<serde_json::Value, String>> {
+        Box::pin(async move {
+            let read = self.core.db_query(&self.me, remote(), "select 1", 10).await;
+            read.map(|_| json!("rows")).map_err(|e| e.message)
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_scripts_read_that_would_ask_is_refused_and_the_agents_own_still_asks() {
+    let dbs = Arc::new(FakeDatabases::local_and_remote());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .fs(Arc::new(MemoryFs::default()))
+        .agents(Arc::new(ScriptedAgent::new(vec![vec![Step::Say("on it")]])))
+        .databases(dbs.clone())
+        .code(Arc::new(crate::fakes::FakeCodeRunner::default()))
+        .data_dir(test_path!("/data").into())
+        .build();
+    let added = core
+        .handle(Request::Projects(ProjectsRequest::Add {
+            root: ROOT.into(),
+        }))
+        .await;
+    assert!(added.is_ok());
+    let me = agent(&core, "direct").await;
+    // Its runtime gave it Ovra's worker tools.
+    let launched = core.sessions().find(&me.session, |s| {
+        let cwd = s.launch().map(|l| l.cwd).unwrap_or_default();
+        s.set_launch(crate::agents::Launch {
+            cwd,
+            tools: Some(ToolRole::Worker),
+        });
+    });
+    assert!(launched.is_ok());
+    let mut rx = core.subscribe();
+    let host = ReadsRemote {
+        core: core.clone(),
+        me: me.clone(),
+    };
+    let run = core
+        .run_code(&me, "db_query {}", &["db_query".to_owned()], &host)
+        .await;
+    assert_eq!(
+        run.result,
+        Err(format!("ToolError: {}", crate::code::NEEDS_THE_PERSON))
+    );
+    while let Ok(event) = rx.try_recv() {
+        assert!(
+            !matches!(event, Event::Permissions(PermissionsEvent::Requested(_))),
+            "{event:?}"
+        );
+    }
+    // Not kept as the person's "no": the agent's own call asks them.
+    let (allowed, asked) = tokio::join!(
+        core.db_query(&me, remote(), "select 1", 10),
+        answer(&core, &mut rx, super::REMOTE_DB, "allow", 1),
+    );
+    assert_eq!((allowed.is_ok(), asked), (true, 1));
+}
