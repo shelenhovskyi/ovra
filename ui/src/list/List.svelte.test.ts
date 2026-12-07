@@ -174,6 +174,9 @@ it("marks the open row itself and slides no copy of its fill at rest", async () 
 
 it("leaves a stopped task for Earlier tasks once the Coordinator started it again", async () => {
   localStorage.clear();
+  // The "N done" row open, so the stopped task shows as a row.
+  doneRows.reset();
+  doneRows.toggle("p1");
   const core = new FakeAgentCore();
   core.addSession("p1", "Slow refactor", { state: "stopped" });
   core.addSession("p1", "Slow refactor", { state: "working" });
@@ -289,17 +292,12 @@ it("folds finished tasks into one N done row that opens in place and is remember
   ]);
   expect(localStorage.getItem("ovra.list.done_open")).toBe('["p1"]');
 
-  // The open task stays a row of its own while it is open.
+  // The open task stays a row of its own while it is open; one finished task alone folds too.
   line?.click();
   workspace.selected = "s2";
   await settle();
-  expect(target.querySelector('[data-row="done:p1"]')).toBeNull();
-  expect(text("[data-row] .title")).toEqual([
-    "Coordinator",
-    "Fix the login form",
-    "Write the notes",
-    "Rename the loader",
-  ]);
+  expect(target.querySelector('[data-row="done:p1"]')?.textContent?.trim()).toBe("1 done");
+  expect(text("[data-row] .title")).toEqual(["Coordinator", "Fix the login form", "Write the notes"]);
 });
 
 it("shows a kept plan's ring on the Coordinator row, which opens the plan", async () => {

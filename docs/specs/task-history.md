@@ -55,10 +55,13 @@ searched.
   puts the person's files back and the review counts as discarded.
 - "Archived tasks" under the list opens History, where every archived task
   can be read and continued.
-- On the board (`ui/src/home/archive.ts`) a kept or discarded task goes to
-  Earlier tasks on its own after it has been finished for a while (a day by
-  default; never, an hour or a week); a stopped one stays, as it may be
-  resumed. The oldest finished tasks go when Finished holds more than the
+- In the list (`ui/src/list/groups.ts`, `toEarlier`) every finished task
+  that needs nothing from the person goes to Earlier tasks on its own after
+  it has been finished for a while (a day by default; never, an hour or a
+  week): kept, discarded, no changes and stopped (owner, 2026-12-07: they
+  piled up; Earlier tasks still continues a stopped one), and a failed one
+  once the person has seen its last reply. A task with replies the person
+  has not seen stays. The oldest finished tasks go when Finished holds more than the
   person keeps (20 by default; 10, 50 or all). Both are in Settings >
   Agents. The open task and a card drawn outside its column stay. **Archive
   all** in the Finished column archives every finished task at once, with

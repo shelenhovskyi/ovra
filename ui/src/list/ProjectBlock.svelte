@@ -116,8 +116,8 @@ $effect(() => {
   sessions.show(project.id).catch(() => {});
 });
 
-// Kept and discarded tasks leave for Earlier tasks once they are a day old
-// (Settings > Agents sets the hours), and a stopped task the Coordinator
+// Finished tasks that need nothing leave for Earlier tasks once they are a
+// day old (Settings > Agents sets the hours; groups.ts `toEarlier`), and a stopped task the Coordinator
 // started again as a new one leaves at once; never the open one, never while
 // the person is in the list. One that needs the person again comes back.
 // svelte-ignore state_referenced_locally
@@ -130,7 +130,16 @@ $effect(() => {
   if (held) return;
   const id = project.id;
   const again = startedAgain(threads.entries(id)).filter((task) => byId.has(task));
-  const going = [...toEarlier(all, (task) => finishedAt(sessions, task), agentPrefs.archiveAfterHours, now), ...again];
+  const going = [
+    ...toEarlier(
+      all,
+      (task) => finishedAt(sessions, task),
+      agentPrefs.archiveAfterHours,
+      now,
+      (task) => unread.replies(task) > 0,
+    ),
+    ...again,
+  ];
   const open = selected;
   untrack(() => {
     archive.bringBack(id);

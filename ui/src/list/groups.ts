@@ -118,20 +118,27 @@ export function waits(card: Card): boolean {
   return NEED_WORDS.has(card.word);
 }
 
+/** The words of a finished task that waits for nothing; a failed one stays a row. */
+const DONE_WORDS: ReadonlySet<Word> = new Set(["kept", "discarded", "no-changes", "stopped"]);
+
 /**
- * The tasks that go to Earlier tasks: kept or discarded ones finished longer
- * than `rules.afterHours` ago (a day unless Settings > Agents says otherwise).
- * The list keeps every other task, so no count rule applies here.
+ * The tasks that go to Earlier tasks: finished ones that need nothing from
+ * the person, finished longer than `afterHours` ago (a day unless Settings >
+ * Agents says otherwise). Kept, discarded, no changes and stopped all go
+ * (owner, 2026-12-07: the others piled up); a failed one once its last reply
+ * was seen; none while it has replies the person has not seen.
  */
 export function toEarlier(
   cards: readonly Card[],
   at: (id: SessionId) => number | null,
   afterHours: Rules["afterHours"],
   now: number,
+  fresh: (id: SessionId) => boolean = () => false,
 ): SessionId[] {
+  const settled = (c: Card) => c.needs === null && !fresh(c.id) && (DONE_WORDS.has(c.word) || c.word === "failed");
   const finished: Finished[] = cards
     .filter((c) => c.column === "finished")
-    .map((c) => ({ id: c.id, at: at(c.id), decided: c.word === "kept" || c.word === "discarded" }));
+    .map((c) => ({ id: c.id, at: at(c.id), decided: settled(c) }));
   return due(finished, { afterHours, keep: 0 }, now);
 }
 
@@ -164,16 +171,13 @@ export function nest(
   return { needs: place(groups.needs), other: place(groups.other), under };
 }
 
-/** The words of a finished task that waits for nothing; a failed one stays a row. */
-const DONE_WORDS: ReadonlySet<Word> = new Set(["kept", "discarded", "no-changes", "stopped"]);
-
 /**
  * The tasks of a block that go into its "N done" row (owner, 2026-12-06,
  * variant A): finished ones that wait for nothing, in the order drawn. Not
  * the open task, nor one a live task follows (it stays the follower's
  * anchor). Held (`was` not null): only those already folded, so a task that
  * finishes while the person is in the list stays a row until they leave. One
- * alone stays a row: a "1 done" row saves nothing.
+ * alone folds too (owner, 2026-12-07): finished rows never pile up.
  */
 export function foldDone(
   cards: readonly Card[],
@@ -184,8 +188,7 @@ export function foldDone(
 ): SessionId[] {
   const done = (c: Card) => c.needs === null && DONE_WORDS.has(c.word) && !fresh(c.id);
   const anchors = new Set(cards.filter((c) => !done(c) && c.follows !== null).map((c) => c.follows));
-  const ids = cards
+  return cards
     .filter((c) => done(c) && c.id !== open && !anchors.has(c.id) && (was === null || was.has(c.id)))
     .map((c) => c.id);
-  return ids.length >= 2 ? ids : [];
 }

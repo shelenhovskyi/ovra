@@ -1,8 +1,7 @@
 // Finished tasks leave the board on their own (docs/specs/task-history.md,
-// "The archive"): a kept or discarded task goes to Earlier tasks once it has
-// been finished for a while, and the oldest finished ones go when Finished
-// holds more than the person wants. A stopped task is never taken for its
-// age, as the person may resume it.
+// "The archive"): a settled task (the caller says which, `decided`) goes to
+// Earlier tasks once it has been finished for a while, and the oldest
+// finished ones go when Finished holds more than the person wants.
 // Archiving hides and stops a task; nothing is deleted and Earlier tasks
 // brings it back. Settings > Agents sets both rules.
 
@@ -11,7 +10,7 @@ import type { SessionId } from "../lib/protocol";
 
 const HOUR_MS = 3_600_000;
 
-/** A finished card: when it last changed (ms since the Unix epoch; null when unknown), and whether its work was kept or discarded. */
+/** A finished card: when it last changed (ms since the Unix epoch; null when unknown), and whether it is settled, so its age may take it. */
 export type Finished = { id: SessionId; at: number | null; decided: boolean };
 
 export type Rules = {
@@ -22,7 +21,7 @@ export type Rules = {
 };
 
 /**
- * The finished tasks the rules take off the board: the kept or discarded ones
+ * The finished tasks the rules take off the board: the settled ones
  * finished longer than `afterHours`, then the oldest beyond `keep`. A task with no known time
  * counts as the oldest but is never taken for its age.
  */

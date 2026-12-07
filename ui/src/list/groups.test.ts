@@ -68,17 +68,28 @@ it("warms a task whose own word waits for the person", () => {
   expect(waits(card("w", { word: "kept" }))).toBe(false);
 });
 
-it("sends kept and discarded tasks older than the set hours to Earlier, never a stopped one", () => {
+it("sends every finished task that needs nothing to Earlier after the set hours, a failed one once seen", async () => {
   const now = 100 * HOUR;
   const cards = [
     card("old-kept", { word: "kept", column: "finished" }),
     card("new-kept", { word: "kept", column: "finished" }),
     card("old-discarded", { word: "discarded", column: "finished" }),
     card("old-stopped", { word: "stopped", column: "finished" }),
+    card("old-none", { word: "no-changes", column: "finished" }),
+    card("old-failed", { word: "failed", column: "finished" }),
+    card("old-unread", { word: "kept", column: "finished" }),
     card("working"),
   ];
   const at = (id: string) => (id.startsWith("old") || id === "working" ? now - 30 * HOUR : now - HOUR);
-  expect(toEarlier(cards, at, 24, now).sort()).toEqual(["old-discarded", "old-kept"]);
+  const unread = (id: string) => id === "old-unread" || id === "old-failed";
+  expect(toEarlier(cards, at, 24, now, unread).sort()).toEqual([
+    "old-discarded",
+    "old-kept",
+    "old-none",
+    "old-stopped",
+  ]);
+  // The failed one goes once its last reply was seen.
+  expect(toEarlier(cards, at, 24, now, (id) => id === "old-unread")).toContain("old-failed");
   expect(toEarlier(cards, at, 0, now)).toEqual([]);
 });
 
@@ -120,7 +131,7 @@ it("keeps a follower that needs the person in Needs you", () => {
   });
 });
 
-it("folds finished tasks that wait for nothing, not the open one, an anchor, a failed one or one alone", () => {
+it("folds finished tasks that wait for nothing, not the open one, an anchor, or a failed one", () => {
   const fin = (id: string, word: Card["word"], patch: Partial<Card> = {}) =>
     card(id, { word, column: "finished", ...patch });
   const cards = [
@@ -139,5 +150,6 @@ it("folds finished tasks that wait for nothing, not the open one, an anchor, a f
   expect(foldDone(cards, "open", new Set(["kept", "gone", "none"]))).toEqual(["kept", "gone", "none"]);
   // A finished task with replies not seen stays out until read.
   expect(foldDone(cards, "open", null, (id) => id === "gone")).toEqual(["kept", "none", "stop"]);
-  expect(foldDone([card("live"), fin("kept", "kept")], null, null)).toEqual([]);
+  // One alone folds too: finished rows never pile up.
+  expect(foldDone([card("live"), fin("kept", "kept")], null, null)).toEqual(["kept"]);
 });

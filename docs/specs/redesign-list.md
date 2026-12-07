@@ -31,10 +31,12 @@ One window, two fixed places and an optional third:
    Since 2026-12-06 (owner): a row is a glyph and the title only; the state
    word is in the tooltip and read to screen readers, as the glyph's shape
    says it and the open task's header shows it ("Starts after Keep" alone
-   stays on the open row). Two or more finished tasks of a block (Kept,
+   stays on the open row). Finished tasks of a block, one alone too (Kept,
    Discarded, No changes, Stopped; never Failed, never the open one, never a
    task a live one follows) fold into one "N done" row at the block's foot,
-   which opens in place; each block remembers that.
+   which opens in place; each block remembers that. After a day (Settings >
+   Agents) they go to Earlier tasks, a failed one once its last reply was
+   seen (owner, 2026-12-07).
 2. **Centre: exactly one thing.** Either the Coordinator page or one task.
    Fixed header (title, state in words, access chip, Stop), the conversation,
    a fixed dock at the bottom with the one next thing (type, answer, allow,
