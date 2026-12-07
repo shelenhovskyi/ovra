@@ -171,6 +171,24 @@ class RustSuite(unittest.TestCase):
         self.assertTrue(ok, err)
         self.assertIn("1 tests, 20 ms CPU time", out)
 
+    def test_less_start_takes_the_process_start_off_each_test(self):
+        budgets.BUDGETS = {"rust": {"report": "junit.xml", "total_ms": 100, "per_test_ms": 50, "less_start": True}}
+        nextest_report(
+            self.dir.name,
+            [("core", "busy", 52), ("core", "empty", 1)],
+            ("core", "busy", 0.01, ""),
+            ("core", "empty", 0.01, ""),
+        )
+        with mock.patch.object(budgets, "START_MS", lambda: 2.0):
+            ok, out, err = self.check()
+        self.assertTrue(ok, err)
+        self.assertIn("2 tests, 50 ms CPU time, less 2.00 ms process start each of 100 ms budget", out)
+
+    def test_start_ms_measures_an_empty_process(self):
+        start = budgets.start_ms(runs=5)
+        self.assertGreaterEqual(start, 0)
+        self.assertLess(start, 50)
+
     def test_reads_the_report_of_nextests_profile(self):
         budgets.BUDGETS = {"rust": {"report": "{profile}/junit.xml", "total_ms": 100, "per_test_ms": 50}}
         ci = pathlib.Path(self.dir.name) / "ci"

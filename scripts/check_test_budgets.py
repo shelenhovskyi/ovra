@@ -10,13 +10,19 @@ scripts/test-cpu.sh, a nextest wrapper script), ui from `meta.cpuMs` (written
 by ui/src/test-setup.ts). The e2e suite is measured in wall time. A budget
 with `reports` takes each test's median over several runs (ui-budget), and a
 `warn_only` budget only warns (ui, e2e-parallel): `strict` names the recipe
-that checks it for real.
+that checks it for real. A budget with `less_start` counts each test's CPU
+time less what starting an empty process costs on this machine (rust: one
+process per test), so the sum measures the tests, not the machine's process
+start or how many tests there are.
 """
 
 import json
 import os
 import pathlib
+import resource
+import shutil
 import statistics
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
@@ -86,8 +92,24 @@ def e2e(report):
     return tests
 
 
+def start_ms(runs=50):
+    """CPU time an empty process (`true`) costs here, median of `runs`."""
+    true = shutil.which("true")
+    if true is None or sys.platform == "win32":
+        return 0.0
+    costs = []
+    for _ in range(runs):
+        before = resource.getrusage(resource.RUSAGE_CHILDREN)
+        subprocess.run([true], check=False)
+        after = resource.getrusage(resource.RUSAGE_CHILDREN)
+        used = (after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime)
+        costs.append(used * 1000)
+    return statistics.median(costs)
+
+
 PARSERS = {"rust": rust, "ui": ui, "ui-budget": ui, "e2e": e2e, "e2e-parallel": e2e}
 CLOCKS = {"rust": "CPU time", "ui": "CPU time", "ui-budget": "CPU time"}
+START_MS = start_ms
 
 
 def check(suite):
@@ -104,6 +126,10 @@ def check(suite):
     # warming the CPU's caches, a slower core) moves a median little.
     tests = [(name, statistics.median(run.get(name, 0) for run in runs)) for name in runs[0]]
     many = f", median of {len(runs)} runs" if len(runs) > 1 else ""
+    if budget.get("less_start") and CLOCKS.get(suite) == "CPU time":
+        start = START_MS()
+        tests = [(name, max(ms - start, 0)) for name, ms in tests]
+        many += f", less {start:.2f} ms process start each"
     total = sum(ms for _, ms in tests)
     clock = CLOCKS.get(suite, "wall time")
     ok = True
