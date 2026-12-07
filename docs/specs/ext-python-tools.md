@@ -40,8 +40,10 @@ A tool may name a Python file instead of a program:
 - The script calls only the functions its `uses` names; each goes back to
   Ovra and answers for the caller's task:
   - `read_files`: `read_file(path)`, `list_dir(path)` in the caller's work
-    folder, read only, through the same path checks as Ovra's own tools;
-    the protected paths (keys, `.env`, Ovra's data) are refused.
+    folder, read only, opened following no link; the protected paths
+    and the files that usually hold secrets (keys, `.env`, Ovra's data)
+    are refused. The person's own deny rules for reads are not applied,
+    as for a reading program tool.
   - `logs`: `logs(source=None, level=None, grep=None, limit=100)`, the
     task's log as `logs_read` reads it.
   - `settings`: `settings()`, the extension's own settings.
@@ -55,9 +57,9 @@ A tool may name a Python file instead of a program:
 - A Python tool whose `uses` only read runs without asking at every level,
   like `"reads": true`, and with or without a sandbox: Ovra knows exactly
   what it can reach. The sentence on the extension's page comes from
-  `uses`: "Gives agents the tool "emulator_errors". It reads the task's
-  files and log, and nothing leaves this computer." A tool with `http`
-  says "and fetches pages from api.example.com" instead ("can send what
+  `uses`: "Gives agents the tool "emulator_errors". It runs a Python
+  script that reads the task's files and the task's log without asking."
+  A tool with `http` says "fetches pages from api.example.com" ("can send what
   it reads to api.example.com" when it also reads), and is decided by
   the task's access like a program tool: the hosts are accepted with the
   extension at Add, and a new host is reach. A run's fetches take 30 s
@@ -74,8 +76,9 @@ A tool may name a Python file instead of a program:
 
 An agent's draft in `.ovra/extensions/` may add Python tools and try them
 at once with `ext_try` (no card, as for a reading program tool today),
-since the script cannot do more than its `uses`. The call runs only the
-draft the decision saw: a draft changed in between is refused. A
+since the script cannot do more than its `uses`. In a session, a name
+once run unasked runs only a Python tool that reads, so a draft changed
+between the decision and the call into a program tool runs nothing. A
 draft's tool with `http` is refused until a card can show its hosts:
 they are the agent's own words, never accepted at Add.
 

@@ -266,38 +266,19 @@ fn kept(path: &str) -> bool {
 }
 
 impl Host<'_> {
-    /// `raw` as a path in the task's folder that is not [`kept`] and has
-    /// no link on the way to it, so the name checked is the file read.
-    async fn task_path(&self, raw: &str) -> Result<RelPath, String> {
+    /// `raw` as a path in the task's folder that is not [`kept`]. Each
+    /// read and listing then opens it following no link.
+    fn task_path(raw: &str) -> Result<RelPath, String> {
         let rel = RelPath::parse(raw).map_err(|e| e.message)?;
         if kept(rel.as_str()) {
             return Err(format!("{raw} is kept from extensions' tools"));
-        }
-        let mut at = RelPath::root();
-        for part in rel.as_str().split('/').filter(|p| !p.is_empty()) {
-            let listing = self
-                .core
-                .fs_service()
-                .list_dir(self.cwd.clone(), at.clone())
-                .await
-                .map_err(|e| e.message)?;
-            if listing
-                .entries
-                .iter()
-                .any(|e| e.name == part && e.kind == EntryKind::Symlink)
-            {
-                return Err(format!(
-                    "{raw} goes through a link, which tools do not follow"
-                ));
-            }
-            at = at.join(part).map_err(|e| e.message)?;
         }
         Ok(rel)
     }
 
     async fn read_file(&self, arguments: &Value) -> Result<Value, String> {
         let raw = text(arguments, "path")?;
-        let rel = self.task_path(raw).await?;
+        let rel = Self::task_path(raw)?;
         // Opened following no link: the name checked is the file read.
         let worker = self.core.clone();
         let cwd = self.cwd.clone();
@@ -318,20 +299,21 @@ impl Host<'_> {
 
     async fn list_dir(&self, arguments: &Value) -> Result<Value, String> {
         let raw = text(arguments, "path")?;
-        let rel = self.task_path(raw).await?;
-        let listing = self
-            .core
-            .fs_service()
-            .list_dir(self.cwd.clone(), rel.clone())
-            .await
-            .map_err(|e| e.message)?;
-        let names = listing
-            .entries
+        let rel = Self::task_path(raw)?;
+        let worker = self.core.clone();
+        let cwd = self.cwd.clone();
+        let at = rel.clone();
+        let listed =
+            tokio::task::spawn_blocking(move || worker.ext().service().list_plain(&cwd, &at))
+                .await
+                .map_err(|_| "listing stopped".to_owned())?
+                .map_err(|e| e.message)?;
+        let names = listed
             .into_iter()
-            .filter(|e| rel.join(&e.name).is_ok_and(|p| !kept(p.as_str())))
-            .map(|e| match e.kind {
-                EntryKind::Dir => Value::String(format!("{}/", e.name)),
-                _ => Value::String(e.name),
+            .filter(|(name, _)| rel.join(name).is_ok_and(|p| !kept(p.as_str())))
+            .map(|(name, kind)| match kind {
+                EntryKind::Dir => Value::String(format!("{name}/")),
+                _ => Value::String(name),
             })
             .collect();
         Ok(Value::Array(names))

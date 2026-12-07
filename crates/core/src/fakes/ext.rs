@@ -165,6 +165,53 @@ impl Extensions for FakeExtensions {
             .ok_or_else(|| not_found(path.as_str()))
     }
 
+    /// Lists folder `path` of the files `put_folder` gave `root`; a link
+    /// (`put_link`) on the way is refused, one among the entries listed.
+    fn list_plain(
+        &self,
+        root: &Path,
+        path: &RelPath,
+    ) -> Result<Vec<(String, crate::protocol::fs::EntryKind)>> {
+        use crate::protocol::fs::EntryKind;
+        let links = lock(&self.links).clone();
+        let mut at = root.to_path_buf();
+        for part in path.as_str().split('/').filter(|p| !p.is_empty()) {
+            at.push(part);
+            if links.contains(&at) {
+                return Err(ProtocolError::new(
+                    ErrorCode::Forbidden,
+                    format!("{path} goes through a link"),
+                ));
+            }
+        }
+        let prefix = if path.is_root() {
+            String::new()
+        } else {
+            format!("{path}/")
+        };
+        let mut entries = BTreeMap::new();
+        for name in lock(&self.folders)
+            .get(root)
+            .into_iter()
+            .flat_map(|f| f.keys())
+        {
+            let Some(rest) = name.strip_prefix(&prefix) else {
+                continue;
+            };
+            let (first, kind) = match rest.split_once('/') {
+                Some((dir, _)) => (dir, EntryKind::Dir),
+                None => (rest, EntryKind::File),
+            };
+            let kind = if links.contains(&at.join(first)) {
+                EntryKind::Symlink
+            } else {
+                kind
+            };
+            entries.insert(first.to_owned(), kind);
+        }
+        Ok(entries.into_iter().collect())
+    }
+
     fn read_file(&self, id: &str, path: &RelPath) -> Result<Vec<u8>> {
         lock(&self.files)
             .get(id)

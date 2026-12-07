@@ -138,6 +138,11 @@ pub(crate) async fn exchange(
             break;
         }
         read.extend_from_slice(&chunk[..n]);
+        // A server that keeps the connection open is not waited for once
+        // the whole body is here.
+        if complete(&read) {
+            break;
+        }
     }
     let mut headers = [httparse::EMPTY_HEADER; 64];
     let mut answer = httparse::Response::new(&mut headers);
@@ -166,6 +171,29 @@ pub(crate) async fn exchange(
     let cut = body.len() > max || !complete;
     body.truncate(max);
     Ok(Fetched { status, body, cut })
+}
+
+/// Whether `read` holds a whole answer by its own length or last chunk.
+fn complete(read: &[u8]) -> bool {
+    let mut headers = [httparse::EMPTY_HEADER; 64];
+    let mut answer = httparse::Response::new(&mut headers);
+    let Ok(httparse::Status::Complete(head)) = answer.parse(read) else {
+        return false;
+    };
+    let header = |name: &str| {
+        answer
+            .headers
+            .iter()
+            .find(|h| h.name.eq_ignore_ascii_case(name))
+            .map(|h| String::from_utf8_lossy(h.value).trim().to_ascii_lowercase())
+    };
+    let raw = &read[head..];
+    if header("transfer-encoding").is_some_and(|t| t.ends_with("chunked")) {
+        return dechunk(raw).1;
+    }
+    header("content-length")
+        .and_then(|l| l.parse::<usize>().ok())
+        .is_some_and(|length| raw.len() >= length)
 }
 
 /// A chunked body's bytes, as far as `raw` holds them, and whether its

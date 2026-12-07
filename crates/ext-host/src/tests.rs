@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use ovra_core::ext::{Accepted, AcceptedExt};
 use ovra_core::path::RelPath;
 use ovra_core::protocol::ErrorCode;
+use ovra_core::protocol::fs::EntryKind;
 use ovra_core::services::{ExtFolder, Extensions};
 
 use super::ExtHost;
@@ -328,6 +329,21 @@ fn a_plain_read_follows_no_link_on_the_way_or_at_the_end() {
     // A folder that is not inside the root, or is reached through a link.
     ok(symlink(&draft, root.join("d")));
     assert!(read(&root.join("d"), "t.py").is_err());
+    // A listing names a link as one and lists through none.
+    let list = |path: &str| {
+        let rel = RelPath::parse(path).unwrap_or_else(|e| panic!("{e}"));
+        t.host.list_plain(&root, &rel).map_err(|e| e.message)
+    };
+    let listed = list("").unwrap_or_default();
+    assert!(
+        listed.contains(&("via".to_owned(), EntryKind::Symlink)),
+        "{listed:?}"
+    );
+    assert!(
+        listed.contains(&("docs".to_owned(), EntryKind::Dir)),
+        "{listed:?}"
+    );
+    assert!(list("via").is_err());
 }
 
 fn accepted_one(added: ExtFolder) -> Accepted {

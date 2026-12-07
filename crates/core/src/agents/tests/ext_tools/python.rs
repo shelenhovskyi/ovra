@@ -222,9 +222,7 @@ async fn a_link_on_the_way_is_refused_and_a_listing_leaves_out_kept_paths() {
     let root = std::path::Path::new(crate::test_path!("/work/a"));
     let (fx, _, _) = python_fx("ovra_read_file {\"path\": \"docs/notes.txt\"}", "").await;
     task_files(&fx, &[("docs/notes.txt", "secret key")]);
-    if let Ok(mut links) = fx.fs.links.lock() {
-        links.insert((root.to_path_buf(), "docs".to_owned()));
-    }
+    fx.ext.put_link(root.join("docs"));
     let (text, error) = tool(&fx, "errors", json!({})).await;
     assert!(error && text.contains("link"), "{text}");
     // A link at the file itself, even one made after any listing, is

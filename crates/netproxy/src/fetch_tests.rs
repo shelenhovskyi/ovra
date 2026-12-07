@@ -155,3 +155,27 @@ async fn a_host_that_resolves_to_a_private_address_is_never_connected_to() {
         assert!(crate::lock(&dial.connected).is_empty(), "{ip}");
     }
 }
+
+#[tokio::test]
+async fn a_whole_answer_is_taken_without_waiting_for_the_server_to_close() {
+    let (ours, mut theirs) = duplex(64 * 1024);
+    let server = tokio::spawn(async move {
+        let mut buf = [0u8; 1024];
+        let _ = theirs.read(&mut buf).await;
+        let _ = theirs
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+            .await;
+        // Never closes.
+        std::future::pending::<()>().await;
+        drop(theirs);
+    });
+    let fetched = tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        exchange(ours, "api.example.com", "/", 100),
+    )
+    .await
+    .unwrap_or_else(|_| panic!("waited for the server to close"))
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!((fetched.body, fetched.cut), (b"ok".to_vec(), false));
+    server.abort();
+}

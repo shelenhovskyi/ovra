@@ -342,6 +342,13 @@ pub trait Extensions: Send + Sync + Debug {
     /// in after a check is never read (a draft's script, a Python tool's
     /// `read_file`).
     fn read_plain(&self, root: &Path, folder: &Path, path: &RelPath) -> Result<Vec<u8>>;
+    /// The entries of folder `path` in `root`, each folder on the way
+    /// opened following no link; a link among the entries is listed as one.
+    fn list_plain(
+        &self,
+        root: &Path,
+        path: &RelPath,
+    ) -> Result<Vec<(String, crate::protocol::fs::EntryKind)>>;
 }
 
 /// The iOS Simulator for the side panel (implemented by `ovra-simulator`
@@ -4003,6 +4010,13 @@ impl Extensions for Unavailable {
         self.err()
     }
     fn read_plain(&self, _: &Path, _: &Path, _: &RelPath) -> Result<Vec<u8>> {
+        self.err()
+    }
+    fn list_plain(
+        &self,
+        _: &Path,
+        _: &RelPath,
+    ) -> Result<Vec<(String, crate::protocol::fs::EntryKind)>> {
         self.err()
     }
     fn read_file(&self, _: &str, _: &RelPath) -> Result<Vec<u8>> {

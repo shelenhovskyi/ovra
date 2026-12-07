@@ -129,6 +129,7 @@ pub(crate) fn reads(core: &Core, session: &SessionId, project: &ProjectId, tool:
     // call then runs only the draft this decision saw.
     let found = super::handle::on_in(core, project).into_iter().find(|e| {
         server_name(&e.manifest.id) == server
+            && reaches(e, session)
             && e.manifest.agent_tools.iter().any(|t| {
                 t.name == name && t.only_reads() && (e.draft.is_none() || t.python.is_some())
             })

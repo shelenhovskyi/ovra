@@ -8,6 +8,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 use ovra_core::ext::{MANIFEST_FILE, MAX_MANIFEST_BYTES, Manifest, folder_path_ok};
+use ovra_core::protocol::fs::EntryKind;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{ExtFolder, Result};
 use sha2::{Digest, Sha256};
@@ -163,6 +164,30 @@ pub(crate) fn read_one(folder: &Path, rel: &str) -> Result<Vec<u8>> {
         return Err(refuse("larger than 50 MiB"));
     }
     Ok(bytes)
+}
+
+/// The entries of the folder `rel` in `root`, each folder on the way
+/// opened from the one before it following no link; a link among them is
+/// listed as one.
+pub(crate) fn list_one(root: &Path, rel: &str) -> Result<Vec<(String, EntryKind)>> {
+    let top = fs::symlink_metadata(root).map_err(|e| io_error(root, &e))?;
+    if !top.is_dir() {
+        return Err(refuse("the folder is a link"));
+    }
+    let opened = Root::open(root).map_err(|e| io_error(root, &e))?;
+    let listed = opened.list(rel).map_err(|e| io_error(Path::new(rel), &e))?;
+    Ok(listed
+        .into_iter()
+        .filter_map(|(name, kind)| {
+            let kind = match kind {
+                Kind::Dir => EntryKind::Dir,
+                Kind::File { .. } => EntryKind::File,
+                Kind::Link => EntryKind::Symlink,
+                Kind::Other => return None,
+            };
+            Some((name.to_string_lossy().into_owned(), kind))
+        })
+        .collect())
 }
 
 /// Writes one file of the copy; a name that is already there (two that

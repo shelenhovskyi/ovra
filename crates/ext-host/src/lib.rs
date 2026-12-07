@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use ovra_core::ext::Accepted;
 use ovra_core::path::RelPath;
+use ovra_core::protocol::fs::EntryKind;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{ExtFolder, ExtListed, Extensions, Result};
 
@@ -262,11 +263,31 @@ impl Extensions for ExtHost {
         if path.is_root() {
             return Err(refuse("not a file"));
         }
-        if folder != root {
-            tree::inside(root, folder)?;
-        }
-        tree::read_one(folder, path.as_str())
+        // Every folder from `root` on is opened from the one before it,
+        // following no link, so none swapped in after a check is followed.
+        let rel = format!("{}{}", under(root, folder)?, path.as_str());
+        tree::read_one(root, &rel)
     }
+
+    fn list_plain(&self, root: &Path, path: &RelPath) -> Result<Vec<(String, EntryKind)>> {
+        tree::list_one(root, path.as_str())
+    }
+}
+
+/// `folder` below `root` as `a/b/` (empty for `root` itself): plain names
+/// only.
+fn under(root: &Path, folder: &Path) -> Result<String> {
+    let outside = || refuse("the folder is not inside yours");
+    let rest = folder.strip_prefix(root).map_err(|_| outside())?;
+    let mut rel = String::new();
+    for part in rest.components() {
+        let std::path::Component::Normal(name) = part else {
+            return Err(outside());
+        };
+        rel.push_str(name.to_str().ok_or_else(outside)?);
+        rel.push('/');
+    }
+    Ok(rel)
 }
 
 /// A name no other call of this process uses.
