@@ -123,3 +123,15 @@ it("draws the task's kind in its state's colour, with a mark for the state, once
   flushSync();
   expect(target.querySelector(".row.task [data-kind] .mark")).toBeNull();
 });
+
+it("puts a dot on a task with replies the person has not seen, and none on the open one", () => {
+  const props = { card: card("stopped", null), selected: "coordinator", now: Date.now(), stop: null, onopen: () => {} };
+  app = mount(Row, { target, props: { ...props, replies: 2 } });
+  flushSync();
+  expect(target.querySelector("[data-testid=row-new]")).not.toBeNull();
+  expect(target.querySelector(".row.task")?.getAttribute("title")).toContain("2 new replies");
+  unmount(app);
+  app = mount(Row, { target, props: { ...props, selected: "s1", replies: 2 } });
+  flushSync();
+  expect(target.querySelector("[data-testid=row-new]")).toBeNull();
+});

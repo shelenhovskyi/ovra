@@ -137,5 +137,7 @@ it("folds finished tasks that wait for nothing, not the open one, an anchor, a f
   expect(foldDone(cards, "open", null)).toEqual(["kept", "gone", "none", "stop"]);
   // Held: one that finished since stays a row until the person leaves the list.
   expect(foldDone(cards, "open", new Set(["kept", "gone", "none"]))).toEqual(["kept", "gone", "none"]);
+  // A finished task with replies not seen stays out until read.
+  expect(foldDone(cards, "open", null, (id) => id === "gone")).toEqual(["kept", "none", "stop"]);
   expect(foldDone([card("live"), fin("kept", "kept")], null, null)).toEqual([]);
 });

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import type { CoordinatorEntry } from "../lib/protocol";
 import type { Need } from "../needs/queue";
-import { CoordinatorThreads, Drafts, openProposals, rowStatus, startedBy } from "./thread.svelte";
+import { CoordinatorThreads, Drafts, firstUnread, openProposals, rowStatus, startedBy } from "./thread.svelte";
 import { awayWords, waits } from "./waits";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -139,5 +139,18 @@ describe("Coordinator drafts", () => {
     expect([...new Drafts(store)]).toEqual([]);
     replies.delete("s1");
     expect([...new Drafts(store, "ovra.task.drafts")]).toEqual([]);
+  });
+});
+
+describe("the Coordinator's New line", () => {
+  it("goes above the first unread line the core counts, past the person's own and quiet ones", () => {
+    const entries: CoordinatorEntry[] = [
+      { id: 1, at_ms: 0, kind: "you", text: "Fix it" },
+      { id: 2, at_ms: 1, kind: "reply", reply_to: 1, text: "Done" },
+      { id: 3, at_ms: 2, kind: "remembered", note: 1, text: "x" },
+      { id: 4, at_ms: 3, kind: "reply", reply_to: 1, text: "More" },
+      { id: 5, at_ms: 4, kind: "report", items: [] },
+    ];
+    expect([firstUnread(entries, 0), firstUnread(entries, 1), firstUnread(entries, 2)]).toEqual([null, 4, 2]);
   });
 });

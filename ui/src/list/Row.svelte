@@ -8,6 +8,7 @@
 // the side's Parts tab (docs/specs/several-projects.md, S3); the glyph says the
 // most urgent of the task and its parts.
 import { untrack } from "svelte";
+import { repliesWords } from "../agents/unread.svelte";
 import { type Card, sinceText } from "../home/cards";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH } from "../kit/status";
@@ -23,6 +24,7 @@ let {
   now,
   stop,
   under = false,
+  replies = 0,
   onopen,
   onmenu,
 }: {
@@ -33,6 +35,8 @@ let {
   stop: SessionId | null;
   /** It follows the task drawn right above it: a step in. */
   under?: boolean;
+  /** Replies the person has not seen yet: a dot on the glyph's corner (`agents/unread.svelte.ts`). */
+  replies?: number;
   onopen: (id: SessionId) => void;
   /** The task's context menu, from a right click or the menu key. */
   onmenu?: (event: MouseEvent | KeyboardEvent, id: SessionId) => void;
@@ -42,6 +46,8 @@ const glyph = $derived(WORD_GLYPH[card.word]);
 const time = $derived(sinceText(card, now));
 const line = $derived(card.after ?? `${WORD[card.word]}${time ? ` · ${time}` : ""}`);
 const kindName = $derived(card.kind ? `${KINDS[card.kind].name} · ` : "");
+/** The open task's replies are being read: no dot on it. */
+const fresh = $derived(selected === card.id ? "" : repliesWords(replies));
 const warm = $derived(waits(card));
 /**
  * The glyph pops in when the task became ready or done a moment ago: while
@@ -71,7 +77,7 @@ $effect.pre(() => {
   data-need-lead={card.needs ? card.id : undefined}
   aria-current={selected === card.id ? "page" : undefined}
   tabindex={stop === card.id ? 0 : -1}
-  title="{card.title} · {kindName}{line}"
+  title="{card.title} · {kindName}{line}{fresh ? ` · ${fresh}` : ''}"
   onclick={() => onopen(card.id)}
   oncontextmenu={(event) => onmenu?.(event, card.id)}
   onkeydown={(event) => {
@@ -83,8 +89,9 @@ $effect.pre(() => {
       still={glyph.still}
       {enter}
     />{/if}
+  {#if fresh}<span class="new" data-testid="row-new"></span>{/if}
   <span class="text">
-    <span class="title">{card.title}</span>
+    <span class="title">{card.title}</span>{#if fresh}<span class="visually-hidden">, {fresh}</span>{/if}
     <span class="state" class:visually-hidden={selected !== card.id || card.after === null}
       >{card.after ?? WORD[card.word]}</span
     >
@@ -173,7 +180,25 @@ $effect.pre(() => {
   /* A task that follows the one above it sits a step in: its glyph stands
      under the text of the row above (padding, glyph, gap). */
   .task.under {
-    padding-left: calc(var(--sp-3) + var(--glyph) + var(--sp-3));
+    --lead: calc(var(--sp-3) + var(--glyph) + var(--sp-3));
+    padding-left: var(--lead);
+  }
+  /* Replies not seen yet: an accent dot on the glyph's top right corner, cut out of the row's ground, so the rail shows it too. */
+  .new {
+    position: absolute;
+    top: calc(50% - var(--glyph) / 2 - 2px);
+    left: calc(var(--lead, var(--sp-3)) + var(--glyph) - 4px);
+    width: 7px;
+    height: 7px;
+    background: var(--accent);
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--mark-ground, var(--s1));
+    pointer-events: none;
+  }
+  @media (forced-colors: active) {
+    .new {
+      background: Highlight;
+    }
   }
   /* Forced colours drop the fill and the bar: the open row keeps an outline and a bar in Highlight. */
   @media (forced-colors: active) {

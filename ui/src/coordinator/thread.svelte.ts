@@ -23,6 +23,19 @@ export function rowStatus(unread: number, draft: string, proposed = 0): RowStatu
   return { text: draft.trim() ? "Draft kept" : "", fresh: false };
 }
 
+/** Whether the person has news in `entry`, as the core counts unread lines (`Said::is_news`). */
+function isNews(entry: CoordinatorEntry): boolean {
+  if (entry.kind === "report") return !entry.items.every((i) => i.by_you);
+  return !["you", "fresh", "remembered", "planned"].includes(entry.kind);
+}
+
+/** The first of the `unread` lines the person has not read, for the conversation's "New" line; null for none. */
+export function firstUnread(entries: readonly CoordinatorEntry[], unread: number): number | null {
+  if (unread <= 0) return null;
+  const news = entries.filter(isNews);
+  return news[Math.max(0, news.length - unread)]?.id ?? null;
+}
+
 /** Tasks proposed and waiting for the person's Start or Not now (Checks with you), with the person's words. */
 export function openProposals(entries: readonly CoordinatorEntry[]): { reply_to: number; text: string }[] {
   return entries.flatMap((e) => {

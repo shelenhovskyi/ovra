@@ -673,3 +673,19 @@ it("shows the person's answer on the board as their own words under the question
   const lines = [...document.querySelectorAll("[data-testid=burst] > summary .label")].map((l) => l.textContent);
   expect(lines).toEqual(["Used Read · Part Check the simulator asked you"]);
 });
+
+it("draws New above the first message the person had not seen, until they write after it", () => {
+  const seen: AgentMessage[] = [
+    { kind: "user_text", text: "Fix it", from: "person" },
+    { kind: "assistant_text", text: "On it." },
+  ];
+  const news: AgentMessage[] = [{ kind: "assistant_text", text: "Fixed." }];
+  const props = $state({ messages: [...seen, ...news], newFrom: 2 as number | null });
+  app = mount(Transcript, { target: document.body, props });
+  flushSync();
+  const line = () => document.querySelector("[data-testid=new-divider]");
+  expect(line()?.nextElementSibling?.textContent).toContain("Fixed.");
+  props.messages = [...props.messages, { kind: "user_text", text: "Thanks", from: "person" }];
+  flushSync();
+  expect(line()).toBeNull();
+});

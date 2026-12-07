@@ -36,6 +36,7 @@ import { cards, factsOf } from "../home/cards";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { isApple } from "../keys/shortcut";
 import { rise } from "../kit/motion";
+import NewLine from "../kit/NewLine.svelte";
 import Pulse from "../kit/Pulse.svelte";
 import { type Word, word, wordStatus } from "../kit/status";
 import UndoLine from "../kit/UndoLine.svelte";
@@ -64,7 +65,7 @@ import SetupPage from "./setup/SetupPage.svelte";
 import { setupPage } from "./setup/team.svelte";
 import { DECIDES, labelOf } from "./setup/words";
 import TaskLine from "./TaskLine.svelte";
-import { coordinatorThread, NOT_NOW, openProposals, sinceFresh } from "./thread.svelte";
+import { coordinatorThread, firstUnread, NOT_NOW, openProposals, sinceFresh } from "./thread.svelte";
 import WaitRow from "./WaitRow.svelte";
 import { awayWords, type Said, waits } from "./waits";
 
@@ -267,9 +268,24 @@ $effect(() => {
   });
 });
 
+/** The first line the person had not read as the page opened: a "New" line goes above it while it shows. */
+let unseen = $state<{ project: string; id: number } | null>(null);
 // On screen, every line is read: the row goes quiet.
 $effect(() => {
-  if (project && threads.unread(project.id) > 0) void threads.read(project.id);
+  const id = project?.id;
+  if (!id || threads.unread(id) === 0) return;
+  untrack(() => {
+    if (unseen?.project === id) return;
+    const first = firstUnread(threads.entries(id), threads.unread(id));
+    unseen = first === null ? null : { project: id, id: first };
+  });
+  void threads.read(id);
+});
+/** The line "New" goes above; none once the person wrote after it. */
+const newAt = $derived.by(() => {
+  const at = unseen?.project === project?.id ? unseen?.id : undefined;
+  if (at === undefined || entries.some((e) => e.kind === "you" && e.id > at)) return null;
+  return at;
 });
 
 /** Scrolled further than this from the end, new lines and growing cards no longer pull the view down. */
@@ -647,6 +663,7 @@ export function focus(): void {
           </li>
           {#if firstRuns.length > 0}<li class="ran"><CommandRuns runs={firstRuns} agent="the Coordinator" /></li>{/if}
           {#each entries as entry (entry.id)}
+            {#if entry.id === newAt}<NewLine />{/if}
             {#if entry.kind === "fresh"}
               <li class="divider" data-entry={entry.id} tabindex="-1" data-testid="coordinator-divider" data-forgets>
                 <p>New conversation</p>
