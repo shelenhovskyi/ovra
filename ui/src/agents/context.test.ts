@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Request } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
-import { atQuery, ContextDrafts, contextDrafts, describeItem, sendAnswerFiles } from "./context.svelte";
+import { atQuery, ContextDrafts, contextDrafts, describeItem, menuDetail, sendAnswerFiles } from "./context.svelte";
 
 describe("atQuery", () => {
   it("finds the @ word the caret is in, and only one that starts a word", () => {
@@ -12,6 +12,18 @@ describe("atQuery", () => {
     expect(atQuery("@lib then", 4)).toEqual({ start: 0, query: "lib" });
     // A full-width ＠, as some input methods type it.
     expect(atQuery("Fix ＠lib", 8)).toEqual({ start: 4, query: "lib" });
+  });
+});
+
+describe("menuDetail", () => {
+  it("shows a path's folder after its name, never the name twice", () => {
+    const file = (path: string, label: string) => ({ label, detail: path, what: { kind: "file" as const, path } });
+    expect(menuDetail(file("HARSH.md", "HARSH.md"))).toBe("");
+    expect(menuDetail(file("src/lib/a.ts", "a.ts"))).toBe("src/lib");
+    const folder = { label: "src/", detail: "src/", what: { kind: "folder" as const, path: "src" } };
+    expect(menuDetail(folder)).toBe("");
+    expect(menuDetail({ ...folder, label: "lib/", detail: "src/lib/" })).toBe("src");
+    expect(menuDetail({ label: "GitHub issue or failed check", detail: "@#" })).toBe("@#");
   });
 });
 

@@ -34,6 +34,7 @@ import {
   contextDrafts,
   contextSuggestions,
   describeItem,
+  menuDetail,
   type Suggestion,
   sendAnswerFiles,
   type Target,
@@ -834,6 +835,7 @@ function choose(option: Row): void {
       </li>
     {/if}
     {#each rows as option, i (option.key)}
+      {@const detail = menuDetail(option)}
       <li
         id="{id}-option-{i}"
         role="option"
@@ -847,7 +849,7 @@ function choose(option: Row): void {
       >
         <Icon name={option.icon} small />
         <span class="name">{option.label}</span>
-        <span class="detail">{option.detail}</span>
+        {#if detail}<span class="detail"><bdi>{detail}</bdi></span>{/if}
       </li>
     {/each}
   </ul>

@@ -223,6 +223,17 @@ export function contextDrafts(transport: Transport): ContextDrafts {
 }
 
 /** The `@query` (or full-width `＠query`) the caret is in: where it starts and what follows `@`; null outside one. */
+/**
+ * What an @ menu row shows after its name: a file's or folder's own folder,
+ * never the name again (a top-level `README.md` shows none).
+ */
+export function menuDetail(row: { label: string; detail: string; what?: ContextWhat }): string {
+  if (row.detail === row.label) return "";
+  if (row.what?.kind !== "file" && row.what?.kind !== "folder") return row.detail;
+  if (!row.detail.endsWith(row.label)) return row.detail;
+  return row.detail.slice(0, -row.label.length).replace(/\/$/, "");
+}
+
 export function atQuery(text: string, caret: number): { start: number; query: string } | null {
   const before = text.slice(0, caret);
   const found = /(^|\s)[@\uFF20]([^\s@\uFF20]*)$/.exec(before);
