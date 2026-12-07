@@ -78,8 +78,8 @@ quote of it in the reply box ("About: …") so the person says what they want
 instead, and the Coordinator routes that as any message. A choice that can
 no longer be undone says so in its line instead of offering a revert.
 
-The task's lead says its own choices as `Decided:` lines (prompt, done);
-the task's conversation shows them the same way.
+The task's lead says a choice it made in plain words where it matters,
+with no `Decided:` label (owner, 2026-12-07: the label read as noise).
 
 ## 5. Progress: the task's steps as a checklist
 
@@ -103,7 +103,7 @@ the task's conversation shows them the same way.
 ## 6 to 8. Lead, parts, breadcrumbs
 
 - The lead's prompt: its messages are read first by the Coordinator; it
-  posts the plan (parts and their files), `Decided:` lines and short notes.
+  posts the plan (parts and their files), its choices in plain words and short notes.
 - The side's Terminal tab follows the part picked on Parts or Changes, with
   chips to switch (pressing the shown part shows the whole task's).
 - The task's header leads with "Coordinator ›" (to the person's line that

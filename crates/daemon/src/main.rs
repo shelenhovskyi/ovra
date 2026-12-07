@@ -1320,7 +1320,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
     );
     // Tasks that start with "Plan and " walk the Coordinator-as-partner flow
     // (docs/specs/coordinator-partner.md) for UX reviews: the lead sets its
-    // steps, says what it decided, starts two parts and asks the person one
+    // steps, says what it chose, starts two parts and asks the person one
     // gathered question; each part asks its lead, asks for a site and
     // waits for review.
     let steps = |current: u32| Step::Use {
@@ -1347,7 +1347,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
                     steps(0),
                     Step::Say(
                         "Plan: one part adds the button, one checks the server.\n\n\
-                         Decided: the Apple button goes under the Google one, as on the other pages.",
+                         The Apple button goes under the Google one, as on the other pages.",
                     ),
                     part("apple-button", "add the Apple button to the sign-in page."),
                     part("apple-server", "check the server accepts Apple tokens."),
@@ -1369,7 +1369,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
                     },
                     Step::Say("One question waits for you; the parts go on."),
                 ],
-                vec![steps(3), Step::Say("Decided: I test on the website first, then the phone app.")],
+                vec![steps(3), Step::Say("I test on the website first, then the phone app.")],
             ],
         )
         .for_role(
