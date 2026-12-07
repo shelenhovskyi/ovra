@@ -310,7 +310,7 @@ it("Safari on an iPhone hands the code to the Home Screen app, which also takes 
   app = mount(App, { target, props: { store: memoryStore(), origin, homeScreen: safari, jar } });
   await vi.waitFor(() => expect(target.querySelector('[data-testid="home-screen-first"]')).not.toBeNull());
   expect(target.querySelector("#pair-link")).toBeNull();
-  expect(cookie).toBe("ovra_pair=AbCdEfGhIjKlMnOpQrStUv");
+  expect(cookie).toBe("__Host-ovra_pair=AbCdEfGhIjKlMnOpQrStUv");
   unmount(app);
 
   // Added to the Home Screen: iOS copied the cookie, the app pairs with it.

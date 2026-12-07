@@ -186,8 +186,10 @@ Home Screen: on an iPhone, push works only in the Home Screen app, and
 that app keeps its own storage, apart from Safari's, so a pairing made in
 Safari does not carry over. iOS (17.2 and later) copies the site's
 cookies into the app as it is added, so the Pair page in Safari on an
-iPhone hands the secret over in a cookie (`ovra_pair`, same origin,
-Secure, SameSite=Strict, 5 minutes) and says to add Ovra to the Home
+iPhone hands the secret over in a cookie (`__Host-ovra_pair`, Secure,
+SameSite=Strict, 5 minutes; cookies ignore the port, so other HTTPS
+services on the computer's address may see it in that time, and the
+four-digit compare plus Allow on the computer stay the guard) and says to add Ovra to the Home
 Screen; the app takes the cookie once, clears it, and pairs with the same
 single-use secret and the same Allow on the computer. Pairing in Safari
 clears it too. A fallback: the app takes a pasted link of the code, and

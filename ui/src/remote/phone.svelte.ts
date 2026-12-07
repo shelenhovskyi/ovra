@@ -10,7 +10,7 @@ export class PhoneAccess {
   devices = $state<Device[]>([]);
   /** The pairing code shown, while its window is open. */
   pairing = $state<Pairing | null>(null);
-  /** A phone downloaded Ovra's certificate while this code was open. */
+  /** A phone trusts Ovra's certificate: it reached HTTPS while this code was open. */
   certificateTrusted = $state(false);
   /** A phone used the code and waits for Allow or Deny. */
   request = $state<PairingRequest | null>(null);

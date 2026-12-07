@@ -34,10 +34,11 @@ export function pairLink(text: string, origin: string): Pasted {
 
 /**
  * Safari on an iPhone hands the secret to the Home Screen app: iOS copies
- * the site's cookies into the app when it is added. Same origin only,
- * gone after 5 minutes, like the code, and taken once.
+ * the site's cookies into the app when it is added. `__Host-`: only this
+ * HTTPS origin can set it, so plain HTTP on the way cannot plant one. Gone
+ * after 5 minutes, like the code, and taken once.
  */
-export const HAND_OFF = "ovra_pair";
+export const HAND_OFF = "__Host-ovra_pair";
 
 export interface CookieJar {
   get(): string;
