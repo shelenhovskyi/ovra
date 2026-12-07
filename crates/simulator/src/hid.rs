@@ -80,13 +80,24 @@ pub(crate) fn steps(input: &SimInput) -> Option<Vec<Step>> {
     })
 }
 
+/// What became of one touch message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Touched {
+    Took,
+    /// It did not reach the device.
+    Refused,
+    /// No answer in time: it may still land.
+    Unknown,
+}
+
 /// How sending went.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Sent {
     All,
     /// Nothing reached the device: send it another way.
     Nothing,
-    /// The device stopped taking touches part way.
+    /// The device stopped taking touches part way, or did not say whether
+    /// it took one: not sent again another way, as it may still land.
     Part,
 }
 
@@ -136,15 +147,22 @@ impl Hid {
             if !step.after.is_zero() {
                 tokio::time::sleep(step.after).await;
             }
-            if !self.sender.touch(device, *step).await {
+            let touched = self.sender.touch(device, *step).await;
+            if touched != Touched::Took {
                 self.device(device, |d| {
                     d.works = false;
                     d.skip_until = Some(Instant::now() + RETRY);
                 });
-                return match last {
+                // A finger that may be down is lifted when idle.
+                let down = if touched == Touched::Unknown {
+                    Some(*step)
+                } else {
+                    last
+                };
+                return match down {
                     None => Sent::Nothing,
-                    Some(last) => {
-                        self.note(device, last);
+                    Some(down) => {
+                        self.note(device, down);
                         Sent::Part
                     }
                 };
@@ -209,11 +227,11 @@ mod platform {
 
     use ovra_core::protocol::simulator::DeviceId;
 
-    use super::Step;
+    use super::{Step, Touched};
 
     #[derive(Debug, Clone, Default)]
     pub(crate) struct Sender {
-        pub(crate) answers: Arc<Mutex<VecDeque<bool>>>,
+        pub(crate) answers: Arc<Mutex<VecDeque<Touched>>>,
         pub(crate) sent: Arc<Mutex<Vec<Step>>>,
     }
 
@@ -222,14 +240,14 @@ mod platform {
             Self::default()
         }
 
-        pub(super) async fn touch(&self, _device: &DeviceId, step: Step) -> bool {
+        pub(super) async fn touch(&self, _device: &DeviceId, step: Step) -> Touched {
             let answer = self
                 .answers
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .pop_front()
-                .unwrap_or(false);
-            if answer {
+                .unwrap_or(Touched::Refused);
+            if answer == Touched::Took {
                 self.sent
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
@@ -246,7 +264,7 @@ mod platform {
 mod platform {
     use ovra_core::protocol::simulator::DeviceId;
 
-    use super::Step;
+    use super::{Step, Touched};
 
     /// No SimulatorKit off a Mac: nothing is ever sent.
     #[derive(Debug, Clone)]
@@ -257,8 +275,8 @@ mod platform {
             Self
         }
 
-        pub(super) async fn touch(&self, _device: &DeviceId, _step: Step) -> bool {
-            false
+        pub(super) async fn touch(&self, _device: &DeviceId, _step: Step) -> Touched {
+            Touched::Refused
         }
 
         pub(super) fn forget(&self, _device: &DeviceId) {}
@@ -275,7 +293,9 @@ mod tests {
 
     use ovra_core::protocol::simulator::DeviceId;
 
-    use super::{Hid, IDLE, RETRY, Sent, Step};
+    use super::{Hid, IDLE, RETRY, Sent, Step, Touched};
+
+    const OK: bool = true;
 
     fn phone() -> DeviceId {
         DeviceId::parse("A1B2C3D4-0000-4000-8000-000000000001").unwrap_or_else(|e| panic!("{e}"))
@@ -291,6 +311,13 @@ mod tests {
     }
 
     fn answer(hid: &Hid, answers: &[bool]) {
+        let answers = answers.iter().map(|&took| {
+            if took {
+                Touched::Took
+            } else {
+                Touched::Refused
+            }
+        });
         hid.sender
             .answers
             .lock()
@@ -358,5 +385,24 @@ mod tests {
         tokio::time::sleep(IDLE + Duration::from_millis(1)).await;
         settle().await;
         assert_eq!(sent(&hid), [false, true]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_touch_with_no_answer_is_not_sent_again_and_is_lifted() {
+        let hid = Hid::default();
+        hid.sender
+            .answers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push_back(Touched::Unknown);
+        // Part: the caller must not send it through AXe as well.
+        assert_eq!(
+            hid.send(&phone(), &[step(false), step(true)]).await,
+            Sent::Part
+        );
+        answer(&hid, &[OK]);
+        tokio::time::sleep(IDLE + Duration::from_millis(1)).await;
+        settle().await;
+        assert_eq!(sent(&hid), [true]);
     }
 }

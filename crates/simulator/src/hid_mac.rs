@@ -15,7 +15,7 @@ use block2::RcBlock;
 use ovra_core::protocol::simulator::DeviceId;
 use tokio::sync::oneshot;
 
-use super::Step;
+use super::{Step, Touched};
 
 /// The guest answers a sent touch in well under 1 ms; one that takes this
 /// long went nowhere.
@@ -322,7 +322,7 @@ fn send_touch(client: Id, queue: Id, mouse: MouseFn, step: Step) -> Answer {
 }
 
 enum Job {
-    Touch(DeviceId, Step, oneshot::Sender<bool>),
+    Touch(DeviceId, Step, oneshot::Sender<Touched>),
     Forget(DeviceId),
 }
 
@@ -345,22 +345,23 @@ impl Sender {
     }
 
     /// Whether `step` reached `device`.
-    pub(super) async fn touch(&self, device: &DeviceId, step: Step) -> bool {
+    pub(super) async fn touch(&self, device: &DeviceId, step: Step) -> Touched {
         let (said, heard) = oneshot::channel();
         if self
             .jobs
             .send(Job::Touch(device.clone(), step, said))
             .is_err()
         {
-            return false;
+            return Touched::Refused;
         }
         // A thread stuck in SimulatorKit (a device shutting down can hold
         // its lock for seconds) holds up this touch no longer than this.
-        tokio::time::timeout(3 * ACK, heard)
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .unwrap_or(false)
+        match tokio::time::timeout(3 * ACK, heard).await {
+            Ok(Ok(touched)) => touched,
+            // The thread ended (it never sent it).
+            Ok(Err(_)) => Touched::Refused,
+            Err(_) => Touched::Unknown,
+        }
     }
 
     pub(super) fn forget(&self, device: &DeviceId) {
@@ -390,6 +391,9 @@ fn run(inbox: &mpsc::Receiver<Job>) {
                     release(old);
                 }
             }
+            // Its caller gave up waiting and went on: sending it now
+            // would land late.
+            Job::Touch(_, _, said) if said.is_closed() => {}
             Job::Touch(device, step, said) => {
                 let Loaded { dev, mouse, queue } = loaded.get_or_insert_with(|| {
                     let dev = developer_dir();
@@ -401,7 +405,7 @@ fn run(inbox: &mpsc::Receiver<Job>) {
                     Loaded { dev, mouse, queue }
                 });
                 let (dev, queue) = (dev.as_str(), *queue);
-                let sent = mouse.is_some_and(|mouse| {
+                let sent = mouse.map_or(Touched::Refused, |mouse| {
                     // A client from an earlier boot fails: one new client
                     // and one more try.
                     for fresh in [false, true] {
@@ -412,16 +416,16 @@ fn run(inbox: &mpsc::Receiver<Job>) {
                             Some(client) => *client,
                             None => match client(dev, device.as_str()) {
                                 Some(made) => *clients.entry(device.clone()).or_insert(made),
-                                None => return false,
+                                None => return Touched::Refused,
                             },
                         };
                         match send_touch(client, queue, mouse, step) {
-                            Answer::Took => return true,
-                            Answer::Silent => return false,
+                            Answer::Took => return Touched::Took,
+                            Answer::Silent => return Touched::Unknown,
                             Answer::Refused => {}
                         }
                     }
-                    false
+                    Touched::Refused
                 });
                 let _ = said.send(sent);
             }
