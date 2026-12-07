@@ -34,6 +34,24 @@ test("an agent's questions wait on the Coordinator page, one row each, and Send 
     return [left("[data-testid=coordinator-waits]"), left(".talk p:not(.visually-hidden)")].map(Math.round);
   });
   expect(edges[0]).toBe(edges[1]);
+  // When all that is new is what waits, the New line is its one hairline: no empty end of the talk, no second line.
+  const gap = await coordinator.evaluate((main) => {
+    const talk = main.querySelector(".talk") as HTMLElement;
+    const line = document.createElement("li");
+    line.className = "new-line";
+    line.textContent = "New";
+    talk.append(line);
+    const waits = main.querySelector("[data-testid=coordinator-waits]") as HTMLElement;
+    const text = waits.querySelector("p") as HTMLElement;
+    const out = [
+      getComputedStyle(waits).borderTopStyle,
+      text.getBoundingClientRect().top - line.getBoundingClientRect().bottom,
+    ];
+    line.remove();
+    return out;
+  });
+  expect(gap[0]).toBe("none");
+  expect(gap[1]).toBeLessThan(24);
   await rows.first().click();
   await expect(questions.getByRole("radio", { name: /Redraw at @3x/ })).toContainText("needs the designer's files");
   await questions.getByRole("radio", { name: /Redraw at @3x/ }).click();

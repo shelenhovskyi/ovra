@@ -1049,6 +1049,15 @@ export function focus(): void {
     padding-top: var(--sp-3);
     border-top: 1px solid var(--separator);
   }
+  /* All that is new is what waits (a question, a report it sums up): the New line is the section's one
+     hairline, right above it, with no empty end of the talk and no second line under it. */
+  .talk:has(> :global(.new-line):last-child):has(+ .waits-now) {
+    padding-bottom: 0;
+  }
+  .talk:has(> :global(.new-line):last-child) + .waits-now {
+    margin-top: 0;
+    border-top: none;
+  }
   .waits-now > p {
     margin: 0;
   }
