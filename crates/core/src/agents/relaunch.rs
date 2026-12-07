@@ -10,14 +10,17 @@
 
 use super::AgentHost;
 use super::requests::{Ctx, Parts, RunsAs, runs_as};
-use crate::protocol::agents::{AgentStatus, MessageFrom, SessionId};
+use crate::orchestration::Written;
+use crate::protocol::ProtocolError;
+use crate::protocol::agents::{AgentMessage, AgentStatus, MessageFrom, SessionId};
 use crate::protocol::policy::AccessLevel;
-use crate::services::ToolRole;
+use crate::services::{AgentImage, ToolRole};
 
 /// What the agent reads as it starts again.
 pub(crate) const NOTE: &str = "Ovra started you again so that your new access applies.\n\
      Your task's access level changed while you worked. If something was refused or blocked \
-     before, try it again now. If you had finished, say so in one line.";
+     before, try it again now. Commands and terminals you left running in the background \
+     were stopped. If you had finished, say so in one line.";
 
 /// A session's launch for a new access level.
 #[derive(Debug, Default)]
@@ -26,13 +29,16 @@ pub(crate) struct Relaunch {
     waits: bool,
     /// Stopped to start again with these words: the stop starts it.
     with: Option<Parts>,
+    /// Stopped, and starting again.
+    resuming: bool,
     /// How this run was launched.
     ran: Option<RunsAs>,
 }
 
 impl Relaunch {
+    /// From the stop until the new run has started: messages wait.
     pub(crate) fn under_way(&self) -> bool {
-        self.with.is_some()
+        self.with.is_some() || self.resuming
     }
     /// This run was launched `as`.
     pub(super) fn ran(&mut self, runs: RunsAs) {
@@ -66,23 +72,67 @@ pub(super) fn after_level(host: &AgentHost, level: AccessLevel) {
     });
 }
 
+/// A message to `session` while it starts again: it waits for the new run
+/// (true), as a message queued behind a turn does. A wake with no words
+/// (`parts` empty: its board has news) needs nothing: the new run takes
+/// what waits on its board.
+pub(super) fn keeps(
+    ctx: &Ctx<'_>,
+    session: &SessionId,
+    parts: &Parts,
+    images: &[AgentImage],
+    written: Written,
+) -> Result<bool, ProtocolError> {
+    let kept = ctx.sessions.find(session, |s| {
+        if !s.relaunching() {
+            return Ok(false);
+        }
+        if parts.is_empty() {
+            return Ok(true);
+        }
+        s.keep(parts.clone(), images.to_vec(), written, false)
+            .map(|()| true)
+    })??;
+    if kept && !parts.is_empty() {
+        super::queue::changed(ctx, session);
+    }
+    Ok(kept)
+}
+
 /// Takes `parts`, the next message to `session`, when it is to start again
 /// with them: its turn has ended and its level waits for a new launch.
-/// The stop then starts it ([`on_status`]).
-pub(super) fn take(ctx: &Ctx<'_>, session: &SessionId, parts: &Parts) -> bool {
+/// The stop then starts it ([`on_status`]). A message with images waits
+/// for the new run's first turn: only words start a run again.
+pub(super) fn take(
+    ctx: &Ctx<'_>,
+    session: &SessionId,
+    parts: &Parts,
+    images: &[AgentImage],
+    written: Written,
+) -> bool {
     let taken = ctx.sessions.find(session, |s| {
         let idle = *s.status() == AgentStatus::Idle && !s.stopping();
-        let relaunch = s.relaunch();
-        if !(idle && relaunch.waits) {
+        if !(idle && s.relaunch().waits) {
             return false;
         }
-        relaunch.waits = false;
         let mut with = vec![(NOTE.to_owned(), MessageFrom::Ovra)];
-        with.extend(parts.iter().cloned());
+        if images.is_empty() {
+            with.extend(parts.iter().cloned());
+        } else if s
+            .keep(parts.clone(), images.to_vec(), written, true)
+            .is_err()
+        {
+            return false;
+        }
+        let relaunch = s.relaunch();
+        relaunch.waits = false;
         relaunch.with = Some(with);
         true
     });
     if taken.unwrap_or(false) && super::requests::stop(ctx, session.clone()).is_ok() {
+        if !images.is_empty() {
+            super::queue::changed(ctx, session);
+        }
         return true;
     }
     let _ = ctx.sessions.find(session, |s| s.relaunch().with = None);
@@ -97,33 +147,69 @@ pub(super) fn on_status(host: &AgentHost) -> bool {
         let relaunch = s.relaunch();
         relaunch.waits = false;
         // Only a stop starts it again: a failed run waits for the person.
-        relaunch
+        let with = relaunch
             .with
             .take()
-            .filter(|_| status == AgentStatus::Stopped)
+            .filter(|_| status == AgentStatus::Stopped);
+        relaunch.resuming = with.is_some();
+        with
     });
     match with.ok().flatten() {
         Some(parts) => {
-            resume(host.session.clone(), parts, host.sessions.core());
+            resume(host.clone(), parts);
             true
         }
         None => false,
     }
 }
 
-fn resume(session: SessionId, parts: Parts, core: Option<crate::Core>) {
-    let (Some(core), Ok(runtime)) = (core, tokio::runtime::Handle::try_current()) else {
+/// Starts `host`'s session again with `with` and what waits on its board.
+fn resume(host: AgentHost, with: Parts) {
+    let (Some(core), Ok(runtime)) = (host.sessions.core(), tokio::runtime::Handle::try_current())
+    else {
+        let _ = host
+            .sessions
+            .find(&host.session, |s| s.relaunch().resuming = false);
         return;
     };
     runtime.spawn(async move {
         let ctx = core.agents_ctx();
-        if super::requests::resume(&ctx, session.clone(), parts)
-            .await
-            .is_err()
-        {
-            // It could not start again: its task hears it stopped, as
-            // after any stop.
-            crate::orchestration::relaunch_failed(&core, &session);
+        let session = host.session.clone();
+        let (parts, board) = super::requests::with_board(&ctx, &session, with.clone());
+        let started = super::requests::resume(&ctx, session.clone(), parts).await;
+        let _ = ctx
+            .sessions
+            .find(&session, |s| s.relaunch().resuming = false);
+        match started {
+            Ok(_) => super::requests::delivered(&ctx, &session, board),
+            Err(err) => failed(&ctx, &host, with, &err),
         }
     });
+}
+
+/// It could not start again: the words it was to start with wait for the
+/// person's next Continue, the board's stay on the board, the transcript
+/// says why, and its task hears it stopped, as after any stop.
+fn failed(ctx: &Ctx<'_>, host: &AgentHost, with: Parts, err: &ProtocolError) {
+    let words: Parts = with.into_iter().skip(1).collect();
+    if !words.is_empty()
+        && ctx
+            .sessions
+            .find(&host.session, |s| {
+                s.keep(words, Vec::new(), Written::now(false), true)
+            })
+            .is_ok_and(|kept| kept.is_ok())
+    {
+        super::queue::changed(ctx, &host.session);
+    }
+    host.message(AgentMessage::Error {
+        message: format!(
+            "Ovra stopped the agent to start it again with its new access, and could not: {} \
+             Continue it to try again; messages to it wait.",
+            err.message
+        ),
+    });
+    if let Some(core) = host.sessions.core() {
+        crate::orchestration::relaunch_failed(&core, &host.session);
+    }
 }

@@ -1321,9 +1321,17 @@ async fn a_level_that_needs_another_launch_starts_the_agent_again_with_its_next_
     // new level runs: outside the sandbox, in Claude's auto mode.
     let send = json!({"method": "agents.send", "params": {"session": "s1", "text": "go on"}});
     ok(&core, send).await;
+    // Words sent while it starts again wait for the new run.
+    let more = json!({"method": "agents.send", "params": {"session": "s1", "text": "and this"}});
+    ok(&core, more).await;
     until(&mut rx, AgentStatus::Stopped).await;
     until(&mut rx, AgentStatus::Starting).await;
     until(&mut rx, AgentStatus::Idle).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    assert!(transcript(&core).await.iter().any(|m| matches!(
+        m,
+        AgentMessage::UserText { text, .. } if text == "and this"
+    )));
     let again = super::lock_started(&agent, 1);
     assert!(again.outside_sandbox && again.auto_mode);
     assert!(again.resume.is_some());
@@ -1344,4 +1352,79 @@ async fn a_level_that_needs_another_launch_starts_the_agent_again_with_its_next_
         });
     assert_eq!(stopping.ok(), Some(false));
     assert_eq!(runs(), 2);
+}
+
+#[tokio::test]
+async fn a_lowered_level_holds_at_once_in_a_run_still_in_auto_mode() {
+    // Lowered from Full access where a sandbox works: the run keeps its
+    // launch outside the sandbox until it starts again, but Edit files
+    // decides its commands meanwhile, not Claude's classifier.
+    let (core, _agent, _audit) =
+        started_with("full_access", crate::fakes::FakeSandbox::available()).await;
+    let host = host(&core);
+    host.auto_mode(true);
+    let command = crate::fakes::tool("Bash", json!({"command": "npm install left-pad"}));
+    assert!(!matches!(
+        host.before_tool(None, &command).await,
+        crate::agents::BeforeTool::Ask(_)
+    ));
+    ok(&core, set_access("edit_files", &[])).await;
+    assert!(matches!(
+        host.before_tool(None, &command).await,
+        crate::agents::BeforeTool::Ask(_)
+    ));
+}
+
+#[tokio::test]
+async fn an_agent_that_cannot_start_again_keeps_the_message_and_says_why() {
+    let agent = Arc::new(ScriptedAgent::default());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .sandbox(Arc::new(crate::fakes::FakeSandbox::available()))
+        .build();
+    project(&core).await;
+    ok(
+        &core,
+        json!({"method": "agents.save_account", "params": {"account": {
+            "id": "", "name": "Work", "config_dir": "/home/me/.claude-work"}}}),
+    )
+    .await;
+    let mut rx = core.subscribe();
+    let mut begin = start("x");
+    begin["params"]["access"] = json!("work_alone");
+    begin["params"]["account"] = json!("account-1");
+    ok(&core, begin).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    ok(&core, set_access("full_access", &[])).await;
+    // Its conversation lives in an account that is gone.
+    ok(
+        &core,
+        json!({"method": "agents.remove_account", "params": {"id": "account-1"}}),
+    )
+    .await;
+    let send = json!({"method": "agents.send", "params": {"session": "s1", "text": "go on"}});
+    ok(&core, send).await;
+    let said = loop {
+        match Core::next_event(&mut rx).await {
+            Some(Event::Agents(AgentsEvent::Message {
+                message: AgentMessage::Error { message },
+                ..
+            })) => break message,
+            Some(_) => {}
+            None => panic!("core closed"),
+        }
+    };
+    assert!(said.contains("account was removed"), "{said}");
+    let queue = core
+        .sessions()
+        .find(&crate::protocol::agents::SessionId("s1".into()), |s| {
+            s.info().queue
+        })
+        .unwrap_or_default();
+    assert_eq!(
+        queue.iter().map(|m| m.text.as_str()).collect::<Vec<_>>(),
+        ["go on"]
+    );
+    assert_eq!(agent.started.lock().map(|s| s.len()).unwrap_or_default(), 1);
 }

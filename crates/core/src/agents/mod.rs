@@ -1373,7 +1373,7 @@ impl AgentHost {
         let policy = core.project_store().policy(&self.project).map_err(|_| ())?;
         // Edit files, Work alone and Full access decide as Auto in Claude's
         // auto mode (ADR 0032): the classifier, not command text.
-        let access = decided_level(access, auto_mode, sandbox.as_ref());
+        let access = decided_level(access, auto_mode, requests::no_working_sandbox(&core));
         // The task's level, not the project's, says what runs unasked.
         let policy = crate::policy::access::for_task(policy, access);
         let cwd = cwd.ok_or(())?;
@@ -2599,21 +2599,21 @@ impl Drop for Waiting<'_> {
 #[cfg(test)]
 mod tests;
 
-/// Whether full access asks about `tool` only because it is another MCP
-/// server's tool Ovra does not know: the one question a saved rule
-/// answers at Full access without saved answers on.
 /// The level a session's calls are decided at: `access`, but Auto for a
 /// level that reads as it (`policy::access::reads_as_auto`) while the
-/// agent runs in Claude's auto mode (`auto_mode`, as its first line said)
-/// with no sandbox around it (`sandbox`, the run's report). Without auto
-/// mode a level keeps its own rules.
+/// agent runs in Claude's auto mode (`auto_mode`, as its first line said),
+/// where this computer has no working sandbox (`no_sandbox`) for Edit
+/// files and Work alone. Asked of the computer, not of the run: a part
+/// lowered from Full access to Edit files still runs in auto mode outside
+/// the sandbox until it starts again, and its level's rules hold
+/// meanwhile. Without auto mode a level keeps its own rules.
 fn decided_level(
     access: Option<AccessLevel>,
     auto_mode: bool,
-    sandbox: Option<&SandboxReport>,
+    no_sandbox: bool,
 ) -> Option<AccessLevel> {
     access.map(|level| {
-        if auto_mode && crate::policy::access::reads_as_auto(level, sandbox.is_none()) {
+        if auto_mode && crate::policy::access::reads_as_auto(level, no_sandbox) {
             AccessLevel::Auto
         } else {
             level
@@ -2621,6 +2621,9 @@ fn decided_level(
     })
 }
 
+/// Whether full access asks about `tool` only because it is another MCP
+/// server's tool Ovra does not know: the one question a saved rule
+/// answers at Full access without saved answers on.
 fn unknown_tool(why: &crate::policy::full::Asks, tool: &ToolRequest) -> bool {
     *why == crate::policy::full::Asks::Unknown
         && tool.call.kind == ToolKind::Other

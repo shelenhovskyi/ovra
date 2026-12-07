@@ -75,6 +75,36 @@ impl SessionView<'_> {
         Ok(true)
     }
 
+    /// Keeps `parts` for the run a relaunch starts (`relaunch`), whatever
+    /// the session's status meanwhile; `first`: before what already waits.
+    pub(super) fn keep(
+        &mut self,
+        parts: Parts,
+        images: Vec<AgentImage>,
+        written: Written,
+        first: bool,
+    ) -> Result<(), ProtocolError> {
+        let later = &mut self.session.later;
+        if later.messages.len() >= MAX_QUEUED {
+            return Err(conflict(&format!(
+                "{MAX_QUEUED} messages already wait; remove one or wait for the agent"
+            )));
+        }
+        later.made += 1;
+        let waiting = Waiting {
+            id: later.made,
+            parts,
+            images,
+            written,
+        };
+        if first {
+            later.messages.insert(0, waiting);
+        } else {
+            later.messages.push(waiting);
+        }
+        Ok(())
+    }
+
     fn unqueue(&mut self, id: u32) -> bool {
         let messages = &mut self.session.later.messages;
         let before = messages.len();
@@ -140,7 +170,7 @@ pub(super) fn unqueue(ctx: &Ctx<'_>, session: &SessionId, id: u32) -> Result<(),
 }
 
 /// Tells clients the session's queue.
-fn changed(ctx: &Ctx<'_>, session: &SessionId) {
+pub(super) fn changed(ctx: &Ctx<'_>, session: &SessionId) {
     if let Ok(queue) = ctx.sessions.find(session, |s| s.session.later.shown()) {
         ctx.sink.emit(AgentsEvent::Queue {
             session: session.clone(),

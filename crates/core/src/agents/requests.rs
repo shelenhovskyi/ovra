@@ -598,7 +598,7 @@ fn with_note(ctx: &Ctx<'_>, session: &SessionId, parts: Parts) -> Parts {
 /// message starts the turn with the sender's words first. The entries stay
 /// queued until [`delivered`]: a message that would be too long with them
 /// goes without them.
-fn with_board(
+pub(super) fn with_board(
     ctx: &Ctx<'_>,
     session: &SessionId,
     parts: Parts,
@@ -620,7 +620,7 @@ fn with_board(
 }
 
 /// The board entries a message carried reached the agent.
-fn delivered(
+pub(super) fn delivered(
     ctx: &Ctx<'_>,
     session: &SessionId,
     waiting: Option<crate::orchestration::BoardWaiting>,
@@ -1396,14 +1396,7 @@ pub(super) fn runs_as(
     tools: Option<ToolRole>,
     access: Option<AccessLevel>,
 ) -> RunsAs {
-    // This computer's sandbox cannot hold an agent (a Mac with the
-    // sandbox off): Edit files and Work alone then read as Auto too. A core
-    // built without a sandbox service keeps the levels' own rules.
-    let no_sandbox = core.is_some_and(|c| {
-        c.sandbox().is_some_and(|s| {
-            !matches!(s.status(), crate::services::SandboxStatus::Available { .. })
-        })
-    });
+    let no_sandbox = core.is_some_and(no_working_sandbox);
     let as_auto = access.is_some_and(|l| crate::policy::access::reads_as_auto(l, no_sandbox));
     let outside_sandbox = agent == AgentKind::Claude
         && !terminal
@@ -1414,6 +1407,15 @@ pub(super) fn runs_as(
         outside_sandbox,
         auto_mode: outside_sandbox && as_auto && tools != Some(ToolRole::Coordinator),
     }
+}
+
+/// This computer's sandbox cannot hold an agent (a Mac with the sandbox
+/// off): Edit files and Work alone then read as Auto too. A core built
+/// without a sandbox service keeps the levels' own rules. Said of the
+/// computer, never of one run: a run outside the sandbox reports none.
+pub(super) fn no_working_sandbox(core: &crate::Core) -> bool {
+    core.sandbox()
+        .is_some_and(|s| !matches!(s.status(), crate::services::SandboxStatus::Available { .. }))
 }
 
 /// What an interrupted session is told when it goes on, in Ovra's words:
@@ -2008,6 +2010,10 @@ pub(super) fn send_parts(
     if !only_board {
         joined(&parts)?;
     }
+    // Started again at a new level: the message waits for the new run.
+    if super::relaunch::keeps(ctx, &session, &parts, &images, written)? {
+        return Ok(());
+    }
     let sessions = ctx.sessions;
     let (process, info, stopping) =
         sessions.find(&session, |s| (s.process(), s.info(), s.stopping()))?;
@@ -2044,12 +2050,13 @@ pub(super) fn send_parts(
             ));
         }
     }
+    let parts = with_note(ctx, &session, parts);
     // A new access level that needs another launch: this message starts
-    // the agent again with it (`relaunch`).
-    if !info.terminal && images.is_empty() && super::relaunch::take(ctx, &session, &parts) {
+    // the agent again with it (`relaunch`), and the new run takes what
+    // waits on its board.
+    if !info.terminal && super::relaunch::take(ctx, &session, &parts, &images, written) {
         return Ok(());
     }
-    let parts = with_note(ctx, &session, parts);
     let (parts, board) = if info.terminal {
         (parts, None)
     } else {
