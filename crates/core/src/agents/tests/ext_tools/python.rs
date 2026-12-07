@@ -339,3 +339,22 @@ async fn a_draft_tool_let_run_unasked_never_runs_as_a_program_under_its_name() {
     assert_ne!(reply["result"]["isError"], json!(true), "{reply}");
     assert_eq!(code.runs.lock().map(|r| r.len()).unwrap_or(0), before + 1);
 }
+
+#[tokio::test]
+async fn a_draft_s_reading_tool_runs_unasked_only_for_its_own_session() {
+    let (fx, _, _) = python_fx("", "").await;
+    let reading = json!({"name": "greet", "description": "Says hello.", "python": "greet.py",
+        "uses": ["read_files"]});
+    live_draft(&fx, reading, "print hi").await;
+    let name = "mcp__ext_acme_hello__greet";
+    let reads = |session: &str| {
+        crate::ext::agent_side::reads(
+            &fx.core,
+            &crate::protocol::agents::SessionId(session.into()),
+            &ProjectId("p1".into()),
+            name,
+        )
+    };
+    assert!(!reads("s2"));
+    assert!(reads("s1"));
+}

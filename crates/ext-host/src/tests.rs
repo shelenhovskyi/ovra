@@ -329,6 +329,12 @@ fn a_plain_read_follows_no_link_on_the_way_or_at_the_end() {
     // A folder that is not inside the root, or is reached through a link.
     ok(symlink(&draft, root.join("d")));
     assert!(read(&root.join("d"), "t.py").is_err());
+    // A folder on the way to the draft swapped for a link: never followed.
+    let other = t.folder("other", &[("extensions/acme/t.py", "2")]);
+    let moved = root.join(".ovra-was");
+    ok(fs::rename(root.join(".ovra"), &moved));
+    ok(symlink(&other, root.join(".ovra")));
+    assert!(read(&root.join(".ovra/extensions/acme"), "t.py").is_err());
     // A listing names a link as one and lists through none.
     let list = |path: &str| {
         let rel = RelPath::parse(path).unwrap_or_else(|e| panic!("{e}"));
