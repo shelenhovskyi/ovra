@@ -8,6 +8,7 @@
 import { type Snippet, tick, untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { describeTool } from "../approvals/describe";
+import NewLine from "../kit/NewLine.svelte";
 import { aheadText } from "../kit/time";
 import type { AgentMessage, AgentStatus, MessageFrom, Stuck, ToolCall } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
@@ -100,6 +101,7 @@ let {
   shot,
   onreply,
   asks = [],
+  newFrom = null,
 }: {
   messages: AgentMessage[];
   agent?: string;
@@ -129,6 +131,8 @@ let {
   onreply?: (quote: string, fuller: string | null) => void;
   /** What the agent asked on Ovra's own cards, which its answers' Needs you does not repeat. */
   asks?: readonly string[];
+  /** The first message the person had not seen when the conversation opened: a "New" line goes above it. */
+  newFrom?: number | null;
 } = $props();
 
 /** Who wrote what an agent was sent: never "You" for text the person did not write. */
@@ -273,17 +277,36 @@ const turnOf = $derived(turnsOf(messages));
 /** While the agent works, the burst it is in stays open: its steps show as they happen. */
 const openBurst = $derived(bursts && isBusy(status) && shown.at(-1)?.kind === "burst" ? shown.length - 1 : -1);
 /** Each entry's turn, from 1; 0 before the first message. */
+/** The message an entry starts with. */
+function firstOf(entry: (typeof shown)[number]): AgentMessage | null | undefined {
+  return entry.kind === "message"
+    ? entry.message
+    : entry.kind === "notes" || entry.kind === "answer" || entry.kind === "burst"
+      ? entry.first
+      : (entry.steps[0]?.use ?? entry.steps[0]?.result);
+}
 const turnAt = $derived(
   shown.map((entry) => {
-    const key =
-      entry.kind === "message"
-        ? entry.message
-        : entry.kind === "notes" || entry.kind === "answer" || entry.kind === "burst"
-          ? entry.first
-          : (entry.steps[0]?.use ?? entry.steps[0]?.result);
+    const key = firstOf(entry);
     return key ? (turnOf.get(key) ?? 0) : 0;
   }),
 );
+/**
+ * The entry the "New" line goes above: the first that starts at or after message `newFrom`.
+ * None once the person wrote after it: they read up to there.
+ */
+const newAt = $derived.by(() => {
+  if (newFrom === null || newFrom >= messages.length) return -1;
+  for (let m = newFrom; m < messages.length; m++) {
+    const message = messages[m];
+    if (message?.kind === "user_text" && message.from === "person") return -1;
+  }
+  const at = new Map(messages.map((m, i) => [m, i]));
+  return shown.findIndex((entry) => {
+    const key = firstOf(entry);
+    return key != null && (at.get(key) ?? -1) >= newFrom;
+  });
+});
 /** The person's first message in each turn: "Go back to here" sits on it. */
 const opens = $derived.by(() => {
   const seen = new Set<number>();
@@ -567,6 +590,9 @@ const LITERAL: ReadonlySet<string> = new Set([
   {#each drawn as entry, n (from + n)}
     {@const i = from + n}
     {@const turn = turnAt[i] ?? 0}
+    {#if i === newAt}
+      <NewLine />
+    {/if}
     {#if undone && turn === undone.from && turnAt[i - 1] !== turn}
       <li class="set-back" data-testid="set-back-divider">
         <span class="divider">Files set back to before this message</span>

@@ -8,6 +8,7 @@ import { untrack } from "svelte";
 import { autoArchive } from "../agents/archive.svelte";
 import { agentPrefs } from "../agents/prefs.svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
+import { unreadReplies } from "../agents/unread.svelte";
 import PlanRing from "../coordinator/memory/PlanRing.svelte";
 import { coordinatorThread, startedAgain } from "../coordinator/thread.svelte";
 import { finishedAt, known } from "../home/archive";
@@ -68,6 +69,7 @@ let {
 } = $props();
 
 const { transport, workspace } = useOvra();
+const unread = unreadReplies(transport);
 const selected = $derived(workspace.selected);
 const byId = $derived(new Map(all.map((c) => [c.id, c])));
 
@@ -99,7 +101,7 @@ const others = $derived(nested.other.flatMap((id) => byId.get(id) ?? []));
  */
 let wasFolded: Set<SessionId> = new Set();
 const inDone = $derived.by(() => {
-  const ids = new Set(foldDone(others, openTask, held ? wasFolded : null));
+  const ids = new Set(foldDone(others, openTask, held ? wasFolded : null, (id) => unread.replies(id) > 0));
   wasFolded = ids;
   return ids;
 });
@@ -266,6 +268,7 @@ $effect(() => {
             {now}
             {stop}
             under={under.has(card.id)}
+            replies={unread.replies(card.id)}
             {onopen}
             {onmenu}
           />{/each}
@@ -279,6 +282,7 @@ $effect(() => {
             {now}
             {stop}
             under={under.has(card.id)}
+            replies={unread.replies(card.id)}
             {onopen}
             {onmenu}
           />{/each}
@@ -296,7 +300,7 @@ $effect(() => {
           ></button
         >
         {#if doneOpen}
-          {#each done as card (card.id)}<Row {card} {selected} {now} {stop} {onopen} {onmenu} />{/each}
+          {#each done as card (card.id)}<Row {card} {selected} {now} {stop} replies={unread.replies(card.id)} {onopen} {onmenu} />{/each}
         {/if}
       {/if}
       <!-- No tasks: nothing under the Coordinator row says so; the empty list does. -->

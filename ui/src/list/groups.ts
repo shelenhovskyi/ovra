@@ -179,8 +179,10 @@ export function foldDone(
   cards: readonly Card[],
   open: SessionId | null,
   was: ReadonlySet<SessionId> | null,
+  /** Replies the person has not seen: such a task stays out of the fold until read. */
+  fresh: (id: SessionId) => boolean = () => false,
 ): SessionId[] {
-  const done = (c: Card) => c.needs === null && DONE_WORDS.has(c.word);
+  const done = (c: Card) => c.needs === null && DONE_WORDS.has(c.word) && !fresh(c.id);
   const anchors = new Set(cards.filter((c) => !done(c) && c.follows !== null).map((c) => c.follows));
   const ids = cards
     .filter((c) => done(c) && c.id !== open && !anchors.has(c.id) && (was === null || was.has(c.id)))

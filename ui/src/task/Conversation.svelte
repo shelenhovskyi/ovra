@@ -8,6 +8,7 @@
 // to the agent. What the agent does now sits above the composer.
 // Mod+F finds words in it (find.svelte.ts), with the bar at the column's top right.
 
+import { untrack } from "svelte";
 import FindBar from "../agents/FindBar.svelte";
 import { ConversationFind, findHere, listenForFind } from "../agents/find.svelte";
 import ItemTasks from "../agents/ItemTasks.svelte";
@@ -15,6 +16,7 @@ import { agentSessions } from "../agents/sessions.svelte";
 import { isBusy } from "../agents/status";
 import { thinkingFirst } from "../agents/steps";
 import Transcript from "../agents/Transcript.svelte";
+import { unreadReplies } from "../agents/unread.svelte";
 import { isApple } from "../keys/shortcut";
 import Pulse from "../kit/Pulse.svelte";
 import type { SessionInfo } from "../lib/protocol";
@@ -42,6 +44,22 @@ let {
 
 const { transport } = useOvra();
 const sessions = agentSessions(transport);
+const unread = unreadReplies(transport);
+/** Where the replies the person had not seen start, as this conversation opened; kept while it stays open. */
+let newFrom = $state<number | null>(null);
+$effect(() => {
+  const id = session.id;
+  untrack(() => {
+    const seen = unread.seen(id);
+    newFrom = unread.replies(id) > 0 && seen !== undefined ? seen : null;
+  });
+  return unread.show(id);
+});
+// On screen, every message is seen: the row's dot goes.
+$effect(() => {
+  const count = task.messages?.length;
+  if (count !== undefined) untrack(() => unread.read(session.id, count));
+});
 const commands = taskCommands(transport);
 $effect(() => void commands.load({ session: session.id }).catch(() => {}));
 const runs = $derived(commands.shown({ session: session.id }));
@@ -117,6 +135,7 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     onstartitems={task.items.length > 0 && !task.itemsStarted ? () => picker?.pickAll() : undefined}
     bursts
     live={false}
+    {newFrom}
     {shot}
     onreply={(quote, fuller) => void task.replyTo(quote, fuller)}
     asks={task.asks}
