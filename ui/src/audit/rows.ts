@@ -205,13 +205,6 @@ const REVIEW: Record<ReviewAction, string> = {
   coordinator_discarded: "The coordinator discarded the changes, as you asked",
 };
 
-/** Hosts the Claude CLI sends its own usage statistics and error reports to. */
-const USAGE_REPORTS = [/^http-intake\.logs\.[a-z0-9-]+\.datadoghq\.com(:\d+)?$/, /^statsig\.anthropic\.com(:\d+)?$/];
-
-function usageReport(host: string): boolean {
-  return USAGE_REPORTS.some((re) => re.test(host));
-}
-
 const row = (icon: IconName, lead: string, more: Partial<Row> = {}): Row => ({
   icon,
   lead,
@@ -277,10 +270,7 @@ export function rowOf(entry: AuditEntry): Row {
     case "trust_changed":
       return row(event.kind === "trust_changed" ? "shield-check" : "rules", describe(entry).title, { tone: "person" });
     case "network_refused":
-      // The CLI sending its own usage statistics: nothing of the project's, and refused as it should be.
-      return usageReport(event.host)
-        ? row("shield-check", "Claude's usage report was not sent", { code: event.host, quiet: true })
-        : row("shield-alert", "Network refused", { code: event.host, tone: "refused" });
+      return row("shield-alert", "Network refused", { code: event.host, tone: "refused" });
     case "browser_navigation":
       return event.allowed
         ? row("globe", "Browser may open", { code: event.origin, tone: event.by === "person" ? "person" : "plain" })
@@ -434,29 +424,35 @@ function worth(row: Shown): boolean {
 
 /** What a task keeps in view under All: what a person decided or said, and what left the computer. */
 function kept(row: Shown): boolean {
-  return row.tone === "person" || row.quote !== null || row.icon === "branch";
+  return row.tone === "person" || row.quote !== null || left(row.entry.event);
 }
 
-/** One line of "Worth a look": a step, and how often and where it happened. */
-export type Look = { row: Shown; times: number; where: string };
+/** A push or a pull request: the project's code left the computer. */
+function left(event: AuditEvent): boolean {
+  if (event.kind === "branch_pushed" || event.kind === "pull_request_opened") return true;
+  return event.kind === "tool_decided" && event.allowed && event.tool === "mcp__ovra__push";
+}
+
+/** One line of "Worth a look": a step, every entry of it (newest first, each with its task), and where. */
+export type Look = { row: Shown; all: { row: Shown; task: string }[]; where: string };
 
 /** The groups' steps worth a look, the same step once, newest first, each with where it happened. */
 export function worthALook(groups: readonly Group[]): Look[] {
-  const byStep = new Map<string, { row: Shown; times: number; titles: Set<string> }>();
+  const byStep = new Map<string, { row: Shown; task: string }[]>();
   for (const group of groups)
     for (const row of group.look) {
       const key = `${row.lead}\u0000${row.code ?? ""}`;
-      const seen = byStep.get(key);
-      if (seen) {
-        seen.times++;
-        seen.titles.add(group.title);
-      } else byStep.set(key, { row, times: 1, titles: new Set([group.title]) });
+      byStep.set(key, [...(byStep.get(key) ?? []), { row, task: group.title }]);
     }
   return [...byStep.values()]
-    .sort((a, b) => b.row.entry.seq - a.row.entry.seq)
-    .map(({ row, times, titles }) => ({
-      row,
-      times,
-      where: titles.size === 1 ? ([...titles][0] as string) : `${titles.size} tasks`,
-    }));
+    .map((all) => all.sort((a, b) => b.row.entry.seq - a.row.entry.seq))
+    .sort((a, b) => (b[0] as { row: Shown }).row.entry.seq - (a[0] as { row: Shown }).row.entry.seq)
+    .map((all) => {
+      const tasks = new Set(all.map((a) => a.task));
+      return {
+        row: (all[0] as { row: Shown }).row,
+        all,
+        where: tasks.size === 1 ? ([...tasks][0] as string) : `${tasks.size} tasks`,
+      };
+    });
 }

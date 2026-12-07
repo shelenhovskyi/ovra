@@ -59,6 +59,14 @@ describe("AuditLog", () => {
     expect(titles()).toEqual(["Refused ls", "Agent started without a sandbox", "ls"]);
     expect(target.querySelector("[data-testid=audit-look] h3")?.textContent).toBe("Worth a look");
     expect(target.querySelector("[data-testid=audit-entry]")?.className).toContain("refused");
+    // A step that happened twice is one line; its count opens every entry of it.
+    core.append(entry(5, bash(false)));
+    await settle();
+    const times = target.querySelector<HTMLButtonElement>("[data-testid=audit-look] .times");
+    expect(times?.getAttribute("aria-expanded")).toBe("false");
+    times?.click();
+    await settle();
+    expect(titles().filter((t) => t === "Refused ls")).toHaveLength(3);
 
     core.append(entry(4, { kind: "trust_changed", trusted: true, fingerprint: "9f2c" }));
     await settle();

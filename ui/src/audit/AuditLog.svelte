@@ -16,7 +16,7 @@ import Icon from "../shell/Icon.svelte";
 import ViewFrame from "../shell/ViewFrame.svelte";
 import { FILTERS, type Filter, shows, when } from "./describe";
 import { logFileName, logMarkdown, wholeLog } from "./export";
-import { gather, type Shown, worthALook } from "./rows";
+import { gather, type Look, type Shown, worthALook } from "./rows";
 import { AuditTrail } from "./trail.svelte";
 
 const { transport, workspace } = useOvra();
@@ -127,7 +127,7 @@ async function saveAs(): Promise<void> {
   <time datetime={new Date(row.entry.at_ms).toISOString()} title={when(row.entry.at_ms)}>{row.time}</time>
 {/snippet}
 
-{#snippet entryRow(row: Shown, folded: boolean, agents: boolean)}
+{#snippet entryRow(row: Shown, folded: boolean, agents: boolean, note: string | null = null, many: Look | null = null)}
   {@const whole = open.includes(row.entry.seq)}
   {@const slash = row.icon === "file" && row.code ? row.code.lastIndexOf("/") + 1 : 0}
   <li class="entry {row.tone}" class:folded data-testid="audit-entry">
@@ -142,6 +142,15 @@ async function saveAs(): Promise<void> {
       </span>
       {@render stamp(row, agents)}
     </button>
+    {#if note}<p class="where">{note}</p>{/if}
+    {#if many}
+      <button
+        type="button"
+        class="where times"
+        aria-expanded={unfolded.includes(row.entry.seq)}
+        onclick={() => toggleFold(row.entry.seq)}>{many.where} · {many.all.length} times</button
+      >
+    {/if}
     {#if whole}
       <div class="open">
         <p class="detail">{row.described.detail}</p>
@@ -225,8 +234,15 @@ async function saveAs(): Promise<void> {
             <h3 id="audit-look">Worth a look</h3>
             <ol>
               {#each look as item (item.row.entry.seq)}
-                {@render entryRow(item.row, false, false)}
-                <li class="where">{item.where}{item.times > 1 ? ` · ${item.times} times` : ""}</li>
+                {#if item.all.length === 1}
+                  {@render entryRow(item.row, false, false, item.where)}
+                {:else}
+                  {@const opened = unfolded.includes(item.row.entry.seq)}
+                  {@render entryRow(item.row, false, false, null, item)}
+                  {#if opened}
+                    {#each item.all as one (one.row.entry.seq)}{@render entryRow(one.row, true, false, one.task)}{/each}
+                  {/if}
+                {/if}
               {/each}
             </ol>
           </section>
@@ -343,12 +359,22 @@ async function saveAs(): Promise<void> {
     font-weight: 600;
   }
   .where {
-    margin: 0 0 var(--sp-1) calc(var(--sp-2) + var(--sp-4));
+    display: block;
+    margin: 0 0 var(--sp-1) calc(var(--sp-4) + var(--sp-4));
     overflow: hidden;
     color: var(--text-2);
     font: var(--t-caption);
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  .where.times {
+    padding: 0;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+  .where.times:hover {
+    color: var(--text);
   }
   /* A task, named once. */
   h3 {

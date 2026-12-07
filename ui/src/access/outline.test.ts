@@ -21,12 +21,29 @@ function step(why: "full" | "level", tool: string, input: string, session = "s1"
 
 describe("placeOf", () => {
   it("reads a path from the project or a task's copy, and says a folder outside in words", () => {
-    expect(placeOf(`${PROJECT}/slides/index.html`, [PROJECT])).toEqual({ where: null, path: "slides/index.html" });
-    expect(placeOf(`${PROJECT}/.ovra-copies/fix-1/a.ts`, [])).toEqual({ where: null, path: "a.ts" });
-    expect(placeOf("/tmp/ba/gen.py", [PROJECT])).toEqual({ where: "temporary folder", path: "ba/gen.py" });
-    expect(placeOf("/private/var/folders/x1/y2/T/a.png", [])).toEqual({ where: "temporary folder", path: "a.png" });
-    expect(placeOf("/Users/me/Desktop/a.txt", [PROJECT])).toEqual({ where: "home folder", path: "~/Desktop/a.txt" });
-    expect(placeOf("/etc/hosts", [PROJECT])).toEqual({ where: null, path: "/etc/hosts" });
+    expect(placeOf(`${PROJECT}/slides/index.html`, [PROJECT])).toEqual({
+      where: null,
+      path: "slides/index.html",
+      inside: true,
+    });
+    expect(placeOf(`${PROJECT}/.ovra-copies/fix-1/a.ts`, [])).toEqual({ where: null, path: "a.ts", inside: true });
+    expect(placeOf("/tmp/ba/gen.py", [PROJECT])).toEqual({
+      where: "temporary folder",
+      path: "ba/gen.py",
+      inside: false,
+    });
+    expect(placeOf("/private/var/folders/x1/y2/T/a.png", [])).toEqual({
+      where: "temporary folder",
+      path: "a.png",
+      inside: false,
+    });
+    expect(placeOf("/Users/me/Desktop/a.txt", [PROJECT])).toEqual({
+      where: "home folder",
+      path: "~/Desktop/a.txt",
+      inside: false,
+    });
+    expect(placeOf("/etc/hosts", [PROJECT])).toEqual({ where: null, path: "/etc/hosts", inside: false });
+    expect(placeOf(`${PROJECT}/../secrets/a`, [PROJECT]).inside).toBe(false);
   });
 });
 
@@ -74,5 +91,11 @@ describe("outline", () => {
     expect(view.look).toEqual([]);
     expect(view.rest?.words).toBe("Read 1 file, ran 1 command");
     expect(outline([step("level", "ToolSearch", "select:x")], []).rest).toBeNull();
+    // A file outside the project is never said to be in it, and a file written then edited counts once.
+    const box = step("full", "Bash", "git push");
+    const outside = outline([box, step("level", "Read", "/etc/hosts")], [PROJECT]);
+    expect(outside.rest?.words).toBe("Read 1 file");
+    const twice = [box, step("level", "Write", `${PROJECT}/a.ts`), step("level", "Edit", `${PROJECT}/a.ts`)];
+    expect(outline(twice, [PROJECT]).rest?.words).toBe("In the project: wrote 1 file");
   });
 });

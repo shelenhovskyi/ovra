@@ -15,22 +15,25 @@ const NOISE = new Set(["ToolSearch"]);
 const IMAGE = /\.(png|jpe?g|gif|webp|heic|bmp|tiff?)$/i;
 
 /** Where a file is, for people: inside one of `roots` as a relative path, else its folder in words. */
-export type Place = { where: string | null; path: string };
+export type Place = { where: string | null; path: string; inside: boolean };
 
 /** `roots`: the project's folder and the task's copies. */
 export function placeOf(path: string, roots: readonly string[]): Place {
+  // `a/../b` may lead out of a root: such a path is never read as inside.
+  const climbs = /(^|\/)\.\.(\/|$)/.test(path);
   for (const root of roots) {
     const base = root.replace(/\/+$/, "");
-    if (base && path.startsWith(`${base}/`)) return { where: null, path: path.slice(base.length + 1) };
+    if (base && !climbs && path.startsWith(`${base}/`))
+      return { where: null, path: path.slice(base.length + 1), inside: true };
   }
   // A task's copy inside the project (`.ovra-copies/<copy>/`), when its path is not known here.
   const copy = /\/\.ovra-copies\/[^/]+\//.exec(path);
-  if (copy) return { where: null, path: path.slice(copy.index + copy[0].length) };
+  if (copy && !climbs) return { where: null, path: path.slice(copy.index + copy[0].length), inside: true };
   const temp = /^(?:\/private)?\/tmp\/|^(?:\/private)?\/var\/folders\/[^/]+\/[^/]+\/T\//.exec(path);
-  if (temp) return { where: "temporary folder", path: path.slice(temp[0].length) };
+  if (temp) return { where: "temporary folder", path: path.slice(temp[0].length), inside: false };
   const home = /^(?:\/Users|\/home)\/[^/]+\//.exec(path);
-  if (home) return { where: "home folder", path: `~/${path.slice(home[0].length)}` };
-  return { where: null, path };
+  if (home) return { where: "home folder", path: `~/${path.slice(home[0].length)}`, inside: false };
+  return { where: null, path, inside: false };
 }
 
 /** One line: a step, or several of one kind in one folder ("Read 12 images"). */
@@ -119,10 +122,10 @@ function lines(rows: readonly DidAlone[], roots: readonly string[]): Line[] {
 
 /** The folded line's words: what the other steps did, by kind ("wrote 6 files, read 1, ran 3 commands"). */
 function tally(rows: readonly DidAlone[]): string {
-  const files = (verb: string): number =>
-    new Set(rows.filter((r) => r.verb === verb && FILE_TOOLS.has(r.tool)).map((r) => r.input)).size;
+  const files = (...verbs: string[]): number =>
+    new Set(rows.filter((r) => verbs.includes(r.verb) && FILE_TOOLS.has(r.tool) && r.input).map((r) => r.input)).size;
   const parts = [
-    ["wrote", files("Wrote") + files("Edited")],
+    ["wrote", files("Wrote", "Edited")],
     ["read", files("Read")],
   ]
     .filter(([, n]) => (n as number) > 0)
@@ -154,7 +157,7 @@ export function outline(rows: readonly DidAlone[], roots: readonly string[]): Ou
     if (mine.length > 0) look.push({ why, lines: lines(mine, roots) });
   }
   const others = kept.filter((r) => !LOOK.has(r.why));
-  const inside = others.every((r) => !FILE_TOOLS.has(r.tool) || !r.input || placeOf(r.input, roots).where === null);
+  const inside = others.every((r) => !FILE_TOOLS.has(r.tool) || !r.input || placeOf(r.input, roots).inside);
   const words = tally(others);
   return {
     look,

@@ -162,7 +162,7 @@ describe("gather", () => {
     expect(again?.map((i) => [i.row.lead, i.row.code])).toEqual([["Wrote 2 times", "a.md"]]);
   });
 
-  it("gathers refusals and starts without a sandbox from every task into Worth a look, the same step once", () => {
+  it("gathers refusals and starts without a sandbox from every task into Worth a look, the same step once, each entry kept", () => {
     const refused = (seq: number, host: string, session: string | null) =>
       at(seq, 30, { kind: "network_refused", host, reason: "not allowed" }, session);
     const unsandboxed = (seq: number, session: string) =>
@@ -177,13 +177,27 @@ describe("gather", () => {
       ],
       how(true),
     );
-    expect(worthALook(groups).map((l) => [l.row.lead, l.row.code, l.times, l.where])).toEqual([
+    expect(worthALook(groups).map((l) => [l.row.lead, l.row.code, l.all.length, l.where])).toEqual([
       ["Agent started without a sandbox", null, 2, "Rename total"],
+      ["Network refused", "http-intake.logs.us5.datadoghq.com:443", 2, "2 tasks"],
       ["Network refused", "evil.example:443", 1, "Rename total"],
     ]);
-    // The CLI's own usage reports, refused as they should be, fold as calm steps.
-    expect(groups.map((g) => g.items.map((i) => i.row.lead))).toEqual([["1 more step"], ["1 step"]]);
-    expect(groups[1]?.items[0]?.fold?.[0]?.lead).toBe("Claude's usage report was not sent");
+    // Every entry stays one press away under All: in a task, a fold, or Worth a look.
+    const seen = [
+      ...groups.flatMap((g) => g.items.flatMap((i) => (i.fold ?? [i.row]).map((r) => r.entry.seq))),
+      ...worthALook(groups).flatMap((l) => l.all.map((a) => a.row.entry.seq)),
+    ];
+    expect(seen.sort()).toEqual([1, 2, 3, 4, 5]);
+    expect(groups.map((g) => g.items.length)).toEqual([0, 0]);
+  });
+
+  it("keeps every entry under All, once", () => {
+    const all = gather(entries, how(true));
+    const seen = [
+      ...all.flatMap((g) => g.items.flatMap((i) => (i.fold ?? [i.row]).map((r) => r.entry.seq))),
+      ...worthALook(all).flatMap((l) => l.all.map((a) => a.row.entry.seq)),
+    ];
+    expect(seen.sort()).toEqual(entries.map((e) => e.seq).sort());
   });
 
   it("folds nothing under a filter", () => {
