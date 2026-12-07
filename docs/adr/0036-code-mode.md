@@ -1,0 +1,36 @@
+# 0036. Code mode: agent scripts call Ovra's tools through Monty
+
+- Status: proposed (owner, 2026-12-07: "take our own code mode on Monty into
+  work"; spec waits for the owner's yes)
+- Date: 2026-12-07
+- Extends: ADR 0007 (MCP tools), tool groups (`docs/specs/tool-groups.md`)
+
+## Context
+
+Agents spend tokens and turns on long chains of Ovra tool calls whose
+results they only filter. Claude Code's Code Mode is interactive-terminal
+only and Claude-only. Research (`research/code-mode.md`) compared
+Cloudflare's `@cloudflare/codemode` (TypeScript, Workers), `pctx_code_mode`
+(Deno/V8), QuickJS and Monty; Monty (Python subset in Rust, MIT, 1.x) has
+a pause-on-host-call API that fits Ovra's async dispatch, and models write
+Python well.
+
+## Decision
+
+- A new crate `crates/code-mode` runs agent scripts in Monty inside a
+  worker process (Ovra's own binary, `--ovra-code-worker`). The core gets
+  a `CodeRunner` service trait; `mcp-server` adds `find_api` and
+  `run_code` in group `code`.
+- Every call a script makes goes through the same dispatch and checks as a
+  direct call and is recorded in the activity log as its own entry. Tools
+  that wait for the person or steer the task are not callable from code.
+- The script gets no files, network or environment.
+
+## Consequences
+
+- About 11 MB more in the app and daemon binaries, about 50 s more for a
+  clean build (measured 2026-12-07), 57 new crates.
+- `deny.toml` allows `Python-2.0.1` for `monty` (permissive).
+- A new attack surface (an interpreter running agent-written code) that
+  gives no new reach: a script can do only what the agent could do with
+  direct calls. Security reviewer verdict before it lands.
