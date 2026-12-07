@@ -2276,3 +2276,97 @@ async fn a_task_gets_the_persons_earlier_words_as_data() {
         "{lead}"
     );
 }
+
+#[tokio::test]
+async fn reactions_go_both_ways_and_a_yes_on_the_latest_answer_answers_it() {
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    // A thank-you gets only a reaction: no line of its own.
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "[REACT 👍] thanks"}}),
+    )
+    .await;
+    next_line(&mut events).await;
+    loop {
+        if let Ok(Event::Coordinator(CoordinatorEvent::Message { answering, .. })) =
+            events.recv().await
+            && answering.is_empty()
+        {
+            break;
+        }
+    }
+    let thanked = history(&core).await.entries[0].clone();
+    let reaction = |emoji: &str, by| crate::protocol::agents::Reaction {
+        emoji: emoji.into(),
+        by,
+    };
+    use crate::protocol::agents::ReactedBy;
+    assert_eq!(thanked.reactions, [reaction("👍", ReactedBy::Agent)]);
+    assert_eq!(history(&core).await.entries.len(), 1);
+
+    let react = |id: u64, emoji: &str, on: bool| {
+        json!({"method": "coordinator.react", "params": {
+            "project": "p1", "id": id, "emoji": emoji, "on": on}})
+    };
+    // Only the Coordinator's lines take the person's reactions.
+    assert_eq!(
+        code(call(&core, react(1, "👍", true)).await),
+        ErrorCode::BadRequest
+    );
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "Which branch?"}}),
+    )
+    .await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    // A heart waits for the next message, as Ovra's note.
+    ok(&core, react(3, "❤️", true)).await;
+    assert_eq!(
+        history(&core).await.entries[2].reactions,
+        [reaction("❤️", ReactedBy::Person)]
+    );
+    ok(&core, react(3, "❤️", false)).await;
+    ok(&core, react(3, "🙏", true)).await;
+    // A yes on the latest answer answers it at once.
+    ok(&core, react(3, "👍", true)).await;
+    // Each reaction comes as its line again; the yes adds a line.
+    let (reacted, answering) = loop {
+        let line = next_line(&mut events).await;
+        if !matches!(line.0, Said::Reply { .. }) {
+            break line;
+        }
+    };
+    assert_eq!(
+        reacted,
+        Said::Reacted {
+            to: 3,
+            emoji: "👍".into()
+        }
+    );
+    assert_eq!(answering, [4]);
+    next_line(&mut events).await;
+    let turns = turns(&agent);
+    assert_eq!(turns.len(), 3);
+    assert!(turns[2].prompt.contains("which means yes"));
+    assert!(turns[2].prompt.contains("Answer: Which branch?"));
+    // The notes went with it once: the heart taken back never did.
+    assert!(
+        turns[2]
+            .prompt
+            .contains("The person reacted 🙏 to your answer «Answer: Which branch?».")
+    );
+    assert!(!turns[2].prompt.contains("❤️"));
+}

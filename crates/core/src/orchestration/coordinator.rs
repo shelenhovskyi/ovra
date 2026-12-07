@@ -58,6 +58,9 @@ pub(super) struct Log {
     /// note edited or forgotten): an answer that began before keeps none.
     #[serde(skip)]
     resets: u64,
+    /// The person's reactions to its lines it has not heard of yet: the
+    /// line, the emoji and the note (`docs/specs/reactions.md`).
+    reacted: Vec<(u64, String, String)>,
 }
 
 /// The Coordinator's one conversation of a project (ADR 0028).
@@ -205,6 +208,7 @@ impl Log {
             id: self.made,
             at_ms,
             said,
+            reactions: Vec::new(),
         };
         self.entries.push(entry.clone());
         if self.entries.len() > KEPT {
@@ -293,6 +297,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             };
             // The person's `!` commands that wait go with it, as Ovra's
             // note after their words; the line shows their words only.
+            let text = with_reacted(core, &project, text);
             let text = with_commands(core, &project, text);
             let reply_to = say(core, &project, said);
             let message = super::answer::Message {
@@ -409,6 +414,17 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             });
             Ok(Response::Ok(OkResponse::Ok))
         }
+        CoordinatorRequest::React {
+            project,
+            id,
+            emoji,
+            on,
+        } => {
+            core.project_store().get(&project)?;
+            crate::agents::reactions::check_emoji(&emoji)?;
+            react(core, &project, id, &emoji, on, by)?;
+            Ok(Response::Ok(OkResponse::Ok))
+        }
         // Read and written by `super::coordinator`, which knows the plan.
         CoordinatorRequest::Plan { .. } | CoordinatorRequest::SetPlan { .. } => {
             Err(crate::protocol::ProtocolError::new(
@@ -448,6 +464,197 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             Ok(Response::Ok(OkResponse::Ok))
         }
     }
+}
+
+/// Notes about reactions that wait for one project's next message, at most.
+const REACTED_WAITING: usize = 8;
+
+/// The longest part of an answer a yes by reaction quotes, in characters.
+const REACTED_QUOTE: usize = 1_500;
+
+/// `coordinator.react`: the person's reaction to the Coordinator's line
+/// `id`. A yes on its latest answer, while it answers nothing else, is
+/// answered at once (a [`Said::Reacted`] line); anything else waits for the
+/// person's next message as Ovra's note.
+fn react(
+    core: &Core,
+    project: &ProjectId,
+    id: u64,
+    emoji: &str,
+    on: bool,
+    by: &DecidedBy,
+) -> Result<()> {
+    use crate::agents::reactions::{is_yes, quoted};
+    use crate::protocol::agents::{ReactedBy, Reaction};
+    let orchestration = core.orchestration_state();
+    let mut state = orchestration.lock();
+    let log = state
+        .coordinator
+        .get_mut(project)
+        .ok_or_else(|| super::not_found(format!("line {id}")))?;
+    let at = log
+        .entries
+        .iter()
+        .position(|e| e.id == id)
+        .ok_or_else(|| super::not_found(format!("line {id}")))?;
+    let entry = &mut log.entries[at];
+    if matches!(
+        entry.said,
+        Said::You { .. } | Said::Reacted { .. } | Said::Fresh
+    ) {
+        return Err(crate::protocol::ProtocolError::new(
+            ErrorCode::BadRequest,
+            "only the Coordinator's lines take a reaction",
+        ));
+    }
+    let mine = |r: &Reaction| r.by == ReactedBy::Person && r.emoji == emoji;
+    if entry.reactions.iter().any(mine) == on {
+        return Ok(());
+    }
+    if on {
+        entry.reactions.push(Reaction {
+            emoji: emoji.to_owned(),
+            by: ReactedBy::Person,
+        });
+    } else {
+        entry.reactions.retain(|r| !mine(r));
+    }
+    let changed = entry.clone();
+    let answer = match &entry.said {
+        Said::Reply { text, .. } => Some(text.clone()),
+        _ => None,
+    };
+    let latest = !log.entries[at + 1..].iter().any(|e| {
+        matches!(
+            e.said,
+            Said::You { .. } | Said::Reacted { .. } | Said::Reply { .. }
+        )
+    });
+    log.reacted
+        .retain(|(line, e, _)| !(*line == id && e == emoji));
+    let wake = match answer {
+        Some(answer) if on && latest && is_yes(emoji) && log.answering.is_empty() => Some(answer),
+        _ => {
+            if on {
+                if log.reacted.len() == REACTED_WAITING {
+                    log.reacted.remove(0);
+                }
+                let what = match &changed.said {
+                    Said::Reply { text, .. } => format!("your answer «{}»", quoted(text)),
+                    said => {
+                        let kind = serde_json::to_value(said)
+                            .ok()
+                            .and_then(|v| v["kind"].as_str().map(str::to_owned))
+                            .unwrap_or_default();
+                        format!("your earlier line ({kind}, line {id})")
+                    }
+                };
+                let note = format!("The person reacted {emoji} to {what}.");
+                log.reacted.push((id, emoji.to_owned(), note));
+            }
+            None
+        }
+    };
+    let (unread, answering) = (log.unread(), log.answering.clone());
+    orchestration.save(&state);
+    drop(state);
+    core.emit(CoordinatorEvent::Message {
+        project: project.clone(),
+        entry: Some(changed),
+        removed: None,
+        unread,
+        answering,
+    });
+    let Some(answer) = wake else {
+        return Ok(());
+    };
+    tracing::info!(project = %project.0, "the person said yes to the Coordinator by a reaction");
+    let reply_to = say(
+        core,
+        project,
+        Said::Reacted {
+            to: id,
+            emoji: emoji.to_owned(),
+        },
+    );
+    let quote: String = answer.chars().take(REACTED_QUOTE).collect();
+    let text = format!(
+        "{emoji}\n\n<ovra-note>\nThe person reacted {emoji} to your latest answer, which means \
+         yes: go on with what you recommended or proposed in it. Your answer was:\n{quote}\n\
+         </ovra-note>"
+    );
+    let text = with_reacted(core, project, text);
+    let phone = matches!(by, DecidedBy::Phone { .. });
+    let message = super::answer::Message {
+        project: project.clone(),
+        reply_to,
+        text,
+        context: Vec::new(),
+        agent: Default::default(),
+        levels: Default::default(),
+        access: phone_access(core, project, by),
+        account: None,
+        phone,
+    };
+    let core = core.downgrade();
+    tokio::spawn(async move { super::answer::reply(&core, message).await });
+    Ok(())
+}
+
+/// `text` with the notes about the person's reactions that wait, which the
+/// Coordinator reads after their words.
+fn with_reacted(core: &Core, project: &ProjectId, text: String) -> String {
+    let orchestration = core.orchestration_state();
+    let mut state = orchestration.lock();
+    let Some(log) = state.coordinator.get_mut(project) else {
+        return text;
+    };
+    if log.reacted.is_empty() {
+        return text;
+    }
+    let notes: Vec<String> = std::mem::take(&mut log.reacted)
+        .into_iter()
+        .map(|(_, _, note)| note)
+        .collect();
+    orchestration.save(&state);
+    format!("{text}\n\n<ovra-note>\n{}\n</ovra-note>", notes.join("\n"))
+}
+
+/// The Coordinator's reaction `emoji` to the person's line `id` (its
+/// `REACT` label); a line that is gone or is not the person's takes none.
+pub(super) fn agent_reacts(core: &Core, project: &ProjectId, id: u64, emoji: &str) {
+    use crate::protocol::agents::{ReactedBy, Reaction};
+    let orchestration = core.orchestration_state();
+    let mut state = orchestration.lock();
+    let Some(log) = state.coordinator.get_mut(project) else {
+        return;
+    };
+    let Some(entry) = log
+        .entries
+        .iter_mut()
+        .find(|e| e.id == id && matches!(e.said, Said::You { .. }))
+    else {
+        return;
+    };
+    let reaction = Reaction {
+        emoji: emoji.to_owned(),
+        by: ReactedBy::Agent,
+    };
+    if entry.reactions.contains(&reaction) {
+        return;
+    }
+    entry.reactions.push(reaction);
+    let changed = entry.clone();
+    let (unread, answering) = (log.unread(), log.answering.clone());
+    orchestration.save(&state);
+    drop(state);
+    core.emit(CoordinatorEvent::Message {
+        project: project.clone(),
+        entry: Some(changed),
+        removed: None,
+        unread,
+        answering,
+    });
 }
 
 /// The level of a task a phone starts: the project's, never Bypass (ADR
@@ -738,7 +945,7 @@ pub(super) fn say(core: &Core, project: &ProjectId, said: Said) -> u64 {
     let mut state = orchestration.lock();
     let log = state.coordinator.entry(project.clone()).or_default();
     let answered = said.reply_to();
-    let sent = matches!(said, Said::You { .. });
+    let sent = matches!(said, Said::You { .. } | Said::Reacted { .. });
     let entry = log.add(said, now_ms());
     match answered {
         Some(answered) => log.answering.retain(|id| *id != answered),

@@ -285,6 +285,8 @@ async fn answer(core: &Core, message: Message) {
             };
             coordinator::say(core, &project, said);
         }
+        // The reaction is already on the person's line.
+        Ok(Answer::Reacted) => coordinator::answered_by_what_follows(core, &project, reply_to),
         Ok(Answer::PassOn(task, lead)) => {
             let said = match lead::pass_on(core, &lead, text) {
                 Ok(()) => Said::Forwarded {
@@ -434,6 +436,8 @@ enum Answer {
     Questions(Vec<(board::OpenQuestion, usize)>),
     /// The open question the person's message answers in their own words.
     Say(Box<board::OpenQuestion>),
+    /// A reaction on the person's line says it all: no line of its own.
+    Reacted,
 }
 
 /// Why the message becomes a task, and the access level the person's own
@@ -480,12 +484,17 @@ async fn answered(
         .ok_or_else(|| "an item added with @ could not be read".to_owned())?;
     let (answer, labels) = answer;
     let (answer, notes) = remembered(&answer);
+    let (answer, reaction) = reacted(&answer);
     let (answer, changes) = super::plan::planned(&answer);
     let (answer, proposed) = super::setting::proposed(&answer);
     let (answer, steps) = next_steps(&answer);
+    if let Some(emoji) = &reaction {
+        coordinator::agent_reacts(core, project, reply_to, emoji);
+    }
     // Only notes or plan changes, nothing to say: a short reply, never a task.
     let quiet_only = !notes.is_empty() || !changes.is_empty() || !proposed.is_empty();
-    let answer = if quiet_only && answer.trim().is_empty() {
+    let only_reaction = reaction.is_some() && proposed.is_empty() && answer.trim().is_empty();
+    let answer = if quiet_only && !only_reaction && answer.trim().is_empty() {
         NOTED.to_owned()
     } else {
         answer
@@ -494,6 +503,9 @@ async fn answered(
         coordinator::remember(core, project, kind, &note, reply_to);
     }
     super::plan::apply(core, project, changes).await;
+    if only_reaction {
+        return Ok(Answer::Reacted);
+    }
     if let Some(asked) = resume_labels(&answer) {
         if !context.is_empty() {
             return Err("a message with @ items starts a task of its own".into());
@@ -706,7 +718,7 @@ fn shown_partial(text: &str) -> Option<String> {
     for line in text.split_inclusive('\n') {
         let bare = line.trim().trim_matches('`');
         let last = !line.ends_with('\n') && !bare.is_empty();
-        let kept = [REMEMBER, "PLAN ", "DROP ", super::setting::SET]
+        let kept = [REMEMBER, REACT, "PLAN ", "DROP ", super::setting::SET]
             .iter()
             .any(|w| bare.starts_with(w) || (last && w.starts_with(bare)));
         if kept {
@@ -945,6 +957,39 @@ pub(super) fn next_steps(answer: &str) -> (String, Vec<String>) {
         kept.join("\n").trim().to_owned()
     };
     (answer, steps)
+}
+
+/// The label of the Coordinator's reaction to the person's line:
+/// `REACT 👍` (`docs/specs/reactions.md`).
+const REACT: &str = "REACT ";
+
+/// `answer` without its `REACT` line, and the emoji of the first one; a
+/// label that is not one emoji stays in the answer.
+fn reacted(answer: &str) -> (String, Option<String>) {
+    let mut emoji = None;
+    let mut kept = Vec::new();
+    let mut fenced = false;
+    for line in answer.lines() {
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+        }
+        let bare = line.trim().trim_matches('`');
+        let found = (!fenced)
+            .then(|| bare.strip_prefix(REACT))
+            .flatten()
+            .map(str::trim)
+            .filter(|e| crate::agents::reactions::check_emoji(e).is_ok());
+        match found {
+            Some(found) => {
+                emoji.get_or_insert_with(|| found.to_owned());
+            }
+            None => kept.push(line),
+        }
+    }
+    match emoji {
+        Some(emoji) => (kept.join("\n").trim().to_owned(), Some(emoji)),
+        None => (answer.to_owned(), None),
+    }
 }
 
 /// Says the Coordinator's `steps` after its reply to `reply_to`, if any.
@@ -1640,6 +1685,11 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
             )
         }
         Said::Applied { .. } => "Person: applied the proposed setup changes".to_owned(),
+        Said::Reacted { emoji, .. } => {
+            format!(
+                "Person: reacted {emoji} to your answer above: yes, go with what you recommended"
+            )
+        }
         Said::Digest { settled, waiting } => {
             format!(
                 "Coordinator: said {settled} tasks settled quietly, {waiting} wait for the person"
@@ -1664,6 +1714,22 @@ mod tests {
         too_short,
     };
     use crate::protocol::coordinator::MemoryKind;
+
+    #[test]
+    fn a_react_line_leaves_the_reply_and_gives_one_emoji() {
+        assert_eq!(
+            super::reacted("Sure, on it.\nREACT 👀"),
+            ("Sure, on it.".to_owned(), Some("👀".to_owned()))
+        );
+        assert_eq!(
+            super::reacted("`REACT 👍`"),
+            (String::new(), Some("👍".to_owned()))
+        );
+        // Not an emoji, or quoted in a code block: text.
+        let text = "REACT yes\n```\nREACT 👍\n```";
+        assert_eq!(super::reacted(text), (text.to_owned(), None));
+        assert_eq!(shown_partial("Done.\nREAC").as_deref(), Some("Done."));
+    }
 
     #[test]
     fn next_lines_leave_the_reply_as_at_most_three_short_steps() {
