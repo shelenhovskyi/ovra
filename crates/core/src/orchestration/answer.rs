@@ -469,7 +469,7 @@ pub(super) fn acts_itself(
             .map(|p| crate::policy::access::level(&p))
     });
     let level = if phone {
-        level.map(|l| crate::companion::capped(l, false))
+        level.map(|l| crate::companion::capped(core, l))
     } else {
         level
     };
