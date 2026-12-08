@@ -8,6 +8,7 @@ import { registerCommand } from "../keys/commands";
 import { formatShortcut, isApple, liveKeys } from "../keys/shortcut";
 import type { CoreEvent, FileBody, Request } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
+import { languageServers } from "../lsp/servers.svelte";
 import { closeContextMenu, contextMenu } from "../menu/context-menu.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { RENDER_ALL_BELOW } from "./lines";
@@ -314,6 +315,22 @@ describe("Viewer", () => {
     target.querySelector<HTMLButtonElement>("button[aria-label='Next change']")?.click();
     flushSync();
     expect(status()).toBe("Change 2 of 2 in b.txt: removed line 4: x");
+  });
+
+  it("wraps a text file's long lines under their indentation, and says which language server it could use", async () => {
+    const { target, transport } = show(
+      { "A.swift": { kind: "text", text: "struct A {\n    let x = 1\n}" } },
+      "A.swift",
+    );
+    await settle();
+    const hangs = [...target.querySelectorAll<HTMLElement>(".text-line .text")].map((t) =>
+      t.style.getPropertyValue("--hang"),
+    );
+    expect([target.querySelector(".viewport")?.classList.contains("whole"), hangs]).toEqual([
+      true,
+      ["2ch", "6ch", "2ch"],
+    ]);
+    expect(languageServers(transport).needed.has("swift")).toBe(true);
   });
 
   it("keeps a huge patch and a huge text file to a window of rows", async () => {

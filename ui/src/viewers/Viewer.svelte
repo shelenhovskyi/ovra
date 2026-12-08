@@ -6,7 +6,7 @@ import { toggle } from "../editor/commands";
 import { pathEntries } from "../editor/context-menu";
 import { highlightLines, type Segment } from "../editor/highlight/static";
 import { languageFor } from "../editor/languages";
-import { serverFor } from "../editor/lsp/clients";
+import { serverFor, serverLanguageFor } from "../editor/lsp/clients";
 import { forgetTabs, requestClose, tabs, unsavedText } from "../editor/open-files.svelte";
 import { editorPrefs } from "../editor/prefs.svelte";
 import { clearFacts, detectIndent, lineEndingOf, publishFacts } from "../editor/status.svelte";
@@ -63,6 +63,12 @@ $effect(() => {
   return () => {
     live = false;
   };
+});
+// A file of a language with a server: the status bar may offer to install a missing one.
+$effect(() => {
+  const view = shown && "view" in shown ? shown.view : null;
+  const language = workspace.openPath ? serverLanguageFor(workspace.openPath) : null;
+  if (view?.kind === "text" && language) lsp.needServer(language);
 });
 // Plain text tells the status bar its language, indentation and line endings; no cursor here.
 const facts = {};

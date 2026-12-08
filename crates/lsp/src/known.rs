@@ -44,12 +44,25 @@ pub(crate) fn table() -> Vec<ServerDef> {
                     .to_owned(),
                 program: program.into(),
                 args: l.server.args.clone(),
-                install: l.server.install.clone(),
+                install: install_of(program, &l.server.install),
                 env: env_of(program),
                 files: l.files.clone(),
             }
         })
         .collect()
+}
+
+/// How to get `program` on this computer: the manifest's command, except
+/// where it holds only on macOS. sourcekit-lsp comes with Xcode's command
+/// line tools there and with the Swift toolchain elsewhere; words, not a
+/// command, so the person is never offered a press that cannot work.
+fn install_of(program: &str, install: &str) -> String {
+    match program {
+        "sourcekit-lsp" if !cfg!(target_os = "macos") => {
+            "install the Swift toolchain from swift.org".to_owned()
+        }
+        _ => install.to_owned(),
+    }
 }
 
 /// What Ovra's own servers need that a manifest has no field for. An
@@ -437,9 +450,25 @@ mod tests {
                 "json",
                 "css",
                 "go",
+                "swift",
+                "kotlin",
+                "ruby",
+                "bash",
+                "yaml",
+                "html",
+                "toml",
                 "c",
                 "cpp"
             ]
+        );
+        let swift = known.iter().find(|k| k.language == "swift").expect("swift");
+        assert_eq!(
+            swift.install,
+            if cfg!(target_os = "macos") {
+                "xcode-select --install"
+            } else {
+                "install the Swift toolchain from swift.org"
+            }
         );
         let python = known
             .iter()

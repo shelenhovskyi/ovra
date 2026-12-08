@@ -11,7 +11,13 @@ language, if one is installed: diagnostics in the gutter, hover, completion,
 signature help, go-to-definition (also into other files of the project),
 find references, rename, quick fixes and formatting. The status bar shows each running
 server, whether it is sandboxed, and lets the person stop it. A missing
-server shows its name and how to install it, once per language.
+server shows its name and how to install it, once per language. When the
+file on screen (in the editor or a read-only view) is of a language whose
+missing server is one of Ovra's own with a one-command install, the status
+bar says "Turn on code navigation" instead: one press types the install
+into a terminal, and the server starts once it is found; "Not now" stops
+the offer for that language. Syntax colours need no server: tree-sitter
+grammars ship for 20 languages (`languages/`).
 
 Untrusted projects get no language servers; the editor says why and links
 to trust.

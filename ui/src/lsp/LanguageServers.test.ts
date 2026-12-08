@@ -281,11 +281,51 @@ describe("LanguageServers", () => {
     }
   });
 
+  it("offers code navigation for the shown file's language in one press, and Not now stops the offer", async () => {
+    localStorage.removeItem("ovra.lsp.declined");
+    const core = new FakeLspCore();
+    const swift = {
+      language: "swift",
+      name: "sourcekit-lsp",
+      path: null,
+      install: "xcode-select --install",
+      builtin: true,
+      files: [],
+    };
+    core.known = [swift];
+    const workspace = await mountWith(core);
+    const opened: [string, OpenIn | undefined][] = [];
+    const stop = handleOpenTerminalIn((cwd, more) => void opened.push([cwd, more]));
+    try {
+      workspace.openPath = "App/Screen.swift";
+      languageServers(core).needServer("swift");
+      flushSync();
+      const offer = () => $("[data-testid=lsp-offer]");
+      expect(offer()?.textContent?.replace(/\s+/g, " ").trim()).toBe("Turn on code navigation Not now");
+      offer()?.querySelector<HTMLButtonElement>("button")?.click();
+      await settle();
+      expect(opened).toEqual([["", { run: "xcode-select --install" }]]);
+      expect(offer()?.textContent?.trim()).toBe("Installing sourcekit-lsp…");
+      languageServers(core).installing.clear();
+      flushSync();
+      $<HTMLButtonElement>("[data-testid=lsp-offer-dismiss]")?.click();
+      flushSync();
+      expect([offer(), item()]).toEqual([null, null]);
+      expect(JSON.parse(localStorage.getItem("ovra.lsp.declined") ?? "[]")).toEqual(["swift"]);
+    } finally {
+      stop();
+      languageServers(core).declined.clear();
+      localStorage.removeItem("ovra.lsp.declined");
+    }
+  });
+
   it("offers Install only for one of Ovra's own servers with one package manager command, nothing chained", () => {
     const own = (install: string) => runnableInstall({ install, builtin: true });
     expect(own("npm install -g typescript-language-server typescript")).toBe(true);
     expect(own("rustup component add rust-analyzer")).toBe(true);
     expect(own("go install golang.org/x/tools/gopls@latest")).toBe(true);
+    expect(own("xcode-select --install")).toBe(true);
+    expect(own("xcode-select --install; rm -rf ~")).toBe(false);
     expect(runnableInstall({ install: "npm install -g typescript-language-server" })).toBe(false);
     expect(own("npm install -g x; rm -rf ~")).toBe(false);
     expect(own("brew install $(whoami)")).toBe(false);

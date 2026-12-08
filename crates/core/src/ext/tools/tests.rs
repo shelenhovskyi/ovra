@@ -21,6 +21,13 @@ fn ovra_s_own_extension_reads_and_serves_the_common_languages() {
             "json",
             "css",
             "go",
+            "swift",
+            "kotlin",
+            "ruby",
+            "bash",
+            "yaml",
+            "html",
+            "toml",
             "c",
             "cpp"
         ]

@@ -3,6 +3,10 @@
 // hidden while there is nothing to say, otherwise a button that opens a small
 // panel with each server, whether it is sandboxed, why it failed, a Stop
 // button, and the servers that are not installed. Escape closes it.
+// When the shown file's language has one of Ovra's own servers that is not
+// installed, the item is instead one press that installs it in a terminal
+// ("Turn on code navigation"), with a quiet "Not now" that stops the offer
+// for that language.
 import { tick, untrack } from "svelte";
 import { serverLanguageFor } from "../editor/lsp/clients";
 import { focusMain } from "../editor/open-files.svelte";
@@ -31,6 +35,10 @@ const shownHint = $derived(
   shownLanguage ? lsp.hints.find((k) => k.language === shownLanguage) : servers.length === 0 ? lsp.hints[0] : undefined,
 );
 const shownServer = $derived(servers.find((s) => s.language === shownLanguage));
+/** The shown file's missing server, when one press can install it. */
+const offer = $derived(
+  !untrusted && shownLanguage && shownHint?.language === shownLanguage && runnableInstall(shownHint) ? shownHint : null,
+);
 // The "!" means a server that failed or runs unsandboxed; a missing one says "not installed" instead.
 const attention = $derived.by(() => {
   if (servers.some((s) => s.state === "failed")) return servers.length > 1 ? "one failed" : "failed";
@@ -148,7 +156,27 @@ function onKeydown(event: KeyboardEvent): void {
 }
 </script>
 
-{#if visible}
+{#if offer}
+  <div class="lsp offer" data-testid="lsp-offer">
+    {#if lsp.installing.has(offer.language)}
+      <span class="item" role="status">Installing {offer.name}…</span>
+    {:else}
+      <button
+        type="button"
+        class="item turn-on"
+        title={`Installs ${offer.name} (${offer.install}) for Go to definition, hover and Find references`}
+        onclick={() => install(offer)}>Turn on code navigation</button
+      >
+      <button
+        type="button"
+        class="item"
+        aria-label={`Not now: don't offer ${offer.name} again`}
+        data-testid="lsp-offer-dismiss"
+        onclick={() => lsp.decline(offer.language)}>Not now</button
+      >
+    {/if}
+  </div>
+{:else if visible}
   <div class="lsp">
     <button
       type="button"
@@ -258,6 +286,11 @@ function onKeydown(event: KeyboardEvent): void {
   .lsp {
     position: relative;
     margin-left: auto;
+  }
+  .offer {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
   }
   button {
     font: inherit;

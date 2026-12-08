@@ -12,6 +12,17 @@ import type { Transport } from "../lib/transport";
 export const INSTALL_CHECK_MS = 3000;
 /** When Ovra stops waiting for an install. */
 const INSTALL_GIVE_UP_MS = 10 * 60 * 1000;
+/** Where the languages whose code navigation offer the person turned down are kept. */
+const DECLINED_KEY = "ovra.lsp.declined";
+
+function readDeclined(): string[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(DECLINED_KEY) ?? "[]");
+    return Array.isArray(stored) ? stored.filter((l): l is string => typeof l === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Whether a known server's install text is one command that a terminal can
@@ -23,7 +34,8 @@ export function runnableInstall({ install, builtin }: { install: string; builtin
   if (!builtin) return false;
   const managers =
     /^(rustup component add|npm install -g|pnpm add -g|pipx install|pip install|go install|cargo install|brew install|gem install|dotnet tool install -g)( [\w@./=+][\w@./=+-]*)+$/;
-  return managers.test(install);
+  // Xcode's command line tools (sourcekit-lsp) come through the system's own installer.
+  return install === "xcode-select --install" || managers.test(install);
 }
 
 export class LanguageServerStatus {
@@ -37,13 +49,15 @@ export class LanguageServerStatus {
   readonly needed = new SvelteSet<string>();
   /** Languages whose server the person is installing in a terminal: checked again until it is found. */
   readonly installing = new SvelteSet<string>();
+  /** Languages whose missing server the person said not to offer again (kept across restarts). */
+  readonly declined = new SvelteSet<string>(readDeclined());
   private latest = 0;
   private readonly installed = new Set<(language: string) => void>();
 
   /** Known servers that are not installed. */
   readonly missing = $derived<KnownServer[]>(this.status?.known.filter((k) => k.path === null) ?? []);
-  /** Missing servers for languages the editor needed. */
-  readonly hints = $derived(this.missing.filter((k) => this.needed.has(k.language)));
+  /** Missing servers for languages a file view or the editor needed, unless the person turned the offer down. */
+  readonly hints = $derived(this.missing.filter((k) => this.needed.has(k.language) && !this.declined.has(k.language)));
 
   constructor(private readonly transport: Transport) {
     transport.onEvent((event) => this.apply(event));
@@ -104,9 +118,19 @@ export class LanguageServerStatus {
     return () => this.installed.delete(call);
   }
 
-  /** Called by the editor when it wanted a server for `language`: a missing one gets a hint. */
+  /** Called by the editor or a file view when it wanted a server for `language`: a missing one gets a hint. */
   needServer(language: string): void {
     this.needed.add(language);
+  }
+
+  /** The person does not want `language`'s missing server offered again. */
+  decline(language: string): void {
+    this.declined.add(language);
+    try {
+      localStorage.setItem(DECLINED_KEY, JSON.stringify([...this.declined]));
+    } catch {
+      // Storage off: the offer stays away until the window closes.
+    }
   }
 
   async stop(server: ServerId): Promise<void> {

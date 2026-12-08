@@ -56,6 +56,57 @@
       "server": { "program": "gopls", "install": "go install golang.org/x/tools/gopls@latest" }
     },
     {
+      "language": "swift",
+      "files": ["*.swift"],
+      "server": { "program": "sourcekit-lsp", "install": "xcode-select --install" }
+    },
+    {
+      "language": "kotlin",
+      "files": ["*.kt", "*.kts"],
+      "server": { "program": "kotlin-language-server", "install": "brew install kotlin-language-server" }
+    },
+    {
+      "language": "ruby",
+      "files": ["*.rb", "*.rake", "*.gemspec", "Gemfile", "Rakefile"],
+      "server": { "program": "ruby-lsp", "install": "gem install ruby-lsp" }
+    },
+    {
+      "language": "bash",
+      "files": ["*.sh", "*.bash", "*.zsh"],
+      "server": {
+        "program": "bash-language-server",
+        "args": ["start"],
+        "install": "npm install -g bash-language-server"
+      }
+    },
+    {
+      "language": "yaml",
+      "files": ["*.yaml", "*.yml"],
+      "server": {
+        "program": "yaml-language-server",
+        "args": ["--stdio"],
+        "install": "npm install -g yaml-language-server"
+      }
+    },
+    {
+      "language": "html",
+      "files": ["*.html", "*.htm"],
+      "server": {
+        "program": "vscode-html-language-server",
+        "args": ["--stdio"],
+        "install": "npm install -g vscode-langservers-extracted"
+      }
+    },
+    {
+      "language": "toml",
+      "files": ["*.toml"],
+      "server": {
+        "program": "taplo",
+        "args": ["lsp", "stdio"],
+        "install": "cargo install taplo-cli --locked --features lsp"
+      }
+    },
+    {
       "language": "c",
       "files": ["*.c", "*.h"],
       "server": { "program": "clangd", "install": "install clangd (LLVM) with your system's package manager" }
