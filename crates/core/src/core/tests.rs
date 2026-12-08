@@ -1032,9 +1032,10 @@ async fn a_core_runs_something_while_a_shell_is_open() {
 #[tokio::test]
 async fn files_outside_the_project_open_only_from_a_temporary_folder() {
     let f = fixture();
-    let scratch = "/private/tmp/claude-501/-Users-a/0223/scratchpad";
-    f.fs.put(Path::new(scratch), "qa-1.md", "# QA");
-    let path = format!("{scratch}/qa-1.md");
+    // The temporary folder is the root: a link in it that leads out is refused.
+    let rest = "claude-501/-Users-a/0223/scratchpad/qa-1.md";
+    f.fs.put(Path::new("/private/tmp"), rest, "# QA");
+    let path = format!("/private/tmp/{rest}");
     let read = f
         .core
         .handle(Request::Fs(FsRequest::ReadOutside { path: path.clone() }))
@@ -1082,12 +1083,11 @@ async fn files_outside_the_project_open_only_from_a_temporary_folder() {
             "{refused}"
         );
     }
-    let per_user = "/var/folders/ab/cd/T/x";
-    f.fs.put(Path::new(per_user), "n.txt", "n");
+    f.fs.put(Path::new("/var/folders/ab/cd/T"), "x/n.txt", "n");
     let read = f
         .core
         .handle(Request::Fs(FsRequest::ReadOutside {
-            path: format!("{per_user}/n.txt"),
+            path: "/var/folders/ab/cd/T/x/n.txt".into(),
         }))
         .await;
     assert!(read.is_ok(), "{read:?}");

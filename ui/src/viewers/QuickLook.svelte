@@ -17,7 +17,7 @@ import Lines from "./Lines.svelte";
 import { formatSize } from "./load";
 import MarkdownView from "./MarkdownView.svelte";
 import PatchView from "./PatchView.svelte";
-import { type Peek, peeking } from "./peek.svelte";
+import { type Peek, peeking, peekOutside } from "./peek.svelte";
 import TextLine from "./TextLine.svelte";
 
 const { transport, workspace } = useOvra();
@@ -132,6 +132,11 @@ function act(run: () => Promise<unknown>): void {
 
 /** A link inside a Markdown file: the project's file it points to, in the same place. */
 function openLinked(path: string): void {
+  // A link in a file outside the project resolves from that file's absolute path.
+  if (peek?.outside) {
+    peekOutside(transport, path.startsWith("/") ? path : `/${path}`, null);
+    return;
+  }
   const project = workspace.project?.id;
   if (!project) return;
   peeking.show({

@@ -34,7 +34,10 @@ export function taskLink(
   sessionRoot: string | null,
   changed: readonly Changed[],
 ): TaskLink {
-  const link = chatLink(href, sessionRoot, sessionRoot);
+  let link = chatLink(href, sessionRoot, sessionRoot);
+  // From a task copy, an absolute link into the project's own checkout is a project file.
+  if (link?.kind === "outside" && projectRoot && sessionRoot !== projectRoot)
+    link = chatLink(href, projectRoot, projectRoot) ?? link;
   if (!link) return null;
   if (link.kind === "web" || link.kind === "outside") return link;
   const own = changed.find((c) => c.path === link.path && !c.kept);

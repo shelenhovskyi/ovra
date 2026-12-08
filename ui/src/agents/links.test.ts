@@ -38,6 +38,7 @@ it("knows the temporary folders", () => {
   expect(inTemp("/tmp/a.md")).toBe(true);
   expect(inTemp("/private/tmp/claude-501/x/scratchpad/qa.md")).toBe(true);
   expect(inTemp("/var/folders/ab/cd12/T/x.txt")).toBe(true);
+  expect(inTemp("/private/var/folders/ab/cd12/T/x.txt")).toBe(true);
   expect(inTemp("/tmp")).toBe(false);
   expect(inTemp("/tmpx/a.md")).toBe(false);
   expect(inTemp("/Users/a/x.md")).toBe(false);

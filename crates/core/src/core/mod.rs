@@ -1473,11 +1473,11 @@ impl Core {
     }
 }
 
-/// A file outside every project that the person may read, as its folder and
-/// its name in it: an absolute path in a temporary folder (where agents
-/// leave notes and drafts they link to), written plainly (no `.`, `..` or
-/// empty part). The services refuse a link in that folder that leads out
-/// of it.
+/// A file outside every project that the person may read, as the temporary
+/// folder it is in and its path there: an absolute path in a temporary
+/// folder (where agents leave notes and drafts they link to), written
+/// plainly (no `.`, `..` or empty part). The temporary folder is the root,
+/// so the services refuse a link anywhere under it that leads out of it.
 pub(crate) fn outside_file(raw: &str) -> Result<(PathBuf, RelPath), ProtocolError> {
     let refused = || {
         ProtocolError::new(
@@ -1490,12 +1490,11 @@ pub(crate) fn outside_file(raw: &str) -> Result<(PathBuf, RelPath), ProtocolErro
         && raw[1..]
             .split('/')
             .all(|seg| !matches!(seg, "" | "." | ".."));
-    let rest = crate::policy::full::temp_rest(raw).filter(|rest| !rest.is_empty());
-    let (folder, name) = raw.rsplit_once('/').ok_or_else(refused)?;
-    if !plain || rest.is_none() || folder.is_empty() {
-        return Err(refused());
-    }
-    Ok((PathBuf::from(folder), RelPath::parse(name)?))
+    let rest = crate::policy::full::temp_rest(raw)
+        .filter(|rest| plain && rest.len() > 1)
+        .ok_or_else(refused)?;
+    let folder = &raw[..raw.len() - rest.len()];
+    Ok((PathBuf::from(folder), RelPath::parse(&rest[1..])?))
 }
 
 /// `raw` as a project path that names a file, not the project folder.
