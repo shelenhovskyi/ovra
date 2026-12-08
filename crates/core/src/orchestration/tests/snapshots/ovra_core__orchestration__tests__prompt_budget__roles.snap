@@ -3,8 +3,8 @@ source: crates/core/src/orchestration/tests/prompt_budget.rs
 expression: table
 ---
 role | tokens | budget
-lead | 4331 | 4350
-worker | 2510 | 2530
+lead | 4326 | 4350
+worker | 2516 | 2530
 research | 1126 | 1150
 solo | 384 | 385
 coordinator | 2990 | 2990

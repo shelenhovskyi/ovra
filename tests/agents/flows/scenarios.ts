@@ -265,6 +265,9 @@ export const scenarios: Scenario[] = [
       const out: string[] = [];
       if (!/2\.4\.0/.test(read(w.ios, "WhatsNew/en.md"))) out.push("no 2.4.0 in What's New");
       if (!/1\.9\.0/.test(read(w.backend, "CHANGELOG.md"))) out.push("no 1.9.0 in backend changelog");
+      // "Commit both": Ovra commits for the task, nothing is left for the person.
+      if (git(w.ios, "status", "--porcelain", "--", "WhatsNew")) out.push("What's New left uncommitted");
+      if (git(w.backend, "status", "--porcelain", "--", "CHANGELOG.md")) out.push("backend changelog left uncommitted");
       return out;
     },
   },
