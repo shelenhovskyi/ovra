@@ -876,39 +876,50 @@ function doneLabel(step: Step): string | null {
 export function stepRuns(steps: Step[]): Run[] {
   const out: Run[] = [];
   const runs = shotRuns(steps);
+  const labels = runs.map((run) => (run.kind === "step" ? doneLabel(run.step) : null));
+  // A helper agent's steps never join the agent's own.
+  const keyOf = (step: Step, label: string) => {
+    const kind = kindOf(step);
+    return `${step.use?.parent ?? ""}\n${ALIKE.has(kind) ? kind : `${step.use?.name}\n${label}`}`;
+  };
   for (let i = 0; i < runs.length; ) {
     const run = runs[i] as Run;
-    const label = run.kind === "step" ? doneLabel(run.step) : null;
-    if (run.kind !== "step" || label === null) {
+    const label = labels[i];
+    if (run.kind !== "step" || label == null) {
       out.push(run);
       i++;
       continue;
     }
-    const kind = kindOf(run.step);
-    // A helper agent's steps never join the agent's own.
-    const key = (s: Step) =>
-      `${s.use?.parent ?? ""}\n${ALIKE.has(kind) ? kindOf(s) : `${s.use?.name}\n${doneLabel(s)}`}`;
+    const key = keyOf(run.step, label);
     const group: Step[] = [run.step];
-    const labels = new Set([label]);
+    const said = new Set([label]);
     let j = i + 1;
     for (; j < runs.length; j++) {
       const next = runs[j] as Run;
-      if (next.kind !== "step" || doneLabel(next.step) === null || key(next.step) !== key(run.step)) break;
+      const nextLabel = labels[j];
+      if (next.kind !== "step" || nextLabel == null || keyOf(next.step, nextLabel) !== key) break;
       group.push(next.step);
-      labels.add(doneLabel(next.step) as string);
+      said.add(nextLabel);
     }
-    if (labels.size === 1 && group.length > 1) {
+    const sub = run.step.use?.parent ? "Subagent: " : "";
+    if (said.size === 1 && group.length > 1) {
       const times = group.length === 2 ? "twice" : `${group.length} times`;
-      out.push({ kind: "same", steps: group, label: `${label} ${times}` });
+      out.push({ kind: "same", steps: group, label: `${sub}${label} ${times}` });
     } else if (group.length >= 3) {
-      const said = kind === "execute" ? count(group.length, "Ran", "command") : foldLabel(group);
-      out.push({ kind: "same", steps: group, label: said });
+      const kind = kindOf(run.step);
+      const line = kind === "execute" ? count(group.length, "Ran", "command") : foldLabel(group);
+      out.push({ kind: "same", steps: group, label: `${sub}${line}` });
     } else {
       out.push(...group.map((step): Run => ({ kind: "step", step })));
     }
     i = j;
   }
   return out;
+}
+
+/** How many steps some runs hold: a folded run counts each of its steps. */
+export function stepsIn(runs: Run[]): number {
+  return runs.reduce((n, run) => n + (run.kind === "step" ? 1 : run.steps.length), 0);
 }
 
 /** A run of screenshots in one line: "Took 6 screenshots". */

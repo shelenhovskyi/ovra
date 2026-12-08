@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
+import { claudeCall } from "../approvals/claude-calls";
 import type { AgentMessage, AgentStatus } from "../lib/protocol";
 import { agentPrefs } from "./prefs.svelte";
 import Transcript from "./Transcript.svelte";
@@ -623,6 +624,36 @@ it("folds the same simulator step done again and again into one line, the steps 
   const run = document.querySelector("[data-testid=same-run]");
   expect(run?.querySelector("summary")?.textContent).toBe("Swiped on the simulator 3 times");
   expect(run?.querySelectorAll(".step")).toHaveLength(3);
+});
+
+it("counts the steps, not the lines, before the one that runs now", () => {
+  const ran = (id: string, command: string): AgentMessage[] => [
+    { kind: "tool_use", id, name: "Bash", input: { command }, call: claudeCall("Bash", { command }) },
+    { kind: "tool_result", tool_use_id: id, output: "ok", is_error: false },
+  ];
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [
+        { kind: "user_text", text: "Go", from: "person" },
+        ...ran("a", "ls"),
+        ...ran("b", "pwd"),
+        ...ran("c", "date"),
+        {
+          kind: "tool_use",
+          id: "d",
+          name: "Bash",
+          input: { command: "make" },
+          call: claudeCall("Bash", { command: "make" }),
+        },
+      ],
+      bursts: true,
+      status: { state: "working" },
+    },
+  });
+  flushSync();
+  expect(document.querySelector("[data-testid=earlier-steps] > summary")?.textContent).toBe("3 steps before");
+  expect(document.querySelector("[data-testid=same-run] > summary")?.textContent).toBe("Ran 3 commands");
 });
 
 it("shows every screenshot of browser_sizes under its one step", async () => {

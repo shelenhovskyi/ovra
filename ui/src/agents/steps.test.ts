@@ -602,6 +602,18 @@ it("folds the same step again and again, and a row of commands, into one line", 
   const failed = done("f", "mcp__ovra__simulator_swipe", {}, "no device", true);
   const open: Step = { use: swipe("o").use, result: null };
   expect(said(stepRuns([swipe("a"), failed, swipe("b"), open]))).toEqual(["step", "step", "step", "step"]);
+  // A helper agent's steps never join the agent's own, and its fold says whose it is.
+  const helper = (id: string, command: string): Step => {
+    const step = run(id, command);
+    return { ...step, use: step.use ? { ...step.use, parent: "h1" } : null };
+  };
+  expect(said(stepRuns([run("1", "ls"), helper("2", "pwd"), run("3", "date")]))).toEqual(["step", "step", "step"]);
+  expect(said(stepRuns([helper("1", "ls"), helper("2", "ls")]))).toEqual(["Subagent: Ran ls twice (2)"]);
+  // Edits fold as an edit fold does.
+  const edit = (id: string, file_path: string) => done(id, "Edit", { file_path, old_string: "a", new_string: "b\nc" });
+  const edits = stepRuns([edit("1", "/a"), edit("2", "/b"), edit("3", "/c")]);
+  expect(said(edits)).toEqual(["Edited 3 files (3)"]);
+  expect(foldMeta(edits[0]?.kind === "same" ? edits[0].steps : [])).toBe("+6 −3");
   // Reads fold as a read fold does.
   const read = (id: string, file_path: string) => done(id, "Read", { file_path });
   expect(said(stepRuns([read("1", "/a"), read("2", "/b"), read("3", "/c")]))).toEqual(["Read 3 files (3)"]);

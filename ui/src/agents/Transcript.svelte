@@ -50,6 +50,7 @@ import {
   stepLabel,
   stepMeta,
   stepRuns,
+  stepsIn,
   verbAndObject,
 } from "./steps";
 import { ideResult, shotIds } from "./tool-results";
@@ -574,6 +575,7 @@ const LITERAL: ReadonlySet<string> = new Set([
   {@const meta = foldMeta(entry.steps)}
   {@const runs = stepRuns(entry.steps)}
   {@const hide = current ? Math.max(0, runs.length - 1) : 0}
+  {@const before = stepsIn(runs.slice(0, hide))}
   <li class="steps" class:undone={isUndone(turn)}>
     <details class="group burst" data-testid="burst" open={current}>
       <summary
@@ -585,7 +587,7 @@ const LITERAL: ReadonlySet<string> = new Set([
         {#if hide > 0}
           <!-- While it works, only its latest step shows; what came before stays a fold away. -->
           <details class="group earlier-steps" data-testid="earlier-steps">
-            <summary>{hide === 1 ? "1 step before" : `${hide} steps before`}</summary>
+            <summary>{before === 1 ? "1 step before" : `${before} steps before`}</summary>
             <div class="cards">{#each runs.slice(0, hide) as run, n (n)}{@render runItem(run)}{/each}</div>
           </details>
         {/if}
@@ -1162,7 +1164,7 @@ const LITERAL: ReadonlySet<string> = new Set([
     background: var(--s2);
   }
   /* Three tones of work (owner, 2026-12-08: "the text runs together"): the agent's words in --text,
-     a burst's line in --text-2 at weight 500, its steps smaller behind a guide; the live line is --text (Pulse). */
+     a burst's line in --text-2 at weight 500, its steps smaller and set in; the live line is --text (LiveActivity). */
   .burst > summary .label {
     font-weight: 500;
     min-width: 0;
@@ -1180,7 +1182,6 @@ const LITERAL: ReadonlySet<string> = new Set([
   .burst > .cards {
     margin: var(--sp-1) 0 var(--sp-2) var(--sp-2);
     padding-left: var(--sp-3);
-    border-left: 1px solid var(--separator);
     font-size: var(--fs-ui-sm);
   }
   .cards {

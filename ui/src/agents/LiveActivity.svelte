@@ -74,6 +74,10 @@ const step = $derived(line ? liveStep(status, messages, partial !== "", root) : 
     -webkit-user-select: none;
     user-select: none;
   }
+  /* What runs now is the line to watch: full ink, its time stays quiet (owner, 2026-12-08). */
+  .live :global(.what) {
+    color: var(--text);
+  }
   .stuck {
     font-size: var(--fs-ui);
     color: var(--text-2);

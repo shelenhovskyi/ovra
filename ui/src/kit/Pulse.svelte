@@ -39,9 +39,7 @@ const time = $derived(now - start >= 1000 ? elapsed(now - start) : "");
     color: var(--text-2);
     min-width: 0;
   }
-  /* What runs now is the line to watch: full ink, its time stays quiet. */
   .what {
-    color: var(--text);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
