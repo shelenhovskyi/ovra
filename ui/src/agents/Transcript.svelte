@@ -448,7 +448,9 @@ $effect(() => {
   else follower?.keep();
 });
 
-// A card opening under the log makes it shorter without a scroll: keep the end in view.
+// A card opening under the log makes it shorter without a scroll, and what follows the
+// last answer (a question that waits) can grow at the end: keep the end in view.
+let tailEl = $state<HTMLLIElement>();
 $effect(() => {
   if (!box || typeof ResizeObserver === "undefined") return;
   const log = box;
@@ -456,6 +458,7 @@ $effect(() => {
     if (follower?.following) log.scrollTop = log.scrollHeight;
   });
   observer.observe(log);
+  if (tailEl) observer.observe(tailEl);
   return () => observer.disconnect();
 });
 
@@ -873,7 +876,7 @@ const LITERAL: ReadonlySet<string> = new Set([
     </li>
   {/if}
   {#if status}<LiveActivity {agent} {status} {messages} {partial} {root} {stuck} {onlink} line={live} />{/if}
-  {#if tail}<li class="tail">{@render tail()}</li>{/if}
+  {#if tail}<li class="tail" bind:this={tailEl}>{@render tail()}</li>{/if}
 </ol>
 </div>
 {#if onreply}<ReplyPoint root={box} onreply={replyTo} />{/if}

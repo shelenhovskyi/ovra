@@ -417,10 +417,10 @@ function show(tab: SideTab): void {
             bind:open={stepsOpen}
             listId={`${stepsId}-steps`}
           />
-          <Conversation {task} session={info} {agent} root={folder()} {onlink} />
+          <Conversation {task} session={info} {agent} root={folder()} {onlink} {waits} onlast={() => void footerBox?.focus()} />
         </div>
       {:else}
-        <Conversation {task} session={info} {agent} root={folder()} {onlink} />
+        <Conversation {task} session={info} {agent} root={folder()} {onlink} {waits} onlast={() => void footerBox?.focus()} />
       {/if}
     {/snippet}
     {#snippet dock()}

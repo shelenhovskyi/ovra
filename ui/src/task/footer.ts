@@ -59,6 +59,8 @@ export type FooterBox =
   | { kind: "result"; text: string }
   | { kind: "approval"; request: PermissionRequest }
   | { kind: "site"; ask: NavigationAsk }
+  // The questions themselves are cards at the end of the conversation (AskCards): this box only keeps the
+  // composer and tells the header that something waits below.
   | { kind: "question"; entry: BoardEntry; entries: BoardEntry[] }
   | { kind: "parts-ask"; parts: string[] }
   | { kind: "signed-out"; message: string }
@@ -106,7 +108,6 @@ export const WITH_COMPOSER: ReadonlySet<FooterKind> = new Set([
 export const DECIDES: ReadonlySet<FooterKind> = new Set([
   "approval",
   "site",
-  "question",
   "parts-ask",
   "decision",
   "parts-review",

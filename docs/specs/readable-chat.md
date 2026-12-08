@@ -28,7 +28,10 @@ screens.
    and its answer inside: option buttons, Done for an action, words in a
    field. Each card has Reply in chat, which quotes the card in the message
    box. An answered card becomes a chip with its number and the answer,
-   with Change until the agent takes it.
+   with Change until the agent takes it. The board's questions are cards
+   in place too: the conversation's last message, scrolling with it and
+   pushed to its end by new lines until answered, never pinned above the
+   reply box (owner, 2026-12-08).
 3. **Requests with a type.** The board's `ask` takes a kind, a title and,
    for an action, the Done label and a fallback; a lead that passes on a
    part's question links it instead of writing it again, so one answer

@@ -4,9 +4,9 @@
 // holds a result line that takes the focus and keeps the box's height, so
 // nothing that can be pressed lands where a decision button was (ROUND-3
 // rule 1). The composer stays under the boxes that still take a message.
+// The board's questions are not here: they are cards at the end of the
+// conversation (AskCards), so the reply box is never pushed up by them.
 import { tick } from "svelte";
-import ContextInput from "../agents/ContextInput.svelte";
-import { ANSWER_IN_MESSAGE } from "../agents/context.svelte";
 import PlanBar from "../agents/PlanBar.svelte";
 import { taskPrompt } from "../agents/report";
 import { agentSessions } from "../agents/sessions.svelte";
@@ -15,18 +15,13 @@ import { claudeSignIn, projectTerminal } from "../agents/setup/sign-in.svelte";
 import WorkerSetup from "../agents/WorkerSetup.svelte";
 import ApprovalBox from "../approvals/ApprovalBox.svelte";
 import { runsIn } from "../approvals/runs-in";
-import { taskBoards } from "../board/boards.svelte";
 import { handOff } from "../home/hand-off.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
 import { aheadText } from "../kit/time";
 import type { SessionInfo } from "../lib/protocol";
-import type { BoardEntry } from "../lib/protocol/board";
-import { askLines, whyAndRest } from "../needs/ask";
-import SettingsRequest from "../requests/SettingsRequest.svelte";
 import DecisionBar from "../review/DecisionBar.svelte";
 import type { OpenReview } from "../review/open-review.svelte";
 import { useOvra } from "../shell/context";
-import Icon from "../shell/Icon.svelte";
 import { sidePick } from "../side/pick.svelte";
 import Composer from "./Composer.svelte";
 import { DECIDES, ENDED, type FooterKind, RESULT_MS, WITH_COMPOSER } from "./footer";
@@ -56,7 +51,6 @@ let {
 
 const { transport, workspace } = useOvra();
 const sessions = agentSessions(transport);
-const boards = taskBoards(transport);
 const accounts = claudeAccounts(transport);
 // A signed-out account signs in with one press, and the task goes on by itself.
 const signIn = claudeSignIn(transport);
@@ -72,10 +66,6 @@ $effect(() => {
 });
 
 let composer = $state<Composer>();
-let answer = $state("");
-/** The answer's field and its files (dropped, pasted or picked with @, as in the composer). */
-let answerField = $state<HTMLTextAreaElement>();
-let answerFiles = $state<ContextInput>();
 /** The height of the last box whose buttons decided something: a result line keeps it. */
 let decided = $state(0);
 let boxEl = $state<HTMLDivElement>();
@@ -184,41 +174,6 @@ export async function focus(): Promise<void> {
   await tick();
   composer?.focus();
 }
-
-/** The question whose details are open, and the one being answered in words. */
-let opened = $state<string | null>(null);
-let wording = $state<string | null>(null);
-
-/** Which part asks, when a part does: the task's own agent goes unnamed. */
-function askerName(entry: BoardEntry): string | null {
-  return entry.author.kind === "worker" ? entry.author.name : null;
-}
-
-/** `words`: the person's own words, which may carry the field's files; a picked option or a press never does. */
-async function reply(entry: BoardEntry, text: string, words = false): Promise<void> {
-  const body = text.trim();
-  if (!task.board || !body) return;
-  let withFiles = false;
-  await task.run(async () => {
-    // The board carries words only: an answer in words with files goes as the person's message, first.
-    withFiles = words && ((await answerFiles?.sendWithFiles(session.id, body)) ?? false);
-    await boards.answer(task.board as string, entry.id, withFiles ? ANSWER_IN_MESSAGE : body);
-  });
-  if (!task.error) {
-    answer = "";
-    // A part's question says whose it was: the line stays under the lead's conversation, where the part is not.
-    const to = entry.author.kind === "worker" ? ` ${entry.author.name}` : "";
-    resultLine(withFiles ? `Answered${to}` : `Answered${to}: ${body}`);
-    // The answered card went: the focus goes to the next one that asks, else where `land` puts it (SR-2).
-    void tick().then(() => {
-      const now = document.activeElement;
-      if (now && now !== document.body && now.isConnected) return;
-      const next = boxEl?.querySelector<HTMLElement>(".ask-card");
-      if (next) next.focus();
-      else land();
-    });
-  }
-}
 </script>
 
 <div class="footer" data-testid="task-footer" data-box={box.kind}>
@@ -231,145 +186,6 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
     {:else if box.kind === "site"}
       <!-- The site the task's browser waits to open: asked here as in the Coordinator's list, with Allow and Deny. -->
       <ApprovalBox asked={{ kind: "site", ask: box.ask }} page onanswer={(_, __, said) => resultLine(said)} />
-    {:else if box.kind === "question"}
-      <!-- Each question the task's board holds for the person, numbered, answered in place (docs/specs/readable-chat.md, step 3). -->
-      <div class="asks" role="list" aria-label="Asks you" data-testid="task-question">
-        {#each box.entries as entry, i (entry.id)}
-          {@const body = entry.body.kind === "question" ? entry.body : null}
-          {@const lines = askLines(body ?? { text: "" })}
-          {@const told = whyAndRest(lines.more)}
-          <div
-            class="ask-card"
-            role="listitem"
-            tabindex="-1"
-            data-testid="task-ask"
-            data-need={task.board ? `question:${task.board}:${entry.id}` : undefined}
-          >
-            <span class="num" aria-hidden="true">{i + 1}</span>
-            <div class="ask-main">
-              <div class="ask-head">
-                <p class="ask"><span class="visually-hidden">{`${i + 1}. `}</span>{lines.title}</p>
-                {#if askerName(entry)}<span class="asker">{askerName(entry)}</span>{/if}
-                {#if told.rest}
-                  <button
-                    type="button"
-                    class="icon-btn"
-                    class:turned={opened === entry.id}
-                    aria-label="Details"
-                    aria-expanded={opened === entry.id}
-                    title="Details"
-                    onclick={() => (opened = opened === entry.id ? null : entry.id)}><Icon name="chevron" small /></button
-                  >
-                {/if}
-              </div>
-              <!-- Why it asks, always in sight: a card with only a title and buttons leaves the person guessing (owner, 2026-12-07). -->
-              {#if told.why}<p class="ask-more" data-testid="task-ask-why">{told.why}</p>{/if}
-              {#if told.rest && opened === entry.id}<p class="ask-more">{told.rest}</p>{/if}
-              {#snippet other()}
-                {#if wording !== entry.id}
-                  <button
-                    type="button"
-                    class="btn quiet sm"
-                    data-testid="task-ask-words"
-                    data-need-reply
-                    onclick={() => {
-                      wording = entry.id;
-                      answer = "";
-                      void tick().then(() => answerField?.focus());
-                    }}><Icon name="reply" small />{body?.options?.length || body?.done || body?.settings?.length ? "Other" : "Answer"}</button
-                  >
-                {/if}
-              {/snippet}
-              {#if body?.settings?.length}
-                <SettingsRequest
-                  changes={body.settings}
-                  agreement={body.agreement}
-                  {session}
-                  busy={task.busy}
-                  more={other}
-                  onanswer={(text) => reply(entry, text)}
-                />
-              {/if}
-              {#if !body?.settings?.length || body?.options?.length || body?.done}
-              <!-- Right-aligned as on macOS: "Other" first, the main button rightmost. -->
-              <span class="buttons options">
-                {#if !body?.settings?.length}{@render other()}{/if}
-                {#each body?.options ?? [] as option, o (o)}
-                  <button
-                    type="button"
-                    class="btn sm"
-                    class:primary={body?.recommended === o}
-                    title={body?.recommended === o ? body.reason : undefined}
-                    disabled={task.busy}
-                    onclick={() => void reply(entry, option)}
-                    >{option}{#if body?.recommended === o}<span class="visually-hidden">, suggested</span>{/if}</button
-                  >
-                {/each}
-                {#if body?.done}
-                  <!-- Something the person does (sign in, plug in a device): Done once it is. -->
-                  {#if body.fallback}
-                    <button type="button" class="btn sm" disabled={task.busy} onclick={() => void reply(entry, body.fallback ?? "")}
-                      >{body.fallback}</button
-                    >
-                  {/if}
-                  <button
-                    type="button"
-                    class="btn sm primary"
-                    data-testid="task-ask-done"
-                    disabled={task.busy}
-                    onclick={() => void reply(entry, body.done ?? "")}><Icon name="check" small />{body.done}</button
-                  >
-                {/if}
-              </span>
-              {/if}
-              {#if wording === entry.id}
-                <form
-                  class="buttons"
-                  onsubmit={(event) => {
-                    event.preventDefault();
-                    void reply(entry, answer, true);
-                  }}
-                >
-                  <label for="task-answer" class="visually-hidden">Answer {i + 1}</label>
-                  <textarea
-                    id="task-answer"
-                    class="field"
-                    rows="1"
-                    placeholder="Answer in your words"
-                    bind:this={answerField}
-                    bind:value={answer}
-                    oninput={() => answerFiles?.refresh()}
-                    onclick={() => answerFiles?.refresh()}
-                    onkeydown={(event) => {
-                      if (answerFiles?.keydown(event)) return;
-                      if (event.code === "Escape") {
-                        const card = event.currentTarget.closest<HTMLElement>(".ask-card");
-                        wording = null;
-                        // Back to "Other", never the page (SR-2).
-                        void tick().then(() => card?.querySelector<HTMLElement>("[data-testid=task-ask-words]")?.focus());
-                        return;
-                      }
-                      if (event.code === "Enter" && !event.shiftKey && !event.isComposing) {
-                        event.preventDefault();
-                        if (answer.trim()) void reply(entry, answer, true);
-                      }
-                    }}
-                  ></textarea>
-                  <button type="submit" class="btn sm" disabled={task.busy || !answer.trim()}>Answer</button>
-                </form>
-                <ContextInput
-                  bind:this={answerFiles}
-                  field={answerField}
-                  bind:value={answer}
-                  project={session.project}
-                  target="answer:{session.id}"
-                  id="task-answer-context"
-                />
-              {/if}
-            </div>
-          </div>
-        {/each}
-      </div>
     {:else if box.kind === "parts-ask"}
       <PartsAsk
         parts={box.parts}
@@ -517,83 +333,6 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
 </div>
 
 <style>
-  .asks {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-  }
-  /* A question as a quiet raised card, its number first: never a warm frame. */
-  .ask-card {
-    animation: ask-in var(--dur-3) var(--ease-out);
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: var(--sp-3);
-    padding: var(--sp-3);
-    border: 1px solid var(--separator);
-    border-radius: var(--r-md);
-    background: var(--s1);
-  }
-  .num {
-    display: grid;
-    place-items: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: var(--warn-soft);
-    color: var(--waits);
-    font-size: 12px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-  .ask-main {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-  }
-  .ask-head {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--sp-2);
-  }
-  .ask-head .ask {
-    flex: 1;
-    font-weight: 500;
-    min-width: 0;
-    line-height: 22px;
-  }
-  .asker {
-    flex: none;
-    color: var(--text-2);
-    font-size: var(--fs-ui-sm);
-    line-height: 22px;
-  }
-  .ask-more {
-    margin: 0;
-    color: var(--text-2);
-    font-size: var(--fs-ui-sm);
-  }
-  .icon-btn {
-    all: unset;
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 22px;
-    height: 22px;
-    border-radius: var(--r-xs);
-    color: var(--text-2);
-    cursor: pointer;
-  }
-  .icon-btn:hover {
-    background: var(--btn);
-    color: var(--text);
-  }
-  .icon-btn:focus-visible {
-    outline: 2px solid var(--accent);
-  }
-  .icon-btn.turned {
-    transform: rotate(180deg);
-  }
   .footer {
     display: flex;
     flex-direction: column;
@@ -621,13 +360,6 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
     border: 1px solid var(--separator);
     border-radius: var(--r-lg);
     background: var(--s1);
-  }
-  /* A question rises into place as an approval does (ApprovalBox). */
-  @keyframes ask-in {
-    from {
-      opacity: 0;
-      transform: translateY(9px);
-    }
   }
   .ask,
   .line {
