@@ -123,6 +123,10 @@ pub(super) struct Entry {
     /// own Keep (`docs/specs/auto-keep.md`).
     #[serde(default)]
     pub(super) manual: bool,
+    /// Ovra asked its agent once to check work it said it had not
+    /// checked, before keeping it (`auto_keep`).
+    #[serde(default)]
+    pub(super) asked_to_check: bool,
     /// `ReviewItem::held`: what Ovra's last look found (`auto_keep`).
     #[serde(default)]
     pub(super) held: Option<Held>,
@@ -309,6 +313,7 @@ fn workspace_in(core: &Core, session: &SessionId, linked: Option<ProjectId>, wor
         ready_tick: 0,
         auto_kept: false,
         manual: false,
+        asked_to_check: false,
         held: None,
         unreject: None,
     });
@@ -2764,6 +2769,7 @@ fn open_after(core: &Core, decided: &Entry) -> Entry {
         // What follows a discard, or an item the person took in hand,
         // is new work they asked for: it waits for them too.
         manual: decided.manual || decided.state == ReviewState::Rejected,
+        asked_to_check: false,
         held: None,
         unreject: None,
         ..decided.clone()

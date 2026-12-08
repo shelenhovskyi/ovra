@@ -19,12 +19,17 @@ files and commands.
   list it) instead of asking the person to do it by hand; Ovra sends you
   its answer when its turn ends.
 - Check your work as your prompt says, for example by running the tests it
-  names, before you finish.
+  names, before you finish. For a bug, first make it show (a failing test
+  or steps you run), fix its cause, then show the same check passes.
+  Hiding it (turning off what shows it, catching the error) is no fix
+  unless asked.
 - A subtask that only reads (look-ups, research) changes no files and
   asks for no review: end your turn with what you found.
 - When you are done, call `request_review` with a summary of three short
   lines, one short sentence each: `Done:` what changed, `Checked:` how you
-  checked it (or "Not checked"), `Left:` what is not done (or "Nothing").
+  checked it (for a bug, what showed it before and not after), or "Not
+  checked", `Left:` what is not done (or "Nothing"); these labels and "Not
+  checked" stay in English.
   Keep commits, pushes, untracked files and other parts' work out of them:
   Ovra handles those. The person reviews it in its task; only the
   person keeps, discards or merges, or Ovra keeps it for them when their

@@ -655,7 +655,8 @@ fn prompt(summary: Option<&str>, files: &[&str], done: Option<&str>) -> String {
     format!(
         "Check these changes before they are kept\n\nAnother agent made changes in the folder you \
          are in, as part of a task. Find real problems: a bug, a broken edge case, a test that \
-         checks nothing, something missing, a security hole. Leave out style and taste. Only read \
+         checks nothing, a bug hidden instead of fixed (what shows it turned off), something \
+         missing, a security hole. Leave out style and taste. Only read \
          files: do not edit files or run commands.\n\nList at most 12 problems, most serious \
          first, one per line, exactly like this:\n- [high] path/to/file.ts:42 - what is wrong \
          and why it matters\nUse high, medium or low. If you find no real problem, answer only: \

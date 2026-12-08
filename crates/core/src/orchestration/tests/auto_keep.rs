@@ -714,3 +714,27 @@ async fn a_finishing_check_keeps_its_claim_until_its_answer_is_recorded() {
     );
     assert_eq!(checks_started(&f), 1);
 }
+
+#[tokio::test]
+async fn work_its_agent_did_not_check_goes_back_to_it_once_before_it_is_kept() {
+    let f = fx(say()).await;
+    set_auto_keep(&f.core, true).await;
+    worker(&f, &[("b.rs", "new\n")]).await;
+    let me = caller("s2", ToolRole::Worker);
+    let unchecked = "Done: turned the animation off\nChecked: Not checked\nLeft: Nothing";
+    let asked = f.core.request_review(&me, None, unchecked).await;
+    assert!(asked.is_ok(), "{asked:?}");
+    let mut rx = f.core.subscribe();
+    auto_keep::run(&f.core, &sid("s2")).await;
+    assert_eq!(first(&f.core).await.state, ReviewState::Open);
+    let told = transcript(&f.core, "s2").await.into_iter().any(|m| {
+        matches!(m, AgentMessage::UserText { text, .. } if text.starts_with("Ovra: your summary says you did not check"))
+    });
+    assert!(told, "the agent hears to check its work first");
+
+    // Asked once: kept after that, checked or not, without asking the person.
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let again = f.core.request_review(&me, None, unchecked).await;
+    assert!(again.is_ok(), "{again:?}");
+    assert_eq!(decided(&f.core, &mut rx).await.state, ReviewState::Approved);
+}

@@ -36,6 +36,14 @@ when all of these hold:
 - nobody else is keeping it: the person's Keep and Ovra's take turns, and
   Ovra reads the item again just before it copies anything.
 
+Before it keeps, Ovra reads the agent's `Checked:` line. When it says the
+work was not checked ("Not checked", "Not reproduced", "None"), Ovra sends
+the work back to its agent once, asking it to check (for a bug: see it
+before the fix and not after) and ask for review again; it keeps the
+work after that, checked or not, so nothing new waits on the person. The
+lead and the Coordinator call a bug fixed only when such a check passed:
+kept is not fixed (owner, 2026-12-08, transcript review item 7).
+
 Anything else waits for the person exactly as before. When the item itself
 is the reason (protected files, git settings, a check that has not passed,
 a weakened test, files the project changed too that do not merge), the

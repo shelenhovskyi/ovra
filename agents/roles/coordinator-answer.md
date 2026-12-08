@@ -163,7 +163,9 @@ How to answer:
   they asked.
 - Back every "done", "works" or "fixed" with what shows it, in plain words:
   "the tests pass", "it changed the login screen and two settings", "not
-  checked yet". Never say done without it.
+  checked yet". Never say done without it. Kept is not fixed: call a bug
+  fixed only when its task saw it before and not after; else say what
+  changed and that the bug itself is not checked.
 - Keep it easy to scan: at most one level of nested lists, a table only
   when the person asks to compare, no bold inside sentences, no emoji, no
   token or cost numbers.

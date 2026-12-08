@@ -8,12 +8,40 @@
 //! check (an edited test that lost no assertion does not count), a
 //! question to the person on the task's board, several attempts at one
 //! prompt, a task across repositories, an item the person took in hand.
+//! Work its agent says it did not check goes back to it once first.
 
 use super::{State, behind, board, check, review};
 use crate::Core;
-use crate::protocol::agents::{SessionId, SessionMode};
+use crate::protocol::agents::{MessageFrom, SessionId, SessionMode};
 use crate::protocol::coordinator::Decides;
 use crate::protocol::review::{ChangedBy, Held, ReviewId, ReviewState};
+
+/// What an agent hears when its summary says it did not check its work.
+const CHECK_FIRST: &str = "Ovra: your summary says you did not check this work, so it is not \
+     kept yet. Check it now: run the tests or steps that show it works; for a bug, see it \
+     happen before your fix and not after (hiding it is no fix). Then call `request_review` \
+     again with what you saw under `Checked:`, or why nothing can be run for it. Ovra keeps \
+     it after that.";
+
+/// Whether `summary`'s `Checked:` line says the work was not checked
+/// ("Not checked", "Not reproduced", "None"; agents/roles/worker.md).
+fn unchecked(summary: Option<&str>) -> bool {
+    summary.is_some_and(|s| {
+        s.lines()
+            .filter_map(|l| {
+                l.trim_start_matches(|c: char| c == '-' || c == '*' || c.is_whitespace())
+                    .strip_prefix("Checked:")
+            })
+            .any(|c| {
+                let first = c
+                    .split(|c: char| !c.is_ascii_alphabetic())
+                    .find(|w| !w.is_empty());
+                first.is_some_and(|w| {
+                    ["not", "no", "none", "nothing"].contains(&w.to_ascii_lowercase().as_str())
+                })
+            })
+    })
+}
 
 /// Looks whether `session`'s item can be kept now, in the background.
 pub(super) fn consider(core: &Core, session: &SessionId) {
@@ -167,6 +195,18 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<Opti
         }
         fingerprint = merged;
     }
+    // Work its agent says it did not check goes back to it once, so a
+    // fix is seen to work before it is kept; kept after that either way.
+    if unchecked(entry.summary.as_deref()) && !entry.asked_to_check {
+        review::update(core, &entry.id, |e| e.asked_to_check = true)?;
+        // An agent that is stopping or gone simply misses the note.
+        let _ = crate::agents::send(
+            &core.agents_ctx(),
+            entry.session.clone(),
+            vec![(CHECK_FIRST.to_owned(), MessageFrom::Ovra)],
+        );
+        return Ok(None);
+    }
     let choice = review::Keep {
         commit: None,
         fingerprint,
@@ -222,4 +262,28 @@ fn running(state: &State, session: &SessionId, review: &ReviewId) -> bool {
         .checks
         .get(session)
         .is_some_and(|run| run.unfinished_for(review))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unchecked;
+
+    #[test]
+    fn a_checked_line_that_says_not_is_unchecked() {
+        for s in [
+            "Done: x\nChecked: Not checked\nLeft: Nothing",
+            "- Checked: not reproduced, the animation only runs on a device.",
+            "Checked: None.",
+        ] {
+            assert!(unchecked(Some(s)), "{s}");
+        }
+        for s in [
+            "Done: x\nChecked: the bounce test failed before the fix and passes now.",
+            "Done: x\nLeft: Not checked elsewhere",
+            "done",
+        ] {
+            assert!(!unchecked(Some(s)), "{s}");
+        }
+        assert!(!unchecked(None));
+    }
 }
