@@ -22,7 +22,7 @@ import TaskLine from "../coordinator/TaskLine.svelte";
 import { isApple } from "../keys/shortcut";
 import Pulse from "../kit/Pulse.svelte";
 import { inBackground, type Word, word, wordStatus } from "../kit/status";
-import type { SessionId, SessionInfo } from "../lib/protocol";
+import type { AgentMessage, SessionId, SessionInfo } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
 import { needsOf } from "../needs/queue";
 import type { OpenReview } from "../review/open-review.svelte";
@@ -79,8 +79,10 @@ function agentWord(id: SessionId): Word | null {
 const unread = unreadReplies(transport);
 /** Where the replies the person had not seen start, as this conversation opened; kept while it stays open. */
 let newFrom = $state<number | null>(null);
+/** The session's id alone: its info changes with each message, which is no new opening. */
+const sessionId = $derived(session.id);
 $effect(() => {
-  const id = session.id;
+  const id = sessionId;
   untrack(() => {
     const seen = unread.seen(id);
     // Marks count `reacted` entries too; the transcript leaves them out.
@@ -88,11 +90,24 @@ $effect(() => {
   });
   return unread.show(id);
 });
-// On screen, every message is seen: the row's dot goes.
+// On screen, every message is seen: the row's dot goes. Behind another app the replies wait, and
+// "New" goes above them when the person is back, unless a "New" line still stands above them.
 $effect(() => {
   const count = task.messages?.length;
-  if (count !== undefined) untrack(() => unread.read(session.id, sessions.lastSeq(session.id) ?? count));
+  if (count === undefined || !unread.looking) return;
+  untrack(() => {
+    const id = session.id;
+    const seen = unread.seen(id);
+    if (unread.replies(id) > 0 && seen !== undefined && !standing(newFrom, task.messages ?? []))
+      newFrom = sessions.placeAfter(id, seen);
+    unread.read(id, sessions.lastSeq(id) ?? count);
+  });
 });
+/** Whether the "New" line at `from` still shows: the person wrote nothing after it. */
+function standing(from: number | null, messages: readonly AgentMessage[]): boolean {
+  if (from === null || from >= messages.length) return false;
+  return !messages.slice(from).some((m) => m.kind === "user_text" && m.from === "person");
+}
 const commands = taskCommands(transport);
 $effect(() => void commands.load({ session: session.id }).catch(() => {}));
 const runs = $derived(commands.shown({ session: session.id }));

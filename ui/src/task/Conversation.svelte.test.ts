@@ -123,3 +123,24 @@ it("says Thinking in the conversation until the turn shows something, and once",
   expect(thinking()).toBeNull();
   expect(document.querySelector("[data-testid=streaming-text]")).not.toBeNull();
 });
+
+it("a reply that comes while the window is behind another app waits under a New line until the person is back", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the export", { state: "working" });
+  core.transcripts.set("s1", [{ kind: "user_text", text: "Fix the export", from: "person" }]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  await agentSessions(core).loadTranscript("s1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+  window.dispatchEvent(new Event("blur"));
+  core.message("s1", { kind: "assistant_text", text: "Fixed: the export keeps the header now." });
+  core.message("s1", { kind: "turn_end", usage: { input_tokens: 0, output_tokens: 0 } } as AgentMessage);
+  await settle();
+  expect(document.querySelector("[data-testid=new-divider]")).toBeNull();
+  window.dispatchEvent(new Event("focus"));
+  await settle();
+  const divider = document.querySelector("[data-testid=new-divider]");
+  expect(divider?.nextElementSibling?.textContent).toContain("Fixed: the export keeps the header now.");
+});

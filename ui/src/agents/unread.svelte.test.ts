@@ -22,6 +22,20 @@ const end: AgentMessage = { kind: "turn_end", usage: { input_tokens: 0, output_t
 const text: AgentMessage = { kind: "assistant_text", text: "Done." };
 
 describe("replies the person has not seen", () => {
+  it("counts a reply to an open conversation while the window is behind another app", () => {
+    const unread = new UnreadReplies(null, memory());
+    unread.read("s1", 2);
+    const hide = unread.show("s1");
+    unread.looking = false;
+    unread.apply(said("s1", 3, text));
+    unread.apply(said("s1", 4, end));
+    expect([unread.replies("s1"), unread.seen("s1")]).toEqual([1, 2]);
+    unread.looking = true;
+    unread.apply(said("s1", 5, end));
+    expect([unread.replies("s1"), unread.seen("s1")]).toEqual([0, 5]);
+    hide();
+  });
+
   it("counts turns that end off screen, and forgets them once the conversation shows", () => {
     const storage = memory();
     const unread = new UnreadReplies(null, storage);

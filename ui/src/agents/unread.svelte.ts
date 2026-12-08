@@ -25,16 +25,26 @@ export class UnreadReplies {
   /** Conversations on screen now, by how many places show each. */
   readonly #shown = new Map<SessionId, number>();
 
+  /**
+   * Whether the person looks at the window: a reply that comes while it is behind another app or
+   * hidden stays unread, though its conversation is open, and "New" goes above it on return.
+   */
+  looking = $state(true);
+
   constructor(
     transport: Transport | null,
     private readonly storage: Storage | null = typeof localStorage === "undefined" ? null : localStorage,
   ) {
     this.#load();
     transport?.onEvent((event) => this.apply(event));
-    if (typeof window !== "undefined")
+    if (typeof window !== "undefined") {
       window.addEventListener("storage", (event) => {
         if (event.key === KEY) this.#load();
       });
+      window.addEventListener("blur", () => (this.looking = false));
+      window.addEventListener("focus", () => (this.looking = document.visibilityState !== "hidden"));
+      document.addEventListener("visibilitychange", () => (this.looking = document.visibilityState !== "hidden"));
+    }
   }
 
   /** Replies to `session` the person has not seen. */
@@ -68,7 +78,7 @@ export class UnreadReplies {
   apply(event: CoreEvent): void {
     if (event.type !== "agents.message") return;
     const { session, message, seq } = event.data;
-    if (this.#shown.has(session)) {
+    if (this.#shown.has(session) && this.looking) {
       this.read(session, seq);
       return;
     }
