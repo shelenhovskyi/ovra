@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { controlsOutOfBox } from "../boxed.ts";
 import { contentAtEdge, PADDED } from "../edges.ts";
+import { shortScrollEnds } from "../scroll-end.ts";
 import { call, type Finding, measure, report, until } from "./harsh-kit.ts";
 import type { Session } from "./run.ts";
 
@@ -58,11 +59,13 @@ export default async function overflow(session: Session): Promise<void> {
     project,
     prompt: "Stream the notes while reading the code",
     solo: true,
+    access: "ask_first",
   })) as Started;
   await call(session.url, "orchestration.start", {
     project,
     prompt: "Harsh 1: check the release build sizes on every platform",
     solo: true,
+    access: "ask_first",
   });
   await until("a waiting command", async () => {
     const pending = (await call(session.url, "permissions.pending")) as unknown[];
@@ -92,6 +95,12 @@ export default async function overflow(session: Session): Promise<void> {
           });
         for (const e of await page.evaluate(contentAtEdge, PADDED))
           found.push({ screen: `${tag}-${label}`, check: "at-edge", what: `${e.what} ${e.gap}px from ${e.island}` });
+        for (const e of await page.evaluate(shortScrollEnds))
+          found.push({
+            screen: `${tag}-${label}`,
+            check: "scroll-end",
+            what: `${e.where}: ${e.room}px after ${e.last}, takes ${e.need}`,
+          });
       };
       const press = async (label: string, open: () => Promise<void>, then?: () => Promise<void>) => {
         try {

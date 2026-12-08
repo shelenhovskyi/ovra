@@ -16,6 +16,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { shortScrollEnds } from "../scroll-end.ts";
 import { call, type Finding, measure, type Page, report, title, until } from "./harsh-kit.ts";
 import type { Session } from "./run.ts";
 
@@ -52,6 +53,7 @@ async function seed(session: Session, project: string): Promise<void> {
     project,
     prompt: title("Harsh review", 1),
     solo: true,
+    access: "ask_first",
   })) as Started;
   const worker = review.workers[0]?.session ?? "";
   let cwd = "";
@@ -89,7 +91,12 @@ async function seed(session: Session, project: string): Promise<void> {
     const ids: string[] = [];
     for (let i = batch; i < Math.min(batch + 8, 50); i++) {
       const prompt = i % 7 === 3 ? longTitle(i + 1) : title("Item", i + 1);
-      const task = (await call(url, "orchestration.start", { project, prompt, solo: true })) as Started;
+      const task = (await call(url, "orchestration.start", {
+        project,
+        prompt,
+        solo: true,
+        access: "ask_first",
+      })) as Started;
       ids.push(task.workers[0]?.session ?? "");
     }
     await until("finished items", async () => {
@@ -106,9 +113,14 @@ async function seed(session: Session, project: string): Promise<void> {
   });
   // Tasks that wait for an approval of a 400-character command.
   for (let i = 0; i < 2; i++)
-    await call(url, "orchestration.start", { project, prompt: title("Harsh", i + 2), solo: true });
+    await call(url, "orchestration.start", { project, prompt: title("Harsh", i + 2), solo: true, access: "ask_first" });
   // A long conversation, and a task that keeps working.
-  const long = (await call(url, "orchestration.start", { project, prompt: title("Long", 1), solo: true })) as Started;
+  const long = (await call(url, "orchestration.start", {
+    project,
+    prompt: title("Long", 1),
+    solo: true,
+    access: "ask_first",
+  })) as Started;
   const reader = long.workers[0]?.session ?? "";
   // Its twenty reads ask first where there is no sandbox.
   await until(
@@ -121,7 +133,7 @@ async function seed(session: Session, project: string): Promise<void> {
     },
     30000,
   );
-  await call(url, "orchestration.start", { project, prompt: title("Stream", 1), solo: true });
+  await call(url, "orchestration.start", { project, prompt: title("Stream", 1), solo: true, access: "ask_first" });
   await until("two approvals", async () => ((await pending()).length >= 2 ? true : undefined), 30000);
   const list = (await call(url, "agents.list", { project })) as Info[];
   session.note(`seeded ${list.length} sessions`);
@@ -204,6 +216,12 @@ export default async function harshList(session: Session): Promise<void> {
         await page.waitForTimeout(400);
         await page.screenshot({ path: join(out, `${tag}-${label}.png`) });
         for (const f of await measure(page, ISLANDS)) found.push({ screen: `${tag}-${label}`, ...f });
+        for (const e of await page.evaluate(shortScrollEnds))
+          found.push({
+            screen: `${tag}-${label}`,
+            check: "scroll-end",
+            what: `${e.where}: ${e.room}px after ${e.last}, takes ${e.need}`,
+          });
       };
       /** Records the main thread's blocks since the last check as jank of `what`. */
       const jank = async (label: string, what: string): Promise<void> => {

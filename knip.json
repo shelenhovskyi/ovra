@@ -16,7 +16,15 @@
       "entry": ["src/lib/protocol/*.ts", "src/test-runner.ts"]
     },
     "tests/e2e": {
-      "entry": ["specs/**/*.ts", "ux/run.ts", "ux/alignment.ts", "ux/harsh-list.ts", "ux/overflow.ts", "ux/smooth.ts"]
+      "entry": [
+        "specs/**/*.ts",
+        "ux/run.ts",
+        "ux/alignment.ts",
+        "ux/harsh-list.ts",
+        "ux/overflow.ts",
+        "ux/scroll-ends.ts",
+        "ux/smooth.ts"
+      ]
     },
     "tests/perf": {
       "entry": ["specs/**/*.ts"]

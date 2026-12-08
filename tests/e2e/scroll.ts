@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { shortScrollEnds } from "./scroll-end";
 
 /**
  * A task's conversation scrolls in one place: its transcript. The centre's
@@ -29,6 +30,8 @@ export async function expectOneScroll(page: Page): Promise<void> {
  * thing the dock draws, never at a band of blank above the box (the owner's
  * Mac, 2026-12-07: a message sliced ~10 px over the field). The scroller is
  * the task's transcript, or the centre's body where the page itself scrolls.
+ * The room after the last line is inside the scroller (its padding), so this
+ * stays near 0 while `expectScrollEnds` sees the gap once scrolled to the end.
  */
 export async function gapAboveDock(page: Page): Promise<number> {
   const gap = await page.evaluate(async () => {
@@ -57,4 +60,9 @@ export async function gapAboveDock(page: Page): Promise<number> {
   // Below zero the dock covers the log's last lines.
   expect(gap, "the dock over the conversation").toBeGreaterThanOrEqual(-0.5);
   return gap;
+}
+
+/** Fails on a scroller on the page with too little room after its last item (scroll-end.ts). */
+export async function expectScrollEnds(page: Page, where: string): Promise<void> {
+  expect(await page.evaluate(shortScrollEnds), `scrollers without room at their end, ${where}`).toEqual([]);
 }

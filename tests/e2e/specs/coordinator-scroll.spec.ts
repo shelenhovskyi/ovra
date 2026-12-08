@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { gapAboveDock } from "../scroll";
+import { expectScrollEnds, gapAboveDock } from "../scroll";
 import { callCore, expect, loadProject, test } from "../test";
 
 /** A long answer with a table: the fake Coordinator answers a question with itself. */
@@ -73,6 +73,8 @@ test("another project's Coordinator opens at its own end, and stays there", asyn
   ] as const) {
     await page.setViewportSize({ width, height });
     expect(await gapAboveDock(page), `blank above the box, ${width}x${height}`).toBeLessThanOrEqual(2);
+    // Yet scrolled to its end, it shows a clear gap after its last line (owner, 2026-12-08).
+    await expectScrollEnds(page, `the Coordinator, ${width}x${height}`);
   }
   await page.setViewportSize({ width: 1280, height: 720 });
 
