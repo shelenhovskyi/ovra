@@ -1,10 +1,10 @@
 {
   "roles": {
-    "lead": 4350,
-    "worker": 2530,
-    "research": 1150,
+    "lead": 3250,
+    "worker": 1950,
+    "research": 920,
     "solo": 385,
-    "coordinator": 2990,
+    "coordinator": 2850,
     "coordinator follow-up": 740,
     "plan check": 220,
     "by rules": 400,

@@ -124,8 +124,9 @@ const FAILED_NOTE =
 const COMMANDS_HEADER = "The person ran th";
 const EDIT_NOTE = "The person edited their message";
 
-/** How a delivery of the task's board begins (the core's `board::delivery`). */
-const BOARD_HEADER = "New on your task's board.";
+/** How a delivery of the task's board begins (the core's `board::delivery`): its first entry, or the line older ones began with. */
+const isBoardDelivery = (text: string) =>
+  text.startsWith("<board-entry ") || text.startsWith("New on your task's board.");
 
 /** One entry of the task's board as an agent reads it (the core's `board::marked`). */
 type BoardEntry = { id: string; author: string; kind: string; to: string; question: string; body: string };
@@ -223,7 +224,7 @@ const personAnswer = (entry: BoardEntry) => entry.author === "person" && entry.k
 /** Whether `text` is a delivery of the board that brings only the person's own answers. */
 export function personOnlyDelivery(text: string): boolean {
   const plain = text.startsWith("Ovra: ") ? text.slice("Ovra: ".length) : text;
-  if (!plain.startsWith(BOARD_HEADER)) return false;
+  if (!isBoardDelivery(plain)) return false;
   const entries = boardEntries(plain);
   return entries.length > 0 && entries.every(personAnswer);
 }
@@ -287,7 +288,7 @@ function note(text: string): Note {
   // The person's own edit (the core's `edits::note`): their bubble already shows the new words.
   if (plain.startsWith(EDIT_NOTE)) return { line: "Your edit sent", rest: "" };
   // A delivery of the board says what is new on it, not only that something is.
-  if (plain.startsWith(BOARD_HEADER)) {
+  if (isBoardDelivery(plain)) {
     const line = boardLine(boardEntries(plain));
     if (line) return { line, rest: "" };
   }
@@ -552,7 +553,7 @@ export function entries(messages: AgentMessage[]): Entry[] {
     if (item.kind === "message" && item.message.kind === "user_text" && item.message.from === "ovra") {
       const message = item.message;
       // An answer that only says it went as the person's message: that message shows it, never these words.
-      const raw = message.text.includes(BOARD_HEADER) ? boardEntries(message.text) : [];
+      const raw = message.text.includes("<board-entry ") ? boardEntries(message.text) : [];
       const board = raw.filter(
         (e) =>
           !(
@@ -617,7 +618,7 @@ function questionsIn(messages: AgentMessage[]): Map<string, Asked> {
       const id = /"question_id"\s*:\s*"([^"]+)"/.exec(message.output)?.[1];
       const ask = asks.get(message.tool_use_id);
       if (id && ask) out.set(id, ask);
-    } else if (message.kind === "user_text" && message.from === "ovra" && message.text.includes(BOARD_HEADER)) {
+    } else if (message.kind === "user_text" && message.from === "ovra" && message.text.includes("<board-entry ")) {
       for (const entry of boardEntries(message.text))
         if (entry.kind === "question")
           out.set(entry.id, {

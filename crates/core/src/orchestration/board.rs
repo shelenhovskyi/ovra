@@ -828,6 +828,9 @@ fn check_covers(core: &Core, seat: &Seat, to: &Recipient, covers: &[EntryId]) ->
     Ok(())
 }
 
+/// How much of the question the person saw an answer passed on quotes.
+const QUOTE_CHARS: usize = 200;
+
 /// Passes `answer`, an answer to a question for the person, on to every
 /// agent's question that question covers, as Ovra's answer to each: the
 /// asker gets the answer without anyone carrying it. The answer quotes the
@@ -860,8 +863,9 @@ fn pass_to_covered(core: &Core, task: &tasks::Entry, answer: &BoardEntry) {
         Author::Worker { name } => format!("Worker {name}"),
         Author::Person | Author::Ovra => return,
     };
-    // One line between guillemets it cannot leave: the asker's words.
-    let quoted: String = asked
+    // One line between guillemets it cannot leave: the asker's words, cut
+    // to what tells the question apart.
+    let mut quoted: String = asked
         .chars()
         .map(|c| match c {
             '\u{00AB}' | '\u{00BB}' | '\u{2039}' | '\u{203A}' | '\u{300A}' | '\u{300B}'
@@ -870,6 +874,10 @@ fn pass_to_covered(core: &Core, task: &tasks::Entry, answer: &BoardEntry) {
             c => c,
         })
         .collect();
+    if let Some((cut, _)) = quoted.char_indices().nth(QUOTE_CHARS) {
+        quoted.truncate(cut);
+        quoted.push('\u{2026}');
+    }
     let said = match answer.author {
         Author::Person => format!("The person answered {}: {text}", question.0),
         _ => format!("Ovra answered {} for the person: {text}", question.0),
@@ -882,10 +890,7 @@ fn pass_to_covered(core: &Core, task: &tasks::Entry, answer: &BoardEntry) {
     for covered in covers {
         let body = EntryBody::Answer {
             question: covered,
-            text: format!(
-                "{said}\n{asker} asked them that in place of your question, in its own \
-                 words: \u{00AB}{quoted}\u{00BB}"
-            ),
+            text: format!("{said}\n{asker} asked them for you: \u{00AB}{quoted}\u{00BB}"),
         };
         if let Ok((_, index)) = push(core, &seat, body, |_| Ok(())) {
             deliver(core, task, index, false, None);
@@ -1321,8 +1326,9 @@ fn flush(core: &Core, session: &SessionId) {
 /// more there are.
 fn delivery(entries: &[BoardEntry]) -> String {
     // The note that keeps the reply in the person's language is added
-    // when it is sent (`provenance::language_note`).
-    let mut text = String::from("Ovra: New on your task's board.\n");
+    // when it is sent (`provenance::language_note`); the marks say what
+    // this is, so no line above them.
+    let mut text = String::new();
     let mut shown = 0;
     for entry in entries {
         let mut block = marked(entry, None);

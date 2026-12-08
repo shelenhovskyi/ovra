@@ -968,11 +968,7 @@ pub(super) fn tell_coordinator(core: &Core, worker: &SessionId, what: &str) {
     }
     // The first line is for the person reading the transcript too; the
     // rest, the coordinator's tool hints, the UI folds away.
-    let text = format!(
-        "Ovra: Worker {name} {what}.\nFor the coordinator: its agent_id is {}. Check with \
-         list_agents or read_output, then go on with the task.",
-        worker.0
-    );
+    let text = format!("Ovra: Worker {name} {what}.\nagent_id is {}.", worker.0);
     let parts = vec![(text, MessageFrom::Ovra)];
     if ended {
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {

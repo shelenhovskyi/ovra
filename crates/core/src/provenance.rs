@@ -30,7 +30,11 @@ pub(crate) fn for_agent<'a>(parts: impl IntoIterator<Item = (&'a str, MessageFro
                     escaped(text)
                 )
             }
-            MessageFrom::Ovra => format!("<ovra-note>\n{text}\n</ovra-note>"),
+            // The mark already says who wrote it: no "Ovra: " inside it.
+            MessageFrom::Ovra => format!(
+                "<ovra-note>\n{}\n</ovra-note>",
+                text.strip_prefix("Ovra: ").unwrap_or(text)
+            ),
             MessageFrom::Person => text.to_owned(),
             // Saved before authors were recorded: maybe not the person's.
             MessageFrom::Unknown => escaped(text),
@@ -401,7 +405,7 @@ mod tests {
         </coordinator-message>
 
         <ovra-note>
-        Ovra: Worker w stopped.
+        Worker w stopped.
         </ovra-note>
         ");
     }

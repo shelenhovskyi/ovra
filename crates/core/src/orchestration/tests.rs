@@ -1588,7 +1588,7 @@ async fn the_coordinator_hears_when_a_worker_asks_for_review_or_stops() {
     assert!(notes[1].starts_with("Ovra: Worker w asked for review.\n"));
     assert!(notes[2].starts_with("Ovra: Worker w stopped.\n"));
     assert!(
-        notes.iter().all(|n| n.contains("its agent_id is s2")),
+        notes.iter().all(|n| n.contains("agent_id is s2")),
         "the coordinator still learns which worker: {notes:?}"
     );
     assert!(
@@ -3745,9 +3745,10 @@ async fn workers_changing_the_same_file_hear_of_it_once() {
         told.contains("agent_ids are s2 and s3") || told.contains("agent_ids are s3 and s2"),
         "{told}"
     );
-    // The agent reads it as Ovra's, inside a mark only the core writes.
+    // The agent reads it as Ovra's, inside a mark only the core writes,
+    // which already says who wrote it.
     let marked = crate::provenance::for_agent([(told.as_str(), MessageFrom::Ovra)]);
-    assert!(marked.starts_with("<ovra-note>\nOvra: Workers"), "{marked}");
+    assert!(marked.starts_with("<ovra-note>\nWorkers"), "{marked}");
     let lint = notes("s2").await;
     assert_eq!(lint.len(), 1, "{lint:?}");
     assert!(
@@ -3930,7 +3931,7 @@ fn board_notes(messages: Vec<AgentMessage>) -> Vec<String> {
                 text,
                 from: MessageFrom::Ovra,
                 ..
-            } if text.starts_with("Ovra: New on your task's board.") => Some(text),
+            } if text.starts_with("<board-entry ") => Some(text),
             _ => None,
         })
         .collect()
@@ -4165,7 +4166,7 @@ async fn what_waits_comes_with_the_next_turn_and_only_some_entries_wake_the_coor
         })
         .collect();
     let go_on = texts.iter().position(|t| t == "go on");
-    let board = texts.iter().position(|t| t.starts_with("Ovra: New on"));
+    let board = texts.iter().position(|t| t.starts_with("<board-entry "));
     assert!(
         go_on.is_some() && go_on.map(|g| g + 1) == board,
         "{texts:?}"

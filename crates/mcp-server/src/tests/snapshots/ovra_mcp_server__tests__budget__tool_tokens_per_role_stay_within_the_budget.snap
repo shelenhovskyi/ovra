@@ -3,16 +3,16 @@ source: crates/mcp-server/src/tests/budget.rs
 expression: table
 ---
 lead: instructions 281
-  lead: tools 7, at start 1625, on search 448
+  lead: tools 7, at start 1558, on search 448
   tasks: tools 3, at start 25, on search 631
-  board: tools 7, at start 243, on search 1970
+  board: tools 7, at start 231, on search 1923
   ovra: tools 7, at start 63, on search 2860
   servers: tools 5, at start 42, on search 748
   browser: tools 31, at start 292, on search 6354
   logs: tools 1, at start 8, on search 345
-  total at start 2579, all 15448
+  total at start 2500, all 15322
 worker: instructions 545
-  board: tools 7, at start 243, on search 1970
+  board: tools 7, at start 231, on search 1923
   ovra: tools 7, at start 63, on search 2860
   git: tools 3, at start 19, on search 1113
   shell: tools 2, at start 14, on search 395
@@ -28,4 +28,4 @@ worker: instructions 545
   tunnel: tools 2, at start 17, on search 225
   desktop: tools 7, at start 65, on search 857
   debugger: tools 5, at start 41, on search 680
-  total at start 1681, all 22481
+  total at start 1669, all 22422

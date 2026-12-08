@@ -143,10 +143,8 @@ fn tell_changes(core: &Core, task: &tasks::Entry, me: &Worker, found: &[(&Worker
         let ids: Vec<&str> = found.iter().map(|(o, _)| o.session.0.as_str()).collect();
         let _ = write!(
             note,
-            " Keep merges what git can; where both change the same lines, only one \
-             version can be kept. Ovra does not repeat this for the same workers.\nFor the coordinator: \
-             the agent_ids are {} and {}. Tell one of them to leave these files, or \
-             split the work differently.",
+            " Where both change the same lines, only one version can be kept.\n\
+             agent_ids are {} and {}: have one leave these files, or split the work.",
             me.session.0,
             ids.join(", ")
         );
@@ -232,9 +230,7 @@ fn tell_claims(core: &Core, task: &tasks::Entry, me: &Worker, mine: &BTreeSet<St
         let ids: Vec<&str> = found.iter().map(|(o, _)| o.session.0.as_str()).collect();
         let _ = write!(
             note,
-            " Ovra does not repeat this for the same workers.\nFor the coordinator: \
-             the agent_ids are {} and {}. Tell one of them to leave these files, or \
-             split the work differently.",
+            "\nagent_ids are {} and {}: have one leave these files, or split the work.",
             me.session.0,
             ids.join(", ")
         );
