@@ -332,6 +332,10 @@ function draft(): void {
     border: 0;
     cursor: pointer;
   }
+  /* Underlined at rest, so the pointer turns it to the accent, as links in answers. */
+  .name:hover {
+    color: var(--accent);
+  }
   /* A narrow window draws the same line top to bottom. */
   @container (width < 520px) {
     .line {

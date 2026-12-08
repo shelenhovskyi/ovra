@@ -106,6 +106,26 @@ export async function walkScreens(
     })) as { id: string };
     await call(session.url, "orchestration.stop", { task: task.id });
   }
+  // A plan the Coordinator keeps (its Plan word and page): the fake answers a bracketed label with it.
+  const history = async () =>
+    (await call(session.url, "coordinator.history", { project })) as {
+      entries: { kind: string }[];
+      answering?: number[];
+    };
+  for (const label of ["PLAN goal: Ship the beta", "PLAN stop: Sign in", "PLAN stop: Billing", "PLAN done: Sign in"]) {
+    await call(session.url, "coordinator.send", { project, text: `[${label}] go` });
+    await until("the Coordinator's answer", async () =>
+      ((await history()).answering ?? []).length === 0 ? true : undefined,
+    );
+  }
+  // A Coordinator task split among agents: its agents hang under its row; once each is allowed and done,
+  // they show as done agent rows.
+  await call(session.url, "coordinator.send", { project, text: "Write the notes", access: "ask_first" });
+  const parts = await until("the agents' requests", async () => {
+    const pending = (await call(session.url, "permissions.pending")) as { id: string }[];
+    return pending.length >= 3 ? pending : undefined;
+  });
+  for (const ask of parts) await call(session.url, "permissions.answer", { id: ask.id, decision: "allow" });
   // A task that keeps writing (its live line over the composer), and one that waits on a command.
   const stream = (await call(session.url, "orchestration.start", {
     project,
@@ -160,6 +180,11 @@ export async function walkScreens(
         await page.goto(session.url);
         await row("Stream the notes").waitFor({ timeout: 20000 });
         await screen("coordinator");
+        // The plan's page, from the Plan word in the Coordinator's header.
+        await press("plan", async () => {
+          await page.getByTestId("plan-open").click();
+          await page.getByTestId("plan-view").waitFor({ timeout: 5000 });
+        });
         // The "2 done" fold, open: its quiet rows.
         await press(
           "done-fold",
@@ -199,6 +224,11 @@ export async function walkScreens(
         );
         await press("quick-box", () => page.keyboard.press("Alt+KeyN"));
 
+        // The split task: its agents under its row, opened beside it.
+        await press("task-agents", async () => {
+          await row("Write the notes").click();
+          await list.getByTestId("agent-row").first().waitFor({ timeout: 5000 });
+        });
         // A task that writes: its live line, the composer, its menus and the side.
         await row("Stream the notes").click();
         const centre = page.getByTestId("centre-place");
