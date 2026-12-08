@@ -498,6 +498,21 @@ it("never shows the answer that only points at the person's message: the message
   expect(shown.map((e) => e.kind)).toEqual(["message", "message"]);
 });
 
+// Owner 2026-12-08: the approval's words as a bubble, then the board's "Applied:" line with them again.
+it("shows Just this once on a stopped call once, as the answer that lets it run", () => {
+  const action = 'kill 44881 44882; sleep 1; pgrep -fl "wave-smoothing" | wc -l';
+  const shown = bursts(
+    entries([
+      { kind: "user_text", from: "person", text: `I approve this exact action: \`${action}\`` },
+      ovra(
+        `New on your task's board.\n<board-entry id="b9" author="person" kind="answer" question="b8">\nApplied: I approve this exact action: \`${action}\`.\n</board-entry>\n`,
+      ),
+    ]),
+  );
+  expect(shown).toHaveLength(1);
+  expect(shown[0]).toMatchObject({ kind: "answer", text: "Just this once", question: `Run once: ${action}` });
+});
+
 it("shows a press on a question's card once, as the answer to that question", () => {
   const shown = bursts(
     entries([
