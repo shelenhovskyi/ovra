@@ -171,6 +171,13 @@ export function readyItems(text: string): ListItem[] {
  * room under it for the person's answer. Null when there is no such section.
  */
 export function answerScaffold(text: string): string | null {
+  const questions = needsQuestions(text);
+  // A blank line after each quote, or the answer would join it.
+  return questions ? `${questions.map((q) => `> ${q}`).join("\n\n\n")}\n\n` : null;
+}
+
+/** What an answer's Needs you asks, one plain line per question; null without a Needs you. */
+export function needsQuestions(text: string): string[] | null {
   const needs = reportSections(text)?.sections.find((s) => s.needs);
   if (!needs) return null;
   const lines = needs.text.split("\n");
@@ -180,9 +187,7 @@ export function answerScaffold(text: string): string | null {
     return item ? [plain(item.replace(TODO, ""))] : [];
   });
   // Without a list the section is one question in prose.
-  const questions = asked.length > 0 ? asked : [plain(lines.filter((l) => l.trim() && !/^ {0,3}#/.test(l)).join(" "))];
-  // A blank line after each quote, or the answer would join it.
-  return `${questions.map((q) => `> ${q}`).join("\n\n\n")}\n\n`;
+  return asked.length > 0 ? asked : [plain(lines.filter((l) => l.trim() && !/^ {0,3}#/.test(l)).join(" "))];
 }
 
 /** One request under Needs you, as a card: a title line, the rest as details. */

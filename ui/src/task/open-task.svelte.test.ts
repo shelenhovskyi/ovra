@@ -473,11 +473,12 @@ it("hands out a report's Ready to start items and puts its Needs you questions i
   expect(task.canAnswer).toBe(true);
   task.reply = "First,";
   await task.answerInReply();
-  expect(task.reply).toBe("First,\n\n> Keep the old API?\n\n");
+  // One question: the reply answers it, shown above the box as Reply does; the draft stays as it was.
+  expect([task.quote, task.reply]).toEqual(["Keep the old API?", "First,"]);
   expect(focusReply).toHaveBeenCalled();
   // A second press adds nothing.
   await task.answerInReply();
-  expect(task.reply).toBe("First,\n\n> Keep the old API?\n\n");
+  expect([task.quote, task.reply]).toEqual(["Keep the old API?", "First,"]);
 });
 
 it("makes a picked account the task's project's before its items start, whatever project was loaded", async () => {

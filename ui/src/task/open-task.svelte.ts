@@ -14,7 +14,7 @@ import { itemPrompt } from "../agents/items";
 import { type Providers, providers } from "../agents/providers.svelte";
 import { clipQuote, splitQuote, withQuote } from "../agents/quote";
 import { REPORT_DIR, reportFile, reportOf, reportPath } from "../agents/report";
-import { answerScaffold, readyItems } from "../agents/sections";
+import { answerScaffold, needsQuestions, readyItems } from "../agents/sections";
 import { viewItems } from "../agents/sees.svelte";
 import { type AgentSessions, agentSessions } from "../agents/sessions.svelte";
 import { type Accounts, claudeAccounts, DEFAULT_ACCOUNT } from "../agents/setup/claude-accounts.svelte";
@@ -676,8 +676,13 @@ export class OpenTask {
     });
   }
 
-  /** Answer in reply: the questions go in the reply box, after any draft, and the box takes focus. */
+  /**
+   * Answer in reply: one question is what the reply answers, shown above the box with its x, as Reply
+   * does (owner, 2026-12-08); several go in the box as quotes, after any draft. The box takes focus.
+   */
   answerInReply(): Promise<void> {
+    const one = this.lastAnswer ? needsQuestions(this.lastAnswer) : null;
+    if (one?.length === 1 && one[0]) return this.replyTo(one[0]);
     const scaffold = this.#scaffold;
     if (!scaffold) return Promise.resolve();
     const draft = this.reply.trimEnd();
