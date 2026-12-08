@@ -6,6 +6,9 @@ import { SvelteMap } from "svelte/reactivity";
 import type { BoardEntry, CoreEvent, EntryId, TaskId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 
+/** The answer a question's Skip gives: the asker goes on without one (owner, 2026-12-08). */
+export const SKIPPED = "Skipped";
+
 export class TaskBoards {
   /** Each watched task's entries, oldest first. */
   readonly entries = new SvelteMap<TaskId, BoardEntry[]>();

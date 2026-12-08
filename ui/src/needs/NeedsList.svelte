@@ -14,7 +14,7 @@
 
 import { SvelteSet } from "svelte/reactivity";
 import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
-import { taskBoards } from "../board/boards.svelte";
+import { SKIPPED, taskBoards } from "../board/boards.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
 import { announce } from "../kit/announce.svelte";
 import Cut from "../kit/Cut.svelte";
@@ -170,6 +170,13 @@ function name(need: Need): string {
 <!-- Under what it asks, from its first letter, so a long option wraps under the others: Reply in words last. -->
 {#snippet picks(need: Need, body: Question, about: string)}
   {#snippet replyButton()}
+    <button
+      type="button"
+      class="btn quiet sm"
+      aria-describedby={about}
+      title="The agent goes on without an answer"
+      onclick={() => void pick(need, SKIPPED)}>Skip</button
+    >
     <button type="button" class="btn quiet sm" aria-describedby={about} onclick={() => onreply(need)}
       ><Icon name="reply" small />Reply</button
     >

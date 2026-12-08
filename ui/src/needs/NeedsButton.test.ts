@@ -179,8 +179,8 @@ it("answers a task's question with an option right in the menu, and its row open
   const asks = () => [...target.querySelectorAll<HTMLElement>("[data-testid=needs-ask]")];
   // Each question with choices under the task's name, with its options and Reply; the settings one is counted.
   expect(asks().map((r) => words(r))).toEqual([
-    "Asks: Dark screenshots too? Light only, suggestedLight and dark Reply",
-    "Asks: Ship today? Yes, suggestedNo Reply",
+    "Asks: Dark screenshots too? Light only, suggestedLight and dark Skip Reply",
+    "Asks: Ship today? Yes, suggestedNo Skip Reply",
   ]);
   expect(words(target.querySelector("[data-testid=needs-row] button.open"))).toContain("1 question");
   [...(asks()[0]?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
@@ -190,7 +190,7 @@ it("answers a task's question with an option right in the menu, and its row open
   expect(core.sent("board.answer").map((c) => c.params)).toEqual([
     { task: "t1", question: "b1", text: "Light and dark" },
   ]);
-  expect(asks().map((r) => words(r))).toEqual(["Asks: Ship today? Yes, suggestedNo Reply"]);
+  expect(asks().map((r) => words(r))).toEqual(["Asks: Ship today? Yes, suggestedNo Skip Reply"]);
   // The row opens the task on its conversation and focuses what waits there, as its sheet draws it.
   const card = document.createElement("div");
   card.tabIndex = -1;

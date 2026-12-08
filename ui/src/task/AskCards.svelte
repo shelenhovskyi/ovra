@@ -9,7 +9,7 @@
 import { tick } from "svelte";
 import ContextInput from "../agents/ContextInput.svelte";
 import { ANSWER_IN_MESSAGE } from "../agents/context.svelte";
-import { taskBoards } from "../board/boards.svelte";
+import { SKIPPED, taskBoards } from "../board/boards.svelte";
 import PickSeveral from "../kit/PickSeveral.svelte";
 import type { SessionInfo } from "../lib/protocol";
 import type { BoardEntry } from "../lib/protocol/board";
@@ -98,6 +98,15 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
           <div class="ask-head">
             <p class="ask"><span class="visually-hidden">{`${i + 1}. `}</span>{lines.title}</p>
             {#if askerName(entry)}<span class="asker">{askerName(entry)}</span>{/if}
+            <!-- A question that no longer matters goes with one press: the asker hears it was skipped (owner, 2026-12-08). -->
+            <button
+              type="button"
+              class="btn quiet sm"
+              data-testid="task-ask-skip"
+              title="The agent goes on without an answer"
+              disabled={task.busy}
+              onclick={() => void reply(entry, SKIPPED)}>Skip</button
+            >
             {#if told.rest}
               <button
                 type="button"

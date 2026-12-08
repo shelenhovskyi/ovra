@@ -198,3 +198,13 @@ test("words typed in the reply box answer the report's card they were on, and it
   await expect(task.getByTestId("task-ask")).toHaveCount(0);
   await expect(task.getByTestId("agent-text").filter({ hasText: "Thanks again" })).toHaveCount(0);
 });
+
+test("Skip takes a question that no longer matters off, and its asker hears it was skipped", async ({ page }) => {
+  const task = await startTodo(page, "ovra-questions-skip-");
+  const asks = task.getByTestId("task-ask");
+  await expect(asks).toHaveCount(2);
+  await asks.filter({ hasText: "Which system" }).getByTestId("task-ask-skip").click();
+  await expect(asks.filter({ hasText: "Which system" })).toHaveCount(0);
+  await expect(task.getByTestId("board-answer")).toContainText("Skipped");
+  await expect(task.getByTestId("agent-text").filter({ hasText: "Thanks: the check goes on." })).toHaveCount(1);
+});
