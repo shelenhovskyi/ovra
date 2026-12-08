@@ -272,7 +272,7 @@ export default async function harshList(session: Session): Promise<void> {
         await page.waitForTimeout(300);
         await jank("review-side", "showing the huge diff");
         await screen("review-side");
-        await side.getByRole("button", { name: "Expand the side" }).click();
+        await page.keyboard.press("ControlOrMeta+Shift+Enter");
         const over = page.getByTestId("side-over");
         await over.waitFor();
         await page.waitForTimeout(200);
@@ -292,15 +292,14 @@ export default async function harshList(session: Session): Promise<void> {
           await page.keyboard.press("Escape");
           if (await over.isVisible().catch(() => false)) {
             found.push({ screen: `${tag}-${label}`, check: "esc-ignored", what: "Esc left the side over the window" });
-            await over.getByRole("button", { name: /^(Collapse the side|Back to the task)/ }).click();
-            if (await over.isVisible().catch(() => false))
-              await over.getByRole("button", { name: /^(Collapse the side|Back to the task)/ }).click();
+            await over.getByRole("button", { name: /^Back to/ }).click();
+            if (await over.isVisible().catch(() => false)) await over.getByRole("button", { name: /^Back to/ }).click();
           }
         };
         await stepBack("review-full");
         // The project's files and the activity log, over the whole window.
         for (const label of ["files", "activity"] as const) {
-          await side.getByRole("button", { name: "Expand the side" }).click();
+          await page.keyboard.press("ControlOrMeta+Shift+Enter");
           await page.getByTestId(`side-tab-${label}`).click();
           await page.waitForTimeout(300);
           await screen(label);

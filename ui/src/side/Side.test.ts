@@ -153,7 +153,9 @@ it("stays closed until toggled, shows a task's changes with their count, and lay
   target.querySelector<HTMLButtonElement>("[data-testid=side-tab-changes]")?.click();
   flushSync();
 
-  target.querySelector<HTMLButtonElement>("[data-testid=side-expand]")?.click();
+  // No expand button (owner, 2026-12-08): the top bar's part switches and Mod+Shift+Enter make it Full.
+  expect(target.querySelector("[data-testid=side-expand]")).toBeNull();
+  workspace.setSide({ width: "full" });
   flushSync();
   expect(target.querySelector("[data-testid=side]")).not.toBeNull();
   expect(target.querySelector("[data-testid=side-over]")?.getAttribute("aria-label")).toBe("Export invoices: Changes");
@@ -212,11 +214,13 @@ it("takes the focus to the chosen tab, into the overlay and back, covers what li
   await settle();
   expect(focused()).toBe(target.querySelector("[data-testid=side-tab-files]"));
 
-  target.querySelector<HTMLButtonElement>("[data-testid=side-expand]")?.click();
+  listCommands()
+    .find((c) => c.id === "side.expand")
+    ?.run();
   await settle();
   const over = target.querySelector("[data-testid=side-over]");
   expect(over?.contains(focused())).toBe(true);
-  expect(focused()?.getAttribute("aria-label")).toBe("Collapse the side");
+  expect(focused()?.getAttribute("aria-label")).toBe("Hide the side");
   // What the overlay covers is out of reach until it goes.
   expect(opener?.hasAttribute("inert")).toBe(true);
   expect(target.querySelector("[data-testid=side]")?.hasAttribute("inert")).toBe(true);
@@ -224,7 +228,7 @@ it("takes the focus to the chosen tab, into the overlay and back, covers what li
   workspace.stepBackSide();
   await settle();
   expect(opener?.hasAttribute("inert")).toBe(false);
-  expect(focused()?.getAttribute("aria-label")).toBe("Expand the side");
+  expect(focused()?.getAttribute("aria-label")).toBe("Hide the side");
   expect(target.querySelector("[data-testid=side]")?.contains(focused())).toBe(true);
 
   workspace.stepBackSide();
@@ -482,12 +486,13 @@ it("lists a task's parts on the Parts tab, the one that waits first, and opens o
   flushSync();
   expect(target.querySelector("[data-testid=part-chat]")).not.toBeNull();
   expect(pick()?.textContent).toBe("tests");
-  expect(target.querySelector("[data-testid=agents-more]")?.textContent).toBe("1 more working");
+  expect(target.querySelector("[data-testid=agents-more]")).toBeNull();
   expect(workspace.selected).toBe("t1");
   // "‹ All agents" over its conversation, with the others' mark, goes back to the list.
   const back = () => target.querySelector<HTMLButtonElement>("[data-testid=parts-back]");
-  // The others' count is the name's "1 more working"; the back button marks only what waits or failed.
-  expect(back()?.textContent).toBe("All agents");
+  // How many others work is a count on the way back, not words beside the name (owner, 2026-12-08).
+  expect(back()?.querySelector(".others")?.textContent).toBe("1");
+  expect(back()?.textContent).toBe("All agents1, 1 agent working");
   // Its name shows under its icon: no tooltip says it again (owner, 2026-12-08).
   expect(target.querySelector("[data-testid=side-tab-parts]")?.getAttribute("title")).toBeNull();
   back()?.click();
@@ -588,9 +593,6 @@ it("widens and narrows on its key, opens a task's changes Full on their first fi
       .find((c) => c.id === "side.expand")
       ?.run();
 
-  expect(target.querySelector("[data-testid=side-expand]")?.getAttribute("title")).toMatch(
-    /Over the whole window \(.+Enter\)/,
-  );
   expand();
   flushSync();
   expect(workspace.side.width).toBe("full");

@@ -1,6 +1,6 @@
 <script lang="ts">
 // Which of a split task's agents a side tab shows, in the side's own header (owner picked A, 2026-12-07):
-// the agent's name with a chevron, and beside it how many others work now. Either opens one menu of the
+// the agent's name with a chevron (how many others work is on "All agents", 2026-12-08). It opens one menu of the
 // task's agents, each with its state in words and how many files it changed; "All agents" comes first where
 // the tab can show them all. It replaced "‹ name ▾ 2 of 8 ›" under the header; on Agents, "‹ All agents" before it goes back to the list (2026-12-08).
 import { inside } from "../kit/inside";
@@ -36,9 +36,6 @@ let {
 } = $props();
 
 let open = $state(false);
-const working = (w: Word) => w === "working" || w === "background";
-/** The others at work now, beside one agent's name; with none picked the list or rail already says it. */
-const more = $derived(shown ? agents.filter((a) => a !== shown && working(word(a))).length : 0);
 
 function choose(id: SessionId | null): void {
   open = false;
@@ -65,14 +62,6 @@ function stateLine(id: SessionId): string {
       >{shown ? name(shown) : all}</span
     ><Icon name="chevron" small /></button
   >
-  {#if more > 0}<button
-      type="button"
-      class="btn sm quiet more"
-      aria-haspopup="menu"
-      aria-expanded={open}
-      data-testid="agents-more"
-      onclick={() => (open = !open)}>{more} more working</button
-    >{/if}
   {#if open}
     <div class="place" {@attach inside}>
       <Popover {label} onclose={() => (open = false)}>
@@ -103,7 +92,7 @@ function stateLine(id: SessionId): string {
 </div>
 
 <style>
-  /* In the header's line: the name takes what is left and is cut, never the line or "2 more working". */
+  /* In the header's line: the name takes what is left and is cut, never the line. */
   .switch {
     display: flex;
     /* From nothing: it takes the line's room left, never a line of its own. */
@@ -126,11 +115,6 @@ function stateLine(id: SessionId): string {
   .pick > :global(svg:last-child) {
     flex: none;
     color: var(--text-2);
-  }
-  .more {
-    flex: none;
-    color: var(--text-2);
-    white-space: nowrap;
   }
   .name {
     min-width: 0;

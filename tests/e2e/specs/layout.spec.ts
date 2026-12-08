@@ -77,7 +77,7 @@ test("the window never scrolls, the list holds still as the side opens and widen
     .toBe(Math.round(before));
 
   // Full lies over the list and the centre, which stay where they were under it; Esc steps back.
-  await side.getByRole("button", { name: "Expand the side" }).click();
+  await page.keyboard.press("ControlOrMeta+Shift+Enter");
   const over = page.getByRole("dialog", { name: "Your project: Files" });
   await expect(over.getByRole("tab", { name: /file-079\.txt/ })).toBeVisible();
   expect(await at(list)).toEqual(listAt);
@@ -90,7 +90,7 @@ test("the window never scrolls, the list holds still as the side opens and widen
   await over.getByTestId("code-back-files").click();
   await page.keyboard.press("Escape");
   await expect(over).toBeHidden();
-  await expect(side.getByRole("button", { name: "Expand the side" })).toBeVisible();
+  await expect(side.getByRole("button", { name: "Hide the side" })).toBeVisible();
 
   // A disabled button keeps a visible capsule on its box's own colour (Start
   // in the empty Coordinator box), so its label never floats in empty padding.

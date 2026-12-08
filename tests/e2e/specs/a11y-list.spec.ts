@@ -131,12 +131,12 @@ test("the new window passes axe and keeps the focus along a task, the side and b
     await expect(page.getByTestId("side-tab-changes")).toBeFocused();
 
     // Expanded, the side lies over the window: the focus goes with it, nothing under it is reached; Esc steps back.
-    await side.getByRole("button", { name: "Expand the side" }).press("Enter");
+    await page.keyboard.press("ControlOrMeta+Shift+Enter");
     const over = page.getByTestId("side-over");
-    await expect(over.getByRole("button", { name: "Collapse the side" })).toBeFocused();
+    await expect(over.getByRole("button", { name: "Hide the side" })).toBeFocused();
     await expect(page.locator(".centre-main")).toHaveAttribute("inert", "");
     await page.keyboard.press("Escape");
-    await expect(side.getByRole("button", { name: "Expand the side" })).toBeFocused();
+    await expect(side.getByRole("button", { name: "Hide the side" })).toBeFocused();
     await page.keyboard.press("Escape");
     // The focus goes back to Show changes, or to Keep when the changes counted as seen meanwhile.
     await expect(side).toBeHidden();

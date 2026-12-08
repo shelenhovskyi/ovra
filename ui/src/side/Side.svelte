@@ -8,7 +8,8 @@
 //
 // Two widths. Side sits in its slot beside the conversation, as wide as the
 // person dragged the handle between them (ListShell). Full lies over the
-// whole window (the expand button beside the close button) and nothing under
+// whole window (Mod+Shift+Enter, or hiding the list and the conversation with
+// the top bar's part switches; owner 2026-12-08: no expand button) and nothing under
 // it moves: the slot keeps its header, the body moves into the overlay, which
 // covers the element marked `data-side-full` (list and centre), else the
 // window. `Esc` steps back (the shell calls `escapeInnermost`); so do the
@@ -34,7 +35,6 @@ import TaskCode from "../code/TaskCode.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerBoardCommand } from "../keys/board-commands";
 import { registerCommand } from "../keys/commands";
-import { formatShortcut, isApple } from "../keys/shortcut";
 import { focusWhenDrawn } from "../kit/drawn";
 import { focusLost } from "../kit/focus-lost";
 import { appear, type Box, reveal } from "../kit/motion";
@@ -126,7 +126,6 @@ function chooseTabs(at: MenuAnchor): void {
     })),
   );
 }
-const expandKeys = formatShortcut("Mod+Shift+Enter", isApple());
 
 const side = $derived(workspace.side);
 const selected = $derived(workspace.selected);
@@ -286,12 +285,8 @@ function allParts(): void {
 const markOf = (of: readonly SessionId[]) =>
   railMark(of.map((p) => ({ word: partWord(p), needs: needsOf(needs.list, p) })));
 const mark = $derived(markOf(parts));
-/** The mark of the agents other than the one open: on "All agents" over its conversation (owner picked A, 2026-12-08). */
-const othersMark = $derived.by(() => {
-  // How many others work the name's "N more working" says already: here only what waits or failed.
-  const mark = talking ? markOf(parts.filter((p) => p !== talking)) : null;
-  return mark?.kind === "working" ? null : mark;
-});
+/** The mark of the agents other than the one open, on "All agents" over its conversation: what waits, what failed, else how many work (owner, 2026-12-08). */
+const othersMark = $derived(talking ? markOf(parts.filter((p) => p !== talking)) : null);
 /** The clock the list's second lines count by: each minute, while the list shows. */
 let clock = $state(Date.now());
 $effect(() => {
@@ -435,7 +430,7 @@ function set(patch: Partial<Side>): void {
   workspace.setSide(patch);
 }
 
-/** Expand or collapse (the button or Mod+Shift+Enter); a closed side opens Full. A task's changes keep the pick. */
+/** Expand or collapse (Mod+Shift+Enter); a closed side opens Full. A task's changes keep the pick. */
 function widen(): void {
   const width = side.open && side.width === "full" ? "side" : "full";
   if (tab === "changes" && scope === "task") keepChangesWidth(width);
@@ -618,7 +613,7 @@ $effect.pre(() => {
       // Gone: "Changes N" holds the focus until the bar draws the same need again.
       else focusWhenDrawn(() => drawnAgain(gone), document.querySelector<HTMLElement>('[data-testid="centre-side"]'));
     } else if (now.open && (inside || lost))
-      (now.width === "side" ? slot : over)?.querySelector<HTMLElement>("[data-width-toggle]")?.focus();
+      (now.width === "side" ? slot : over)?.querySelector<HTMLElement>("[data-side-close]")?.focus();
   });
 });
 
@@ -724,26 +719,13 @@ $effect(() => {
   </div>
 {/snippet}
 
-{#snippet widthToggle()}
-  {@const full = side.width === "full"}
-  <button
-    type="button"
-    class="btn quiet sm icon"
-    data-width-toggle
-    data-testid="side-{full ? 'collapse' : 'expand'}"
-    title={full ? `Back beside the conversation (Esc, ${expandKeys})` : `Over the whole window (${expandKeys})`}
-    aria-label={full ? "Collapse the side" : "Expand the side"}
-    aria-keyshortcuts={isApple() ? "Meta+Shift+Enter" : "Control+Shift+Enter"}
-    onclick={widen}><Icon name={full ? "collapse" : "expand"} small /></button
-  >
-{/snippet}
-
 {#snippet closeButton()}
   <button
     type="button"
     class="btn quiet sm icon"
     title="Hide the side"
     aria-label="Hide the side"
+    data-side-close
     onclick={() => set({ open: false, width: "side" })}><Icon name="close" small /></button
   >
 {/snippet}
@@ -780,7 +762,7 @@ $effect(() => {
   </div>
 {/snippet}
 
-<!-- Which agent the tab shows, in the header (owner picked A, 2026-12-07): its name and how many others work now. -->
+<!-- Which agent the tab shows, in the header (owner picked A, 2026-12-07); how many others work is on "All agents" (2026-12-08). -->
 {#snippet agentSwitch()}
   {#if switchOn === "parts"}
     {#if talking}<button
@@ -788,11 +770,10 @@ $effect(() => {
         class="btn sm quiet all-agents"
         data-testid="parts-back"
         onclick={allParts}
-        ><Icon name="chevron-left" small />All agents{#if othersMark}<span
-            class="warm-dot"
-            class:failed={othersMark.kind === "failed"}
-            aria-hidden="true"></span
-          ><span class="visually-hidden">, {railMarkText(othersMark)}</span>{/if}</button
+        ><Icon name="chevron-left" small />All agents{#if othersMark?.kind === "working"}<span class="others" aria-hidden="true"
+            >{othersMark.count}</span
+          >{:else if othersMark}<span class="warm-dot" class:failed={othersMark.kind === "failed"} aria-hidden="true"></span
+          >{/if}{#if othersMark}<span class="visually-hidden">, {railMarkText(othersMark)}</span>{/if}</button
       >{/if}
     <AgentSwitch
       label="Agents"
@@ -904,13 +885,13 @@ $effect(() => {
 
 {#if side.open}
   <aside class="side" aria-label={label} bind:this={slot} data-testid="side">
-    <!-- One line over what the open button shows: its name (the rail's buttons are icons alone), expand, close.
-         The project's files have a bar of their own that names them: there expand and close sit at its end. -->
+    <!-- One line over what the open button shows: its name (the rail's buttons are icons alone), close.
+         The project's files have a bar of their own that names them: there close sits at its end. -->
     <div class="head" class:corner={tab === "files" && scope === "project"}>
       <div class="row">
         {#if !(tab === "files" && scope === "project")}<h2 class="title name" class:fit={switchOn !== null} class:visually-hidden={switchOn === "parts"}>
             {current?.label}
-          </h2>{/if}{@render agentSwitch()}{@render widthToggle()}{@render closeButton()}
+          </h2>{/if}{@render agentSwitch()}{@render closeButton()}
       </div>
     </div>
     {#if side.width === "side"}
@@ -937,7 +918,7 @@ $effect(() => {
             >{info ? "Back to the task" : "Back to the Coordinator"}</button
           >
           <h2 class="title" class:fit={switchOn !== null} title={info?.title ?? "Your project"}>{info?.title ?? "Your project"}</h2>
-          {@render agentSwitch()}{@render widthToggle()}{@render closeButton()}
+          {@render agentSwitch()}{@render closeButton()}
         </div>
       </div>
       {@render body()}
@@ -999,9 +980,9 @@ $effect(() => {
   .spacer {
     flex: 1;
   }
-  /* Expand and close keep to the right without a spacer: its two gaps would push close onto a line of its own
+  /* Close keeps to the right without a spacer: its gap would push close onto a line of its own
      at the side's least width. */
-  .side .row > :global([data-width-toggle]) {
+  .side .row > :global([data-side-close]) {
     margin-inline-start: auto;
   }
   /* The way back keeps its words and key; the title gives way. */
@@ -1145,6 +1126,19 @@ $effect(() => {
     flex: none;
     gap: var(--sp-1);
     color: var(--text-2);
+  }
+  /* How many other agents work: the rail's quiet count, here after the words. */
+  .others {
+    min-width: 15px;
+    height: 15px;
+    padding: 0 var(--sp-1);
+    color: var(--text);
+    font: 600 0.625rem / 15px var(--font);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    background: var(--s4);
+    border-radius: var(--r-pill);
+    box-shadow: inset 0 0 0 1px var(--separator);
   }
   .warm-dot.failed {
     background: var(--danger);

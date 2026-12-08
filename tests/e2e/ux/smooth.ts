@@ -486,7 +486,7 @@ export default async function smooth(session: Session): Promise<void> {
         await page.getByTestId("centre-side").click();
         const side = page.getByTestId("side");
         await side.waitFor();
-        await side.getByRole("button", { name: "Expand the side" }).click();
+        await page.keyboard.press("ControlOrMeta+Shift+Enter");
         await over.waitFor();
         await over.getByRole("tab", { name: /^Changes/ }).click();
         await over.getByRole("radio", { name: "Your project" }).click();
@@ -497,7 +497,7 @@ export default async function smooth(session: Session): Promise<void> {
         await page.waitForTimeout(500);
         await take("diff", "[data-testid=side-over]");
         await page.screenshot({ path: join(out, `smooth-${engine}-diff.png`) });
-        await over.getByRole("button", { name: /^(Collapse the side|Back to the task)/ }).click();
+        await over.getByRole("button", { name: /^Back to/ }).click();
       }
 
       // A task's review of a 3,000-line new file, over the whole window.
@@ -506,7 +506,7 @@ export default async function smooth(session: Session): Promise<void> {
         await page.getByTestId("centre-side").click();
         const sheet = page.getByTestId("side");
         await sheet.getByTestId("review-tab").waitFor();
-        if (!(await over.isVisible())) await sheet.getByRole("button", { name: "Expand the side" }).click();
+        if (!(await over.isVisible())) await page.keyboard.press("ControlOrMeta+Shift+Enter");
         await over.getByTestId("review-file").waitFor({ timeout: 10000 });
         await page.waitForTimeout(500);
         await take("review", "[data-testid=side-over]");

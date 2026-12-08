@@ -268,9 +268,13 @@ export async function openSide(page: Page, { tab, width }: SideAt): Promise<Loca
   const button = page.getByTestId(`side-tab-${tab}`);
   // The open one's button would close the side.
   if (!(await slot.isVisible()) || (await button.getAttribute("aria-selected")) !== "true") await button.click();
-  if (width === "full") await slot.getByRole("button", { name: "Expand the side" }).click();
+  // No expand button (owner, 2026-12-08): Full is Mod+Shift+Enter, or the top bar's part switches.
+  if (width === "full") await page.keyboard.press("ControlOrMeta+Shift+Enter");
   else if (await page.getByTestId("side-over").isVisible())
-    await page.getByTestId("side-over").getByRole("button", { name: "Collapse the side" }).click();
+    await page
+      .getByTestId("side-over")
+      .getByRole("button", { name: /^Back to/ })
+      .click();
   return width === "side" ? slot : page.getByTestId("side-over");
 }
 
