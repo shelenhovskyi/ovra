@@ -240,7 +240,7 @@ export type ResponseFor<R extends Request> = R extends { method: "info.get" }
           ? { type: "ok" }
           : R extends { method: "fs.list_dir" }
             ? Extract<Response, { type: "fs.dir" }>
-            : R extends { method: "fs.read_file" }
+            : R extends { method: "fs.read_file" | "fs.read_outside" }
               ? Extract<Response, { type: "fs.file" }>
               : R extends { method: "fs.write_file" }
                 ? Extract<Response, { type: "fs.written" }>
@@ -253,6 +253,8 @@ export type ResponseFor<R extends Request> = R extends { method: "info.get" }
                           | "open.reveal"
                           | "open.default"
                           | "open.with"
+                          | "open.reveal_outside"
+                          | "open.default_outside"
                           | "fs.create"
                           | "fs.rename"
                           | "fs.copy"

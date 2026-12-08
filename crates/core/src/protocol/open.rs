@@ -30,6 +30,14 @@ pub enum OpenRequest {
     /// Opens a project file in the app the person picked (`app`, an absolute
     /// path to a macOS `.app` bundle). macOS only; a file that could run as a
     /// program is refused.
+    /// Shows a file outside every project, by its absolute path, in the
+    /// system file manager; only where `fs.read_outside` reads one.
+    #[serde(rename = "open.reveal_outside")]
+    RevealOutside { path: String },
+    /// Opens a file outside every project in the system's default app, as
+    /// `open.default` does; only where `fs.read_outside` reads one.
+    #[serde(rename = "open.default_outside")]
+    DefaultOutside { path: String },
     #[serde(rename = "open.with")]
     With {
         project: ProjectId,

@@ -16,6 +16,12 @@ pub enum FsRequest {
     ListDir { project: ProjectId, path: String },
     #[serde(rename = "fs.read_file")]
     ReadFile { project: ProjectId, path: String },
+    /// Reads a file outside every project by its absolute path, read-only:
+    /// only in a temporary folder (`/tmp`, macOS's `/private/tmp` and
+    /// `/var/folders/…/T`), where agents leave notes and drafts they link
+    /// to; `forbidden` elsewhere.
+    #[serde(rename = "fs.read_outside")]
+    ReadOutside { path: String },
     /// Every file of the project that is not ignored (as project-relative
     /// paths, sorted by byte order), a page at a time. Directories and
     /// `.git` are left out; symlinks are included. Keep the list fresh with

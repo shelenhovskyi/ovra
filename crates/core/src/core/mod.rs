@@ -1330,6 +1330,12 @@ impl Core {
                 let (root, path) = (self.root(&project)?, RelPath::parse(&path)?);
                 fs.read_file(root, path).await.map(FsResponse::File)
             }
+            FsRequest::ReadOutside { path } => {
+                let (folder, name) = outside_file(&path)?;
+                let mut file = fs.read_file(folder, name).await?;
+                file.path = path;
+                Ok(FsResponse::File(file))
+            }
             FsRequest::ListFiles {
                 project,
                 offset,
@@ -1444,6 +1450,14 @@ impl Core {
                 let (root, path) = (self.root(&project)?, file_path(&path)?);
                 self.inner.opener.open_default(&root, &path)
             }
+            OpenRequest::RevealOutside { path } => {
+                let (folder, name) = outside_file(&path)?;
+                self.inner.opener.reveal(&folder, &name)
+            }
+            OpenRequest::DefaultOutside { path } => {
+                let (folder, name) = outside_file(&path)?;
+                self.inner.opener.open_default(&folder, &name)
+            }
             OpenRequest::With { project, path, app } => {
                 let (root, path) = (self.root(&project)?, file_path(&path)?);
                 let app = Path::new(&app);
@@ -1457,6 +1471,31 @@ impl Core {
             }
         }
     }
+}
+
+/// A file outside every project that the person may read, as its folder and
+/// its name in it: an absolute path in a temporary folder (where agents
+/// leave notes and drafts they link to), written plainly (no `.`, `..` or
+/// empty part). The services refuse a link in that folder that leads out
+/// of it.
+pub(crate) fn outside_file(raw: &str) -> Result<(PathBuf, RelPath), ProtocolError> {
+    let refused = || {
+        ProtocolError::new(
+            ErrorCode::Forbidden,
+            "outside the project, Ovra opens only files in a temporary folder",
+        )
+    };
+    let plain = raw.starts_with('/')
+        && !raw.contains(['\\', '\0'])
+        && raw[1..]
+            .split('/')
+            .all(|seg| !matches!(seg, "" | "." | ".."));
+    let rest = crate::policy::full::temp_rest(raw).filter(|rest| !rest.is_empty());
+    let (folder, name) = raw.rsplit_once('/').ok_or_else(refused)?;
+    if !plain || rest.is_none() || folder.is_empty() {
+        return Err(refused());
+    }
+    Ok((PathBuf::from(folder), RelPath::parse(name)?))
 }
 
 /// `raw` as a project path that names a file, not the project folder.

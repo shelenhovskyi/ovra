@@ -1028,3 +1028,67 @@ async fn a_core_runs_something_while_a_shell_is_open() {
     assert!(core.handle(req(close)).await.is_ok());
     assert!(!core.runs_anything());
 }
+
+#[tokio::test]
+async fn files_outside_the_project_open_only_from_a_temporary_folder() {
+    let f = fixture();
+    let scratch = "/private/tmp/claude-501/-Users-a/0223/scratchpad";
+    f.fs.put(Path::new(scratch), "qa-1.md", "# QA");
+    let path = format!("{scratch}/qa-1.md");
+    let read = f
+        .core
+        .handle(Request::Fs(FsRequest::ReadOutside { path: path.clone() }))
+        .await;
+    let Ok(Response::Fs(FsResponse::File(file))) = read else {
+        panic!("{read:?}")
+    };
+    assert_eq!(file.path, path);
+    assert_eq!(
+        file.body,
+        FileBody::Text {
+            text: "# QA".into()
+        }
+    );
+
+    let open = |request| f.core.handle(Request::Open(request));
+    let reveal = OpenRequest::RevealOutside { path: path.clone() };
+    assert_eq!(open(reveal).await, Ok(Response::Ok(OkResponse::Ok)));
+    let default = OpenRequest::DefaultOutside { path: path.clone() };
+    assert_eq!(open(default).await, Ok(Response::Ok(OkResponse::Ok)));
+    assert_eq!(
+        *f.opener.revealed.lock().expect("lock"),
+        [PathBuf::from(&path)]
+    );
+
+    for refused in [
+        "/Users/a/.ssh/id_ed25519",
+        "/tmp",
+        "/tmp/",
+        "/tmp/../etc/passwd",
+        "/tmp/a/./b.md",
+        "/tmpx/a.md",
+        "tmp/a.md",
+        "/var/folders/ab/cd/X/a.md",
+    ] {
+        let read = f
+            .core
+            .handle(Request::Fs(FsRequest::ReadOutside {
+                path: refused.into(),
+            }))
+            .await;
+        assert_eq!(
+            read.err().map(|e| e.code),
+            Some(ErrorCode::Forbidden),
+            "{refused}"
+        );
+    }
+    let per_user = "/var/folders/ab/cd/T/x";
+    f.fs.put(Path::new(per_user), "n.txt", "n");
+    let read = f
+        .core
+        .handle(Request::Fs(FsRequest::ReadOutside {
+            path: format!("{per_user}/n.txt"),
+        }))
+        .await;
+    assert!(read.is_ok(), "{read:?}");
+}

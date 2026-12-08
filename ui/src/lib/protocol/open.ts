@@ -21,6 +21,16 @@ export type OpenRequest =
       params: { project: ProjectId; path: string };
     }
   | {
+      /** Shows a file outside every project (absolute path) in the file manager; only where `fs.read_outside` reads one. */
+      method: "open.reveal_outside";
+      params: { path: string };
+    }
+  | {
+      /** Opens a file outside every project in the default app, as `open.default`; only where `fs.read_outside` reads one. */
+      method: "open.default_outside";
+      params: { path: string };
+    }
+  | {
       /** Opens a file in the app the person picked (`app`: the full path of a macOS app); macOS only. */
       method: "open.with";
       params: { project: ProjectId; path: string; app: string };

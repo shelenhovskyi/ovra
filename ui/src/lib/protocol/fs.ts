@@ -3,6 +3,8 @@ import type { ProjectId } from "./projects";
 export type FsRequest =
   | { method: "fs.list_dir"; params: { project: ProjectId; path: string } }
   | { method: "fs.read_file"; params: { project: ProjectId; path: string } }
+  /** A file outside every project by its absolute path, read-only: only in a temporary folder (`/tmp`, `/var/folders/…/T`); `forbidden` elsewhere. */
+  | { method: "fs.read_outside"; params: { path: string } }
   /**
    * Every non-ignored file (sorted, symlinks included, no dirs), a page at a
    * time. Keep it fresh with `fs.files_changed`; restart if `version` changes

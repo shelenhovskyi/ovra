@@ -1181,7 +1181,7 @@ const TEMP_ROOTS: [&str; 4] = [
 
 /// What follows a temporary folder at the start of `word`: `""` for the
 /// folder itself; `None` when `word` starts with none.
-fn temp_rest(word: &str) -> Option<&str> {
+pub(crate) fn temp_rest(word: &str) -> Option<&str> {
     let rest = ["/tmp", "/private/tmp"]
         .iter()
         .find_map(|root| word.strip_prefix(root))
