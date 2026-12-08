@@ -1012,14 +1012,7 @@ pub(super) fn say(core: &Core, project: &ProjectId, said: Said) -> u64 {
     let orchestration = core.orchestration_state();
     let mut state = orchestration.lock();
     let log = state.coordinator.entry(project.clone()).or_default();
-    let answered = said.reply_to();
-    let sent = matches!(said, Said::You { .. } | Said::Reacted { .. });
-    let entry = log.add(said, now_ms());
-    match answered {
-        Some(answered) => log.answering.retain(|id| *id != answered),
-        None if sent => log.answering.push(entry.id),
-        None => {}
-    }
+    let entry = add(log, said, now_ms());
     let answering = log.answering.clone();
     let unread = log.unread();
     orchestration.save(&state);
@@ -1033,6 +1026,20 @@ pub(super) fn say(core: &Core, project: &ProjectId, said: Said) -> u64 {
         answering,
     });
     id
+}
+
+/// Adds a line to the conversation and keeps track of the person's lines
+/// that wait for an answer.
+pub(super) fn add(log: &mut Log, said: Said, at_ms: u64) -> Entry {
+    let answered = said.reply_to();
+    let sent = matches!(said, Said::You { .. } | Said::Reacted { .. });
+    let entry = log.add(said, at_ms);
+    match answered {
+        Some(answered) => log.answering.retain(|id| *id != answered),
+        None if sent => log.answering.push(entry.id),
+        None => {}
+    }
+    entry
 }
 
 /// Ends answering the person's line `id` with no line of its own: the

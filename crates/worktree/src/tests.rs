@@ -76,6 +76,84 @@ fn git_fails(dir: &Path, args: &[&str]) -> bool {
     status.map(|o| !o.status.success()).unwrap_or(false)
 }
 
+/// `git init` in `root`, made once for each git and copied after that:
+/// it is the costliest command of a test repository's setup (~8 ms of CPU
+/// with its children in a cloud container), and a copy made in the same
+/// temporary folder holds the same file system probes in its config. A
+/// template another user could have planted, or one a temp cleaner
+/// thinned out, is not used.
+pub(crate) fn init(root: &Path) {
+    let args = ["init", "--quiet", "--initial-branch=main"];
+    let temp = std::env::temp_dir();
+    let made = fs::metadata(crate::git::program()).and_then(|m| Ok((m.len(), m.modified()?)));
+    let Ok((len, modified)) = made else {
+        git(root, &args);
+        return;
+    };
+    let at = modified
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let template = temp.join(format!("ovra-wt-git-init-{len}-{}", at.as_nanos()));
+    if !template.is_dir() {
+        let fresh = tempfile::Builder::new()
+            .prefix("ovra-wt-git-init-")
+            .tempdir_in(&temp);
+        let fresh = fresh.unwrap_or_else(|e| panic!("{e}"));
+        git(fresh.path(), &args);
+        // The first test to finish its own wins; the others' go with
+        // their temporary folders.
+        let made = fresh.path().join(".git");
+        // Closed to others whatever the umask, so `trusted` takes it.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let _ = fs::set_permissions(&made, fs::Permissions::from_mode(0o700));
+        }
+        let _ = fs::rename(made, &template);
+    }
+    if !trusted(&template, root) {
+        git(root, &args);
+        return;
+    }
+    copy_dir(&template, &root.join(".git"));
+}
+
+/// Whether the template is whole and, on Unix where the temporary folder
+/// is shared, owned by whoever owns `mine` and writable by nobody else.
+fn trusted(template: &Path, mine: &Path) -> bool {
+    let whole = template.join("HEAD").is_file()
+        && template.join("config").is_file()
+        && template.join("objects").is_dir()
+        && template.join("refs").is_dir();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        let (Ok(meta), Ok(own)) = (fs::symlink_metadata(template), fs::metadata(mine)) else {
+            return false;
+        };
+        whole && meta.is_dir() && meta.uid() == own.uid() && meta.mode() & 0o022 == 0
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = mine;
+        whole
+    }
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap_or_else(|e| panic!("{e}"));
+    let entries = fs::read_dir(from).unwrap_or_else(|e| panic!("{e}"));
+    for entry in entries {
+        let entry = entry.unwrap_or_else(|e| panic!("{e}"));
+        let to = to.join(entry.file_name());
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            copy_dir(&entry.path(), &to);
+        } else {
+            fs::copy(entry.path(), to).unwrap_or_else(|e| panic!("{e}"));
+        }
+    }
+}
+
 pub(crate) struct Repo {
     pub(crate) tmp: TempDir,
     pub(crate) root: PathBuf,
@@ -90,7 +168,7 @@ impl Repo {
             .unwrap_or_else(|e| panic!("{e}"));
         let root = tmp.path().join("main checkout");
         fs::create_dir_all(&root).unwrap_or_else(|e| panic!("{e}"));
-        git(&root, &["init", "--quiet", "--initial-branch=main"]);
+        init(&root);
         let config = root.join(".git").join("config");
         let mut text = fs::read_to_string(&config).unwrap_or_default();
         text.push_str(

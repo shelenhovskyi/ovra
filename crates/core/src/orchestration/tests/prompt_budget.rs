@@ -122,25 +122,28 @@ async fn filled(fx: &Fx) -> u64 {
         let text = format!("{n} {}", long(60));
         coordinator::remember(&fx.core, &project, MemoryKind::Fact, None, &text, 1);
     }
-    for n in 0..488 {
-        coordinator::say(
-            &fx.core,
-            &project,
-            Said::You {
-                text: format!("{n} {}", long(600)),
+    // Straight into the log: `say` saves the whole state for each line,
+    // and 500 long lines saved one by one took most of the test's time.
+    {
+        let orchestration = fx.core.orchestration_state();
+        let mut state = orchestration.lock();
+        let log = state.coordinator.entry(project.clone()).or_default();
+        let at = crate::agents::now_ms();
+        for n in 0..488 {
+            let text = format!("{n} {}", long(600));
+            let you = Said::You {
+                text,
                 context: Vec::new(),
-            },
-        );
-    }
-    for n in 0..12 {
-        coordinator::say(
-            &fx.core,
-            &project,
-            Said::Reply {
+            };
+            coordinator::add(log, you, at);
+        }
+        for n in 0..12 {
+            let reply = Said::Reply {
                 reply_to: n,
                 text: long(4_000),
-            },
-        );
+            };
+            coordinator::add(log, reply, at);
+        }
     }
     let root = std::path::Path::new(ROOT);
     fx.fs.put(root, "AGENTS.md", &long(4_000));

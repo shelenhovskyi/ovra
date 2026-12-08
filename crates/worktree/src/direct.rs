@@ -77,7 +77,7 @@ impl Checkout {
             .unwrap_or_else(|e| panic!("{e}"));
         let root = tmp.path().join("main");
         fs::create_dir_all(&root).unwrap_or_else(|e| panic!("{e}"));
-        git(&root, &["init", "--quiet", "--initial-branch=main"]);
+        crate::tests::init(&root);
         let config = root.join(".git").join("config");
         let mut text = fs::read_to_string(&config).unwrap_or_default();
         text.push_str(
