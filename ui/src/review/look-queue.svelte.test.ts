@@ -80,12 +80,15 @@ describe("the Look window's walk", () => {
   });
 
   it("remembers at most 300 rounds, the newest", () => {
+    // 298 rounds seen earlier and 5 seen now: the three oldest go.
     const storage = memory();
-    const many = Array.from({ length: 305 }, (_, i) => kept(`k${i}`, `s${i}`));
-    const { q } = queue([], many, storage);
-    for (const each of many) q.saw(each.session);
+    storage.setItem("ovra.looked", JSON.stringify(Array.from({ length: 298 }, (_, i) => `old${i}:0`)));
+    const now = Array.from({ length: 5 }, (_, i) => kept(`k${i}`, `s${i}`));
+    const { q } = queue([], now, storage);
+    for (const each of now) q.saw(each.session);
     const saved: string[] = JSON.parse(storage.getItem("ovra.looked") ?? "[]");
     expect(saved).toHaveLength(300);
-    expect(saved.at(-1)).toContain("k304");
+    expect(saved[0]).toBe("old3:0");
+    expect(saved.at(-1)).toContain("k4");
   });
 });
