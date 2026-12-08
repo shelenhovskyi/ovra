@@ -1349,3 +1349,58 @@ fn what_a_substitution_prints_may_name_a_protected_path() {
         bash("echo \"$(cat <<EOF\n$(rm -rf .claude)\nEOF\n)\"")
     ));
 }
+
+#[cfg(unix)]
+#[test]
+fn in_auto_mode_only_ovras_own_and_folder_rules_stay_ovras_to_ask() {
+    let policy = Policy::default();
+    let guard = Guard {
+        policy: &policy,
+        data_dir: Some(Path::new("/data/ovra")),
+        project_copies: Some(Path::new("/w/.ovra-copies")),
+        copies: &[],
+        drafts: false,
+    };
+    let ovras = |tool: &str, path: &str| {
+        let call = crate::fakes::tool(tool, json!({ "file_path": path })).call;
+        let why = super::asks(&guard, tool, &call, Path::new(WORK));
+        let why = why.unwrap_or_else(|| panic!("{tool} {path} does not ask"));
+        super::ovras_to_ask(&guard, &call, Path::new(WORK), &why)
+    };
+    // Claude's to decide, as in Claude Code alone.
+    for (tool, path) in [
+        ("Read", ".env"),
+        ("Read", "/home/me/.ssh/id_rsa"),
+        ("Edit", "CLAUDE.md"),
+        ("Edit", "docs/AGENTS.md"),
+        ("Edit", ".claude/settings.json"),
+        ("Edit", ".mcp.json"),
+        ("Edit", ".git/hooks/pre-commit"),
+        ("Edit", ".vscode/tasks.json"),
+        ("Edit", "/home/me/.zshrc"),
+        // Its own conversations in its account's folder.
+        (
+            "Read",
+            "/home/me/.claude-work/projects/-w--ovra-copies-t47-a/1.jsonl",
+        ),
+        ("Read", "/home/me/.claude/projects/-w/1.jsonl"),
+    ] {
+        assert!(!ovras(tool, path), "{tool} {path}");
+    }
+    // Ovra's own rules and data, and other tasks' copies.
+    for (tool, path) in [
+        ("Edit", ".ovra/servers.json"),
+        ("Edit", ".worktreeinclude"),
+        ("Edit", ".ovra-copies/t1/a/src/x.rs"),
+        ("Read", "/data/ovra/policies.json"),
+        ("Edit", "/data/ovra/policies.json"),
+        ("Read", "~/Library/x"),
+    ] {
+        let call = crate::fakes::tool(tool, json!({ "file_path": path })).call;
+        if super::asks(&guard, tool, &call, Path::new(WORK)).is_some() {
+            assert!(ovras(tool, path), "{tool} {path}");
+        }
+    }
+    assert!(ovras("Edit", ".ovra/servers.json"));
+    assert!(ovras("Read", "/data/ovra/policies.json"));
+}

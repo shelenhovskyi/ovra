@@ -1640,6 +1640,24 @@ impl AgentHost {
             if saved.is_some() {
                 return Ok((saved, None));
             }
+            // In Claude's auto mode a file tool's call that names a key
+            // file, the agent's own settings or instructions, git's folder
+            // or a shell's startup file is Claude's to decide, as in Claude
+            // Code alone (ADR 0032, amendment 2026-12-08); Ovra's own data
+            // and the person's folder rules still ask.
+            let claudes = classifier
+                && why.as_ref().is_some_and(|why| {
+                    !crate::policy::full::ovras_to_ask(&guard, &tool.call, &cwd, why)
+                });
+            if claudes {
+                return Ok((
+                    Some((
+                        PolicyAction::Auto,
+                        crate::policy::access::CLASSIFIER_RULE.to_owned(),
+                    )),
+                    None,
+                ));
+            }
             return Ok(match why {
                 None => (
                     Some((

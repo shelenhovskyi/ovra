@@ -3,7 +3,7 @@
 //! the worker's changes onto the branch as one commit by the person, puts
 //! it to the person on an approval card unless a `Push` rule decides, and
 //! pushes it with the person's `git` through the forge: never forced,
-//! without hooks, never with protected files.
+//! without hooks, and below Auto never with protected files.
 
 use super::{Result, conflict, forbidden, publish, review};
 use crate::Core;
@@ -25,6 +25,22 @@ const MAX_MESSAGE: usize = 20_000;
 /// How the activity log names a push to the task's own branch that its
 /// level let go out without asking.
 const OWN_BRANCH_RULE: &str = "The task's own branch";
+/// The same for another branch of the repository at Auto: Claude Code's
+/// auto mode pushes there unasked too (ADR 0032, amendment 2026-12-08).
+const AUTO_BRANCH_RULE: &str = "Auto level";
+
+/// Whether `session`'s task runs at Auto or Bypass, where this computer
+/// gives that level: there the agent could run the same git itself, so a
+/// protected file goes out with the rest, as in Claude Code alone.
+fn acts_as_person(core: &Core, session: &crate::protocol::agents::SessionId) -> bool {
+    core.sessions()
+        .find(session, |s| s.info().access)
+        .ok()
+        .flatten()
+        .is_some_and(|l| {
+            matches!(l, AccessLevel::Auto | AccessLevel::Bypass) && core.allows_level(l)
+        })
+}
 
 /// A worker's push, kept on its item: what went where, from which
 /// snapshot of its worktree.
@@ -147,7 +163,8 @@ async fn push(core: &Core, caller: &ToolCaller, args: PushArgs) -> Result<Pushed
         .filter(|f| f.protected)
         .map(|f| f.path.as_str())
         .collect();
-    if !marked.is_empty() {
+    let free = acts_as_person(core, &caller.session);
+    if !marked.is_empty() && !free {
         return Err(forbidden(format!(
             "these changes include protected files ({}), which only the person publishes: \
              ask for review and let them open a pull request",
@@ -199,9 +216,11 @@ async fn push(core: &Core, caller: &ToolCaller, args: PushArgs) -> Result<Pushed
     let deltas = worktrees.diff(root.clone(), onto.clone(), commit.clone());
     let deltas = deltas.await?;
     // The commit holds the worker's files only, but what goes out is
-    // checked on its own: a protected file never leaves through the tool.
+    // checked on its own: below Auto a protected file never leaves
+    // through the tool.
     if let Some(d) = deltas
         .iter()
+        .filter(|_| !free)
         .find(|d| crate::protected::changes(&d.path, d.from.as_deref()))
     {
         return Err(forbidden(format!(
@@ -552,15 +571,27 @@ async fn approved(core: &Core, caller: &ToolCaller, plan: &PushPlan) -> Result<(
     // with or without a sandbox: a deny or ask rule still holds, and a
     // shared branch, another branch or a pull request's asks as before.
     // A remote machine asks: its git pushes with that machine's login.
-    let own = read.is_ok() && !ask_rule && !target.protected && !core.on_remote_machine();
+    let free = read.is_ok() && !ask_rule && !core.on_remote_machine();
+    let own = free && !target.protected;
     let level = access.filter(|a| (AccessLevel::Auto..AccessLevel::Bypass).contains(a));
-    let by = match level {
-        Some(level) => Some((OWN_BRANCH_RULE, Some(level))),
-        None => agreed
+    // At Auto any branch of the repository but one named as a deploy
+    // target, as Claude Code's auto mode pushes (the default branch too).
+    // The item's pull request still asks: people may have approved it, and
+    // auto-merge may be on.
+    let reviewed = review::of_session(core, &caller.session)
+        .and_then(|e| e.pull_request)
+        .is_some_and(|pr| pr.remote == plan.remote && pr.branch == plan.branch);
+    let auto = level.filter(|l| {
+        free && !reviewed && core.allows_level(*l) && !policy::deploy_branch(&plan.branch)
+    });
+    let by = match (level, auto) {
+        (Some(level), _) if own => Some((OWN_BRANCH_RULE, Some(level))),
+        (_, Some(level)) => Some((AUTO_BRANCH_RULE, Some(level))),
+        _ => agreed
             .contains(&Agreed::PushBranch)
             .then_some((crate::policy::AGREED_RULE, None)),
     };
-    if let (true, Some((rule, level))) = (own, by) {
+    if let (true, Some((rule, level))) = (own || auto.is_some(), by) {
         let _ = crate::audit::tool_decided(
             core,
             &caller.project,

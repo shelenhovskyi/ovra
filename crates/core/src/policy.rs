@@ -1276,6 +1276,29 @@ pub(crate) fn protected_branch(branch: &str, tracked: Option<&str>) -> bool {
         || tracked.is_some_and(|t| t.eq_ignore_ascii_case(branch))
 }
 
+/// Branches whose name marks a deploy or publication target: a push there
+/// asks at Auto too, as Claude Code's auto mode leaves it to its
+/// classifier; compared in any case.
+const DEPLOY_BRANCHES: [&str; 7] = [
+    "production",
+    "prod",
+    "stable",
+    "release",
+    "staging",
+    "live",
+    "gh-pages",
+];
+
+/// Whether `branch` is named as a deploy or publication target.
+pub(crate) fn deploy_branch(branch: &str) -> bool {
+    let lower = branch.to_ascii_lowercase();
+    DEPLOY_BRANCHES.contains(&lower.as_str())
+        || PROTECTED_BRANCH_PREFIXES
+            .iter()
+            .any(|p| lower.starts_with(p))
+        || lower.starts_with("deploy")
+}
+
 /// A Push match's remote and branch, the branch without a trailing `*`
 /// when it ends in `/*`; `None` when it is not one.
 fn push_pattern(pattern: &str) -> Option<(&str, &str, bool)> {
