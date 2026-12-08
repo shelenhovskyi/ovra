@@ -61,6 +61,9 @@ pub(super) struct Log {
     /// The person's reactions to its lines it has not heard of yet: the
     /// line, the emoji and the note (`docs/specs/reactions.md`).
     reacted: Vec<(u64, String, String)>,
+    /// The Claude account of the person's last message from the computer
+    /// (the box's choice); `None` for the project's.
+    account: Option<String>,
 }
 
 /// The Coordinator's one conversation of a project (ADR 0028).
@@ -304,6 +307,9 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
                 access
             };
             let account = if phone { None } else { account };
+            if !phone {
+                remember_account(core, &project, account.clone());
+            }
             let said = Said::You {
                 text: text.clone(),
                 context: context.clone(),
@@ -829,6 +835,30 @@ pub(super) fn kept(core: &Core, project: &ProjectId) -> Option<Kept> {
     let orchestration = core.orchestration_state();
     let state = orchestration.lock();
     state.coordinator.get(project).and_then(|l| l.kept.clone())
+}
+
+/// The Claude account the person's conversation with the Coordinator runs
+/// with (the box's choice, `coordinator.send`), for the Coordinator's own
+/// turns between messages: the project's default may be another account,
+/// signed out. `None` for the project's.
+pub(super) fn account(core: &Core, project: &ProjectId) -> Option<String> {
+    let orchestration = core.orchestration_state();
+    let state = orchestration.lock();
+    state
+        .coordinator
+        .get(project)
+        .and_then(|l| l.account.clone())
+}
+
+/// Keeps the account of the person's message for [`account`].
+fn remember_account(core: &Core, project: &ProjectId, account: Option<String>) {
+    let orchestration = core.orchestration_state();
+    let mut state = orchestration.lock();
+    let log = state.coordinator.entry(project.clone()).or_default();
+    if log.account != account {
+        log.account = account;
+        orchestration.save(&state);
+    }
 }
 
 /// Keeps (or with `None` forgets) the Coordinator's conversation of `project`.

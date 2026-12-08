@@ -1092,6 +1092,44 @@ async fn after_a_finished_task_the_coordinator_says_where_it_is_and_offers_next_
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn the_follow_up_runs_with_the_account_the_conversation_uses() {
+    let (core, agent) = core_with(Vec::new()).await;
+    let work = crate::test_path!("/home/me/.claude-work");
+    ok(
+        &core,
+        json!({"method": "agents.save_account", "params": {"account": {
+            "id": "", "name": "Work", "config_dir": work}}}),
+    )
+    .await;
+    let mut rx = core.subscribe();
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "Make the slides", "account": "account-1"}}),
+    )
+    .await;
+    next_report(&mut rx).await;
+    loop {
+        if let Some(Event::Coordinator(CoordinatorEvent::Message {
+            entry: Some(entry), ..
+        })) = Core::next_event(&mut rx).await
+            && matches!(entry.said, Said::Next { .. })
+        {
+            break;
+        }
+    }
+    let follow = agent.other.answered_once.lock().ok().and_then(|a| {
+        a.iter()
+            .find(|s| s.prompt.contains("Tasks you started just settled"))
+            .cloned()
+    });
+    assert_eq!(
+        follow.and_then(|s| s.config_dir),
+        Some(std::path::PathBuf::from(work))
+    );
+}
+
 /// What `core`'s task board asks the person and nobody answered yet.
 fn open_asks(core: &Core) -> Vec<String> {
     crate::orchestration::board::open_questions(core, &ProjectId("p1".into()))

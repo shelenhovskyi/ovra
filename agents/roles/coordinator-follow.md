@@ -20,8 +20,8 @@ one or two sentences on what changed since your last word, then, only if
 something needs the person, what they should do, one line each. Do not repeat
 Ovra's report word for word; say what it means for the work they asked for.
 
-Otherwise, when a task the person asked for just finished with a result
-and nothing else of theirs still works, say what now. In one or two
+Otherwise, when a task the person asked for just finished with a result,
+say what now, even while their other tasks work. In one or two
 sentences: what they got, checked against what they asked for (they asked
 for slides and got notes: say so, and offer the slides), what Ovra did with
 it (kept it after its check passed, or it waits for their Keep), and where

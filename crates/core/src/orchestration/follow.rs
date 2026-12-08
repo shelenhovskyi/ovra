@@ -82,20 +82,25 @@ async fn follow(core: &Core, project: &ProjectId, stops: tokio::sync::watch::Rec
         return;
     };
     let ctx = core.agents_ctx();
+    let account = coordinator::account(core, project);
     let said = tokio::select! {
         biased;
         () = answer::stopped(stops) => return,
         said = crate::agents::answer_once(
             &ctx,
             project,
-            None,
+            account.as_deref(),
             prompt,
             Default::default(),
             Box::new(|_| {}),
         ) => said,
     };
-    let Ok(said) = said else {
-        return;
+    let said = match said {
+        Ok(said) => said,
+        Err(error) => {
+            tracing::warn!(project = %project.0, error = %error.message, "the Coordinator's follow-up did not run");
+            return;
+        }
     };
     let said = said.trim();
     if let Some(named) = answer::resume_named(core, &labels, said) {

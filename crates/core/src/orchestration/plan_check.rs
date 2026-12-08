@@ -66,17 +66,22 @@ async fn check(
 ) {
     let prompt = prompt(asked, earlier, steps);
     let ctx = core.agents_ctx();
-    let Ok(said) = crate::agents::answer_once(
+    let account = coordinator::account(core, project);
+    let said = match crate::agents::answer_once(
         &ctx,
         project,
-        None,
+        account.as_deref(),
         prompt,
         Default::default(),
         Box::new(|_| {}),
     )
     .await
-    else {
-        return;
+    {
+        Ok(said) => said,
+        Err(error) => {
+            tracing::warn!(project = %project.0, error = %error.message, "the plan check did not run");
+            return;
+        }
     };
     let Some(said) = misses(&said) else { return };
     let note = format!(
