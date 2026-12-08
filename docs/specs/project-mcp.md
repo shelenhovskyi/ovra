@@ -72,6 +72,9 @@ keep one server or one tool off (claude-code#6915).
 - Ovra passes the pinned JSON itself (`--mcp-config`), still with
   `--strict-mcp-config`, so user-level servers from `~/.claude.json` stay
   out and nothing in `.mcp.json` loads that the person did not turn on.
+  A session that runs as the person drops the flag for claude.ai
+  connectors and names the rest in `deniedMcpServers` instead, to the
+  same effect (`docs/specs/claude-ai-reach.md`).
 - Needs the independent reviewer (agent-runtime launch arguments,
   netproxy allowlist).
 

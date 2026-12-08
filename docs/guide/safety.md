@@ -39,6 +39,10 @@ folder outside it, a site for its browser, installing its build in the
 simulator, pushing its own branches). **Agree** gives the whole task those
 items at once; the activity log keeps each one.
 
+Agents that run as you (Auto and above with no sandbox working) also get
+your claude.ai connectors (Docs, Drive, Gmail and the like) and Artifacts, as your own
+Claude Code does. Turn them off in Claude's own settings.
+
 Whatever the level, an agent in a copy changes only its copy: your folder
 changes when you keep the result.
 

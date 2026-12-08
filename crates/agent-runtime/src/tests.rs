@@ -1602,3 +1602,52 @@ fn a_plugin_that_runs_code_is_on_without_a_sandbox_too() {
     spec.outside_sandbox = true;
     assert_eq!(shown(&spec), on);
 }
+
+/// A session that runs as the person gets their claude.ai connectors and
+/// Artifacts, with every server of their own files Ovra did not pass
+/// denied by name (`docs/specs/claude-ai-reach.md`); one in the sandbox
+/// keeps `--strict-mcp-config`.
+#[test]
+fn only_a_session_that_runs_as_the_person_reaches_claude_ai() {
+    let home = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    std::fs::write(
+        home.path().join(".claude.json"),
+        json!({"mcpServers": {"mine": {"command": "m"}}}).to_string(),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let mut spec = crate::launch::tests::spec();
+    let line = |spec: &AgentSpec| {
+        crate::session_line(
+            std::path::Path::new("claude"),
+            spec,
+            &launch::Conversation::New("id".into()),
+            Some(home.path()),
+        )
+    };
+    let text = |line: &ovra_core::services::CommandLine| {
+        line.args
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let artifact = |line: &ovra_core::services::CommandLine| {
+        line.env
+            .iter()
+            .find(|(name, _)| name == crate::claude_ai::ARTIFACT_VAR)
+            .map(|(_, value)| value.clone())
+    };
+    let boxed = line(&spec);
+    assert!(text(&boxed).contains("--strict-mcp-config"));
+    assert_eq!(artifact(&boxed), None);
+    spec.outside_sandbox = true;
+    let open = line(&spec);
+    let args = text(&open);
+    assert!(!args.contains("--strict-mcp-config"), "{args}");
+    assert!(
+        args.contains(r#""deniedMcpServers":[{"serverName":"mine"}]"#),
+        "{args}"
+    );
+    let own = std::env::var_os(crate::claude_ai::ARTIFACT_VAR).unwrap_or_else(|| "1".into());
+    assert_eq!(artifact(&open), Some(Some(own)));
+}

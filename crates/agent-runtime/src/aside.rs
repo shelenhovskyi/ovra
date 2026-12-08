@@ -271,7 +271,18 @@ async fn spawn(
     detect::check_version(&executable)
         .await
         .map_err(|problem| ProtocolError::new(ErrorCode::Unavailable, problem.to_string()))?;
+    // Only a turn that acts goes without `--strict-mcp-config`
+    // (`crate::converse`): it gets Artifacts too.
+    let opened = !args.iter().any(|a| a == "--strict-mcp-config");
     let line = launch::line(&executable, args, &spec.cwd, spec.config_dir.as_deref());
+    let line = if opened {
+        crate::claude_ai::with_artifacts(
+            line,
+            std::env::var_os(crate::claude_ai::ARTIFACT_VAR).as_deref(),
+        )
+    } else {
+        line
+    };
     let (line, _) = crate::contained(&*sandbox, &spec, line).map_err(failed)?;
     let mut child = launch::spawnable(&line)
         .stdin(Stdio::piped())

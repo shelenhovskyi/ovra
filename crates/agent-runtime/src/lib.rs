@@ -5,6 +5,7 @@
 //! `ovra_core::fakes::ScriptedAgent`.
 
 mod aside;
+mod claude_ai;
 mod claude_lists;
 mod cloud;
 mod contain;
@@ -396,11 +397,16 @@ impl AgentRuntime for ClaudeCli {
         let acting = aside::acts(&spec);
         let args = aside::kept_args(spec.level, spec.resume.as_deref(), acting);
         // One that acts gets the servers the core passed: the project's that
-        // are on and the person's own (`docs/specs/coordinator-acts.md`).
-        let args = if acting {
-            launch::with_servers(args, &spec)
-        } else {
-            args
+        // are on and the person's own (`docs/specs/coordinator-acts.md`),
+        // and, where it runs as the person, their claude.ai connectors and
+        // Artifacts (`docs/specs/claude-ai-reach.md`).
+        let args = match acting {
+            true if claude_ai::reaches(&spec) => claude_ai::opened(
+                launch::with_servers(args, &spec),
+                &claude_ai_local(&spec, detect::Env::current().home.as_deref()),
+            ),
+            true => launch::with_servers(args, &spec),
+            false => args,
         };
         Box::pin(aside::run_kept(
             executable,
@@ -528,31 +534,12 @@ async fn session(
         Ok(executable) => executable,
         Err(message) => return failed(message),
     };
-    let line = launch::line(
+    let line = session_line(
         &executable,
-        launch::with_servers(
-            launch::with_mode(
-                launch::args(
-                    &conversation,
-                    spec.trusted,
-                    spec.tools,
-                    spec.mode == ovra_core::protocol::agents::SessionMode::Research,
-                    !spec.no_web,
-                    spec.level,
-                ),
-                &spec,
-            ),
-            &spec,
-        )
-        .into_iter()
-        .chain(launch::add_dirs(&spec.add_dirs))
-        .chain(launch::helper_args(spec.helpers))
-        .chain(plugin_settings(&spec))
-        .collect(),
-        &spec.cwd,
-        spec.config_dir.as_deref(),
+        &spec,
+        &conversation,
+        detect::Env::current().home.as_deref(),
     );
-    let line = launch::with_helper_env(line, spec.helpers);
     // A session no sandbox contains gets a temporary folder of its own
     // (`TMPDIR`), removed when it exits; full access lets it work there
     // unasked (ADR 0019).
@@ -647,6 +634,64 @@ async fn session(
             failed(format!("claude did not exit cleanly: {e}"))
         }
     }
+}
+
+/// The command line of `spec`'s session in `conversation`, before a
+/// sandbox wraps it; `home` is the person's home folder.
+fn session_line(
+    executable: &std::path::Path,
+    spec: &AgentSpec,
+    conversation: &launch::Conversation,
+    home: Option<&std::path::Path>,
+) -> CommandLine {
+    let args: Vec<std::ffi::OsString> = launch::with_servers(
+        launch::with_mode(
+            launch::args(
+                conversation,
+                spec.trusted,
+                spec.tools,
+                spec.mode == ovra_core::protocol::agents::SessionMode::Research,
+                !spec.no_web,
+                spec.level,
+            ),
+            spec,
+        ),
+        spec,
+    )
+    .into_iter()
+    .chain(launch::add_dirs(&spec.add_dirs))
+    .chain(launch::helper_args(spec.helpers))
+    .chain(plugin_settings(spec))
+    .collect();
+    let reaches = claude_ai::reaches(spec);
+    let args = if reaches {
+        claude_ai::opened(args, &claude_ai_local(spec, home))
+    } else {
+        args
+    };
+    let line = launch::line(executable, args, &spec.cwd, spec.config_dir.as_deref());
+    let line = launch::with_helper_env(line, spec.helpers);
+    if reaches {
+        claude_ai::with_artifacts(line, std::env::var_os(claude_ai::ARTIFACT_VAR).as_deref())
+    } else {
+        line
+    }
+}
+
+/// The servers of the person's own files Claude could load for `spec`'s
+/// session: [`claude_ai::local_names`] and the servers of the account's
+/// plugins, which Ovra does not turn on yet (`docs/specs/plugins.md`).
+fn claude_ai_local(spec: &AgentSpec, home: Option<&std::path::Path>) -> Vec<String> {
+    let state = own_servers::state_file(spec.config_dir.as_deref(), home);
+    let mut names = claude_ai::local_names(state.as_deref(), &spec.cwd);
+    let account = spec
+        .config_dir
+        .clone()
+        .or_else(|| home.map(|h| h.join(claude_lists::CLAUDE_LISTS.home_dir)));
+    if let Some(account) = account {
+        names.extend(claude_ai::plugin_names(&plugins::installed(&account)));
+    }
+    names
 }
 
 /// `--settings` with the plugins turned off or on here

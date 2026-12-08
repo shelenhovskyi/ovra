@@ -84,6 +84,11 @@ the CLI directly, without the SDK:
     then `user,project,local`. A cloned repository's `.claude/` hooks and
     settings never run before that.
   - `--strict-mcp-config` with the MCP servers Ovra passes.
+    Amended 2026-12-08 (`docs/specs/claude-ai-reach.md`): a session that
+    runs as the person, outside any sandbox, goes without it so it gets the
+    person's claude.ai connectors and Artifacts (`CLAUDE_CODE_ARTIFACT=1`);
+    `deniedMcpServers` in `--settings` keeps every local server Ovra did not
+    pass out.
   - `--permission-prompt-tool stdio`: approvals go to the core, which applies
     project policies and asks the person through the approval UI. A
     `PreToolUse` hook enforces the policies that must also hold in modes

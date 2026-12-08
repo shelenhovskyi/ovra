@@ -253,7 +253,8 @@ pub(crate) fn session_args(
         } else {
             "user"
         },
-        // Only the MCP servers Ovra passes.
+        // Only the MCP servers Ovra passes; a session that runs as the
+        // person goes without it (`crate::claude_ai`).
         "--strict-mcp-config",
         "--mcp-config",
         if ide.is_some() {
