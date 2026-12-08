@@ -648,7 +648,7 @@ async fn ovra_tools_are_decided_by_role_without_asking() {
         denied.message.as_deref(),
         Some(
             "the task already runs 1 workers, the most its pace allows; wait for one to \
-             finish or stop one"
+             finish or stop one; one you stop goes on later with send_message"
         )
     );
     // Workers and coordinators may show files inside their project only.
@@ -4890,6 +4890,7 @@ mod phone;
 mod prompt_budget;
 mod reactions;
 mod ready;
+mod rework;
 mod settle;
 
 /// A file change by `session` in its worktree, as the runtime maps one.

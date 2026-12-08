@@ -248,6 +248,7 @@ pub(crate) async fn call(
                 context,
             };
             let asked = (!level.is_default()).then_some((level, why));
+            core.spawn_check(caller, &name, &files).map_err(failed)?;
             let worker = core
                 .spawn_agent_at(
                     caller,

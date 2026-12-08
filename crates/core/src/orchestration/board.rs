@@ -2105,6 +2105,59 @@ fn overlaps(
     found
 }
 
+/// A worker of `task` other than `worker` that holds a file `paths` meets
+/// and can go on with it, with that file: it claimed, changed or had kept
+/// the file, its work was not discarded, and it works, waits between turns,
+/// failed or was stopped by its lead, not by the person; its copy is not
+/// removed. Its session has the file read already (owner, 2026-12-08).
+pub(super) fn holder(
+    core: &Core,
+    task: &tasks::Entry,
+    worker: &str,
+    paths: &[String],
+) -> Option<(String, String)> {
+    let entries = entries_of(core, &task.id);
+    let mut budget = MATCH_BUDGET;
+    for other in task.workers.iter().filter(|w| w.name != worker) {
+        let session = &other.session;
+        if task.cleaned.contains(session) || !goes_on(core, task, session) {
+            continue;
+        }
+        let mut theirs = claims(&entries, &other.name);
+        let changed = core
+            .orchestration_state()
+            .lock()
+            .changed
+            .get(session)
+            .cloned();
+        theirs.extend(changed.into_iter().flatten());
+        theirs.extend(super::review::kept_files(core, session));
+        for path in theirs {
+            if paths.iter().any(|p| meets(p, &path, &mut budget)) {
+                return Some((other.name.clone(), path));
+            }
+        }
+    }
+    None
+}
+
+/// Whether `session`, a worker of `task`, can take its lead's next message:
+/// it has not ended, or it failed, or its lead stopped it; and its work
+/// was not discarded.
+fn goes_on(core: &Core, task: &tasks::Entry, session: &SessionId) -> bool {
+    let Ok(status) = core.sessions().find(session, |s| s.status().clone()) else {
+        return false;
+    };
+    let can = match status {
+        AgentStatus::Failed { .. } => true,
+        AgentStatus::Stopped => task.lead_stopped.contains(session),
+        status => !status.is_ended(),
+    };
+    let discarded =
+        super::review::of_session(core, session).is_some_and(|e| e.state == ReviewState::Rejected);
+    can && !discarded
+}
+
 /// Other active workers' claims that `changed` (files `worker` changed)
 /// fall under: (worker, the changed files), each worker once.
 pub(super) fn claimed(

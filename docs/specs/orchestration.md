@@ -73,6 +73,15 @@ and a tool that gives agents more reach needs the owner. Who may call what:
 - Calls to Ovra's own tools come through `can_use_tool` like any other tool.
   The core allows them without asking when the caller's role permits the
   tool and the task's limits hold; otherwise it denies with the reason.
+- Rework goes to the worker that did the work (owner, 2026-12-08): it
+  keeps what it read in its own session and copy, where a new worker
+  reads everything again and rewrites it. `send_message` goes on with a
+  worker that finished, failed or that its lead stopped with
+  `stop_agent` (to free a place); one the person stopped stays stopped.
+  `spawn_agent` is refused, before anything is set up, when its `files`
+  meet files another worker of the task claimed, changed or had kept, and
+  that worker can still go on (not discarded, not stopped by the person,
+  its copy not removed); the refusal names the worker to message.
 
 Transport: in-process MCP over the same stream-json pipe. The runtime adds
 `--mcp-config {"mcpServers":{"ovra":{"type":"sdk","name":"ovra"}}}`; the CLI

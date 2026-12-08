@@ -86,6 +86,11 @@ pub(super) struct Entry {
     /// task ended.
     #[serde(default)]
     pub(super) cleaned: Vec<SessionId>,
+    /// Workers the lead itself stopped (`stop_agent`): the lead may go on
+    /// with them, as with its other parts; one the person stopped stays
+    /// stopped.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) lead_stopped: Vec<SessionId>,
     /// Someone stopped the coordinator; only then are worktrees removed.
     #[serde(default)]
     pub(super) ended: bool,
@@ -517,6 +522,7 @@ async fn start(
             starting: Vec::new(),
             stop_asked: false,
             cleaned: Vec::new(),
+            lead_stopped: Vec::new(),
             ended: false,
             prep: Vec::new(),
             solo: false,
@@ -799,6 +805,7 @@ pub(crate) async fn start_solo(
             }],
             stop_asked: false,
             cleaned: Vec::new(),
+            lead_stopped: Vec::new(),
             ended: false,
             prep: Vec::new(),
             solo: true,
@@ -1240,7 +1247,7 @@ pub(super) fn spawn_blocked(
     if places.held && running >= usize::try_from(max).unwrap_or(usize::MAX) {
         return Some(format!(
             "the task already runs {max} workers, the most its pace allows; wait for one \
-             to finish or stop one"
+             to finish or stop one; one you stop goes on later with send_message"
         ));
     }
     if let Some(budget) = entry.limits.budget_micro_usd {

@@ -1089,16 +1089,51 @@ fn again(core: &Core, session: &SessionId, access: AccessLevel) -> Option<Again>
     })
 }
 
-/// The lead stops its part `worker` with `stop_agent`.
+/// The lead stops its part `worker` with `stop_agent`: no news to the lead,
+/// and its to go on with later (`send_message`), as a stop is no end.
 pub(super) fn stopped_by_lead(core: &Core, worker: &SessionId) {
     let lead = &core.orchestration_state().lead;
     lead.with(|i| i.stopped.insert(worker.clone()));
+    set_lead_stopped(core, worker, true);
 }
 
-/// Whether the part `worker` that stopped was stopped by its lead; asks once.
+/// Whether the part `worker` that stopped was stopped by its lead; asks
+/// once. A stop anyone else made is the person's: only they go on with it.
 pub(super) fn take_stopped_by_lead(core: &Core, worker: &SessionId) -> bool {
     let lead = &core.orchestration_state().lead;
-    lead.with(|i| i.stopped.remove(worker))
+    let by_lead = lead.with(|i| i.stopped.remove(worker));
+    if !by_lead {
+        set_lead_stopped(core, worker, false);
+    }
+    by_lead
+}
+
+/// Whether the lead stopped its part `worker` itself, and nobody stopped
+/// it since: the lead may go on with it.
+pub(super) fn lead_stopped(core: &Core, worker: &SessionId) -> bool {
+    core.orchestration_state()
+        .lock()
+        .tasks
+        .iter()
+        .any(|t| t.lead_stopped.contains(worker))
+}
+
+fn set_lead_stopped(core: &Core, worker: &SessionId, stopped: bool) {
+    let state = core.orchestration_state();
+    let mut guard = state.lock();
+    let Some(task) = guard.tasks.iter_mut().find(|t| t.has_session(worker)) else {
+        return;
+    };
+    let had = task.lead_stopped.contains(worker);
+    if stopped == had {
+        return;
+    }
+    if stopped {
+        task.lead_stopped.push(worker.clone());
+    } else {
+        task.lead_stopped.retain(|s| s != worker);
+    }
+    state.save(&guard);
 }
 
 /// The part `worker` ended a turn without asking for review, and its lead

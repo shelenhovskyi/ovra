@@ -7,7 +7,7 @@ expression: tools
     "_meta": {
       "anthropic/alwaysLoad": true
     },
-    "description": "Start a worker on a subtask in its own git worktree, made from a snapshot of the main checkout (unfinished work included). Returns at once; follow it with read_output.",
+    "description": "Start a worker on a subtask in its own git worktree, made from a snapshot of the main checkout (unfinished work included). Returns at once; follow it with read_output. Rework of a worker's files goes to that worker with send_message: Ovra refuses a new worker for files another one holds.",
     "group": "lead",
     "inputSchema": {
       "additionalProperties": false,
@@ -159,7 +159,7 @@ expression: tools
     "_meta": {
       "anthropic/alwaysLoad": true
     },
-    "description": "Send the next message to a worker, e.g. an answer or a correction. The worker continues in the same session.",
+    "description": "Send the next message to a worker, e.g. an answer, a correction or rework of its files. The worker goes on in its own session and copy with all it read, also after it finished or you stopped it.",
     "group": "lead",
     "inputSchema": {
       "additionalProperties": false,
@@ -489,7 +489,7 @@ expression: tools
     "name": "set_steps"
   },
   {
-    "description": "Stop a worker. Its worktree and transcript are kept for review.",
+    "description": "Stop a worker. Its worktree and transcript are kept for review; send_message goes on with it later.",
     "group": "lead",
     "inputSchema": {
       "additionalProperties": false,

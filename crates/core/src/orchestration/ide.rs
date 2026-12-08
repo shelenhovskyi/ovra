@@ -145,6 +145,29 @@ impl Core {
         .await
     }
 
+    /// Refuses a new worker for `files` (its `spawn_agent` claim) that
+    /// another worker of the caller's task already holds and can go on
+    /// with: that one has the files read, and a new one would read them all
+    /// again and rewrite them (owner, 2026-12-08). Before any is set up.
+    pub fn spawn_check(&self, caller: &ToolCaller, name: &str, files: &[String]) -> Result<()> {
+        coordinator(caller)?;
+        if files.is_empty() {
+            return Ok(());
+        }
+        let task = tasks::of_coordinator(self, &caller.session)?;
+        let Some((holder, path)) = super::board::holder(self, &task, name, files) else {
+            return Ok(());
+        };
+        Err(ProtocolError::new(
+            ErrorCode::Conflict,
+            format!(
+                "worker {holder} already holds {path} and has read what it did there; \
+                 give it this work with send_message: it goes on in its own session and \
+                 copy. Start a new worker only for files no worker holds."
+            ),
+        ))
+    }
+
     /// `list_agents`: the caller's workers, oldest first.
     pub async fn list_agents(&self, caller: &ToolCaller) -> Result<Vec<WorkerState>> {
         coordinator(caller)?;
@@ -202,9 +225,10 @@ impl Core {
         Ok(window(&transcript, query))
     }
 
-    /// `send_message`: the running worker's next message. An ended worker
-    /// stays ended: resuming one, perhaps one the person stopped, is the
-    /// person's choice, not the coordinator's.
+    /// `send_message`: the worker's next message, in its own session: it
+    /// goes on with all it read and did. One that failed, or that the lead
+    /// stopped itself, goes on with it too; one the person stopped stays
+    /// stopped: resuming it is the person's choice, not the lead's.
     pub async fn send_message(
         &self,
         caller: &ToolCaller,
@@ -224,10 +248,15 @@ impl Core {
         }
         // A worker that failed goes on with the message, as the person's
         // Resume would: the coordinator leads the task (`docs/vision.md`).
-        // One someone stopped stays stopped.
-        if matches!(status, Some(AgentStatus::Failed { .. }))
-            && !super::tasks::stopped(self, &caller.session)
-        {
+        // So does one the lead stopped itself: its stop is no end, and a new
+        // worker would read everything again (owner, 2026-12-08). One the
+        // person stopped stays stopped.
+        let goes_on = match status {
+            Some(AgentStatus::Failed { .. }) => true,
+            Some(AgentStatus::Stopped) => super::lead::lead_stopped(self, &session),
+            _ => false,
+        };
+        if goes_on && !super::tasks::stopped(self, &caller.session) {
             return agents::resume(&self.agents_ctx(), session, parts)
                 .await
                 .map(drop);
@@ -339,8 +368,19 @@ impl Core {
     /// `stop_agent`: stops a worker; its worktree and review stay.
     pub fn stop_agent(&self, caller: &ToolCaller, agent: &SessionId) -> Result<()> {
         let worker = self.worker_of(caller, agent)?;
-        super::lead::stopped_by_lead(self, &worker.session);
-        agents::stop(&self.agents_ctx(), worker.session)
+        // Only a stop of its own is the lead's to go on with: one that
+        // ended already stays as it ended.
+        let ended = self
+            .sessions()
+            .find(&worker.session, |s| s.status().is_ended())?;
+        if !ended {
+            super::lead::stopped_by_lead(self, &worker.session);
+        }
+        let stopped = agents::stop(&self.agents_ctx(), worker.session.clone());
+        if stopped.is_err() && !ended {
+            super::lead::take_stopped_by_lead(self, &worker.session);
+        }
+        stopped
     }
 
     /// `request_review`: puts a worker's work in the inbox with `summary`.
