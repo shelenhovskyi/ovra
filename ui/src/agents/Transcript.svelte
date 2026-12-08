@@ -32,7 +32,7 @@ import ReplyPoint from "./ReplyPoint.svelte";
 import SentAt from "./SentAt.svelte";
 import SentText from "./SentText.svelte";
 import { cardAnswersOnly } from "./sections";
-import { allSeen, type Seen, seenIn, seenKey, shotName } from "./seen";
+import { allSeen, type Seen, seenIn, seenKey, shotName, shownIn } from "./seen";
 import { SpokenQueue } from "./spoken-queue.svelte";
 import { isBusy } from "./status";
 import {
@@ -288,6 +288,24 @@ const shown = $derived.by(() => {
   );
   previous = keepSame(previous, next);
   return bursts ? joinBursts(previous) : previous;
+});
+
+/**
+ * The pictures the agent showed the person on purpose (`show_image`), drawn
+ * under the answer that follows their steps, with its captions, rather than
+ * on the steps' line above it (owner, 2026-12-08): by the answer's index.
+ */
+const shownWith = $derived.by(() => {
+  const out = new Map<number, (Seen & { kind: "shot"; caption: string })[]>();
+  if (!shot) return out;
+  shown.forEach((entry, i) => {
+    if (entry.kind !== "burst" && entry.kind !== "steps") return;
+    const next = shown[i + 1];
+    if (next?.kind !== "message" || next.message.kind !== "assistant_text" || next.message.parent) return;
+    const pictures = shownIn(entry.steps);
+    if (pictures.length > 0) out.set(i + 1, pictures);
+  });
+  return out;
 });
 
 /** Every picture and video the agent looked at in this conversation, in order, each once: what ← and → page through. */
@@ -747,13 +765,14 @@ const PICK_CHARS = 60;
   {/each}
 {/snippet}
 
-{#snippet burst(entry: Burst, turn: number, current: boolean)}
+{#snippet burst(entry: Burst, turn: number, current: boolean, answered: boolean)}
   {@const meta = foldMeta(entry.steps)}
   {@const runs = stepRuns(entry.steps)}
   {@const hide = runs.length > LATEST + 1 ? runs.length - LATEST : 0}
   {@const before = stepsIn(runs.slice(0, hide))}
   {@const beforeSeen = hide > 0 && shot ? seenIn(runs.slice(0, hide).flatMap((r) => (r.kind === "step" ? [r.step] : r.steps))).filter((i): i is Seen & { kind: "shot" } => i.kind === "shot") : []}
-  {@const seen = seenIn(entry.steps).filter((item) => item.kind === "video" || shot)}
+  <!-- What it showed the person on purpose goes under its answer, when one follows (shownWith). -->
+  {@const seen = seenIn(entry.steps).filter((item) => (item.kind === "video" || shot) && !(answered && item.kind === "shot" && item.caption))}
   <li class="steps" class:undone={isUndone(turn)}>
     <details class="group burst" data-testid="burst" open={current} ontoggle={keepLineInView}>
       <summary
@@ -857,7 +876,7 @@ const PICK_CHARS = 60;
     {#if entry.kind === "steps" && entry.steps.length === 1 && entry.steps[0]}
       <li class="steps" class:undone={isUndone(turn)}>{@render card(entry.steps[0])}</li>
     {:else if entry.kind === "burst"}
-      {@render burst(entry, turn, i === openBurst)}
+      {@render burst(entry, turn, i === openBurst, shownWith.has(i + 1))}
     {:else if entry.kind === "steps"}
       <li class="steps" class:undone={isUndone(turn)}>
         <details class="group">
@@ -984,6 +1003,23 @@ const PICK_CHARS = 60;
             settled={settled || message !== latestAnswer}
             onreply={sub || !onreply ? undefined : replyTo}
           />
+          {@const pictures = shownWith.get(i)}
+          {#if pictures}
+            <!-- What it showed you, under what it says of it: one height, side by side, each with its caption. -->
+            <ul class="shown" aria-label="Pictures {agent} showed you" data-testid="shown-pictures">
+              {#each pictures as item (item.id)}
+                {#await shot?.(item.id) then src}
+                  {#if src}
+                    <li>
+                      <button type="button" class="shown-picture" aria-label="Look at {item.caption}" onclick={() => lookAt(item)}
+                        ><img {src} alt={item.caption} /><span class="caption">{item.caption}</span></button
+                      >
+                    </li>
+                  {/if}
+                {:catch}{/await}
+              {/each}
+            </ul>
+          {/if}
           {#if !sub}
             <Reactions
               reactions={reactionsOf(message)}
@@ -1517,6 +1553,48 @@ const PICK_CHARS = 60;
   .burst[open] + .seen,
   .seen:not(:has(li)) {
     display: none;
+  }
+  /* Pictures it showed you, under its answer: one height, each keeps its shape, its caption under it. */
+  .shown {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--sp-3);
+    margin: var(--sp-3) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .shown-picture {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    max-width: 100%;
+    padding: 0;
+    color: var(--text-2);
+    font: inherit;
+    font-size: var(--fs-ui-sm);
+    text-align: start;
+    background: none;
+    border: 0;
+    cursor: zoom-in;
+  }
+  .shown-picture img {
+    display: block;
+    height: 16rem;
+    width: auto;
+    max-width: 100%;
+    object-fit: contain;
+    border: 1px solid var(--separator);
+    border-radius: var(--r-control);
+  }
+  .shown-picture:hover img {
+    border-color: var(--text-3);
+  }
+  .shown-picture:hover {
+    color: var(--text);
+  }
+  .shown-picture .caption {
+    max-width: 16rem;
   }
   .thumb {
     display: flex;

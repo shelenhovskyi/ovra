@@ -1221,3 +1221,38 @@ it("says when each message came or was sent, under it, and gives each answer its
   expect(document.querySelectorAll("[data-testid=message-bar]")).toHaveLength(2);
   expect(document.querySelectorAll("[data-testid=reply-message]")).toHaveLength(2);
 });
+
+it("draws the pictures the agent showed you under its answer, with their captions, not on the steps' line", async () => {
+  const show = (id: string, caption: string, n: number): AgentMessage[] => {
+    const input = { path: `shots/${id}.png`, caption };
+    return [
+      { kind: "tool_use", id, name: "mcp__ovra__show_image", input, call: claudeCall("mcp__ovra__show_image", input) },
+      { kind: "tool_result", tool_use_id: id, output: `{"shot":${n}}`, is_error: false },
+    ];
+  };
+  const file_path = "/tmp/look.png";
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [
+        { kind: "tool_use", id: "r", name: "Read", input: { file_path }, call: claudeCall("Read", { file_path }) },
+        { kind: "tool_result", tool_use_id: "r", output: '{"shot":1}', is_error: false },
+        ...show("a", "Before", 2),
+        ...show("b", "After", 3),
+        { kind: "assistant_text", text: "The loader looks as before." },
+      ],
+      bursts: true,
+      shot: (id: number) => Promise.resolve(`data:image/png;base64,${id}AA`),
+    },
+  });
+  flushSync();
+  await vi.waitFor(() => expect(document.querySelectorAll("[data-testid=shown-pictures] img")).toHaveLength(2));
+  const shown = document.querySelector("[data-testid=shown-pictures]");
+  expect(shown?.closest("li.assistant_text")).not.toBeNull();
+  expect([...(shown?.querySelectorAll(".caption") ?? [])].map((c) => c.textContent)).toEqual(["Before", "After"]);
+  // The steps' line keeps only what it looked at.
+  await vi.waitFor(() => expect(document.querySelectorAll("[data-testid=burst-seen] img")).toHaveLength(1));
+  shown?.querySelector<HTMLButtonElement>("[aria-label='Look at After']")?.click();
+  expect([peeking.list.map((p) => p.path), peeking.at]).toEqual([["look.png", "Before", "After"], 2]);
+  peeking.close();
+});

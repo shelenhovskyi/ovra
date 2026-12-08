@@ -6,7 +6,20 @@
 import type { Step } from "./steps";
 import { shotIds } from "./tool-results";
 
-export type Seen = { kind: "shot"; id: number; name: string } | { kind: "video"; path: string };
+/** `caption`: a picture the agent showed the person (`show_image`), in its words. */
+export type Seen = { kind: "shot"; id: number; name: string; caption?: string } | { kind: "video"; path: string };
+
+/** The caption of a picture the agent showed the person on purpose (`show_image`); none for one it only looked at. */
+function captionOf(step: Step): string | undefined {
+  if (!step.use?.name.endsWith("show_image")) return undefined;
+  const caption = (step.use.input as { caption?: unknown } | null)?.caption;
+  return typeof caption === "string" && caption.trim() ? caption.trim() : undefined;
+}
+
+/** The pictures the agent showed the person on purpose in `steps`, in order: they go with its next answer. */
+export function shownIn(steps: Step[]): (Seen & { kind: "shot"; caption: string })[] {
+  return allSeen(steps).filter((s): s is Seen & { kind: "shot"; caption: string } => s.kind === "shot" && !!s.caption);
+}
 
 /** The most shown on one line; the newest stay. */
 export const MAX_SEEN = 8;
@@ -76,7 +89,8 @@ export function allSeen(steps: Step[]): Seen[] {
     for (const id of shotIds(step.use.name, step.result.output)) {
       if (known.has(`shot ${id}`)) continue;
       known.add(`shot ${id}`);
-      out.push({ kind: "shot", id, name: shotName(step) });
+      const caption = captionOf(step);
+      out.push({ kind: "shot", id, name: caption ?? shotName(step), ...(caption ? { caption } : {}) });
     }
     for (const path of videos(step)) {
       if (known.has(`video ${path}`)) continue;
