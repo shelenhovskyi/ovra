@@ -1,11 +1,20 @@
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, beforeAll, expect, it } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
 import { claudeCall } from "../approvals/claude-calls";
 import type { AgentMessage } from "../lib/protocol";
 import { Workspace } from "../shell/workspace.svelte";
+import { resetTaskReplies } from "./open-task.svelte";
 import TestHost from "./TestHost.svelte";
+
+// Reply drafts are kept for the whole window; files that ran before this one
+// in the same worker (a `just gate` subset orders them differently) may have
+// left one in a task's box.
+beforeAll(() => {
+  localStorage.removeItem("ovra.task.drafts");
+  resetTaskReplies();
+});
 
 let app: Record<string, unknown> | null = null;
 
