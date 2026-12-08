@@ -358,8 +358,18 @@ async fn from_auto_up_the_task_s_own_branch_goes_out_unasked() {
     f.wt.put(dir(), "d.rs", "four\n");
     let (request, _) = answered(&f, None, "deny").await;
     assert_eq!(request.title.as_deref(), Some("Push to origin/ovra/t1/w"));
-    // main, which no rule names, goes out at Auto.
+    // main, which no rule names, asks of an agent without Claude's auto
+    // mode and goes out at Auto in it.
     f.wt.put(dir(), "c.rs", "m\n");
+    let (request, _) = answered(&f, Some("main"), "deny").await;
+    assert_eq!(request.title.as_deref(), Some("Push to origin/main"));
+    let part = crate::agents::AgentHost::new(
+        crate::protocol::agents::SessionId("s2".into()),
+        ProjectId("p1".into()),
+        f.core.inner_sessions(),
+        f.core.sink(),
+    );
+    part.auto_mode(true);
     let worker = caller(ToolRole::Worker);
     let pushed = f.core.push_work(&worker, args(Some("main"))).await;
     assert!(pushed.is_ok(), "{pushed:?}");

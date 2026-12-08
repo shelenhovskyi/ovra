@@ -555,8 +555,8 @@ async fn the_hook_asks_about_what_the_projects_policy_asks_about() {
 }
 
 /// The agent's first line says whether Claude's auto mode decides its
-/// calls; in it the hook lets through only what the classifier decides
-/// (ADR 0032).
+/// calls; in it the hook lets through only what the classifier decides,
+/// not a change to Ovra's own rules (ADR 0032).
 #[tokio::test]
 async fn the_init_line_says_whether_claudes_auto_mode_decides() {
     let runtime = Arc::new(Replay {
@@ -569,13 +569,13 @@ async fn the_init_line_says_whether_claudes_auto_mode_decides() {
                 "\n",
                 r#"{"cli":{"type":"system","subtype":"init","session_id":"x","permissionMode":"auto"}}"#,
                 "\n",
-                r#"{"cli":{"type":"control_request","request_id":"h1","request":{"subtype":"hook_callback","callback_id":"ovra_policy","input":{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"/home/me/.ssh/id_rsa"},"tool_use_id":"toolu_01"}}}}"#,
+                r#"{"cli":{"type":"control_request","request_id":"h1","request":{"subtype":"hook_callback","callback_id":"ovra_policy","input":{"hook_event_name":"PreToolUse","tool_name":"Edit","tool_input":{"file_path":".ovra/servers.json"},"tool_use_id":"toolu_01"}}}}"#,
                 "\n",
                 r#"{"ovra":{"response":{"request_id":"h1","response":{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"Ovra decides this call (ADR 0032)."}},"subtype":"success"},"type":"control_response"}}"#,
                 "\n",
                 r#"{"cli":{"type":"system","subtype":"init","session_id":"x","permissionMode":"default"}}"#,
                 "\n",
-                r#"{"cli":{"type":"control_request","request_id":"h2","request":{"subtype":"hook_callback","callback_id":"ovra_policy","input":{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"/home/me/.ssh/id_rsa"},"tool_use_id":"toolu_02"}}}}"#,
+                r#"{"cli":{"type":"control_request","request_id":"h2","request":{"subtype":"hook_callback","callback_id":"ovra_policy","input":{"hook_event_name":"PreToolUse","tool_name":"Edit","tool_input":{"file_path":".ovra/servers.json"},"tool_use_id":"toolu_02"}}}}"#,
                 "\n",
                 r#"{"ovra":{"response":{"request_id":"h2","response":{},"subtype":"success"},"type":"control_response"}}"#,
                 "\n",

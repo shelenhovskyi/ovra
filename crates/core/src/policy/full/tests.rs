@@ -1353,7 +1353,12 @@ fn what_a_substitution_prints_may_name_a_protected_path() {
 #[cfg(unix)]
 #[test]
 fn in_auto_mode_only_ovras_own_and_folder_rules_stay_ovras_to_ask() {
-    let policy = Policy::default();
+    use crate::policy::folders::READ_FOLDER;
+    // Read, ask before writing.
+    let policy = Policy {
+        rules: vec![folder(READ_FOLDER, "/srv/shared", PolicyAction::Auto)],
+        ..Policy::default()
+    };
     let guard = Guard {
         policy: &policy,
         data_dir: Some(Path::new("/data/ovra")),
@@ -1387,20 +1392,24 @@ fn in_auto_mode_only_ovras_own_and_folder_rules_stay_ovras_to_ask() {
     ] {
         assert!(!ovras(tool, path), "{tool} {path}");
     }
-    // Ovra's own rules and data, and other tasks' copies.
+    // Ovra's own rules and data, other tasks' copies and the person's
+    // folder rules, a key file or settings among them.
     for (tool, path) in [
         ("Edit", ".ovra/servers.json"),
+        ("Edit", ".OVRA/servers.json"),
         ("Edit", ".worktreeinclude"),
         ("Edit", ".ovra-copies/t1/a/src/x.rs"),
+        ("Read", "/w/.ovra-copies/t1/other/.env"),
+        ("Edit", ".ovra-copies/t1/other/credentials.json"),
         ("Read", "/data/ovra/policies.json"),
         ("Edit", "/data/ovra/policies.json"),
-        ("Read", "~/Library/x"),
+        ("Read", "/data/ovra/secrets.json"),
+        ("Read", "~/Library/x/.env"),
+        ("Edit", "/srv/shared/.env"),
+        ("Edit", "/srv/shared/.envrc"),
+        ("Edit", "/srv/shared/.git/hooks/pre-commit"),
+        ("Edit", "/srv/shared/CLAUDE.md"),
     ] {
-        let call = crate::fakes::tool(tool, json!({ "file_path": path })).call;
-        if super::asks(&guard, tool, &call, Path::new(WORK)).is_some() {
-            assert!(ovras(tool, path), "{tool} {path}");
-        }
+        assert!(ovras(tool, path), "{tool} {path}");
     }
-    assert!(ovras("Edit", ".ovra/servers.json"));
-    assert!(ovras("Read", "/data/ovra/policies.json"));
 }

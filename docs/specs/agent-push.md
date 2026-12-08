@@ -93,7 +93,8 @@ decides its pushes; only the level and the agreement below do not.
   branch. A project's `ask` or `deny` rule still decides first; a remote
   machine still asks; Bypass already asked nothing.
 
-- **At Auto** (owner, 2026-12-08; ADR 0032 amendment) a push goes to any
+- **At Auto, for Claude in its auto mode** (owner, 2026-12-08; ADR 0032
+  amendment) a push goes to any
   branch of the repository without asking, the default branch too, as
   Claude Code's auto mode pushes (activity log: "Auto level"). A branch
   named as a deploy target still asks (`production`, `prod`, `stable`,

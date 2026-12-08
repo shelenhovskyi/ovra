@@ -204,9 +204,49 @@ async fn an_agents_clean_up_removes_a_stopped_copy_whose_work_is_in_the_project(
     copies(&f.core, "orchestration.clean_up").await;
     assert!(removed(&f).is_empty());
 
+    // Below Auto the person cleans up.
     let asker = caller(&runs.session.0, ToolRole::Worker);
+    let low = json!({"method": "agents.set_access", "params": {
+        "session": runs.session.0, "level": "ask_first", "run_waiting": []}});
+    ok(&f.core, low).await;
+    let refused = f.core.clean_up_copies(&asker).await;
+    assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+    assert!(removed(&f).is_empty());
+    let auto = json!({"method": "agents.set_access", "params": {
+        "session": runs.session.0, "level": "auto", "run_waiting": []}});
+    ok(&f.core, auto).await;
     let done = f.core.clean_up_copies(&asker).await;
     let done = done.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(removed(&f), vec![PathBuf::from(&same.worktree)]);
     assert_eq!((done.removed, done.left), (1, 2));
+    // Its item no longer shows anything to decide.
+    let items = reviews(&f.core).await;
+    let item = items.iter().find(|i| i.session == same.session);
+    assert!(item.is_none());
+}
+
+/// A partly kept item's other files live only in the copy: new work that
+/// is in the project too does not let an agent's clean up take it.
+#[tokio::test]
+async fn an_agents_clean_up_leaves_a_copy_a_partly_kept_item_still_needs() {
+    let f = fx(say()).await;
+    let part = solo_task(&f).await;
+    f.wt.put(&part.worktree, ".envrc", "export X=1\n");
+    let items = reviews(&f.core).await;
+    let item = items.iter().rev().find(|i| i.session == part.session);
+    let id = item.map(|i| i.id.0.clone()).unwrap_or_default();
+    // Kept without its protected file: that one still waits in its copy.
+    ok(&f.core, approval(&f.core, &id, json!(null)).await).await;
+    f.wt.put(&part.worktree, "c.rs", "more\n");
+    f.wt.put(ROOT, "c.rs", "more\n");
+    let _ = reviews(&f.core).await;
+    stopped_on_its_own(&f.core, &part.session);
+    let runs = solo_task(&f).await;
+    let auto = json!({"method": "agents.set_access", "params": {
+        "session": runs.session.0, "level": "auto", "run_waiting": []}});
+    ok(&f.core, auto).await;
+    let asker = caller(&runs.session.0, ToolRole::Worker);
+    let done = f.core.clean_up_copies(&asker).await;
+    assert_eq!(done.map(|d| d.removed).ok(), Some(0));
+    assert!(removed(&f).is_empty());
 }

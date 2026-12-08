@@ -10,11 +10,11 @@ press it to change the level of that task.
 
 Three levels, like Claude's own modes:
 
-| Level         | What it means                                                                                                                                                                                          |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Ask first** | Reads freely, asks before every change and command.                                                                                                                                                    |
-| **Auto**      | The default. Claude's own auto mode decides each step; risky steps ask, and so do keys, pushes and Ovra's own settings. Ovra's switches widen it. Where a sandbox works, commands still run inside it. |
-| **Bypass**    | Does anything you can. Nothing asks. The task's header says Bypass in red.                                                                                                                             |
+| Level         | What it means                                                                                                                                                                                                                      |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ask first** | Reads freely, asks before every change and command.                                                                                                                                                                                |
+| **Auto**      | The default. Claude's own auto mode decides each step, as in Claude Code alone; risky steps ask, and so do deploy branches and Ovra's own settings. Ovra's switches widen it. Where a sandbox works, commands still run inside it. |
+| **Bypass**    | Does anything you can. Nothing asks. The task's header says Bypass in red.                                                                                                                                                         |
 
 Where a sandbox works, Settings > Access folds two more levels for new
 tasks under **Sandbox levels**: **Edit files** (edits its copy, asks before

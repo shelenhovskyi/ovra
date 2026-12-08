@@ -150,7 +150,14 @@ pub(super) async fn in_project(
     if !worker.repos.is_empty() {
         return None;
     }
-    let entry = review::of_session(core, &worker.session)?;
+    // Only work nobody decided on: a keep or replace that can be undone,
+    // a partly approved item, a push or a discard keeps its copy as the
+    // person's Clean up says.
+    let project = core
+        .sessions()
+        .find(&worker.session, |s| s.info().project.clone())
+        .ok()?;
+    let entry = review::undecided(core, &worker.session, &project)?;
     let (dir, base) = (entry.workspace.dir.clone(), entry.workspace.base.clone());
     let worktrees = core.worktrees();
     let copy = worktrees.look(dir.clone()).await.ok()?;
@@ -163,9 +170,8 @@ pub(super) async fn in_project(
             .flat_map(|d| std::iter::once(d.path.clone()).chain(d.from.clone()))
             .collect()
     };
-    names(&changed)
-        .is_disjoint(&names(&differs))
-        .then_some(base)
+    // A copy without a change may be one its part still goes on in.
+    (!changed.is_empty() && names(&changed).is_disjoint(&names(&differs))).then_some(base)
 }
 
 /// What `clean_up_copies` did.
@@ -191,6 +197,20 @@ impl Core {
     ) -> Result<CopiesCleaned> {
         let project = &caller.project;
         self.project_store().get(project)?;
+        // Below Auto the person cleans up: an agent there asks them.
+        let level = crate::agents::decides_at(self, &caller.session);
+        if !matches!(
+            level,
+            Some(
+                crate::protocol::policy::AccessLevel::Auto
+                    | crate::protocol::policy::AccessLevel::Bypass
+            )
+        ) {
+            return Err(crate::protocol::ProtocolError::new(
+                crate::protocol::ErrorCode::Forbidden,
+                "copies are cleaned up by an agent only at Auto or Bypass",
+            ));
+        }
         let (stopped, before) = find(self, project);
         for coordinator in &stopped {
             tasks::set_ended(self, coordinator, true);
