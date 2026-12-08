@@ -184,7 +184,7 @@ export function foldDone(
   cards: readonly Card[],
   open: SessionId | null,
   was: ReadonlySet<SessionId> | null,
-  /** Replies the person has not seen: such a task stays out of the fold until read. */
+  /** Replies or work the person has not seen: such a task stays out of the fold until they did. */
   fresh: (id: SessionId) => boolean = () => false,
 ): SessionId[] {
   const done = (c: Card) => c.needs === null && DONE_WORDS.has(c.word) && !fresh(c.id);

@@ -18,6 +18,7 @@ import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH } from "../kit/status";
 import type { Project, SessionId } from "../lib/protocol";
 import type { MenuAnchor } from "../menu/context-menu.svelte";
+import { lookQueue } from "../review/look-queue.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { projectTitle } from "../shell/open-projects.svelte";
@@ -76,6 +77,7 @@ const { transport, workspace } = useOvra();
 /** The Coordinator's unread replies in words (tooltip, screen readers): a dot on the mark says it; none while its page is open. */
 const replies = $derived(coordinator && !coordinator.open ? repliesWords(coordinator.replies) : "");
 const unread = unreadReplies(transport);
+const looks = lookQueue(transport);
 const selected = $derived(workspace.selected);
 const byId = $derived(new Map(all.map((c) => [c.id, c])));
 
@@ -113,7 +115,9 @@ const inDone = $derived.by(() => {
   // stands out as a row so the open task is always in sight.
   const stays = openTask !== null && doneOpen && wasFolded.has(openTask);
   const open = stays ? null : openTask;
-  const ids = new Set(foldDone(others, open, held ? wasFolded : null, (id) => unread.replies(id) > 0));
+  const ids = new Set(
+    foldDone(others, open, held ? wasFolded : null, (id) => unread.replies(id) > 0 || looks.kindOf(id) !== null),
+  );
   wasFolded = ids;
   return ids;
 });
@@ -338,6 +342,8 @@ $effect(() => {
             {stop}
             under={under.has(card.id)}
             replies={unread.replies(card.id)}
+            look={looks.kindOf(card.id)}
+            onlook={(id) => looks.look(id)}
             {onopen}
             {onmenu}
           />{/each}
@@ -352,6 +358,8 @@ $effect(() => {
             {stop}
             under={under.has(card.id)}
             replies={unread.replies(card.id)}
+            look={looks.kindOf(card.id)}
+            onlook={(id) => looks.look(id)}
             {onopen}
             {onmenu}
           />{/each}
@@ -381,6 +389,8 @@ $effect(() => {
               {stop}
               quiet
               replies={unread.replies(card.id)}
+              look={looks.kindOf(card.id)}
+              onlook={(id) => looks.look(id)}
               {onopen}
               {onmenu}
             />{/each}

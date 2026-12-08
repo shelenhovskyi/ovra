@@ -135,3 +135,38 @@ it("puts a dot on a task with replies the person has not seen, and none on the o
   flushSync();
   expect(target.querySelector("[data-testid=row-new]")).toBeNull();
 });
+
+it("shows work to look at as an eye at the row's end: a press on it looks, the rest of the row opens the task", () => {
+  const pressed: string[] = [];
+  app = mount(Row, {
+    target,
+    props: {
+      card: card("ready-for-review", null),
+      selected: "coordinator",
+      now: Date.now(),
+      stop: null,
+      look: "waits",
+      onopen: (id: string) => pressed.push(`open ${id}`),
+      onlook: (id: string) => pressed.push(`look ${id}`),
+    },
+  });
+  flushSync();
+  const eye = target.querySelector<HTMLElement>("[data-testid=row-eye]");
+  expect(eye?.dataset.eye).toBe("waits");
+  expect(target.querySelector("button")?.title).toContain("Ready to look at");
+  eye?.click();
+  target.querySelector<HTMLElement>(".title")?.click();
+  expect(pressed).toEqual(["look s1", "open s1"]);
+});
+
+it("dims the eye of work kept on its own, and shows none without work to look at", () => {
+  show({ card: card("kept", null) });
+  expect(target.querySelector("[data-testid=row-eye]")).toBeNull();
+  unmount(app as Record<string, unknown>);
+  app = mount(Row, {
+    target,
+    props: { card: card("kept", null), selected: "coordinator", now: 0, stop: null, look: "kept", onopen: () => {} },
+  });
+  flushSync();
+  expect(target.querySelector("[data-testid=row-eye]")?.classList.contains("kept")).toBe(true);
+});

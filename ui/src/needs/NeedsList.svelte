@@ -8,7 +8,9 @@
 // options or Done under what it asks, and Reply, which opens the task's own
 // answer field. Anything else of the task (a question with settings, a result)
 // is counted in its line. An answered request leaves the list at once: the
-// count drops with it.
+// count drops with it. Work to look at (owner, 2026-12-08) comes first, under
+// "To look at": a task whose changes wait for Keep, and one Ovra kept on its
+// own that the person has not seen, each with Look, then "Look at all N".
 
 import { SvelteSet } from "svelte/reactivity";
 import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
@@ -19,6 +21,7 @@ import Cut from "../kit/Cut.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH, type Word } from "../kit/status";
 import type { BoardEntry, PermissionRequest, Project, SessionId } from "../lib/protocol";
+import type { LookEntry } from "../review/look-list";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import ProjectMark from "../shell/ProjectMark.svelte";
@@ -37,6 +40,9 @@ let {
   onopen,
   onreply = () => {},
   onproposed = () => {},
+  look = [],
+  onlook = () => {},
+  onlookall = () => {},
 }: {
   rows: Row[];
   /** The clock "waiting 12 min" is read against. */
@@ -57,6 +63,10 @@ let {
   /** Tasks a Coordinator proposed that wait for Start (Checks with you), first: each opens its Coordinator. */
   proposed?: { project: Project; text: string }[];
   onproposed?: (project: Project) => void;
+  /** The work to look at (`review/look-list.ts`): its tasks leave the rows below unless something else of them waits. */
+  look?: LookEntry[];
+  onlook?: (lead: SessionId) => void;
+  onlookall?: () => void;
 } = $props();
 
 const { transport } = useOvra();
@@ -64,7 +74,13 @@ const queue = approvalQueue(transport);
 const browsers = sessionBrowsers(transport);
 const boards = taskBoards(transport);
 
-const shown = $derived(perTask(rows));
+const looked = $derived(new Set(look.map((e) => e.lead)));
+/** Every task that waits, but one whose only wait is its work to look at: that one is under To look at. */
+const shown = $derived(
+  perTask(rows).filter(
+    ({ row, more }) => !(looked.has(row.need.lead) && [row.need, ...more].every((n) => n.kind === "review")),
+  ),
+);
 
 // Deny and Allow take a press only a moment after the list opened, so a
 // double click on Needs you never answers (as the approval box does).
@@ -191,10 +207,42 @@ function name(need: Need): string {
   >
 {/snippet}
 
-{#if shown.length === 0 && proposed.length === 0}
+{#if shown.length === 0 && proposed.length === 0 && look.length === 0}
   <p class="empty">Nothing is waiting for you.</p>
 {:else}
   {#if failed}<p class="failed" role="alert">{failed}</p>{/if}
+  {#if look.length > 0}
+    <h3 class="group" id="needs-look">To look at</h3>
+    <ul class="rows" aria-labelledby="needs-look" data-testid="needs-look">
+      {#each look as entry (entry.lead)}
+        <li class="task" data-testid="needs-look-row">
+          <div class="row">
+            <button type="button" class="open" onclick={() => onlook(entry.lead)}>
+              <span class="lead"><StatusGlyph kind={entry.kind === "waits" ? "ready" : "done"} /></span>
+              <span class="what two"
+                ><span class="top"><span class="name"><Cut text={title(entry.lead)} /></span></span>{" "}<span class="sub"
+                  ><span class="line">{entry.kind === "waits" ? "Waits for you" : "Kept on its own"}</span></span
+                ></span
+              >
+            </button>
+            <span class="answers"
+              ><button
+                type="button"
+                class="btn sm"
+                class:primary={entry.kind === "waits"}
+                aria-label="Look at {title(entry.lead)}"
+                onclick={() => onlook(entry.lead)}>Look</button
+              ></span
+            >
+          </div>
+        </li>
+      {/each}
+    </ul>
+    {#if look.length > 1}
+      <div class="all"><button type="button" class="btn quiet sm" onclick={onlookall}>Look at all {look.length}</button></div>
+    {/if}
+    {#if shown.length > 0 || proposed.length > 0}<div class="split" aria-hidden="true"></div>{/if}
+  {/if}
   <ul class="rows">
     {#each proposed as each, i (i)}
       <li class="task" data-testid="needs-proposal">
@@ -314,6 +362,22 @@ function name(need: Need): string {
   }
   .failed {
     color: var(--danger);
+  }
+  .group {
+    margin: 0;
+    padding: var(--sp-1) var(--sp-3);
+    color: var(--text-2);
+    font: var(--t-caption);
+  }
+  .all {
+    display: flex;
+    justify-content: flex-end;
+    padding: var(--sp-1) var(--sp-2) 0;
+  }
+  .split {
+    height: 1px;
+    margin: var(--sp-2) var(--sp-3);
+    background: var(--separator);
   }
   .rows {
     /* The width of a row's leading mark: a small project mark, which the glyph fits in. */

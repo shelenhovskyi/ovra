@@ -5,6 +5,7 @@ import { agentSessions } from "../agents/sessions.svelte";
 import { ARM_MS } from "../approvals/queue.svelte";
 import { announced, spoke } from "../kit/announce.svelte";
 import type { ReviewItem } from "../lib/protocol";
+import { lookQueue } from "../review/look-queue.svelte";
 import { openProjects, resetOpenProjects } from "../shell/open-projects.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
@@ -67,10 +68,10 @@ it("counts what waits, answers an approval in its one-line row, which then leave
   await settle(ARM_MS);
   const rows = () => [...target.querySelectorAll<HTMLElement>("[data-testid=needs-row]")];
   // The task's name first, what it asks or its state under it, with Deny and Allow right there.
-  expect(rows().map((r) => words(r))).toEqual([
-    "Fix the typo Run npm test Deny Allow",
-    "Upgrade sqlx Ready for review 1 changed file",
-  ]);
+  expect(rows().map((r) => words(r))).toEqual(["Fix the typo Run npm test Deny Allow"]);
+  // Work that waits for Keep is under To look at, first, with Look (owner, 2026-12-08).
+  const looks = () => [...target.querySelectorAll<HTMLElement>("[data-testid=needs-look-row]")];
+  expect(looks().map((r) => words(r))).toEqual(["Upgrade sqlx Waits for you Look"]);
 
   await settle(1000);
   const before = announced.count;
@@ -79,15 +80,16 @@ it("counts what waits, answers an approval in its one-line row, which then leave
   await settle();
   expect(core.sent("permissions.answer").map((c) => c.params)).toEqual([{ id: "q1", decision: "allow" }]);
   // The answered row leaves the list at once, and the count drops with it.
-  expect(rows()).toHaveLength(1);
+  expect(rows()).toHaveLength(0);
   expect(words(button)).toBe("Needs you · 1");
   // A count that drops is the person's own answer: not read out again.
   await settle(1000);
   expect(announced.count).toBe(before);
 
-  rows()[0]?.querySelector<HTMLButtonElement>("button")?.click();
+  looks()[0]?.querySelector<HTMLButtonElement>("button")?.click();
   await settle();
-  expect(workspace.place.sheet).toEqual({ kind: "task", session: "s2", tab: "review" });
+  // Look opens the Look window on the task, over the window.
+  expect(lookQueue(core).looking).toEqual({ order: ["s2"], at: 0 });
   expect(target.querySelector("[data-testid=needs-list]")).toBeNull();
   expect(closed).toHaveBeenCalledOnce();
 });
@@ -201,7 +203,7 @@ it("answers a task's question with an option right in the menu, and its row open
   card.remove();
 });
 
-it("names the part beside its task, so a split task's rows tell its parts apart", async () => {
+it("lists a part's work to look at by its task's name", async () => {
   const core = new FakeAgentCore();
   const lead = core.addSession("p1", "Write the notes", { state: "idle" });
   const docs = core.addSession("p1", "docs", { state: "idle" });
@@ -229,7 +231,8 @@ it("names the part beside its task, so a split task's rows tell its parts apart"
   await settle();
   target.querySelector<HTMLButtonElement>("[data-testid=needs-button]")?.click();
   await settle(ARM_MS);
-  expect(words(target.querySelector("[data-testid=needs-row] button"))).toContain("Write the notes · docs");
+  // Its work is to look at, by the task's name.
+  expect(words(target.querySelector("[data-testid=needs-look-row] button"))).toContain("Write the notes");
 });
 
 it("names a failed task of one agent by its title, not by its part's name", async () => {

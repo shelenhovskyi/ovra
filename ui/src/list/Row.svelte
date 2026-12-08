@@ -6,7 +6,12 @@
 // keeps its width for the title (owner, 2026-12-06). Only "Starts after Keep",
 // which no glyph says, shows on the open row. Its parts are in
 // the side's Parts tab (docs/specs/several-projects.md, S3); the glyph says the
-// most urgent of the task and its parts.
+// most urgent of the task and its parts. Work to look at (owner, 2026-12-08)
+// is an eye at the row's end: bright while it waits for the person, dim when
+// Ovra kept it on its own and the person has not seen it; a press on the eye
+// opens the Look window. Folded to glyphs, the eye sits on the glyph's
+// bottom left, clear of the replies dot (top right) and the state mark
+// (bottom right).
 import { untrack } from "svelte";
 import { repliesWords } from "../agents/unread.svelte";
 import { type Card, sinceText } from "../home/cards";
@@ -14,6 +19,8 @@ import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH } from "../kit/status";
 import type { SessionId } from "../lib/protocol";
 import { isMenuKey } from "../menu/context-menu.svelte";
+import type { LookKind } from "../review/look-list";
+import Icon from "../shell/Icon.svelte";
 import { waits } from "./groups";
 import KindIcon from "./KindIcon.svelte";
 import { KINDS } from "./kinds";
@@ -26,7 +33,9 @@ let {
   under = false,
   quiet = false,
   replies = 0,
+  look = null,
   onopen,
+  onlook,
   onmenu,
 }: {
   card: Card;
@@ -40,7 +49,11 @@ let {
   quiet?: boolean;
   /** Replies the person has not seen yet: a dot on the glyph's corner (`agents/unread.svelte.ts`). */
   replies?: number;
+  /** Its work waits to be looked at, or was kept on its own and not seen (`review/look-list.ts`): the eye. */
+  look?: LookKind | null;
   onopen: (id: SessionId) => void;
+  /** A press on the eye: the Look window on this task. */
+  onlook?: (id: SessionId) => void;
   /** The task's context menu, from a right click or the menu key. */
   onmenu?: (event: MouseEvent | KeyboardEvent, id: SessionId) => void;
 } = $props();
@@ -52,6 +65,9 @@ const kindName = $derived(card.kind ? `${KINDS[card.kind].name} · ` : "");
 /** The open task's replies are being read: no dot on it. */
 const fresh = $derived(selected === card.id ? "" : repliesWords(replies));
 const warm = $derived(waits(card));
+const lookWords = $derived(
+  look === "waits" ? "Ready to look at" : look === "kept" ? "Kept on its own, not looked at yet" : "",
+);
 /**
  * The glyph pops in when the task became ready or done a moment ago: while
  * the row is shown, or as it is drawn anew in another group. A state that
@@ -81,8 +97,12 @@ $effect.pre(() => {
   data-need-lead={card.needs ? card.id : undefined}
   aria-current={selected === card.id ? "page" : undefined}
   tabindex={stop === card.id ? 0 : -1}
-  title="{card.title} · {kindName}{line}{fresh ? ` · ${fresh}` : ''}"
-  onclick={() => onopen(card.id)}
+  title="{card.title} · {kindName}{line}{fresh ? ` · ${fresh}` : ''}{lookWords ? ` · ${lookWords}` : ''}"
+  onclick={(event) => {
+    // The eye is the row's own mark, not a second button in it: a press on it looks, the rest opens.
+    if (look && onlook && (event.target as Element | null)?.closest("[data-eye]")) onlook(card.id);
+    else onopen(card.id);
+  }}
   oncontextmenu={(event) => onmenu?.(event, card.id)}
   onkeydown={(event) => {
     if (isMenuKey(event)) onmenu?.(event, card.id);
@@ -104,6 +124,9 @@ $effect.pre(() => {
   </span>
   {#if card.steps}<span class="steps" title="{card.steps.replace('/', ' of ')} steps done" data-testid="row-steps"
       >{card.steps}</span
+    >{/if}
+  {#if look}<span class="eye" class:kept={look === "kept"} data-eye={look} data-testid="row-eye" title={lookWords}
+      ><Icon name="eye" small /><span class="visually-hidden">, {lookWords}</span></span
     >{/if}
 </button>
 
@@ -136,6 +159,41 @@ $effect.pre(() => {
     margin-inline-start: auto;
     color: var(--text-2);
     font-variant-numeric: tabular-nums;
+  }
+  /* Work to look at: bright while it waits, dim when kept on its own. Last on the row, after the steps. */
+  .eye {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    color: var(--accent);
+  }
+  .eye.kept {
+    color: var(--text-2);
+    opacity: 0.7;
+  }
+  /* Folded to glyphs: a small eye on the glyph's bottom left, cut out of the row's ground. */
+  :global(nav.rail) .eye {
+    position: absolute;
+    top: calc(50% + var(--glyph) / 2 - 7px);
+    left: calc(var(--lead, var(--sp-3)) - 5px);
+    width: 12px;
+    height: 12px;
+    margin: 0;
+    background: var(--mark-ground, var(--s1));
+    border-radius: 50%;
+  }
+  :global(nav.rail) .eye :global(svg) {
+    width: 10px;
+    height: 10px;
+    stroke-width: 2.2;
+  }
+  @media (forced-colors: active) {
+    .eye {
+      color: Highlight;
+    }
+    .eye.kept {
+      color: GrayText;
+    }
   }
   .row:hover {
     --mark-ground: var(--s2);

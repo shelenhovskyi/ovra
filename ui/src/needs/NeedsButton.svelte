@@ -26,6 +26,7 @@ import Popover from "../kit/Popover.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { scrollEnd } from "../kit/scroll-end";
 import type { PermissionRequest, Project, SessionId } from "../lib/protocol";
+import { lookQueue } from "../review/look-queue.svelte";
 import { useOvra } from "../shell/context";
 import { openProjects } from "../shell/open-projects.svelte";
 import { dots } from "./dots";
@@ -41,6 +42,7 @@ let { onclosed }: { /** After the list closed: the board tidies (ADR 0020). */ o
 
 const { transport, workspace } = useOvra();
 const live = liveNeeds(transport);
+const looks = lookQueue(transport);
 const sessions = agentSessions(transport);
 
 const threads = coordinatorThread(transport);
@@ -236,7 +238,13 @@ let anchor = $state<HTMLDivElement>();
     <div class="place" {@attach inside}>
       <Popover label="Needs you" modal={false} around={anchor} onclose={close}>
         <div class="list" data-testid="needs-list" {@attach scrollEnd}>
-          <NeedsList rows={frozen(opened, live.list)} {now} {title} {openTask} {mark} {away} project={projectOf} {proposed} onproposed={(p) => void openProposed(p)} onopen={open} onreply={(need) => void reply(need)} />
+          <NeedsList rows={frozen(opened, live.list)} {now} {title} {openTask} {mark} {away} project={projectOf} {proposed} onproposed={(p) => void openProposed(p)} onopen={open} onreply={(need) => void reply(need)} look={looks.list} onlook={(lead) => {
+              close();
+              looks.look(lead);
+            }} onlookall={() => {
+              close();
+              looks.lookAll();
+            }} />
         </div>
       </Popover>
     </div>
