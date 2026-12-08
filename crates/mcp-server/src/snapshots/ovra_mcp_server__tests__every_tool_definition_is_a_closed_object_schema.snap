@@ -792,7 +792,7 @@ expression: tools
                       "ask_first",
                       "edit_files",
                       "work_alone",
-                      "full_access",
+                      "auto",
                       "bypass"
                     ],
                     "type": "string"

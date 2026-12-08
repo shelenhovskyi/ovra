@@ -615,6 +615,27 @@ fn three_levels_are_offered_where_no_sandbox_holds_the_agents() {
 }
 
 #[test]
+fn bypass_a_remote_switch_caps_stays_stored_when_auto_comes_back() {
+    let capped = Here {
+        cap: AccessLevel::Auto,
+        sandboxed: true,
+    };
+    let stored = kept(
+        switched((false, false), Some(AccessLevel::Bypass)),
+        &Policy::default(),
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        shown(stored.clone(), capped).new_tasks,
+        Some(AccessLevel::Auto)
+    );
+    let mut back = plain(stored.clone());
+    back.new_tasks = Some(AccessLevel::Auto);
+    let back = super::kept(back, &stored, capped).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(super::level(&back), AccessLevel::Bypass);
+}
+
+#[test]
 fn full_access_as_stored_before_is_auto() {
     // A project's new tasks: the mark without `auto`.
     let old = Policy {

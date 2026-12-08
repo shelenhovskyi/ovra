@@ -206,7 +206,9 @@ pub(super) fn kept(asked: Policy, stored: &Policy, here: Here) -> Result<Policy,
         return Ok(policy);
     };
     // As shown: Edit files that shows as Auto stays Edit files when Auto
-    // comes back, so a sandbox turned on later finds the stricter level.
+    // comes back, so a sandbox turned on later finds the stricter level;
+    // and Bypass a remote machine's switch caps to Auto stays stored (the
+    // cap holds at every use), so the switch turned on again finds it.
     if wanted == level(stored) || wanted == here.as_run(level(stored)) {
         policy.full_access = stored.full_access;
         policy.bypass = stored.bypass;

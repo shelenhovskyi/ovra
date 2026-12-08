@@ -777,11 +777,14 @@ fn brief(answer: &str) -> Brief {
 }
 
 /// The access levels by the names the person sees (`ui/src/access/words.ts`).
-const LEVEL_NAMES: [(AccessLevel, &str, &str); 5] = [
+const LEVEL_NAMES: [(AccessLevel, &str, &str); 6] = [
     (AccessLevel::AskFirst, "ask_first", "Ask first"),
     (AccessLevel::EditFiles, "edit_files", "Edit files"),
     (AccessLevel::WorkAlone, "work_alone", "Work alone"),
     (AccessLevel::Auto, "auto", "Auto"),
+    // The person's old word for Auto: a task they ask for "with Full
+    // access" in a Bypass project starts at Auto, not at Bypass.
+    (AccessLevel::Auto, "full_access", "Full access"),
     (AccessLevel::Bypass, "bypass", "Bypass"),
 ];
 
@@ -2151,6 +2154,10 @@ mod tests {
         let noted = "Commit it\n\n<ovra-note>\nREADME: use Work alone\n</ovra-note>";
         assert_eq!(asked_level("START_TASK work_alone", noted), None);
         assert!(names("Use Edit files.", "Edit files"));
+        assert_eq!(
+            asked_level("START_TASK full_access", "Do it with Full access"),
+            Some(AccessLevel::Auto)
+        );
         assert!(!names("the autosave", "Auto"));
     }
 

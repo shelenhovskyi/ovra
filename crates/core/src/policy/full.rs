@@ -155,8 +155,8 @@ impl Asks {
             Self::Unchecked => "This tool's input is too large for Ovra to check for keys, so \
                  it asks every time, even at Auto."
                 .to_owned(),
-            Self::ShellStartup => "Your shell's startup files ask every time, even with Full \
-                 access: every command starts through them."
+            Self::ShellStartup => "Your shell's startup files ask every time, even at Auto: \
+                 every command starts through them."
                 .to_owned(),
         }
     }

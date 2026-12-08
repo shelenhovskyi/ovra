@@ -652,7 +652,7 @@
                   "key": { "const": "task_access" },
                   "level": {
                     "type": "string",
-                    "enum": ["ask_first", "edit_files", "work_alone", "full_access", "bypass"]
+                    "enum": ["ask_first", "edit_files", "work_alone", "auto", "bypass"]
                   }
                 },
                 "required": ["key", "level"],
