@@ -79,6 +79,7 @@ async fn a_message_and_the_task_it_started_stay_in_the_conversation_until_read()
                 == Said::You {
                     text: "plan it".into(),
                     context: Vec::new(),
+                    edited: false,
                 }
         })
         .map_or(0, |e| e.id);
@@ -94,11 +95,13 @@ async fn a_message_and_the_task_it_started_stay_in_the_conversation_until_read()
             Said::You {
                 text: "fix the login".into(),
                 context: Vec::new(),
+                edited: false,
             },
             started.clone(),
             Said::You {
                 text: "plan it".into(),
                 context: Vec::new(),
+                edited: false,
             },
             Said::NotStarted {
                 reply_to: plan_it,
@@ -2670,6 +2673,81 @@ async fn reactions_go_both_ways_and_a_yes_on_the_latest_answer_answers_it() {
             .contains("The person reacted 🙏 to your answer «Answer: Which branch?».")
     );
     assert!(!turns[2].prompt.contains("❤️"));
+}
+
+#[tokio::test]
+async fn an_edit_changes_the_persons_line_and_the_idle_coordinator_answers_it() {
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "Which branch?"}}),
+    )
+    .await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    let edit = |id: u64, text: &str| {
+        json!({"method": "coordinator.edit", "params": {
+            "project": "p1", "id": id, "text": text}})
+    };
+    // Only the person's own line takes an edit; the same words change nothing.
+    assert_eq!(
+        code(call(&core, edit(2, "Mine now")).await),
+        ErrorCode::BadRequest
+    );
+    assert_eq!(
+        code(call(&core, edit(9, "Gone")).await),
+        ErrorCode::NotFound
+    );
+    ok(&core, edit(1, "Which branch?\n")).await;
+    assert_eq!(history(&core).await.entries.len(), 2);
+
+    ok(&core, edit(1, "Which tag?")).await;
+    let (changed, _) = next_line(&mut events).await;
+    assert_eq!(
+        changed,
+        Said::You {
+            text: "Which tag?".into(),
+            context: Vec::new(),
+            edited: true,
+        }
+    );
+    let (edited, answering) = next_line(&mut events).await;
+    assert_eq!(edited, Said::Edited { to: 1 });
+    assert_eq!(answering, [3]);
+    let (reply, _) = next_line(&mut events).await;
+    assert_eq!(reply.reply_to(), Some(3), "{reply:?}");
+    let turns = turns(&agent);
+    assert_eq!(turns.len(), 2);
+    assert!(
+        turns[1]
+            .prompt
+            .contains("The person edited their message «Which branch?». It now reads:\n<edited>\nWhich tag?\n</edited>"),
+        "{}",
+        turns[1].prompt
+    );
+}
+
+#[test]
+fn the_phone_may_edit_its_own_messages() {
+    for request in [
+        json!({"method": "coordinator.edit", "params": {"project": "p1", "id": 1, "text": "x"}}),
+        json!({"method": "agents.edit_sent", "params": {"session": "s1", "seq": 1, "text": "x"}}),
+    ] {
+        let request: crate::protocol::Request =
+            serde_json::from_value(request).unwrap_or_else(|e| panic!("{e}"));
+        assert!(crate::companion::allows(&request));
+    }
 }
 
 #[tokio::test]

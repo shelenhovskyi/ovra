@@ -59,7 +59,8 @@ pub(super) struct Log {
     #[serde(skip)]
     resets: u64,
     /// The person's reactions to its lines it has not heard of yet: the
-    /// line, the emoji and the note (`docs/specs/reactions.md`).
+    /// line, the emoji and the note (`docs/specs/reactions.md`); an edit
+    /// of the person's line has no emoji (`docs/specs/edit-message.md`).
     reacted: Vec<(u64, String, String)>,
     /// The Claude account of the person's last message from the computer
     /// (the box's choice); `None` for the project's.
@@ -313,6 +314,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             let said = Said::You {
                 text: text.clone(),
                 context: context.clone(),
+                edited: false,
             };
             // The person's `!` commands that wait go with it, as Ovra's
             // note after their words; the line shows their words only.
@@ -445,6 +447,12 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             core.project_store().get(&project)?;
             crate::agents::reactions::check_emoji(&emoji)?;
             react(core, &project, id, &emoji, on, by)?;
+            Ok(Response::Ok(OkResponse::Ok))
+        }
+        CoordinatorRequest::Edit { project, id, text } => {
+            core.project_store().get(&project)?;
+            crate::agents::check_text(&text)?;
+            edit(core, &project, id, &text, by)?;
             Ok(Response::Ok(OkResponse::Ok))
         }
         // Read and written by `super::coordinator`, which knows the plan.
@@ -608,6 +616,97 @@ fn react(
          </ovra-note>"
     );
     let text = with_reacted(core, project, text);
+    let phone = matches!(by, DecidedBy::Phone { .. });
+    let message = super::answer::Message {
+        project: project.clone(),
+        reply_to,
+        text,
+        context: Vec::new(),
+        agent: Default::default(),
+        levels: Default::default(),
+        access: phone_access(core, project, by),
+        account: None,
+        phone,
+    };
+    let core = core.downgrade();
+    tokio::spawn(async move { super::answer::reply(&core, message, stops).await });
+    Ok(())
+}
+
+/// The note the Coordinator gets about the person's edit of their line that
+/// said `old`.
+fn edit_note(old: &str, new: &str) -> String {
+    format!(
+        "The person edited their message «{}». It now reads:\n<edited>\n{new}\n</edited>\n\
+         Take the new words as what they meant. If your answer, or a task you started for it, \
+         no longer fits them, say what changes and go on from there.",
+        crate::agents::reactions::quoted(old)
+    )
+}
+
+/// `coordinator.edit`: the person changes the words of their line `id`
+/// (`docs/specs/edit-message.md`). The line takes the new words and says
+/// "edited"; the Coordinator hears of it at once when it answers nothing
+/// (a [`Said::Edited`] line it answers), else with the person's next
+/// message, as reactions wait.
+fn edit(core: &Core, project: &ProjectId, id: u64, text: &str, by: &DecidedBy) -> Result<()> {
+    let new = text.trim_end();
+    let orchestration = core.orchestration_state();
+    let mut state = orchestration.lock();
+    let log = state
+        .coordinator
+        .get_mut(project)
+        .ok_or_else(|| super::not_found(format!("line {id}")))?;
+    let entry = log
+        .entries
+        .iter_mut()
+        .find(|e| e.id == id)
+        .ok_or_else(|| super::not_found(format!("line {id}")))?;
+    let Said::You {
+        text: words,
+        edited,
+        ..
+    } = &mut entry.said
+    else {
+        return Err(crate::protocol::ProtocolError::new(
+            ErrorCode::BadRequest,
+            "only your own message can be edited",
+        ));
+    };
+    if words.trim_end() == new {
+        return Ok(());
+    }
+    let note = edit_note(words, new);
+    new.clone_into(words);
+    *edited = true;
+    let changed = entry.clone();
+    let wake = log.answering.is_empty();
+    if !wake {
+        // The latest edit of a line has the last word.
+        log.reacted
+            .retain(|(line, emoji, _)| !(*line == id && emoji.is_empty()));
+        if log.reacted.len() == REACTED_WAITING {
+            log.reacted.remove(0);
+        }
+        log.reacted.push((id, String::new(), note.clone()));
+    }
+    let (unread, answering) = (log.unread(), log.answering.clone());
+    orchestration.save(&state);
+    drop(state);
+    core.emit(CoordinatorEvent::Message {
+        project: project.clone(),
+        entry: Some(changed),
+        removed: None,
+        unread,
+        answering,
+    });
+    if !wake {
+        return Ok(());
+    }
+    tracing::info!(project = %project.0, "the person edited a line for the Coordinator");
+    let stops = super::answer::stops_of(core, project);
+    let reply_to = say(core, project, Said::Edited { to: id });
+    let text = with_reacted(core, project, format!("<ovra-note>\n{note}\n</ovra-note>"));
     let phone = matches!(by, DecidedBy::Phone { .. });
     let message = super::answer::Message {
         project: project.clone(),
@@ -798,7 +897,9 @@ pub(super) fn start(
         .iter()
         .any(|e| matches!(e.said, Said::Proposed { reply_to: r } if r == reply_to));
     let asked = entries.iter().find_map(|e| match &e.said {
-        Said::You { text, context } if e.id == reply_to => Some((text.clone(), context.clone())),
+        Said::You { text, context, .. } if e.id == reply_to => {
+            Some((text.clone(), context.clone()))
+        }
         _ => None,
     });
     let Some((text, context)) = asked.filter(|_| proposed && !started_for(&entries, reply_to))
@@ -1032,7 +1133,10 @@ pub(super) fn say(core: &Core, project: &ProjectId, said: Said) -> u64 {
 /// that wait for an answer.
 pub(super) fn add(log: &mut Log, said: Said, at_ms: u64) -> Entry {
     let answered = said.reply_to();
-    let sent = matches!(said, Said::You { .. } | Said::Reacted { .. });
+    let sent = matches!(
+        said,
+        Said::You { .. } | Said::Reacted { .. } | Said::Edited { .. }
+    );
     let entry = log.add(said, at_ms);
     match answered {
         Some(answered) => log.answering.retain(|id| *id != answered),
@@ -1209,6 +1313,7 @@ mod tests {
         Said::You {
             text: text.into(),
             context: Vec::new(),
+            edited: false,
         }
     }
 
@@ -1226,6 +1331,7 @@ mod tests {
                 Said::You {
                     text: "fix it".into(),
                     context: vec![item.clone()],
+                    edited: false,
                 },
                 0,
             )

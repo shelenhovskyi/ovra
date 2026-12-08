@@ -9,7 +9,9 @@ about it.
 - Their own message (a bubble on the right) has the same toolbar on hover
   as an agent's answer (`MessageBar`): Reply, Copy and Edit, in one small
   capsule over its top right corner. Reacting to one's own words has no
-  use, so no React. On the Coordinator page their lines get Reply and Copy.
+  use, so no React. On the Coordinator page their lines get the same.
+- On the phone a long press on one's own words edits them, in a task and
+  in the Coordinator; the line then says "edited".
 - Edit turns the bubble into a field holding the message's words, with
   Cancel and Save. Enter saves, Shift+Enter breaks the line, Escape cancels.
 - The bubble then shows the new words, and its time line under it says
@@ -30,7 +32,7 @@ about it.
 ## How the agent hears of it
 
 - `agents.edit_sent { session, seq, text }` (`crates/core/src/agents/edits.rs`).
-  The same words change nothing. The phone may not call it yet.
+  The same words change nothing. The phone may call it, as it may reply.
 - The agent gets an Ovra note, at once when its process runs (as a new turn
   when it is idle, after the current one when it works):
   "The person edited their message «first line of the old words…». It now
@@ -42,7 +44,20 @@ about it.
   the note says which one counts. A rewind would lose the agent's work
   since then, and Go back to here already offers that.
 
+## The Coordinator
+
+- `coordinator.edit { project, id, text }` changes the words of the
+  person's line in place (`Said::You.edited`): the conversation is a list
+  Ovra keeps, not a transcript, and a task started again from the line
+  should take the new words. The old words live on in the Coordinator's
+  own kept conversation and in its note.
+- When the Coordinator answers nothing, it hears of the edit at once: a
+  `Said::Edited { to }` line (the page draws none) that it answers as the
+  person's line, with the same note an agent gets. While it answers, the
+  note waits for the person's next message, as reactions wait; a later
+  edit of the same line replaces it.
+
 ## Not done
 
-- Editing the person's lines on the Coordinator page.
-- Editing on the phone.
+- An edit while the Coordinator answers that very line reaches it only
+  with the person's next message.

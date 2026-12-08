@@ -134,6 +134,7 @@ async fn filled(fx: &Fx) -> u64 {
             let you = Said::You {
                 text,
                 context: Vec::new(),
+                edited: false,
             };
             coordinator::add(log, you, at);
         }
@@ -174,6 +175,7 @@ async fn filled(fx: &Fx) -> u64 {
         Said::You {
             text: "What next?".into(),
             context: Vec::new(),
+            edited: false,
         },
     )
 }

@@ -38,6 +38,10 @@ pub enum Said {
         text: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         context: Vec<ContextItem>,
+        /// The person changed its words since (`coordinator.edit`): `text`
+        /// is the new words.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        edited: bool,
     },
     /// The Coordinator answered the person's line `reply_to` itself, in
     /// Markdown, after reading the project at most.
@@ -156,6 +160,10 @@ pub enum Said {
     /// (`coordinator.react`): yes to what it recommends. The Coordinator
     /// answers it as the person's line; the page shows only the reaction.
     Reacted { to: u64, emoji: String },
+    /// The person edited their line `to` (`coordinator.edit`) while the
+    /// Coordinator answered nothing: it answers the edit as the person's
+    /// line; the page shows only "edited" on the line.
+    Edited { to: u64 },
     /// The person applied the proposal of line `settings`.
     Applied { settings: u64 },
     /// Once a day, or when quiet hours end: `settled` tasks were reported
@@ -324,7 +332,10 @@ pub enum Outcome {
 impl Said {
     /// The Coordinator's own lines, which count as unread.
     pub(crate) fn is_reply(&self) -> bool {
-        !matches!(self, Self::You { .. } | Self::Reacted { .. } | Self::Fresh)
+        !matches!(
+            self,
+            Self::You { .. } | Self::Reacted { .. } | Self::Edited { .. } | Self::Fresh
+        )
     }
 
     /// A line the person has news in: a reply, but not a report of only
@@ -356,6 +367,7 @@ impl Said {
             | Self::Step { .. }
             | Self::Applied { .. }
             | Self::Reacted { .. }
+            | Self::Edited { .. }
             | Self::Digest { .. } => None,
             Self::Reply { reply_to, .. }
             | Self::Started { reply_to, .. }
@@ -523,6 +535,17 @@ pub enum CoordinatorRequest {
         emoji: String,
         on: bool,
     },
+    /// The person changes the words of their own line `id` to `text`
+    /// (`docs/specs/edit-message.md`). The Coordinator hears of it: at
+    /// once when it answers nothing (a [`Said::Edited`] line), else with
+    /// the person's next message. The same words change nothing. Answers
+    /// `ok`.
+    #[serde(rename = "coordinator.edit")]
+    Edit {
+        project: ProjectId,
+        id: u64,
+        text: String,
+    },
     /// The project's plan, read from `.ovra/plan.md`.
     #[serde(rename = "coordinator.plan")]
     Plan { project: ProjectId },
@@ -596,6 +619,7 @@ mod tests {
             said: Said::You {
                 text: "Add a dark theme".into(),
                 context: Vec::new(),
+                edited: false,
             },
         };
         let started = Entry {

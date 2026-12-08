@@ -165,6 +165,7 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
                 let said = Said::You {
                     text: prompt.clone(),
                     context: context.clone(),
+                    edited: false,
                 };
                 Some(super::coordinator::say(core, &project, said))
             } else {

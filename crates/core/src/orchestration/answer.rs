@@ -2027,6 +2027,8 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
                 "Person: reacted {emoji} to your answer above: yes, go with what you recommended"
             )
         }
+        // The note that comes with it gives the old and new words.
+        Said::Edited { .. } => "Person: edited one of their messages".to_owned(),
         Said::Digest { settled, waiting } => {
             format!(
                 "Coordinator: said {settled} tasks settled quietly, {waiting} wait for the person"

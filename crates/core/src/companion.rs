@@ -65,16 +65,15 @@ pub(crate) fn allows(request: &Request) -> bool {
             | AgentsRequest::Interrupt { .. }
             // A reaction says no more than a reply would.
             | AgentsRequest::React { .. }
+            // An edit of the person's own message is a note, as a reply.
+            | AgentsRequest::EditSent { .. }
             | AgentsRequest::Stop { .. }
             | AgentsRequest::Transcript { .. }
             | AgentsRequest::Capacity { .. }
             // Whether it may change access, to show it the way.
             | AgentsRequest::AccessSwitches
             | AgentsRequest::Limit => true,
-            // Editing a sent message is for the computer for now
-            // (`docs/specs/edit-message.md`).
-            AgentsRequest::EditSent { .. }
-            | AgentsRequest::Providers
+            AgentsRequest::Providers
             | AgentsRequest::Setup { .. }
             | AgentsRequest::SetPath { .. }
             | AgentsRequest::Accounts { .. }
@@ -202,6 +201,8 @@ pub(crate) fn allows(request: &Request) -> bool {
             | CoordinatorRequest::Start { .. }
             | CoordinatorRequest::NotNow { .. }
             | CoordinatorRequest::React { .. }
+            // Plain text, as `send` takes it from the phone.
+            | CoordinatorRequest::Edit { .. }
             // How much it decides alone stays below the access the person
             // set at the computer (ADR 0028).
             | CoordinatorRequest::SetDecides { .. } => true,

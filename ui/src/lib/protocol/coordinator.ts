@@ -11,8 +11,8 @@ import type { Setting } from "./team";
 
 /** What one line of the Coordinator conversation says. */
 export type Said =
-  /** The person's message: the Coordinator answers it itself, or it is the prompt of the task it starts; `context`: what they attached with `@`. */
-  | { kind: "you"; text: string; context?: ContextItem[] }
+  /** The person's message: the Coordinator answers it itself, or it is the prompt of the task it starts; `context`: what they attached with `@`; `edited`: they changed its words since. */
+  | { kind: "you"; text: string; context?: ContextItem[]; edited?: boolean }
   /** The Coordinator answered the person's line `reply_to` itself, in Markdown (docs/specs/coordinator-answers.md). */
   | { kind: "reply"; reply_to: number; text: string }
   /** A task started for the person's line `reply_to`; its title is its session's name. `again`: the stopped task it starts again. */
@@ -58,7 +58,9 @@ export type Said =
   /** Next steps the Coordinator offers after its reply to line `reply_to` (`NEXT` lines): each a message the person sends with one press. */
   | { kind: "next"; reply_to: number; steps: string[] }
   /** The person's 👍 or ✅ on the Coordinator's latest answer `to`: a yes it answers; the page shows only the reaction. */
-  | { kind: "reacted"; to: number; emoji: string };
+  | { kind: "reacted"; to: number; emoji: string }
+  /** The person edited their line `to` while the Coordinator answered nothing: it answers the edit; the page shows only "edited" on the line. */
+  | { kind: "edited"; to: number };
 
 /** A project's plan, kept in `.ovra/plan.md` while the person keeps one (ADR 0034). */
 export type Plan = {
@@ -203,6 +205,8 @@ export type CoordinatorRequest =
   | { method: "coordinator.apply_settings"; params: { project: ProjectId; id: number; time_zone?: string } }
   /** The person reacts to the Coordinator's line `id`, or takes it back; 👍 or ✅ on its latest answer also answers it. */
   | { method: "coordinator.react"; params: { project: ProjectId; id: number; emoji: string; on: boolean } }
+  /** The person changes the words of their own line `id` (docs/specs/edit-message.md); the Coordinator hears of it. */
+  | { method: "coordinator.edit"; params: { project: ProjectId; id: number; text: string } }
   /** What the Coordinator remembers, newest first. */
   | { method: "coordinator.notes"; params: { project: ProjectId } }
   /** The person's own words for note `id`; the next message starts a new conversation. */
