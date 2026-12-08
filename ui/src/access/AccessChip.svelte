@@ -4,10 +4,11 @@
 // its sandbox lets the network through. "No sandbox" is the computer's, said
 // once by the Coordinator's setup line and Setup check, not on every task.
 // Its menu changes the level of the whole task, the coordinator and every part.
-// Without `chip` it draws a button only while the task's level differs from
-// the project's (Bypass has its own red mark): a task's More menu opens it
-// (`open`) and names the level (`label`), so the header stays the title and
-// its state.
+// `look` "differs" draws a button only while the task's level differs from
+// the project's (Bypass has its own red mark), and "none" never: a task's More
+// menu opens it (`open`) and names the level (`label`), so the header stays the
+// title and its state. Under a reply box ("word") it is the level's name in
+// quiet text, as Claude's own box says "Auto" (owner, 2026-12-08).
 import { untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
@@ -26,13 +27,13 @@ import { commandsReach, LEVEL_NAMES, MARK_MEANS, OWN_FOLDER, optInReach, PARTS_U
 
 let {
   session,
-  chip = true,
+  look = "chip",
   open = $bindable(false),
   label = $bindable(""),
 }: {
   session: SessionInfo;
-  /** The chip's own button; without it something else sets `open`. */
-  chip?: boolean;
+  /** How its own button shows; without one something else sets `open`. */
+  look?: "chip" | "differs" | "word" | "none";
   open?: boolean;
   /** "Access: Full access", for the menu item that opens it; empty while no level is offered. */
   label?: string;
@@ -101,7 +102,18 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
 
 {#if levels.length > 0}
   <span class="access">
-    {#if chip || differs}<button
+    {#if look === "word"}<button
+      type="button"
+      class="btn quiet sm msg-word"
+      class:tone-warn={level === "full_access"}
+      class:tone-danger={level === "bypass"}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      aria-label={label}
+      title="What this task may do without asking"
+      data-testid="task-access"
+      onclick={() => (open = !open)}>{LEVEL_NAMES[level]}</button
+      >{:else if look === "chip" || (look === "differs" && differs)}<button
       type="button"
       class="btn quiet sm chip"
       class:full={level === "full_access"}
@@ -119,7 +131,7 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
       >{/if}
     {#if open}
       <!-- It scrolls inside, never past the window. -->
-      <div class="place" {@attach inside}>
+      <div class="place" class:up={look === "word"} {@attach inside}>
         <Popover label="Access" onclose={() => (open = false)}>
           <AccessMenu
             heading="What this task may do without asking"
@@ -150,7 +162,8 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
     display: inline-flex;
     min-width: 0;
   }
-  .chip {
+  .chip,
+  .msg-word {
     min-width: 0;
     white-space: nowrap;
   }
@@ -177,5 +190,10 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
     max-height: 70vh;
     overflow-y: auto;
     margin-top: var(--sp-1);
+  }
+  .place.up {
+    top: auto;
+    bottom: 100%;
+    margin: 0 0 var(--sp-1);
   }
 </style>

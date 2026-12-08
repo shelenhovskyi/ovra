@@ -13,20 +13,22 @@ import Popover from "../kit/Popover.svelte";
 import type { Level, SessionInfo } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
-import Icon from "../shell/Icon.svelte";
 import ContextRing from "./ContextRing.svelte";
 import LevelMenu from "./LevelMenu.svelte";
 import PlanMeters from "./PlanMeters.svelte";
 import PlanWord from "./PlanWord.svelte";
-import { levelWord, taskWord } from "./words";
+import { levelOf, levelWord, runWords, taskWord } from "./words";
 
 let {
   session,
   up = false,
+  running,
 }: {
   session: SessionInfo;
   /** The choices open above it, as from a reply box. */
   up?: boolean;
+  /** The model the agent said it started with ("claude-opus-5-5"), named as it runs. */
+  running?: string;
 } = $props();
 
 const { transport } = useOvra();
@@ -42,8 +44,8 @@ const parts = $derived(
   }),
 );
 const shown = $derived(taskWord(session, parts));
-/** Nobody chose a model: the default goes unsaid, and the chip is only its icon. */
-const plain = $derived(shown.word === levelWord({}));
+/** The words under the reply box, as Claude's own box says them: "Opus 5.5 High" (owner, 2026-12-08). */
+const words = $derived(shown.auto ? { model: shown.word, effort: null } : runWords(levelOf(session), running));
 
 async function choose(level: Level): Promise<void> {
   try {
@@ -62,13 +64,13 @@ async function choose(level: Level): Promise<void> {
   <span class="level">
     <button
       type="button"
-      class="btn quiet sm word"
+      class="btn quiet sm msg-word word"
       aria-haspopup="dialog"
       aria-expanded={open}
-      title={plain ? `${shown.word}: change` : "Model and effort: why, and change"}
-      aria-label={plain ? `Model and effort: ${shown.word}` : undefined}
+      title="Model and effort: why, and change"
       data-testid="task-level"
-      onclick={() => (open = !open)}>{#if plain}<Icon name="sliders" small />{:else}{shown.word}{/if}</button
+      onclick={() => (open = !open)}
+      >{words.model}{#if words.effort}<span class="dim">{words.effort}</span>{/if}</button
     >
     {#if open}
       <div class="place" class:up {@attach inside}>
@@ -95,7 +97,6 @@ async function choose(level: Level): Promise<void> {
   }
   .word {
     min-width: 0;
-    color: var(--text-2);
     white-space: nowrap;
   }
   .place {

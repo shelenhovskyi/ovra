@@ -1,0 +1,133 @@
+/* The message field: every box that sends words to an agent (a task's reply
+   box, the Coordinator's box, the Mod+N box) draws this one look (owner,
+   2026-12-08, after Claude's own composer). One rounded field: "+" adds
+   context on the left, the send button sits at the right, and what the
+   message runs with (model, effort, access) is quiet text under the field,
+   on the right. A `!` command keeps the field and turns its text to a
+   monospaced terminal line, with a small "shell" pill.
+
+   <form class="msg-field bare" class:command>
+     <button class="btn quiet icon msg-plus">…</button>
+     <textarea class="msg-text">…</textarea>
+     <span class="msg-pill">shell</span>
+     <button class="btn primary icon msg-send">…</button>
+   </form>
+   <div class="msg-under">… <button class="btn quiet sm msg-word">Opus <span class="dim">High</span></button></div>
+*/
+.msg-field {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-1);
+  padding: var(--sp-2);
+  background: var(--msg-field);
+  border: 1px solid var(--msg-edge);
+  border-radius: var(--r-xl);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+/* Focus brightens the field's own edge, 1 px at 3:1, as on every text field (owner, 2026-12-01). */
+.msg-field:focus-within {
+  border-color: var(--msg-edge-focus);
+}
+.msg-text {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--ctl);
+  max-height: 40vh;
+  /* One line is as tall as the buttons beside it. */
+  padding: calc((var(--ctl) - 1.5rem) / 2) var(--sp-1);
+  font: var(--t-body);
+  color: var(--text);
+  background: none;
+  border: none;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  resize: none;
+  field-sizing: content;
+}
+/* The field's own edge shows the focus (above); the text area inside draws no ring of its own. */
+.msg-text:focus-visible {
+  outline: none;
+}
+.msg-text::placeholder {
+  color: var(--text-2);
+}
+.msg-field.command .msg-text {
+  font-family: var(--mono);
+  font-size: 0.875rem;
+}
+/* The "+" and the send button: round, quiet until pressed, as in the field's corners. */
+:is(.btn, #kit).msg-plus {
+  color: var(--text);
+  border-radius: var(--r-pill);
+}
+:is(.btn, #kit).msg-plus:disabled {
+  color: var(--text-3);
+}
+:is(.btn, #kit).msg-send {
+  border-radius: var(--r-pill);
+}
+/* Disabled keeps a visible disc, a step off the field's own fill (the kit's grey is the dark field's). */
+:is(.btn, #kit).msg-send:is(:disabled, [aria-disabled="true"]) {
+  background: var(--s4);
+}
+.msg-pill {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  align-items: center;
+  height: 1.375rem;
+  padding: 0 var(--sp-2);
+  font: var(--t-caption);
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: var(--r-pill);
+  white-space: nowrap;
+}
+/* Under the field: what the next message runs with, quiet words at the right; a note on the left. */
+.msg-under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 var(--sp-1);
+  min-height: var(--ctl-sm);
+  padding-inline: var(--sp-2);
+}
+.msg-under > .msg-note {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: var(--t-small);
+  color: var(--text-2);
+}
+:is(.btn, #kit).msg-word {
+  --btn-pad: var(--sp-2);
+  gap: var(--sp-1);
+  font-weight: 400;
+  color: var(--text);
+}
+/* A word that needs the person: Full access is warm, Bypass red (access/AccessChip). */
+:is(.btn, #kit).msg-word.tone-warn {
+  color: var(--warn);
+}
+:is(.btn, #kit).msg-word.tone-danger {
+  color: var(--danger);
+}
+.msg-word .dim {
+  color: var(--text-2);
+}
+@media (forced-colors: active) {
+  .msg-field {
+    border-color: CanvasText;
+  }
+  .msg-field:has(.msg-text:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+  .msg-pill {
+    border: 1px solid CanvasText;
+  }
+}

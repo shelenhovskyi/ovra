@@ -71,7 +71,8 @@ $effect(() => {
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const uncover = coverRest(node);
   open.push(node);
-  (node.querySelector<HTMLElement>(TABBABLE) ?? node).focus();
+  // A box to type in is what such a popover is for: its field takes the focus before a "+" or a chip.
+  (node.querySelector<HTMLElement>("textarea:not(:disabled)") ?? node.querySelector<HTMLElement>(TABBABLE) ?? node).focus();
   document.addEventListener("keydown", escape);
   document.addEventListener("pointerdown", pressOutside, true);
   return () => {

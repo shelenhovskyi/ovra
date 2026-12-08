@@ -39,6 +39,30 @@ export function levelWord(level: Level): string {
   return words.join(" · ");
 }
 
+/** "claude-opus-5-5" is "Opus 5.5", "claude-sonnet-4-5-20250929" "Sonnet 4.5"; another name stays as the agent said it. */
+function modelName(id: string): string {
+  const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[[^\]]*\])?$/.exec(id);
+  if (!m?.[1] || !m[2]) return id;
+  const name = m[1].charAt(0).toUpperCase() + m[1].slice(1);
+  return m[3] ? `${name} ${m[2]}.${m[3]}` : `${name} ${m[2]}`;
+}
+
+/**
+ * The words under a message field, as Claude's own box says them: the model
+ * by the name it runs under ("Opus 5.5") and, quieter, the effort ("High").
+ * `running` is the model the agent said it started with; it names the model
+ * only when nobody chose one, or when it is the one chosen.
+ */
+export function runWords(level: Level, running?: string): { model: string; effort: string | null } {
+  const ran = running ? modelName(running) : null;
+  const chosen = level.model ? MODEL_NAMES[level.model] : null;
+  const model = ran && (!chosen || ran.startsWith(chosen)) ? ran : (chosen ?? "Default model");
+  const effort = [level.effort ? EFFORT_NAMES[level.effort] : null, level.context === "long" ? "long" : null]
+    .filter((w) => w !== null)
+    .join(" · ");
+  return { model, effort: effort || null };
+}
+
 /** Who chose it and why, as the menu's first line. */
 export function whyLine(pick: LevelPick | undefined): string {
   switch (pick?.by) {

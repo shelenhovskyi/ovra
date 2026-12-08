@@ -47,8 +47,11 @@ it("one button by Start holds the plan's use, model, effort and, one press deepe
   const app = mount(TestHost, { target, props: { transport, workspace: new Workspace(), composer } });
   flushSync();
   const button = target.querySelector<HTMLButtonElement>("[data-testid=run-settings]");
-  // All default: only the icon, nothing to read.
-  expect([button?.textContent, button?.getAttribute("aria-label")]).toEqual(["", "Run settings"]);
+  // All default: the words say so, as Claude's own box names its model.
+  expect([button?.textContent, button?.getAttribute("aria-label")]).toEqual([
+    "Default model",
+    "Run settings: Default model",
+  ]);
   button?.click();
   await settle();
   expect(target.querySelector("[role=meter]")?.getAttribute("aria-valuenow")).toBe("42");
@@ -69,7 +72,8 @@ it("one button by Start holds the plan's use, model, effort and, one press deepe
     ?.click();
   flushSync();
   expect(composer.account).toBe("work");
-  expect(button?.textContent).toBe("Work · Opus · high");
+  expect(button?.textContent).toBe("WorkOpusHigh");
+  expect(button?.getAttribute("aria-label")).toBe("Run settings: Work, Opus, High");
   unmount(app);
   target.remove();
 });

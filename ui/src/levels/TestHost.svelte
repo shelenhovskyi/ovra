@@ -15,10 +15,12 @@ let {
   workspace,
   session,
   composer,
-}: { transport: Transport; workspace: Workspace; session?: SessionInfo; composer?: Composer } = $props();
+  running,
+}: { transport: Transport; workspace: Workspace; session?: SessionInfo; composer?: Composer; running?: string } =
+  $props();
 
 // svelte-ignore state_referenced_locally
 provideOvra({ transport, workspace });
 </script>
 
-{#if session}<LevelChip {session} />{:else if composer}<RunSettings {composer} />{:else}<PlanUsage />{/if}
+{#if session}<LevelChip {session} {running} />{:else if composer}<RunSettings {composer} />{:else}<PlanUsage />{/if}

@@ -2,8 +2,9 @@
 // The new-task box's run settings (owner's pick A, 2026-12-04): one button by
 // Start opens the plan's use, the model, the effort and, with several Claude
 // accounts, the account, which is switched rarely and so sits one press deeper.
-// The button says only what differs from the default: a sliders icon, or
-// "Home · Opus · high"; near a plan limit an amber number when Plan limits is on.
+// The button is quiet words under the field, as Claude's own box says them
+// (owner, 2026-12-08): "Opus High", "Default model", with the account first
+// when it is not the project's; near a plan limit an amber number when Plan limits is on.
 import { agentPrefs } from "../agents/prefs.svelte";
 import { accountStatus } from "../agents/setup/account-texts";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
@@ -31,15 +32,14 @@ let picking = $state(false);
 
 const account = $derived(composer.account ?? accounts.projectAccount);
 const several = $derived(accounts.list.length > 1);
-const words = $derived(
-  [
-    several && composer.account !== null && composer.account !== accounts.projectAccount
-      ? accounts.name(composer.account)
-      : null,
-    composer.model ? MODEL_NAMES[composer.model] : null,
-    composer.effort ? EFFORT_NAMES[composer.effort].toLowerCase() : null,
-  ].filter((w) => w !== null),
+const other = $derived(
+  several && composer.account !== null && composer.account !== accounts.projectAccount
+    ? accounts.name(composer.account)
+    : null,
 );
+const model = $derived(composer.model ? MODEL_NAMES[composer.model] : "Default model");
+const effort = $derived(composer.effort ? EFFORT_NAMES[composer.effort] : null);
+const words = $derived([other, model, effort].filter((w) => w !== null));
 const near = $derived(agentPrefs.planLimits && planUsageNow.windows ? planWord(planUsageNow.windows) : null);
 const nearPercent = $derived(near?.match(/\d+%/)?.[0] ?? null);
 
@@ -74,14 +74,14 @@ function manage(): void {
 <span class="anchor">
   <button
     type="button"
-    class="chip"
+    class="btn quiet sm msg-word"
     aria-haspopup="dialog"
     aria-expanded={open}
-    aria-label={words.length > 0 ? `Run settings: ${words.join(", ")}` : "Run settings"}
+    aria-label="Run settings: {words.join(', ')}"
     title="Model, effort, account and plan use"
     data-testid="run-settings"
     onclick={() => (open ? close() : (open = true))}
-    ><Icon name="sliders" small />{#if words.length > 0}<span>{words.join(" · ")}</span>{/if}{#if nearPercent}<span
+    >{#if other}<span class="dim">{other}</span>{/if}{model}{#if effort}<span class="dim">{effort}</span>{/if}{#if nearPercent}<span
         class="warn">{nearPercent}</span
       >{/if}</button
   >
@@ -163,25 +163,6 @@ function manage(): void {
     position: relative;
     flex: none;
   }
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    height: var(--ctl-sm);
-    padding: 0 var(--sp-3);
-    color: var(--text);
-    font: var(--t-caption);
-    white-space: nowrap;
-    background: var(--btn);
-    border: 0;
-    border-radius: var(--r-control);
-  }
-  .chip:hover {
-    background: var(--btn-h);
-  }
-  .chip[aria-expanded="true"] {
-    box-shadow: inset 0 0 0 1px var(--accent);
-  }
   .warn {
     color: var(--warn);
   }
@@ -254,10 +235,5 @@ function manage(): void {
   .grow {
     flex: 1;
     min-width: 0;
-  }
-  @media (forced-colors: active) {
-    .chip {
-      border: 1px solid ButtonText;
-    }
   }
 </style>

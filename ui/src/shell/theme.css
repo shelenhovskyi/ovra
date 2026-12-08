@@ -1,4 +1,5 @@
 @import "../kit/buttons.css";
+@import "../kit/message-field.css";
 @import "../kit/code-copy.css";
 
 /* Ovra's look ("Paper", chosen by the owner 2026-12-05): warm neutral
@@ -59,6 +60,10 @@
      surface): the chosen segment's ring, the phone's buttons, every field and
      button in increased contrast. */
   --ctl-edge: rgba(255, 245, 230, 0.4);
+  /* The message field (kit/message-field.css): a raised fill with a faint edge. */
+  --msg-field: var(--s3);
+  --msg-edge: rgba(255, 245, 230, 0.14);
+  --msg-edge-focus: rgba(255, 245, 230, 0.45);
   /* Segmented switchers (.seg): a sunken track, the chosen segment a raised
      thumb on it, as in macOS. */
   --seg-track: rgba(255, 245, 230, 0.07);
@@ -108,6 +113,9 @@
   --sel-focus: rgba(47, 69, 197, 0.1);
   --separator: rgba(40, 30, 10, 0.11);
   --ctl-edge: rgba(40, 30, 10, 0.5);
+  --msg-field: var(--s1);
+  --msg-edge: rgba(40, 30, 10, 0.16);
+  --msg-edge-focus: rgba(40, 30, 10, 0.5);
   --seg-track: rgba(40, 30, 10, 0.07);
   --seg-thumb: #ffffff;
   --menu: rgba(255, 255, 255, 0.92);
@@ -155,6 +163,9 @@
     --sel-focus: rgba(47, 69, 197, 0.1);
     --separator: rgba(40, 30, 10, 0.11);
     --ctl-edge: rgba(40, 30, 10, 0.5);
+    --msg-field: var(--s1);
+    --msg-edge: rgba(40, 30, 10, 0.16);
+    --msg-edge-focus: rgba(40, 30, 10, 0.5);
     --seg-track: rgba(40, 30, 10, 0.07);
     --seg-thumb: #ffffff;
     --menu: rgba(255, 255, 255, 0.92);
@@ -306,6 +317,8 @@
     --text-3: #aaa59e;
     --separator: rgba(255, 245, 230, 0.4);
     --ctl-edge: rgba(255, 245, 230, 0.6);
+    --msg-edge: var(--ctl-edge);
+    --msg-edge-focus: var(--text);
     --sel: #3a3834;
     --island-ring: 0 0 0 1px rgba(255, 245, 230, 0.4);
     --card-shadow: 0 16px 40px -16px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 245, 230, 0.4);
@@ -318,6 +331,8 @@
     --text-3: #5b5751;
     --separator: rgba(40, 30, 10, 0.5);
     --ctl-edge: rgba(40, 30, 10, 0.62);
+    --msg-edge: var(--ctl-edge);
+    --msg-edge-focus: var(--text);
     --sel: #e2ded6;
     --island-ring: 0 1px 3px rgba(40, 30, 10, 0.07), 0 0 0 1px rgba(40, 30, 10, 0.5);
     --card-shadow: 0 16px 40px -18px rgba(50, 40, 20, 0.28), 0 0 0 1px rgba(40, 30, 10, 0.5);

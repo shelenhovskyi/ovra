@@ -31,7 +31,7 @@ provideOvra({ transport, workspace });
 
 {#if session}<AccessChip {session} />{/if}
 {#if chipless}
-  <AccessChip session={chipless} chip={false} bind:open bind:label />
+  <AccessChip session={chipless} look="differs" bind:open bind:label />
   <button type="button" data-testid="open-access" onclick={() => (open = true)}>{label}</button>
 {/if}
 {#if did}<DidAlone session={did} onlog={() => {}} />{/if}

@@ -32,7 +32,8 @@ it("a task's word opens why and changes the whole task's level at once", async (
   const app = mount(TestHost, { target, props: { transport, workspace: new Workspace(), session } });
   flushSync();
   const word = target.querySelector<HTMLButtonElement>("[data-testid=task-level]");
-  expect(word?.textContent).toBe("Sonnet · medium");
+  expect(word?.textContent).toBe("SonnetMedium");
+  expect(word?.querySelector(".dim")?.textContent).toBe("Medium");
   word?.click();
   flushSync();
   expect(target.querySelector("[data-testid=level-why]")?.textContent?.trim()).toBe(
@@ -184,15 +185,22 @@ it("near a plan limit a quiet word says how much and when it resets, only with p
   unmount(app);
 });
 
-it("the default model goes unsaid: the chip is only its icon", () => {
+it("names the model as it runs, as Claude's own box does, and the default in words before it ran", () => {
   const transport = { call: () => new Promise(() => {}), onEvent: () => () => {} } as unknown as Transport;
   const session = { id: "s1", project: "p1", agent: "claude", status: { state: "idle" } } as unknown as SessionInfo;
   const target = document.createElement("div");
   const app = mount(TestHost, { target, props: { transport, workspace: new Workspace(), session } });
   flushSync();
   const chip = target.querySelector<HTMLButtonElement>("[data-testid=task-level]");
-  expect([chip?.textContent, chip?.getAttribute("aria-label")]).toEqual(["", "Model and effort: Default model"]);
+  expect(chip?.textContent).toBe("Default model");
   unmount(app);
+  const ran = mount(TestHost, {
+    target,
+    props: { transport, workspace: new Workspace(), session, running: "claude-opus-5-5" },
+  });
+  flushSync();
+  expect(target.querySelector("[data-testid=task-level]")?.textContent).toBe("Opus 5.5");
+  unmount(ran);
 });
 
 it("Settings says each window of the plan, or that only a running task can say", async () => {
