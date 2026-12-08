@@ -405,7 +405,7 @@
   {
     "name": "clean_up_copies",
     "group": "ovra",
-    "description": "Remove this project's finished task copies (Ovra's git worktrees): of stopped tasks and your task's stopped workers, when their work was kept, discarded or is already in the project's folder. Others stay. Never use git worktree remove or rm.",
+    "description": "Remove finished task copies (worktrees) whose work is kept, discarded or already in the project. Never git worktree remove.",
     "inputSchema": {
       "type": "object",
       "properties": {},
