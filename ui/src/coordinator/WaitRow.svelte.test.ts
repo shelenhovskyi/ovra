@@ -64,10 +64,10 @@ it("answers an approval and keeps changes in the Coordinator's rows, with the ta
   button(row("Upgrade sqlx"), "Allow")?.click();
   await settle();
   expect(core.sent("permissions.answer").map((c) => c.params.decision)).toEqual(["allow"]);
-  // The row stays where it was and says what the answer did.
-  expect(rows()[0]).toBe("Upgrade sqlx Allowed once. A command that ran cannot be undone.");
-  // The focus stays in the row, on the line that says it, never on the page.
-  expect(row("Upgrade sqlx")?.contains(document.activeElement)).toBe(true);
+  // The row stays where it was; Allow once says nothing more (owner).
+  expect(rows()[0]).toBe("Upgrade sqlx");
+  // The focus goes on in the Coordinator's box, never to the page.
+  expect(document.activeElement?.id).toBe("coordinator-dock");
   expect(workspace.selected).toBe("coordinator");
 
   // A row without an answer here opens its task; what was answered here goes with the page.

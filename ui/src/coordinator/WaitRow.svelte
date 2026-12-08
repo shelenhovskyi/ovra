@@ -129,7 +129,7 @@ function press(): void {
       <TaskLine {title} word={null} onclick={() => workspace.openTask(lead)} />
       {#if review}<UndoDecision {review} />{/if}
     </div>
-    <div class="inline"><ResultLine text={said.text} /></div>
+    {#if said.text}<div class="inline"><ResultLine text={said.text} /></div>{/if}
   {/if}
 </div>
 

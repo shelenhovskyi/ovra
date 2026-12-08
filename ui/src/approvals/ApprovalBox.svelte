@@ -153,7 +153,7 @@ const result = $derived.by(() => {
   if (undone)
     return `Allowed once. The rule is removed: next time it asks again.${offer?.optIn ? " Saved answers stay on: turn them off in Settings > Access." : ""}`;
   if (saved && offer) return savedText(offer, saved.prefix, where);
-  return resultText(answered, asked, explained);
+  return resultText(answered, asked);
 });
 
 /** "× 3": the same call asked three times, answered one at a time. */
@@ -206,7 +206,6 @@ $effect(() => {
   return () => observer?.disconnect();
 });
 /** The Deny carried the person's reason, for the result line. */
-let explained = $state(false);
 
 async function explain(): Promise<void> {
   menu = false;
@@ -290,9 +289,10 @@ async function answer(decision: Decision, always = false, prefix = false, reason
   sending = false;
   if (sent) {
     if (always) saved = { prefix };
-    explained = reasonText !== undefined;
     answered = decision;
-    const said = always && was.offer ? savedText(was.offer, prefix, was.where) : resultText(decision, what, reasonText !== undefined);
+    const said = always && was.offer ? savedText(was.offer, prefix, was.where) : resultText(decision, what);
+    // Nothing to say in the buttons' place: the keyboard stays on the box, not on the page.
+    if (!said) void tick().then(() => box?.focus());
     onanswer?.(decision, what, said);
   }
 }
@@ -418,7 +418,7 @@ function pageKeydown(event: KeyboardEvent): void {
   {/if}
   <div class="acts" class:wrap={confirming !== null}>
     {#if answered}
-      <ResultLine text={result} />
+      {#if result}<ResultLine text={result} />{/if}
     {:else if gone}
       <p class="line" role="status">No longer waits: it was answered elsewhere.</p>
     {:else if explaining}

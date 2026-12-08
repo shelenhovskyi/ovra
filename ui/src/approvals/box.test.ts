@@ -47,10 +47,8 @@ it("shows a command whole, the agent's words as its claim and why it asks", () =
     says: "Runs the tests",
     why: "This command requires approval",
   });
-  expect([allowLabel(asked), resultText("allow", asked)]).toEqual([
-    "Allow once",
-    "Allowed once. A command that ran cannot be undone.",
-  ]);
+  // Allow once says nothing after it: the command shows in the conversation, nothing to undo.
+  expect([allowLabel(asked), resultText("allow", asked)]).toEqual(["Allow once", ""]);
 });
 
 it("shows an edit as its file and lines, and never puts Ovra's words in the agent's mouth", () => {
@@ -59,7 +57,7 @@ it("shows an edit as its file and lines, and never puts Ovra's words in the agen
   expect(text.head).toBe("Wants to change a file");
   expect(text.code).toBe("/demo/a.ts\n- a\n+ b\nReplaces every match in the file.");
   expect(text.says).toBe("");
-  expect(resultText("deny", asked)).toBe("Denied. The agent looks for another way.");
+  expect(resultText("deny", asked)).toBe("");
 });
 
 it("says that a key, once allowed, holds for the task, and names the site a browser may open", () => {

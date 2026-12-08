@@ -195,7 +195,6 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   await clickWhenArmed(page, asks.getByTestId("parts-ask-row").first().getByRole("button", { name: "Allow once" }));
   await expect(asks.getByTestId("parts-ask-row")).toHaveCount(1);
   await clickWhenArmed(page, asks.getByRole("button", { name: "Allow once" }));
-  await expect(page.getByTestId("centre-dock").getByText("Allowed once.")).toBeVisible();
   await expect(asks).toHaveCount(0);
   await page.clock.fastForward(600);
   // Then the task's field comes back, or the parts' decision bar, which stands alone once they are ready.

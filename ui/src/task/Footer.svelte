@@ -89,7 +89,10 @@ $effect(() => () => {
   gone = true;
 });
 function resultLine(text: string): void {
-  if (!gone) footer.answer(text);
+  // An Allow once or a Deny says nothing: the next box or the reply box takes the place at once, with the focus.
+  if (gone) return;
+  if (text) footer.answer(text);
+  else void tick().then(land);
 }
 $effect.pre(() => {
   const kind = box.kind;

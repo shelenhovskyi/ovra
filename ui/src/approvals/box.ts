@@ -109,12 +109,14 @@ export function allowLabel(asked: Asked): string {
   return asked.request.tool === KEY_TOOL ? "Allow for this task" : "Allow once";
 }
 
-/** The line in the buttons' place after an answer. */
-export function resultText(decision: Decision, asked: Asked, explained = false): string {
-  if (decision === "deny")
-    return explained
-      ? "Denied with your reason. The agent looks for another way."
-      : "Denied. The agent looks for another way.";
+/**
+ * The line in the buttons' place after an answer: only where it says what the
+ * conversation does not (a scope wider than the call, a saved rule with its
+ * Undo). Allow once and Deny say nothing: the step itself shows in the
+ * conversation and there is nothing to undo (owner, 2026-12-08).
+ */
+export function resultText(decision: Decision, asked: Asked): string {
+  if (decision === "deny") return "";
   if (asked.kind === "site" && asked.ask.script)
     return `Allowed: the agent may run scripts on ${asked.ask.origin} for this task.`;
   if (asked.kind === "site") return `Allowed: the agent may open ${asked.ask.origin}.`;
@@ -122,9 +124,7 @@ export function resultText(decision: Decision, asked: Asked, explained = false):
   if (asked.request.tool === START_TASK_TOOL) return "Allowed. The task works in its own copy of that project.";
   if (asked.request.tool === USE_SIMULATOR_TOOL) return "Allowed: this project's agents use it while it runs.";
   if (asked.request.tool === RUN_BUILD_TOOL) return "Allowed for this task.";
-  return asked.request.call?.kind === "execute"
-    ? "Allowed once. A command that ran cannot be undone."
-    : "Allowed once.";
+  return "";
 }
 
 /** How many waiting requests would do exactly what `request` does, itself included: they are answered one at a time. */

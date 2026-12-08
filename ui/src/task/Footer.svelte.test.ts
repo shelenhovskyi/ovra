@@ -39,7 +39,7 @@ async function settle(ms = 0) {
   flushSync();
 }
 
-it("asks in the footer, then puts a focused result line where Allow was", async () => {
+it("asks in the footer, and Allow once leaves no line behind: the reply box takes its place", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Upgrade sqlx", { state: "waiting_for_approval" });
   core.ask({
@@ -68,38 +68,12 @@ it("asks in the footer, then puts a focused result line where Allow was", async 
   await settle();
 
   expect(core.sent("permissions.answer").map((c) => c.params.decision)).toEqual(["allow"]);
-  const box = document.querySelector("[data-testid=task-footer] .box");
-  expect(box?.querySelector("button")).toBeNull();
-  const result = box?.querySelector("[role=status]");
-  expect(result?.textContent).toBe("Allowed once. A command that ran cannot be undone.");
-  expect(document.activeElement).toBe(result);
-  // The line holds the approval's place for a moment: nothing to press lands where Allow was...
-  const held = box?.querySelector<HTMLElement>(".result");
-  expect(held?.style.minHeight).toBe("120px");
+  // Nothing to undo and the command shows in the conversation: no line says it (owner, 2026-12-08).
+  expect(document.querySelector("[data-testid=task-footer] [role=status]")).toBeNull();
+  expect(document.querySelector("[data-testid=task-footer] .box button")).toBeNull();
   expect(document.querySelector("[data-testid=task-composer]")).not.toBeNull();
-  // ...then lets go of it.
-  await settle(RESULT_MS);
-  expect(held?.style.minHeight).toBe("");
-  expect(result?.isConnected).toBe(true);
-});
-
-it("leaves the field away under a result line once the task has ended", async () => {
-  const core = new FakeAgentCore();
-  core.addSession("p1", "Upgrade sqlx", { state: "stopped" });
-  core.ask({ id: "q1", session: "s1", project: "p1", tool: "Bash", input: { command: "ls" }, title: null });
-  const workspace = new Workspace();
-  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
-  await agentSessions(core).show("p1");
-  await approvalQueue(core).load();
-  vi.useFakeTimers();
-  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
-  await settle(ARM_MS);
-  [...document.querySelectorAll<HTMLButtonElement>("[data-testid=task-footer] button")]
-    .find((b) => b.textContent?.startsWith("Allow"))
-    ?.click();
-  await settle(RESULT_MS);
-  expect(document.querySelector("[data-testid=task-footer] [role=status]")).not.toBeNull();
-  expect(document.querySelector("[data-testid=task-composer]")).toBeNull();
+  // The focus is never left on the page.
+  expect(document.activeElement).not.toBe(document.body);
 });
 
 it("says a saved rule was saved when the person pressed Always allow, not Allowed once", async () => {
@@ -243,8 +217,7 @@ it("answers each request of the parts in the task's footer, one row each", async
     ["q2", "deny"],
     ["q1", "allow"],
   ]);
-  const result = document.querySelector("[data-testid=task-footer] .box [role=status]");
-  expect(result?.textContent).toBe("Allowed once. A command that ran cannot be undone.");
+  expect(document.querySelector("[data-testid=task-footer] .box [role=status]")).toBeNull();
   // Past three, the rest are a count and Open Parts.
   for (const n of [3, 4, 5, 6]) bash(`q${n}`, `step ${n}`);
   await settle(RESULT_MS);

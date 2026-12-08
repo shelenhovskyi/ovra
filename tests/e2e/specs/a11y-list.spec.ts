@@ -104,7 +104,9 @@ test("the new window passes axe and keeps the focus along a task, the side and b
 
     for (let left = 3; left > 0; left--) {
       await clickWhenArmed(page, parts.getByRole("button", { name: /^Allow once/ }));
-      await expect(parts.getByText("Allowed once.")).toBeFocused();
+      // No line says it (owner, 2026-12-08); the focus stays in the part's place, never on the page.
+      await expect(parts.getByRole("button", { name: /^Allow once/ })).toHaveCount(0);
+      await expect.poll(() => parts.evaluate((side) => side.contains(document.activeElement))).toBe(true);
       if (left > 1) await next();
     }
 

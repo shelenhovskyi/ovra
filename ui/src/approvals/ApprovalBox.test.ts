@@ -68,7 +68,7 @@ it("answers only when meant: armed, from its own buttons or keys while it has fo
   key(second as Element, "Backspace");
   await settle();
   expect(core.sent("permissions.answer").map((c) => c.params)).toEqual([{ id: "q2", decision: "deny" }]);
-  expect(second?.textContent).toContain("Denied. The agent looks for another way.");
+  expect(second?.querySelector("[role=status]")).toBeNull();
   // The answer comes back with the request as it was asked, for places that are gone by then.
   expect(answers).toEqual([["deny", "q2"]]);
 
@@ -76,10 +76,9 @@ it("answers only when meant: armed, from its own buttons or keys while it has fo
   allow()?.click();
   await settle();
   expect(core.sent("permissions.answer").map((c) => c.params.id)).toEqual(["q2", "q1"]);
-  // The result line holds the buttons' place and the focus; no button is left where Allow was.
-  const result = first?.querySelector("[role=status]");
-  expect(result?.textContent).toBe("Allowed once. A command that ran cannot be undone.");
-  expect(document.activeElement).toBe(result);
+  // No line after Allow once (owner): the box keeps the focus; no button is left where Allow was.
+  expect(first?.querySelector("[role=status]")).toBeNull();
+  expect(document.activeElement).toBe(first);
   expect(first?.querySelectorAll(".acts button")).toHaveLength(0);
   expect(first?.textContent).toContain("Wanted to run a command");
 });
@@ -225,9 +224,7 @@ it("says what a saved rule reaches beside Always allow, has no access chip of it
   expect(core.sent("permissions.answer").map((c) => c.params)).toEqual([
     { id: "q1", decision: "deny", message: "Keep the build folder" },
   ]);
-  expect(box?.querySelector("[role=status]")?.textContent).toBe(
-    "Denied with your reason. The agent looks for another way.",
-  );
+  expect(box?.querySelector("[role=status]")).toBeNull();
 });
 
 it("where saved answers are off, Always allow first shows the risk, and only a second, separate press turns them on", async () => {
