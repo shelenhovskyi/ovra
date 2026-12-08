@@ -1494,6 +1494,54 @@ async fn a_level_that_needs_another_launch_starts_the_agent_again_with_its_next_
     assert_eq!(runs(), 2);
 }
 
+/// The answer that raised the level reaches a turn that still runs: it
+/// waits for the turn's end and starts the agent again, never the old
+/// launch (transcript review 2026-12-08: a worker told "Applied: Full
+/// access" tried again in its old sandbox and failed).
+#[tokio::test(start_paused = true)]
+async fn words_sent_during_a_turn_wait_for_its_end_when_the_new_level_needs_another_launch() {
+    let agent = Arc::new(ScriptedAgent::new(vec![vec![
+        Step::Wait(60_000),
+        Step::Say("done"),
+    ]]));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .sandbox(Arc::new(crate::fakes::FakeSandbox::available()))
+        .build();
+    project(&core).await;
+    let mut rx = core.subscribe();
+    let mut begin = start("x");
+    begin["params"]["access"] = json!("work_alone");
+    ok(&core, begin).await;
+    until(&mut rx, AgentStatus::Working).await;
+    ok(&core, set_access("auto", &[])).await;
+    let applied = json!({"method": "agents.send", "params": {"session": "s1",
+        "text": "Applied: This task's access: Auto."}});
+    ok(&core, applied).await;
+    let s1 = crate::protocol::agents::SessionId("s1".into());
+    let queue = core
+        .sessions()
+        .find(&s1, |s| s.info().queue)
+        .unwrap_or_default();
+    assert_eq!(
+        queue.iter().map(|m| m.text.as_str()).collect::<Vec<_>>(),
+        ["Applied: This task's access: Auto."]
+    );
+    until(&mut rx, AgentStatus::Stopped).await;
+    until(&mut rx, AgentStatus::Starting).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    let runs = agent.started.lock().map(|s| s.len()).unwrap_or_default();
+    assert_eq!(runs, 2);
+    let again = super::lock_started(&agent, 1);
+    assert!(again.outside_sandbox && again.auto_mode);
+    assert!(
+        again.prompt.contains("Applied: This task's access: Auto."),
+        "{}",
+        again.prompt
+    );
+}
+
 #[tokio::test]
 async fn a_lowered_level_holds_at_once_in_a_run_still_in_auto_mode() {
     // Lowered from Full access where a sandbox works: the run keeps its

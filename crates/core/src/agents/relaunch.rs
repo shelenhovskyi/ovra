@@ -112,6 +112,36 @@ pub(super) fn keeps(
     Ok(kept)
 }
 
+/// A message to `session` while its turn runs and its new level waits for
+/// another launch: it waits for the turn's end, which then starts the
+/// agent again with it (true). Sent into the running turn instead, the
+/// old launch would take it: a worker told "Applied: Full access" tried
+/// again in its old sandbox and failed (transcript review 2026-12-08).
+/// A wake with no words goes on as usual.
+pub(super) fn holds(
+    ctx: &Ctx<'_>,
+    session: &SessionId,
+    parts: &Parts,
+    images: &[AgentImage],
+    written: Written,
+) -> Result<bool, ProtocolError> {
+    if parts.is_empty() {
+        return Ok(false);
+    }
+    let held = ctx.sessions.find(session, |s| {
+        let busy = !matches!(s.status(), AgentStatus::Idle) && !s.status().is_ended();
+        if !(busy && s.relaunch().waits && !s.stopping()) {
+            return Ok(false);
+        }
+        s.keep(parts.clone(), images.to_vec(), written, false)
+            .map(|_| true)
+    })??;
+    if held {
+        super::queue::changed(ctx, session);
+    }
+    Ok(held)
+}
+
 /// Takes `parts`, the next message to `session`, when it is to start again
 /// with them: its turn has ended and its level waits for a new launch.
 /// The stop then starts it ([`on_status`]). A message with images waits

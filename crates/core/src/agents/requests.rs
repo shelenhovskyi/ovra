@@ -2255,6 +2255,11 @@ pub(super) fn send_parts(
     if super::relaunch::keeps(ctx, &session, &parts, &images, written)? {
         return Ok(());
     }
+    // Its turn runs, and its new level waits for another launch: the
+    // message waits for the turn's end, which starts it again.
+    if super::relaunch::holds(ctx, &session, &parts, &images, written)? {
+        return Ok(());
+    }
     let sessions = ctx.sessions;
     let (process, info, stopping) =
         sessions.find(&session, |s| (s.process(), s.info(), s.stopping()))?;
