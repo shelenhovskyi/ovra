@@ -2754,6 +2754,58 @@ async fn a_worker_item_lists_hooks_and_config_changed_since_it_started() {
     assert!(!decided.git_unchecked);
 }
 
+/// At Auto the agent works as the person: git config or hooks changed
+/// with no file of its own is nothing to review, and the task does not
+/// wait in Needs you for it (the repository's config is every task's).
+#[tokio::test]
+async fn at_auto_changed_git_files_alone_wait_for_nobody() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = f.core.spawn_agent(&boss, "w", "x", false).await;
+    let worker = worker.unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    f.wt.git_files
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(
+            PathBuf::from(ROOT),
+            git_files(None, &[(".git/config", "file 2")]),
+        );
+    assert_eq!(
+        reviews(&f.core).await.len(),
+        1,
+        "sandboxed levels still show it"
+    );
+    ok(
+        &f.core,
+        json!({"method": "agents.set_access", "params": {"session": "s1", "level": "auto"}}),
+    )
+    .await;
+    assert!(reviews(&f.core).await.is_empty());
+    // A file of its own shows the item, git changes and all.
+    f.wt.put(&worker.worktree, "src/lib.rs", "code\n");
+    let items = reviews(&f.core).await;
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].git_changes.len(), 1);
+}
+
+#[test]
+fn a_git_file_read_in_part_matches_its_plain_version_saved_earlier() {
+    use crate::services::GitFiles;
+    let now = "config c1 ~ file f1";
+    assert!(GitFiles::same("file f1", now), "saved by an earlier build");
+    assert!(!GitFiles::same("file f0", now));
+    assert!(
+        GitFiles::same("config c1 ~ file f0", now),
+        "the part read decides"
+    );
+    assert!(!GitFiles::same("config c0 ~ file f1", now));
+    assert!(GitFiles::same("exec 1", "exec 1"));
+    assert!(!GitFiles::same("exec 1", "exec 2"));
+}
+
 #[tokio::test]
 async fn a_direct_item_lists_config_the_agent_changed() {
     let runtime = Arc::new(WithDirect {

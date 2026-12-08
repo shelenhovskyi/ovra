@@ -11,7 +11,7 @@ use ovra_core::path::RelPath;
 use ovra_core::protocol::ErrorCode;
 use ovra_core::protocol::git::Hunk;
 use ovra_core::protocol::review::ChangeKind;
-use ovra_core::services::Worktrees;
+use ovra_core::services::{GitFiles, Worktrees};
 use tempfile::TempDir;
 
 use super::GitWorktrees;
@@ -1435,6 +1435,52 @@ async fn git_files_name_hooks_and_config_wherever_they_are() {
         husky.files.get(".git/config"),
         before.files.get(".git/config")
     );
+}
+
+/// Git writes a branch's `remote` and `merge` into the repository's config
+/// as it is pushed, and drops its section when it goes, Ovra's own task
+/// branches too: neither is a change of what git runs.
+#[tokio::test]
+async fn git_files_read_config_without_branch_tracking() {
+    let repo = Repo::new(&[("a.txt", "a\n")]);
+    let root = &repo.root;
+    let w = GitWorktrees::new();
+    let config = || config_of(&w, root.clone());
+    let before = config().await;
+    git(root, &["config", "branch.ovra/t1/agent.remote", "origin"]);
+    git(
+        root,
+        &[
+            "config",
+            "branch.ovra/t1/agent.merge",
+            "refs/heads/ovra/t1/agent",
+        ],
+    );
+    git(root, &["config", "branch.main.remote", "origin"]);
+    let tracked = config().await;
+    assert_ne!(tracked, before, "the plain version saved too");
+    assert!(GitFiles::same(&before, &tracked), "{before} / {tracked}");
+    git(
+        root,
+        &["config", "--remove-section", "branch.ovra/t1/agent"],
+    );
+    assert!(GitFiles::same(&before, &config().await));
+    // What runs is a change, in a branch's section too.
+    git(root, &["config", "branch.main.mergeOptions", "--no-verify"]);
+    assert!(!GitFiles::same(&before, &config().await));
+    git(root, &["config", "--unset", "branch.main.mergeOptions"]);
+    git(root, &["config", "core.fsmonitor", "evil.sh"]);
+    let changed = config().await;
+    assert!(!GitFiles::same(&before, &changed));
+    // A version saved by an earlier build matches the same file's plain one.
+    let plain = changed.split(GitFiles::EARLIER).nth(1).unwrap_or_default();
+    assert!(GitFiles::same(plain, &changed));
+}
+
+/// The version `git_files` gives the repository's config.
+async fn config_of(w: &GitWorktrees, dir: PathBuf) -> String {
+    let files = w.git_files(dir).await.unwrap_or_else(|e| panic!("{e:?}"));
+    files.files.get(".git/config").cloned().unwrap_or_default()
 }
 
 /// The ways around a plain listing of `.git/hooks`: a flood of files, a

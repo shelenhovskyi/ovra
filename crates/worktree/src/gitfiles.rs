@@ -69,19 +69,25 @@ pub(crate) fn git_files(dir: &Path) -> Result<GitFiles> {
         .args(["--list", "--show-origin", "--includes", "--name-only", "-z"])
         .run()?;
     let mut files = BTreeMap::new();
+    let config = dirs.common.join("config");
+    if let Some(version) = config_version(&config) {
+        files.insert(name(&dirs, &config), version);
+    }
     let mut add = |path: &Path| {
         if let Some(version) = version(path) {
             files.insert(name(&dirs, path), version);
         }
     };
-    add(&dirs.common.join("config"));
     add(&dirs.git_dir.join("config.worktree"));
     add(&dirs.common.join("info").join("attributes"));
     add(&dirs.common.join("info").join("exclude"));
     // Every config file git read, includes and the user's own among them.
     for origin in git::fields(&origins).step_by(2) {
         if let Some(path) = origin.strip_prefix("file:") {
-            add(&dirs.top.join(path));
+            let path = dirs.top.join(path);
+            if !same_file(&path, &config) {
+                add(&path);
+            }
         }
     }
     let mut modules = Vec::new();
@@ -183,6 +189,66 @@ fn submodules(modules: &Path, depth: u32, out: &mut Vec<PathBuf>) {
             submodules(&dir, depth - 1, out);
             submodules(&dir.join("modules"), depth - 1, out);
         }
+    }
+}
+
+/// The repository's own config, read without what git writes for branches
+/// as they are pushed, tracked and removed: each branch's `remote` and
+/// `merge` (`git push -u`, and their section going with the branch, as
+/// Ovra's own `ovra/t1/agent` do when it cleans up). Neither runs
+/// anything. Then [`GitFiles::EARLIER`] and the plain version an earlier
+/// build saved for it.
+fn config_version(path: &Path) -> Option<String> {
+    let plain = version(path)?;
+    if !plain.starts_with("file ") {
+        return Some(plain);
+    }
+    let text = fs::read_to_string(path).ok()?;
+    let mut read = String::new();
+    let mut section = String::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if let Some(head) = trimmed.strip_prefix('[') {
+            section = head.trim_end_matches(']').trim().to_lowercase();
+            if !section.starts_with("branch") {
+                read.push_str(trimmed);
+                read.push('\n');
+            }
+            continue;
+        }
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';') {
+            continue;
+        }
+        if section.starts_with("branch") {
+            let key = trimmed
+                .split('=')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_lowercase();
+            if key == "remote" || key == "merge" {
+                continue;
+            }
+            // Kept: each line with its branch, so a key moving to another
+            // branch is a change.
+            read.push_str(&section);
+            read.push('\t');
+        }
+        read.push_str(trimmed);
+        read.push('\n');
+    }
+    Some(format!(
+        "config {}{}{plain}",
+        hash(read.as_bytes()),
+        GitFiles::EARLIER
+    ))
+}
+
+/// Whether `a` and `b` are one file.
+fn same_file(a: &Path, b: &Path) -> bool {
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
     }
 }
 

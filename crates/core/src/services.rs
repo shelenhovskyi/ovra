@@ -3384,6 +3384,25 @@ pub struct GitFiles {
     pub files: BTreeMap<String, String>,
 }
 
+impl GitFiles {
+    /// What separates a version from the plain `file <hash>` an earlier
+    /// build saved for the same file, when it reads only part of it (the
+    /// repository's config without Ovra's own branches): `<version>` +
+    /// this + `<plain>`.
+    pub const EARLIER: &'static str = " ~ ";
+
+    /// Whether `now` is the same version as `was`: the part read, or for a
+    /// version an earlier build saved, the plain one.
+    pub fn same(was: &str, now: &str) -> bool {
+        match now.split_once(Self::EARLIER) {
+            None => was == now,
+            Some((read, plain)) => was
+                .split_once(Self::EARLIER)
+                .map_or(was == plain, |(r, _)| r == read),
+        }
+    }
+}
+
 /// One file [`Worktrees::include`] copied, as it was copied, or one folder
 /// it cloned whole.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

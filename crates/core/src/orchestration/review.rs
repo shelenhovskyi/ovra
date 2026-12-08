@@ -14,6 +14,7 @@ use crate::protected;
 use crate::protocol::agents::{MessageFrom, SessionId, SessionMode};
 use crate::protocol::audit::{AuditEvent, MAX_AUDIT_FILES, ReviewAction};
 use crate::protocol::fs::{FileBody, FileContent};
+use crate::protocol::policy::AccessLevel;
 use crate::protocol::pr::PullRequest;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::review::{
@@ -21,7 +22,7 @@ use crate::protocol::review::{
     ReviewId, ReviewItem, ReviewRequest, ReviewResponse, ReviewState,
 };
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
-use crate::services::{Delta, Worktrees};
+use crate::services::{Delta, GitFiles, Worktrees};
 
 /// Room left in a message for the words around a rejected diff.
 const WRAPPER_BYTES: usize = 256;
@@ -421,20 +422,29 @@ async fn list(core: &Core, project: &ProjectId) -> Result<Vec<ReviewItem>> {
     let mut items = Vec::new();
     for entry in entries {
         let item = item(core, &entry).await?;
-        // A worker that changed nothing has nothing to review, though it
+        // An agent that changed nothing has nothing to review, though it
         // asked: its summary stays in its conversation.
-        let empty = entry.mode == SessionMode::Isolated
-            && item.files.is_empty()
-            && item.git_changes.is_empty();
+        let empty =
+            item.files.is_empty() && (item.git_changes.is_empty() || as_the_person(core, &entry));
         let shown = (entry.requested && !empty) || entry.state != ReviewState::Open;
-        // A planted hook alone is a change to show.
-        if shown || !item.files.is_empty() || !item.git_changes.is_empty() {
+        // A planted hook alone is a change to show, of an agent a sandbox
+        // held.
+        if shown || !empty {
             items.push(item);
             shown_entries.push(entry);
         }
     }
     super::behind::fill_all(core, &shown_entries, &mut items).await;
     Ok(items)
+}
+
+/// Whether `entry`'s agent works as the person, at Auto or above: changed
+/// git config or hooks alone are then nothing to review, as no sandbox
+/// kept that agent from them, and the repository's config is the
+/// person's and every task's. A task of nothing but those would wait in
+/// Needs you for no one.
+fn as_the_person(core: &Core, entry: &Entry) -> bool {
+    crate::agents::decides_at(core, &entry.session) >= Some(AccessLevel::Auto)
 }
 
 /// A changed file larger than this is answered with [`FileBody::TooLarge`],
@@ -1156,7 +1166,7 @@ async fn git_seen(core: &Core, entry: &Entry) -> GitSeen {
         .filter_map(|(path, version)| {
             let kind = match seen.get(path) {
                 None => ChangeKind::Added,
-                Some(was) if was != version => ChangeKind::Modified,
+                Some(was) if !GitFiles::same(was, version) => ChangeKind::Modified,
                 Some(_) => return None,
             };
             Some(GitFileChange {
