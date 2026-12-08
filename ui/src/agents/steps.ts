@@ -143,6 +143,12 @@ function questionWords(body: string): string {
   return body.split(/\n(?:Option \d+:|Why:|Only the person answers|Meanwhile:|Waits on:)/)[0]?.trim() ?? body.trim();
 }
 
+/**
+ * The words a press on a question's card sends the agent as the person's (the core's `board::answer_said`):
+ * the question's id and the answer, which the board's own answer entry brings again.
+ */
+const CARD_WORDS = /^My answer to your question (\S+): ([\s\S]+)$/;
+
 /** Whether a board entry is the person's answer: it shows as their own words, not in a note. */
 const personAnswer = (entry: BoardEntry) => entry.author === "person" && entry.kind === "answer";
 
@@ -422,15 +428,37 @@ export function entries(messages: AgentMessage[]): Entry[] {
     flat.push({ kind: "step", step });
   }
   const asked = questionsIn(messages);
+  /** Questions whose answer showed already, from the words a press on its card sent: the board's copy shows nothing more. */
+  const said = new Set<string>();
   // Only now are results known: a read that failed keeps its own step.
   const out: Entry[] = [];
   for (const item of flat) {
     const last = out.at(-1);
+    const card =
+      item.kind === "message" && item.message.kind === "user_text" && item.message.from === "person"
+        ? CARD_WORDS.exec(item.message.text)
+        : null;
+    if (card && item.kind === "message") {
+      // One answer, with the question it answers: never "My answer to your question b3" and then "Done" again.
+      const id = card[1] ?? "";
+      const question = asked.get(id);
+      said.add(id);
+      out.push({
+        kind: "answer",
+        text: (card[2] ?? "").replaceAll("&lt;", "<").trim(),
+        question: question?.text ?? null,
+        asker: question?.asker ?? null,
+        first: item.message,
+      });
+      continue;
+    }
     if (item.kind === "message" && item.message.kind === "user_text" && item.message.from === "ovra") {
       const message = item.message;
       // An answer that only says it went as the person's message: that message shows it, never these words.
       const raw = message.text.includes(BOARD_HEADER) ? boardEntries(message.text) : [];
-      const board = raw.filter((e) => !(personAnswer(e) && e.body.trim() === ANSWER_IN_MESSAGE));
+      const board = raw.filter(
+        (e) => !(personAnswer(e) && (e.body.trim() === ANSWER_IN_MESSAGE || said.has(e.question))),
+      );
       if (raw.length > 0 && board.length === 0) continue;
       const answers = board.filter(personAnswer);
       // A delivery that only brings the person's answers needs no note: the answers say it.

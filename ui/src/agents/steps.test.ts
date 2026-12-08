@@ -497,6 +497,26 @@ it("never shows the answer that only points at the person's message: the message
   expect(shown.map((e) => e.kind)).toEqual(["message", "message"]);
 });
 
+it("shows a press on a question's card once, as the answer to that question", () => {
+  const shown = bursts(
+    entries([
+      ovra(
+        'New on your task\'s board.\n<board-entry id="b4" author="coordinator" kind="question" to="person">\nCommit it?\nOption 1: Commit\n</board-entry>\n',
+      ),
+      { kind: "user_text", from: "person", text: "My answer to your question b4: Commit" },
+      ovra(
+        'New on your task\'s board.\n<board-entry id="b6" author="person" kind="answer" question="b4">\nCommit\n</board-entry>\n',
+      ),
+    ]),
+  );
+  const answers = shown.filter((e) => e.kind === "answer");
+  expect(answers).toHaveLength(1);
+  expect(answers[0]).toMatchObject({ kind: "answer", text: "Commit", question: "Commit it?" });
+  expect(shown.some((e) => e.kind === "message" && e.message.kind === "user_text" && e.message.from === "person")).toBe(
+    false,
+  );
+});
+
 it("says nothing in the past tense of a step that waits for its answer, and counts no lines for it", () => {
   const steps: Step[] = [
     { use: use("x1", "Bash", { command: "ls -la" }) as Step["use"], result: result("x1") as Step["result"] },
