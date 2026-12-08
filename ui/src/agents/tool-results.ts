@@ -56,6 +56,13 @@ export function ideResult(tool: string, output: string, part?: (id: string) => s
   }
 }
 
+/** The session id of the agent a successful `spawn_agent` answer started; null for other answers. */
+export function spawnedAgent(tool: string | undefined, output: string, failed: boolean): string | null {
+  if (failed || tool !== `${PREFIX}spawn_agent`) return null;
+  const id = parsed(output)?.agent_id;
+  return typeof id === "string" && id !== "" ? id : null;
+}
+
 const SHOTS: ReadonlySet<string> = new Set(
   ["browser_screenshot", "browser_sizes", "browser_diff", "simulator_screenshot", "show_image"].map((t) => PREFIX + t),
 );

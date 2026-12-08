@@ -1,4 +1,4 @@
-import { flushSync, mount, unmount } from "svelte";
+import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import { claudeCall } from "../approvals/claude-calls";
 import type { AgentMessage, AgentStatus } from "../lib/protocol";
@@ -1119,4 +1119,25 @@ it("lets only the latest answer's Needs you wait; an earlier one folds read only
   flushSync();
   expect(heads()).toEqual(["Asked 1 question", "Asked 1 question"]);
   expect(document.querySelector("[data-testid=needs-option]")).toBeNull();
+});
+
+it("hangs each agent a spawn started under the steps that started it, when asked to", () => {
+  const started = createRawSnippet((id: () => string) => ({ render: () => `<span>${id()}</span>` }));
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [
+        { kind: "assistant_text", text: "Splitting it in two." },
+        { kind: "tool_use", id: "t1", name: "mcp__ovra__spawn_agent", input: { name: "docs", task: "Write docs." } },
+        { kind: "tool_result", tool_use_id: "t1", output: '{"agent_id":"s2","name":"docs"}', is_error: false },
+        { kind: "tool_use", id: "t2", name: "mcp__ovra__spawn_agent", input: { name: "tests", task: "Test." } },
+        { kind: "tool_result", tool_use_id: "t2", output: "No more agents.", is_error: true },
+      ],
+      agentLine: started,
+    },
+  });
+  flushSync();
+  const block = document.querySelector("[data-testid=started-agents]");
+  // The failed spawn started nothing: only the agent that started hangs there.
+  expect(block?.textContent?.trim()).toBe("s2");
 });

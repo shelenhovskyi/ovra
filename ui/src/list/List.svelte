@@ -5,6 +5,7 @@
 // (ProjectBlock.svelte), each with its own Coordinator row first, and "Open a folder…" and Earlier tasks at the foot. While the
 // pointer is over the list or the keyboard is in it, no row moves.
 // Keys: Up and Down walk the rows, Home and End jump, Enter opens.
+import { agentPrefs } from "../agents/prefs.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { isBusy, isEnded } from "../agents/status";
 import { repliesWords } from "../agents/unread.svelte";
@@ -184,9 +185,27 @@ function menu(at: MenuAnchor, id: SessionId): void {
   const title = byId.get(id)?.title ?? "task";
   const busy = info ? isBusy(info.status) || info.status.state === "queued" : false;
   const kept = sessions.reviews.get(id);
+  const hasAgents = (byId.get(id)?.parts.length ?? 0) > 0;
   openContextMenu(at, [
     { label: "Open", run: () => void open(id) },
     { label: "Change icon…", run: () => pickKind(id) },
+    // Where its agents open, for every task (owner, 2026-12-08): beside it, or in the centre.
+    hasAgents && "separator",
+    hasAgents && {
+      label: "Open agents beside",
+      checked: agentPrefs.agentsOpen === "beside",
+      run: () => {
+        agentPrefs.agentsOpen = "beside";
+      },
+    },
+    hasAgents && {
+      label: "Open agents in the middle",
+      checked: agentPrefs.agentsOpen === "middle",
+      run: () => {
+        agentPrefs.agentsOpen = "middle";
+      },
+    },
+    hasAgents && "separator",
     busy && { label: "Stop", run: () => sessions.stop(id) },
     kept?.state === "approved" &&
       kept.can_undo_keep && {

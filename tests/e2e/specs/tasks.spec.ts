@@ -177,13 +177,13 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   await expect(box(page)).toHaveValue("");
 
   // Its parts ask one by one; the top bar counts the tasks that wait, and so does the title: one task, its
-  // three parts asking (ADR 0022, amended). The parts have no rows of their own: the task's row says the most
-  // urgent of them (docs/specs/several-projects.md, S3).
+  // three parts asking (ADR 0022, amended). The task's row says the most urgent of them, and the parts that wait
+  // hang under it as a branch (owner, 2026-12-08), not as task rows.
   const list = page.getByRole("navigation", { name: "Tasks" });
   await expect(page.getByTestId("top-bar").getByRole("button", { name: /^Needs you/ })).toHaveText(/1/);
   await expect(page).toHaveTitle("(1) Ovra");
   await expect(list.getByRole("button", { name: /^Write the notes/ })).toContainText("Wants approval");
-  await expect(list.getByRole("button", { name: /^(docs|tests|lint)/ })).toHaveCount(0);
+  await expect(list.getByTestId("agent-row")).toHaveCount(3);
 
   // Next (Alt+J in a browser tab) opens the first part that waits beside its task, on the side's Parts tab,
   // its request focused.

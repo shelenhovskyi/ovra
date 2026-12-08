@@ -168,10 +168,12 @@ $effect(() => {
 
 // A part opens beside its task (docs/specs/several-projects.md, S3): the task
 // in the centre, the part's conversation on the side's Parts tab. A toast, a
-// Needs you row, Next or a link that opens a part comes here.
+// Needs you row, Next, its row in the list or a link that opens a part comes
+// here. Switched to "in the middle" (the task's menu in the list), the part
+// stays in the centre, its header's chevron back to its task.
 $effect(() => {
   const open = workspace.selected;
-  if (open === "coordinator") return;
+  if (open === "coordinator" || agentPrefs.agentsOpen === "middle") return;
   const role = sessions.roles.get(open);
   const lead = role?.kind === "worker" ? role.coordinator : null;
   if (!lead || !sessions.byId.has(lead)) return;
@@ -206,6 +208,10 @@ $effect(() => {
       return;
     }
     // A part shows beside its task (docs/specs/several-projects.md, S3): its conversation on Parts, else the tab.
+    if (sheet.part && sheet.part !== sheet.session && agentPrefs.agentsOpen === "middle") {
+      workspace.openTask(sheet.part);
+      return;
+    }
     if (sheet.part && sheet.part !== sheet.session) sidePick.part = sheet.part;
     workspace.openTask(sheet.session);
     // A part's conversation and its decision are both on Parts.

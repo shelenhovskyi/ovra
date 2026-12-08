@@ -19,7 +19,12 @@ task works. Ovra remembers your last choice for each project.
   only when it must. The side's **Agents** tab lists them, each with what
   it does now, what it asks you or since when it stopped; its button
   counts the agents at work, or shows a warm dot when one waits for you
-  (red when a failure is yours to look at).
+  (red when a failure is yours to look at). In the task list the agents
+  hang under the open task, and under any other task while one waits for
+  you; their glyphs say how each one is doing. A press opens the agent
+  beside its task, or in the middle if you pick **Open agents in the
+  middle** in the task's menu. The task's conversation hangs each agent it
+  starts under the line that started it.
 - **One agent** when you want exactly one agent on the task, or another
   agent than Claude (Gemini CLI, Codex).
 - **In my folder** for small changes you want to watch. Only one task at

@@ -18,12 +18,16 @@ import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH } from "../kit/status";
 import type { Project, SessionId } from "../lib/protocol";
 import type { MenuAnchor } from "../menu/context-menu.svelte";
+import { liveNeeds } from "../needs/live.svelte";
+import { needFor } from "../needs/queue";
 import { lookQueue } from "../review/look-queue.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { projectTitle } from "../shell/open-projects.svelte";
 import ProjectMark from "../shell/ProjectMark.svelte";
+import { sidePick } from "../side/pick.svelte";
 import { shortPath } from "../tree/start";
+import AgentRows from "./AgentRows.svelte";
 import { doneRows } from "./done-rows.svelte";
 import { folderOf } from "./folder";
 import { type Arrangement, arrange, foldDone, nest, type Place, placeOf, toEarlier } from "./groups";
@@ -79,6 +83,13 @@ const replies = $derived(coordinator && !coordinator.open ? repliesWords(coordin
 const unread = unreadReplies(transport);
 const looks = lookQueue(transport);
 const selected = $derived(workspace.selected);
+const needList = liveNeeds(transport);
+/** Something of this agent waits for the person: it shows under its task even when the task is not open. */
+const agentWaits = (id: SessionId) => needFor(needList.list, id) !== null;
+/** The agent the side shows beside its open task: its branch row is outlined. */
+const beside = $derived(
+  agentPrefs.agentsOpen === "beside" && workspace.side.open && workspace.side.tab === "parts" ? sidePick.part : null,
+);
 const byId = $derived(new Map(all.map((c) => [c.id, c])));
 
 let last: Arrangement | null = null;
@@ -261,6 +272,17 @@ $effect(() => {
 });
 </script>
 
+{#snippet branch(card: Card)}
+  {#if !rail && card.parts.length > 0}<AgentRows
+      parts={card.parts}
+      all={openTask === card.id}
+      waits={agentWaits}
+      {selected}
+      {beside}
+      {onopen}
+    />{/if}
+{/snippet}
+
 <section
   class="block"
   class:boxed={head}
@@ -346,7 +368,7 @@ $effect(() => {
             onlook={(id) => looks.look(id)}
             {onopen}
             {onmenu}
-          />{/each}
+          />{@render branch(card)}{/each}
       {/if}
       {#if other.length > 0}
         <!-- With one project the gap closes the Needs you group under its heading; a block has no heading, so its rows run on. -->
@@ -362,7 +384,7 @@ $effect(() => {
             onlook={(id) => looks.look(id)}
             {onopen}
             {onmenu}
-          />{/each}
+          />{@render branch(card)}{/each}
       {/if}
       <!-- A quiet line says its done tasks at its end (.later): no fold row under it. -->
       {#if done.length > 0 && !quiet}

@@ -18,9 +18,13 @@ import { isBusy } from "../agents/status";
 import { thinkingFirst } from "../agents/steps";
 import Transcript from "../agents/Transcript.svelte";
 import { unreadReplies } from "../agents/unread.svelte";
+import TaskLine from "../coordinator/TaskLine.svelte";
 import { isApple } from "../keys/shortcut";
 import Pulse from "../kit/Pulse.svelte";
-import type { SessionInfo } from "../lib/protocol";
+import { inBackground, type Word, word, wordStatus } from "../kit/status";
+import type { SessionId, SessionInfo } from "../lib/protocol";
+import { liveNeeds } from "../needs/live.svelte";
+import { needsOf } from "../needs/queue";
 import type { OpenReview } from "../review/open-review.svelte";
 import ReadyCard from "../review/ReadyCard.svelte";
 import { useOvra } from "../shell/context";
@@ -56,8 +60,22 @@ let {
   review?: OpenReview | null;
 } = $props();
 
-const { transport } = useOvra();
+const { transport, workspace } = useOvra();
 const sessions = agentSessions(transport);
+const needs = liveNeeds(transport);
+/** An agent this task started: its state, as its row in the list and the side say it; null once it is gone. */
+function agentWord(id: SessionId): Word | null {
+  const info = sessions.byId.get(id);
+  if (!info) return null;
+  return word(
+    wordStatus(info),
+    sessions.reviews.get(id)?.state ?? null,
+    needsOf(needs.list, id),
+    false,
+    false,
+    inBackground(info),
+  );
+}
 const unread = unreadReplies(transport);
 /** Where the replies the person had not seen start, as this conversation opened; kept while it stays open. */
 let newFrom = $state<number | null>(null);
@@ -172,7 +190,18 @@ const ready = $derived(
     reactionsOf={(message) => sessions.reactionsOf(session.id, message)}
     onreact={(message, emoji, on) =>
       void sessions.react(session.id, message, emoji, on).catch(() => (task.error = "Could not react. Try again."))}
+    {agentLine}
   />
+  <!-- An agent the task started, hung under the steps that started it (owner, 2026-12-08): it opens beside the task
+       or in the centre, as the task's menu in the list says (ListShell). -->
+  {#snippet agentLine(id: string)}
+    <TaskLine
+      title={sessions.partTitle(id) ?? sessions.name(id)}
+      word={agentWord(id)}
+      before="Started"
+      onclick={() => workspace.openTask(id)}
+    />
+  {/snippet}
   {#snippet after()}
     {#if task.items.length > 0}{@render items()}{/if}
     {#if runs.length > 0}<CommandRuns {runs} {agent} />{/if}

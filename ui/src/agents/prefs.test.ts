@@ -37,6 +37,17 @@ describe("AgentPrefs", () => {
     expect(new AgentPrefs(store).showPassport).toBe(true);
   });
 
+  it("opens a task's agents beside it until the person picks the middle, and keeps the choice", () => {
+    const store = memory();
+    const prefs = new AgentPrefs(store);
+    expect(prefs.agentsOpen).toBe("beside");
+    prefs.agentsOpen = "middle";
+    expect(new AgentPrefs(store).agentsOpen).toBe("middle");
+    const odd = memory();
+    odd.setItem("ovra.agents.prefs", JSON.stringify({ agentsOpen: "left" }));
+    expect(new AgentPrefs(odd).agentsOpen).toBe("beside");
+  });
+
   it("keeps the frame rate readout off until turned on", () => {
     const store = memory();
     expect(new AgentPrefs(store).frameRate).toBe(false);

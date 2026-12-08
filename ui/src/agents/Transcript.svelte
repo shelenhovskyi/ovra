@@ -57,7 +57,7 @@ import {
   stepsIn,
   verbAndObject,
 } from "./steps";
-import { ideResult, shotIds } from "./tool-results";
+import { ideResult, shotIds, spawnedAgent } from "./tool-results";
 
 /**
  * `agent`: the provider's display name, such as `Claude`, for the speaker label.
@@ -81,6 +81,8 @@ import { ideResult, shotIds } from "./tool-results";
  * `bursts`: every run of steps between two messages folds into one line (the task sheet).
  * `live`: what a working session does now shows at the end; the task sheet shows it above its composer instead.
  * `shot`: a screenshot the agent took, by its id, as a `data:` URL; given, each one shows under its step.
+ * `agentLine`: an agent this session started (`spawn_agent`), by its session id, drawn hung under the steps that
+ *   started it, as the Coordinator hangs its tasks under its lines (owner, 2026-12-08); left out, none shows.
  * `onreply`: the person replies to a passage of what the agent said (quote.ts): Reply on each
  *   answer, on a list item under the pointer and over selected words; left out, none of them shows.
  *   `fuller`: the passage in full (a whole answer in its own Markdown) when a compacted or new-conversation
@@ -115,6 +117,7 @@ let {
   newFrom = null,
   reactionsOf = () => [],
   onreact,
+  agentLine,
 }: {
   messages: AgentMessage[];
   agent?: string;
@@ -138,6 +141,7 @@ let {
   /** Sends the answers written on an answer's Needs you cards, as the person's message. */
   onsendanswers?: (text: string) => void;
   onstartitems?: () => void;
+  agentLine?: Snippet<[string]>;
   /** No Needs you of this conversation waits for the person any more. */
   settled?: boolean;
   bursts?: boolean;
@@ -332,6 +336,15 @@ function showEarlier(): void {
 }
 
 const turnOf = $derived(turnsOf(messages));
+/** The agents a run of steps started, by session id, each once. */
+function spawnedIn(steps: readonly Step[]): string[] {
+  const ids = steps.flatMap((step) => {
+    const id = step.result ? spawnedAgent(step.use?.name, step.result.output, step.result.is_error) : null;
+    return id ? [id] : [];
+  });
+  return [...new Set(ids)];
+}
+
 /** While the agent works, the burst it is in stays open: its steps show as they happen. */
 const openBurst = $derived(bursts && isBusy(status) && shown.at(-1)?.kind === "burst" ? shown.length - 1 : -1);
 /** Each entry's turn, from 1; 0 before the first message. */
@@ -785,6 +798,7 @@ const PICK_CHARS = 60;
         <span class="divider">Files set back to before this message</span>
       </li>
     {/if}
+    {@const started = agentLine && (entry.kind === "steps" || entry.kind === "burst") ? spawnedIn(entry.steps) : []}
     {#if entry.kind === "steps" && entry.steps.length === 1 && entry.steps[0]}
       <li class="steps" class:undone={isUndone(turn)}>{@render card(entry.steps[0])}</li>
     {:else if entry.kind === "burst"}
@@ -974,6 +988,11 @@ const PICK_CHARS = 60;
             <Reactions reactions={reacted} {agent} mine={message.from === "person"} />
           </li>{/if}
       {/if}
+    {/if}
+    {#if started.length > 0 && agentLine}
+      <li class="started" class:undone={isUndone(turn)} data-testid="started-agents">
+        {#each started as id (id)}{@render agentLine(id)}{/each}
+      </li>
     {/if}
   {/each}
   {#if failure}
@@ -1296,6 +1315,11 @@ const PICK_CHARS = 60;
     gap: var(--sp-1);
     padding: 0;
     list-style: none;
+  }
+  /* Agents it started hang under the steps, as the Coordinator's tasks do under its lines. */
+  .started {
+    display: flex;
+    flex-direction: column;
   }
   .burst-notes {
     display: flex;

@@ -1,0 +1,180 @@
+<script lang="ts">
+// A task's agents hung under its row as a branch (owner, 2026-12-08): the
+// open task shows them all, any other task only an agent that waits for the
+// person. The glyph alone says each one's state (the word is in the tooltip
+// and read to screen readers); the ones that finished fold into "N done".
+// A branch row is quieter than a task row, so a press on it may do what the
+// person chose in the task's menu: open the agent beside its task (the
+// default) or in the centre. The one open beside is outlined, not filled.
+import StatusGlyph from "../kit/StatusGlyph.svelte";
+import { WORD, WORD_GLYPH, type Word } from "../kit/status";
+import type { SessionId } from "../lib/protocol";
+import Icon from "../shell/Icon.svelte";
+import { branchOf } from "./branch";
+
+let {
+  parts,
+  all,
+  waits,
+  selected,
+  beside,
+  onopen,
+}: {
+  parts: readonly { id: SessionId; name: string; word: Word }[];
+  /** The task is open: every agent shows, not only the ones that wait. */
+  all: boolean;
+  /** Something of this agent waits for the person (Needs you). */
+  waits: (id: SessionId) => boolean;
+  selected: string;
+  /** The agent whose conversation the side shows beside its task, if any. */
+  beside: SessionId | null;
+  onopen: (id: SessionId) => void;
+} = $props();
+
+let doneOpen = $state(false);
+const branch = $derived(branchOf(parts, all, waits));
+</script>
+
+{#if branch.live.length > 0 || branch.done.length > 0}
+  <ul class="branch" aria-label="Agents" data-testid="agent-branch">
+    {#each branch.live as part (part.id)}{@render row(part)}{/each}
+    {#if branch.done.length > 0}
+      <li>
+        <button
+          type="button"
+          class="agent fold"
+          data-row="agents-done:{parts[0]?.id}"
+          tabindex="-1"
+          aria-expanded={doneOpen}
+          onclick={() => (doneOpen = !doneOpen)}
+          ><span class="chevron" class:open={doneOpen} aria-hidden="true"><Icon name="chevron" small /></span><span
+            class="name">{branch.done.length} done</span
+          ></button
+        >
+      </li>
+      {#if doneOpen}{#each branch.done as part (part.id)}{@render row(part)}{/each}{/if}
+    {/if}
+  </ul>
+{/if}
+
+{#snippet row(part: { id: SessionId; name: string; word: Word })}
+  {@const glyph = WORD_GLYPH[part.word]}
+  <li>
+    <button
+      type="button"
+      class="agent"
+      class:beside={beside === part.id}
+      data-row={part.id}
+      data-testid="agent-row"
+      tabindex="-1"
+      aria-current={selected === part.id ? "page" : undefined}
+      title="{part.name} · {WORD[part.word]}{beside === part.id ? ' · Open beside' : ''}"
+      onclick={() => onopen(part.id)}
+      ><StatusGlyph kind={glyph.kind} still={glyph.still} /><span class="name">{part.name}</span><span
+        class="visually-hidden">, {WORD[part.word]}</span
+      >{#if beside === part.id}<span class="mark" aria-hidden="true"><Icon name="panel-right" small /></span>{/if}</button
+    >
+  </li>
+{/snippet}
+
+<style>
+  /* The branch hangs from the task's glyph: a thin line down, a short tick to each row. */
+  .branch {
+    --glyph: 14px;
+    --stem: calc(var(--sp-3) + var(--glyph) / 2);
+    position: relative;
+    margin: 0 0 var(--sp-1) var(--stem);
+    padding: 0 0 0 var(--sp-2);
+    list-style: none;
+  }
+  .branch::before {
+    position: absolute;
+    inset-block: 0 calc(var(--ctl-sm) / 2);
+    inset-inline-start: 0;
+    border-inline-start: 1px solid var(--s4);
+    content: "";
+  }
+  li {
+    position: relative;
+  }
+  li::before {
+    position: absolute;
+    top: calc(var(--ctl-sm) / 2);
+    inset-inline-start: calc(-1 * var(--sp-2));
+    width: calc(var(--sp-2) - 2px);
+    border-top: 1px solid var(--s4);
+    content: "";
+  }
+  .agent {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    width: 100%;
+    min-height: var(--ctl-sm);
+    padding: 0 var(--sp-2);
+    color: var(--text-2);
+    font-size: var(--fs-ui-sm);
+    text-align: start;
+    background: transparent;
+    border: 0;
+    border-radius: var(--r-sm);
+    cursor: pointer;
+  }
+  .agent > :global([data-status]) {
+    scale: 0.86;
+  }
+  .agent:hover {
+    color: var(--text);
+    background: var(--s2);
+  }
+  /* In the centre (the person chose "in the middle"): the open fill, as a task row's. */
+  .agent[aria-current="page"],
+  .agent[aria-current="page"]:hover {
+    color: var(--text);
+    background: var(--sel);
+  }
+  /* Open beside its task: an outline and the side's mark, never the fill the centre's row has. */
+  .agent.beside {
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--s4);
+  }
+  .name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .mark {
+    display: flex;
+    flex: none;
+    color: var(--text-2);
+  }
+  .fold {
+    color: var(--text-3);
+  }
+  .chevron {
+    display: flex;
+    width: var(--glyph);
+    justify-content: center;
+    transform: rotate(-90deg);
+  }
+  .chevron.open {
+    transform: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .agent {
+      transition: background-color var(--dur-1);
+    }
+    .chevron {
+      transition: transform var(--dur-1);
+    }
+  }
+  @media (forced-colors: active) {
+    .agent.beside,
+    .agent[aria-current="page"] {
+      outline: 1px solid Highlight;
+      outline-offset: -1px;
+    }
+  }
+</style>
