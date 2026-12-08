@@ -1099,7 +1099,8 @@ pub(super) fn stopped_by_lead(core: &Core, worker: &SessionId) -> bool {
 /// that ended: it failed, or its lead stopped it and nobody else since;
 /// its agent told how to resume it, Ovra is not starting it again at a new
 /// level, and its copy is not removed. One the person stopped stays
-/// stopped. Read in one look, with the stop it was made by.
+/// stopped. The session is read in one look, with the stop it was made by;
+/// `agents::resume` checks the copy again as it restarts it.
 pub(super) fn resumable(core: &Core, worker: &SessionId) -> bool {
     let can = core
         .sessions()

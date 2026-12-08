@@ -255,13 +255,21 @@ impl Core {
         // worker would read everything again (owner, 2026-12-08). One the
         // person stopped stays stopped.
         if super::lead::resumable(self, &session) && !super::tasks::stopped(self, &caller.session) {
-            // Within the task's own limit, as a new worker would be.
+            // Within the task's pace, as a new worker would be.
             if let Some(full) = tasks::full(self, &caller.session) {
                 return Err(ProtocolError::new(ErrorCode::Conflict, full));
             }
-            return agents::resume(&self.agents_ctx(), session, parts)
-                .await
-                .map(drop);
+            agents::resume(&self.agents_ctx(), session.clone(), parts).await?;
+            // The person stopped the task while it started again: it stops
+            // with its task, as `stop_workers_of` missed it.
+            if super::tasks::stopped(self, &caller.session) {
+                let _ = agents::stop(&self.agents_ctx(), session);
+                return Err(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    "the task was stopped".to_owned(),
+                ));
+            }
+            return Ok(());
         }
         Err(ProtocolError::new(
             ErrorCode::Conflict,
