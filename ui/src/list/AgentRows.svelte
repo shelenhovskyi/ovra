@@ -1,7 +1,7 @@
 <script lang="ts">
 // A task's agents hung under its row as a branch (owner, 2026-12-08): all of
 // them, until the person folds them with the chevron on the task's row; folded,
-// only an agent that waits for the person (or the one open) stays. The fold is
+// only the one open stays (the task's glyph and Needs you say what waits). The fold is
 // the person's, per task, and never changes by itself (agent-fold.svelte.ts). The glyph alone says each one's state (the word is in the tooltip
 // and read to screen readers); the ones that finished fold into "N done".
 // A branch row is quieter than a task row, so a press on it may do what the

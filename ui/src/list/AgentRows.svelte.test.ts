@@ -53,14 +53,13 @@ it("hangs every agent of a task under it, the waiting one first, with no state w
   expect(opened).toEqual(["a"]);
 });
 
-it("shows only the agent that waits, and the one open, under a task the person folded", () => {
-  const { rows } = show({ all: false });
-  expect(rows().map((r) => r.dataset.row)).toEqual(["b"]);
-  expect(target.querySelector("[aria-expanded]")).toBeNull();
+it("shows only the agent open under a task the person folded, none when none is open", () => {
+  show({ all: false });
+  expect(target.querySelector("[data-testid=agent-branch]")).toBeNull();
   unmount(app as Record<string, unknown>);
   app = null;
   const again = show({ all: false, selected: "a" });
-  expect(again.rows().map((r) => r.dataset.row)).toEqual(["b", "a"]);
+  expect(again.rows().map((r) => r.dataset.row)).toEqual(["a"]);
 });
 
 it("keeps the task's fold and its open done agents when drawn again, as after a switch of project", () => {

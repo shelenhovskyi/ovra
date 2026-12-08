@@ -15,9 +15,9 @@ it("shows every agent of an unfolded task, waiting ones first and finished ones 
   expect(done.map((p) => p.id)).toEqual(["c"]);
 });
 
-it("shows only the agents that wait, and the one open, under a folded task", () => {
+it("shows only the agent open under a folded task, even when others wait", () => {
   const { live, done } = branchOf(parts, false, waits);
-  expect(live.map((p) => p.id)).toEqual(["b", "d"]);
+  expect(live).toEqual([]);
   expect(done).toEqual([]);
-  expect(branchOf(parts, false, waits, "a").live.map((p) => p.id)).toEqual(["b", "d", "a"]);
+  expect(branchOf(parts, false, waits, "a").live.map((p) => p.id)).toEqual(["a"]);
 });
