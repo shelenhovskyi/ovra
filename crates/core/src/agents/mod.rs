@@ -24,6 +24,7 @@ mod naming;
 mod net;
 mod no_fable;
 mod permissions;
+mod pictures;
 mod plan;
 pub(crate) mod plan_wait;
 pub(crate) mod profile;
@@ -1913,6 +1914,7 @@ impl AgentHost {
     /// there (now, on the computer, when `None`), as a task's lead settling
     /// reviews on them needs to know (ADR 0030).
     pub(super) fn message_written(&self, message: AgentMessage, written: Option<Written>) {
+        let message = pictures::keep(self.sessions.core().as_ref(), &self.session, message);
         let limit = match &message {
             AgentMessage::PlanLimit { resets_at_ms, .. } => Some(*resets_at_ms),
             _ => None,

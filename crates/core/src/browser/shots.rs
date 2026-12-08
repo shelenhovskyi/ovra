@@ -14,8 +14,9 @@ use crate::protocol::browser::{PageInfo, ShotInfo};
 use crate::protocol::{ErrorCode, ProtocolError};
 
 /// The last this many of a session's screenshots: one `browser_sizes`
-/// takes three of them.
-const PER_SESSION: usize = 4;
+/// takes three of them, and a burst of reads of screenshots (each kept as
+/// one, so the person sees them in the conversation) takes many.
+const PER_SESSION: usize = 16;
 /// A larger screenshot (a long full page) is not kept.
 const MAX_SHOT: usize = 8 << 20;
 /// All sessions' screenshots together.
@@ -131,13 +132,14 @@ mod tests {
     fn a_session_keeps_its_last_few_and_a_big_one_is_skipped() {
         let mut shots = Shots::default();
         let (s1, s2) = (SessionId("s1".into()), SessionId("s2".into()));
-        for n in 0..6 {
-            shots.keep(&s1, page(n), b"png");
+        for n in 0..PER_SESSION + 2 {
+            shots.keep(&s1, page(n as u32), b"png");
         }
         shots.keep(&s2, page(9), b"other");
         shots.keep(&s1, page(7), &vec![0; MAX_SHOT + 1]);
         let titles: Vec<_> = shots.of(&s1).into_iter().map(|s| s.title).collect();
-        assert_eq!(titles, ["Page 2", "Page 3", "Page 4", "Page 5"]);
+        let last: Vec<_> = (2..PER_SESSION + 2).map(|n| format!("Page {n}")).collect();
+        assert_eq!(titles, last);
         let theirs = shots.of(&s2);
         assert_eq!(theirs.len(), 1);
         assert_eq!(

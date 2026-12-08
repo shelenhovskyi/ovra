@@ -6,7 +6,7 @@ use ovra_core::protocol::agents::{
     AgentMessage, Billing, CompactTrigger, ContextBreakdown, ContextPart, ContextPartKind,
     PassportServer, PlanWindow, SessionPassport, TurnUsage,
 };
-use ovra_core::protocol::agents::{BackgroundKind, BackgroundOutput};
+use ovra_core::protocol::agents::{BackgroundKind, BackgroundOutput, RESULT_IMAGE};
 use ovra_core::protocol::permissions::PermissionReason;
 use ovra_core::services::{AgentImage, BackgroundTask};
 use serde_json::{Value, json};
@@ -390,6 +390,15 @@ fn tool_output(content: Option<&Value>) -> String {
             .iter()
             .map(|b| match b.get("type").and_then(Value::as_str) {
                 Some("text") => str_field(b, "text").unwrap_or_default(),
+                // A picture goes to the core whole, which keeps it for the person to see.
+                Some("image") => match b.pointer("/source/data").and_then(Value::as_str) {
+                    Some(data)
+                        if b.pointer("/source/type").and_then(Value::as_str) == Some("base64") =>
+                    {
+                        format!("{RESULT_IMAGE}{data}")
+                    }
+                    _ => "[image]".to_owned(),
+                },
                 Some(other) => format!("[{other}]"),
                 None => String::new(),
             })
@@ -1093,6 +1102,22 @@ mod tests {
                 output: "a\n[image]".into(),
                 is_error: true,
                 parent: Some("t0".into()),
+            }])
+        );
+    }
+
+    #[test]
+    fn a_picture_in_a_result_goes_to_the_core_whole() {
+        let line = r#"{"type":"user","message":{"content":[
+            {"type":"tool_result","tool_use_id":"t1",
+             "content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBO"}}]}]}}"#;
+        assert_eq!(
+            parse(&line.replace('\n', "")),
+            Incoming::Messages(vec![AgentMessage::ToolResult {
+                tool_use_id: "t1".into(),
+                output: format!("{RESULT_IMAGE}iVBO"),
+                is_error: false,
+                parent: None,
             }])
         );
     }

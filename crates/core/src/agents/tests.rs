@@ -2370,6 +2370,7 @@ mod from_terminal;
 mod grants;
 mod long_runs;
 mod no_fable;
+mod pictures;
 mod plan_queue;
 mod plan_wait;
 mod reactions;

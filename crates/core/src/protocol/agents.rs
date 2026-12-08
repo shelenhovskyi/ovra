@@ -523,6 +523,14 @@ pub struct TerminalConversation {
 /// The most conversations `agents.from_terminal` answers with.
 pub const TERMINAL_CONVERSATIONS_LIMIT: usize = 20;
 
+/// How a runtime hands the core a picture a tool answered with (a `Read`
+/// of a PNG, a frame of a video): one line of a tool result's `output`,
+/// this, then the picture in base64. The core keeps the picture with the
+/// session's screenshots and puts `{"shot":N}` in the line's place, so
+/// the person sees what the agent looked at; no transcript or client ever
+/// holds the line itself.
+pub const RESULT_IMAGE: &str = "\u{1}ovra-image:";
+
 /// A piece of a message, with the match marked.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snippet {
@@ -691,6 +699,9 @@ pub enum AgentMessage {
     },
     ToolResult {
         tool_use_id: String,
+        /// What the tool answered. A picture in it is a line `{"shot":N}`:
+        /// the core keeps the picture as the agent's screenshot N (a
+        /// runtime hands it over as a [`RESULT_IMAGE`] line).
         output: String,
         is_error: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
