@@ -647,6 +647,15 @@ fn leading_part(ctx: &Ctx<'_>, session: &SessionId) -> Option<SessionId> {
     })
 }
 
+/// `session`'s last reply to read, by itself, not a subagent.
+fn last_reply(ctx: &Ctx<'_>, session: &SessionId) -> Option<String> {
+    let all = ctx.sessions.find(session, |s| s.transcript()).ok()?;
+    all.into_iter().rev().find_map(|m| match m {
+        AgentMessage::AssistantText { text, parent: None } => Some(text),
+        _ => None,
+    })
+}
+
 /// What was said before the next message to `session`, for the note that
 /// keeps its reply in the person's language: its transcript, after its
 /// coordinator's when it is a task's part, as a part hears the person only
@@ -1691,7 +1700,12 @@ async fn run(
             && crate::provenance::person_sample(&earlier).is_some();
         let note = (resume.is_some() || part_first)
             .then(|| crate::provenance::language_note(&parts, &earlier))
-            .flatten();
+            .flatten()
+            .or_else(|| {
+                resume.as_ref().and_then(|_| {
+                    crate::provenance::drift_note(&parts, last_reply(ctx, id).as_deref())
+                })
+            });
         if let Some(note) = note {
             prompt.push_str(&format!("\n\n<ovra-note>\n{note}\n</ovra-note>"));
             check_text(&prompt)?;
@@ -2299,6 +2313,7 @@ pub(super) fn send_parts(
         None
     } else {
         crate::provenance::language_note(&parts, &said_before(ctx, &session))
+            .or_else(|| crate::provenance::drift_note(&parts, last_reply(ctx, &session).as_deref()))
     };
     if let Some(note) = note {
         text.push_str("\n\n<ovra-note>\n");

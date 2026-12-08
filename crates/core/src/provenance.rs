@@ -107,6 +107,45 @@ pub(crate) fn language_note(
     Some(note)
 }
 
+/// Whether most of `text`'s letters are Latin; `None` without letters.
+fn mostly_latin(text: &str) -> Option<bool> {
+    let (mut latin, mut all) = (0usize, 0usize);
+    for c in text.chars().filter(|c| c.is_alphabetic()) {
+        all += 1;
+        if c < '\u{0250}' {
+            latin += 1;
+        }
+    }
+    (all > 0).then_some(latin * 2 > all)
+}
+
+/// Ovra's note when the agent's `last_reply` is in another script than the
+/// person's words in `parts`, enough of them to tell: an agent that drifted
+/// into English (after its context was compacted, or long English tool
+/// output) goes back to the person's language (owner, 2026-12-08).
+pub(crate) fn drift_note(
+    parts: &[(String, MessageFrom)],
+    last_reply: Option<&str>,
+) -> Option<String> {
+    let letters = |t: &str| t.chars().filter(|c| c.is_alphabetic()).count();
+    let reply = last_reply.filter(|r| letters(r) >= FEW_LETTERS)?;
+    let words: String = parts
+        .iter()
+        .filter(|(_, from)| *from == MessageFrom::Person)
+        .map(|(t, _)| t.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    if letters(&words) < FEW_LETTERS || mostly_latin(&words)? == mostly_latin(reply)? {
+        return None;
+    }
+    let cut: String = words.chars().take(120).collect();
+    Some(format!(
+        "Your last reply was not in the person's language. Write whatever the person reads \
+         in the language of their messages, such as this one: \"{}\".",
+        escaped(cut.trim())
+    ))
+}
+
 /// Ovra's note for a task's lead when the person's own words (the
 /// message's first line) are in another script than what they pasted
 /// or quoted below them: the pasted text, file names and tool output would
@@ -115,17 +154,7 @@ pub(crate) fn language_note(
 pub(crate) fn own_words_note(message: &str) -> Option<String> {
     let message = message.trim();
     let (own, rest) = message.split_once('\n')?;
-    let latin = |t: &str| {
-        let (mut l, mut all) = (0usize, 0usize);
-        for c in t.chars().filter(|c| c.is_alphabetic()) {
-            all += 1;
-            if c < '\u{0250}' {
-                l += 1;
-            }
-        }
-        (all > 0).then(|| l * 2 > all)
-    };
-    if latin(own)? == latin(rest)? {
+    if mostly_latin(own)? == mostly_latin(rest)? {
         return None;
     }
     let cut: String = own.chars().take(120).collect();
@@ -199,6 +228,18 @@ fn starts_tag(after: &[char]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reply_in_another_language_than_the_person_s_brings_a_note() {
+        let ua = "\u{44f}\u{43a} \u{440}\u{430}\u{434}\u{438}\u{448} \u{437}\u{440}\u{43e}\u{431}\u{438}\u{442}\u{438} \u{446}\u{456} \u{447}\u{43e}\u{442}\u{438}\u{440}\u{438} \u{444}\u{430}\u{439}\u{43b}\u{438}";
+        let part = |text: &str, from| vec![(text.to_owned(), from)];
+        let english = Some("The four files are still not in the project, they wait for Keep.");
+        let note = drift_note(&part(ua, MessageFrom::Person), english);
+        assert!(note.is_some_and(|n| n.contains(ua)));
+        assert_eq!(drift_note(&part(ua, MessageFrom::Person), Some(ua)), None);
+        assert_eq!(drift_note(&part("ok", MessageFrom::Person), english), None);
+        assert_eq!(drift_note(&part(ua, MessageFrom::Person), None), None);
+    }
 
     #[test]
     fn a_quote_in_another_language_brings_a_note_on_the_person_s_own() {

@@ -2358,6 +2358,45 @@ async fn the_same_failing_call_three_times_is_hinted_until_the_turn_ends() {
     }
 }
 
+#[tokio::test]
+async fn an_agent_that_replied_in_another_language_is_told_the_person_s_on_resume() {
+    let agent = Arc::new(ScriptedAgent::new(vec![
+        vec![Step::Say(
+            "The four files are still not in the project, they wait for Keep.",
+        )],
+        vec![Step::Say("ok")],
+    ]));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .build();
+    project(&core).await;
+    let mut rx = core.subscribe();
+    ok(&core, start("go")).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    ok(
+        &core,
+        json!({"method": "agents.stop", "params": {"session": "s1"}}),
+    )
+    .await;
+    until(&mut rx, AgentStatus::Stopped).await;
+    let ua = "\u{44f}\u{43a} \u{440}\u{430}\u{434}\u{438}\u{448} \u{437}\u{440}\u{43e}\u{431}\u{438}\u{442}\u{438} \u{446}\u{456} \u{447}\u{43e}\u{442}\u{438}\u{440}\u{438} \u{444}\u{430}\u{439}\u{43b}\u{438}";
+    ok(
+        &core,
+        json!({"method": "agents.resume", "params": {"session": "s1", "prompt": ua}}),
+    )
+    .await;
+    until(&mut rx, AgentStatus::Idle).await;
+    let started = agent.started.lock().map(|s| s.clone()).unwrap_or_default();
+    assert!(
+        started[1]
+            .prompt
+            .contains("<ovra-note>\nYour last reply was not in the person's language"),
+        "{}",
+        started[1].prompt
+    );
+}
+
 mod access;
 mod activity;
 mod aside;
