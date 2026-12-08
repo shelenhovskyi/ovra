@@ -159,7 +159,8 @@ function draft(): void {
     font: var(--t-headline);
   }
   .edit {
-    margin-block-start: -3px;
+    /* Centred on the goal's first line. */
+    margin-block: calc((1.375rem - var(--ctl-sm)) / 2);
   }
   .done-means {
     grid-column: 1 / -1;
