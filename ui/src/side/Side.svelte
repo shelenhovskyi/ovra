@@ -786,7 +786,6 @@ $effect(() => {
     {#if talking}<button
         type="button"
         class="btn sm quiet all-agents"
-        class:lead={side.width === "side"}
         data-testid="parts-back"
         onclick={allParts}
         ><Icon name="chevron-left" small />All agents{#if othersMark}<span
@@ -797,7 +796,6 @@ $effect(() => {
       >{/if}
     <AgentSwitch
       label="Agents"
-      lead={!talking}
       agents={parts}
       shown={talking}
       all="All agents"
@@ -1147,9 +1145,6 @@ $effect(() => {
     flex: none;
     gap: var(--sp-1);
     color: var(--text-2);
-  }
-  .all-agents.lead {
-    margin-inline-start: calc(-1 * var(--btn-pad));
   }
   .warm-dot.failed {
     background: var(--danger);

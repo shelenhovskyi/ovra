@@ -19,7 +19,6 @@ let {
   hover,
   word,
   files,
-  lead = false,
   onpick,
 }: {
   /** The menu's name for assistive technology: "Agents", "Changes of", "Commands of". */
@@ -33,8 +32,6 @@ let {
   word: (id: SessionId) => Word;
   /** How many files each changed, where the tab is about changes. */
   files?: (id: SessionId) => number;
-  /** First in the header, in the title's place: its text starts where a title's would. */
-  lead?: boolean;
   onpick: (id: SessionId | null) => void;
 } = $props();
 
@@ -54,14 +51,14 @@ function stateLine(id: SessionId): string {
 }
 </script>
 
-<div class="switch" class:lead data-testid="agent-switch">
+<div class="switch" data-testid="agent-switch">
   <button
     type="button"
     class="btn sm quiet pick"
     aria-haspopup="menu"
     aria-expanded={open}
     aria-label="{label}: {shown ? name(shown) : all}"
-    title={shown ? hover(shown) : all}
+    title={shown ? hover(shown) : undefined}
     data-testid="part-pick"
     onclick={() => (open = !open)}
     >{#if shown}{@const g = WORD_GLYPH[word(shown)]}<StatusGlyph kind={g.kind} still={g.still} />{/if}<span class="name"
@@ -114,9 +111,6 @@ function stateLine(id: SessionId): string {
     align-items: center;
     gap: var(--sp-1);
     min-width: 0;
-  }
-  .lead .pick {
-    margin-inline-start: calc(-1 * var(--btn-pad));
   }
   /* The name reads as the header's title, not as a quiet button's words. */
   .pick .name {
