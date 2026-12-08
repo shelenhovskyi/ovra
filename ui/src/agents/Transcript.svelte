@@ -1317,22 +1317,25 @@ const PICK_CHARS = 60;
     font-size: var(--fs-ui-sm);
     color: var(--text-2);
   }
+  /* The person's answer reads at the conversation's own size, never louder than the agent's words (owner, 2026-12-08). */
   .board-answer .said {
     margin: 0;
+    font-size: var(--fs-ui);
   }
-  /* The picked option, marked as chosen: a tinted chip with a check. */
+  /* The picked option, marked as chosen: a quiet chip, only its check in the accent. */
   .board-answer .picked {
     display: inline-flex;
     gap: var(--sp-1);
     align-items: center;
-    padding: var(--sp-1) var(--sp-3);
+    padding: var(--sp-1) var(--sp-2);
     border-radius: var(--r-control);
     background: var(--accent-soft);
-    color: var(--accent);
-    font-weight: 500;
+    color: var(--text);
+    font-size: var(--fs-ui-sm);
   }
   .board-answer .picked > :global(svg) {
     flex: none;
+    color: var(--accent);
   }
   .board-answer .several {
     display: flex;
