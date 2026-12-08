@@ -149,19 +149,19 @@ export const OWN_FOLDER = "It works in your folder, so it asks before each chang
 /** Under a split task's levels: what its parts get. */
 export const PARTS_USE = "Its agents use this level, or less where their role allows less.";
 
-/** The "Always asks, even at Auto" list (round-1 section 5.3, with the ROUND-3 sentences). */
+/** The "Always asks, even at Auto" list (ADR 0032, amendment 2026-12-08): what Claude's own check does not decide. */
 export const ALWAYS_ASKS: { title: string; line: string }[] = [
   {
-    title: "Keys and passwords",
-    line: "Files like .env, *.pem, ~/.ssh, the keychain, and the first use of a key you gave Ovra.",
+    title: "Ovra's own rules and data",
+    line: "These settings, the activity log, .ovra/, other tasks' copies and folders you made stricter. No agent tool can change these.",
   },
   {
-    title: "Pushes and pull requests",
-    line: "A git push command and any gh, hub or glab command.",
+    title: "Deploy branches and pull requests",
+    line: "A push to a branch named as a deploy target, such as production or release/…, or to an open pull request's branch.",
   },
   {
-    title: "Ovra's own rules and the agent's own settings",
-    line: "These settings, the activity log, .ovra/, the agent's settings and hooks, and folders you made stricter. No agent tool can change these. A command that names them, or moves or deletes a folder that holds them, always asks.",
+    title: "Agents other than Claude",
+    line: "Gemini and Codex have no check of their own, so keys and passwords, pushes, gh and the agent's own settings ask too.",
   },
 ];
 

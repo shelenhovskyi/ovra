@@ -93,3 +93,32 @@ for one behaviour. Now:
   not list them; what is stored stays, so turning a sandbox on later finds
   the stricter level, and sending Auto back keeps it.
 - Auto's risk box takes Full access's offer to turn the sandbox on.
+
+## Amendment, 2026-12-08: no control beyond Claude's own
+
+The owner: Ovra must stop adding control on top of Claude, because it
+makes working with Claude worse. Auto's rule is now "what Claude Code's
+auto mode does alone", checked against its documentation
+(code.claude.com/docs/en/permission-modes):
+
+- **File tools in auto mode.** A read or change that names a key file
+  (`.env`, `~/.ssh`), the agent's own settings, instructions or
+  conversations (`CLAUDE.md`, `.claude/`, `~/.claude`), git's folder or a
+  shell's startup file is left to Claude: it reads unasked and sends a
+  write to its protected paths to its classifier
+  (`policy::full::ovras_to_ask`). Ovra still asks about its own rules and
+  data (its data folder, `.ovra/`, `.worktreeinclude`), other tasks'
+  copies and folders the person made stricter. Agents without auto mode
+  keep the "Always asks" list.
+- **Pushes.** At Auto a push goes to any branch of the repository but one
+  named as a deploy target or the item's pull request
+  (`docs/specs/agent-push.md`); a protected file goes out with the rest at
+  Auto and Bypass.
+- **Merges.** A merge the agent resolved, or one that brings a protected
+  file, asks only below Auto (`docs/specs/task-git.md`).
+- **Task copies.** Agents remove finished copies with `clean_up_copies`
+  instead of asking the person: the person's Clean up, and also a stopped
+  copy whose every change is already in the project's folder, file for
+  file (owner's choice on a card, 2026-12-08).
+
+The person's deny and ask rules decide first at every level, as before.

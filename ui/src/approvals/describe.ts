@@ -264,6 +264,7 @@ const IDE_TOOLS = new Set([
   "list_tasks",
   "read_task",
   "message_task",
+  "clean_up_copies",
 ]);
 
 /** Whether `tool` is one of Ovra's own tools, by its exact name. */
@@ -310,6 +311,8 @@ function describeIdeTool(name: string, input: unknown, part?: (id: string) => st
       return "List the project's other tasks";
     case "read_task":
       return "Read another task's conversation";
+    case "clean_up_copies":
+      return "Remove finished task copies";
     case "message_task": {
       const text = str(input, "text");
       return `Message another task${text ? `: ${oneLine(text)}` : ""}`;

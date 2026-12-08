@@ -29,7 +29,7 @@ const COORDINATOR_TOOLS: [&str; 10] = [
 /// Tools every session with IDE tools may call; the board's act on the
 /// caller's own task, the `server_*` ones on the caller's own work dir
 /// only, the `browser_*` ones on its own session's browser.
-const SHARED_TOOLS: [&str; 51] = [
+const SHARED_TOOLS: [&str; 52] = [
     "request_review",
     "show_image",
     "react",
@@ -81,6 +81,7 @@ const SHARED_TOOLS: [&str; 51] = [
     "browser_storage",
     "browser_profile",
     "logs_read",
+    "clean_up_copies",
 ];
 
 /// The iOS Simulator's tools (ADR 0023): workers only, a coordinator hands

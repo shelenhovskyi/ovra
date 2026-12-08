@@ -90,11 +90,12 @@ head stays in the audit line and git's reflog, so it is undone without
 loss. A clean merge goes ahead without a card at Work alone, Auto, Full
 access and Bypass; at Ask first and Edit files the person allows it on a card
 ("Merge feature/x into dev", with the files a conflict touched). A merge
-whose files the agent resolved asks at every level but Bypass (owner,
-2026-12-07): those files reach the branch without review. A merge
-that changes a protected file (`crates/core/src/protected.rs`: startup
-scripts, hooks, tool settings) asks at every level but Bypass, and lists
-those files. File names with control or text-direction characters are
+whose files the agent resolved asks below Auto: those files reach the
+branch without review. A merge that changes a protected file
+(`crates/core/src/protected.rs`: startup scripts, hooks, tool settings)
+asks below Auto too, and lists those files. At Auto and Bypass neither
+asks (owner, 2026-12-08, replacing the 2026-12-07 rule): the agent could
+run the same `git merge` itself there, as in Claude Code alone. File names with control or text-direction characters are
 refused. A resolved file keeps the merged tree's mode, and a link must
 keep its target. On a remote machine every merge asks. A project below its repository's top
 merges nothing: what a merge changes is read from the project's folder.

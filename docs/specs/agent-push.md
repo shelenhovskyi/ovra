@@ -93,7 +93,16 @@ decides its pushes; only the level and the agreement below do not.
   branch. A project's `ask` or `deny` rule still decides first; a remote
   machine still asks; Bypass already asked nothing.
 
-- **Protected branches** always ask unless a rule names them exactly: a
+- **At Auto** (owner, 2026-12-08; ADR 0032 amendment) a push goes to any
+  branch of the repository without asking, the default branch too, as
+  Claude Code's auto mode pushes (activity log: "Auto level"). A branch
+  named as a deploy target still asks (`production`, `prod`, `stable`,
+  `release`, `staging`, `live`, `gh-pages`, `release/*`, `release-*`,
+  `hotfix/*`, `deploy*`), and so does the item's pull request's branch
+  and every push on a remote machine. At Auto and Bypass a protected file
+  goes out with the rest; below Auto it is refused as before.
+
+- **Protected branches** below Auto ask unless a rule names them exactly: a
   rule ending in `/*` or without a match never pushes to them without
   asking. Protected are `main`, `master`, `trunk`, `develop`, `development`,
   `production`, `prod`, `stable`, `release`, `staging`, `next`,

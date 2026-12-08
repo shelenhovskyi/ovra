@@ -1776,12 +1776,21 @@ fn retry_when_idle(core: &Core, project: &ProjectId, session: &SessionId) {
 /// state is the review's snapshot, which stays kept); then its branch goes
 /// too, unless it holds other commits. On any doubt nothing is removed.
 pub(super) async fn clean_up(core: &Core, project: &ProjectId) {
+    clean_up_as(core, project, None).await;
+}
+
+/// [`clean_up`]; for an agent's `clean_up_copies` (`by`), a copy whose
+/// every change is already in the project's folder goes too, though its
+/// review was never decided (`copies::in_project`; owner, 2026-12-08),
+/// and so do such copies of the stopped parts of the caller's own task.
+pub(super) async fn clean_up_as(core: &Core, project: &ProjectId, by: Option<&SessionId>) {
+    let in_project = by.is_some();
     let state = core.orchestration_state();
     let candidates: Vec<(TaskId, Worker, Vec<IncludedFile>)> = state
         .lock()
         .tasks
         .iter()
-        .filter(|t| &t.project == project && t.ended)
+        .filter(|t| &t.project == project && (t.ended || by.is_some_and(|s| t.has_session(s))))
         .flat_map(|t| {
             t.workers
                 .iter()
@@ -1809,6 +1818,10 @@ pub(super) async fn clean_up(core: &Core, project: &ProjectId) {
         let dir = PathBuf::from(&worker.worktree);
         let worktrees = core.worktrees();
         let settled = match review::settled(core, &worker.session, project).await {
+            None if in_project => super::copies::in_project(core, &root, &worker).await,
+            settled => settled,
+        };
+        let settled = match settled {
             Some(base) if crate::servers::worktree_idle(core, &worker.session).await => Some(base),
             // A server or pod still holds the worktree: tried again once
             // it ended, without making anyone wait.

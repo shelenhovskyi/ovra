@@ -75,9 +75,10 @@ your git, without hooks:
 
 - **Commit**: the bar says **Keep and commit** (or **Keep, commit and
   push**). The Keep commits the task's changes on the branch your folder
-  is on with the agent's message, then pushes that branch. A push to a
-  shared branch such as `main` asks you first, unless a rule allows it or
-  the task is at Bypass; a branch with commits you lack is not pushed.
+  is on with the agent's message, then pushes that branch. Below Auto a
+  push to a shared branch such as `main` asks you first, unless a rule
+  allows it; at Auto only a branch named as a deploy target (`production`,
+  `release/…`) asks. A branch with commits you lack is not pushed.
 - **Merge**: a real merge commit goes on the branch you named, in your
   folder too when it is checked out there (your uncommitted changes stay,
   or nothing moves). On conflicts the agent resolves the files in its own

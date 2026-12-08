@@ -185,3 +185,28 @@ async fn the_git_history_every_copy_shares_counts_apart_once_there_are_copies() 
         Some((5000, true))
     );
 }
+
+#[tokio::test]
+async fn an_agents_clean_up_removes_a_stopped_copy_whose_work_is_in_the_project() {
+    let f = fx(say()).await;
+    // Never decided in review, but the project's folder has the very file.
+    let same = solo_task(&f).await;
+    f.wt.put(ROOT, "a.rs", "one\ntwo\n");
+    stopped_on_its_own(&f.core, &same.session);
+    // Its work is nowhere else: it stays.
+    let other = solo_task(&f).await;
+    f.wt.put(&other.worktree, "b.rs", "only here\n");
+    stopped_on_its_own(&f.core, &other.session);
+    // And a task that may go on keeps its copy whatever is in it.
+    let runs = solo_task(&f).await;
+
+    // The person's own Clean up leaves an undecided copy.
+    copies(&f.core, "orchestration.clean_up").await;
+    assert!(removed(&f).is_empty());
+
+    let asker = caller(&runs.session.0, ToolRole::Worker);
+    let done = f.core.clean_up_copies(&asker).await;
+    let done = done.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(removed(&f), vec![PathBuf::from(&same.worktree)]);
+    assert_eq!((done.removed, done.left), (1, 2));
+}

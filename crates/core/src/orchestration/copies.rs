@@ -138,6 +138,73 @@ pub(super) async fn clean_up(core: &Core, project: &ProjectId) -> Result<Copies>
     view(core, project).await
 }
 
+/// The base of `worker`'s copy if every change in it is already in the
+/// project's folder at `root`, file for file with the same content, so
+/// removing the copy loses nothing: `None` when any differs, when the copy
+/// has parts in other repositories, or when either cannot be read.
+pub(super) async fn in_project(
+    core: &Core,
+    root: &Path,
+    worker: &crate::protocol::orchestration::Worker,
+) -> Option<String> {
+    if !worker.repos.is_empty() {
+        return None;
+    }
+    let entry = review::of_session(core, &worker.session)?;
+    let (dir, base) = (entry.workspace.dir.clone(), entry.workspace.base.clone());
+    let worktrees = core.worktrees();
+    let copy = worktrees.look(dir.clone()).await.ok()?;
+    let changed = worktrees.diff(dir, base.clone(), copy.clone()).await.ok()?;
+    let project = worktrees.look(root.to_owned()).await.ok()?;
+    let differs = worktrees.diff(root.to_owned(), copy, project).await.ok()?;
+    let names = |deltas: &[crate::services::Delta]| -> std::collections::BTreeSet<String> {
+        deltas
+            .iter()
+            .flat_map(|d| std::iter::once(d.path.clone()).chain(d.from.clone()))
+            .collect()
+    };
+    names(&changed)
+        .is_disjoint(&names(&differs))
+        .then_some(base)
+}
+
+/// What `clean_up_copies` did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CopiesCleaned {
+    /// Copies removed.
+    pub removed: u32,
+    /// Copies that stay: their task still works, or they hold work that is
+    /// not in the project's folder.
+    pub left: u32,
+}
+
+impl Core {
+    /// `clean_up_copies`: the person's Clean up for the caller's project,
+    /// for an agent (owner, 2026-12-08): ends the tasks whose agents all
+    /// stopped and removes their copies that nothing waits in, and those
+    /// whose every change is already in the project's folder, the stopped
+    /// parts of the caller's own task among them. A copy with work found
+    /// nowhere else stays, and so does every copy of another running task.
+    pub async fn clean_up_copies(
+        &self,
+        caller: &crate::services::ToolCaller,
+    ) -> Result<CopiesCleaned> {
+        let project = &caller.project;
+        self.project_store().get(project)?;
+        let (stopped, before) = find(self, project);
+        for coordinator in &stopped {
+            tasks::set_ended(self, coordinator, true);
+        }
+        tasks::clean_up_as(self, project, Some(&caller.session)).await;
+        let (_, after) = find(self, project);
+        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        Ok(CopiesCleaned {
+            removed: count(before.len().saturating_sub(after.len())),
+            left: count(after.len()),
+        })
+    }
+}
+
 /// The copies of the tasks led by `coordinators` (all their agents stopped)
 /// that are still on disk, with what setup copied into each.
 fn built_in(

@@ -128,6 +128,8 @@ function ovraTool(name: string, input: Record<string, unknown>): Said | null {
       return { icon: "agent", lead: "Checked the other tasks", quiet: true };
     case "read_task":
       return { icon: "agent", lead: "Read another task", quiet: true };
+    case "clean_up_copies":
+      return { icon: "agent", lead: "Removed finished task copies" };
     case "message_task":
       return { icon: "agent", lead: "Sent a message to another task", quote: str(input.text) };
     // The task board's own entries say these once more, in words: the call is routine.
