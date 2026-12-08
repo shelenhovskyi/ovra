@@ -4,12 +4,10 @@ import { SvelteMap } from "svelte/reactivity";
 /** Answers written on cards and not sent yet, by the card's text; kept while the conversation redraws. */
 const drafts = new SvelteMap<string, string>();
 
-/** A step's buttons (the core gives its board question the same: board.rs `asked_item`). */
+/** A step's buttons (the core gives its board question the same: board.rs `asked_item`); a press goes as the label under the card's quote. */
 const DONE = "Done";
 const HAND_BACK = "Do it for me";
-/** A press sent as Ovra's note, so a button's English never changes the language the agent answers in. */
-const pressed = (label: string) => `Ovra: the person pressed ${label}.`;
-/** What a chip shows for an answer: a press as its button's label. */
+/** What a chip shows for an answer: a press as its button's label (older answers said "Ovra: the person pressed Done."). */
 const shown = (answer: string) => /^Ovra: the person pressed (.+)\.$/.exec(answer)?.[1] ?? answer;
 </script>
 
@@ -150,10 +148,10 @@ const next = $derived(open.find((item) => draftOf(item) === null && editing !== 
           {#if onsend && item.todo}
             <!-- A step only the person's hands can do: no question to answer, a press when it is done or to hand it back. -->
             <div class="buttons" data-find-skip>
-              <button type="button" class="btn" data-testid="needs-done" onclick={() => save(item, pressed(DONE))}
+              <button type="button" class="btn" data-testid="needs-done" onclick={() => save(item, DONE)}
                 ><Icon name="check" small />{DONE}</button
               >
-              <button type="button" class="btn quiet" data-testid="needs-hand-back" onclick={() => save(item, pressed(HAND_BACK))}
+              <button type="button" class="btn quiet" data-testid="needs-hand-back" onclick={() => save(item, HAND_BACK)}
                 >{HAND_BACK}</button
               >
             </div>

@@ -152,7 +152,7 @@ it("gives a step for the person Done and Do it for me and a decision its options
   decision?.querySelector<HTMLButtonElement>("[data-testid=needs-option]")?.click();
   flushSync();
   expect(onsend).toHaveBeenCalledWith(
-    "> Update #63890 in Redmine.\n\nOvra: the person pressed Do it for me.\n\n> What to do with #63484?\n\nClose it",
+    "> Update #63890 in Redmine.\n\nDo it for me\n\n> What to do with #63484?\n\nClose it",
   );
   unmount(app);
 });
