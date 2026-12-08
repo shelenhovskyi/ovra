@@ -1,9 +1,11 @@
-// A button with no air round it. The owner's Mac build showed the git panel's
-// filled "Upload 10" button 4 px under the side header's divider while the
-// branch name beside it had its room (2026-12-08). `crowdedButtons` runs in
-// the page: for every shown button that draws a fill or an outline it finds
-// the nearest line or box on each side and lists it when that is closer than
-// --sp-2 (8 px):
+// A button or field with no air round it. The owner's Mac build showed the git
+// panel's filled "Upload 10" button 4 px under the side header's divider while
+// the branch name beside it had its room, and the commit message field's
+// square edge against the left end of the capsule that holds it and Commit
+// (2026-12-08). `crowdedControls` runs in the page: for every shown button that
+// draws a fill or an outline, and every field that draws an edge (a border or
+// an inset ring), it finds the nearest line or box on each side and lists it
+// when that is closer than --sp-2 (8 px):
 // - a divider: a border side, an <hr> or [role=separator] that runs past the
 //   button above, below or beside it;
 // - the edge of the box it sits in, where that edge is drawn (a border, or a
@@ -11,14 +13,16 @@
 //   button (a composer with its send button) needs only --sp-1;
 // - another filled control (a button, a field) in its row or column, unless
 //   the two are joined (0 px apart, a segmented control).
-// The button's own focus ring is not measured. Code, terminals and diffs are
+// In a capsule that holds a field and a button, the two must be as tall as
+// each other and share a middle (side "middle", gap = the larger difference).
+// The control's own focus ring is not measured. Code, terminals and diffs are
 // left out. Not in the required e2e: `just ux tests/e2e/ux/clearance.ts`.
 
-/** One button too close to something. */
-export type Crowded = { what: string; near: string; side: "top" | "bottom" | "left" | "right"; gap: number };
+/** One control too close to something, or out of line with its neighbour in a capsule. */
+export type Crowded = { what: string; near: string; side: "top" | "bottom" | "left" | "right" | "middle"; gap: number };
 
-/** With `within`, only the buttons in it are measured. */
-export function crowdedButtons(within: string | null = null): Crowded[] {
+/** With `within`, only the controls in it are measured. */
+export function crowdedControls(within: string | null = null): Crowded[] {
   const MIN = 8;
   const MIN_HELD = 4;
   const skip = ".cm-editor, .xterm, pre, table, iframe, canvas";
@@ -54,9 +58,23 @@ export function crowdedButtons(within: string | null = null): Crowded[] {
   const shown = (el: Element): boolean =>
     !el.closest("[inert], [hidden], [aria-hidden=true]") &&
     el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  // An inset ring drawn with box-shadow is an edge too (theme.css gives every field one).
+  const ringed = (cs: CSSStyleDeclaration): boolean =>
+    /inset/.test(cs.boxShadow) &&
+    cs.boxShadow
+      .split(/,(?![^(]*\))/)
+      .some((p) => /inset/.test(p) && !clear((p.match(/rgba?\([^)]*\)|#\w+/) ?? ["transparent"])[0]));
   const filled = (el: Element): boolean => {
     const cs = getComputedStyle(el);
-    return !clear(cs.backgroundColor) || sides.some((s) => drawn(cs, s));
+    return !clear(cs.backgroundColor) || sides.some((s) => drawn(cs, s)) || ringed(cs);
+  };
+  const FIELDS = "input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]), select, textarea";
+  // A focus ring is an edge while it shows (the commit field's square ring inside its capsule).
+  const outlined = (cs: CSSStyleDeclaration): boolean =>
+    cs.outlineStyle !== "none" && Number.parseFloat(cs.outlineWidth) > 0 && !clear(cs.outlineColor);
+  const edged = (el: Element): boolean => {
+    const cs = getComputedStyle(el);
+    return sides.some((s) => drawn(cs, s)) || ringed(cs) || outlined(cs);
   };
   // A control a person would read as a box of its own.
   const CONTROLS =
@@ -64,7 +82,9 @@ export function crowdedButtons(within: string | null = null): Crowded[] {
   const root = within ? document.querySelector(within) : document;
   const found: Crowded[] = [];
   if (!root) return found;
-  const buttons = [...root.querySelectorAll<HTMLElement>("button, .btn, [role=button]")].filter((b) => {
+  const buttons = [...root.querySelectorAll<HTMLElement>(`button, .btn, [role=button], ${FIELDS}`)].filter((b) => {
+    // A field without an edge of its own lies in a box that draws one (a composer): the box is measured.
+    if (b.matches(FIELDS) && !edged(b)) return false;
     // A menu's item or a list's row is a band of its list, not a button standing on its own.
     if (b.matches("[role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=option], [role=tab]"))
       return false;
@@ -113,7 +133,7 @@ export function crowdedButtons(within: string | null = null): Crowded[] {
       boxes.push({ el, left: r.left, right: r.right, top: r.top, bottom: r.bottom });
   }
   const seenKeys = new Set<string>();
-  const add = (b: Element, near: Element, side: Side, gap: number): void => {
+  const add = (b: Element, near: Element, side: Side | "middle", gap: number): void => {
     const key = `${label(b)}|${side}`;
     if (seenKeys.has(key)) return;
     seenKeys.add(key);
@@ -133,12 +153,20 @@ export function crowdedButtons(within: string | null = null): Crowded[] {
       const br = box.getBoundingClientRect();
       if (r.width >= br.width - 2) continue;
     }
+    // The capsule that holds it with its neighbours (a field and its button): they need only --sp-1 apart.
+    let capsule: Element | null = null;
+    for (let a = b.parentElement; a && a !== document.body; a = a.parentElement) {
+      if (!filled(a)) continue;
+      if (a.getBoundingClientRect().height < r.height * 2) capsule = a;
+      break;
+    }
     const near = (o: Line, allowJoined: boolean): void => {
       if (o.el === b || b.contains(o.el) || o.el.contains(b)) return;
+      const min = capsule?.contains(o.el) ? MIN_HELD : MIN;
       const xs = Math.min(r.right, o.right) - Math.max(r.left, o.left);
       const ys = Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top);
       const check = (side: Side, gap: number): void => {
-        if (gap > (allowJoined ? 0.5 : -0.5) && gap < MIN - 0.5) add(b, o.el, side, gap);
+        if (gap > (allowJoined ? 0.5 : -0.5) && gap < min - 0.5) add(b, o.el, side, gap);
       };
       if (xs > OVERLAP) {
         if (o.bottom <= r.top + 0.5) check("top", r.top - o.bottom);
@@ -150,6 +178,21 @@ export function crowdedButtons(within: string | null = null): Crowded[] {
     };
     for (const line of lines) near(line, false);
     for (const box of boxes) near(box, true);
+    // A one-line field and the button beside it in one capsule: one height, one middle.
+    const fcs = getComputedStyle(b);
+    const text = b.scrollHeight - Number.parseFloat(fcs.paddingTop) - Number.parseFloat(fcs.paddingBottom);
+    const oneLine = text < 1.5 * (Number.parseFloat(fcs.lineHeight) || 20);
+    if (capsule && b.matches(FIELDS) && oneLine)
+      for (const o of boxes) {
+        if (o.el === b || !capsule.contains(o.el) || !o.el.matches("button, .btn")) continue;
+        // Only a button on the field's own line.
+        if (Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) <= 0) continue;
+        const off = Math.max(
+          Math.abs(r.height - (o.bottom - o.top)),
+          Math.abs(r.top + r.bottom - o.top - o.bottom) / 2,
+        );
+        if (off > 1) add(b, o.el, "middle", off);
+      }
     // The box it sits in: the nearest drawn edge on each side.
     const open = new Set<Side>(sides);
     for (let a = b.parentElement; a && a !== document.body && open.size > 0; a = a.parentElement) {

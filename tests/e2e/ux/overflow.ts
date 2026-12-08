@@ -221,6 +221,10 @@ export async function walkScreens(
         }
         // The project's git diff of a new file with long lines, scrolled sideways: the line numbers stay.
         await page.getByTestId("side-tab-git").click();
+        // The commit box with its field focused: the focus ring shows.
+        await press("git-commit-focused", () => side.getByRole("textbox", { name: "Commit message" }).focus());
+        if ((await page.getByTestId("side-tab-git").getAttribute("aria-selected")) !== "true")
+          await page.getByTestId("side-tab-git").click();
         await press("git-diff", async () => {
           await page.locator('[data-path$="LongName.swift"]:visible').first().click();
           await page

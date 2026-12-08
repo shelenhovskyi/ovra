@@ -12,7 +12,7 @@
 // `just e2e` or its budget. OVRA_UX_SIZES=1100x700 narrows the window sizes
 // (default 1280x800 and 900x600).
 
-import { crowdedButtons } from "../clearance.ts";
+import { crowdedControls } from "../clearance.ts";
 import { pairedPhone } from "../phone-paired.ts";
 import { type Finding, report } from "./harsh-kit.ts";
 import { walkScreens } from "./overflow.ts";
@@ -26,7 +26,7 @@ const SIZES = (process.env.OVRA_UX_SIZES ?? "1280x800,900x600").split(",").map((
 const PHONE = ["#/", "#/tasks", "#/coordinator", "#/computer", "#/task/c1", "#/task/s2"];
 
 async function crowded(page: Session["page"], screen: string): Promise<Finding[]> {
-  return (await page.evaluate(crowdedButtons, null)).map((c) => ({
+  return (await page.evaluate(crowdedControls, null)).map((c) => ({
     screen,
     check: "crowded",
     what: `${c.what} ${c.gap}px ${c.side} of ${c.near}`,

@@ -142,6 +142,7 @@ function onkeydown(event: KeyboardEvent): void {
     <label class="message">
       <span class="visually-hidden">Commit message</span>
       <textarea
+        class="bare"
         rows="1"
         spellcheck="true"
         placeholder="Commit message"
@@ -206,12 +207,13 @@ function onkeydown(event: KeyboardEvent): void {
     flex-direction: column;
     gap: var(--sp-1);
   }
-  /* A chat-like box: the message and Commit in one capsule. */
+  /* A chat-like box: the message and Commit in one capsule, --sp-1 in on every side.
+     The capsule draws the only edge; on one line the field is as tall as Commit. */
   .field {
     display: flex;
     align-items: flex-end;
     gap: var(--sp-1);
-    padding: var(--sp-1) var(--sp-1) var(--sp-1) 0;
+    padding: var(--sp-1);
     background: var(--s2);
     border: 1px solid var(--separator);
     border-radius: calc(var(--ctl-sm) / 2 + var(--sp-1));
@@ -224,10 +226,16 @@ function onkeydown(event: KeyboardEvent): void {
     flex: 1;
     min-width: 0;
   }
+  /* No edge, ring or margin of its own (WebKit gives a textarea some): the capsule shows the focus. */
   textarea {
+    display: block;
     width: 100%;
     box-sizing: border-box;
     min-height: var(--ctl-sm);
+    margin: 0;
+    appearance: none;
+    box-shadow: none;
+    border-radius: 0;
     max-height: 10lh;
     padding: var(--sp-1) var(--sp-3);
     font: inherit;
@@ -238,6 +246,9 @@ function onkeydown(event: KeyboardEvent): void {
     border: 0;
     outline: none;
     resize: none;
+  }
+  textarea:focus-visible {
+    outline: none;
   }
   button:focus-visible,
   summary:focus-visible {
