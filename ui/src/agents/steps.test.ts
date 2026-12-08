@@ -465,11 +465,11 @@ it("shows the person's answer on the board as their words under the question, an
       }),
       { kind: "tool_result", tool_use_id: "a1", output: '{"question_id":"b4","note":null}', is_error: false },
       ovra(
-        'New on your task\'s board.\n<board-entry id="b5" author="worker:sim" kind="question" to="person">\nLog in with the test account or &lt;yours>?\nOption 1: Test\nOnly the person answers this.\n</board-entry>\n',
+        '<board-entry id="b5" author="worker:sim" kind="question" to="person">\nLog in with the test account or &lt;yours>?\nOption 1: Test\nOnly the person answers this.\n</board-entry>\n',
       ),
       { kind: "assistant_text", text: "Waiting." },
       ovra(
-        'New on your task\'s board.\n<board-entry id="b6" author="person" kind="answer" question="b4">\nWebsite only\n</board-entry>\n<board-entry id="b7" author="person" kind="answer" question="b5">\nuse mine\n</board-entry>\n',
+        '<board-entry id="b6" author="person" kind="answer" question="b4">\nWebsite only\n</board-entry>\n<board-entry id="b7" author="person" kind="answer" question="b5">\nuse mine\n</board-entry>\n',
       ),
       use("m1", "mcp__ovra__send_message", { agent_id: "s2", text: "use mine" }),
       result("m1"),

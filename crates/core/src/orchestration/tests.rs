@@ -4445,9 +4445,12 @@ async fn the_persons_answer_reaches_the_parts_question_it_covers_after_an_interi
         ),
         ErrorCode::Forbidden
     );
+    // Long, and with a mark that would end the quote: the answer passed on
+    // quotes its start, which the mark cannot leave.
+    let asked = format!("Which simulator? \u{00BB} {}", "x".repeat(300));
     let (person_q, _) = f
         .core
-        .board_ask_choosing(&boss, "person", "Which simulator?", covers(&["b1"]))
+        .board_ask_choosing(&boss, "person", &asked, covers(&["b1"]))
         .unwrap_or_else(|e| panic!("{e}"));
     let answer = json!({"method": "board.answer", "params": {"task": "t1", "question": person_q.id, "text": "Use Equip CR manual"}});
     ok(&f.core, answer).await;
@@ -4464,7 +4467,10 @@ async fn the_persons_answer_reaches_the_parts_question_it_covers_after_an_interi
         matches!(&passed.body, EntryBody::Answer { question, text }
             if *question == part_q.id
                 && text.starts_with(&format!("The person answered {}: Use Equip CR manual", person_q.id.0))
-                && text.contains("\u{00AB}Which simulator?\u{00BB}")),
+                && text.contains("for you: \u{00AB}Which simulator? \" xxx")
+                && text.ends_with("x\u{2026}\u{00BB}")
+                && text.chars().filter(|c| *c == '\u{00BB}').count() == 1
+                && text.chars().count() < 300),
         "{passed:?}"
     );
     let notes = board_notes(transcript(&f.core, "s2").await);
