@@ -34,6 +34,15 @@ does not see what waits in the others until they open the menu.
    state of its tasks (needs you, ready for review, working). No count, no
    word; the glyph's tooltip says it. Blocks fold only when the person folds
    them; the fold is remembered per project.
+
+   **A quiet block** (owner, 2026-12-08, variant A): a project where no task
+   works or waits, the Coordinator says nothing new and finished tasks are
+   folded is one line in its place: the small mark, the name in grey, no frame,
+   no folder line, no chevron; "N done" at its end opens its finished tasks.
+   It grows back into its card as soon as work appears or something waits, and
+   shrinks to a line again once it is quiet: the block's height eases between
+   the two over `--dur-3`, the frame fades, the second line folds away (no
+   motion under reduced motion).
 4. **Blocks keep their order**: the order the projects were opened in. They
    never move because one needs the person; the glyph says that.
 5. **The window's project is the project of what is open.** Opening a task in

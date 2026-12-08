@@ -17,7 +17,8 @@ think.
 ## How it works
 
 - **One window, every project.** Each open project is a block in the task
-  list, and its **Coordinator** comes first. Tell the Coordinator what you
+  list, and its **Coordinator** comes first. A project with nothing going on
+  shrinks to one quiet line until work starts there. Tell the Coordinator what you
   want (Cmd+N or Ctrl+N from anywhere). It answers quick questions itself
   and, at Auto and above, does small work itself as Claude Code would. It
   starts tasks, splits big ones among **agents**, follows them, answers their

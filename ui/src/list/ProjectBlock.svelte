@@ -121,6 +121,40 @@ const other = $derived(others.filter((c) => !inDone.has(c.id)));
 const done = $derived(others.filter((c) => inDone.has(c.id)));
 /** The folded block's one glyph: its most urgent task's. */
 const top = $derived(urgent(all));
+/**
+ * Nothing goes on here (owner, 2026-12-08, variant A): no task works or
+ * waits, the Coordinator says nothing new, and the finished ones are folded.
+ * The block draws as one quiet line where it stands, and grows back into its
+ * card the moment work appears.
+ */
+const quiet = $derived(
+  head && needs.length === 0 && other.length === 0 && !(done.length > 0 && doneOpen) && !replies && !coordinator?.text,
+);
+
+// Line and card change size together: the block's height eases from one to
+// the other, so the blocks under it slide instead of jumping.
+let block: HTMLElement | undefined = $state();
+let tall = 0;
+$effect.pre(() => {
+  void quiet;
+  untrack(() => {
+    tall = block?.offsetHeight ?? 0;
+  });
+});
+$effect(() => {
+  void quiet;
+  const box = block;
+  untrack(() => {
+    const ms = duration("--dur-3");
+    const to = box?.offsetHeight ?? 0;
+    if (!box || ms === 0 || tall === 0 || Math.abs(to - tall) < 2 || typeof box.animate !== "function") return;
+    box.style.overflow = "clip";
+    box
+      .animate([{ height: `${tall}px` }, { height: `${to}px` }], { duration: ms, easing: easing() })
+      .finished.catch(() => {})
+      .finally(() => box.style.removeProperty("overflow"));
+  });
+});
 
 $effect(() => {
   sessions.show(project.id).catch(() => {});
@@ -223,7 +257,11 @@ $effect(() => {
 });
 </script>
 
-<section class="block" class:boxed={head} aria-label={head ? projectTitle(project) : undefined} data-project={project.id}>
+<section
+  class="block"
+  class:boxed={head}
+  class:quiet
+  bind:this={block} aria-label={head ? projectTitle(project) : undefined} data-project={project.id}>
   {#if head}
     <div class="head">
       <!-- The head is the project's Coordinator (owner, 2026-12-04, variant 3): its name, "Coordinator" under it. -->
@@ -250,7 +288,7 @@ $effect(() => {
               >{/if}</span
           >
         </span>
-        {#if folded && top}
+        {#if folded && top && !quiet}
           {@const g = WORD_GLYPH[top]}
           <span class="glyph" title={WORD[top]}><StatusGlyph kind={g.kind} still={g.still} /></span>
           <span class="visually-hidden">{WORD[top]}</span>
@@ -265,11 +303,18 @@ $effect(() => {
           title="More"
           onclick={(event) => onheadmenu(event)}><Icon name="more" small /></button
         >
+        {#if quiet && done.length > 0}<button
+            type="button"
+            class="later"
+            title="Show {done.length} done"
+            onclick={() => doneRows.toggle(project.id)}>{done.length} done</button
+          >{/if}
         {#if !folded}<PlanRing project={project.id} onopen={() => oncoordinator?.()} />{/if}
         <button
           type="button"
           class="fold"
           aria-expanded={!folded}
+          tabindex={quiet ? -1 : undefined}
           aria-label="{folded ? 'Unfold' : 'Fold'} {project.name}"
           title={folded ? "Unfold" : "Fold"}
           onclick={onfold}><span class="chevron" aria-hidden="true"><Icon name="chevron" small /></span></button
@@ -311,7 +356,8 @@ $effect(() => {
             {onmenu}
           />{/each}
       {/if}
-      {#if done.length > 0}
+      <!-- A quiet line says its done tasks at its end (.later): no fold row under it. -->
+      {#if done.length > 0 && !quiet}
         <button
           type="button"
           class="done"
@@ -359,6 +405,23 @@ $effect(() => {
     background: var(--s2);
     border-radius: var(--r-md);
     box-shadow: inset 0 0 0 1px var(--separator);
+    transition:
+      background-color var(--dur-3) var(--ease-out),
+      box-shadow var(--dur-3) var(--ease-out),
+      margin var(--dur-3) var(--ease-out),
+      padding var(--dur-3) var(--ease-out);
+  }
+  /* A quiet project (no work, nothing waits): one line, no frame, its name in
+     grey; it keeps its place and its left edge, so only the frame and the
+     second line go. */
+  .block.boxed.quiet {
+    padding-block: 0;
+    background: transparent;
+    box-shadow: inset 0 0 0 1px transparent;
+  }
+  /* Quiet lines one under another sit close, like rows. */
+  :global(.block.boxed.quiet) + .block.boxed.quiet {
+    margin-top: 0;
   }
   .head {
     display: flex;
@@ -452,13 +515,69 @@ $effect(() => {
     font-weight: 600;
     white-space: nowrap;
     text-overflow: ellipsis;
+    transition: color var(--dur-3) var(--ease-out);
+  }
+  .quiet .name {
+    color: var(--text-2);
+    font-weight: 500;
+  }
+  .head:has(.who:hover) .name,
+  .head:has(.who[aria-current="page"]) .name {
+    color: var(--text);
   }
   .sub {
+    max-height: 1rem;
     overflow: hidden;
     color: var(--text-2);
     font: var(--t-caption);
     white-space: nowrap;
     text-overflow: ellipsis;
+    transition:
+      max-height var(--dur-3) var(--ease-out),
+      opacity var(--dur-2) var(--ease-out);
+  }
+  .quiet .sub {
+    max-height: 0;
+    opacity: 0;
+  }
+  /* The mark steps down to the small size and the Coordinator's icon fades: the line is quieter than a card. */
+  .badge :global(.pmark) {
+    transition:
+      transform var(--dur-3) var(--ease-out),
+      opacity var(--dur-3) var(--ease-out);
+  }
+  .quiet .badge :global(.pmark) {
+    opacity: 0.8;
+    transform: scale(0.82);
+  }
+  .quiet .head:has(.who:hover) .badge :global(.pmark) {
+    opacity: 1;
+  }
+  .mini {
+    transition:
+      opacity var(--dur-2) var(--ease-out),
+      transform var(--dur-3) var(--ease-out);
+  }
+  .quiet .mini {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  /* Finished tasks of a quiet project: a grey word at the line's end that opens them. */
+  .later {
+    flex: none;
+    height: var(--sp-6);
+    padding: 0 var(--sp-2);
+    color: var(--text-3);
+    font: var(--t-caption);
+    white-space: nowrap;
+    background: transparent;
+    border: 0;
+    border-radius: var(--r-sm);
+    cursor: pointer;
+  }
+  .later:hover {
+    color: var(--text);
+    background: var(--s3);
   }
   .sub .fresh {
     color: var(--accent);
@@ -479,6 +598,20 @@ $effect(() => {
     border: 0;
     border-radius: var(--r-sm);
     cursor: pointer;
+    transition:
+      width var(--dur-3) var(--ease-out),
+      height var(--dur-3) var(--ease-out),
+      opacity var(--dur-2) var(--ease-out),
+      visibility var(--dur-3);
+  }
+  /* A quiet line has nothing to fold: the chevron goes and the name runs to the end. */
+  .quiet .fold {
+    width: 0;
+    height: 0;
+    padding: 0;
+    overflow: hidden;
+    opacity: 0;
+    visibility: hidden;
   }
   .chevron {
     display: inline-flex;
@@ -562,6 +695,9 @@ $effect(() => {
   }
   .head:has(.who[aria-current="page"]) .more {
     background: var(--sel);
+  }
+  .quiet .more {
+    background: var(--s1);
   }
   .head:hover .more,
   .more:focus-visible {

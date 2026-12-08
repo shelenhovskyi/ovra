@@ -268,6 +268,46 @@ it("shows each open project as a block, folds one to its glyph, and opens anothe
   expect(target.querySelector('[data-row="coordinator:p2"]')?.getAttribute("aria-current")).toBeNull();
 });
 
+it("draws a project with nothing going on as one quiet line, and grows it back into its card when work starts", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  const shop = { id: "p1", name: "shop", root: "/Users/h/Projects/shop", last_opened_ms: null, trusted: false };
+  const ios = { id: "p2", name: "ios", root: "/Users/h/apps/ios", last_opened_ms: null, trusted: false };
+  core.projects.push(shop, ios);
+  core.addSession("p1", "Fix the login form", { state: "working" });
+  core.addSession("p2", "Add share sheet", { state: "stopped" });
+  openProjects().join(shop);
+  openProjects().join(ios);
+  const workspace = new Workspace();
+  workspace.project = shop;
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const quiet = () => [...target.querySelectorAll(".block")].map((b) => b.classList.contains("quiet"));
+
+  // The project with work keeps its card; the one whose tasks are all done is a line, its done tasks a grey word.
+  expect(quiet()).toEqual([false, true]);
+  expect(text('[data-project="p2"] .later')).toEqual(["1 done"]);
+  expect(target.querySelector('[data-project="p2"] .done')).toBeNull();
+  expect(target.querySelector('[data-project="p2"] .fold')?.getAttribute("tabindex")).toBe("-1");
+
+  // Opening its done tasks makes it a card again; folding them back, a line.
+  target.querySelector<HTMLElement>('[data-project="p2"] .later')?.click();
+  await settle();
+  expect(quiet()).toEqual([false, false]);
+  expect(text('[data-project="p2"] [data-row] .title')).toEqual(["Add share sheet"]);
+  target.querySelector<HTMLElement>('[data-project="p2"] .done')?.click();
+  await settle();
+  expect(quiet()).toEqual([false, true]);
+  expect(target.querySelector('[data-project="p2"] .done')).toBeNull();
+
+  // Work starts there: the card comes back, and the finished project goes quiet in turn.
+  core.status("s2", { state: "working" });
+  core.status("s1", { state: "stopped" });
+  await settle();
+  expect(quiet()).toEqual([true, false]);
+  expect(text('[data-project="p2"] [data-row] .title')).toEqual(["Add share sheet"]);
+});
+
 it("shows no block head while one project is open", async () => {
   localStorage.clear();
   const core = new FakeAgentCore();
