@@ -16,7 +16,10 @@ task works. Ovra remembers your last choice for each project.
   question itself, runs a small task as one agent and splits a bigger one
   among agents that work at the same time. Agents ask the Coordinator, not
   you; it answers, retries and merges, and asks you one gathered question
-  only when it must.
+  only when it must. The side's **Agents** tab lists them, each with what
+  it does now, what it asks you or since when it stopped; its button
+  counts the agents at work, or shows a warm dot when one waits for you
+  (red when a failure is yours to look at).
 - **One agent** when you want exactly one agent on the task, or another
   agent than Claude (Gemini CLI, Codex).
 - **In my folder** for small changes you want to watch. Only one task at

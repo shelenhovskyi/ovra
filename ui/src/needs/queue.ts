@@ -204,9 +204,12 @@ export function perTask(rows: readonly Row[]): TaskRow[] {
  * part alone, its question to the person too.
  */
 export function needsOf(list: readonly Need[], lead: SessionId): Needs | null {
-  return (
-    list.find((n) => n.lead === lead || n.session === lead || (n.what === "question" && n.asker === lead))?.kind ?? null
-  );
+  return needFor(list, lead)?.kind ?? null;
+}
+
+/** The first entry `needsOf` goes by: what waits of that task or part, to say what it is. */
+export function needFor(list: readonly Need[], lead: SessionId): Need | null {
+  return list.find((n) => n.lead === lead || n.session === lead || (n.what === "question" && n.asker === lead)) ?? null;
 }
 
 /**

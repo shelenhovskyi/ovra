@@ -461,6 +461,11 @@ it("lists a task's parts on the Parts tab, the one that waits first, and opens o
   expect(target.querySelector("[data-testid=part-chat]")).toBeNull();
   expect(names()).toEqual(["tests", "lexer"]);
   expect(rows()[0]?.querySelector("[data-status]")).not.toBeNull();
+  // Under each name what it does or asks; what waits for the person reads warm. The list says who works, not the head.
+  const lines = () => rows().map((r) => r.querySelector("[data-testid=part-line]"));
+  expect(lines()[0]?.classList.contains("warm")).toBe(true);
+  expect(lines()[0]?.textContent).toContain("Bash");
+  expect(target.querySelector("[data-testid=agents-more]")).toBeNull();
   // The finished one folds under "1 done".
   const fold = target.querySelector<HTMLButtonElement>(".fold[aria-expanded]");
   expect(fold?.textContent).toBe("1 done");
@@ -482,6 +487,16 @@ it("lists a task's parts on the Parts tab, the one that waits first, and opens o
   target.querySelector<HTMLButtonElement>("[role=menu][aria-label=Agents] [role=menuitemradio]")?.click();
   flushSync();
   expect(target.querySelector("[data-testid=part-chat]")).toBeNull();
+  // Once nothing waits, the Agents button counts who works instead of the warm dot.
+  approvalQueue(transport).pending = [];
+  flushSync();
+  expect(target.querySelector("[data-testid=side-tab-parts] .warm-dot")).toBeNull();
+  expect(target.querySelector("[data-testid=agents-working]")?.textContent).toBe("2");
+  // A part that failed is its coordinator's to handle: no red dot, the count stays.
+  sessions.byId.set("w0", { id: "w0", project: "p1", title: "reader", status: { state: "failed" } } as never);
+  flushSync();
+  expect(target.querySelector("[data-testid=side-tab-parts] .warm-dot")).toBeNull();
+  expect(target.querySelector("[data-testid=side-tab-parts]")?.textContent).toContain("2 agents working");
   // The Coordinator page has no parts of its own.
   expect(railItems("coordinator", { parts: true }).project.map((t) => t.id)).not.toContain("parts");
   target.remove();

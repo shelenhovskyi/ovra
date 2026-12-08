@@ -2,8 +2,12 @@
 // selection has, the "Changes N" count the task header shows, and the
 // window's side kept across reloads.
 
-import type { Word } from "../kit/status";
+import type { Needs, Word } from "../kit/status";
+import { span } from "../kit/time";
 import type { ReviewItem, SessionId } from "../lib/protocol";
+import { askLines } from "../needs/ask";
+import type { Need } from "../needs/queue";
+import { askLine, rowText } from "../needs/rows";
 import { taskItems, taskReview } from "../review/model";
 import type { IconName } from "../shell/icons";
 import type { Selected, Side, SideTab } from "../shell/workspace.svelte";
@@ -209,4 +213,88 @@ export function foldParts(
   const done: SessionId[] = [];
   for (const id of parts) (id !== talking && DONE.has(wordOf(id)) ? done : live).push(id);
   return { live, done };
+}
+
+const WAITS: ReadonlySet<Word> = new Set<Word>(["asks-you", "wants-approval", "ready-for-review"]);
+const AT_WORK: ReadonlySet<Word> = new Set<Word>(["working", "background"]);
+
+/**
+ * The one mark on the rail's Agents button (owner picked A, 2026-12-08), the most urgent first: a warm dot
+ * when something of an agent waits for the person, a red one when a failure is theirs to act on, else how
+ * many work now; none once all are finished or stopped. It goes by the Needs you list (`needs`), as the
+ * person's list does: a part's failure its coordinator handles, or a result held back while the task
+ * still works, is not the person's and marks nothing.
+ */
+export type RailMark = { kind: "waits" } | { kind: "failed" } | { kind: "working"; count: number };
+
+export function railMark(agents: readonly { word: Word; needs: Needs | null }[]): RailMark | null {
+  if (agents.some((a) => a.needs !== null && a.needs !== "failed")) return { kind: "waits" };
+  if (agents.some((a) => a.needs === "failed")) return { kind: "failed" };
+  const count = agents.filter((a) => AT_WORK.has(a.word)).length;
+  return count > 0 ? { kind: "working", count } : null;
+}
+
+/** The mark read out after the button's name. */
+export function railMarkText(mark: RailMark): string {
+  switch (mark.kind) {
+    case "waits":
+      return "an agent waits for you";
+    case "failed":
+      return "an agent failed";
+    case "working":
+      return mark.count === 1 ? "1 agent working" : `${mark.count} agents working`;
+  }
+}
+
+/** What an agent's row says under its name; `warm` when it is the person's to answer or a sign of trouble. */
+export type PartLine = { text: string; warm: boolean };
+
+/**
+ * An agent row's second line, in words Ovra already says elsewhere: what waits of it (the question, the
+ * command it asks to run, the failure), else why it may be stuck, else what it does now and for how
+ * long, else since when it stopped or finished. `step` is the task's live line for it (`nowLine`),
+ * `stuck` its stuck hint (`stuckLine`), `since` when it got its state; null when there is nothing to add.
+ */
+export function partLine({
+  word,
+  need,
+  step,
+  stuck,
+  since,
+  now,
+}: {
+  word: Word;
+  need: Need | null;
+  step: string | null;
+  stuck: string | null;
+  since: number | null;
+  now: number;
+}): PartLine | null {
+  if (need) {
+    const warm = need.kind === "approval" || need.kind === "question";
+    // The word beside it already says Asks you, Wants approval or Check failed: the line adds only what.
+    switch (need.what) {
+      case "question":
+        return need.entry.body.kind === "question" ? { text: askLines(need.entry.body).title, warm } : null;
+      case "plan":
+        return null;
+      case "check":
+        return need.review.check?.command ? { text: need.review.check.command, warm } : null;
+      case "tool":
+      case "site":
+        return { text: askLine(need).line, warm };
+      default:
+        return { text: rowText(need).line, warm };
+    }
+  }
+  const took = since === null ? null : now - since;
+  if (AT_WORK.has(word)) {
+    if (stuck) return { text: stuck, warm: true };
+    const parts = [word === "working" ? step : null, took !== null && took >= 60_000 ? span(took) : null];
+    const text = parts.filter((p): p is string => !!p).join(" · ");
+    return text ? { text, warm: false } : null;
+  }
+  if (took === null || WAITS.has(word) || word === "queued" || word === "waits-for-plan" || word === "tries-again")
+    return null;
+  return { text: took < 60_000 ? "Just now" : `${span(took)} ago`, warm: false };
 }

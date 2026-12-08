@@ -40,8 +40,8 @@ let {
 
 let open = $state(false);
 const working = (w: Word) => w === "working" || w === "background";
-/** The others at work now: the line beside the name says how many. */
-const more = $derived(agents.filter((a) => a !== shown && working(word(a))).length);
+/** The others at work now, beside one agent's name; with none picked the list or rail already says it. */
+const more = $derived(shown ? agents.filter((a) => a !== shown && working(word(a))).length : 0);
 
 function choose(id: SessionId | null): void {
   open = false;

@@ -25,6 +25,8 @@ import { agentPrefs } from "../agents/prefs.svelte";
 import { providers } from "../agents/providers.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { isEnded } from "../agents/status";
+import { nowLine } from "../agents/steps";
+import { stuckLine } from "../agents/stuck";
 import AuditLog from "../audit/AuditLog.svelte";
 import { codeHost, codeSlot } from "../code/host.svelte";
 import TaskCode from "../code/TaskCode.svelte";
@@ -42,7 +44,7 @@ import type { SimulatorStatus } from "../lib/protocol/simulator";
 import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { handleOpenInPreview } from "../menu/file-items";
 import { liveNeeds } from "../needs/live.svelte";
-import { needsOf } from "../needs/queue";
+import { needFor, needsOf } from "../needs/queue";
 import { openReview } from "../review/open-review.svelte";
 import ReviewTab from "../review/ReviewTab.svelte";
 import ServersPanel from "../servers/ServersPanel.svelte";
@@ -71,9 +73,12 @@ import {
   changedSessions,
   foldParts,
   loadSide,
+  partLine,
   type RailId,
   type RailItem,
   railItems,
+  railMark,
+  railMarkText,
   railShown,
   saveSide,
   shownTabs,
@@ -273,8 +278,16 @@ function allParts(): void {
     (rows.find((r) => r.dataset.part === from) ?? rows[0])?.focus();
   }, 0);
 }
-/** A part waits for the person: the Parts tab carries a warm dot. */
-const partWaits = $derived(parts.some((p) => needsOf(needs.list, p) !== null));
+/** The Agents button's one mark: a warm dot when an agent waits for the person, a red one when one failed, else how many work. */
+const mark = $derived(railMark(parts.map((p) => ({ word: partWord(p), needs: needsOf(needs.list, p) }))));
+/** The clock the list's second lines count by: each minute, while the list shows. */
+let clock = $state(Date.now());
+$effect(() => {
+  if (!(side.open && tab === "parts" && !talking && parts.length > 0)) return;
+  clock = Date.now();
+  const timer = setInterval(() => (clock = Date.now()), 60_000);
+  return () => clearInterval(timer);
+});
 const scope = $derived<"task" | "project">(opened ? asked : (current?.scope ?? "project"));
 /** The task and its parts; a split task's changes are its parts'. */
 const task = $derived(info ? [info.id, ...sessions.workers(info.id)] : []);
@@ -376,6 +389,22 @@ function partWord(id: SessionId): Word {
     false,
     inBackground(info),
   );
+}
+
+/** An agent row's second line: what waits of it, why it may be stuck, what it does now, or since when it stopped. */
+function partSays(id: SessionId) {
+  const info = sessions.byId.get(id);
+  if (!info) return null;
+  const role = sessions.roles.get(id);
+  const root = role?.kind === "worker" ? role.worktree : null;
+  return partLine({
+    word: partWord(id),
+    need: needFor(needs.list, id),
+    step: info.status.state === "working" ? nowLine(info.status, info.activity, [], false, root) : null,
+    stuck: info.status.state === "working" ? stuckLine(info.stuck ?? null) : null,
+    since: info.status_since_ms ?? null,
+    now: clock,
+  });
 }
 
 /** A part by its own name (its task is the one open beside it); the full name shows on hover. */
@@ -645,8 +674,11 @@ $effect(() => {
     title={on ? `${each.label}: hide` : each.label}
     onclick={() => pick(each)}
     ><Icon name={each.icon} /><span class="word">{each.label}</span
-    >{#if each.id === "parts" && partWaits}<span class="warm-dot"></span
-      ><span class="visually-hidden">, an agent waits for you</span>{/if}</button
+    >{#if each.id === "parts" && mark}{#if mark.kind === "working"}<span class="count" aria-hidden="true" data-testid="agents-working"
+          >{mark.count}</span
+        >{:else}<span class="warm-dot" class:failed={mark.kind === "failed"}></span>{/if}<span class="visually-hidden"
+        >, {railMarkText(mark)}</span
+      >{/if}</button
   >
 {/snippet}
 
@@ -701,10 +733,14 @@ $effect(() => {
 
 {#snippet partRow(each: SessionId)}
   {@const glyph = WORD_GLYPH[partWord(each)]}
+  {@const says = partSays(each)}
   <li>
     <button type="button" class="part-row" data-testid="part-row" data-part={each} title={partHover(each)} onclick={() => (sidePick.part = each)}
-      ><StatusGlyph kind={glyph.kind} still={glyph.still} /><span class="part-name">{partName(each)}</span><span
-        class="part-word">{WORD[partWord(each)]}</span
+      ><StatusGlyph kind={glyph.kind} still={glyph.still} /><span class="part-text"
+        ><span class="part-head"><span class="part-name">{partName(each)}</span><span class="part-word">{WORD[partWord(each)]}</span></span
+        >{#if says}<span class="part-line" class:warm={says.warm} data-testid="part-line" title={says.text}
+            ><span class="visually-hidden">, </span>{says.text}</span
+          >{/if}</span
       ></button
     >
   </li>
@@ -1045,6 +1081,10 @@ $effect(() => {
     .rail > [role="tab"] > .warm-dot {
       right: 4px;
     }
+    .rail > [role="tab"] > .count {
+      top: -2px;
+      right: -3px;
+    }
     .word {
       position: absolute;
       width: 1px;
@@ -1066,6 +1106,25 @@ $effect(() => {
     position: absolute;
     top: 4px;
     right: 15px;
+  }
+  .warm-dot.failed {
+    background: var(--danger);
+  }
+  /* How many agents work now: a small quiet count at the icon's corner, gone once none works. */
+  .rail > [role="tab"] > .count {
+    position: absolute;
+    top: 1px;
+    right: 6px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 var(--sp-1);
+    color: var(--text);
+    font: 600 0.625rem / 15px var(--font);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    background: var(--s4);
+    border-radius: var(--r-pill);
+    box-shadow: inset 0 0 0 1px var(--separator);
   }
   .part-list {
     display: flex;
@@ -1091,6 +1150,36 @@ $effect(() => {
   }
   .part-row:hover {
     background: var(--btn-h);
+  }
+  /* Two lines (name and word, then what it does): the glyph keeps to the first. */
+  .part-row:has(.part-line) {
+    align-items: flex-start;
+  }
+  .part-row:has(.part-line) > :global([data-status]) {
+    margin-top: var(--sp-1);
+  }
+  .part-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .part-head {
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
+  .part-line {
+    overflow: hidden;
+    color: var(--text-2);
+    font: var(--t-caption);
+    font-weight: 400;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .part-line.warm {
+    color: var(--warn);
   }
   .part-name {
     flex: 1;
