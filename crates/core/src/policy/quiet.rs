@@ -376,8 +376,11 @@ fn command(work_dir: &Path, command: &str) -> bool {
             let named = |path: &str| crate::protected::changes(path, None) || in_git(path);
             // `~`, variables and globs from `/` reach the home folder and
             // the agent's login under names this check never sees.
+            // `%NAME%` is a variable only to Windows' shells: elsewhere
+            // it is text (git's `--format='%h %s'`).
             let home = bare.starts_with('~')
-                || bare.contains(['$', '%'])
+                || bare.contains('$')
+                || (cfg!(windows) && bare.contains('%'))
                 || (bare.starts_with('/') && bare.contains(['*', '?', '[', '{']));
             let login = bare.split('/').any(|seg| {
                 let seg = seg.to_ascii_lowercase();

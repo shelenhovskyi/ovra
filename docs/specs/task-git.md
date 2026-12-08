@@ -43,6 +43,8 @@ is loosened.
   asks on the push card unless a rule names it or the task is at Bypass.
   Never forced: when the remote has commits the folder lacks, nothing is
   pushed and the task's coordinator is told, so it can merge them first.
+  A branch without an upstream then tracks the branch it went to, as
+  `git push -u` would: nobody connects the two by hand.
 - **Merge**: a new IDE tool `merge` for workers puts branch `from` into the
   local branch `into` as a real merge commit, with conflicts resolved by
   the agent in its own copy.

@@ -666,3 +666,16 @@ fn work_alone_without_a_sandbox_runs_commands_only_after_the_second_press() {
         assert!(!run(&pressed, command, SessionMode::Isolated), "{command}");
     }
 }
+
+/// git's format placeholders are text outside Windows, not variables.
+#[cfg(not(windows))]
+#[test]
+fn a_git_format_string_is_no_variable() {
+    for command in [
+        "git show 927b210 --format='=== %h %s%n%b'",
+        "git log --oneline --graph -5 dev; git show dev --stat --format='%P%n%B'",
+    ] {
+        assert!(allows("Bash", json!({ "command": command })), "{command}");
+    }
+    assert!(!allows("Bash", json!({"command": "cat $HOME/x"})));
+}
