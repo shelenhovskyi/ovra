@@ -214,6 +214,32 @@ impl IdeServer {
         text
     }
 
+    /// The arguments `name` takes, as one line for a call that got them
+    /// wrong, such as one made before the tool's definition loaded: the
+    /// next call then needs no search.
+    fn arguments_of(&self, role: ToolRole, name: &str) -> Option<String> {
+        let tool = self.grouped_for(role).find(|t| t["name"] == name)?;
+        let schema = &tool["inputSchema"];
+        let required = schema["required"].as_array().cloned().unwrap_or_default();
+        let taken: Vec<String> = schema["properties"]
+            .as_object()?
+            .iter()
+            .map(|(arg, about)| {
+                let kind = about["type"].as_str().unwrap_or("value");
+                if required.iter().any(|r| r == arg) {
+                    format!("{arg} ({kind}, required)")
+                } else {
+                    format!("{arg} ({kind})")
+                }
+            })
+            .collect();
+        Some(if taken.is_empty() {
+            format!("{name} takes no arguments.")
+        } else {
+            format!("{name} takes: {}.", taken.join(", "))
+        })
+    }
+
     async fn answer(
         &self,
         core: Core,
@@ -254,8 +280,14 @@ impl IdeServer {
                     dispatch(&core, caller, name, arguments).await
                 };
                 Ok(match result {
-                    Ok(content) => json!({"content": content}),
+                    Ok(content) => json!({"content": fitted(content)}),
                     Err(text) => {
+                        let text = match self.arguments_of(caller.role, name) {
+                            Some(taken) if text.starts_with(calls::INVALID_ARGUMENTS) => {
+                                format!("{text}. {taken}")
+                            }
+                            _ => text,
+                        };
                         json!({"content": [{"type": "text", "text": text}], "isError": true})
                     }
                 })
@@ -300,6 +332,80 @@ async fn dispatch(
     } else {
         text(calls::call(core, caller, name, arguments).await)
     }
+}
+
+/// Most characters of text one tool answer carries, below the reader's
+/// own limit for a tool result (Claude Code's is 25,000 tokens), which
+/// otherwise drops the whole answer.
+pub(crate) const ANSWER_CHARS: usize = 60_000;
+
+/// The wrapper around text written by others (`ovra_core::untrusted`):
+/// text inside it can hold neither mark, as it is escaped.
+const OPEN: &str = "<untrusted ";
+const CLOSE: &str = "</untrusted>";
+
+/// `content` with each text longer than [`ANSWER_CHARS`] cut in its
+/// middle, saying so, so that its start and end still reach the agent.
+fn fitted(mut content: Vec<Value>) -> Vec<Value> {
+    for item in &mut content {
+        let Some(text) = item["text"].as_str() else {
+            continue;
+        };
+        if let Some(cut) = cut_middle(text) {
+            item["text"] = json!(cut);
+        }
+    }
+    content
+}
+
+/// `text` without its middle, when longer than [`ANSWER_CHARS`]. Ovra's
+/// note on the cut always stands outside any `<untrusted>` wrapper, and
+/// text kept from inside one stays inside one: a wrapper the cut opens
+/// is closed before the note, and one it leaves open again after it.
+fn cut_middle(text: &str) -> Option<String> {
+    let count = text.chars().count();
+    if count <= ANSWER_CHARS {
+        return None;
+    }
+    let note = format!(
+        "\n[Ovra cut {} characters of this answer, too long for you to read at once: ask for less, such as a smaller limit, a part or a filter]\n",
+        count - ANSWER_CHARS
+    );
+    // Room for the marks the cut may add.
+    let keep = ANSWER_CHARS - note.chars().count() - CLOSE.len() - OPEN.len() - 20;
+    let byte = |chars: usize| {
+        text.char_indices()
+            .nth(chars)
+            .map_or(text.len(), |(at, _)| at)
+    };
+    let mut head = byte(keep * 2 / 3);
+    let mut tail = byte(count - (keep - keep * 2 / 3));
+    // Neither end splits a mark.
+    for (at, mark) in text.match_indices(OPEN).chain(text.match_indices(CLOSE)) {
+        let end = if mark == OPEN {
+            text[at..].find('>').map_or(text.len(), |e| at + e + 1)
+        } else {
+            at + mark.len()
+        };
+        if (at + 1..end).contains(&head) {
+            head = at;
+        }
+        if (at + 1..end).contains(&tail) {
+            // An opening mark stays whole, with its origin.
+            tail = if mark == OPEN { at } else { end };
+        }
+    }
+    let inside = |part: &str| part.matches(OPEN).count() > part.matches(CLOSE).count();
+    let mut out = String::from(&text[..head]);
+    if inside(&text[..head]) {
+        out.push_str(CLOSE);
+    }
+    out.push_str(&note);
+    if inside(&text[..tail]) {
+        out.push_str("<untrusted origin=\"cut\">");
+    }
+    out.push_str(&text[tail..]);
+    Some(out)
 }
 
 impl Default for IdeServer {

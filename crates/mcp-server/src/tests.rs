@@ -292,6 +292,15 @@ async fn bad_arguments_and_refusals_are_tool_errors() {
     assert!(!error && text.contains("agents"), "{text}");
     let (text, error) = tool(&core, boss.clone(), "spawn_agent", json!({"task": "x"})).await;
     assert!(error && text.contains("missing field `name`"), "{text}");
+    // A call made before the tool's definition loaded learns its arguments
+    // from the failure, so the next one needs no search.
+    let globs = json!({"globs": ["src/*.rs"]});
+    let (text, error) = tool(&core, caller(ToolRole::Worker), "claim", globs).await;
+    assert!(error, "{text}");
+    assert!(
+        text.ends_with(". claim takes: note (string), paths (array, required), worker (string)."),
+        "{text}"
+    );
     let skip = json!({"task": "x", "name": "w", "skip_setup": "yes"});
     let (text, error) = tool(&core, boss.clone(), "spawn_agent", skip).await;
     assert!(error && text.contains("invalid type"), "{text}");
@@ -937,4 +946,53 @@ async fn the_lead_shows_its_plan_as_steps_and_a_worker_cannot() {
     )
     .await;
     assert!(error && said.contains("unknown tool"), "{said}");
+}
+
+#[test]
+fn an_answer_too_long_to_read_keeps_its_start_and_end() {
+    let long = format!("{}{}", "a".repeat(50_000), "z".repeat(50_000));
+    let content = fitted(vec![
+        json!({"type": "text", "text": long}),
+        json!({"type": "image"}),
+    ]);
+    let text = content[0]["text"].as_str().unwrap_or("");
+    assert!(text.chars().count() <= ANSWER_CHARS);
+    assert!(text.starts_with("aaa") && text.ends_with("zzz"), "{text}");
+    assert!(text.contains("[Ovra cut 40000 characters"), "{text}");
+    assert_eq!(content[1], json!({"type": "image"}));
+    let short = vec![json!({"type": "text", "text": "ok"})];
+    assert_eq!(fitted(short.clone()), short);
+}
+
+#[test]
+fn a_cut_answer_keeps_others_text_inside_its_wrapper_and_ovras_note_outside() {
+    let wrap = |origin: &str, text: &str| ovra_core::untrusted::untrusted(origin, text);
+    let page = |c: &str| c.repeat(40_000);
+    // The cut drops the second wrapper's opening mark.
+    let text = format!(
+        "Ovra: page one {}\nOvra: page two {}",
+        wrap("p1", &page("a")),
+        wrap("p2", &page("b"))
+    );
+    let cut = cut_middle(&text).unwrap_or_default();
+    assert!(cut.chars().count() <= ANSWER_CHARS);
+    let (head, rest) = cut.split_once("\n[Ovra cut").unwrap_or_default();
+    assert!(
+        head.ends_with("aaa</untrusted>"),
+        "{}",
+        &head[head.len() - 40..]
+    );
+    let (_, tail) = rest.split_once("]\n").unwrap_or_default();
+    assert!(
+        tail.starts_with("<untrusted origin=\"cut\">bbb"),
+        "{}",
+        &tail[..40]
+    );
+    assert!(tail.ends_with("bbb</untrusted>"));
+    // A cut that keeps ends outside any wrapper adds no mark.
+    let plain = format!("{}{}{}", wrap("p", "x"), "y".repeat(70_000), wrap("q", "z"));
+    let cut = cut_middle(&plain).unwrap_or_default();
+    assert_eq!(cut.matches("<untrusted ").count(), 2);
+    assert_eq!(cut.matches("</untrusted>").count(), 2);
+    assert_eq!(cut_middle("short"), None);
 }

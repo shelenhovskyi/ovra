@@ -12,6 +12,9 @@ describe("session errors", () => {
   it("tell a signed-out account from other failures", () => {
     expect(isAuthFailure(AUTH)).toBe(true);
     expect(isAuthFailure("Invalid API key · Please run /login")).toBe(true);
+    expect(isAuthFailure("401 OAuth access token has expired.")).toBe(true);
+    expect(isAuthFailure("API Error: 401 Unauthorized")).toBe(true);
+    expect(isAuthFailure("Login failed: 401")).toBe(false);
     expect(isAuthFailure("The turn stopped: it reached its budget.")).toBe(false);
   });
 

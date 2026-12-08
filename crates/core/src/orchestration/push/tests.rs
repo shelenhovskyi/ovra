@@ -270,14 +270,13 @@ async fn protected_files_coordinators_and_bad_names_are_refused_before_asking() 
     };
     let bad = f.core.push_work(&worker, url).await.err();
     assert!(bad.is_some_and(|e| !e.message.contains("SECRET")));
-    for message in ["", &"x".repeat(73)] {
-        let long = PushArgs {
-            message: message.to_owned(),
-            ..args(None)
-        };
-        let bad = f.core.push_work(&worker, long).await;
-        assert_eq!(bad.err().map(|e| e.code), Some(ErrorCode::BadRequest));
-    }
+    // A title too long is cut (`a_long_title_is_cut_at_a_word_…`), not refused.
+    let empty = PushArgs {
+        message: String::new(),
+        ..args(None)
+    };
+    let bad = f.core.push_work(&worker, empty).await;
+    assert_eq!(bad.err().map(|e| e.code), Some(ErrorCode::BadRequest));
 
     f.wt.put(dir(), ".github/workflows/ci.yml", "on: push\n");
     let pushed = f.core.push_work(&worker, args(None)).await;
@@ -803,4 +802,28 @@ async fn on_a_remote_machine_the_task_s_own_branch_still_asks() {
     assert_eq!(request.tool, "Push");
     assert!(pushed.is_err());
     assert!(lock(&f.forge.pushed).is_empty());
+}
+
+#[test]
+fn a_long_title_is_cut_at_a_word_and_kept_whole_in_the_body() {
+    let title = "Fix the totals row so the competitor amount no longer jumps when typing quickly";
+    let message = super::commit_message(&format!("{title}\n\nThe body.")).unwrap_or_default();
+    assert_eq!(
+        message,
+        format!(
+            "Fix the totals row so the competitor amount no longer jumps when…\n\n{title}\n\nThe body."
+        )
+    );
+    assert!(
+        message
+            .lines()
+            .next()
+            .is_some_and(|l| l.chars().count() <= 72)
+    );
+    let alone = super::commit_message(title).unwrap_or_default();
+    assert!(alone.ends_with(&format!("\n\n{title}")), "{alone}");
+    assert_eq!(
+        super::commit_message("Add b").ok().as_deref(),
+        Some("Add b")
+    );
 }

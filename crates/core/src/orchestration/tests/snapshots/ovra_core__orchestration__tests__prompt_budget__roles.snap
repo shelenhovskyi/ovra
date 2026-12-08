@@ -4,7 +4,7 @@ expression: table
 ---
 role | tokens | budget
 lead | 4338 | 4350
-worker | 2515 | 2530
+worker | 2517 | 2530
 research | 1126 | 1150
 solo | 383 | 385
 coordinator | 2985 | 2990

@@ -81,7 +81,9 @@ impl Core {
 }
 
 /// The commit message as given, checked: a title line of at most
-/// [`MAX_TITLE`] characters, then an optional body.
+/// [`MAX_TITLE`] characters, then an optional body. A longer title is
+/// cut at a word, and the whole of it opens the body, so that no call
+/// fails for a few words too many.
 pub(super) fn commit_message(message: &str) -> Result<String> {
     let message = message.trim();
     let title = message.lines().next().unwrap_or_default().trim();
@@ -89,9 +91,19 @@ pub(super) fn commit_message(message: &str) -> Result<String> {
     if title.is_empty() {
         return bad("the commit message needs a title line");
     }
-    if title.chars().count() > MAX_TITLE {
-        return bad("the commit message's title line is longer than 72 characters");
-    }
+    let long;
+    let message = if title.chars().count() > MAX_TITLE {
+        let body = message.split_once('\n').map_or("", |(_, b)| b.trim());
+        let short = super::board::fitted_line(title, MAX_TITLE);
+        long = if body.is_empty() {
+            format!("{short}\n\n{title}")
+        } else {
+            format!("{short}\n\n{title}\n\n{body}")
+        };
+        long.as_str()
+    } else {
+        message
+    };
     if message.len() > MAX_MESSAGE {
         return bad("the commit message is too long");
     }

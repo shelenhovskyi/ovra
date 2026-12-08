@@ -60,8 +60,8 @@ files and commands.
   `request_settings_change` (key `server`); once the person applies it,
   `server_start` finds it in your worktree too.
 - Your task has a board that every worker, the coordinator and the person
-  read. Before you change files, `claim` them (globs for files you own, never
-  a whole folder other workers may add files to) and check the
+  read. Before you change files, `claim` them (`paths`: globs of files you
+  own, never a whole folder other workers may add files to) and check the
   overlaps it returns; `release` what you no longer need. `ask` the
   coordinator or another worker by name a short question when you need
   one; keep working while you wait, and `answer` questions asked of you.

@@ -12,7 +12,7 @@ export function isInterrupt(message: AgentMessage): boolean {
 }
 
 const AUTH_FAILURE =
-  /failed to authenticate|oauth (session|token)|not logged in|please run \/login|invalid api key|authentication_error/i;
+  /failed to authenticate|oauth (access )?(session|token)|api error: 401|not logged in|please run \/login|invalid api key|authentication_error/i;
 
 /**
  * Whether claude's error says its account is not signed in, such as

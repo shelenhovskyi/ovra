@@ -181,6 +181,7 @@ impl Core {
     ) -> Result<(BoardEntry, Option<String>)> {
         let seat = seat(self, caller)?;
         check_text(text, false)?;
+        let choices = fitted_lines(choices);
         check_choices(&choices)?;
         let to = match to {
             "person" => Recipient::Person,
@@ -1827,6 +1828,51 @@ pub(super) fn holds_a_home(path: &std::path::Path) -> bool {
     }
 }
 
+/// `choices` with each line that only describes, the title, the reason,
+/// consequences and the meanwhile and waits-on lines, shortened at a word
+/// to its limit when it runs over, so that a question is never refused
+/// for a few words too many: the question itself holds the rest. Options
+/// and done are answers sent as they are, so they stay as written.
+fn fitted_lines(mut choices: Choices) -> Choices {
+    let fit = |text: &mut String, max: usize| *text = fitted_line(text, max);
+    if let Some(title) = &mut choices.title {
+        fit(title, MAX_TITLE);
+    }
+    if let Some(reason) = &mut choices.reason {
+        fit(reason, MAX_REASON);
+    }
+    for consequence in &mut choices.consequences {
+        fit(consequence, MAX_CONSEQUENCE);
+    }
+    for aside in [&mut choices.meanwhile, &mut choices.waits_on]
+        .into_iter()
+        .flatten()
+    {
+        fit(aside, MAX_ASIDE);
+    }
+    choices
+}
+
+/// `text` trimmed, and when still longer than `max` characters, cut at
+/// its last word that fits and ended with `…`. A text of several lines
+/// stays as it is, for [`check_choices`] to refuse.
+pub(super) fn fitted_line(text: &str, max: usize) -> String {
+    let text = text.trim();
+    if text.chars().count() <= max || text.contains(['\n', '\r']) {
+        return text.to_owned();
+    }
+    let head: String = text.chars().take(max.saturating_sub(1)).collect();
+    let kept = match head.rfind(char::is_whitespace) {
+        // A word boundary only when it keeps most of the line.
+        Some(at) if head[..at].chars().count() * 4 >= max * 3 => &head[..at],
+        _ => head.as_str(),
+    };
+    format!(
+        "{}…",
+        kept.trim_end_matches(|c: char| c.is_whitespace() || ",;:-".contains(c))
+    )
+}
+
 /// 2 to 4 different options of one short line each, without spaces at
 /// their ends (a tap sends one as it is); a recommendation names one of
 /// them, and only a recommendation has a reason of one line. No control
@@ -3023,6 +3069,31 @@ mod tests {
         // The cut one leaves room for the next.
         assert!(text.contains("id=\"b2\""));
         assert!(!text.contains("more on the board"));
+    }
+
+    #[test]
+    fn describing_lines_too_long_are_cut_at_a_word_and_answers_are_not() {
+        let long = "Keeps the current layout and adds the new totals row below it, so \
+                    nothing moves for people who already know the screen well";
+        let choices = fitted_lines(Choices {
+            options: vec!["x".repeat(81), "b".into()],
+            consequences: vec![long.into(), "short ".into()],
+            title: Some("t".repeat(90)),
+            meanwhile: Some("one\ntwo".into()),
+            ..Choices::default()
+        });
+        let first = &choices.consequences[0];
+        assert!(first.chars().count() <= MAX_CONSEQUENCE, "{first}");
+        assert!(first.ends_with("know the screen…"), "{first}");
+        assert_eq!(choices.consequences[1], "short");
+        assert_eq!(
+            choices.title.as_deref().map(|t| t.chars().count()),
+            Some(MAX_TITLE)
+        );
+        // Answers go as written, and a second line is still refused.
+        assert_eq!(choices.options[0].len(), 81);
+        assert_eq!(choices.meanwhile.as_deref(), Some("one\ntwo"));
+        assert!(check_choices(&choices).is_err());
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! The tools themselves: arguments in, the core's answer out as the text an
 //! agent reads. Arguments follow `tools.json`; unknown fields are refused.
 
+use crate::ANSWER_CHARS;
 use ovra_core::protocol::ProtocolError;
 use ovra_core::protocol::agents::{AgentModel, SessionId};
 use ovra_core::protocol::levels::{AgentContext, AgentEffort, Level};
@@ -306,14 +307,15 @@ pub(crate) async fn call(
                 max_chars: args
                     .max_chars
                     .unwrap_or(OUTPUT_CHARS)
-                    .clamp(1_000, OUTPUT_CHARS),
+                    .clamp(MIN_OUTPUT_CHARS, OUTPUT_CHARS),
             };
-            let output = core
-                .read_output_by(caller, &SessionId(args.agent_id), &query)
-                .map_err(failed)?;
+            let agent = SessionId(args.agent_id);
             // A worker's words must not pass for a note from Ovra or the
             // coordinator once they reach another agent.
-            Ok(escaped(&output_text(&output)))
+            fitted(query, |query| {
+                let output = core.read_output_by(caller, &agent, query).map_err(failed)?;
+                Ok(escaped(&output_text(&output)))
+            })
         }
         "send_message" => {
             let Send { agent_id, text } = parse(arguments)?;
@@ -356,17 +358,19 @@ pub(crate) async fn call(
                 max_chars: args
                     .max_chars
                     .unwrap_or(OUTPUT_CHARS)
-                    .clamp(1_000, OUTPUT_CHARS),
+                    .clamp(MIN_OUTPUT_CHARS, OUTPUT_CHARS),
             };
             let task = SessionId(args.task);
-            let (title, output) = core.read_task(caller, &task, &query).map_err(failed)?;
-            // Another task's words, the person's there included, are data
-            // here: never this task's instructions.
-            Ok(format!(
-                "{}\n{}",
-                ovra_core::untrusted::untrusted("task title", &title),
-                ovra_core::untrusted::untrusted("task", &output_text(&output))
-            ))
+            fitted(query, |query| {
+                let (title, output) = core.read_task(caller, &task, query).map_err(failed)?;
+                // Another task's words, the person's there included, are data
+                // here: never this task's instructions.
+                Ok(format!(
+                    "{}\n{}",
+                    ovra_core::untrusted::untrusted("task title", &title),
+                    ovra_core::untrusted::untrusted("task", &output_text(&output))
+                ))
+            })
         }
         "message_task" => {
             let MessageTask { task, text } = parse(arguments)?;
@@ -638,6 +642,9 @@ fn worker_json(worker: &Worker) -> Value {
     })
 }
 
+/// How a failure to read a call's arguments starts.
+pub(crate) const INVALID_ARGUMENTS: &str = "invalid arguments: ";
+
 /// Missing arguments are an empty object, as for a tool without parameters.
 pub(crate) fn parse<T: DeserializeOwned>(arguments: Value) -> Result<T, String> {
     let arguments = if arguments.is_null() {
@@ -645,12 +652,33 @@ pub(crate) fn parse<T: DeserializeOwned>(arguments: Value) -> Result<T, String> 
     } else {
         arguments
     };
-    serde_json::from_value(arguments).map_err(|e| format!("invalid arguments: {e}"))
+    serde_json::from_value(arguments).map_err(|e| format!("{INVALID_ARGUMENTS}{e}"))
 }
 
 pub(crate) fn failed(error: ProtocolError) -> String {
     error.to_string()
 }
+
+/// `answer` for `query`, with fewer characters of messages each time its
+/// text runs over [`ANSWER_CHARS`] (escaping `<` and the marks can make a
+/// window of [`OUTPUT_CHARS`] longer than that, as in a log full of
+/// markup), so that a reader never loses the
+/// whole answer to its own size limit; `next` then says where to go on.
+fn fitted(
+    mut query: OutputQuery,
+    answer: impl Fn(&OutputQuery) -> Result<String, String>,
+) -> Result<String, String> {
+    loop {
+        let text = answer(&query)?;
+        if text.chars().count() <= ANSWER_CHARS || query.max_chars <= MIN_OUTPUT_CHARS {
+            return Ok(text);
+        }
+        query.max_chars = (query.max_chars / 2).max(MIN_OUTPUT_CHARS);
+    }
+}
+
+/// The fewest characters of messages a transcript answer asks for.
+const MIN_OUTPUT_CHARS: usize = 1_000;
 
 /// `read_output`'s answer as JSON with one message a line, so that a
 /// reader that saves it to a file can search it line by line.
@@ -670,4 +698,27 @@ fn output_text(output: &Output) -> String {
 
 pub(crate) fn text(value: &Value) -> String {
     value.to_string()
+}
+
+#[cfg(test)]
+mod fit_tests {
+    use super::*;
+
+    #[test]
+    fn a_transcript_answer_asks_for_less_until_it_fits() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        // Escaping makes each character of a message four here.
+        let text = fitted(OutputQuery::from(0, 50), |query| {
+            asked.borrow_mut().push(query.max_chars);
+            Ok("&lt;".repeat(query.max_chars))
+        });
+        assert_eq!(asked.into_inner(), [40_000, 20_000, 10_000]);
+        assert_eq!(text.map(|t| t.len()), Ok(40_000));
+        let mut small = OutputQuery::from(0, 1);
+        small.max_chars = MIN_OUTPUT_CHARS;
+        assert_eq!(
+            fitted(small, |_| Ok("x".repeat(70_000))).map(|t| t.len()),
+            Ok(70_000)
+        );
+    }
 }

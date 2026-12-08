@@ -65,7 +65,8 @@ what left this computer. Steps worth a look come first in a warm box:
 what only Auto's or Bypass's own rules allowed, refusals and agents without a
 sandbox. Everything else folds into one line you can open; the full log
 and **Save as…** keep every entry. Agents send no usage statistics of
-Claude's own (`DISABLE_TELEMETRY`).
+Claude's own (`DISABLE_TELEMETRY`) and never update `claude` in the middle
+of work (`DISABLE_AUTOUPDATER`); it updates when you run it yourself.
 
 ## Public links
 
