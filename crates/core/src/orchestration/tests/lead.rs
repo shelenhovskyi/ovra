@@ -1090,6 +1090,39 @@ async fn after_a_finished_task_the_coordinator_says_where_it_is_and_offers_next_
 }
 
 #[tokio::test(start_paused = true)]
+async fn no_next_steps_are_offered_while_another_task_of_the_person_works() {
+    let (core, _) = core_with(vec![
+        (
+            vec!["slides"],
+            vec![vec![Step::Say(
+                "Done: made the slides.\nChecked: opened them.\nLeft: Nothing.",
+            )]],
+        ),
+        (vec!["Slow"], vec![vec![Step::Partial("Reading the code")]]),
+    ])
+    .await;
+    let mut rx = core.subscribe();
+    tell(&core, "Slow refactor").await;
+    tell(&core, "Make the slides").await;
+    next_report(&mut rx).await;
+    loop {
+        if let Some(Event::Coordinator(CoordinatorEvent::Message {
+            entry: Some(entry), ..
+        })) = Core::next_event(&mut rx).await
+            && matches!(entry.said, Said::Reply { .. })
+        {
+            break;
+        }
+    }
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    let next = lines(&core, |s| match s {
+        Said::Next { steps, .. } => Some(steps),
+        _ => None,
+    });
+    assert!(next.is_empty(), "{next:?}");
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_follow_up_runs_with_the_account_the_conversation_uses() {
     let (core, agent) = core_with(Vec::new()).await;
     let work = crate::test_path!("/home/me/.claude-work");

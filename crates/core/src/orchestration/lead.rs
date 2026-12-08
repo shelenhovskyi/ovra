@@ -760,6 +760,23 @@ fn cut(text: &str) -> String {
 
 /// A one-line view of each followed task of `project` for the
 /// Coordinator's facts: label, state and last words.
+/// Whether a task started from `project`'s conversation still works.
+pub(super) fn any_working(core: &Core, project: &ProjectId) -> bool {
+    let tasks: Vec<TaskId> = {
+        let state = core.orchestration_state();
+        let state = state.lock();
+        state
+            .coordinator
+            .get(project)
+            .map(coordinator::Log::started_since_fresh)
+            .unwrap_or_default()
+    };
+    tasks
+        .into_iter()
+        .filter_map(|t| followed(core, &t))
+        .any(|t| working(core, &t))
+}
+
 pub(super) fn facts(core: &Core, project: &ProjectId) -> Vec<(TaskId, String)> {
     let tasks: Vec<TaskId> = {
         let state = core.orchestration_state();

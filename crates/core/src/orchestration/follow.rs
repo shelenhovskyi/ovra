@@ -126,7 +126,12 @@ async fn follow(core: &Core, project: &ProjectId, stops: tokio::sync::watch::Rec
         },
     );
     answer::keep_lesson(core, project, asked, lesson);
-    answer::offer(core, project, asked, steps);
+    // Only steps the person can take now (owner, 2026-12-08): while a task
+    // of theirs still works, a next step may be one it does or one that
+    // waits on its result ("push" before its commit).
+    if !lead::any_working(core, project) {
+        answer::offer(core, project, asked, steps);
+    }
 }
 
 /// Goes on, once each, with the failed sessions `named`: never one the
