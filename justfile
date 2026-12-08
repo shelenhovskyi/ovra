@@ -35,10 +35,17 @@ build-headless:
     cargo build -p ovra-agent-runtime --features fake-claude --bin fake-claude
     cargo build -p ovra-lsp --features fake-server --bin fake-lsp
 
+# The check before a push: only the checks and tests the change can reach
+# (scripts/gate.py). `just gate --plan` prints what would run. The full suite
+# runs in CI on each batch of pushes.
+gate *args:
+    python3 scripts/gate.py {{args}}
+
 # End-to-end UI tests against headless mode, on parallel workers. Their summed
-# time depends on the machine, so past its budget this only warns.
+# time depends on the machine, so past its budget this only warns. Tests
+# tagged @extra (timing-dependent) are left out: `just e2e-extra` runs them.
 e2e: build-headless
-    pnpm --filter @ovra/e2e test
+    pnpm --filter @ovra/e2e test --grep-invert @extra
     python3 scripts/check_test_budgets.py e2e-parallel
 
 # The UI test budget: each test's median CPU time over three runs, as one
@@ -51,8 +58,14 @@ ui-budget:
 # The e2e time budget, on one worker so tests do not slow each other down
 # (~65 s). Run it in test-speed work and when adding many e2e tests.
 e2e-budget: build-headless
-    pnpm --filter @ovra/e2e test --workers 1
+    pnpm --filter @ovra/e2e test --workers 1 --grep-invert @extra
     python3 scripts/check_test_budgets.py e2e
+
+# Optional e2e tests (tagged @extra): timing-dependent checks, such as
+# scrolling while text streams in. Run them when you change that behaviour;
+# CI runs them without failing the build.
+e2e-extra: build-headless
+    pnpm --filter @ovra/e2e test --grep @extra
 
 # Phase 1 speed gate: release daemon against a generated 100k-file repository.
 # Separate from `just test` / `just e2e`; CI runs it in its own job.

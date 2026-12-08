@@ -5,6 +5,24 @@ Ovra. Find the cause and fix it. Never skip, ignore, quarantine or loosen a
 test to make CI green, and never add a sleep or a longer timeout to hide a
 race.
 
+Timing-dependent e2e checks (scrolling while text streams in, a view that
+follows its end) are tagged `@extra` instead (owner, 2026-12-08): they run
+only on demand, `just e2e-extra`, when their behaviour changes, and in CI
+without failing the build. A new test of that kind gets the tag; everything
+else stays required.
+
+## Which tests run before a push
+
+`just gate` (`scripts/gate.py`) runs only what a change can reach: the
+Rust tests of changed crates and of crates that depend on them, clippy on
+the changed crates, the Vitest files that import a changed file, and the
+e2e specs `tests/e2e/areas.json` maps to the changed areas. Specs tagged
+`@look` (layout, widths, overlap) run only when the change touches how the
+UI looks (CSS, a `<style>` block, class names, `ui/src/kit`). After a rebase
+that leaves the change's patch the same, it runs nothing. The whole suite and
+the time budgets run in CI on each batch of pushes. A new spec or UI folder
+gets a line in `areas.json` (a unit test checks every folder is mapped).
+
 ## How CI shows them
 
 - Rust: CI runs nextest with the `ci` profile (`.config/nextest.toml`,
