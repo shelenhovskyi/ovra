@@ -28,6 +28,7 @@ import ProjectMark from "../shell/ProjectMark.svelte";
 import { sidePick } from "../side/pick.svelte";
 import { shortPath } from "../tree/start";
 import AgentRows from "./AgentRows.svelte";
+import { agentFold } from "./agent-fold.svelte";
 import { doneRows } from "./done-rows.svelte";
 import { folderOf } from "./folder";
 import { type Arrangement, arrange, foldDone, nest, type Place, placeOf, toEarlier } from "./groups";
@@ -90,6 +91,11 @@ const agentWaits = (id: SessionId) => needFor(needList.list, id) !== null;
 const beside = $derived(
   agentPrefs.agentsOpen === "beside" && workspace.side.open && workspace.side.tab === "parts" ? sidePick.part : null,
 );
+/** A task with agents hung under it gets the chevron that folds them; none in the rail, where no branch shows. */
+const foldOf = (card: Card) =>
+  rail || card.parts.length === 0
+    ? null
+    : { open: !agentFold.isFolded(card.id), onfold: () => agentFold.toggle(card.id) };
 const byId = $derived(new Map(all.map((c) => [c.id, c])));
 
 let last: Arrangement | null = null;
@@ -137,13 +143,27 @@ const done = $derived(others.filter((c) => inDone.has(c.id)));
 /** The folded block's one glyph: its most urgent task's. */
 const top = $derived(urgent(all));
 /**
+ * Changes a done task kept in the project's folder and nobody committed yet
+ * (the keep can still be undone): the work is not over, so the block never
+ * draws as a quiet line that reads "long finished" (owner, 2026-12-08).
+ */
+const keptUncommitted = $derived(
+  done.some((c) => [c.id, ...c.parts.map((p) => p.id)].some((id) => sessions.reviews.get(id)?.can_undo_keep)),
+);
+/**
  * Nothing goes on here (owner, 2026-12-08, variant A): no task works or
  * waits, the Coordinator says nothing new, and the finished ones are folded.
  * The block draws as one quiet line where it stands, and grows back into its
  * card the moment work appears.
  */
 const quiet = $derived(
-  head && needs.length === 0 && other.length === 0 && !(done.length > 0 && doneOpen) && !replies && !coordinator?.text,
+  head &&
+    needs.length === 0 &&
+    other.length === 0 &&
+    !(done.length > 0 && doneOpen) &&
+    !replies &&
+    !coordinator?.text &&
+    !keptUncommitted,
 );
 
 // Line and card change size together: the block's height eases from one to
@@ -274,8 +294,8 @@ $effect(() => {
 
 {#snippet branch(card: Card)}
   {#if !rail && card.parts.length > 0}<AgentRows
+      task={card.id}
       parts={card.parts}
-      all={openTask === card.id}
       waits={agentWaits}
       {selected}
       {beside}
@@ -369,6 +389,7 @@ $effect(() => {
             onlook={(id) => looks.look(id)}
             {onopen}
             {onmenu}
+            fold={foldOf(card)}
           />{@render branch(card)}{/each}
       {/if}
       {#if other.length > 0}
@@ -385,6 +406,7 @@ $effect(() => {
             onlook={(id) => looks.look(id)}
             {onopen}
             {onmenu}
+            fold={foldOf(card)}
           />{@render branch(card)}{/each}
       {/if}
       <!-- A quiet line says its done tasks at its end (.later): no fold row under it. -->

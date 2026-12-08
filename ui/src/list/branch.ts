@@ -1,6 +1,6 @@
 // Which of a task's agents hang under its row in the list (owner, 2026-12-08):
-// the open task shows them all, any other task only the ones that wait for the
-// person. Those that wait come first; the finished ones fold into "N done".
+// all of them unless the person folded the task, then only the ones that wait
+// for the person and the one open. Those that wait come first; the finished ones fold into "N done".
 
 import type { Word } from "../kit/status";
 import type { SessionId } from "../lib/protocol";
@@ -14,8 +14,10 @@ export function branchOf<A extends Agent>(
   parts: readonly A[],
   all: boolean,
   waits: (id: SessionId) => boolean,
+  /** The agent open in the centre: it stays in sight when the task is folded. */
+  open: string | null = null,
 ): { live: A[]; done: A[] } {
-  const shown = all ? parts : parts.filter((p) => waits(p.id));
+  const shown = all ? parts : parts.filter((p) => waits(p.id) || p.id === open);
   const first = shown.filter((p) => waits(p.id));
   const rest = shown.filter((p) => !waits(p.id));
   return {

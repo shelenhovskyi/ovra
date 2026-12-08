@@ -1,7 +1,8 @@
 <script lang="ts">
-// A task's agents hung under its row as a branch (owner, 2026-12-08): the
-// open task shows them all, any other task only an agent that waits for the
-// person. The glyph alone says each one's state (the word is in the tooltip
+// A task's agents hung under its row as a branch (owner, 2026-12-08): all of
+// them, until the person folds them with the chevron on the task's row; folded,
+// only an agent that waits for the person (or the one open) stays. The fold is
+// the person's, per task, and never changes by itself (agent-fold.svelte.ts). The glyph alone says each one's state (the word is in the tooltip
 // and read to screen readers); the ones that finished fold into "N done".
 // A branch row is quieter than a task row, so a press on it may do what the
 // person chose in the task's menu: open the agent beside its task (the
@@ -11,20 +12,21 @@ import { WORD, WORD_GLYPH, type Word } from "../kit/status";
 import type { SessionId } from "../lib/protocol";
 import { isMenuKey, type MenuAnchor } from "../menu/context-menu.svelte";
 import Icon from "../shell/Icon.svelte";
+import { agentFold } from "./agent-fold.svelte";
 import { branchOf } from "./branch";
 
 let {
+  task,
   parts,
-  all,
   waits,
   selected,
   beside,
   onopen,
   onmenu,
 }: {
+  /** The task whose agents these are: its fold and its "N done" are kept by its id. */
+  task: SessionId;
   parts: readonly { id: SessionId; name: string; word: Word }[];
-  /** The task is open: every agent shows, not only the ones that wait. */
-  all: boolean;
   /** Something of this agent waits for the person (Needs you). */
   waits: (id: SessionId) => boolean;
   selected: string;
@@ -35,8 +37,8 @@ let {
   onmenu?: (at: MenuAnchor, id: SessionId) => void;
 } = $props();
 
-let doneOpen = $state(false);
-const branch = $derived(branchOf(parts, all, waits));
+const doneOpen = $derived(agentFold.doneOpen(task));
+const branch = $derived(branchOf(parts, !agentFold.isFolded(task), waits, selected));
 </script>
 
 {#if branch.live.length > 0 || branch.done.length > 0}
@@ -47,10 +49,10 @@ const branch = $derived(branchOf(parts, all, waits));
         <button
           type="button"
           class="agent fold"
-          data-row="agents-done:{parts[0]?.id}"
+          data-row="agents-done:{task}"
           tabindex="-1"
           aria-expanded={doneOpen}
-          onclick={() => (doneOpen = !doneOpen)}
+          onclick={() => agentFold.toggleDone(task)}
           ><span class="chevron" class:open={doneOpen} aria-hidden="true"><Icon name="chevron" small /></span><span
             class="name">{branch.done.length} done</span
           ></button

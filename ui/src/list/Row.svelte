@@ -40,6 +40,7 @@ let {
   onopen,
   onlook,
   onmenu,
+  fold = null,
 }: {
   card: Card;
   selected: SessionId | "coordinator";
@@ -59,6 +60,12 @@ let {
   onlook?: (id: SessionId) => void;
   /** The task's context menu, from a right click or the menu key. */
   onmenu?: (event: MouseEvent | KeyboardEvent, id: SessionId) => void;
+  /**
+   * The task has agents hung under it (AgentRows): a chevron at the row's end
+   * folds or unfolds them by hand (owner, 2026-12-08); Left and Right do it
+   * from the keyboard, as in a tree.
+   */
+  fold?: { open: boolean; onfold: () => void } | null;
 } = $props();
 
 const glyph = $derived(WORD_GLYPH[card.word]);
@@ -105,12 +112,18 @@ $effect.pre(() => {
   title="{card.title} · {kindName}{line}{stepLine}{fresh ? ` · ${fresh}` : ''}{lookWords ? ` · ${lookWords}` : ''}"
   onclick={(event) => {
     // The eye is the row's own mark, not a second button in it: a press on it looks, the rest opens.
-    if (look && onlook && (event.target as Element | null)?.closest("[data-eye]")) onlook(card.id);
+    const at = event.target as Element | null;
+    if (look && onlook && at?.closest("[data-eye]")) onlook(card.id);
+    else if (fold && at?.closest("[data-fold]")) fold.onfold();
     else onopen(card.id);
   }}
   oncontextmenu={(event) => onmenu?.(event, card.id)}
   onkeydown={(event) => {
     if (isMenuKey(event)) onmenu?.(event, card.id);
+    else if (fold && (event.code === "ArrowLeft" ? fold.open : event.code === "ArrowRight" && !fold.open)) {
+      event.preventDefault();
+      fold.onfold();
+    }
   }}
 >
   {#if card.kind}<KindIcon kind={card.kind} state={glyph.kind} still={glyph.still} {enter} {progress} />{:else}<StatusGlyph
@@ -131,6 +144,15 @@ $effect.pre(() => {
   {#if progress}<span class="visually-hidden" data-testid="row-steps">, {stepsWords(progress)}</span>{/if}
   {#if look}<span class="eye" class:kept={look === "kept"} data-eye={look} data-testid="row-eye" title={lookWords}
       ><Icon name="eye" small /><span class="visually-hidden">, {lookWords}</span></span
+    >{/if}
+  {#if fold}<span
+      class="fold"
+      class:open={fold.open}
+      data-fold
+      data-testid="row-fold"
+      title={fold.open ? "Fold agents" : "Show agents"}
+      ><Icon name="chevron" small /><span class="visually-hidden">, {fold.open ? "agents shown" : "agents folded"}</span
+      ></span
     >{/if}
 </button>
 
@@ -168,6 +190,30 @@ $effect.pre(() => {
   .eye.kept {
     color: var(--text-2);
     opacity: 0.7;
+  }
+  /* The agents' fold, last on the row: "<" folded, turning down to "˅" as they show. */
+  .fold {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: var(--glyph);
+    margin-inline-start: auto;
+    color: var(--text-3);
+    rotate: 90deg;
+  }
+  .fold.open {
+    rotate: none;
+  }
+  .row:hover .fold {
+    color: var(--text-2);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .fold {
+      transition: rotate var(--dur-1);
+    }
+  }
+  :global(nav.rail) .fold {
+    display: none;
   }
   /* Folded to glyphs: a small eye on the glyph's bottom left, cut out of the row's ground. */
   :global(nav.rail) .eye {

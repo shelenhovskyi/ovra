@@ -16,8 +16,9 @@ task works. Ovra remembers your last choice for each project.
   question itself, runs a small task as one agent and splits a bigger one
   among agents that work at the same time. Agents ask the Coordinator, not
   you; it answers, retries and merges, and asks you one gathered question
-  only when it must. In the task list the agents hang under the open task,
-  and under any other task while one waits for you; their glyphs say how
+  only when it must. In the task list the agents hang under their task
+  until you fold them with the chevron at the task row's end (the fold is
+  kept per task); folded, an agent that waits for you still shows. Their glyphs say how
   each one is doing, and finished ones fold under "N done". A press opens
   the agent beside its task, or in the middle if you pick **Open agents in
   the middle** in the task's menu. The side's **Agents** tab shows one

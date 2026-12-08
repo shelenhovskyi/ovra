@@ -308,6 +308,33 @@ it("draws a project with nothing going on as one quiet line, and grows it back i
   expect(text('[data-project="p2"] [data-row] .title')).toEqual(["Add share sheet"]);
 });
 
+it("keeps a project whose kept changes nobody committed yet a card, not a quiet line", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  const shop = { id: "p1", name: "shop", root: "/Users/h/Projects/shop", last_opened_ms: null, trusted: false };
+  const ios = { id: "p2", name: "ios", root: "/Users/h/apps/ios", last_opened_ms: null, trusted: false };
+  core.projects.push(shop, ios);
+  core.addSession("p1", "Fix the login form", { state: "working" });
+  core.addSession("p2", "Add share sheet", { state: "idle" });
+  core.reviews = [review("r2", { session: "s2", project: "p2", state: "approved", can_undo_keep: true })];
+  openProjects().join(shop);
+  openProjects().join(ios);
+  const workspace = new Workspace();
+  workspace.project = shop;
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const quiet = () => [...target.querySelectorAll(".block")].map((b) => b.classList.contains("quiet"));
+
+  // Its task is done and folded, but its changes wait for a commit: the card and its "1 done" row stay.
+  expect(quiet()).toEqual([false, false]);
+  expect(text('[data-project="p2"] .done .count')).toEqual(["1 done"]);
+  // Once committed (the keep can no longer be undone) nothing goes on there: a quiet line.
+  core.reviews = [review("r2", { session: "s2", project: "p2", state: "approved", can_undo_keep: false })];
+  core.emit({ type: "review.changed", data: { project: "p2", id: "r2" } });
+  await settle();
+  expect(quiet()).toEqual([false, true]);
+});
+
 it("shows no block head while one project is open", async () => {
   localStorage.clear();
   const core = new FakeAgentCore();

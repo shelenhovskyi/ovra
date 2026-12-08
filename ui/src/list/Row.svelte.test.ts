@@ -184,3 +184,33 @@ it("dims the eye of work kept on its own, and shows none without work to look at
   flushSync();
   expect(target.querySelector("[data-testid=row-eye]")?.classList.contains("kept")).toBe(true);
 });
+
+it("folds its agents by the chevron at its end or by Left and Right, and opens the task elsewhere", () => {
+  let open = true;
+  const opened: string[] = [];
+  app = mount(Row, {
+    target,
+    props: {
+      card: card("working", null),
+      selected: "coordinator",
+      now: Date.now(),
+      stop: null,
+      onopen: (id: string) => opened.push(id),
+      get fold() {
+        return { open, onfold: () => (open = !open) };
+      },
+    },
+  });
+  flushSync();
+  const fold = target.querySelector<HTMLElement>("[data-fold]");
+  expect(fold?.title).toBe("Fold agents");
+  fold?.click();
+  expect(open).toBe(false);
+  const row = target.querySelector<HTMLElement>("[data-row]");
+  row?.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowLeft", bubbles: true }));
+  expect(open).toBe(false);
+  row?.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowRight", bubbles: true }));
+  expect(open).toBe(true);
+  target.querySelector<HTMLElement>(".title")?.click();
+  expect(opened).toEqual(["s1"]);
+});

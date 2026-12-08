@@ -9,14 +9,15 @@ const parts = [
 ];
 const waits = (id: string) => id === "b" || id === "d";
 
-it("shows every agent of the open task, waiting ones first and finished ones folded", () => {
+it("shows every agent of an unfolded task, waiting ones first and finished ones folded", () => {
   const { live, done } = branchOf(parts, true, waits);
   expect(live.map((p) => p.id)).toEqual(["b", "d", "a"]);
   expect(done.map((p) => p.id)).toEqual(["c"]);
 });
 
-it("shows only the agents that wait under a task that is not open", () => {
+it("shows only the agents that wait, and the one open, under a folded task", () => {
   const { live, done } = branchOf(parts, false, waits);
   expect(live.map((p) => p.id)).toEqual(["b", "d"]);
   expect(done).toEqual([]);
+  expect(branchOf(parts, false, waits, "a").live.map((p) => p.id)).toEqual(["b", "d", "a"]);
 });
