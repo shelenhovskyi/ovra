@@ -172,7 +172,14 @@ it("after Go back to here, shows the message put back in the composer, also unde
     ?.click();
   await settle();
   await settle();
-  expect(document.querySelector<HTMLTextAreaElement>("#task-message")?.value).toBe("Write one");
+  const field = document.querySelector<HTMLTextAreaElement>("#task-message");
+  expect(field?.value).toBe("Write one");
+  // The draft is kept for the whole window: empty it, or the next file's task s1 starts with it.
+  if (field) {
+    field.value = "";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  await settle();
 });
 
 it("marks nothing on a task that works in its own copy", async () => {
