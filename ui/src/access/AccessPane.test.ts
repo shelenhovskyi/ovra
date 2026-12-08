@@ -24,7 +24,7 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-it("on a Mac without a sandbox: says so, asks for the yes to levels apart from saved answers and commands, and removes a saved answer with Undo", async () => {
+it("on a Mac without a sandbox: says so, offers Ask first, Auto and Bypass, and removes a saved answer with Undo", async () => {
   const core = new FakePolicyCore();
   const saved = { tool: "Bash", match: "cargo test", action: "auto", from_approval: true, added_ms: 1 } as const;
   core.rules.set("p1", [saved]);
@@ -64,7 +64,7 @@ it("on a Mac without a sandbox: says so, asks for the yes to levels apart from s
   await settle();
   const $ = <T extends HTMLElement>(id: string) => target.querySelector<T>(`[data-testid=${id}]`);
 
-  // The Full access box no longer names the project: the heading does.
+  // The heading names the project.
   expect($("access-menu")?.textContent).toContain("New tasks in spark start with");
   // The core chose Ask first here (the stored switches): it says so beside it.
   expect($("access-level-ask_first")?.textContent).toContain("Suggested on this Mac");
@@ -81,30 +81,17 @@ it("on a Mac without a sandbox: says so, asks for the yes to levels apart from s
   expect($("access-saved-row")?.textContent).toMatch(/Prefix rule.*anything that starts with cargo test/);
   expect($("access-saved-switch")?.getAttribute("aria-describedby")).toBeTruthy();
 
-  // Edit files counts here only with the person's yes, which leaves saved answers off.
-  $("access-level-edit_files")?.click();
-  await settle();
-  expect($("access-risk")?.textContent).toContain("levels work only after you say yes");
-  $("access-confirm")?.click();
-  await settle();
-  expect([core.quiet.has("p1"), core.askCommands.has("p1"), core.unsandboxed.has("p1")]).toEqual([true, true, true]);
-  expect(core.savedAnswers.get("p1")).toBe(false);
-  expect($("access-level-edit_files")?.getAttribute("aria-checked")).toBe("true");
-  expect($("access-commands-row")).toBeNull();
-
-  // Work alone: the press under its risk sentence lets plain commands run; only that turns it on.
-  $("access-level-work_alone")?.click();
+  // Three levels here, like Claude's own modes; no sandbox levels to fold.
+  const rows = [...target.querySelectorAll<HTMLElement>("[data-testid=access-menu] [role=radio]")];
+  expect(rows.map((r) => r.dataset.level)).toEqual(["ask_first", "auto", "bypass"]);
+  expect($("access-sandbox-levels")).toBeNull();
+  // Auto needs no yes to levels without a sandbox: saved answers and levels stay off.
+  $("access-level-auto")?.click();
   await settle();
   $("access-confirm")?.click();
   await settle();
-  expect(core.unsandboxedCommands.has("p1")).toBe(true);
-  $("access-commands-off")?.click();
-  await settle();
-  expect([core.unsandboxedCommands.has("p1"), core.unsandboxed.has("p1"), core.quiet.has("p1")]).toEqual([
-    false,
-    true,
-    true,
-  ]);
+  expect([core.fullAccess.has("p1"), core.auto.has("p1"), core.unsandboxed.has("p1")]).toEqual([true, true, false]);
+  expect($("access-level-auto")?.getAttribute("aria-checked")).toBe("true");
   expect($("access-commands-row")).toBeNull();
 
   target.querySelector<HTMLButtonElement>("[aria-label='Remove the answer for cargo test']")?.click();
@@ -116,7 +103,7 @@ it("on a Mac without a sandbox: says so, asks for the yes to levels apart from s
   expect(core.rules.get("p1")).toEqual([saved]);
 });
 
-it("turns this computer's sandbox on and off where it has a switch, and offers it beside Full access while off", async () => {
+it("turns this computer's sandbox on and off where it has a switch, and offers it beside Auto while off", async () => {
   const core = new FakePolicyCore();
   core.rules.set("p1", []);
   let report = {
@@ -132,7 +119,7 @@ it("turns this computer's sandbox on and off where it has a switch, and offers i
       if (request.method === "policy.get")
         return core.call(request).then((r) => ({
           ...r,
-          data: { ...r.data, levels: ["ask_first", "edit_files", "work_alone", "full_access"] },
+          data: { ...r.data, levels: ["ask_first", "auto", "bypass"] },
         }));
       if (request.method.startsWith("policy.")) return core.call(request);
       if (request.method === "setup.check") return Promise.resolve({ type: "setup.report", data: report });
@@ -169,7 +156,7 @@ it("turns this computer's sandbox on and off where it has a switch, and offers i
   expect(document.getElementById("access-sandbox-line")?.textContent).toBe("Agents' commands run as you.");
   // The switch says it, so the grey line under the levels does not.
   expect($("access-sandbox")).toBeNull();
-  $("access-level-full_access")?.click();
+  $("access-level-auto")?.click();
   await settle();
   expect($("access-sandbox-offer")).not.toBeNull();
   $("access-sandbox-on")?.click();
@@ -179,7 +166,7 @@ it("turns this computer's sandbox on and off where it has a switch, and offers i
   // On, but the Mac cannot run it: the row says why.
   expect($<HTMLInputElement>("access-sandbox-switch")?.checked).toBe(true);
   expect(document.getElementById("access-sandbox-line")?.textContent).toBe("Not working: sandbox-exec is missing.");
-  $("access-level-full_access")?.click();
+  $("access-level-auto")?.click();
   await settle();
   expect($("access-sandbox-offer")).toBeNull();
   $<HTMLInputElement>("access-sandbox-switch")?.click();

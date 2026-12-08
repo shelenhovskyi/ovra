@@ -128,7 +128,7 @@ export default async function overflow(session: Session): Promise<void> {
             await page.getByTestId("setup-access").click();
           },
           async () => {
-            for (const level of ["full_access", "work_alone"]) {
+            for (const level of ["auto", "bypass"]) {
               const button = page.getByTestId(`access-level-${level}`);
               if (!(await button.isVisible())) continue;
               await button.click();
@@ -153,7 +153,7 @@ export default async function overflow(session: Session): Promise<void> {
             await page.getByRole("menuitem", { name: /^Access/ }).click();
           },
           async () => {
-            for (const level of ["full_access", "work_alone", "edit_files"]) {
+            for (const level of ["auto", "bypass"]) {
               const button = page.getByTestId(`access-level-${level}`);
               if (!(await button.isVisible())) continue;
               await button.click();

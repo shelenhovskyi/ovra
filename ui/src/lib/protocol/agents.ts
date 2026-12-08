@@ -597,7 +597,7 @@ export type AgentsRequest =
         plan_first?: boolean;
         /** Research only: an open review item of the project, whose own folder the session reads. */
         review?: ReviewId;
-        /** The task's access level (`SessionInfo.access`); left out takes the project's as it starts. Not `full_access`. */
+        /** The task's access level (`SessionInfo.access`); left out takes the project's as it starts. Not above this machine's cap. */
         access?: AccessLevel;
       };
     }
@@ -658,7 +658,7 @@ export type AgentsRequest =
   /**
    * Sets the level of the session's task: its coordinator and every part (ADR 0019). Computer only.
    * A waiting request stays waiting unless `run_waiting` names it; those are allowed once. `bad_request`
-   * for `full_access` or an id not waiting in the task, and then nothing changes.
+   * for a level above this machine's cap or an id not waiting in the task, and then nothing changes.
    */
   | { method: "agents.set_access"; params: { session: SessionId; level: AccessLevel; run_waiting?: PermissionId[] } }
   | { method: "agents.grant"; params: { session: SessionId; path: string; write?: boolean } }
@@ -767,9 +767,9 @@ export interface PersonEnvSwitches {
 
 /** Access switches, all off by default. */
 export interface AccessSwitches {
-  /** "Change access from the phone": a paired phone sets a task's level, Full access and Bypass too, asked for or not. */
+  /** "Change access from the phone": a paired phone sets a task's level, Bypass too, asked for or not. */
   phone_access: boolean;
-  /** "Bypass on this machine": on a remote machine, Full access and Bypass; without it, Auto at most. */
+  /** "Bypass on this machine": on a remote machine, Bypass; without it, Auto at most. */
   machine_bypass: boolean;
   /** "Run without a sandbox": on a remote machine without one, agents run, and below Auto as Auto. */
   machine_unsandboxed: boolean;

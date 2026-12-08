@@ -6,15 +6,32 @@ import type { AccessLevel, Policy, PolicyRule, SandboxCheck, SessionInfo } from 
 import type { Here } from "./words";
 
 /**
- * From the strictest: the levels a core that does not list them offers (from
- * before `Policy.levels`). A core lists Full access where it gives it (AC5);
- * the menu draws it apart.
+ * The levels every menu offers, from the strictest, like Claude's own modes
+ * (owner, 2026-12-08): Ask first, Auto and Bypass. Also what a core that does
+ * not list its levels (from before `Policy.levels`) is taken to offer.
  */
-export const LADDER: AccessLevel[] = ["ask_first", "edit_files", "work_alone"];
+export const MAIN: AccessLevel[] = ["ask_first", "auto", "bypass"];
 
-/** Auto, Full access and Bypass: the task runs outside the sandbox, as the person, drawn apart from the ladder. */
+/**
+ * Edit files and Work alone: a core lists them only where a sandbox holds the
+ * agents, and only Settings > Access offers them, folded under "Sandbox levels".
+ */
+export function sandboxOnly(level: AccessLevel): boolean {
+  return level === "edit_files" || level === "work_alone";
+}
+
+/**
+ * A level as it runs here: Edit files and Work alone where the core does not
+ * list them (no sandbox holds the agents) run as Auto (ADR 0032), so they show
+ * as Auto. The core says the same of the project's level for new tasks.
+ */
+export function asRun(level: AccessLevel, levels: AccessLevel[]): AccessLevel {
+  return sandboxOnly(level) && levels.length > 0 && !levels.includes(level) ? "auto" : level;
+}
+
+/** Auto and Bypass: the task runs outside the sandbox, as the person. */
 export function outside(level: AccessLevel): boolean {
-  return level === "auto" || level === "full_access" || level === "bypass";
+  return level === "auto" || level === "bypass";
 }
 
 /** The level today's two switches make (`Policy.new_tasks` from an older core). */
@@ -23,7 +40,7 @@ export function levelOfSwitches(quiet: boolean, askCommands: boolean): AccessLev
   return askCommands ? "edit_files" : "work_alone";
 }
 
-/** The switches a level below Full access is stored as. */
+/** The switches a level below Auto is stored as. */
 export function switchesOf(level: AccessLevel): { quiet: boolean; askCommands: boolean } {
   return { quiet: level !== "ask_first", askCommands: level === "edit_files" };
 }
@@ -38,19 +55,21 @@ export type Choice = { runWaiting: boolean; optIn: boolean; commands: boolean };
 /** The level new tasks of the project start with. */
 export function newTasksLevel(policy: Policy): AccessLevel {
   if (policy.new_tasks) return policy.new_tasks;
-  if (policy.full_access) return policy.bypass ? "bypass" : policy.auto ? "auto" : "full_access";
+  // Full access, stored by an older core without `auto`, is Auto.
+  if (policy.full_access) return policy.bypass ? "bypass" : "auto";
   return levelOfSwitches(policy.quiet === true, policy.ask_commands === true);
 }
 
 /**
- * The levels a task's menu offers: a task in the person's own folder edits
- * and runs nothing without asking below Full access (ADR 0015), so it
- * offers Ask first and Full access only; a research task has no levels.
+ * The levels a task's menu offers: the main three the core gives, and Edit
+ * files or Work alone only while the task has it. A task in the person's own
+ * folder edits and runs nothing without asking below Auto (ADR 0015), so it
+ * offers Ask first and the levels above; a research task has no levels.
  */
-export function offered(mode: SessionInfo["mode"] | null, levels: AccessLevel[]): AccessLevel[] {
+export function offered(mode: SessionInfo["mode"] | null, levels: AccessLevel[], current?: AccessLevel): AccessLevel[] {
   if (mode === "research") return [];
   if (mode === "direct") return levels.filter((level) => level === "ask_first" || outside(level));
-  return levels;
+  return levels.filter((level) => !sandboxOnly(level) || level === current);
 }
 
 /**
@@ -64,7 +83,7 @@ export function levelsCount(here: Here, unsandboxed: boolean): boolean {
 /**
  * The level that decides the calls: a ladder level that does not count asks
  * as Ask first, and so does any ladder level in the person's own folder,
- * where edits and commands always ask below Full access (ADR 0015).
+ * where edits and commands always ask below Auto (ADR 0015).
  */
 export function inForce(level: AccessLevel, counts: boolean, mode: SessionInfo["mode"] | null = null): AccessLevel {
   if (level === "ask_first" || outside(level)) return level;

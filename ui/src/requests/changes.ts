@@ -19,12 +19,10 @@ export type ChangeLine = {
   answer?: string;
 };
 
-const OUTSIDE: AccessLevel[] = ["auto", "full_access", "bypass"];
-const ORDER: AccessLevel[] = ["ask_first", "edit_files", "work_alone", "auto", "full_access", "bypass"];
+const OUTSIDE: AccessLevel[] = ["auto", "bypass"];
+const ORDER: AccessLevel[] = ["ask_first", "edit_files", "work_alone", "auto", "bypass"];
 
 function looser(level: AccessLevel, than: AccessLevel | null | undefined): boolean {
-  // Auto drops Full access's "Always asks" list for commands: either way is a loosening.
-  if ((level === "auto" && than === "full_access") || (level === "full_access" && than === "auto")) return true;
   return ORDER.indexOf(level) > ORDER.indexOf(than ?? "ask_first");
 }
 
@@ -111,14 +109,14 @@ export function describe(change: SettingsChange, now: Now, wide = false): Change
 
 /**
  * Whether a paired phone may apply `change` (ADR 0014, amendment 2026-12-07): what loosens a task a
- * little and is taken back at the computer. Never Full access or Bypass (but with `changeAccess`, the
+ * little and is taken back at the computer. Never Bypass (but with `changeAccess`, the
  * person's "Change access from the phone"), a project's rules, its level
  * for new tasks, its network list, a dev server or a call Claude's check stopped. The core checks it too.
  */
 export function phoneApplies(change: SettingsChange, changeAccess = false): boolean {
   switch (change.key) {
     case "task_access":
-      return changeAccess || (change.level !== "full_access" && change.level !== "bypass");
+      return changeAccess || change.level !== "bypass";
     case "site":
       return !change.commands;
     case "model":
@@ -190,8 +188,7 @@ async function applyOne(
       await transport.call({ method: "agents.set_access", params: { session: session.id, level: change.level } });
       return;
     case "new_tasks_access":
-      if (OUTSIDE.includes(change.level))
-        throw new Error("Auto, Full access and Bypass for new tasks are set in Settings.");
+      if (OUTSIDE.includes(change.level)) throw new Error("Auto and Bypass for new tasks are set in Settings.");
       await (await projectPolicy()).setNewTasks(change.level);
       return;
     case "rule": {

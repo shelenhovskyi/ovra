@@ -3,6 +3,7 @@ import { callLine, verbOf } from "../audit/describe";
 import type { AuditEntry, DecidedBy, ExtRow, SessionInfo } from "../lib/protocol";
 import { didAlone } from "./did-alone";
 import {
+  asRun,
   hereOf,
   inForce,
   levelOfSwitches,
@@ -47,25 +48,32 @@ describe("levels", () => {
     expect(newTasksLevel({ rules: [], quiet: true })).toBe("work_alone");
     expect(newTasksLevel({ rules: [], quiet: true, new_tasks: "edit_files" })).toBe("edit_files");
     expect(newTasksLevel({ rules: [] })).toBe("ask_first");
-    expect(newTasksLevel({ rules: [], quiet: true, full_access: true })).toBe("full_access");
+    // Full access as an older core stored it is Auto.
+    expect(newTasksLevel({ rules: [], quiet: true, full_access: true })).toBe("auto");
+    expect(newTasksLevel({ rules: [], quiet: true, full_access: true, auto: true })).toBe("auto");
     expect(newTasksLevel({ rules: [], quiet: true, full_access: true, bypass: true })).toBe("bypass");
   });
 
   it("keep Bypass in force wherever it is given, and offer it in the person's own folder", () => {
     expect(inForce("bypass", false, "direct")).toBe("bypass");
-    expect(offered("direct", ["ask_first", "edit_files", "full_access", "bypass"])).toEqual([
-      "ask_first",
-      "full_access",
-      "bypass",
-    ]);
+    expect(offered("direct", ["ask_first", "edit_files", "auto", "bypass"])).toEqual(["ask_first", "auto", "bypass"]);
   });
 
-  it("offer Ask first and Full access in the person's own folder, nothing to a research task", () => {
-    const all = ["ask_first", "edit_files", "work_alone", "full_access"] as const;
-    expect(offered("isolated", [...all])).toEqual(all);
-    expect(offered("direct", [...all])).toEqual(["ask_first", "full_access"]);
+  it("offer Ask first, Auto and Bypass, a sandbox level only while the task has it, nothing to a research task", () => {
+    const all = ["ask_first", "edit_files", "work_alone", "auto", "bypass"] as const;
+    expect(offered("isolated", [...all])).toEqual(["ask_first", "auto", "bypass"]);
+    expect(offered("isolated", [...all], "work_alone")).toEqual(["ask_first", "work_alone", "auto", "bypass"]);
+    expect(offered("direct", [...all])).toEqual(["ask_first", "auto", "bypass"]);
     expect(offered("direct", ["ask_first", "edit_files"])).toEqual(["ask_first"]);
     expect(offered("research", [...all])).toEqual([]);
+  });
+
+  it("show Edit files and Work alone as Auto where the core does not offer them", () => {
+    const mac = ["ask_first", "auto", "bypass"] as const;
+    expect(asRun("work_alone", [...mac])).toBe("auto");
+    expect(asRun("edit_files", [...mac])).toBe("auto");
+    expect(asRun("ask_first", [...mac])).toBe("ask_first");
+    expect(asRun("work_alone", ["ask_first", "work_alone", "auto"])).toBe("work_alone");
   });
 
   it("ask as Ask first where levels do not count", () => {
@@ -76,7 +84,7 @@ describe("levels", () => {
     expect(inForce("edit_files", true)).toBe("edit_files");
     expect(taskLevel({ access: "work_alone" }, "ask_first")).toBe("work_alone");
     expect(taskLevel({}, "edit_files")).toBe("edit_files");
-    // In the person's own folder edits and commands ask below Full access.
+    // In the person's own folder edits and commands ask below Auto.
     expect(inForce("work_alone", true, "direct")).toBe("ask_first");
   });
 
@@ -110,10 +118,10 @@ describe("levels", () => {
 describe("words", () => {
   it("say both variants of the sandbox line and the defaults", () => {
     expect(sandboxSentence(LINUX, "work_alone")).toMatch(/^Agents here run in a sandbox/);
-    // The agent itself runs outside it at Full access and Bypass.
-    expect(sandboxSentence(LINUX, "full_access")).toBeNull();
+    // The agent itself runs outside it at Auto and Bypass.
+    expect(sandboxSentence(LINUX, "auto")).toBeNull();
     expect(sandboxSentence(LINUX, "bypass")).toBeNull();
-    expect(sandboxSentence(MAC, "full_access")).toBe(
+    expect(sandboxSentence(MAC, "auto")).toBe(
       "This Mac has no sandbox. Ovra cannot limit what a command does once it runs.",
     );
     expect(suggested(MAC)).toBe("Suggested on this Mac");
@@ -132,19 +140,18 @@ describe("words", () => {
     expect(riskSentence("work_alone", MAC, true)).toMatch(
       /^This Mac has no sandbox\. Ovra cannot limit what a command does/,
     );
-    expect(riskSentence("full_access", MAC, true)).not.toMatch(/sandbox/);
+    expect(riskSentence("auto", MAC, true)).not.toMatch(/sandbox/);
     // A task in the person's own folder has no copy, and nothing to Discard.
-    expect(riskSentence("full_access", MAC, true, true)).toMatch(/There is no copy to discard\.$/);
-    expect(riskSentence("full_access", MAC, true)).not.toMatch(/discard/);
-    // Full access keeps its commands in the sandbox where it works; Bypass leaves it.
-    expect(riskSentence("full_access", LINUX, true)).not.toMatch(/sandbox/);
+    expect(riskSentence("auto", MAC, true, true)).toMatch(/There is no copy to discard\.$/);
+    expect(riskSentence("auto", MAC, true)).not.toMatch(/discard/);
+    // Auto keeps its commands in the sandbox where it works; Bypass leaves it.
+    expect(riskSentence("auto", LINUX, true)).not.toMatch(/sandbox/);
     expect(riskSentence("bypass", LINUX, true)).toMatch(/Its commands run outside the sandbox\.$/);
-    expect(levelLine("full_access", LINUX, true)).toBe("Like Auto, for every agent.");
   });
 
   it("name the confirm button short and say the waiting work it runs beside it", () => {
     expect(confirmLabel("work_alone")).toBe("Use Work alone");
-    expect(confirmLabel("full_access")).toBe("Give full access");
+    expect(confirmLabel("auto")).toBe("Use Auto");
     expect(alsoRuns({ count: 0, commands: true })).toBeNull();
     expect(alsoRuns({ count: 1, commands: true })).toBe("The 1 waiting command then runs.");
     expect(alsoRuns({ count: 2, commands: false })).toBe("The 2 waiting requests then run.");
@@ -153,7 +160,7 @@ describe("words", () => {
   it("say what leaves the computer, with what a sandbox does and does not keep in", () => {
     const sites = (here: typeof MAC) => leaves(here).find((row) => row.title === "Sites")?.line;
     expect(sites(LINUX)).toBe(
-      "Agents' commands reach only the sites under Network and the agent's company. Ovra refuses the rest and logs it. A task with Full access can reach any site.",
+      "Agents' commands reach only the sites under Network and the agent's company. Ovra refuses the rest and logs it. A task at Auto or Bypass can reach any site.",
     );
     expect(sites(MAC)).toBe("This Mac has no sandbox, so an agent's command can reach any site.");
   });
@@ -268,8 +275,8 @@ describe("what it did without asking", () => {
       [4, "Ran", "cargo test", "Your rule: Bash(cargo test)"],
       [1, "Ran", "cargo test", "Its access level allows this"],
     ]);
-    // Full access is not a rule the person wrote.
-    expect(didAlone([call(6, true, { kind: "policy", rule: "full access" })])[0]?.why).toBe("Allowed by Full access");
+    // Ovra's own rules at Auto are not a rule the person wrote.
+    expect(didAlone([call(6, true, { kind: "policy", rule: "full access" })])[0]?.why).toBe("Allowed by Auto");
     expect(didAlone([call(7, true, { kind: "policy", rule: "bypass" })])[0]?.why).toBe("Allowed by Bypass");
     const prefix = { tool: "Bash", match: "cargo test", action: "auto", from_approval: true } as const;
     expect(didAlone([call(4, true, { kind: "policy", rule: "Bash(cargo test)" })], [prefix])[0]?.why).toBe(

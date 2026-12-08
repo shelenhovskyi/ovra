@@ -138,7 +138,7 @@ it("lets the person lower a stored level that does not count yet, and says runni
   target.remove();
 });
 
-it("gives Full access only from the second press, says what still asks, and offers it only where the core lists it", async () => {
+it("gives Auto and Bypass only from the second press, and offers what the core lists", async () => {
   const target = document.createElement("div");
   document.body.append(target);
   const onchoose = vi.fn(() => Promise.resolve());
@@ -148,7 +148,7 @@ it("gives Full access only from the second press, says what still asks, and offe
       props: {
         heading: "New tasks start with",
         levels,
-        current: "edit_files",
+        current: "ask_first",
         here: { sandbox: true, computer: "this computer" },
         counts: true,
         project,
@@ -157,48 +157,40 @@ it("gives Full access only from the second press, says what still asks, and offe
       },
     });
   const $ = (id: string) => target.querySelector<HTMLButtonElement>(`[data-testid=${id}]`);
-  const all: AccessLevel[] = ["ask_first", "edit_files", "work_alone", "full_access"];
+  const all: AccessLevel[] = ["ask_first", "auto", "bypass"];
   let menu = open("spark", all);
-  $("access-level-full_access")?.click();
+  $("access-level-auto")?.click();
   flushSync();
-  const box = $("access-risk")?.textContent ?? "";
-  expect(box).toContain("anything you can and use the network");
-  expect(box).toContain("Keys, pushes and Ovra's own settings still ask. So do your stricter folders: /data.");
-  expect(box).toContain("Scheduled tasks run at Work alone.");
+  expect($("access-risk")?.textContent).toContain("Claude's check stops risky steps");
   expect(onchoose).not.toHaveBeenCalled();
   [...target.querySelectorAll<HTMLButtonElement>("[data-testid=access-risk] button")]
     .find((b) => b.textContent === "Cancel")
     ?.click();
   flushSync();
   expect(onchoose).not.toHaveBeenCalled();
-  $("access-level-full_access")?.click();
+  $("access-level-auto")?.click();
   flushSync();
-  expect($("access-confirm")?.textContent).toBe("Give full access");
+  expect($("access-confirm")?.textContent).toBe("Use Auto");
   $("access-confirm")?.click();
   await tick();
-  expect(onchoose).toHaveBeenLastCalledWith("full_access", { runWaiting: false, optIn: false, commands: false });
+  expect(onchoose).toHaveBeenLastCalledWith("auto", { runWaiting: false, optIn: false, commands: false });
   unmount(menu);
 
-  // A task's box: no schedule line; a core that does not list it (a remote machine): no row at all.
-  menu = open(null, all);
-  $("access-level-full_access")?.click();
-  flushSync();
-  expect($("access-risk")?.textContent).not.toContain("Scheduled");
-  unmount(menu);
-  menu = open(null, all.slice(0, 3));
-  expect($("access-level-full_access")).toBeNull();
+  // A core that does not list Bypass (a remote machine without its switch): no row at all.
+  menu = open(null, all.slice(0, 2));
+  expect($("access-level-bypass")).toBeNull();
   unmount(menu);
 
-  // Bypass, after Full access, apart from the ladder: its box says what Full access still asks runs too.
-  menu = open("spark", [...all, "bypass"]);
+  // Bypass: its box says what Auto still asks runs too, and when schedules use it.
+  menu = open("spark", all);
   const rows = [...target.querySelectorAll("[role=radio]")].map((r) => r.getAttribute("data-level"));
-  expect(rows.slice(-2)).toEqual(["full_access", "bypass"]);
+  expect(rows).toEqual(["ask_first", "auto", "bypass"]);
   $("access-level-bypass")?.click();
   flushSync();
   const bypass = $("access-risk")?.textContent ?? "";
   expect(bypass).toContain("Nothing asks");
   expect(bypass).toContain("Only your Deny rules still refuse.");
-  expect(bypass).not.toContain("still ask.");
+  expect(bypass).toContain("Scheduled tasks run at Auto unless a schedule says Bypass.");
   expect($("access-confirm")?.textContent).toBe("Use Bypass");
   $("access-confirm")?.click();
   await tick();
@@ -207,7 +199,42 @@ it("gives Full access only from the second press, says what still asks, and offe
   target.remove();
 });
 
-it("offers the sandbox in Full access's box where it is off, and turning it on closes the box without a level", async () => {
+it("folds Edit files and Work alone under Sandbox levels in Settings, open while one is in force", async () => {
+  const target = document.createElement("div");
+  document.body.append(target);
+  const onchoose = vi.fn(() => Promise.resolve());
+  const all: AccessLevel[] = ["ask_first", "edit_files", "work_alone", "auto", "bypass"];
+  const open = (current: AccessLevel) =>
+    mount(AccessMenu, {
+      target,
+      props: {
+        heading: "New tasks start with",
+        levels: all,
+        current,
+        here: { sandbox: true, computer: "this computer" },
+        counts: true,
+        fold: true,
+        onchoose,
+      },
+    });
+  const fold = () => target.querySelector<HTMLDetailsElement>("[data-testid=access-sandbox-levels]");
+  let menu = open("auto");
+  expect(fold()?.open).toBe(false);
+  expect([...(fold()?.querySelectorAll("[role=radio]") ?? [])].map((r) => r.getAttribute("data-level"))).toEqual([
+    "edit_files",
+    "work_alone",
+  ]);
+  unmount(menu);
+  menu = open("work_alone");
+  expect(fold()?.open).toBe(true);
+  target.querySelector<HTMLButtonElement>("[data-testid=access-level-edit_files]")?.click();
+  await tick();
+  expect(onchoose).toHaveBeenLastCalledWith("edit_files", { runWaiting: false, optIn: false, commands: false });
+  unmount(menu);
+  target.remove();
+});
+
+it("offers the sandbox in Auto's box where it is off, and turning it on closes the box without a level", async () => {
   const target = document.createElement("div");
   document.body.append(target);
   const onchoose = vi.fn(() => Promise.resolve());
@@ -217,8 +244,8 @@ it("offers the sandbox in Full access's box where it is off, and turning it on c
       target,
       props: {
         heading: "New tasks start with",
-        levels: ["ask_first", "edit_files", "work_alone", "full_access"],
-        current: "edit_files",
+        levels: ["ask_first", "auto", "bypass"],
+        current: "ask_first",
         here: { sandbox: false, computer: "this Mac" },
         counts: true,
         onchoose,
@@ -227,22 +254,22 @@ it("offers the sandbox in Full access's box where it is off, and turning it on c
     });
   const $ = (id: string) => target.querySelector<HTMLButtonElement>(`[data-testid=${id}]`);
   let menu = open(false);
-  $("access-level-full_access")?.click();
+  $("access-level-auto")?.click();
   flushSync();
   expect($("access-sandbox-offer")).toBeNull();
   expect($("access-sandbox-on")).toBeNull();
   unmount(menu);
 
   menu = open(true);
-  // Not for the ladder's levels: only beside Full access.
-  $("access-level-work_alone")?.click();
+  // Not beside Bypass: only beside Auto.
+  $("access-level-bypass")?.click();
   flushSync();
   expect($("access-sandbox-on")).toBeNull();
   [...target.querySelectorAll<HTMLButtonElement>("[data-testid=access-risk] button")]
     .find((b) => b.textContent === "Cancel")
     ?.click();
   flushSync();
-  $("access-level-full_access")?.click();
+  $("access-level-auto")?.click();
   flushSync();
   expect($("access-sandbox-offer")?.textContent).toContain("commands stay in their folders");
   $("access-sandbox-on")?.click();

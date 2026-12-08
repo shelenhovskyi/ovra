@@ -25,7 +25,7 @@ export type DidAlone = {
 
 /** The core's name for a call its access level allowed (`policy/quiet.rs`, `QUIET_RULE`). */
 const LEVEL_RULE = "quiet mode";
-/** The core's name for a call Full access allowed (`policy/full.rs`, `FULL_ACCESS_RULE`): not a rule the person wrote. */
+/** The core's name for a call Auto allowed by Ovra's own rules (Full access's, before) (`policy/full.rs`, `FULL_ACCESS_RULE`): not a rule the person wrote. */
 const FULL_RULE = "full access";
 /** The core's name for a call Bypass allowed (`policy/access.rs`, `BYPASS_RULE`). */
 const BYPASS_RULE = "bypass";
@@ -37,7 +37,7 @@ const BYPASS_RULE = "bypass";
  */
 function why(rule: string, rules: PolicyRule[]): string {
   if (rule === LEVEL_RULE) return "Its access level allows this";
-  if (rule === FULL_RULE) return "Allowed by Full access";
+  if (rule === FULL_RULE) return "Allowed by Auto";
   if (rule === BYPASS_RULE) return "Allowed by Bypass";
   if (/^(ReadFolder|WriteFolder)\(/.test(rule)) return `Your folder rule: ${rule.replace(/^\w+\((.*)\)$/, "$1")}`;
   const named = rules.filter((r) => r.action === "auto" && ruleText(r) === rule);

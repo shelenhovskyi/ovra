@@ -15,7 +15,7 @@ function step(why: "full" | "level", tool: string, input: string, session = "s1"
     verb,
     tool,
     input,
-    why: why === "full" ? "Allowed by Full access" : "Its access level allows this",
+    why: why === "full" ? "Allowed by Auto" : "Its access level allows this",
   };
 }
 
@@ -54,7 +54,7 @@ describe("placeOf", () => {
 });
 
 describe("outline", () => {
-  it("puts what Full access allowed on top, folds the rest into one line, and leaves out tool lookups", () => {
+  it("puts what Auto allowed on top, folds the rest into one line, and leaves out tool lookups", () => {
     // The owner's screenshot (2026-12-07): 28 rows, 4 of them ToolSearch, 14 screenshot reads in /tmp.
     const shots = ["final4", "m2dark", "m4", "overview", "note", "S4b", "S6", "S5", "S4", "S3", "s3-1080", "s2-1080"];
     const rows: DidAlone[] = [
@@ -74,7 +74,7 @@ describe("outline", () => {
     expect(view.steps).toBe(rows.length - 1);
     expect(view.look.map((b) => [b.why, b.lines.map((l) => [l.verb, l.what, l.where, l.steps.length])])).toEqual([
       [
-        "Allowed by Full access",
+        "Allowed by Auto",
         [
           ["Wrote", "gen.py", "temporary folder", 1],
           // A file read twice counts once.

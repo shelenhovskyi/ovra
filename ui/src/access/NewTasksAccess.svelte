@@ -18,7 +18,7 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import AccessMenu from "./AccessMenu.svelte";
 import { thisComputer } from "./here.svelte";
-import { type Choice, inForce, levelsCount } from "./levels";
+import { type Choice, inForce, levelsCount, offered } from "./levels";
 import { commandsReach, LEVEL_NAMES } from "./words";
 
 let { project, open = $bindable(false) }: { project: Project; open?: boolean } = $props();
@@ -79,7 +79,7 @@ function folders(): void {
     <Popover label="Access" onclose={() => (open = false)}>
       <AccessMenu
         heading="New tasks in {project.name} start with"
-        levels={policy.levels}
+        levels={offered(null, policy.levels, policy.newTasks)}
         current={level}
         here={computer.here}
         {counts}

@@ -518,7 +518,7 @@ it("a settings request the phone may not make is answered on the computer: no op
       kind: "question",
       to: { kind: "person" },
       text: "Let this task run as you?",
-      settings: [{ key: "task_access", level: "full_access" }],
+      settings: [{ key: "task_access", level: "bypass" }],
     },
   };
   const tasks = [{ id: "t1", project: "p1", coordinator: "c", workers: [] } as unknown as Task];
@@ -533,7 +533,7 @@ it("a settings request the phone may not make is answered on the computer: no op
   target.remove();
 });
 
-it("with Change access from the phone, Full access is applied from the phone and set on the task", async () => {
+it("with Change access from the phone, Bypass is applied from the phone and set on the task", async () => {
   vi.useFakeTimers();
   phoneAccess = true;
   const question: BoardEntry = {
@@ -543,7 +543,7 @@ it("with Change access from the phone, Full access is applied from the phone and
       kind: "question",
       to: { kind: "person" },
       text: "Let this task run as you?",
-      settings: [{ key: "task_access", level: "full_access" }],
+      settings: [{ key: "task_access", level: "bypass" }],
     },
   };
   const tasks = [{ id: "t1", project: "p1", coordinator: "c", workers: [] } as unknown as Task];
@@ -558,7 +558,7 @@ it("with Change access from the phone, Full access is applied from the phone and
   await vi.advanceTimersByTimeAsync(500);
   [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Apply")?.click();
   await vi.waitFor(() => expect(sent.at(-1)?.method).toBe("board.answer"));
-  expect(sent.at(-2)).toEqual({ method: "agents.set_access", params: { session: "c", level: "full_access" } });
+  expect(sent.at(-2)).toEqual({ method: "agents.set_access", params: { session: "c", level: "bypass" } });
   target.remove();
 });
 

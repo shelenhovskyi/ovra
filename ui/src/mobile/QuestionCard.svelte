@@ -117,7 +117,7 @@ async function send(event: SubmitEvent): Promise<void> {
         >
       </div>
     {:else if settings.length > 0}
-      <!-- The rest waits for the computer: Full access, a project's rules or network list, a call Claude stopped. -->
+      <!-- The rest waits for the computer: Bypass, a project's rules or network list, a call Claude stopped. -->
       <p class="fine">
         {settings.some((s) => s.key === "once")
           ? "Claude's check stopped a step. Answer it on your computer."

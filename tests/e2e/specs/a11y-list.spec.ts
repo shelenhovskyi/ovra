@@ -10,7 +10,7 @@ import { clickWhenArmed, expect, expectAccessible, loadProject, stopAgents, test
 // the review dock and the side; the focus goes where the person went and back
 // (Next, the box, Show changes, Half, Esc, Keep), never to the page itself.
 test("the new window passes axe and keeps the focus along a task, the side and back", async ({ page }) => {
-  // A long folder name: the Full access yes names the project and must stay in its box.
+  // A long folder name: the Auto yes names the project and must stay in its box.
   const dir = mkdtempSync(join(tmpdir(), "ovra-a11y-list-window-"));
   writeFileSync(join(dir, "README.md"), "teh readme\n");
   const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
@@ -39,15 +39,20 @@ test("the new window passes axe and keeps the focus along a task, the side and b
     await page.clock.fastForward(600);
     await page.keyboard.press("Alt+J");
   };
+  /** The level new tasks start with before this test, put back at its end. */
+  let initial: string | null = null;
   try {
     await expect(field).toBeVisible();
     await expectAccessible(page, "on the Coordinator page");
     // Every part asks before its change, so the approval box shows in the centre.
     await access();
-    // Full access asks again in a box of its own; its long yes stays inside the box and the menu.
-    await page.getByRole("radio", { name: /^Full access/ }).click();
+    initial = await page
+      .locator("[data-testid=access-menu] [role=radio][aria-checked=true]")
+      .getAttribute("data-level");
+    // Auto asks again in a box of its own; its long yes stays inside the box and the menu.
+    await page.getByRole("radio", { name: /^Auto/ }).click();
     await expect(page.getByTestId("access-confirm")).toBeVisible();
-    await expectAccessible(page, "in the access menu's Full access box", "[data-testid=access-menu]");
+    await expectAccessible(page, "in the access menu's Auto box", "[data-testid=access-menu]");
     await page.getByTestId("access-risk").getByRole("button", { name: "Cancel" }).click();
     await page.getByRole("radio", { name: /^Ask first/ }).click();
     await expect(page.getByRole("radio", { name: /^Ask first/ })).toBeChecked();
@@ -156,9 +161,13 @@ test("the new window passes axe and keeps the focus along a task, the side and b
   } finally {
     await stopAgents(page);
     // The daemon is shared: later tests start tasks at the default level.
-    if (await page.getByRole("main", { name: "Coordinator" }).getByTestId("coordinator-more").isVisible()) {
+    if (
+      initial &&
+      (await page.getByRole("main", { name: "Coordinator" }).getByTestId("coordinator-more").isVisible())
+    ) {
       await access();
-      await page.getByRole("radio", { name: /^Edit files/ }).click();
+      await page.getByTestId(`access-level-${initial}`).click();
+      if (await page.getByTestId("access-confirm").isVisible()) await page.getByTestId("access-confirm").click();
       await page.keyboard.press("Escape");
       await back();
     }

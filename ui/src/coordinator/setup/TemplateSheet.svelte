@@ -2,6 +2,7 @@
 // One agent template in a sheet at the page's right (spec section 2): who
 // does one kind of work and how. A new one picks where it is kept; Save
 // writes it through `team.save_template`, Remove through `remove_template`.
+import { LEVEL_NAMES } from "../../access/words";
 import { providerName, providers } from "../../agents/providers.svelte";
 import type {
   AccessLevel,
@@ -92,8 +93,7 @@ const problem = $derived(problemOf(template, listed ? [] : taken));
 const ACCESS: [AccessLevel | "", string][] = [
   ["", "Same as the task"],
   ["ask_first", "Ask first"],
-  ["edit_files", "Edit files"],
-  ["work_alone", "Work alone"],
+  ["auto", "Auto"],
 ];
 
 async function save(event: SubmitEvent): Promise<void> {
@@ -203,6 +203,10 @@ function focusFirst(node: HTMLElement): void {
     ><span>Access</span>
     <select bind:value={access}>
       {#each ACCESS as [value, label] (value)}<option {value}>{label}</option>{/each}
+      <!-- A template saved at Edit files or Work alone keeps showing it. -->
+      {#if start.access && !ACCESS.some(([value]) => value === start.access)}<option value={start.access}
+          >{LEVEL_NAMES[start.access]}</option
+        >{/if}
     </select></label
   >
   <label class="field"

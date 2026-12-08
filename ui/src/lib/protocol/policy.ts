@@ -30,9 +30,11 @@ export type PolicyRule = {
 /**
  * How much a task's agent does without asking (ADR 0019, ADR 0024, ADR 0032), from the strictest; a
  * session's level decides its calls in place of the project's `quiet` and `ask_commands`. `auto`: Claude's
- * own auto mode decides, and only Ovra's switches ask.
+ * own auto mode decides, and only Ovra's switches ask. The person picks among Ask first, Auto and Bypass; Edit
+ * files and Work alone are listed in `Policy.levels` only where a sandbox holds the agents. The core still
+ * reads `full_access`, Full access as stored before, as `auto`, and never sends it.
  */
-export type AccessLevel = "ask_first" | "edit_files" | "work_alone" | "auto" | "full_access" | "bypass";
+export type AccessLevel = "ask_first" | "edit_files" | "work_alone" | "auto" | "bypass";
 
 /** A project's rules; the empty policy asks about everything. */
 export type Policy = {
@@ -54,8 +56,8 @@ export type Policy = {
    */
   unsandboxed_commands?: boolean;
   /**
-   * New tasks get full access (ADR 0019): set only through `new_tasks`, after the person's second
-   * press; never on a remote machine (`levels` then leaves it out), never from the phone.
+   * New tasks run outside the sandbox (ADR 0019): set only through `new_tasks`. Alone, as stored before
+   * Full access became Auto, it means Auto.
    */
   full_access?: boolean;
   /** New tasks get bypass (ADR 0024), on full access: set only through `new_tasks`, as `full_access`. */
@@ -67,7 +69,8 @@ export type Policy = {
    * (`ask_first`: no quiet; `edit_files`: both; `work_alone`: quiet alone), which is all that is stored.
    * The core always sends it (absent from older cores). In `policy.set` it sets the two switches when it
    * differs from the stored level; when the switches changed instead, they hold. `bad_request` when
-   * both changed and disagree, and for `full_access`.
+   * both changed and disagree. Edit files and Work alone show as `auto` where no sandbox holds the agents,
+   * as they then run (ADR 0032); what is stored stays.
    */
   new_tasks?: AccessLevel;
   /**
@@ -75,7 +78,7 @@ export type Policy = {
    * ("Suggested on this computer"). Cleared once either changes; a client cannot set it.
    */
   suggested?: boolean;
-  /** The levels a task of this project may be given here, in order; ignored in `policy.set`. */
+  /** The levels a task of this project may be given here, in order: Ask first, Auto and Bypass up to this machine's cap, with Edit files and Work alone only where a sandbox holds the agents; ignored in `policy.set`. */
   levels?: AccessLevel[];
 };
 

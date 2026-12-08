@@ -115,9 +115,9 @@ group("describe", () => {
     expect(line({ kind: "policy_changed", policy: { rules: [], quiet: true, ask_commands: true } }).detail).toBe(
       "Access: Edit files. No rules.",
     );
-    // Full access is stored on Work alone's switches: the log names the level in force.
+    // Full access as an older core stored it reads as Auto.
     expect(line({ kind: "policy_changed", policy: { rules: [], quiet: true, full_access: true } }).detail).toBe(
-      "Access: Full access. No rules.",
+      "Access: Auto. No rules.",
     );
     expect(line({ kind: "policy_changed", policy: { rules: [], unsandboxed: true } }).detail).toBe(
       "Access: Ask first, also without a sandbox. No rules.",

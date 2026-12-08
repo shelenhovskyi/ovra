@@ -19,7 +19,7 @@ export class FakePolicyCore implements Transport {
   savedAnswers = new Map<string, boolean>();
   /** Projects with the second press for commands at Work alone (`unsandboxed_commands`). */
   unsandboxedCommands = new Set<string>();
-  /** Projects whose new tasks get full access (`full_access`, on Work alone's switches). */
+  /** Projects whose new tasks run outside the sandbox (`full_access`, on Work alone's switches); alone, Auto. */
   fullAccess = new Set<string>();
   /** Projects whose new tasks get bypass (`bypass`, with `full_access`). */
   bypass = new Set<string>();
@@ -110,14 +110,13 @@ export class FakePolicyCore implements Transport {
         // As the core (`access::kept`): a `full_access` sent is ignored; only a named level sets it.
         const was = this.fullAccess.has(project);
         const wasBypass = was && this.bypass.has(project);
-        const wasAuto = was && !wasBypass && this.auto.has(project);
+        // Full access as stored before, without `auto`, is Auto.
+        const wasAuto = was && !wasBypass;
         const before = wasBypass
           ? "bypass"
           : wasAuto
             ? "auto"
-            : was
-              ? "full_access"
-              : levelOfSwitches(this.quiet.has(project), this.askCommands.has(project));
+            : levelOfSwitches(this.quiet.has(project), this.askCommands.has(project));
         const sent = levelOfSwitches(policy.quiet === true, policy.ask_commands === true);
         const switched =
           (policy.quiet === true) !== this.quiet.has(project) ||
@@ -134,7 +133,7 @@ export class FakePolicyCore implements Transport {
           if (switched && sent !== wanted) {
             return fail({ code: "bad_request", message: "new_tasks and the switches name different levels" });
           }
-          const apart = wanted === "full_access" || wanted === "bypass" || wanted === "auto";
+          const apart = wanted === "bypass" || wanted === "auto";
           const { quiet, askCommands } = switchesOf(apart ? "work_alone" : wanted);
           policy = { ...policy, quiet: quiet ? true : undefined, ask_commands: askCommands ? true : undefined };
           full = apart;

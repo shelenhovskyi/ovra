@@ -15,7 +15,6 @@ export const LEVEL_NAMES: Record<AccessLevel, string> = {
   edit_files: "Edit files",
   work_alone: "Work alone",
   auto: "Auto",
-  full_access: "Full access",
   bypass: "Bypass",
 };
 
@@ -39,10 +38,6 @@ export function levelLine(level: AccessLevel, here: Here, counts: boolean, comma
     case "auto":
       // ADR 0032: Claude's own auto mode decides; Ovra's switches ask.
       return "Claude decides each step. Risky ones ask.";
-    case "full_access":
-      // ADR 0032, 2026-12-07: Claude's tasks are decided as at Auto; agents without auto mode keep its own rules.
-      // Where a sandbox works, its commands still run inside it (ADR 0026), so no line says "outside".
-      return "Like Auto, for every agent.";
     case "bypass":
       return "Does anything you can. Nothing asks.";
   }
@@ -50,14 +45,13 @@ export function levelLine(level: AccessLevel, here: Here, counts: boolean, comma
 
 /**
  * The grey line under the levels (ROUND-2 rule 1), or null where it would
- * not hold for the level: Full access and Bypass run the agent itself outside
- * the sandbox (Full access keeps only its commands in it where that works,
- * ADR 0026).
+ * not hold for the level: Auto and Bypass run the agent itself outside the
+ * sandbox (Auto keeps only its commands in it where that works, ADR 0026).
  */
 export function sandboxSentence(here: Here, level: AccessLevel): string | null {
   if (!here.sandbox)
     return `${capital(here.computer)} has no sandbox. Ovra cannot limit what a command does once it runs.`;
-  if (level === "full_access" || level === "bypass") return null;
+  if (level === "auto" || level === "bypass") return null;
   return "Agents here run in a sandbox, kept to their folders and allowed sites.";
 }
 
@@ -84,32 +78,30 @@ export function riskSentence(level: AccessLevel, here: Here, levelsCount: boolea
       return here.sandbox ? null : sandboxSentence(here, level);
     case "auto":
       return `${AUTO_RISK}${direct ? " There is no copy to discard." : ""}`;
-    case "full_access":
-      return `The agent can change or delete anything you can and use the network, without asking.${direct ? " There is no copy to discard." : ""}`;
     case "bypass":
       return `${BYPASS_RISK}${direct ? " There is no copy to discard." : ""}${here.sandbox ? " Its commands run outside the sandbox." : ""}`;
   }
 }
 
-/** Under a task at Full access: the folders whose stricter rules still ask, set in Settings > Access > Folders. */
+/** Under a task at Auto: the folders whose stricter rules still ask, set in Settings > Access > Folders. */
 export function stayLine(folders: string[]): string {
   const rules = folders.length === 1 ? "This folder rule still asks" : "These folder rules still ask";
   return `${rules}: ${folders.join(", ")}. Change ${folders.length === 1 ? "it" : "them"} in Settings > Access > Folders.`;
 }
 
-/** In the project's Full access box: a schedule never starts a task above Work alone (AC5). */
-export const SCHEDULED = "Scheduled tasks run at Work alone.";
+/** In the project's Bypass box: a schedule starts a task at Auto at most, unless the schedule itself says Bypass (ADR 0017). */
+export const SCHEDULED = "Scheduled tasks run at Auto unless a schedule says Bypass.";
 
 /** The risk box's button: short, so it never wraps; what else it does is said in the box (`alsoRuns`). */
 export function confirmLabel(level: AccessLevel): string {
-  return level === "full_access" ? "Give full access" : `Use ${LEVEL_NAMES[level]}`;
+  return `Use ${LEVEL_NAMES[level]}`;
 }
 
 /** Auto's risk sentence (ADR 0032): Claude's own check decides, and it can be wrong. */
 const AUTO_RISK =
   "The agent works as you without asking. Claude's check stops risky steps, such as a force push or sending a key out; it can miss one.";
 
-/** Bypass's risk sentence: what Full access still asks about runs too. */
+/** Bypass's risk sentence: what Auto still asks about runs too. */
 const BYPASS_RISK =
   "Nothing asks: the agent can use keys and passwords, push, and change Ovra's settings, as you. Only your Deny rules still refuse. The activity log keeps what Ovra allowed.";
 
@@ -146,18 +138,18 @@ export function optInReach(here: Here, project: string, newTasks: AccessLevel): 
   return `For every task in ${project} on ${here.computer}. New tasks start with ${LEVEL_NAMES[newTasks]}.`;
 }
 
-/** A task in the person's own folder: why it offers only Ask first and Full access. */
 /** What the marks beside a task's level mean, in their tooltip. */
 export const MARK_MEANS: Record<string, string> = {
   "Network open": "Its sandbox lets commands reach any site.",
 };
 
-export const OWN_FOLDER = "It works in your folder, so it asks before each change unless it has Full access.";
+/** A task in the person's own folder: why it offers only Ask first, Auto and Bypass. */
+export const OWN_FOLDER = "It works in your folder, so it asks before each change at Ask first.";
 
 /** Under a split task's levels: what its parts get. */
 export const PARTS_USE = "Its agents use this level, or less where their role allows less.";
 
-/** The "Always asks, even with full access" list (round-1 section 5.3, with the ROUND-3 sentences). */
+/** The "Always asks, even at Auto" list (round-1 section 5.3, with the ROUND-3 sentences). */
 export const ALWAYS_ASKS: { title: string; line: string }[] = [
   {
     title: "Keys and passwords",
@@ -172,9 +164,6 @@ export const ALWAYS_ASKS: { title: string; line: string }[] = [
     line: "These settings, the activity log, .ovra/, the agent's settings and hooks, and folders you made stricter. No agent tool can change these. A command that names them, or moves or deletes a folder that holds them, always asks.",
   },
 ];
-
-/** What still asks at Full access, said short in its risk box; `ALWAYS_ASKS` lists it in full in Settings. */
-export const STILL_ASKS = "Keys, pushes and Ovra's own settings still ask.";
 
 /**
  * "What leaves this computer" in Settings > Access (LAW-1): what goes out,
@@ -191,7 +180,7 @@ export function leaves(here: Here): { title: string; line: string }[] {
     {
       title: "Sites",
       line: here.sandbox
-        ? "Agents' commands reach only the sites under Network and the agent's company. Ovra refuses the rest and logs it. A task with Full access can reach any site."
+        ? "Agents' commands reach only the sites under Network and the agent's company. Ovra refuses the rest and logs it. A task at Auto or Bypass can reach any site."
         : `${capital(here.computer)} has no sandbox, so an agent's command can reach any site.`,
     },
     {
@@ -244,16 +233,15 @@ export function checksOnly(here: Here): string | null {
     : `${capital(here.computer)} has no sandbox, so Ovra checks these in each request. It cannot limit what a command does once it runs.`;
 }
 
-/** The two opt-ins without a sandbox, each with what it means while on and off. */
+/**
+ * The two opt-ins without a sandbox, each with what it means while on and off.
+ * Without a sandbox the menus offer Ask first, Auto and Bypass, so the first
+ * one only lets Ask first read the project's files unasked (AC2).
+ */
 export function levelsSwitch(here: Here, on: boolean): string {
   return on
-    ? "On. Edit files and Work alone work without a sandbox. An allowed command runs as you, and Ovra cannot limit what it does."
-    : "Off. Every task asks before each change, as at Ask first, whatever its level.";
-}
-
-/** Under that switch while off: the level that starts to count with it, when it is looser than Ask first. */
-export function levelsWait(stored: AccessLevel): string | null {
-  return stored === "ask_first" ? null : `New tasks would then start with ${LEVEL_NAMES[stored]}.`;
+    ? "On. At Ask first, agents read the project's files without asking."
+    : "Off. At Ask first, agents ask before reading files too.";
 }
 
 export function savedAnswersSwitch(here: Here, on: boolean, count: number): string {
@@ -285,7 +273,7 @@ export function onlyYou(here: Here): string {
 /** The fixed last row of the folder list. */
 export const EVERYTHING_ELSE = {
   title: "Everything else on this computer",
-  line: "Open only while a task has full access.",
+  line: "Open only while a task has Auto or Bypass.",
   level: "Asks first",
 };
 
@@ -311,5 +299,5 @@ export function sandboxLine({ switch: on, reason }: { switch: boolean | null; re
   return on ? "Agents' commands stay in their folders." : "Agents' commands run as you.";
 }
 
-/** Full access's box, where the sandbox is off and can be turned on (docs/specs/sandbox-switch.md). */
+/** Auto's box, where the sandbox is off and can be turned on (docs/specs/sandbox-switch.md). */
 export const SANDBOX_OFFER = "With the sandbox on, agents' commands stay in their folders.";

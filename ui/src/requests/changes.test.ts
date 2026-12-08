@@ -67,10 +67,8 @@ group("a settings request", () => {
     expect(once.text).toBe("Run once: git push --force");
     expect(once.risk).toBe("Claude's check stopped it: Force push");
     expect(describe({ key: "task_access", level: "auto" }, now).risk).toContain("Claude's check");
-    const full = { ...now, session: { access: "full_access" as const } };
-    expect(describe({ key: "task_access", level: "auto" }, full).risk).toContain("Claude's check");
     const auto = { ...now, session: { access: "auto" as const } };
-    expect(describe({ key: "task_access", level: "full_access" }, auto).risk).not.toBeNull();
+    expect(describe({ key: "task_access", level: "work_alone" }, auto).risk).toBeNull();
     expect(appliedAnswer(lines.slice(6, 8))).toBe("Applied: This task's model: Sonnet; This task's effort: Low.");
   });
 
@@ -169,7 +167,7 @@ group("a settings request", () => {
     ]);
   });
 
-  it("never makes Full access or Bypass the level of new tasks", async () => {
+  it("never makes Auto or Bypass the level of new tasks", async () => {
     const transport = { call: () => Promise.resolve({ type: "ok" }), onEvent: () => () => {} } as unknown as Transport;
     const refused = await apply(transport, session, [{ key: "new_tasks_access", level: "bypass" }]).catch(
       (err: unknown) => err,

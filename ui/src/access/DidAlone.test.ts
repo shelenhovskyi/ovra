@@ -14,7 +14,7 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-it("puts what Full access allowed in a box, folds the rest into one line, and opens a line to its whole input", async () => {
+it("puts what Auto allowed in a box, folds the rest into one line, and opens a line to its whole input", async () => {
   const core = new FakePolicyCore();
   core.rules.set("p1", []);
   const long = `make run open=learn scenario=default args="-latency 0" ${"x".repeat(200)}`;
@@ -47,7 +47,7 @@ it("puts what Full access allowed in a box, folds the rest into one line, and op
   await settle();
 
   const look = target.querySelector("section.look");
-  expect(look?.querySelector("h3")?.textContent).toBe("Allowed by Full access");
+  expect(look?.querySelector("h3")?.textContent).toBe("Allowed by Auto");
   const rows = [...(look?.querySelectorAll<HTMLButtonElement>(".row") ?? [])];
   expect(rows.map((r) => r.querySelector("code")?.textContent)).toEqual(["ls", long]);
   const fold = target.querySelector<HTMLButtonElement>(".fold");

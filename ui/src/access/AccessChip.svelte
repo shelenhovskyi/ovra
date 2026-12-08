@@ -22,7 +22,7 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import AccessMenu from "./AccessMenu.svelte";
 import { thisComputer } from "./here.svelte";
-import { type Choice, inForce, levelsCount, offered, outside, taskHere, taskLevel, taskMark } from "./levels";
+import { asRun, type Choice, inForce, levelsCount, offered, outside, taskHere, taskLevel, taskMark } from "./levels";
 import { commandsReach, LEVEL_NAMES, MARK_MEANS, OWN_FOLDER, optInReach, PARTS_USE } from "./words";
 
 let {
@@ -35,7 +35,7 @@ let {
   /** How its own button shows; without one something else sets `open`. */
   look?: "chip" | "differs" | "word" | "none";
   open?: boolean;
-  /** "Access: Full access", for the menu item that opens it; empty while no level is offered. */
+  /** "Access: Auto", for the menu item that opens it; empty while no level is offered. */
   label?: string;
 } = $props();
 
@@ -61,9 +61,10 @@ const here = $derived(taskHere(computer.here, session));
  */
 const mode = $derived(sessions.roles.get(session.id)?.kind === "coordinator" ? "isolated" : session.mode);
 const counts = $derived(levelsCount(here, policy.unsandboxed));
-const stored = $derived(taskLevel(session, policy.newTasks));
+/** Edit files or Work alone where no sandbox holds the agents runs, and shows, as Auto. */
+const stored = $derived(asRun(taskLevel(session, policy.newTasks), policy.levels));
 const level = $derived(inForce(stored, counts, mode));
-const levels = $derived(offered(mode, policy.levels));
+const levels = $derived(offered(mode, policy.levels, stored));
 const mark = $derived(taskMark(session));
 /** Not the project's level for new tasks: the header says so. */
 const differs = $derived(
@@ -105,7 +106,6 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
     {#if look === "word"}<button
       type="button"
       class="btn quiet sm msg-word"
-      class:tone-warn={level === "full_access"}
       class:tone-danger={level === "bypass"}
       aria-haspopup="dialog"
       aria-expanded={open}
@@ -116,7 +116,6 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
       >{:else if look === "chip" || (look === "differs" && differs)}<button
       type="button"
       class="btn quiet sm chip"
-      class:full={level === "full_access"}
       class:bypass={level === "bypass"}
       aria-haspopup="dialog"
       aria-expanded={open}
@@ -166,13 +165,6 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
   .msg-word {
     min-width: 0;
     white-space: nowrap;
-  }
-  /*
-   * Warm means it needs the person: Full access, a loosened state, is warm;
-   * how the agent runs is a fact in a quieter grey, said in its tooltip.
-   */
-  .chip.full {
-    color: var(--warn);
   }
   /* Nothing asks at Bypass: red, the loosest state there is. */
   .chip.bypass {

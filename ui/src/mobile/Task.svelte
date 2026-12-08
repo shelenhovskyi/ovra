@@ -5,6 +5,7 @@
 // ready with Keep (and its Undo), Approve plan, its parts, a reply box and
 // Stop. Always allow and Discard as on its cards; its access only with
 // "Change access from the phone" (ADR 0014, amendment 2026-12-07).
+import { MAIN } from "../access/levels";
 import { LEVEL_NAMES } from "../access/words";
 import { partTitle } from "../agents/part-title";
 import { isBusy, isEnded } from "../agents/status";
@@ -104,7 +105,10 @@ async function send(): Promise<void> {
   sending = false;
 }
 
-const LEVELS = Object.keys(LEVEL_NAMES) as AccessLevel[];
+/** Ask first, Auto and Bypass, with Edit files or Work alone only while the task has it. */
+const levels = $derived(
+  session?.access && !MAIN.includes(session.access) ? [...MAIN.slice(0, 1), session.access, ...MAIN.slice(1)] : MAIN,
+);
 
 function who(requestSession: string): string | undefined {
   if (!task || task.sessions.length < 2) return undefined;
@@ -142,7 +146,7 @@ function who(requestSession: string): string | undefined {
             data-testid="phone-access"
             onchange={(e) => void phone.setAccess(id, e.currentTarget.value as AccessLevel)}
           >
-            {#each LEVELS as level (level)}<option value={level}>{LEVEL_NAMES[level]}</option>{/each}
+            {#each levels as level (level)}<option value={level}>{LEVEL_NAMES[level]}</option>{/each}
           </select>
         {/if}
       {/if}

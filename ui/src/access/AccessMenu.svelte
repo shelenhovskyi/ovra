@@ -1,7 +1,9 @@
 <script lang="ts">
 // The access levels as a menu (docs/specs/redesign-board.md, A1 and A2), for
-// one task or for the project's new tasks: the ladder, Full access apart
-// under a divider, the grey sandbox line that never goes away. A level that
+// one task or for the project's new tasks: Ask first, Auto and Bypass, like
+// Claude's own modes (owner, 2026-12-08), with Edit files and Work alone
+// folded under "Sandbox levels" where `fold` says so (Settings > Access) and
+// the core offers them; the grey sandbox line that never goes away. A level that
 // loosens what nothing contains takes a second press in a risk box drawn in
 // place of nothing (the levels stay where they are, inert); Escape there
 // closes only the box and gives the focus back to the level that opened it.
@@ -11,7 +13,7 @@ import type { Snippet } from "svelte";
 import type { AccessLevel } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
 import type { IconName } from "../shell/icons";
-import { type Choice, outside } from "./levels";
+import { type Choice, sandboxOnly } from "./levels";
 import {
   alsoRuns,
   confirmLabel,
@@ -22,7 +24,6 @@ import {
   riskSentence,
   SANDBOX_OFFER,
   SCHEDULED,
-  STILL_ASKS,
   sandboxSentence,
   stayLine,
   suggested,
@@ -47,6 +48,7 @@ let {
   commandsReach = null,
   onsandbox = null,
   sandboxBelow = false,
+  fold = false,
   onchoose,
   children,
 }: {
@@ -68,7 +70,7 @@ let {
   suggest?: AccessLevel | null;
   /** Why fewer levels are offered. */
   note?: string | null;
-  /** Folders whose stricter rules stay at Full access. */
+  /** Folders whose stricter rules stay at Auto. */
   stay?: string[];
   /** The level as stored, when it differs from the one in force (it counts once levels are on). */
   stored?: AccessLevel | null;
@@ -83,10 +85,12 @@ let {
    * without a sandbox, `commands` is the second press for commands at Work alone.
    */
   onchoose: (level: AccessLevel, how: Choice) => Promise<void>;
-  /** Turns the sandbox on, offered in Full access's box where it is off and can be (docs/specs/sandbox-switch.md). */
+  /** Turns the sandbox on, offered in Auto's box where it is off and can be (docs/specs/sandbox-switch.md). */
   onsandbox?: (() => Promise<void>) | null;
   /** The Sandbox switch shows under the menu and says the sandbox line itself. */
   sandboxBelow?: boolean;
+  /** Edit files and Work alone, where offered, fold under "Sandbox levels" (Settings > Access). */
+  fold?: boolean;
   children?: Snippet;
 } = $props();
 
@@ -95,7 +99,6 @@ const ICON: Record<AccessLevel, IconName> = {
   edit_files: "text",
   work_alone: "shield-check",
   auto: "shield-check",
-  full_access: "shield-alert",
   bypass: "shield-alert",
 };
 
@@ -104,8 +107,9 @@ let busy = $state(false);
 let error = $state<string | null>(null);
 let group = $state<HTMLDivElement>();
 
-const ladder = $derived(levels.filter((level) => !outside(level)));
-const apart = $derived(levels.filter(outside));
+/** Ask first, Auto and Bypass; Edit files or Work alone among them only when not folded (a task at one). */
+const main = $derived(fold ? levels.filter((level) => !sandboxOnly(level)) : levels);
+const folded = $derived(fold ? levels.filter(sandboxOnly) : []);
 const box = $derived(pending ? boxLines(pending) : []);
 /** The grey sandbox line, unless the level or the Sandbox switch below already says it. */
 const sandboxLineText = $derived(sandboxBelow ? null : sandboxSentence(here, pending ?? current));
@@ -113,9 +117,9 @@ const headingId = $props.id();
 /** The radio Tab reaches: the level in force, or the first one when it is not offered. */
 const tabStop = $derived(levels.includes(current) ? current : levels[0]);
 
-/** Without a sandbox a ladder level counts only with the person's yes, given in the box. */
+/** Without a sandbox Edit files and Work alone count only with the person's yes, given in the box. */
 function optsIn(level: AccessLevel): boolean {
-  return !counts && level !== "ask_first" && !outside(level);
+  return !counts && sandboxOnly(level);
 }
 
 /** What the box says before the second press; none: one press is enough. */
@@ -168,7 +172,7 @@ async function choose(level: AccessLevel, confirmed: boolean): Promise<void> {
   }
 }
 
-/** The sandbox instead of Full access: the box closes, the level stays, so Work alone can be picked. */
+/** The sandbox instead of Auto: the box closes, the level stays. */
 async function sandboxInstead(): Promise<void> {
   if (!onsandbox) return;
   busy = true;
@@ -208,7 +212,10 @@ function arrows(event: KeyboardEvent): void {
         : 0;
   if (step === 0 || !group) return;
   event.preventDefault();
-  const radios = [...group.querySelectorAll<HTMLElement>("[role=radio]")];
+  // Not the folded levels while their fold is closed.
+  const radios = [...group.querySelectorAll<HTMLElement>("[role=radio]")].filter(
+    (radio) => !radio.closest("details:not([open])"),
+  );
   const at = radios.indexOf(document.activeElement as HTMLElement);
   radios[(at + step + radios.length) % radios.length]?.focus();
 }
@@ -259,10 +266,12 @@ function focusBox(node: HTMLElement): void {
     bind:this={group}
     onkeydown={arrows}
   >
-    {#each ladder as id (id)}{@render level(id)}{/each}
-    {#if apart.length > 0}
-      <hr />
-      {#each apart as id (id)}{@render level(id)}{/each}
+    {#each main as id (id)}{@render level(id)}{/each}
+    {#if folded.length > 0}
+      <details class="more" open={folded.includes(current)} data-testid="access-sandbox-levels">
+        <summary>Sandbox levels</summary>
+        {#each folded as id (id)}{@render level(id)}{/each}
+      </details>
     {/if}
   </div>
   {#if pending && box.length > 0}
@@ -282,14 +291,10 @@ function focusBox(node: HTMLElement): void {
       <!-- Running tasks keep their level, but not their commands: the box says so above instead. -->
       {#if project && !turnsOnCommands(pending)}<p class="quiet">{RUNNING_KEEP}</p>{/if}
       {#if pending === "bypass" && project}<p class="quiet">{SCHEDULED}</p>{/if}
-      {#if pending === "full_access"}
-        {#if project}<p class="quiet">{SCHEDULED}</p>{/if}
-        <p class="quiet">{STILL_ASKS}{stay.length > 0 ? ` So do your stricter folders: ${stay.join(", ")}.` : ""}</p>
-        {#if onsandbox}<p class="quiet" data-testid="access-sandbox-offer">{SANDBOX_OFFER}</p>{/if}
-      {/if}
+      {#if pending === "auto" && onsandbox}<p class="quiet" data-testid="access-sandbox-offer">{SANDBOX_OFFER}</p>{/if}
       <span class="buttons">
         <button type="button" class="btn quiet sm" disabled={busy} onclick={cancel}>Cancel</button>
-        {#if pending === "full_access" && onsandbox}<button
+        {#if pending === "auto" && onsandbox}<button
             type="button"
             class="btn quiet sm"
             disabled={busy}
@@ -307,8 +312,8 @@ function focusBox(node: HTMLElement): void {
     </div>
   {/if}
   {#if note}<p class="quiet">{note}</p>{/if}
-  <!-- At Full access, the folder rules that still ask, by name: the request's reason names the same folder. -->
-  {#if current === "full_access" && !pending && stay.length > 0}<p class="quiet" data-testid="access-stay">
+  <!-- At Auto, the folder rules that still ask, by name: the request's reason names the same folder. -->
+  {#if current === "auto" && !pending && stay.length > 0}<p class="quiet" data-testid="access-stay">
       {stayLine(stay)}
     </p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -395,11 +400,11 @@ function focusBox(node: HTMLElement): void {
     margin: 0;
     padding: 0 var(--sp-2);
   }
-  hr {
-    width: 100%;
-    margin: var(--sp-1) 0;
-    border: 0;
-    border-top: 1px solid var(--separator);
+  .more summary {
+    padding: var(--sp-1) var(--sp-2);
+    color: var(--text-2);
+    font: var(--t-small);
+    cursor: default;
   }
   .risk {
     display: flex;

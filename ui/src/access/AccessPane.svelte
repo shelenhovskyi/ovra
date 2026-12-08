@@ -2,8 +2,8 @@
 // Settings > Access on the board (docs/specs/redesign-board.md, A3a and A3b):
 // what new tasks of the project start with; without a sandbox, the two
 // yeses that let levels and saved answers count; the folders, ending in the
-// fixed row "Everything else on this computer"; what always asks, even with
-// full access; what leaves this computer; the answers the person saved, removable; and the pages for
+// fixed row "Everything else on this computer"; what always asks, even at
+// Auto; what leaves this computer; the answers the person saved, removable; and the pages for
 // sites, keys, the project's own agent settings, all rules and the log.
 // Folders and what always asks are folded: the page leads with the level.
 // Where the sandbox has a switch, the person turns it on here
@@ -33,7 +33,6 @@ import {
   LEVEL_NAMES,
   leaves,
   levelsSwitch,
-  levelsWait,
   onlyYou,
   sandboxLine,
   savedAnswersSwitch,
@@ -247,6 +246,7 @@ function log(): void {
           onchoose={choose}
           onsandbox={computer.switch === false ? () => computer.setSandbox(true) : null}
           sandboxBelow={computer.switch !== null}
+          fold
         />
       </div>
     </section>
@@ -259,7 +259,7 @@ function log(): void {
         <div class="box">
           {@render toggle(
             "Bypass on this machine",
-            "Off: tasks here run at Auto at most. On: Full access and Bypass too, with nothing asking at Bypass.",
+            "Off: tasks here run at Auto at most. On: Bypass too, where nothing asks.",
             () => switches?.machine_bypass ?? false,
             (on) => setSwitches({ machine_bypass: on }),
             "access-machine-bypass",
@@ -283,9 +283,7 @@ function log(): void {
         <div class="box">
           {@render toggle(
             `Levels in ${name}`,
-            [levelsSwitch(here, policy.unsandboxed), policy.unsandboxed ? null : levelsWait(policy.newTasks)]
-              .filter(Boolean)
-              .join(" "),
+            levelsSwitch(here, policy.unsandboxed),
             () => policy.unsandboxed,
             (on) => policy.setLevelsWithoutSandbox(on),
             "access-levels-switch",
@@ -325,7 +323,7 @@ function log(): void {
     <details>
       <summary><h3>Folders</h3></summary>
       <div class="box">
-        <p class="line">A rule you made stricter stays, even for a task with full access.</p>
+        <p class="line">A rule you made stricter stays, even for a task at Auto.</p>
         <div class="row">
           <span class="text"><strong>{name}</strong><span class="line">The project: each task works in a separate copy, at its level.</span></span>
         </div>
@@ -348,7 +346,7 @@ function log(): void {
     </details>
 
     <details>
-      <summary><h3>Always asks, even with full access</h3></summary>
+      <summary><h3>Always asks, even at Auto</h3></summary>
       <div class="box">
         {#each ALWAYS_ASKS as row (row.title)}
           <div class="row"><span class="text"><strong>{row.title}</strong><span class="line">{row.line}</span></span></div>

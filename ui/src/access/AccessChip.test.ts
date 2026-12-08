@@ -15,7 +15,7 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-it("a task's chip shows its level and risk, runs a waiting request only from the second press, and says yes to levels and to commands after the task's own change", async () => {
+it("a task's chip offers Ask first, Auto and Bypass and runs a waiting request only from the second press", async () => {
   const core = new FakePolicyCore();
   core.rules.set("p1", []);
   const waiting = { id: "r1", session: "s1", project: "p1", tool: "Bash", input: {}, title: null } as PermissionRequest;
@@ -56,50 +56,32 @@ it("a task's chip shows its level and risk, runs a waiting request only from the
   await settle();
   const $ = <T extends HTMLElement>(id: string) => target.querySelector<T>(`[data-testid=${id}]`);
 
-  // No sandbox is the computer's, said once by the setup line: the chip does not repeat it. Only Full access is warm.
+  // No sandbox is the computer's, said once by the setup line: the chip does not repeat it.
   expect($("task-access")?.textContent).toBe("Access: Ask first");
   expect($("task-access-risk")).toBeNull();
-  expect($("task-access")?.classList.contains("full")).toBe(false);
   $("task-access")?.click();
   await settle();
-  $("access-level-edit_files")?.click();
+  // Three levels, like Claude's own modes; Edit files and Work alone are not offered.
+  const rows = [...target.querySelectorAll<HTMLElement>("[data-testid=access-menu] [role=radio]")];
+  expect(rows.map((r) => r.dataset.level)).toEqual(["ask_first", "auto", "bypass"]);
+  $("access-level-auto")?.click();
   await settle();
-  // Without a sandbox the yes to levels reaches the whole project, and the box says so.
-  expect($("access-risk")?.textContent).toContain("For every task in spark on this Mac.");
-  expect($("access-confirm")?.textContent).toBe("Use Edit files");
+  expect($("access-risk")?.textContent).toContain("Claude's check stops risky steps");
+  expect($("access-risk")?.textContent).toContain("The 1 waiting command then runs.");
+  expect($("access-confirm")?.textContent).toBe("Use Auto");
   $("access-confirm")?.click();
   await settle();
   expect(sent.filter((r) => r.method === "agents.set_access").map((r) => r.params)).toEqual([
-    { session: "s1", level: "edit_files", run_waiting: ["r1"] },
+    { session: "s1", level: "auto", run_waiting: ["r1"] },
   ]);
-  // The task's change lands before the project's yes.
+  // Auto needs no yes to levels without a sandbox: the project's switches stay as they were.
   expect(before).toEqual([false]);
-  expect(core.unsandboxed.has("p1")).toBe(true);
-  expect([core.savedAnswers.get("p1"), core.unsandboxedCommands.has("p1")]).toEqual([false, false]);
-
-  // Work alone: Cancel turns nothing on; the press under its risk sentence lets the project's commands run.
-  $("task-access")?.click();
-  await settle();
-  $("access-level-work_alone")?.click();
-  await settle();
-  expect($("access-risk")?.textContent).toContain("every Work alone task in spark on this Mac, running ones too");
-  [...target.querySelectorAll<HTMLButtonElement>("[data-testid=access-risk] button")]
-    .find((b) => b.textContent === "Cancel")
-    ?.click();
-  await settle();
-  expect(sent.filter((r) => r.method === "agents.set_access")).toHaveLength(1);
-  expect(core.unsandboxedCommands.has("p1")).toBe(false);
-  $("access-level-work_alone")?.click();
-  await settle();
-  $("access-confirm")?.click();
-  await settle();
-  expect(sent.filter((r) => r.method === "agents.set_access").at(-1)?.params).toMatchObject({ level: "work_alone" });
-  expect([core.unsandboxed.has("p1"), core.unsandboxedCommands.has("p1")]).toEqual([true, true]);
+  expect(core.unsandboxed.has("p1")).toBe(false);
   unmount(app);
   target.remove();
 });
 
-it("a Coordinator job's chip is decided as its parts' copies, and at Full access names the folder rules that still ask", async () => {
+it("a Coordinator job's chip is decided as its parts' copies, and at Auto names the folder rules that still ask", async () => {
   const core = new FakePolicyCore();
   core.rules.set("p1", [
     { tool: "ReadFolder", match: "/Users/me/Downloads", action: "auto" },
@@ -114,7 +96,7 @@ it("a Coordinator job's chip is decided as its parts' copies, and at Full access
     project: "p1",
     title: "Triage the feedback",
     mode: "direct",
-    access: "full_access",
+    access: "auto",
     status: { state: "working" },
     sandbox: null,
     sandbox_reported: true,
@@ -142,8 +124,8 @@ it("a Coordinator job's chip is decided as its parts' copies, and at Full access
   const $ = <T extends HTMLElement>(id: string) => target.querySelector<T>(`[data-testid=${id}]`);
   $("task-access")?.click();
   await settle();
-  // Every level, as a task in copies has; no line about the person's own folder.
-  expect($("access-level-edit_files")).not.toBeNull();
+  // The levels a task in copies has; no line about the person's own folder.
+  expect($("access-level-auto")).not.toBeNull();
   expect($("access-menu")?.textContent).not.toContain("not in a copy");
   expect($("access-stay")?.textContent?.trim()).toBe(
     "This folder rule still asks: /Users/me/Downloads. Change it in Settings > Access > Folders.",
@@ -184,19 +166,19 @@ it("without its chip, the access names its level for a menu item and opens when 
 
   expect($("task-access")).toBeNull();
   expect($("open-access")?.textContent).toMatch(/^Access: /);
-  expect($("access-level-edit_files")).toBeNull();
+  expect($("access-level-auto")).toBeNull();
   $("open-access")?.click();
   await settle();
-  expect($("access-level-edit_files")).not.toBeNull();
+  expect($("access-level-auto")).not.toBeNull();
   unmount(app);
 
   // A task whose level differs from the project's shows it in its header.
   const other = mount(TestHost, {
     target,
-    props: { transport, workspace, chipless: { ...chipless, access: "full_access" } as SessionInfo },
+    props: { transport, workspace, chipless: { ...chipless, access: "auto" } as SessionInfo },
   });
   await settle();
-  expect($("task-access")?.textContent).toBe("Access: Full access");
+  expect($("task-access")?.textContent).toBe("Access: Auto");
   unmount(other);
   target.remove();
 });

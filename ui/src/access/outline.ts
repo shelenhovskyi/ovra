@@ -1,5 +1,5 @@
 // "What it did without asking", read at a glance (owner's pick C, 2026-12-07):
-// the steps its level would not have taken alone (Full access, Bypass) in a
+// the steps its level would not have taken alone (Auto, Bypass) in a
 // warm box on top, and everything else folded into one line that counts it.
 // Paths read from the project or the task's copy; a folder outside is said in
 // words. Repeats in one folder are one line. The agent looking up its own
@@ -148,7 +148,7 @@ function tally(rows: readonly DidAlone[]): string {
 }
 
 export type Outline = {
-  /** The steps its level would not have taken alone, by reason ("Allowed by Full access"). */
+  /** The steps its level would not have taken alone, by reason ("Allowed by Auto"). */
   look: { why: string; lines: Line[] }[];
   /** Everything else, as one folded line, and its lines when opened. */
   rest: { words: string; lines: Line[] } | null;
@@ -157,7 +157,7 @@ export type Outline = {
 };
 
 /** Reasons that mean "its level would have asked": the warm box. */
-const LOOK = new Set(["Allowed by Full access", "Allowed by Bypass"]);
+const LOOK = new Set(["Allowed by Auto", "Allowed by Bypass"]);
 
 export function outline(rows: readonly DidAlone[], roots: readonly string[]): Outline {
   const kept = rows.filter((r) => !NOISE.has(r.tool));

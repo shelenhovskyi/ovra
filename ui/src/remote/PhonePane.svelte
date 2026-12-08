@@ -144,7 +144,7 @@ const qr = $derived(
       </ul>
     {/if}
     {#if on && switches}
-      <label class="check" title="Off: a phone changes a task's access only when its agent asks, and never to Full access or Bypass.">
+      <label class="check" title="Off: a phone changes a task's access only when its agent asks, and never to Bypass.">
         <input
           type="checkbox"
           checked={switches.phone_access}
@@ -154,7 +154,7 @@ const qr = $derived(
           }}
           data-testid="phone-access-switch"
         />
-        Change access from the phone, Full access and Bypass too
+        Change access from the phone, Bypass too
       </label>
     {/if}
     {#if phone.error}<p class="error" role="alert">{phone.error}</p>{/if}

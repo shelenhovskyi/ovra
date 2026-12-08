@@ -52,7 +52,7 @@ export type Choices = {
  */
 export type SettingsChange =
   | { key: "task_access"; level: AccessLevel }
-  /** Never `auto`, `full_access` or `bypass`. */
+  /** Never `auto` or `bypass`. */
   | { key: "new_tasks_access"; level: AccessLevel }
   | { key: "rule"; rule: PolicyRule }
   /** For the asking task's browser alone, or with `commands` on the project's network list. */

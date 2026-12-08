@@ -133,7 +133,7 @@ $effect(() => {
 /** The second press is not the first one repeated (a double click, a held key). */
 let confirmArmed = $state(false);
 let confirmButton = $state<HTMLButtonElement>();
-/** The reserved line: what Always allow means, why Ovra asks (Full access's list, before why Always allow is not offered). */
+/** The reserved line: what Always allow means, why Ovra asks (Auto's list, before why Always allow is not offered). */
 const slot = $derived.by(() => {
   if (answered) return "";
   if (confirming) return optInLine(computer.here.computer, where);

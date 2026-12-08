@@ -48,22 +48,18 @@ describe("ProjectPolicy", () => {
     policy.dispose();
   });
 
-  it("gives new tasks full access only by naming it, keeps it through other changes and ends it with a lower level", async () => {
+  it("gives new tasks Auto only by naming it, keeps it through other changes and ends it with a lower level", async () => {
     const core = new FakePolicyCore();
     core.quiet.add("p1");
     core.askCommands.add("p1");
     const policy = new ProjectPolicy(core);
     await policy.show("p1");
-    await policy.setNewTasks("full_access");
+    await policy.setNewTasks("auto");
     // The switches go as they are with the named level; the core stores Work alone's.
     expect(core.calls.filter((c) => c.method === "policy.set").at(-1)).toMatchObject({
-      params: { policy: { new_tasks: "full_access", ask_commands: true } },
+      params: { policy: { new_tasks: "auto", ask_commands: true } },
     });
-    expect([policy.newTasks, core.fullAccess.has("p1"), core.askCommands.has("p1")]).toEqual([
-      "full_access",
-      true,
-      false,
-    ]);
+    expect([policy.newTasks, core.fullAccess.has("p1"), core.askCommands.has("p1")]).toEqual(["auto", true, false]);
     await policy.setSavedAnswers(true);
     expect(core.fullAccess.has("p1")).toBe(true);
     // Changing the switches without naming a level ends it, whatever full_access says.
@@ -75,7 +71,7 @@ describe("ProjectPolicy", () => {
     await core.call({ method: "policy.set", params: { project: "p1", policy: bare } });
     await settle();
     expect(core.fullAccess.has("p1")).toBe(false);
-    await policy.setNewTasks("full_access");
+    await policy.setNewTasks("auto");
     await policy.setNewTasks("work_alone");
     expect([policy.newTasks, core.fullAccess.has("p1")]).toEqual(["work_alone", false]);
     policy.dispose();

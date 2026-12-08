@@ -87,7 +87,7 @@ const wordCount = (text: string) => text.split(/\s+/).filter((w) => /[\p{L}\p{N}
  * so the budget would hold on one computer and fail on another.
  */
 function asWithSandbox(text: string): string {
-  const levels: AccessLevel[] = ["ask_first", "edit_files", "work_alone", "full_access"];
+  const levels: AccessLevel[] = ["ask_first", "edit_files", "work_alone", "auto", "bypass"];
   const none = { sandbox: false, computer: "this computer" };
   const sandbox = { sandbox: true, computer: "this computer" };
   return levels.reduce(
