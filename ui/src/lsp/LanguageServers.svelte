@@ -4,9 +4,9 @@
 // panel with each server, whether it is sandboxed, why it failed, a Stop
 // button, and the servers that are not installed. Escape closes it.
 // When the shown file's language has one of Ovra's own servers that is not
-// installed, the item is instead one press that installs it in a terminal
-// ("Turn on code navigation"), with a quiet "Not now" that stops the offer
-// for that language.
+// installed, one press installs it in a terminal ("Turn on code navigation"),
+// with "Don't offer again" for that language. A failed or unsandboxed server
+// still shows its item next to the offer.
 import { tick, untrack } from "svelte";
 import { serverLanguageFor } from "../editor/lsp/clients";
 import { focusMain } from "../editor/open-files.svelte";
