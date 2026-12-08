@@ -171,6 +171,24 @@ it("shows a Needs you card a later message quoted as answered", () => {
   unmount(app);
 });
 
+it("folds a settled Needs you as Asked, read only and not warm", () => {
+  const text =
+    "Measured.\n\n## Needs you\n- Which option should go ahead?\n  - Option 2 only (recommended)\n  - Option 2 plus 3b";
+  const onsend = vi.fn();
+  const app = mount(AgentText, { target: document.body, props: { text, onsend, onreply: vi.fn(), settled: true } });
+  flushSync();
+  const row = document.querySelector<HTMLButtonElement>("[data-testid=report-sections] h5 button");
+  expect(row?.textContent?.replace(/\s+/g, " ").trim()).toBe("Asked 1 question");
+  expect(row?.getAttribute("aria-expanded")).toBe("false");
+  expect(document.querySelector(".section.needs, .dot")).toBeNull();
+  // The question stays readable, with nothing to press or fill in.
+  expect(document.body.textContent).toContain("Which option should go ahead?");
+  expect(
+    document.querySelector("[data-testid=needs-option], [data-testid=needs-card] input, [data-testid=needs-reply]"),
+  ).toBeNull();
+  unmount(app);
+});
+
 it("lifts the opening result the same while it streams and once it is a report", () => {
   const text = "Found it.\n\n## Needs you\n- Pick one.";
   const props = $state({ text, streaming: true });

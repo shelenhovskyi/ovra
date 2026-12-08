@@ -687,3 +687,45 @@ test("with the eye on, the agent gets the open file, its lines on screen and the
   await taskEye.click();
   await expect(taskEye).toHaveAttribute("aria-pressed", "false");
 });
+
+// A report's Needs you with long options in a narrow window (owner, 2026-12-08):
+// each option wraps inside its card, and nothing in the conversation runs
+// past its edge or scrolls it sideways, which cut the text at its left.
+test("a Needs you card's long options wrap inside the card in a narrow window", async ({ page }) => {
+  const said = "The tests run in the background; I will write the result when they finish.";
+  const long = "the implicit module cache can be shared between copies, at the cost of one more rebuild";
+  const report = [
+    "Measured.",
+    "",
+    "## Needs you",
+    "- Which option should go ahead as a change?",
+    "  - Option 2 only: -1.3 GB per copy, no change to app code (recommended)",
+    `  - Option 2 plus 3b: -2.0 GB per copy, but ${long}`,
+  ].join("\n");
+  // The fake agent's answer, as this report: every frame from the core that carries it.
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((message) => ws.send(String(message).replaceAll(JSON.stringify(said), JSON.stringify(report))));
+  });
+  await openProject(page, "ovra-tasks-needs-wrap-");
+  await startInFolder(page, "Background measure");
+  await page.setViewportSize({ width: 720, height: 800 });
+  const task = page.getByRole("main", { name: "Task" });
+  const card = task.getByTestId("needs-card");
+  await expect(card.getByTestId("needs-option")).toHaveCount(2);
+  const at = await card.evaluate((el) => {
+    const edge = el.getBoundingClientRect().right;
+    const log = el.closest("[data-testid=transcript]") as HTMLElement;
+    return {
+      out: [...el.querySelectorAll("button, input")].filter((b) => b.getBoundingClientRect().right > edge + 1).length,
+      sideways: log.scrollWidth - log.clientWidth,
+      // The long option takes a second line; the short one keeps one.
+      taller:
+        (el.querySelectorAll("[data-testid=needs-option]")[1] as HTMLElement).getBoundingClientRect().height -
+        (el.querySelector("[data-testid=needs-option]") as HTMLElement).getBoundingClientRect().height,
+    };
+  });
+  expect(at.out).toBe(0);
+  expect(at.sideways).toBe(0);
+  expect(at.taller).toBeGreaterThan(4);
+});

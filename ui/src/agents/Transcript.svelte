@@ -74,8 +74,9 @@ import { ideResult, shotIds } from "./tool-results";
  * `onlink`: a link the person clicked in what the agent said.
  * `tail`: what follows the last answer, such as its items to start as tasks.
  * `onanswer`, `onstartitems`: what the last answer's report sections offer (Answer in reply,
- *   Start as tasks); `onsendanswers`: the answers written on any answer's Needs you cards that still
- *   wait. Left out, they offer nothing.
+ *   Start as tasks); `onsendanswers`: the answers written on the latest answer's Needs you cards that
+ *   still wait. Left out, they offer nothing. An earlier answer's Needs you, and every one once
+ *   `settled` (a part its lead stopped), folds read only: the agent asks again if it still needs it.
  * `bursts`: every run of steps between two messages folds into one line (the task sheet).
  * `live`: what a working session does now shows at the end; the task sheet shows it above its composer instead.
  * `shot`: a screenshot the agent took, by its id, as a `data:` URL; given, each one shows under its step.
@@ -104,6 +105,7 @@ let {
   onanswer,
   onsendanswers,
   onstartitems,
+  settled = false,
   bursts = false,
   live = true,
   shot,
@@ -135,6 +137,8 @@ let {
   /** Sends the answers written on an answer's Needs you cards, as the person's message. */
   onsendanswers?: (text: string) => void;
   onstartitems?: () => void;
+  /** No Needs you of this conversation waits for the person any more. */
+  settled?: boolean;
   bursts?: boolean;
   live?: boolean;
   shot?: (id: number) => Promise<string>;
@@ -532,6 +536,15 @@ const lastAnswer = $derived.by(() => {
   return null;
 });
 
+/** The agent's latest answer, even with the person's card answers after it: the one whose Needs you may still wait. */
+const latestAnswer = $derived.by(() => {
+  for (let n = messages.length - 1; n >= 0; n--) {
+    const m = messages[n];
+    if (m?.kind === "assistant_text" && !m.parent) return m;
+  }
+  return null;
+});
+
 /** Every passage the person's messages quoted, with what they said to it: Needs you cards show these as answered. */
 /** A reply to `quote`; `whole` (the answer's own Markdown) goes too when the agent may no longer have it. */
 function replyTo(quote: string, whole = quote): void {
@@ -887,6 +900,7 @@ const PICK_CHARS = 60;
             {answered}
             asks={sub ? [] : asks}
             onsend={sub ? undefined : onsendanswers}
+            settled={settled || message !== latestAnswer}
             onreply={sub || !onreply ? undefined : replyTo}
           />
           {#if !sub}

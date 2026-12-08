@@ -24,8 +24,15 @@ let {
   answered = [],
   onsend,
   onreply,
+  settled = false,
 }: {
   report: Report;
+  /**
+   * Its Needs you no longer waits for the person: a later answer came, or
+   * the part ended and its lead goes on. The questions fold under "Asked",
+   * read only, without the warm colour.
+   */
+  settled?: boolean;
   /** What the person's later messages quoted and said: Needs you cards they answer show as answered. */
   answered?: QuotedAnswer[];
   /** Sends the answers written on the Needs you cards that still wait. */
@@ -41,6 +48,8 @@ let {
 const READY = /^ready to start$/i;
 /** A Needs you list as cards; none for one question in prose. */
 const cardsOf = (section: Section) => (section.needs ? needsItems(section.text) : []);
+/** A Needs you that still waits for the person. */
+const waits = (section: Section | undefined) => !!section?.needs && !settled;
 /** With status chips the result is its first paragraph; the rest waits under Details. */
 const parts = $derived(report.status.length > 0 ? introParts(report.intro) : null);
 const STATUS_ICON: Record<Exclude<StatusItem["kind"], "note">, "check" | "close" | "clock"> = {
@@ -50,7 +59,7 @@ const STATUS_ICON: Record<Exclude<StatusItem["kind"], "note">, "check" | "close"
 };
 /** The press a section offers, if any. */
 function actionOf(section: Section): { label: string; run: () => void; testid: string } | null {
-  if (section.needs && onanswer && cardsOf(section).length === 0)
+  if (waits(section) && onanswer && cardsOf(section).length === 0)
     return { label: "Answer in reply", run: onanswer, testid: "report-answer" };
   if (READY.test(section.title) && onstart) return { label: "Start as tasks", run: onstart, testid: "report-start" };
   return null;
@@ -63,7 +72,8 @@ function actionOf(section: Section): { label: string; run: () => void; testid: s
  * almost every section").
  */
 const REFERENCE = /^(all\b|details$|reference|appendix|sources$)/i;
-const foldsByDefault = (section: Section | undefined) => !section?.needs && REFERENCE.test(section?.title ?? "");
+const foldsByDefault = (section: Section | undefined) =>
+  !waits(section) && (!!section?.needs || REFERENCE.test(section?.title ?? ""));
 /** Sections the person opened, and the open ones they closed, by place. */
 const toggled = new SvelteSet<number>();
 const isOpen = (n: number) => !foldsByDefault(report.sections[n]) !== toggled.has(n);
@@ -96,15 +106,15 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
   {@html renderChatKept(report.intro)}
 {/if}
 {#snippet row(section: Section)}
-  {#if section.needs}<span class="dot" aria-hidden="true"></span>{/if}
-  <span class="title">{plainChat(section.title)}</span>
+  {#if waits(section)}<span class="dot" aria-hidden="true"></span>{/if}
+  <span class="title">{section.needs && settled ? "Asked" : plainChat(section.title)}</span>
   {#if section.line}<span class="line">{plainChat(section.line)}</span>{/if}
 {/snippet}
 
 {#if report.sections.length > 0}<div class="sections" data-testid="report-sections">
   {#each report.sections as section, n (n)}
     {@const action = actionOf(section)}
-    <section class="section" class:needs={section.needs}>
+    <section class="section" class:needs={waits(section)}>
       <div class="head-row">
         <h5 class="head">
           {#if section.body}
@@ -141,7 +151,12 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
           }}
         >
           {#if cardsOf(section).length > 0}
-            <NeedsCards items={cardsOf(section)} {answered} {onsend} {onreply} />
+            <NeedsCards
+              items={cardsOf(section)}
+              {answered}
+              onsend={settled ? undefined : onsend}
+              onreply={settled ? undefined : onreply}
+            />
           {:else}
             {@html renderChatKept(section.body)}
           {/if}

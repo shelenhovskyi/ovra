@@ -1072,3 +1072,28 @@ it("shows reactions as chips under both sides, picks one from React and takes th
   document.querySelector<HTMLButtonElement>("[data-testid=react-picker] [aria-label=Done]")?.click();
   expect(onreact).toHaveBeenLastCalledWith(answer, "✅", true);
 });
+
+it("lets only the latest answer's Needs you wait; an earlier one folds read only", () => {
+  const ask = (q: string) => `Measured.\n\n## Needs you\n- ${q}\n  - Yes (recommended)\n  - No`;
+  const messages: AgentMessage[] = [
+    { kind: "assistant_text", text: ask("Ship option 2?") },
+    { kind: "user_text", text: "> Ship option 2?\n\nYes", from: "person" },
+    { kind: "assistant_text", text: ask("Also Firebase 13?") },
+    // The person's messages after it keep it the latest answer.
+    { kind: "user_text", text: "Something else first.", from: "person" },
+  ];
+  const props = $state({ messages, onsendanswers: vi.fn(), settled: false });
+  app = mount(Transcript, { target: document.body, props });
+  flushSync();
+  const heads = () =>
+    [...document.querySelectorAll("[data-testid=report-sections] h5")].map((h) =>
+      h.textContent?.replace(/\s+/g, " ").trim(),
+    );
+  expect(heads()).toEqual(["Asked 1 question", "Needs you 1 question"]);
+  expect(document.querySelectorAll("[data-testid=needs-option]")).toHaveLength(2);
+  // A part its lead stopped: nothing waits for the person.
+  props.settled = true;
+  flushSync();
+  expect(heads()).toEqual(["Asked 1 question", "Asked 1 question"]);
+  expect(document.querySelector("[data-testid=needs-option]")).toBeNull();
+});

@@ -153,7 +153,7 @@ const next = $derived(open.find((item) => draftOf(item) === null && editing !== 
               {#each item.options as option (option.label)}
                 <button
                   type="button"
-                  class="btn"
+                  class="btn wrap"
                   class:quiet={!option.recommended}
                   title={option.recommended ? "Suggested" : undefined}
                   data-testid="needs-option"
@@ -279,6 +279,10 @@ const next = $derived(open.find((item) => draftOf(item) === null && editing !== 
     display: flex;
     flex-wrap: wrap;
     gap: var(--btn-gap);
+  }
+  /* A long option takes more lines inside the card, never runs past its edge. */
+  .buttons > .btn {
+    max-width: 100%;
   }
   .answer-row {
     display: flex;

@@ -30,6 +30,7 @@ let {
   onsend,
   onreply,
   asks = [],
+  settled = false,
 }: {
   text: string;
   streaming?: boolean;
@@ -46,6 +47,8 @@ let {
   onreply?: (quote: string) => void;
   /** What the agent asked on Ovra's own cards: its report's Needs you leaves them out (`reportSections`). */
   asks?: readonly string[];
+  /** Its report's Needs you no longer waits for the person (`ReportSections`). */
+  settled?: boolean;
 } = $props();
 
 /** The streamed text as last rendered, and when and how long that took. */
@@ -109,7 +112,7 @@ function onclick(event: MouseEvent): void {
   }}
 >
   {#if report}
-    <ReportSections {report} {onanswer} {onstart} {answered} {onsend} {onreply} />
+    <ReportSections {report} {onanswer} {onstart} {answered} {onsend} {onreply} {settled} />
   {:else}
     <!-- Safe: renderChat escapes raw HTML and keeps only an allowlist of tags and attributes. -->
     {@html html}

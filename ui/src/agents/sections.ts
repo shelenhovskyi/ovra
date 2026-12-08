@@ -145,7 +145,9 @@ function lineOf(body: string, noun: string): { line: string; body: string } {
     .map((l) => l.trim())
     .join(" ");
   if (first !== "" && first.length <= LINE_CHARS) return { line: first, body: lines.slice(end).join("\n").trim() };
-  const items = lines.filter((l) => ITEM.test(l)).length;
+  // Top-level items only: a sub-point (a decision's options) is part of its item.
+  const indents = lines.filter((l) => ITEM.test(l)).map((l) => l.length - l.trimStart().length);
+  const items = indents.filter((n) => n === Math.min(...indents)).length;
   // A table's rows, without its head and the line under it.
   const rows = Math.max(0, lines.filter((l) => ROW.test(l)).length - 2);
   const count =
