@@ -156,6 +156,24 @@ function idleLabel(min: number): string {
   .seg .on {
     background: var(--s3);
   }
+  /* A field as in the other panes: a grey capsule, no browser border. */
+  input[type="number"] {
+    box-sizing: border-box;
+    width: 72px;
+    height: var(--ctl);
+    padding: 0 var(--sp-3);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+    background: var(--s3);
+    border: 0;
+    border-radius: var(--r-control);
+  }
+  @media (forced-colors: active) {
+    input[type="number"] {
+      border: 1px solid ButtonText;
+    }
+  }
   .error {
     margin: 0;
     color: var(--danger);
