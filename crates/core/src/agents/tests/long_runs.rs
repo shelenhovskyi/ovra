@@ -1068,3 +1068,36 @@ async fn a_long_build_waits_for_a_build_place_as_a_shell_call_would() {
     assert!(started(&fx).is_empty());
     assert!(sessions(&fx.core).await[0].background.is_empty());
 }
+
+#[tokio::test]
+async fn a_profiled_build_waits_by_its_own_command() {
+    let fx = fx(false).await;
+    one_build(&fx.core).await;
+    assert_eq!(other_build(&fx.core, "a").await, Ok(()));
+    let mut rx = fx.core.subscribe();
+    let call = {
+        let core = fx.core.clone();
+        tokio::spawn(async move {
+            core.profile_run(&caller(), "npm test && cargo build", "Profile the tests")
+                .await
+        })
+    };
+    let id = loop {
+        if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+            Core::next_event(&mut rx).await
+        {
+            break r.id.0;
+        }
+    };
+    ok(
+        &fx.core,
+        json!({"method": "permissions.answer", "params": {"id": id, "decision": "allow"}}),
+    )
+    .await;
+    let waits = call
+        .await
+        .unwrap_or_else(|e| panic!("{e}"))
+        .err()
+        .unwrap_or_else(|| panic!("the build ran"));
+    assert!(waits.message.contains("a build place"), "{}", waits.message);
+}

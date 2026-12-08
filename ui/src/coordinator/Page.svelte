@@ -944,7 +944,7 @@ export function focus(): void {
                 <span class="visually-hidden">{"You: "}</span><SentText text={entry.text} onquote={showQuote} /><MessageBar
                   {sourceOf}
                   onreply={() => replyTo(plainChat(entry.text), entry.text)}
-                  onedit={() => (editing = entry.id)}
+                  onedit={fresh.fresh && entry.id < fresh.fresh.id ? undefined : () => (editing = entry.id)}
                 /><SentAt at={entry.at_ms} end edited={entry.edited} />
               </li>
               {#if entry.reactions?.length}<li class="reacted">

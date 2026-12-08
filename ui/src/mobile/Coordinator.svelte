@@ -137,8 +137,10 @@ let picking = $state<number | null>(null);
         </li>
       {:else if entry.kind === "you"}
         <li class="you">
-          <!-- A long press on the person's own words edits them (docs/specs/edit-message.md). -->
-          <span {@attach (el) => longPress(el, () => (editing = entry.id))}>{entry.text}</span
+          <!-- A long press on the person's own words edits them (docs/specs/edit-message.md); what was attached
+               at the computer is edited there. -->
+          <span {@attach (el) => (entry.context?.length ? undefined : longPress(el, () => (editing = entry.id)))}
+            >{entry.text}</span
           >{#if entry.edited}<span class="edited">edited</span>{/if}
           <PhoneReact reactions={entry.reactions ?? []} agent="Coordinator" mine />
         </li>
