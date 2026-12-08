@@ -645,6 +645,11 @@ async function addPaths(get: () => Promise<string[]>): Promise<void> {
  * board): sends its files to `session` as a message of their own, queued
  * behind a running turn, and empties the box's chips.
  */
+/** Whether the box holds files to send with its words. */
+export function hasFiles(): boolean {
+  return drafts.items(target).length > 0;
+}
+
 /** Sends `text` with the box's files to `session` as a message, when it holds files (`sendAnswerFiles`). */
 export function sendWithFiles(session: string, text: string): Promise<boolean> {
   return sendAnswerFiles(transport, target, session, text);

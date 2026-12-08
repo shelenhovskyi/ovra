@@ -443,8 +443,11 @@ export function entries(messages: AgentMessage[]): Entry[] {
       const id = card[1] ?? "";
       const question = asked.get(id);
       said.add(id);
+      // An answer that only points at the person's message: that message shows it.
+      if ((card[2] ?? "").trim() === ANSWER_IN_MESSAGE) continue;
       out.push({
         kind: "answer",
+        // Display only: Ovra writes `&lt;` for each tag opener it escapes (`provenance::escaped`).
         text: (card[2] ?? "").replaceAll("&lt;", "<").trim(),
         question: question?.text ?? null,
         asker: question?.asker ?? null,

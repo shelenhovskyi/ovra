@@ -649,8 +649,15 @@ fn answer_said(
         // the report's other questions still wait ([`settle_from_report`]).
         // Counted before the send, which may start the lead's turn at once.
         let lead = asker == seat.task.coordinator;
+        // An answer that points at the person's message with files: that message follows, and it is
+        // this card's answer too.
+        let messages = if text.trim() == ANSWER_IN_MESSAGE {
+            2
+        } else {
+            1
+        };
         if lead {
-            by_card(core, &seat.task.id, question, true);
+            by_card(core, &seat.task.id, question, messages);
         }
         // The board's answer, held above, goes with these words.
         let sent = agents::send(
@@ -659,15 +666,20 @@ fn answer_said(
             vec![(words, MessageFrom::Person)],
         );
         if lead && sent.is_err() {
-            by_card(core, &seat.task.id, question, false);
+            by_card(core, &seat.task.id, question, -messages);
         }
     }
     Ok(entry)
 }
 
-/// Counts (`sent`) or takes back the person's answer to `question` on a
-/// card of the lead's report on `task`, sent to the lead as their words.
-fn by_card(core: &Core, task: &TaskId, question: &EntryId, sent: bool) {
+/// The person's answer on a card that says it is in their message with
+/// files, which the window sends right after it (`ANSWER_IN_MESSAGE` in
+/// ui/src/agents/context.svelte.ts).
+const ANSWER_IN_MESSAGE: &str = "My answer, with the files it names, is in my message.";
+
+/// Counts (`messages` > 0) or takes back the person's messages to the lead
+/// that answer `question` on a card of its report on `task`.
+fn by_card(core: &Core, task: &TaskId, question: &EntryId, messages: isize) {
     let state = core.orchestration_state();
     if let Some(r) = state
         .lock()
@@ -675,12 +687,10 @@ fn by_card(core: &Core, task: &TaskId, question: &EntryId, sent: bool) {
         .get_mut(task)
         .and_then(|b| b.from_report.as_mut())
     {
-        if sent {
+        if messages > 0 {
             r.questions.retain(|q| q != question);
-            r.by_card += 1;
-        } else {
-            r.by_card = r.by_card.saturating_sub(1);
         }
+        r.by_card = r.by_card.saturating_add_signed(messages);
     }
 }
 

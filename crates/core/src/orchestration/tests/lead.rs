@@ -1205,6 +1205,52 @@ async fn an_answer_on_one_card_leaves_the_report_s_other_questions_waiting() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_answer_with_files_on_one_card_leaves_the_report_s_other_questions_waiting() {
+    let (core, _) = core_with(vec![(
+        vec!["paywall"],
+        vec![
+            vec![Step::Say(
+                "Fixed.\n\n## Needs you\n- Which files go in the commit?\n- Commit it?\n\n## Status\ndone: fixed it",
+            )],
+            vec![Step::Say("Noted.")],
+            vec![Step::Say("Noted again.")],
+        ],
+    )])
+    .await;
+    let mut rx = core.subscribe();
+    let lead = start(&core, "Fix the paywall").await;
+    next_report(&mut rx).await;
+    let asked = crate::orchestration::board::open_questions(&core, &ProjectId("p1".into()));
+    let first = asked.first().unwrap_or_else(|| panic!("no question"));
+    // The window answers on the board first, then sends the person's message with its files.
+    ok(
+        &core,
+        json!({"method": "board.answer", "params": {"task": first.task.0, "question": first.id.0,
+            "text": "My answer, with the files it names, is in my message."}}),
+    )
+    .await;
+    ok(
+        &core,
+        json!({"method": "agents.queue", "params": {"session": lead.0, "text": "These two", "context": []}}),
+    )
+    .await;
+    // The lead takes the answer, then the message with its files, a turn each.
+    let mut idle = 0;
+    while idle < 2 {
+        match Core::next_event(&mut rx).await {
+            Some(Event::Agents(AgentsEvent::Status {
+                session,
+                status: AgentStatus::Idle,
+                ..
+            })) if session == lead => idle += 1,
+            Some(_) => {}
+            None => panic!("core closed"),
+        }
+    }
+    assert_eq!(open_asks(&core), ["Commit it?"]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_task_still_working_after_the_check_in_hours_is_asked_about_once() {
     let (core, _) = core_with(vec![(
         vec!["Slow"],
