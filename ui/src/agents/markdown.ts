@@ -109,15 +109,20 @@ export function renderChat(text: string): string {
     htmlExtensions: [gfmHtml()],
   });
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
-  for (const img of doc.body.querySelectorAll("img")) {
-    const alt = img.getAttribute("alt") ?? "";
-    img.replaceWith(alt ? `[${alt}]` : "");
+  // Each pass looks only where micromark wrote its tag: most texts are plain
+  // paragraphs, and every lookup walks the whole text (half of what drawing a
+  // task's answers took).
+  if (html.includes("<img")) {
+    for (const img of doc.body.querySelectorAll("img")) {
+      const alt = img.getAttribute("alt") ?? "";
+      img.replaceWith(alt ? `[${alt}]` : "");
+    }
   }
   clean(doc.body);
-  nestHeadings(doc.body);
-  fileChips(doc.body);
-  frameTables(doc.body);
-  frameCodeBlocks(doc.body);
+  if (/<h[1-6]/.test(html)) nestHeadings(doc.body);
+  if (html.includes("<code")) fileChips(doc.body);
+  if (html.includes("<table")) frameTables(doc.body);
+  if (html.includes("<pre")) frameCodeBlocks(doc.body);
   return doc.body.innerHTML;
 }
 

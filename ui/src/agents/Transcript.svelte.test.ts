@@ -386,25 +386,37 @@ it("opens a long conversation at its last 60 entries and draws older ones on req
   expect(texts()[0]).toBe("Other 40");
 });
 
-it("drops the oldest drawn entries while it follows the end, never while the person reads up", () => {
-  const said = (from: number, n: number): AgentMessage[] =>
-    Array.from({ length: n }, (_, i) => ({ kind: "assistant_text", text: `Message ${from + i}` }) as AgentMessage);
-  const props = $state<{ messages: AgentMessage[] }>({ messages: said(0, 100) });
+/** `n` answers of the agent, all alike: Markdown renders one text once, and the test is about how many are drawn. */
+const said = (n: number): AgentMessage[] =>
+  Array.from({ length: n }, () => ({ kind: "assistant_text", text: "Done." }) as AgentMessage);
+/** Where each drawn answer is in the conversation. */
+const drawnAt = () =>
+  [...document.querySelectorAll<HTMLElement>("li.assistant_text[data-copy-message]")].map((li) =>
+    Number(li.dataset.copyMessage),
+  );
+
+// Each of these two draws over 120 answers, the least that shows the cap: one test drew them all
+// twice over and went past its 1 s limit when the machine was busy.
+it("drops the oldest drawn entries while it follows the end", () => {
+  const props = $state<{ messages: AgentMessage[] }>({ messages: said(100) });
   app = mount(Transcript, { target: document.body, props });
   flushSync();
-  const texts = () =>
-    [...document.querySelectorAll("li.assistant_text [data-testid=agent-text]")].map((p) => p.textContent?.trim());
-  expect(texts()[0]).toBe("Message 40");
+  expect(drawnAt()[0]).toBe(40);
   // Up to 120 drawn, new ones join below; one more and only the last 60 stay.
-  props.messages = [...props.messages, ...said(100, 60)];
+  props.messages = [...props.messages, ...said(60)];
   flushSync();
-  expect(texts()).toHaveLength(120);
-  props.messages = [...props.messages, ...said(160, 1)];
+  expect(drawnAt()).toHaveLength(120);
+  props.messages = [...props.messages, ...said(1)];
   flushSync();
-  expect(texts()).toHaveLength(60);
-  expect(texts()[0]).toBe("Message 101");
+  expect(drawnAt()).toHaveLength(60);
+  expect(drawnAt()[0]).toBe(101);
   expect(document.querySelector("[data-testid=show-earlier]")).not.toBeNull();
-  // Scrolled up to read: nothing goes from under the person.
+});
+
+it("never drops drawn entries while the person reads up", () => {
+  const props = $state<{ messages: AgentMessage[] }>({ messages: said(100) });
+  app = mount(Transcript, { target: document.body, props });
+  flushSync();
   const log = document.querySelector<HTMLElement>("[role=log]");
   if (!log) throw new Error("no log");
   Object.defineProperty(log, "scrollHeight", { value: 1000 });
@@ -412,10 +424,11 @@ it("drops the oldest drawn entries while it follows the end, never while the per
   log.scrollTop = 500;
   log.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
   log.dispatchEvent(new Event("scroll"));
-  props.messages = [...props.messages, ...said(161, 80)];
+  // Past the 120 that would drop the oldest while following.
+  props.messages = [...props.messages, ...said(61)];
   flushSync();
-  expect(texts()).toHaveLength(140);
-  expect(texts()[0]).toBe("Message 101");
+  expect(drawnAt()).toHaveLength(121);
+  expect(drawnAt()[0]).toBe(40);
 });
 
 it("follows the end on a new state, not on each new status object of the same state", () => {
