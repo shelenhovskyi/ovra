@@ -6,7 +6,9 @@
 //! thread decoding and the screen a frame or two behind each tap. A
 //! stream sends a JPEG (a fifth of that) as soon as the screen changes,
 //! and the tab takes the latest when it is ready for one, so no frame
-//! waits in a queue.
+//! waits in a queue. Where the screen can be read straight from
+//! SimulatorKit (`fb.rs`) that comes first: AXe sent 10-12 new frames a
+//! second during a swipe, that path 54-71.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -20,6 +22,8 @@ use ovra_core::protocol::simulator::{DeviceId, SimFrame, SimImage};
 use tokio::io::AsyncReadExt as _;
 use tokio::process::{Child, ChildStdout, Command};
 use tokio::sync::watch;
+
+use crate::fb;
 
 /// The most frames a second AXe is asked for (an upper limit to it).
 pub(crate) const FPS: &str = "30";
@@ -59,8 +63,10 @@ struct Stream {
     started: Instant,
     /// When AXe last sent a frame, the same picture again included.
     heard: Mutex<Instant>,
-    /// Set when its process ended or is to end.
+    /// Set when its process (or grab) ended or is to end.
     ended: Arc<AtomicBool>,
+    /// Read straight from SimulatorKit rather than from AXe.
+    direct: bool,
 }
 
 #[derive(Debug, Default)]
@@ -68,6 +74,9 @@ struct Slot {
     stream: Option<Arc<Stream>>,
     /// When a stream last ended without sending a frame.
     failed: Option<Instant>,
+    /// A grab straight from SimulatorKit ended without a frame: AXe
+    /// streams this device until it is forgotten.
+    axe_only: bool,
 }
 
 /// One stream per device, started by the first frame asked for.
@@ -76,6 +85,7 @@ pub(crate) struct Streams {
     slots: Mutex<HashMap<DeviceId, Slot>>,
     /// A stream silent this long is ended ([`SILENT`]).
     silent: Duration,
+    grabber: fb::Grabber,
 }
 
 impl Default for Streams {
@@ -89,15 +99,22 @@ impl Streams {
         Self {
             slots: Mutex::default(),
             silent,
+            grabber: fb::Grabber::default(),
         }
     }
 
-    /// A frame of `device` newer than `after` from `axe`'s stream, waiting
-    /// up to [`WAIT`] for one; the latest again when none came. `None`
-    /// when there is no stream or it has sent nothing yet.
+    #[cfg(test)]
+    pub(crate) fn grabber(&self) -> &fb::Grabber {
+        &self.grabber
+    }
+
+    /// A frame of `device` newer than `after`, straight from SimulatorKit
+    /// or from `axe`'s stream, waiting up to [`WAIT`] for one; the latest
+    /// again when none came. `None` when there is no stream or it has sent
+    /// nothing yet.
     pub(crate) async fn frame(
         &self,
-        axe: &Path,
+        axe: Option<&Path>,
         device: &DeviceId,
         after: u64,
     ) -> Option<SimFrame> {
@@ -158,7 +175,7 @@ impl Streams {
     }
 
     /// The device's running stream, started when there is none.
-    fn stream(&self, axe: &Path, device: &DeviceId) -> Option<Arc<Stream>> {
+    fn stream(&self, axe: Option<&Path>, device: &DeviceId) -> Option<Arc<Stream>> {
         let mut slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
         let slot = slots.entry(device.clone()).or_default();
         if let Some(stream) = &slot.stream {
@@ -166,14 +183,25 @@ impl Streams {
                 return Some(stream.clone());
             }
             if stream.latest.borrow().is_none() {
-                slot.failed = Some(Instant::now());
+                if stream.direct {
+                    slot.axe_only = true;
+                } else {
+                    slot.failed = Some(Instant::now());
+                }
             }
             slot.stream = None;
+        }
+        if !slot.axe_only
+            && let Some(grab) = self.grabber.start(device)
+        {
+            let stream = start_direct(grab);
+            slot.stream = Some(stream.clone());
+            return Some(stream);
         }
         if slot.failed.is_some_and(|at| at.elapsed() < RETRY_AFTER) {
             return None;
         }
-        let stream = start(axe, device, self.silent)?;
+        let stream = start(axe?, device, self.silent)?;
         slot.stream = Some(stream.clone());
         Some(stream)
     }
@@ -228,6 +256,7 @@ fn start(axe: &Path, device: &DeviceId, silent: Duration) -> Option<Arc<Stream>>
         started: Instant::now(),
         heard: Mutex::new(Instant::now()),
         ended: Arc::new(AtomicBool::new(false)),
+        direct: false,
     });
     tokio::spawn(read(out, stream.clone()));
     tokio::spawn(watch_idle(child, stream.clone(), silent));
@@ -247,6 +276,68 @@ pub(crate) fn args(device: &DeviceId) -> Vec<String> {
     ]
     .map(String::from)
     .to_vec()
+}
+
+/// A stream from a grab straight from SimulatorKit; its `stop` is the
+/// stream's end, so forgetting the stream ends the grab.
+fn start_direct(grab: fb::Grab) -> Arc<Stream> {
+    let stream = Arc::new(Stream {
+        latest: watch::Sender::new(None),
+        asked: Mutex::new(Instant::now()),
+        started: Instant::now(),
+        heard: Mutex::new(Instant::now()),
+        ended: grab.stop,
+        direct: true,
+    });
+    tokio::spawn(take(grab.jpegs, stream.clone()));
+    tokio::spawn(watch_direct(stream.clone()));
+    stream
+}
+
+/// Takes a grab's frames until it ends.
+async fn take(mut jpegs: fb::Jpegs, stream: Arc<Stream>) {
+    let mut seq = 0;
+    while jpegs.changed().await.is_ok() {
+        let jpeg = jpegs.borrow_and_update().clone();
+        if let Some(jpeg) = jpeg {
+            publish(&stream, &mut seq, &jpeg);
+        }
+    }
+    stream.ended.store(true, Ordering::Relaxed);
+    // Wakes the calls waiting for a frame: none comes.
+    stream.latest.send_modify(|_| ());
+}
+
+/// Ends a grab once no frame is asked for (a still screen sends none, so
+/// it is never silent).
+async fn watch_direct(stream: Arc<Stream>) {
+    while !stream.ended.load(Ordering::Relaxed) {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let idle = stream
+            .asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .elapsed()
+            >= IDLE;
+        if idle {
+            stream.ended.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Hands `jpeg` to the calls waiting for a frame as the next one; one
+/// whose size does not read is skipped.
+fn publish(stream: &Stream, seq: &mut u64, jpeg: &[u8]) {
+    let Some((width, height)) = jpeg_size(jpeg) else {
+        return;
+    };
+    *seq += 1;
+    stream.latest.send_replace(Some(Arc::new(Frame {
+        image: base64::engine::general_purpose::STANDARD.encode(jpeg),
+        width,
+        height,
+        seq: *seq,
+    })));
 }
 
 /// Reads frames until the stream ends or one does not read as a frame.
@@ -272,19 +363,8 @@ async fn read(mut out: ChildStdout, stream: Arc<Stream>) {
         if jpeg == last {
             continue;
         }
-        // A frame whose size does not read is skipped, the stream goes on.
-        let Some((width, height)) = jpeg_size(&jpeg) else {
-            continue;
-        };
-        seq += 1;
-        let image = base64::engine::general_purpose::STANDARD.encode(&jpeg);
+        publish(&stream, &mut seq, &jpeg);
         last = jpeg;
-        stream.latest.send_replace(Some(Arc::new(Frame {
-            image,
-            width,
-            height,
-            seq,
-        })));
     }
     stream.ended.store(true, Ordering::Relaxed);
     // Wakes the calls waiting for a frame: none comes.

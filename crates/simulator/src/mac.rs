@@ -1,5 +1,5 @@
 //! Objective-C plumbing the SimulatorKit paths share (touches in
-//! `hid_mac.rs`): private classes are looked up by
+//! `hid_mac.rs`, frames in `fb_mac.rs`): private classes are looked up by
 //! name at run time and every private message is sent only to an object
 //! that says it answers it, so an Xcode that renamed one finds nothing
 //! instead of raising an exception that would end Ovra.

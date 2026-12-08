@@ -53,6 +53,9 @@ exceptions = [
   { allow = ["BlueOak-1.0.0"], crate = "minicbor-serde" },
   { allow = ["Unicode-DFS-2016"], crate = "unicode_names2" },
   { allow = ["Unicode-DFS-2016"], crate = "ruff_unicode_names2" },
+  # The simulator's JPEG frames: parts derive from libjpeg, under the
+  # permissive IJG licence (crates/simulator/src/fb.rs).
+  { allow = ["IJG"], crate = "jpeg-encoder" },
 ]
 [licenses.private]
 ignore = true

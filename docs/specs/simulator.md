@@ -43,7 +43,15 @@ version.
 - `simulator.boot {device, project?}` -> ok (with `project`, its agents may
   use it); `simulator.shutdown {device}` -> ok (nobody's after).
 - `simulator.frame {device, after}` -> `simulator.frame {image, mime,
-  width, height, seq}` (`image` base64; pixels). With AXe the frames come
+  width, height, seq}` (`image` base64; pixels). On a Mac the frames come
+  first straight from the screen surface Simulator.app draws
+  (SimulatorKit `SimDevice.io.ioPorts`, the descriptor with a
+  `framebufferSurface`; `crates/simulator/src/fb_mac.rs`), read when its
+  IOSurface seed moves (polled every 8 ms), halved and sent as JPEG
+  quality 70: 54-71 frames a second during a swipe and ~60 KiB each,
+  where AXe gave 10-12 new frames of ~190 KiB (2026-12-08); a still
+  screen sends none. When that grab ends without a frame (another Xcode,
+  no such surface), AXe streams that device until it shuts down. With AXe the frames come
   from one `axe stream-video --format raw --fps 30` per shown device
   (JPEGs as the screen changes), kept while frames are asked for and
   stopped 3 s after the last ask; the call answers the first frame newer

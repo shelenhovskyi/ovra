@@ -1296,15 +1296,15 @@ async fn a_stream_answers_the_frame_after_the_one_shown() {
     std::fs::set_permissions(&axe, std::fs::Permissions::from_mode(0o755))
         .unwrap_or_else(|e| panic!("{e}"));
     let streams = super::stream::Streams::default();
-    let first = streams.frame(&axe, &id(), 0).await;
+    let first = streams.frame(Some(&axe), &id(), 0).await;
     let first = first.unwrap_or_else(|| panic!("no frame"));
     assert_eq!(first.mime, SimImage::Jpeg);
     assert!(first.seq >= 1);
-    let second = streams.frame(&axe, &id(), 1).await;
+    let second = streams.frame(Some(&axe), &id(), 1).await;
     let second = second.unwrap_or_else(|| panic!("no second frame"));
     assert_eq!((second.seq, second.width, second.height), (2, 10, 20));
     // The same picture again is no new frame: the wait ends with this one.
-    let still = streams.frame(&axe, &id(), 2).await.map(|f| f.seq);
+    let still = streams.frame(Some(&axe), &id(), 2).await.map(|f| f.seq);
     assert_eq!(still, Some(2));
     assert_eq!(
         std::fs::read_to_string(&args)
@@ -1334,8 +1334,8 @@ async fn a_stream_that_sends_nothing_is_not_started_again() {
     std::fs::set_permissions(&axe, std::fs::Permissions::from_mode(0o755))
         .unwrap_or_else(|e| panic!("{e}"));
     let streams = super::stream::Streams::default();
-    assert!(streams.frame(&axe, &id(), 0).await.is_none());
-    assert!(streams.frame(&axe, &id(), 0).await.is_none());
+    assert!(streams.frame(Some(&axe), &id(), 0).await.is_none());
+    assert!(streams.frame(Some(&axe), &id(), 0).await.is_none());
     assert_eq!(
         std::fs::read_to_string(&count)
             .ok()
@@ -1476,12 +1476,12 @@ async fn a_silent_stream_is_ended_and_started_again() {
             .lines()
             .count()
     };
-    assert!(streams.frame(&axe, &id(), 0).await.is_some());
+    assert!(streams.frame(Some(&axe), &id(), 0).await.is_some());
     let deadline = Instant::now() + Duration::from_secs(2);
     while started() < 2 && Instant::now() < deadline {
         // Each ask after the first frame waits for a newer one, then the
         // stream is found ended and a new one starts.
-        let _ = streams.frame(&axe, &id(), 1).await;
+        let _ = streams.frame(Some(&axe), &id(), 1).await;
     }
     assert_eq!(started(), 2);
     streams.forget(&id());
@@ -1508,7 +1508,7 @@ async fn a_stream_tells_whether_the_screen_changed_since() {
         .unwrap_or_else(|e| panic!("{e}"));
     let streams = super::stream::Streams::default();
     assert!(streams.frames(&id()).is_none(), "no stream yet");
-    assert!(streams.frame(&axe, &id(), 0).await.is_some());
+    assert!(streams.frame(Some(&axe), &id(), 0).await.is_some());
     let seen = streams.frames(&id()).unwrap_or_else(|| panic!("no frames"));
     assert!(!seen.changed(std::time::Duration::from_millis(60)).await);
     let seen = streams.frames(&id()).unwrap_or_else(|| panic!("no frames"));
@@ -1531,5 +1531,67 @@ fn a_simulators_size_is_read_from_du() {
         std::path::Path::new(
             "/Users/a/Library/Developer/CoreSimulator/Devices/A1B2C3D4-0000-4000-8000-000000000001/data"
         )
+    );
+}
+
+/// A 4 x 2 BGRA picture halves to 2 x 1 RGB, each pixel the mean of four,
+/// and reads back as a JPEG of that size.
+#[test]
+fn a_screen_halves_to_rgb_and_a_jpeg() {
+    let row = 4 * 4 + 8; // padded rows, as IOSurfaces have
+    let mut bgra = vec![0u8; row * 2];
+    for y in 0..2 {
+        for x in 0..4 {
+            let at = y * row + x * 4;
+            // Left half blue-ish, right half red-ish.
+            let (b, r) = if x < 2 { (200, 10) } else { (10, 200) };
+            bgra[at..at + 4].copy_from_slice(&[b, 100, r, 255]);
+        }
+    }
+    let (rgb, w, h) = super::fb::half_rgb(&bgra, 4, 2, row).unwrap_or_else(|| panic!("no half"));
+    assert_eq!((w, h), (2, 1));
+    assert_eq!(rgb, [10, 100, 200, 200, 100, 10]);
+    assert_eq!(super::fb::half_rgb(&bgra, 4, 2, 8), None, "row too short");
+    assert_eq!(
+        super::fb::half_rgb(&bgra[..row], 4, 2, row),
+        None,
+        "too few bytes"
+    );
+    let jpeg = super::fb::jpeg(&rgb, w, h).unwrap_or_else(|| panic!("no jpeg"));
+    assert_eq!(super::stream::jpeg_size(&jpeg), Some((2, 1)));
+}
+
+/// Frames straight from SimulatorKit come first and need no AXe; a grab
+/// that ends without a frame leaves the device to AXe's stream.
+#[tokio::test]
+async fn frames_come_straight_from_simulatorkit_before_axe() {
+    let jpeg = |w, h| {
+        let rgb = vec![128u8; usize::from(w) * usize::from(h) * 3];
+        super::fb::jpeg(&rgb, w, h).unwrap_or_else(|| panic!("no jpeg"))
+    };
+    let streams = super::stream::Streams::default();
+    let fake = streams.grabber().fake();
+    fake.then(Some(jpeg(4, 8)));
+    let first = streams.frame(None, &id(), 0).await;
+    let first = first.unwrap_or_else(|| panic!("no frame"));
+    assert_eq!((first.width, first.height, first.seq), (4, 8, 1));
+    fake.send(jpeg(6, 8));
+    let next = streams
+        .frame(None, &id(), 1)
+        .await
+        .map(|f| (f.width, f.seq));
+    assert_eq!(next, Some((6, 2)));
+    streams.forget(&id());
+
+    // A grab with no frame: this ask gets none, later ones go to AXe
+    // (none here), and no new grab starts.
+    fake.then(None);
+    fake.then(Some(jpeg(4, 8)));
+    assert!(streams.frame(None, &id(), 0).await.is_none());
+    assert!(streams.frame(None, &id(), 0).await.is_none());
+    let started = fake.started.lock().map(|s| s.len()).unwrap_or(0);
+    assert_eq!(
+        started, 2,
+        "the grab after forget, and the one that sent nothing"
     );
 }

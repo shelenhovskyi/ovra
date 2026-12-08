@@ -6,6 +6,7 @@
 
 mod args;
 mod data;
+mod fb;
 mod hid;
 mod look;
 #[cfg(all(not(test), target_os = "macos"))]
@@ -413,7 +414,8 @@ impl Simulators for XcodeSimulators {
 
     fn frame<'a>(&'a self, device: &'a DeviceId, after: u64) -> BoxFuture<'a, Result<SimFrame>> {
         Box::pin(async move {
-            if let Some(axe) = self.working_axe().await {
+            let axe = self.working_axe().await;
+            if let Some(axe) = &axe {
                 // Before this Ovra's first helper: an earlier one's would
                 // refuse it the device.
                 let mut first = false;
@@ -426,9 +428,9 @@ impl Simulators for XcodeSimulators {
                 if !self.hid.works(device) {
                     self.warm.keep(&self.serves, axe.clone(), device);
                 }
-                if let Some(frame) = self.streams.frame(&axe, device, after).await {
-                    return Ok(frame);
-                }
+            }
+            if let Some(frame) = self.streams.frame(axe.as_deref(), device, after).await {
+                return Ok(frame);
             }
             self.screen(device).await.map(SimFrame::from)
         })
