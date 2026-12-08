@@ -222,7 +222,21 @@ impl Session {
         let ended = ended.await.expect("the driver ended");
         let session = json!({"method": "agents.transcript", "params": {"session": "s1"}});
         match call(&core, session).await {
-            Response::Agents(AgentsResponse::Transcript(t)) => (t.messages, ended),
+            // When the core got each text is no part of what these tests check.
+            Response::Agents(AgentsResponse::Transcript(t)) => (
+                t.messages
+                    .into_iter()
+                    .map(|mut m| {
+                        if let AgentMessage::UserText { at_ms, .. }
+                        | AgentMessage::AssistantText { at_ms, .. } = &mut m
+                        {
+                            *at_ms = None;
+                        }
+                        m
+                    })
+                    .collect(),
+                ended,
+            ),
             other => panic!("unexpected {other:?}"),
         }
     }

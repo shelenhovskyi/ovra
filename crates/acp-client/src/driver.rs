@@ -212,8 +212,11 @@ impl Driver {
     fn flush_text(&mut self) {
         if !self.text.is_empty() {
             let text = std::mem::take(&mut self.text);
-            self.host
-                .message(AgentMessage::AssistantText { text, parent: None });
+            self.host.message(AgentMessage::AssistantText {
+                at_ms: None,
+                text,
+                parent: None,
+            });
         }
     }
 

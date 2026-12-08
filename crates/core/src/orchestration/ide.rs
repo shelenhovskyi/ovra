@@ -606,10 +606,11 @@ fn is_text(message: &AgentMessage) -> bool {
 }
 
 /// `message` with its long text cut to [`MESSAGE_CHARS`], keeping its
-/// start and end.
+/// start and end, and without the time Ovra got it: the reader needs no
+/// clock, and each one costs tokens.
 fn shortened(message: &AgentMessage, text_only: bool) -> AgentMessage {
     use super::results::cut;
-    let mut message = message.clone();
+    let mut message = crate::agents::untimed(message.clone());
     match &mut message {
         AgentMessage::UserText { text, .. } | AgentMessage::AssistantText { text, .. } => {
             *text = cut(text, MESSAGE_CHARS);
@@ -646,6 +647,7 @@ mod tests {
     fn log() -> Vec<AgentMessage> {
         vec![
             AgentMessage::UserText {
+                at_ms: None,
                 text: "check the app".into(),
                 from: MessageFrom::Coordinator,
             },
@@ -669,6 +671,7 @@ mod tests {
                 parent: None,
             },
             AgentMessage::AssistantText {
+                at_ms: None,
                 text: "Calendar opens.".into(),
                 parent: None,
             },

@@ -70,7 +70,7 @@ async fn one_agent_changes_two_repositories_each_in_its_own_copy() {
     // Its first message says where the copy is, as Ovra's.
     let first = transcript(&f.core, &worker.session.0).await;
     assert!(
-        first.iter().any(|m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra }
+        first.iter().any(|m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra, .. }
             if text.contains("other repositories") && text.contains(&format!("- api: {}", copy.worktree)))),
         "{first:?}"
     );

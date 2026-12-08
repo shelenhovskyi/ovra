@@ -119,7 +119,10 @@ impl SessionView<'_> {
             .map(|i| i as usize)
             .filter(|i| *i < messages.len())
             .ok_or_else(|| ProtocolError::new(ErrorCode::NotFound, "the message is gone"))?;
-        let AgentMessage::AssistantText { text, parent: None } = &messages[at] else {
+        let AgentMessage::AssistantText {
+            text, parent: None, ..
+        } = &messages[at]
+        else {
             return Err(ProtocolError::new(
                 ErrorCode::BadRequest,
                 "only the agent's own text takes a reaction",
@@ -236,7 +239,7 @@ impl SessionView<'_> {
         let at = messages
             .iter()
             .rposition(|m| match m {
-                AgentMessage::UserText { text, from } => {
+                AgentMessage::UserText { text, from, .. } => {
                     matches!(from, MessageFrom::Person | MessageFrom::Coordinator)
                         && words.is_none_or(|w| text.contains(w))
                 }
@@ -328,6 +331,7 @@ mod tests {
     #[test]
     fn reactions_fold_by_counting_back() {
         let said = |t: &str| AgentMessage::AssistantText {
+            at_ms: None,
             text: t.into(),
             parent: None,
         };

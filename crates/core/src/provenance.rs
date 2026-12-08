@@ -51,6 +51,7 @@ pub(crate) fn person_sample(earlier: &[AgentMessage]) -> Option<&str> {
         AgentMessage::UserText {
             text,
             from: MessageFrom::Person,
+            ..
         } if letters(text) >= FEW_LETTERS => Some(text.as_str()),
         _ => None,
     })
@@ -280,6 +281,7 @@ mod tests {
     #[test]
     fn a_reply_to_few_words_or_notes_alone_keeps_the_persons_language() {
         let said = |text: &str| AgentMessage::UserText {
+            at_ms: None,
             text: text.to_owned(),
             from: MessageFrom::Person,
         };

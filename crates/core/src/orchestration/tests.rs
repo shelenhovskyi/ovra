@@ -225,6 +225,9 @@ async fn transcript(core: &Core, session: &str) -> Vec<AgentMessage> {
     core.sessions()
         .find(&sid(session), |s| s.transcript())
         .unwrap_or_default()
+        .into_iter()
+        .map(crate::agents::untimed)
+        .collect()
 }
 
 #[tokio::test]
@@ -823,6 +826,7 @@ async fn keep_merges_files_built_on_the_projects_version_and_leaves_real_clashes
             AgentMessage::UserText {
                 text,
                 from: MessageFrom::Ovra,
+                ..
             } if text.contains("had its work") => Some(text),
             _ => None,
         })
@@ -1065,7 +1069,7 @@ async fn a_comment_after_a_reject_continues_the_worker_with_the_lost_diff() {
         .await
         .into_iter()
         .filter_map(|m| match m {
-            AgentMessage::UserText { text, from } => Some((from, text)),
+            AgentMessage::UserText { text, from, .. } => Some((from, text)),
             _ => None,
         })
         .collect();
@@ -1647,7 +1651,7 @@ async fn messages_to_agents_say_who_wrote_them() {
         messages
             .into_iter()
             .filter_map(|m| match m {
-                AgentMessage::UserText { text, from } => {
+                AgentMessage::UserText { text, from, .. } => {
                     Some((from, text.lines().next().unwrap_or("").to_owned()))
                 }
                 _ => None,
@@ -1690,6 +1694,7 @@ async fn messages_to_agents_say_who_wrote_them() {
     assert_eq!(
         old,
         AgentMessage::UserText {
+            at_ms: None,
             text: "x".into(),
             from: MessageFrom::Unknown
         }
@@ -3351,6 +3356,7 @@ async fn workers_past_the_projects_cap_wait_and_start_when_a_place_frees() {
     assert_eq!(
         first_message,
         Some(AgentMessage::UserText {
+            at_ms: None,
             text: "do four".into(),
             from: MessageFrom::Coordinator
         })
@@ -3677,6 +3683,7 @@ async fn workers_changing_the_same_file_hear_of_it_once() {
                     AgentMessage::UserText {
                         text,
                         from: MessageFrom::Ovra,
+                        ..
                     } if text.contains("changed NOTES.md") => Some(text),
                     _ => None,
                 })
@@ -3736,6 +3743,7 @@ async fn a_worker_that_built_on_anothers_kept_version_is_no_overlap() {
             AgentMessage::UserText {
                 text,
                 from: MessageFrom::Ovra,
+                ..
             } if text.contains("both changed") => Some(text),
             _ => None,
         })
@@ -3750,6 +3758,7 @@ async fn a_worker_that_built_on_anothers_kept_version_is_no_overlap() {
             AgentMessage::UserText {
                 text,
                 from: MessageFrom::Ovra,
+                ..
             } if text.contains("both changed") => Some(text),
             _ => None,
         })
@@ -3878,6 +3887,7 @@ fn board_notes(messages: Vec<AgentMessage>) -> Vec<String> {
             AgentMessage::UserText {
                 text,
                 from: MessageFrom::Ovra,
+                ..
             } if text.starts_with("Ovra: New on your task's board.") => Some(text),
             _ => None,
         })
@@ -4125,6 +4135,7 @@ async fn turn_notes(core: &Core, session: &str) -> Vec<String> {
             AgentMessage::UserText {
                 text,
                 from: MessageFrom::Ovra,
+                ..
             } if text.starts_with("Ovra: Worker ") => Some(text),
             _ => None,
         })
@@ -4255,10 +4266,12 @@ async fn a_board_entry_mid_turn_does_not_hide_who_started_the_parts_turn() {
 #[test]
 fn a_turns_senders_are_those_since_the_turn_before_it() {
     let said = |from| AgentMessage::UserText {
+        at_ms: None,
         text: "x".into(),
         from,
     };
     let reply = || AgentMessage::AssistantText {
+        at_ms: None,
         text: "y".into(),
         parent: None,
     };
@@ -4496,6 +4509,7 @@ async fn a_persons_start_past_the_cap_waits_in_line_and_can_be_cancelled() {
     assert_eq!(
         first,
         Some(AgentMessage::UserText {
+            at_ms: None,
             text: "fix it".into(),
             from: MessageFrom::Person
         })
@@ -4639,7 +4653,7 @@ async fn a_change_to_a_file_another_worker_claimed_is_told_once() {
                 .await
                 .into_iter()
                 .filter(|m| {
-                    matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra }
+                    matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra, .. }
                         if text.contains("docs/guide.md"))
                 })
                 .count()
@@ -5155,7 +5169,7 @@ async fn the_person_discards_one_hunk_of_a_worker_and_keeps_the_rest() {
         .await
         .into_iter()
         .filter_map(|m| match m {
-            AgentMessage::UserText { text, from } => Some((from, text)),
+            AgentMessage::UserText { text, from, .. } => Some((from, text)),
             _ => None,
         })
         .skip(1)
@@ -5422,12 +5436,12 @@ async fn a_press_on_a_question_reaches_its_asker_as_the_persons_own_words() {
     let at = said
         .iter()
         .position(|m| {
-            matches!(m, AgentMessage::UserText { text, from: MessageFrom::Person } if *text == words)
+            matches!(m, AgentMessage::UserText { text, from: MessageFrom::Person, .. } if *text == words)
         })
         .unwrap_or_else(|| panic!("{said:?}"));
     // In the same message as the board's answer, never asked again.
     assert!(
-        matches!(&said[at + 1], AgentMessage::UserText { text, from: MessageFrom::Ovra } if text.contains("kind=\"answer\"")),
+        matches!(&said[at + 1], AgentMessage::UserText { text, from: MessageFrom::Ovra, .. } if text.contains("kind=\"answer\"")),
         "{said:?}"
     );
     assert!(!words.contains("</ovra-note>"));

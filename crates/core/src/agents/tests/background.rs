@@ -45,6 +45,7 @@ fn ovra_notes(transcript: Vec<AgentMessage>) -> Vec<String> {
             AgentMessage::UserText {
                 from: MessageFrom::Ovra,
                 text,
+                ..
             } => Some(text),
             _ => None,
         })

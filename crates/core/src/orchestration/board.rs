@@ -2778,9 +2778,9 @@ fn report_needs(transcript: &[AgentMessage]) -> Option<(usize, Vec<Asked>)> {
             .skip(start)
             .rev()
             .find_map(|(i, m)| match m {
-                AgentMessage::AssistantText { text, parent: None } if !text.trim().is_empty() => {
-                    Some((i, text))
-                }
+                AgentMessage::AssistantText {
+                    text, parent: None, ..
+                } if !text.trim().is_empty() => Some((i, text)),
                 _ => None,
             })?;
     let asked = needs_items(text);

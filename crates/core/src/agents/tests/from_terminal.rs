@@ -73,6 +73,7 @@ async fn a_taken_conversation_is_a_stopped_task_that_continues_it() {
     assert_eq!(
         transcript(&core).await,
         [AgentMessage::UserText {
+            at_ms: None,
             text: super::super::from_terminal::TAKEN_NOTE.to_owned(),
             from: MessageFrom::Ovra,
         }]

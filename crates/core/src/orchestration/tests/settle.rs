@@ -393,7 +393,7 @@ async fn queued_words_count_from_when_the_person_wrote_them() {
     ok(&f.core, interrupt).await;
     loop {
         let heard = transcript(&f.core, "s1").await.into_iter().any(|m| {
-            matches!(m, AgentMessage::UserText { text, from: MessageFrom::Person } if text == "keep w")
+            matches!(m, AgentMessage::UserText { text, from: MessageFrom::Person, .. } if text == "keep w")
         });
         if heard {
             break;

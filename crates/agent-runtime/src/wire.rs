@@ -356,6 +356,7 @@ fn messages(v: &Value) -> Vec<AgentMessage> {
             let kind = block.get("type").and_then(Value::as_str)?;
             match (assistant, kind) {
                 (true, "text") => Some(AgentMessage::AssistantText {
+                    at_ms: None,
                     text: str_field(block, "text")?,
                     parent: parent.clone(),
                 }),

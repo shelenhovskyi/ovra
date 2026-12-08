@@ -117,7 +117,7 @@ async fn conflicts_are_written_only_when_the_person_asks_and_the_agent_hears_of_
         .await
         .into_iter()
         .filter_map(|m| match m {
-            AgentMessage::UserText { text, from } => Some((from, text)),
+            AgentMessage::UserText { text, from, .. } => Some((from, text)),
             _ => None,
         })
         .collect();

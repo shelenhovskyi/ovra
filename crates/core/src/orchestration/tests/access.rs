@@ -554,7 +554,7 @@ async fn a_call_claudes_check_stopped_is_put_to_the_person_once() {
     let approval = "I approve this exact action: `git push --force origin main`";
     let approved = |said: Vec<AgentMessage>| {
         said.iter().any(|m| {
-            matches!(m, AgentMessage::UserText { text, from: MessageFrom::Person } if text == approval)
+            matches!(m, AgentMessage::UserText { text, from: MessageFrom::Person, .. } if text == approval)
         })
     };
     let said = transcript(&f.core, "s2").await;
@@ -565,7 +565,7 @@ async fn a_call_claudes_check_stopped_is_put_to_the_person_once() {
         .position(|m| matches!(m, AgentMessage::UserText { text, .. } if text == approval))
         .unwrap_or(0);
     assert!(
-        matches!(&said[at + 1], AgentMessage::UserText { text, from: MessageFrom::Ovra } if text.contains("Applied: I approve")),
+        matches!(&said[at + 1], AgentMessage::UserText { text, from: MessageFrom::Ovra, .. } if text.contains("Applied: I approve")),
         "{said:?}"
     );
     assert!(!approved(transcript(&f.core, "s3").await));

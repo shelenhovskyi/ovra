@@ -612,9 +612,9 @@ fn last_message(core: &Core, lead: &SessionId) -> Option<String> {
         .rev()
         .take_while(|m| !matches!(m, AgentMessage::UserText { .. }))
         .find_map(|m| match m {
-            AgentMessage::AssistantText { text, parent: None } if !text.trim().is_empty() => {
-                Some(text.clone())
-            }
+            AgentMessage::AssistantText {
+                text, parent: None, ..
+            } if !text.trim().is_empty() => Some(text.clone()),
             _ => None,
         })
 }
@@ -1072,6 +1072,7 @@ fn again(core: &Core, session: &SessionId, access: AccessLevel) -> Option<Again>
         AgentMessage::UserText {
             text,
             from: MessageFrom::Person,
+            ..
         } if !text.trim().is_empty() => Some(text.clone()),
         _ => None,
     })?;

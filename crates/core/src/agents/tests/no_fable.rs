@@ -39,10 +39,12 @@ async fn a_session_refused_fable_goes_on_on_opus() {
     );
     let said = transcript(&core).await;
     assert!(said.contains(&AgentMessage::UserText {
+        at_ms: None,
         text: NOTE.into(),
         from: MessageFrom::Ovra,
     }));
     assert!(said.contains(&AgentMessage::AssistantText {
+        at_ms: None,
         text: "on opus".into(),
         parent: None,
     }));

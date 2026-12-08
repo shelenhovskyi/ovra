@@ -87,7 +87,7 @@ fn first_message(core: &Core, started: &Started) -> (String, MessageFrom) {
     transcript
         .into_iter()
         .find_map(|m| match m {
-            AgentMessage::UserText { text, from } => Some((text, from)),
+            AgentMessage::UserText { text, from, .. } => Some((text, from)),
             _ => None,
         })
         .unwrap_or_else(|| panic!("no first message"))
@@ -442,6 +442,7 @@ async fn the_asking_agent_reads_the_started_task_s_answer_when_it_ends() {
                 AgentMessage::UserText {
                     text,
                     from: MessageFrom::Ovra,
+                    ..
                 } => Some(text),
                 _ => None,
             })

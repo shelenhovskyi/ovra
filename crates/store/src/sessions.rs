@@ -204,6 +204,7 @@ mod tests {
 
     fn said(text: &str) -> AgentMessage {
         AgentMessage::AssistantText {
+            at_ms: None,
             text: text.into(),
             parent: None,
         }

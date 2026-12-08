@@ -62,7 +62,7 @@ async fn on_top_starts_from_the_first_tasks_work_and_keeps_only_after_it() {
     let said = transcript(&f.core, &worker.session.0).await;
     assert!(
         said.iter().any(
-            |m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra }
+            |m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra, .. }
             if text.contains("earlier task"))
         ),
         "{said:?}"
@@ -209,7 +209,7 @@ async fn an_on_top_task_of_a_discarded_one_starts_again_from_the_project() {
     until(&mut rx, &worker.session.0, AgentStatus::Idle).await;
     let said = transcript(&f.core, &worker.session.0).await;
     assert!(
-        matches!(said.first(), Some(AgentMessage::UserText { text, from: MessageFrom::Person }) if text == "test the parser"),
+        matches!(said.first(), Some(AgentMessage::UserText { text, from: MessageFrom::Person, .. }) if text == "test the parser"),
         "{said:?}"
     );
     assert_eq!(
@@ -350,7 +350,7 @@ async fn a_waiting_task_cut_off_by_a_restart_starts_again_once_the_first_is_kept
     until(&mut rx, &worker.session.0, AgentStatus::Idle).await;
     let said = transcript(&core, &worker.session.0).await;
     assert!(
-        said.iter().any(|m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Person } if text == "test the parser")),
+        said.iter().any(|m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Person, .. } if text == "test the parser")),
         "{said:?}"
     );
     assert_eq!(

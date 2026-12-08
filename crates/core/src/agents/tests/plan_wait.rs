@@ -46,10 +46,12 @@ async fn a_limited_session_continues_by_itself_once_the_limit_resets() {
     until(&mut rx, AgentStatus::Idle).await;
     let said = transcript(&core).await;
     assert!(said.contains(&AgentMessage::UserText {
+        at_ms: None,
         text: NOTE.into(),
         from: MessageFrom::Ovra,
     }));
     assert!(said.contains(&AgentMessage::AssistantText {
+        at_ms: None,
         text: "back".into(),
         parent: None,
     }));
@@ -188,6 +190,7 @@ async fn a_turn_the_busy_service_failed_is_tried_again_by_itself() {
     until(&mut rx, AgentStatus::Idle).await;
     let said = transcript(&core).await;
     assert!(said.contains(&AgentMessage::UserText {
+        at_ms: None,
         text: RETRY_NOTE.into(),
         from: MessageFrom::Ovra,
     }));

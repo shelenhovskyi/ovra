@@ -35,7 +35,7 @@ async fn one_agent_works_in_its_own_worktree_and_is_reviewed_like_a_worker() {
     // The person's prompt, as the person's.
     let first = transcript(&f.core, &worker.session.0).await;
     assert!(
-        matches!(first.first(), Some(AgentMessage::UserText { text, from: MessageFrom::Person }) if text == "fix the typo"),
+        matches!(first.first(), Some(AgentMessage::UserText { text, from: MessageFrom::Person, .. }) if text == "fix the typo"),
         "{first:?}"
     );
     let started = f
@@ -86,7 +86,7 @@ async fn one_agent_can_plan_first() {
     let said = transcript(&f.core, &session.0).await;
     assert!(
         said.iter().any(
-            |m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra }
+            |m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra, .. }
             if text.starts_with("Plan first:"))
         ),
         "{said:?}"

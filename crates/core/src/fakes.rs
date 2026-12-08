@@ -2192,12 +2192,14 @@ async fn play(
         }
         match step {
             Step::Say(text) => host.message(AgentMessage::AssistantText {
+                at_ms: None,
                 text: text.to_owned(),
                 parent: None,
             }),
             Step::Stream(text) => {
                 stream(host, text);
                 host.message(AgentMessage::AssistantText {
+                    at_ms: None,
                     text: text.to_owned(),
                     parent: None,
                 });

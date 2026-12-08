@@ -161,7 +161,11 @@ mod tests {
     use super::*;
 
     fn said(text: String) -> AgentMessage {
-        AgentMessage::AssistantText { text, parent: None }
+        AgentMessage::AssistantText {
+            at_ms: None,
+            text,
+            parent: None,
+        }
     }
 
     #[test]
@@ -193,6 +197,7 @@ mod tests {
     #[test]
     fn each_run_of_user_texts_is_one_turn_also_when_restored() {
         let user = |text: &str| AgentMessage::UserText {
+            at_ms: None,
             text: text.into(),
             from: crate::protocol::agents::MessageFrom::Person,
         };

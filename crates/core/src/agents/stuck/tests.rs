@@ -55,6 +55,7 @@ async fn the_same_call_with_the_same_result_three_times_is_a_loop() {
     assert!(watch.changed().is_some());
     assert_eq!(watch.changed(), None);
     watch.see(&AgentMessage::UserText {
+        at_ms: None,
         text: "try another way".into(),
         from: MessageFrom::Person,
     });

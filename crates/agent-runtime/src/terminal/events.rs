@@ -140,6 +140,7 @@ impl State {
             Some("Stop") => {
                 if let Some(said) = text("last_assistant_message").filter(|t| !t.is_empty()) {
                     host.message(AgentMessage::AssistantText {
+                        at_ms: None,
                         text: said,
                         parent: None,
                     });

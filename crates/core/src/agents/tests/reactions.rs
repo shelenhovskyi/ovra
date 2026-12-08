@@ -40,6 +40,7 @@ async fn notes(core: &Core) -> Vec<String> {
             AgentMessage::UserText {
                 text,
                 from: MessageFrom::Ovra,
+                ..
             } => Some(text),
             _ => None,
         })

@@ -138,6 +138,7 @@ pub(super) async fn take(ctx: &Ctx<'_>, project: &ProjectId, id: &str) -> Result
     ctx.sessions.find(&session, |s| {
         s.set_agent_session(conversation.id);
         s.push(AgentMessage::UserText {
+            at_ms: None,
             text: TAKEN_NOTE.to_owned(),
             from: MessageFrom::Ovra,
         });

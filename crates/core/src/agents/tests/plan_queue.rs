@@ -25,7 +25,7 @@ fn person_said(messages: &[AgentMessage]) -> Vec<String> {
     messages
         .iter()
         .filter_map(|m| match m {
-            AgentMessage::UserText { text, from } if *from == MessageFrom::Person => {
+            AgentMessage::UserText { text, from, .. } if *from == MessageFrom::Person => {
                 Some(text.clone())
             }
             AgentMessage::AssistantText { text, .. } => Some(text.clone()),
@@ -169,7 +169,7 @@ async fn plan_first_refuses_changes_and_asks_for_commands_until_approved() {
     assert!(sessions(&core).await[0].planning);
     let first = transcript(&core).await;
     assert!(
-        matches!(&first[1], AgentMessage::UserText { text, from: MessageFrom::Ovra }
+        matches!(&first[1], AgentMessage::UserText { text, from: MessageFrom::Ovra, .. }
         if text.starts_with("Plan first:"))
     );
 

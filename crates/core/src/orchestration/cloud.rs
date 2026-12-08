@@ -241,6 +241,7 @@ async fn run_part(
                 .await?;
             part.host.agent_session(started.id.clone());
             part.host.message(AgentMessage::AssistantText {
+                at_ms: None,
                 text: format!("Working in the cloud: [open the session]({})", started.url),
                 parent: None,
             });
@@ -413,6 +414,7 @@ async fn bring_in(core: &Core, part: &Shared, from: &str, to: &str) -> Result<()
         .collect();
     if !held.is_empty() {
         part.host.message(AgentMessage::AssistantText {
+            at_ms: None,
             text: format!(
                 "Left out what the cloud changed in protected files: {}. It stays on the cloud \
                  session's branch.",
@@ -427,6 +429,7 @@ async fn bring_in(core: &Core, part: &Shared, from: &str, to: &str) -> Result<()
     let taken = worktrees.take(to.into(), part.cwd.clone(), paths).await?;
     if !taken.skipped.is_empty() {
         part.host.message(AgentMessage::AssistantText {
+            at_ms: None,
             text: format!(
                 "Left out what the cloud pushed to: {} (not a plain file here).",
                 taken.skipped.join(", ")
@@ -439,8 +442,11 @@ async fn bring_in(core: &Core, part: &Shared, from: &str, to: &str) -> Result<()
 
 fn turn_end(part: &Shared, question: Option<String>) {
     let text = question.unwrap_or_else(|| "Done in the cloud.".into());
-    part.host
-        .message(AgentMessage::AssistantText { text, parent: None });
+    part.host.message(AgentMessage::AssistantText {
+        at_ms: None,
+        text,
+        parent: None,
+    });
     part.host.message(AgentMessage::TurnEnd {
         usage: TurnUsage::default(),
     });

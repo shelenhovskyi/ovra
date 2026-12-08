@@ -82,7 +82,17 @@ async fn transcript(core: &Core) -> Vec<AgentMessage> {
     )
     .await
     {
-        Response::Agents(AgentsResponse::Transcript(t)) => t.messages,
+        Response::Agents(AgentsResponse::Transcript(t)) => {
+            // Every text says when Ovra got it; tests compare the rest.
+            for m in &t.messages {
+                if let AgentMessage::UserText { at_ms, .. }
+                | AgentMessage::AssistantText { at_ms, .. } = m
+                {
+                    assert!(at_ms.is_some(), "no time on {m:?}");
+                }
+            }
+            t.messages.into_iter().map(super::untimed).collect()
+        }
         other => panic!("unexpected {other:?}"),
     }
 }
@@ -2245,6 +2255,7 @@ async fn a_session_cut_off_by_a_quit_resumes_with_ovras_note() {
         AgentMessage::UserText {
             from: MessageFrom::Ovra,
             text,
+            ..
         } => Some(text),
         _ => None,
     });

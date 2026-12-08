@@ -133,7 +133,7 @@ async fn a_message_reaches_the_other_lead_as_ovras_note_with_the_words_as_data()
     let transcript = f.core.sessions().find(&sid("s1"), |s| s.transcript());
     let transcript = transcript.unwrap_or_else(|e| panic!("{e}"));
     let note = transcript.iter().find_map(|m| match m {
-        AgentMessage::UserText { text, from } if text.contains("rebase") => Some((text, *from)),
+        AgentMessage::UserText { text, from, .. } if text.contains("rebase") => Some((text, *from)),
         _ => None,
     });
     let (text, from) = note.unwrap_or_else(|| panic!("{transcript:?}"));

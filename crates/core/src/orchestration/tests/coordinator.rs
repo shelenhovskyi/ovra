@@ -1378,7 +1378,7 @@ async fn the_person_s_own_words_reach_a_part_and_answer_its_question_unchanged()
     until(&mut rx, "s2", AgentStatus::Idle).await;
     let got = transcript(&f.core, "s2").await;
     assert!(
-        got.iter().any(|m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Person } if text == allow)),
+        got.iter().any(|m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Person, .. } if text == allow)),
         "{got:?}"
     );
     let lead = transcript(&f.core, "s1").await;

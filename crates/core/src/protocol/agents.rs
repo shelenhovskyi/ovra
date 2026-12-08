@@ -689,12 +689,18 @@ pub enum AgentMessage {
         /// Who wrote it: a person decides on approvals by what *they* asked.
         #[serde(default)]
         from: MessageFrom,
+        /// When Ovra got it, ms since the Unix epoch; none in transcripts saved before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at_ms: Option<u64>,
     },
     AssistantText {
         text: String,
         /// Set when a subagent wrote it: the tool call that started the subagent.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         parent: Option<String>,
+        /// When Ovra got it, ms since the Unix epoch; none in transcripts saved before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at_ms: Option<u64>,
     },
     ToolUse {
         id: String,

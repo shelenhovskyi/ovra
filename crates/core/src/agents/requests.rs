@@ -651,7 +651,9 @@ fn leading_part(ctx: &Ctx<'_>, session: &SessionId) -> Option<SessionId> {
 fn last_reply(ctx: &Ctx<'_>, session: &SessionId) -> Option<String> {
     let all = ctx.sessions.find(session, |s| s.transcript()).ok()?;
     all.into_iter().rev().find_map(|m| match m {
-        AgentMessage::AssistantText { text, parent: None } => Some(text),
+        AgentMessage::AssistantText {
+            text, parent: None, ..
+        } => Some(text),
         _ => None,
     })
 }
@@ -1743,7 +1745,11 @@ async fn run(
         ctx.sink.clone(),
     );
     for (text, from) in parts.clone() {
-        host.message(AgentMessage::UserText { text, from });
+        host.message(AgentMessage::UserText {
+            at_ms: None,
+            text,
+            from,
+        });
     }
     turn_started(ctx, id, &parts);
     let (agent, mode, no_web, level) = sessions.find(id, |s| {
@@ -2333,7 +2339,14 @@ pub(super) fn send_parts(
         ctx.sink.clone(),
     );
     for (text, from) in parts.clone() {
-        host.message_written(AgentMessage::UserText { text, from }, Some(written));
+        host.message_written(
+            AgentMessage::UserText {
+                at_ms: None,
+                text,
+                from,
+            },
+            Some(written),
+        );
     }
     turn_started(ctx, &session, &parts);
     host.set_status(AgentStatus::Working);

@@ -405,8 +405,9 @@ export type SessionTranscript = { messages: AgentMessage[]; seq: number };
 
 /** `parent` is set when a subagent produced the message: the tool call that started it. */
 export type AgentMessage =
-  | { kind: "user_text"; text: string; from: MessageFrom }
-  | { kind: "assistant_text"; text: string; parent?: string }
+  /** `at_ms`: when Ovra got it, ms since the Unix epoch; absent in transcripts saved before. */
+  | { kind: "user_text"; text: string; from: MessageFrom; at_ms?: number }
+  | { kind: "assistant_text"; text: string; parent?: string; at_ms?: number }
   /** `name` and `input` are the agent's own; `call` is what the call does in shared terms (absent from a core before it: read as `other`). */
   | { kind: "tool_use"; id: string; name: string; input: unknown; call?: ToolCall; parent?: string }
   | { kind: "tool_result"; tool_use_id: string; output: string; is_error: boolean; parent?: string }

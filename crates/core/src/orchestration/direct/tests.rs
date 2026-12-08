@@ -1560,7 +1560,7 @@ mod through_the_core {
         let sent: Vec<_> = messages
             .iter()
             .filter_map(|m| match m {
-                AgentMessage::UserText { text, from } => Some((text.as_str(), *from)),
+                AgentMessage::UserText { text, from, .. } => Some((text.as_str(), *from)),
                 _ => None,
             })
             .collect();

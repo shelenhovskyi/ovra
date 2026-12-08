@@ -131,6 +131,7 @@ fn last_ovra_note(transcript: &[AgentMessage]) -> Option<String> {
         AgentMessage::UserText {
             from: MessageFrom::Ovra,
             text,
+            ..
         } => Some(text.clone()),
         _ => None,
     })

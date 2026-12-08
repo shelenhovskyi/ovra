@@ -289,7 +289,7 @@ async fn a_follow_up_about_a_task_goes_to_it_and_status_facts_list_the_tasks() {
     // The lead has the person's words, unchanged, as the person's.
     let lines = transcript(&core, &lead.0).await;
     assert!(
-        lines.iter().any(|m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Person } if text == "Also keep the old route")),
+        lines.iter().any(|m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Person, .. } if text == "Also keep the old route")),
         "{lines:?}"
     );
 }
@@ -652,7 +652,7 @@ async fn asked_to_go_on_the_coordinator_resumes_a_stopped_task_at_its_own_level(
     assert_eq!(core.sessions().list(&ProjectId("p1".into())).len(), 1);
     let lines = transcript(&core, &lead.0).await;
     assert!(
-        lines.iter().any(|m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra } if text.starts_with("The person asked the Coordinator to go on"))),
+        lines.iter().any(|m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra, .. } if text.starts_with("The person asked the Coordinator to go on"))),
         "{lines:?}"
     );
 }
@@ -724,7 +724,7 @@ async fn a_stopped_task_whose_copy_is_gone_starts_again_from_its_first_ask() {
     );
     assert!(
         lines.iter().any(
-            |m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra } if text.contains("File: `a.rs`"))
+            |m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra, .. } if text.contains("File: `a.rs`"))
         ),
         "{lines:?}"
     );
@@ -993,7 +993,9 @@ async fn asked_to_take_it_on_the_coordinator_goes_on_once_with_what_failed() {
         .find(&resumed[0][0], |s| s.transcript())
         .unwrap_or_default();
     let note = said.iter().find_map(|m| match m {
-        AgentMessage::UserText { text, from } if text.starts_with("The Coordinator goes on") => {
+        AgentMessage::UserText { text, from, .. }
+            if text.starts_with("The Coordinator goes on") =>
+        {
             Some(*from)
         }
         _ => None,

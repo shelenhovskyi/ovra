@@ -373,7 +373,7 @@ async fn a_broken_file_starts_the_worker_without_setup_and_says_so() {
         .sessions()
         .find(&SessionId("s2".into()), |s| s.transcript())
         .unwrap_or_default();
-    let Some(AgentMessage::UserText { text, from }) = transcript.first() else {
+    let Some(AgentMessage::UserText { text, from, .. }) = transcript.first() else {
         panic!("no first message: {transcript:?}");
     };
     assert_eq!(*from, MessageFrom::Ovra);

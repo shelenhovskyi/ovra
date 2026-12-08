@@ -123,6 +123,26 @@ pub(crate) fn now_ms() -> u64 {
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
+/// `message` with the time Ovra got it, if it is text that the conversation shows a time for and has none yet.
+fn stamped(mut message: AgentMessage, now: u64) -> AgentMessage {
+    if let AgentMessage::UserText { at_ms, .. } | AgentMessage::AssistantText { at_ms, .. } =
+        &mut message
+    {
+        at_ms.get_or_insert(now);
+    }
+    message
+}
+
+/// `message` without the time Ovra got it: what another agent reads, and what tests compare.
+pub(crate) fn untimed(mut message: AgentMessage) -> AgentMessage {
+    if let AgentMessage::UserText { at_ms, .. } | AgentMessage::AssistantText { at_ms, .. } =
+        &mut message
+    {
+        *at_ms = None;
+    }
+    message
+}
+
 /// Held while the agent settings are read, changed and written back, so
 /// that writers (requests, limits, the schedules' clock) never lose each
 /// other's changes. Nothing written if `f` fails.
@@ -885,7 +905,7 @@ impl SessionView<'_> {
         ) {
             self.session.partial.clear();
         }
-        let kept = self.session.transcript.push(message);
+        let kept = self.session.transcript.push(stamped(message, now_ms()));
         self.session.watch.see(&kept);
         self.session.doing.see(&kept);
         // Kept with the session's next save: not a write per message.
@@ -1994,7 +2014,11 @@ impl AgentHost {
             if let Ok(text) = partial.map(|t| t.trim_end().to_owned())
                 && !text.is_empty()
             {
-                self.message(AgentMessage::AssistantText { text, parent: None });
+                self.message(AgentMessage::AssistantText {
+                    at_ms: None,
+                    text,
+                    parent: None,
+                });
             }
         }
         if let Ok(((message, seq), stuck, activity)) = self.sessions.find(&self.session, |s| {
@@ -2004,6 +2028,7 @@ impl AgentHost {
                 AgentMessage::UserText {
                     text,
                     from: MessageFrom::Person,
+                    ..
                 },
                 Some(core),
             ) = (&message, self.sessions.core())

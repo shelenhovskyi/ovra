@@ -581,9 +581,9 @@ fn report(core: &Core, session: &SessionId, project: &str) -> Option<String> {
         .iter()
         .rev()
         .find_map(|m| match m {
-            AgentMessage::AssistantText { text, parent: None } if !text.trim().is_empty() => {
-                Some(text.as_str())
-            }
+            AgentMessage::AssistantText {
+                text, parent: None, ..
+            } if !text.trim().is_empty() => Some(text.as_str()),
             _ => None,
         })
         .unwrap_or("(no answer)");

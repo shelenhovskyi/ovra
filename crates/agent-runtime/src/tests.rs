@@ -203,7 +203,19 @@ async fn transcript(core: &Core) -> Vec<AgentMessage> {
     )
     .await
     {
-        Response::Agents(AgentsResponse::Transcript(t)) => t.messages,
+        // When the core got each text is no part of what these tests check.
+        Response::Agents(AgentsResponse::Transcript(t)) => t
+            .messages
+            .into_iter()
+            .map(|mut m| {
+                if let AgentMessage::UserText { at_ms, .. }
+                | AgentMessage::AssistantText { at_ms, .. } = &mut m
+                {
+                    *at_ms = None;
+                }
+                m
+            })
+            .collect(),
         other => panic!("unexpected {other:?}"),
     }
 }
@@ -783,6 +795,7 @@ echo '{"type":"result","subtype":"success","usage":{"input_tokens":1,"output_tok
         );
         let texts: Vec<_> = transcript(&core).await;
         assert!(texts.contains(&AgentMessage::AssistantText {
+            at_ms: None,
             text: "hello from sh".into(),
             parent: None
         }));

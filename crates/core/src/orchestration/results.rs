@@ -73,9 +73,9 @@ pub(super) fn turn_words(core: &Core, session: &SessionId) -> Option<String> {
         .rev()
         .take_while(|m| !matches!(m, AgentMessage::UserText { .. }))
         .filter_map(|m| match m {
-            AgentMessage::AssistantText { text, parent: None } if !text.trim().is_empty() => {
-                Some(text.trim())
-            }
+            AgentMessage::AssistantText {
+                text, parent: None, ..
+            } if !text.trim().is_empty() => Some(text.trim()),
             _ => None,
         })
         .collect();

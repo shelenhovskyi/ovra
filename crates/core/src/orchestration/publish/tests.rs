@@ -486,6 +486,7 @@ async fn a_conflict_with_the_base_names_the_files_and_the_worker_is_asked_to_upd
         AgentMessage::UserText {
             text,
             from: MessageFrom::Ovra,
+            ..
         } => Some(text),
         _ => None,
     });
@@ -716,6 +717,7 @@ async fn a_failed_checks_log_goes_to_the_worker_as_ci_output() {
         AgentMessage::UserText {
             text,
             from: MessageFrom::Ovra,
+            ..
         } => Some(text),
         _ => None,
     });
