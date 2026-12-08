@@ -4,6 +4,7 @@ import { claudeCall } from "../approvals/claude-calls";
 import type { AgentMessage, AgentStatus } from "../lib/protocol";
 import { peeking } from "../viewers/peek.svelte";
 import { agentPrefs } from "./prefs.svelte";
+import { take } from "./reactions";
 import Transcript from "./Transcript.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -1218,8 +1219,57 @@ it("says when each message came or was sent, under it, and gives each answer its
   expect(times[1]?.closest("li")?.classList.contains("assistant_text")).toBe(true);
   expect(times[1]?.title).toMatch(/8 Dec 2026, 16:48$/);
   expect(times[1]?.textContent).toBe("");
-  expect(document.querySelectorAll("[data-testid=message-bar]")).toHaveLength(2);
-  expect(document.querySelectorAll("[data-testid=reply-message]")).toHaveLength(2);
+  // The person's own message has its toolbar too.
+  expect(document.querySelectorAll("[data-testid=message-bar]")).toHaveLength(3);
+  expect(document.querySelectorAll("[data-testid=reply-message]")).toHaveLength(3);
+});
+
+it("edits the person's own message in place: Enter saves new words, Escape keeps the old, the time says edited", async () => {
+  const onedit = vi.fn(async () => {});
+  const mine: AgentMessage = { kind: "user_text", text: "Fix the login", from: "person", at_ms: Date.now() };
+  // Raw, as the sessions store keeps transcripts: the WeakSet of edited messages knows the objects themselves.
+  let messages = $state.raw<AgentMessage[]>([mine, { kind: "assistant_text", text: "Fixed." }]);
+  const props = {
+    get messages() {
+      return messages;
+    },
+    onedit,
+  };
+  app = mount(Transcript, { target: document.body, props });
+  flushSync();
+  // Only the person's own message offers Edit.
+  const edits = document.querySelectorAll<HTMLButtonElement>("[data-testid=edit-message]");
+  expect(edits).toHaveLength(1);
+  edits[0]?.click();
+  flushSync();
+  const field = document.querySelector<HTMLTextAreaElement>("[data-testid=edit-field]");
+  expect(field?.value).toBe("Fix the login");
+  expect(document.activeElement).toBe(field);
+  field?.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", bubbles: true }));
+  flushSync();
+  expect(document.querySelector("[data-testid=edit-field]")).toBeNull();
+  expect(onedit).not.toHaveBeenCalled();
+
+  document.querySelector<HTMLButtonElement>("[data-testid=edit-message]")?.click();
+  flushSync();
+  const again = document.querySelector<HTMLTextAreaElement>("[data-testid=edit-field]");
+  if (!again) throw new Error("no field");
+  again.value = "Fix the logout";
+  again.dispatchEvent(new Event("input", { bubbles: true }));
+  again.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
+  flushSync();
+  expect(onedit).toHaveBeenCalledWith(mine, "Fix the logout");
+  expect(document.querySelector("[data-testid=edit-field]")).toBeNull();
+
+  // The edit as the transcript folds it: new words, and "edited" by the time.
+  const list: AgentMessage[] = [];
+  const numbers = new WeakMap<AgentMessage, number>();
+  take(mine, 1, list, numbers, new Map());
+  take({ kind: "edited", back: 1, text: "Fix the logout" }, 2, list, numbers, new Map());
+  messages = list;
+  flushSync();
+  expect(document.querySelector(".mine")?.textContent).toContain("Fix the logout");
+  expect(document.querySelector<HTMLElement>("[data-testid=sent-at]")?.dataset.ago).toBe("now · edited");
 });
 
 it("draws the pictures the agent showed you under its answer, with their captions, not on the steps' line", async () => {

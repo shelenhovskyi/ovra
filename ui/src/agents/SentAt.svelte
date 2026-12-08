@@ -1,12 +1,13 @@
 <script lang="ts">
 // When a message came or was sent, as Claude's own app says it ("17m ago"), the moment in full in
 // its tooltip. Under the message while it is hovered or has focus, in the room between messages
-// (Transcript, Coordinator page): it takes none of its own. `end`: under a bubble on the right.
+// (Transcript, Coordinator page): it takes none of its own. `end`: under a bubble on the right;
+// `edited`: the person changed its words since.
 // Its words are drawn, not text: the message's text, copy and find stay the message's own.
 import { clock, tickClock } from "../kit/clock.svelte";
 import { agoText, fullText } from "../kit/time";
 
-let { at, end = false }: { at: number; end?: boolean } = $props();
+let { at, end = false, edited = false }: { at: number; end?: boolean; edited?: boolean } = $props();
 $effect(tickClock);
 </script>
 
@@ -17,7 +18,7 @@ $effect(tickClock);
   title={fullText(at)}
   data-find-skip
   data-copy-skip
-  data-ago={agoText(at, Math.max(clock.now, at))}
+  data-ago="{agoText(at, Math.max(clock.now, at))}{edited ? ' · edited' : ''}"
   data-testid="sent-at"
 ></time>
 

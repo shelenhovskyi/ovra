@@ -425,6 +425,8 @@ export type AgentMessage =
   | { kind: "error"; message: string }
   /** The turn hit the plan's usage limit, which resets at `resets_at_ms`; Ovra continues then. */
   | { kind: "plan_limit"; resets_at_ms: number; message: string }
+  /** The person changed the words of their own message `back` places before this one (docs/specs/edit-message.md). */
+  | { kind: "edited"; back: number; text: string }
   /**
    * A reaction to the message `back` places before this one: the person's to the agent's text, or the agent's to a
    * message it got; `off`: taken back (docs/specs/reactions.md).
@@ -658,6 +660,8 @@ export type AgentsRequest =
   | { method: "agents.resume_interrupted"; params: { project: ProjectId; session?: SessionId } }
   /** The person reacts to the agent's message `seq` (as `agents.message` numbers it), or takes it back (`on` false). */
   | { method: "agents.react"; params: { session: SessionId; seq: number; emoji: string; on: boolean } }
+  /** The person edits their own message `seq` to `text`; the agent gets a note (docs/specs/edit-message.md). */
+  | { method: "agents.edit_sent"; params: { session: SessionId; seq: number; text: string } }
   | { method: "agents.interrupt"; params: { session: SessionId } }
   /**
    * Sets the level of the session's task: its coordinator and every part (ADR 0019). Computer only.

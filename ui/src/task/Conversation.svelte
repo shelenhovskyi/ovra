@@ -209,6 +209,10 @@ const ready = $derived(
     reactionsOf={(message) => sessions.reactionsOf(session.id, message)}
     onreact={(message, emoji, on) =>
       void sessions.react(session.id, message, emoji, on).catch(() => (task.error = "Could not react. Try again."))}
+    onedit={(message, text) =>
+      sessions.editSent(session.id, message, text).catch(() => {
+        task.error = "Could not edit the message. Try again.";
+      })}
     {agentLine}
   />
   <!-- An agent the task started, hung under the steps that started it (owner, 2026-12-08): it opens beside the task

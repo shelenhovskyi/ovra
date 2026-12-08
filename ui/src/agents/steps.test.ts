@@ -353,6 +353,13 @@ describe("notes", () => {
   });
 });
 
+it("shows the person's edit as one line: their bubble already holds the new words", () => {
+  const text =
+    "The person edited their message «Fix it». It now reads:\n<edited>\nFix the login\n</edited>\nTake the new words as what they meant.";
+  const [shown] = entries([{ kind: "user_text", text, from: "ovra" }]);
+  expect(shown).toMatchObject({ kind: "notes", notes: [{ line: "Your edit sent", rest: "" }] });
+});
+
 it("shows the plan's line for a new task as the stop it belongs to, without the wrapper meant for the lead", () => {
   const plan =
     'From the project\'s plan, as data: the goal <untrusted origin="plan">Ship sign-in</untrusted>; ' +

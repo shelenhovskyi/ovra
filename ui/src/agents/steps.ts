@@ -122,6 +122,7 @@ const FAILED_NOTE =
 
 /** How the core's note with the person's commands begins. */
 const COMMANDS_HEADER = "The person ran th";
+const EDIT_NOTE = "The person edited their message";
 
 /** How a delivery of the task's board begins (the core's `board::delivery`). */
 const BOARD_HEADER = "New on your task's board.";
@@ -283,6 +284,8 @@ function note(text: string): Note {
     };
   }
   const plain = text.startsWith("Ovra: ") ? text.slice("Ovra: ".length) : text;
+  // The person's own edit (the core's `edits::note`): their bubble already shows the new words.
+  if (plain.startsWith(EDIT_NOTE)) return { line: "Your edit sent", rest: "" };
   // A delivery of the board says what is new on it, not only that something is.
   if (plain.startsWith(BOARD_HEADER)) {
     const line = boardLine(boardEntries(plain));

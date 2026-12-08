@@ -831,6 +831,13 @@ export class AgentSessions {
     await this.transport.call({ method: "agents.react", params: { session, seq, emoji, on } });
   }
 
+  /** The person changes the words of their own `message` to `text`; the agent hears of it (docs/specs/edit-message.md). */
+  async editSent(session: SessionId, message: AgentMessage, text: string): Promise<void> {
+    const seq = this.numbers.get(message);
+    if (seq === undefined) return;
+    await this.transport.call({ method: "agents.edit_sent", params: { session, seq, text } });
+  }
+
   /** The number of `session`'s last message, `reacted` entries counted, as unread marks count them. */
   lastSeq(session: SessionId): number | undefined {
     return this.seqs.get(session);
@@ -1109,14 +1116,12 @@ export class AgentSessions {
       // The reply to agents.transcript can overtake this event and hold the message already.
       if (transcript && event.data.seq > (this.seqs.get(session) ?? 0)) {
         this.seqs.set(session, event.data.seq);
-        if (message.kind === "reacted") {
-          const reactions = new Map(this.reactions.get(session));
-          take(message, event.data.seq, [], this.numbers, reactions);
-          this.reactions.set(session, reactions);
-        } else {
-          this.numbers.set(message, event.data.seq);
-          this.transcripts.set(session, [...transcript, message]);
-        }
+        // A reaction or an edit changes what is there; anything else joins the end.
+        const reactions = new Map(this.reactions.get(session));
+        const list = [...transcript];
+        take(message, event.data.seq, list, this.numbers, reactions);
+        this.reactions.set(session, reactions);
+        this.transcripts.set(session, list);
       }
       // The core keeps the same mark (`SessionInfo.turn_stopped`) for a reload.
       if (message.kind === "interrupted") this.patch(session, { turn_stopped: true });

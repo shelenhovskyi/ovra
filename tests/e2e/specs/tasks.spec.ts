@@ -620,6 +620,23 @@ test("a reply to one item of an earlier answer quotes it, and the quote finds th
   await expect(item).toHaveClass(/quoted-flash/);
 });
 
+test("the person edits their own message from its toolbar, and it shows the new words, edited", async ({ page }) => {
+  await openProject(page, "ovra-tasks-edit-", { git: true });
+  await startInFolder(page, "Find bugs");
+  const task = page.getByRole("main", { name: "Task" });
+  await expect(page.getByTestId("agent-items-line")).toContainText("Started items 1 and 2");
+  const mine = task.locator("li.mine").first();
+  await mine.hover();
+  await mine.getByTestId("edit-message").click();
+  const field = mine.getByTestId("edit-field");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Find bugs");
+  await field.fill("Find bugs in watch.rs only");
+  await page.keyboard.press("Enter");
+  await expect(mine).toContainText("Find bugs in watch.rs only");
+  await expect(mine.getByTestId("sent-at")).toHaveAttribute("data-ago", /edited$/);
+});
+
 test("Reply buttons never cover words, in a task at any width and on the Coordinator page", { tag: "@look" }, async ({
   page,
 }) => {

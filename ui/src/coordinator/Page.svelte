@@ -923,7 +923,10 @@ export function focus(): void {
               <!-- The person's yes by a reaction: the chip on the line it answers says it. -->
             {:else if entry.kind === "you"}
               <li class="you" data-entry={entry.id} data-copy-message={entry.id} tabindex="-1" in:rise>
-                <span class="visually-hidden">{"You: "}</span><SentText text={entry.text} onquote={showQuote} /><SentAt at={entry.at_ms} end />
+                <span class="visually-hidden">{"You: "}</span><SentText text={entry.text} onquote={showQuote} /><MessageBar
+                  {sourceOf}
+                  onreply={() => replyTo(plainChat(entry.text), entry.text)}
+                /><SentAt at={entry.at_ms} end />
               </li>
               {#if entry.reactions?.length}<li class="reacted">
                   <Reactions reactions={entry.reactions} agent="Coordinator" mine />

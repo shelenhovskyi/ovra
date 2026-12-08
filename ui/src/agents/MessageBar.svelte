@@ -1,6 +1,6 @@
 <script lang="ts">
-// A message's actions as Claude's own app shows them (owner, 2026-12-08): React, Reply and Copy
-// as icons in one small solid capsule over the message's top right corner, half above it, while
+// A message's actions as Claude's own app shows them (owner, 2026-12-08): React, Reply, Copy and,
+// on the person's own message, Edit, as icons in one small solid capsule over the message's top right corner, half above it, while
 // the message is hovered or the capsule has focus. It takes no room of its own: its upper half
 // lies in the room between messages, so it never covers another message's words.
 import Icon from "../shell/Icon.svelte";
@@ -12,10 +12,12 @@ let {
   sourceOf,
   onreact,
   onreply,
+  onedit,
 }: {
   sourceOf: SourceOf;
   onreact?: (emoji: string) => void;
   onreply?: () => void;
+  onedit?: () => void;
 } = $props();
 </script>
 
@@ -33,6 +35,17 @@ let {
     >
   {/if}
   <CopyMessage {sourceOf} />
+  {#if onedit}
+    <button
+      type="button"
+      class="btn quiet sm icon"
+      data-find-skip
+      data-testid="edit-message"
+      title="Edit this message"
+      aria-label="Edit"
+      onclick={onedit}><Icon name="edited" small /></button
+    >
+  {/if}
 </span>
 
 <style>

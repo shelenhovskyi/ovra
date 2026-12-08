@@ -439,14 +439,12 @@ export class Phone {
         // The reply to agents.transcript can overtake this event and hold the message already.
         if (kept && seq > (this.seqs.get(session) ?? 0)) {
           this.seqs.set(session, seq);
-          if (message.kind === "reacted") {
-            const reactions = new Map(this.reactions.get(session));
-            take(message, seq, [], this.numbers, reactions);
-            this.reactions.set(session, reactions);
-          } else {
-            this.numbers.set(message, seq);
-            this.transcripts.set(session, [...kept, message]);
-          }
+          // A reaction or an edit changes what is there; anything else joins the end.
+          const reactions = new Map(this.reactions.get(session));
+          const list = [...kept];
+          take(message, seq, list, this.numbers, reactions);
+          this.reactions.set(session, reactions);
+          this.transcripts.set(session, list);
         }
         return;
       }

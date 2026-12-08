@@ -592,7 +592,8 @@ it("answers a line above New conversation with the whole passage, as the Coordin
     .find((b) => b.textContent === "Show earlier conversation")
     ?.click();
   flushSync();
-  const replies = () => target.querySelectorAll<HTMLButtonElement>("[data-testid=reply-message]");
+  const replies = () =>
+    target.querySelectorAll<HTMLButtonElement>("[data-testid=coordinator-reply] [data-testid=reply-message]");
   replies()[0]?.click();
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Merge it");
   await settle();
