@@ -16,7 +16,7 @@ const EXT = "\\.(?:mp4|mov|m4v|webm|mkv|avi)";
 const VIDEO = new RegExp(`'([^']*${EXT})'|"([^"]*${EXT})"|(?:^|[\\s=])([^\\s'"=;|&()]+${EXT})(?=$|[\\s;|&)])`, "gi");
 
 /** A step's picture is named by the file it read, else by what took it. */
-function shotName(step: Step): string {
+export function shotName(step: Step): string {
   const path = step.use?.call?.paths?.[0];
   if (path) return path.slice(path.lastIndexOf("/") + 1);
   return step.use?.name.includes("simulator") ? "Simulator screenshot" : "Screenshot";

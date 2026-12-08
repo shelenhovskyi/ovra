@@ -696,6 +696,29 @@ it("keeps what the agent looked at in sight on a folded burst's line, and opens 
   expect((await peek?.read())?.body).toEqual({ kind: "binary", mime: "image/jpeg", base64: "2AA" });
 });
 
+it("names a file outside the task's folder by its name, and opens a step's picture over the conversation", async () => {
+  const file_path = "/private/tmp/claude-501/0a00-53bf/scratchpad/fb/feedback8/screenshot_01.jpg";
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [
+        { kind: "tool_use", id: "r", name: "Read", input: { file_path }, call: claudeCall("Read", { file_path }) },
+        { kind: "tool_result", tool_use_id: "r", output: '{"shot":4}', is_error: false },
+      ],
+      root: "/Users/me/app",
+      shot: () => Promise.resolve("data:image/jpeg;base64,AA"),
+    },
+  });
+  flushSync();
+  expect(document.querySelector(".step .object")?.textContent).toBe("screenshot_01.jpg");
+  expect(document.querySelector(".step > summary")?.getAttribute("title")).toBe(file_path);
+  await vi.waitFor(() => expect(document.querySelector("[data-testid=step-shot]")).not.toBeNull());
+  document.querySelector<HTMLButtonElement>("button.shot")?.click();
+  const peek = peeking.shown;
+  peeking.close();
+  expect(peek?.path).toBe("screenshot_01.jpg");
+});
+
 it("shows every screenshot of browser_sizes under its one step", async () => {
   const shot = vi.fn((id: number) => Promise.resolve(`data:image/png;base64,${id}`));
   app = mount(Transcript, {

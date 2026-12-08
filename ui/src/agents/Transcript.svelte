@@ -30,7 +30,7 @@ import ReactButton from "./ReactButton.svelte";
 import Reactions from "./Reactions.svelte";
 import ReplyPoint from "./ReplyPoint.svelte";
 import SentText from "./SentText.svelte";
-import { type Seen, seenIn } from "./seen";
+import { type Seen, seenIn, shotName } from "./seen";
 import { SpokenQueue } from "./spoken-queue.svelte";
 import { isBusy } from "./status";
 import {
@@ -524,7 +524,9 @@ const PICK_CHARS = 60;
       {:else}
         <span class="label" class:verb={parts.object !== ""}>{sub}{parts.verb}</span>
         <!-- A file is cut from the left, so its name stays in sight. -->
-        {#if parts.object}<code class="object" class:path={file !== null}><bdi>{parts.object}</bdi></code>{/if}
+        {#if parts.object}<code class="object" class:path={file !== null}
+            ><bdi>{file?.startsWith("/") && parts.object === file ? baseName(file) : parts.object}</bdi></code
+          >{/if}
       {/if}
       <!-- The person's own No is no failure; the CLI's words alone may also mean an interrupt. -->
       {#if denied && summary}<span class="flag quiet">{said ? "Denied" : "Not run"}</span>{/if}
@@ -561,7 +563,15 @@ const PICK_CHARS = 60;
   {#if shot}
     <!-- The core keeps the last few; an older one shows nothing. -->
     {#each kept as id (id)}
-      {#await shot(id) then src}<img class="shot" {src} alt={step.use?.name.startsWith("mcp__ovra__") ? `Screenshot ${agent} took` : `Picture ${agent} looked at`} data-testid="step-shot" />{:catch}{/await}
+      {@const name = shotName(step)}
+      <!-- A thumbnail among steps, a bounded picture alone; the whole picture opens over the conversation. -->
+      {#await shot(id) then src}<button type="button" class="shot" title={name} onclick={() => lookAt({ kind: "shot", id, name }, src)}
+          ><img
+            {src}
+            alt={step.use?.name.startsWith("mcp__ovra__") ? `Screenshot ${agent} took` : `Picture ${agent} looked at`}
+            data-testid="step-shot"
+          /></button
+        >{:catch}{/await}
     {/each}
   {/if}
 {/snippet}
@@ -1220,18 +1230,32 @@ const PICK_CHARS = 60;
   .group > summary:hover {
     color: var(--text);
   }
+  /* A picture keeps its own shape: bounded alone, a thumbnail in a list of steps (owner, 2026-12-08). */
   .shot {
     display: block;
-    /* In a column of cards a flex item stretches across: keep the picture's own proportions. */
+    /* In a column of cards a flex item stretches across. */
     align-self: flex-start;
-    width: auto;
-    height: auto;
-    max-width: min(100%, 480px);
-    max-height: 360px;
-    object-fit: contain;
     margin: var(--sp-1) 0 var(--sp-2) var(--sp-5);
+    padding: 0;
+    background: none;
     border: 1px solid var(--separator);
     border-radius: var(--r-control);
+    overflow: hidden;
+    cursor: zoom-in;
+  }
+  .shot:hover {
+    border-color: var(--text-3);
+  }
+  .shot img {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: min(100%, 30rem);
+    max-height: 20rem;
+  }
+  .cards .shot img {
+    max-width: 16rem;
+    max-height: 7.5rem;
   }
   .step > summary .label {
     overflow: hidden;
