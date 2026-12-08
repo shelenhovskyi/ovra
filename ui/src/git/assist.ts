@@ -7,6 +7,22 @@ import { CHANGE_LABEL } from "./model.svelte";
 
 export type AssistAction = "commits" | "message" | "pulled" | "conflicts";
 
+/** Palette titles of the agent actions. */
+export const ACTION_LABEL: Record<AssistAction, string> = {
+  commits: "Suggest commits",
+  message: "Write commit message",
+  pulled: "Summarize what's new",
+  conflicts: "Explain conflicts",
+};
+
+/** The More menu's items: each says it starts an agent. */
+export const ACTION_ITEM: Record<AssistAction, string> = {
+  commits: "Ask agent to suggest commits",
+  message: "Ask agent to write the message",
+  pulled: "Ask agent what's new",
+  conflicts: "Ask agent to explain conflicts",
+};
+
 /** One commit the agent suggests: its message and the whole files it takes. */
 export type PlannedCommit = { message: string; files: string[] };
 

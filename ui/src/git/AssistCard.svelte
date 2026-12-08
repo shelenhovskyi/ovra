@@ -21,13 +21,13 @@ async function commitAll(): Promise<void> {
   await assist.commitAll();
   await tick();
   // Done: the card is gone; focus goes back to the panel's first control.
-  if (!card?.isConnected) document.querySelector<HTMLElement>("[data-testid=git-assist]")?.focus();
+  if (!card?.isConnected) document.querySelector<HTMLElement>("[data-testid=git-more]")?.focus();
 }
 
-/** Back to the panel's agent actions button, so focus never falls to the page. */
+/** Back to the panel's agent actions button, (More, where they live now), so focus never falls to the page. */
 async function backToButton(): Promise<void> {
   await tick();
-  document.querySelector<HTMLElement>("[data-testid=git-assist]")?.focus();
+  document.querySelector<HTMLElement>("[data-testid=git-more]")?.focus();
 }
 
 function dismiss(): void {

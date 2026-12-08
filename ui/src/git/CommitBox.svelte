@@ -11,8 +11,20 @@ import type { Assist } from "./assist.svelte";
 import { focusNextStep } from "./focus";
 import { changedFiles, fileLists, type GitModel } from "./model.svelte";
 
-let { model, status, assist, staging }: { model: GitModel; status: RepoStatus; assist: Assist; staging: boolean } =
-  $props();
+let {
+  model,
+  status,
+  assist,
+  staging,
+  quiet = false,
+}: {
+  model: GitModel;
+  status: RepoStatus;
+  assist: Assist;
+  staging: boolean;
+  /** Another button is the panel's next step (Upload, say): Commit is not filled. */
+  quiet?: boolean;
+} = $props();
 
 const shortcut = formatShortcut("Mod+Enter", isApple());
 /** The person's own text that an agent's draft replaced, for Undo. */
@@ -46,6 +58,19 @@ const unstaged = $derived(
 );
 const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 const label = $derived(model.amend ? "Change last commit" : count === 0 ? "Commit" : `Commit ${files(count)}`);
+/** The button's own word: the files are listed right above it; its accessible name and tooltip say how many. */
+const word = $derived(model.amend ? "Change" : "Commit");
+
+/** One line at rest, growing with the message up to the box's highest. */
+function grow(): void {
+  if (!box) return;
+  box.style.height = "auto";
+  box.style.height = `${box.scrollHeight + 2}px`;
+}
+$effect(() => {
+  void model.message;
+  grow();
+});
 const why = $derived.by(() => {
   if (!model.amend && count === 0) return "Stage the files to commit first.";
   if (!model.message.trim() && !model.amend) return "Write what you changed first.";
@@ -113,33 +138,37 @@ function onkeydown(event: KeyboardEvent): void {
       <button type="button" class="btn sm" onclick={cancelAmend}>Cancel</button>
     </p>
   {/if}
-  <label class="message">
-    <span class="visually-hidden">Commit message</span>
-    <textarea
-      rows="3"
-      spellcheck="true"
-      placeholder="Describe your change"
+  <div class="field">
+    <label class="message">
+      <span class="visually-hidden">Commit message</span>
+      <textarea
+        rows="1"
+        spellcheck="true"
+        placeholder="Commit message"
+        aria-keyshortcuts={isApple() ? "Meta+Enter" : "Control+Enter"}
+        bind:value={model.message}
+        bind:this={box}
+      ></textarea>
+    </label>
+    <button
+      type="button"
+      class="btn sm"
+      class:primary={!quiet}
+      data-testid="git-commit"
+      aria-label={label}
+      aria-disabled={!!why || model.busy}
+      aria-describedby={why && tried ? "git-commit-why" : undefined}
       aria-keyshortcuts={isApple() ? "Meta+Enter" : "Control+Enter"}
-      bind:value={model.message}
-      bind:this={box}
-    ></textarea>
-  </label>
+      title="{label} ({shortcut})"
+      onclick={commit}>{word}</button
+    >
+  </div>
   {#if replaced !== null}
     <p class="hint" data-testid="git-draft-replaced">
       An agent replaced your message.
       <button type="button" class="btn sm" onclick={undoDraft}>Undo</button>
     </p>
   {/if}
-  <button
-    type="button"
-    class="btn primary lg"
-    data-testid="git-commit"
-    aria-disabled={!!why || model.busy}
-    aria-describedby={why && tried ? "git-commit-why" : undefined}
-    aria-keyshortcuts={isApple() ? "Meta+Enter" : "Control+Enter"}
-    title="{label} ({shortcut})"
-    onclick={commit}>{label}</button
-  >
   <!-- Each message shows once, here, and is read out from here. -->
   <div class="said" role="status">
     {#if why && tried}
@@ -177,24 +206,38 @@ function onkeydown(event: KeyboardEvent): void {
     flex-direction: column;
     gap: var(--sp-1);
   }
+  /* A chat-like box: the message and Commit in one capsule. */
+  .field {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--sp-1);
+    padding: var(--sp-1) var(--sp-1) var(--sp-1) 0;
+    background: var(--s2);
+    border: 1px solid var(--separator);
+    border-radius: calc(var(--ctl-sm) / 2 + var(--sp-1));
+  }
+  .field:focus-within {
+    border-color: var(--accent);
+  }
   .message {
     display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    font-size: var(--fs-ui);
-    color: var(--text-2);
+    flex: 1;
+    min-width: 0;
   }
   textarea {
     width: 100%;
     box-sizing: border-box;
-    min-height: 3.5em;
-    padding: var(--sp-2) var(--sp-3);
+    min-height: var(--ctl-sm);
+    max-height: 10lh;
+    padding: var(--sp-1) var(--sp-3);
     font: inherit;
+    font-size: var(--fs-ui);
+    line-height: 20px;
     color: var(--text);
-    background: var(--s3);
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    resize: vertical;
+    background: transparent;
+    border: 0;
+    outline: none;
+    resize: none;
   }
   button:focus-visible,
   summary:focus-visible {

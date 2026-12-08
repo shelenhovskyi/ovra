@@ -27,6 +27,7 @@ import { taskItem } from "../tree/menu";
 import { type KeyAction, keyAction, revealLabel } from "../tree/ops";
 import { rowOf } from "./focus";
 import { CHANGE_LABEL, CHANGE_LETTER, type GitModel } from "./model.svelte";
+import { commonFolder } from "./whose";
 
 type Kind = "conflicts" | "staged" | "changes";
 
@@ -40,6 +41,7 @@ let {
   ondiff,
   onfocuslost,
   simple = false,
+  owner = () => undefined,
 }: {
   model: GitModel;
   kind: Kind;
@@ -53,6 +55,8 @@ let {
   onfocuslost: () => void;
   /** The one list of every change, without staging: no Stage, no count, the title says it. */
   simple?: boolean;
+  /** The task that changed a file in the project's folder; none for the person's own changes. */
+  owner?: (path: string) => string | undefined;
 } = $props();
 
 const { transport, workspace } = useOvra();
@@ -92,6 +96,8 @@ const change = (file: StatusFile): GitChange =>
 const stagedOnly = (file: StatusFile) => kind === "staged" || (simple && file.unstaged === null);
 const name = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0));
+/** The one folder of every row, said once over them instead of on each. */
+const common = $derived(files.length > 1 ? commonFolder(files.map((f) => f.path)) : null);
 const rows = () => [...(list?.querySelectorAll<HTMLElement>("[data-row]") ?? [])];
 
 /** Runs an action of the row at `index`, then focuses the row now there. */
@@ -281,12 +287,16 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
       >
     {/if}
   </div>
+  {#if common}
+    <p class="common" title={common}><Icon name="folder" small /><span>{common}</span></p>
+  {/if}
   {#if files.length === 0}
     <p class="empty">{kind === "staged"
         ? "Nothing staged."
         : "No changes."}</p>
   {/if}
   <ul
+    class:under={!!common}
     aria-labelledby={`git-${kind}-title`}
     bind:this={list}
     onfocusin={() => (focused = true)}
@@ -308,7 +318,7 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
             data-page-keys="c"
             data-path={file.path}
             tabindex={file.path === stop ? 0 : -1}
-            title={`${file.from ? `${file.from} → ${file.path}` : file.path} (${CHANGE_LETTER[what]}: ${CHANGE_LABEL[what]})`}
+            title={`${file.from ? `${file.from} → ${file.path}` : file.path} (${CHANGE_LETTER[what]}: ${CHANGE_LABEL[what]})${owner(file.path) ? `, changed by the task ${owner(file.path)}` : ""}`}
             aria-current={file.path === shownDiff ? "true" : undefined}
             aria-describedby={`git-${kind}-keys`}
             draggable={!transport.filesOut && change(file) !== "deleted"}
@@ -324,8 +334,8 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
           >
             <FileIcon name={name(file.path)} />
             <span class="file">{name(file.path)}</span>
-            <span class="folder">{folder(file.path)}</span>
-            <span class="visually-hidden">, {CHANGE_LABEL[what]}{kind === "staged" ? ", staged" : ""}</span>
+            <span class="folder">{common ? "" : folder(file.path)}</span>
+            <span class="visually-hidden">{common ? ` in ${common}` : ""}, {CHANGE_LABEL[what]}{kind === "staged" ? ", staged" : ""}</span>
           </button>
           <span class="mark {what}" aria-hidden="true" title={`${CHANGE_LETTER[what]}: ${CHANGE_LABEL[what]}`}
             >{CHANGE_LETTER[what]}</span
@@ -496,6 +506,10 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
     text-align: left;
     white-space: nowrap;
   }
+  /* Under the folder line, the names sit inside it, as in a tree. */
+  .under .name {
+    padding-inline-start: calc(var(--pad-panel) - var(--sp-1) + var(--sp-4) + var(--sp-2));
+  }
   .row.selected .name {
     font-weight: 500;
   }
@@ -524,6 +538,20 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .common {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    padding: 0 calc(var(--pad-panel) - var(--sp-1));
+    margin: 0 calc(var(--sp-1) - var(--pad-panel));
+    font-size: var(--fs-ui);
+    color: var(--text-2);
+  }
+  .common span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .folder {
     flex: 1;

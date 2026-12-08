@@ -120,7 +120,8 @@ it("shows the branch and the lists, stages and unstages files and opens them", a
   await setup(core);
 
   expect(text("[data-testid=git-branch]")).toBe("Branch: main");
-  expect(text("[data-testid=git-sync] strong")).toBe("2 commits not uploaded yet");
+  // The one way to the remote that applies now sits in the top row, the count on it.
+  expect(text("[data-testid=git-push]")).toBe("Upload 2");
   expect(names("conflicts")).toEqual(["c.ts , conflicted"]);
   // A file in both lists has two rows with different names: one reads "staged".
   expect(names("staged")).toEqual(["a.ts src , modified, staged"]);
@@ -141,21 +142,19 @@ it("shows the branch and the lists, stages and unstages files and opens them", a
   await settle();
   expect(names("staged")).toEqual([]);
 
+  // Git keeps no editor: the file opens with the files.
   click("[aria-label='Open src/a.ts']");
   expect(workspace.openPath).toBe("src/a.ts");
+  expect(workspace.sidebar).toBe("files");
 });
 
-it("gets and sends commits from the sync card, and says why it could not", async () => {
+it("gets and sends commits from the top row's one button, and says why it could not", async () => {
   const core = new FakeGitCore();
   core.status = repo({ upstream: "origin/main", ahead: 1, behind: 3 });
   await setup(core);
-  expect([...target.querySelectorAll("[data-testid=git-sync] strong")].map((s) => s.textContent)).toEqual([
-    "3 new commits on origin/main",
-    "1 commit not uploaded yet",
-  ]);
-  // Plain words on the buttons, the git word in the tooltip.
-  expect(text("[data-testid=git-pull]")).toBe("Get changes");
-  expect($("[data-testid=git-pull]")?.title).toBe("Pull: bring 3 new commits from origin/main");
+  // Plain words and the count on the button, the git word in the tooltip.
+  expect(text("[data-testid=git-pull]")).toBe("Get 3");
+  expect($("[data-testid=git-pull]")?.title).toBe("Pull: bring 3 new commits from origin/main, then upload yours");
   // Uploading waits until the new commits are in.
   expect($("[data-testid=git-push]")).toBeNull();
   core.failNext.set(
@@ -176,23 +175,26 @@ it("gets and sends commits from the sync card, and says why it could not", async
   expect(text("[data-testid=git-announce]")).toBe("Got 3 commits.");
   // The pressed button went away: focus goes on to the Got card, not to the page.
   expect(document.activeElement?.closest("[data-testid=git-got]")).not.toBeNull();
-  expect(text("[data-testid=git-push]")).toBe("Upload");
-  expect($("[data-testid=git-push]")?.title).toBe("Push: send 1 commit to origin/main");
+  expect(text("[data-testid=git-push]")).toBe("Upload 1");
+  expect($("[data-testid=git-push]")?.title).toBe(
+    "Push: send 1 commit to origin/main. They are only on this computer.",
+  );
   click("[data-testid=git-push]");
   await settle();
   expect(core.methods()).toContain("git.push");
-  expect($("[data-testid=git-sync]")).toBeNull();
+  expect($("[data-testid=git-push]")).toBeNull();
   expect(text("[data-testid=git-announce]")).toBe("Uploaded 1 commit.");
 
   // A new branch is only here until it is published once.
   core.status = repo({ branch: "topic", publish_to: "origin" });
   core.emit({ type: "fs.git_changed", data: { project: "p1" } });
   await settle();
-  expect(text("[data-testid=git-publish-card] strong")).toBe("topic is only on this computer");
+  expect(text("[data-testid=git-publish]")).toBe("Upload branch");
+  expect($("[data-testid=git-publish]")?.title).toContain("topic is only on this computer");
   click("[data-testid=git-publish]");
   await settle();
   expect(core.methods()).toContain("git.publish");
-  expect($("[data-testid=git-publish-card]")).toBeNull();
+  expect($("[data-testid=git-publish]")).toBeNull();
   expect(text("[data-testid=git-announce]")).toBe("Uploaded topic to origin.");
 });
 
@@ -260,7 +262,9 @@ it("says when the project is not a repository and sets up git in one press", asy
   expect(text("[data-testid=git-first-commit]")).toBe(
     "A commit saves a version of your files that you can go back to.",
   );
-  expect($("[data-testid=git-commit]")?.firstChild?.textContent).toBe("Commit 1 file");
+  // The button's word is Commit; its name says what it takes.
+  expect($("[data-testid=git-commit]")?.textContent).toBe("Commit");
+  expect($("[data-testid=git-commit]")?.getAttribute("aria-label")).toBe("Commit 1 file");
   const box = $<HTMLTextAreaElement>("textarea");
   if (box) box.value = "First version";
   box?.dispatchEvent(new Event("input", { bubbles: true }));
@@ -404,12 +408,16 @@ it("commits with Mod+Enter, says why it waits and shows a hook's output", async 
   // Nothing left to commit: one line, no commit box.
   expect(text("[data-testid=git-clean] h2")).toBe("Everything is saved");
   expect($("[data-testid=git-commit]")).toBeNull();
-  // History reads with the short id only: no title with the full one.
-  click(".log .toggle");
-  await settle();
+  // History, from the More menu, reads with the short id only: no title with the full one.
+  await more("Show history");
   const entry = $("[data-testid=git-log] li");
   expect(entry?.hasAttribute("title")).toBe(false);
   expect(text("[data-testid=git-log] li .meta")).toMatch(/^c100000 · Ada · /);
+  // Hide takes History away; focus goes back to More, where it opens from.
+  [...target.querySelectorAll<HTMLButtonElement>(".log-head button")].at(0)?.click();
+  await settle();
+  expect($("[data-testid=git-log]")).toBeNull();
+  expect(document.activeElement).toBe($("[data-testid=git-more]"));
 
   // Changing the last commit, from the More menu: an empty message keeps its message.
   await more("Change last commit…");
@@ -417,7 +425,7 @@ it("commits with Mod+Enter, says why it waits and shows a hook's output", async 
   expect(again?.value).toBe("");
   expect(document.activeElement).toBe(again);
   expect(text("[data-testid=git-amend]")).toMatch(/empty message keeps/);
-  expect($("[data-testid=git-commit]")?.firstChild?.textContent).toBe("Change last commit");
+  expect($("[data-testid=git-commit]")?.getAttribute("aria-label")).toBe("Change last commit");
   press("Enter", { ctrlKey: true });
   await settle();
   expect(core.calls.filter((c) => c.method === "git.commit").at(-1)).toMatchObject({
@@ -639,8 +647,10 @@ it("shows a diff with hunk staging and reloads it on fs.git_changed", async () =
   // Switched to the staged side: Escape still goes back to the row it was opened from.
   click("[data-testid=git-changes] [data-path='a.ts']");
   await settle();
-  // The diff bar keeps one action; the tab closes it.
+  // The diff bar keeps one action; the tab closes it (Back shows only in a narrow side, where the diff
+  // takes Git's place).
   expect([...target.querySelectorAll("[data-testid=git-diff] header button")].map((b) => b.textContent)).toEqual([
+    "Back",
     "Open file",
   ]);
   workspace.gitDiff = { project: "p1", path: "a.ts", staged: true };
@@ -743,28 +753,16 @@ it("lets an agent suggest commits that the person edits and makes, and draft a m
     'Two commits.\n```json\n{"commits": [{"message": "feat: a and b", "files": ["a.ts", "b.ts"]},' +
     ' {"message": "fix: c", "files": ["c.ts"]}]}\n```';
 
-  click("[data-testid=git-assist]");
-  await settle();
-  const items = [...target.querySelectorAll("[role=menuitem]")].map((i) => i.textContent);
-  expect(items).toEqual(["Suggest commits", "Write commit message", "Summarize what's new"]);
-  // The button says what it is in words, and the menu that each item starts an agent.
-  expect(target.querySelector("[data-testid=git-assist]")?.textContent?.trim()).toBe("Ask agent");
-  expect(target.querySelector("[role=menu] .note")?.textContent).toBe("Each starts an agent on your plan.");
-  // A letter jumps to the next item it starts; Up on the button opens on the last one.
-  const focused = () => document.activeElement?.textContent;
-  press("KeyW");
-  expect(focused()).toBe("Write commit message");
-  press("KeyS");
-  expect(focused()).toBe("Summarize what's new");
-  press("KeyS");
-  expect(focused()).toBe("Suggest commits");
-  press("Escape");
-  await settle();
-  press("ArrowUp");
-  await settle();
-  expect(focused()).toBe("Summarize what's new");
-  click("[data-testid=git-assist-commits]");
-  await settle();
+  // The agent's help is in the More menu, each item saying that it asks an agent.
+  click("[data-testid=git-more]");
+  const items = (contextMenu.open?.entries ?? []).flatMap((e) => (e && e !== "separator" ? [e.label] : []));
+  closeContextMenu(false);
+  expect(items.slice(0, 3)).toEqual([
+    "Ask agent to suggest commits",
+    "Ask agent to write the message",
+    "Ask agent what's new",
+  ]);
+  await more("Ask agent to suggest commits");
   const start = core.calls.find((c) => c.method === "agents.start");
   expect(start?.params).toMatchObject({ project: "p1", mode: "research", no_web: true });
   expect(core.methods()).toContain("agents.stop");
@@ -783,6 +781,8 @@ it("lets an agent suggest commits that the person edits and makes, and draft a m
   expect(core.commits.slice(0, 2).map((c) => c.summary)).toEqual(["fix: c properly", "feat: a and b"]);
   expect($("[data-testid=git-assist-plan]")).toBeNull();
   expect(text("[data-testid=git-announce]")).toBe("Made 2 commits.");
+  // The card went away: focus goes back to More, where the agent's help lives, not to the page.
+  expect(document.activeElement).toBe($("[data-testid=git-more]"));
 
   // A drafted message lands in the box, with Undo for the text it replaced.
   core.status = repo({ files: [changed("d.ts", { staged: "added", unstaged: null })] });
@@ -793,10 +793,7 @@ it("lets an agent suggest commits that the person edits and makes, and draft a m
   box.value = "wip";
   box.dispatchEvent(new Event("input", { bubbles: true }));
   core.agentAnswer = "```text\nfeat: add d\n```";
-  click("[data-testid=git-assist]");
-  await settle();
-  click("[data-testid=git-assist-message]");
-  await settle();
+  await more("Ask agent to write the message");
   expect(box.value).toBe("feat: add d");
   click("[data-testid=git-draft-replaced] button");
   await settle();
@@ -804,10 +801,7 @@ it("lets an agent suggest commits that the person edits and makes, and draft a m
 
   // An answer that names files without changes is not offered.
   core.agentAnswer = '```json\n{"commits": [{"message": "x", "files": ["nope.ts"]}]}\n```';
-  click("[data-testid=git-assist]");
-  await settle();
-  click("[data-testid=git-assist-commits]");
-  await settle();
+  await more("Ask agent to suggest commits");
   expect(text("[data-testid=git-assist-error] p")).toBe(
     "The agent's suggestion could not be used: it names nope.ts, which has no changes. Try again, or commit by hand.",
   );
@@ -818,10 +812,7 @@ it("stops an agent action cleanly, hears a failure before the start answers, and
   core.status = repo({ files: [changed("a.ts"), changed("b.ts")] });
   await setup(core);
   const run = async () => {
-    click("[data-testid=git-assist]");
-    await settle();
-    click("[data-testid=git-assist-commits]");
-    await settle();
+    await more("Ask agent to suggest commits");
   };
 
   // Stop while the diffs are read: no agent starts at all.

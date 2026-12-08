@@ -68,7 +68,8 @@ test("stage a file and one hunk, commit, and switch to a new branch", async ({ p
   await expect(row).toBeFocused();
   await expect(panel.getByTestId("git-branch")).toHaveAccessibleName("Branch: main");
   // One list without staging; the More menu turns staging on.
-  await expect(changes.getByRole("heading")).toHaveText("2 changed files");
+  // Whose they are, said once: no task changed them.
+  await expect(changes.getByRole("heading")).toHaveText("Yours, not committed");
   await expect(changes.getByRole("button", { name: "Stage new.txt" })).toHaveCount(0);
   await panel.getByRole("button", { name: "More" }).click();
   await page.getByRole("menuitem", { name: "Choose files to commit" }).click();
@@ -172,7 +173,7 @@ test("set up git in a folder without it", async ({ page }) => {
   await panel.getByRole("button", { name: "Set up git" }).click();
   await expect(panel.getByTestId("git-changes").locator('[data-row][data-path="README.md"]')).toBeVisible();
   await expect(panel.getByTestId("git-first-commit")).toContainText("A commit saves a version of your files");
-  await expect(panel.getByTestId("git-commit")).toContainText("Commit 1 file");
+  await expect(panel.getByTestId("git-commit")).toHaveAccessibleName("Commit 1 file");
   expect(existsSync(join(dir, ".git"))).toBe(true);
   // The tree agrees with the panel in a repository without commits.
   await page.keyboard.press("ControlOrMeta+Shift+E");
@@ -187,20 +188,13 @@ test("an agent suggests commits that the person makes, and sums up a pull", asyn
   await page.keyboard.press("Alt+Shift+G");
   const panel = page.getByTestId("git");
 
-  // The top row's buttons are one height (owner 2026-12-08: Ask agent was shorter than More).
-  const heights = await Promise.all(
-    [panel.getByRole("button", { name: "Ask agent" }), panel.getByTestId("git-more")].map(
-      async (b) => (await b.boundingBox())?.height,
-    ),
-  );
-  expect(heights[0]).toBe(heights[1]);
-
-  // One quiet button; its menu has only what applies (no conflicts here).
-  await panel.getByRole("button", { name: "Ask agent" }).click();
-  const menu = panel.getByRole("menu", { name: "Ask agent" });
-  await expect(menu.getByRole("menuitem")).toHaveText(["Suggest commits", "Summarize what's new"]);
-  await expect(menu.getByRole("menuitem").first()).toBeFocused();
-  await page.keyboard.press("Enter");
+  // The agent's help is in the More menu; only what applies (no conflicts here).
+  await panel.getByRole("button", { name: "More" }).click();
+  await expect(page.getByRole("menuitem", { name: /^Ask agent/ })).toHaveText([
+    "Ask agent to suggest commits",
+    "Ask agent what's new",
+  ]);
+  await page.getByRole("menuitem", { name: "Ask agent to suggest commits" }).click();
 
   // The fake agent answers with two commits; nothing is committed until the person says so.
   const plan = panel.getByRole("region", { name: "Suggested commits" });
@@ -219,8 +213,8 @@ test("an agent suggests commits that the person makes, and sums up a pull", asyn
   git(dir, "commit", "-q", "-m", "Add other.txt");
   git(dir, "switch", "-q", "main");
   git(dir, "merge", "-q", "--no-edit", "other");
-  await panel.getByRole("button", { name: "Ask agent" }).click();
-  await menu.getByRole("menuitem", { name: "Summarize what's new" }).click();
+  await panel.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Ask agent what's new" }).click();
   const news = panel.getByRole("region", { name: "What's new" });
   await expect(news.getByRole("listitem").first()).toHaveText("A new file, other.txt, came in.");
   await news.getByRole("button", { name: "Dismiss" }).click();

@@ -6,6 +6,7 @@
 // is staged already. Results are announced in a live region; focus stays on
 // the list after an action.
 import { tick } from "svelte";
+import { agentSessions } from "../agents/sessions.svelte";
 import { listCommands } from "../keys/commands";
 import UndoLine from "../kit/UndoLine.svelte";
 import type { GitOperation, ProjectId } from "../lib/protocol";
@@ -13,14 +14,16 @@ import { openContextMenu } from "../menu/context-menu.svelte";
 import { useOvra } from "../shell/context";
 import EmptyState from "../shell/EmptyState.svelte";
 import Icon from "../shell/Icon.svelte";
-import AgentActions from "./AgentActions.svelte";
 import AssistCard from "./AssistCard.svelte";
+import { ACTION_ITEM } from "./assist";
 import { Assist } from "./assist.svelte";
 import Branches from "./Branches.svelte";
 import CommitBox from "./CommitBox.svelte";
 import FileSection from "./FileSection.svelte";
 import { diffOpened, focusList, focusMessage, focusNextStep, focusRow } from "./focus";
 import { changedFiles, describePaths, fileLists, GitModel, showsStaging } from "./model.svelte";
+import { openFromGit } from "./open";
+import { agentFiles, listTitle } from "./whose";
 
 let { project }: { project: ProjectId } = $props();
 const { transport, workspace } = useOvra();
@@ -53,15 +56,27 @@ const staging = $derived(!!status && showsStaging(status, model.choosing));
 /** Nothing to commit: no change, no merge or the like under way. */
 const clean = $derived(!!status && status.files.length === 0 && !status.operation && status.truncated === 0);
 const changed = $derived(changedFiles(status?.files ?? []));
+const sessions = agentSessions(transport);
+/** Files a task working in this folder changed, with its name; the rest are the person's. */
+const owners = $derived(agentFiles(sessions.reviews.values(), project, (id) => sessions.name(id)));
+const owner = (path: string) => owners.get(path);
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 let moreButton = $state<HTMLElement>();
 
-/** The More menu: staging, changing the last commit, a terminal. */
+/** The More menu: the agent's help, History, staging, changing the last commit, a terminal. */
 function more(): void {
   const box = moreButton?.getBoundingClientRect();
   const forced = !!status && showsStaging(status, false);
+  const asks = status ? Assist.available(status) : [];
   openContextMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0, returnFocus: moreButton }, [
+    ...asks.map((action) => ({
+      label: ACTION_ITEM[action],
+      disabled: assist.busy,
+      run: () => void assist.run(action),
+    })),
+    asks.length > 0 && "separator",
+    { label: model.logOpen ? "Hide history" : "Show history", run: () => model.toggleLog() },
     !forced && {
       label: model.choosing ? "Commit all changes" : "Choose files to commit",
       run: () => {
@@ -80,6 +95,18 @@ function more(): void {
     { label: "Open terminal", run: openTerminal },
   ]);
 }
+
+/**
+ * The one way to the remote that applies now, in the top row: get new commits first,
+ * then upload, or upload a branch the remote does not have yet.
+ */
+const next = $derived.by(() => {
+  if (!status) return null;
+  if (status.upstream && status.behind > 0) return "pull" as const;
+  if (status.upstream && status.ahead > 0) return "push" as const;
+  if (!status.upstream && status.branch && status.head && status.publish_to) return "publish" as const;
+  return null;
+});
 
 const OPERATION: Record<GitOperation, string> = {
   merge: "A merge is in progress.",
@@ -143,6 +170,16 @@ async function sync(what: "pull" | "push", count: number): Promise<void> {
   focusNextStep();
 }
 
+/** Hides History; focus goes back to More, where it opens from. */
+async function hideLog(): Promise<void> {
+  model.toggleLog();
+  await tick();
+  moreButton?.focus();
+}
+
+/** The commit box's height, so a row moved to by keys scrolls clear of it. */
+let dockHeight = $state(0);
+
 async function dismissGot(): Promise<void> {
   model.got = null;
   await tick();
@@ -150,7 +187,7 @@ async function dismissGot(): Promise<void> {
 }
 </script>
 
-<section class="git" aria-labelledby="git-title" data-testid="git">
+<section class="git" aria-labelledby="git-title" data-testid="git" style:scroll-padding-bottom="{dockHeight}px">
   <h2 id="git-title" class="visually-hidden">Git</h2>
   <p class="visually-hidden" role="status" data-testid="git-announce">{model.notice}</p>
   <!-- A hook or gpg may wait for input Ovra cannot give: say so, and let the person stop it. -->
@@ -189,89 +226,58 @@ async function dismissGot(): Promise<void> {
   {:else if status}
     <div class="top">
       <Branches {model} {status} />
-      <AgentActions {assist} {status} />
+      {#if next === "pull" && status.upstream}
+        <button
+          type="button"
+          class="btn primary"
+          data-testid="git-pull"
+          title={`Pull: bring ${plural(status.behind, "new commit")} from ${status.upstream}${status.ahead > 0 ? ", then upload yours" : ""}`}
+          aria-disabled={model.busy}
+          onclick={() => void sync("pull", status.behind)}
+          ><Icon name="download" small />{model.syncing === "pull" ? "Getting…" : `Get ${status.behind}`}</button
+        >
+      {:else if next === "push" && status.upstream}
+        <button
+          type="button"
+          class="btn primary"
+          data-testid="git-push"
+          title={`Push: send ${plural(status.ahead, "commit")} to ${status.upstream}. They are only on this computer.`}
+          aria-disabled={model.busy}
+          onclick={() => void sync("push", status.ahead)}
+          ><Icon name="upload" small />{model.syncing === "push" ? "Uploading…" : `Upload ${status.ahead}`}</button
+        >
+      {:else if next === "publish" && status.branch && status.publish_to}
+        {@const branch = status.branch}
+        {@const remote = status.publish_to}
+        <button
+          type="button"
+          class="btn primary"
+          data-testid="git-publish"
+          title={`Push: ${branch} is only on this computer. Publish it to ${remote} and keep the two connected.`}
+          aria-disabled={model.busy}
+          onclick={() => void model.publish(branch, remote)}
+          ><Icon name="upload" small />{model.syncing === "publish" ? "Uploading…" : "Upload branch"}</button
+        >
+      {/if}
       <button
         type="button"
         class="btn quiet icon"
         aria-label="More"
-        title="More"
+        title="Ask agent, History and more"
         aria-haspopup="menu"
         data-testid="git-more"
         bind:this={moreButton}
         onclick={more}><Icon name="more" /></button
       >
     </div>
-    {#if status.upstream && (status.behind > 0 || status.ahead > 0 || model.error?.scope === "sync")}
-      <div class="sync" data-testid="git-sync">
-        {#if status.behind > 0}
-          <div class="line">
-            <p>
-              <strong>{plural(status.behind, "new commit")} on {status.upstream}</strong>
-              <span>Someone sent them from elsewhere. Get them to stay up to date.</span>
-            </p>
-            <button
-              type="button"
-              class="btn primary sm"
-              data-testid="git-pull"
-              title={`Pull: bring ${plural(status.behind, "new commit")} from ${status.upstream}`}
-              aria-disabled={model.busy}
-              onclick={() => void sync("pull", status.behind)}
-              >{model.syncing === "pull" ? "Getting…" : "Get changes"}</button
-            >
-          </div>
-        {/if}
-        {#if status.ahead > 0}
-          <div class="line">
-            <p>
-              <strong>{plural(status.ahead, "commit")} not uploaded yet</strong>
-              <span
-                >{status.behind > 0
-                  ? "Get changes first, then upload yours."
-                  : `They are only on this computer. Upload them to ${status.upstream}.`}</span
-              >
-            </p>
-            {#if status.behind === 0}
-              <button
-                type="button"
-                class="btn sm"
-                data-testid="git-push"
-                title={`Push: send ${plural(status.ahead, "commit")} to ${status.upstream}`}
-                aria-disabled={model.busy}
-                onclick={() => void sync("push", status.ahead)}
-                >{model.syncing === "push" ? "Uploading…" : "Upload"}</button
-              >
-            {/if}
-          </div>
-        {/if}
-        {#if model.error?.scope === "sync"}
-          <p class="error" role="alert" data-testid="git-sync-error">{model.error.message}</p>
-          <button type="button" class="btn sm" onclick={openTerminal}>Open terminal</button>
-        {/if}
+    {#if model.error?.scope === "sync"}
+      <div class="sync-error">
+        <p class="error" role="alert" data-testid="git-sync-error">{model.error.message}</p>
+        <button type="button" class="btn sm" onclick={openTerminal}>Open terminal</button>
       </div>
     {/if}
-    {#if !status.upstream && status.branch && status.head && status.publish_to}
-      {@const branch = status.branch}
-      {@const remote = status.publish_to}
-      <div class="sync" data-testid="git-publish-card">
-        <div class="line">
-          <p>
-            <strong>{branch} is only on this computer</strong>
-            <span>Upload it to {remote} to keep a copy there and share it.</span>
-          </p>
-          <button
-            type="button"
-            class="btn sm"
-            data-testid="git-publish"
-            title={`Push: publish ${branch} to ${remote} and keep the two connected`}
-            aria-disabled={model.busy}
-            onclick={() => void model.publish(branch, remote)}
-            >{model.syncing === "publish" ? "Uploading…" : "Upload branch"}</button
-          >
-        </div>
-        {#if model.error?.scope === "sync"}
-          <p class="error" role="alert" data-testid="git-sync-error">{model.error.message}</p>
-        {/if}
-      </div>
+    {#if terminalNote}
+      <p class="hint" role="status">{terminalNote}</p>
     {/if}
     {#if model.got !== null}
       <div class="sync" data-testid="git-got">
@@ -329,7 +335,7 @@ async function dismissGot(): Promise<void> {
         title="Conflicts"
         files={lists.conflicts}
         shownDiff={null}
-        onopen={(path) => workspace.openFile(path, "edit")}
+        onopen={(path) => openFromGit(workspace, path, "edit")}
         ondiff={showDiff}
         onfocuslost={focusMessage}
       />
@@ -341,7 +347,7 @@ async function dismissGot(): Promise<void> {
         title="Staged: goes in the commit"
         files={lists.staged}
         shownDiff={shownDiff(true)}
-        onopen={(path) => workspace.openFile(path)}
+        onopen={(path) => openFromGit(workspace, path)}
         ondiff={showDiff}
         onfocuslost={() => focusList("changes")}
       />
@@ -351,7 +357,7 @@ async function dismissGot(): Promise<void> {
         title="Changes"
         files={lists.changes}
         shownDiff={shownDiff(false)}
-        onopen={(path) => workspace.openFile(path)}
+        onopen={(path) => openFromGit(workspace, path)}
         ondiff={showDiff}
         onfocuslost={focusMessage}
       />
@@ -360,10 +366,14 @@ async function dismissGot(): Promise<void> {
         {model}
         kind="changes"
         simple
-        title={`${plural(changed.length, "changed file")}`}
+        title={listTitle(
+          changed.map((f) => f.path),
+          owners,
+        )}
+        {owner}
         files={changed}
         shownDiff={shownDiff(false) ?? shownDiff(true)}
-        onopen={(path) => workspace.openFile(path)}
+        onopen={(path) => openFromGit(workspace, path)}
         ondiff={showDiff}
         onfocuslost={focusMessage}
       />
@@ -373,14 +383,12 @@ async function dismissGot(): Promise<void> {
         {status.truncated.toLocaleString("en-US")} more changed {status.truncated === 1 ? "file is" : "files are"} not shown.
       </p>
     {/if}
-    {#if !clean || model.amend}
-      <CommitBox {model} {status} {assist} {staging} />
-    {/if}
-    <div class="log">
-      <button type="button" class="toggle" aria-expanded={model.logOpen} onclick={() => model.toggleLog()}>
-        <Icon name={model.logOpen ? "chevron" : "chevron-right"} small /> History
-      </button>
-      {#if model.logOpen}
+    {#if model.logOpen}
+      <section class="log" aria-labelledby="git-log-title">
+        <div class="log-head">
+          <h3 id="git-log-title">History</h3>
+          <button type="button" class="btn quiet sm" onclick={() => void hideLog()}>Hide</button>
+        </div>
         {#if model.log === null}
           <p class="hint">Loading commits…</p>
         {:else if model.log.length === 0}
@@ -396,11 +404,14 @@ async function dismissGot(): Promise<void> {
             {/each}
           </ul>
         {/if}
-      {/if}
-    </div>
-  {/if}
-  {#if terminalNote}
-    <p class="hint" role="status">{terminalNote}</p>
+      </section>
+    {/if}
+    {#if !clean || model.amend}
+      <!-- At the panel's foot, like a chat's message box: the list scrolls above it. -->
+      <div class="dock" bind:clientHeight={dockHeight}>
+        <CommitBox {model} {status} {assist} {staging} quiet={next !== null} />
+      </div>
+    {/if}
   {/if}
 </section>
 
@@ -422,26 +433,23 @@ async function dismissGot(): Promise<void> {
     background: var(--accent-soft);
     border-radius: var(--radius);
   }
-  .sync .line {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-  }
-  .sync p {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
   .sync .buttons {
     display: flex;
     gap: var(--btn-gap);
   }
-  .sync span {
-    color: var(--text-2);
+  .sync-error {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
   }
-  /* History sits at the bottom of the panel. */
-  .log {
+  /* The commit box stays at the panel's foot while the list scrolls. */
+  .dock {
+    position: sticky;
+    bottom: calc(-1 * var(--pad-panel));
     margin-top: auto;
+    margin-bottom: calc(-1 * var(--pad-panel));
+    padding: var(--sp-2) 0 var(--pad-panel);
+    background: var(--s1);
   }
   .git {
     display: flex;
@@ -520,17 +528,16 @@ async function dismissGot(): Promise<void> {
   .undo {
     padding: var(--sp-1) var(--sp-3);
   }
-  .log .toggle {
-    display: inline-flex;
+  .log-head {
+    display: flex;
     align-items: center;
-    gap: var(--sp-1);
-    margin-left: calc(-1 * var(--sp-1));
-    padding: 2px var(--sp-1);
+    justify-content: space-between;
+  }
+  .log h3 {
+    margin: 0;
     font-size: var(--fs-ui);
     font-weight: 600;
     color: var(--text-2);
-    background: transparent;
-    border-color: transparent;
   }
   .log ul {
     margin: 2px 0 0;

@@ -14,11 +14,13 @@ import { listCommands } from "../keys/commands";
 import { inBrowserTab, isApple, liveKeys, matchesShortcut, parseShortcut } from "../keys/shortcut";
 import type { FileDiff, Hunk } from "../lib/protocol";
 import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
 import type { GitDiffTarget } from "../shell/workspace.svelte";
 import { columns } from "../viewers/lines";
 import { drawnLines, type Span, WINDOW_FROM, windowSpans } from "./diff-window";
 import { focusDiffRow } from "./focus";
 import { gitModel, message, showsStaging } from "./model.svelte";
+import { openFromGit } from "./open";
 
 let { target }: { target: GitDiffTarget } = $props();
 const { transport, workspace } = useOvra();
@@ -346,7 +348,7 @@ function close(): void {
 /** Opens the file; focus moves into the main area, which shows it. */
 function openFile(): void {
   document.getElementById("ovra-tabpanel")?.focus();
-  workspace.openFile(target.path);
+  openFromGit(workspace, target.path);
   void focusMain();
 }
 
@@ -434,10 +436,17 @@ const range = (hunk: Hunk) =>
 
 <section class="diff" aria-labelledby="git-diff-title" data-testid="git-diff" bind:this={view}>
   <header>
+    <!-- Narrow, the diff takes Git's place (code/CodeSheet.svelte): Back (also Esc) returns to the list. -->
+    <button class="btn quiet sm back" type="button" data-testid="git-diff-back" onclick={close}
+      ><Icon name="chevron-left" small />Back</button
+    >
     <h2 id="git-diff-title" tabindex="-1" bind:this={heading} title={target.path}>
-      <span class="path">{target.path}</span>
+      <!-- The name, then its folder and, with staging, which side: as a task's file is headed. -->
+      <span class="path">{target.path.slice(target.path.lastIndexOf("/") + 1)}</span>
       <span class="side"
-        >{staging ? (target.staged ? "Staged changes" : "Not staged yet") : "Changes since the last commit"}</span
+        >{[target.path.slice(0, Math.max(target.path.lastIndexOf("/"), 0)), staging ? (target.staged ? "staged" : "not staged yet") : ""]
+          .filter(Boolean)
+          .join(" · ")}</span
       >
     </h2>
     <!-- One action: the tab closes the diff, and each side opens from its list in the panel. -->
@@ -456,7 +465,8 @@ const range = (hunk: Hunk) =>
   {:else if hunks.length === 0}
     <p class="hint" data-testid="git-diff-empty">{emptyText}</p>
   {:else}
-    {#if noHunks}
+    <!-- Only with staging: without it Commit takes whole files, and there is nothing to stage here. -->
+    {#if noHunks && staging}
       <p class="hint" data-testid="git-diff-no-hunks">{noHunks}</p>
     {/if}
     {#if shown.data?.truncated}
@@ -522,6 +532,15 @@ const range = (hunk: Hunk) =>
     box-sizing: border-box;
     background: var(--s2);
   }
+  .back {
+    display: none;
+    margin-inline-start: calc(-1 * var(--btn-pad));
+  }
+  @container code-place (max-width: 640px) {
+    .back {
+      display: inline-flex;
+    }
+  }
   header {
     display: flex;
     flex-wrap: wrap;
@@ -529,12 +548,12 @@ const range = (hunk: Hunk) =>
     gap: var(--sp-2) var(--sp-3);
     padding: var(--sp-3) var(--sp-4);
   }
-  /* In a narrow side the words go under the path instead of over the button. */
+  /* The name over its folder, so a narrow side keeps both on one row with the buttons. */
   h2 {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--sp-2);
-    align-items: baseline;
+    flex-direction: column;
+    gap: 0;
+    align-items: stretch;
     flex: 1;
     min-width: 0;
     margin: 0;
@@ -549,6 +568,10 @@ const range = (hunk: Hunk) =>
   }
   .side {
     flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: var(--fs-ui);
     font-weight: 400;
     color: var(--text-2);

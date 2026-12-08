@@ -11,6 +11,7 @@
 // Mount it once per window and hide it while another sheet shows: it holds
 // the panels' state and their commands (Mod+Shift+F, Ctrl+Shift+G and the
 // like), which open the sheet through `showCode`.
+import { untrack } from "svelte";
 import FileStatus from "../editor/FileStatus.svelte";
 import ProblemCounts from "../editor/ProblemCounts.svelte";
 import ProblemsDock from "../editor/ProblemsDock.svelte";
@@ -87,9 +88,21 @@ const terminalView = $derived(codeHost.view === "terminal");
 /** Nothing open in the editor: the files take the whole place, with no empty editor under them. */
 // Only beside the conversation: over the whole window the list keeps its column, so a
 // file opened from it does not move the rows under the pointer.
+// Git never has the open file under or beside it (owner 2026-12-08): only a changed file's diff.
+const gitAlone = $derived(workspace.side.width !== "full" && workspace.sidebar === "git");
 const bare = $derived(
-  workspace.side.width !== "full" && !terminalView && !gitDiff && !workspace.openPath && !workspace.other,
+  workspace.side.width !== "full" &&
+    !terminalView &&
+    !gitDiff &&
+    (gitAlone || (!workspace.openPath && !workspace.other)),
 );
+// A file opened from anywhere (the palette, a link, Back) shows with the files, as Git keeps no editor.
+let openedBefore = untrack(() => workspace.openPath);
+$effect(() => {
+  const path = workspace.openPath;
+  if (path && path !== openedBefore && untrack(() => gitAlone)) workspace.sidebar = "files";
+  openedBefore = path;
+});
 /** The drawer's height once the person dragged it; null: its share of the editor's height. */
 let drawer = $state<number | null>(null);
 let editorHeight = $state(0);
@@ -110,7 +123,9 @@ let codeHeight = $state(0);
 let filesWidth = $state(0);
 let filesHeight = $state(0);
 const stacked = $derived(codeWidth > 0 && codeWidth <= 640);
-const splits = $derived(!bare && !terminalView && codeWidth > 0);
+/** Narrow, a changed file's diff takes Git's place, and its Back returns to the list (as a task's files do). */
+const diffAlone = $derived(stacked && gitAlone && !!gitDiff);
+const splits = $derived(!bare && !terminalView && !diffAlone && codeWidth > 0);
 const columns = $derived(
   splits && !stacked && panes.wide !== null ? `${wideWidth(panes.wide, codeWidth)}px minmax(0, 1fr)` : undefined,
 );
@@ -130,6 +145,7 @@ function resizeGroups(width: number): void {
   class="code"
   class:terminal-view={terminalView}
   class:bare
+  class:diff-alone={diffAlone}
   data-testid="code-sheet"
   style:grid-template-columns={columns}
   style:grid-template-rows={rows}
@@ -294,6 +310,13 @@ function resizeGroups(width: number): void {
   }
   .bare > .side {
     border: 0;
+  }
+  .code.diff-alone {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .diff-alone > .side,
+  .diff-alone .tab-row {
+    display: none;
   }
   .code {
     position: relative;

@@ -70,11 +70,20 @@ it("shows one pane at a time, the editor beside it, a changed file's diff in its
   $("[data-testid=code-back-files]")?.click();
   flushSync();
   expect(shown()).toEqual(["code-pane-files"]);
-  // Git shows alone, with no row over it.
+  // Git shows alone, with no row over it, and never the open file under it (owner 2026-12-08).
+  workspace.openFile("a.ts");
+  flushSync();
   workspace.sidebar = "git";
   flushSync();
   expect(shown()).toEqual(["code-pane-git"]);
   expect($(".side-head")).toBeNull();
+  expect($("[data-testid=code-sheet]")?.classList.contains("bare")).toBe(true);
+  // A file opened from anywhere else shows with the files.
+  workspace.openFile("b.ts");
+  flushSync();
+  expect(shown()).toEqual(["code-pane-files"]);
+  expect($("[data-testid=code-sheet]")?.classList.contains("bare")).toBe(false);
+  workspace.openPath = null;
   workspace.sidebar = "files";
   flushSync();
 
