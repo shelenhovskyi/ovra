@@ -746,8 +746,9 @@ it("brings a burst's line back into view when it is folded from far down its ste
   log.dispatchEvent(new Event("scroll"));
   fold();
   expect(log.scrollTop).toBe(2600);
-  // Read up, far down the steps: the folded line comes back to the top of the log.
+  // The person reads up, far down the steps: the folded line comes back to the top of the log.
   burst.open = true;
+  log.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
   log.scrollTop = 1200;
   log.dispatchEvent(new Event("scroll"));
   flushSync();
