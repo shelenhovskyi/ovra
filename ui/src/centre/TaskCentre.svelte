@@ -399,12 +399,13 @@ function show(tab: SideTab): void {
     {/snippet}
     {#snippet body()}
       {#if plan}
-        <!-- The plan above the conversation, which scrolls below it on its own. Its ring
-             turns only where the header's does not: one turning ring on the page. -->
+        <!-- The plan above the conversation, which scrolls below it on its own. One turning
+             ring on the page: where the header names the step, the list's ring turns only
+             while it is opened, and the header's then stands still (TaskState). -->
         <div class="planned">
           <Steps
             steps={plan}
-            working={isBusy(taskStatus(all)) && stateWord !== "working" && stateWord !== "background"}
+            working={isBusy(taskStatus(all)) && (onStep !== null || (stateWord !== "working" && stateWord !== "background"))}
             {over}
             line={onStep === null}
             bind:open={stepsOpen}

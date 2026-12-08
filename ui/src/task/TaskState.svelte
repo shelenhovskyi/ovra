@@ -6,7 +6,9 @@
 // word is said there: the header keeps it for screen readers only, unless it waited an hour.
 // While the task works on a step of its plan, the line names that step instead of "Working",
 // with how many are done: one turning ring for the task, not one here and one over the plan.
-// A plan of more than one step opens from it (`open`), the list above the conversation.
+// A plan of more than one step opens from it (`open`), the list above the conversation;
+// opened, the ring and the step's words move to the list's row (owner, 2026-12-08: one
+// turning ring at a time) and this line keeps the word, the time and how far the plan is.
 import { untrack } from "svelte";
 import { announce } from "../kit/announce.svelte";
 import { clock, tickClock } from "../kit/clock.svelte";
@@ -62,11 +64,15 @@ $effect(() => {
         aria-controls={controls}
         data-testid="task-steps-fold"
         onclick={() => (open = !open)}
-        ><StatusGlyph kind={glyph.kind} /><span class="words"
-          ><span class="visually-hidden">{word}: </span><span class="text">{onStep.text}</span><span class="time"
-            >{time}</span
-          ></span
-        ><span class="count" aria-hidden="true">{onStep.done} of {onStep.total}</span><span class="visually-hidden"
+        >{#if open}<span class="words"
+            ><span class="text">{word}</span><span class="visually-hidden">: {onStep.text}</span><span class="time"
+              >{time}</span
+            ></span
+          >{:else}<StatusGlyph kind={glyph.kind} /><span class="words"
+            ><span class="visually-hidden">{word}: </span><span class="text">{onStep.text}</span><span class="time"
+              >{time}</span
+            ></span
+          >{/if}<span class="count" aria-hidden="true">{onStep.done} of {onStep.total}</span><span class="visually-hidden"
           >{`, ${onStep.done} of ${onStep.total} steps done`}</span
         ></button
       >

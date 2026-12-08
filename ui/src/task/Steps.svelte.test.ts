@@ -59,7 +59,7 @@ it("shows a plan of one step as it is, with nothing to fold", () => {
   expect(target.querySelectorAll("li")).toHaveLength(1);
 });
 
-it("lists the plan with a check, the turning ring and a dashed ring", () => {
+it("lists the plan with a check, the turning ring on a lifted row and an empty circle", () => {
   app = mount(Steps, { target, props: { steps: plan, working: true } });
   flushSync();
   unfold();
@@ -73,14 +73,15 @@ it("lists the plan with a check, the turning ring and a dashed ring", () => {
   expect(glyphs[0]?.classList.contains("done")).toBe(true);
   expect(glyphs[1]?.classList.contains("working")).toBe(true);
   expect(glyphs[1]?.classList.contains("still")).toBe(false);
-  expect(glyphs[2]?.classList.contains("still")).toBe(true);
+  expect(glyphs[2]).toBeNull();
+  expect(rows[2]?.querySelector(".todo")).not.toBeNull();
 });
 
 it("stills the step at hand while the task does not work", () => {
   app = mount(Steps, { target, props: { steps: plan, working: false } });
   flushSync();
   unfold();
-  expect(target.querySelectorAll("li .glyph.still")).toHaveLength(2);
+  expect(target.querySelectorAll("li .glyph.still")).toHaveLength(1);
 });
 
 it("reads every step as done once the task's work is kept or discarded", () => {

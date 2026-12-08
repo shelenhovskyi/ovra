@@ -413,6 +413,11 @@ it("names the step at hand in the header while the task works: one line, one tur
   const list = document.querySelector("[data-testid=task-steps] ol");
   expect(list?.id).toBe(fold?.getAttribute("aria-controls"));
   expect(document.querySelectorAll("[data-testid=centre] .glyph.working:not(.still)")).toHaveLength(1);
+  // Opened, the ring turns on the step's row and the header keeps the word and the count (owner, 2026-12-08).
+  expect(list?.querySelector("li[data-state=now] .glyph.working:not(.still)")).not.toBeNull();
+  expect(state()?.querySelector(".glyph")).toBeNull();
+  expect(state()?.querySelector(".text")?.textContent).toBe("Working");
+  expect(state()?.textContent).toContain("0 of 2");
 
   // Stopped, the header says so and the plan keeps its own line.
   const lead = sessions.byId.get("s1");
