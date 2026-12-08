@@ -12,8 +12,14 @@ export type LevelRule =
 
 export const AUTO: LevelRule = { kind: "auto" };
 
-export const MODELS: readonly AgentModel[] = ["opus", "sonnet", "haiku"];
+/** Every Claude model a person can pick, strongest first: each picker lists these. */
+export const MODELS: readonly AgentModel[] = ["fable", "opus", "sonnet", "haiku"];
 export const EFFORTS: readonly AgentEffort[] = ["low", "medium", "high", "xhigh", "max"];
+
+/** Whether `model` has a long-context variant: all but Haiku. */
+export function hasLong(model: AgentModel | undefined): boolean {
+  return model !== undefined && model !== "haiku";
+}
 
 /** A stored rule, or Auto for anything else. */
 export function ruleFrom(stored: unknown): LevelRule {

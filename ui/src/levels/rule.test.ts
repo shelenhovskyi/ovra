@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { SessionInfo } from "../lib/protocol";
-import { ruleFrom, startLevels } from "./rule";
+import { hasLong, MODELS, ruleFrom, startLevels } from "./rule";
 import { contextLine, levelWord, taskWord, whyLine } from "./words";
 
 it("a stored rule reads back, and a broken one is Auto", () => {
@@ -51,4 +51,9 @@ it("says how full a task's context is", () => {
   expect(contextLine({ ...usage, context_tokens: 1_250_000, context_window: 2_000_000 })).toBe(
     "Context: 1.3M of 2M tokens (63%)",
   );
+});
+
+it("every model but Haiku has a long context", () => {
+  expect(MODELS.filter(hasLong)).toEqual(["fable", "opus", "sonnet"]);
+  expect(hasLong(undefined)).toBe(false);
 });

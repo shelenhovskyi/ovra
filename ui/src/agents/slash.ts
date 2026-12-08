@@ -36,7 +36,8 @@ export type BuiltIn = {
 };
 
 const MODELS = [
-  { arg: "opus", detail: "Most capable" },
+  { arg: "fable", detail: "Most capable" },
+  { arg: "opus", detail: "Very capable" },
   { arg: "sonnet", detail: "Fast and capable" },
   { arg: "haiku", detail: "Fastest" },
   { arg: "default", detail: "The account's default" },

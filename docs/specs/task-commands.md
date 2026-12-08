@@ -36,7 +36,7 @@ one may.
      - in a task's reply box they go to Claude as typed: `/clear` (a new
        conversation; the transcript shows "New conversation" and a
        later resume or side question continues the new one), `/compact`,
-       `/context`, `/model <opus|sonnet|haiku|default>` and
+       `/context`, `/model <fable|opus|sonnet|haiku|default>` and
        `/effort <low|medium|high>` (for the running process only),
        `/init`, `/security-review`, and `/cost` only while usage displays
        are on (Settings > Extras > Resource usage);

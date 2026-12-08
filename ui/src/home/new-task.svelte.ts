@@ -14,6 +14,7 @@ import type { Accounts } from "../agents/setup/claude-accounts.svelte";
 import { leadingCommand } from "../agents/slash";
 import { isEnded } from "../agents/status";
 import { attemptAgents } from "../agents/task-mode";
+import { MODELS } from "../levels/rule";
 import type { AgentEffort, AgentKind, AgentModel, Level, ProjectId, SessionId } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import type { HandOff } from "./hand-off.svelte";
@@ -232,10 +233,10 @@ export class Composer {
     const found = /^\s*\/model(?=\s|$)(?:[^\S\n]+(\S+))?[^\S\n]*(?:\n|$)?([\s\S]*)$/.exec(this.text);
     if (!found) return true;
     const name = found[1] ?? "";
-    const model = (["opus", "sonnet", "haiku"] as const).find((m) => m === name);
+    const model = MODELS.find((m) => m === name);
     if (model === undefined && name !== "default") {
       this.error = name
-        ? `"${name}" is not a model: use opus, sonnet, haiku or default.`
+        ? `"${name}" is not a model: use ${MODELS.join(", ")} or default.`
         : "Choose a model after /model.";
       return false;
     }

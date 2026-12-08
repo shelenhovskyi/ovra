@@ -6,7 +6,7 @@ import type { AgentModel } from "./agents";
 /** `claude --effort`; ordered from least to most. */
 export type AgentEffort = "low" | "medium" | "high" | "xhigh" | "max";
 
-/** `long`: the model's long-context variant (Opus or Sonnet); `compact_early`: compacts at 200k tokens. */
+/** `long`: the model's long-context variant (Fable, Opus or Sonnet); `compact_early`: compacts at 200k tokens. */
 export type AgentContext = "auto" | "long" | "compact_early";
 
 /** A session's model, effort and context; a missing one is the account's own. */

@@ -21,6 +21,7 @@ import { claudeSignIn, projectTerminal } from "../agents/setup/sign-in.svelte";
 import type { How } from "../home/new-task.svelte";
 import Popover from "../kit/Popover.svelte";
 import RunSettings from "../levels/RunSettings.svelte";
+import { MODELS } from "../levels/rule";
 import type { AgentKind, Project, SessionId } from "../lib/protocol";
 import { ProjectPolicy } from "../policy/policy.svelte";
 import { settings as settingsPane } from "../settings/panes.svelte";
@@ -174,7 +175,7 @@ function pickAgent(agent: AgentKind): void {
 /** `/model opus` in a new task picks the run settings' model for this task: Ovra starts Claude with it. */
 function pickCommand(command: string, arg: string): boolean {
   if (command !== "model") return false;
-  composer.chooseModel((["opus", "sonnet", "haiku"] as const).find((m) => m === arg) ?? null);
+  composer.chooseModel(MODELS.find((m) => m === arg) ?? null);
   return true;
 }
 

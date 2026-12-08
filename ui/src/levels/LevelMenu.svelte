@@ -5,7 +5,7 @@
 // the Coordinator no longer picks for the task's parts.
 
 import type { AgentContext, AgentEffort, AgentModel, Level, SessionInfo } from "../lib/protocol";
-import { EFFORTS, MODELS } from "./rule";
+import { EFFORTS, hasLong, MODELS } from "./rule";
 import { CONTEXT_NAMES, EFFORT_NAMES, levelOf, levelWord, MODEL_NAMES, whyLine } from "./words";
 
 let {
@@ -22,14 +22,13 @@ let {
 } = $props();
 
 const level = $derived(levelOf(session));
-const longOk = $derived(level.model === "opus" || level.model === "sonnet");
+const longOk = $derived(hasLong(level.model));
 
 function choose(change: Partial<Record<keyof Level, string | undefined>>): void {
   const next: Level = { ...level, ...(change as Level) };
   for (const key of ["model", "effort", "context"] as const) if (next[key] === undefined) delete next[key];
   if (next.context === "auto") delete next.context;
-  // A long context needs Opus or Sonnet.
-  if (next.context === "long" && next.model !== "opus" && next.model !== "sonnet") delete next.context;
+  if (next.context === "long" && !hasLong(next.model)) delete next.context;
   onchoose(next);
 }
 
@@ -92,7 +91,7 @@ const contexts: AgentContext[] = ["auto", "long", "compact_early"];
         role="radio"
         aria-checked={!auto && (level.context ?? "auto") === c}
         disabled={c === "long" && !longOk}
-        title={c === "long" && !longOk ? "Needs Opus or Sonnet" : undefined}
+        title={c === "long" && !longOk ? "Needs Fable, Opus or Sonnet" : undefined}
         onclick={() => choose({ context: c })}>{CONTEXT_NAMES[c]}</button
       >
     {/each}

@@ -33,7 +33,7 @@ adapters do not pass them yet, so a level for them is refused.
 
 - **Level**: a session's model, effort and context (`protocol/levels.rs`),
   each optional: a missing one is the account's own. Context is `auto`,
-  `long` (Opus or Sonnet only) or `compact_early` (200k tokens).
+  `long` (Fable, Opus or Sonnet; not Haiku) or `compact_early` (200k tokens).
 - **Who picked it** (`SessionInfo::pick`): the person, Settings ("Always"),
   the Coordinator with a one-sentence reason, or Settings' ceiling that held
   the Coordinator's choice.
@@ -60,7 +60,7 @@ adapters do not pass them yet, so a level for them is refused.
   "Sonnet · medium", "Default model", or "Auto" while the Coordinator picks
   for each part. Claude tasks only. Rows in the list do not change.
 - Pressing it opens a menu: who chose it and why, the parts' levels while
-  the Coordinator picks, then Model (Default, Opus, Sonnet, Haiku), Effort
+  the Coordinator picks, then Model (Default, Fable, Opus, Sonnet, Haiku), Effort
   (Default, Low to Max) and Context (Auto, Long, Compact early). A choice
   applies at once, without confirmation, to the whole task.
 - Settings › Agents, "Model and effort": Auto (default), "Auto, at most"

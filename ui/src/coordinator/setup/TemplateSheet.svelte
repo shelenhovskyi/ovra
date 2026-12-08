@@ -4,6 +4,8 @@
 // writes it through `team.save_template`, Remove through `remove_template`.
 import { LEVEL_NAMES } from "../../access/words";
 import { providerName, providers } from "../../agents/providers.svelte";
+import { MODELS } from "../../levels/rule";
+import { MODEL_NAMES } from "../../levels/words";
 import type {
   AccessLevel,
   AgentEffort,
@@ -177,9 +179,7 @@ function focusFirst(node: HTMLElement): void {
         ><span>Model</span>
         <select bind:value={model}>
           <option value="">Lead chooses</option>
-          <option value="opus">Opus</option>
-          <option value="sonnet">Sonnet</option>
-          <option value="haiku">Haiku</option>
+          {#each MODELS as m (m)}<option value={m}>{MODEL_NAMES[m]}</option>{/each}
         </select></label
       >
       <label class="field"

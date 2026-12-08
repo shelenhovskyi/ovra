@@ -3,6 +3,7 @@
 // checks before the core's, and templates made from Claude subagents.
 
 import { providerName } from "../../agents/providers.svelte";
+import { MODEL_NAMES } from "../../levels/words";
 import type { Does, Listed, Template } from "../../lib/protocol";
 import { DOES, labelOf } from "./words";
 
@@ -10,17 +11,10 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const MAX_WHEN = 200;
 export const MAX_INSTRUCTIONS = 20_000;
 
-const MODELS: Record<string, string> = {
-  fable: "Fable",
-  opus: "Opus",
-  sonnet: "Sonnet",
-  haiku: "Haiku",
-};
-
 /** The row's line under a template's name: "Codex · Builds", "Claude Opus · Plans". */
 export function summary(template: Template): string {
   const agent = providerName(template.agent ?? "claude");
-  const model = template.model && (template.agent ?? "claude") === "claude" ? ` ${MODELS[template.model]}` : "";
+  const model = template.model && (template.agent ?? "claude") === "claude" ? ` ${MODEL_NAMES[template.model]}` : "";
   return [`${agent}${model}`, template.does ? labelOf(DOES, template.does) : null].filter(Boolean).join(" · ");
 }
 

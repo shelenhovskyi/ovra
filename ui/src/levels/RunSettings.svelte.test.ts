@@ -59,10 +59,10 @@ it("one button by Start holds the plan's use, model, effort and, one press deepe
     [...target.querySelectorAll<HTMLButtonElement>(`[aria-label=${group}] [role=radio]`)].find(
       (b) => b.textContent === name,
     );
-  radio("Model", "Opus")?.click();
+  radio("Model", "Fable")?.click();
   radio("Effort", "High")?.click();
   flushSync();
-  expect([composer.model, composer.effort]).toEqual(["opus", "high"]);
+  expect([composer.model, composer.effort]).toEqual(["fable", "high"]);
   // The account list is one press under its row.
   expect(target.querySelectorAll("[role=menuitemradio]")).toHaveLength(0);
   [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.startsWith("Account"))?.click();
@@ -72,8 +72,8 @@ it("one button by Start holds the plan's use, model, effort and, one press deepe
     ?.click();
   flushSync();
   expect(composer.account).toBe("work");
-  expect(button?.textContent).toBe("WorkOpusHigh");
-  expect(button?.getAttribute("aria-label")).toBe("Run settings: Work, Opus, High");
+  expect(button?.textContent).toBe("WorkFableHigh");
+  expect(button?.getAttribute("aria-label")).toBe("Run settings: Work, Fable, High");
   unmount(app);
   target.remove();
 });

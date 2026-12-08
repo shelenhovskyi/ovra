@@ -127,7 +127,7 @@ describe("slash menu", () => {
     expect(slashArg("/model", 6)).toBeNull();
     const model = BUILT_INS.find((b) => b.name === "model");
     if (!model) throw new Error("no /model");
-    expect(argRows(model, "").map((r) => r.label)).toEqual(["opus", "sonnet", "haiku", "default"]);
+    expect(argRows(model, "").map((r) => r.label)).toEqual(["fable", "opus", "sonnet", "haiku", "default"]);
     const [sonnet] = argRows(model, "so");
     expect(sonnet?.label).toBe("sonnet");
     expect(sonnet && applyRow(sonnet, "/model so", "so")).toEqual({ value: "/model sonnet", caret: 13 });

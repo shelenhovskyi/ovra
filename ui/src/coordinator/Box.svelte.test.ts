@@ -150,7 +150,13 @@ it("offers Claude's commands: /model picks this task's model, and a command runs
   await type("/mod");
   await press("Enter");
   expect(field.value).toBe("/model ");
-  expect(options().map((o) => o.querySelector(".name")?.textContent)).toEqual(["opus", "sonnet", "haiku", "default"]);
+  expect(options().map((o) => o.querySelector(".name")?.textContent)).toEqual([
+    "fable",
+    "opus",
+    "sonnet",
+    "haiku",
+    "default",
+  ]);
   await type("/model hai");
   await press("Enter");
   expect(field.value).toBe("");
