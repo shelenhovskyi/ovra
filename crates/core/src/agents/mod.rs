@@ -2132,6 +2132,7 @@ impl AgentHost {
         }
         if changed && idle {
             self.send_queued();
+            relaunch::turn_ended(self);
         }
         // Named as its first turn starts, so a long first turn already
         // shows a short name; after a turn too, for a turn never reported

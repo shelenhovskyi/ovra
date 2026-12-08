@@ -1542,6 +1542,43 @@ async fn words_sent_during_a_turn_wait_for_its_end_when_the_new_level_needs_anot
     );
 }
 
+/// News on the board (an answer passed on from the person's card) while
+/// the turn runs stays on the board, and the turn's end starts the agent
+/// again to take it.
+#[tokio::test(start_paused = true)]
+async fn board_news_during_a_turn_waits_for_the_relaunch_its_new_level_needs() {
+    let agent = Arc::new(ScriptedAgent::new(vec![vec![
+        Step::Wait(60_000),
+        Step::Say("done"),
+    ]]));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .sandbox(Arc::new(crate::fakes::FakeSandbox::available()))
+        .build();
+    project(&core).await;
+    let mut rx = core.subscribe();
+    let mut begin = start("x");
+    begin["params"]["access"] = json!("work_alone");
+    ok(&core, begin).await;
+    until(&mut rx, AgentStatus::Working).await;
+    ok(&core, set_access("auto", &[])).await;
+    let s1 = crate::protocol::agents::SessionId("s1".into());
+    let sent = crate::agents::requests::send(&core.agents_ctx(), s1.clone(), Vec::new());
+    assert!(sent.is_ok());
+    assert_eq!(agent.started.lock().map(|s| s.len()).unwrap_or_default(), 1);
+    until(&mut rx, AgentStatus::Stopped).await;
+    until(&mut rx, AgentStatus::Starting).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    let again = super::lock_started(&agent, 1);
+    assert!(again.outside_sandbox && again.auto_mode);
+    let note = crate::agents::relaunch::NOTE
+        .lines()
+        .next()
+        .unwrap_or_default();
+    assert!(again.prompt.contains(note), "{}", again.prompt);
+}
+
 #[tokio::test]
 async fn a_lowered_level_holds_at_once_in_a_run_still_in_auto_mode() {
     // Lowered from Full access where a sandbox works: the run keeps its

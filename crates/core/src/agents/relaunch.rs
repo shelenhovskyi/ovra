@@ -33,6 +33,9 @@ pub(crate) struct Relaunch {
     resuming: bool,
     /// How this run was launched.
     ran: Option<RunsAs>,
+    /// Its board got news while its turn ran: the turn's end starts it
+    /// again, and the new run takes what waits on the board.
+    woken: bool,
 }
 
 impl Relaunch {
@@ -117,7 +120,8 @@ pub(super) fn keeps(
 /// agent again with it (true). Sent into the running turn instead, the
 /// old launch would take it: a worker told "Applied: Full access" tried
 /// again in its old sandbox and failed (transcript review 2026-12-08).
-/// A wake with no words goes on as usual.
+/// A wake with no words (its board has news, such as an answer passed on
+/// from the person's card) leaves the news on the board for the new run.
 pub(super) fn holds(
     ctx: &Ctx<'_>,
     session: &SessionId,
@@ -125,21 +129,34 @@ pub(super) fn holds(
     images: &[AgentImage],
     written: Written,
 ) -> Result<bool, ProtocolError> {
-    if parts.is_empty() {
-        return Ok(false);
-    }
     let held = ctx.sessions.find(session, |s| {
         let busy = !matches!(s.status(), AgentStatus::Idle) && !s.status().is_ended();
         if !(busy && s.relaunch().waits && !s.stopping()) {
             return Ok(false);
         }
+        if parts.is_empty() {
+            s.relaunch().woken = true;
+            return Ok(true);
+        }
         s.keep(parts.clone(), images.to_vec(), written, false)
             .map(|_| true)
     })??;
-    if held {
+    if held && !parts.is_empty() {
         super::queue::changed(ctx, session);
     }
     Ok(held)
+}
+
+/// `host`'s turn ended after its board got news it held ([`holds`]):
+/// a wake starts it again, unless a queued message already did.
+pub(super) fn turn_ended(host: &AgentHost) {
+    let woken = host
+        .sessions
+        .find(&host.session, |s| std::mem::take(&mut s.relaunch().woken))
+        .unwrap_or(false);
+    if let (true, Some(core)) = (woken, host.sessions.core()) {
+        let _ = super::requests::send(&core.agents_ctx(), host.session.clone(), Vec::new());
+    }
 }
 
 /// Takes `parts`, the next message to `session`, when it is to start again
