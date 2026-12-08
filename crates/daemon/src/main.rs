@@ -1347,6 +1347,26 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
             Step::Say("Two questions wait for you; I go on with the rest."),
         ]],
     );
+    // Tasks that start with "Todo" end their first answer with a report whose
+    // Needs you holds a step for the person and a question with options; the
+    // core puts each on the board. A third answer would mean an answer went
+    // to the lead twice.
+    let todo = ScriptedAgent::new(Vec::new()).for_role(
+        ovra_core::services::ToolRole::Coordinator,
+        vec![
+            vec![Step::Say(
+                "The bug does not show on the copy of the screen.\n\n\
+                 ## Needs you\n\
+                 - todo: Sign in to the dev account on the bug63964 simulator.\n\
+                 - Which system should the next check run on?\n\
+                 \x20 - iOS 27.2 (recommended)\n\
+                 \x20 - iOS 18.6",
+            )],
+            vec![Step::Say("Thanks: the check goes on.")],
+            vec![Step::Say("Thanks again: the check goes on.")],
+            vec![Step::Say("A third answer.")],
+        ],
+    );
     // Tasks that start with "Plan and " walk the Coordinator-as-partner flow
     // (docs/specs/coordinator-partner.md) for UX reviews: the lead sets its
     // steps, says what it chose, starts two parts and asks the person one
@@ -1443,6 +1463,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
         relay,
         relay_slow,
         questions,
+        todo,
         plan,
         harsh,
         split,
@@ -1593,6 +1614,8 @@ struct FakeAgent {
     relay_slow: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Questions".
     questions: ovra_core::fakes::ScriptedAgent,
+    /// For tasks that start with "Todo".
+    todo: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Plan and ", and their parts.
     plan: ovra_core::fakes::ScriptedAgent,
     claude: ClaudeCli,
@@ -1666,6 +1689,9 @@ impl AgentRuntime for FakeAgent {
         }
         if spec.prompt.starts_with("Questions") {
             return self.questions.start(spec, host);
+        }
+        if spec.prompt.starts_with("Todo") {
+            return self.todo.start(spec, host);
         }
         if spec.prompt.starts_with("Plan and ") || spec.prompt.contains("Plan part:") {
             return self.plan.start(spec, host);

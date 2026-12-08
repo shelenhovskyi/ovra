@@ -114,6 +114,7 @@ let {
   shot,
   onreply,
   asks = [],
+  asked = () => null,
   newFrom = null,
   reactionsOf = () => [],
   onreact,
@@ -150,6 +151,8 @@ let {
   onreply?: (quote: string, fuller: string | null) => void;
   /** What the agent asked on Ovra's own cards, which its answers' Needs you does not repeat. */
   asks?: readonly string[];
+  /** A board question's words by its id, for an answer whose question the conversation never held (a report's Needs you). */
+  asked?: (id: string) => string | null;
   /** The first message the person had not seen when the conversation opened: a "New" line goes above it. */
   newFrom?: number | null;
   /** The reactions on a message (reactions.ts); shown under it. */
@@ -828,12 +831,13 @@ const PICK_CHARS = 60;
       <!-- The person's answer to a question on the board: an answered card on the right, the question and the
            picked answer marked, never a chat bubble like their typed words (owner, 2026-12-08). -->
       {@const picked = !entry.text.includes("\n") && entry.text.length <= PICK_CHARS}
+      {@const question = entry.question ?? asked(entry.of)}
       <li class="board-answer" class:undone={isUndone(turn)} data-testid="board-answer">
         <span class="visually-hidden">You answered</span>
-        {#if entry.question}
+        {#if question}
           <!-- Its first sentence only: the whole question, options and all, is the card it was asked on. -->
-          <p class="asked" title={entry.question}>
-            {entry.asker ? `${titled(entry.asker)}: ` : ""}{askLines({ text: entry.question }).title}
+          <p class="asked" title={question}>
+            {entry.asker ? `${titled(entry.asker)}: ` : ""}{askLines({ text: question }).title}
           </p>
         {/if}
         {#if entry.picked.length > 1}

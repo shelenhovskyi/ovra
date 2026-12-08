@@ -25,6 +25,8 @@ export type Note = { line: string; rest: string; files?: true };
 type BoardAnswer = {
   kind: "answer";
   text: string;
+  /** The board's id of the question it answers. */
+  of: string;
   /** The question in words, when the conversation holds it (the agent's own ask, or a board delivery). */
   question: string | null;
   /** The part that asked it, by its id; null when the agent itself asked, or it is not known. */
@@ -481,6 +483,7 @@ export function entries(messages: AgentMessage[]): Entry[] {
       out.push({
         kind: "answer",
         text,
+        of: id,
         question: question?.text ?? null,
         asker: question?.asker ?? null,
         picked: pickedIn(text, question),
@@ -507,6 +510,7 @@ export function entries(messages: AgentMessage[]): Entry[] {
         out.push({
           kind: "answer",
           text: answer.body.trim(),
+          of: answer.question,
           question: question?.text ?? null,
           asker: question?.asker ?? null,
           picked: pickedIn(answer.body.trim(), question),

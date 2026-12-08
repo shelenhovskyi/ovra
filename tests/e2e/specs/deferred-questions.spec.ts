@@ -123,3 +123,53 @@ test("a screenshot goes with a message to the Coordinator and with an answer, as
   await questions.getByRole("button", { name: "Send 2 answers" }).click();
   await expect(questions).toHaveCount(0);
 });
+
+// A lead's report asks under Needs you; the core puts each item on the board,
+// and the task asks them as cards at the end of its conversation (owner,
+// 2026-12-08: a press on one sent the answer twice, and the report then asked
+// the same question again). With --fake-agent a task that starts with "Todo"
+// reports a step for the person and a question with options.
+test("an answer on a report's question card goes once, shows once, and the report never asks it again", async ({
+  page,
+}) => {
+  const dir = mkdtempSync(join(tmpdir(), "ovra-questions-todo-"));
+  writeFileSync(join(dir, "README.md"), "app\n");
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "e2e");
+  git("config", "user.email", "e2e@example.invalid");
+  git("add", ".");
+  git("commit", "-q", "-m", "start");
+  await loadProject(page, dir);
+  await page.getByRole("textbox", { name: "Tell the Coordinator what to do" }).fill("Todo check of bug 63964");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await page
+    .getByRole("navigation", { name: "Tasks" })
+    .getByRole("button", { name: /^Todo check/ })
+    .click();
+  const task = page.getByRole("main", { name: "Task" });
+  const asks = task.getByTestId("task-ask");
+  await expect(asks).toHaveCount(2);
+  // Each is asked once: on its card, not again in the report above.
+  await expect(task.getByTestId("needs-card")).toHaveCount(0);
+
+  await asks.first().getByRole("button", { name: "Done" }).click();
+  const answers = task.getByTestId("board-answer");
+  await expect(answers).toHaveCount(1);
+  await expect(answers).toContainText("Sign in to the dev account");
+  await expect(task.getByTestId("agent-text").filter({ hasText: "Thanks: the check goes on." })).toHaveCount(1);
+  await expect(asks).toHaveCount(1);
+  // The answered step never comes back as a card in the report.
+  await expect(task.getByTestId("needs-card")).toHaveCount(0);
+  await expect(task.getByTestId("needs-answered")).toHaveCount(0);
+
+  await asks.first().getByRole("button", { name: "iOS 27.2" }).click();
+  await expect(answers).toHaveCount(2);
+  await expect(answers.nth(1)).toContainText("Which system should the next check run on?");
+  await expect(task.getByTestId("agent-text").filter({ hasText: "Thanks again" })).toHaveCount(1);
+  await expect(asks).toHaveCount(0);
+  await expect(task.getByTestId("needs-card")).toHaveCount(0);
+  // Two answers, two turns of the lead: none went to it twice, and none shows as the person's own message.
+  await expect(task.locator("li.mine")).toHaveCount(1);
+  await expect(task.getByTestId("agent-text").filter({ hasText: "A third answer." })).toHaveCount(0);
+});
