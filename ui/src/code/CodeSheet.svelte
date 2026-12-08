@@ -13,6 +13,7 @@
 // like), which open the sheet through `showCode`.
 import { untrack } from "svelte";
 import FileStatus from "../editor/FileStatus.svelte";
+import { closeOtherTabs } from "../editor/open-files.svelte";
 import ProblemCounts from "../editor/ProblemCounts.svelte";
 import ProblemsDock from "../editor/ProblemsDock.svelte";
 import Git from "../git/Git.svelte";
@@ -85,13 +86,17 @@ $effect(() => {
 });
 /** The side's Terminal tab: the terminals fill the place, nothing else of the Code shows. */
 const terminalView = $derived(codeHost.view === "terminal");
+let codeWidth = $state(0);
+/** Narrow: the files sit above the editor. */
+const stacked = $derived(codeWidth > 0 && codeWidth <= 640);
 /** Nothing open in the editor: the files take the whole place, with no empty editor under them. */
 // Only beside the conversation: over the whole window the list keeps its column, so a
 // file opened from it does not move the rows under the pointer.
 // Git never has the open file under or beside it (owner 2026-12-08): only a changed file's diff.
+// Stacked, opening a file only moves the rows below the files, so there it holds at Full too.
 const gitAlone = $derived(workspace.side.width !== "full" && workspace.sidebar === "git");
 const bare = $derived(
-  workspace.side.width !== "full" &&
+  (workspace.side.width !== "full" || stacked) &&
     !terminalView &&
     !gitDiff &&
     (gitAlone || (!workspace.openPath && !workspace.other)),
@@ -118,11 +123,9 @@ function resizeDrawer(height: number | null): void {
  * The line between the files and the editor: the person drags it (panes-split.svelte.ts). Narrow, the files
  * sit above the editor (the container rule below), so it moves up and down there.
  */
-let codeWidth = $state(0);
 let codeHeight = $state(0);
 let filesWidth = $state(0);
 let filesHeight = $state(0);
-const stacked = $derived(codeWidth > 0 && codeWidth <= 640);
 /** Narrow, a changed file's diff takes Git's place, and its Back returns to the list (as a task's files do). */
 const diffAlone = $derived(stacked && gitAlone && !!gitDiff);
 const splits = $derived(!bare && !terminalView && !diffAlone && codeWidth > 0);
@@ -135,6 +138,12 @@ const rows = $derived(
     : undefined,
 );
 
+/** Under the files: closes the diff and the tabs (pinned and unsaved ones stay), so the files take the whole height. */
+function closeEditor(): void {
+  workspace.gitDiff = null;
+  closeOtherTabs(workspace, null);
+}
+
 function resizeGroups(width: number): void {
   if (groupsRoom <= 0) return;
   groups = Math.min(Math.max(width, MIN_WIDTH), groupsRoom - MIN_WIDTH) / groupsRoom;
@@ -146,6 +155,7 @@ function resizeGroups(width: number): void {
   class:terminal-view={terminalView}
   class:bare
   class:diff-alone={diffAlone}
+  class:stacked
   data-testid="code-sheet"
   style:grid-template-columns={columns}
   style:grid-template-rows={rows}
@@ -210,6 +220,15 @@ function resizeGroups(width: number): void {
         <span aria-hidden="true"></span>
         <div class="tab-strip"><EditorGroup group={1} part="tabs" /></div>
       {/if}
+      <!-- Stacked under the files: one press gives the files the whole height back. -->
+      {#if stacked && !workspace.other}<button
+          type="button"
+          class="btn quiet sm icon close-editor"
+          aria-label="Close all tabs"
+          title="Close all tabs"
+          data-testid="close-editor"
+          onclick={closeEditor}><Icon name="close" small /></button
+        >{/if}
     </div>
     <!-- The selected tab: a git diff, or the open file, which stays mounted under the diff. -->
     <div
@@ -335,7 +354,9 @@ function resizeGroups(width: number): void {
     background: var(--s1);
     border-right: 1px solid var(--separator);
   }
-  /* In a narrow place (the list layout's side at Side width) the panes sit above the editor, not beside it. */
+  /* In a narrow place (the list layout's side at Side width) the panes sit above the editor, not beside it.
+     The query lays out the first frame; `.stacked` then follows the width the script measured, which
+     rounds (640.3px reads as 640), so the dragged rows never land on a beside layout and leave half empty. */
   @container code-place (max-width: 640px) {
     .code {
       grid-template-columns: minmax(0, 1fr);
@@ -345,6 +366,14 @@ function resizeGroups(width: number): void {
       border-right: 0;
       border-bottom: 1px solid var(--separator);
     }
+  }
+  .code.stacked:not(.bare, .terminal-view, .diff-alone) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .code.stacked:not(.bare, .terminal-view, .diff-alone) > .side {
+    border-right: 0;
+    border-bottom: 1px solid var(--separator);
   }
   /* The side's expand and close sit at the end of the first bar (side/Side.svelte, --corner-room). */
   .side-head {
@@ -376,6 +405,11 @@ function resizeGroups(width: number): void {
   .tab-strip {
     flex: 0 1 auto;
     min-width: 0;
+  }
+  .close-editor {
+    flex: none;
+    align-self: center;
+    margin-inline: auto var(--sp-2);
   }
   .tab-row.split {
     display: grid;

@@ -211,4 +211,21 @@ test("the line between the side's files and the open file is dragged, and stays 
   await page.reload();
   await expect(files).toBeVisible();
   expect(Math.abs(((await files.boundingBox())?.height ?? 0) - after)).toBeLessThan(4);
+
+  // At a width that rounds down to 640 px the files still sit above the editor and the two fill
+  // the side to its foot (the dragged rows once landed beside each other, leaving half the side empty).
+  const sheet = side.getByTestId("code-sheet");
+  await sheet.evaluate((el) => {
+    (el.closest("[data-bleed]") as HTMLElement).style.width = "640.3px";
+  });
+  const editor = side.getByRole("region", { name: "Editor" });
+  const bottom = async (at: Locator) =>
+    Math.round(((await at.boundingBox()) ?? { y: 0, height: 0 }).y + ((await at.boundingBox())?.height ?? 0));
+  await expect.poll(() => bottom(editor), { intervals: [25] }).toBe(await bottom(sheet));
+  expect(Math.round((await files.boundingBox())?.width ?? 0)).toBe(Math.round((await sheet.boundingBox())?.width ?? 0));
+
+  // One press under the files closes the open file: the files take the whole height.
+  await side.getByRole("button", { name: "Close all tabs" }).click();
+  await expect(editor).toBeHidden();
+  expect(await bottom(files)).toBe(await bottom(sheet));
 });
