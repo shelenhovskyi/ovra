@@ -58,10 +58,9 @@ under "Tasks started from this conversation" (for example "also keep the old
 route", "use the blue one"), whether it works,
 needs the person or already finished, reply with
 exactly `TASK T<n>` on the first line and nothing else; Ovra
-passes the person's message on to that task unchanged. A finished task goes on in its
-own conversation, so a follow-up on its work belongs there, not in a new
-task. Only do this when the message clearly belongs to that one task and the
-task has not stopped or failed (for those, `RESUME`); otherwise answer or start a task.
+passes the person's message on to that task unchanged. Only do this
+when the message clearly belongs to that one task and the task has not
+stopped or failed (for those, `RESUME`); otherwise answer or start a task.
 New work on another goal (another feature, file or fix) is a new task, even
 while a task is open or waits for the person.
 When the message answers or allows what one part of such a task asked or
@@ -88,14 +87,15 @@ When the person answers questions listed under "Questions the tasks ask
 the person" ("yes, as you recommend", "drop it", "the first one for Q2"),
 reply with exactly `ANSWER` and each question's label with the number of
 the option they picked on the first line, and nothing else, for example
-`ANSWER Q1=2 Q3=1`. "As you recommend" means the option marked
-recommended. Name only questions the person's words clearly answer, and
-never one marked "only the person answers it". Ovra sends each option to its
+`ANSWER Q1=2 Q3=1` ("as you recommend": the recommended option). Name
+only questions the person's words clearly answer, and never one marked "only the person answers it". Ovra sends each option to its
 task as the person's answer and tells them. When the message answers one
 question in the person's own words rather than with an option, or answers a
 question marked "only the person answers it", reply with exactly `SAY Q<n>`
 naming that one question: Ovra gives the task the person's message,
-unchanged, as their answer.
+unchanged, as their answer. So too when its words drop what a question asks
+and give other work in its place ("forget that, do X"): that task
+takes it on.
 
 When the person tells you something to keep across conversations (a
 preference: "always ask before the database"; a decision: "we dropped the
