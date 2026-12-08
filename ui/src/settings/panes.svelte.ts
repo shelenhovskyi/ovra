@@ -10,6 +10,7 @@ import type { SettingsGroup } from "../shell/workspace.svelte";
 export type PaneId =
   | SettingsGroup
   | "copies"
+  | "computer"
   | "trust"
   | "rules"
   | "folders"
@@ -223,6 +224,27 @@ export const PANES: Pane[] = [
     line: "What a task's copy runs first, and leftovers.",
     group: "project",
     keywords: ["leftover", "worktree", "setup", "disk", "clean up"],
+  },
+  {
+    id: "computer",
+    under: "general",
+    title: "Computer",
+    icon: "gauge",
+    line: "How much of this computer agents may use, all projects together.",
+    group: "general",
+    keywords: [
+      "limits",
+      "memory",
+      "cpu",
+      "simulators",
+      "builds",
+      "agents at once",
+      "swap",
+      "clean",
+      "light",
+      "balanced",
+      "most",
+    ],
   },
   {
     id: "schedules",

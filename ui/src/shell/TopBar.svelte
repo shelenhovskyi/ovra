@@ -8,6 +8,8 @@
 // lies over anything at any width or with any count. In the desktop app on macOS
 // it is the title bar itself: the traffic lights sit on its left and its
 // empty space drags the window.
+
+import ComputerWord from "../computer/ComputerWord.svelte";
 import { listCommands } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import RemoteChip from "../machines/RemoteChip.svelte";
@@ -128,6 +130,7 @@ function search(): void {
     <!-- Early in Tab order: what waits is at most a few stops from the top. -->
     <NeedsButton />
     <RunningButton />
+    <ComputerWord />
   </div>
   {#if workspace.project}
     <button type="button" class="search" data-testid="search-field" aria-keyshortcuts={searchKeys} onclick={search}>

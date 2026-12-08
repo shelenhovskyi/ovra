@@ -9,6 +9,7 @@
 import { tick, untrack } from "svelte";
 import AccessPane from "../access/AccessPane.svelte";
 import { providers } from "../agents/providers.svelte";
+import ComputerPane from "../computer/ComputerPane.svelte";
 import ExtensionsPane from "../extensions/ExtensionsPane.svelte";
 import { listCommands } from "../keys/commands";
 import { listContextKeys } from "../keys/context-keys";
@@ -391,6 +392,8 @@ function onListKeydown(event: KeyboardEvent): void {
           <ExtrasPane />
         {:else if pane.id === "copies"}
           <CopiesPane />
+        {:else if pane.id === "computer"}
+          <ComputerPane />
         {:else if pane.id === "agents"}
           <div class="box">
             <AgentsPane />
