@@ -230,6 +230,12 @@ pub(crate) struct Plan {
     /// [`FILES_MADE`] any plan made: removed again once every sandbox of
     /// the work dir and everything they started are gone.
     temporary: Vec<PathBuf>,
+    /// The protected folders (`true`) and empty files of [`FOLDERS_MADE`],
+    /// [`FILES_MADE`] and the drafts folder that the sandbox binds, made
+    /// by this plan or an earlier one: the helper makes them again if
+    /// another sandbox's cleaner removed them before this one's holds the
+    /// record.
+    bound_made: Vec<(PathBuf, bool)>,
     /// The work dir's record of those folders, held shared while the
     /// sandbox runs (agents and pods; [`crate::made`]).
     record: Option<PathBuf>,
@@ -324,6 +330,7 @@ impl Plan {
             forward: ports(profile)?,
             path: OsString::new(),
             temporary: Vec::new(),
+            bound_made: Vec::new(),
             record: None,
             agent_state: own.clone(),
             work_env: profile.work_env.clone(),
@@ -452,6 +459,28 @@ impl Plan {
             }
             drafts
         });
+        let is = |path: &Path, folder: bool| {
+            fs::symlink_metadata(path).is_ok_and(|m| if folder { m.is_dir() } else { m.is_file() })
+        };
+        for dir in &writable_dirs {
+            let folders = FOLDERS_MADE
+                .into_iter()
+                .filter(|name| setup.protected.work_dir.contains(name))
+                .map(|name| (dir.join(name), true));
+            let files = files_made(setup.protected.work_dir).map(|name| (dir.join(name), false));
+            plan.bound_made.extend(
+                folders
+                    .chain(files)
+                    .filter(|(path, folder)| is(path, *folder)),
+            );
+        }
+        if let Some(drafts) = &drafts {
+            for folder in drafts.ancestors().take_while(|a| *a != work_dir) {
+                if !plan.bound_made.iter().any(|(p, _)| p == folder) {
+                    plan.bound_made.push((folder.to_path_buf(), true));
+                }
+            }
+        }
         crate::made::add(&held, &plan.temporary)
             .map_err(|e| invalid(format!("cannot record {}: {e}", record.display())))?;
         drop(held);
@@ -977,7 +1006,19 @@ impl Plan {
         };
         // The helper outside the sandbox holds the work dir's record while
         // the session runs, and cleans up once it has ended, however it ends.
+        // What the sandbox binds of what plans make goes with it: another
+        // sandbox's cleaner can remove it before this one's holds the
+        // record, so the helper makes it again once it does. A pod's
+        // folders stay, as the plan's own do.
         let mut outer = vec![os(OUTER_FLAG), os(record)];
+        for (path, folder) in &self.bound_made {
+            let kind = match (folder, self.kind == Kind::Agent) {
+                (false, _) => "--file",
+                (true, true) => "--dir",
+                (true, false) => "--kept-dir",
+            };
+            outer.extend([os(kind), os(path)]);
+        }
         outer.extend([os("--"), os(bwrap)]);
         outer.extend(args);
         Ok(CommandLine {

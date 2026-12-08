@@ -28,8 +28,8 @@ pub(crate) const LANDLOCK_HELD: &str = "ovra-sandbox: landlock enforced";
 const BRIDGE_FLAG: &str = "--ovra-sandbox-bridge";
 
 /// Starts bubblewrap from outside the sandbox and removes folders made for
-/// the session once it is over: `--ovra-sandbox-outer <folder>... --
-/// <bwrap> <args>`.
+/// the session once it is over: `--ovra-sandbox-outer <record>
+/// [--dir|--kept-dir|--file <path>]... -- <bwrap> <args>`.
 pub(crate) const OUTER_FLAG: &str = "--ovra-sandbox-outer";
 
 /// Waits for the session to end, then removes the folders it names.
@@ -168,7 +168,24 @@ fn parse(args: Vec<OsString>) -> Result<Args, String> {
 /// closes it. Returns only if something failed: bubblewrap does not start
 /// unless the cleaner holds the record.
 fn outer(args: Vec<OsString>) -> String {
-    let [record, dashes, program, rest @ ..] = args.as_slice() else {
+    let [record, args @ ..] = args.as_slice() else {
+        return "no command".into();
+    };
+    // What plans make that the sandbox binds: `--dir`, `--kept-dir` (made
+    // again but not recorded) and `--file`, each with its path.
+    let mut made = Vec::new();
+    let mut args = args;
+    while let [kind, path, rest @ ..] = args {
+        let made_as = match kind.to_str() {
+            Some("--dir") => crate::made::Made::Folder { recorded: true },
+            Some("--kept-dir") => crate::made::Made::Folder { recorded: false },
+            Some("--file") => crate::made::Made::File,
+            _ => break,
+        };
+        made.push((PathBuf::from(path), made_as));
+        args = rest;
+    }
+    let [dashes, program, rest @ ..] = args else {
         return "no command".into();
     };
     if dashes != "--" {
@@ -202,6 +219,9 @@ fn outer(args: Vec<OsString>) -> String {
     }
     if held != "held\n" {
         return format!("the cleaner could not hold {}", Path::new(record).display());
+    }
+    if let Err(e) = crate::made::remake(Path::new(record), &made) {
+        return format!("cannot make again what the sandbox needs: {e}");
     }
     if let Err(e) = rustix::io::fcntl_setfd(&write, rustix::io::FdFlags::empty()) {
         return format!("cannot pass the pipe on: {e}");

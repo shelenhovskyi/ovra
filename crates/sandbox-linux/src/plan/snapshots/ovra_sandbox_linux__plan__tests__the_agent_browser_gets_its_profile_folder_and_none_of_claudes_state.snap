@@ -4,6 +4,10 @@ expression: shown
 ---
 --ovra-sandbox-outer
 ROOT/data/sandbox-made/-ROOT-tmp-ovra-browser-1
+--kept-dir
+ROOT/tmp/ovra-browser-1/.claude
+--file
+ROOT/tmp/ovra-browser-1/CLAUDE.md
 --
 /usr/bin/bwrap
 --unshare-user

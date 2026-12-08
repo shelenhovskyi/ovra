@@ -106,6 +106,7 @@ impl Plan {
             forward: Vec::new(),
             path: OsString::new(),
             temporary: Vec::new(),
+            bound_made: Vec::new(),
             record: None,
             agent_state: None,
             work_env: None,

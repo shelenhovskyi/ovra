@@ -4,6 +4,10 @@ expression: root.show(&line.unwrap())
 ---
 --ovra-sandbox-outer
 ROOT/data/sandbox-made/-ROOT-projects-app
+--kept-dir
+ROOT/projects/app/.claude
+--file
+ROOT/projects/app/CLAUDE.md
 --
 /usr/bin/bwrap
 --unshare-user

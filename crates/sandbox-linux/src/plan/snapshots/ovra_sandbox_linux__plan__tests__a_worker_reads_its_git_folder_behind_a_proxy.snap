@@ -4,6 +4,10 @@ expression: root.show(&line.unwrap())
 ---
 --ovra-sandbox-outer
 ROOT/data/sandbox-made/-ROOT-data-worktrees-app-t-w1
+--dir
+ROOT/data/worktrees/app/t/w1/.claude
+--file
+ROOT/data/worktrees/app/t/w1/CLAUDE.md
 --
 /usr/bin/bwrap
 --unshare-user

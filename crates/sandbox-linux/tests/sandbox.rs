@@ -776,6 +776,74 @@ fn folders_made_for_a_session_go_away_when_it_ends() {
     assert!(project.join(".idea").is_dir());
 }
 
+#[test]
+fn a_session_starts_when_another_cleaner_removed_its_folders_after_the_plan() {
+    let root = Dir::new("cleaned-between");
+    let home = root.0.join("home");
+    let project = root.0.join("project");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&project).unwrap();
+    let Some(sandbox) = sandbox(&home, Vec::new()) else {
+        return;
+    };
+    let profile = profile(&project, ProfileNetwork::Blocked);
+    let line = CommandLine {
+        program: "/bin/sh".into(),
+        args: vec!["-c".into(), "test -d .claude && echo kept".into()],
+        env: Vec::new(),
+        cwd: project.clone(),
+    };
+    let line = sandbox.wrap(&profile, line).unwrap();
+    // Another session's cleaner, between this plan and this session's own.
+    for name in [".claude", ".codex", ".vscode"] {
+        fs::remove_dir(project.join(name)).unwrap();
+    }
+    let out = spawn(&line);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "kept\n");
+    // Recorded again, so they go when it ends.
+    assert!(gone(&project.join(".claude")));
+}
+
+#[test]
+fn a_session_starts_when_the_session_that_made_its_folders_ended_after_its_plan() {
+    let root = Dir::new("made-by-other");
+    let home = root.0.join("home");
+    let project = root.0.join("project");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&project).unwrap();
+    let Some(sandbox) = sandbox(&home, Vec::new()) else {
+        return;
+    };
+    let profile = profile(&project, ProfileNetwork::Blocked);
+    // The first session makes and records `.claude`; the second plans
+    // while it runs, so its own plan makes nothing.
+    let (mut first, _) = start(&sandbox, &profile, "echo up; read line");
+    let line = CommandLine {
+        program: "/bin/sh".into(),
+        args: vec!["-c".into(), "test -d .claude && echo kept".into()],
+        env: Vec::new(),
+        cwd: project.clone(),
+    };
+    let line = sandbox.wrap(&profile, line).unwrap();
+    // The first ends before the second's cleaner holds the record.
+    first.kill().unwrap();
+    first.wait().unwrap();
+    assert!(gone(&project.join(".claude")));
+    let out = spawn(&line);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "kept\n");
+    assert!(gone(&project.join(".claude")));
+}
+
 /// Starts `script` in `profile` with its stdin and stdout piped and waits
 /// until it prints its first line, `up`.
 fn start(
