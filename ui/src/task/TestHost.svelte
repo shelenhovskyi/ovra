@@ -51,7 +51,7 @@ const info = $derived(sessions.byId.get(session));
 </script>
 
 {#if info}
-  <Conversation {task} session={info} agent="Claude" root="/demo" waits={box} onanswered={(text) => footer?.answered(text)} onlast={() => footer?.landAfterAsks()} />
+  <Conversation {task} session={info} agent="Claude" root="/demo" waits={box} onlast={() => footer?.landAfterAsks()} />
   <LiveLine
     session={info}
     messages={task.messages ?? []}

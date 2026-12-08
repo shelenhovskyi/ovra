@@ -2,13 +2,10 @@
 // What an answer did, in the place of the buttons that gave it ("Kept just
 // now. Nothing else needs you."). Plain text that takes the focus when it
 // appears, so the keyboard is never left on the page with the buttons gone.
-// `focus` false: the buttons were elsewhere and the focus stays where it is.
-let { text, focus = true }: { text: string; focus?: boolean } = $props();
+let { text }: { text: string } = $props();
 
 let line: HTMLParagraphElement;
-$effect(() => {
-  if (focus) line.focus();
-});
+$effect(() => line.focus());
 </script>
 
 <p class="result" role="status" tabindex="-1" bind:this={line}>{text}</p>

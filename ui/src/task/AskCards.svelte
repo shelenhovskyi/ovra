@@ -22,15 +22,12 @@ let {
   task,
   session,
   entries,
-  onanswered,
   onlast,
 }: {
   task: OpenTask;
   session: SessionInfo;
   /** The questions that wait for the person, the first one first. */
   entries: BoardEntry[];
-  /** What an answer did, for the result line above the reply box (the footer drops it once its task closed). */
-  onanswered: (text: string) => void;
   /** The last card was answered: the focus goes to the reply box, never the page (SR-2). */
   onlast?: () => void;
 } = $props();
@@ -58,20 +55,17 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
   if (!task.board || !body) return;
   // Taken now: the last card answered takes the cards away before the answer comes back.
   const cards = list;
-  let withFiles = false;
   await task.run(async () => {
     // The board carries words only: an answer in words with files goes as the person's message, right
     // after the board's answer that points at it, so the lead's report counts it as this card's answer.
-    withFiles = words && (answerFiles?.hasFiles() ?? false);
+    const withFiles = words && (answerFiles?.hasFiles() ?? false);
     await boards.answer(task.board as string, entry.id, withFiles ? ANSWER_IN_MESSAGE : body);
     if (withFiles) await answerFiles?.sendWithFiles(session.id, body);
   });
   if (!task.error) {
     answer = "";
     if (wording === entry.id) wording = null;
-    // A part's question says whose it was: the line stays under the lead's conversation, where the part is not.
-    const to = entry.author.kind === "worker" ? ` ${entry.author.name}` : "";
-    onanswered(withFiles ? `Answered${to}` : `Answered${to}: ${body}`);
+    // No "Answered" line above the reply box: the answered card in the conversation says it (owner, 2026-12-08).
     // The answered card went: the focus goes to the next one that asks, else to the reply box (SR-2).
     void tick().then(() => {
       const now = document.activeElement;

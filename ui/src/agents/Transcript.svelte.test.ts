@@ -791,6 +791,35 @@ it("shows the person's answer on the board as their own words under the question
   expect(lines).toEqual(["Used Read · Agent Check the simulator asked you"]);
 });
 
+it("shows a long question's first sentence over its answer, never the whole question with its options", () => {
+  const board = (body: string): AgentMessage => ({
+    kind: "user_text",
+    from: "ovra",
+    text: `Ovra: New on your task's board.\n${body}`,
+  });
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      bursts: true,
+      messages: [
+        board(
+          '<board-entry id="b2" author="coordinator" kind="question" to="person">\nA copy takes 2.9 GB. Options: A) nothing, B) one shared package folder, C) prebuilt frameworks.\n</board-entry>\n',
+        ),
+        {
+          kind: "user_text",
+          from: "person",
+          text: "My answer to your question b2: check what saves memory first, then tell me",
+        },
+      ],
+    },
+  });
+  flushSync();
+  const answer = document.querySelector("[data-testid=board-answer]");
+  expect(answer?.querySelector(".asked")?.textContent?.trim()).toBe("A copy takes 2.9 GB.");
+  expect(answer?.querySelector(".said")?.textContent).toBe("check what saves memory first, then tell me");
+  expect(document.querySelectorAll("li.mine")).toHaveLength(0);
+});
+
 it("draws New above the first message the person had not seen, until they write after it", () => {
   const seen: AgentMessage[] = [
     { kind: "user_text", text: "Fix it", from: "person" },

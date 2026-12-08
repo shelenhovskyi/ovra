@@ -246,7 +246,7 @@ it("takes a line the Preview asks for into the field, after what is there", asyn
   expect(browserPicks(core).asks.size).toBe(0);
 });
 
-it("says whose question an answer went to when a part asked it", async () => {
+it("answers a part's question in words on its card, with no line above the reply box", async () => {
   const core = new FakeAgentCore();
   const lead = core.addSession("p1", "Check CR tasks", { state: "idle" });
   const part = core.addSession("p1", "Manual run", { state: "idle" });
@@ -282,8 +282,8 @@ it("says whose question an answer went to when a part asked it", async () => {
   field.form?.requestSubmit();
   await settle();
   expect(core.sent("board.answer")[0]?.params).toMatchObject({ task: "t1", question: "b47", text: "Done" });
-  const result = document.querySelector("[data-testid=task-footer] .box [role=status]");
-  expect(result?.textContent).toBe("Answered manual-run: Done");
+  // No "Answered" line above the reply box: the answered card in the conversation says it (owner, 2026-12-08).
+  expect(document.querySelector("[data-testid=task-footer] .box [role=status]")).toBeNull();
 });
 
 it("numbers each question for the person at the end of the conversation, answers one by a button or in words, and keeps the field to talk", async () => {
@@ -357,8 +357,8 @@ it("numbers each question for the person at the end of the conversation, answers
   expect(field).not.toBeNull();
   cards[0]?.querySelector<HTMLButtonElement>("[data-testid=task-ask-done]")?.click();
   await settle();
-  // The answer's line shows above the reply box, and the card that still waits stays in place under it.
-  expect(document.querySelector("[data-testid=task-footer]")?.getAttribute("data-box")).toBe("result");
+  // No result line above the reply box; the card that still waits stays in place.
+  expect(document.querySelector("[data-testid=task-footer]")?.getAttribute("data-box")).not.toBe("result");
   expect(document.querySelectorAll("[data-testid=task-ask]")).toHaveLength(1);
   // The focus stays in the card that still waits (its field was open), never the page (SR-2).
   expect(document.activeElement?.closest("[data-testid=task-ask]")).not.toBeNull();
@@ -368,8 +368,8 @@ it("numbers each question for the person at the end of the conversation, answers
     .find((b) => b.textContent === "Command line")
     ?.click();
   await settle();
-  // The last one answered: the focus lands in the footer (its result line, then the reply box), never the page.
-  expect(document.activeElement?.closest("[data-testid=task-footer]")).not.toBeNull();
+  // The last one answered: the focus lands in the reply box, never the page.
+  expect(document.activeElement?.id).toBe("task-message");
   expect(core.sent("board.answer").map((c) => [c.params.question, c.params.text])).toEqual([
     ["b1", "Signed in"],
     ["b2", "Command line"],

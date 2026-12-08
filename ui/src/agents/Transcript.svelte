@@ -13,6 +13,7 @@ import NewLine from "../kit/NewLine.svelte";
 import { plainError } from "../kit/plain-error";
 import { aheadText } from "../kit/time";
 import type { AgentMessage, AgentStatus, MessageFrom, Reaction, Stuck, ToolCall } from "../lib/protocol";
+import { askLines } from "../needs/ask";
 import Icon from "../shell/Icon.svelte";
 import { peeking } from "../viewers/peek.svelte";
 import AgentText from "./AgentText.svelte";
@@ -724,7 +725,10 @@ const PICK_CHARS = 60;
       <li class="board-answer" class:undone={isUndone(turn)} data-testid="board-answer">
         <span class="visually-hidden">You answered</span>
         {#if entry.question}
-          <p class="asked">{entry.asker ? `${titled(entry.asker)}: ` : ""}{entry.question}</p>
+          <!-- Its first sentence only: the whole question, options and all, is the card it was asked on. -->
+          <p class="asked" title={entry.question}>
+            {entry.asker ? `${titled(entry.asker)}: ` : ""}{askLines({ text: entry.question }).title}
+          </p>
         {/if}
         {#if picked}
           <p class="said picked"><Icon name="check" small /><span>{entry.text}</span></p>
@@ -1156,8 +1160,13 @@ const PICK_CHARS = 60;
   .board-answer:not(:first-child) {
     margin-top: var(--sp-3);
   }
-  /* The question it answers, quiet. */
+  /* The question it answers, quiet, at most two lines. */
   .asked {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
     margin: 0;
     font-size: var(--fs-ui-sm);
     color: var(--text-2);
