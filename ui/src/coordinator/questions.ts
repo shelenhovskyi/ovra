@@ -71,9 +71,11 @@ export type Decided = {
   text: string;
   choices: Choices;
   taken: number;
+  /** When Ovra answered, ms since the Unix epoch: its line stands where that was in the conversation. */
+  at: number;
 };
 
-/** How long a decision stays listed. */
+/** How long a decision or an answer stays listed. */
 const DECIDED_FOR_MS = 24 * 60 * 60_000;
 
 /** The person's note that changes an answer Ovra took; its start names the question. */
@@ -112,7 +114,7 @@ export function decided(
       );
       if (changed) continue;
       const { text, to: _, kind: __, ...choices } = question.body;
-      out.push({ key, lead, task, question, text, choices, taken: choices.recommended ?? 0 });
+      out.push({ key, lead, task, question, text, choices, taken: choices.recommended ?? 0, at: entry.at_ms ?? 0 });
     }
   }
   return out;
@@ -129,10 +131,9 @@ export type Answered = {
   options: string[];
   /** The sites an Apply allowed, when sites were all it changed: Undo takes them out again. */
   sites: AllowedHost[] | null;
+  /** When the person answered, ms since the Unix epoch. */
+  at: number;
 };
-
-/** How long the person's own answer may still be listed: its line fades after 10 s on the page, so a reload soon after shows it again, not one from an hour ago. */
-const ANSWERED_FOR_MS = 5 * 60_000;
 
 /** The person's note that takes back the sites an Apply allowed; its start names the question. */
 export function undoNote(question: BoardEntry, sites: readonly AllowedHost[]): string {
@@ -141,7 +142,7 @@ export function undoNote(question: BoardEntry, sites: readonly AllowedHost[]): s
 }
 
 /**
- * The questions of `tasks` (task to lead) the person answered in the last five minutes and has not changed
+ * The questions of `tasks` (task to lead) the person answered in the last day and has not changed
  * or undone since, oldest first; `seen` holds the keys the person put away.
  */
 export function answeredByYou(
@@ -156,7 +157,7 @@ export function answeredByYou(
     for (const entry of entries) {
       if (entry.author.kind !== "person" || entry.body.kind !== "answer") continue;
       const key = `answered:${task}:${entry.id}`;
-      if (seen.has(key) || now - (entry.at_ms ?? 0) > ANSWERED_FOR_MS) continue;
+      if (seen.has(key) || now - (entry.at_ms ?? 0) > DECIDED_FOR_MS) continue;
       const asked = entry.body.question;
       const question = entries.find((e) => e.id === asked);
       if (question?.body.kind !== "question") continue;
@@ -175,7 +176,16 @@ export function answeredByYou(
         applied && settings.length > 0 && settings.every((c) => c.key === "site")
           ? settings.flatMap((c) => (c.key === "site" ? [c.site] : []))
           : null;
-      out.push({ key, lead, task, question, answer: entry.body.text, options: question.body.options ?? [], sites });
+      out.push({
+        key,
+        lead,
+        task,
+        question,
+        answer: entry.body.text,
+        options: question.body.options ?? [],
+        sites,
+        at: entry.at_ms ?? 0,
+      });
     }
   }
   return out;

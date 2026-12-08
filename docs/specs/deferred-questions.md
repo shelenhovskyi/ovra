@@ -44,10 +44,14 @@ person from the project's tasks:
   sent. Open a row to change it.", and one accent button, **Send N
   answers**. It answers every question that has an answer shown, on each
   task's board, as the person (`board.answer`), and the rows leave.
-- No figures, no tags, no warm or red tint on this block. Approvals,
-  reviews and failures keep today's "These wait for you" rows above it,
-  without questions (a task whose only wait is questions is not listed
-  there twice).
+- No figures and no tags on this block. Since 2026-12-08 (owner, variant B)
+  what waits is a tray on the Coordinator's box, one thing at a time with
+  "1 of N" and Previous/Next: each start to confirm, each task's approval,
+  review or failure (open at once), then this block of questions as one
+  thing. No sentence stands over it. It is never taller than 40% of the
+  window and scrolls inside itself. An answer leaves the tray and stays as
+  one quiet line in the conversation, after the line that was last then:
+  the question and the answer, with **Change**.
 - Rows do not move while the pointer or the focus is in the block; new
   questions join at the end of their group.
 
@@ -65,11 +69,11 @@ settings). When on, the schedules clock (every 30 s) answers, as Ovra, each
 question for the person that has a recommendation, is not `must_answer` and
 waited 30 minutes; the answer names the option and says the person may still
 change it. Never applies to approvals. The Coordinator page shows each for up
-to a day as one quiet line, "Decided for you: <option>" (the question on
-hover), with **Change** (the question and other options; picking one posts the
-person's note "Changed my answer to b3 (…): …" on the task's board). No
-label and no Got it (owner, 2026-12-08): a line goes by itself 30 s after the
-person could see it (window in front, pointer and focus elsewhere).
+to a day as one quiet line in the conversation, where it decided: "Decided for
+you:", the question and the option, with **Change** (the other options;
+picking one posts the person's note "Changed my answer to b3 (…): …" on the
+task's board). No label and no Got it (owner, 2026-12-08). The line does not
+fade: gathered at the end and fading, such lines read as spam.
 
 ### Settled by the project's rules
 

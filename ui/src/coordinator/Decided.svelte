@@ -1,15 +1,11 @@
 <script lang="ts">
 // What Ovra decided for the person after 30 minutes without an answer
-// (docs/specs/deferred-questions.md): one quiet line each, "Decided for you:
-// <option taken>", the question on hover, and Change to pick another (a note
-// on the task's board tells the agent). No label over them and no "Got it"
-// (owner, 2026-12-08: the block was too big): the lines go by themselves
-// SHOWN_MS after the person could see them (window focused and visible), not
-// while the pointer or focus is on them, as the "You answered" lines do.
-import { onDestroy } from "svelte";
+// (docs/specs/deferred-questions.md): one quiet line each, "Decided for you:"
+// with the question and the option taken, and Change to pick another (a note
+// on the task's board tells the agent). The lines stand where Ovra decided in
+// the conversation and stay there (owner, 2026-12-08, variant B).
 import { SvelteSet } from "svelte/reactivity";
 import { taskBoards } from "../board/boards.svelte";
-import { duration } from "../kit/motion";
 import { useOvra } from "../shell/context";
 import { changeNote, type Decided } from "./questions";
 
@@ -19,50 +15,6 @@ const { transport } = useOvra();
 const boards = taskBoards(transport);
 const open = new SvelteSet<string>();
 let failed = $state(false);
-
-/** How long a line stays, once the person can see it, before it fades. */
-const SHOWN_MS = 30_000;
-const going = new SvelteSet<string>();
-const timers = new Map<string, ReturnType<typeof setTimeout>>();
-let held = $state(false);
-/** The window is in front: a decision made while the person was away waits until they are back. */
-let looking = $state(document.visibilityState === "visible" && document.hasFocus());
-const look = (): void => {
-  looking = document.visibilityState === "visible" && document.hasFocus();
-};
-
-function leave(key: string): void {
-  going.add(key);
-  timers.set(
-    key,
-    setTimeout(() => {
-      timers.delete(key);
-      going.delete(key);
-      onseen([key]);
-    }, duration("--dur-3")),
-  );
-}
-
-$effect(() => {
-  const keys = new Set(rows.map((r) => r.key));
-  const still = held || !looking;
-  for (const [key, timer] of timers)
-    if (!keys.has(key) || still) {
-      clearTimeout(timer);
-      timers.delete(key);
-      going.delete(key);
-    }
-  if (still) return;
-  for (const key of keys)
-    if (!timers.has(key))
-      timers.set(
-        key,
-        setTimeout(() => leave(key), SHOWN_MS),
-      );
-});
-onDestroy(() => {
-  for (const timer of timers.values()) clearTimeout(timer);
-});
 
 async function change(row: Decided, option: string): Promise<void> {
   failed = false;
@@ -76,24 +28,14 @@ async function change(row: Decided, option: string): Promise<void> {
 }
 </script>
 
-<svelte:window onfocus={look} onblur={look} />
-<svelte:document onvisibilitychange={look} />
-
 {#if rows.length > 0}
-  <section
-    aria-label="Decided for you"
-    data-testid="coordinator-decided"
-    onpointerenter={() => (held = true)}
-    onpointerleave={() => (held = false)}
-    onfocusin={() => (held = true)}
-    onfocusout={(e) => (held = e.currentTarget.contains(e.relatedTarget as Node | null))}
-  >
+  <section aria-label="Decided for you" data-testid="coordinator-decided">
     <ul class="box">
       {#each rows as row (row.key)}
         {@const options = row.choices.options ?? []}
-        <li class:going={going.has(row.key)}>
+        <li>
           <div class="row">
-            <span class="a" title={row.text}>Decided for you: {options[row.taken]}</span>
+            <span class="a" title={row.text}>Decided for you: {row.text} <b>{options[row.taken]}</b></span>
             <button
               type="button"
               class="btn quiet sm"
@@ -102,7 +44,6 @@ async function change(row: Decided, option: string): Promise<void> {
             >
           </div>
           {#if open.has(row.key)}
-            <p class="q">{row.text}</p>
             <div class="others">
               {#each options as option, i (i)}
                 {#if i !== row.taken}
@@ -127,12 +68,6 @@ async function change(row: Decided, option: string): Promise<void> {
     padding: 0;
     list-style: none;
   }
-  li {
-    transition: opacity var(--dur-3) var(--ease-out);
-  }
-  li.going {
-    opacity: 0;
-  }
   .row {
     display: flex;
     align-items: center;
@@ -145,12 +80,6 @@ async function change(row: Decided, option: string): Promise<void> {
     color: var(--text-2);
     white-space: nowrap;
     text-overflow: ellipsis;
-  }
-  .q {
-    margin: var(--sp-1) 0 0;
-    color: var(--text-2);
-    font: var(--t-small);
-    overflow-wrap: anywhere;
   }
   .others {
     display: flex;

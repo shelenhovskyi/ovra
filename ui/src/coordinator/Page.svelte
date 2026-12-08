@@ -4,8 +4,9 @@
 // decides alone when that is not Balanced), the conversation (the person's messages, the
 // Coordinator's own answers (docs/specs/coordinator-answers.md), the tasks
 // it started and its reports on them (docs/specs/coordinator-lead.md), and
-// and the new-task box as the dock, with what waits for the person now
-// pinned just above it, out of the conversation's order (owner, 2026-12-05).
+// and the new-task box as the dock. What waits for the person now is a tray
+// on the box, one thing at a time; what they answered stays as a quiet line
+// where it happened in the conversation (owner, 2026-12-08, variant B).
 // It never opens the side by itself (the rail on the window's edge does,
 // on the project) and never shows a commit form. Lines that arrive while it
 // is on screen are read. Mod+F finds words in the conversation; More copies
@@ -46,7 +47,7 @@ import NewLine from "../kit/NewLine.svelte";
 import Pulse from "../kit/Pulse.svelte";
 import { type Word, word, wordStatus } from "../kit/status";
 import UndoLine from "../kit/UndoLine.svelte";
-import type { CoordinatorEntry, Note, Project, ReportItem, ReviewItem } from "../lib/protocol";
+import type { CoordinatorEntry, Note, Project, ReportItem, ReviewItem, SessionId } from "../lib/protocol";
 import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
@@ -65,7 +66,7 @@ import { coordinatorPlans } from "./memory/plan.svelte";
 import { ofProject } from "./of-project";
 import Proposal from "./Proposal.svelte";
 import Questions from "./Questions.svelte";
-import { answeredByYou, decided } from "./questions";
+import { type Answered as AnsweredRow, answeredByYou, type Decided as DecidedRow, decided } from "./questions";
 import {
   itemWord,
   keptWords,
@@ -145,7 +146,7 @@ const thinkingSince = $derived.by(() => {
 const inProject = (lead: string) => ofProject(project?.id, sessions.byId.get(lead), sessions.roles.get(lead));
 const waiting = $derived(project ? waits(needs.list, inProject) : []);
 /** What answers given in the rows did, by task, until the page goes; a task that waits again drops it. */
-const answered = new SvelteMap<string, Said & { key: string }>();
+const answered = new SvelteMap<string, Said & { key: string; after: number }>();
 /** Rows the person opened: kept while an answer given in them goes through. */
 const opened = new SvelteSet<string>();
 $effect(() => {
@@ -164,8 +165,20 @@ const rows = $derived.by(() => {
   return leads.map((lead) => ({ lead, wait: by.get(lead) ?? null }));
 });
 const proposals = $derived(openProposals(entries));
+/** Rows an answer given here settled: each a quiet line after the line that was last then. */
+const isSettled = (row: { lead: string; wait: unknown }) => row.wait === null && answered.has(row.lead);
 /** The project's open board questions for the person: their own rows, under what else waits. */
 const asked = $derived(project ? needs.list.filter((n) => n.what === "question" && inProject(n.lead)) : []);
+/** What waits, one thing at a time in the tray: what to start, each task's ask, then the questions. */
+const items = $derived([
+  ...proposals.map((proposal) => ({ kind: "proposal" as const, key: `start:${proposal.reply_to}`, proposal })),
+  ...rows.filter((row) => !isSettled(row)).map((row) => ({ kind: "row" as const, key: `row:${row.lead}`, row })),
+  // The questions stay one block: its rows are a line each, and one Send answers them all.
+  ...(asked.length > 0 ? [{ kind: "questions" as const, key: "questions" }] : []),
+]);
+/** The one the tray shows; the next takes its place when it is answered. */
+let trayAt = $state(0);
+const item = $derived(items[Math.min(trayAt, items.length - 1)]);
 /** One row per task across the reports, in the latest that names it; what needs the person is in the rows of what waits. */
 const reports = $derived(shownReports(entries));
 /** Tasks whose Started line is right above a report: there it adds only what they did, not their title again. */
@@ -227,6 +240,31 @@ const answeredRows = $derived.by(() => {
   return answeredByYou(boards.entries, tasks, seen, Date.now());
 });
 
+/** The line shown here that was last at `ms`; 0 before them all. */
+function lineAt(ms: number): number {
+  let id = 0;
+  for (const entry of entries) {
+    if (entry.at_ms > ms) break;
+    id = entry.id;
+  }
+  return id;
+}
+/** What the person or Ovra decided, by the line it follows: said where it happened, not gathered at the end. */
+const quiet = $derived.by(() => {
+  const out = new Map<number, { settled: SessionId[]; decided: DecidedRow[]; answered: AnsweredRow[] }>();
+  const at = (id: number) => {
+    const here = out.get(id) ?? { settled: [], decided: [], answered: [] };
+    out.set(id, here);
+    return here;
+  };
+  const from = entries[0]?.at_ms ?? 0;
+  for (const row of rows)
+    if (isSettled(row)) at(answered.get(row.lead)?.after ?? 0).settled.push(row.lead as SessionId);
+  for (const row of decidedRows) if (row.at >= from) at(lineAt(row.at)).decided.push(row);
+  for (const row of answeredRows) if (row.at >= from) at(lineAt(row.at)).answered.push(row);
+  return out;
+});
+
 /** The task's items Ovra kept itself (On its own, or Keep changes: Automatically): its report says so, with Undo. */
 function keptForYou(task: string): ReviewItem[] {
   return reviews.items.filter(
@@ -245,7 +283,7 @@ async function undoKept(items: readonly ReviewItem[]): Promise<void> {
 function focusNext(): void {
   void tick().then(() => {
     const next = document.querySelector<HTMLElement>(
-      '[data-testid="coordinator-waits"] :is([data-testid="coordinator-proposal"] button, [data-row], .waits button)',
+      '[data-testid="coordinator-waits"] :is([data-testid="coordinator-proposal"] button, [data-row], .item button)',
     );
     if (next) next.focus();
     else field?.focus();
@@ -780,6 +818,7 @@ export function focus(): void {
             {/if}
           </li>
           {#if firstRuns.length > 0}<li class="ran"><CommandRuns runs={firstRuns} agent="the Coordinator" /></li>{/if}
+          {@render quietAt(0)}
           {#each entries as entry (entry.id)}
             {#if entry.id === newAt}<NewLine />{/if}
             {#if entry.kind === "fresh"}
@@ -1029,23 +1068,15 @@ export function focus(): void {
             {/if}
             {@const ran = runs.filter((r) => r.after_seq === entry.id)}
             {#if ran.length > 0}<li class="ran"><CommandRuns runs={ran} agent="the Coordinator" /></li>{/if}
+            {@render quietAt(entry.id)}
             {#if away && entry.id === awayAfter}{@render awayLine()}{/if}
           {/each}
           {#if away && (awayAfter === null || !entries.some((e) => e.id === awayAfter))}{@render awayLine()}{/if}
           {#if lastRuns.length > 0}<li class="ran"><CommandRuns runs={lastRuns} agent="the Coordinator" /></li>{/if}
           {#if thinking}
-            <!-- Not read out: the answer that follows is (one action, one announcement). Its Stop is a control. -->
+            <!-- Not read out: the answer that follows is (one action, one announcement). Its Stop is in the box. -->
             <li class="said" data-testid="coordinator-thinking" in:rise={{ y: 0 }}>
               <p class="who" data-copy-skip aria-hidden="true">Coordinator</p>
-              <span class="acts on" data-copy-skip>
-                <button
-                  type="button"
-                  class="btn quiet sm"
-                  data-testid="coordinator-stop"
-                  title="Stops this answer; you can write again"
-                  onclick={stopAnswer}><Icon name="stop" small />Stop</button
-                >
-              </span>
               <div aria-hidden="true">
                 {#if streaming}
                   <AgentText text={streaming.text} streaming onlink={openLink} />
@@ -1056,12 +1087,10 @@ export function focus(): void {
             </li>
           {/if}
         </ol>
-        <!-- What waits is the conversation's last message, not pinned over it: new lines push it to the end again until it is answered (owner, 2026-12-06). -->
-        {@render waitsNow()}
       </div>
     {/snippet}
     <!-- No announce on a start: the conversation is a log and reads its Started line itself (A11Y-3). -->
-    {#snippet dock()}<Box bind:this={field} {project} id="coordinator-dock" />{/snippet}
+    {#snippet dock()}<div class="on-box">{@render tray()}<Box bind:this={field} {project} id="coordinator-dock" answering={thinking} onstop={stopAnswer} /></div>{/snippet}
   </Centre>
   <ReplyPoint root={talk} onreply={replyTo} />
 {/if}
@@ -1103,77 +1132,125 @@ export function focus(): void {
   </li>
 {/snippet}
 
-<!-- What waits for the person now: always the conversation's last message; nothing when nothing waits. -->
-{#snippet waitsNow()}
-  {#if rows.length > 0 || asked.length > 0 || decidedRows.length > 0 || answeredRows.length > 0 || proposals.length > 0}
-    <section class="waits-now" aria-label="Waits for you" data-testid="coordinator-waits" in:rise>
-      <!-- Only what you already decided: those rows say it, no line over them (owner, 2026-12-06). -->
-      {#if rows.length > 0 || asked.length > 0 || proposals.length > 0}
-        <p>
-          {waiting.length > 0 || proposals.length > 0 ? "These wait for you:" : "These questions wait for you:"}
+<!-- What the person or Ovra decided right after line `id`: quiet lines in the conversation's order. -->
+{#snippet quietAt(id: number)}
+  {@const here = quiet.get(id)}
+  {#if here && project}
+    <li class="quiet" data-testid="coordinator-quiet">
+      {#each here.settled as lead (lead)}
+        <WaitRow {lead} wait={null} said={answered.get(lead) ?? null} title={titleOf(lead)} onsaid={() => {}} onopen={() => {}} />
+      {/each}
+      {#if here.decided.length > 0}<Decided rows={here.decided} onseen={(keys) => keys.forEach((k) => seen.add(k))} />{/if}
+      {#if here.answered.length > 0}
+        <Answered rows={here.answered} project={project.id} onseen={(keys) => keys.forEach((k) => seen.add(k))} />
+      {/if}
+    </li>
+  {/if}
+{/snippet}
+
+<!-- What waits for the person now, on the box where they write: one thing at a time, so it never takes the
+     conversation's room (owner, 2026-12-08, variant B); nothing when nothing waits. -->
+{#snippet tray()}
+  {#if item && project}
+    <section class="tray" aria-label="Waits for you" data-testid="coordinator-waits">
+      {#if items.length > 1}
+        {@const n = Math.min(trayAt, items.length - 1)}
+        <p class="pager" data-testid="coordinator-waits-pager">
+          <span>{n + 1} of {items.length}</span>
+          <button type="button" class="btn quiet icon sm" aria-label="Previous" disabled={n === 0} onclick={() => (trayAt = n - 1)}
+            ><Icon name="chevron-left" small /></button
+          >
+          <button
+            type="button"
+            class="btn quiet icon sm"
+            aria-label="Next"
+            disabled={n === items.length - 1}
+            onclick={() => (trayAt = n + 1)}><Icon name="chevron-right" small /></button
+          >
         </p>
       {/if}
-      {#each project ? proposals : [] as proposal (proposal.reply_to)}
-        <Proposal
-          project={project as Project}
-          text={proposal.text}
-          onstart={() => void start(proposal.reply_to)}
-          onnotnow={() => void notNow(proposal.reply_to)}
-        />
-      {/each}
-      {#if rows.length > 0}
-        <ul class="waits">
-          {#each rows as row, n (row.lead)}
-            <li in:rise={{ delay: n * 30 }}>
-              <WaitRow
-                lead={row.lead}
-                wait={row.wait}
-                said={answered.get(row.lead) ?? null}
-                title={titleOf(row.lead)}
-                onsaid={(done) => answered.set(row.lead, { ...done, key: row.wait?.need.key ?? "" })}
-                onopen={(open) => (open ? opened.add(row.lead) : opened.delete(row.lead))}
-              />
-            </li>
-          {/each}
-        </ul>
-      {/if}
-      {#if decidedRows.length > 0}
-        <div class="asked"><Decided rows={decidedRows} onseen={(keys) => keys.forEach((k) => seen.add(k))} /></div>
-      {/if}
-      {#if asked.length > 0}
-        <div class="asked"><Questions list={asked} title={titleOf} project={project?.id ?? ""} onsent={focusNext} /></div>
-      {/if}
-      {#if answeredRows.length > 0 && project}
-        <div class="asked"><Answered rows={answeredRows} project={project.id} onseen={(keys) => keys.forEach((k) => seen.add(k))} /></div>
-      {/if}
+      {#key item.key}
+        <div class="item">
+          {#if item.kind === "proposal"}
+            {@const proposal = item.proposal}
+            <Proposal
+              {project}
+              text={proposal.text}
+              onstart={() => void start(proposal.reply_to)}
+              onnotnow={() => void notNow(proposal.reply_to)}
+            />
+          {:else if item.kind === "row"}
+            {@const row = item.row}
+            <WaitRow
+              lead={row.lead}
+              wait={row.wait}
+              said={answered.get(row.lead) ?? null}
+              title={titleOf(row.lead)}
+              atOnce
+              onsaid={(done) =>
+                answered.set(row.lead, { ...done, key: row.wait?.need.key ?? "", after: entries.at(-1)?.id ?? 0 })}
+              onopen={(open) => (open ? opened.add(row.lead) : opened.delete(row.lead))}
+            />
+          {:else}
+            <Questions list={asked} title={titleOf} project={project.id} onsent={focusNext} />
+          {/if}
+        </div>
+      {/key}
     </section>
   {/if}
 {/snippet}
 
 <style>
-  /* What waits, the conversation's last message: a hairline sets it off from the talk above. */
-  .waits-now {
+  /* What waits, on the box: a warm strip joined to its top edge, never taller than a part of the window. */
+  .tray {
     /* The answer fields' pill layers (ContextInput) are placed in it, so they scroll with it. */
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
-    /* In the conversation's column, as its lines are, hairline included. */
-    margin: var(--sp-4) var(--centre-inset) 0;
-    padding-top: var(--sp-3);
-    border-top: 1px solid var(--separator);
+    gap: var(--sp-1);
+    max-height: 40vh;
+    margin-inline: var(--sp-3);
+    padding: var(--sp-2) var(--sp-3);
+    overflow-y: auto;
+    background: var(--warn-soft);
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
   }
-  /* All that is new is what waits (a question, a report it sums up): the New line is the section's one
-     hairline, right above it, with no empty end of the talk and no second line under it. */
-  .talk:has(> :global(.new-line):last-child):has(+ .waits-now) {
-    padding-bottom: 0;
+  .on-box {
+    position: relative;
+    display: flex;
+    flex-direction: column;
   }
-  .talk:has(> :global(.new-line):last-child) + .waits-now {
-    margin-top: 0;
-    border-top: none;
+  /* A very short window (640x400, a laptop at 200% zoom) has no room for both: the tray lies over the
+     conversation's end, so the box stays inside the window. */
+  @media (max-height: 520px) {
+    .tray {
+      position: absolute;
+      right: 0;
+      bottom: 100%;
+      left: 0;
+      z-index: 1;
+      max-height: 50vh;
+      background:
+        linear-gradient(var(--warn-soft), var(--warn-soft)),
+        var(--s1);
+    }
   }
-  .waits-now > p {
+  .pager {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--sp-1);
     margin: 0;
+    color: var(--text-2);
+    font: var(--t-caption);
+  }
+  /* What was decided, where it happened: close under the line before it, quieter than the talk. */
+  .talk > .quiet {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    margin-top: calc(var(--sp-2) - var(--sp-5));
+    font: var(--t-small);
   }
   .more {
     position: relative;
@@ -1236,8 +1313,7 @@ export function focus(): void {
   }
   /* Reply to an answer: over its top right corner, shown while the answer is hovered, in
      room of its own (the gap between lines and a little more), so it covers no words. */
-  li:has(> .acts),
-  li[data-testid="coordinator-thinking"] {
+  li:has(> .acts) {
     position: relative;
     padding-top: calc(var(--ctl-sm) - var(--sp-5));
   }
@@ -1257,8 +1333,7 @@ export function focus(): void {
     box-shadow: 0 0 0 1px var(--separator);
   }
   li:hover > .acts,
-  .acts:focus-within,
-  .acts.on {
+  .acts:focus-within {
     opacity: 1;
   }
   /* On its own page every line that is not the person's is the Coordinator's: its name is only read out. */
@@ -1312,11 +1387,7 @@ export function focus(): void {
     outline: 2px solid var(--accent);
     outline-offset: var(--sp-1);
   }
-  .asked {
-    margin-top: var(--sp-4);
-  }
   /* Tasks hang under the line that names them, close to it and to each other. */
-  .waits,
   .lines {
     display: flex;
     flex-direction: column;

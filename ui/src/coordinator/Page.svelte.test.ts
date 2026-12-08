@@ -77,6 +77,8 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   expect(target.querySelector('[data-testid="coordinator-thinking"] .dots')).toBeNull();
   // Its Stop is a control though the line is not read out.
   expect(target.querySelector('[data-testid="coordinator-stop"]')?.closest("[aria-hidden]")).toBeNull();
+  // Stop is where the hand is, in the box in place of send, never beside the person's own line.
+  expect(target.querySelector('[data-testid="coordinator-stop"]')?.closest("[data-testid=centre-dock]")).not.toBeNull();
   core.say("p1", { kind: "reply", reply_to: 3, text: "On **main**." });
   core.answers = "answer";
   await settle();
@@ -402,7 +404,7 @@ it("lists the tasks' questions one row each with the answer to send; a row opens
   expect(target.querySelector('[data-testid="coordinator-questions"]')).toBeNull();
   await settle();
   expect([...target.querySelectorAll('[data-testid="coordinator-answered-row"] .a')].map((r) => r.textContent)).toEqual(
-    ["You answered: Redraw", "You answered: Ship it on Friday", "You answered: Light only"],
+    ["Blurry tab bar icons? Redraw", "Anything else? Ship it on Friday", "Dark screenshots too? Light only"],
   );
   expect(document.activeElement?.closest("#coordinator-dock, [data-testid=coordinator-dock]")).not.toBeNull();
   // Change offers the other options; picking one tells the agent with a note, and the line goes.
@@ -419,7 +421,7 @@ it("lists the tasks' questions one row each with the answer to send; a row opens
   expect(target.querySelectorAll('[data-testid="coordinator-answered-row"]')).toHaveLength(2);
 });
 
-it("says what Ovra decided after 30 minutes in one quiet line; Change tells the agent, the line goes by itself", async () => {
+it("says what Ovra decided after 30 minutes in one quiet line where it decided; Change tells the agent", async () => {
   const core = new FakeAgentCore();
   const lead = core.addSession("p1", "Screenshots", { state: "working" });
   core.tasks.push({
@@ -455,7 +457,9 @@ it("says what Ovra decided after 30 minutes in one quiet line; Change tells the 
   const block = () => target.querySelector<HTMLElement>('[data-testid="coordinator-decided"]');
   const rows = () =>
     [...(block()?.querySelectorAll("li .row") ?? [])].map((r) => r.textContent?.replace(/\s+/g, " ").trim());
-  expect(rows()).toEqual(["Decided for you: Light Change", "Decided for you: Light Change"]);
+  expect(rows()).toEqual(["Decided for you: Dark too? b1 Light Change", "Decided for you: Dark too? b3 Light Change"]);
+  // In the conversation's lines, not gathered on the box.
+  expect(block()?.closest(".talk")).not.toBeNull();
   expect(block()?.querySelector(".row span")?.getAttribute("title")).toBe("Dark too? b1");
   expect(block()?.textContent).not.toContain("Got it");
 
@@ -468,27 +472,7 @@ it("says what Ovra decided after 30 minutes in one quiet line; Change tells the 
   expect(core.sent("board.post").map((c) => c.params)).toEqual([
     { task: "t1", text: 'Changed my answer to b1 ("Dark too? b1"): Both' },
   ]);
-  expect(rows()).toEqual(["Decided for you: Light Change"]);
-
-  vi.useFakeTimers();
-  try {
-    (document.activeElement as HTMLElement | null)?.blur();
-    const focused = vi.spyOn(document, "hasFocus").mockReturnValue(false);
-    window.dispatchEvent(new Event("blur"));
-    vi.advanceTimersByTime(60_000);
-    flushSync();
-    expect(rows()).toHaveLength(1);
-    focused.mockReturnValue(true);
-    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
-    window.dispatchEvent(new Event("focus"));
-    flushSync();
-    vi.advanceTimersByTime(31_000);
-    flushSync();
-    expect(block()).toBeNull();
-  } finally {
-    vi.restoreAllMocks();
-    vi.useRealTimers();
-  }
+  expect(rows()).toEqual(["Decided for you: Dark too? b3 Light Change"]);
 });
 
 it("finds words in the Coordinator conversation with Mod+F and copies it as Markdown from More", async () => {
@@ -649,7 +633,7 @@ it("offers another Claude account on this computer when this project's is signed
   expect(core.sent("agents.set_default_account")[0]?.params).toEqual({ account: "account-1" });
 });
 
-it("keeps what waits as the conversation's last message, after every new line", async () => {
+it("keeps what waits on the box, so the conversation stays in the order it was said", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Broken build", { state: "failed", message: "exit 1" });
   const workspace = new Workspace();
@@ -661,17 +645,15 @@ it("keeps what waits as the conversation's last message, after every new line", 
       .slice(1)
       .map((li) => (li.classList.contains("you") ? "you" : "said"));
   const waits = () => target.querySelector("[data-testid=coordinator-waits]");
-  const last = () =>
-    waits()?.previousElementSibling?.classList.contains("talk") && waits()?.nextElementSibling === null;
-  // What waits is the conversation's last message: not pinned over it, not among its lines.
-  expect(waits()?.closest(".dock")).toBeNull();
+  // What waits sits on the box, out of the conversation: the person's line is always the last there.
+  const last = () => waits()?.closest("[data-testid=centre-dock]") !== null && waits()?.nextElementSibling !== null;
   expect(target.querySelector(".talk [data-testid=coordinator-waits]")).toBeNull();
   expect(last()).toBe(true);
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Fix the build");
   await settle();
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "these");
   await settle();
-  // The conversation only grows at its end, and what waits moves after the new lines.
+  // The conversation only grows at its end, in the order things were said.
   expect(talk()).toEqual(["you", "said", "you", "said"]);
   expect(last()).toBe(true);
 });
@@ -721,7 +703,8 @@ it("says how much the Coordinator decides alone, and set to ask first starts a t
   const button = (name: string) =>
     [...(proposal()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === name);
   expect(proposal()?.textContent).toContain("Start “Add a health check endpoint”?");
-  expect(target.querySelector("[data-testid=coordinator-waits]")?.textContent).toContain("These wait for you:");
+  // No fixed sentence over it: the tray is what waits.
+  expect(target.querySelector("[data-testid=coordinator-waits]")?.textContent).not.toContain("wait for you");
   button("Start")?.click();
   await settle();
   expect(core.sent("coordinator.start")[0]?.params).toEqual({ project: "p1", reply_to: 1 });
@@ -779,7 +762,7 @@ it("says the sites the person allowed, and Undo takes them out of the network li
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
   const row = target.querySelector('[data-testid="coordinator-answered-row"]');
-  expect(row?.textContent?.replace(/\s+/g, " ").trim()).toBe("You allowed appleid.apple.com Undo");
+  expect(row?.textContent?.replace(/\s+/g, " ").trim()).toBe("Allowed appleid.apple.com Undo");
   row?.querySelector<HTMLButtonElement>("button")?.click();
   await settle();
   expect(core.sites.get("p1")).toEqual([{ host: "docs.rs" }]);
@@ -823,7 +806,7 @@ it("says why an agent asks for a setting under the row that names the change", a
   );
 });
 
-it("lets a line of what the person decided fade after 10 s, but not while the pointer is on it", async () => {
+it("keeps what the person answered as a quiet line after the line that was last then", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   try {
     const core = new FakeAgentCore();
@@ -854,23 +837,12 @@ it("lets a line of what the person decided fade after 10 s, but not while the po
     app = mount(TestHost, { target, props: { transport: core, workspace } });
     await settle();
     const row = () => target.querySelector('[data-testid="coordinator-answered-row"]');
-    const block = target.querySelector<HTMLElement>('[data-testid="coordinator-answered"]');
-    expect(row()?.textContent).toContain("You answered: Web");
-    block?.dispatchEvent(new PointerEvent("pointerenter"));
-    await settle();
-    vi.advanceTimersByTime(30_000);
-    await settle();
-    expect(row()).not.toBeNull();
-    block?.dispatchEvent(new PointerEvent("pointerleave"));
-    await settle();
-    vi.advanceTimersByTime(9_000);
+    expect(row()?.textContent?.replace(/\s+/g, " ").trim()).toBe("Which one? Web Change");
+    expect(row()?.closest(".talk > li.quiet")).not.toBeNull();
+    // It stays: nothing fades under the person's eyes.
+    vi.advanceTimersByTime(60_000);
     await settle();
     expect(row()).not.toBeNull();
-    vi.advanceTimersByTime(1_000);
-    await settle();
-    vi.advanceTimersByTime(1_000);
-    await settle();
-    expect(row()).toBeNull();
   } finally {
     vi.useRealTimers();
   }

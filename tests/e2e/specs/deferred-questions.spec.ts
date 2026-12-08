@@ -28,45 +28,22 @@ test("an agent's questions wait on the Coordinator page, one row each, and Send 
   const rows = questions.locator("button[data-row]");
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText("Switch to SF Symbols");
-  // What waits keeps to the conversation's column, as its lines do.
-  const edges = await coordinator.evaluate((main) => {
-    const left = (sel: string) => main.querySelector(sel)?.getBoundingClientRect().left ?? -1;
-    return [left("[data-testid=coordinator-waits]"), left(".talk p:not(.visually-hidden)")].map(Math.round);
-  });
-  expect(edges[0]).toBe(edges[1]);
-  // When all that is new is what waits, the New line is its one hairline: no empty end of the talk, no second line.
-  const gap = await coordinator.evaluate((main) => {
-    const talk = main.querySelector(".talk") as HTMLElement;
-    const line = document.createElement("li");
-    line.className = "new-line";
-    line.textContent = "New";
-    talk.append(line);
-    const waits = main.querySelector("[data-testid=coordinator-waits]") as HTMLElement;
-    const text = waits.querySelector("p") as HTMLElement;
-    const out = [
-      getComputedStyle(waits).borderTopStyle,
-      text.getBoundingClientRect().top - line.getBoundingClientRect().bottom,
-    ];
-    line.remove();
-    return out;
-  });
-  expect(gap[0]).toBe("none");
-  expect(gap[1]).toBeLessThan(24);
+  // What waits sits on the box where the person writes, out of the conversation's lines.
+  await expect(coordinator.locator(".dock [data-testid=coordinator-waits]")).toHaveCount(1);
+  await expect(coordinator.locator(".talk [data-testid=coordinator-waits]")).toHaveCount(0);
   await rows.first().click();
   await expect(questions.getByRole("radio", { name: /Redraw at @3x/ })).toContainText("needs the designer's files");
   await questions.getByRole("radio", { name: /Redraw at @3x/ }).click();
   await expect(rows.first()).toContainText("Redraw at @3x");
-  // The questions are the conversation's last message: in a short window the open one scrolls with the talk, but Send stays whole in sight.
+  // In a short window the tray never takes more than a part of it, and Send stays whole in sight.
   await page.setViewportSize({ width: 1100, height: 560 });
   const send = questions.getByRole("button", { name: "Send 2 answers" });
-  await expect(coordinator.locator(".dock [data-testid=coordinator-waits]")).toHaveCount(0);
-  const cut = await send.evaluate((button) => {
-    const body = button.closest<HTMLElement>("[data-testid=centre-body]");
-    if (!body) return "no body";
-    const [b, l] = [button.getBoundingClientRect(), body.getBoundingClientRect()];
-    return b.top < l.top || b.bottom > l.bottom ? "cut" : "whole";
-  });
-  expect(cut).toBe("whole");
+  await send.scrollIntoViewIfNeeded();
+  await expect(send).toBeInViewport({ ratio: 1 });
+  const share = await coordinator
+    .getByTestId("coordinator-waits")
+    .evaluate((tray) => tray.getBoundingClientRect().height / window.innerHeight);
+  expect(share).toBeLessThanOrEqual(0.41);
   await send.click();
   await expect(questions).toHaveCount(0);
 });

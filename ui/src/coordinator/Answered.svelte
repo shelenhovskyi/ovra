@@ -1,19 +1,16 @@
 <script lang="ts">
-// What the person decided on the Coordinator page, for an hour (owner,
-// 2026-12-05, variant 8 A): one quiet line each, "You answered: …" with
+// What the person decided on the Coordinator page (owner, 2026-12-05,
+// variant 8 A): one quiet line each, the question and the answer, with
 // Change right after it (another option, or the task to say it there), and
-// "You allowed …" with Undo, which takes the sites out of the project's
-// network list again and tells the task on its board. No "Got it": the rows
-// go by themselves (owner, 2026-12-06: two stacked buttons said nothing),
-// SHOWN_MS after they show, not while the pointer or focus is on them
-// (owner, 2026-12-06, variant A: they took room under the questions). The
-// sites stay in Settings > Access and the task's access chip after that.
-import { onDestroy } from "svelte";
+// "Allowed …" with Undo, which takes the sites out of the project's
+// network list again and tells the task on its board. The lines stand where
+// the answer was given in the conversation and stay there (owner,
+// 2026-12-08, variant B: gathered at the end they read as spam).
 import { SvelteSet } from "svelte/reactivity";
 import { taskBoards } from "../board/boards.svelte";
-import { duration } from "../kit/motion";
 import type { ProjectId } from "../lib/protocol";
 import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
 import { type Answered, changeNote, undoNote } from "./questions";
 
 let { rows, project, onseen }: { rows: readonly Answered[]; project: ProjectId; onseen: (keys: string[]) => void } =
@@ -24,52 +21,18 @@ const boards = taskBoards(transport);
 const open = new SvelteSet<string>();
 let failed = $state<string | null>(null);
 
-/** How long a line stays before it fades. */
-const SHOWN_MS = 10_000;
-/** Lines fading out now. */
-const going = new SvelteSet<string>();
-const timers = new Map<string, ReturnType<typeof setTimeout>>();
-let held = $state(false);
+/** The question a line answers, in its own words. */
+const asked = (row: Answered): string => (row.question.body.kind === "question" ? row.question.body.text : "");
 
-function leave(key: string): void {
-  going.add(key);
-  timers.set(
-    key,
-    setTimeout(() => {
-      timers.delete(key);
-      going.delete(key);
-      onseen([key]);
-    }, duration("--dur-3")),
-  );
-}
-
-// Each line's own clock starts when it shows; hovering or focusing the block stops every clock, leaving restarts them.
-$effect(() => {
-  const keys = new Set(rows.map((r) => r.key));
-  for (const [key, timer] of timers)
-    if (!keys.has(key) || held) {
-      clearTimeout(timer);
-      timers.delete(key);
-      going.delete(key);
-    }
-  if (held) return;
-  for (const key of keys)
-    if (!timers.has(key))
-      timers.set(
-        key,
-        setTimeout(() => leave(key), SHOWN_MS),
-      );
-});
-onDestroy(() => {
-  for (const timer of timers.values()) clearTimeout(timer);
-});
-
+/** What the line says before the answer: the sites allowed, a setting applied, else the question itself. */
 function said(row: Answered): string {
   if (row.sites)
-    return `You allowed ${row.sites.map((s) => (s.port === undefined ? s.host : `${s.host}:${s.port}`)).join(", ")}`;
-  if (row.answer.startsWith("Applied:")) return `You applied: ${row.answer.slice("Applied:".length).trim()}`;
-  return `You answered: ${row.answer}`;
+    return `Allowed ${row.sites.map((s) => (s.port === undefined ? s.host : `${s.host}:${s.port}`)).join(", ")}`;
+  if (row.answer.startsWith("Applied:")) return `Applied: ${row.answer.slice("Applied:".length).trim()}`;
+  return asked(row);
 }
+/** The answer, where the line is a question. */
+const answerOf = (row: Answered): string | null => (row.sites || row.answer.startsWith("Applied:") ? null : row.answer);
 
 async function post(row: Answered, text: string): Promise<void> {
   await transport.call({ method: "board.post", params: { task: row.task, text } });
@@ -108,20 +71,13 @@ function changeRow(row: Answered): void {
 </script>
 
 {#if rows.length > 0}
-  <section
-    class="answered"
-    aria-label="You decided"
-    data-testid="coordinator-answered"
-    onpointerenter={() => (held = true)}
-    onpointerleave={() => (held = false)}
-    onfocusin={() => (held = true)}
-    onfocusout={(e) => (held = e.currentTarget.contains(e.relatedTarget as Node | null))}
-  >
+  <section class="answered" aria-label="You decided" data-testid="coordinator-answered">
     <ul class="box">
       {#each rows as row (row.key)}
-        <li data-testid="coordinator-answered-row" class:going={going.has(row.key)}>
+        <li data-testid="coordinator-answered-row">
           <div class="row">
-            <span class="a" title={row.question.body.kind === "question" ? row.question.body.text : undefined}>{said(row)}</span>
+            <Icon name="check" small />
+            <span class="a" title={asked(row)}>{said(row)}{#if answerOf(row) !== null}{" "}<b>{answerOf(row)}</b>{/if}</span>
             {#if row.sites}
               <button type="button" class="btn quiet sm" onclick={() => void undo(row)}>Undo</button>
             {:else}
@@ -153,12 +109,6 @@ function changeRow(row: Answered): void {
     padding: 0;
     list-style: none;
   }
-  li {
-    transition: opacity var(--dur-3) var(--ease-out);
-  }
-  li.going {
-    opacity: 0;
-  }
   .row {
     display: flex;
     align-items: center;
@@ -169,6 +119,14 @@ function changeRow(row: Answered): void {
     min-width: 0;
     overflow-wrap: anywhere;
     color: var(--text-2);
+  }
+  .a b {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .row > :global(svg) {
+    flex: none;
+    color: var(--text-3);
   }
   .others {
     display: flex;

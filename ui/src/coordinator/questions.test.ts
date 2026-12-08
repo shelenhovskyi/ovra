@@ -113,7 +113,7 @@ it("lists what Ovra decided after 30 minutes until the person changes it, puts i
   expect(decided(new Map([["t1", [sites, notNeeded]]]), tasks, new Set(), 2_000)).toEqual([]);
 });
 
-it("traces the person's own answers for an hour: an Apply of sites alone can be undone, the rest changed", () => {
+it("traces the person's own answers for a day: an Apply of sites alone can be undone, the rest changed", () => {
   const ask: BoardEntry = {
     id: "b1",
     author: { kind: "coordinator" },
@@ -152,7 +152,7 @@ it("traces the person's own answers for an hour: an Apply of sites alone can be 
     ["answered:t1:b2", "Website and phone app", null],
     ["answered:t1:b4", "Applied: Network: allow appleid.apple.com.", [{ host: "appleid.apple.com" }]],
   ]);
-  expect(answeredByYou(new Map([["t1", [ask, said]]]), tasks, new Set(), 1_000 + 6 * 60_000)).toEqual([]);
+  expect(answeredByYou(new Map([["t1", [ask, said]]]), tasks, new Set(), 1_000 + 25 * 60 * 60_000)).toEqual([]);
   const undone: BoardEntry = {
     id: "b5",
     author: { kind: "person" },

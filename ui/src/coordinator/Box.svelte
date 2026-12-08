@@ -39,6 +39,8 @@ let {
   onstarted,
   onran,
   onescape,
+  answering = false,
+  onstop,
 }: {
   project: Project;
   /** The field's id, unique in the window. */
@@ -49,6 +51,9 @@ let {
   onran?: () => void;
   /** Escape in the field; the box keeps the draft. */
   onescape?: () => void;
+  /** The Coordinator answers now: with nothing typed, the send button is Stop. */
+  answering?: boolean;
+  onstop?: () => void;
 } = $props();
 
 const { transport, workspace } = useOvra();
@@ -310,6 +315,15 @@ export function focus(): void {
     <span class="msg-pill" data-testid="command-chip" title="Runs as in your terminal">shell</span>
     <button type="submit" class="btn primary icon msg-send" aria-label="Run" disabled={!command || commandRuns} title="Run (Enter)"
       ><Icon name="play" /></button
+    >
+  {:else if answering && onstop && !composer.canStart}
+    <button
+      type="button"
+      class="btn primary icon msg-send"
+      aria-label="Stop"
+      title="Stops this answer; you can write again"
+      data-testid="coordinator-stop"
+      onclick={onstop}><Icon name="stop" /></button
     >
   {:else}
     <button
