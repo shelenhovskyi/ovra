@@ -26,6 +26,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   document.body.replaceChildren();
+  // Files share one document: a duration left behind turns motion on for the next (jsdom has no animate()).
+  document.documentElement.style.removeProperty("--dur-3");
 });
 
 it("washes the centre when its task is pressed again, and the side when its agent is", () => {
