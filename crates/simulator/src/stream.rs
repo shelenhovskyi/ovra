@@ -130,6 +130,21 @@ impl Streams {
         }
     }
 
+    /// The device's running stream's frames, to watch for a newer one;
+    /// `None` without a stream that has sent one.
+    pub(crate) fn frames(&self, device: &DeviceId) -> Option<Seen> {
+        let slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
+        let stream = slots.get(device)?.stream.as_ref()?;
+        if stream.ended.load(Ordering::Relaxed) {
+            return None;
+        }
+        let seq = stream.latest.borrow().as_ref()?.seq;
+        Some(Seen {
+            frames: stream.latest.subscribe(),
+            seq,
+        })
+    }
+
     /// Stops the device's stream, if any.
     pub(crate) fn forget(&self, device: &DeviceId) {
         let gone = self
@@ -161,6 +176,24 @@ impl Streams {
         let stream = start(axe, device, self.silent)?;
         slot.stream = Some(stream.clone());
         Some(stream)
+    }
+}
+
+/// A stream's frames as they were at one moment.
+#[derive(Debug)]
+pub(crate) struct Seen {
+    frames: watch::Receiver<Option<Arc<Frame>>>,
+    seq: u64,
+}
+
+impl Seen {
+    /// Whether a frame newer than the one seen came within `within`.
+    pub(crate) async fn changed(mut self, within: Duration) -> bool {
+        let seq = self.seq;
+        let newer = self
+            .frames
+            .wait_for(|f| f.as_ref().is_some_and(|f| f.seq > seq));
+        matches!(tokio::time::timeout(within, newer).await, Ok(Ok(_)))
     }
 }
 

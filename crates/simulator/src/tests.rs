@@ -1486,3 +1486,33 @@ async fn a_silent_stream_is_ended_and_started_again() {
     assert_eq!(started(), 2);
     streams.forget(&id());
 }
+
+/// A gesture's effect is told by a newer frame: none while the screen
+/// stays, one once it changes.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_stream_tells_whether_the_screen_changed_since() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let axe = dir.path().join("axe");
+    let go = dir.path().join("go");
+    let body = format!(
+        "#!/bin/sh\n{}\nwhile [ ! -e '{}' ]; do sleep 0.02; done\n{}\nexec sleep 5\n",
+        raw_frame(9, 19),
+        go.display(),
+        raw_frame(10, 20)
+    );
+    std::fs::write(&axe, body).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::set_permissions(&axe, std::fs::Permissions::from_mode(0o755))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let streams = super::stream::Streams::default();
+    assert!(streams.frames(&id()).is_none(), "no stream yet");
+    assert!(streams.frame(&axe, &id(), 0).await.is_some());
+    let seen = streams.frames(&id()).unwrap_or_else(|| panic!("no frames"));
+    assert!(!seen.changed(std::time::Duration::from_millis(60)).await);
+    let seen = streams.frames(&id()).unwrap_or_else(|| panic!("no frames"));
+    std::fs::write(&go, "").unwrap_or_else(|e| panic!("{e}"));
+    assert!(seen.changed(std::time::Duration::from_secs(2)).await);
+    streams.forget(&id());
+}

@@ -28,6 +28,7 @@ use ovra_core::protocol::secrets::SecretValue;
 use ovra_core::protocol::simulator::{
     DeviceId, SavedAppData, SimCrash, SimFound, SimFrame, SimInput, SimLogLine, SimLogQuery,
     SimLogs, SimProfile, SimProfileKind, SimProfileQuery, SimScreen, SimSetting, SimTree,
+    TouchPhase,
 };
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{BoxFuture, Result, Simulators};
@@ -107,6 +108,9 @@ pub struct XcodeSimulators {
     warm: warm::Warm,
     /// Touches straight through SimulatorKit, AXe's path the fallback.
     hid: hid::Hid,
+    /// The frames seen when each device's held finger went down, to tell
+    /// at its lift whether the screen answered the gesture.
+    began: Mutex<HashMap<DeviceId, stream::Seen>>,
     /// Set once AXe helpers an earlier Ovra left running were looked for.
     reaped: std::sync::Once,
 }
@@ -118,6 +122,48 @@ impl XcodeSimulators {
 
     async fn simctl(&self, args: Vec<String>) -> Result<Vec<u8>> {
         run(Path::new(XCRUN), args, TIMEOUT).await
+    }
+
+    /// The frames as they were before `input`, for a gesture that starts
+    /// with it; a held finger's are kept for its lift.
+    fn seen_before(&self, device: &DeviceId, input: &SimInput) -> Option<stream::Seen> {
+        match input {
+            SimInput::Touch { phase, .. } => {
+                let mut began = self.began.lock().unwrap_or_else(PoisonError::into_inner);
+                match phase {
+                    TouchPhase::Down => {
+                        match self.streams.frames(device) {
+                            Some(seen) => began.insert(device.clone(), seen),
+                            None => began.remove(device),
+                        };
+                        None
+                    }
+                    TouchPhase::Move => None,
+                    TouchPhase::Up => began.remove(device),
+                }
+            }
+            _ => self.streams.frames(device),
+        }
+    }
+
+    /// Tells the touch path, once a gesture ended, whether the shown screen
+    /// changed within [`hid::SETTLE`]; a device not shown is not judged.
+    fn check_answered(&self, device: &DeviceId, input: &SimInput, seen: Option<stream::Seen>) {
+        let ended = !matches!(
+            input,
+            SimInput::Touch {
+                phase: TouchPhase::Down | TouchPhase::Move,
+                ..
+            }
+        );
+        let Some(seen) = seen.filter(|_| ended) else {
+            return;
+        };
+        let (hid, device) = (self.hid.clone(), device.clone());
+        tokio::spawn(async move {
+            let changed = seen.changed(hid::SETTLE).await;
+            hid.answered(&device, changed);
+        });
     }
 
     /// The AXe command `args` for `device` through its serve process, else
@@ -305,6 +351,10 @@ impl Simulators for XcodeSimulators {
             self.warm.forget(device);
             self.touches.forget(device);
             self.hid.forget(device);
+            self.began
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(device);
             match self.simctl(args::shutdown(device)).await {
                 // simctl refuses a simulator that is not running: it is down.
                 Err(e) if e.message.contains("current state: Shutdown") => Ok(()),
@@ -389,8 +439,12 @@ impl Simulators for XcodeSimulators {
         Box::pin(async move {
             input.check()?;
             if let Some(steps) = hid::steps(input) {
+                let seen = self.seen_before(device, input);
                 match self.hid.send(device, &steps).await {
-                    hid::Sent::All => return Ok(()),
+                    hid::Sent::All => {
+                        self.check_answered(device, input, seen);
+                        return Ok(());
+                    }
                     hid::Sent::Part => {
                         return Err(ProtocolError::new(
                             ErrorCode::Internal,

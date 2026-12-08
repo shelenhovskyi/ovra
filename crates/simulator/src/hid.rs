@@ -26,6 +26,14 @@ pub(crate) const RETRY: Duration = Duration::from_secs(30);
 /// How long a tap's finger stays down: iOS can miss a down and up sent
 /// together (serve-sim holds 40 ms too).
 pub(crate) const TAP_HOLD: Duration = Duration::from_millis(40);
+/// Gestures in a row that went through here and left the screen as it
+/// was: then the device takes these touches without acting on them (seen
+/// 2026-12-08 on a simulator an agent booted: every touch answered ok,
+/// the screen never moved) and its touches go through AXe until it boots
+/// again.
+pub(crate) const QUIET: u8 = 4;
+/// How long a gesture's effect may take to show in a frame.
+pub(crate) const SETTLE: Duration = Duration::from_secs(1);
 /// A swipe's moves, spread over [`SWIPE`], so iOS sees a flick.
 const SWIPE_MOVES: u16 = 12;
 const SWIPE: Duration = Duration::from_millis(240);
@@ -109,10 +117,12 @@ struct Device {
     skip_until: Option<Instant>,
     /// The step that last went, so an idle lift knows none came since.
     last: u64,
+    /// Gestures in a row the screen did not answer.
+    quiet: u8,
 }
 
 /// The touch path of every device, with the finger each one holds.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Hid {
     sender: platform::Sender,
     devices: Arc<Mutex<HashMap<DeviceId, Device>>>,
@@ -138,7 +148,9 @@ impl Hid {
 
     /// Sends `steps` to `device`, each after its pause.
     pub(crate) async fn send(&self, device: &DeviceId, steps: &[Step]) -> Sent {
-        let skip = self.device(device, |d| d.skip_until.is_some_and(|t| Instant::now() < t));
+        let skip = self.device(device, |d| {
+            d.quiet >= QUIET || d.skip_until.is_some_and(|t| Instant::now() < t)
+        });
         if skip {
             return Sent::Nothing;
         }
@@ -179,7 +191,20 @@ impl Hid {
     /// Whether `device`'s touches go through here (so AXe's input need not
     /// be kept warm for them).
     pub(crate) fn works(&self, device: &DeviceId) -> bool {
-        self.device(device, |d| d.works)
+        self.device(device, |d| d.works && d.quiet < QUIET)
+    }
+
+    /// Notes whether the screen changed after a gesture sent here; after
+    /// [`QUIET`] in a row that left it as it was, the device's touches go
+    /// through AXe until it is forgotten (shut down).
+    pub(crate) fn answered(&self, device: &DeviceId, changed: bool) {
+        self.device(device, |d| {
+            d.quiet = if changed {
+                0
+            } else {
+                d.quiet.saturating_add(1)
+            };
+        });
     }
 
     /// Lifts a finger `last` left down if no step comes in [`IDLE`].
@@ -293,7 +318,7 @@ mod tests {
 
     use ovra_core::protocol::simulator::DeviceId;
 
-    use super::{Hid, IDLE, RETRY, Sent, Step, Touched};
+    use super::{Hid, IDLE, QUIET, RETRY, Sent, Step, Touched};
 
     const OK: bool = true;
 
@@ -404,5 +429,23 @@ mod tests {
         tokio::time::sleep(IDLE + Duration::from_millis(1)).await;
         settle().await;
         assert_eq!(sent(&hid), [true]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_device_whose_screen_never_answers_goes_to_axe() {
+        let hid = Hid::default();
+        answer(&hid, &[OK, OK, OK]);
+        for _ in 0..QUIET - 1 {
+            hid.answered(&phone(), false);
+        }
+        hid.answered(&phone(), true);
+        assert_eq!(hid.send(&phone(), &[step(true)]).await, Sent::All);
+        for _ in 0..QUIET {
+            hid.answered(&phone(), false);
+        }
+        assert!(!hid.works(&phone()));
+        assert_eq!(hid.send(&phone(), &[step(true)]).await, Sent::Nothing);
+        hid.forget(&phone());
+        assert_eq!(hid.send(&phone(), &[step(true)]).await, Sent::All);
     }
 }

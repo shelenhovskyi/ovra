@@ -64,7 +64,10 @@ version.
   (`SimDeviceLegacyHIDClient`, as Simulator.app and serve-sim send them;
   `crates/simulator/src/hid_mac.rs`): under 1 ms after any pause. Only
   when that path cannot be reached (another Xcode, no SimulatorKit) do
-  they go through AXe, and only then is AXe's input kept warm. Keys and
+  they go through AXe, and only then is AXe's input kept warm. A shown
+  device that takes these touches but whose screen stays the same for 1 s
+  after 4 gestures in a row (seen 2026-12-08 on a simulator an agent
+  booted) gets its touches through AXe until it is shut down. Keys and
   text stay with AXe (Xcode 27 takes no keyboard input from that client).
 - AXe helpers are Ovra's to end: a stream that sends nothing for 5 s is
   ended (AXe sends frames also on a still screen) and the next ask starts
