@@ -26,8 +26,10 @@ project's limit where that is more, and a worker past it waits queued,
 dollar across all its sessions; `spawn_agent` fails with a clear message
 past the budget.
 
-Across the whole project at most 3 agents work at once by default (owner
-decision of 2026-11-25, ORCH-3): direct sessions and workers of every task.
+Across the whole project at most as many agents work at once as the
+computer fits, 3 to 8, by default (owner decisions of 2026-11-25, ORCH-3,
+and 2026-12-08, `coordinator-setup.md` §5): direct sessions and workers of
+every task.
 The person may choose 1 to 8 in Settings > Claude (`agents.set_limit`, kept
 in the agent settings); raising it starts waiting workers, and
 `agents.limit_changed` tells clients. Subagents an agent starts inside its

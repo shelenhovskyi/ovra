@@ -3576,6 +3576,29 @@ async fn the_person_sets_how_many_agents_work_at_once() {
 }
 
 #[tokio::test]
+async fn the_default_limit_fits_the_computer() {
+    let resources = Arc::new(crate::fakes::FakeResources::default());
+    resources.set_machine(12, 36);
+    let core = Core::builder("test")
+        .projects(Arc::new(crate::fakes::MemoryProjects::default()))
+        .resources(resources)
+        .build();
+    let limit = async |core: &Core| match ok(core, json!({"method": "agents.limit"})).await {
+        Response::Agents(AgentsResponse::Limit(l)) => (l.limit, l.default),
+        other => panic!("unexpected {other:?}"),
+    };
+    assert_eq!(limit(&core).await, (6, 6));
+    // The computer's own number is the default, so none is saved.
+    ok(
+        &core,
+        json!({"method": "agents.set_limit", "params": {"limit": 6}}),
+    )
+    .await;
+    let saved = core.project_store().agent_settings().ok();
+    assert_eq!(saved.and_then(|s| s.max_working), None);
+}
+
+#[tokio::test]
 async fn a_part_past_the_places_waits_queued_instead_of_being_refused() {
     let f = fx(say()).await;
     let mut rx = f.core.subscribe();

@@ -64,12 +64,13 @@ per project, in four groups:
 - **Speed and your plan**: **Speed**: **Lightest** (Sonnet, one agent at a
   time), **Saver** (Opus at medium effort, fewer agents, only the tests a
   change touches), **Standard** (Opus, the default), **Fast** (Opus at high
-  effort, more agents at once, a check before Keep, the full test suite in
-  every agent) or **Fastest** (as Fast, on Fable; on Opus where your plan
+  effort, split into more parallel agents, a check before Keep, the full
+  test suite in every agent) or **Fastest** (as Fast, on Fable; on Opus where your plan
   has no Fable). Fast uses your plan about three times faster, Fastest
   faster still. The Coordinator itself always answers on Opus. **Agents at
-  once**: 2, 3 or 6, and how much memory and CPU they may take before new
-  agents wait; **Your own number…** sets another.
+  once**: 2, **Auto** (as many as your computer fits, the default) or **Up
+  to 8**, and how much memory and CPU they may take before new agents wait;
+  **Your own number…** sets another.
 - **Team**: which agent plans the work and which does it, for example
   "Claude plans, Codex writes the code, Gemini checks it", agents in the
   cloud, and **Your agents**. **Add agent** asks what it will do (Plans,

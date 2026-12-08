@@ -21,7 +21,7 @@ use crate::protocol::review::ReviewState;
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::{IncludedFile, ToolRole};
 
-/// Most workers a task may run at once, whatever it asks for: each is a
+/// The highest `max_workers` a task may ask for: each worker is a
 /// `claude` process with its own worktree.
 const MAX_WORKERS_CAP: u32 = 16;
 

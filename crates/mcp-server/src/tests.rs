@@ -172,6 +172,10 @@ fn parsed(text: &str) -> Value {
 #[tokio::test]
 async fn a_coordinator_runs_a_worker_through_the_tools() {
     let core = task().await;
+    // Lite holds the task to one part: a second is refused, not queued.
+    let pace = json!({"method": "team.set_pace", "params": {"project": "p1", "pace": "lite"}});
+    let pace: Request = serde_json::from_value(pace).unwrap_or_else(|e| panic!("{e}"));
+    core.handle(pace).await.unwrap_or_else(|e| panic!("{e}"));
     let boss = caller(ToolRole::Coordinator);
     let mut rx = core.subscribe();
     let (spawned, error) = tool(
@@ -194,7 +198,7 @@ async fn a_coordinator_runs_a_worker_through_the_tools() {
         json!({"task": "x", "name": "two"}),
     )
     .await;
-    assert!(error && full.contains("limit"), "{full}");
+    assert!(error && full.contains("its pace allows"), "{full}");
 
     let output = loop {
         let (text, _) = tool(

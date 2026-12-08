@@ -26,7 +26,10 @@ use crate::services::{Machine, ToolRole};
 pub(crate) fn default_limit(computer: Computer, machine: Option<Machine>) -> u32 {
     let fits = |cpus_each: u32, gib_each: u64| {
         machine.map_or(0, |m| {
-            let by_memory = m.memory_total_bytes / (gib_each << 30);
+            // Systems report a little less than the memory fitted: 16 GB
+            // reads about 15.4 GiB, which counts as 16.
+            let gib = m.memory_total_bytes.div_ceil(1 << 30);
+            let by_memory = gib / gib_each;
             (m.cpus / cpus_each).min(u32::try_from(by_memory).unwrap_or(u32::MAX))
         })
     };
@@ -456,6 +459,11 @@ mod tests {
         assert_eq!(default_limit(Most, None), 6);
         // Two cores and 4 GiB each, the fewer of the two.
         assert_eq!(default_limit(Balanced, machine(8, 16)), 4);
+        let reported = Some(Machine {
+            cpus: 8,
+            memory_total_bytes: (154 << 30) / 10,
+        });
+        assert_eq!(default_limit(Balanced, reported), 4);
         assert_eq!(default_limit(Balanced, machine(12, 36)), 6);
         assert_eq!(default_limit(Balanced, machine(16, 16)), 4);
         // Never past the most anyone may set.

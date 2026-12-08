@@ -106,6 +106,9 @@ the CLI directly, without the SDK:
   silently wins over the subscription. Parallel agents are capped (3 by
   default, configurable), and agents start only from a person's action
   or from a schedule the person made and turned on (ADR 0017).
+  Amended 2026-12-08 (owner: three is too few): the default cap is as
+  many as the computer fits, 3 to 8 (`coordinator-setup.md` §5); Settings
+  still sets a number, 1 to 8.
   Amended 2026-12-02 (owner): when the lead of a task the person started
   from the Coordinator fails with a passing error (overload, a 5xx, a
   timeout, a dropped connection; never sign-in, limits or billing), Ovra
