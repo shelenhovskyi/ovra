@@ -77,21 +77,7 @@ impl Checkout {
             .unwrap_or_else(|e| panic!("{e}"));
         let root = tmp.path().join("main");
         fs::create_dir_all(&root).unwrap_or_else(|e| panic!("{e}"));
-        crate::tests::init(&root);
-        let config = root.join(".git").join("config");
-        let mut text = fs::read_to_string(&config).unwrap_or_default();
-        text.push_str(
-            "[user]\n\tname = Test\n\temail = test@example.com\n\
-             [commit]\n\tgpgsign = false\n\
-             [core]\n\tautocrlf = false\n\thooksPath = no-hooks\n\
-             [maintenance]\n\tauto = false\n",
-        );
-        fs::write(&config, text).unwrap_or_else(|e| panic!("{e}"));
-        for (path, bytes) in committed {
-            put(&root, path, bytes);
-        }
-        git(&root, &["add", "--all"]);
-        git(&root, &["commit", "--quiet", "-m", "start"]);
+        crate::tests::committed(&root, committed);
         for (path, bytes) in uncommitted {
             put(&root, path, bytes);
         }

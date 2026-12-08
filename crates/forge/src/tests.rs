@@ -35,6 +35,123 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
+/// Where the remote's path stands in a template's checkout config.
+const REMOTE_HERE: &str = "@@remote@@";
+
+/// Fills `dir` with [`Repo::make`]'s checkout and remote from a template
+/// made once for each git and copied after that: the setup costs ~70 ms of
+/// CPU (two inits, a commit and a push), a copy almost none. False where no
+/// template can be trusted (another user's, or one a temp cleaner
+/// thinned out), and nothing is copied.
+fn from_template(dir: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    let temp = std::env::temp_dir();
+    let Some(git) = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .map(|p| p.join("git"))
+        .find(|p| p.is_file())
+    else {
+        return false;
+    };
+    // The test binary's stamp too: a template lives as long as the code
+    // that made it, so a change to `Repo::make` is never hidden by a copy
+    // of the old setup.
+    let this = std::env::current_exe().unwrap_or_default();
+    let (Some(git), Some(build)) = (stamp(&git), stamp(&this)) else {
+        return false;
+    };
+    let template = temp.join(format!("ovra-forge-repo-{git}-{build}"));
+    if !template.is_dir() {
+        drop_old(&temp);
+        let fresh = ok(tempfile::Builder::new()
+            .prefix("ovra-forge-repo-")
+            .tempdir_in(&temp));
+        let made = fresh.path().join("repo");
+        ok(std::fs::create_dir(&made));
+        Repo::make(&made);
+        let config = made.join("work").join(".git").join("config");
+        let remote = made.join("remote.git");
+        let text = ok(std::fs::read_to_string(&config));
+        ok(std::fs::write(
+            &config,
+            text.replace(ok(remote.to_str().ok_or("path")), REMOTE_HERE),
+        ));
+        let _ = std::fs::set_permissions(&made, std::fs::Permissions::from_mode(0o700));
+        // The first test to finish its own wins; the others' go with
+        // their temporary folders.
+        let _ = std::fs::rename(&made, &template);
+    }
+    let whole = [
+        template.join("work").join(".git"),
+        template.join("remote.git"),
+    ]
+    .iter()
+    .all(|git| {
+        git.join("HEAD").is_file()
+            && git.join("config").is_file()
+            && git.join("objects").is_dir()
+            && git.join("refs").is_dir()
+    });
+    let (Ok(meta), Ok(own)) = (std::fs::symlink_metadata(&template), std::fs::metadata(dir)) else {
+        return false;
+    };
+    if !(whole && meta.is_dir() && meta.uid() == own.uid() && meta.mode() & 0o022 == 0) {
+        return false;
+    }
+    copy_dir(&template, dir);
+    let config = dir.join("work").join(".git").join("config");
+    let remote = dir.join("remote.git");
+    let text = ok(std::fs::read_to_string(&config));
+    ok(std::fs::write(
+        &config,
+        text.replace(REMOTE_HERE, ok(remote.to_str().ok_or("path"))),
+    ));
+    true
+}
+
+/// Length and change time of the file at `path`.
+fn stamp(path: &Path) -> Option<String> {
+    let meta = std::fs::metadata(path).ok()?;
+    let at = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH);
+    Some(format!("{}-{}", meta.len(), at.ok()?.as_nanos()))
+}
+
+/// Removes this user's templates (and builds of them cut off) over a day
+/// old: each new test build makes its own.
+fn drop_old(temp: &Path) {
+    let day = std::time::Duration::from_secs(24 * 60 * 60);
+    let Ok(entries) = std::fs::read_dir(temp) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let old = entry.metadata().is_ok_and(|m| {
+            m.is_dir()
+                && m.modified()
+                    .is_ok_and(|t| t.elapsed().is_ok_and(|age| age > day))
+        });
+        if old
+            && entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("ovra-forge-repo-")
+        {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    ok(std::fs::create_dir_all(to));
+    for entry in ok(std::fs::read_dir(from)) {
+        let entry = ok(entry);
+        let to = to.join(entry.file_name());
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            copy_dir(&entry.path(), &to);
+        } else {
+            ok(std::fs::copy(entry.path(), to));
+        }
+    }
+}
+
 /// A project checkout `work` whose `origin` is the bare repository
 /// `remote.git`, with `main` pushed to it.
 struct Repo {
@@ -47,27 +164,31 @@ impl Repo {
     fn new() -> Self {
         let dir = ok(tempfile::tempdir());
         let (work, remote) = (dir.path().join("work"), dir.path().join("remote.git"));
-        git(
-            dir.path(),
-            &["init", "-q", "--bare", "-b", "main", "remote.git"],
-        );
+        if !from_template(dir.path()) {
+            Self::make(dir.path());
+        }
+        Self {
+            _dir: dir,
+            work,
+            remote,
+        }
+    }
+
+    /// The checkout and its remote in `dir`, `main` pushed.
+    fn make(dir: &Path) {
+        let (work, remote) = (dir.join("work"), dir.join("remote.git"));
+        git(dir, &["init", "-q", "--bare", "-b", "main", "remote.git"]);
         // A push into it starts no `gc --auto` afterwards.
         let config = remote.join("config");
         let text = ok(std::fs::read_to_string(&config)) + "[receive]\n\tautogc = false\n";
         ok(std::fs::write(&config, text));
-        git(dir.path(), &["init", "-q", "-b", "main", "work"]);
+        git(dir, &["init", "-q", "-b", "main", "work"]);
         git(
             &work,
             &["remote", "add", "origin", ok(remote.to_str().ok_or("path"))],
         );
-        let repo = Self {
-            _dir: dir,
-            work,
-            remote,
-        };
-        repo.commit("one");
-        git(&repo.work, &["push", "-q", "origin", "main"]);
-        repo
+        git(&work, &["commit", "-q", "--allow-empty", "-m", "one"]);
+        git(&work, &["push", "-q", "origin", "main"]);
     }
 
     fn commit(&self, message: &str) -> String {

@@ -7,7 +7,12 @@ use ovra_core::path::RelPath;
 use ovra_core::protocol::browser::SourcePlace;
 
 /// The largest source map read.
+#[cfg(not(test))]
 pub(crate) const MAP_LIMIT: usize = 16 * 1024 * 1024;
+/// Small in tests: a fake browser's endless map reaches it without
+/// pushing 20 MiB of JSON through the fake pipe.
+#[cfg(test)]
+pub(crate) const MAP_LIMIT: usize = 64 * 1024;
 /// What one map may hold once read: a page's map is its own input, so its
 /// size in memory is bounded too, not only its bytes.
 const LINES_KEPT: usize = 1_000_000;

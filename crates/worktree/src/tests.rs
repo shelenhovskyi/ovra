@@ -84,22 +84,28 @@ fn git_fails(dir: &Path, args: &[&str]) -> bool {
 /// thinned out, is not used.
 pub(crate) fn init(root: &Path) {
     let args = ["init", "--quiet", "--initial-branch=main"];
-    let temp = std::env::temp_dir();
-    let made = fs::metadata(crate::git::program()).and_then(|m| Ok((m.len(), m.modified()?)));
-    let Ok((len, modified)) = made else {
+    if !from_template("init", root, |fresh| drop(git(fresh, &args))) {
         git(root, &args);
-        return;
+    }
+}
+
+/// Fills `root/.git` from a template made once for each git and `key` by
+/// `make` (which leaves a repository in the folder it is given), copied
+/// after that; false where no template can be trusted, and nothing is
+/// copied.
+fn from_template(key: &str, root: &Path, make: impl FnOnce(&Path)) -> bool {
+    let temp = std::env::temp_dir();
+    let (Some(git), Some(build)) = (stamp(Path::new(crate::git::program())), this_build()) else {
+        return false;
     };
-    let at = modified
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default();
-    let template = temp.join(format!("ovra-wt-git-init-{len}-{}", at.as_nanos()));
+    let template = temp.join(format!("ovra-wt-git-{key}-{git}-{build}"));
     if !template.is_dir() {
+        drop_old(&temp, "ovra-wt-git-");
         let fresh = tempfile::Builder::new()
-            .prefix("ovra-wt-git-init-")
+            .prefix("ovra-wt-git-")
             .tempdir_in(&temp);
         let fresh = fresh.unwrap_or_else(|e| panic!("{e}"));
-        git(fresh.path(), &args);
+        make(fresh.path());
         // The first test to finish its own wins; the others' go with
         // their temporary folders.
         let made = fresh.path().join(".git");
@@ -112,10 +118,44 @@ pub(crate) fn init(root: &Path) {
         let _ = fs::rename(made, &template);
     }
     if !trusted(&template, root) {
-        git(root, &args);
-        return;
+        return false;
     }
     copy_dir(&template, &root.join(".git"));
+    true
+}
+
+/// Length and change time of the file at `path`, to tell its versions
+/// apart.
+fn stamp(path: &Path) -> Option<String> {
+    let meta = fs::metadata(path).ok()?;
+    let at = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH);
+    Some(format!("{}-{}", meta.len(), at.ok()?.as_nanos()))
+}
+
+/// The test binary's stamp: a template lives as long as the code that
+/// made it, so a change to a repository's setup is never hidden by a copy
+/// of the old one.
+fn this_build() -> Option<String> {
+    stamp(&std::env::current_exe().ok()?)
+}
+
+/// Removes this user's templates (and builds of them cut off) named
+/// `prefix` that are over a day old: each new test build makes its own.
+fn drop_old(temp: &Path, prefix: &str) {
+    let day = std::time::Duration::from_secs(24 * 60 * 60);
+    let Ok(entries) = fs::read_dir(temp) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let old = entry.metadata().is_ok_and(|m| {
+            m.is_dir()
+                && m.modified()
+                    .is_ok_and(|t| t.elapsed().is_ok_and(|age| age > day))
+        });
+        if old && entry.file_name().to_string_lossy().starts_with(prefix) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
 }
 
 /// Whether the template is whole and, on Unix where the temporary folder
@@ -154,6 +194,48 @@ fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
+/// A repository in `root` with the tests' config and `files` committed,
+/// if any. The first commit costs ~30 ms of CPU (git add and commit):
+/// made once for each set of files, its repository is copied after that,
+/// and only the index is brought up to the files written again.
+pub(crate) fn committed(root: &Path, files: &[(&str, &[u8])]) {
+    let mut key = std::hash::DefaultHasher::new();
+    std::hash::Hash::hash(files, &mut key);
+    let key = format!("start-{:x}", std::hash::Hasher::finish(&key));
+    if files.is_empty() || !from_template(&key, root, |fresh| start(fresh, files)) {
+        start(root, files);
+        return;
+    }
+    write_all(root, files);
+    git(root, &["update-index", "-q", "--refresh"]);
+}
+
+fn start(root: &Path, files: &[(&str, &[u8])]) {
+    init(root);
+    let config = root.join(".git").join("config");
+    let mut text = fs::read_to_string(&config).unwrap_or_default();
+    text.push_str(
+        "[user]\n\tname = Test\n\temail = test@example.com\n\
+         [commit]\n\tgpgsign = false\n\
+         [core]\n\tautocrlf = false\n\thooksPath = no-hooks\n\
+         [maintenance]\n\tauto = false\n",
+    );
+    fs::write(&config, text).unwrap_or_else(|e| panic!("{e}"));
+    write_all(root, files);
+    if !files.is_empty() {
+        git(root, &["add", "--all"]);
+        git(root, &["commit", "--quiet", "-m", "start"]);
+    }
+}
+
+fn write_all(root: &Path, files: &[(&str, &[u8])]) {
+    for (path, bytes) in files {
+        let path = root.join(path);
+        fs::create_dir_all(path.parent().unwrap_or(root)).unwrap_or_else(|e| panic!("{e}"));
+        fs::write(path, bytes).unwrap_or_else(|e| panic!("{e}"));
+    }
+}
+
 pub(crate) struct Repo {
     pub(crate) tmp: TempDir,
     pub(crate) root: PathBuf,
@@ -168,23 +250,8 @@ impl Repo {
             .unwrap_or_else(|e| panic!("{e}"));
         let root = tmp.path().join("main checkout");
         fs::create_dir_all(&root).unwrap_or_else(|e| panic!("{e}"));
-        init(&root);
-        let config = root.join(".git").join("config");
-        let mut text = fs::read_to_string(&config).unwrap_or_default();
-        text.push_str(
-            "[user]\n\tname = Test\n\temail = test@example.com\n\
-             [commit]\n\tgpgsign = false\n\
-             [core]\n\tautocrlf = false\n\thooksPath = no-hooks\n\
-             [maintenance]\n\tauto = false\n",
-        );
-        fs::write(&config, text).unwrap_or_else(|e| panic!("{e}"));
-        for (path, text) in files {
-            put(&root, path, text);
-        }
-        if !files.is_empty() {
-            git(&root, &["add", "--all"]);
-            git(&root, &["commit", "--quiet", "-m", "start"]);
-        }
+        let files: Vec<(&str, &[u8])> = files.iter().map(|(p, t)| (*p, t.as_bytes())).collect();
+        committed(&root, &files);
         Self { tmp, root }
     }
 

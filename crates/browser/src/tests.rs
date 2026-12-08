@@ -264,7 +264,7 @@ async fn chrome(mut peer: Peer, script: Script) {
                 held.push(m.id);
                 continue;
             }
-            "IO.read" => json!({"data": "x".repeat(4 * 1024 * 1024), "eof": false}),
+            "IO.read" => json!({"data": "x".repeat(crate::sourcemap::MAP_LIMIT / 4), "eof": false}),
             "Page.captureScreenshot" => {
                 json!({ "data": base64::engine::general_purpose::STANDARD.encode("png!") })
             }
