@@ -1,18 +1,33 @@
 <script lang="ts">
 // One of the status glyphs (./status.ts). Decorative: the word beside
 // it says the state, so it is never told by colour or shape alone.
+// A working task with a plan draws how far it is in the ring itself (owner,
+// 2026-12-08, in place of a "2/5" beside the title): the one arc that turns
+// is as long as the share of steps done. With every step done the arc closes
+// to a ring with a small gap that keeps turning, and a check stands inside:
+// apart from Done (a closed grey ring) by the gap, from Ready by the empty middle.
+import { arcShare, type Progress } from "./progress";
 import type { GlyphKind } from "./status";
 
 let {
   kind,
   still = false,
   enter = false,
+  progress = null,
 }: {
   kind: GlyphKind;
   still?: boolean;
   /** The state is new: a ready or done glyph pops in and its check draws (not under reduced motion). */
   enter?: boolean;
+  /** How far the task's plan is: drawn while it works (not queued). */
+  progress?: Progress | null;
 } = $props();
+
+/** Circumference of the ring: radius 6 in the 14 px box, 2 px wide, as the border it replaces. */
+const RING = 2 * Math.PI * 6;
+const drawn = $derived(kind === "working" && !still && progress !== null && progress.total > 0 ? progress : null);
+const all = $derived(drawn !== null && drawn.done >= drawn.total);
+const arc = $derived(drawn === null ? 0 : RING * arcShare(drawn));
 
 /** One turn of the working ring, as in the style below. */
 const SPIN_MS = 1100;
@@ -24,14 +39,31 @@ const SPIN_MS = 1100;
 const phase = `-${Date.now() % SPIN_MS}ms`;
 </script>
 
-<span
-  class="glyph {kind}"
-  class:still
-  class:enter
-  data-status={kind}
-  aria-hidden="true"
-  style:animation-delay={kind === "working" && !still ? phase : undefined}
-></span>
+{#if drawn}<span
+    class="glyph working plan"
+    class:all
+    data-status={kind}
+    data-progress="{drawn.done}/{drawn.total}"
+    aria-hidden="true"
+    ><svg class="turn" viewBox="0 0 14 14" focusable="false" style:animation-delay={phase}
+      ><circle class="track" cx="7" cy="7" r="6" /><circle
+        class="arc"
+        cx="7"
+        cy="7"
+        r="6"
+        transform="rotate(-90 7 7)"
+        stroke-dasharray="{arc.toFixed(2)} {RING.toFixed(2)}"
+      /></svg
+    >{#if all}<svg class="check" viewBox="0 0 14 14" focusable="false"><path d="M4.6 7.2 6.3 8.8 9.4 5.4" /></svg
+      >{/if}</span
+  >{:else}<span
+    class="glyph {kind}"
+    class:still
+    class:enter
+    data-status={kind}
+    aria-hidden="true"
+    style:animation-delay={kind === "working" && !still ? phase : undefined}
+  ></span>{/if}
 
 <style>
   .glyph {
@@ -49,6 +81,40 @@ const phase = `-${Date.now() % SPIN_MS}ms`;
     animation: spin 1.1s linear infinite;
     /* Its own layer: the ring turns on the compositor, never redrawn with the text beside it. */
     will-change: transform;
+  }
+  /* With a plan: the ring is drawn, and only the arc's layer turns (the check stands upright). */
+  .working.plan {
+    border: 0;
+    animation: none;
+    will-change: auto;
+  }
+  .plan svg {
+    position: absolute;
+    inset: 0;
+    width: 14px;
+    height: 14px;
+    fill: none;
+  }
+  .plan .turn {
+    animation: spin 1.1s linear infinite;
+    will-change: transform;
+  }
+  .plan .track,
+  .plan .arc {
+    stroke-width: 2;
+  }
+  .plan .track {
+    stroke: var(--accent-soft);
+  }
+  .plan .arc {
+    stroke: var(--accent);
+    transition: stroke-dasharray var(--dur-3) var(--ease-out);
+  }
+  .plan .check path {
+    stroke: var(--accent);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   /* Queued: the same ring, dashed and still, so it reads "not yet". */
   .working.still {
@@ -141,7 +207,8 @@ const phase = `-${Date.now() % SPIN_MS}ms`;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .working {
+    .working,
+    .plan .turn {
       animation: none;
     }
   }
@@ -157,6 +224,13 @@ const phase = `-${Date.now() % SPIN_MS}ms`;
     }
     .asks::after {
       color: Canvas;
+    }
+    .plan .track {
+      stroke: GrayText;
+    }
+    .plan .arc,
+    .plan .check path {
+      stroke: CanvasText;
     }
   }
 </style>

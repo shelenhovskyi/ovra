@@ -558,14 +558,6 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
   .rail :global(:is(.row .text, .row .name, .row .word, .head .two, .done .count, .group)) {
     opacity: 0;
   }
-  .rail :global(.row .steps) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
   .rail :global(.head .end) {
     position: absolute;
     visibility: hidden;

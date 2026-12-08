@@ -25,6 +25,7 @@ function shapes(kind: TaskKind) {
 // (owner picked variant A, 2026-12-06): the mark in its corner says the
 // state by shape too, so no state rests on colour alone. Done tasks are grey
 // with no mark. Decorative: the row's tooltip and hidden word say the state.
+import { arcShare, type Progress } from "../kit/progress";
 import type { GlyphKind } from "../kit/status";
 
 let {
@@ -32,6 +33,7 @@ let {
   state,
   still = false,
   enter = false,
+  progress = null,
 }: {
   kind: TaskKind;
   state: GlyphKind;
@@ -39,13 +41,28 @@ let {
   still?: boolean;
   /** The state is new: the icon pops in (not under reduced motion). */
   enter?: boolean;
+  /** How far the task's plan is: the mark's arc is as long as the share done, as in StatusGlyph. */
+  progress?: Progress | null;
 } = $props();
+
+/** The mark's ring: radius 3 in its 8 px box. */
+const RING = 2 * Math.PI * 3;
+const drawn = $derived(state === "working" && !still && progress !== null && progress.total > 0 ? progress : null);
+const arc = $derived(drawn === null ? null : `${(RING * arcShare(drawn)).toFixed(2)} ${RING.toFixed(2)}`);
 </script>
 
 <span class="kind {state}" class:still class:enter data-kind={kind} data-status={state} aria-hidden="true"
   ><svg class="icon" viewBox="0 0 24 24" focusable="false" {@attach shapes(kind)}></svg
   >{#if state === "working"}<svg class="mark" viewBox="0 0 8 8" focusable="false"
-      ><circle class="track" cx="4" cy="4" r="3" /><path class="arc" d="M4 1a3 3 0 0 1 3 3" /></svg
+      ><circle class="track" cx="4" cy="4" r="3" />{#if arc}<circle
+          class="arc"
+          cx="4"
+          cy="4"
+          r="3"
+          transform="rotate(-90 4 4)"
+          stroke-dasharray={arc}
+          data-progress="{drawn?.done}/{drawn?.total}"
+        />{:else}<path class="arc" d="M4 1a3 3 0 0 1 3 3" />{/if}</svg
     >{:else if state === "needs-you" || state === "asks"}<svg class="mark" viewBox="0 0 8 8" focusable="false"
       ><circle class="dot" cx="4" cy="4" r="3.5" /></svg
     >{:else if state === "ready"}<svg class="mark" viewBox="0 0 8 8" focusable="false"
@@ -132,6 +149,7 @@ let {
   .arc {
     stroke: var(--accent);
     stroke-linecap: round;
+    transition: stroke-dasharray var(--dur-3) var(--ease-out);
   }
   .working:not(.still) .mark {
     animation: spin 1.1s linear infinite;

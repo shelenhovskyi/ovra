@@ -98,14 +98,28 @@ it("keeps a task's word for screen readers and the tooltip, even open, and gives
   expect(target.querySelector(".row.task [data-status]")?.getAttribute("data-status")).toBe("asks");
 });
 
-it("says how far the task's plan is, and nothing without one", () => {
+it("draws how far the task's plan is in its ring, and says the count in words only", () => {
   const shown = show({ card: card("working", null) });
   expect(target.querySelector("[data-testid=row-steps]")).toBeNull();
+  expect(target.querySelector("[data-progress]")).toBeNull();
   shown.card = { ...card("working", null), steps: "2/4" };
   flushSync();
-  const steps = target.querySelector("[data-testid=row-steps]");
-  expect(steps?.textContent).toBe("2/4");
-  expect(steps?.getAttribute("title")).toBe("2 of 4 steps done");
+  // No "2/4" beside the title (owner, 2026-12-08): the ring is as long as the share done.
+  expect(target.querySelector(".row.task [data-status]")?.getAttribute("data-progress")).toBe("2/4");
+  expect(target.querySelector("[data-testid=row-steps]")?.textContent).toBe(", 2 of 4 steps done");
+  expect(target.querySelector(".row.task")?.getAttribute("title")).toContain("Working · 2 of 4 steps done");
+  expect(target.querySelector(".row.task .check")).toBeNull();
+  shown.card = { ...card("working", null), steps: "4/4" };
+  flushSync();
+  // Every step done, still working: the ring keeps a gap and a check stands inside.
+  expect(target.querySelector(".row.task .check")).not.toBeNull();
+  shown.card = { ...card("ready-for-review", null), steps: "4/4" };
+  flushSync();
+  expect(target.querySelector("[data-progress]")).toBeNull();
+  expect(target.querySelector(".row.task [data-status]")?.getAttribute("data-status")).toBe("ready");
+  shown.card = { ...card("working", null), steps: "1/3", kind: "bug" };
+  flushSync();
+  expect(target.querySelector(".row.task [data-kind] [data-progress]")?.getAttribute("data-progress")).toBe("1/3");
 });
 
 it("draws the task's kind in its state's colour, with a mark for the state, once it has one", () => {

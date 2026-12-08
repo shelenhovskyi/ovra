@@ -68,7 +68,7 @@ $effect(() => {
             ><span class="text">{word}</span><span class="visually-hidden">: {onStep.text}</span><span class="time"
               >{time}</span
             ></span
-          >{:else}<StatusGlyph kind={glyph.kind} /><span class="words"
+          >{:else}<StatusGlyph kind={glyph.kind} progress={onStep} /><span class="words"
             ><span class="visually-hidden">{word}: </span><span class="text">{onStep.text}</span><span class="time"
               >{time}</span
             ></span

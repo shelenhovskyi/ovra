@@ -9,12 +9,15 @@
 // most urgent of the task and its parts. Work to look at (owner, 2026-12-08)
 // is an eye at the row's end: bright while it waits for the person, dim when
 // Ovra kept it on its own and the person has not seen it; a press on the eye
-// opens the Look window. Folded to glyphs, the eye sits on the glyph's
+// opens the Look window. How far its plan is shows in the turning ring
+// (owner, 2026-12-08; kit/progress.ts), its count in the tooltip and to
+// screen readers, not as "2/5" beside the title. Folded to glyphs, the eye sits on the glyph's
 // bottom left, clear of the replies dot (top right) and the state mark
 // (bottom right).
 import { untrack } from "svelte";
 import { repliesWords } from "../agents/unread.svelte";
 import { type Card, sinceText } from "../home/cards";
+import { parseSteps, stepsWords } from "../kit/progress";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH } from "../kit/status";
 import type { SessionId } from "../lib/protocol";
@@ -61,6 +64,8 @@ let {
 const glyph = $derived(WORD_GLYPH[card.word]);
 const time = $derived(sinceText(card, now));
 const line = $derived(card.after ?? `${WORD[card.word]}${time ? ` · ${time}` : ""}`);
+const progress = $derived(parseSteps(card.steps));
+const stepLine = $derived(progress ? ` · ${stepsWords(progress)}` : "");
 const kindName = $derived(card.kind ? `${KINDS[card.kind].name} · ` : "");
 /** The open task's replies are being read: no dot on it. */
 const fresh = $derived(selected === card.id ? "" : repliesWords(replies));
@@ -97,7 +102,7 @@ $effect.pre(() => {
   data-need-lead={card.needs ? card.id : undefined}
   aria-current={selected === card.id ? "page" : undefined}
   tabindex={stop === card.id ? 0 : -1}
-  title="{card.title} · {kindName}{line}{fresh ? ` · ${fresh}` : ''}{lookWords ? ` · ${lookWords}` : ''}"
+  title="{card.title} · {kindName}{line}{stepLine}{fresh ? ` · ${fresh}` : ''}{lookWords ? ` · ${lookWords}` : ''}"
   onclick={(event) => {
     // The eye is the row's own mark, not a second button in it: a press on it looks, the rest opens.
     if (look && onlook && (event.target as Element | null)?.closest("[data-eye]")) onlook(card.id);
@@ -108,10 +113,11 @@ $effect.pre(() => {
     if (isMenuKey(event)) onmenu?.(event, card.id);
   }}
 >
-  {#if card.kind}<KindIcon kind={card.kind} state={glyph.kind} still={glyph.still} {enter} />{:else}<StatusGlyph
+  {#if card.kind}<KindIcon kind={card.kind} state={glyph.kind} still={glyph.still} {enter} {progress} />{:else}<StatusGlyph
       kind={glyph.kind}
       still={glyph.still}
       {enter}
+      {progress}
     />{/if}
   {#if fresh}<span class="new" data-testid="row-new"></span>{/if}
   <span class="text">
@@ -122,9 +128,7 @@ $effect.pre(() => {
       >{card.after ?? WORD[card.word]}</span
     >
   </span>
-  {#if card.steps}<span class="steps" title="{card.steps.replace('/', ' of ')} steps done" data-testid="row-steps"
-      >{card.steps}</span
-    >{/if}
+  {#if progress}<span class="visually-hidden" data-testid="row-steps">, {stepsWords(progress)}</span>{/if}
   {#if look}<span class="eye" class:kept={look === "kept"} data-eye={look} data-testid="row-eye" title={lookWords}
       ><Icon name="eye" small /><span class="visually-hidden">, {lookWords}</span></span
     >{/if}
@@ -154,13 +158,7 @@ $effect.pre(() => {
     content-visibility: auto;
     contain-intrinsic-block-size: auto var(--row);
   }
-  .steps {
-    flex: none;
-    margin-inline-start: auto;
-    color: var(--text-2);
-    font-variant-numeric: tabular-nums;
-  }
-  /* Work to look at: bright while it waits, dim when kept on its own. Last on the row, after the steps. */
+  /* Work to look at: bright while it waits, dim when kept on its own. Last on the row. */
   .eye {
     display: inline-grid;
     flex: none;
