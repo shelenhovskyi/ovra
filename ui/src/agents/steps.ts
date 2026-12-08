@@ -6,6 +6,7 @@
 
 import { describeTool } from "../approvals/describe";
 import type { Activity, AgentMessage, AgentStatus, ToolCall, ToolKind } from "../lib/protocol";
+import { PICKED_SEPARATOR } from "../lib/protocol/board";
 import type { IconName } from "../shell/icons";
 import { ANSWER_IN_MESSAGE } from "./context.svelte";
 import { shotIds } from "./tool-results";
@@ -28,6 +29,8 @@ type BoardAnswer = {
   question: string | null;
   /** The part that asked it, by its id; null when the agent itself asked, or it is not known. */
   asker: string | null;
+  /** The options picked on a question that takes several, each its own; empty for any other answer. */
+  picked: string[];
   /** The note it came in. */
   first: AgentMessage;
 };
@@ -140,7 +143,32 @@ function boardEntries(text: string): BoardEntry[] {
 
 /** A question's own words, without the options, reason and notes Ovra adds for the agent (`board::with_choices`). */
 function questionWords(body: string): string {
-  return body.split(/\n(?:Option \d+:|Why:|Only the person answers|Meanwhile:|Waits on:)/)[0]?.trim() ?? body.trim();
+  return (
+    body
+      .split(
+        /\n(?:Option \d+:|Why:|Only the person answers|Meanwhile:|Waits on:|An action:|The person may pick several)/,
+      )[0]
+      ?.trim() ?? body.trim()
+  );
+}
+
+/** A question as the conversation holds it: its words, the part that asked, and its options when several may be picked. */
+type Asked = { text: string; asker: string | null; several: string[] | null };
+
+/** The options of a board question that takes several (`board::with_choices`), else null. */
+function severalIn(body: string): string[] | null {
+  if (!/\nThe person may pick several;/.test(body)) return null;
+  return [...body.matchAll(/\nOption \d+: (.*)/g)].map((m) =>
+    (m[1] ?? "").replace(/\. Leads to: .*$/, "").replace(/ \(recommended\)$/, ""),
+  );
+}
+
+/** The options an answer picked, when its question takes several and each part of it is one of them; else none. */
+function pickedIn(text: string, question: Asked | undefined): string[] {
+  const options = question?.several;
+  if (!options) return [];
+  const parts = text.split(PICKED_SEPARATOR).map((p) => p.trim());
+  return parts.every((p) => options.includes(p)) ? parts : [];
 }
 
 /**
@@ -445,12 +473,14 @@ export function entries(messages: AgentMessage[]): Entry[] {
       said.add(id);
       // An answer that only points at the person's message: that message shows it.
       if ((card[2] ?? "").trim() === ANSWER_IN_MESSAGE) continue;
+      // Display only: Ovra writes `&lt;` for each tag opener it escapes (`provenance::escaped`).
+      const text = (card[2] ?? "").replaceAll("&lt;", "<").trim();
       out.push({
         kind: "answer",
-        // Display only: Ovra writes `&lt;` for each tag opener it escapes (`provenance::escaped`).
-        text: (card[2] ?? "").replaceAll("&lt;", "<").trim(),
+        text,
         question: question?.text ?? null,
         asker: question?.asker ?? null,
+        picked: pickedIn(text, question),
         first: item.message,
       });
       continue;
@@ -476,6 +506,7 @@ export function entries(messages: AgentMessage[]): Entry[] {
           text: answer.body.trim(),
           question: question?.text ?? null,
           asker: question?.asker ?? null,
+          picked: pickedIn(answer.body.trim(), question),
           first: message,
         });
       }
@@ -500,20 +531,31 @@ const ASK = /(?:^|__)ask$/;
  * asks (the tool's input has the words, its result the id) and questions
  * that came in board deliveries, with the part that asked.
  */
-function questionsIn(messages: AgentMessage[]): Map<string, { text: string; asker: string | null }> {
-  const out = new Map<string, { text: string; asker: string | null }>();
-  const asks = new Map<string, string>();
+function questionsIn(messages: AgentMessage[]): Map<string, Asked> {
+  const out = new Map<string, Asked>();
+  const asks = new Map<string, Asked>();
   for (const message of messages) {
     if (message.kind === "tool_use" && ASK.test(message.name)) {
-      const words = (message.input as { question?: unknown } | null)?.question;
-      if (typeof words === "string") asks.set(message.id, words);
+      const input = message.input as { question?: unknown; options?: unknown; multiple?: unknown } | null;
+      const options = Array.isArray(input?.options) ? input.options.filter((o) => typeof o === "string") : [];
+      if (typeof input?.question === "string")
+        asks.set(message.id, {
+          text: input.question,
+          asker: null,
+          several: input.multiple === true && options.length > 0 ? options : null,
+        });
     } else if (message.kind === "tool_result" && asks.has(message.tool_use_id) && !message.is_error) {
       const id = /"question_id"\s*:\s*"([^"]+)"/.exec(message.output)?.[1];
-      if (id) out.set(id, { text: asks.get(message.tool_use_id) ?? "", asker: null });
+      const ask = asks.get(message.tool_use_id);
+      if (id && ask) out.set(id, ask);
     } else if (message.kind === "user_text" && message.from === "ovra" && message.text.includes(BOARD_HEADER)) {
       for (const entry of boardEntries(message.text))
         if (entry.kind === "question")
-          out.set(entry.id, { text: questionWords(entry.body), asker: partOf(entry.author) });
+          out.set(entry.id, {
+            text: questionWords(entry.body),
+            asker: partOf(entry.author),
+            several: severalIn(entry.body),
+          });
     }
   }
   return out;

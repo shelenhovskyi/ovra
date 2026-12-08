@@ -820,7 +820,14 @@ const PICK_CHARS = 60;
             {entry.asker ? `${titled(entry.asker)}: ` : ""}{askLines({ text: entry.question }).title}
           </p>
         {/if}
-        {#if picked}
+        {#if entry.picked.length > 1}
+          <!-- Several options picked: each its own ticked chip (owner, 2026-12-08). -->
+          <ul class="said several" aria-label="Picked">
+            {#each entry.picked as option, i (i)}
+              <li class="picked"><Icon name="check" small /><span>{option}</span></li>
+            {/each}
+          </ul>
+        {:else if picked}
           <p class="said picked"><Icon name="check" small /><span>{entry.text}</span></p>
         {:else}
           <p class="said">{entry.text}</p>
@@ -1280,6 +1287,13 @@ const PICK_CHARS = 60;
   }
   .board-answer .picked > :global(svg) {
     flex: none;
+  }
+  .board-answer .several {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1);
+    padding: 0;
+    list-style: none;
   }
   .burst-notes {
     display: flex;

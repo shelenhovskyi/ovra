@@ -992,6 +992,29 @@ it("shows a long question's first sentence over its answer, never the whole ques
   expect(document.querySelectorAll("li.mine")).toHaveLength(0);
 });
 
+it("ticks each option picked on a question that takes several", () => {
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      bursts: true,
+      messages: [
+        {
+          kind: "user_text",
+          from: "ovra",
+          text: 'Ovra: New on your task\'s board.\n<board-entry id="b2" author="coordinator" kind="question" to="person">\nWhich sign-ins?\nThe person may pick several; their answer lists the picked options, separated by "; ".\nOption 1: Apple\nOption 2: Google\nOption 3: Email\n</board-entry>\n',
+        },
+        { kind: "user_text", from: "person", text: "My answer to your question b2: Apple; Email" },
+      ],
+    },
+  });
+  flushSync();
+  const answer = document.querySelector("[data-testid=board-answer]");
+  expect([...(answer?.querySelectorAll(".several .picked") ?? [])].map((c) => c.textContent)).toEqual([
+    "Apple",
+    "Email",
+  ]);
+});
+
 it("draws New above the first message the person had not seen, until they write after it", () => {
   const seen: AgentMessage[] = [
     { kind: "user_text", text: "Fix it", from: "person" },

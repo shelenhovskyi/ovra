@@ -529,6 +529,39 @@ it("shows a press on a question's card once, as the answer to that question", ()
   expect(pointed.map((e) => e.kind)).toEqual(["message"]);
 });
 
+it("shows each option picked on a question that takes several as its own pick", () => {
+  const shown = bursts(
+    entries([
+      use("a1", "mcp__ovra__ask", {
+        to: "person",
+        question: "Which sign-ins?",
+        options: ["Apple", "Google", "Email"],
+        multiple: true,
+      }),
+      { kind: "tool_result", tool_use_id: "a1", output: '{"question_id":"b4","note":null}', is_error: false },
+      ovra(
+        'New on your task\'s board.\n<board-entry id="b5" author="worker:sim" kind="question" to="person">\nWhich stores?\nThe person may pick several; their answer lists the picked options, separated by "; ".\nOption 1: App Store (recommended). Leads to: review\nOption 2: Play\n</board-entry>\n',
+      ),
+      { kind: "user_text", from: "person", text: "My answer to your question b4: Apple; Email" },
+      ovra(
+        'New on your task\'s board.\n<board-entry id="b7" author="person" kind="answer" question="b5">\nApp Store; Play\n</board-entry>\n',
+      ),
+    ]),
+  );
+  const answers = shown.filter((e) => e.kind === "answer");
+  expect(answers).toMatchObject([
+    { text: "Apple; Email", question: "Which sign-ins?", picked: ["Apple", "Email"] },
+    { text: "App Store; Play", question: "Which stores?", picked: ["App Store", "Play"] },
+  ]);
+  // Words that are not the options stay the person's words.
+  const typed = entries([
+    use("a1", "mcp__ovra__ask", { to: "person", question: "Which?", options: ["A", "B"], multiple: true }),
+    { kind: "tool_result", tool_use_id: "a1", output: '{"question_id":"b4","note":null}', is_error: false },
+    { kind: "user_text", from: "person", text: "My answer to your question b4: A; and C" },
+  ]);
+  expect(typed.find((e) => e.kind === "answer")).toMatchObject({ text: "A; and C", picked: [] });
+});
+
 it("says nothing in the past tense of a step that waits for its answer, and counts no lines for it", () => {
   const steps: Step[] = [
     { use: use("x1", "Bash", { command: "ls -la" }) as Step["use"], result: result("x1") as Step["result"] },
