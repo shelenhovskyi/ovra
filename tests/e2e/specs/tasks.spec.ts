@@ -211,21 +211,17 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   await page.clock.fastForward(600);
   // Then the task's field comes back, under the conversation that ends with the work to look at once it is ready.
   await expect(task.getByTestId("task-composer")).toBeVisible();
-  // A part then waits for review: its own conversation on Parts ends with "Ready to look at".
-  const row = (name: string) => side.getByTestId("part-row").filter({ has: page.getByText(name, { exact: true }) });
-  const allAgents = async () => {
-    const pick = side.getByTestId("part-pick");
-    if ((await pick.textContent())?.trim() === "All agents") return;
-    await pick.click();
-    await page.getByRole("menuitemradio", { name: "All agents" }).click();
-  };
-  await allAgents();
-  await row("lint").click();
+  // A part then waits for review: its own conversation on Agents ends with "Ready to look at".
+  const pick = side.getByTestId("part-pick");
+  const item = (name: string) => page.getByRole("menuitemradio", { name: new RegExp(`^${name}\\b`) });
+  await pick.click();
+  await item("lint").click();
   await expect(side.getByTestId("part-chat").getByTestId("ready-look")).toBeVisible();
-  // Each part now waits for review instead, in words on its row; the title counts their task once.
+  // Each part now waits for review instead, in words in the header's menu; the title counts their task once.
   await expect(page).toHaveTitle("(1) Ovra");
-  await allAgents();
-  for (const part of ["docs", "tests", "lint"]) await expect(row(part)).toContainText("Ready for review");
+  await pick.click();
+  for (const part of ["docs", "tests", "lint"]) await expect(item(part)).toContainText("Ready for review");
+  await page.keyboard.press("Escape");
 });
 
 test("a working agent's text streams under a live line; a reply waits for its step and a side question does not", async ({

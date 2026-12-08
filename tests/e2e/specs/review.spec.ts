@@ -124,26 +124,22 @@ async function allowParts(page: Page, count: number): Promise<void> {
   await pastResult(page, asks);
 }
 
-/** The side's Parts tab on the part `name`: its conversation and its own dock. */
+/** The side's Agents tab on the agent `name`: its conversation and its own dock. */
 async function openPart(page: Page, name: string): Promise<Locator> {
   const side = page.getByTestId("side");
   const parts = page.getByTestId("side-tab-parts");
   if (!(await side.isVisible()) || (await parts.getAttribute("aria-selected")) !== "true") await parts.click();
-  // The tab lists the agents; one's conversation opens from its row, All agents in the header goes back to the list.
-  await allAgents(page);
-  await side
-    .getByTestId("part-row")
-    .filter({ has: page.getByText(name, { exact: true }) })
-    .click();
+  // The tab shows one agent; another is picked from the header's menu.
+  await pickAgent(page, name);
   return side.getByTestId("part-chat");
 }
 
-/** Back to the side's list of agents from one's conversation: All agents in the header's switch. */
-async function allAgents(page: Page): Promise<void> {
+/** The agent `name` in the side header's menu of the task's agents, unless it shows already. */
+async function pickAgent(page: Page, name: string): Promise<void> {
   const pick = page.getByTestId("side").getByTestId("part-pick");
-  if ((await pick.textContent())?.trim() === "All agents") return;
+  if ((await pick.getAttribute("aria-label"))?.endsWith(`: ${name}`)) return;
   await pick.click();
-  await page.getByRole("menuitemradio", { name: "All agents" }).click();
+  await page.getByRole("menuitemradio", { name: new RegExp(`^${name}\\b`) }).click();
 }
 
 /**

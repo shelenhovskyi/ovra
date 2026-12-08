@@ -27,8 +27,6 @@ import { agentPrefs } from "../agents/prefs.svelte";
 import { providers } from "../agents/providers.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { isEnded } from "../agents/status";
-import { nowLine } from "../agents/steps";
-import { stuckLine } from "../agents/stuck";
 import AuditLog from "../audit/AuditLog.svelte";
 import { codeHost, codeSlot } from "../code/host.svelte";
 import TaskCode from "../code/TaskCode.svelte";
@@ -36,7 +34,6 @@ import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerBoardCommand } from "../keys/board-commands";
 import { registerCommand } from "../keys/commands";
 import { focusWhenDrawn } from "../kit/drawn";
-import { focusLost } from "../kit/focus-lost";
 import { appear, type Box, reveal } from "../kit/motion";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { inBackground, WORD, WORD_GLYPH, type Word, word, wordStatus } from "../kit/status";
@@ -45,7 +42,7 @@ import type { SimulatorStatus } from "../lib/protocol/simulator";
 import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { handleOpenInPreview } from "../menu/file-items";
 import { liveNeeds } from "../needs/live.svelte";
-import { needFor, needsOf } from "../needs/queue";
+import { needsOf } from "../needs/queue";
 import { openReview } from "../review/open-review.svelte";
 import ReviewTab from "../review/ReviewTab.svelte";
 import ServersPanel from "../servers/ServersPanel.svelte";
@@ -74,7 +71,6 @@ import {
   changedSessions,
   foldParts,
   loadSide,
-  partLine,
   type RailId,
   type RailItem,
   railItems,
@@ -256,45 +252,26 @@ const shownIds = $derived(new Set(tabs.map((t) => t.id)));
 // Nothing asked for: a task's own first button (Changes), else the first.
 const current = $derived<RailItem | null>(opened ?? tabs.find((t) => t.scope === "task") ?? tabs[0] ?? null);
 const tab = $derived<SideTab>(current?.tab ?? "changes");
-/**
- * The part whose conversation the Parts tab shows: the one picked (here, by Open Parts, by a part's link),
- * else none and the tab lists the parts. The parts stay out of the way: the task's own conversation already
- * says what they did (owner, 2026-12-06, variant 3).
- */
-const talking = $derived(sidePick.part && parts.includes(sidePick.part) ? sidePick.part : null);
-/** The list: the parts that wait for the person first, then those at work; the finished ones fold. */
+/** The agents that wait for the person first, then those at work; the finished ones apart. */
 const folded = $derived.by(() => {
   const { live, done } = foldParts(parts, partWord);
   const waits = (p: SessionId) => needsOf(needs.list, p) !== null;
   return { live: [...live.filter(waits), ...live.filter((p) => !waits(p))], done };
 });
-let doneOpen = $state(false);
+/**
+ * The agent whose conversation the Agents tab shows: the one picked (its row in the list, its link, the
+ * header's menu), else the first that waits for the person, then one at work. The tab shows one agent only:
+ * the list lives under the task in the list on the left (owner, 2026-12-08).
+ */
+const talking = $derived(
+  sidePick.part && parts.includes(sidePick.part) ? sidePick.part : (folded.live[0] ?? folded.done[0] ?? null),
+);
 const talkingInfo = $derived(talking ? (sessions.byId.get(talking) ?? null) : null);
 
-/** Back to All parts: the focus goes to the row of the part it came from, not the page. */
-function allParts(): void {
-  const from = talking;
-  sidePick.part = null;
-  setTimeout(() => {
-    if (!focusLost()) return;
-    const rows = [...document.querySelectorAll<HTMLElement>("[data-testid=part-row]")];
-    (rows.find((r) => r.dataset.part === from) ?? rows[0])?.focus();
-  }, 0);
-}
 /** The Agents button's one mark: a warm dot when an agent waits for the person, a red one when one failed, else how many work. */
 const markOf = (of: readonly SessionId[]) =>
   railMark(of.map((p) => ({ word: partWord(p), needs: needsOf(needs.list, p) })));
 const mark = $derived(markOf(parts));
-/** The mark of the agents other than the one open, on "All agents" over its conversation: what waits, what failed, else how many work (owner, 2026-12-08). */
-const othersMark = $derived(talking ? markOf(parts.filter((p) => p !== talking)) : null);
-/** The clock the list's second lines count by: each minute, while the list shows. */
-let clock = $state(Date.now());
-$effect(() => {
-  if (!(side.open && tab === "parts" && !talking && parts.length > 0)) return;
-  clock = Date.now();
-  const timer = setInterval(() => (clock = Date.now()), 60_000);
-  return () => clearInterval(timer);
-});
 const scope = $derived<"task" | "project">(opened ? asked : (current?.scope ?? "project"));
 /** The task and its parts; a split task's changes are its parts'. */
 const task = $derived(info ? [info.id, ...sessions.workers(info.id)] : []);
@@ -398,22 +375,6 @@ function partWord(id: SessionId): Word {
   );
 }
 
-/** An agent row's second line: what waits of it, why it may be stuck, what it does now, or since when it stopped. */
-function partSays(id: SessionId) {
-  const info = sessions.byId.get(id);
-  if (!info) return null;
-  const role = sessions.roles.get(id);
-  const root = role?.kind === "worker" ? role.worktree : null;
-  return partLine({
-    word: partWord(id),
-    need: needFor(needs.list, id),
-    step: info.status.state === "working" ? nowLine(info.status, info.activity, [], false, root) : null,
-    stuck: info.status.state === "working" ? stuckLine(info.stuck ?? null) : null,
-    since: info.status_since_ms ?? null,
-    now: clock,
-  });
-}
-
 /** A part by its own name (its task is the one open beside it); the full name shows on hover. */
 function partName(id: SessionId): string {
   return sessions.partTitle(id) ?? sessions.name(id);
@@ -469,11 +430,6 @@ $effect(() => {
  */
 let closedByRail = false;
 function pick(item: RailItem): void {
-  // Agents pressed over one agent's conversation goes back to the list; a press over the list closes the side.
-  if (item.id === "parts" && side.open && current?.id === item.id && talking) {
-    allParts();
-    return;
-  }
   closedByRail = side.open && current?.id === item.id;
   if (closedByRail) set({ open: false, width: "side" });
   else if (item.id === "changes" && !side.open) set({ ...changesSide(), scope: "task" });
@@ -683,7 +639,7 @@ $effect(() => {
     data-testid="side-tab-{each.id}"
     bind:this={tabButtons[each.id]}
     onkeydown={(event) => tabKey(event, index)}
-    title={iconsOnly?.current ? (on && !(each.id === "parts" && talking) ? `${each.label}: hide` : each.label) : undefined}
+    title={iconsOnly?.current ? (on ? `${each.label}: hide` : each.label) : undefined}
     onclick={() => pick(each)}
     ><Icon name={each.icon} /><span class="word">{each.label}</span
     >{#if each.id === "parts" && mark}{#if mark.kind === "working"}<span class="count" aria-hidden="true" data-testid="agents-working"
@@ -730,60 +686,20 @@ $effect(() => {
   >
 {/snippet}
 
-{#snippet partRow(each: SessionId)}
-  {@const glyph = WORD_GLYPH[partWord(each)]}
-  {@const says = partSays(each)}
-  <li>
-    <button type="button" class="part-row" data-testid="part-row" data-part={each} title={partHover(each)} onclick={() => (sidePick.part = each)}
-      ><StatusGlyph kind={glyph.kind} still={glyph.still} /><span class="part-text"
-        ><span class="part-head"><span class="part-name">{partName(each)}</span><span class="part-word">{WORD[partWord(each)]}</span></span
-        >{#if says}<span class="part-line" class:warm={says.warm} data-testid="part-line" title={says.text}
-            ><span class="visually-hidden">, </span>{says.text}</span
-          >{/if}</span
-      ></button
-    >
-  </li>
-{/snippet}
 
-<!-- The task's parts, one line each; a press opens that part's conversation here, the task's stays in the centre. -->
-{#snippet partList()}
-  <div class="pad">
-    <ul class="part-list" aria-label="Agents">
-      {#each folded.live as each (each)}{@render partRow(each)}{/each}
-    </ul>
-    {#if folded.done.length > 0}
-      <button type="button" class="btn quiet sm fold" aria-expanded={doneOpen} onclick={() => (doneOpen = !doneOpen)}
-        ><Icon name={doneOpen ? "chevron" : "chevron-right"} small />{folded.done.length} done</button
-      >
-      {#if doneOpen}<ul class="part-list done" aria-label="Done agents">
-          {#each folded.done as each (each)}{@render partRow(each)}{/each}
-        </ul>{/if}
-    {/if}
-  </div>
-{/snippet}
-
-<!-- Which agent the tab shows, in the header (owner picked A, 2026-12-07); how many others work is on "All agents" (2026-12-08). -->
+<!-- Which agent the tab shows, in the header (owner picked A, 2026-12-07): its name and the menu of the task's agents. -->
 {#snippet agentSwitch()}
   {#if switchOn === "parts"}
-    {#if talking}<button
-        type="button"
-        class="btn sm quiet all-agents"
-        data-testid="parts-back"
-        onclick={allParts}
-        ><Icon name="chevron-left" small />All agents{#if othersMark?.kind === "working"}<span class="others" aria-hidden="true"
-            >{othersMark.count}</span
-          >{:else if othersMark}<span class="warm-dot" class:failed={othersMark.kind === "failed"} aria-hidden="true"></span
-          >{/if}{#if othersMark}<span class="visually-hidden">, {railMarkText(othersMark)}</span>{/if}</button
-      >{/if}
     <AgentSwitch
       label="Agents"
       agents={parts}
       shown={talking}
-      all="All agents"
       name={partName}
       hover={partHover}
       word={partWord}
-      onpick={(each) => (each ? (sidePick.part = each) : allParts())}
+      onpick={(each) => {
+        if (each) sidePick.part = each;
+      }}
     />
   {:else if switchOn === "changes"}
     <AgentSwitch
@@ -815,7 +731,7 @@ $effect(() => {
     {#if tab === "parts" && talkingInfo}
       {#key talkingInfo.id}<PartChat session={talkingInfo} />{/key}
     {:else if tab === "parts"}
-      {@render partList()}
+      <p class="pad no-agents" data-testid="no-agents">No agents yet.</p>
     {:else if tab === "changes"}
       {#if scope === "task" && review}<div class="fill"><ReviewTab {review} /></div>{:else}<div
           class="fill"
@@ -977,9 +893,6 @@ $effect(() => {
     gap: var(--gap-ctl);
     min-width: 0;
   }
-  .spacer {
-    flex: 1;
-  }
   /* Close keeps to the right without a spacer: its gap would push close onto a line of its own
      at the side's least width. */
   .side .row > :global([data-side-close]) {
@@ -1121,25 +1034,6 @@ $effect(() => {
     top: 4px;
     right: 15px;
   }
-  /* Back to the list over one agent's conversation, with the others' mark; the open agent's name follows. */
-  .all-agents {
-    flex: none;
-    gap: var(--sp-1);
-    color: var(--text-2);
-  }
-  /* How many other agents work: the rail's quiet count, here after the words. */
-  .others {
-    min-width: 15px;
-    height: 15px;
-    padding: 0 var(--sp-1);
-    color: var(--text);
-    font: 600 0.625rem / 15px var(--font);
-    font-variant-numeric: tabular-nums;
-    text-align: center;
-    background: var(--s4);
-    border-radius: var(--r-pill);
-    box-shadow: inset 0 0 0 1px var(--separator);
-  }
   .warm-dot.failed {
     background: var(--danger);
   }
@@ -1159,95 +1053,10 @@ $effect(() => {
     border-radius: var(--r-pill);
     box-shadow: inset 0 0 0 1px var(--separator);
   }
-  .part-list {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+  /* A task without agents yet: the tab says so quietly. */
+  .no-agents {
     margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .part-row {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    width: 100%;
-    min-height: var(--ctl);
-    padding: var(--sp-1) var(--sp-2);
-    color: var(--text);
-    font: inherit;
-    text-align: start;
-    background: none;
-    border: 0;
-    border-radius: var(--r-control);
-  }
-  .part-row:hover {
-    background: var(--btn-h);
-  }
-  /* Two lines (name and word, then what it does): the glyph keeps to the first. */
-  .part-row:has(.part-line) {
-    align-items: flex-start;
-  }
-  .part-row:has(.part-line) > :global([data-status]) {
-    margin-top: var(--sp-1);
-  }
-  .part-text {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .part-head {
-    display: flex;
-    align-items: baseline;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .part-line {
-    overflow: hidden;
     color: var(--text-2);
-    font: var(--t-caption);
-    font-weight: 400;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .part-line.warm {
-    color: var(--warn);
-  }
-  .part-name {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .part-word {
-    flex: none;
-    color: var(--text-2);
-    font: var(--t-caption);
-  }
-  /* Under the open "N done" fold (owner, 2026-12-08): finished agents read as
-     secondary, a little in, smaller text and glyph, a lower row (still a 28 px
-     target), the muted colour. */
-  .part-list.done {
-    padding-left: var(--sp-3);
-  }
-  .done .part-row {
-    min-height: var(--ctl-sm);
-    padding-block: 2px;
-    color: var(--text-2);
-    font-size: var(--fs-ui-sm);
-  }
-  /* --text-2 holds 4.5:1 only off the hover fill. */
-  .done .part-row:hover {
-    color: var(--text);
-  }
-  .done .part-row > :global([data-status]) {
-    scale: 0.86;
-  }
-  .fold {
-    align-self: flex-start;
-    margin-top: var(--sp-2);
   }
   /* Something of a part waits for the person: a warm dot on the Parts tab, its word read out beside it. */
   .warm-dot {

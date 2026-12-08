@@ -422,7 +422,7 @@ it("puts a task's finished parts last", () => {
   expect(foldParts(parts, wordOf)).toEqual({ live: ["b", "d", "f"], done: ["a", "c", "e"] });
 });
 
-it("lists a task's parts on the Parts tab, the one that waits first, and opens one's conversation beside the task", () => {
+it("shows one agent on the Agents tab: the one picked, else the one that waits first; no list, no All agents", () => {
   const transport: Transport = {
     call: (() => new Promise(() => {})) as unknown as Transport["call"],
     onEvent: () => () => {},
@@ -455,73 +455,34 @@ it("lists a task's parts on the Parts tab, the one that waits first, and opens o
   flushSync();
 
   const tabs = [...target.querySelectorAll("[role=tab]")].map((t) => t.getAttribute("data-testid"));
-  // The task's group starts with Parts, under the project's group (Files, Git, Terminal).
+  // The task's group starts with Agents, under the project's group (Files, Git, Terminal).
   expect(tabs[3]).toBe("side-tab-parts");
   expect(target.querySelector("[data-testid=side-tab-parts] .warm-dot")).not.toBeNull();
-  const rows = () => [...target.querySelectorAll<HTMLButtonElement>("[data-testid=part-row]")];
-  const names = () => rows().map((b) => b.querySelector(".part-name")?.textContent);
-  // A list, no conversation yet: the part that waits for the person first, each with its glyph and word.
-  expect(target.querySelector("[data-testid=part-chat]")).toBeNull();
-  expect(names()).toEqual(["tests", "lexer"]);
-  expect(rows()[0]?.querySelector("[data-status]")).not.toBeNull();
-  // Under each name what it does or asks; what waits for the person reads warm. The list says who works, not the head.
-  const lines = () => rows().map((r) => r.querySelector("[data-testid=part-line]"));
-  expect(lines()[0]?.classList.contains("warm")).toBe(true);
-  expect(lines()[0]?.textContent).toContain("Bash");
-  expect(target.querySelector("[data-testid=agents-more]")).toBeNull();
-  // The finished one folds under "1 done".
-  const fold = target.querySelector<HTMLButtonElement>(".fold[aria-expanded]");
-  expect(fold?.textContent).toBe("1 done");
-  fold?.click();
-  flushSync();
-  expect(names()).toEqual(["tests", "lexer", "reader"]);
-  // The finished one sits in the quiet list under the fold, the working ones do not.
-  expect([...target.querySelectorAll("ul.done .part-name")].map((n) => n.textContent)).toEqual(["reader"]);
-  // The header says All agents over the list; with one open, its name and how many others work now.
+  // No agent picked: the one that waits for the person shows, not a list (the list is under the task on the left).
   const pick = () => target.querySelector<HTMLButtonElement>("[data-testid=agent-switch] [data-testid=part-pick]");
-  expect(pick()?.textContent).toBe("All agents");
-  // A row opens that agent's conversation here; the task stays in the centre. All agents in the header goes back.
-  rows()[0]?.click();
-  flushSync();
   expect(target.querySelector("[data-testid=part-chat]")).not.toBeNull();
+  expect(target.querySelector("[data-testid=part-row]")).toBeNull();
+  expect(target.querySelector("[data-testid=parts-back]")).toBeNull();
   expect(pick()?.textContent).toBe("tests");
-  expect(target.querySelector("[data-testid=agents-more]")).toBeNull();
   expect(workspace.selected).toBe("t1");
-  // "‹ All agents" over its conversation, with the others' mark, goes back to the list.
-  const back = () => target.querySelector<HTMLButtonElement>("[data-testid=parts-back]");
-  // How many others work is a count on the way back, not words beside the name (owner, 2026-12-08).
-  expect(back()?.querySelector(".others")?.textContent).toBe("1");
-  expect(back()?.textContent).toBe("All agents1, 1 agent working");
-  // Its name shows under its icon: no tooltip says it again (owner, 2026-12-08).
-  expect(target.querySelector("[data-testid=side-tab-parts]")?.getAttribute("title")).toBeNull();
-  back()?.click();
+  // The header's menu picks another; it has no "All agents".
+  pick()?.click();
   flushSync();
-  expect([target.querySelector("[data-testid=part-chat]"), back()]).toEqual([null, null]);
-  // Agents on the rail does too; over the list it closes the side.
+  const items = () => [
+    ...target.querySelectorAll<HTMLButtonElement>("[role=menu][aria-label=Agents] [role=menuitemradio]"),
+  ];
+  expect(items().map((i) => i.querySelector(".name")?.textContent)).toEqual(["reader", "lexer", "tests"]);
+  items()[1]?.click();
+  flushSync();
+  expect([sidePick.part, pick()?.textContent]).toEqual(["w1", "lexer"]);
+  // Agents on the rail over its agent closes the side, as every tab's button does.
   const agentsTab = () => target.querySelector<HTMLButtonElement>("[data-testid=side-tab-parts]");
-  rows()[0]?.click();
-  flushSync();
-  agentsTab()?.click();
-  flushSync();
-  expect([target.querySelector("[data-testid=part-chat]"), workspace.side.open]).toEqual([null, true]);
+  expect(agentsTab()?.getAttribute("title")).toBeNull();
   agentsTab()?.click();
   flushSync();
   expect(workspace.side.open).toBe(false);
   workspace.setSide({ open: true, tab: "parts", scope: "task" });
   flushSync();
-  // Over another agent, the one that asks the person marks All agents.
-  rows()[1]?.click();
-  flushSync();
-  expect(back()?.textContent).toBe("All agents, an agent waits for you");
-  back()?.click();
-  flushSync();
-  rows()[0]?.click();
-  flushSync();
-  pick()?.click();
-  flushSync();
-  target.querySelector<HTMLButtonElement>("[role=menu][aria-label=Agents] [role=menuitemradio]")?.click();
-  flushSync();
-  expect(target.querySelector("[data-testid=part-chat]")).toBeNull();
   // Once nothing waits, the Agents button counts who works instead of the warm dot.
   approvalQueue(transport).pending = [];
   flushSync();

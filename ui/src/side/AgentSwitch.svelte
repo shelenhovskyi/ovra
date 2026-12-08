@@ -1,8 +1,8 @@
 <script lang="ts">
 // Which of a split task's agents a side tab shows, in the side's own header (owner picked A, 2026-12-07):
-// the agent's name with a chevron (how many others work is on "All agents", 2026-12-08). It opens one menu of the
-// task's agents, each with its state in words and how many files it changed; "All agents" comes first where
-// the tab can show them all. It replaced "‹ name ▾ 2 of 8 ›" under the header; on Agents, "‹ All agents" before it goes back to the list (2026-12-08).
+// the agent's name with a chevron. It opens one menu of the task's agents, each with its state in words and how
+// many files it changed; "All agents" comes first where the tab can show them all (Commands). On Agents the tab
+// shows one agent only, the list being under the task on the left (2026-12-08).
 
 import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";

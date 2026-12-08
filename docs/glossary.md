@@ -8,7 +8,8 @@
 - **Coordinator** - the agent per project that answers, splits a task among
   agents, follows them and asks the person only what it must (ADR 0027, 0028).
 - **Agent (of a task)** - one of the agents a task's Coordinator started, in
-  its own copy; the side tab **Agents** lists them. The person never reads
+  its own copy; they hang under the task in the list, and the side tab
+  **Agents** shows one of them. The person never reads
   "part", "worker" or "subtask" for it (code and Ovra's notes to agents still
   say worker); Claude's in-process helpers stay "subagents".
 - **Subagent** - an agent working in its own git worktree and sandbox.
