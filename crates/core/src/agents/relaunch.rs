@@ -217,6 +217,7 @@ pub(super) fn on_status(host: &AgentHost) -> bool {
         let stopped = *s.status() == AgentStatus::Stopped;
         let relaunch = s.relaunch();
         relaunch.waits = false;
+        relaunch.woken = false;
         let with = relaunch.with.take()?;
         if stopped {
             relaunch.resuming = true;
