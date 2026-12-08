@@ -31,6 +31,7 @@ import { openAnotherFolder } from "../shell/open-folder";
 import { closeBlock, openProjects } from "../shell/open-projects.svelte";
 import { keepSame, underServed } from "./groups";
 import KindPicker from "./KindPicker.svelte";
+import { flashIfOpen, openAgentIn } from "./open-agent";
 import ProjectBlock from "./ProjectBlock.svelte";
 
 let {
@@ -149,6 +150,7 @@ async function openCoordinatorOf(project: ProjectId): Promise<void> {
 
 /** Opens a task; one of another block first makes its project the window's. */
 async function open(id: SessionId): Promise<void> {
+  if (flashIfOpen(workspace, id)) return;
   try {
     await intoProjectOf(transport, workspace, id);
   } catch (err) {
@@ -181,6 +183,11 @@ async function setKind(id: SessionId, kind: TaskKind): Promise<void> {
 }
 
 function menu(at: MenuAnchor, id: SessionId): void {
+  const role = sessions.roles.get(id);
+  if (role?.kind === "worker" && role.coordinator) {
+    agentMenu(at, id);
+    return;
+  }
   const info = sessions.byId.get(id);
   const title = byId.get(id)?.title ?? "task";
   const busy = info ? isBusy(info.status) || info.status.state === "queued" : false;
@@ -227,6 +234,18 @@ function menu(at: MenuAnchor, id: SessionId): void {
         announce(`Archived "${title}". It is in Earlier tasks.`);
       },
     },
+  ]);
+}
+
+/** An agent's row menu (owner, 2026-12-08): open it beside its task or in the centre this once, stop it while it works. */
+function agentMenu(at: MenuAnchor, id: SessionId): void {
+  const info = sessions.byId.get(id);
+  const busy = info ? isBusy(info.status) || info.status.state === "queued" : false;
+  openContextMenu(at, [
+    { label: "Open beside", run: () => openAgentIn(workspace, sessions, id, "beside") },
+    { label: "Open in the middle", run: () => openAgentIn(workspace, sessions, id, "middle") },
+    busy && "separator",
+    busy && { label: "Stop", run: () => sessions.stop(id) },
   ]);
 }
 

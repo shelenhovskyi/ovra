@@ -9,6 +9,7 @@
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH, type Word } from "../kit/status";
 import type { SessionId } from "../lib/protocol";
+import { isMenuKey, type MenuAnchor } from "../menu/context-menu.svelte";
 import Icon from "../shell/Icon.svelte";
 import { branchOf } from "./branch";
 
@@ -19,6 +20,7 @@ let {
   selected,
   beside,
   onopen,
+  onmenu,
 }: {
   parts: readonly { id: SessionId; name: string; word: Word }[];
   /** The task is open: every agent shows, not only the ones that wait. */
@@ -29,6 +31,8 @@ let {
   /** The agent whose conversation the side shows beside its task, if any. */
   beside: SessionId | null;
   onopen: (id: SessionId) => void;
+  /** The agent's row menu, from a right click or the menu key. */
+  onmenu?: (at: MenuAnchor, id: SessionId) => void;
 } = $props();
 
 let doneOpen = $state(false);
@@ -70,6 +74,10 @@ const branch = $derived(branchOf(parts, all, waits));
       aria-current={selected === part.id ? "page" : undefined}
       title="{part.name} · {WORD[part.word]}{beside === part.id ? ' · Open beside' : ''}"
       onclick={() => onopen(part.id)}
+      oncontextmenu={(event) => onmenu?.(event, part.id)}
+      onkeydown={(event) => {
+        if (isMenuKey(event)) onmenu?.(event, part.id);
+      }}
       ><StatusGlyph kind={glyph.kind} still={glyph.still} /><span class="name">{part.name}</span><span
         class="visually-hidden">, {WORD[part.word]}</span
       >{#if beside === part.id}<span class="mark" aria-hidden="true"><Icon name="panel-right" small /></span>{/if}</button

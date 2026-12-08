@@ -174,6 +174,11 @@ $effect(() => {
 $effect(() => {
   const open = workspace.selected;
   if (open === "coordinator" || agentPrefs.agentsOpen === "middle") return;
+  // Opened in the centre this once, from its row's menu.
+  if (sidePick.centre === open) return;
+  untrack(() => {
+    sidePick.centre = null;
+  });
   const role = sessions.roles.get(open);
   const lead = role?.kind === "worker" ? role.coordinator : null;
   if (!lead || !sessions.byId.has(lead)) return;

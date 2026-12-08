@@ -280,6 +280,7 @@ $effect(() => {
       {selected}
       {beside}
       {onopen}
+      {onmenu}
     />{/if}
 {/snippet}
 

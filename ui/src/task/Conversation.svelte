@@ -23,6 +23,7 @@ import { isApple } from "../keys/shortcut";
 import Pulse from "../kit/Pulse.svelte";
 import { inBackground, type Word, word, wordStatus } from "../kit/status";
 import type { AgentMessage, SessionId, SessionInfo } from "../lib/protocol";
+import { flashIfOpen } from "../list/open-agent";
 import { liveNeeds } from "../needs/live.svelte";
 import { needsOf } from "../needs/queue";
 import type { OpenReview } from "../review/open-review.svelte";
@@ -214,7 +215,7 @@ const ready = $derived(
       title={sessions.partTitle(id) ?? sessions.name(id)}
       word={agentWord(id)}
       before="Started"
-      onclick={() => workspace.openTask(id)}
+      onclick={() => flashIfOpen(workspace, id) || workspace.openTask(id)}
     />
   {/snippet}
   {#snippet after()}

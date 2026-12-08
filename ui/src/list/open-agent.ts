@@ -1,0 +1,46 @@
+// Opening a task or one of its agents from the list or a task's conversation
+// (owner, 2026-12-08): a chat that is already on screen washes once to show
+// where it is; an agent's row menu opens it beside its task or in the centre
+// this once, whatever the task's menu says for agents.
+
+import { agentPrefs } from "../agents/prefs.svelte";
+import type { SessionRole } from "../agents/sessions.svelte";
+import { flash } from "../kit/flash";
+import type { SessionId } from "../lib/protocol";
+import type { Workspace } from "../shell/workspace.svelte";
+import { sidePick } from "../side/pick.svelte";
+
+/** The chat of `id` is on screen already: it washes, and true; else false and nothing happens. */
+export function flashIfOpen(workspace: Workspace, id: SessionId): boolean {
+  if (workspace.place.sheet === null && workspace.selected === id) {
+    flash(document.querySelector("[data-testid=centre-place]"));
+    return true;
+  }
+  const side = workspace.side;
+  if (agentPrefs.agentsOpen === "beside" && side.open && side.tab === "parts" && sidePick.part === id) {
+    const chat = document.querySelector("[data-testid=part-chat]");
+    flash(chat?.closest("[data-testid=side], [data-testid=side-over]") ?? chat);
+    return true;
+  }
+  return false;
+}
+
+/** Opens a task's agent beside its task or in the centre, this once. */
+export function openAgentIn(
+  workspace: Workspace,
+  sessions: { roles: ReadonlyMap<SessionId, SessionRole> },
+  id: SessionId,
+  where: "beside" | "middle",
+): void {
+  if (where === "middle") {
+    sidePick.centre = id;
+    workspace.openTask(id);
+    return;
+  }
+  const role = sessions.roles.get(id);
+  const lead = role?.kind === "worker" ? role.coordinator : null;
+  if (!lead) return;
+  sidePick.part = id;
+  workspace.openTask(lead);
+  workspace.setSide({ open: true, tab: "parts", scope: "task" });
+}
