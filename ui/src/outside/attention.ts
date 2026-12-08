@@ -6,7 +6,7 @@
 import type { SessionRole } from "../agents/sessions.svelte";
 import { span } from "../kit/time";
 import type { ProjectId, SessionId, SessionInfo } from "../lib/protocol";
-import type { Attention, AttentionTask } from "../lib/transport";
+import type { Attention, AttentionQuestion, AttentionTask } from "../lib/transport";
 import type { Need } from "../needs/queue";
 import { askLine, manyLine, rowText } from "../needs/rows";
 
@@ -33,7 +33,28 @@ export type AttentionSource = {
    */
   warning: (need: Need) => string;
   now: number;
+  /** The open projects, and the one the window shows, for the panel's box. */
+  projects?: { id: ProjectId; name: string }[];
+  current?: ProjectId | "";
 };
+
+/**
+ * A question the panel answers with one press, as Needs you does: one with options or a Done, and no settings to
+ * look over. Its answers are the words sent.
+ */
+export function questionOf(need: Need): AttentionQuestion | null {
+  if (need.what !== "question" || need.task === null) return null;
+  const body = need.entry.body;
+  if (body.kind !== "question" || body.settings?.length) return null;
+  const options = body.options?.length ? [...body.options] : [];
+  if (!options.length && body.done) {
+    if (body.fallback) options.push(body.fallback);
+    options.push(body.done);
+  }
+  if (!options.length) return null;
+  const recommended = body.options?.length ? (body.recommended ?? null) : options.length - 1;
+  return { text: body.text, options, recommended };
+}
 
 export function attentionOf(
   source: AttentionSource,
@@ -41,6 +62,7 @@ export function attentionOf(
 ): Attention {
   const byId = new Map(source.sessions.map((s) => [s.id, s]));
   const title = (lead: SessionId) => byId.get(lead)?.title.trim() || "Untitled task";
+  const kind = (lead: SessionId) => byId.get(lead)?.kind ?? null;
   const project = (lead: SessionId) => source.projectName(byId.get(lead)?.project);
 
   const groups = new Map<SessionId, Need[]>();
@@ -62,6 +84,8 @@ export function attentionOf(
       state: first.kind === "review" ? "review" : "needs",
       // The request spelled out, when the row's words do not already say it.
       ask: ask ? (ask.whole && ask.whole !== ask.line ? ask.whole : ask.line) : null,
+      kind: kind(lead),
+      question: all.length === 1 ? questionOf(first) : null,
     });
   }
 
@@ -86,7 +110,16 @@ export function attentionOf(
       line: at === null ? "" : span(Math.max(0, source.now - at)),
       state: "working",
       ask: null,
+      kind: kind(lead),
+      question: null,
     });
 
-  return { icon: shown.icon, badge: shown.badge, dark: shown.dark, tasks };
+  return {
+    icon: shown.icon,
+    badge: shown.badge,
+    dark: shown.dark,
+    tasks,
+    projects: source.projects ?? [],
+    current: source.current ?? "",
+  };
 }

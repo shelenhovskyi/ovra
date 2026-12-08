@@ -1,12 +1,14 @@
 <script lang="ts">
 // Ovra outside its window, in the desktop app: keeps the menu-bar icon and
 // the Dock badge on what waits and what runs, hands the app the person's
-// shortcut, opens what the person picks in the icon's menu and sends the
-// Allow or Deny picked there. Nothing on the page.
+// shortcut, opens what the person picks in the icon's menu or panel and
+// sends the answers picked there (Allow or Deny, a question's option) and
+// what the panel's box tells a Coordinator. Nothing on the page.
 import { taskMark } from "../access/levels";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { runsAway } from "../approvals/runs-in";
+import { taskBoards } from "../board/boards.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
 import type { ProjectId } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
@@ -23,6 +25,7 @@ const needs = liveNeeds(transport);
 const sessions = agentSessions(transport);
 const approvals = approvalQueue(transport);
 const browsers = sessionBrowsers(transport);
+const boards = taskBoards(transport);
 const projects = openProjects();
 
 /** Whether the system draws dark, as the menu bar does. */
@@ -69,6 +72,8 @@ const attention = $derived(
       projectName,
       warning,
       now,
+      projects: projects.list.map((p) => ({ id: p.id, name: p.name })),
+      current: workspace.project?.id ?? "",
     },
     { icon: outsidePrefs.icon, badge: outsidePrefs.badge, dark },
   ),
@@ -131,6 +136,25 @@ $effect(() =>
     if (!need) return;
     if (need.what === "tool") void approvals.answer(need.request.id, allow ? "allow" : "deny");
     else if (need.what === "site") void browsers.answer(need.ask, allow).catch(() => {});
+  }),
+);
+
+// One of a question's answers picked in the panel, sent as Needs you sends it;
+// only an answer the panel was offered.
+$effect(() =>
+  transport.onReplyNeed?.((key, text) => {
+    const offered = attention.tasks.find((t) => t.key === key)?.question?.options.includes(text);
+    const need = needs.list.find((n) => n.key === key);
+    if (!offered || need?.what !== "question" || need.task === null) return;
+    void boards.answer(need.task, need.entry.id, text).catch(() => {});
+  }),
+);
+
+// What the panel's box tells a project's Coordinator, as the Coordinator's own box does.
+$effect(() =>
+  transport.onTell?.((project, text) => {
+    if (!text.trim() || !projects.list.some((p) => p.id === project)) return;
+    void sessions.tellCoordinator(project, text).catch(() => {});
   }),
 );
 </script>

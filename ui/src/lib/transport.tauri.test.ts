@@ -191,7 +191,20 @@ describe("Ovra outside its window", () => {
       icon: true,
       badge: true,
       dark: true,
-      tasks: [{ key: "tool:1", project: "", title: "Fix login", line: "Run ls", state: "needs" as const, ask: "ls" }],
+      tasks: [
+        {
+          key: "tool:1",
+          project: "",
+          title: "Fix login",
+          line: "Run ls",
+          state: "needs" as const,
+          ask: "ls",
+          kind: null,
+          question: null,
+        },
+      ],
+      projects: [],
+      current: "",
     };
     tauri.invoke.mockResolvedValueOnce(null);
     await transport.setAttention?.(attention);
@@ -239,6 +252,24 @@ describe("Ovra outside its window", () => {
     expect(answers).toEqual([
       ["tool:1", true],
       ["tool:2", false],
+    ]);
+  });
+
+  it("hands a question's answer and words for a Coordinator picked in the panel to listeners", async () => {
+    tauri.state.channel = null;
+    const transport = connectTauri();
+    const heard: unknown[] = [];
+    const offReply = transport.onReplyNeed?.((key, text) => heard.push(["reply", key, text]));
+    const offTell = transport.onTell?.((project, text) => heard.push(["tell", project, text]));
+    await vi.waitFor(() => expect(tauri.state.channel).not.toBeNull());
+    send({ reply: { key: "question:t:1", text: "No" } });
+    send({ tell: { project: "p1", text: "Add dark mode" } });
+    offReply?.();
+    offTell?.();
+    send({ reply: { key: "question:t:1", text: "Yes" } });
+    expect(heard).toEqual([
+      ["reply", "question:t:1", "No"],
+      ["tell", "p1", "Add dark mode"],
     ]);
   });
 
@@ -297,6 +328,8 @@ describe("a remote machine's Tauri window", () => {
     expect(transport.openPreview).toBeUndefined();
     expect(transport.onOpenNeed).toBeUndefined();
     expect(transport.onAnswerNeed).toBeUndefined();
+    expect(transport.onReplyNeed).toBeUndefined();
+    expect(transport.onTell).toBeUndefined();
     expect(transport.notices).toBeUndefined();
     expect(transport.screens).toBeUndefined();
     expect(transport.filesOut).toBeUndefined();

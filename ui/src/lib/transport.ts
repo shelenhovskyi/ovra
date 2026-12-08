@@ -1,7 +1,16 @@
 // One transport interface for every front end (ADR 0002): Tauri IPC inside
 // the desktop window, WebSocket in headless mode. Both carry the same frames.
 
-import type { CoreEvent, ProjectId, ProtocolError, Request, Response, ResponseFor, ServerFrame } from "./protocol";
+import type {
+  CoreEvent,
+  ProjectId,
+  ProtocolError,
+  Request,
+  Response,
+  ResponseFor,
+  ServerFrame,
+  TaskKind,
+} from "./protocol";
 
 /** A failed call; `code` is the core's error code. */
 export class CoreError extends Error {
@@ -95,6 +104,10 @@ export interface Transport {
   onOpenNeed?(listener: (key: string) => void): () => void;
   /** Allow or Deny the person picked for a task's one approval in the menu-bar icon's menu. Laptop's app window only. */
   onAnswerNeed?(listener: (key: string, allow: boolean) => void): () => void;
+  /** An answer the person picked for a task's question in the menu-bar panel. Laptop's app window only. */
+  onReplyNeed?(listener: (key: string, text: string) => void): () => void;
+  /** What the person told a project's Coordinator in the menu-bar panel. Laptop's app window only. */
+  onTell?(listener: (project: ProjectId, text: string) => void): () => void;
   /** How far an install's upload is, in bytes. Laptop's app window only. */
   onInstallProgress?(listener: (id: string, sent: number, total: number) => void): () => void;
   /** Extensions' screens, each a webview of its own laid over a place of this page (`app/src/screens.rs`). Laptop's app window only. */
@@ -141,6 +154,10 @@ export type Attention = {
   dark: boolean;
   /** One row per task: those that need the person in the Needs you order, then those at work. */
   tasks: AttentionTask[];
+  /** The open projects, for the menu-bar panel's box that tells a Coordinator. */
+  projects: { id: ProjectId; name: string }[];
+  /** The project the window shows: the box's first pick. */
+  current: ProjectId | "";
 };
 
 /** A task's row in the menu-bar icon's menu. */
@@ -155,6 +172,19 @@ export type AttentionTask = {
   state: "needs" | "review" | "working";
   /** Its one approval's request, spelled out: the menu answers it with Allow or Deny. Null otherwise. */
   ask: string | null;
+  /** Its kind of work, for its icon in the menu-bar panel; null until named. */
+  kind: TaskKind | null;
+  /** Its one question with answers to pick, answered in the menu-bar panel. Null otherwise. */
+  question: AttentionQuestion | null;
+};
+
+/** A question the menu-bar panel answers with one press. */
+export type AttentionQuestion = {
+  text: string;
+  /** The answers it offers, each sent as it reads. */
+  options: string[];
+  /** The option the asker suggests. */
+  recommended: number | null;
 };
 
 /** Whether the person allows system notifications; `default` until they were asked. */
@@ -334,6 +364,8 @@ type AppMessage =
   | { menu: string }
   | { need: string }
   | { answer: { key: string; allow: boolean } }
+  | { reply: { key: string; text: string } }
+  | { tell: { project: ProjectId; text: string } }
   | { notice: NoticePressed }
   | { drop: WindowDrop }
   | { dragOver: Point | null }
@@ -410,6 +442,8 @@ export function connectTauri(): Transport {
   const installListeners = new Set<(id: string, sent: number, total: number) => void>();
   const needListeners = new Set<(key: string) => void>();
   const answerListeners = new Set<(key: string, allow: boolean) => void>();
+  const replyListeners = new Set<(key: string, text: string) => void>();
+  const tellListeners = new Set<(project: ProjectId, text: string) => void>();
   const noticeListeners = new Set<(pressed: NoticePressed) => void>();
   const screenListeners = new Set<(message: ScreenMessage) => void>();
   // Everything the app tells this window comes on the window's own channel:
@@ -421,6 +455,10 @@ export function connectTauri(): Transport {
       else if ("need" in message && !machine) for (const listener of needListeners) listener(message.need);
       else if ("answer" in message && !machine)
         for (const listener of answerListeners) listener(message.answer.key, message.answer.allow === true);
+      else if ("reply" in message && !machine)
+        for (const listener of replyListeners) listener(message.reply.key, String(message.reply.text));
+      else if ("tell" in message && !machine)
+        for (const listener of tellListeners) listener(message.tell.project, String(message.tell.text));
       else if ("notice" in message && !machine) for (const listener of noticeListeners) listener(message.notice);
       else if ("drop" in message) for (const listener of dropListeners) listener(message.drop);
       else if ("screen" in message && !machine) for (const listener of screenListeners) listener(message.screen);
@@ -533,6 +571,14 @@ export function connectTauri(): Transport {
     onAnswerNeed: (listener: (key: string, allow: boolean) => void) => {
       answerListeners.add(listener);
       return () => answerListeners.delete(listener);
+    },
+    onReplyNeed: (listener: (key: string, text: string) => void) => {
+      replyListeners.add(listener);
+      return () => replyListeners.delete(listener);
+    },
+    onTell: (listener: (project: ProjectId, text: string) => void) => {
+      tellListeners.add(listener);
+      return () => tellListeners.delete(listener);
     },
     notices: appNotices(ready, noticeListeners),
     screens: appScreens(ready, screenListeners),

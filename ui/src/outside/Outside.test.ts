@@ -3,7 +3,9 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
+import type { Project } from "../lib/protocol";
 import type { Attention } from "../lib/transport";
+import { openProjects } from "../shell/open-projects.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { outsidePrefs } from "./prefs.svelte";
 import TestHost from "./TestHost.svelte";
@@ -30,6 +32,8 @@ function inApp() {
   const core = new FakeAgentCore();
   let pick: ((key: string) => void) | undefined;
   let answer: ((key: string, allow: boolean) => void) | undefined;
+  let reply: ((key: string, text: string) => void) | undefined;
+  let tell: ((project: string, text: string) => void) | undefined;
   const sent: Attention[] = [];
   const shortcuts: (string | null)[] = [];
   let refuse: string | null = null;
@@ -47,6 +51,14 @@ function inApp() {
       answer = listener;
       return () => (answer = undefined);
     },
+    onReplyNeed: (listener: (key: string, text: string) => void) => {
+      reply = listener;
+      return () => (reply = undefined);
+    },
+    onTell: (listener: (project: string, text: string) => void) => {
+      tell = listener;
+      return () => (tell = undefined);
+    },
   });
   return {
     core,
@@ -54,6 +66,8 @@ function inApp() {
     shortcuts,
     pick: (key: string) => pick?.(key),
     answer: (key: string, allow: boolean) => answer?.(key, allow),
+    reply: (key: string, text: string) => reply?.(key, text),
+    tell: (project: string, text: string) => tell?.(project, text),
     refuse: (why: string | null) => (refuse = why),
   };
 }
@@ -87,6 +101,8 @@ it("tells the app what waits and opens what the person picks in the icon's menu"
     icon: false,
     badge: true,
     dark: expect.any(Boolean),
+    projects: expect.any(Array),
+    current: expect.any(String),
     tasks: [
       expect.objectContaining({ title: "Fix login", line: "Failed: Exit 1.", state: "needs", ask: null }),
       expect.objectContaining({ key: `working:${busy.id}`, title: "Sort imports", state: "working" }),
@@ -216,4 +232,50 @@ it("lets Esc leave the keys as they were", async () => {
   await settle();
   expect(shortcuts).toEqual([null]);
   expect(field("outside-shortcut-record")).toBeNull();
+});
+
+it("answers a question with an option picked in the panel, and tells an open project's Coordinator", async () => {
+  const { core, sent, reply, tell } = inApp();
+  const lead = core.addSession("p1", "Release notes", { state: "idle" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  core.boards.set("t1", [
+    {
+      id: "b1",
+      author: { kind: "coordinator" },
+      body: { kind: "question", to: { kind: "person" }, text: "Ship today?", options: ["Yes", "No"], recommended: 0 },
+    },
+  ]);
+  const projects = openProjects();
+  const was = projects.list;
+  projects.list = [{ id: "p1", name: "ovra" } as Project];
+  try {
+    app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+    void agentSessions(core).show("p1");
+    for (let i = 0; i < 4; i++) await settle();
+    expect(sent.at(-1)?.tasks[0]).toMatchObject({
+      key: "question:t1:b1",
+      question: { text: "Ship today?", options: ["Yes", "No"], recommended: 0 },
+    });
+    expect(sent.at(-1)?.projects).toEqual([{ id: "p1", name: "ovra" }]);
+    // Only an answer the question offers.
+    reply("question:t1:b1", "Maybe");
+    reply("question:t1:b1", "No");
+    await settle();
+    expect(core.sent("board.answer").map((c) => c.params)).toEqual([{ task: "t1", question: "b1", text: "No" }]);
+    // Only an open project, and only words.
+    tell("p9", "Add dark mode");
+    tell("p1", "  ");
+    tell("p1", "Add dark mode");
+    await settle();
+    expect(core.sent("coordinator.send").map((c) => c.params)).toEqual([{ project: "p1", text: "Add dark mode" }]);
+  } finally {
+    projects.list = was;
+  }
 });

@@ -4,7 +4,7 @@ import type { SessionRole } from "../agents/sessions.svelte";
 import { claudeCall } from "../approvals/claude-calls";
 import type { ReviewItem, SessionId } from "../lib/protocol";
 import type { Need } from "../needs/queue";
-import { attentionOf } from "./attention";
+import { attentionOf, questionOf } from "./attention";
 import { pressedKeys } from "./keys";
 import { OutsidePrefs } from "./prefs.svelte";
 
@@ -46,6 +46,7 @@ it("lists one row per task: what waits in the Needs you order, then the tasks at
     [part.id, { kind: "worker", task: "t1", name: "one", branch: "b", worktree: "/w" } as SessionRole],
   ]);
   sort.status_since_ms = 1_000;
+  lead.kind = "bug";
   const attention = attentionOf(
     {
       needs: [failed(fix.id), { ...failed(fix.id), key: "failed:again" }, review(sort.id)],
@@ -55,26 +56,39 @@ it("lists one row per task: what waits in the Needs you order, then the tasks at
       projectName: (id) => (id === "p2" ? "spark" : ""),
       warning: () => "",
       now: 13 * 60_000 + 40_000,
+      projects: [{ id: "p2", name: "spark" }],
+      current: "p2",
     },
     { icon: true, badge: false, dark: true },
   );
+  const none = { ask: null, kind: null, question: null };
   expect(attention).toEqual({
     icon: true,
     badge: false,
     dark: true,
     tasks: [
-      { key: `failed:${fix.id}`, project: "", title: "Fix login", line: "2 failed steps", state: "needs", ask: null },
+      { ...none, key: `failed:${fix.id}`, project: "", title: "Fix login", line: "2 failed steps", state: "needs" },
       {
+        ...none,
         key: `review:${sort.id}`,
         project: "",
         title: "Untitled task",
         line: "1 changed file",
         state: "review",
-        ask: null,
       },
       // Queued has not begun, the closed one is hidden, and a part at work is its task's, since the first began.
-      { key: `working:${lead.id}`, project: "spark", title: "Split task", line: "13 min", state: "working", ask: null },
+      {
+        ...none,
+        key: `working:${lead.id}`,
+        project: "spark",
+        title: "Split task",
+        line: "13 min",
+        state: "working",
+        kind: "bug",
+      },
     ],
+    projects: [{ id: "p2", name: "spark" }],
+    current: "p2",
   });
 });
 
@@ -155,4 +169,36 @@ it("offers no answer for a request with a warning beside Allow, and spells out o
   expect(of(tool("q1", "npm test"), "")).toMatchObject({ line: "Run npm test", ask: "npm test" });
   expect(of(tool("q2", "npm test"), "No sandbox")).toMatchObject({ line: "Wants to run a command", ask: null });
   expect(of(tool("q3", "npm test"), "Runs outside the project")?.ask).toBeNull();
+});
+
+it("hands the panel a question it answers with one press: options, or Done with its fallback", () => {
+  const entry = (body: Record<string, unknown>) =>
+    ({
+      what: "question",
+      entry: {
+        id: 4,
+        author: { kind: "coordinator" },
+        body: { kind: "question", to: "person", text: "Push?", ...body },
+      },
+      key: "question:t1:4",
+      kind: "question",
+      lead: fix.id,
+      session: fix.id,
+      task: "t1",
+      since: null,
+    }) as unknown as Need;
+  expect(questionOf(entry({ options: ["Push", "Later"], recommended: 1 }))).toEqual({
+    text: "Push?",
+    options: ["Push", "Later"],
+    recommended: 1,
+  });
+  expect(questionOf(entry({ done: "Signed in", fallback: "I can't" }))).toEqual({
+    text: "Push?",
+    options: ["I can't", "Signed in"],
+    recommended: 1,
+  });
+  // Words to write, or settings to look over: in the window.
+  expect(questionOf(entry({}))).toBeNull();
+  expect(questionOf(entry({ options: ["Yes"], settings: [{}] }))).toBeNull();
+  expect(questionOf(failed(fix.id))).toBeNull();
 });
