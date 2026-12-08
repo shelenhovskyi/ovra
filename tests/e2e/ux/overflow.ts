@@ -96,6 +96,16 @@ export async function walkScreens(
   writeFileSync(join(root, "NOTES.md"), "more notes\n");
   git("add", "NOTES.md");
   git("-c", "user.name=ux", "-c", "user.email=ux@example.invalid", "commit", "-q", "-m", "notes");
+  // Two stopped tasks: they fold into "2 done" at the block's foot.
+  for (const prompt of ["Tidy the old notes", "Rename the release folder"]) {
+    const task = (await call(session.url, "orchestration.start", {
+      project,
+      prompt,
+      solo: true,
+      access: "ask_first",
+    })) as { id: string };
+    await call(session.url, "orchestration.stop", { task: task.id });
+  }
   // A task that keeps writing (its live line over the composer), and one that waits on a command.
   const stream = (await call(session.url, "orchestration.start", {
     project,
@@ -150,6 +160,17 @@ export async function walkScreens(
         await page.goto(session.url);
         await row("Stream the notes").waitFor({ timeout: 20000 });
         await screen("coordinator");
+        // The "2 done" fold, open: its quiet rows.
+        await press(
+          "done-fold",
+          async () => {
+            await list.locator("[data-row^='done:']").first().click();
+            await row("Tidy the old notes").waitFor({ timeout: 5000 });
+          },
+          async () => {
+            await list.locator("[data-row^='done:']").first().click();
+          },
+        );
 
         // The title bar's menus.
         const bar = page.getByTestId("top-bar");
