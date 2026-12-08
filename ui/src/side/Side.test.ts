@@ -486,7 +486,8 @@ it("lists a task's parts on the Parts tab, the one that waits first, and opens o
   const back = () => target.querySelector<HTMLButtonElement>("[data-testid=parts-back]");
   // The others' count is the name's "1 more working"; the back button marks only what waits or failed.
   expect(back()?.textContent).toBe("All agents");
-  expect(target.querySelector("[data-testid=side-tab-parts]")?.getAttribute("title")).toBe("Agents");
+  // Its name shows under its icon: no tooltip says it again (owner, 2026-12-08).
+  expect(target.querySelector("[data-testid=side-tab-parts]")?.getAttribute("title")).toBeNull();
   back()?.click();
   flushSync();
   expect([target.querySelector("[data-testid=part-chat]"), back()]).toEqual([null, null]);

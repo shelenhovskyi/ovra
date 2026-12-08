@@ -20,6 +20,7 @@
 // review's decision bar), so the person can decide without stepping back.
 
 import { type Snippet, tick, untrack } from "svelte";
+import { MediaQuery } from "svelte/reactivity";
 import DidAlone from "../access/DidAlone.svelte";
 import { agentPrefs } from "../agents/prefs.svelte";
 import { providers } from "../agents/providers.svelte";
@@ -245,6 +246,9 @@ const available = $derived([...groups.project, ...groups.task]);
 const asked = $derived<"task" | "project">(
   info && side.tab !== "files" && side.tab !== "simulator" ? side.scope : "project",
 );
+/** A narrow window's rail shows icons only (the `.word` rule below): only then does a tooltip name them. */
+const iconsOnly = typeof window.matchMedia === "function" ? new MediaQuery("max-width: 520px") : null;
+
 /** The rail button of what the side shows; none when this place lacks it (Parts after leaving a split task). */
 const opened = $derived(railShown(available, side.tab, asked));
 /** The buttons the rail shows: those the person did not hide (`hiddenTabs`) and the open one. */
@@ -684,7 +688,7 @@ $effect(() => {
     data-testid="side-tab-{each.id}"
     bind:this={tabButtons[each.id]}
     onkeydown={(event) => tabKey(event, index)}
-    title={on && !(each.id === "parts" && talking) ? `${each.label}: hide` : each.label}
+    title={iconsOnly?.current ? (on && !(each.id === "parts" && talking) ? `${each.label}: hide` : each.label) : undefined}
     onclick={() => pick(each)}
     ><Icon name={each.icon} /><span class="word">{each.label}</span
     >{#if each.id === "parts" && mark}{#if mark.kind === "working"}<span class="count" aria-hidden="true" data-testid="agents-working"
@@ -1076,9 +1080,11 @@ $effect(() => {
     display: grid;
     flex: none;
     grid-template-rows: 20px auto;
+    row-gap: 2px;
     place-items: center;
     width: 58px;
-    padding: var(--sp-1) 0;
+    /* Even room above the icon and under the name: the name never sits on the highlight's edge (owner, 2026-12-08). */
+    padding: calc(var(--sp-1) * 1.5) 0;
     color: var(--text-2);
     background: none;
     border: 0;

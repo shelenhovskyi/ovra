@@ -601,11 +601,13 @@ function scrollToActive(): void {
     font-weight: 400;
     color: var(--text-2);
   }
+  /* No browser padding: WebKit's 2px 6px 3px pushed the cross off the square's middle (owner, 2026-12-08). */
   .close {
     display: grid;
     place-items: center;
     width: var(--ctl-sm);
     height: var(--ctl-sm);
+    padding: 0;
     margin-right: var(--sp-1);
     border-radius: var(--r-control);
     color: var(--text-2);
