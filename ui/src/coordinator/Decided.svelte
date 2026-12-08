@@ -1,12 +1,14 @@
 <script lang="ts">
 // What Ovra decided for the person after 30 minutes without an answer
-// (docs/specs/deferred-questions.md): one quiet line each, "Decided for you:"
-// with the question and the option taken, and Change to pick another (a note
+// (docs/specs/deferred-questions.md): one quiet line each, a clock (its
+// tooltip and a screen reader say "Decided for you"), the question and the
+// option taken, with no sentence of Ovra's own, and Change to pick another (a note
 // on the task's board tells the agent). The lines stand where Ovra decided in
 // the conversation and stay there (owner, 2026-12-08, variant B).
 import { SvelteSet } from "svelte/reactivity";
 import { taskBoards } from "../board/boards.svelte";
 import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
 import { changeNote, type Decided } from "./questions";
 
 let { rows, onseen }: { rows: readonly Decided[]; onseen: (keys: string[]) => void } = $props();
@@ -35,7 +37,10 @@ async function change(row: Decided, option: string): Promise<void> {
         {@const options = row.choices.options ?? []}
         <li>
           <div class="row">
-            <span class="a" title={row.text}>Decided for you: {row.text} <b>{options[row.taken]}</b></span>
+            <span class="mark" title="Decided for you after 30 minutes"><Icon name="clock" small /></span>
+            <span class="a" title={row.text}
+              ><span class="visually-hidden">{"Decided for you: "}</span>{row.text} <b>{options[row.taken]}</b></span
+            >
             <button
               type="button"
               class="btn quiet sm"
@@ -80,6 +85,15 @@ async function change(row: Decided, option: string): Promise<void> {
     color: var(--text-2);
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  .mark {
+    display: inline-flex;
+    flex: none;
+    color: var(--text-3);
+  }
+  .a b {
+    color: var(--text);
+    font-weight: 500;
   }
   .others {
     display: flex;

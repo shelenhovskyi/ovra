@@ -55,8 +55,12 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   // The person's line says whose it is to a screen reader; the log holds a real list.
   expect(lines[0]).toBe("You: Add a health check endpoint");
   expect(target.querySelector('[role="log"] > ol > li[data-entry]')).not.toBeNull();
-  // The task hangs under the Coordinator's lead as one line: its title opens it, its state is a glyph at the end.
-  expect(lines[1]).toContain("Started a task:");
+  // The task is one line: its title opens it, its state is a glyph at the end. No sentence of Ovra's own
+  // leads it; a screen reader hears "Started".
+  expect(lines[1]).not.toContain("Started a task");
+  expect(target.querySelector("[data-entry] [data-testid=coordinator-task] .visually-hidden")?.textContent).toContain(
+    "Started",
+  );
   const line = target.querySelector('[data-entry] [data-testid="coordinator-task"] button');
   expect(line?.textContent?.trim()).toBe("Add a health check endpoint");
   expect(line?.querySelector("[data-status]")).not.toBeNull();
@@ -460,7 +464,7 @@ it("says what Ovra decided after 30 minutes in one quiet line where it decided; 
   expect(rows()).toEqual(["Decided for you: Dark too? b1 Light Change", "Decided for you: Dark too? b3 Light Change"]);
   // In the conversation's lines, not gathered on the box.
   expect(block()?.closest(".talk")).not.toBeNull();
-  expect(block()?.querySelector(".row span")?.getAttribute("title")).toBe("Dark too? b1");
+  expect(block()?.querySelector(".row .a")?.getAttribute("title")).toBe("Dark too? b1");
   expect(block()?.textContent).not.toContain("Got it");
 
   block()?.querySelector<HTMLButtonElement>("li .row button")?.click();

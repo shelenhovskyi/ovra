@@ -201,27 +201,27 @@ function wordNow(session: string, said: Word | null = null): Word | null {
 }
 /**
  * The Started lines in a row hang under what the Coordinator said just
- * before them; a run that follows no words of its own opens with a lead.
+ * before them; a run that follows no words of its own stands apart, as a
+ * line of its own. No fixed sentence leads it: the task's line says it
+ * (owner, 2026-12-07: Ovra's own sentences are not in the person's language).
  */
-const leads = $derived.by(() => {
-  const out = new Map<number, string>();
-  let run: CoordinatorEntry[] = [];
-  const close = (before: CoordinatorEntry | undefined) => {
-    const first = run[0];
-    if (first && before?.kind !== "reply")
-      out.set(first.id, run.length === 1 ? "Started a task:" : `Started ${run.length} tasks:`);
-  };
+const apart = $derived.by(() => {
+  const out = new Set<number>();
+  let first: CoordinatorEntry | undefined;
   let before: CoordinatorEntry | undefined;
+  const close = () => {
+    if (first && before?.kind !== "reply") out.add(first.id);
+    first = undefined;
+  };
   for (const entry of entries) {
     if (entry.kind === "started") {
-      run.push(entry);
+      first ??= entry;
       continue;
     }
-    close(before);
-    run = [];
+    close();
     before = entry;
   }
-  close(before);
+  close();
   return out;
 });
 /** What Ovra decided for the person after 30 minutes (opt-in), until put away; kept for this window. */
@@ -940,14 +940,12 @@ export function focus(): void {
               </li>
             {:else if entry.kind === "started"}
               {@const session = entry.session}
-              {@const lead = leads.get(entry.id)}
-              <li class="said" class:line={!lead} data-entry={entry.id} tabindex="-1" in:rise>
+              <li class="said" class:line={!apart.has(entry.id)} data-entry={entry.id} tabindex="-1" in:rise>
                 <p class="who" data-copy-skip>Coordinator</p>
-                {#if lead}<p class="lead">{lead}</p>{/if}
                 <TaskLine
                   title={titleOf(session)}
                   word={wordNow(session)}
-                  before={lead ? "" : "Started"}
+                  before="Started"
                   onclick={() => workspace.openTask(session)}
                 />
               </li>
@@ -1047,7 +1045,19 @@ export function focus(): void {
                   {/each}
                 </ul>
                 {#if view.working.length > 0}
-                  <p class="said-text">Still working: {view.working.map((s) => `"${titleOf(s)}"`).join(", ")}.</p>
+                  <!-- What still works, as its lines with their live glyphs: no sentence of Ovra's own. -->
+                  <ul class="lines" data-testid="report-working">
+                    {#each view.working as session (session)}
+                      <li>
+                        <TaskLine
+                          title={titleOf(session)}
+                          word={wordNow(session)}
+                          before="Still working:"
+                          onclick={() => workspace.openTask(session)}
+                        />
+                      </li>
+                    {/each}
+                  </ul>
                 {/if}
               </li>
               {/if}
