@@ -6,6 +6,7 @@
 // before.
 
 import type { FileContent } from "../lib/protocol";
+import type { Transport } from "../lib/transport";
 import type { Workspace } from "../shell/workspace.svelte";
 
 /** A file shown over the conversation. */
@@ -18,6 +19,8 @@ export type Peek = {
   read: () => Promise<FileContent>;
   /** Opens the file in the side, as the link does while the side is open; none for a picture with no file to open (what an agent looked at). */
   beside?: () => void;
+  /** A file outside the project (`path` is absolute): opens in its own app, or shows in the file manager. */
+  outside?: { open: () => Promise<unknown>; reveal: () => Promise<unknown> };
 };
 
 class Peeking {
@@ -44,4 +47,21 @@ export const peeking = new Peeking();
 /** Whether a file link should open over the conversation: the side is closed, so opening it would shift the window. */
 export function peeks(workspace: Pick<Workspace, "side">): boolean {
   return !workspace.side.open;
+}
+
+/**
+ * A file outside the project that an agent linked (its note or draft in a
+ * temporary folder): it has no place beside, so it always shows over the
+ * conversation, with its own app and the file manager a press away.
+ */
+export function peekOutside(transport: Pick<Transport, "call">, path: string, line: number | null): void {
+  peeking.show({
+    path,
+    line,
+    read: async () => (await transport.call({ method: "fs.read_outside", params: { path } })).data,
+    outside: {
+      open: () => transport.call({ method: "open.default_outside", params: { path } }),
+      reveal: () => transport.call({ method: "open.reveal_outside", params: { path } }),
+    },
+  });
 }

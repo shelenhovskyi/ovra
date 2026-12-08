@@ -56,7 +56,7 @@ import Icon from "../shell/Icon.svelte";
 import type { IconName } from "../shell/icons";
 import CommandRuns from "../task/CommandRuns.svelte";
 import { taskCommands } from "../task/commands.svelte";
-import { peeking, peeks } from "../viewers/peek.svelte";
+import { peeking, peekOutside, peeks } from "../viewers/peek.svelte";
 import Answered from "./Answered.svelte";
 import Box from "./Box.svelte";
 import Decided from "./Decided.svelte";
@@ -499,6 +499,7 @@ async function sendNext(step: string): Promise<void> {
 function openLink(href: string): void {
   const link = chatLink(href, project?.root ?? null, project?.root ?? null);
   if (link?.kind === "web") void transport.call({ method: "open.url", params: { url: link.url } }).catch(() => {});
+  else if (link?.kind === "outside") peekOutside(transport, link.path, link.line);
   else if (link?.kind === "file") {
     const { path, line } = link;
     const beside = () => {

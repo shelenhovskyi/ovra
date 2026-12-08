@@ -50,7 +50,7 @@ import { SheetFooter } from "../task/sheet-footer.svelte";
 import TaskMore from "../task/TaskMore.svelte";
 import TaskState from "../task/TaskState.svelte";
 import { extraTabs } from "../task/tabs";
-import { peeking, peeks } from "../viewers/peek.svelte";
+import { peeking, peekOutside, peeks } from "../viewers/peek.svelte";
 import Centre from "./Centre.svelte";
 import { cornerButton } from "./corner";
 
@@ -258,6 +258,10 @@ function onlink(href: string): void {
   }));
   const link = taskLink(href, project?.root ?? null, folder(), files);
   const openUrl = (url: string) => void transport.call({ method: "open.url", params: { url } }).catch(() => {});
+  if (link?.kind === "outside") {
+    peekOutside(transport, link.path, link.line);
+    return;
+  }
   const beside = () => followTaskLink(workspace, session, link, openUrl);
   // With the side closed, a file shows over the conversation (viewers/peek.svelte.ts).
   const id = workspace.project?.id;

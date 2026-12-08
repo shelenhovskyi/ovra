@@ -10,6 +10,7 @@ import { editorPrefs } from "../editor/prefs.svelte";
 import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
+import { revealLabel } from "../tree/ops";
 import ImageView from "./ImageView.svelte";
 import { type View, viewFor } from "./kind";
 import Lines from "./Lines.svelte";
@@ -47,7 +48,9 @@ $effect(() => {
     .catch((err: unknown) => {
       if (!live) return;
       if (err instanceof CoreError && err.code === "not_found")
-        loaded = { error: "This file is not in the project.", missing: true };
+        loaded = { error: now.outside ? "This file is gone." : "This file is not in the project.", missing: true };
+      else if (err instanceof CoreError && now.outside)
+        loaded = { error: `Can't show this file: ${err.error.message}.` };
       else if (err instanceof CoreError) loaded = { error: `Could not read ${now.path}: ${err.error.message}` };
       else loaded = { error: `Not connected to Ovra's core, so ${now.path} cannot be read right now.` };
     });
@@ -119,6 +122,14 @@ function onclick(event: MouseEvent): void {
   if (event.target === dialog) dialog?.close();
 }
 
+/** Runs an Open or Show for a file outside the project; a refusal shows above the file. */
+function act(run: () => Promise<unknown>): void {
+  notice = "";
+  run().catch((err: unknown) => {
+    notice = err instanceof CoreError ? `${err.error.message}.` : "Not connected to Ovra's core.";
+  });
+}
+
 /** A link inside a Markdown file: the project's file it points to, in the same place. */
 function openLinked(path: string): void {
   const project = workspace.project?.id;
@@ -149,6 +160,11 @@ function openLinked(path: string): void {
     <header>
       <h2 id="quick-look-title"><span class="name">{name}</span>{#if folder}<span class="folder">{folder}</span>{/if}</h2>
       {#if !missing && peek.beside}<button type="button" class="btn sm" onclick={() => peeking.openBeside()}>Open beside</button>{/if}
+      {#if peek.outside && loaded && "view" in loaded}
+        {@const outside = peek.outside}
+        <button type="button" class="btn sm" onclick={() => act(outside.open)}>Open</button>
+        <button type="button" class="btn sm" onclick={() => act(outside.reveal)}>{revealLabel()}</button>
+      {/if}
       <button type="button" class="btn quiet sm icon" aria-label="Close" title="Close (Space)" onclick={() => dialog?.close()}
         ><Icon name="close" small /></button
       >

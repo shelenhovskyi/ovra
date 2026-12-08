@@ -23,6 +23,7 @@ import { turnsOf } from "./checkpoints";
 import { conversationCopy } from "./copy-menu";
 import { isAuthFailure, isInterrupt, withoutEchoes } from "./errors";
 import LiveActivity from "./LiveActivity.svelte";
+import { inTemp } from "./links";
 import { plainChat } from "./markdown";
 import { compactedText } from "./passport";
 import { findQuoted, outOfContext, quotedAnswers, showQuoted } from "./quote";
@@ -194,7 +195,8 @@ const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 function canOpen(path: string): boolean {
   if (/[\\?#%]|^[a-z][a-z0-9+.-]*:/i.test(path)) return false;
   if (!path.startsWith("/")) return !path.split("/").includes("..");
-  return root !== null && path.startsWith(`${root}/`) && !path.split("/").includes("..");
+  if (path.split("/").includes("..")) return false;
+  return (root !== null && path.startsWith(`${root}/`)) || inTemp(path);
 }
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

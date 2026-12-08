@@ -17,6 +17,8 @@ export type TaskLink =
   /** `session`: the task or part whose copy changed it. */
   | { kind: "changed"; path: string; session: SessionId }
   | { kind: "project"; path: string; line: number | null }
+  /** A file outside the project, by its absolute path (agents/links.ts). */
+  | { kind: "outside"; path: string; line: number | null }
   | null;
 
 /**
@@ -34,7 +36,7 @@ export function taskLink(
 ): TaskLink {
   const link = chatLink(href, sessionRoot, sessionRoot);
   if (!link) return null;
-  if (link.kind === "web") return link;
+  if (link.kind === "web" || link.kind === "outside") return link;
   const own = changed.find((c) => c.path === link.path && !c.kept);
   if (own) return { kind: "changed", path: link.path, session: own.session };
   return projectRoot ? { kind: "project", path: link.path, line: link.line } : null;
@@ -56,7 +58,8 @@ export function followTaskLink(
   link: TaskLink,
   openUrl: (url: string) => void,
 ): void {
-  if (!link) return;
+  // A file outside the project shows over the conversation (viewers/peek.svelte.ts).
+  if (!link || link.kind === "outside") return;
   if (link.kind === "web") {
     openUrl(link.url);
     return;

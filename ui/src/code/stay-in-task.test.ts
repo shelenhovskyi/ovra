@@ -40,7 +40,7 @@ it("sends a link in an answer to the task's Code tab, the Code sheet over the ta
   expect(taskLink("src/c.md", "/p", "/copy", changed)).toEqual({ kind: "changed", path: "src/c.md", session: "s2" });
   expect(taskLink("kept.md", "/p", "/copy", changed)).toEqual({ kind: "project", path: "kept.md", line: null });
   expect(taskLink("src/b.ts#L7", "/p", "/copy", changed)).toEqual({ kind: "project", path: "src/b.ts", line: 7 });
-  expect(taskLink("/etc/passwd", "/p", "/copy", changed)).toBeNull();
+  expect(taskLink("/tmp/qa.md", "/p", "/copy", changed)).toEqual({ kind: "outside", path: "/tmp/qa.md", line: null });
   expect(taskLink("https://example.com/x", "/p", "/copy", changed)).toEqual({
     kind: "web",
     url: "https://example.com/x",
