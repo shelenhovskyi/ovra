@@ -222,6 +222,14 @@ Added:
   held a 6.5 GB Xcode build). No confirmation: nothing undecided is
   removed. The side's Monitor then says what went ("Freed 6.4 GB") or why
   nothing did.
+- An agent does the same with the `clean_up_copies` tool, without asking
+  (owner, 2026-12-08: an agent's `git worktree remove --force` on twelve
+  finished copies was stopped by Claude's check and became a question).
+  It also removes a stopped copy whose review was never decided when
+  every file it changed is in the project's folder with the same content
+  (`copies::in_project`), and such copies of the stopped workers of the
+  caller's own task. A copy with a file found nowhere else stays, and so
+  does every copy of another task that still runs.
 - Once the person keeps or discards a copy's latest work and nothing runs
   in it, its build output goes in the background (`Worktrees::drop_built`):
   ignored folders named `.build`, `target`, `DerivedData`, `.next`,

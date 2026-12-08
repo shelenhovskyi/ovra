@@ -325,6 +325,11 @@ pub(crate) async fn call(
                 .map_err(failed)?;
             Ok(format!("Sent to {}.", agent.0))
         }
+        "clean_up_copies" => {
+            let Nothing {} = parse(arguments)?;
+            let done = core.clean_up_copies(caller).await.map_err(failed)?;
+            Ok(json!({ "removed": done.removed, "left": done.left }).to_string())
+        }
         "list_tasks" => {
             let Nothing {} = parse(arguments)?;
             let listed = core.list_tasks(caller).map_err(failed)?;
