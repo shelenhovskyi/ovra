@@ -512,6 +512,31 @@ impl FsService for MemoryFs {
         })
     }
 
+    fn read_part(
+        &self,
+        root: PathBuf,
+        path: RelPath,
+        offset: u64,
+        max: u64,
+    ) -> BoxFuture<'_, Result<(Vec<u8>, u64)>> {
+        Box::pin(async move {
+            let key = (root, path.to_string());
+            let bytes = match lock(&self.binaries).get(&key) {
+                Some(bytes) => bytes.clone(),
+                None => lock(&self.files)
+                    .get(&key)
+                    .ok_or_else(|| not_found(&path))?
+                    .0
+                    .clone()
+                    .into_bytes(),
+            };
+            let size = bytes.len() as u64;
+            let from = usize::try_from(offset.min(size)).unwrap_or(usize::MAX);
+            let to = usize::try_from(offset.saturating_add(max).min(size)).unwrap_or(usize::MAX);
+            Ok((bytes[from..to].to_vec(), size))
+        })
+    }
+
     fn list_files(
         &self,
         root: PathBuf,

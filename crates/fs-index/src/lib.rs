@@ -144,6 +144,16 @@ impl FsService for FsIndex {
         blocking(move || files::read(&root, &path))
     }
 
+    fn read_part(
+        &self,
+        root: PathBuf,
+        path: RelPath,
+        offset: u64,
+        max: u64,
+    ) -> BoxFuture<'_, Result<(Vec<u8>, u64)>> {
+        blocking(move || files::read_part(&root, &path, offset, max))
+    }
+
     fn list_files(
         &self,
         root: PathBuf,

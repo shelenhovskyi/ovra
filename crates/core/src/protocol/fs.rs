@@ -22,6 +22,17 @@ pub enum FsRequest {
     /// to; `forbidden` elsewhere.
     #[serde(rename = "fs.read_outside")]
     ReadOutside { path: String },
+    /// Up to [`MAX_PART`] bytes of a video from byte `offset` on, for
+    /// playing it in the window: a project's file, or with no `project` an
+    /// absolute path where `fs.read_outside` reads one. Only videos
+    /// (`bad_request` for any other file); `offset` past the end reads none.
+    #[serde(rename = "fs.read_part")]
+    ReadPart {
+        #[serde(default)]
+        project: Option<ProjectId>,
+        path: String,
+        offset: u64,
+    },
     /// Every file of the project that is not ignored (as project-relative
     /// paths, sorted by byte order), a page at a time. Directories and
     /// `.git` are left out; symlinks are included. Keep the list fresh with
@@ -95,6 +106,30 @@ pub enum FsResponse {
     Written { mtime_ms: u64 },
     #[serde(rename = "fs.files")]
     Files(FileList),
+    #[serde(rename = "fs.part")]
+    Part(FilePart),
+}
+
+/// The most `fs.read_part` reads at once.
+pub const MAX_PART: u64 = 4 * 1024 * 1024;
+
+/// A part of a video file (`fs.read_part`): its bytes from `offset`, and the whole file's size and type.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FilePart {
+    pub size: u64,
+    pub mime: String,
+    pub base64: String,
+}
+
+/// A video's type by its extension, for the files `fs.read_part` reads; none for any other file.
+pub fn video_mime(path: &str) -> Option<&'static str> {
+    let ext = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+    match ext.as_deref() {
+        Some("mp4" | "m4v") => Some("video/mp4"),
+        Some("mov") => Some("video/quicktime"),
+        Some("webm") => Some("video/webm"),
+        _ => None,
+    }
 }
 
 /// The largest page `fs.list_files` returns.
@@ -261,6 +296,8 @@ mod tests {
             ("image/png".into(), "AGZvbw==".into())
         );
         assert_eq!(binary("photo.jpeg", &[0xff, 0xfe, 0xfd]).0, "image/jpeg");
+        assert_eq!(video_mime("out/A.MOV"), Some("video/quicktime"));
+        assert_eq!(video_mime("notes.txt"), None);
         assert_eq!(
             binary("noext", &[0xff]),
             ("application/octet-stream".into(), "/w==".into())

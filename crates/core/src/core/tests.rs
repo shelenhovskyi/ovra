@@ -315,6 +315,50 @@ async fn fs_requests_resolve_project_and_reject_escapes() {
 }
 
 #[tokio::test]
+async fn a_video_is_read_in_parts_and_nothing_else_is() {
+    let f = fixture();
+    let p = add(&f.core, crate::test_path!("/work/a")).await;
+    f.fs.put(Path::new(crate::test_path!("/work/a")), "out/v.mp4", "mp4");
+    f.fs.put(Path::new("/tmp"), "r/n1.mov", "mov");
+    f.fs.put(Path::new(crate::test_path!("/work/a")), "notes.txt", "x");
+    let part = |project: Option<ProjectId>, path: &str| {
+        f.core.handle(Request::Fs(FsRequest::ReadPart {
+            project,
+            path: path.into(),
+            offset: 1,
+        }))
+    };
+    let read = part(Some(p.id.clone()), "out/v.mp4").await;
+    let Ok(Response::Fs(FsResponse::Part(got))) = read else {
+        panic!("{read:?}")
+    };
+    // "p4" from byte 1 on.
+    assert_eq!(
+        (got.size, got.mime.as_str(), got.base64.as_str()),
+        (3, "video/mp4", "cDQ=")
+    );
+    let outside = part(None, "/tmp/r/n1.mov").await;
+    assert!(
+        matches!(outside, Ok(Response::Fs(FsResponse::Part(ref got))) if got.mime == "video/quicktime"),
+        "{outside:?}"
+    );
+
+    let code = |r: Result<Response, ProtocolError>| r.err().map(|e| e.code);
+    assert_eq!(
+        code(part(Some(p.id.clone()), "notes.txt").await),
+        Some(ErrorCode::BadRequest)
+    );
+    assert_eq!(
+        code(part(Some(p.id), "../b/v.mp4").await),
+        Some(ErrorCode::Forbidden)
+    );
+    assert_eq!(
+        code(part(None, "/Users/a/v.mp4").await),
+        Some(ErrorCode::Forbidden)
+    );
+}
+
+#[tokio::test]
 async fn write_conflicts_when_file_changed() {
     let f = fixture();
     let p = add(&f.core, crate::test_path!("/w")).await;

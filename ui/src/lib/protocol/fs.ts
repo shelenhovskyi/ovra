@@ -6,6 +6,12 @@ export type FsRequest =
   /** A file outside every project by its absolute path, read-only: only in a temporary folder (`/tmp`, `/var/folders/…/T`); `forbidden` elsewhere. */
   | { method: "fs.read_outside"; params: { path: string } }
   /**
+   * Up to 4 MiB (MAX_PART in Rust) of a video from byte `offset` on, to play
+   * it: a project's file, or with no `project` an absolute path where
+   * `fs.read_outside` reads one. `bad_request` for anything but a video.
+   */
+  | { method: "fs.read_part"; params: { project?: ProjectId | null; path: string; offset: number } }
+  /**
    * Every non-ignored file (sorted, symlinks included, no dirs), a page at a
    * time. Keep it fresh with `fs.files_changed`; restart if `version` changes
    * between pages. `limit` defaults to and is capped at 50,000 (MAX_FILES_PAGE in Rust).
@@ -58,7 +64,11 @@ export type FsResponse =
   | { type: "fs.dir"; data: DirListing }
   | { type: "fs.file"; data: FileContent }
   | { type: "fs.written"; data: { mtime_ms: number } }
-  | { type: "fs.files"; data: FileList };
+  | { type: "fs.files"; data: FileList }
+  | { type: "fs.part"; data: FilePart };
+
+/** A part of a video (`fs.read_part`): its bytes from the offset asked for, and the whole file's size and type. */
+export type FilePart = { size: number; mime: string; base64: string };
 
 /**
  * One page of `fs.list_files`; `total` counts the whole project. `version` 0

@@ -50,6 +50,30 @@ pub(crate) fn read(root: &Path, path: &RelPath) -> Result<FileContent> {
     })
 }
 
+/// Up to `max` bytes of a file from byte `offset` on, and its size.
+pub(crate) fn read_part(
+    root: &Path,
+    path: &RelPath,
+    offset: u64,
+    max: u64,
+) -> Result<(Vec<u8>, u64)> {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    let (_, real) = resolve::existing(root, path)?;
+    let mut file = fs::File::open(&real).map_err(|e| io_error(path, &e))?;
+    let meta = file.metadata().map_err(|e| io_error(path, &e))?;
+    if meta.is_dir() {
+        return Err(not_a_file(path));
+    }
+    let size = meta.len();
+    file.seek(SeekFrom::Start(offset.min(size)))
+        .map_err(|e| io_error(path, &e))?;
+    let mut bytes = Vec::new();
+    file.take(max)
+        .read_to_end(&mut bytes)
+        .map_err(|e| io_error(path, &e))?;
+    Ok((bytes, size))
+}
+
 /// Writes `text` atomically (temporary file + rename), keeping the old
 /// file's permissions. Missing parent directories are created. With
 /// `expected_mtime_ms`, the file must still exist and have that mtime.

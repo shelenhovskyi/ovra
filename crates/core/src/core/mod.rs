@@ -9,7 +9,9 @@ use crate::cloning::Clones;
 use crate::orchestration::{self, Orchestration};
 use crate::path::RelPath;
 use crate::protocol::audit::{AuditEvent, DecidedBy};
-use crate::protocol::fs::{EntryKind, FsRequest, FsResponse, MAX_FILES_PAGE};
+use crate::protocol::fs::{
+    EntryKind, FilePart, FsRequest, FsResponse, MAX_FILES_PAGE, MAX_PART, video_mime,
+};
 use crate::protocol::info::{CoreInfo, InfoEvent, InfoRequest, InfoResponse};
 use crate::protocol::open::OpenRequest;
 use crate::protocol::permissions::PermissionsRequest;
@@ -1335,6 +1337,26 @@ impl Core {
                 let mut file = fs.read_file(folder, name).await?;
                 file.path = path;
                 Ok(FsResponse::File(file))
+            }
+            FsRequest::ReadPart {
+                project,
+                path,
+                offset,
+            } => {
+                let mime = video_mime(&path).ok_or_else(|| {
+                    ProtocolError::new(ErrorCode::BadRequest, "only a video is read in parts")
+                })?;
+                let (root, name) = match project {
+                    Some(project) => (self.root(&project)?, file_path(&path)?),
+                    None => outside_file(&path)?,
+                };
+                let (bytes, size) = fs.read_part(root, name, offset, MAX_PART).await?;
+                use base64::Engine as _;
+                Ok(FsResponse::Part(FilePart {
+                    size,
+                    mime: mime.to_owned(),
+                    base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+                }))
             }
             FsRequest::ListFiles {
                 project,

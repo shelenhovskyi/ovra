@@ -356,6 +356,20 @@ async fn reads_text_binary_and_large_files() {
 }
 
 #[tokio::test]
+async fn reads_a_file_in_parts() {
+    let tmp = dir();
+    let root = tmp.path();
+    put(root, "v.mp4", "0123456789");
+    let fs = FsIndex::new();
+    let part = |offset: u64| fs.read_part(root.to_path_buf(), rel("v.mp4"), offset, 4);
+    assert_eq!(part(0).await.expect("first"), (b"0123".to_vec(), 10));
+    assert_eq!(part(8).await.expect("last"), (b"89".to_vec(), 10));
+    assert_eq!(part(20).await.expect("past the end"), (Vec::new(), 10));
+    let folder = fs.read_part(root.to_path_buf(), rel(""), 0, 4).await;
+    assert_eq!(code(folder), ErrorCode::BadRequest);
+}
+
+#[tokio::test]
 async fn writes_with_mtime_conflict_check() {
     let tmp = dir();
     let root = tmp.path().to_path_buf();

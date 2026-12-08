@@ -138,6 +138,14 @@ pub trait ProjectStore: Send + Sync + Debug {
 pub trait FsService: Send + Sync + Debug {
     fn list_dir(&self, root: PathBuf, path: RelPath) -> BoxFuture<'_, Result<DirListing>>;
     fn read_file(&self, root: PathBuf, path: RelPath) -> BoxFuture<'_, Result<FileContent>>;
+    /// Up to `max` bytes of a file from byte `offset` on, and the file's size.
+    fn read_part(
+        &self,
+        root: PathBuf,
+        path: RelPath,
+        offset: u64,
+        max: u64,
+    ) -> BoxFuture<'_, Result<(Vec<u8>, u64)>>;
     /// A page of the project's non-ignored files; `limit` is already capped.
     fn list_files(&self, root: PathBuf, offset: u32, limit: u32)
     -> BoxFuture<'_, Result<FileList>>;
@@ -4013,6 +4021,15 @@ impl FsService for Unavailable {
         Box::pin(async move { self.err() })
     }
     fn read_file(&self, _: PathBuf, _: RelPath) -> BoxFuture<'_, Result<FileContent>> {
+        Box::pin(async move { self.err() })
+    }
+    fn read_part(
+        &self,
+        _: PathBuf,
+        _: RelPath,
+        _: u64,
+        _: u64,
+    ) -> BoxFuture<'_, Result<(Vec<u8>, u64)>> {
         Box::pin(async move { self.err() })
     }
     fn list_files(&self, _: PathBuf, _: u32, _: u32) -> BoxFuture<'_, Result<FileList>> {

@@ -1221,6 +1221,15 @@ mod through_the_core {
     }
 
     impl crate::services::FsService for EditorFs {
+        fn read_part(
+            &self,
+            _: PathBuf,
+            _: RelPath,
+            _: u64,
+            _: u64,
+        ) -> crate::services::BoxFuture<'_, Result<(Vec<u8>, u64)>> {
+            no()
+        }
         fn stay_inside(
             &self,
             _: PathBuf,
