@@ -109,6 +109,25 @@ export async function pastResult(page: Page, answered: Locator): Promise<void> {
   await page.clock.fastForward(600);
 }
 
+/**
+ * Opens the Look window (owner, 2026-12-08) from "Ready to look at" at the end of the conversation in
+ * `within`, the open task's page by default; returns the window.
+ */
+export async function lookAt(page: Page, within?: Locator): Promise<Locator> {
+  const where = within ?? page.getByRole("main", { name: "Task" });
+  await where.getByTestId("ready-look").click();
+  const look = page.getByTestId("look");
+  await expect(look).toBeVisible();
+  return look;
+}
+
+/** Closes the Look window when it is still open (a decision in it goes on to the next task). */
+export async function closeLook(page: Page): Promise<void> {
+  const look = page.getByTestId("look");
+  if (await look.isVisible()) await page.keyboard.press("Escape");
+  await expect(look).toBeHidden();
+}
+
 /** A shortcut as the UI labels it on this OS: `⌥P` on a Mac, `Alt+P` elsewhere. */
 export function shortcutLabel(text: string): string {
   if (process.platform !== "darwin") return text;

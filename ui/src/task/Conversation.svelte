@@ -21,6 +21,8 @@ import { unreadReplies } from "../agents/unread.svelte";
 import { isApple } from "../keys/shortcut";
 import Pulse from "../kit/Pulse.svelte";
 import type { SessionInfo } from "../lib/protocol";
+import type { OpenReview } from "../review/open-review.svelte";
+import ReadyCard from "../review/ReadyCard.svelte";
 import { useOvra } from "../shell/context";
 import AskCards from "./AskCards.svelte";
 import CommandRuns from "./CommandRuns.svelte";
@@ -37,6 +39,7 @@ let {
   onlink,
   waits,
   onlast,
+  review = null,
 }: {
   task: OpenTask;
   session: SessionInfo;
@@ -49,6 +52,8 @@ let {
   waits?: SheetFooter;
   /** The last question was answered: the focus goes to the reply box. */
   onlast?: () => void;
+  /** The task's review: once its work waits for Keep, "Ready to look at" ends the conversation. */
+  review?: OpenReview | null;
 } = $props();
 
 const { transport } = useOvra();
@@ -119,6 +124,14 @@ const capacity = $derived(sessions.capacity.get(session.project));
 /** Places free under the agent limit; agents already in line take theirs first. */
 const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working - capacity.queued) : undefined);
 const questions = $derived(waits?.questions ?? []);
+/** The work waits for the person's look: the card that opens the Look window, last (owner, 2026-12-08). */
+const ready = $derived(
+  review !== null &&
+    (waits?.box.kind === "decision" || (waits?.box.kind === "parts-review" && review.split)) &&
+    review.open.length > 0 &&
+    // Nothing is ready while the task or any part of it still works (as the decision bar was not).
+    !review.open.some((i) => sessions.taskUndecided(i.session)),
+);
 </script>
 
 <div class="conversation" data-testid="task-conversation" bind:this={frame}>
@@ -140,7 +153,7 @@ const questions = $derived(waits?.questions ?? []);
     undone={task.undone}
     ongoback={task.goesBack ? (turn, text) => void task.goBack(turn, text) : undefined}
     {onlink}
-    tail={task.items.length > 0 || runs.length > 0 || thinking || questions.length > 0 ? after : undefined}
+    tail={task.items.length > 0 || runs.length > 0 || thinking || questions.length > 0 || ready ? after : undefined}
     onanswer={task.canAnswer ? () => void task.answerInReply() : undefined}
     onsendanswers={(text) => void task.sendAnswers(text)}
     onstartitems={task.items.length > 0 && !task.itemsStarted ? () => picker?.pickAll() : undefined}
@@ -166,6 +179,7 @@ const questions = $derived(waits?.questions ?? []);
     {#if waits && questions.length > 0}
       <AskCards {task} {session} entries={questions} {onlast} />
     {/if}
+    {#if ready && review}<ReadyCard {review} session={session.id} />{/if}
   {/snippet}
   {#snippet items()}
     {#key session.id}

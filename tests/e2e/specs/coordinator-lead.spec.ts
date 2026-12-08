@@ -42,9 +42,9 @@ test("a task goes on when its part's report is in, and the Coordinator reports i
 });
 
 // "Relay": the lead starts a quick part (writes a file once allowed, asks for review) and a slow
-// one that works on for three seconds; the lead's turn ends between them. The task is not done, so its dock keeps the field, with no Ask for changes or
-// Show changes, until the slow part is in too.
-test("a task shows no decision bar while its lead waits for a part that still works", async ({ page }) => {
+// one that works on for three seconds; the lead's turn ends between them. The task is not done, so its dock keeps the field, and
+// "Ready to look at" waits until the slow part is in too.
+test("a task is not ready to look at while its lead waits for a part that still works", async ({ page }) => {
   await project(page);
   const coordinator = page.getByRole("main", { name: "Coordinator" });
   await page.getByRole("textbox", { name: "Tell the Coordinator what to do" }).fill("Relay the check");
@@ -54,14 +54,12 @@ test("a task shows no decision bar while its lead waits for a part that still wo
   await line.getByRole("button", { name: /Relay the check/ }).click();
   const transcript = page.getByTestId("transcript");
   const dock = page.getByTestId("centre-dock");
-  // Notes every time a decision bar stands in the dock before the slow part's turn ended.
+  // Notes every time "Ready to look at" stands in the conversation before the slow part's turn ended.
   await page.evaluate(() => {
     const seen: string[] = [];
     (window as unknown as { barSeen: string[] }).barSeen = seen;
     const look = () => {
-      const bar = [...document.querySelectorAll("[data-testid=centre-dock] button")].some(
-        (b) => b.textContent?.trim() === "Ask for changes",
-      );
+      const bar = document.querySelector("[data-testid=ready-card]") !== null;
       const slowDone = document.querySelector("[data-testid=transcript]")?.textContent?.includes("relay-slow ended");
       if (bar && !slowDone) seen.push(document.querySelector("[data-testid=transcript]")?.textContent ?? "");
     };
@@ -71,6 +69,6 @@ test("a task shows no decision bar while its lead waits for a part that still wo
   await expect(transcript.getByText("One part is in; I wait for the other.")).toBeVisible();
   await expect(dock.getByRole("textbox")).toBeVisible();
   await expect(transcript.getByText("Both parts are in.")).toBeVisible({ timeout: 6_000 });
-  await expect(dock.getByRole("button", { name: "Ask for changes" })).toBeVisible();
+  await expect(page.getByTestId("ready-card")).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { barSeen: string[] }).barSeen)).toEqual([]);
 });

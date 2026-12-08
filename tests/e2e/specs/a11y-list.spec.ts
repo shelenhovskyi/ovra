@@ -115,11 +115,22 @@ test("the new window passes axe and keeps the focus along a task, the side and b
       if (left > 1) await next();
     }
 
-    // The last part's result: the task's decision bar asks to see the changes first; Show changes moves the focus into the side.
-    const more = centre.getByTestId("review-decision").getByRole("button", { name: "Show changes" });
-    await expect(more).toBeVisible();
-    await more.focus();
+    // The last part's result: "Ready to look at" ends the conversation; Look opens the Look window, which
+    // takes the focus and gives it back to Look when Esc closes it.
+    const look = centre.getByTestId("ready-look");
+    await expect(look).toBeVisible();
+    await look.focus();
     await page.clock.fastForward(600);
+    await page.keyboard.press("Enter");
+    const lookWindow = page.getByTestId("look");
+    await expect(lookWindow).toBeVisible();
+    await expect.poll(() => lookWindow.evaluate((w) => w.contains(document.activeElement))).toBe(true);
+    await expectAccessible(page, "in the Look window", "[data-testid=look]");
+    await page.keyboard.press("Escape");
+    await expect(lookWindow).toBeHidden();
+    await expect(look).toBeFocused();
+    // The rail's Changes open the side on them.
+    await page.getByTestId("side-tab-changes").focus();
     await page.keyboard.press("Enter");
     const side = page.getByRole("complementary", { name: "What this task touches" });
     await expect(page.getByTestId("side-tab-changes")).toBeFocused();
@@ -138,15 +149,13 @@ test("the new window passes axe and keeps the focus along a task, the side and b
     await page.keyboard.press("Escape");
     await expect(side.getByRole("button", { name: "Hide the side" })).toBeFocused();
     await page.keyboard.press("Escape");
-    // The focus goes back to Show changes, or to Keep when the changes counted as seen meanwhile.
+    // The focus stays in the window, never on the page.
     await expect(side).toBeHidden();
-    await expect(centre.getByTestId("review-decision").locator("[data-need]")).toBeFocused();
+    await expect.poll(() => page.evaluate(() => document.activeElement !== document.body)).toBe(true);
 
-    // Next to a part's review lands on the task's decision bar, where its parts are kept together, not on the task's row.
+    // Next to a part's review lands on Look, where its parts are kept together, not on the task's row.
     await next();
-    await expect(
-      centre.getByRole("button", { name: /^(Keep changes|Show changes( · \d+)?|Bring in project changes)$/ }),
-    ).toBeFocused();
+    await expect(look).toBeFocused();
 
     // Forced colours drop fills: the open row keeps a line of its own.
     await page.emulateMedia({ forcedColors: "active" });

@@ -19,7 +19,6 @@ import { handOff } from "../home/hand-off.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
 import { aheadText } from "../kit/time";
 import type { SessionInfo } from "../lib/protocol";
-import DecisionBar from "../review/DecisionBar.svelte";
 import type { OpenReview } from "../review/open-review.svelte";
 import { useOvra } from "../shell/context";
 import { sidePick } from "../side/pick.svelte";
@@ -42,7 +41,7 @@ let {
   footer: SheetFooter;
   session: SessionInfo;
   agent: string;
-  /** The task's review, for the decision bar. */
+  /** The task's review: its work waits at the end of the conversation, not here. */
   review?: OpenReview | null;
   onlink?: (href: string) => void;
   /** The reply box shows, and with it the task's access under the field. */
@@ -232,16 +231,8 @@ export async function focus(): Promise<void> {
       </div>
     {:else if box.kind === "setup-failed" && failedSetup}
       <WorkerSetup session={failedSetup.id} setup={failedSetup.setup} />
-    {:else if box.kind === "decision" && review}
-      <DecisionBar {review} {sessions} ondecided={(text) => resultLine(text)} />
-    {:else if box.kind === "parts-review" && review?.split}
-      <!-- One bar for every part (docs/specs/keep-all-parts.md); Ask for changes writes to the Coordinator below. -->
-      <DecisionBar
-        {review}
-        {sessions}
-        onask={() => composer?.focus()}
-        ondecided={(text) => resultLine(text)}
-      />
+    {:else if review && (box.kind === "decision" || (box.kind === "parts-review" && review.split))}
+      <!-- The work waits as "Ready to look at" at the end of the conversation, Keep in the Look window (owner, 2026-12-08). -->
     {:else if box.kind === "parts-review"}
       {@const first = box.reviews[0]?.session ?? ""}
       {@const name = partName(first)}

@@ -5,7 +5,17 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { callDaemon } from "../daemon";
 import { expectSelectsAll } from "../select";
-import { clickWhenArmed, expect, loadProject, openSide, pastResult, stopAgents, test } from "../test";
+import {
+  clickWhenArmed,
+  closeLook,
+  expect,
+  loadProject,
+  lookAt,
+  openSide,
+  pastResult,
+  stopAgents,
+  test,
+} from "../test";
 
 // Reviews in the new window (docs/specs/redesign-list.md, R2 and SD): a task
 // that waits for review shows the decision bar in its dock; "Show changes"
@@ -141,7 +151,7 @@ async function allAgents(page: Page): Promise<void> {
  * decision bar steps aside, as no Keep shows while an agent works, and its open menu goes with it: the menu
  * opens again once the bar is back, as a person would open it again.
  */
-async function fromMore(page: Page, bar: Locator, item: string): Promise<void> {
+async function fromMore(page: Page, bar: Locator, item: string | RegExp): Promise<void> {
   const pick = page.getByRole("menuitem", { name: item });
   await expect(async () => {
     if (!(await pick.isVisible())) await bar.getByRole("button", { name: "More" }).click({ timeout: 500 });
@@ -161,7 +171,7 @@ async function discard(page: Page, bar: Locator): Promise<void> {
   await fromMore(page, bar, "Discard");
 }
 
-test("a task's three parts are kept, discarded and sent back from their dock, with Undo after the Keep", async ({
+test("a task's three parts are looked at, kept, discarded and sent back, with Undo after the Keep", async ({
   page,
 }) => {
   const dir = await openGitProject(page, "ovra-review-parts-");
@@ -169,19 +179,16 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   await allowParts(page, 3);
   const side = page.getByTestId("side");
 
-  // A part's own dock is on the side's Parts tab; Show changes, in More until they were on screen, turns the side
-  // to them.
-  let dock = await openPart(page, "docs");
-  await expect(dock).toContainText("Write the docs notes.");
+  // A part's conversation is on the side's Parts tab; its work waits as "Ready to look at" at its end.
+  let chat = await openPart(page, "docs");
+  await expect(chat).toContainText("Write the docs notes.");
+  await expect(chat.getByTestId("ready-card")).toBeVisible();
   // The part's conversation in the side selects whole too, its step lines with its words.
-  await expectSelectsAll(page, dock.getByTestId("transcript"));
-  await showChanges(page, dock);
-  await expect(page.getByTestId("side-tab-changes")).toHaveAttribute("aria-selected", "true");
+  await expectSelectsAll(page, chat.getByTestId("transcript"));
+  // The side's Changes show the part's changes, the list keeping its names beside them (owner, 2026-12-03).
+  await page.getByTestId("side-tab-changes").click();
   const review = side.getByTestId("review-tab");
-  // A small change in the side reads as one stream: the summary, then each file's diff.
-  await expect(review).toContainText("Wrote NOTES.md.");
   await expect(review).toContainText("Notes from a worker.");
-  // Beside the changes the list keeps its names (owner, 2026-12-03: folding it felt odd).
   const list = page.getByRole("navigation", { name: "Tasks" });
   expect((await list.boundingBox())?.width).toBeGreaterThan(200);
   const wide = page.viewportSize();
@@ -204,79 +211,84 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   await page.keyboard.press("ControlOrMeta+Shift+Enter");
   await expect(over).toBeHidden();
   if (wide) await page.setViewportSize(wide);
-  dock = await openPart(page, "docs");
-  await dock.getByRole("button", { name: /^Keep changes/ }).click();
+  chat = await openPart(page, "docs");
+  let look = await lookAt(page, chat);
+  await expect(look.getByTestId("look-summary")).toContainText("Wrote NOTES.md.");
+  await look.getByRole("button", { name: /^Keep changes/ }).click();
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
-  await expect(dock.getByText(/^Kept\./)).toBeVisible();
+  await closeLook(page);
   // Undo, in the task's More menu and never where Keep was, takes the Keep back; it can be kept again.
   await undoFromMore(page);
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBeNull();
-  await clickWhenArmed(page, dock.getByRole("button", { name: /^Keep changes/ }));
+  chat = await openPart(page, "docs");
+  look = await lookAt(page, chat);
+  await clickWhenArmed(page, look.getByRole("button", { name: /^Keep changes/ }));
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
+  await closeLook(page);
 
   // Discard of a separate copy acts at once: Undo brings the work back for a day.
-  dock = await openPart(page, "tests");
-  await expect(dock).toContainText("Write the tests notes.");
-  await discard(page, dock);
-  await expect(dock.getByText(/^Discarded\. Undo/)).toBeVisible();
+  chat = await openPart(page, "tests");
+  await expect(chat).toContainText("Write the tests notes.");
+  look = await lookAt(page, chat);
+  await discard(page, look.getByTestId("review-decision"));
+  await closeLook(page);
+  await expect(chat.getByTestId("ready-card")).toHaveCount(0);
   expect(readIfThere(join(dir, "NOTES.md"))).toBe("Notes from a worker.\n");
 
-  // Ask for changes sends the person's words; the rework shows in the same review once the write is allowed.
-  dock = await openPart(page, "lint");
-  await expect(dock).toContainText("Write the lint notes.");
-  // In the side's narrow dock Ask for changes waits in More.
-  await fromMore(page, dock, "Ask for changes");
-  await dock.getByRole("textbox", { name: "What should the agent change?" }).fill("Say what lint checks.");
-  await dock.getByRole("button", { name: "Send to the agent" }).click();
-  const rework = dock.getByRole("group", { name: "Approval: Wants to change a file" });
+  // Ask for changes closes the window and puts the person in the part's own reply box; the rework shows in
+  // the same review once the write is allowed.
+  chat = await openPart(page, "lint");
+  await expect(chat).toContainText("Write the lint notes.");
+  look = await lookAt(page, chat);
+  await look.getByRole("button", { name: "Ask for changes" }).click();
+  await expect(look).toBeHidden();
+  const field = chat.getByTestId("task-composer").getByRole("textbox");
+  await expect(field).toBeFocused();
+  await field.fill("Say what lint checks.");
+  await page.keyboard.press("Enter");
+  const rework = chat.getByRole("group", { name: "Approval: Wants to change a file" });
   await clickWhenArmed(page, rework.getByRole("button", { name: /^Allow once/ }), { goOn: true });
-  // Its bar changes as the rework asks for review: More is opened on the new one.
-  await expect(dock).toContainText("Reworked NOTES.md.");
-  await showChanges(page, dock);
-  await expect(review).toContainText("Notes reworked after your comment.");
+  await expect(chat).toContainText("Reworked NOTES.md.");
+  look = await lookAt(page, chat);
+  await look.getByRole("tab", { name: /^Changes/ }).click();
+  await expect(look.getByRole("tabpanel")).toContainText("Notes reworked after your comment.");
   // The project moved on with the docs part's Keep, on the same line: no Bring in. Keep merges what it can and
   // leaves only that file for the person, naming the part kept first.
-  dock = await openPart(page, "lint");
-  await expect(dock.getByTestId("review-bring-in")).toHaveCount(0);
-  await dock.getByTestId("review-keep").click();
-  await expect(dock).toContainText("NOTES.md (you kept docs's version of it first)");
-  await expect(dock.getByRole("button", { name: "Use the agent's version" })).toBeVisible();
+  await expect(look.getByTestId("review-bring-in")).toHaveCount(0);
+  await look.getByTestId("review-keep").click();
+  await expect(look).toContainText("NOTES.md (you kept docs's version of it first)");
+  await expect(look.getByRole("button", { name: "Use the agent's version" })).toBeVisible();
   expect(readIfThere(join(dir, "NOTES.md"))).toBe("Notes from a worker.\n");
 });
 
-test("a split task's parts are kept together from the task's own dock, after each was on screen", async ({ page }) => {
+test("a split task's parts are kept together from the Look window, once their changes were on screen", async ({
+  page,
+}) => {
   const dir = await openGitProject(page, "ovra-review-keep-all-");
   await start(page, "Write the notes");
   await allowParts(page, 3);
   const dock = page.getByTestId("centre-dock");
-  const review = page.getByTestId("side").getByTestId("review-tab");
   await row(page, "Write the notes").click();
-  await expect(dock.getByTestId("review-show-changes")).toBeVisible();
-  // The field to the Coordinator stays under the bar; Ask for changes puts the focus in it.
+  // The field to the Coordinator stays free under the work; Ask for changes in the Look window puts the focus in it.
   const field = dock.getByRole("textbox", { name: /^Message to/ });
   await expect(field).toBeVisible();
-  await dock.getByRole("button", { name: "Ask for changes" }).click();
+  let look = await lookAt(page);
+  await look.getByRole("button", { name: "Ask for changes" }).click();
+  await expect(look).toBeHidden();
   await expect(field).toBeFocused();
-  // Show changes opens the side on the next part not seen yet; its own review marks it seen.
-  for (const [part, seen] of [
-    ["docs", 1],
-    ["tests", 2],
-    ["lint", 3],
-  ] as const) {
-    await showChanges(page, dock);
-    await expect(page.getByTestId("side").getByTestId("part-pick")).toHaveText(part);
-    await expect(review).toContainText("Notes from a worker.");
-    if (seen < 3) await expect(dock.getByTestId("review-show-changes")).toBeVisible();
+  // Keep all waits until each part's changes were on screen: Show changes stands in its place and turns to the
+  // next part not seen yet, one agent at a time.
+  look = await lookAt(page);
+  for (const part of ["docs", "tests", "lint"]) {
+    await look.getByTestId("review-show-changes").click();
+    await expect(look.getByRole("tab", { name: /^Changes/ })).toHaveAttribute("aria-selected", "true");
+    await expect(look.getByRole("button", { name: part, pressed: true })).toBeVisible();
+    await expect(look.getByRole("tabpanel")).toContainText("Notes from a worker.");
   }
-  // On Commands the same switch sits in the side's header, on the agent picked on Changes.
-  const side = page.getByTestId("side");
-  await page.getByTestId("side-tab-commands").click();
-  await expect(side.locator(".head").getByTestId("part-pick")).toHaveText("lint");
-  await page.getByTestId("side-tab-changes").click();
   // The three parts wrote the same lines: each Keep merges with the one before it.
-  await dock.getByRole("button", { name: "Keep all 3" }).click();
-  await expect(page.getByRole("main", { name: "Task" }).getByText("Kept the work of all 3 agents.")).toBeVisible();
-  expect(readIfThere(join(dir, "NOTES.md"))).toBe("Notes from a worker.\n");
+  await look.getByRole("button", { name: "Keep all 3" }).click();
+  await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
+  await expect(look).toBeHidden();
 });
 
 test("one agent's copy is explained, gets a second opinion and is kept from the keyboard", async ({ page }) => {
@@ -285,32 +297,33 @@ test("one agent's copy is explained, gets a second opinion and is kept from the 
   await allowWrites(page, 1, /Wants approval/);
   // It wrote its own copy, not the project's folder.
   expect(readIfThere(join(dir, "NOTES.md"))).toBeNull();
-  const dock = page.getByTestId("centre-dock");
-  await showChanges(page, dock);
-  const review = page.getByTestId("side").getByTestId("review-tab");
+  let look = await lookAt(page);
+  const bar = look.getByTestId("review-decision");
+  await showChanges(page, bar);
+  const review = look.getByRole("tabpanel");
 
-  // Explain: a read-only agent's plain words, on the summary.
-  const more = dock.getByRole("button", { name: "More" });
-  await more.click();
-  await page.getByRole("menuitem", { name: "Explain in plain words" }).click();
+  // Explain: a read-only agent's plain words, on the summary of the changes.
+  await fromMore(page, bar, "Explain in plain words");
+  await review.getByRole("button", { name: /^Summary/ }).click();
   await expect(review).toContainText("Adds a line about the agent's work.");
-  // Second opinion: another agent lists problems on the summary; sending one is the person's press.
-  await more.click();
-  await page.getByRole("menuitem", { name: /^Second opinion from/ }).click();
+  // Second opinion: another agent lists problems on the summary; sending one puts it in the task's reply box.
+  await fromMore(page, bar, /^Second opinion from/);
   const opinion = review.getByTestId("inbox-opinion");
   await expect(opinion).toContainText("The note does not say which worker wrote it.");
   await opinion.getByTestId("inbox-opinion-send").click();
-  await expect(dock.getByRole("textbox", { name: "What should the agent change?" })).toHaveValue(
+  await expect(look).toBeHidden();
+  const field = page.getByTestId("centre-dock").getByTestId("task-composer").getByRole("textbox");
+  await expect(field).toHaveValue(
     "A second opinion found this in NOTES.md:1: The note does not say which worker wrote it.",
   );
-  await dock.getByRole("button", { name: "Cancel" }).click();
+  await field.fill("");
 
-  // Keep from the keyboard (Mod+Shift+K) once the changes were shown.
-  const keep = dock.getByRole("button", { name: /^Keep changes/ });
-  await expect(keep).toHaveAttribute("aria-disabled", "false");
+  // Keep from the keyboard (Mod+Shift+K) in the Look window.
+  look = await lookAt(page);
+  await expect(look.getByRole("button", { name: /^Keep changes/ })).toHaveAttribute("aria-disabled", "false");
   await page.keyboard.press("ControlOrMeta+Shift+K");
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
-  await expect(page.getByRole("main", { name: "Task" }).getByText(/^Kept\./)).toBeVisible();
+  await expect(look).toBeHidden();
 });
 
 test("with Keep changes set to Automatically, a finished copy lands by itself and Undo takes it back", async ({
@@ -326,10 +339,17 @@ test("with Keep changes set to Automatically, a finished copy lands by itself an
     await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
     const task = page.getByRole("main", { name: "Task" });
     await expect(task.getByText("Kept automatically", { exact: true })).toBeVisible();
-    await undoFromMore(page);
+    // Not seen yet: a dim eye at its row's end, which opens the Look window, saying so with Undo.
+    const eye = page.getByRole("navigation", { name: "Tasks" }).locator("[data-eye=kept]");
+    await eye.click();
+    const look = page.getByTestId("look");
+    await expect(look.getByTestId("look-footer")).toContainText("Kept on its own.");
+    await look.getByTestId("review-undo").click();
     await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBeNull();
-    // Undone, it waits for the person's own Keep.
-    await expect(page.getByTestId("centre-dock").getByTestId("review-keep")).toBeVisible();
+    // Undone, it waits for the person's own Keep, there and at the end of its conversation.
+    await expect(look.getByTestId("review-keep")).toBeVisible();
+    await closeLook(page);
+    await expect(task.getByTestId("ready-card")).toBeVisible();
   } finally {
     await callDaemon(daemon, "review.set_auto_keep", { on: false });
   }
@@ -341,10 +361,8 @@ test("a copy's changes open as a draft pull request whose checks show with its c
   await openGitProject(page, "ovra-review-pr-");
   await start(page, "Write the notes", "One agent");
   await allowWrites(page, 1, /Wants approval/);
-  const dock = page.getByTestId("centre-dock");
-  await expect(dock.getByTestId("review-decision")).toBeVisible();
-  await dock.getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: "Upload and open a pull request…" }).click();
+  const look = await lookAt(page);
+  await fromMore(page, look.getByTestId("review-decision"), "Upload and open a pull request…");
 
   const dialog = page.getByRole("dialog", { name: "Open pull request" });
   await expect(dialog.getByRole("list", { name: "Files in the pull request" })).toContainText("NOTES.md");
@@ -355,6 +373,7 @@ test("a copy's changes open as a draft pull request whose checks show with its c
   await dialog.getByRole("textbox", { name: "Title" }).fill("Add the notes");
   await dialog.getByRole("button", { name: "Create pull request" }).click();
   await expect(dialog).toBeHidden();
+  await closeLook(page);
 
   // The task says its check failed; its changes' summary in the side has the pull request and its checks.
   const task = page.getByRole("main", { name: "Task" });
@@ -461,21 +480,29 @@ test("a task in your folder: files that can run code and git hooks need a look b
   writeFileSync(join(dir, ".envrc"), "echo hi\n");
   writeFileSync(join(dir, ".mcp.json"), "{}\n");
   writeFileSync(join(dir, ".git/hooks/pre-commit"), "#!/bin/sh\n");
-  await expect(dock).toContainText("Look at 2 files first: they can run code or change agent rules.");
-  await dock.getByRole("button", { name: "Show changes" }).click();
-  const review = page.getByTestId("side").getByTestId("review-tab");
+  // The work waits at the end of the conversation; the Look window says what Keep waits for.
+  const look = await lookAt(page);
+  await expect(look).toContainText("Look at 2 files first: they can run code or change agent rules.");
+  await look.getByRole("button", { name: "Show changes" }).click();
+  const review = look.getByRole("tabpanel");
+  // Changes open on the first file; the summary of the changes has what Keep leaves alone.
+  await review.getByRole("button", { name: /^Summary/ }).click();
   await expect(review).toContainText(
     "Git's settings changed while this task ran: .git/hooks/pre-commit (added). Git hooks run programs when you commit or push",
   );
   await expect(review).toContainText("Keep and Discard don't touch them.");
-  await expect(dock).toContainText("These changes are already in your folder; Keep accepts them.");
-  // Keep waits until each of those files was on screen: the stream shows both, one under the other.
-  const keep = dock.getByRole("button", { name: /^Keep changes/ });
-  await expect(review).toContainText("echo hi");
-  await review.getByRole("heading", { name: ".mcp.json" }).scrollIntoViewIfNeeded();
+  await expect(look).toContainText("These changes are already in your folder; Keep accepts them.");
+  // Keep waits until each of those files was on screen.
+  const keep = look.getByRole("button", { name: /^Keep changes/ });
+  await expect(keep).toHaveAttribute("aria-disabled", "true");
+  for (const path of [".envrc", ".mcp.json"]) {
+    await review.locator(`button[title="${path}"]`).click();
+    await expect(review.getByRole("region", { name: path })).toBeVisible();
+  }
   await expect(keep).toHaveAttribute("aria-disabled", "false");
   await keep.click();
-  await expect(task.getByText(/^Kept\./)).toBeVisible();
+  await expect(look).toBeHidden();
+  await expect(task.getByTestId("ready-card")).toHaveCount(0);
   expect(existsSync(join(dir, ".envrc"))).toBe(true);
   expect(existsSync(join(dir, ".git/hooks/pre-commit"))).toBe(true);
 });
@@ -516,10 +543,13 @@ test("go back to a message: its file is gone and the message is back in the box;
   const write = dock.getByRole("group", { name: "Approval: Wants to change a file" });
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }), { goOn: true });
   await expect.poll(() => readIfThere(join(dir, "one.txt")), { intervals: [25] }).toBe("one.txt from the agent\n");
-  // Its changes wait for review: Ask for changes is the way to tell it more.
-  await dock.getByRole("button", { name: "Ask for changes" }).click();
-  await dock.getByRole("textbox", { name: "What should the agent change?" }).fill("Now write two");
-  await dock.getByRole("button", { name: "Send to the agent" }).click();
+  // Its changes wait to be looked at: Ask for changes there puts the person in the reply box to tell it more.
+  const look = await lookAt(page);
+  await look.getByRole("button", { name: "Ask for changes" }).click();
+  const field = task.getByRole("textbox", { name: "Message to Claude" });
+  await expect(field).toBeFocused();
+  await field.fill("Now write two");
+  await page.keyboard.press("Enter");
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }), { goOn: true });
   await expect.poll(() => readIfThere(join(dir, "two.txt")), { intervals: [25] }).toBe("two.txt from the agent\n");
 
@@ -551,8 +581,9 @@ test("go back to a message: its file is gone and the message is back in the box;
   expect(readIfThere(join(dir, "two.txt"))).toBe("two.txt from the agent\n");
   await expect(task.getByTestId("set-back-divider")).toBeHidden();
 
-  // The whole task, from its decision bar: Discard puts the folder back as it was, and Undo in More brings it back.
-  await discard(page, dock);
+  // The whole task, from the Look window: Discard puts the folder back as it was, and Undo in More brings it back.
+  await discard(page, (await lookAt(page)).getByTestId("review-decision"));
+  await closeLook(page);
   await expect
     .poll(() => [readIfThere(join(dir, "one.txt")), readIfThere(join(dir, "two.txt"))], { intervals: [25] })
     .toEqual([null, null]);
@@ -567,7 +598,7 @@ test("a folder task's part is undone in the editor, from the line above it", asy
   await row(page, "Checkpoint").click();
   const write = page.getByTestId("centre-dock").getByRole("group", { name: "Approval: Wants to change a file" });
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }), { goOn: true });
-  await expect(page.getByTestId("review-decision")).toBeVisible();
+  await expect(page.getByTestId("ready-card")).toBeVisible();
 
   const code = await openSide(page, { tab: "files", width: "full" });
   await code.getByRole("treeitem", { name: /one\.txt/ }).dblclick();
@@ -588,7 +619,7 @@ test("a long review diff draws the lines near the screen, keeps comments and cop
   await start(page, "Huge 1: a long review", "One agent");
   await allowWrites(page, 1, /Wants approval/);
   // Opened once the work waits for review, the side shows its changes; opened while it works, it keeps to Activity.
-  await expect(page.getByTestId("review-decision")).toBeVisible();
+  await expect(page.getByTestId("ready-card")).toBeVisible();
   await page.getByTestId("centre-side").click();
   const side = page.getByTestId("side");
   const diff = side.getByTestId("hunk-diff");

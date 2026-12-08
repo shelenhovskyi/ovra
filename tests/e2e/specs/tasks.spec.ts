@@ -209,15 +209,9 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   await clickWhenArmed(page, asks.getByRole("button", { name: "Allow once" }));
   await expect(asks).toHaveCount(0);
   await page.clock.fastForward(600);
-  // Then the task's field comes back, or the parts' decision bar, which stands alone once they are ready.
-  await expect(
-    task
-      .getByTestId("task-composer")
-      .or(task.getByTestId("review-keep"))
-      .or(task.getByTestId("review-show-changes"))
-      .first(),
-  ).toBeVisible();
-  // A part then waits for review: its own dock on Parts holds its decision bar.
+  // Then the task's field comes back, under the conversation that ends with the work to look at once it is ready.
+  await expect(task.getByTestId("task-composer")).toBeVisible();
+  // A part then waits for review: its own conversation on Parts ends with "Ready to look at".
   const row = (name: string) => side.getByTestId("part-row").filter({ has: page.getByText(name, { exact: true }) });
   const allAgents = async () => {
     const pick = side.getByTestId("part-pick");
@@ -227,7 +221,7 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   };
   await allAgents();
   await row("lint").click();
-  await expect(side.getByTestId("part-chat").getByRole("button", { name: /^Keep changes/ })).toBeVisible();
+  await expect(side.getByTestId("part-chat").getByTestId("ready-look")).toBeVisible();
   // Each part now waits for review instead, in words on its row; the title counts their task once.
   await expect(page).toHaveTitle("(1) Ovra");
   await allAgents();
