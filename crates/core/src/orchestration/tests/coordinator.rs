@@ -2532,6 +2532,53 @@ async fn a_task_gets_the_persons_earlier_words_as_data() {
 }
 
 #[tokio::test]
+async fn the_coordinators_show_line_opens_the_page_in_preview_and_never_shows_as_words() {
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent)
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "[Here is the first one.\nSHOW slides/variant-1.html] show it"}}),
+    )
+    .await;
+    let shown = loop {
+        if let Ok(Event::Orchestration(OrchestrationEvent::Show { project, target })) =
+            events.recv().await
+        {
+            break (project, target);
+        }
+    };
+    assert_eq!(
+        shown,
+        (
+            ProjectId("p1".into()),
+            ShowTarget::ProjectPage {
+                path: "slides/variant-1.html".into()
+            }
+        )
+    );
+    let said = next_line(&mut events).await.0;
+    assert!(
+        matches!(&said, Said::Reply { text, .. } if text == "Here is the first one."),
+        "{said:?}"
+    );
+    // Only a page of the project: anything else stays as words.
+    assert_eq!(
+        crate::orchestration::answer::show_line("SHOW ../secret.html\nSHOW notes.md").1,
+        None
+    );
+}
+
+#[tokio::test]
 async fn reactions_go_both_ways_and_a_yes_on_the_latest_answer_answers_it() {
     let agent = Arc::new(ScriptedAgent::new(say()));
     let core = Core::builder("test")

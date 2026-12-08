@@ -56,7 +56,7 @@ import SimulatorPanel from "../simulator/SimulatorPanel.svelte";
 import Preview from "../task/Preview.svelte";
 import ProjectPreview from "../task/ProjectPreview.svelte";
 import { taskPages } from "../task/pages";
-import { openInPreview, shownPage, shownServer } from "../task/preview-wish.svelte";
+import { openInPreview, shownPage, shownProjectPage, shownServer } from "../task/preview-wish.svelte";
 import { ownServers } from "../task/tabs";
 import AgentTerminalPane from "../terminal/AgentTerminalPane.svelte";
 import { agentTerminals } from "../terminal/agent-terminals.svelte";
@@ -393,7 +393,9 @@ $effect(() =>
   transport.onEvent((event) => {
     const open = workspace.project?.id ?? null;
     const patch =
-      shownServer(event, open, workspace.selected, workspace.side) ?? shownPage(event, open, task, workspace.side);
+      shownServer(event, open, workspace.selected, workspace.side) ??
+      shownPage(event, open, task, workspace.side) ??
+      shownProjectPage(event, open, workspace.selected);
     if (!patch?.open) return;
     quiet = true;
     set(patch);

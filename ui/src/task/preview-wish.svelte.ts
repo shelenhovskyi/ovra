@@ -131,3 +131,18 @@ export function shownPage(
   wish();
   return { open: true, tab: "preview", scope: "task", width: "side" };
 }
+
+/**
+ * What the Coordinator's `SHOW` of a project page does to the side: the person asked it to show the page, so while
+ * they look at the Coordinator conversation of that project, the side opens (or turns) to the project's Preview with
+ * the page; elsewhere nothing moves.
+ */
+export function shownProjectPage(event: CoreEvent, project: string | null, selected: Selected): Partial<Side> | null {
+  if (event.type !== "orchestration.show" || event.data.target.kind !== "project_page") return null;
+  const { path } = event.data.target;
+  if (event.data.project !== project || selected !== "coordinator" || !isPage(path)) return null;
+  pageWish.session = PROJECT;
+  pageWish.path = path;
+  pageWish.work_dir = null;
+  return { open: true, tab: "preview", scope: "project", width: "side" };
+}

@@ -646,15 +646,24 @@ async fn answered(
     let (answer, notes) = remembered(&answer);
     let (answer, lesson) = lesson(&answer);
     let (answer, reaction) = reacted(&answer);
+    let (answer, page) = show_line(&answer);
+    let shown = page.is_some();
     let (answer, changes) = super::plan::planned(&answer);
     let (answer, proposed) = super::setting::proposed(&answer);
     let (answer, steps) = next_steps(&answer);
     if let Some(emoji) = &reaction {
         coordinator::agent_reacts(core, project, reply_to, emoji);
     }
+    if let Some(path) = page {
+        core.emit(crate::protocol::orchestration::OrchestrationEvent::Show {
+            project: project.clone(),
+            target: crate::protocol::orchestration::ShowTarget::ProjectPage { path },
+        });
+    }
     // Only notes or plan changes, nothing to say: a short reply, never a task.
     let quiet_only = !notes.is_empty() || !changes.is_empty() || !proposed.is_empty();
-    let only_reaction = reaction.is_some() && proposed.is_empty() && answer.trim().is_empty();
+    let only_reaction =
+        (reaction.is_some() || shown) && proposed.is_empty() && answer.trim().is_empty();
     let answer = if quiet_only && !only_reaction && answer.trim().is_empty() {
         NOTED.to_owned()
     } else {
@@ -930,7 +939,7 @@ fn shown_partial(text: &str) -> Option<String> {
     for line in text.split_inclusive('\n') {
         let bare = line.trim().trim_matches('`');
         let last = !line.ends_with('\n') && !bare.is_empty();
-        let kept = [REMEMBER, REACT, "PLAN ", "DROP ", super::setting::SET]
+        let kept = [REMEMBER, REACT, SHOW, "PLAN ", "DROP ", super::setting::SET]
             .iter()
             .any(|w| bare.starts_with(w) || (last && w.starts_with(bare)));
         if kept {
@@ -1253,6 +1262,40 @@ fn reacted(answer: &str) -> (String, Option<String>) {
     }
     match emoji {
         Some(emoji) => (kept.join("\n").trim().to_owned(), Some(emoji)),
+        None => (answer.to_owned(), None),
+    }
+}
+
+/// The Coordinator's line that shows the person one of the project's pages
+/// in Preview beside its conversation: `SHOW slides/variant-1.html`.
+const SHOW: &str = "SHOW ";
+
+/// `answer` without its `SHOW` lines, and the page of the first one that
+/// names an `.html` file of the project; a line naming anything else stays.
+pub(super) fn show_line(answer: &str) -> (String, Option<String>) {
+    let mut page = None;
+    let mut kept = Vec::new();
+    let mut fenced = false;
+    for line in answer.lines() {
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+        }
+        let bare = line.trim().trim_matches('`');
+        let found = (!fenced)
+            .then(|| bare.strip_prefix(SHOW))
+            .flatten()
+            .map(|raw| raw.trim().trim_matches('`'))
+            .and_then(|raw| super::ide::shown_file(raw).ok())
+            .and_then(|path| crate::servers::page_path(&path).ok());
+        match found {
+            Some(found) => {
+                page.get_or_insert(found);
+            }
+            None => kept.push(line),
+        }
+    }
+    match page {
+        Some(page) => (kept.join("\n").trim().to_owned(), Some(page)),
         None => (answer.to_owned(), None),
     }
 }

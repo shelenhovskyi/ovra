@@ -6,6 +6,7 @@ import {
   PROJECT,
   previewWish,
   shownPage,
+  shownProjectPage,
   shownServer,
   takePage,
   takeWish,
@@ -83,4 +84,23 @@ it("opens an agent's page beside its task or a part of it once, and a person's p
   openInPreview(workspace, null, "docs/b.htm");
   expect(workspace.side.scope).toBe("project");
   expect(takePage(PROJECT)).toEqual({ path: "docs/b.htm", work_dir: null });
+});
+
+it("shows the Coordinator's page in the project's Preview while the person looks at its conversation", () => {
+  const page = (path = "slides/variant-1.html", project = "p1"): CoreEvent => ({
+    type: "orchestration.show",
+    data: { project, target: { kind: "project_page", path } },
+  });
+  expect(shownProjectPage(page(), "p1", "t1")).toBeNull();
+  expect(shownProjectPage(page(undefined, "p2"), "p1", "coordinator")).toBeNull();
+  expect(shownProjectPage(page("notes.md"), "p1", "coordinator")).toBeNull();
+  expect(takePage(PROJECT)).toBeNull();
+  // Asked for in words, so an open side turns to it too.
+  expect(shownProjectPage(page(), "p1", "coordinator")).toEqual({
+    open: true,
+    tab: "preview",
+    scope: "project",
+    width: "side",
+  });
+  expect(takePage(PROJECT)).toEqual({ path: "slides/variant-1.html", work_dir: null });
 });
