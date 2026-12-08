@@ -26,9 +26,24 @@ let {
 let from = $state(quote.from ?? "");
 // svelte-ignore state_referenced_locally
 let text = $state(quote.text);
+// All the words at once when they fit: a line a row, up to the height above the pill.
+// svelte-ignore state_referenced_locally
+const rows = Math.min(Math.max(quote.text.split("\n").length, 8), 40);
+/** The words open from their first line, with the caret there. */
+function fromTop(node: HTMLTextAreaElement): void {
+  requestAnimationFrame(() => {
+    node.setSelectionRange(0, 0);
+    node.scrollTop = 0;
+  });
+}
 </script>
 
-<div class="quote-edit" style:left="{Math.max(8, Math.min(left, window.innerWidth - 448))}px" style:bottom="{bottom}px">
+<div
+  class="quote-edit"
+  style:left="{Math.max(8, Math.min(left, window.innerWidth - 568))}px"
+  style:bottom="{bottom}px"
+  style:--edit-bottom="{bottom}px"
+>
   <Popover label="Quote" {onclose}>
     <form
       class="body"
@@ -43,7 +58,7 @@ let text = $state(quote.text);
       </label>
       <label>
         <span>Words</span>
-        <textarea class="field" bind:value={text} rows="8" autocorrect="off"></textarea>
+        <textarea class="field" bind:value={text} {rows} autocorrect="off" {@attach fromTop}></textarea>
       </label>
       <div class="row">
         <button type="button" class="btn quiet" title="Send these words as yours, not as a quote" onclick={onunquote}
@@ -59,7 +74,7 @@ let text = $state(quote.text);
   .quote-edit {
     position: fixed;
     z-index: 22;
-    width: min(440px, calc(100vw - 16px));
+    width: min(560px, calc(100vw - 16px));
   }
   .body {
     display: flex;
@@ -78,7 +93,8 @@ let text = $state(quote.text);
   }
   textarea {
     resize: vertical;
-    max-height: 50vh;
+    /* The form's other rows take about 140px. */
+    max-height: calc(100vh - var(--edit-bottom) - 160px);
   }
   .row {
     display: flex;

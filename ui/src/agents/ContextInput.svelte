@@ -462,6 +462,14 @@ $effect(() => {
 });
 
 /** The pill under the pointer, shown large above the field. */
+/** The words in the peek, and whether they run past its height. */
+let peekWords = $state<HTMLSpanElement>();
+let peekCut = $state(false);
+$effect(() => {
+  const words = peekWords;
+  void peek?.words;
+  peekCut = words !== undefined && words.scrollHeight > words.clientHeight + 1;
+});
 let peek = $state<{
   label: string;
   title: string;
@@ -1095,12 +1103,15 @@ function choose(option: Row): void {
     class="ctx-peek"
     class:image={peek.thumb !== undefined}
     data-testid="context-peek"
+    class:long={peek.words !== undefined}
     style:left="{peek.left}px"
     style:bottom="{peek.bottom}px"
+    style:--peek-left="{peek.left}px"
+    style:--peek-bottom="{peek.bottom}px"
   >
     {#if peek.thumb}<img src={peek.thumb} alt="" />{/if}
     <span>{peek.title}</span>
-    {#if peek.words}<span class="words">{peek.words}</span>{/if}
+    {#if peek.words}<span class="words" class:cut={peekCut} bind:this={peekWords}>{peek.words}</span>{/if}
   </div>
 {/if}
 {#if listing && groupOpen}
@@ -1321,14 +1332,21 @@ function choose(option: Row): void {
     overflow-wrap: anywhere;
   }
   /* A quote's words, as many lines as fit a glance. */
+  /* Words get the reading width and the height above the pill; what still
+     does not fit fades out, and a press on the pill opens them all. */
+  .ctx-peek.long {
+    max-width: min(560px, calc(100vw - var(--peek-left) - var(--sp-2)));
+    max-height: calc(100vh - var(--peek-bottom) - var(--sp-3));
+  }
   .ctx-peek .words {
-    display: -webkit-box;
-    -webkit-line-clamp: 8;
-    line-clamp: 8;
-    -webkit-box-orient: vertical;
+    flex: 0 1 auto;
+    min-height: 0;
     overflow: hidden;
     color: var(--text);
     white-space: pre-wrap;
+  }
+  .ctx-peek .words.cut {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 3em), transparent);
   }
   .ctx-peek.image {
     width: 260px;
