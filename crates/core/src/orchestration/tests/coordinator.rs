@@ -2385,6 +2385,58 @@ async fn a_task_starts_at_a_stricter_access_level_the_person_named_never_a_loose
 }
 
 #[tokio::test]
+async fn a_model_the_person_asked_for_in_words_runs_the_task() {
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(ScriptedAgent::new(say())))
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    let mut started = async |text: &str| {
+        ok(
+            &core,
+            json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}}),
+        )
+        .await;
+        next_line(&mut events).await;
+        let (said, _) = next_line(&mut events).await;
+        let Said::Started { session, .. } = said else {
+            panic!("{text}: {said:?}")
+        };
+        core.sessions()
+            .find(&session, |s| {
+                let info = s.info();
+                (info.model, info.pick.map(|p| p.by))
+            })
+            .unwrap_or_else(|e| panic!("{e}"))
+    };
+    // The fake answers with the word in brackets: `START_TASK <model>`.
+    assert_eq!(
+        started("[START_TASK fable] Fix the login, use Fable").await,
+        (
+            Some(AgentModel::Fable),
+            Some(crate::protocol::levels::LevelBy::Person)
+        )
+    );
+    // No model named: the pace's own lead, Opus in Standard.
+    assert_eq!(
+        started("[START_TASK] Fix the logout").await,
+        (
+            Some(AgentModel::Opus),
+            Some(crate::protocol::levels::LevelBy::Coordinator)
+        )
+    );
+}
+
+#[tokio::test]
 async fn a_task_gets_what_the_conversation_settled_as_the_coordinators_data() {
     let wt = Arc::new(MemoryWorktrees::default());
     wt.put(ROOT, "a.rs", "one\n");

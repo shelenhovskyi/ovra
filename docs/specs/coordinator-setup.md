@@ -164,6 +164,10 @@ plan has no Fable (`agents/no_fable.rs`) moves to Opus at the same effort
 and context, with a note, and tries the turn again at once; from then until
 Ovra starts again the project's Ultra reads as Max, so new tasks start on
 Opus. Where the person turned usage credits on, Fable runs on them.
+Outside Ultra a task runs on Fable only when the person asks: Fable picked
+by Start, or asked for in words, which the Coordinator passes on as
+`START_TASK fable`; the whole task, parts included, then runs on it. The
+Coordinator never chooses Fable itself (owner, 2026-12-08).
 
 Every Claude session of a task also gets `--fallback-model` one step down
 (Fable to Opus, Opus or the account's default to Sonnet, Sonnet to Haiku) for an

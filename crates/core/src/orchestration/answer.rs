@@ -7,7 +7,7 @@
 use super::{board, coordinator, lead, results, tasks};
 use crate::Core;
 use crate::agents::now_ms;
-use crate::protocol::agents::{AgentKind, AgentStatus, MessageFrom, SessionId};
+use crate::protocol::agents::{AgentKind, AgentModel, AgentStatus, MessageFrom, SessionId};
 use crate::protocol::audit::AuditEvent;
 use crate::protocol::context::ContextItem;
 use crate::protocol::coordinator::{Decides, Entry, MemoryKind, QuestionAnswer, Said};
@@ -425,6 +425,7 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
         Err(NoAnswer {
             why,
             level,
+            model,
             brief: Brief { said, brief },
             steps,
         }) => {
@@ -439,6 +440,7 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
                 account,
                 ..
             } = how;
+            let levels = asked_levels(levels, model);
             let with = tasks::Split {
                 agent,
                 levels,
@@ -591,6 +593,8 @@ enum Answer {
 struct NoAnswer {
     why: String,
     level: Option<AccessLevel>,
+    /// The model the person's message asked for (`START_TASK fable`).
+    model: Option<AgentModel>,
     /// What the task needs from the conversation before this message, in
     /// the Coordinator's words, and its sentence for the person ([`brief`]).
     brief: Brief,
@@ -604,6 +608,7 @@ impl From<String> for NoAnswer {
         Self {
             why,
             level: None,
+            model: None,
             brief: Brief::default(),
             steps: Vec::new(),
         }
@@ -740,6 +745,7 @@ async fn answered(
         None => Err(NoAnswer {
             why: "the Coordinator chose a task for it".into(),
             level: asked_level(&answer, text),
+            model: asked_model(&answer),
             brief: brief(&answer),
             steps,
         }),
@@ -804,11 +810,45 @@ const LEVEL_NAMES: [(AccessLevel, &str, &str); 6] = [
 /// name it as a word ("with Work alone"). [`kept_level`] decides whether
 /// it holds.
 fn asked_level(answer: &str, text: &str) -> Option<AccessLevel> {
-    let first = answer.trim().lines().next()?.trim().trim_matches('`');
-    let word = first.strip_prefix(START)?.trim();
-    let (level, _, name) = LEVEL_NAMES.iter().find(|(_, w, _)| *w == word)?;
+    let (level, _, name) =
+        start_words(answer)?.find_map(|word| LEVEL_NAMES.iter().find(|(_, w, _)| *w == word))?;
     let own = text.split("\n\n<ovra-note>").next().unwrap_or_default();
     names(own, name).then_some(*level)
+}
+
+/// The words after `START_TASK` on the answer's first line.
+fn start_words(answer: &str) -> Option<std::str::SplitWhitespace<'_>> {
+    let first = answer.trim().lines().next()?.trim().trim_matches('`');
+    Some(first.strip_prefix(START)?.split_whitespace())
+}
+
+/// The model `START_TASK <model>` names: the Coordinator writes one only
+/// when the person's message asks for that model, in any language
+/// ("use Fable"). Nothing else gives a task Fable outside the Ultra pace
+/// (owner, 2026-12-08).
+fn asked_model(answer: &str) -> Option<AgentModel> {
+    use AgentModel::{Fable, Haiku, Opus, Sonnet};
+    start_words(answer)?.find_map(|word| {
+        [Fable, Opus, Sonnet, Haiku]
+            .into_iter()
+            .find(|m| m.alias() == word)
+    })
+}
+
+/// The task's levels with the model the person asked for in words: it
+/// holds for the whole task, parts included, as a model picked by Start.
+fn asked_levels(levels: TaskLevels, model: Option<AgentModel>) -> TaskLevels {
+    match model {
+        Some(model) => TaskLevels {
+            fixed: Level {
+                model: Some(model),
+                ..levels.fixed
+            },
+            from_settings: false,
+            ..levels
+        },
+        None => levels,
+    }
 }
 
 /// The level a task starts at when the person's words named `level`: it
@@ -1963,9 +2003,9 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        AccessLevel, Label, MAX_BRIEF, MAX_SAID, NEXT_STEP, answer_labels, asked_level, brief,
-        lesson, names, next_steps, parsed, pass_label, remembered, resume_labels, say_label,
-        shown_partial, too_short,
+        AccessLevel, AgentModel, Label, Level, MAX_BRIEF, MAX_SAID, NEXT_STEP, TaskLevels,
+        answer_labels, asked_level, asked_levels, asked_model, brief, lesson, names, next_steps,
+        parsed, pass_label, remembered, resume_labels, say_label, shown_partial, too_short,
     };
     use crate::protocol::coordinator::MemoryKind;
 
@@ -2172,6 +2212,41 @@ mod tests {
             Some(AccessLevel::Auto)
         );
         assert!(!names("the autosave", "Auto"));
+        // With a model after it, in either order.
+        assert_eq!(
+            asked_level("START_TASK fable work_alone", text),
+            Some(AccessLevel::WorkAlone)
+        );
+    }
+
+    #[test]
+    fn a_model_the_person_asked_for_holds_for_the_whole_task() {
+        assert_eq!(
+            asked_model("START_TASK fable\nA task."),
+            Some(AgentModel::Fable)
+        );
+        assert_eq!(
+            asked_model("START_TASK work_alone sonnet"),
+            Some(AgentModel::Sonnet)
+        );
+        assert_eq!(asked_model("START_TASK work_alone"), None);
+        assert_eq!(asked_model("START_TASK\nUse fable here."), None);
+        let settings = TaskLevels {
+            fixed: Level {
+                effort: Some(crate::protocol::levels::AgentEffort::High),
+                ..Level::default()
+            },
+            from_settings: true,
+            cap: None,
+        };
+        let asked = asked_levels(settings, Some(AgentModel::Fable));
+        let (level, pick) = asked.first();
+        assert_eq!(level.model, Some(AgentModel::Fable));
+        assert_eq!(
+            pick.map(|p| p.by),
+            Some(crate::protocol::levels::LevelBy::Person)
+        );
+        assert_eq!(asked_levels(settings, None), settings);
     }
 
     #[test]
