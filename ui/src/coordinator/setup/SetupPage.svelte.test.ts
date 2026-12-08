@@ -90,7 +90,7 @@ it("opens from the first item of More in place of the conversation, and goes bac
     "Team",
   ]);
   expect(menu("setup-pace")).toBe("Standard");
-  expect(menu("setup-computer")).toBe("3");
+  expect(menu("setup-computer")).toBe("Auto");
   const steps = target.querySelector("[data-testid=setup-steps]");
   expect([...(steps?.querySelectorAll("label") ?? [])].map((l) => l.textContent)).toEqual([
     "Plans the work",
@@ -135,7 +135,7 @@ it("sets the project's pace and the computer's share; a number of the person's o
   expect(core.sent("team.set_pace")[0]?.params).toEqual({ project: "p1", pace: "max" });
   expect(menu("setup-pace")).toBe("Fast");
   expect(page()?.textContent).toContain("Uses your plan about 3× faster");
-  expect(await pick("setup-computer", "2")).toEqual(["2", "3", "6", "5"]);
+  expect(await pick("setup-computer", "2")).toEqual(["2", "Auto", "Up to 8", "5"]);
   expect(core.sent("team.set_computer")[0]?.params).toEqual({ computer: "light" });
 });
 
@@ -144,7 +144,7 @@ it("shows the number of agents at once only once Custom is picked", async () => 
   await show(core);
   setupPage.open = true;
   await settle();
-  expect(menu("setup-computer")).toBe("3");
+  expect(menu("setup-computer")).toBe("Auto");
   expect(target.querySelector("[data-testid=agent-limit]")).toBeNull();
   await pick("setup-computer", "Your own number…");
   expect(menu("setup-computer")).toBe("Your own number…");

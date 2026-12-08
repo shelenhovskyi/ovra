@@ -20,9 +20,11 @@ and ADR 0006 (Claude through the user's `claude` CLI).
   coordinator cannot.
 
 A task is one coordinator and its workers. Limits per task: at most
-`max_workers` running workers (default 3) and an optional budget in
-millionths of a dollar across all its sessions; `spawn_agent` fails with a
-clear message past either.
+`max_workers` running workers (default 3; outside Lite and Economy the
+project's limit where that is more, and a worker past it waits queued,
+`coordinator-setup.md` §4-5) and an optional budget in millionths of a
+dollar across all its sessions; `spawn_agent` fails with a clear message
+past the budget.
 
 Across the whole project at most 3 agents work at once by default (owner
 decision of 2026-11-25, ORCH-3): direct sessions and workers of every task.

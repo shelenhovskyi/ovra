@@ -174,6 +174,16 @@ async fn start_task(core: &Core, max_workers: u32) -> Task {
     }
 }
 
+/// The project's pace (`team.set_pace`): Lite holds a task to its places,
+/// so a part past them is refused instead of waiting queued.
+async fn set_pace(f: &Fx, pace: &str) {
+    ok(
+        &f.core,
+        json!({"method": "team.set_pace", "params": {"project": "p1", "pace": pace}}),
+    )
+    .await;
+}
+
 /// Waits until `session` reaches `want`.
 async fn until(rx: &mut broadcast::Receiver<Event>, session: &str, want: AgentStatus) {
     loop {
@@ -395,6 +405,7 @@ async fn a_coordinator_is_refused_any_tool_but_reading_and_ovras_own() {
 #[tokio::test]
 async fn workers_start_in_their_own_worktrees_within_the_limit() {
     let f = fx(say()).await;
+    set_pace(&f, "lite").await;
     start_task(&f.core, 1).await;
     let boss = caller("s1", ToolRole::Coordinator);
     let worker = f
@@ -522,6 +533,7 @@ async fn ovra_tools_are_decided_by_role_without_asking() {
         },
     ]];
     let f = fx(turns).await;
+    set_pace(&f, "lite").await;
     let mut rx = f.core.subscribe();
     start_task(&f.core, 1).await;
     until(&mut rx, "s1", AgentStatus::Idle).await;
@@ -585,7 +597,10 @@ async fn ovra_tools_are_decided_by_role_without_asking() {
     let denied = crate::orchestration::decide(&f.core, &sid("s1"), "spawn_agent", &json!({}));
     assert_eq!(
         denied.message.as_deref(),
-        Some("the task already runs 1 workers, its limit; wait for one to finish or stop one")
+        Some(
+            "the task already runs 1 workers, the most its pace allows; wait for one to \
+             finish or stop one"
+        )
     );
     // Workers and coordinators may show files inside their project only.
     let show = |session: &str, path: serde_json::Value| {
@@ -1684,6 +1699,7 @@ async fn messages_to_agents_say_who_wrote_them() {
 #[tokio::test]
 async fn a_worker_waiting_for_review_frees_its_place() {
     let f = fx(say()).await;
+    set_pace(&f, "lite").await;
     let mut rx = f.core.subscribe();
     start_task(&f.core, 1).await;
     let boss = caller("s1", ToolRole::Coordinator);
@@ -1829,6 +1845,11 @@ async fn a_worker_that_could_not_start_is_listed_with_its_task_and_why() {
 #[tokio::test]
 async fn a_task_holds_at_most_five_times_its_limit_of_unsettled_workers() {
     let f = fx(say()).await;
+    ok(
+        &f.core,
+        json!({"method": "agents.set_limit", "params": {"limit": 1}}),
+    )
+    .await;
     let mut rx = f.core.subscribe();
     start_task(&f.core, 1).await;
     let boss = caller("s1", ToolRole::Coordinator);
@@ -1853,7 +1874,8 @@ async fn a_task_holds_at_most_five_times_its_limit_of_unsettled_workers() {
         refused.err().map(|e| e.message),
         Some(
             "the task holds 5 workers with work the person has not kept or discarded, \
-             the most it may (5 times its limit of 1); finish with the workers it has"
+             the most it may (5 times its limit of 1); give the rest to a worker it has \
+             with send_message and go on"
                 .to_owned()
         )
     );
@@ -3551,6 +3573,26 @@ async fn the_person_sets_how_many_agents_work_at_once() {
     let set = json!({"method": "agents.set_limit", "params": {"limit": 3}});
     ok(&f.core, set).await;
     assert_eq!(saved(&f.core), None);
+}
+
+#[tokio::test]
+async fn a_part_past_the_places_waits_queued_instead_of_being_refused() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    let set = json!({"method": "agents.set_limit", "params": {"limit": 1}});
+    ok(&f.core, set).await;
+    // The task's own limit of one does not hold it at the Standard pace:
+    // the lead starts every part, Ovra runs them as places free.
+    start_task(&f.core, 1).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let first = f.core.spawn_agent(&boss, "one", "x", false).await;
+    let first = first.unwrap_or_else(|e| panic!("{e}")).session;
+    let second = f.core.spawn_agent(&boss, "two", "x", false).await;
+    let second = second.unwrap_or_else(|e| panic!("{e}")).session;
+    assert_eq!(status(&f.core, &second), AgentStatus::Queued);
+    until(&mut rx, &first.0, AgentStatus::Idle).await;
+    assert!(f.core.stop_agent(&boss, &first).is_ok());
+    until(&mut rx, &second.0, AgentStatus::Idle).await;
 }
 
 #[tokio::test]

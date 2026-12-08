@@ -134,7 +134,8 @@ goes forward again. Over an open file they walk the places in your files.
 - **No sandbox** in a task's header means its commands run as you, without
   Ovra's sandbox. [Access levels and the sandbox](safety.md) says where the
   sandbox works and how to turn it on.
-- **Queued**: only so many agents run at once. The Coordinator's setup page
+- **Queued**: as many agents run at once as your computer fits; the rest
+  start by themselves as places free. The Coordinator's setup page
   (More > Set up the Coordinator…) sets how much of the computer they use.
 - **Waits for your plan**: your Claude plan's usage limit was reached. The
   task goes on by itself when it resets.

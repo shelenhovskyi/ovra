@@ -7,7 +7,7 @@ use std::sync::{Mutex, PoisonError};
 
 use ovra_core::no_prompts::PROMPT_PROGRAMS;
 use ovra_core::protocol::resources::{SystemLoad, Usage};
-use ovra_core::services::{Prompting, ResourceMonitor, ResourceSample};
+use ovra_core::services::{Machine, Prompting, ResourceMonitor, ResourceSample};
 use sysinfo::{MemoryRefreshKind, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 /// Samples with one `System` kept between calls: CPU use is measured
@@ -99,6 +99,17 @@ impl ResourceMonitor for SysResources {
         // Nobody typed anything into it, so there is nothing to save: a
         // kill, so that one that ignores a polite signal ends too.
         process.kill()
+    }
+
+    fn machine(&self) -> Option<Machine> {
+        let cpus = std::thread::available_parallelism().ok()?.get();
+        let mut system = self.system.lock().unwrap_or_else(PoisonError::into_inner);
+        system.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
+        let memory_total_bytes = system.total_memory();
+        (memory_total_bytes > 0).then(|| Machine {
+            cpus: u32::try_from(cpus).unwrap_or(u32::MAX),
+            memory_total_bytes,
+        })
     }
 }
 
@@ -213,6 +224,12 @@ mod tests {
             cpu,
             prompt: None,
         }
+    }
+
+    #[test]
+    fn the_machine_has_cores_and_memory() {
+        let machine = SysResources::new().machine().expect("a size");
+        assert!(machine.cpus >= 1 && machine.memory_total_bytes > 0);
     }
 
     #[test]

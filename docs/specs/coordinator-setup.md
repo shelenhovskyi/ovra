@@ -148,7 +148,7 @@ Sonnet below them and Ultra on Fable above them (owner, 2026-12-07).
 
 |                          | Lite                                                             | Economy                              | Standard                   | Max                           | Ultra                          |
 | ------------------------ | ---------------------------------------------------------------- | ------------------------------------ | -------------------------- | ----------------------------- | ------------------------------ |
-| Parts at once, per task  | 1                                                                | at most 2                            | the task's limit           | up to Computer's limit        | up to Computer's limit         |
+| Parts at once, per task  | 1                                                                | at most 2                            | up to Computer's limit     | up to Computer's limit        | up to Computer's limit         |
 | Lead, when no one set it | Sonnet, medium                                                   | Opus, medium                         | Opus, the account's effort | Opus, high                    | Fable, high                    |
 | Parts' model             | capped at Sonnet, medium                                         | capped at Opus, medium               | as the lead asks           | at least Opus and high effort | at least Fable and high effort |
 | Claude's own subagents   | Haiku (`CLAUDE_CODE_SUBAGENT_MODEL`)                             | Haiku                                | Claude's default           | Claude's default              | Claude's default               |
@@ -189,9 +189,20 @@ One setting for the computer, not per project (`AgentSettings.computer`).
 
 |                      | Light            | Balanced (default) | Most of it       |
 | -------------------- | ---------------- | ------------------ | ---------------- |
-| Agents at once       | 2                | 3                  | 6                |
+| Agents at once       | 2                | fits, 3 to 8       | fits, 6 to 8     |
 | Waits below free RAM | 25 % (ends 30 %) | 10 % (ends 15 %)   | 7 % (ends 10 %)  |
 | Waits at CPU (30 s)  | 60 % (ends 45 %) | 90 % (ends 75 %)   | 95 % (ends 85 %) |
+
+"Fits" (owner, 2026-12-08: three was too few): Balanced gives each agent
+two cores and 4 GiB, Most of it one core and 2 GiB, whichever runs out
+first, read once from the computer (`ResourceMonitor::machine`); a
+computer whose size Ovra cannot read gets the lower number. Past a task's
+places a part is not refused but waits queued and starts when a place and
+the memory and CPU below allow; only Lite and Economy refuse a part past
+theirs. The lead starts every part its plan can run in parallel, runs parts
+that share one simulator, device or full build one after another, and asks
+the person for more at once with `request_settings_change` (`agent_limit`)
+when that would help.
 
 The 1 GiB floor of `agent-resources.md` stays. A person who set another
 "Agents at once" number sees **Custom** with the number; More settings has

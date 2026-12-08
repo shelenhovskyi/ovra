@@ -99,26 +99,36 @@ pub(crate) fn fable_refused(core: &Core) {
         .store(true, Ordering::Relaxed);
 }
 
-/// How many parts of one task may work at once: the task's own limit,
-/// one in Lite, at most two in Economy, up to the project's (the
-/// Computer's) in Max and Ultra.
+/// How many parts of one task may work at once: one in Lite, at most two
+/// in Economy, otherwise as many as the project's limit (the Computer's,
+/// or the person's number), and the task's own limit where that is more.
 pub(super) fn parts_at_once(pace: Pace, task_limit: u32, project_limit: usize) -> u32 {
     match pace {
         Pace::Lite => task_limit.min(1),
         Pace::Economy => task_limit.min(2),
-        Pace::Standard => task_limit,
-        Pace::Max | Pace::Ultra => task_limit.max(u32::try_from(project_limit).unwrap_or(u32::MAX)),
+        Pace::Standard | Pace::Max | Pace::Ultra => {
+            task_limit.max(u32::try_from(project_limit).unwrap_or(u32::MAX))
+        }
     }
 }
 
-/// [`parts_at_once`] for the task `entry` now. Takes the orchestration
-/// lock ([`super::slots::limit`]): never call it under that lock.
-pub(super) fn task_parts(core: &Core, entry: &super::tasks::Entry) -> u32 {
-    parts_at_once(
-        of(core, &entry.project),
-        entry.limits.max_workers,
-        super::slots::limit(core),
-    )
+/// A task's places for parts: how many work at once, and whether a part
+/// past them is refused (Lite and Economy hold the task to them) or waits
+/// queued and starts when a place and the computer's memory and CPU allow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Places {
+    pub(crate) at_once: u32,
+    pub(crate) held: bool,
+}
+
+/// [`Places`] for the task `entry` now. Takes the orchestration lock
+/// ([`super::slots::limit`]): never call it under that lock.
+pub(super) fn task_parts(core: &Core, entry: &super::tasks::Entry) -> Places {
+    let pace = of(core, &entry.project);
+    Places {
+        at_once: parts_at_once(pace, entry.limits.max_workers, super::slots::limit(core)),
+        held: matches!(pace, Pace::Lite | Pace::Economy),
+    }
 }
 
 /// The lead's level: what the person, Settings or a template chose stays;
@@ -321,7 +331,8 @@ mod tests {
         assert_eq!(parts_at_once(Pace::Lite, 3, 3), 1);
         assert_eq!(parts_at_once(Pace::Economy, 3, 3), 2);
         assert_eq!(parts_at_once(Pace::Economy, 1, 3), 1);
-        assert_eq!(parts_at_once(Pace::Standard, 3, 6), 3);
+        assert_eq!(parts_at_once(Pace::Standard, 3, 6), 6);
+        assert_eq!(parts_at_once(Pace::Standard, 3, 2), 3);
         assert_eq!(parts_at_once(Pace::Max, 3, 6), 6);
         assert_eq!(parts_at_once(Pace::Max, 5, 2), 5);
         assert_eq!(parts_at_once(Pace::Ultra, 3, 6), 6);

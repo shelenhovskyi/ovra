@@ -2503,6 +2503,19 @@ pub trait ResourceMonitor: Send + Sync + Debug {
     /// `name` (a pid may have been reused); whether it did. Only for a
     /// [`Prompting`] process of an agent's own tree.
     fn stop(&self, root: u32, pid: u32, name: &str) -> bool;
+    /// The computer's size, which does not change while Ovra runs; `None`
+    /// where it cannot be read, and Ovra then counts on a small one.
+    fn machine(&self) -> Option<Machine> {
+        None
+    }
+}
+
+/// How big the computer is: what decides how many agents fit at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Machine {
+    /// Logical cores.
+    pub cpus: u32,
+    pub memory_total_bytes: u64,
 }
 
 /// The append-only audit log (`docs/specs/security.md`; stored by

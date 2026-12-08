@@ -458,14 +458,6 @@ fn checks_started(f: &Fx) -> usize {
         .unwrap_or_default()
 }
 
-async fn set_pace(f: &Fx, pace: &str) {
-    ok(
-        &f.core,
-        json!({"method": "team.set_pace", "params": {"project": "p1", "pace": pace}}),
-    )
-    .await;
-}
-
 #[tokio::test]
 async fn max_checks_before_keep_on_opus_when_the_project_names_no_checker() {
     let f = fx(vec![vec![Step::Say("No problems found.")]]).await;

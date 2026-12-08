@@ -26,8 +26,8 @@ export const PACE: readonly Choice<Pace>[] = [
 /** "Agents at once" (the core's computer share), named by the number. */
 export const COMPUTER: readonly Choice<Computer>[] = [
   ["light", "2", "Light on the computer; they wait while it is busy."],
-  ["balanced", "3", "They wait when memory or CPU runs short."],
-  ["most", "6", "Most of the computer; they wait only when it nearly runs out."],
+  ["balanced", "Auto", "As many as this computer fits; they wait when memory or CPU runs short."],
+  ["most", "Up to 8", "Most of the computer; they wait only when it nearly runs out."],
 ];
 
 export const DOES: readonly Choice<Does>[] = [

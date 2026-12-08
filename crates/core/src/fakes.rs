@@ -2415,9 +2415,19 @@ pub struct FakeResources {
     asked: Mutex<Vec<Vec<u32>>>,
     prompting: Mutex<BTreeMap<u32, Vec<crate::services::Prompting>>>,
     stopped: Mutex<Vec<(u32, u32, String)>>,
+    machine: Mutex<Option<crate::services::Machine>>,
 }
 
 impl FakeResources {
+    /// A computer with `cpus` cores and `gib` GiB of memory; set it before
+    /// Ovra first reads it, which it keeps.
+    pub fn set_machine(&self, cpus: u32, gib: u64) {
+        *lock(&self.machine) = Some(crate::services::Machine {
+            cpus,
+            memory_total_bytes: gib << 30,
+        });
+    }
+
     /// A machine with `total` bytes of memory, `available` of them free,
     /// and its CPU `cpu_percent` busy.
     pub fn set_system(&self, total: u64, available: u64, cpu_percent: u32) {
@@ -2483,6 +2493,10 @@ impl crate::services::ResourceMonitor for FakeResources {
             lock(&self.stopped).push((root, pid, name.to_owned()));
         }
         stopped
+    }
+
+    fn machine(&self) -> Option<crate::services::Machine> {
+        *lock(&self.machine)
     }
 }
 

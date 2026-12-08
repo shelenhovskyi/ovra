@@ -15,17 +15,31 @@ use crate::protocol::projects::ProjectId;
 use crate::protocol::team::Computer;
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::resources;
-use crate::services::ToolRole;
+use crate::services::{Machine, ToolRole};
 
 /// Agents that may work at once in one project at each Computer level
 /// (`docs/specs/coordinator-setup.md` §5), unless the person chose another
-/// number, from [`MIN_LIMIT`] to [`MAX_LIMIT`].
-pub(crate) fn default_limit(computer: Computer) -> u32 {
+/// number, from [`MIN_LIMIT`] to [`MAX_LIMIT`]: Light two; Balanced as
+/// many as the computer fits with two cores and 4 GiB each, at least
+/// three; Most of it one core and 2 GiB each, at least six. A computer
+/// whose size is unknown counts as a small one.
+pub(crate) fn default_limit(computer: Computer, machine: Option<Machine>) -> u32 {
+    let fits = |cpus_each: u32, gib_each: u64| {
+        machine.map_or(0, |m| {
+            let by_memory = m.memory_total_bytes / (gib_each << 30);
+            (m.cpus / cpus_each).min(u32::try_from(by_memory).unwrap_or(u32::MAX))
+        })
+    };
     match computer {
         Computer::Light => 2,
-        Computer::Balanced => 3,
-        Computer::Most => 6,
+        Computer::Balanced => fits(2, 4).clamp(3, MAX_LIMIT),
+        Computer::Most => fits(1, 2).clamp(6, MAX_LIMIT),
     }
+}
+
+/// [`default_limit`] on this computer.
+fn default_here(core: &Core, computer: Computer) -> u32 {
+    default_limit(computer, resources::machine(core))
 }
 pub(crate) const MIN_LIMIT: u32 = 1;
 /// Each agent is a `claude` process with its own worktree, using the
@@ -42,20 +56,20 @@ pub(crate) fn limit(core: &Core) -> usize {
     let as_usize = |n: u32| usize::try_from(n).unwrap_or(1);
     // A failed read gives the default this once and is tried again.
     let Ok(settings) = core.project_store().agent_settings() else {
-        return as_usize(default_limit(Computer::default()));
+        return as_usize(default_here(core, Computer::default()));
     };
     // The person's own number wins over the Computer level's.
     let chosen = settings
         .max_working
         .filter(|n| (MIN_LIMIT..=MAX_LIMIT).contains(n))
-        .unwrap_or_else(|| default_limit(settings.computer));
+        .unwrap_or_else(|| default_here(core, settings.computer));
     // A `set_limit` that ran meanwhile wins over what was read before it.
     *state.lock().limit.get_or_insert(as_usize(chosen))
 }
 
 /// The limit and its range, as `agents.limit` answers.
 pub(crate) fn view(core: &Core) -> AgentLimit {
-    let default = default_limit(computer(core));
+    let default = default_here(core, computer(core));
     AgentLimit {
         limit: u32::try_from(limit(core)).unwrap_or(default),
         default,
@@ -107,10 +121,11 @@ pub(crate) fn set_limit(core: &Core, limit: u32) -> Result<AgentLimit, ProtocolE
     {
         // Saved and cached under one lock, so the store and the cap agree
         // when two changes come at once.
+        let machine = resources::machine(core);
         let state = core.orchestration_state();
         let mut guard = state.lock();
         crate::agents::change_settings(store, |s| {
-            s.max_working = (limit != default_limit(s.computer)).then_some(limit);
+            s.max_working = (limit != default_limit(s.computer, machine)).then_some(limit);
             Ok(())
         })?;
         guard.limit = usize::try_from(limit).ok();
@@ -419,4 +434,33 @@ fn start(core: &Core, project: &ProjectId, most: usize) -> usize {
         started += 1;
     }
     started
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn machine(cpus: u32, gib: u64) -> Option<Machine> {
+        Some(Machine {
+            cpus,
+            memory_total_bytes: gib << 30,
+        })
+    }
+
+    #[test]
+    fn the_default_fits_the_computer() {
+        use Computer::{Balanced, Light, Most};
+        // Unknown or small: as before.
+        assert_eq!(default_limit(Balanced, None), 3);
+        assert_eq!(default_limit(Balanced, machine(4, 8)), 3);
+        assert_eq!(default_limit(Most, None), 6);
+        // Two cores and 4 GiB each, the fewer of the two.
+        assert_eq!(default_limit(Balanced, machine(8, 16)), 4);
+        assert_eq!(default_limit(Balanced, machine(12, 36)), 6);
+        assert_eq!(default_limit(Balanced, machine(16, 16)), 4);
+        // Never past the most anyone may set.
+        assert_eq!(default_limit(Balanced, machine(32, 128)), MAX_LIMIT);
+        assert_eq!(default_limit(Most, machine(12, 36)), MAX_LIMIT);
+        assert_eq!(default_limit(Light, machine(32, 128)), 2);
+    }
 }

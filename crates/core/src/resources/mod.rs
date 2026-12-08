@@ -15,7 +15,7 @@ use crate::protocol::agents::SessionMode;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::resources::{Pressure, ResourcesEvent, SessionResources, SystemLoad, Usage};
 use crate::protocol::team::Computer;
-use crate::services::ResourceMonitor;
+use crate::services::{Machine, ResourceMonitor};
 
 /// Time between samples.
 pub(crate) const INTERVAL: Duration = Duration::from_secs(2);
@@ -34,6 +34,8 @@ pub(crate) struct Resources {
     state: Mutex<State>,
     /// Takes the next sample now instead of at the next interval.
     now: Arc<tokio::sync::Notify>,
+    /// The computer's size, read once.
+    machine: std::sync::OnceLock<Option<Machine>>,
 }
 
 #[derive(Debug, Default)]
@@ -59,8 +61,18 @@ impl Resources {
             monitor,
             state: Mutex::default(),
             now: Arc::default(),
+            machine: std::sync::OnceLock::new(),
         }
     }
+}
+
+/// The computer's size, read once; `None` without a monitor or where it
+/// cannot be read.
+pub(crate) fn machine(core: &Core) -> Option<Machine> {
+    let resources = core.resources();
+    *resources
+        .machine
+        .get_or_init(|| resources.monitor.as_ref().and_then(|m| m.machine()))
 }
 
 /// Whether queued workers must wait although a place may be free: memory

@@ -1146,15 +1146,17 @@ pub(super) fn settled(
 }
 
 /// Why `entry` may not start another worker now, if it may not. `asked` is
-/// [`asked_for_review`] of the current state; `max` how many of its parts
-/// may work at once ([`super::pace::task_parts`]).
+/// [`asked_for_review`] of the current state; `places` how many of its
+/// parts may work at once ([`super::pace::task_parts`]). Past them a
+/// worker waits queued, unless the pace holds the task to them.
 pub(super) fn spawn_blocked(
     core: &Core,
     entry: &Entry,
     asked: &[SessionId],
     settled: &[SessionId],
-    max: u32,
+    places: super::pace::Places,
 ) -> Option<String> {
+    let max = places.at_once;
     let ended = |id: &SessionId| {
         core.sessions()
             .find(id, |s| s.status().is_ended())
@@ -1184,7 +1186,7 @@ pub(super) fn spawn_blocked(
         return Some(format!(
             "the task holds {unsettled} workers with work the person has not kept or \
              discarded, the most it may ({SPAWNS_PER_PLACE} times its limit of {max}); \
-             finish with the workers it has"
+             give the rest to a worker it has with send_message and go on"
         ));
     }
     // A worker that asked for review and waits idle for the person does no
@@ -1202,9 +1204,10 @@ pub(super) fn spawn_blocked(
         .filter(|w| !ended(&w.session) && !waiting(&w.session))
         .count()
         + entry.starting.len();
-    if running >= usize::try_from(max).unwrap_or(usize::MAX) {
+    if places.held && running >= usize::try_from(max).unwrap_or(usize::MAX) {
         return Some(format!(
-            "the task already runs {max} workers, its limit; wait for one to finish or stop one"
+            "the task already runs {max} workers, the most its pace allows; wait for one \
+             to finish or stop one"
         ));
     }
     if let Some(budget) = entry.limits.budget_micro_usd {
@@ -1297,7 +1300,13 @@ pub(super) async fn spawn(
             super::pace::of(core, &entry.project),
             super::pace::task_parts(core, &entry),
         ),
-        Err(_) => (Default::default(), 0),
+        Err(_) => (
+            Default::default(),
+            super::pace::Places {
+                at_once: 0,
+                held: true,
+            },
+        ),
     };
     if let Some(worker) = failed_setup(core, coordinator, &name) {
         if let Some(launching) = prepare::retry(core, &worker.session, skip_setup)? {
