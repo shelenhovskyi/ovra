@@ -319,7 +319,54 @@ async fn at_auto_the_lead_keeps_its_parts_work_without_the_persons_words() {
         json!({"method": "review.undo_keep", "params": {"id": "r1"}}),
     )
     .await;
-    assert!(refused(settle(&f, "s2", Settle::Keep).await).starts_with("Forbidden"));
+    insta::assert_snapshot!(refused(settle(&f, "s2", Settle::Keep).await), @"Forbidden: w: its work was ready only after the person's latest words; ask them about it");
+}
+
+#[tokio::test]
+async fn stopping_an_idle_part_keeps_the_persons_words_good_for_it() {
+    let f = fx(say()).await;
+    ready(&f).await;
+    lead_hears(&f, "keep w", MessageFrom::Person).await;
+    let mut rx = f.core.subscribe();
+    let lead = caller("s1", ToolRole::Coordinator);
+    assert!(f.core.stop_agent(&lead, &sid("s2")).is_ok());
+    until(&mut rx, "s2", AgentStatus::Stopped).await;
+
+    let items = settle(&f, "s2", Settle::Keep)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(items[0].state, ReviewState::Approved);
+}
+
+#[tokio::test]
+async fn work_asked_for_review_mid_turn_is_ready_only_when_the_turn_ends() {
+    // The part's second turn runs until it is interrupted.
+    let part = vec![vec![Step::Say("done")], vec![Step::Partial("more")]];
+    let agent = ScriptedAgent::new(say()).for_role(ToolRole::Worker, part);
+    let f = fx_of(agent, None).await;
+    let copy = ready(&f).await;
+    lead_hears(&f, "keep w", MessageFrom::Person).await;
+    assert!(settle(&f, "s2", Settle::Keep).await.is_ok());
+
+    let mut rx = f.core.subscribe();
+    let note = vec![("go on".to_owned(), MessageFrom::Ovra)];
+    let sent = crate::agents::send(&f.core.agents_ctx(), sid("s2"), note);
+    assert!(sent.is_ok(), "{sent:?}");
+    until(&mut rx, "s2", AgentStatus::Working).await;
+    f.wt.put(&copy, "c.rs", "new\n");
+    let asked = f
+        .core
+        .request_review(&caller("s2", ToolRole::Worker), None, "more")
+        .await;
+    assert!(asked.is_ok(), "{asked:?}");
+    lead_hears(&f, "keep w again", MessageFrom::Person).await;
+    // Changed after the person's words, in the same turn.
+    f.wt.put(&copy, "c.rs", "newer\n");
+    let interrupt = json!({"method": "agents.interrupt", "params": {"session": "s2"}});
+    ok(&f.core, interrupt).await;
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+
+    insta::assert_snapshot!(refused(settle(&f, "s2", Settle::Keep).await), @"Forbidden: w: its work was ready only after the person's latest words; ask them about it");
 }
 
 #[tokio::test]

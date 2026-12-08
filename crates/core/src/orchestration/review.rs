@@ -346,14 +346,27 @@ fn workspace_in(core: &Core, session: &SessionId, linked: Option<ProjectId>, wor
     orchestration.save(&state);
 }
 
+/// `session` is at work (starting, working or waiting for an approval):
+/// what it changes makes its items ready anew when it stops.
+pub(super) fn turn_started(core: &Core, session: &SessionId) {
+    let orchestration = core.orchestration_state();
+    orchestration.lock().turned.insert(session.clone());
+}
+
 /// `session`'s turn, or the session itself, ended: its open items wait for
-/// the person from now (`ReviewItem::ready_ms`).
+/// the person from now (`ReviewItem::ready_ms`). An item already ready
+/// that no turn touched since stays as ready as it was: stopping an idle
+/// part changes nothing the person's words were about.
 pub(super) fn waits_from_now(core: &Core, session: &SessionId) {
     let orchestration = core.orchestration_state();
     let mut state = orchestration.lock();
     let mut any = false;
+    let turned = state.turned.remove(session);
     let mine = |r: &&mut Entry| &r.session == session && live(r.state);
     for entry in state.reviews.iter_mut().filter(mine) {
+        if entry.ready_ms.is_some() && !turned {
+            continue;
+        }
         ready_now(entry);
         any = true;
     }
@@ -776,7 +789,6 @@ async fn in_hand(core: &Core, id: &ReviewId) -> Result<ReviewItem> {
     // settle it (`super::settle`).
     let entry = update(core, id, |e| {
         e.manual = true;
-        e.ready_tick = super::settle::tick();
         e.ready_tick = super::settle::tick();
     })?;
     item(core, &entry).await

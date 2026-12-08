@@ -137,6 +137,9 @@ struct State {
     reviews_made: u64,
     /// Sessions that hold their project open while they run.
     holds: BTreeSet<SessionId>,
+    /// Sessions at work since their items were last made ready
+    /// ([`review::waits_from_now`]); not saved.
+    turned: BTreeSet<SessionId>,
     /// Workers whose worktree is watched while they run ([`watch`]).
     watches: BTreeSet<SessionId>,
     /// Each task's board ([`board`]).
@@ -421,6 +424,9 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
     }
     if status.is_ended() {
         lead::take_asked(core, session);
+    }
+    if *status != AgentStatus::Idle && !status.is_ended() {
+        review::turn_started(core, session);
     }
     if *status == AgentStatus::Idle || status.is_ended() {
         review::waits_from_now(core, session);

@@ -185,7 +185,7 @@ expression: tools
     "_meta": {
       "anthropic/alwaysLoad": true
     },
-    "description": "Put work up for the person's review. A worker calls it for its own work; the coordinator may call it for a worker with agent_id. The person keeps or discards it; the coordinator may do so with settle_review only when the person's own words ask for it.",
+    "description": "Put work up for the person's review. A worker calls it for its own work; the coordinator may call it for a worker with agent_id. The person keeps or discards it; the coordinator may do so with settle_review when Ovra lets it.",
     "group": "board",
     "inputSchema": {
       "additionalProperties": false,
@@ -209,7 +209,7 @@ expression: tools
     "name": "request_review"
   },
   {
-    "description": "Keep or discard your workers' work in review because the person's own words in this conversation ask for it, as their Keep or Discard would, with its Undo. Ovra refuses unless the person (not you, a worker or Ovra, and not from their phone) wrote here after each named worker's work was ready and those words settled nothing that way yet: one message of theirs settles the workers one keep call and one discard call name. Work with protected files or git settings, and for keep files the project changed too that do not merge, stays the person's. When refused, ask the person.",
+    "description": "Keep or discard your workers' work in review, as the person's Keep or Discard would, with its Undo. At Auto and above, for you and the named workers, you may settle work the person did not take in hand yourself. Otherwise Ovra refuses unless the person (not you, a worker or Ovra, and not from their phone) wrote here after each named worker's work was ready and those words settled nothing that way yet: one message of theirs settles the workers one keep call and one discard call name. The person's words are their yes to protected files. Git settings, and for keep files the project changed too that do not merge, can stay the person's. When refused, ask the person.",
     "group": "lead",
     "inputSchema": {
       "additionalProperties": false,
