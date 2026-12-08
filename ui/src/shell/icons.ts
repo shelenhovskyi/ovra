@@ -68,6 +68,13 @@ export const ICONS = {
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
   /** arrow-up: send */
   send: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  /** arrow-up: commits going to the remote */
+  upload: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  /** arrow-down: commits coming from the remote */
+  download: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+  /** pencil: changes not committed */
+  edited:
+    '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
   /** minus */
   minus: '<path d="M5 12h14"/>',
   /** check */

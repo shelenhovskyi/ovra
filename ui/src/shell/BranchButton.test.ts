@@ -1,8 +1,10 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FakeGitCore, repo } from "../git/fake-git";
-import type { Project } from "../lib/protocol";
+import { agentSessions } from "../agents/sessions.svelte";
+import { changed, FakeGitCore, repo } from "../git/fake-git";
+import type { Project, ReviewItem } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
+import { closeContextMenu, contextMenu } from "../menu/context-menu.svelte";
 import BranchHarness from "./BranchHarness.svelte";
 import { Workspace } from "./workspace.svelte";
 
@@ -33,6 +35,62 @@ async function settled(): Promise<void> {
 }
 
 describe("BranchButton", () => {
+  it("counts what is not done yet beside the branch, zeros left out, and each opens its place", async () => {
+    const core = new FakeGitCore();
+    core.status = repo({
+      upstream: "origin/main",
+      ahead: 4,
+      files: [changed("a.ts"), changed("b.ts"), changed("c.ts")],
+    });
+    const { workspace } = setup(core);
+    const count = (id: string) => document.querySelector<HTMLButtonElement>(`[data-testid=top-${id}]`);
+    await vi.waitFor(() => expect(count("changes")?.textContent).toBe("3"));
+    expect(count("changes")?.dataset.tip).toBe("3 changes not committed");
+    expect(count("ahead")?.textContent).toBe("4");
+    expect(count("ahead")?.dataset.tip).toBe("4 commits not uploaded");
+    expect(count("copies")).toBeNull();
+    count("ahead")?.click();
+    expect(workspace.sidebar).toBe("git");
+    expect(workspace.place.sheet).toEqual({ kind: "code" });
+
+    // A task with changes in its own copy: one press opens it.
+    const item = (session: string, files: number) =>
+      ({
+        id: `r-${session}`,
+        project: "p1",
+        session,
+        mode: "isolated",
+        state: "open",
+        files: Array.from({ length: files }, (_, i) => ({ path: `f${i}`, by: "agent" })),
+        not_copied: [],
+      }) as unknown as ReviewItem;
+    agentSessions(core).reviews.set("s1", item("s1", 5));
+    flushSync();
+    expect(count("copies")?.textContent).toBe("1");
+    expect(count("copies")?.dataset.tip).toBe("1 task has changes in its own copy");
+    count("copies")?.click();
+    expect(workspace.selected).toBe("s1");
+    // Two tasks: a menu of them; a task's parts count as their task.
+    const sessions = agentSessions(core);
+    sessions.roles.set("w1", { kind: "worker", coordinator: "lead" } as never);
+    sessions.roles.set("w2", { kind: "worker", coordinator: "lead" } as never);
+    sessions.reviews.set("w1", item("w1", 2));
+    sessions.reviews.set("w2", item("w2", 1));
+    flushSync();
+    expect(count("copies")?.textContent).toBe("2");
+    count("copies")?.click();
+    const labels = (contextMenu.open?.entries ?? []).flatMap((e) => (e && e !== "separator" ? [e.label] : []));
+    closeContextMenu(false);
+    expect(labels.map((l) => l.split(" · ")[1])).toEqual(["5 files", "3 files"]);
+    for (const id of ["s1", "w1", "w2"]) sessions.reviews.delete(id);
+
+    // Nothing left: no counts.
+    core.status = repo({ upstream: "origin/main" });
+    core.changedFiles();
+    await vi.waitFor(() => expect(count("changes")).toBeNull());
+    expect(count("ahead")).toBeNull();
+  });
+
   it("shows the project's branch and follows a switch made anywhere", async () => {
     const { core } = setup();
     await vi.waitFor(() => expect(button()?.textContent).toBe("main"));
