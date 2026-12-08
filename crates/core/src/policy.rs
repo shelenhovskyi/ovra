@@ -229,7 +229,7 @@ pub(crate) fn handle(core: &Core, request: PolicyRequest) -> Result<Response, Pr
     let store = core.project_store();
     match request {
         PolicyRequest::Get { project } => Ok(Response::Policy(PolicyResponse::Policy(
-            access::shown(store.policy(&project)?, core.level_cap()),
+            access::shown(store.policy(&project)?, access::Here::of(core)),
         ))),
         PolicyRequest::Set {
             project,
@@ -257,7 +257,10 @@ pub(crate) fn handle(core: &Core, request: PolicyRequest) -> Result<Response, Pr
                 ));
             }
             // Without a level from here on: the switches say it.
-            let kept = access::still_suggested(access::kept(policy, &stored)?, &stored);
+            let kept = access::still_suggested(
+                access::kept(policy, &stored, access::Here::of(core))?,
+                &stored,
+            );
             let policy = dated(kept, &stored);
             store.set_policy(&project, &policy)?;
             let event = AuditEvent::PolicyChanged {
@@ -273,7 +276,7 @@ pub(crate) fn handle(core: &Core, request: PolicyRequest) -> Result<Response, Pr
             core.emit(PolicyEvent::Changed { project });
             Ok(Response::Policy(PolicyResponse::Policy(access::shown(
                 policy,
-                core.level_cap(),
+                access::Here::of(core),
             ))))
         }
     }

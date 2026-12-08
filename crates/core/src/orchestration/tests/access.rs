@@ -99,7 +99,7 @@ async fn a_coordinator_job_and_every_part_it_starts_take_the_projects_full_acces
     for name in ["a", "b"] {
         assert!(f.core.spawn_agent(&boss, name, "x", false).await.is_ok());
     }
-    let full = Some(AccessLevel::FullAccess);
+    let full = Some(AccessLevel::Auto);
     assert_eq!(
         levels(&f.core).await,
         [
@@ -148,7 +148,8 @@ async fn a_job_started_before_full_access_keeps_its_level_until_the_person_raise
     let set = json!({"method": "agents.set_access", "params": {
         "session": "s3", "level": "full_access"}});
     ok(&f.core, set).await;
-    let full = Some(AccessLevel::FullAccess);
+    // Full access, as an older client names it, is Auto.
+    let full = Some(AccessLevel::Auto);
     assert!(levels(&f.core).await.iter().all(|(_, l)| *l == full));
 }
 

@@ -777,12 +777,11 @@ fn brief(answer: &str) -> Brief {
 }
 
 /// The access levels by the names the person sees (`ui/src/access/words.ts`).
-const LEVEL_NAMES: [(AccessLevel, &str, &str); 6] = [
+const LEVEL_NAMES: [(AccessLevel, &str, &str); 5] = [
     (AccessLevel::AskFirst, "ask_first", "Ask first"),
     (AccessLevel::EditFiles, "edit_files", "Edit files"),
     (AccessLevel::WorkAlone, "work_alone", "Work alone"),
     (AccessLevel::Auto, "auto", "Auto"),
-    (AccessLevel::FullAccess, "full_access", "Full access"),
     (AccessLevel::Bypass, "bypass", "Bypass"),
 ];
 

@@ -81,7 +81,9 @@ async fn decided_in(
     assert_eq!(told, listed);
     // Without one the task takes the project's level as it starts.
     if level.is_some() {
-        assert_eq!(json!(listed), json!(level));
+        // Full access, as older clients name it, is Auto.
+        let named: Option<AccessLevel> = serde_json::from_value(json!(level)).ok();
+        assert_eq!(listed, named);
     } else {
         assert!(listed.is_some());
     }
@@ -267,7 +269,7 @@ async fn a_remote_machine_runs_auto_and_above_it_only_with_its_switch() {
     let spec = super::lock_started(&agent, 0);
     assert_eq!((spec.outside_sandbox, spec.auto_mode), (true, true));
     assert_eq!(levels_given(&core).await.last(), Some(&AccessLevel::Auto));
-    for level in ["full_access", "bypass"] {
+    for level in ["bypass"] {
         let mut begin = start("x");
         begin["params"]["access"] = json!(level);
         assert_eq!(code(&core, begin).await, ErrorCode::BadRequest, "{level}");
@@ -766,10 +768,10 @@ async fn at_full_access_the_box_says_ovras_reason_not_the_agents() {
         Decision::Allow
     );
     insta::assert_snapshot!(said.join("\n"), @r#"
-    TMP=$(mktemp -d); unzip -q /Users/me/Downloads/a.zip -d "$TMP/a": This names /Users/me/Downloads, which your folder rule keeps Read only. Full access keeps folder rules; change it in Settings > Access > Folders.
-    git push origin main: A push asks every time, even with Full access: others see it.
-    gh pr list: gh, hub and glab ask every time, even with Full access: they act with your login.
-    cd .. && ls: A command that leaves the task's folder first asks every time, even with Full access: Ovra cannot tell which files it then names.
+    TMP=$(mktemp -d); unzip -q /Users/me/Downloads/a.zip -d "$TMP/a": This names /Users/me/Downloads, which your folder rule keeps Read only. Auto keeps folder rules; change it in Settings > Access > Folders.
+    git push origin main: A push asks every time, even at Auto: others see it.
+    gh pr list: gh, hub and glab ask every time, even at Auto: they act with your login.
+    cd .. && ls: A command that leaves the task's folder first asks every time, even at Auto: Ovra cannot tell which files it then names.
     "#);
 }
 
@@ -857,7 +859,7 @@ async fn at_full_access_an_mcp_tool_is_allowed_for_good_and_a_reading_one_runs()
         text(request.always_prefix.clone()),
         request.always_needs_saved_answers,
         request.reason.clone().map(|r| r.text).unwrap_or_default(),
-    ), @"mcp__xcode__DeviceInteractionStartSession / mcp__xcode / saved answers needed: false / Full access asks about a tool Ovra does not know.");
+    ), @"mcp__xcode__DeviceInteractionStartSession / mcp__xcode / saved answers needed: false / Auto asks about a tool Ovra does not know.");
     let always = json!({"method": "permissions.answer",
         "params": {"id": request.id.0, "decision": "allow", "always": true, "prefix": true}});
     ok(&core, always).await;

@@ -14,14 +14,14 @@ pub(crate) const BYPASS_RULE: &str = "bypass";
 /// The rule of a call Claude's auto mode classifier decides (ADR 0032).
 pub(crate) const CLASSIFIER_RULE: &str = "auto mode";
 
-/// The level of the project's new tasks.
+/// The level of the project's new tasks. `full_access` without `auto`, as
+/// Full access was stored, is Auto: it read as Auto (ADR 0032, 2026-12-07)
+/// and is no longer a level of its own.
 pub(crate) fn level(policy: &Policy) -> AccessLevel {
     if policy.full_access && policy.bypass {
         AccessLevel::Bypass
-    } else if policy.full_access && policy.auto {
-        AccessLevel::Auto
     } else if policy.full_access {
-        AccessLevel::FullAccess
+        AccessLevel::Auto
     } else {
         AccessLevel::from_switches(policy.quiet, policy.ask_commands)
     }
@@ -29,7 +29,7 @@ pub(crate) fn level(policy: &Policy) -> AccessLevel {
 
 /// Whether a Claude task's agent at `level` is decided as at Auto, by
 /// Claude's own auto mode (ADR 0032, "Edit files, Work alone and Full
-/// access read as Auto"): Full access always, and Edit files and Work alone
+/// access read as Auto"): Auto itself, and Edit files and Work alone
 /// where no sandbox holds the agent (`unsandboxed`). Their own rules read
 /// a command's text: anything they do not know asks, which is why plain
 /// reads (`git log --format=…`) and the person's own tools kept asking.
@@ -37,7 +37,7 @@ pub(crate) fn level(policy: &Policy) -> AccessLevel {
 /// rules: the sandbox contains what they let run.
 pub(crate) fn reads_as_auto(level: AccessLevel, unsandboxed: bool) -> bool {
     match level {
-        AccessLevel::Auto | AccessLevel::FullAccess => true,
+        AccessLevel::Auto => true,
         AccessLevel::EditFiles | AccessLevel::WorkAlone => unsandboxed,
         AccessLevel::AskFirst | AccessLevel::Bypass => false,
     }
@@ -61,7 +61,7 @@ pub(crate) fn check(core: Option<&crate::Core>, level: AccessLevel) -> Result<()
     if level > cap(core) {
         return Err(ProtocolError::new(
             ErrorCode::BadRequest,
-            "full access and bypass are given on a remote machine only with its Bypass switch",
+            "bypass is given on a remote machine only with its Bypass switch",
         ));
     }
     Ok(())
@@ -83,23 +83,60 @@ pub(crate) fn for_task(mut policy: Policy, level: Option<AccessLevel>) -> Policy
     policy
 }
 
-/// The levels a task may be given, from the strictest.
-const LEVELS: [AccessLevel; 6] = [
+/// The levels a task may be given, from the strictest: Ask first, Auto
+/// and Bypass, like Claude's own modes; Edit files and Work alone only
+/// where a sandbox holds the agents ([`Here::sandboxed`]).
+const LEVELS: [AccessLevel; 5] = [
     AccessLevel::AskFirst,
     AccessLevel::EditFiles,
     AccessLevel::WorkAlone,
     AccessLevel::Auto,
-    AccessLevel::FullAccess,
     AccessLevel::Bypass,
 ];
 
-/// `policy` as clients see it: with the level it means and the levels
-/// this core gives, up to `cap` ([`crate::Core::level_cap`]).
-pub(super) fn shown(mut policy: Policy, cap: AccessLevel) -> Policy {
+/// What this machine gives, for what clients are shown.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Here {
+    /// The highest level ([`crate::Core::level_cap`]).
+    pub(crate) cap: AccessLevel,
+    /// A sandbox holds the agents: Edit files and Work alone keep rules of
+    /// their own. Where none does they read as Auto
+    /// (`agents::no_working_sandbox`), so they are not offered
+    /// and show as Auto.
+    pub(crate) sandboxed: bool,
+}
+
+impl Here {
+    pub(crate) fn of(core: &crate::Core) -> Self {
+        Self {
+            cap: core.level_cap(),
+            sandboxed: !crate::agents::no_working_sandbox(core),
+        }
+    }
+
+    /// `level` as it runs here, and as the person sees it.
+    fn as_run(self, level: AccessLevel) -> AccessLevel {
+        let level = if reads_as_auto(level, !self.sandboxed) {
+            AccessLevel::Auto
+        } else {
+            level
+        };
+        level.min(self.cap)
+    }
+}
+
+/// `policy` as clients see it: with the level it means here and the
+/// levels this core gives ([`Here`]).
+pub(super) fn shown(mut policy: Policy, here: Here) -> Policy {
     // A level the machine's switch no longer gives shows as what new
     // tasks get instead.
-    policy.new_tasks = Some(level(&policy).min(cap));
-    policy.levels = LEVELS.iter().copied().filter(|l| *l <= cap).collect();
+    policy.new_tasks = Some(here.as_run(level(&policy)));
+    policy.levels = LEVELS
+        .iter()
+        .copied()
+        .filter(|l| *l <= here.cap)
+        .filter(|l| here.sandboxed || !matches!(l, AccessLevel::EditFiles | AccessLevel::WorkAlone))
+        .collect();
     policy
 }
 
@@ -152,7 +189,7 @@ pub(super) fn still_suggested(mut policy: Policy, stored: &Policy) -> Policy {
 /// from the stored one sets the two switches. One that does not is what
 /// the client read, not a choice: the switches it sent hold, so a client
 /// from before levels that sends back what it got changes what it meant to.
-pub(super) fn kept(asked: Policy, stored: &Policy) -> Result<Policy, ProtocolError> {
+pub(super) fn kept(asked: Policy, stored: &Policy, here: Here) -> Result<Policy, ProtocolError> {
     let bad = |why: &str| Err(ProtocolError::new(ErrorCode::BadRequest, why));
     let mut policy = plain(asked.clone());
     // Commands without a sandbox come only with the level opt-in: one
@@ -168,7 +205,9 @@ pub(super) fn kept(asked: Policy, stored: &Policy) -> Result<Policy, ProtocolErr
     let Some(wanted) = asked.new_tasks else {
         return Ok(policy);
     };
-    if wanted == level(stored) {
+    // As shown: Edit files that shows as Auto stays Edit files when Auto
+    // comes back, so a sandbox turned on later finds the stricter level.
+    if wanted == level(stored) || wanted == here.as_run(level(stored)) {
         policy.full_access = stored.full_access;
         policy.bypass = stored.bypass;
         policy.auto = stored.auto;

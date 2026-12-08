@@ -883,7 +883,6 @@ async fn the_coordinator_acts_only_where_a_task_would_run_as_auto() {
     // (mode, sandbox, project level, message level, phone, acts)
     let cases = [
         ("test", None, Auto, None, false, true),
-        ("test", None, FullAccess, None, false, true),
         ("test", None, Bypass, None, false, true),
         ("test", None, AskFirst, None, false, false),
         // The message's own level wins.

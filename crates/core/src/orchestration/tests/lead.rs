@@ -812,10 +812,7 @@ async fn the_coordinator_goes_on_with_each_task_at_its_own_level() {
         .iter()
         .map(|l| core.sessions().find(l, |s| s.info().access).ok().flatten())
         .collect();
-    assert_eq!(
-        levels,
-        [Some(AccessLevel::Bypass), Some(AccessLevel::FullAccess)]
-    );
+    assert_eq!(levels, [Some(AccessLevel::Bypass), Some(AccessLevel::Auto)]);
 }
 
 #[tokio::test(start_paused = true)]

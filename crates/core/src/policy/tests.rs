@@ -564,7 +564,10 @@ async fn the_person_sets_a_projects_policy_and_bad_rules_are_refused() {
         Some(Response::Policy(PolicyResponse::Policy(
             super::access::shown(
                 super::access::suggested(None, false),
-                crate::protocol::policy::AccessLevel::Bypass
+                super::access::Here {
+                    cap: crate::protocol::policy::AccessLevel::Bypass,
+                    sandboxed: true,
+                }
             )
         )))
     );

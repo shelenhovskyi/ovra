@@ -121,20 +121,18 @@ impl Asks {
     /// asks every time: no "Always allow" is offered for it.
     pub(crate) fn reason(&self) -> String {
         match self {
-            Self::Key => "Keys and passwords ask every time, even with Full access: an agent \
+            Self::Key => "Keys and passwords ask every time, even at Auto: an agent \
                  could send them anywhere."
                 .to_owned(),
-            Self::Push => {
-                "A push asks every time, even with Full access: others see it.".to_owned()
-            }
-            Self::Forge => "gh, hub and glab ask every time, even with Full access: they act \
+            Self::Push => "A push asks every time, even at Auto: others see it.".to_owned(),
+            Self::Forge => "gh, hub and glab ask every time, even at Auto: they act \
                  with your login."
                 .to_owned(),
-            Self::CleansIgnored => "git clean -x asks every time, even with Full access: it \
+            Self::CleansIgnored => "git clean -x asks every time, even at Auto: it \
                  would delete the other tasks' copies in .ovra-copies."
                 .to_owned(),
             Self::Settings => "Ovra's rules and data and the agent's settings ask every time, \
-                 even with Full access: a change there could stop these questions."
+                 even at Auto: a change there could stop these questions."
                 .to_owned(),
             Self::Folder { folder, read_only } => {
                 let level = if *read_only {
@@ -143,19 +141,19 @@ impl Asks {
                     "Read, ask before writing"
                 };
                 format!(
-                    "This names {folder}, which your folder rule keeps {level}. Full access keeps \
+                    "This names {folder}, which your folder rule keeps {level}. Auto keeps \
                      folder rules; change it in Settings > Access > Folders."
                 )
             }
             Self::LeavesFolder => "A command that leaves the task's folder first asks every \
-                 time, even with Full access: Ovra cannot tell which files it then names."
+                 time, even at Auto: Ovra cannot tell which files it then names."
                 .to_owned(),
             Self::PerlOpens => "Perl that may run a file name as a command or write to it asks \
-                 every time, even with Full access: Ovra cannot tell which."
+                 every time, even at Auto: Ovra cannot tell which."
                 .to_owned(),
-            Self::Unknown => "Full access asks about a tool Ovra does not know.".to_owned(),
+            Self::Unknown => "Auto asks about a tool Ovra does not know.".to_owned(),
             Self::Unchecked => "This tool's input is too large for Ovra to check for keys, so \
-                 it asks every time, even with Full access."
+                 it asks every time, even at Auto."
                 .to_owned(),
             Self::ShellStartup => "Your shell's startup files ask every time, even with Full \
                  access: every command starts through them."

@@ -1627,7 +1627,7 @@ fn check_settings(changes: &[SettingsChange]) -> Result<()> {
         match change {
             SettingsChange::NewTasksAccess { level } if level.outside_sandbox() => {
                 return Err(bad(
-                    "Auto, Full access and Bypass for new tasks are set in Settings only; ask for the task's own level",
+                    "Auto and Bypass for new tasks are set in Settings only; ask for the task's own level",
                 ));
             }
             SettingsChange::Rule { rule } => {

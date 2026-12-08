@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use serde_json::json;
 
-use super::{kept, plain, shown};
+use super::{Here, plain, shown};
 use crate::Core;
 use crate::fakes::{MemoryAudit, MemoryProjects};
 use crate::protocol::agents::{SandboxNetwork, SandboxReport, SessionMode};
@@ -19,8 +19,18 @@ const LEVELS: [AccessLevel; 4] = [
     AccessLevel::AskFirst,
     AccessLevel::EditFiles,
     AccessLevel::WorkAlone,
-    AccessLevel::FullAccess,
+    AccessLevel::Auto,
 ];
+
+/// The person's own computer with a sandbox that holds agents.
+const HERE: Here = Here {
+    cap: AccessLevel::Bypass,
+    sandboxed: true,
+};
+
+fn kept(asked: Policy, stored: &Policy) -> Result<Policy, crate::protocol::ProtocolError> {
+    super::kept(asked, stored, HERE)
+}
 const SWITCHES: [(bool, bool); 4] = [(false, false), (false, true), (true, true), (true, false)];
 
 fn switched((quiet, ask_commands): (bool, bool), new_tasks: Option<AccessLevel>) -> Policy {
@@ -55,11 +65,11 @@ fn levels_and_switches_name_each_other() {
     AskFirst: Some((false, false))
     EditFiles: Some((true, true))
     WorkAlone: Some((true, false))
-    FullAccess: None
+    Auto: None
     ");
     assert_eq!(
         serde_json::to_value(LEVELS).unwrap_or_default(),
-        json!(["ask_first", "edit_files", "work_alone", "full_access"])
+        json!(["ask_first", "edit_files", "work_alone", "auto"])
     );
 }
 
@@ -81,12 +91,12 @@ fn a_level_only_ever_becomes_switches_the_same_request_could_send() {
                 // Never kept, so nothing that decides can see one.
                 assert_eq!(policy.new_tasks, None);
                 let pair = (policy.quiet, policy.ask_commands);
-                // Full access is Work alone's switches plus its own mark.
+                // Auto is Work alone's switches plus its own marks.
                 let wanted = level.switches().unwrap_or((true, false));
                 assert!(pair == sent || pair == wanted);
                 assert_eq!(
                     policy.full_access,
-                    level == AccessLevel::FullAccess && level != before
+                    level == AccessLevel::Auto && level != before
                 );
             }
         }
@@ -94,39 +104,39 @@ fn a_level_only_ever_becomes_switches_the_same_request_could_send() {
 }
 
 #[test]
-fn a_new_level_sets_the_switches_and_full_access_its_own_mark() {
+fn a_new_level_sets_the_switches_and_auto_its_own_mark() {
     let mut lines = Vec::new();
     for stored in SWITCHES {
         for level in LEVELS {
             // The switches as the client read them, with another level.
-            let kept = kept(switched(stored, Some(level)), &switched(stored, None));
-            let kept = match kept {
+            let got = kept(switched(stored, Some(level)), &switched(stored, None));
+            let got = match got {
                 Ok(p) => format!(
                     "quiet {}, ask_commands {}, full {}",
                     p.quiet, p.ask_commands, p.full_access
                 ),
                 Err(e) => format!("{:?}", e.code),
             };
-            lines.push(format!("{stored:?} + {level:?} -> {kept}"));
+            lines.push(format!("{stored:?} + {level:?} -> {got}"));
         }
     }
     insta::assert_snapshot!(lines.join("\n"), @"
     (false, false) + AskFirst -> quiet false, ask_commands false, full false
     (false, false) + EditFiles -> quiet true, ask_commands true, full false
     (false, false) + WorkAlone -> quiet true, ask_commands false, full false
-    (false, false) + FullAccess -> quiet true, ask_commands false, full true
+    (false, false) + Auto -> quiet true, ask_commands false, full true
     (false, true) + AskFirst -> quiet false, ask_commands true, full false
     (false, true) + EditFiles -> quiet true, ask_commands true, full false
     (false, true) + WorkAlone -> quiet true, ask_commands false, full false
-    (false, true) + FullAccess -> quiet true, ask_commands false, full true
+    (false, true) + Auto -> quiet true, ask_commands false, full true
     (true, true) + AskFirst -> quiet false, ask_commands false, full false
     (true, true) + EditFiles -> quiet true, ask_commands true, full false
     (true, true) + WorkAlone -> quiet true, ask_commands false, full false
-    (true, true) + FullAccess -> quiet true, ask_commands false, full true
+    (true, true) + Auto -> quiet true, ask_commands false, full true
     (true, false) + AskFirst -> quiet false, ask_commands false, full false
     (true, false) + EditFiles -> quiet true, ask_commands true, full false
     (true, false) + WorkAlone -> quiet true, ask_commands false, full false
-    (true, false) + FullAccess -> quiet true, ask_commands false, full true
+    (true, false) + Auto -> quiet true, ask_commands false, full true
     ");
     // Both changed, and to different levels: refused, not guessed.
     let both = switched((true, false), Some(AccessLevel::EditFiles));
@@ -264,18 +274,13 @@ async fn the_core_shows_the_level_and_keeps_only_the_switches() {
 
     let get = json!({"method": "policy.get", "params": {"project": "p1"}});
     let first = call(get).await.unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!(first, shown(Policy::default(), AccessLevel::Bypass));
+    assert_eq!(first, shown(Policy::default(), HERE));
     assert_eq!(first.new_tasks, Some(AccessLevel::AskFirst));
 
     // A new client names a level; what it read is what it expects.
     let edit = set(json!({"rules": [], "new_tasks": "edit_files"}), &first);
     let second = call(edit).await.unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(second.new_tasks, Some(AccessLevel::EditFiles));
-    assert_eq!(stored(), switched((true, true), None));
-
-    // Full access is refused and nothing is kept.
-    let full = set(json!({"rules": [], "new_tasks": "full_access"}), &second);
-    assert_eq!(call(full).await.err(), Some(ErrorCode::BadRequest));
     assert_eq!(stored(), switched((true, true), None));
 
     // A newer client copies the old policy, with the level it read, and
@@ -347,7 +352,7 @@ fn a_new_project_gets_auto_in_the_app_and_elsewhere_works_alone_only_in_a_truste
 
 #[test]
 fn bypass_is_set_and_ended_only_by_naming_a_level() {
-    let stored = super::kept(
+    let stored = kept(
         switched((false, false), Some(AccessLevel::Bypass)),
         &Policy::default(),
     )
@@ -356,17 +361,13 @@ fn bypass_is_set_and_ended_only_by_naming_a_level() {
     // A client that does not know the field and sends back what it read keeps it.
     let mut read = super::plain(stored.clone());
     read.bypass = false;
-    let kept = super::kept(read, &stored).unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!(super::level(&kept), AccessLevel::Bypass);
-    // Full access named ends it; changed switches end both.
-    let full = super::kept(
-        switched((true, false), Some(AccessLevel::FullAccess)),
-        &stored,
-    )
-    .unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!(super::level(&full), AccessLevel::FullAccess);
-    let ask =
-        super::kept(switched((false, false), None), &stored).unwrap_or_else(|e| panic!("{e:?}"));
+    let back = kept(read, &stored).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(super::level(&back), AccessLevel::Bypass);
+    // Auto named ends it; changed switches end both.
+    let auto = kept(switched((true, false), Some(AccessLevel::Auto)), &stored)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(super::level(&auto), AccessLevel::Auto);
+    let ask = kept(switched((false, false), None), &stored).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(super::level(&ask), AccessLevel::AskFirst);
     // A task at bypass decides on full access's switches and its own mark.
     let task = super::for_task(Policy::default(), Some(AccessLevel::Bypass));
@@ -375,7 +376,7 @@ fn bypass_is_set_and_ended_only_by_naming_a_level() {
 
 #[test]
 fn auto_is_set_and_ended_only_by_naming_a_level() {
-    let stored = super::kept(
+    let stored = kept(
         switched((false, false), Some(AccessLevel::Auto)),
         &Policy::default(),
     )
@@ -385,23 +386,20 @@ fn auto_is_set_and_ended_only_by_naming_a_level() {
     // A client that does not know the field and sends back what it read keeps it.
     let mut read = super::plain(stored.clone());
     read.auto = false;
-    let kept = super::kept(read, &stored).unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!(super::level(&kept), AccessLevel::Auto);
+    let back = kept(read, &stored).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(super::level(&back), AccessLevel::Auto);
     // Bypass named ends it; changed switches end both.
-    let bypass = super::kept(switched((true, false), Some(AccessLevel::Bypass)), &stored)
+    let bypass = kept(switched((true, false), Some(AccessLevel::Bypass)), &stored)
         .unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(super::level(&bypass), AccessLevel::Bypass);
     assert!(!bypass.auto);
-    let ask =
-        super::kept(switched((false, false), None), &stored).unwrap_or_else(|e| panic!("{e:?}"));
+    let ask = kept(switched((false, false), None), &stored).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(super::level(&ask), AccessLevel::AskFirst);
     // A task at Auto runs as the person, on full access's switches and its own mark.
     let task = super::for_task(Policy::default(), Some(AccessLevel::Auto));
     assert!(task.full_access && task.auto && !task.bypass && task.quiet && !task.ask_commands);
     assert!(AccessLevel::Auto.outside_sandbox());
-    assert!(
-        AccessLevel::WorkAlone < AccessLevel::Auto && AccessLevel::Auto < AccessLevel::FullAccess
-    );
+    assert!(AccessLevel::WorkAlone < AccessLevel::Auto && AccessLevel::Auto < AccessLevel::Bypass);
 }
 
 #[tokio::test]
@@ -450,7 +448,7 @@ async fn the_suggestion_holds_until_the_person_changes_the_level_or_opt_in() {
     let get = json!({"method": "policy.get", "params": {"project": "p1"}});
     let shown_now = call(get.clone()).await;
     assert!(shown_now.suggested);
-    assert_eq!(shown_now.levels.len(), 6);
+    assert_eq!(shown_now.levels.len(), 5);
     // Sending back what it read, with a rule, keeps the suggestion; the
     // levels a client sends are not stored.
     let mut with_rule = shown_now.clone();
@@ -558,4 +556,77 @@ fn commands_without_a_sandbox_are_kept_only_with_the_level_opt_in() {
         let policy = kept(asked, &stored).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(policy.unsandboxed_commands, kept_on, "{unsandboxed}");
     }
+}
+
+#[test]
+fn three_levels_are_offered_where_no_sandbox_holds_the_agents() {
+    let mac = Here {
+        cap: AccessLevel::Bypass,
+        sandboxed: false,
+    };
+    let names = |here: Here| shown(Policy::default(), here).levels;
+    assert_eq!(
+        names(mac),
+        [
+            AccessLevel::AskFirst,
+            AccessLevel::Auto,
+            AccessLevel::Bypass
+        ]
+    );
+    assert_eq!(
+        names(HERE),
+        [
+            AccessLevel::AskFirst,
+            AccessLevel::EditFiles,
+            AccessLevel::WorkAlone,
+            AccessLevel::Auto,
+            AccessLevel::Bypass
+        ]
+    );
+    let remote = Here {
+        cap: AccessLevel::Auto,
+        sandboxed: false,
+    };
+    assert_eq!(names(remote), [AccessLevel::AskFirst, AccessLevel::Auto]);
+    // Edit files and Work alone run as Auto there (ADR 0032), so they show
+    // as Auto; what is stored stays, and Auto sent back keeps it.
+    for level in [AccessLevel::EditFiles, AccessLevel::WorkAlone] {
+        let (quiet, ask) = level.switches().unwrap_or_default();
+        let stored = switched((quiet, ask), None);
+        assert_eq!(
+            shown(stored.clone(), mac).new_tasks,
+            Some(AccessLevel::Auto)
+        );
+        assert_eq!(shown(stored.clone(), HERE).new_tasks, Some(level));
+        let back = super::kept(
+            switched((quiet, ask), Some(AccessLevel::Auto)),
+            &stored,
+            mac,
+        );
+        assert_eq!(back.map(|p| super::level(&p)).ok(), Some(level));
+        // Auto chosen where a sandbox holds the agents is Auto.
+        let auto = super::kept(
+            switched((quiet, ask), Some(AccessLevel::Auto)),
+            &stored,
+            HERE,
+        );
+        assert_eq!(auto.map(|p| super::level(&p)).ok(), Some(AccessLevel::Auto));
+    }
+}
+
+#[test]
+fn full_access_as_stored_before_is_auto() {
+    // A project's new tasks: the mark without `auto`.
+    let old = Policy {
+        quiet: true,
+        full_access: true,
+        ..Policy::default()
+    };
+    assert_eq!(super::level(&old), AccessLevel::Auto);
+    assert_eq!(shown(old, HERE).new_tasks, Some(AccessLevel::Auto));
+    // A task's level, a template's or a schedule's, as stored or sent.
+    let level: AccessLevel =
+        serde_json::from_value(json!("full_access")).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(level, AccessLevel::Auto);
+    assert_eq!(serde_json::to_value(level).ok(), Some(json!("auto")));
 }

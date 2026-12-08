@@ -1855,11 +1855,11 @@ async fn run(
         outside_sandbox,
         auto_mode,
     } = runs_as(core.as_ref(), agent, target.terminal, mode, access);
-    // Full access where a sandbox works: each command runs inside it, so
+    // Auto where a sandbox works: each command runs inside it, so
     // its text need not be read (`docs/specs/task-boundary.md`). Bypass
     // keeps nothing.
     let contain_commands = outside_sandbox
-        && matches!(access, Some(AccessLevel::FullAccess | AccessLevel::Auto))
+        && access == Some(AccessLevel::Auto)
         && core
             .as_ref()
             .is_some_and(crate::Core::sandbox_contains_commands);

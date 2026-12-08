@@ -366,11 +366,9 @@ fn asked(core: &Core, session: &SessionId, wanted: impl Fn(&SettingsChange) -> b
 }
 
 /// Whether a phone may set a task to `level`: never above what this
-/// machine gives, and Full access or Bypass only with "Change access from
-/// the phone".
+/// machine gives, and Bypass only with "Change access from the phone".
 fn phone_level(core: &Core, level: AccessLevel) -> bool {
-    core.allows_level(level)
-        && (phone_access(core) || !matches!(level, AccessLevel::FullAccess | AccessLevel::Bypass))
+    core.allows_level(level) && (phone_access(core) || level != AccessLevel::Bypass)
 }
 
 /// Whether `request` is answered on the computer only: a draft

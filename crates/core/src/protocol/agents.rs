@@ -1065,10 +1065,10 @@ pub struct PersonEnvSwitches {
 #[serde(default)]
 pub struct AccessSwitches {
     /// "Change access from the phone" (global): a paired phone sets a
-    /// task's level, Full access and Bypass too, asked for or not.
+    /// task's level, Bypass too, asked for or not.
     pub phone_access: bool,
-    /// "Bypass on this machine": on a remote machine, Full access and
-    /// Bypass as on the person's own computer; without it, Auto at most.
+    /// "Bypass on this machine": on a remote machine, Bypass as on the
+    /// person's own computer; without it, Auto at most.
     pub machine_bypass: bool,
     /// "Run without a sandbox": on a remote machine without a working
     /// sandbox, tasks below Auto run as Auto instead of not at all.
@@ -1412,8 +1412,8 @@ pub enum AgentsRequest {
         review: Option<ReviewId>,
         /// The task's access level (`SessionInfo::access`); `None` takes
         /// the project's level for new tasks as the session starts, and a
-        /// later change there never reaches it. `bad_request` for
-        /// `full_access`.
+        /// later change there never reaches it. `bad_request` for a
+        /// level above this machine's cap.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         access: Option<AccessLevel>,
     },
@@ -1421,7 +1421,7 @@ pub enum AgentsRequest {
     /// part, or the session alone outside a task (ADR 0019). Only the
     /// person, on the computer. A waiting request stays waiting unless
     /// `run_waiting` names it: those are then allowed once, as the person.
-    /// `bad_request` for `full_access` and for an id that is not a waiting
+    /// `bad_request` for a level above this machine's cap and for an id that is not a waiting
     /// request of the task, and then nothing changes. Answers `ok`.
     #[serde(rename = "agents.set_access")]
     SetAccess {

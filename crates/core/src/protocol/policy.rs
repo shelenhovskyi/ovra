@@ -46,10 +46,12 @@ pub struct PolicyRule {
     pub added_ms: Option<u64>,
 }
 
-/// How much a task's agent does without asking (ADR 0019), from the
-/// strictest. A session's level decides its calls as the two switches of
-/// [`Policy`] it stands for would; without one, the project's switches do.
-/// Ordered from the strictest.
+/// How much a task's agent does without asking (ADR 0019, ADR 0032), from
+/// the strictest. The person picks among Ask first, Auto and Bypass; Edit
+/// files and Work alone are offered only where a sandbox holds the agents
+/// (`Policy::levels`). A session's level decides its calls as the two
+/// switches of [`Policy`] it stands for would; without one, the project's
+/// switches do. Ordered from the strictest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AccessLevel {
@@ -61,11 +63,10 @@ pub enum AccessLevel {
     /// Commands run too, where a sandbox contains them.
     WorkAlone,
     /// Outside the sandbox, as the person; Claude's own auto mode decides
-    /// each call, and only Ovra's switches ask (ADR 0032).
+    /// each call, and only Ovra's switches ask (ADR 0032). Full access,
+    /// which read as Auto since 2026-12-07, is stored and read as Auto.
+    #[serde(alias = "full_access")]
     Auto,
-    /// Outside the sandbox, as the person; the "Always asks" list still
-    /// asks.
-    FullAccess,
     /// Outside the sandbox, as the person, and nothing asks: only the
     /// person's own deny rules still refuse (ADR 0024).
     Bypass,
@@ -82,21 +83,21 @@ impl AccessLevel {
         }
     }
 
-    /// The level as `(quiet, ask_commands)`; `None` for full access and
-    /// bypass, which no switch means.
+    /// The level as `(quiet, ask_commands)`; `None` for Auto and bypass,
+    /// which no switch means.
     pub fn switches(self) -> Option<(bool, bool)> {
         match self {
             Self::AskFirst => Some((false, false)),
             Self::EditFiles => Some((true, true)),
             Self::WorkAlone => Some((true, false)),
-            Self::Auto | Self::FullAccess | Self::Bypass => None,
+            Self::Auto | Self::Bypass => None,
         }
     }
 
     /// Whether the task's agent runs outside the sandbox, as the person:
-    /// auto, full access and bypass.
+    /// Auto and bypass.
     pub fn outside_sandbox(self) -> bool {
-        matches!(self, Self::Auto | Self::FullAccess | Self::Bypass)
+        matches!(self, Self::Auto | Self::Bypass)
     }
 }
 
@@ -132,9 +133,10 @@ pub struct Policy {
     /// default; without it such commands ask, whatever the level.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unsandboxed_commands: bool,
-    /// New tasks get full access (ADR 0019, AC5): set only through
-    /// `new_tasks`, after the person's second press; never on a remote
-    /// machine, never from the phone. The switches then hold Work alone.
+    /// New tasks run outside the sandbox (ADR 0019, AC5): set only through
+    /// `new_tasks`, after the person's second press. The switches then hold
+    /// Work alone. Alone, as stored before Full access became Auto, it
+    /// means Auto.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub full_access: bool,
     /// New tasks get bypass (ADR 0024), on full access's switches: set only
@@ -142,7 +144,8 @@ pub struct Policy {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bypass: bool,
     /// New tasks get Auto (ADR 0032), on full access's switches: set only
-    /// through `new_tasks`, as `full_access` is.
+    /// through `new_tasks`, as `full_access` is. Written with every Auto;
+    /// `full_access` alone reads as Auto too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto: bool,
     /// The access level of the project's new tasks: another name for
@@ -150,7 +153,9 @@ pub struct Policy {
     /// decision reads. The core always sends it. In `policy.set` it sets
     /// the two switches when it differs from the stored level; when a
     /// client changed the switches instead, they hold and it is ignored.
-    /// `bad_request` when both changed and disagree, and for `full_access`.
+    /// `bad_request` when both changed and disagree. Edit files and Work
+    /// alone show as Auto where no sandbox holds the agents, as they then
+    /// run (ADR 0032); what is stored stays.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new_tasks: Option<AccessLevel>,
     /// The core chose `new_tasks` (and `unsandboxed`) for this computer when
@@ -158,8 +163,10 @@ pub struct Policy {
     /// this computer". Cleared once either changes; a client cannot set it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suggested: bool,
-    /// The levels a task of this project may be given here, in order; the
-    /// core always sends it and ignores it in `policy.set`.
+    /// The levels a task of this project may be given here, in order: Ask
+    /// first, Auto and Bypass up to this machine's cap, with Edit files and
+    /// Work alone only where a sandbox holds the agents. The core always
+    /// sends it and ignores it in `policy.set`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub levels: Vec<AccessLevel>,
 }

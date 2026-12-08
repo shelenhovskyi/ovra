@@ -263,18 +263,7 @@ pub(crate) fn done_lines(core: &Core, project: &ProjectId) -> Option<String> {
 
 /// The lower of two access levels.
 pub(crate) fn lower(a: AccessLevel, b: AccessLevel) -> AccessLevel {
-    if rank(a) <= rank(b) { a } else { b }
-}
-
-fn rank(level: AccessLevel) -> u8 {
-    match level {
-        AccessLevel::AskFirst => 0,
-        AccessLevel::EditFiles => 1,
-        AccessLevel::WorkAlone => 2,
-        AccessLevel::Auto => 3,
-        AccessLevel::FullAccess => 4,
-        AccessLevel::Bypass => 5,
-    }
+    a.min(b)
 }
 
 fn usable<'a>(setup: &'a Setup, name: &str) -> Option<&'a Template> {

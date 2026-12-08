@@ -131,7 +131,7 @@ pub struct Choices {
 pub enum SettingsChange {
     /// The asking task's access level (`agents.set_access`).
     TaskAccess { level: AccessLevel },
-    /// The project's level for new tasks; never Auto, Full access or Bypass.
+    /// The project's level for new tasks; never Auto or Bypass.
     NewTasksAccess { level: AccessLevel },
     /// A rule added to the project's rules; its `from_approval` and
     /// `added_ms` are the core's.

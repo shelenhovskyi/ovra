@@ -1412,7 +1412,7 @@ impl AgentHost {
         // A worker across repositories: each linked copy's own rules too.
         let linked = crate::orchestration::linked_projects(&core, &self.session);
         let across = !linked.is_empty();
-        let full_like = matches!(access, Some(AccessLevel::FullAccess | AccessLevel::Auto));
+        let full_like = access == Some(AccessLevel::Auto);
         let decided = if linked.is_empty() {
             crate::policy::decide(&policy, &tool.name, &tool.call, &cwd, sandbox.as_ref())
         } else {

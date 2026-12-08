@@ -501,7 +501,7 @@ fn unsandboxed_start(core: &Core, by: &StartedBy, reason: String) -> Result<()> 
     }
     Err(ProtocolError::new(
         ErrorCode::Unavailable,
-        "there is no sandbox here: the person starts this server, or gives the task Full access",
+        "there is no sandbox here: the person starts this server, or gives the task Auto",
     ))
 }
 

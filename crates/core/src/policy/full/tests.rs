@@ -357,15 +357,15 @@ fn each_question_at_full_access_says_why() {
     })
     .collect();
     insta::assert_snapshot!(lines.join("\n"), @r#"
-    Read {"file_path":".env"}: Keys and passwords ask every time, even with Full access: an agent could send them anywhere.
-    Bash {"command":"git push"}: A push asks every time, even with Full access: others see it.
-    Bash {"command":"gh pr list"}: gh, hub and glab ask every time, even with Full access: they act with your login.
-    Edit {"file_path":".claude/settings.json"}: Ovra's rules and data and the agent's settings ask every time, even with Full access: a change there could stop these questions.
-    Bash {"command":"sqlite3 /home/me/.local/share/ovra/ovra.db"}: Ovra's rules and data and the agent's settings ask every time, even with Full access: a change there could stop these questions.
-    Bash {"command":"unzip /data/ro/a.zip -d /tmp/x"}: This names /data/ro, which your folder rule keeps Read only. Full access keeps folder rules; change it in Settings > Access > Folders.
-    Edit {"file_path":"/data/ask/a.txt"}: This names /data/ask, which your folder rule keeps Read, ask before writing. Full access keeps folder rules; change it in Settings > Access > Folders.
-    Bash {"command":"cd /elsewhere && make"}: A command that leaves the task's folder first asks every time, even with Full access: Ovra cannot tell which files it then names.
-    Bash {}: Full access asks about a tool Ovra does not know.
+    Read {"file_path":".env"}: Keys and passwords ask every time, even at Auto: an agent could send them anywhere.
+    Bash {"command":"git push"}: A push asks every time, even at Auto: others see it.
+    Bash {"command":"gh pr list"}: gh, hub and glab ask every time, even at Auto: they act with your login.
+    Edit {"file_path":".claude/settings.json"}: Ovra's rules and data and the agent's settings ask every time, even at Auto: a change there could stop these questions.
+    Bash {"command":"sqlite3 /home/me/.local/share/ovra/ovra.db"}: Ovra's rules and data and the agent's settings ask every time, even at Auto: a change there could stop these questions.
+    Bash {"command":"unzip /data/ro/a.zip -d /tmp/x"}: This names /data/ro, which your folder rule keeps Read only. Auto keeps folder rules; change it in Settings > Access > Folders.
+    Edit {"file_path":"/data/ask/a.txt"}: This names /data/ask, which your folder rule keeps Read, ask before writing. Auto keeps folder rules; change it in Settings > Access > Folders.
+    Bash {"command":"cd /elsewhere && make"}: A command that leaves the task's folder first asks every time, even at Auto: Ovra cannot tell which files it then names.
+    Bash {}: Auto asks about a tool Ovra does not know.
     "#);
 }
 

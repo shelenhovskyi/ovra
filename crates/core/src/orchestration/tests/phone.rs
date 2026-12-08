@@ -92,14 +92,14 @@ async fn a_phone_applies_only_what_an_open_question_asks_for() {
 }
 
 #[tokio::test]
-async fn a_phone_never_sets_full_access_or_bypass_even_when_asked() {
+async fn a_phone_never_sets_bypass_even_when_asked() {
     let f = fx_in_sandbox(say()).await;
     let start = json!({"method": "orchestration.start", "params": {
         "project": "p1", "prompt": "x"}});
     ok(&f.core, start).await;
     let lead = caller("s1", ToolRole::Coordinator);
     let phone = f.core.connect_phone("Pixel");
-    for level in ["full_access", "bypass"] {
+    for level in ["bypass"] {
         let settings = items(json!([{"key": "task_access", "level": level}]));
         // An agent may ask; the computer decides.
         let _ = f.core.board_request_settings(&lead, settings, "x");

@@ -485,7 +485,7 @@ async fn what_a_phone_interrupt_refuses_is_recorded_as_the_phones() {
 #[test]
 fn a_phone_task_runs_at_bypass_only_with_the_switch_and_never_above_the_machine() {
     use super::capped;
-    use crate::protocol::policy::AccessLevel::{AskFirst, Auto, Bypass, FullAccess};
+    use crate::protocol::policy::AccessLevel::{AskFirst, Auto, Bypass};
     let core = |mode: &str, phone: bool| {
         let projects = Arc::new(MemoryProjects::default());
         let mut settings = crate::protocol::agents::AgentSettings::default();
@@ -497,12 +497,10 @@ fn a_phone_task_runs_at_bypass_only_with_the_switch_and_never_above_the_machine(
     let here = core("test", false);
     assert_eq!(capped(&here, Bypass), Auto);
     assert_eq!(capped(&here, Auto), Auto);
-    assert_eq!(capped(&here, FullAccess), FullAccess);
     assert_eq!(capped(&here, AskFirst), AskFirst);
     assert_eq!(capped(&core("test", true), Bypass), Bypass);
     let remote = core("remote", true);
     assert_eq!(capped(&remote, Bypass), Auto);
-    assert_eq!(capped(&remote, FullAccess), Auto);
     assert_eq!(capped(&remote, Auto), Auto);
 }
 
@@ -514,5 +512,5 @@ fn a_phone_may_ask_a_task_to_ask_more_never_less() {
     assert_eq!(lower(Auto, Some(AskFirst)), AskFirst);
     assert_eq!(lower(Auto, Some(WorkAlone)), WorkAlone);
     assert_eq!(lower(Auto, Some(Bypass)), Auto);
-    assert_eq!(lower(EditFiles, Some(FullAccess)), EditFiles);
+    assert_eq!(lower(EditFiles, Some(Auto)), EditFiles);
 }

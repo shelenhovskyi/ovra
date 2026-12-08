@@ -394,7 +394,6 @@ fn level_word(access: Option<AccessLevel>) -> &'static str {
     match access {
         Some(AccessLevel::WorkAlone) => "Work alone",
         Some(AccessLevel::Auto) => "Auto",
-        Some(AccessLevel::FullAccess) => "Full access",
         Some(AccessLevel::Bypass) => "Bypass",
         _ => "this",
     }
