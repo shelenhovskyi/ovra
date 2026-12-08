@@ -8,6 +8,7 @@ import { describeTool } from "../approvals/describe";
 import type { Activity, AgentMessage, AgentStatus, ToolCall, ToolKind } from "../lib/protocol";
 import type { IconName } from "../shell/icons";
 import { ANSWER_IN_MESSAGE } from "./context.svelte";
+import { shotIds } from "./tool-results";
 
 type ToolUse = Extract<AgentMessage, { kind: "tool_use" }>;
 type ToolResult = Extract<AgentMessage, { kind: "tool_result" }>;
@@ -834,7 +835,10 @@ function shotPair(command: Step, read: Step | undefined): boolean {
 }
 
 /** A burst's steps with each run of "command, then read its screenshot" as one item (owner, 2026-12-04). */
-export type Run = { kind: "step"; step: Step } | { kind: "shots"; steps: Step[] };
+export type Run =
+  | { kind: "step"; step: Step }
+  | { kind: "shots"; steps: Step[] }
+  | { kind: "same"; steps: Step[]; label: string };
 
 export function shotRuns(steps: Step[]): Run[] {
   const out: Run[] = [];
@@ -847,6 +851,62 @@ export function shotRuns(steps: Step[]): Run[] {
       else out.push({ kind: "shots", steps: [step, next] });
       i++;
     } else out.push({ kind: "step", step });
+  }
+  return out;
+}
+
+/** Kinds whose steps differ only in what they act on: a run of them is one line ("Ran 8 commands"). */
+const ALIKE = new Set<ToolKind>(["execute", "read", "search", "edit"]);
+
+/** A step that worked, put in a person's words without names (`toolsUsed`); null when it failed, waits, or shows a picture. */
+function doneLabel(step: Step): string | null {
+  const use = step.use;
+  if (!use || !step.result || step.result.is_error || shotIds(use.name, step.result.output).length > 0) return null;
+  return stepLabel(step, describeTool(use.name, withoutSession(use.input), use.call).action);
+}
+
+/**
+ * A burst's steps as the person reads them (owner, 2026-12-08): runs of
+ * "command, then read its screenshot" (`shotRuns`), the same step again and
+ * again as one line ("Swiped on the simulator 3 times"), and three or more
+ * commands, reads, searches or edits in a row as one ("Ran 8 commands").
+ * Only steps that worked join: a failure, a step still running and one with
+ * a picture stay in sight.
+ */
+export function stepRuns(steps: Step[]): Run[] {
+  const out: Run[] = [];
+  const runs = shotRuns(steps);
+  for (let i = 0; i < runs.length; ) {
+    const run = runs[i] as Run;
+    const label = run.kind === "step" ? doneLabel(run.step) : null;
+    if (run.kind !== "step" || label === null) {
+      out.push(run);
+      i++;
+      continue;
+    }
+    const kind = kindOf(run.step);
+    // A helper agent's steps never join the agent's own.
+    const key = (s: Step) =>
+      `${s.use?.parent ?? ""}\n${ALIKE.has(kind) ? kindOf(s) : `${s.use?.name}\n${doneLabel(s)}`}`;
+    const group: Step[] = [run.step];
+    const labels = new Set([label]);
+    let j = i + 1;
+    for (; j < runs.length; j++) {
+      const next = runs[j] as Run;
+      if (next.kind !== "step" || doneLabel(next.step) === null || key(next.step) !== key(run.step)) break;
+      group.push(next.step);
+      labels.add(doneLabel(next.step) as string);
+    }
+    if (labels.size === 1 && group.length > 1) {
+      const times = group.length === 2 ? "twice" : `${group.length} times`;
+      out.push({ kind: "same", steps: group, label: `${label} ${times}` });
+    } else if (group.length >= 3) {
+      const said = kind === "execute" ? count(group.length, "Ran", "command") : foldLabel(group);
+      out.push({ kind: "same", steps: group, label: said });
+    } else {
+      out.push(...group.map((step): Run => ({ kind: "step", step })));
+    }
+    i = j;
   }
   return out;
 }

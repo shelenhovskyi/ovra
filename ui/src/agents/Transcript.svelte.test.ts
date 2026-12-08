@@ -600,6 +600,31 @@ it("shows a screenshot the agent took under its step, and nothing for one the co
   expect(img?.alt).toBe("Screenshot Claude took");
 });
 
+it("folds the same simulator step done again and again into one line, the steps inside", () => {
+  const swipe = (id: string): AgentMessage[] => [
+    { kind: "tool_use", id, name: "mcp__ovra__simulator_swipe", input: { from: [1, 2], to: [3, 4] } },
+    { kind: "tool_result", tool_use_id: id, output: "ok", is_error: false },
+  ];
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [
+        { kind: "tool_use", id: "b", name: "Bash", input: { command: "swift build" } },
+        { kind: "tool_result", tool_use_id: "b", output: "ok", is_error: false },
+        ...swipe("s1"),
+        ...swipe("s2"),
+        ...swipe("s3"),
+        { kind: "assistant_text", text: "Swiped." },
+      ],
+      bursts: true,
+    },
+  });
+  flushSync();
+  const run = document.querySelector("[data-testid=same-run]");
+  expect(run?.querySelector("summary")?.textContent).toBe("Swiped on the simulator 3 times");
+  expect(run?.querySelectorAll(".step")).toHaveLength(3);
+});
+
 it("shows every screenshot of browser_sizes under its one step", async () => {
   const shot = vi.fn((id: number) => Promise.resolve(`data:image/png;base64,${id}`));
   app = mount(Transcript, {

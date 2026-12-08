@@ -45,11 +45,11 @@ import {
   notesLabel,
   type Run,
   type Step,
-  shotRuns,
   shotsLabel,
   stepIcon,
   stepLabel,
   stepMeta,
+  stepRuns,
   verbAndObject,
 } from "./steps";
 import { ideResult, shotIds } from "./tool-results";
@@ -542,10 +542,17 @@ const LITERAL: ReadonlySet<string> = new Set([
 {/snippet}
 
 {#snippet runItem(run: Run)}
-  {#if run.kind === "step"}{@render card(run.step)}{:else}
+  {#if run.kind === "step"}{@render card(run.step)}{:else if run.kind === "shots"}
     <!-- "Command, then read its screenshot" again and again: one line, the steps inside. -->
     <details class="group shots" data-testid="shot-run">
       <summary>{shotsLabel(run.steps)}</summary>
+      <div class="cards">{#each run.steps as step, m (m)}{@render card(step)}{/each}</div>
+    </details>
+  {:else}
+    <!-- The same step again and again ("Swiped on the simulator 3 times"), or a row of commands: one line. -->
+    {@const meta = foldMeta(run.steps)}
+    <details class="group same" data-testid="same-run">
+      <summary>{run.label}{#if meta}<span class="meta">{meta}</span>{/if}</summary>
       <div class="cards">{#each run.steps as step, m (m)}{@render card(step)}{/each}</div>
     </details>
   {/if}
@@ -565,7 +572,7 @@ const LITERAL: ReadonlySet<string> = new Set([
 
 {#snippet burst(entry: Burst, turn: number, current: boolean)}
   {@const meta = foldMeta(entry.steps)}
-  {@const runs = shotRuns(entry.steps)}
+  {@const runs = stepRuns(entry.steps)}
   {@const hide = current ? Math.max(0, runs.length - 1) : 0}
   <li class="steps" class:undone={isUndone(turn)}>
     <details class="group burst" data-testid="burst" open={current}>
@@ -1125,8 +1132,13 @@ const LITERAL: ReadonlySet<string> = new Set([
   }
   .shot {
     display: block;
+    /* In a column of cards a flex item stretches across: keep the picture's own proportions. */
+    align-self: flex-start;
+    width: auto;
+    height: auto;
     max-width: min(100%, 480px);
     max-height: 360px;
+    object-fit: contain;
     margin: var(--sp-1) 0 var(--sp-2) var(--sp-5);
     border: 1px solid var(--separator);
     border-radius: var(--r-control);
@@ -1149,7 +1161,10 @@ const LITERAL: ReadonlySet<string> = new Set([
   .burst > summary:hover {
     background: var(--s2);
   }
+  /* Three tones of work (owner, 2026-12-08: "the text runs together"): the agent's words in --text,
+     a burst's line in --text-2 at weight 500, its steps smaller behind a guide; the live line is --text (Pulse). */
   .burst > summary .label {
+    font-weight: 500;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1161,6 +1176,12 @@ const LITERAL: ReadonlySet<string> = new Set([
   }
   .burst[open] > summary .turn {
     transform: rotate(90deg);
+  }
+  .burst > .cards {
+    margin: var(--sp-1) 0 var(--sp-2) var(--sp-2);
+    padding-left: var(--sp-3);
+    border-left: 1px solid var(--separator);
+    font-size: var(--fs-ui-sm);
   }
   .cards {
     display: flex;

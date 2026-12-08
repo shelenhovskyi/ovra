@@ -20,6 +20,7 @@ import {
   stepIcon,
   stepLabel,
   stepMeta,
+  stepRuns,
   thinkingFirst,
 } from "./steps";
 
@@ -575,6 +576,35 @@ it("folds each run of a command and a read of its screenshot into one line", () 
   const other = entries([...shot(1).slice(0, 2), use("x", "Read", { file_path: "/tmp/other.png" }), result("x")]);
   const two = other.flatMap((e) => (e.kind === "steps" ? e.steps : []));
   expect(shotRuns(two).map((r) => r.kind)).toEqual(["step", "step"]);
+});
+
+it("folds the same step again and again, and a row of commands, into one line", () => {
+  const done = (id: string, name: string, input: unknown = {}, output = "ok", is_error = false): Step => ({
+    use: { kind: "tool_use", id, name, input, call: claudeCall(name, input) },
+    result: { kind: "tool_result", tool_use_id: id, output, is_error },
+  });
+  const swipe = (id: string) => done(id, "mcp__ovra__simulator_swipe", { from: [1, 2], to: [3, 4] });
+  const shot = done("p", "mcp__ovra__simulator_screenshot", {}, '{"shot":7}');
+  const said = (runs: ReturnType<typeof stepRuns>) =>
+    runs.map((r) => (r.kind === "same" ? `${r.label} (${r.steps.length})` : r.kind));
+  // A screenshot with its picture stays in sight; the swipes after it are one line.
+  expect(said(stepRuns([shot, swipe("a"), swipe("b"), swipe("c")]))).toEqual([
+    "step",
+    "Swiped on the simulator 3 times (3)",
+  ]);
+  expect(said(stepRuns([swipe("a"), swipe("b")]))).toEqual(["Swiped on the simulator twice (2)"]);
+  // Three or more commands in a row; two different ones stay apart.
+  const run = (id: string, command: string) => done(id, "Bash", { command });
+  expect(said(stepRuns([run("1", "ls"), run("2", "pwd"), run("3", "date")]))).toEqual(["Ran 3 commands (3)"]);
+  expect(said(stepRuns([run("1", "ls"), run("2", "pwd")]))).toEqual(["step", "step"]);
+  expect(said(stepRuns([run("1", "ls"), run("2", "ls")]))).toEqual(["Ran ls twice (2)"]);
+  // A failure breaks the row and stays its own line; so does a step still running.
+  const failed = done("f", "mcp__ovra__simulator_swipe", {}, "no device", true);
+  const open: Step = { use: swipe("o").use, result: null };
+  expect(said(stepRuns([swipe("a"), failed, swipe("b"), open]))).toEqual(["step", "step", "step", "step"]);
+  // Reads fold as a read fold does.
+  const read = (id: string, file_path: string) => done(id, "Read", { file_path });
+  expect(said(stepRuns([read("1", "/a"), read("2", "/b"), read("3", "/c")]))).toEqual(["Read 3 files (3)"]);
 });
 
 it("says a command sent to the background started, not that it ran", () => {
