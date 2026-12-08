@@ -19,8 +19,8 @@ use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::secrets::SecretInfo;
 use crate::protocol::simulator::{
-    DeviceId, SCREEN_SPAN, SimDevice, SimFound, SimInput, SimKey, SimScreen, SimulatorRequest,
-    SimulatorResponse, SimulatorStatus, bundle_id,
+    DeviceId, SCREEN_SPAN, SimDevice, SimFound, SimHeld, SimInput, SimKey, SimScreen, SimUse,
+    SimulatorRequest, SimulatorResponse, SimulatorStatus, bundle_id,
 };
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::ToolCaller;
@@ -66,6 +66,17 @@ pub(crate) struct State {
     following: Mutex<follow::Followed>,
     /// Counts streams started, to tell them apart.
     streams: std::sync::atomic::AtomicU64,
+    /// Who used each running simulator (a project's tab, with no session,
+    /// or its session), the latest last: the tab shows the open task's.
+    uses: Mutex<Vec<Used>>,
+}
+
+/// A simulator a project's tab or session used.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Used {
+    project: ProjectId,
+    session: Option<SessionId>,
+    device: DeviceId,
 }
 
 impl State {
@@ -130,6 +141,51 @@ impl State {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn uses(&self) -> MutexGuard<'_, Vec<Used>> {
+        self.uses.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Notes that `project`'s tab (no session) or `session` uses `device`
+    /// now.
+    fn used(&self, device: &DeviceId, project: &ProjectId, session: Option<&SessionId>) {
+        let used = Used {
+            project: project.clone(),
+            session: session.cloned(),
+            device: device.clone(),
+        };
+        let mut uses = self.uses();
+        uses.retain(|u| u != &used);
+        uses.push(used);
+    }
+
+    /// The simulators `project`'s tab and sessions used, the latest first.
+    fn uses_of(&self, project: &ProjectId) -> Vec<SimUse> {
+        self.uses()
+            .iter()
+            .rev()
+            .filter(|u| &u.project == project)
+            .map(|u| SimUse {
+                device: u.device.clone(),
+                session: u.session.clone(),
+            })
+            .collect()
+    }
+
+    /// Simulators held by a project other than `project`.
+    fn held_elsewhere(&self, project: &ProjectId) -> Vec<SimHeld> {
+        let mut held: Vec<SimHeld> = self
+            .shared()
+            .iter()
+            .filter(|(_, p)| *p != project)
+            .map(|(d, p)| SimHeld {
+                device: d.clone(),
+                project: p.clone(),
+            })
+            .collect();
+        held.sort_by(|a, b| a.device.as_str().cmp(b.device.as_str()));
+        held
+    }
+
     fn refused(&self) -> MutexGuard<'_, HashSet<(SessionId, DeviceId)>> {
         self.refused.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -141,6 +197,7 @@ impl State {
         let running = |device: &DeviceId| found.devices.iter().any(|d| &d.id == device && d.booted);
         self.shared().retain(|device, _| running(device));
         self.agents_booted().retain(|device, _| running(device));
+        self.uses().retain(|u| running(&u.device));
     }
 
     fn shared_with(&self, project: &ProjectId) -> Vec<DeviceId> {
@@ -174,14 +231,17 @@ pub(crate) async fn handle(
         SimulatorRequest::Status { project } => {
             let found = service.find().await?;
             core.simulator_state().forget_stopped(&found);
-            let (mobile, shared, xcode_tools_on) = match project {
+            let state = core.simulator_state();
+            let (mobile, shared, xcode_tools_on, uses, elsewhere) = match project {
                 // Only worth a look where a simulator could run.
                 Some(project) if found.available => (
                     is_mobile(core, &project).await?,
-                    core.simulator_state().shared_with(&project),
+                    state.shared_with(&project),
                     found.xcode_tools && xcode::on(core, &project).await,
+                    state.uses_of(&project),
+                    state.held_elsewhere(&project),
                 ),
-                _ => (false, Vec::new(), false),
+                _ => (false, Vec::new(), false, Vec::new(), Vec::new()),
             };
             Ok(Response::Simulator(SimulatorResponse::Status(
                 SimulatorStatus {
@@ -189,6 +249,8 @@ pub(crate) async fn handle(
                     mobile,
                     shared,
                     xcode_tools_on,
+                    uses,
+                    elsewhere,
                 },
             )))
         }

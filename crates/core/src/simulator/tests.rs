@@ -9,7 +9,7 @@ use crate::protocol::agents::{SandboxNetwork, SandboxReport, SessionId};
 use crate::protocol::permissions::PermissionsEvent;
 use crate::protocol::projects::{ProjectId, ProjectsRequest, ProjectsResponse};
 use crate::protocol::simulator::DeviceId;
-use crate::protocol::simulator::{SimInput, SimulatorResponse, SimulatorStatus};
+use crate::protocol::simulator::{SimHeld, SimInput, SimUse, SimulatorResponse, SimulatorStatus};
 use crate::protocol::{ErrorCode, Event, OkResponse, Request, Response};
 use crate::services::{ToolCaller, ToolRole};
 use crate::{Core, test_path};
@@ -469,6 +469,59 @@ async fn at_auto_an_agent_uses_a_running_simulator_without_asking() {
         answer(&core, &mut rx, "UseSimulator", "deny", 1),
     );
     assert_eq!((code(shot), asked), (Err(ErrorCode::Forbidden), 1));
+}
+
+#[tokio::test]
+async fn status_says_which_session_used_a_simulator_and_whose_the_others_are() {
+    let (core, _, sims) = fixture(&["App.xcodeproj/x"], FakeSimulators::mac()).await;
+    let ipad =
+        DeviceId::parse("A1B2C3D4-0000-4000-8000-000000000002").unwrap_or_else(|e| panic!("{e}"));
+    if let Ok(mut found) = sims.found.lock() {
+        let mut second = found.devices[0].clone();
+        second.id = ipad.clone();
+        second.name = "iPad".into();
+        second.booted = true;
+        found.devices.push(second);
+    }
+    // p2's tab started the iPhone; a p1 agent at Auto uses the iPad.
+    let boot = json!({"method": "simulator.boot", "params": {"device": IPHONE, "project": "p2"}});
+    assert_eq!(call(&core, boot).await, Ok(Response::Ok(OkResponse::Ok)));
+    let me = started(
+        &core,
+        json!({"project": "p1", "agent": "claude", "mode": "direct", "prompt": "look",
+            "access": "auto"}),
+    )
+    .await;
+    assert_eq!(code(core.simulator_screenshot(&me, &ipad).await), Ok(()));
+    let p1 = status(&core, &ProjectId("p1".into())).await;
+    assert_eq!(
+        p1.uses,
+        [SimUse {
+            device: ipad.clone(),
+            session: Some(me.session.clone()),
+        }]
+    );
+    assert_eq!(
+        p1.elsewhere,
+        [SimHeld {
+            device: iphone(),
+            project: ProjectId("p2".into()),
+        }]
+    );
+    let p2 = status(&core, &ProjectId("p2".into())).await;
+    assert_eq!(
+        p2.uses,
+        [SimUse {
+            device: iphone(),
+            session: None,
+        }]
+    );
+    assert_eq!(p2.elsewhere.len(), 1);
+    // A stopped simulator is nobody's use any more.
+    if let Ok(mut found) = sims.found.lock() {
+        found.devices[1].booted = false;
+    }
+    assert!(status(&core, &ProjectId("p1".into())).await.uses.is_empty());
 }
 
 #[tokio::test]

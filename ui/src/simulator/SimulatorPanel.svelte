@@ -14,19 +14,36 @@ import {
 } from "../lib/protocol/simulator";
 import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
+import { openProjects } from "../shell/open-projects.svelte";
 import CrashLine from "./CrashLine.svelte";
 import { Finger } from "./finger";
 import { gesture, onScreen, pressed, STILL, shownDevice, TEXT_FLUSH, typed } from "./model";
 
-let { status, project, onchanged }: { status: SimulatorStatus; project: string | null; onchanged: () => void } =
-  $props();
+let {
+  status,
+  project,
+  task = [],
+  onchanged,
+}: {
+  status: SimulatorStatus;
+  project: string | null;
+  /** The open task's lead and parts: the simulator they use shows first. */
+  task?: readonly string[];
+  onchanged: () => void;
+} = $props();
 
 /** How the phone takes the pointer and the keys: said by screen readers and in the device name's tooltip. */
 const TOUCH_HINT = "Click to tap, drag to swipe, type to enter text";
 const uid = $props.id();
 const hintId = `${uid}-hint`;
 const { transport } = useOvra();
-const device = $derived(shownDevice(status));
+const picked = $derived(shownDevice(status, task));
+const device = $derived(picked?.device ?? null);
+const projects = openProjects();
+/** The other project that holds the shown simulator, by name: shown only when this one has none running. */
+const whose = $derived(
+  picked?.whose ? (projects.list.find((p) => p.id === picked.whose)?.name ?? "another project") : null,
+);
 /** The shown simulator's id: a string, so a new status saying the same keeps the screen and its refresh. */
 const deviceId = $derived(device?.id ?? null);
 /** Whether the project's agents may use the shown simulator (ADR 0023). */
@@ -353,9 +370,10 @@ $effect(() => () => {
     </div>
     <div class="row">
       <span class="name" title={status.touch ? `${device.runtime}\n${TOUCH_HINT}` : device.runtime}>{device.name}</span>
+      {#if whose}<span class="line" title="Nothing of this project's runs" data-testid="simulator-whose">from {whose}</span>{/if}
       <span class="spacer"></span>
       {#if status.touch}<button type="button" class="btn quiet sm" onclick={() => void send({ kind: "home" })}>Home</button>{/if}
-      {#if !shared && project}<button
+      {#if !shared && !whose && project}<button
           type="button"
           class="btn quiet sm"
           title="Agents of this project may then see and tap it"

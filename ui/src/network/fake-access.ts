@@ -40,7 +40,15 @@ export class FakeAccessCore implements Transport {
       case "simulator.status":
         return {
           type: "simulator.status",
-          data: { available: this.mobile, touch: true, devices: [], mobile: this.mobile, shared: [] },
+          data: {
+            available: this.mobile,
+            touch: true,
+            devices: [],
+            mobile: this.mobile,
+            shared: [],
+            uses: [],
+            elsewhere: [],
+          },
         } as unknown as ResponseFor<R>;
       case "agents.list":
         return { type: "agents.list", data: this.sessions } as ResponseFor<R>;

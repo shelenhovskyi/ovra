@@ -45,6 +45,8 @@ impl Core {
         };
         let known = format!("device:{key}");
         let state = self.simulator_state();
+        // Every use comes here: the Simulator tab shows the open task's.
+        state.used(device, project, session);
         let mut following = state
             .following
             .lock()

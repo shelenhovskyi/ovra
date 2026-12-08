@@ -9,6 +9,8 @@ const status = (over: object) => ({
   xcode_tools_on: false,
   devices: [],
   shared: [],
+  uses: [],
+  elsewhere: [],
   ...over,
 });
 const iphone = {
@@ -30,9 +32,26 @@ describe("simulator tab", () => {
   it("shows the project's own running simulator first", () => {
     const a = { ...iphone, id: "A", booted: true };
     const b = { ...iphone, id: "B", booted: true };
-    expect(shownDevice(status({ devices: [a, b] }))?.id).toBe("A");
-    expect(shownDevice(status({ devices: [a, b], shared: ["B"] }))?.id).toBe("B");
+    expect(shownDevice(status({ devices: [a, b] }))?.device.id).toBe("A");
+    expect(shownDevice(status({ devices: [a, b], shared: ["B"] }))?.device.id).toBe("B");
     expect(shownDevice(status({ devices: [iphone] }))).toBe(null);
+  });
+
+  it("shows the open task's simulator, then the project's last, and another project's only when nothing else runs", () => {
+    const a = { ...iphone, id: "A", booted: true };
+    const b = { ...iphone, id: "B", booted: true };
+    const c = { ...iphone, id: "C", booted: true };
+    const uses = [
+      { device: "C", session: "other-task" },
+      { device: "B", session: "part" },
+    ];
+    // The task's part used B; the project used C last.
+    expect(shownDevice(status({ devices: [a, b, c], uses, shared: ["A"] }), ["lead", "part"])?.device.id).toBe("B");
+    expect(shownDevice(status({ devices: [a, b, c], uses, shared: ["A"] }), ["lead"])?.device.id).toBe("C");
+    // Another project's iPad first in the list: the one nobody holds shows (owner's spark iPad, 2026-12-08).
+    const elsewhere = [{ device: "A", project: "spark" }];
+    expect(shownDevice(status({ devices: [a, b], elsewhere }))).toEqual({ device: b, whose: null });
+    expect(shownDevice(status({ devices: [a], elsewhere }))).toEqual({ device: a, whose: "spark" });
   });
 
   it("turns presses into taps and swipes on the screen", () => {

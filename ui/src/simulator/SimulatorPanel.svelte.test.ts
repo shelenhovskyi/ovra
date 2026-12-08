@@ -57,6 +57,8 @@ const running = (): SimulatorStatus => ({
   xcode_tools: false,
   xcode_tools_on: false,
   shared: ["A"],
+  uses: [],
+  elsewhere: [],
   devices: [{ id: "A", name: "iPhone 16", runtime: "iOS 18.2", booted: true }],
 });
 
@@ -326,4 +328,19 @@ it("puts no native tooltip on the phone, which fills the side; the device name h
   expect(document.querySelector(".sim .row .name")?.getAttribute("title")).toBe(
     "iOS 18.2\nClick to tap, drag to swipe, type to enter text",
   );
+});
+
+it("says whose simulator shows when only another project's runs, and does not offer to take it", async () => {
+  vi.useFakeTimers();
+  const transport: Transport = {
+    call: (() => Promise.resolve({ type: "simulator.frame", data: SCREENSHOT })) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  const status = { ...running(), shared: [], elsewhere: [{ device: "A", project: "p2" }] };
+  app = mount(TestHost, { target: document.body, props: { transport, workspace: new Workspace(), status } });
+  await vi.advanceTimersByTimeAsync(0);
+  flushSync();
+  expect(document.querySelector('[data-testid="simulator-whose"]')?.textContent).toBe("from another project");
+  const buttons = [...document.querySelectorAll(".sim .row button")].map((b) => b.textContent?.trim());
+  expect(buttons).not.toContain("Let agents use it");
 });

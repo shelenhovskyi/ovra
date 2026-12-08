@@ -874,7 +874,7 @@ $effect(() => {
     {:else if tab === "monitor"}
       <div class="pad"><Monitor info={scope === "task" ? info : null} {project} /></div>
     {:else if tab === "simulator" && simulator}
-      <div class="pad held"><SimulatorPanel status={simulator} {project} onchanged={() => void findSimulators(project)} /></div>
+      <div class="pad held"><SimulatorPanel status={simulator} {project} {task} onchanged={() => void findSimulators(project)} /></div>
     {:else if scope === "task" && info}
       <div class="pad"><DidAlone session={info} onlog={() => set({ scope: "project" })} /></div>
     {:else}

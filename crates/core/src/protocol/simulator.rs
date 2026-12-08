@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::agents::SessionId;
 use super::projects::ProjectId;
 use super::{ErrorCode, ProtocolError};
 
@@ -156,6 +157,30 @@ pub struct SimulatorStatus {
     /// The project's agents get Xcode's tools (`simulator.use_xcode_tools`).
     #[serde(default)]
     pub xcode_tools_on: bool,
+    /// The running simulators the project's Simulator tab or its sessions
+    /// used, the latest first: the tab shows the open task's own.
+    #[serde(default)]
+    pub uses: Vec<SimUse>,
+    /// Running simulators another project holds: the tab shows one only
+    /// when nothing else runs, and says whose.
+    #[serde(default)]
+    pub elsewhere: Vec<SimHeld>,
+}
+
+/// A simulator a project's session (or, with none, its Simulator tab)
+/// used.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SimUse {
+    pub device: DeviceId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<SessionId>,
+}
+
+/// A running simulator another project holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SimHeld {
+    pub device: DeviceId,
+    pub project: ProjectId,
 }
 
 /// A screenshot: `png` is base64, `width` and `height` are pixels.
@@ -711,6 +736,8 @@ mod tests {
                         xcode_tools: true,
                     },
                     mobile: true, shared: vec![device()], xcode_tools_on: false,
+                    uses: vec![SimUse { device: device(), session: Some(SessionId("s".into())) }, SimUse { device: device(), session: None }],
+                    elsewhere: vec![SimHeld { device: device(), project: ProjectId("q".into()) }],
                 })),
                 Response::Simulator(SimulatorResponse::Frame(SimFrame { image: "/9j/".into(), mime: SimImage::Jpeg, width: 1179, height: 2556, seq: 8 })),
                 Response::Simulator(SimulatorResponse::Crashes(SimCrashes { crashes: vec![SimCrash { id: "App-2026-12-06-180001.ips".into(), time: "2026-12-06 18:00:01.00 +0000".into(), app: "App".into(), bundle: Some("com.example.app".into()), exception: "EXC_BREAKPOINT (SIGTRAP)".into(), reason: None, frames: vec!["App ContentView.body.getter + 120".into()] }] })),

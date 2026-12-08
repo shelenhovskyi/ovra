@@ -26,7 +26,14 @@ export type SimulatorStatus = {
   xcode_tools: boolean;
   /** The project's agents get Xcode's tools. */
   xcode_tools_on: boolean;
+  /** The running simulators the project's tab (no session) or its sessions used, the latest first. */
+  uses: SimUse[];
+  /** Running simulators another project holds. */
+  elsewhere: SimHeld[];
 };
+
+export type SimUse = { device: DeviceId; session?: string };
+export type SimHeld = { device: DeviceId; project: string };
 
 /**
  * A frame for the Simulator tab: `image` is base64 of `mime`, `width` and `height` are pixels. `seq` counts a stream's

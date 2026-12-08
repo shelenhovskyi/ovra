@@ -17,6 +17,11 @@ version.
   screen has the focus (Enter too), Home, Open in Simulator and Stop under
   the screen. Until the first screenshot comes the screen's place says
   so, and why when it fails.
+- Several running: the open task's shows (the one its lead or a part used
+  last), else the one the project used last, else one the project holds,
+  else one no project holds. Another project's shows only when nothing
+  else runs, with "from <project>" beside its name and no "Let agents use
+  it" (`simulator.status` `uses`, `elsewhere`).
 - Open in Simulator shows the device in Xcode's Simulator window too (the
   Simulator.app of `xcode-select -p`, else of `/Applications/Xcode*.app`;
   from Xcode 27, which has none, its Device Hub),

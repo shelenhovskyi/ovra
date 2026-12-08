@@ -27,10 +27,28 @@ export function onScreen(rect: Rect, point: Point): Point {
   };
 }
 
-/** The running simulator to show: the project's own first, else any that runs. */
-export function shownDevice(status: SimulatorStatus): SimDevice | null {
-  const running = status.devices.filter((d) => d.booted);
-  return running.find((d) => status.shared.includes(d.id)) ?? running[0] ?? null;
+/**
+ * The running simulator to show, and the other project that holds it (`null` when none does). The open task's
+ * own comes first (one its lead or parts used last), then the one the project used last, then one the project
+ * holds, then one nobody holds; another project's shows only when nothing else runs.
+ */
+export function shownDevice(
+  status: SimulatorStatus,
+  task: readonly string[] = [],
+): { device: SimDevice; whose: string | null } | null {
+  const running = new Map(status.devices.filter((d) => d.booted).map((d) => [d.id, d]));
+  const uses = status.uses;
+  const elsewhere = status.elsewhere;
+  const held = (id: string) => elsewhere.find((h) => h.device === id)?.project ?? null;
+  const pick = (id: string | undefined) => (id === undefined ? undefined : running.get(id));
+  const ours =
+    pick(uses.find((u) => u.session !== undefined && task.includes(u.session) && running.has(u.device))?.device) ??
+    pick(uses.find((u) => running.has(u.device))?.device) ??
+    pick(status.shared.find((id) => running.has(id))) ??
+    [...running.values()].find((d) => held(d.id) === null);
+  if (ours) return { device: ours, whose: null };
+  const theirs = [...running.values()][0];
+  return theirs ? { device: theirs, whose: held(theirs.id) } : null;
 }
 
 /** Typed text goes in once it reaches this many bytes, under the core's 1000. */

@@ -16,6 +16,8 @@ const status = (over: Partial<SimulatorStatus>): SimulatorStatus => ({
   touch: true,
   mobile: true,
   shared: [],
+  uses: [],
+  elsewhere: [],
   devices: [],
   xcode_tools: true,
   xcode_tools_on: false,
