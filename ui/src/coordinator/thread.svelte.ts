@@ -29,7 +29,7 @@ export function rowStatus(unread: number, draft: string, proposed = 0): RowStatu
 /** Whether the person has news in `entry`, as the core counts unread lines (`Said::is_news`). */
 function isNews(entry: CoordinatorEntry): boolean {
   if (entry.kind === "report") return !entry.items.every((i) => i.by_you);
-  return !["you", "reacted", "fresh", "remembered", "lesson", "planned"].includes(entry.kind);
+  return !["you", "reacted", "edited", "fresh", "remembered", "lesson", "planned"].includes(entry.kind);
 }
 
 /** The first of the `unread` lines the person has not read, for the conversation's "New" line; null for none. */
@@ -251,6 +251,11 @@ export class CoordinatorThreads {
       method: "coordinator.react",
       params: { project, id, emoji, on },
     });
+  }
+
+  /** The person changes the words of their own line `id`; the Coordinator hears of it (docs/specs/edit-message.md). */
+  async edit(project: ProjectId, id: number, text: string): Promise<void> {
+    await this.transport.call({ method: "coordinator.edit", params: { project, id, text } });
   }
 
   /** "Not now" on the task proposed for the person's line `reply_to`: it waits no more; Start on its line still starts it. */

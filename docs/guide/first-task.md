@@ -92,9 +92,10 @@ phone) puts an emoji under it, and the agent hears of it with your next message.
 A 👍 or ✅ on the latest answer is a yes: the agent goes on with what it
 suggested. Agents react too: 👀 under your message means it took it on.
 
-**Edit** on your own message in a task changes its words in place (Enter
-saves, Esc keeps them). The agent gets the new words at once, or with your
-next message if it is stopped, and answers what they change.
+**Edit** on your own message, in a task or to the Coordinator, changes its
+words in place (Enter saves, Esc keeps them; a long press on the phone). The
+agent gets the new words at once, or with your next message if it is busy or
+stopped, and answers what they change.
 
 A file named in the conversation opens when you click it. With the side
 panel open it shows there; with the side panel closed it shows over the

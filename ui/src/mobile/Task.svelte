@@ -7,7 +7,9 @@
 // "Change access from the phone" (ADR 0014, amendment 2026-12-07).
 import { MAIN } from "../access/levels";
 import { LEVEL_NAMES } from "../access/words";
+import EditSent from "../agents/EditSent.svelte";
 import { partTitle } from "../agents/part-title";
+import { editedMessages } from "../agents/reactions";
 import { isBusy, isEnded } from "../agents/status";
 import { sessionSummary } from "../agents/summary";
 import TaskSummary from "../agents/TaskSummary.svelte";
@@ -76,6 +78,8 @@ const planReady = $derived(!!session?.planning && live && !isBusy(session.status
 let deciding = $state(false);
 /** The agent line whose quick reactions are open. */
 let picking = $state<string | null>(null);
+/** The person's line being edited in place. */
+let editing = $state<string | null>(null);
 
 async function decide(work: () => Promise<boolean>): Promise<void> {
   if (deciding) return;
@@ -278,8 +282,23 @@ function who(requestSession: string): string | undefined {
             onreact={(emoji, on) => void phone.react(id, line.message, emoji, on)}
             onclose={() => (picking = null)}
           />
+        {:else if line.kind === "you" && editing === line.key}
+          <EditSent
+            text={line.text}
+            oncancel={() => (editing = null)}
+            onsave={(text) => {
+              editing = null;
+              void phone.editSent(id, line.message, text);
+            }}
+          />
         {:else if line.kind === "you"}
-          {line.text}
+          <!-- A long press on the person's own words edits them (docs/specs/edit-message.md). -->
+          <span
+            {@attach (el) =>
+              line.message.kind === "user_text" && line.message.from === "person"
+                ? longPress(el, () => (editing = line.key))
+                : undefined}>{line.text}</span
+          >{#if editedMessages.has(line.message)}<span class="edited">edited</span>{/if}
           <PhoneReact reactions={phone.reactionsOf(id, line.message)} agent={session?.title} mine />
         {:else if line.kind === "note"}
           <Icon name="info" small /><span>{line.text}</span>
@@ -400,6 +419,14 @@ function who(requestSession: string): string | undefined {
     padding: var(--sp-2) var(--sp-4);
     border-radius: var(--r-lg);
     white-space: pre-wrap;
+  }
+  .you:has(:global(.edit-field)) {
+    width: 85%;
+  }
+  .edited {
+    margin-left: var(--sp-2);
+    color: var(--text-2);
+    font-size: 0.8125rem;
   }
   .sr {
     position: absolute;

@@ -699,6 +699,51 @@ it("tells the Coordinator, starts what it proposed, keeps work, undoes it and ap
   target.remove();
 });
 
+it("edits the person's own words with a long press, in the Coordinator and in a task", async () => {
+  const said: CoordinatorEntry[] = [{ id: 1, at_ms: 0, kind: "you", text: "Add a dark theme", edited: true }];
+  const { transport, sent } = fake([session("a", "idle")], [], [], [], undefined, { said });
+  const phone = new Phone(transport);
+  await vi.waitFor(() => expect(phone.loaded).toBe(true));
+  const target = document.createElement("div");
+  document.body.append(target);
+  const hold = (node: Element | null | undefined) => {
+    const down = new Event("pointerdown", { bubbles: true });
+    Object.assign(down, { pointerType: "touch", clientX: 0, clientY: 0 });
+    node?.dispatchEvent(down);
+    node?.dispatchEvent(new Event("contextmenu", { bubbles: true, cancelable: true }));
+    flushSync();
+  };
+  const save = (text: string) => {
+    const field = target.querySelector<HTMLTextAreaElement>("[data-testid=edit-field]");
+    if (!field) throw new Error("no edit field");
+    field.value = text;
+    field.dispatchEvent(new Event("input"));
+    target.querySelector<HTMLButtonElement>("[data-testid=edit-save]")?.click();
+  };
+
+  app = mount(CoordinatorScreen, { target, props: { phone } });
+  await vi.waitFor(() => expect(target.querySelector(".you")).not.toBeNull());
+  expect(target.querySelector(".you .edited")?.textContent).toBe("edited");
+  hold(target.querySelector(".you span"));
+  save("Add a light theme");
+  await vi.waitFor(() =>
+    expect(sent.at(-1)).toEqual({
+      method: "coordinator.edit",
+      params: { project: "p1", id: 1, text: "Add a light theme" },
+    }),
+  );
+  unmount(app);
+
+  app = mount(TaskScreen, { target, props: { phone, session: "a" } });
+  await vi.waitFor(() => expect(target.querySelector(".you span")).not.toBeNull());
+  hold(target.querySelector(".you span"));
+  save("Fix it all");
+  await vi.waitFor(() =>
+    expect(sent.at(-1)).toEqual({ method: "agents.edit_sent", params: { session: "a", seq: 1, text: "Fix it all" } }),
+  );
+  target.remove();
+});
+
 it("sets how much the Coordinator decides alone", async () => {
   const { transport, sent } = fake([]);
   const phone = new Phone(transport);

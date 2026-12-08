@@ -4,6 +4,7 @@
 // or Not now on a task it proposed. The tasks it starts from here never run
 // at Bypass; the core decides that (`crates/core/src/companion.rs`). How
 // much it decides alone is picked here too (ADR 0028): never the access.
+import EditSent from "../agents/EditSent.svelte";
 import { coordinatorRows } from "../coordinator/export";
 import { DECIDES } from "../coordinator/setup/words";
 import { openProposals, sinceFresh } from "../coordinator/thread.svelte";
@@ -29,6 +30,8 @@ const thinking = $derived(phone.coordinator.answering(project).length > 0);
 const partial = $derived(phone.coordinator.partial(project));
 let text = $state("");
 let sending = $state(false);
+/** The person's line being edited in place. */
+let editing = $state<number | null>(null);
 /** The next task asks before each step: a phone may lower a task's level, never raise it. */
 let askFirst = $state(false);
 
@@ -121,9 +124,22 @@ let picking = $state<number | null>(null);
     {#each rows as { entry, said } (entry.id)}
       {#if entry.kind === "reacted"}
         <!-- A yes by reaction: the chip under the answer says it. -->
+      {:else if entry.kind === "you" && editing === entry.id}
+        <li class="you editing">
+          <EditSent
+            text={entry.text}
+            oncancel={() => (editing = null)}
+            onsave={(text) => {
+              editing = null;
+              void phone.editLine(project, entry.id, text);
+            }}
+          />
+        </li>
       {:else if entry.kind === "you"}
         <li class="you">
-          {entry.text}
+          <!-- A long press on the person's own words edits them (docs/specs/edit-message.md). -->
+          <span {@attach (el) => longPress(el, () => (editing = entry.id))}>{entry.text}</span
+          >{#if entry.edited}<span class="edited">edited</span>{/if}
           <PhoneReact reactions={entry.reactions ?? []} agent="Coordinator" mine />
         </li>
       {:else if entry.kind === "started"}
@@ -204,6 +220,14 @@ let picking = $state<number | null>(null);
     padding: var(--sp-2) var(--sp-4);
     border-radius: var(--r-lg);
     white-space: pre-wrap;
+  }
+  .you.editing {
+    width: 85%;
+  }
+  .edited {
+    margin-left: var(--sp-2);
+    color: var(--text-2);
+    font-size: 0.8125rem;
   }
   .note {
     display: flex;

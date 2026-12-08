@@ -569,6 +569,18 @@ export class FakeAgentCore implements Transport {
         });
         return { type: "ok" };
       }
+      case "coordinator.edit": {
+        const { project, id, text } = request.params;
+        const entry = this.coordinator.get(project)?.entries.find((e) => e.id === id);
+        if (entry?.kind !== "you") throw new Error("only your own message can be edited");
+        entry.text = text.trimEnd();
+        entry.edited = true;
+        this.emit({
+          type: "coordinator.message",
+          data: { project, entry: { ...entry }, unread: this.unread(project) },
+        });
+        return { type: "ok" };
+      }
       case "agents.capacity":
         return { type: "agents.capacity", data: { ...this.capacity } };
       case "agents.stop":

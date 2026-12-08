@@ -224,6 +224,26 @@ export class Phone {
     }
   }
 
+  /** The person changes the words of their own `message` to `text`; the agent hears of it (docs/specs/edit-message.md). */
+  async editSent(session: SessionId, message: AgentMessage, text: string): Promise<void> {
+    const seq = this.numbers.get(message);
+    if (seq === undefined) return;
+    try {
+      await this.transport.call({ method: "agents.edit_sent", params: { session, seq, text } });
+    } catch (err) {
+      this.error = `Could not edit: ${errorText(err)}`;
+    }
+  }
+
+  /** The person changes the words of their own Coordinator line `id`. */
+  async editLine(project: ProjectId, id: number, text: string): Promise<void> {
+    try {
+      await this.transport.call({ method: "coordinator.edit", params: { project, id, text } });
+    } catch (err) {
+      this.error = `Could not edit: ${errorText(err)}`;
+    }
+  }
+
   /** The person reacts to the Coordinator's line `id`, or takes it back. */
   async reactLine(project: ProjectId, id: number, emoji: string, on: boolean): Promise<void> {
     try {

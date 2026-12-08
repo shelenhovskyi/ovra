@@ -524,6 +524,37 @@ it("finds words in the Coordinator conversation with Mod+F and copies it as Mark
   }
 });
 
+it("edits the person's own line in place: Enter sends the new words, the line says edited", async () => {
+  const core = new FakeAgentCore();
+  core.coordinator.set("p1", {
+    entries: [
+      { id: 1, at_ms: 1, kind: "you", text: "Which branch?" },
+      { id: 2, at_ms: 2, kind: "reply", reply_to: 1, text: "main" },
+      // The Coordinator's answer to an edit hangs off a line the page does not draw.
+      { id: 3, at_ms: 3, kind: "edited", to: 1 },
+    ],
+    read: 3,
+  });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  expect(target.querySelectorAll("[data-entry]").length).toBe(2);
+  // Only the person's line has Edit.
+  expect(target.querySelectorAll("[data-testid=edit-message]").length).toBe(1);
+  target.querySelector<HTMLButtonElement>("[data-entry='1'] [data-testid=edit-message]")?.click();
+  flushSync();
+  const field = target.querySelector<HTMLTextAreaElement>("[data-testid=edit-field]");
+  expect(field?.value).toBe("Which branch?");
+  expect(document.activeElement).toBe(field);
+  type(field, "Which tag?");
+  await settle();
+  expect(core.sent("coordinator.edit")[0]?.params).toEqual({ project: "p1", id: 1, text: "Which tag?" });
+  const line = target.querySelector("[data-entry='1']");
+  expect(line?.textContent).toContain("Which tag?");
+  expect(line?.querySelector("[data-testid=sent-at]")?.getAttribute("data-ago")).toContain("· edited");
+});
+
 it("starts the conversation over from More at once: Undo or Show earlier brings the lines back", async () => {
   const core = new FakeAgentCore();
   core.coordinator.set("p1", {

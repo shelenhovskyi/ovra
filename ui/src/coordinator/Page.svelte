@@ -17,6 +17,7 @@ import { tick, untrack } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import AgentText from "../agents/AgentText.svelte";
 import { conversationCopy } from "../agents/copy-menu";
+import EditSent from "../agents/EditSent.svelte";
 import { markdownFileName, markdownOf } from "../agents/export";
 import FindBar from "../agents/FindBar.svelte";
 import { ConversationFind, findHere, listenForFind } from "../agents/find.svelte";
@@ -726,6 +727,19 @@ async function react(id: number, emoji: string, on: boolean): Promise<void> {
   }
 }
 
+/** The person's line being edited in place. */
+let editing = $state<number | null>(null);
+
+async function edit(id: number, text: string): Promise<void> {
+  editing = null;
+  if (!project) return;
+  try {
+    await threads.edit(project.id, id, text);
+  } catch {
+    error = "Could not edit. Try again.";
+  }
+}
+
 async function notNow(reply_to: number): Promise<void> {
   if (!project) return;
   try {
@@ -919,14 +933,19 @@ export function focus(): void {
                   </p>
                 {/if}
               </li>
-            {:else if entry.kind === "reacted"}
-              <!-- The person's yes by a reaction: the chip on the line it answers says it. -->
+            {:else if entry.kind === "reacted" || entry.kind === "edited"}
+              <!-- The person's yes by a reaction, or an edit: the line it answers says it. -->
+            {:else if entry.kind === "you" && editing === entry.id}
+              <li class="you editing" data-entry={entry.id} tabindex="-1">
+                <EditSent text={entry.text} oncancel={() => (editing = null)} onsave={(text) => void edit(entry.id, text)} />
+              </li>
             {:else if entry.kind === "you"}
               <li class="you" data-entry={entry.id} data-copy-message={entry.id} tabindex="-1" in:rise>
                 <span class="visually-hidden">{"You: "}</span><SentText text={entry.text} onquote={showQuote} /><MessageBar
                   {sourceOf}
                   onreply={() => replyTo(plainChat(entry.text), entry.text)}
-                /><SentAt at={entry.at_ms} end />
+                  onedit={() => (editing = entry.id)}
+                /><SentAt at={entry.at_ms} end edited={entry.edited} />
               </li>
               {#if entry.reactions?.length}<li class="reacted">
                   <Reactions reactions={entry.reactions} agent="Coordinator" mine />
@@ -1383,6 +1402,9 @@ export function focus(): void {
     /* Your words in ink: a faint accent tint, not a grey bubble. */
     background: var(--accent-soft);
     border-radius: var(--r-lg);
+  }
+  .you.editing {
+    width: 85%;
   }
   /* The Coordinator's reactions to the person's line, right under it. */
   .reacted {

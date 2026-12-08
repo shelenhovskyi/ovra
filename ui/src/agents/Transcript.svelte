@@ -20,6 +20,7 @@ import AgentText from "./AgentText.svelte";
 import { briefOf } from "./brief";
 import { turnsOf } from "./checkpoints";
 import { conversationCopy } from "./copy-menu";
+import EditSent from "./EditSent.svelte";
 import { isAuthFailure, isInterrupt, withoutEchoes } from "./errors";
 import LiveActivity from "./LiveActivity.svelte";
 import { inTemp } from "./links";
@@ -171,29 +172,8 @@ let {
   onedit?: (message: AgentMessage, text: string) => Promise<void>;
 } = $props();
 
-/** The person's message being edited in place, and its words so far. */
+/** The person's message being edited in place. */
 let editing = $state.raw<AgentMessage | null>(null);
-let draft = $state("");
-
-async function saveEdit(message: AgentMessage): Promise<void> {
-  const text = draft;
-  editing = null;
-  if (message.kind === "user_text" && text.trim() && text.trimEnd() !== message.text.trimEnd())
-    await onedit?.(message, text);
-}
-
-/** Enter saves, Shift+Enter breaks the line, Escape leaves the words as they were. */
-function editKeys(event: KeyboardEvent, message: AgentMessage): void {
-  if (event.isComposing) return;
-  if ((event.code === "Enter" || event.code === "NumpadEnter") && !event.shiftKey) {
-    event.preventDefault();
-    void saveEdit(message);
-  } else if (event.code === "Escape") {
-    event.preventDefault();
-    event.stopPropagation();
-    editing = null;
-  }
-}
 
 /** Who wrote what an agent was sent: never "You" for text the person did not write. */
 const FROM: Record<MessageFrom, string> = {
@@ -990,37 +970,21 @@ const PICK_CHARS = 60;
             >
           {:else if message.from === "person" && editing === message}
             <!-- Edited in place, as in Claude's own app: the agent gets the new words as a note. -->
-            <textarea
-              class="edit-field"
-              aria-label="Edit your message"
-              data-testid="edit-field"
-              rows={Math.min(12, draft.split("\n").length)}
-              bind:value={draft}
-              onkeydown={(event) => editKeys(event, message)}
-              {@attach (el) => el.focus()}
-            ></textarea>
-            <span class="edit-acts">
-              <button type="button" class="btn quiet sm" onclick={() => (editing = null)}>Cancel</button>
-              <button
-                type="button"
-                class="btn primary sm"
-                data-testid="edit-save"
-                disabled={!draft.trim()}
-                onclick={() => void saveEdit(message)}>Save</button
-              >
-            </span>
+            <EditSent
+              text={message.text}
+              oncancel={() => (editing = null)}
+              onsave={(text) => {
+                editing = null;
+                void onedit?.(message, text);
+              }}
+            />
           {:else if message.from === "person"}
             <SentText text={message.text} note={contextNote(i)} onquote={(quote, el) => void showQuote(quote, el)} />
             {#if !sub}
               <MessageBar
                 {sourceOf}
                 onreply={onreply ? () => replyTo(plainChat(message.text), message.text) : undefined}
-                onedit={onedit
-                  ? () => {
-                      draft = message.text;
-                      editing = message;
-                    }
-                  : undefined}
+                onedit={onedit ? () => (editing = message) : undefined}
               />
             {/if}
             {#if message.at_ms}<SentAt at={message.at_ms} end edited={editedMessages.has(message)} />{/if}
@@ -1375,25 +1339,8 @@ const PICK_CHARS = 60;
     max-width: 85%;
     margin-left: auto;
   }
-  .user_text.mine:has(.edit-field) {
+  .user_text.mine:has(:global(.edit-field)) {
     width: 85%;
-  }
-  .edit-field {
-    display: block;
-    width: 100%;
-    padding: 0;
-    font: inherit;
-    color: inherit;
-    background: transparent;
-    border: none;
-    resize: none;
-    outline: none;
-  }
-  .edit-acts {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--btn-gap);
-    margin-top: var(--sp-2);
   }
   .brief-title {
     font-weight: 600;
