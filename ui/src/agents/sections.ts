@@ -266,7 +266,8 @@ export function needsItems(body: string): NeedsItem[] {
     const todo = TODO.test(item.head);
     const marked = !todo && PICK_ANY.test(plain(item.head));
     const { options, rest } = todo ? { options: [], rest: item.more } : optionsOf(item.more, marked);
-    const several = marked && options.length > 0;
+    // An option with the separator in it could not be told apart in the answer: one pick then (core `asked_item`).
+    const several = marked && options.length > 0 && !options.some((o) => o.label.includes(";"));
     item.more = rest;
     const head = plain(item.head.replace(TODO, "")).replace(PICK_ANY, "");
     const split = SENTENCE.exec(head);

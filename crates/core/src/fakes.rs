@@ -1982,6 +1982,9 @@ impl AgentRuntime for ScriptedAgent {
             format!("Noted.\nREMEMBER preference: {note}")
         } else if let (true, Some(label)) = (message.starts_with("Also"), label) {
             format!("TASK T{label}")
+        } else if message.starts_with("Take both") {
+            // Each pick its own, one twice: a question that takes several keeps each once.
+            "ANSWER Q1=1 Q1=2 Q1=1".to_owned()
         } else if message.starts_with("Take what you recommend") {
             format!("ANSWER {}", recommended.join(" "))
         } else if let Some((word, _)) = message.strip_prefix('[').and_then(|m| m.split_once(']')) {

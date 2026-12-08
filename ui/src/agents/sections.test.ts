@@ -153,6 +153,8 @@ it("reads a decision marked (pick any) as one that takes several of its options"
     true,
     ["Apple", "Google"],
   ]);
+  // An option holding "; " could not be told apart in the answer: one pick then.
+  expect(needsItems("- Which? (pick any)\n  - A; B (recommended)\n  - C\n")[0]?.several).toBe(false);
   // No options under it: an open question, the mark taken off.
   expect([plainList?.title, plainList?.several]).toEqual(["Which name?", false]);
 });

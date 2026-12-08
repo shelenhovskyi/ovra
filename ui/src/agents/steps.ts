@@ -159,7 +159,10 @@ type Asked = { text: string; asker: string | null; several: string[] | null };
 function severalIn(body: string): string[] | null {
   if (!/\nThe person may pick several;/.test(body)) return null;
   return [...body.matchAll(/\nOption \d+: (.*)/g)].map((m) =>
-    (m[1] ?? "").replace(/\. Leads to: .*$/, "").replace(/ \(recommended\)$/, ""),
+    (m[1] ?? "")
+      .replace(/\. Leads to: .*$/, "")
+      .replace(/ \(recommended\)$/, "")
+      .replaceAll("&lt;", "<"),
   );
 }
 

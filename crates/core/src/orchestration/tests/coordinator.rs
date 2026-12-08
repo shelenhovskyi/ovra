@@ -909,6 +909,44 @@ async fn the_coordinator_acts_only_where_a_task_would_run_as_auto() {
 }
 
 #[tokio::test]
+async fn the_coordinator_answers_a_question_that_takes_several_with_each_pick() {
+    use crate::protocol::board::Choices;
+    let (f, _rx) = board_fx().await;
+    f.core
+        .board_ask_choosing(
+            &caller("s1", ToolRole::Coordinator),
+            "person",
+            "Which sign-ins?",
+            Choices {
+                options: vec!["Apple".into(), "Google".into()],
+                multiple: true,
+                ..Choices::default()
+            },
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+    let mut events = f.core.subscribe();
+    ok(
+        &f.core,
+        json!({"method": "coordinator.send", "params": {"project": "p1", "text": "Take both"}}),
+    )
+    .await;
+    next_line(&mut events).await;
+    let (said, _) = next_line(&mut events).await;
+    let Said::Answered { answers, .. } = said else {
+        panic!("unexpected {said:?}");
+    };
+    assert_eq!(answers.len(), 1);
+    assert_eq!(answers[0].answer, "Apple; Google");
+    let prompt = f
+        .agent
+        .answered_once
+        .lock()
+        .map(|a| a[0].prompt.clone())
+        .unwrap_or_default();
+    assert!(prompt.contains("the person may pick several"), "{prompt}");
+}
+
+#[tokio::test]
 async fn the_coordinator_answers_tasks_questions_from_the_persons_words() {
     use crate::protocol::board::{Author, Choices, EntryBody};
     let (f, _rx) = board_fx().await;

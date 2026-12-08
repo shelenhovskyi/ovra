@@ -313,8 +313,8 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
         Ok(Answer::Questions(picked)) => {
             let mut answers = Vec::new();
             let mut left = Vec::new();
-            for (asked, option) in picked {
-                let sent = board::answer_from_words(core, &asked.task, &asked.id, option);
+            for (asked, options) in picked {
+                let sent = board::answer_from_words(core, &asked.task, &asked.id, &options);
                 let (to, answer) = match sent {
                     Ok(option) => (&mut answers, option),
                     Err(error) => (&mut left, error.message),
@@ -577,7 +577,7 @@ enum Answer {
     /// The person asked to go on with these listed sessions or tasks' leads.
     Resume(Vec<SessionId>),
     /// Open questions with the option (from 0) the person picked in words.
-    Questions(Vec<(board::OpenQuestion, usize)>),
+    Questions(Vec<(board::OpenQuestion, Vec<usize>)>),
     /// The open question the person's message answers in their own words.
     Say(Box<board::OpenQuestion>),
     /// A reaction on the person's line says it all: no line of its own.
@@ -679,14 +679,25 @@ async fn answered(
             return Err("a message with @ items starts a task of its own".into());
         }
         let mut questions = labels.questions;
-        let mut out = Vec::new();
+        let mut out: Vec<(board::OpenQuestion, Vec<usize>)> = Vec::new();
+        // Where each label's answer is in `out`, once taken.
+        let mut at = vec![None; questions.len()];
         for (label, option) in picked {
-            let Some(slot) = questions.get_mut(label.wrapping_sub(1)) else {
+            let index = label.wrapping_sub(1);
+            let Some(option) = option.checked_sub(1) else {
                 continue;
             };
-            // Each question once, with its first pick.
-            if let (Some(option), Some(asked)) = (option.checked_sub(1), slot.take()) {
-                out.push((asked, option));
+            if let Some(Some(taken)) = at.get(index) {
+                // Each question once, with its first pick; one that takes several, with each.
+                let (asked, options): &mut (board::OpenQuestion, Vec<usize>) = &mut out[*taken];
+                if asked.choices.multiple && !options.contains(&option) {
+                    options.push(option);
+                }
+                continue;
+            }
+            if let Some(asked) = questions.get_mut(index).and_then(Option::take) {
+                at[index] = Some(out.len());
+                out.push((asked, vec![option]));
             }
         }
         return Ok(Answer::Questions(out));
@@ -1593,6 +1604,8 @@ fn questions(core: &Core, project: &ProjectId, labels: &mut Labels) -> String {
         };
         let only_person = if choices.must_answer {
             "; only the person answers it, in their own words"
+        } else if choices.multiple {
+            "; the person may pick several, each its own pick (Q1=1 Q1=3)"
         } else {
             ""
         };

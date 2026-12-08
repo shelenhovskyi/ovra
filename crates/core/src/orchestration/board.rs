@@ -545,11 +545,16 @@ pub(super) fn answer_from_words(
     core: &Core,
     task: &TaskId,
     question: &EntryId,
-    option: usize,
+    options: &[usize],
 ) -> Result<String> {
-    let picked = picked_option(core, task, question, option)?;
+    let picked = options
+        .iter()
+        .map(|option| picked_option(core, task, question, *option))
+        .collect::<Result<Vec<_>>>()?
+        .join(PICKED_SEPARATOR);
     let seat = person(core, task, &DecidedBy::Person)?;
-    let text = format!("{picked}. The person chose it in the Coordinator conversation.");
+    let them = if options.len() > 1 { "them" } else { "it" };
+    let text = format!("{picked}. The person chose {them} in the Coordinator conversation.");
     // The Coordinator picked the option from their words: the option is
     // not words of theirs, so it stays inside the board's mark.
     answer(core, &seat, question, &text)?;
@@ -2734,7 +2739,8 @@ fn asked_item(head: &str, rest: &[&str]) -> Asked {
         choices.done = Some(TODO_DONE.to_owned());
         choices.fallback = Some(TODO_HAND_BACK.to_owned());
     } else if options {
-        choices.multiple = several;
+        // An option with the separator in it could not be told apart in the answer: one pick then.
+        choices.multiple = several && !subs.iter().any(|o| o.contains(PICKED_SEPARATOR.trim()));
         choices.recommended = subs.iter().position(|s| recommended(s));
         choices.options = subs
             .iter()
@@ -2942,6 +2948,9 @@ mod tests {
         let bare = needs_items("## Needs you\n- Which? (pick any)\n  - One\n  - Two\n");
         assert_eq!(bare[0].choices.options, ["One", "Two"]);
         assert!(with_choices(&bare[0].text, &bare[0].choices).contains("may pick several"));
+        // An option holding the separator could not be told apart in the answer: one pick then.
+        let joined = needs_items("## Needs you\n- Which? (pick any)\n  - A; B\n  - C\n");
+        assert!(!joined[0].choices.multiple);
         // An option of such a question cannot hold what separates the picked ones.
         let joined = Choices {
             options: vec!["a; b".into(), "c".into()],
