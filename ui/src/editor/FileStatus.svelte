@@ -1,10 +1,14 @@
 <script lang="ts">
 // The shown file's quiet facts in the status bar (status.svelte.ts): the
-// cursor, which opens "Go to line…", then language, indentation and line endings.
+// cursor, which opens "Go to line…", then language, indentation, line endings
+// and whether long lines wrap, which one press turns off or on.
 import { listCommands } from "../keys/commands";
+import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
+import { editorPrefs } from "./prefs.svelte";
 import { cursorLabel, fileStatus } from "./status.svelte";
 
 const facts = $derived(fileStatus.facts);
+const wrapKeys = formatShortcut(liveKeys("Alt+Z", inBrowserTab()), isApple());
 
 function goToLine(): void {
   void listCommands()
@@ -21,6 +25,13 @@ function goToLine(): void {
     <span>{facts.language}</span>
     <span>{facts.indent}</span>
     <span>{facts.lineEnding}</span>
+    <button
+      type="button"
+      aria-pressed={editorPrefs.wordWrap}
+      title={`Wrap long lines (${wrapKeys})`}
+      data-testid="wrap-toggle"
+      onclick={() => (editorPrefs.wordWrap = !editorPrefs.wordWrap)}>{editorPrefs.wordWrap ? "Wrap" : "No wrap"}</button
+    >
   </span>
 {/if}
 

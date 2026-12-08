@@ -28,7 +28,11 @@ type Store = Pick<Storage, "getItem" | "setItem">;
 
 type Stored = {
   fontSize: number;
-  wordWrap: boolean;
+  /**
+   * Line wrapping, on by default since 2026-12-08. Stored under its own name: the old `wordWrap`
+   * field held the old default (off), saved alongside any other preference, so it is not read.
+   */
+  wrap: boolean;
   tabSize: number;
   insertSpaces: boolean;
   autoSave: AutoSave;
@@ -41,7 +45,7 @@ const clamp = (value: number, limits: { min: number; max: number }) =>
 
 export class EditorPrefs {
   #fontSize = $state<number>(FONT_SIZE.default);
-  #wordWrap = $state(false);
+  #wordWrap = $state(true);
   #tabSize = $state<number>(TAB_SIZE.default);
   #insertSpaces = $state(true);
   #autoSave = $state<AutoSave>("off");
@@ -53,7 +57,7 @@ export class EditorPrefs {
       const raw = storage?.getItem(KEY);
       const stored: Partial<Record<keyof Stored, unknown>> = raw ? JSON.parse(raw) : {};
       if (typeof stored.fontSize === "number") this.#fontSize = clamp(stored.fontSize, FONT_SIZE);
-      if (typeof stored.wordWrap === "boolean") this.#wordWrap = stored.wordWrap;
+      if (typeof stored.wrap === "boolean") this.#wordWrap = stored.wrap;
       if (typeof stored.tabSize === "number") this.#tabSize = clamp(Math.round(stored.tabSize), TAB_SIZE);
       if (typeof stored.insertSpaces === "boolean") this.#insertSpaces = stored.insertSpaces;
       if (AUTO_SAVE.includes(stored.autoSave as AutoSave)) this.#autoSave = stored.autoSave as AutoSave;
@@ -74,7 +78,7 @@ export class EditorPrefs {
     this.save();
   }
 
-  /** Whether the editor wraps lines longer than its width. */
+  /** Whether the editor and the file views wrap lines longer than their width (on by default). */
   get wordWrap(): boolean {
     return this.#wordWrap;
   }
@@ -138,7 +142,7 @@ export class EditorPrefs {
   private save(): void {
     const stored: Stored = {
       fontSize: this.#fontSize,
-      wordWrap: this.#wordWrap,
+      wrap: this.#wordWrap,
       tabSize: this.#tabSize,
       insertSpaces: this.#insertSpaces,
       autoSave: this.#autoSave,

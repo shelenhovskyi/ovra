@@ -4,7 +4,6 @@
 // view says that it is read-only and how to edit.
 import { toggle } from "../editor/commands";
 import { pathEntries } from "../editor/context-menu";
-import Code from "../editor/highlight/Code.svelte";
 import { highlightLines, type Segment } from "../editor/highlight/static";
 import { languageFor } from "../editor/languages";
 import { serverFor } from "../editor/lsp/clients";
@@ -26,6 +25,7 @@ import { formatSize, type Loaded, loadView, touches } from "./load";
 import MarkdownView from "./MarkdownView.svelte";
 import PatchView from "./PatchView.svelte";
 import StartPanel from "./StartPanel.svelte";
+import TextLine from "./TextLine.svelte";
 
 const { transport, workspace } = useOvra();
 const lsp = languageServers(transport);
@@ -350,11 +350,9 @@ async function openExternal() {
       {:else if shown.view.kind === "text"}
         <!-- Line height, gutter and padding match the editor's, so View and Edit line up. -->
         <div class="code" style:--digits={String(textLines.length).length} style:--editor-font-size="{fontSize}px">
-          <Lines items={textLines} label="File text" testid="text-view" {rowHeight}>
+          <Lines items={textLines} label="File text" testid="text-view" {rowHeight} wrap={editorPrefs.wordWrap}>
             {#snippet row(line, i)}
-              <div class="text-line" data-line={i + 1}>
-                <Code text={line} segments={painted?.lines === textLines ? painted.segments[i] : null} />
-              </div>
+              <TextLine {line} number={i + 1} segments={painted?.lines === textLines ? painted.segments[i] : null} />
             {/snippet}
           </Lines>
         </div>
@@ -440,20 +438,6 @@ async function openExternal() {
   .code :global(.viewport) {
     padding-top: var(--sp-1);
     font-size: var(--editor-font-size, 13.5px);
-  }
-  .text-line {
-    padding-right: var(--sp-4);
-  }
-  /* The editor's gutters: line numbers (16 px before, 12 after), git markers (8 px), then 6 px. */
-  .text-line::before {
-    content: attr(data-line) / "";
-    display: inline-block;
-    box-sizing: content-box;
-    min-width: calc(var(--digits) * 1ch);
-    padding: 0 var(--sp-6) 0 var(--sp-4);
-    text-align: right;
-    color: var(--text-2);
-    user-select: none;
   }
   @media (forced-colors: active) {
     button {

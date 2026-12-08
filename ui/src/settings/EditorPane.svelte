@@ -48,7 +48,7 @@ function setNumber(input: HTMLInputElement, field: "fontSize" | "tabSize"): void
   </label>
   <label class="check">
     <input type="checkbox" role="switch" bind:checked={editorPrefs.wordWrap} data-testid="editor-wrap" />
-    Word wrap
+    Wrap long lines
   </label>
   <label class="check">
     <input

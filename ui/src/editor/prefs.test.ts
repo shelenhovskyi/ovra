@@ -5,9 +5,9 @@ import { EditorPrefs } from "./prefs.svelte";
 test("preferences start at the defaults and survive a reload", () => {
   const storage = new MemoryStorage();
   const prefs = new EditorPrefs(storage);
-  expect([prefs.fontSize, prefs.wordWrap, prefs.tabSize, prefs.autoSave]).toEqual([13.5, false, 4, "off"]);
+  expect([prefs.fontSize, prefs.wordWrap, prefs.tabSize, prefs.autoSave]).toEqual([13.5, true, 4, "off"]);
   prefs.zoom(1);
-  prefs.wordWrap = true;
+  prefs.wordWrap = false;
   prefs.tabSize = 2;
   prefs.autoSave = "after_delay";
   expect([prefs.insertSpaces, prefs.formatOnSave, prefs.autoCloseBrackets]).toEqual([true, false, true]);
@@ -17,7 +17,7 @@ test("preferences start at the defaults and survive a reload", () => {
   const again = new EditorPrefs(storage);
   expect([again.fontSize, again.wordWrap, again.tabSize, again.insertSpaces, again.autoSave]).toEqual([
     14.5,
-    true,
+    false,
     2,
     false,
     "after_delay",
@@ -43,8 +43,8 @@ test("unreadable or failing storage gives the defaults and keeps changes for the
   const storage = new MemoryStorage();
   storage.setItem("ovra.editor.prefs", '{"fontSize": 99, "wordWrap": "yes", "autoSave": 3');
   expect(new EditorPrefs(storage).fontSize).toBe(13.5);
-  storage.setItem("ovra.editor.prefs", '{"fontSize": 99, "wordWrap": "yes"}');
-  expect([new EditorPrefs(storage).fontSize, new EditorPrefs(storage).wordWrap]).toEqual([24, false]);
+  storage.setItem("ovra.editor.prefs", '{"fontSize": 99, "wrap": "yes"}');
+  expect([new EditorPrefs(storage).fontSize, new EditorPrefs(storage).wordWrap]).toEqual([24, true]);
   const full = {
     getItem: () => {
       throw new Error("blocked");
@@ -54,6 +54,12 @@ test("unreadable or failing storage gives the defaults and keeps changes for the
     },
   };
   const prefs = new EditorPrefs(full);
-  prefs.wordWrap = true;
-  expect(prefs.wordWrap).toBe(true);
+  prefs.wordWrap = false;
+  expect(prefs.wordWrap).toBe(false);
+});
+
+test("wrapping is on even where the old default (off) was saved with other preferences", () => {
+  const storage = new MemoryStorage();
+  storage.setItem("ovra.editor.prefs", '{"fontSize": 15, "wordWrap": false}');
+  expect([new EditorPrefs(storage).fontSize, new EditorPrefs(storage).wordWrap]).toEqual([15, true]);
 });

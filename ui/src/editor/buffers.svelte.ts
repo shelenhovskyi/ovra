@@ -63,6 +63,7 @@ import { editorPrefs } from "./prefs.svelte";
 import { goToLine, runSearch, searchPhrases } from "./search";
 import { detectIndent, lineEndingOf } from "./status.svelte";
 import { theme } from "./theme";
+import { wrapLines } from "./wrap-indent";
 
 /**
  * A binding for exactly `keys` (as in `Command.keys`), matched like the
@@ -767,7 +768,7 @@ function commentData(language: Language | null): Extension {
  */
 function prefsExtension(fileIndent: string | null, tabWidth: number | null, language: Language | null): Extension {
   return [
-    editorPrefs.wordWrap ? EditorView.lineWrapping : [],
+    editorPrefs.wordWrap ? wrapLines() : [],
     editorPrefs.autoCloseBrackets ? autoClose(language) : [],
     fileIndentation(fileIndent, tabWidth ?? editorPrefs.tabSize, editorPrefs.insertSpaces),
   ];

@@ -4,7 +4,6 @@
 // too; "Open beside" moves it into the side. Focus goes back where it was.
 import { tick } from "svelte";
 import { showCode } from "../code/show";
-import Code from "../editor/highlight/Code.svelte";
 import { highlightLines, type Segment } from "../editor/highlight/static";
 import { languageFor } from "../editor/languages";
 import { editorPrefs } from "../editor/prefs.svelte";
@@ -18,6 +17,7 @@ import { formatSize } from "./load";
 import MarkdownView from "./MarkdownView.svelte";
 import PatchView from "./PatchView.svelte";
 import { type Peek, peeking } from "./peek.svelte";
+import TextLine from "./TextLine.svelte";
 
 const { transport, workspace } = useOvra();
 
@@ -168,11 +168,14 @@ function openLinked(path: string): void {
         <PatchView text={loaded.view.text} />
       {:else if loaded.view.kind === "text"}
         <div class="code" style:--digits={String(textLines.length).length} style:--editor-font-size="{editorPrefs.fontSize}px">
-          <Lines bind:this={lines} items={textLines} label="File text" testid="quick-look-text" {rowHeight}>
+          <Lines bind:this={lines} items={textLines} label="File text" testid="quick-look-text" {rowHeight} wrap={editorPrefs.wordWrap}>
             {#snippet row(line, i)}
-              <div class="text-line" class:linked={peek.line === i + 1} data-line={i + 1}>
-                <Code text={line} segments={painted?.lines === textLines ? painted.segments[i] : null} />
-              </div>
+              <TextLine
+                {line}
+                number={i + 1}
+                linked={peek.line === i + 1}
+                segments={painted?.lines === textLines ? painted.segments[i] : null}
+              />
             {/snippet}
           </Lines>
         </div>
@@ -267,22 +270,6 @@ function openLinked(path: string): void {
   .code :global(.viewport) {
     padding-top: var(--sp-1);
     font-size: var(--editor-font-size, 13.5px);
-  }
-  .text-line {
-    padding-right: var(--sp-4);
-  }
-  .text-line.linked {
-    background: var(--accent-soft);
-  }
-  .text-line::before {
-    content: attr(data-line) / "";
-    display: inline-block;
-    box-sizing: content-box;
-    min-width: calc(var(--digits) * 1ch);
-    padding: 0 var(--sp-6) 0 var(--sp-4);
-    text-align: right;
-    color: var(--text-2);
-    user-select: none;
   }
   @media (forced-colors: active) {
     dialog {
