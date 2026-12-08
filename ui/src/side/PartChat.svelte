@@ -66,7 +66,7 @@ $effect(() => {
 </script>
 
 <div class="chat" data-testid="part-chat" data-drop-area>
-  <div class="log"><Conversation {task} {session} {agent} {root} {waits} onlast={() => void footerBox?.focus()} /></div>
+  <div class="log"><Conversation {task} {session} {agent} {root} {waits} onanswered={(text) => footerBox?.answered(text)} onlast={() => footerBox?.landAfterAsks()} /></div>
   <div class="dock">
     <LiveLine
       {session}

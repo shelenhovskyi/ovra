@@ -1,5 +1,6 @@
 // What the open task's footer shows (footer.ts), from the shared stores: the
-// task's waiting request, its board's question for the person, its review
+// task's waiting request, whether its board asks the person (the questions
+// themselves end the conversation, AskCards), its review
 // waiting for a decision (the decision bar), and the result line of the person's last
 // answer there.
 
@@ -86,7 +87,6 @@ export class SheetFooter {
         ),
       ],
       question: questions[0] ?? null,
-      questions,
       signedOut: task.signedOut,
       setupFailed: task.setupFailed,
       planReady: task.planReady,

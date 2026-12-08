@@ -29,7 +29,7 @@ let {
   session: SessionInfo;
   /** The questions that wait for the person, the first one first. */
   entries: BoardEntry[];
-  /** What an answer did, for the result line above the reply box. */
+  /** What an answer did, for the result line above the reply box (the footer drops it once its task closed). */
   onanswered: (text: string) => void;
   /** The last card was answered: the focus goes to the reply box, never the page (SR-2). */
   onlast?: () => void;
@@ -56,6 +56,8 @@ function askerName(entry: BoardEntry): string | null {
 async function reply(entry: BoardEntry, text: string, words = false): Promise<void> {
   const body = text.trim();
   if (!task.board || !body) return;
+  // Taken now: the last card answered takes the cards away before the answer comes back.
+  const cards = list;
   let withFiles = false;
   await task.run(async () => {
     // The board carries words only: an answer in words with files goes as the person's message, first.
@@ -72,7 +74,7 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
     void tick().then(() => {
       const now = document.activeElement;
       if (now && now !== document.body && now.isConnected) return;
-      const next = list?.querySelector<HTMLElement>(".ask-card");
+      const next = cards?.isConnected ? cards.querySelector<HTMLElement>(".ask-card") : null;
       if (next) next.focus();
       else onlast?.();
     });
