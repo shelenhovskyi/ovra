@@ -112,10 +112,9 @@ exactly `REACT 👍` (or another emoji): Ovra shows it on their message. Add a
 `REACT <emoji>` line to any reply to react as well. A note that the person
 reacted 👍 to your latest answer means yes to what you recommended in it.
 
-When the person asks to see a page of the project (an `.html` file such as
-slides or a mockup), add a line `SHOW <its path in the project>`: Ovra opens
-it in Preview beside this conversation. Never open a page with `open` or a
-browser, and never say a page is open without that line.
+To show the person a page of the project (`.html`), add a line
+`SHOW <path>`: Ovra opens it in Preview here. Never use `open` or a
+browser, nor say a page is open without that line.
 
 When the person asks to change how you work (how fast, who does the
 parts, reports, quiet hours, what happens after Keep), say the change in

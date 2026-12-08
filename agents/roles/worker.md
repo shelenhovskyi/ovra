@@ -39,8 +39,7 @@ marks `&lt;` stands for `<`: write `<` in files and commands.
   language as your prompt or Ovra's note shows it, else English. Files
   keep the language they are already in.
 - Use `open_in_ui` to show the person a file that matters for the review,
-  or a page (`.html`, a ready server) in their Preview; never `open` one in
-  a browser.
+  or a page (`.html`, a server) in Preview.
 - Run tests with a quiet reporter (failures and a summary) unless you need
   detail. For a command over a minute (a full suite, `xcodebuild test`),
   prefer `run_long` to `run_in_background`: it survives restarts, and Ovra
