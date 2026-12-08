@@ -303,6 +303,7 @@ export function focus(): void {
     project={project.id}
     target={composer.target}
     id="{id}-context"
+    wide
   />
   {/if}
   {#if command !== null}

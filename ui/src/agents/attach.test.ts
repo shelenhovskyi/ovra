@@ -287,6 +287,29 @@ describe("dropZone", () => {
     expect(browser.seen.over).toEqual([true, false]);
     expect(browser.seen.files).toEqual([[file]]);
   });
+
+  it("leaves to a zone inside it what lands on that zone", () => {
+    const outer = zone();
+    const answer = document.createElement("form");
+    const field = document.createElement("textarea");
+    answer.append(field);
+    outer.box.append(answer);
+    const seen: string[] = [];
+    const offInner = dropZone(answer, outer.transport, {
+      over: () => {},
+      window: (drop) => seen.push(drop.id),
+      rows: () => {},
+      files: () => {},
+    });
+    document.elementFromPoint = () => field;
+    outer.drop({ id: "on-answer", x: 1, y: 1, paths: ["/a"] });
+    document.elementFromPoint = () => outer.inner;
+    outer.drop({ id: "on-page", x: 2, y: 2, paths: ["/b"] });
+    expect(seen).toEqual(["on-answer"]);
+    expect(outer.seen.window.map((d) => d.id)).toEqual(["on-page"]);
+    offInner();
+    outer.off();
+  });
 });
 
 describe("images", () => {

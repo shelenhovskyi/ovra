@@ -49,7 +49,7 @@ let {
 const headingId = `centre-title-${++centres}`;
 </script>
 
-<section class="centre" aria-labelledby={headingId} data-testid="centre" data-place={place}>
+<section class="centre" aria-labelledby={headingId} data-testid="centre" data-place={place} data-drop-area>
   <!-- Not <header>/<footer>: inside the window they would read as a second banner and contentinfo. -->
   <div class="head">
     <div class="col">

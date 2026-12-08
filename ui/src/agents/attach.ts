@@ -193,16 +193,19 @@ export type DropHandlers = {
   files(files: File[]): void;
 };
 
+/** Marks a drop zone (one per element), so a zone inside another one keeps its own drops. */
+const ZONE = "data-drop-zone";
+
 /**
  * Makes `box` take files: from the file tree, from the system's file
  * manager (the window reports those to the desktop app, with their paths)
- * and, in a browser, as the page's own drops. Returns the cleanup.
+ * and, in a browser, as the page's own drops. A zone inside `box` (an answer
+ * field in the conversation) keeps what lands on it. Returns the cleanup.
  */
 export function dropZone(box: HTMLElement, transport: Transport, on: DropHandlers): () => void {
-  const hits = (at: { x: number; y: number }) => {
-    const el = document.elementFromPoint?.(at.x, at.y);
-    return el !== null && el !== undefined && box.contains(el);
-  };
+  box.setAttribute(ZONE, "");
+  const mine = (el: Element | null | undefined) => !!el && box.contains(el) && el.closest(`[${ZONE}]`) === box;
+  const hits = (at: { x: number; y: number }) => mine(document.elementFromPoint?.(at.x, at.y));
   let overNow = false;
   const over = (next: boolean) => {
     if (next === overNow) return;
@@ -211,9 +214,9 @@ export function dropZone(box: HTMLElement, transport: Transport, on: DropHandler
   };
   const offOver = transport.onDragOver?.((at) => over(at !== null && hits(at)));
   const offDrop = transport.onDrop?.((drop) => {
-    const mine = hits(drop);
+    const here = hits(drop);
     over(false);
-    if (!mine) return;
+    if (!here) return;
     // File tree rows dragged out as files and dropped back here: still rows.
     const own = filesOut.own();
     if (own) on.rows(own.paths);
@@ -227,6 +230,10 @@ export function dropZone(box: HTMLElement, transport: Transport, on: DropHandler
   };
   const dragover = (e: DragEvent) => {
     if (!takes(e)) return;
+    if (!mine(e.target instanceof Element ? e.target : null)) {
+      over(false);
+      return;
+    }
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
     over(true);
@@ -235,7 +242,7 @@ export function dropZone(box: HTMLElement, transport: Transport, on: DropHandler
     if (!(e.relatedTarget instanceof Node && box.contains(e.relatedTarget))) over(false);
   };
   const drop = (e: DragEvent) => {
-    if (!takes(e)) return;
+    if (!takes(e) || !mine(e.target instanceof Element ? e.target : null)) return;
     e.preventDefault();
     over(false);
     const rows = e.dataTransfer?.getData(PATHS_DRAG_TYPE) ?? "";
@@ -249,6 +256,7 @@ export function dropZone(box: HTMLElement, transport: Transport, on: DropHandler
   return () => {
     offOver?.();
     offDrop?.();
+    box.removeAttribute(ZONE);
     box.removeEventListener("dragenter", dragover);
     box.removeEventListener("dragover", dragover);
     box.removeEventListener("dragleave", dragleave);

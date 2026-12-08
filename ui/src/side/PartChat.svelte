@@ -65,7 +65,7 @@ $effect(() => {
 });
 </script>
 
-<div class="chat" data-testid="part-chat">
+<div class="chat" data-testid="part-chat" data-drop-area>
   <div class="log"><Conversation {task} {session} {agent} {root} /></div>
   <div class="dock">
     <LiveLine
@@ -83,6 +83,7 @@ $effect(() => {
 
 <style>
   .chat {
+    position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;

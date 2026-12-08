@@ -84,6 +84,23 @@ async function pasteScreenshot(page: import("@playwright/test").Page): Promise<v
   });
 }
 
+/** Drags a one-pixel PNG over `target` (overlay shown: true when the page lit up) and drops it there. */
+async function dropScreenshot(target: import("@playwright/test").Locator): Promise<boolean> {
+  return target.evaluate((el) => {
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+    const data = new DataTransfer();
+    data.items.add(new File([bytes], "Screenshot 2026-12-08 at 12.31.29.png", { type: "image/png" }));
+    const fire = (type: string) =>
+      el.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
+    fire("dragenter");
+    fire("dragover");
+    const lit = document.querySelector("[data-drop-area][data-file-over]") !== null;
+    fire("drop");
+    return lit;
+  });
+}
+
 test("a screenshot goes with a message to the Coordinator and with an answer, as a pill in the words", async ({
   page,
 }) => {
@@ -120,6 +137,12 @@ test("a screenshot goes with a message to the Coordinator and with an answer, as
   await expect(questions.getByTestId("context-pills").locator(".pill img")).toHaveCount(1);
   // The field's own ground would hide the pill: the layer under it takes the ground.
   await expect(field).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  // Dropped anywhere on the conversation, a file lands in the box; on the answer field, in the answer.
+  expect(await dropScreenshot(coordinator.getByTestId("centre-body"))).toBe(true);
+  await expect(box).toHaveValue(/Screenshot 12\.31/);
+  await expect(field).not.toHaveValue(/12\.31/);
+  expect(await dropScreenshot(field)).toBe(false);
+  await expect(field).toHaveValue(/Screenshot 12\.31/);
   await questions.getByRole("button", { name: "Send 2 answers" }).click();
   await expect(questions).toHaveCount(0);
 });

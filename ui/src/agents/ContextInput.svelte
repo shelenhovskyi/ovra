@@ -52,6 +52,7 @@ let {
   target,
   extra = [],
   id,
+  wide = false,
 }: {
   field: HTMLTextAreaElement | undefined;
   value: string;
@@ -61,6 +62,8 @@ let {
   extra?: Suggestion[];
   /** Prefix of the menu's element ids. */
   id: string;
+  /** Takes files dropped anywhere on the page around it (`data-drop-area`, the conversation), not only on its box. */
+  wide?: boolean;
 } = $props();
 
 const { transport, workspace } = useOvra();
@@ -469,12 +472,14 @@ let fileOver = $state(false);
 // Files dropped on the box or pasted into the field become chips (src/agents/attach.ts).
 $effect(() => {
   const input = field;
-  const box = input?.closest("form") ?? input;
-  if (!input || !box) return;
+  const form = input?.closest("form") ?? input;
+  const box = (wide ? input?.closest<HTMLElement>("[data-drop-area]") : null) ?? form;
+  if (!input || !box || !form) return;
   const off = dropZone(box, transport, {
     over: (on) => {
       fileOver = on;
       box.toggleAttribute("data-file-over", on);
+      form.toggleAttribute("data-file-over", on);
     },
     window: (drop) => void addDrop(drop),
     rows: (paths) =>
@@ -504,6 +509,7 @@ $effect(() => {
   return () => {
     off();
     box.removeAttribute("data-file-over");
+    form.removeAttribute("data-file-over");
     input.removeEventListener("paste", paste);
   };
 });
@@ -1187,6 +1193,17 @@ function choose(option: Row): void {
     color: var(--accent);
   }
   :global(form[data-file-over]) {
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  /* Files over the conversation: the whole page says it takes them; they land in the box. */
+  :global([data-drop-area][data-file-over])::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
     box-shadow: inset 0 0 0 2px var(--accent);
   }
   .ctx-note {

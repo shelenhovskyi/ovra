@@ -195,6 +195,7 @@ function onkeydown(event: KeyboardEvent): void {
       target={session.id}
       extra={pages}
       id="task-message-context"
+      wide
     />
     {/if}
     {#if command}<span class="msg-pill" data-testid="command-chip" title="Runs as in your terminal">shell</span>{/if}
