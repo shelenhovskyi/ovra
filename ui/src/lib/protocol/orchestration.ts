@@ -189,7 +189,9 @@ export type ShowTarget =
   /** A ready dev server of the asking agent's work dir, shown in that agent's task (its Preview). */
   | { kind: "server"; id: ServerId; session: SessionId }
   /** An `.html` page of the asking agent's work dir, shown in that agent's task's Preview (`servers.page`). */
-  | { kind: "page"; path: string; session: SessionId };
+  | { kind: "page"; path: string; session: SessionId }
+  /** An `.html` page of the project's own folder, shown in the project's Preview beside the Coordinator conversation. */
+  | { kind: "project_page"; path: string };
 
 export type OrchestrationRequest =
   | {

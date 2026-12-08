@@ -444,7 +444,7 @@ impl Core {
                     _ => ShowTarget::File { path, line },
                 }
             }
-            ShowTarget::Page { path, .. } => ShowTarget::Page {
+            ShowTarget::Page { path, .. } | ShowTarget::ProjectPage { path } => ShowTarget::Page {
                 path: crate::servers::page_path(&shown_file(&path)?)?,
                 session: caller.session.clone(),
             },

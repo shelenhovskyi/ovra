@@ -247,6 +247,11 @@ pub enum ShowTarget {
         path: String,
         session: SessionId,
     },
+    /// An `.html` page of the project's own folder, shown in the project's
+    /// Preview beside the Coordinator conversation (its `SHOW` line).
+    ProjectPage {
+        path: String,
+    },
 }
 
 /// A worker's `push` waiting for the person (`docs/specs/agent-push.md`):
