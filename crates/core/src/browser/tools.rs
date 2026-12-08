@@ -99,6 +99,8 @@ impl Core {
         url: String,
         size: Option<(u32, u32)>,
     ) -> Result<PageInfo> {
+        // The person's own Open in the agent browser still asks.
+        super::navigation::unserved_local(self, &caller.session, &url)?;
         let opened = super::open(self, &caller.session, url.clone(), size).await;
         opened.map_err(|e| super::unreachable(self, &caller.session, &url, e))
     }

@@ -619,8 +619,8 @@ async fn a_page_that_could_not_load_names_the_netproxys_reason() {
 #[tokio::test(start_paused = true)]
 async fn a_navigation_nobody_answers_waits_on_the_card_and_opens_after_the_answer() {
     let f = fx(true).await;
-    // `localhost.` is not `localhost`: a site, which asks.
-    for url in ["http://localhost.:5173/"] {
+    // Not a grant: no server runs on that port, and `localhost.` is not `localhost`.
+    for url in ["http://localhost:5173/", "http://localhost.:5173/"] {
         assert_eq!(
             code(open(&f.core, url).await),
             ErrorCode::Forbidden,
@@ -644,7 +644,7 @@ async fn a_navigation_nobody_answers_waits_on_the_card_and_opens_after_the_answe
     );
     assert!(navigations(&f).is_empty(), "no answer is no denial");
     let answer = json!({"method": "browser.answer_navigation", "params": {
-        "page": "pg2", "origin": "https://example.com", "allow": true}});
+        "page": "pg3", "origin": "https://example.com", "allow": true}});
     ok(&f.core, answer).await;
     assert!(open(&f.core, "https://example.com/").await.is_ok());
 }
@@ -758,6 +758,11 @@ mod tools;
 #[tokio::test]
 async fn a_local_port_that_is_no_server_of_the_session_is_refused_at_once_without_a_card() {
     let f = fx(true).await;
+    let caller = ToolCaller {
+        session: SessionId("s1".into()),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Worker,
+    };
     // The agent's own `python3 -m http.server 8765`: the netproxy would not
     // let the browser reach it, so no card asks about it.
     for url in [
@@ -765,7 +770,7 @@ async fn a_local_port_that_is_no_server_of_the_session_is_refused_at_once_withou
         "http://127.0.0.1:8765/",
         "http://LOCALHOST/",
     ] {
-        let refused = open(&f.core, url).await;
+        let refused = f.core.browser_open(&caller, url.into(), None).await;
         assert!(
             matches!(&refused, Err(e) if e.code == ErrorCode::Forbidden && e.message.contains("open_in_ui")),
             "{url}: {refused:?}"
@@ -774,5 +779,8 @@ async fn a_local_port_that_is_no_server_of_the_session_is_refused_at_once_withou
     assert!(navigations(&f).is_empty(), "nothing was asked");
     // Its own ready server still opens.
     ready_web(&f).await;
-    assert!(open(&f.core, "http://localhost:5173/").await.is_ok());
+    let own = f
+        .core
+        .browser_open(&caller, "http://localhost:5173/".into(), None);
+    assert!(own.await.is_ok());
 }

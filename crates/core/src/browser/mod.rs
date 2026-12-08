@@ -319,7 +319,6 @@ pub(crate) async fn open(
     }
     navigation::refused_for_script(core, session, &url)?;
     let mut profile = profile(core, session)?;
-    navigation::unserved_local(core, session, &url)?;
     // Its own door of the session's netproxy: the sites the person allowed
     // this browser reach it, and the agent's commands never do.
     if let Some(door) = core.sessions().net_browser(session).await? {
