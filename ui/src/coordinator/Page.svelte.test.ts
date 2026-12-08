@@ -973,6 +973,38 @@ it("says what came while the person was away from Ovra itself, from when they la
   expect(target.querySelector("[data-testid=coordinator-away]")?.textContent).not.toContain("Tests pass.");
 });
 
+it("keeps one project's away line and its reports out of another project's conversation", async () => {
+  const core = new FakeAgentCore();
+  const now = Date.now();
+  core.readAt.set("p1", now - 9 * 3_600_000);
+  core.coordinator.set("p1", {
+    read: 0,
+    entries: [
+      {
+        id: 1,
+        at_ms: now - 3_600_000,
+        kind: "report",
+        items: [{ task: "t9", session: "s9", outcome: { state: "done" }, text: "Loader fixed." }],
+      },
+    ],
+  });
+  core.coordinator.set("p2", { read: 0, entries: [{ id: 1, at_ms: now, kind: "you", text: "Make slides" }] });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "ios", root: "/ios", last_opened_ms: null, trusted: true };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  expect(target.querySelector("[data-testid=coordinator-away]")?.textContent).toContain("Loader fixed.");
+  workspace.project = { id: "p2", name: "slides", root: "/slides", last_opened_ms: null, trusted: true };
+  await settle();
+  expect(target.textContent).toContain("Make slides");
+  expect(target.querySelector("[data-testid=coordinator-away-line]")).toBeNull();
+  expect(target.textContent).not.toContain("Loader fixed.");
+  // Back in its own project, the line is where it was.
+  workspace.project = { id: "p1", name: "ios", root: "/ios", last_opened_ms: null, trusted: true };
+  await settle();
+  expect(target.querySelector("[data-testid=coordinator-away]")?.textContent).toContain("Loader fixed.");
+});
+
 it("says each change of the plan in the conversation, and Change opens the plan", async () => {
   const core = new FakeAgentCore();
   const workspace = new Workspace();

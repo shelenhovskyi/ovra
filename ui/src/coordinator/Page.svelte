@@ -48,7 +48,7 @@ import Pulse from "../kit/Pulse.svelte";
 import { scrollEnd } from "../kit/scroll-end";
 import { type Word, word, wordStatus } from "../kit/status";
 import UndoLine from "../kit/UndoLine.svelte";
-import type { CoordinatorEntry, Note, Project, ReportItem, ReviewItem, SessionId } from "../lib/protocol";
+import type { CoordinatorEntry, Note, Project, ProjectId, ReportItem, ReviewItem, SessionId } from "../lib/protocol";
 import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
@@ -448,23 +448,27 @@ function openAtNew(): boolean {
 
 /** "While you were away": how long the window was left, once the person is back after a break. */
 let leftAt = $state<number | null>(null);
-let away = $state<string | null>(null);
-/** The tasks done or failed meanwhile, each with its one line of outcome, under the line. */
-let awayDone = $state<ReportItem[]>([]);
-/** The line the away summary follows: it stays where the person came back, in the conversation's order. */
-let awayAfter = $state<number | null>(null);
+/**
+ * The away line of each project: how long, the tasks done or failed meanwhile (each with its one line of outcome),
+ * and the line it follows, where the person came back. Kept by project: the page stays when the person picks
+ * another project, and one project's reports and line ids never show in another's conversation.
+ */
+type Away = { words: string; done: ReportItem[]; after: number | null };
+let awayBy = $state<Record<ProjectId, Away>>({});
+const away = $derived(project ? (awayBy[project.id] ?? null) : null);
+const awayDone = $derived(away?.done ?? []);
+const awayAfter = $derived(away?.after ?? null);
 /** How long the person was away and the tasks done or failed meanwhile, from the reports since `since`. */
 function cameBack(list: readonly CoordinatorEntry[], since: number, words: string): void {
-  awayDone = sinceItems(list, since);
-  awayAfter = list.at(-1)?.id ?? null;
-  away = words;
+  if (!project) return;
+  awayBy[project.id] = { words, done: sinceItems(list, since), after: list.at(-1)?.id ?? null };
 }
 function visibility(): void {
   if (document.hidden) leftAt = Date.now();
   else if (leftAt !== null) {
     const words = awayWords(Date.now() - leftAt);
     if (words) cameBack(entries, leftAt, words);
-    else away = null;
+    else if (project) delete awayBy[project.id];
     leftAt = null;
   }
 }
@@ -1132,7 +1136,7 @@ export function focus(): void {
   {#if awayDone.length > 0}
     <li class="said" data-testid="coordinator-away-line" in:rise>
       <p class="who" data-copy-skip>Coordinator</p>
-      <p class="said-text">{@render mark("clock", "While you were away:")}{away}</p>
+      <p class="said-text">{@render mark("clock", "While you were away:")}{away?.words}</p>
       <ul class="lines" data-testid="coordinator-away">
         {#each awayDone as item (item.session)}
           {@const line = outcomeLine(item.text)}
