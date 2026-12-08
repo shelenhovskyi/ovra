@@ -1004,21 +1004,31 @@ pub(super) fn turn_ended(core: &Core, worker: &SessionId) {
     let Ok(transcript) = core.sessions().find(worker, |s| s.transcript()) else {
         return;
     };
-    // The parts of the message that started the latest turn.
-    let senders: Vec<MessageFrom> = transcript
-        .iter()
-        .rev()
-        .skip_while(|m| !matches!(m, AgentMessage::UserText { .. }))
-        .map_while(|m| match m {
-            AgentMessage::UserText { from, .. } => Some(*from),
-            _ => None,
-        })
-        .collect();
-    if !asked && !answered && senders.iter().all(|f| *f == MessageFrom::Ovra) {
+    let senders = turn_senders(&transcript);
+    // A report that asks something (`## Needs you`) is for the lead,
+    // whatever started the turn: a part never asks the person (ADR 0027).
+    let asks = super::board::report_asks(&transcript);
+    if !asked && !answered && asks == 0 && senders.iter().all(|f| *f == MessageFrom::Ovra) {
         return;
     }
     let waits = asks_person_of(core, worker);
-    let what = if asked {
+    // Its open requests keep it from review on its behalf, as a question does.
+    let what = if asks > 0 {
+        let what = if asked {
+            "asked for review"
+        } else {
+            "ended its turn"
+        };
+        let n = if asks == 1 {
+            "1 request".to_owned()
+        } else {
+            format!("{asks} requests")
+        };
+        format!(
+            "{what} with {n} for the person under Needs you, which come to you: settle \
+             what you can and ask the person one gathered question only for the rest"
+        )
+    } else if asked {
         "asked for review and ended its turn".to_owned()
     } else if let Some(first) = waits.first() {
         // It stands still until the person answers: not at work, not done.
@@ -1032,6 +1042,33 @@ pub(super) fn turn_ended(core: &Core, worker: &SessionId) {
         "ended its turn without asking for review".to_owned()
     };
     tell_coordinator(core, worker, &what);
+}
+
+/// Who wrote the messages of the turn that just ended in `transcript`:
+/// those since the turn before it ended, so that a note from Ovra that
+/// reached the agent mid-turn (a board entry) does not hide the lead's or
+/// the person's message that started it. A turn that got none started on
+/// a message the turn before it got late: the latest ones count.
+pub(super) fn turn_senders(transcript: &[AgentMessage]) -> Vec<MessageFrom> {
+    let is_end = |m: &AgentMessage| matches!(m, AgentMessage::TurnEnd { .. });
+    let body = match transcript.split_last() {
+        Some((last, rest)) if is_end(last) => rest,
+        _ => transcript,
+    };
+    let start = body.iter().rposition(is_end).map_or(0, |i| i + 1);
+    let from = |m: &AgentMessage| match m {
+        AgentMessage::UserText { from, .. } => Some(*from),
+        _ => None,
+    };
+    let senders: Vec<MessageFrom> = body[start..].iter().filter_map(from).collect();
+    if !senders.is_empty() {
+        return senders;
+    }
+    body.iter()
+        .rev()
+        .skip_while(|m| from(m).is_none())
+        .map_while(from)
+        .collect()
 }
 
 /// The questions for the person the part `worker` asked and nobody

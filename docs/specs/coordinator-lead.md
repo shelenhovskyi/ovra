@@ -63,7 +63,13 @@ before.
    for the turn's end: a part that asks for review mid-turn is still
    writing, and a lead told at once would find it busy and stop. Turns
    started only by Ovra's own notes send none, so leads and parts do not
-   ping-pong. The role files say who leads: the lead acts in the same turn
+   ping-pong; what counts is every message of the turn, so a board entry
+   that reaches the part mid-turn hides nobody's message. Two exceptions
+   always tell the lead: an answer to the part's question woke it (also
+   one that came while it worked), or its last message asks something
+   under `## Needs you` ("... ended its turn with 2 requests for the
+   person under Needs you, which come to you"): a part never asks the
+   person itself (ADR 0027). The role files say who leads: the lead acts in the same turn
    after each such note (hands out next parts, asks the person with options
    and a recommendation, or finishes); a part never sends the person to
    "the coordinator".

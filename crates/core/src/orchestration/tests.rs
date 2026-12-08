@@ -4195,6 +4195,100 @@ async fn a_workers_question_for_the_person_goes_to_the_coordinator_whose_answer_
     assert_eq!(told.len(), before + 1, "{told:?}");
 }
 
+/// A worker whose second turn plays `turn`, the coordinator idle with
+/// both turns' ends told: s1 leads, s2 is worker `lint`.
+async fn worker_fx(turn: Vec<Step>) -> (Fx, broadcast::Receiver<Event>) {
+    let agent = ScriptedAgent::new(say()).for_role(ToolRole::Worker, vec![say()[0].clone(), turn]);
+    let f = fx_of(agent, None).await;
+    let mut rx = f.core.subscribe();
+    start_task(&f.core, 3).await;
+    until(&mut rx, "s1", AgentStatus::Idle).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = f.core.spawn_agent(&boss, "lint", "x", false).await;
+    assert!(worker.is_ok(), "{worker:?}");
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    (f, rx)
+}
+
+#[tokio::test]
+async fn a_parts_report_that_asks_the_person_goes_to_its_lead() {
+    let report = "Found the cause.\n\n## Needs you\n- Fix it in A or B?\n- todo: Sign in";
+    let (f, mut rx) = worker_fx(vec![Step::Say(report)]).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let before = turn_notes(&f.core, "s1").await.len();
+    let sent = f.core.send_message(&boss, &sid("s2"), "go on").await;
+    assert!(sent.is_ok(), "{sent:?}");
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let told = turn_notes(&f.core, "s1").await;
+    assert_eq!(told.len(), before + 1, "{told:?}");
+    // ADR 0027: what it asks the person is its lead's to settle.
+    assert!(
+        told[before].starts_with(
+            "Ovra: Worker lint ended its turn with 2 requests for the person under Needs you, \
+             which come to you:"
+        ),
+        "{told:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_board_entry_mid_turn_does_not_hide_who_started_the_parts_turn() {
+    let turn = vec![Step::Say("Looking."), Step::Wait(5_000), Step::Say("Done.")];
+    let (f, mut rx) = worker_fx(turn).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let before = turn_notes(&f.core, "s1").await.len();
+    let sent = f.core.send_message(&boss, &sid("s2"), "go on").await;
+    assert!(sent.is_ok(), "{sent:?}");
+    until(&mut rx, "s2", AgentStatus::Working).await;
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    // The lead's note reaches lint while it works, as the latest message.
+    assert!(f.core.board_post(&boss, "halfway").is_ok());
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let told = turn_notes(&f.core, "s1").await;
+    assert!(
+        told.len() > before,
+        "the lead's message started that turn: {told:?}"
+    );
+    assert!(told[before].starts_with("Ovra: Worker lint ended its turn without asking"));
+}
+
+#[test]
+fn a_turns_senders_are_those_since_the_turn_before_it() {
+    let said = |from| AgentMessage::UserText {
+        text: "x".into(),
+        from,
+    };
+    let reply = || AgentMessage::AssistantText {
+        text: "y".into(),
+        parent: None,
+    };
+    let end = || AgentMessage::TurnEnd {
+        usage: Default::default(),
+    };
+    use MessageFrom::{Coordinator, Ovra};
+    let mid_turn = [said(Coordinator), reply(), said(Ovra), reply(), end()];
+    assert_eq!(super::tasks::turn_senders(&mid_turn), [Coordinator, Ovra]);
+    let alone = [
+        said(Coordinator),
+        reply(),
+        end(),
+        said(Ovra),
+        reply(),
+        end(),
+    ];
+    assert_eq!(super::tasks::turn_senders(&alone), [Ovra]);
+    // A message the turn before got late started this one.
+    let late = [
+        said(Coordinator),
+        said(Ovra),
+        reply(),
+        end(),
+        reply(),
+        end(),
+    ];
+    assert_eq!(super::tasks::turn_senders(&late), [Ovra, Coordinator]);
+}
+
 #[tokio::test]
 async fn the_persons_answer_reaches_the_parts_question_it_covers_after_an_interim_answer() {
     use crate::protocol::board::{Author, Choices, EntryBody, EntryId};

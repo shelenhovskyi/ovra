@@ -1117,18 +1117,14 @@ fn deliver(core: &Core, task: &tasks::Entry, index: usize, urgent: bool, held: O
             .sessions()
             .find(&session, |s| !s.status().is_ended())
             .unwrap_or(false);
-        if working(core, &session) {
-            if send {
-                flush(core, &session);
-            }
-        } else if wake && running {
-            // Its turn's end tells the coordinator: the person set it going.
-            if task.workers.iter().any(|w| w.session == session) {
-                super::lead::woken_by_answer(core, &session);
-            }
-            if send {
-                flush(core, &session);
-            }
+        // An answer that wakes a part sets it going: its turn's end tells
+        // the coordinator, also when the answer comes while it works and
+        // starts its next turn ("keep working while you wait").
+        if wake && running && task.workers.iter().any(|w| w.session == session) {
+            super::lead::woken_by_answer(core, &session);
+        }
+        if send && (working(core, &session) || (wake && running)) {
+            flush(core, &session);
         }
     }
 }
@@ -2663,6 +2659,12 @@ pub(super) fn settle_from_report(core: &Core, lead: &SessionId) {
             Ok(())
         });
     }
+}
+
+/// How many requests the `## Needs you` of the latest report in
+/// `transcript` makes: a part's go to its lead (ADR 0027).
+pub(super) fn report_asks(transcript: &[AgentMessage]) -> usize {
+    report_needs(transcript).map_or(0, |(_, asked)| asked.len())
 }
 
 /// Where the lead's latest report is in `transcript` and what its
