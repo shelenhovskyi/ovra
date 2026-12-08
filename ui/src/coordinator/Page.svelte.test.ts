@@ -963,7 +963,7 @@ it("says what came while the person was away from Ovra itself, from when they la
   await settle();
   // In the conversation where the person came back, not pinned with what waits.
   const line = target.querySelector("[data-testid=coordinator-away-line]");
-  expect(line?.textContent).toContain("While you were away: 9 h");
+  expect(line?.textContent).toContain("While you were away · 9 h");
   expect(line?.textContent).not.toContain("need");
   expect(target.querySelector("[data-testid=coordinator-waits]")?.textContent ?? "").not.toContain(
     "While you were away",

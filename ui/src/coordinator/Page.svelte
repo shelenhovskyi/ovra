@@ -1136,7 +1136,7 @@ export function focus(): void {
   {#if awayDone.length > 0}
     <li class="said" data-testid="coordinator-away-line" in:rise>
       <p class="who" data-copy-skip>Coordinator</p>
-      <p class="said-text">{@render mark("clock", "While you were away:")}{away?.words}</p>
+      <p class="said-text away">While you were away · {away?.words}</p>
       <ul class="lines" data-testid="coordinator-away">
         {#each awayDone as item (item.session)}
           {@const line = outcomeLine(item.text)}
@@ -1465,5 +1465,9 @@ export function focus(): void {
   .said-text {
     margin-top: var(--sp-2) !important;
     color: var(--text-2);
+  }
+  .away {
+    color: var(--text-3);
+    font-size: var(--fs-ui-sm);
   }
 </style>
