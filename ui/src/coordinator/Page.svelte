@@ -346,9 +346,11 @@ let unseen = $state<{ project: string; id: number } | null>(null);
 // On screen, every line is read: the row goes quiet.
 $effect(() => {
   const id = project?.id;
-  if (!id || threads.unread(id) === 0) return;
+  // Behind another app the lines wait: "New" goes above them when the person is back.
+  if (!id || threads.unread(id) === 0 || !threads.looking) return;
   untrack(() => {
-    if (unseen?.project === id) return;
+    // A "New" line that still stands keeps its place; one the person wrote past gives way to the next.
+    if (unseen?.project === id && newAt !== null) return;
     const first = firstUnread(threads.entries(id), threads.unread(id));
     unseen = first === null ? null : { project: id, id: first };
   });
@@ -1367,6 +1369,17 @@ export function focus(): void {
   li:hover > .acts,
   .acts:focus-within {
     opacity: 1;
+  }
+  /* An answer right after another line of the Coordinator's: a hairline in the gap between them, so
+     two answers never read as one (owner, 2026-12-08). The person's line or "New" between them already
+     tells them apart. */
+  .said + .said[data-testid="coordinator-reply"]::before {
+    content: "";
+    position: absolute;
+    top: calc(var(--ctl-sm) / 2 - var(--sp-5));
+    inset-inline: 0;
+    height: 1px;
+    background: var(--separator);
   }
   /* On its own page every line that is not the person's is the Coordinator's: its name is only read out. */
   .said > .who {

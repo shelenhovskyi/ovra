@@ -58,6 +58,20 @@ describe("the Coordinator conversation", () => {
     ]);
   });
 
+  it("keeps a line unread while the window is behind another app, though the page is open", async () => {
+    const core = new FakeAgentCore();
+    const threads = new CoordinatorThreads(core);
+    threads.watch("p1");
+    await settle();
+    threads.onScreen = "p1";
+    window.dispatchEvent(new Event("blur"));
+    core.say("p1", { kind: "reply", reply_to: 0, text: "Done." });
+    await settle();
+    expect([threads.looking, threads.unread("p1"), core.sent("coordinator.read").length]).toEqual([false, 1, 0]);
+    window.dispatchEvent(new Event("focus"));
+    expect(threads.looking).toBe(true);
+  });
+
   it("shows a streamed answer's first words at once and the rest at most every 100 ms, until its line comes", async () => {
     const core = new FakeAgentCore();
     const you = core.say("p1", { kind: "you", text: "Which branch?" });

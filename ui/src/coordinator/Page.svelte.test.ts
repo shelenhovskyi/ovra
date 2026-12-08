@@ -1224,3 +1224,22 @@ it("offers to keep a plan once, from the second task it starts, and shows Plan i
   await settle();
   expect(offer()).toBeNull();
 });
+
+it("an answer that comes while the window is behind another app waits under a New line until the person is back", async () => {
+  const core = new FakeAgentCore();
+  core.say("p1", { kind: "you", text: "Merge it" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  window.dispatchEvent(new Event("blur"));
+  const answer = core.say("p1", { kind: "reply", reply_to: 1, text: "Merged." });
+  await settle();
+  expect(target.querySelector("[data-testid=new-divider]")).toBeNull();
+  expect(core.sent("coordinator.read")).toHaveLength(0);
+  window.dispatchEvent(new Event("focus"));
+  await settle();
+  const divider = target.querySelector("[data-testid=new-divider]");
+  expect(divider?.nextElementSibling?.getAttribute("data-entry")).toBe(String(answer.id));
+  expect(core.sent("coordinator.read")).toHaveLength(1);
+});

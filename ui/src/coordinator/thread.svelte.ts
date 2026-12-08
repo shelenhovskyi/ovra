@@ -152,11 +152,21 @@ export class CoordinatorThreads {
   shown = $state<number | null>(null);
   /** Whether the Coordinator page is on screen: lines that arrive then are read at once. */
   onScreen = $state<ProjectId | null>(null);
+  /**
+   * Whether the person looks at the window: a line that comes while it is behind another app or
+   * hidden stays unread, so the page draws "New" above it when they come back.
+   */
+  looking = $state(true);
   /** What the box holds for each project, so the row can say "Draft kept". */
   readonly drafts = new Drafts();
 
   constructor(private readonly transport: Transport) {
     transport.onEvent((event) => this.apply(event));
+    if (typeof window !== "undefined") {
+      window.addEventListener("blur", () => (this.looking = false));
+      window.addEventListener("focus", () => (this.looking = document.visibilityState !== "hidden"));
+      document.addEventListener("visibilitychange", () => (this.looking = document.visibilityState !== "hidden"));
+    }
     let wasOpen = false;
     transport.onStatus?.((status) => {
       if (status !== "open") return;
@@ -320,7 +330,7 @@ export class CoordinatorThreads {
     const answered = entry && "reply_to" in entry ? entry.reply_to : undefined;
     if (answered !== undefined && this.#partials.get(project)?.reply_to === answered) this.#partials.delete(project);
     if (answered !== undefined && this.#later.get(project)?.reply_to === answered) this.#later.delete(project);
-    if (entry && unread > 0 && this.onScreen === project) void this.read(project);
+    if (entry && unread > 0 && this.onScreen === project && this.looking) void this.read(project);
   }
 }
 
