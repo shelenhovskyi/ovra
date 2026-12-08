@@ -14,7 +14,7 @@ use crate::protocol::secrets::{SecretInfo, SecretValue};
 use crate::services::{AuditLog, BoxFuture, CodeHost, Secrets, ToolCaller, ToolRole};
 
 /// Answers every call with `{"tool": name, "got": arguments}`, or fails
-/// `db_query`; records the calls.
+/// `db_query` and a call with `"fail": true`; records the calls.
 #[derive(Default)]
 struct Host {
     calls: Mutex<Vec<String>>,
@@ -33,6 +33,7 @@ impl CodeHost for Host {
         Box::pin(async move {
             match name {
                 "db_query" => Err("it broke".to_owned()),
+                _ if arguments["fail"] == json!(true) => Err("no such element".to_owned()),
                 _ => Ok(json!({"tool": name, "got": arguments})),
             }
         })
@@ -407,4 +408,43 @@ async fn a_tool_the_persons_claude_settings_deny_is_not_given_to_code() {
     // Settings Ovra cannot read give the script no tools at all.
     fx.fs.put(root, ".claude/settings.json", "{not json");
     assert!(fx.run("logs_read {}", &functions).await.result.is_err());
+}
+
+#[tokio::test]
+async fn after_a_failed_screen_step_a_scripts_later_steps_do_not_run() {
+    let fx = fx().await;
+    let tools = [
+        "browser_click",
+        "browser_snapshot",
+        "simulator_tap",
+        "db_query",
+    ];
+    // The script catches the failure and goes on, as the driver that
+    // deleted 98 drafts did: its later steps stop at Ovra, looks still run.
+    let outcome = fx
+        .run(
+            "try browser_click {\"ref\": \"e1\", \"fail\": true}\n\
+             browser_snapshot {}\n\
+             try simulator_tap {\"x\": 1, \"y\": 1}\n\
+             browser_click {\"ref\": \"e2\"}",
+            &tools,
+        )
+        .await;
+    let Err(error) = outcome.result else {
+        panic!("{outcome:?}");
+    };
+    assert!(
+        error.contains("not run: browser_click failed earlier in this script"),
+        "{error}"
+    );
+    let calls = fx.host.calls.lock().map(|c| c.clone()).unwrap_or_default();
+    assert_eq!(calls, ["browser_click", "browser_snapshot"]);
+    // A failed call that is no step on a screen stops nothing.
+    let outcome = fx
+        .run("try db_query {}\nbrowser_click {\"ref\": \"e3\"}", &tools)
+        .await;
+    assert!(outcome.result.is_ok(), "{outcome:?}");
+    // Each script starts afresh.
+    let outcome = fx.run("browser_click {\"ref\": \"e4\"}", &tools).await;
+    assert!(outcome.result.is_ok(), "{outcome:?}");
 }

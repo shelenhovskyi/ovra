@@ -37,6 +37,42 @@ const NOT_FROM_CODE: [&str; 10] = [
     "run_code",
 ];
 
+/// Screen tools that only look: they still run after a step on the screen
+/// failed, so a script can show what went wrong.
+const LOOKS: [&str; 20] = [
+    "browser_snapshot",
+    "browser_screenshot",
+    "browser_console",
+    "browser_network",
+    "browser_inspect",
+    "browser_sizes",
+    "browser_metrics",
+    "browser_diff",
+    "browser_audit",
+    "browser_components",
+    "browser_har",
+    "browser_close",
+    "simulator_list",
+    "simulator_screenshot",
+    "simulator_ui",
+    "simulator_logs",
+    "simulator_crashes",
+    "desktop_snapshot",
+    "desktop_screenshot",
+    "desktop_close",
+];
+
+/// Whether `name` is a step on a screen (a page, a simulator, a desktop
+/// app) that may change what is there: once one fails in a script, the
+/// script's later steps on a screen are refused (`docs/specs/ui-guards.md`),
+/// as they would land on a screen the script did not expect.
+fn screen_step(name: &str) -> bool {
+    ["browser_", "simulator_", "desktop_"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+        && !LOOKS.contains(&name)
+}
+
 /// A script's call being run: its session, and whether it came to a
 /// point where it would have waited for the person.
 #[derive(Debug)]
@@ -167,6 +203,7 @@ impl Core {
             caller,
             host,
             functions: &functions,
+            failed_step: std::sync::Mutex::default(),
         };
         let outcome = self
             .code_runner()
@@ -257,58 +294,85 @@ struct Recording<'a> {
     caller: &'a ToolCaller,
     host: &'a dyn CodeHost,
     functions: &'a [String],
+    /// The first step on a screen that failed in this script.
+    failed_step: std::sync::Mutex<Option<String>>,
+}
+
+impl Recording<'_> {
+    fn failed_step(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.failed_step
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
 }
 
 impl CodeHost for Recording<'_> {
     fn call<'a>(&'a self, name: &'a str, arguments: Value) -> BoxFuture<'a, Result<Value, String>> {
         Box::pin(async move {
-            if !self.functions.iter().any(|f| f == name) {
-                return Err(format!(
-                    "{name} cannot be called from code; call it directly"
-                ));
-            }
-            if name == secret::SECRET {
-                return secret::handle(self.core, self.caller, &arguments).await;
-            }
-            let request = ToolRequest {
-                name: format!("{}{name}", crate::orchestration::IDE_TOOL_PREFIX),
-                input: arguments.clone(),
-                call: ToolCall::default(),
-                written: None,
-            };
-            // The same checks as the agent's own call, recorded with the
-            // verdict; a stopped session's script makes no more calls.
-            let host = AgentHost::new(
-                self.caller.session.clone(),
-                self.caller.project.clone(),
-                self.core.sessions().clone(),
-                self.core.sink(),
-            );
-            host.decide_from_code(&request).await?;
-            // Work the call hands to its own tasks (a long run's process
-            // asking for a key later) is not the script's call.
-            let call = ScriptCall {
-                session: self.caller.session.clone(),
-                waits: Arc::default(),
-            };
-            let waits = call.waits.clone();
-            let answer = FROM_CODE
-                .scope(call, async {
-                    // A key's handle becomes its value only here, after
-                    // the call was decided and recorded with the handle.
-                    let arguments = if secret::holds_handle(&arguments) {
-                        secret::put_in(self.core, self.caller, name, arguments).await?
-                    } else {
-                        arguments
-                    };
-                    self.host.call(name, arguments).await
-                })
-                .await;
-            if waits.load(Ordering::Relaxed) {
-                // Each tool words its refusal for the person's "no".
-                return Err(NEEDS_THE_PERSON.to_owned());
+            let answer = self.checked_call(name, arguments).await;
+            if answer.is_err() && screen_step(name) {
+                self.failed_step().get_or_insert_with(|| name.to_owned());
             }
             answer
         })
+    }
+}
+
+impl Recording<'_> {
+    async fn checked_call(&self, name: &str, arguments: Value) -> Result<Value, String> {
+        if !self.functions.iter().any(|f| f == name) {
+            return Err(format!(
+                "{name} cannot be called from code; call it directly"
+            ));
+        }
+        if screen_step(name)
+            && let Some(first) = self.failed_step().clone()
+        {
+            return Err(format!(
+                "not run: {first} failed earlier in this script, so its later steps on the screen stop there. Look at the screen first (a screenshot or snapshot), then go on"
+            ));
+        }
+        if name == secret::SECRET {
+            return secret::handle(self.core, self.caller, &arguments).await;
+        }
+        let request = ToolRequest {
+            name: format!("{}{name}", crate::orchestration::IDE_TOOL_PREFIX),
+            input: arguments.clone(),
+            call: ToolCall::default(),
+            written: None,
+        };
+        // The same checks as the agent's own call, recorded with the
+        // verdict; a stopped session's script makes no more calls.
+        let host = AgentHost::new(
+            self.caller.session.clone(),
+            self.caller.project.clone(),
+            self.core.sessions().clone(),
+            self.core.sink(),
+        );
+        host.decide_from_code(&request).await?;
+        // Work the call hands to its own tasks (a long run's process
+        // asking for a key later) is not the script's call.
+        let call = ScriptCall {
+            session: self.caller.session.clone(),
+            waits: Arc::default(),
+        };
+        let waits = call.waits.clone();
+        let answer = FROM_CODE
+            .scope(call, async {
+                // A key's handle becomes its value only here, after
+                // the call was decided and recorded with the handle.
+                let arguments = if secret::holds_handle(&arguments) {
+                    secret::put_in(self.core, self.caller, name, arguments).await?
+                } else {
+                    arguments
+                };
+                self.host.call(name, arguments).await
+            })
+            .await;
+        if waits.load(Ordering::Relaxed) {
+            // Each tool words its refusal for the person's "no".
+            return Err(NEEDS_THE_PERSON.to_owned());
+        }
+        answer
     }
 }

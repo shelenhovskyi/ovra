@@ -53,6 +53,16 @@ impl CodeRunner for FakeCodeRunner {
                         printed.push('\n');
                     }
                     "fail" => return end(rest.to_owned()),
+                    // `try name {json}`: the call's error is caught, as a
+                    // script's `try`/`except` would.
+                    "try" => {
+                        let (name, args) = rest.split_once(' ').unwrap_or((rest, ""));
+                        calls += 1;
+                        let arguments = serde_json::from_str(args).unwrap_or_default();
+                        if let Ok(answer) = host.call(name, arguments).await {
+                            last = answer;
+                        }
+                    }
                     name if !functions.iter().any(|f| f == name) => {
                         return end(format!("NameError: name '{name}' is not defined"));
                     }

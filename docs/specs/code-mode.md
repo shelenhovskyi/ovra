@@ -96,6 +96,9 @@ Ovra and is refused.
   the password to its own console or page in a changed form (also seen
   by a lead reading that log after the worker's session ended). `secret()` itself is not logged:
   it shows only whether a key of that name exists.
+- Once a step on a screen fails, the script's later steps on a screen
+  are refused, also when it caught the error; looks still run
+  (`docs/specs/ui-guards.md`).
 - Images (screenshots) a call returns are kept and sent with the result;
   the script sees a short placeholder for each.
 - The result and printed text are cut to 20,000 characters and the
