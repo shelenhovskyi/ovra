@@ -471,6 +471,38 @@ async fn at_auto_an_agent_uses_a_running_simulator_without_asking() {
     assert_eq!((code(shot), asked), (Err(ErrorCode::Forbidden), 1));
 }
 
+#[tokio::test]
+async fn the_persons_deny_stays_final_after_a_raise_to_auto() {
+    let (core, _, sims) = fixture(&["App.xcodeproj/x"], FakeSimulators::mac()).await;
+    if let Ok(mut found) = sims.found.lock() {
+        found.devices[0].booted = true;
+    }
+    let me = started(
+        &core,
+        json!({"project": "p1", "agent": "claude", "mode": "direct", "prompt": "look",
+            "access": "edit_files"}),
+    )
+    .await;
+    let mut rx = core.subscribe();
+    let phone = iphone();
+    let (shot, asked) = tokio::join!(
+        core.simulator_screenshot(&me, &phone),
+        answer(&core, &mut rx, "UseSimulator", "deny", 1),
+    );
+    assert_eq!((code(shot), asked), (Err(ErrorCode::Forbidden), 1));
+    let raise = json!({"method": "agents.set_access", "params": {
+        "session": me.session.0, "level": "auto"}});
+    assert!(call(&core, raise).await.is_ok());
+    assert_eq!(
+        code(core.simulator_screenshot(&me, &phone).await),
+        Err(ErrorCode::Forbidden)
+    );
+    let again = std::iter::from_fn(|| rx.try_recv().ok())
+        .filter(|e| matches!(e, Event::Permissions(PermissionsEvent::Requested(_))))
+        .count();
+    assert_eq!(again, 0);
+}
+
 fn code<T>(result: Result<T, crate::protocol::ProtocolError>) -> Result<(), ErrorCode> {
     result.map(drop).map_err(|e| e.code)
 }

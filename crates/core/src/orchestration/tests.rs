@@ -2838,6 +2838,14 @@ async fn a_sandboxed_agents_git_changes_show_after_a_raise_to_auto() {
         json!({"method": "agents.set_access", "params": {"session": "s1", "level": "auto"}}),
     )
     .await;
+    // Its next run at Auto goes without the sandbox.
+    crate::agents::AgentHost::new(
+        crate::protocol::agents::SessionId("s2".into()),
+        crate::protocol::projects::ProjectId("p1".into()),
+        f.core.inner_sessions(),
+        f.core.sink(),
+    )
+    .sandboxed(None);
     assert_eq!(reviews(&f.core).await.len(), 1);
 }
 

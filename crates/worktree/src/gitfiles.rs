@@ -229,9 +229,8 @@ fn config_version(top: &Path, path: &Path) -> Option<String> {
     let remotes: HashSet<&str> = entries
         .iter()
         .filter_map(|(_, key, _)| {
-            let rest = key.strip_prefix("remote.")?;
-            rest.strip_suffix(".url")
-                .or_else(|| rest.strip_suffix(".pushurl"))
+            // Git knows a remote by its url alone.
+            key.strip_prefix("remote.")?.strip_suffix(".url")
         })
         .collect();
     let mut read = Vec::new();
