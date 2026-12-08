@@ -381,7 +381,7 @@ function started(): void {
   }
   summary {
     width: fit-content;
-    cursor: default;
+    cursor: pointer;
   }
   .actions-row {
     display: flex;

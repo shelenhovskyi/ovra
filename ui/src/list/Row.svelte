@@ -240,8 +240,8 @@ $effect.pre(() => {
     }
   }
   .row:hover {
-    --mark-ground: var(--s2);
-    background: var(--s2);
+    --mark-ground: color-mix(in srgb, var(--text) 7%, var(--s1));
+    background: var(--hover);
   }
   @media (prefers-reduced-motion: no-preference) {
     .row {

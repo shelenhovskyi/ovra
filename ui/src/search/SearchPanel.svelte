@@ -686,7 +686,7 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
     background: transparent;
     border: none;
     border-radius: var(--r-xs);
-    cursor: default;
+    cursor: pointer;
   }
   .line:hover,
   .line:focus-visible {

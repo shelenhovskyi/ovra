@@ -281,7 +281,7 @@ function reveal(): void {
     padding: 0 var(--sp-3);
     color: var(--text-2);
     border-radius: var(--r-sm);
-    cursor: default;
+    cursor: pointer;
   }
   li .name {
     flex: 1;

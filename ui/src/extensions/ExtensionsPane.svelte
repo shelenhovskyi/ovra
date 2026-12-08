@@ -337,7 +337,7 @@ function line(row: ExtRow): string {
     color: var(--text);
     background: none;
     border: 0;
-    cursor: default;
+    cursor: pointer;
   }
   .actions {
     display: flex;

@@ -320,7 +320,7 @@ function focusFirst(node: HTMLElement): void {
     background: var(--s3);
     border: 1px solid transparent;
     border-radius: var(--r-box);
-    cursor: default;
+    cursor: pointer;
   }
   .card:hover {
     background: var(--btn-h);

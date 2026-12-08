@@ -395,7 +395,7 @@ function choose(row: Row): void {
     min-width: 0;
     padding: var(--sp-1) var(--sp-2);
     border-radius: var(--radius);
-    cursor: default;
+    cursor: pointer;
   }
   .row[aria-selected="true"] {
     background: var(--sel-focus);

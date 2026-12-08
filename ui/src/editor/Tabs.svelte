@@ -570,7 +570,7 @@ function scrollToActive(): void {
     color: inherit;
     background: none;
     border: none;
-    cursor: default;
+    cursor: pointer;
   }
   /* A tab is as wide as its icon and name, up to 240 px (a longer name ends
      in an ellipsis), plus the close or pin slot that every tab keeps. */

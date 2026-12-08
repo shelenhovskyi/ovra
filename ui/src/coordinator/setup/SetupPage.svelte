@@ -463,7 +463,7 @@ const taken = $derived(setup ? [...new Set(setup.templates.map((t) => t.template
     background: var(--sel) radial-gradient(circle at 12px 50%, var(--text-2) 7px, transparent 7.5px) no-repeat;
     border-radius: var(--r-pill);
     box-shadow: inset 0 0 0 1px var(--text-3);
-    cursor: default;
+    cursor: pointer;
   }
   @media (prefers-reduced-motion: no-preference) {
     .page :global(input[type="checkbox"][role="switch"]) {

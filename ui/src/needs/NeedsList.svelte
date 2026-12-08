@@ -420,7 +420,7 @@ function name(need: Need): string {
     border-radius: var(--r-sm);
   }
   .row:hover {
-    background: var(--s3);
+    background: var(--hover);
   }
   /* A task's requests sit under its name, lined up with it, their buttons
      apart as buttons in a row are. */

@@ -106,7 +106,7 @@ function remove(id: ProjectId): void {
   }
   .remove:hover {
     color: var(--text);
-    background: var(--s2);
+    background: var(--hover);
   }
   .agent-picker select {
     max-width: 100%;

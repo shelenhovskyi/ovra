@@ -1474,7 +1474,7 @@ const PICK_CHARS = 60;
     margin-inline: calc(-1 * var(--sp-1));
   }
   .burst > summary:hover {
-    background: var(--s2);
+    background: var(--hover);
   }
   /* An open burst sits on a panel of its own, its line pinned at the top while its steps scroll by (owner, variant C).
      Its tint lies between --s1 and --s3 in both themes, so --text-2 on it keeps 4.5:1; control corners, as the owner's variant. */

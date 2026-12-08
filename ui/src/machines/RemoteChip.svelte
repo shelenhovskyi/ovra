@@ -94,7 +94,7 @@ function stop(): void {
     background: transparent;
     border: 0;
     border-radius: var(--r-xs);
-    cursor: default;
+    cursor: pointer;
   }
   button:hover {
     background: var(--s3);

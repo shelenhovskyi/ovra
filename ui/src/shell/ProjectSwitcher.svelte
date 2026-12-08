@@ -256,7 +256,7 @@ $effect(() => {
   }
   .project:hover,
   .project[aria-expanded="true"] {
-    background: var(--s3);
+    background: var(--hover);
   }
   .menu {
     position: fixed;

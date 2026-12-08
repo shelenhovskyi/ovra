@@ -54,9 +54,10 @@ project's shared files (`research/apple-design/`).
    hint lines teach.
 8. **Motion confirms, never performs.** Short fades and slides for things
    that appear or move, so nothing jumps; hover gets a 100 ms colour fade.
+   Everything clickable shows the hand and a fill or colour under the
+   pointer (owner, 2026-12-08).
    Typing and list navigation get none. Reduced motion turns it off.
-9. **Native behaviour beats native looks.** Arrow cursor on controls,
-   unselectable chrome text, delayed tooltips, context menus, Cmd+, for
+9. **Native behaviour beats native looks.** Unselectable chrome text, delayed tooltips, context menus, Cmd+, for
    Settings, standard shortcuts, the system font.
 
 ## Decisions recorded here

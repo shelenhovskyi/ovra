@@ -532,7 +532,7 @@ function onListKeydown(event: KeyboardEvent): void {
     background: transparent;
     border: 0;
     border-radius: var(--r-control);
-    cursor: default;
+    cursor: pointer;
   }
   .close:hover {
     color: var(--text);
@@ -591,7 +591,7 @@ function onListKeydown(event: KeyboardEvent): void {
     background: transparent;
     border: 0;
     border-radius: var(--r-sm);
-    cursor: default;
+    cursor: pointer;
   }
   nav button:hover {
     background: var(--s3);
@@ -701,7 +701,7 @@ function onListKeydown(event: KeyboardEvent): void {
     background: transparent;
     border: 0;
     border-radius: var(--r-sm);
-    cursor: default;
+    cursor: pointer;
   }
   .back:hover {
     color: var(--text);
@@ -962,7 +962,7 @@ function onListKeydown(event: KeyboardEvent): void {
     background: var(--sel) radial-gradient(circle at 12px 50%, var(--text-2) 7px, transparent 7.5px) no-repeat;
     border-radius: var(--r-pill);
     box-shadow: inset 0 0 0 1px var(--text-3);
-    cursor: default;
+    cursor: pointer;
     transition: background-color var(--dur-1) var(--ease-out);
   }
   /* The knob slides only where motion is welcome; reduced, it jumps. */

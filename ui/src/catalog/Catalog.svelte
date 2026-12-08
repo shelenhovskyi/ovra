@@ -567,7 +567,7 @@ function onListKeydown(event: KeyboardEvent): void {
     background: transparent;
     border: 0;
     border-radius: var(--r-sm);
-    cursor: default;
+    cursor: pointer;
   }
   nav button:hover {
     background: var(--s3);
@@ -663,7 +663,7 @@ function onListKeydown(event: KeyboardEvent): void {
     text-align: left;
     background: none;
     border: 0;
-    cursor: default;
+    cursor: pointer;
   }
   .link:hover {
     text-decoration: underline;

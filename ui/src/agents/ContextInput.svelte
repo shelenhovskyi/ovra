@@ -1226,7 +1226,7 @@ function choose(option: Row): void {
     min-width: 0;
     padding: var(--sp-1) var(--sp-2);
     border-radius: var(--radius);
-    cursor: default;
+    cursor: pointer;
   }
   .at-menu li[aria-selected="true"] {
     background: var(--sel-focus);

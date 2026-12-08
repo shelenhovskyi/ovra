@@ -1083,7 +1083,7 @@ function onkeydown(e: KeyboardEvent): void {
     border-radius: var(--r-xs);
     color: var(--text-2);
     white-space: nowrap;
-    cursor: default;
+    cursor: pointer;
     user-select: none;
   }
   .row:hover {

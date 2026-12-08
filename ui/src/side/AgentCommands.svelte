@@ -66,7 +66,7 @@ function toggle(id: string): void {
     border-radius: var(--r-sm);
   }
   .row:hover {
-    background: var(--s2);
+    background: var(--hover);
   }
   .prompt {
     color: var(--text-3);

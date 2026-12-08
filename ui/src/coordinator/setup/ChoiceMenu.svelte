@@ -87,7 +87,7 @@ function focusPicked(node: HTMLElement): void {
     background: none;
     border: 0;
     border-radius: var(--r-control);
-    cursor: default;
+    cursor: pointer;
   }
   [role="menuitemradio"]:hover,
   [role="menuitemradio"]:focus-visible {

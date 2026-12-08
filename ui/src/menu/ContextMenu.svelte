@@ -204,7 +204,7 @@ function shown(keys: string): string {
     background: transparent;
     border: 0;
     border-radius: var(--r-control);
-    cursor: default;
+    cursor: pointer;
   }
   button:focus {
     outline: none;

@@ -30,7 +30,7 @@ function showProblems(): void {
     background: none;
     border: 0;
     border-radius: var(--r-control);
-    cursor: default;
+    cursor: pointer;
   }
   button:hover {
     color: var(--text);

@@ -326,7 +326,7 @@ async function saveAs(): Promise<void> {
   }
   summary {
     width: fit-content;
-    cursor: default;
+    cursor: pointer;
   }
   .error {
     color: var(--danger);
@@ -416,7 +416,7 @@ async function saveAs(): Promise<void> {
     grid-template-columns: 16px minmax(0, 1fr) 8.5em minmax(2.75em, auto);
   }
   .row:hover {
-    background: var(--s2);
+    background: var(--hover);
   }
   .glyph {
     display: flex;

@@ -69,7 +69,8 @@
 }
 :is(.btn, #kit).quiet:hover:not(:disabled, [aria-disabled="true"]) {
   color: var(--text);
-  background: var(--s3);
+  /* Over its ground, whatever that is: --s3 vanished on the composer's --s3 field. */
+  background: var(--hover);
 }
 :is(.btn, #kit).danger {
   color: var(--danger);
@@ -87,6 +88,9 @@
   background: var(--accent-soft);
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+:is(.btn, #kit)[aria-pressed="true"]:hover:not(:disabled, [aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 /* Disabled never fades a primary into "a lighter primary": every style turns
    into the same empty outline, so it cannot be mistaken for the next step.

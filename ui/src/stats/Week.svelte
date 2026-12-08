@@ -276,7 +276,7 @@ const shade = (cell: Cell | null) => (cell ? `l${cell.level}` : "out");
     border-radius: var(--r-sm);
   }
   .file:hover {
-    background: var(--s2);
+    background: var(--hover);
   }
   .path {
     overflow: hidden;

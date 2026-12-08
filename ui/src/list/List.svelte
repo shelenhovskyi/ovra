@@ -520,7 +520,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     cursor: pointer;
   }
   .foot .row:hover {
-    background: var(--s2);
+    background: var(--hover);
   }
   .foot :global(svg) {
     color: var(--text-2);

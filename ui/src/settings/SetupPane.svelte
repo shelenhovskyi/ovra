@@ -350,7 +350,7 @@ function open(url: string): void {
     align-items: center;
     gap: var(--sp-3);
     color: var(--text);
-    cursor: default;
+    cursor: pointer;
     list-style: none;
   }
   summary::-webkit-details-marker {

@@ -358,7 +358,7 @@ function onfocusout(event: FocusEvent): void {
     min-height: 36px;
     padding: var(--sp-2) var(--sp-3);
     border-radius: var(--r-md);
-    cursor: default;
+    cursor: pointer;
   }
   li[aria-selected="true"] {
     background: var(--sel-focus);

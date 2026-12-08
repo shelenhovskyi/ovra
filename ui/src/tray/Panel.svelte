@@ -315,7 +315,7 @@ function onkeydown(event: KeyboardEvent): void {
     background: none;
     border: 0;
     border-radius: var(--r-md);
-    cursor: default;
+    cursor: pointer;
   }
   .head {
     width: 100%;

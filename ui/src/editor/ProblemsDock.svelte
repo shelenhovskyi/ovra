@@ -221,7 +221,7 @@ const starts = $derived(files.map((_, i) => files.slice(0, i).reduce((n, f) => n
     min-height: var(--row);
     padding: 0 var(--sp-2) 0 var(--sp-4);
     border-radius: var(--r-sm);
-    cursor: default;
+    cursor: pointer;
   }
   .row:hover {
     background: var(--s3);

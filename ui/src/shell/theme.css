@@ -50,6 +50,13 @@
      --s3 on --s1 does not show there. */
   --btn: var(--s3);
   --btn-h: var(--s4);
+  /* Under the pointer: a row, a menu item, a fold, a segment. Text at 7% over
+     whatever ground it is on, so it shows on every island (--s2 on --s1 is one
+     shade and did not: owner, 2026-12-08). Lighter than the selection (--sel). */
+  --hover: color-mix(in srgb, var(--text) 7%, transparent);
+  /* A box or switch drawn by itself (a checkbox, a radio, a switch) brightens
+     under the pointer by this much. */
+  --hover-lift: brightness(1.3);
   /* List selection while the list is not focused, and while it is. */
   --sel: #2b2a27;
   /* 0.18, not 0.22 as in tokens.md: --text-2 keeps 4.5:1 on it over --s2. */
@@ -109,6 +116,7 @@
   --danger: #8c0d33;
   --btn: #ebe8e2;
   --btn-h: #dfdbd4;
+  --hover-lift: brightness(0.92);
   --sel: #efece7;
   --sel-focus: rgba(47, 69, 197, 0.1);
   --separator: rgba(40, 30, 10, 0.11);
@@ -458,7 +466,7 @@ select:not(:where(.bare, .bare *)) {
 }
 .seg > :is(button, [role="tab"]):hover:not(:disabled) {
   color: var(--text);
-  background: var(--seg-track);
+  background: var(--hover);
 }
 .seg > :is(button, [role="tab"]):disabled {
   color: var(--text-3);
@@ -513,6 +521,11 @@ summary {
 }
 summary::-webkit-details-marker {
   display: none;
+}
+/* A fold lights under the pointer like a row; a panel's own summary may draw its own. */
+:where(summary):hover {
+  background: var(--hover);
+  border-radius: var(--r-sm);
 }
 summary:not(:has(> .chevron, > .turn, > .icon))::before,
 .disclose::before {
@@ -602,22 +615,33 @@ textarea:focus-visible {
 :where(button, summary) {
   min-height: 24px;
 }
-/* Controls take the arrow, as in native apps; links keep the hand. */
+/* Everything that answers a click shows the hand, rows and menu items too
+   (owner, 2026-12-08: a Stop button that kept the arrow read as dead); what is
+   disabled keeps the arrow. A fill or a colour under the pointer goes with it
+   (tests/e2e/hover.ts, `just ux tests/e2e/ux/hover.ts`). */
 :where(
   button,
   select,
   summary,
-  label,
+  label:has(> input[type="checkbox"], > input[type="radio"]),
   input[type="checkbox"],
   input[type="radio"],
   [role="button"],
+  [role="link"],
   [role="tab"],
   [role="option"],
   [role="menuitem"],
   [role="menuitemcheckbox"],
-  [role="treeitem"]
+  [role="menuitemradio"],
+  [role="treeitem"],
+  [role="switch"]
 ) {
-  cursor: default;
+  cursor: pointer;
+}
+/* Over any panel's own hand: what does nothing keeps the arrow. */
+:is(button, select, input, summary, [role]):is(:disabled, [aria-disabled="true"]) {
+  /* biome-ignore lint/complexity/noImportantStyles: panels set the hand on their own buttons. */
+  cursor: default !important;
 }
 /* Chrome is not text: buttons, tabs, menus, rows and key caps do not select.
    Fields, the editor, viewers and transcripts still do. */
@@ -726,8 +750,13 @@ select {
   /* biome-ignore lint/complexity/noImportantStyles: panels set their own background and padding on selects. */
   background-position: right 12px center !important;
 }
+/* The fill alone (--s3 to --s4) did not show where a panel sets its own: the
+   edge brightens too. */
 :where(select:hover) {
   background-color: var(--s4);
+}
+select:not(:disabled):hover {
+  box-shadow: inset 0 0 0 1px var(--text-2);
 }
 @media (forced-colors: active) {
   select {
@@ -735,6 +764,13 @@ select {
     /* biome-ignore lint/complexity/noImportantStyles: undoes the chevron above. */
     background-image: none !important;
   }
+}
+:is(input[type="checkbox"], input[type="radio"]):not(:disabled):hover,
+label:hover > :is(input[type="checkbox"], input[type="radio"]):not(:disabled) {
+  filter: var(--hover-lift);
+  /* A native box barely brightens: a soft ring round it says it too. A drawn
+     switch keeps its own edge (a panel's rule outranks this one). */
+  box-shadow: 0 0 0 3px var(--hover);
 }
 :where(input[type="checkbox"], input[type="radio"]) {
   width: 16px;

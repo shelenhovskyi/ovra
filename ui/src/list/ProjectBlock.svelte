@@ -690,7 +690,7 @@ $effect(() => {
     cursor: pointer;
   }
   .done:hover {
-    background: var(--s2);
+    background: var(--hover);
   }
   .done .chevron {
     justify-content: center;

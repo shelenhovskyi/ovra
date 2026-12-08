@@ -196,7 +196,7 @@ function toggle(key: number): void {
     color: var(--text-2);
   }
   .row:not(:disabled):hover {
-    background: var(--s2);
+    background: var(--hover);
   }
   .row:disabled {
     cursor: default;

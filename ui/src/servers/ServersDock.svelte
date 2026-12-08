@@ -310,7 +310,7 @@ function onkeydown(event: KeyboardEvent): void {
     background: var(--s3);
     border: 0;
     border-radius: var(--r-sm);
-    cursor: default;
+    cursor: pointer;
   }
   button:disabled {
     opacity: 0.55;

@@ -478,7 +478,7 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
     background: transparent;
     border: 1px solid transparent;
     border-radius: var(--r-control);
-    cursor: default;
+    cursor: pointer;
   }
   button:focus-visible {
     outline: 2px solid var(--accent);

@@ -135,7 +135,7 @@ const branch = $derived(branchOf(parts, !agentFold.isFolded(task), waits, select
   }
   .agent:hover {
     color: var(--text);
-    background: var(--s2);
+    background: var(--hover);
   }
   /* In the centre (the person chose "in the middle"): the open fill, as a task row's. */
   .agent[aria-current="page"],

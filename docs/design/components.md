@@ -117,8 +117,10 @@ word beside it (`ui/src/kit/status.ts`); the glyph is decorative.
 | `done`      | `--text-3` ring with a check                          | Done      |
 | `failed`    | `--danger-soft` disc in a `--danger` ring             | Failed    |
 
-- `cursor: default` on buttons, rows, tabs and segmented controls; the hand
-  only on real links.
+- The hand (`cursor: pointer`) on everything clickable: buttons, rows,
+  tabs, menu items, chips, links; the arrow only when disabled. Each also
+  changes under the pointer (a fill, or a brighter colour); the sweep
+  `just ux tests/e2e/ux/hover.ts` lists what does not.
 - `user-select: none` on chrome; transcript, code and command text stay
   selectable.
 

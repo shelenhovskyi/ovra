@@ -66,7 +66,7 @@ const { panes, onopen, label }: { panes: Pane[]; onopen: (id: PaneId) => void; l
     background: transparent;
     border: 0;
     border-radius: 0;
-    cursor: default;
+    cursor: pointer;
   }
   button:hover {
     background: var(--sel-focus);

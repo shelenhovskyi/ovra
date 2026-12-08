@@ -451,7 +451,7 @@ function log(): void {
     list-style: none;
     background: var(--s2);
     border-radius: var(--r-md);
-    cursor: default;
+    cursor: pointer;
   }
   /* Its own chevron stands at the row's right end, as on the other Settings rows. */
   summary::before {

@@ -255,7 +255,7 @@ const nothing = $derived(
     border-radius: var(--r-sm);
   }
   .row:hover {
-    background: var(--s2);
+    background: var(--hover);
   }
   /* Archive shows on the row under the pointer or the keyboard, not on every row. */
   @media (hover: hover) {

@@ -356,7 +356,7 @@ function focusBox(node: HTMLElement): void {
     cursor: pointer;
   }
   .level:hover {
-    background: var(--s3);
+    background: var(--hover);
   }
   .dot {
     flex: none;
@@ -404,7 +404,7 @@ function focusBox(node: HTMLElement): void {
     padding: var(--sp-1) var(--sp-2);
     color: var(--text-2);
     font: var(--t-small);
-    cursor: default;
+    cursor: pointer;
   }
   .risk {
     display: flex;

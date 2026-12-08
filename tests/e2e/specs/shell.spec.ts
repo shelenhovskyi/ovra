@@ -23,7 +23,7 @@ test("UI connects to the headless core, shows the first run and refuses a wrong 
   await expect(projects.getByRole("button", { name: /^Choose folder…/ })).toBeVisible();
   await expect(projects.getByRole("button", { name: "Type a path instead" })).toBeVisible();
   await expect(projects.getByRole("textbox")).toHaveCount(0);
-  // A control without styles of its own takes the arrow and does not select as text; scrollbars are thin.
+  // A control without styles of its own takes the hand and does not select as text; scrollbars are thin.
   const look = await page.evaluate(() => {
     const probe = document.body.appendChild(document.createElement("button"));
     const style = getComputedStyle(probe);
@@ -31,7 +31,7 @@ test("UI connects to the headless core, shows the first run and refuses a wrong 
     probe.remove();
     return seen;
   });
-  expect(look).toEqual(["default", "none", "thin"]);
+  expect(look).toEqual(["pointer", "none", "thin"]);
 
   // A wrong token is refused: the server answers but refuses the token, as
   // after a restart, so the window says so and stops retrying.
