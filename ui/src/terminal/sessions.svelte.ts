@@ -13,8 +13,15 @@
 // no longer knows it (the app was restarted) a new shell starts in its place;
 // when the connection is down instead, the tab waits for the next resync.
 
+import { SvelteMap } from "svelte/reactivity";
 import type { CoreEvent, ProjectId, SessionId, TerminalId, TermSize } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
+
+/**
+ * The project of each shell the person's tabs opened or took back in this window, kept after the panel
+ * goes: the side rail marks a project's Terminal while one of them runs a command (side/marks.ts).
+ */
+export const terminalProjects = new SvelteMap<TerminalId, ProjectId>();
 
 export type SessionState =
   | { kind: "starting" }
@@ -223,6 +230,7 @@ export class TerminalSessions {
         return;
       }
       session.coreId = data.id;
+      terminalProjects.set(data.id, session.project);
       session.state = { kind: "running", id: data.id };
       this.sendTypedAhead(session);
     } catch (error) {
@@ -240,6 +248,7 @@ export class TerminalSessions {
     session.saved = null;
     // Output arriving while the scrollback loads is held, as in a redraw.
     session.coreId = id;
+    terminalProjects.set(id, session.project);
     session.held = [];
     let scrollback: { data: string; seq: number };
     try {
