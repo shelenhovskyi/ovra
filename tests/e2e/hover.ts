@@ -16,7 +16,7 @@
 import type { Page } from "@playwright/test";
 
 /** One clickable thing the pointer can reach. */
-export type Target = {
+type Target = {
   probe: number;
   what: string;
   x: number;
@@ -28,7 +28,7 @@ export type Target = {
 export type Silent = { what: string; why: "no-change" | "cursor"; cursor?: string };
 
 /** Clickable things the pointer can reach, in `within` when given. */
-export function hoverTargets(within: string | null = null): Target[] {
+function hoverTargets(within: string | null = null): Target[] {
   const CLICKABLE =
     "button, a[href], summary, select, label:has(> input[type=checkbox], > input[type=radio]), [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=treeitem], [role=switch], [role=checkbox], [role=radio]";
   // Text and code surfaces: their own clicks (a caret, a fold) are not controls.
