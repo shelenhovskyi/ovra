@@ -5,6 +5,7 @@
 //! installs either. Only macOS has them: elsewhere nothing is available.
 
 mod args;
+mod data;
 mod hid;
 mod look;
 mod parse;
@@ -25,8 +26,8 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use ovra_core::protocol::secrets::SecretValue;
 use ovra_core::protocol::simulator::{
-    DeviceId, SimCrash, SimFound, SimFrame, SimInput, SimLogLine, SimLogQuery, SimLogs, SimProfile,
-    SimProfileKind, SimProfileQuery, SimScreen, SimSetting, SimTree,
+    DeviceId, SavedAppData, SimCrash, SimFound, SimFrame, SimInput, SimLogLine, SimLogQuery,
+    SimLogs, SimProfile, SimProfileKind, SimProfileQuery, SimScreen, SimSetting, SimTree,
 };
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{BoxFuture, Result, Simulators};
@@ -567,6 +568,87 @@ impl Simulators for XcodeSimulators {
             look::tree(&out).ok_or_else(|| {
                 ProtocolError::new(ErrorCode::Internal, "AXe did not describe the screen")
             })
+        })
+    }
+
+    fn label_at<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        at: (u16, u16),
+    ) -> BoxFuture<'a, Result<String>> {
+        Box::pin(async move {
+            let size = self.points(device).await?;
+            let out = self.axe(args::describe_at(device, at, size)).await?;
+            Ok(data::label(&out))
+        })
+    }
+
+    fn save_data<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        bundle: &'a str,
+        root: &'a Path,
+        before_restore: bool,
+    ) -> BoxFuture<'a, Result<SavedAppData>> {
+        Box::pin(async move {
+            let printed = self.simctl(data::container(device, bundle)).await?;
+            let container = data::checked_container(&printed, device)?;
+            let dir = data::app_dir(root, device, bundle);
+            let (id, folder) = data::new_folder(&dir, before_restore).await?;
+            let copied = run(
+                data::cp(),
+                data::copy(&container, &data::saved_data(&folder)),
+                data::COPY_TIMEOUT,
+            )
+            .await;
+            if let Err(e) = copied {
+                let _ = tokio::fs::remove_dir_all(&folder).await;
+                return Err(e);
+            }
+            // A copy made before a restore waits: the restore may be of the
+            // oldest one kept.
+            if !before_restore {
+                data::prune(&dir).await;
+            }
+            data::listed(bundle, &id).ok_or_else(|| {
+                ProtocolError::new(
+                    ErrorCode::Internal,
+                    "the copy was not named as Ovra names them",
+                )
+            })
+        })
+    }
+
+    fn saved_data<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        root: &'a Path,
+    ) -> BoxFuture<'a, Result<Vec<SavedAppData>>> {
+        Box::pin(async move { Ok(data::list(root, device).await) })
+    }
+
+    fn restore_data<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        bundle: &'a str,
+        root: &'a Path,
+        id: &'a str,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            let saved = data::saved_data(&data::copy_folder(root, device, bundle, id)?);
+            // An app that is not running is fine.
+            let _ = self.simctl(data::terminate(device, bundle)).await;
+            let printed = self.simctl(data::container(device, bundle)).await?;
+            let container = data::checked_container(&printed, device)?;
+            data::empty(&container).await?;
+            run(
+                data::cp(),
+                data::copy_into(&saved, &container),
+                data::COPY_TIMEOUT,
+            )
+            .await?;
+            data::prune(&data::app_dir(root, device, bundle)).await;
+            Ok(())
         })
     }
 

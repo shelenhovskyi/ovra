@@ -289,6 +289,32 @@ impl Core {
         self.browser_page(caller, page)
     }
 
+    /// [`Self::browser_act`] for a click or tap on `target` that the agent
+    /// means for the control named `expect`: a control that deletes is
+    /// pressed only under its own name (`crate::destructive`). Where the
+    /// element cannot be found, the step goes on and fails as it would.
+    pub async fn browser_press(
+        &self,
+        caller: &ToolCaller,
+        page: &PageId,
+        action: PageAction,
+        expect: Option<&str>,
+    ) -> Result<PageInfo> {
+        if let PageAction::Click { target, .. } | PageAction::Tap { target } = &action {
+            self.browser_page(caller, page)?;
+            // Pressing scrolls it into view anyway.
+            let found = self
+                .browser_state()
+                .browser
+                .locate(page, target, true)
+                .await;
+            if let Ok(found) = found {
+                crate::destructive::check_press(&found.name, expect)?;
+            }
+        }
+        self.browser_act(caller, page, action).await
+    }
+
     /// The errors `page` logged since the caller last heard of them here,
     /// the latest [`NEW_ERRORS`] of them, and how many there were: what an
     /// action's answer adds, so the agent sees what its step broke.

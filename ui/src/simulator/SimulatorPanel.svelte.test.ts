@@ -67,7 +67,7 @@ it("keeps the screen and its refresh when a new status says the same", async () 
   const methods: string[] = [];
   const transport: Transport = {
     call: ((request: { method: string }) => {
-      if (request.method !== "simulator.crashes") methods.push(request.method);
+      if (request.method === "simulator.frame") methods.push(request.method);
       return Promise.resolve({ type: "simulator.frame", data: SCREENSHOT });
     }) as unknown as Transport["call"],
     onEvent: () => () => {},
@@ -343,4 +343,43 @@ it("says whose simulator shows when only another project's runs, and does not of
   expect(document.querySelector('[data-testid="simulator-whose"]')?.textContent).toBe("from another project");
   const buttons = [...document.querySelectorAll(".sim .row button")].map((b) => b.textContent?.trim());
   expect(buttons).not.toContain("Let agents use it");
+});
+
+it("offers the app's data from before an agent's run back with one press", async () => {
+  vi.useFakeTimers();
+  const now = Date.now();
+  let copies = [
+    { id: `${now - 60_000}-run`, bundle: "com.example.mail", taken_ms: now - 60_000, before_restore: false },
+  ];
+  const restored: unknown[] = [];
+  const transport: Transport = {
+    call: ((request: { method: string; params?: unknown }) => {
+      if (request.method === "simulator.saved") return Promise.resolve({ type: "simulator.saved", data: { copies } });
+      if (request.method === "simulator.restore") {
+        restored.push(request.params);
+        copies = [{ id: `${now}-undo`, bundle: "com.example.mail", taken_ms: now, before_restore: true }, ...copies];
+        return Promise.resolve({ type: "ok" });
+      }
+      if (request.method === "simulator.crashes")
+        return Promise.resolve({ type: "simulator.crashes", data: { crashes: [] } });
+      return Promise.resolve({ type: "simulator.frame", data: SCREENSHOT });
+    }) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  app = mount(TestHost, { target: document.body, props: { transport, workspace: new Workspace(), status: running() } });
+  await vi.advanceTimersByTimeAsync(0);
+  flushSync();
+  const line = () => document.querySelector('[data-testid="simulator-saved"]');
+  expect(line()?.textContent).toContain("com.example.mail data from");
+  [...document.querySelectorAll("button")].find((b) => b.textContent === "Restore")?.click();
+  await vi.advanceTimersByTimeAsync(0);
+  flushSync();
+  expect(restored).toEqual([{ device: "A", bundle: "com.example.mail", id: `${now - 60_000}-run` }]);
+  // What the restore replaced is offered next, so the restore is undone the same way.
+  expect(line()?.querySelector("[title]")?.getAttribute("title")).toBe("What the app held before the last Restore");
+  // A copy from long ago is not offered.
+  copies = [{ id: "1-run", bundle: "com.example.mail", taken_ms: 1, before_restore: false }];
+  await vi.advanceTimersByTimeAsync(5000);
+  flushSync();
+  expect(line()).toBeNull();
 });

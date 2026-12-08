@@ -3,9 +3,9 @@ use std::sync::Mutex;
 
 use crate::protocol::secrets::SecretValue;
 use crate::protocol::simulator::{
-    DeviceId, SimCrash, SimDevice, SimElement, SimFound, SimHotFunction, SimInput, SimLogLine,
-    SimLogQuery, SimLogs, SimProfile, SimProfileKind, SimProfileQuery, SimScreen, SimSetting,
-    SimTable, SimTree,
+    DeviceId, SavedAppData, SimCrash, SimDevice, SimElement, SimFound, SimHotFunction, SimInput,
+    SimLogLine, SimLogQuery, SimLogs, SimProfile, SimProfileKind, SimProfileQuery, SimScreen,
+    SimSetting, SimTable, SimTree,
 };
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{BoxFuture, Result, Simulators};
@@ -42,6 +42,26 @@ pub struct FakeSimulators {
     pub profiles: Mutex<Vec<(DeviceId, SimProfileQuery)>>,
     /// Where followed lines go in: a test sends them.
     pub follows: Mutex<Vec<(DeviceId, tokio::sync::mpsc::Sender<SimLogLine>)>>,
+    /// The label of whatever element is at any point.
+    pub label: Mutex<String>,
+    /// Each app's data, by device and bundle id.
+    pub data: Mutex<std::collections::HashMap<(DeviceId, String), String>>,
+    /// Copies of it, oldest first: the device, the copy, what it held.
+    pub copies: Mutex<Vec<(DeviceId, SavedAppData, String)>>,
+}
+
+/// Drops all but the newest 3 copies of `bundle` on `device`.
+fn prune(copies: &mut Vec<(DeviceId, SavedAppData, String)>, device: &DeviceId, bundle: &str) {
+    let ours = |(d, c, _): &(DeviceId, SavedAppData, String)| d == device && c.bundle == bundle;
+    let mut extra = copies.iter().filter(|c| ours(c)).count().saturating_sub(3);
+    copies.retain(|c| {
+        if extra > 0 && ours(c) {
+            extra -= 1;
+            false
+        } else {
+            true
+        }
+    });
 }
 
 impl FakeSimulators {
@@ -77,6 +97,9 @@ impl FakeSimulators {
             settings: Mutex::default(),
             profiles: Mutex::default(),
             follows: Mutex::default(),
+            label: Mutex::default(),
+            data: Mutex::default(),
+            copies: Mutex::default(),
         }
     }
 
@@ -233,6 +256,82 @@ impl Simulators for FakeSimulators {
                     1,
                 ),
             ],
+        });
+        Box::pin(async move { result })
+    }
+
+    fn label_at<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        _: (u16, u16),
+    ) -> BoxFuture<'a, Result<String>> {
+        let result = self.booted(device).map(|()| lock(&self.label).clone());
+        Box::pin(async move { result })
+    }
+
+    /// Copies are numbered from 1 (their time too); the newest 3 per app
+    /// are kept, after a restore or a copy made before an agent's run.
+    fn save_data<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        bundle: &'a str,
+        _: &'a Path,
+        before_restore: bool,
+    ) -> BoxFuture<'a, Result<SavedAppData>> {
+        let result = self.booted(device).and_then(|()| {
+            let data = lock(&self.data)
+                .get(&(device.clone(), bundle.to_owned()))
+                .cloned()
+                .ok_or_else(|| ProtocolError::new(ErrorCode::NotFound, "the app has no data"))?;
+            let mut copies = lock(&self.copies);
+            let n = copies.iter().map(|(_, c, _)| c.taken_ms).max().unwrap_or(0) + 1;
+            let why = if before_restore { "undo" } else { "run" };
+            let copy = SavedAppData {
+                id: format!("{n}-{why}"),
+                bundle: bundle.to_owned(),
+                taken_ms: n,
+                before_restore,
+            };
+            copies.push((device.clone(), copy.clone(), data));
+            if !before_restore {
+                prune(&mut copies, device, bundle);
+            }
+            Ok(copy)
+        });
+        Box::pin(async move { result })
+    }
+
+    fn saved_data<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        _: &'a Path,
+    ) -> BoxFuture<'a, Result<Vec<SavedAppData>>> {
+        let copies = lock(&self.copies)
+            .iter()
+            .rev()
+            .filter(|(d, _, _)| d == device)
+            .map(|(_, c, _)| c.clone())
+            .collect();
+        Box::pin(async move { Ok(copies) })
+    }
+
+    fn restore_data<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        bundle: &'a str,
+        _: &'a Path,
+        id: &'a str,
+    ) -> BoxFuture<'a, Result<()>> {
+        let result = self.booted(device).and_then(|()| {
+            let mut copies = lock(&self.copies);
+            let data = copies
+                .iter()
+                .find(|(d, c, _)| d == device && c.bundle == bundle && c.id == id)
+                .map(|(_, _, data)| data.clone())
+                .ok_or_else(|| ProtocolError::new(ErrorCode::NotFound, "no such copy"))?;
+            lock(&self.data).insert((device.clone(), bundle.to_owned()), data);
+            prune(&mut copies, device, bundle);
+            Ok(())
         });
         Box::pin(async move { result })
     }

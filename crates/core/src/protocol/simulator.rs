@@ -66,6 +66,19 @@ pub enum SimulatorRequest {
         #[serde(default = "crash_window")]
         seconds: u32,
     },
+    /// The copies of apps' data Ovra made on `device` before agents drove
+    /// them, newest first. Answers `simulator.saved`.
+    #[serde(rename = "simulator.saved")]
+    Saved { device: DeviceId },
+    /// Puts the copy `id` of the app `bundle`'s data back on `device`,
+    /// keeping what it replaces as a copy too, so this is undone the same
+    /// way. Answers `ok`.
+    #[serde(rename = "simulator.restore")]
+    Restore {
+        device: DeviceId,
+        bundle: String,
+        id: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,6 +90,26 @@ pub enum SimulatorResponse {
     Frame(SimFrame),
     #[serde(rename = "simulator.crashes")]
     Crashes(SimCrashes),
+    #[serde(rename = "simulator.saved")]
+    Saved(SimSaved),
+}
+
+/// Copies of apps' data on one simulator, newest first.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SimSaved {
+    pub copies: Vec<SavedAppData>,
+}
+
+/// One copy of an app's data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedAppData {
+    pub id: String,
+    pub bundle: String,
+    /// When it was made, in milliseconds since 1970.
+    pub taken_ms: u64,
+    /// Made just before a restore, of what the restore replaced; else
+    /// before an agent's first launch of the app in its run.
+    pub before_restore: bool,
 }
 
 /// A simulator's UDID, as `simctl` prints it; only that shape is taken, so

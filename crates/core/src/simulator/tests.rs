@@ -20,14 +20,16 @@ const OTHER: &str = test_path!("/work/other");
 const IPHONE: &str = "A1B2C3D4-0000-4000-8000-000000000001";
 
 async fn fixture(files: &[&str], sims: FakeSimulators) -> (Core, ProjectId, Arc<FakeSimulators>) {
-    built(files, sims, None).await
+    built(files, sims, None, None).await
 }
 
-/// With `network`, every agent runs in a sandbox with that network.
+/// With `network`, every agent runs in a sandbox with that network; with
+/// `data`, Ovra's data folder is there.
 async fn built(
     files: &[&str],
     sims: FakeSimulators,
     network: Option<SandboxNetwork>,
+    data: Option<&Path>,
 ) -> (Core, ProjectId, Arc<FakeSimulators>) {
     let fs = Arc::new(MemoryFs::default());
     for path in files {
@@ -49,8 +51,12 @@ async fn built(
             Arc::new(agent)
         })
         .simulators(sims.clone())
-        .secrets(Arc::new(MemorySecrets::default()))
-        .build();
+        .secrets(Arc::new(MemorySecrets::default()));
+    let core = match data {
+        Some(dir) => core.data_dir(dir.to_path_buf()),
+        None => core,
+    }
+    .build();
     let added = core
         .handle(Request::Projects(ProjectsRequest::Add {
             root: ROOT.into(),
@@ -211,7 +217,7 @@ async fn an_agent_taps_in_pixels_of_its_latest_screenshot() {
     core.simulator_boot(&me, &iphone())
         .await
         .unwrap_or_else(|e| panic!("{e}"));
-    let tap = |x, y| AgentInput::Tap { x, y };
+    let tap = |x, y| AgentInput::Tap { x, y, expect: None };
     let before = core.simulator_input(&me, &iphone(), tap(1, 1)).await;
     assert_eq!(before.map_err(|e| e.code), Err(ErrorCode::Conflict));
     let shot = core
@@ -796,7 +802,13 @@ async fn ovra_types_a_kept_password_only_into_a_password_field_once_allowed() {
 #[tokio::test]
 async fn a_sandboxed_agent_runs_its_build_only_once_the_person_allows_it() {
     let files = ["App.xcodeproj/x", "build/App.app/Info.plist"];
-    let (core, _, sims) = built(&files, FakeSimulators::mac(), Some(SandboxNetwork::Proxy)).await;
+    let (core, _, sims) = built(
+        &files,
+        FakeSimulators::mac(),
+        Some(SandboxNetwork::Proxy),
+        None,
+    )
+    .await;
     let me = agent(&core, false).await;
     core.simulator_boot(&me, &iphone())
         .await
@@ -840,7 +852,13 @@ async fn a_sandboxed_agent_runs_its_build_only_once_the_person_allows_it() {
 #[tokio::test]
 async fn a_sandbox_with_an_open_network_asks_too_and_launch_asks_first() {
     let files = ["App.xcodeproj/x"];
-    let (core, _, _) = built(&files, FakeSimulators::mac(), Some(SandboxNetwork::Open)).await;
+    let (core, _, _) = built(
+        &files,
+        FakeSimulators::mac(),
+        Some(SandboxNetwork::Open),
+        None,
+    )
+    .await;
     let me = agent(&core, false).await;
     core.simulator_boot(&me, &iphone())
         .await
@@ -872,7 +890,13 @@ async fn a_sandbox_with_an_open_network_asks_too_and_launch_asks_first() {
 #[tokio::test]
 async fn an_agreed_launch_runs_without_asking_and_install_still_asks() {
     let files = ["App.xcodeproj/x", "build/App.app/Info.plist"];
-    let (core, _, _) = built(&files, FakeSimulators::mac(), Some(SandboxNetwork::Proxy)).await;
+    let (core, _, _) = built(
+        &files,
+        FakeSimulators::mac(),
+        Some(SandboxNetwork::Proxy),
+        None,
+    )
+    .await;
     let me = agent(&core, false).await;
     core.simulator_boot(&me, &iphone())
         .await
@@ -937,7 +961,13 @@ async fn answer(
 #[tokio::test]
 async fn two_first_launches_at_once_ask_once() {
     let files = ["App.xcodeproj/x"];
-    let (core, _, sims) = built(&files, FakeSimulators::mac(), Some(SandboxNetwork::Proxy)).await;
+    let (core, _, sims) = built(
+        &files,
+        FakeSimulators::mac(),
+        Some(SandboxNetwork::Proxy),
+        None,
+    )
+    .await;
     let me = agent(&core, false).await;
     core.simulator_boot(&me, &iphone())
         .await
@@ -978,6 +1008,7 @@ async fn a_session_whose_sandbox_is_not_reported_yet_asks() {
 }
 
 mod follow;
+mod guards;
 mod look;
 mod profile;
 mod xcode;

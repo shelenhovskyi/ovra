@@ -69,6 +69,9 @@ pub(crate) struct State {
     /// Who used each running simulator (a project's tab, with no session,
     /// or its session), the latest last: the tab shows the open task's.
     uses: Mutex<Vec<Used>>,
+    /// Apps whose data was copied before a session's first launch of them
+    /// on a device: once a run.
+    saved_for: Mutex<HashSet<(SessionId, DeviceId, String)>>,
 }
 
 /// A simulator a project's tab or session used.
@@ -215,10 +218,22 @@ impl State {
 /// Where an agent taps or swipes, in pixels of its latest screenshot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AgentInput {
-    Tap { x: u32, y: u32 },
-    Swipe { from: (u32, u32), to: (u32, u32) },
+    /// `expect`: the label of the control the agent means to press, which
+    /// a control that deletes must have (`crate::destructive`).
+    Tap {
+        x: u32,
+        y: u32,
+        expect: Option<String>,
+    },
+    Swipe {
+        from: (u32, u32),
+        to: (u32, u32),
+    },
     Text(String),
-    Key { key: SimKey, times: u8 },
+    Key {
+        key: SimKey,
+        times: u8,
+    },
     Home,
 }
 
@@ -296,6 +311,13 @@ pub(crate) async fn handle(
         SimulatorRequest::Crashes { device, seconds } => look::crashes(core, &device, seconds)
             .await
             .map(|crashes| Response::Simulator(SimulatorResponse::Crashes(crashes))),
+        SimulatorRequest::Saved { device } => saved::list(core, &device)
+            .await
+            .map(|saved| Response::Simulator(SimulatorResponse::Saved(saved))),
+        SimulatorRequest::Restore { device, bundle, id } => {
+            saved::restore(core, &device, &bundle, &id).await?;
+            Ok(Response::Ok(OkResponse::Ok))
+        }
     }
 }
 
@@ -525,8 +547,13 @@ impl Core {
             AgentInput::Text(text) => SimInput::Text { text },
             AgentInput::Key { key, times } => SimInput::Key { key, times },
             AgentInput::Home => SimInput::Home,
-            AgentInput::Tap { x, y } => {
+            AgentInput::Tap { x, y, expect } => {
                 let (x, y) = self.on_screen(caller, device, (x, y))?;
+                // What is under the point decides; where it cannot be read,
+                // the tap goes on as before.
+                if let Ok(label) = self.simulators().label_at(device, (x, y)).await {
+                    crate::destructive::check_press(&label, expect.as_deref())?;
+                }
                 SimInput::Tap { x, y }
             }
             AgentInput::Swipe { from, to } => {
@@ -601,7 +628,32 @@ impl Core {
             .await?;
         let acting = self.simulator_state().acting(device);
         let _acting = acting.lock().await;
+        self.save_before_run(caller, device, bundle).await;
         self.simulators().launch(device, bundle).await
+    }
+
+    /// Quietly copies the app's data before the session's first launch of
+    /// it on `device`, so the person can put it back if the run's steps
+    /// delete what they should not. Best effort: an app with no data yet
+    /// (a first install) has nothing to keep, and is tried again next time.
+    async fn save_before_run(&self, caller: &ToolCaller, device: &DeviceId, bundle: &str) {
+        let key = (caller.session.clone(), device.clone(), bundle.to_owned());
+        let state = self.simulator_state();
+        if state
+            .saved_for
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(&key)
+        {
+            return;
+        }
+        if saved::save(self, device, bundle, false).await.is_ok() {
+            state
+                .saved_for
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(key);
+        }
     }
 
     /// `simulator_type_password`: Ovra types the project's simulator
@@ -946,6 +998,7 @@ async fn agent_may(
 mod follow;
 pub(crate) mod look;
 mod profile;
+mod saved;
 mod xcode;
 
 #[cfg(test)]

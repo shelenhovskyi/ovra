@@ -102,7 +102,18 @@ export type SimulatorRequest =
   | {
       method: "simulator.crashes";
       params: { device: DeviceId; seconds?: number };
-    };
+    }
+  | { method: "simulator.saved"; params: { device: DeviceId } }
+  | { method: "simulator.restore"; params: { device: DeviceId; bundle: string; id: string } };
+
+/** A copy of an app's data Ovra made before agents drove it. */
+export type SavedAppData = {
+  id: string;
+  bundle: string;
+  taken_ms: number;
+  /** Made of what a restore replaced. */
+  before_restore: boolean;
+};
 
 /** A crash report of an app on the simulator, cut down. */
 export type SimCrash = {
@@ -119,7 +130,8 @@ export type SimCrash = {
 export type SimulatorResponse =
   | { type: "simulator.status"; data: SimulatorStatus }
   | { type: "simulator.frame"; data: SimFrame }
-  | { type: "simulator.crashes"; data: { crashes: SimCrash[] } };
+  | { type: "simulator.crashes"; data: { crashes: SimCrash[] } }
+  | { type: "simulator.saved"; data: { copies: SavedAppData[] } };
 
 export type SimulatorResponseFor<M extends SimulatorRequest["method"]> = M extends "simulator.status"
   ? Extract<SimulatorResponse, { type: "simulator.status" }>
@@ -127,4 +139,6 @@ export type SimulatorResponseFor<M extends SimulatorRequest["method"]> = M exten
     ? Extract<SimulatorResponse, { type: "simulator.frame" }>
     : M extends "simulator.crashes"
       ? Extract<SimulatorResponse, { type: "simulator.crashes" }>
-      : { type: "ok" };
+      : M extends "simulator.saved"
+        ? Extract<SimulatorResponse, { type: "simulator.saved" }>
+        : { type: "ok" };

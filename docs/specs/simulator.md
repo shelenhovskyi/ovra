@@ -33,6 +33,8 @@ version.
   amended 2026-12-04, 2026-12-06). Backspace, Delete, Escape, the arrows and
   Command-A go in as keys; Tab leaves the screen.
 - Same in the task's and the project's scope: there is one simulator.
+- After an agent's run copied an app's data, one quiet line offers it
+  back: "<bundle> data from 14:02", Restore (`docs/specs/ui-guards.md`).
 
 ## Protocol (`simulator.*`)
 

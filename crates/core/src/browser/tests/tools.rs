@@ -854,3 +854,57 @@ async fn an_ended_sessions_pages_give_their_last_requests_before_its_browser_end
         .collect();
     assert_eq!(paths, ["/last"]);
 }
+
+#[tokio::test]
+async fn a_control_that_deletes_is_clicked_only_under_its_own_name() {
+    let f = fx(true).await;
+    ready_web(&f).await;
+    let me = caller("s1");
+    let page = open(&f.core, "http://localhost:5173/").await;
+    let page = page.unwrap_or_else(|e| panic!("{e}")).id;
+    let named = |name: &str| crate::services::Located {
+        x: 1,
+        y: 2,
+        name: name.into(),
+    };
+    f.browser.with_page(&page, |p| {
+        p.located.insert("e3".into(), named("Delete all drafts"));
+        p.located.insert("e4".into(), named("Send"));
+    });
+    let click = |target: &str| PageAction::Click {
+        target: target.into(),
+        button: crate::protocol::browser::MouseButton::Left,
+        double: false,
+        modifiers: 0,
+    };
+    let done = || {
+        f.browser
+            .page(&page)
+            .map(|p| p.actions.len())
+            .unwrap_or_default()
+    };
+    let before = done();
+    for expect in [None, Some("Delete")] {
+        let refused = f.core.browser_press(&me, &page, click("e3"), expect).await;
+        assert_eq!(refused.map_err(|e| e.code).err(), Some(ErrorCode::Conflict));
+    }
+    let tap = PageAction::Tap {
+        target: "e3".into(),
+    };
+    let refused = f.core.browser_press(&me, &page, tap.clone(), None).await;
+    assert_eq!(refused.map_err(|e| e.code).err(), Some(ErrorCode::Conflict));
+    assert_eq!(done(), before);
+    for (action, expect) in [
+        (click("e3"), Some("Delete all drafts")),
+        (tap, Some("delete ALL drafts")),
+        (click("e4"), None),
+    ] {
+        assert!(
+            f.core
+                .browser_press(&me, &page, action, expect)
+                .await
+                .is_ok()
+        );
+    }
+    assert_eq!(done(), before + 3);
+}

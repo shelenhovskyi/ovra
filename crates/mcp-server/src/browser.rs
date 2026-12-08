@@ -82,6 +82,8 @@ struct Click {
     double: bool,
     #[serde(default)]
     modifiers: Vec<Modifier>,
+    /// The label of the control the agent means to press.
+    expect: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -117,6 +119,15 @@ struct Target {
     page_id: String,
     #[serde(rename = "ref")]
     target: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Tap {
+    page_id: String,
+    #[serde(rename = "ref")]
+    target: String,
+    expect: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -362,15 +373,20 @@ async fn more(
     name: &str,
     arguments: Value,
 ) -> Result<Vec<Value>, String> {
+    let mut expect = None;
     let (page, action) = match name {
-        "browser_hover" | "browser_tap" => {
+        "browser_hover" => {
             let Target { page_id, target } = parse(arguments)?;
-            let action = if name == "browser_hover" {
-                PageAction::Hover { target }
-            } else {
-                PageAction::Tap { target }
-            };
-            (page_id, action)
+            (page_id, PageAction::Hover { target })
+        }
+        "browser_tap" => {
+            let Tap {
+                page_id,
+                target,
+                expect: said,
+            } = parse(arguments)?;
+            expect = said;
+            (page_id, PageAction::Tap { target })
         }
         "browser_scroll" => {
             let Scroll {
@@ -424,7 +440,7 @@ async fn more(
         }
     };
     let after = core
-        .browser_act(caller, &PageId(page), action)
+        .browser_press(caller, &PageId(page), action, expect.as_deref())
         .await
         .map_err(failed)?;
     acted(core, caller, &after)
@@ -457,9 +473,11 @@ async fn act(
     name: &str,
     arguments: Value,
 ) -> Result<Vec<Value>, String> {
+    let mut expect = None;
     let (page, action) = match name {
         "browser_click" => {
             let args: Click = parse(arguments)?;
+            expect = args.expect;
             let modifiers = args.modifiers.iter().fold(0, |bits, m| {
                 bits | match m {
                     Modifier::Alt => 1,
@@ -503,7 +521,7 @@ async fn act(
         }
     };
     let after = core
-        .browser_act(caller, &PageId(page), action)
+        .browser_press(caller, &PageId(page), action, expect.as_deref())
         .await
         .map_err(failed)?;
     acted(core, caller, &after)

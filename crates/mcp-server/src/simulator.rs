@@ -29,6 +29,8 @@ struct Tap {
     device_id: String,
     x: u32,
     y: u32,
+    /// The label of the control the agent means to press.
+    expect: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -325,8 +327,13 @@ async fn input(
 ) -> Result<Vec<Value>, String> {
     let (device_id, input) = match name {
         "simulator_tap" => {
-            let Tap { device_id, x, y } = parse(arguments)?;
-            (device_id, AgentInput::Tap { x, y })
+            let Tap {
+                device_id,
+                x,
+                y,
+                expect,
+            } = parse(arguments)?;
+            (device_id, AgentInput::Tap { x, y, expect })
         }
         "simulator_swipe" => {
             let Swipe {

@@ -1062,6 +1062,10 @@
             "enum": ["Alt", "Control", "Meta", "Shift"]
           },
           "uniqueItems": true
+        },
+        "expect": {
+          "type": "string",
+          "description": "The control's label; a control that deletes or clears is pressed only when named."
         }
       },
       "required": ["page_id", "ref"],
@@ -1329,6 +1333,10 @@
         "ref": {
           "type": "string",
           "description": "A ref from your latest browser_snapshot of the page, e.g. e12."
+        },
+        "expect": {
+          "type": "string",
+          "description": "The control's label; a control that deletes or clears is pressed only when named."
         }
       },
       "required": ["page_id", "ref"],
@@ -1913,7 +1921,11 @@
       "properties": {
         "device_id": { "type": "string", "description": "From simulator_list." },
         "x": { "type": "integer", "minimum": 0, "description": "Pixels from the left." },
-        "y": { "type": "integer", "minimum": 0, "description": "Pixels from the top." }
+        "y": { "type": "integer", "minimum": 0, "description": "Pixels from the top." },
+        "expect": {
+          "type": "string",
+          "description": "The control's label; a control that deletes or clears is pressed only when named."
+        }
       },
       "required": ["device_id", "x", "y"],
       "additionalProperties": false

@@ -18,6 +18,7 @@ import { openProjects } from "../shell/open-projects.svelte";
 import CrashLine from "./CrashLine.svelte";
 import { Finger } from "./finger";
 import { gesture, onScreen, pressed, STILL, shownDevice, TEXT_FLUSH, typed } from "./model";
+import SavedLine from "./SavedLine.svelte";
 
 let {
   status,
@@ -389,6 +390,7 @@ $effect(() => () => {
       <button type="button" class="btn quiet sm" onclick={() => void stop(device.id)}>Stop</button>
     </div>
     <CrashLine device={device.id} name={device.name} />
+    <SavedLine device={device.id} />
     {#if !status.touch}<p class="line" data-testid="simulator-axe">
         {#if installing}Installing AXe with Homebrew…{:else}Taps and typing need AXe.
           <button

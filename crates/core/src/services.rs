@@ -52,8 +52,8 @@ use crate::protocol::search::{SearchId, SearchQuery};
 use crate::protocol::secrets::{SecretInfo, SecretStoreStatus, SecretValue};
 use crate::protocol::servers::{ServerId, ServerReady, ServerStatus};
 use crate::protocol::simulator::{
-    DeviceId, SimCrash, SimFound, SimFrame, SimInput, SimLogLine, SimLogQuery, SimLogs, SimProfile,
-    SimProfileQuery, SimScreen, SimSetting, SimTree,
+    DeviceId, SavedAppData, SimCrash, SimFound, SimFrame, SimInput, SimLogLine, SimLogQuery,
+    SimLogs, SimProfile, SimProfileQuery, SimScreen, SimSetting, SimTree,
 };
 use crate::protocol::terminals::{TermSize, TerminalCommand, TerminalId};
 use crate::protocol::tunnels::TunnelId;
@@ -427,6 +427,40 @@ pub trait Simulators: Send + Sync + Debug {
     ) -> BoxFuture<'a, Result<Vec<SimCrash>>>;
     /// The running simulator's accessibility tree.
     fn tree<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<SimTree>>;
+    /// The label of the element at `at` (ten-thousandths of the screen) on
+    /// the running simulator; empty where it has none.
+    fn label_at<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        at: (u16, u16),
+    ) -> BoxFuture<'a, Result<String>>;
+    /// Copies the data container of the installed app `bundle` (a checked
+    /// bundle id) on `device` into a new folder under `root`, a folder of
+    /// Ovra's own: as clones where the disk can, so it costs little room.
+    /// Keeps the newest few copies per app and device. Fails, copying
+    /// nothing, when the app has no data container.
+    fn save_data<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        bundle: &'a str,
+        root: &'a Path,
+        before_restore: bool,
+    ) -> BoxFuture<'a, Result<SavedAppData>>;
+    /// The copies under `root` of `device`'s apps' data, newest first.
+    fn saved_data<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        root: &'a Path,
+    ) -> BoxFuture<'a, Result<Vec<SavedAppData>>>;
+    /// Ends the app `bundle` and puts its copy `id` under `root` in place
+    /// of its data container's contents.
+    fn restore_data<'a>(
+        &'a self,
+        device: &'a DeviceId,
+        bundle: &'a str,
+        root: &'a Path,
+        id: &'a str,
+    ) -> BoxFuture<'a, Result<()>>;
     /// A checked [`SimSetting`] (`SimSetting::check`) on the running simulator.
     fn set<'a>(
         &'a self,
@@ -4286,6 +4320,34 @@ impl Simulators for Unavailable {
         self.later()
     }
     fn tree<'a>(&'a self, _: &'a DeviceId) -> BoxFuture<'a, Result<SimTree>> {
+        self.later()
+    }
+    fn label_at<'a>(&'a self, _: &'a DeviceId, _: (u16, u16)) -> BoxFuture<'a, Result<String>> {
+        self.later()
+    }
+    fn save_data<'a>(
+        &'a self,
+        _: &'a DeviceId,
+        _: &'a str,
+        _: &'a Path,
+        _: bool,
+    ) -> BoxFuture<'a, Result<SavedAppData>> {
+        self.later()
+    }
+    fn saved_data<'a>(
+        &'a self,
+        _: &'a DeviceId,
+        _: &'a Path,
+    ) -> BoxFuture<'a, Result<Vec<SavedAppData>>> {
+        self.later()
+    }
+    fn restore_data<'a>(
+        &'a self,
+        _: &'a DeviceId,
+        _: &'a str,
+        _: &'a Path,
+        _: &'a str,
+    ) -> BoxFuture<'a, Result<()>> {
         self.later()
     }
     fn set<'a>(&'a self, _: &'a DeviceId, _: &'a SimSetting) -> BoxFuture<'a, Result<()>> {

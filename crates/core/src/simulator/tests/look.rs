@@ -143,6 +143,7 @@ async fn elements_are_in_pixels_of_the_latest_screenshot_with_an_audit() {
     let tap = crate::AgentInput::Tap {
         x: sign_in.x,
         y: sign_in.y,
+        expect: None,
     };
     core.simulator_input(&me, &iphone(), tap)
         .await
