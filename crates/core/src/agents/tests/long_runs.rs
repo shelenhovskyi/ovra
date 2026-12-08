@@ -995,3 +995,76 @@ async fn at_auto_a_long_run_runs_as_full_access_would() {
     .await;
     assert!(call.await.unwrap_or_else(|e| panic!("{e}")).is_err());
 }
+
+/// One build at a time on this computer.
+async fn one_build(core: &Core) {
+    use crate::protocol::computer::{ComputerRequest, SetLimits};
+    core.handle(crate::protocol::Request::Computer(ComputerRequest::Set(
+        SetLimits {
+            builds: Some(1),
+            ..SetLimits::default()
+        },
+    )))
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+}
+
+/// Another agent's build, `call`, takes or waits for the build place.
+async fn other_build(core: &Core, call: &str) -> Result<(), String> {
+    crate::places::take(
+        core,
+        &crate::protocol::agents::SessionId("s9".into()),
+        &caller().project,
+        Some(call),
+        "cargo build",
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_long_build_holds_its_build_place_past_its_agents_process_until_it_ends() {
+    let fx = fx(false).await;
+    one_build(&fx.core).await;
+    run_long(&fx.core, "allow")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(other_build(&fx.core, "a").await.is_err());
+    let mut rx = fx.core.subscribe();
+    ok(
+        &fx.core,
+        json!({"method": "agents.send", "params": {"session": "s1", "text": "crash"}}),
+    )
+    .await;
+    until(
+        &mut rx,
+        AgentStatus::Failed {
+            message: "the agent process exited".into(),
+        },
+    )
+    .await;
+    // Its process ended; the build goes on and keeps the place.
+    assert!(other_build(&fx.core, "a").await.is_err());
+    fx.runs.end("ovra-run-1", Some(0), "Build succeeded");
+    settle().await;
+    assert_eq!(other_build(&fx.core, "a").await, Ok(()));
+}
+
+#[tokio::test]
+async fn a_long_build_waits_for_a_build_place_as_a_shell_call_would() {
+    let fx = fx(false).await;
+    one_build(&fx.core).await;
+    assert_eq!(other_build(&fx.core, "a").await, Ok(()));
+    let waits = run_long(&fx.core, "allow")
+        .await
+        .err()
+        .unwrap_or_else(|| panic!("the build ran"));
+    assert!(
+        waits
+            .message
+            .contains("this waits for a build place (1st in line)"),
+        "{}",
+        waits.message
+    );
+    assert!(started(&fx).is_empty());
+    assert!(sessions(&fx.core).await[0].background.is_empty());
+}

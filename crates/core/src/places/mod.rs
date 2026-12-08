@@ -46,7 +46,7 @@ pub(crate) struct Places(Mutex<Inner>);
 #[derive(Debug, Default)]
 struct Inner {
     /// Places taken by a call that runs; `call` is the agent's id for it,
-    /// `None` for a long run Ovra runs.
+    /// or the id of a long run Ovra runs for it.
     held: Vec<Held>,
     /// Agents told to wait, oldest first.
     waiting: Vec<Waiter>,
@@ -73,6 +73,9 @@ struct Held {
     project: ProjectId,
     call: Option<String>,
     kind: Kind,
+    /// A long run (`run_long`): it outlives its turn and its session's
+    /// process, so only its own end frees the place.
+    long: bool,
     /// For a device place: the simulators that ran before the call, so
     /// one it started is known as the agents' when it ends.
     before: Option<Vec<DeviceId>>,
@@ -215,6 +218,30 @@ pub(crate) async fn take(
     call: Option<&str>,
     command: &str,
 ) -> Result<(), String> {
+    take_as(core, session, project, call, command, false).await
+}
+
+/// [`take`] for the long run `run` Ovra runs for `session`: its places
+/// free when it ends ([`call_ended`] with its id), not with the turn or
+/// the session.
+pub(crate) async fn take_long(
+    core: &Core,
+    session: &SessionId,
+    project: &ProjectId,
+    run: &str,
+    command: &str,
+) -> Result<(), String> {
+    take_as(core, session, project, Some(run), command, true).await
+}
+
+async fn take_as(
+    core: &Core,
+    session: &SessionId,
+    project: &ProjectId,
+    call: Option<&str>,
+    command: &str,
+    long: bool,
+) -> Result<(), String> {
     let needs = needs::of(command);
     if let Some(change) = needs.change {
         if let Some(why) = crate::simulator::refuse_change(core, project, change).await {
@@ -284,6 +311,7 @@ pub(crate) async fn take(
                         project: project.clone(),
                         call: call.map(str::to_owned),
                         kind,
+                        long,
                         before: (kind == Kind::Device).then(|| before.clone()).flatten(),
                     });
                 }
@@ -436,14 +464,15 @@ pub(crate) fn turn_ended(core: &Core, session: &SessionId) {
         let mut inner = places.lock();
         let (gone, kept): (Vec<Held>, Vec<Held>) = std::mem::take(&mut inner.held)
             .into_iter()
-            .partition(|h| &h.session == session && h.call.is_some());
+            .partition(|h| &h.session == session && h.call.is_some() && !h.long);
         inner.held = kept;
         gone
     };
     released(core, gone);
 }
 
-/// `session` ended: what it held, waited for or was kept goes.
+/// `session` ended: what it held, waited for or was kept goes; a long run
+/// that goes on keeps its place until it ends.
 pub(crate) fn session_ended(core: &Core, session: &SessionId) {
     made(core, |m| &m.session == session);
     let gone = {
@@ -453,7 +482,7 @@ pub(crate) fn session_ended(core: &Core, session: &SessionId) {
         inner.kept.retain(|k| &k.session != session);
         let (gone, kept): (Vec<Held>, Vec<Held>) = std::mem::take(&mut inner.held)
             .into_iter()
-            .partition(|h| &h.session == session);
+            .partition(|h| &h.session == session && !h.long);
         inner.held = kept;
         gone
     };

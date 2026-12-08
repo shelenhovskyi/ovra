@@ -124,7 +124,6 @@ impl Core {
             .agent_command(caller, command, description, false)
             .await?;
         let session = &caller.session;
-        let sessions = self.sessions();
         let data = self
             .data_dir()
             .ok_or_else(|| unavailable("Ovra keeps no data here for a log"))?;
@@ -133,6 +132,40 @@ impl Core {
             state.last += 1;
             format!("ovra-run-{}", state.last)
         };
+        // A build or a boot takes its place for as long as the run lasts
+        // (`docs/specs/computer-limits.md`), or waits for one as a shell
+        // call would.
+        crate::places::take_long(self, session, &caller.project, &id, command)
+            .await
+            .map_err(|words| unavailable(&words))?;
+        let started = self
+            .start_taken(
+                caller,
+                id.clone(),
+                (line, host),
+                description,
+                profiler,
+                data,
+            )
+            .await;
+        if started.is_err() {
+            crate::places::call_ended(self, session, Some(&id));
+        }
+        started
+    }
+
+    /// [`Self::start_run`] once its places are taken: run `id` of `line`.
+    async fn start_taken(
+        &self,
+        caller: &ToolCaller,
+        id: String,
+        (line, host): (CommandLine, AgentHost),
+        description: &str,
+        profiler: Option<Profiler>,
+        data: &Path,
+    ) -> Result<String> {
+        let session = &caller.session;
+        let sessions = self.sessions();
         let log = data
             .join("long-runs")
             .join(&session.0)
@@ -454,6 +487,8 @@ async fn ended(core: &Core, id: &str, code: Option<i32>) {
     let Some(run) = core.long_run_state().lock().runs.remove(id) else {
         return;
     };
+    // Its build or simulator place frees for whoever waits.
+    crate::places::call_ended(core, &run.session, Some(id));
     let source = format!("run:{id}");
     // The run's own last lines come first, then how it ended.
     core.logs().pull_source(core, &source);
