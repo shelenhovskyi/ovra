@@ -9,6 +9,7 @@ import type { Activity, AgentMessage, AgentStatus, ToolCall, ToolKind } from "..
 import { PICKED_SEPARATOR } from "../lib/protocol/board";
 import type { IconName } from "../shell/icons";
 import { ANSWER_IN_MESSAGE } from "./context.svelte";
+import { splitQuote } from "./quote";
 import { shotIds } from "./tool-results";
 
 type ToolUse = Extract<AgentMessage, { kind: "tool_use" }>;
@@ -181,6 +182,33 @@ function pickedIn(text: string, question: Asked | undefined): string[] {
  * the question's id and the answer, which the board's own answer entry brings again.
  */
 const CARD_WORDS = /^My answer to your question (\S+): ([\s\S]+)$/;
+
+/**
+ * The person's messages among `messages` in their own words: no quote (a reply to a passage or the
+ * answers on Needs you cards say what they answer), no card's words (`board::answer_said`) nor the
+ * message with files one of them points at, no `/` or `!` command. Each answers the next Needs you
+ * card that waits, as the core settles the report's questions (`board::settle_from_report`).
+ */
+export function ownWords(messages: readonly AgentMessage[]): string[] {
+  const out: string[] = [];
+  let files = false;
+  for (const m of messages) {
+    if (m.kind !== "user_text" || m.from !== "person") continue;
+    const card = CARD_WORDS.exec(m.text);
+    if (card) {
+      files = (card[2] ?? "").trim() === ANSWER_IN_MESSAGE;
+      continue;
+    }
+    if (files) {
+      files = false;
+      continue;
+    }
+    const text = m.text.trim();
+    if (!text || /^[/!]/.test(text) || splitQuote(text).quote !== null) continue;
+    out.push(text);
+  }
+  return out;
+}
 
 /** Whether a board entry is the person's answer: it shows as their own words, not in a note. */
 const personAnswer = (entry: BoardEntry) => entry.author === "person" && entry.kind === "answer";

@@ -22,6 +22,7 @@ let {
   onanswer,
   onstart,
   answered = [],
+  typed = [],
   onsend,
   onreply,
   settled = false,
@@ -35,6 +36,8 @@ let {
   settled?: boolean;
   /** What the person's later messages quoted and said: Needs you cards they answer show as answered. */
   answered?: QuotedAnswer[];
+  /** The person's own words since, without a quote: each answers the next Needs you card that waits. */
+  typed?: readonly string[];
   /** Sends the answers written on the Needs you cards that still wait. */
   onsend?: (text: string) => void;
   /** Reply in chat from a Needs you card. */
@@ -154,6 +157,7 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
             <NeedsCards
               items={cardsOf(section)}
               {answered}
+              {typed}
               onsend={settled ? undefined : onsend}
               onreply={settled ? undefined : onreply}
             />

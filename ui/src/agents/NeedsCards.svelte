@@ -29,22 +29,30 @@ import type { NeedsItem } from "./sections";
 let {
   items,
   answered = [],
+  typed = [],
   onsend,
   onreply,
 }: {
   items: NeedsItem[];
   /** What the person's later messages quoted and said. */
   answered?: QuotedAnswer[];
+  /**
+   * The person's later messages in their own words, without a quote: each answers the first card that
+   * still waits, the one they were on, and only that one (owner, 2026-12-08).
+   */
+  typed?: readonly string[];
   /** Sends the answers written on the cards that still wait. */
   onsend?: (text: string) => void;
   /** Reply in chat: the card's text goes above the reply box. */
   onreply?: (quote: string) => void;
 } = $props();
 
-/** The sent answer of each card, if a later message quoted it. */
-const sent = $derived(
-  items.map((item) => [...answered].reverse().find((a) => quotes(a.quote, item.text))?.answer ?? null),
-);
+/** The sent answer of each card: what a later message said under its quote, else the next words of the person's own. */
+const sent = $derived.by(() => {
+  const quoted = items.map((item) => [...answered].reverse().find((a) => quotes(a.quote, item.text))?.answer ?? null);
+  let next = 0;
+  return quoted.map((answer) => answer ?? typed[next++] ?? null);
+});
 const draftOf = (item: NeedsItem) => drafts.get(item.text) ?? null;
 const open = $derived(items.filter((item, i) => sent[i] === null));
 const ready = $derived(open.filter((item) => draftOf(item) !== null));

@@ -27,6 +27,7 @@ let {
   onanswer,
   onstart,
   answered,
+  typed,
   onsend,
   onreply,
   asks = [],
@@ -41,6 +42,8 @@ let {
   onstart?: () => void;
   /** What later messages quoted and said, for a report's Needs you cards. */
   answered?: QuotedAnswer[];
+  /** The person's own words since this answer, without a quote: each answers the next Needs you card that waits. */
+  typed?: readonly string[];
   /** Sends the answers written on a report's Needs you cards. */
   onsend?: (text: string) => void;
   /** Reply in chat from a Needs you card. */
@@ -112,7 +115,7 @@ function onclick(event: MouseEvent): void {
   }}
 >
   {#if report}
-    <ReportSections {report} {onanswer} {onstart} {answered} {onsend} {onreply} {settled} />
+    <ReportSections {report} {onanswer} {onstart} {answered} {typed} {onsend} {onreply} {settled} />
   {:else}
     <!-- Safe: renderChat escapes raw HTML and keeps only an allowlist of tags and attributes. -->
     {@html html}

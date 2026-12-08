@@ -464,9 +464,9 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
         tasks::stop_workers_of(core, session);
     }
     match status {
-        AgentStatus::Working => board::settle_from_report(core, session),
+        AgentStatus::Working => board::settle_from_report(core, session, false),
         AgentStatus::Idle => {
-            board::settle_from_report(core, session);
+            board::settle_from_report(core, session, true);
             board::ask_from_report(core, session);
             lead::review_what_parts_left(core, session);
             tasks::turn_ended(core, session);

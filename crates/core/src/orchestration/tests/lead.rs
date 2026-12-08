@@ -1283,6 +1283,77 @@ async fn an_answer_with_files_on_one_card_leaves_the_report_s_other_questions_wa
     assert_eq!(open_asks(&core), ["Commit it?"]);
 }
 
+/// Waits until `lead` is in `status`.
+async fn until_status(rx: &mut broadcast::Receiver<Event>, lead: &SessionId, want: AgentStatus) {
+    loop {
+        match Core::next_event(rx).await {
+            Some(Event::Agents(AgentsEvent::Status {
+                session, status, ..
+            })) if &session == lead && status == want => break,
+            Some(_) => {}
+            None => panic!("core closed"),
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_person_s_own_words_answer_only_the_question_they_are_on_or_quote() {
+    let (core, _) = core_with(vec![(
+        vec!["release"],
+        vec![
+            vec![Step::Say(
+                "Built.\n\n## Needs you\n- Which Xcode builds it?\n- Ship to testers today?\n- Keep the old icon?\n\n## Status\ndone: built",
+            )],
+            vec![Step::Wait(1_000), Step::Say("Building with 26.")],
+            vec![Step::Wait(1_000), Step::Say("Keeping it.")],
+        ],
+    )])
+    .await;
+    let mut rx = core.subscribe();
+    let lead = start(&core, "Ship the release").await;
+    next_report(&mut rx).await;
+    assert_eq!(open_asks(&core).len(), 3);
+    // Words of their own, no quote: the first question that waits is the one they answered.
+    ok(
+        &core,
+        json!({"method": "agents.send", "params": {"session": lead.0, "text": "Xcode 26, as the testers get"}}),
+    )
+    .await;
+    until_status(&mut rx, &lead, AgentStatus::Working).await;
+    assert_eq!(
+        open_asks(&core),
+        ["Ship to testers today?", "Keep the old icon?"]
+    );
+    until_status(&mut rx, &lead, AgentStatus::Idle).await;
+    // The lead went on past the rest: it asks again what it still needs.
+    assert!(open_asks(&core).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_quote_in_the_person_s_words_answers_the_question_it_quotes() {
+    let (core, _) = core_with(vec![(
+        vec!["release"],
+        vec![
+            vec![Step::Say(
+                "Built.\n\n## Needs you\n- Which Xcode builds it?\n- Ship to testers today?\n\n## Status\ndone: built",
+            )],
+            vec![Step::Wait(1_000), Step::Say("Shipping.")],
+        ],
+    )])
+    .await;
+    let mut rx = core.subscribe();
+    let lead = start(&core, "Ship the release").await;
+    next_report(&mut rx).await;
+    ok(
+        &core,
+        json!({"method": "agents.send", "params": {"session": lead.0,
+            "text": "> Ship to testers today?\n\nYes, after lunch"}}),
+    )
+    .await;
+    until_status(&mut rx, &lead, AgentStatus::Working).await;
+    assert_eq!(open_asks(&core), ["Which Xcode builds it?"]);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_task_still_working_after_the_check_in_hours_is_asked_about_once() {
     let (core, _) = core_with(vec![(

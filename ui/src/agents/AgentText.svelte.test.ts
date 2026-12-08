@@ -171,6 +171,25 @@ it("shows a Needs you card a later message quoted as answered", () => {
   unmount(app);
 });
 
+// Owner 2026-12-08: an answer typed in the reply box left its card asking.
+it("takes the person's own words as the answer of the first card that waits, and only that one", () => {
+  const text =
+    "Four things.\n\n## Needs you\n- How to prove the cause?\n- Which Xcode?\n- Ship today?\n- Keep the icon?";
+  const answered = [{ quote: "Which Xcode?", answer: "26" }];
+  const app = mount(AgentText, {
+    target: document.body,
+    props: { text, answered, typed: ["Build it with Xcode 26"], onsend: vi.fn() },
+  });
+  flushSync();
+  const chips = [...document.querySelectorAll("[data-testid=needs-answered]")];
+  expect(chips.map((c) => c.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+    "1 How to prove the cause? Build it with Xcode 26",
+    "2 Which Xcode? 26",
+  ]);
+  expect(document.querySelectorAll("[data-testid=needs-card]")).toHaveLength(2);
+  unmount(app);
+});
+
 it("folds a settled Needs you as Asked, read only and not warm", () => {
   const text =
     "Measured.\n\n## Needs you\n- Which option should go ahead?\n  - Option 2 only (recommended)\n  - Option 2 plus 3b";

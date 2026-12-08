@@ -85,13 +85,20 @@ pub(super) struct Board {
 
 /// A lead's report put to the person: where it is in the lead's
 /// transcript, and its questions (one per Needs you item), until settled.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 struct FromReport {
     at: usize,
     questions: Vec<EntryId>,
-    /// The person's answers on the cards that went to the lead as their
-    /// words since the report: those messages settle nothing else.
-    by_card: usize,
+    /// The words the person's answers on the cards sent the lead, not met
+    /// in its transcript yet: those messages settle nothing else.
+    by_card: Vec<String>,
+    /// The next message is the one with files an answer on a card points
+    /// at ([`ANSWER_IN_MESSAGE`]): it is that card's answer too.
+    with_files: bool,
+    /// How far into the lead's transcript the person's messages were read.
+    read: usize,
+    /// The person wrote to the lead in their own words since the report.
+    replied: bool,
 }
 
 /// What a caller is on the board.
@@ -657,22 +664,17 @@ fn answer_said(
         let lead = asker == seat.task.coordinator;
         // An answer that points at the person's message with files: that message follows, and it is
         // this card's answer too.
-        let messages = if text.trim() == ANSWER_IN_MESSAGE {
-            2
-        } else {
-            1
-        };
         if lead {
-            by_card(core, &seat.task.id, question, messages);
+            by_card(core, &seat.task.id, question, &words, true);
         }
         // The board's answer, held above, goes with these words.
         let sent = agents::send(
             &core.agents_ctx(),
             asker,
-            vec![(words, MessageFrom::Person)],
+            vec![(words.clone(), MessageFrom::Person)],
         );
         if lead && sent.is_err() {
-            by_card(core, &seat.task.id, question, -messages);
+            by_card(core, &seat.task.id, question, &words, false);
         }
     }
     Ok(entry)
@@ -683,9 +685,9 @@ fn answer_said(
 /// ui/src/agents/context.svelte.ts).
 const ANSWER_IN_MESSAGE: &str = "My answer, with the files it names, is in my message.";
 
-/// Counts (`messages` > 0) or takes back the person's messages to the lead
-/// that answer `question` on a card of its report on `task`.
-fn by_card(core: &Core, task: &TaskId, question: &EntryId, messages: isize) {
+/// Notes (`add`) or takes back the person's message `words` to the lead
+/// that answers `question` on a card of its report on `task`.
+fn by_card(core: &Core, task: &TaskId, question: &EntryId, words: &str, add: bool) {
     let state = core.orchestration_state();
     if let Some(r) = state
         .lock()
@@ -693,10 +695,12 @@ fn by_card(core: &Core, task: &TaskId, question: &EntryId, messages: isize) {
         .get_mut(task)
         .and_then(|b| b.from_report.as_mut())
     {
-        if messages > 0 {
+        if add {
             r.questions.retain(|q| q != question);
+            r.by_card.push(words.to_owned());
+        } else if let Some(i) = r.by_card.iter().rposition(|w| w == words) {
+            r.by_card.remove(i);
         }
-        r.by_card = r.by_card.saturating_add_signed(messages);
     }
 }
 
@@ -2590,64 +2594,127 @@ pub(super) fn ask_from_report(core: &Core, lead: &SessionId) {
         board.from_report = Some(FromReport {
             at,
             questions,
-            by_card: 0,
+            read: at,
+            ..FromReport::default()
         });
     }
 }
 
-/// The person wrote to the lead `lead` after the report whose question
-/// still waits on the board: they answered it in the task's conversation,
-/// so it no longer waits. Ovra says so on the board, not to the lead.
-pub(super) fn settle_from_report(core: &Core, lead: &SessionId) {
+/// The person wrote to the lead `lead` after the report whose questions
+/// still wait on the board. Each message in their own words answers what
+/// it quotes of the report's questions, or else the first that still waits
+/// (the card the person is on), and only that: the others still wait
+/// (owner 2026-12-08). Once the lead's turn ends (`turn_ended`) after the
+/// person wrote, the ones left no longer wait: the lead went on, and asks
+/// again what it still needs. Ovra says so on the board, not to the lead.
+pub(super) fn settle_from_report(core: &Core, lead: &SessionId, turn_ended: bool) {
     let Ok(task) = tasks::of_coordinator(core, lead) else {
         return;
     };
-    let (at, questions, by_card) = {
+    let Some(report) = ({
         let state = core.orchestration_state();
         let state = state.lock();
-        match state
+        state
             .boards
             .get(&task.id)
             .and_then(|b| b.from_report.clone())
-        {
-            Some(FromReport {
-                at,
-                questions,
-                by_card,
-            }) if !questions.is_empty() => (at, questions, by_card),
-            _ => return,
-        }
+            .filter(|r| !r.questions.is_empty())
+    }) else {
+        return;
     };
     let Ok(transcript) = core.sessions().find(lead, |s| s.transcript()) else {
         return;
     };
-    // The person's own messages, past the words their answers on the cards sent.
-    let replied = transcript
-        .iter()
-        .skip(at)
-        .filter(|m| {
-            matches!(
-                m,
-                AgentMessage::UserText {
-                    from: MessageFrom::Person,
-                    ..
-                }
-            )
+    // Each question's words, and whether it is answered in words only (a card with buttons asks the rest).
+    let texts: BTreeMap<EntryId, (String, bool)> = entries_of(core, &task.id)
+        .into_iter()
+        .filter_map(|e| match e.body {
+            EntryBody::Question { text, choices, .. } if report.questions.contains(&e.id) => {
+                let words = choices.options.is_empty() && choices.done.is_none();
+                Some((e.id, (text, words)))
+            }
+            _ => None,
         })
-        .count()
-        > by_card;
-    if !replied {
-        return;
+        .collect();
+    let mut by_card = report.by_card.clone();
+    let mut with_files = report.with_files;
+    let mut open = report.questions.clone();
+    let mut settled = Vec::new();
+    let mut replied = report.replied;
+    for message in transcript.iter().skip(report.read.max(report.at)) {
+        let AgentMessage::UserText {
+            text,
+            from: MessageFrom::Person,
+            ..
+        } = message
+        else {
+            continue;
+        };
+        if let Some(i) = by_card.iter().position(|w| w == text) {
+            by_card.remove(i);
+            with_files = text.ends_with(ANSWER_IN_MESSAGE);
+            continue;
+        }
+        if std::mem::take(&mut with_files) {
+            continue;
+        }
+        replied = true;
+        let quoted: Vec<EntryId> = open
+            .iter()
+            .filter(|q| texts.get(*q).is_some_and(|(t, _)| quotes_question(text, t)))
+            .cloned()
+            .collect();
+        // Else the first one the report itself asks in words: the card the person is on there
+        // (one with buttons is a card of its own, at the conversation's end).
+        let these = if quoted.is_empty() {
+            open.iter()
+                .find(|q| texts.get(*q).is_some_and(|(_, words)| *words))
+                .or(open.first())
+                .cloned()
+                .into_iter()
+                .collect()
+        } else {
+            quoted
+        };
+        open.retain(|q| !these.contains(q));
+        settled.extend(these);
+    }
+    let left = if turn_ended && replied {
+        std::mem::take(&mut open)
+    } else {
+        Vec::new()
+    };
+    {
+        let state = core.orchestration_state();
+        let mut state = state.lock();
+        if let Some(r) = state
+            .boards
+            .get_mut(&task.id)
+            .and_then(|b| b.from_report.as_mut())
+            .filter(|r| r.at == report.at)
+        {
+            r.by_card = by_card;
+            r.with_files = with_files;
+            r.read = transcript.len();
+            r.replied = replied;
+        }
     }
     let seat = Seat {
         task,
         author: Author::Ovra,
         phone: None,
     };
-    for question in questions {
+    let said = settled
+        .into_iter()
+        .map(|q| (q, "The person answered in the task's conversation."))
+        .chain(
+            left.into_iter()
+                .map(|q| (q, "The lead went on; it asks again if it still needs this.")),
+        );
+    for (question, text) in said {
         let body = EntryBody::Answer {
             question: question.clone(),
-            text: "The person answered in the task's conversation.".into(),
+            text: text.into(),
         };
         let _ = push(core, &seat, body, |board| {
             if let Some(r) = board.from_report.as_mut() {
@@ -2665,6 +2732,35 @@ pub(super) fn settle_from_report(core: &Core, lead: &SessionId) {
 /// `transcript` makes: a part's go to its lead (ADR 0027).
 pub(super) fn report_asks(transcript: &[AgentMessage]) -> usize {
     report_needs(transcript).map_or(0, |(_, asked)| asked.len())
+}
+
+/// Whether the person's `message` quotes the question `asked` (a Needs you
+/// card's answers go each under a quote of its card, ui/src/agents/quote.ts):
+/// a quoted line holds the question's first line, or the other way round.
+fn quotes_question(message: &str, asked: &str) -> bool {
+    let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let first = flat(asked.lines().next().unwrap_or(""));
+    if first.is_empty() {
+        return false;
+    }
+    let mut quote = String::new();
+    let mut quotes = Vec::new();
+    for line in message.lines() {
+        match line.trim_start().strip_prefix('>') {
+            Some(rest) => {
+                quote.push(' ');
+                quote.push_str(rest);
+            }
+            None if !quote.is_empty() => quotes.push(flat(&std::mem::take(&mut quote))),
+            None => {}
+        }
+    }
+    if !quote.is_empty() {
+        quotes.push(flat(&quote));
+    }
+    quotes
+        .iter()
+        .any(|q| q.contains(&first) || (q.len() >= 12 && first.contains(q.as_str())))
 }
 
 /// Where the lead's latest report is in `transcript` and what its

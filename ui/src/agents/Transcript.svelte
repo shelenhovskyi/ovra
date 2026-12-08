@@ -47,6 +47,7 @@ import {
   type Note,
   noteLine,
   notesLabel,
+  ownWords,
   type Run,
   type Step,
   shotsLabel,
@@ -570,6 +571,22 @@ function replyTo(quote: string, whole = quote): void {
 }
 
 const answered = $derived(messages.flatMap((m) => (m.kind === "user_text" ? quotedAnswers(m.text) : [])));
+/** The person's own words after each answer of the agent, up to its next one: they answer its Needs you cards in turn. */
+const typedAfter = $derived.by(() => {
+  const out = new Map<AgentMessage, string[]>();
+  let from = -1;
+  const close = (to: number) => {
+    const answer = messages[from];
+    if (answer) out.set(answer, ownWords(messages.slice(from + 1, to)));
+  };
+  messages.forEach((m, i) => {
+    if (m.kind !== "assistant_text" || m.parent) return;
+    close(i);
+    from = i;
+  });
+  close(messages.length);
+  return out;
+});
 
 /** The error that ended the last turn: it gets Retry (the turn's end after it is not shown). */
 const lastError = $derived.by(() => {
@@ -925,6 +942,7 @@ const PICK_CHARS = 60;
             onanswer={message === lastAnswer ? onanswer : undefined}
             onstart={message === lastAnswer ? onstartitems : undefined}
             {answered}
+            typed={sub ? [] : (typedAfter.get(message) ?? [])}
             asks={sub ? [] : asks}
             onsend={sub ? undefined : onsendanswers}
             settled={settled || message !== latestAnswer}

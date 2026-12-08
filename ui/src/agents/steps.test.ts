@@ -15,6 +15,7 @@ import {
   noteLine,
   notesLabel,
   nowLine,
+  ownWords,
   type Step,
   shotRuns,
   stepIcon,
@@ -690,4 +691,21 @@ it("says a command sent to the background started, not that it ran", () => {
   expect(step && stepLabel(step, describeTool("Bash", step.use?.input, step.use?.call).action)).toBe(
     "Started npm run dev",
   );
+});
+
+it("takes the person's own words only: no quote, no card's words nor the files message they point at, no command", () => {
+  const person = (text: string) => ({ kind: "user_text" as const, from: "person" as const, text });
+  expect(
+    ownWords([
+      person("Xcode 26"),
+      person("> Ship today?\n\nYes"),
+      person("My answer to your question b3: My answer, with the files it names, is in my message."),
+      person("These two files"),
+      person("My answer to your question b4: Done"),
+      person("/compact"),
+      person("! git status"),
+      { kind: "user_text", from: "ovra", text: "Ovra: a note" },
+      person("Keep the icon"),
+    ] as AgentMessage[]),
+  ).toEqual(["Xcode 26", "Keep the icon"]);
 });

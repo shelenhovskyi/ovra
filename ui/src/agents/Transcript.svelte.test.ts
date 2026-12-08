@@ -1109,14 +1109,28 @@ it("shows reactions as chips under both sides, picks one from React and takes th
   expect(onreact).toHaveBeenLastCalledWith(answer, "✅", true);
 });
 
+it("takes the person's own words after an answer as its first waiting card's answer, also once it folds", () => {
+  const messages: AgentMessage[] = [
+    { kind: "assistant_text", text: "Built.\n\n## Needs you\n- How to prove the cause?\n- Ship today?" },
+    { kind: "user_text", text: "Build it with Xcode 26", from: "person" },
+    { kind: "assistant_text", text: "Building with 26." },
+  ];
+  app = mount(Transcript, { target: document.body, props: { messages, onsendanswers: vi.fn() } });
+  flushSync();
+  const chips = [...document.querySelectorAll("[data-testid=needs-answered]")];
+  expect(chips.map((c) => c.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+    "1 How to prove the cause? Build it with Xcode 26",
+  ]);
+});
+
 it("lets only the latest answer's Needs you wait; an earlier one folds read only", () => {
   const ask = (q: string) => `Measured.\n\n## Needs you\n- ${q}\n  - Yes (recommended)\n  - No`;
   const messages: AgentMessage[] = [
     { kind: "assistant_text", text: ask("Ship option 2?") },
     { kind: "user_text", text: "> Ship option 2?\n\nYes", from: "person" },
     { kind: "assistant_text", text: ask("Also Firebase 13?") },
-    // The person's messages after it keep it the latest answer.
-    { kind: "user_text", text: "Something else first.", from: "person" },
+    // The person's messages after it keep it the latest answer; a reply to another passage answers no card.
+    { kind: "user_text", text: "> Measured.\n\nHow long did it take?", from: "person" },
   ];
   const props = $state({ messages, onsendanswers: vi.fn(), settled: false });
   app = mount(Transcript, { target: document.body, props });

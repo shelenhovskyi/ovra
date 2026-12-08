@@ -1348,8 +1348,8 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
         ]],
     );
     // Tasks that start with "Todo" end their first answer with a report whose
-    // Needs you holds a step for the person and a question with options; the
-    // core puts each on the board. A third answer would mean an answer went
+    // Needs you holds a question in words, a step for the person and a
+    // question with options; the core puts each on the board. A third answer would mean an answer went
     // to the lead twice.
     let todo = ScriptedAgent::new(Vec::new()).for_role(
         ovra_core::services::ToolRole::Coordinator,
@@ -1357,6 +1357,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
             vec![Step::Say(
                 "The bug does not show on the copy of the screen.\n\n\
                  ## Needs you\n\
+                 - How should the cause be proven?\n\
                  - todo: Sign in to the dev account on the bug63964 simulator.\n\
                  - Which system should the next check run on?\n\
                  \x20 - iOS 27.2 (recommended)\n\
