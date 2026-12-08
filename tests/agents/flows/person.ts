@@ -21,6 +21,8 @@ export interface Answers {
   keep?: boolean;
   /** At the first approval, raise the task's access to this level instead of answering it. */
   raise?: string;
+  /** Leave agents' questions unanswered (the person answers later, in words). */
+  hold?: boolean;
 }
 
 /** An element's text as the person sees it: laid out, without visually hidden labels. */
@@ -110,7 +112,7 @@ export async function actOnce(page: Page, answers: Answers, t0: number): Promise
   }
 
   // 2. A task's question cards (footer "Asks you").
-  for (const card of await page.getByTestId("task-ask").all()) {
+  for (const card of answers.hold ? [] : await page.getByTestId("task-ask").all()) {
     if (!(await visible(card))) continue;
     const context = squash(await card.evaluate(shownText));
     const apply = card.getByRole("button", { name: "Apply", exact: true }).first();
@@ -138,7 +140,7 @@ export async function actOnce(page: Page, answers: Answers, t0: number): Promise
 
   // 3. The Coordinator's "Questions for you" rows.
   const questions = page.getByTestId("coordinator-questions");
-  if (await visible(questions)) {
+  if (!answers.hold && (await visible(questions))) {
     const send = questions.getByRole("button", { name: /^Send \d+ answers?$/ });
     for (const row of await questions.locator("button[data-row]").all()) {
       if (!(await visible(row))) continue;

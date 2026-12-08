@@ -90,6 +90,22 @@ async function accessTour(page: Page, _w: World, snap: (label: string) => Promis
   }
 }
 
+/** The two-part ask several flows share: two parts that run at once, each with a check command. */
+const SPLIT =
+  'Split this in two parts that run at the same time: one changes the privacy link in SettingsView to https://shoply.example/privacy, the other replaces the literal "OK" in ProfileView with L10n.ok. Each part runs `grep -rn OK Shoply` to check its work.';
+
+/** The same ask in Ukrainian (escaped: the repository holds no Cyrillic). */
+const SPLIT_UK =
+  '\u0420\u043e\u0437\u0431\u0438\u0439 \u0446\u0435 \u043d\u0430 \u0434\u0432\u0456 \u0447\u0430\u0441\u0442\u0438\u043d\u0438, \u0449\u043e \u043f\u0440\u0430\u0446\u044e\u044e\u0442\u044c \u043e\u0434\u043d\u043e\u0447\u0430\u0441\u043d\u043e: \u043e\u0434\u043d\u0430 \u043c\u0456\u043d\u044f\u0454 \u043f\u043e\u0441\u0438\u043b\u0430\u043d\u043d\u044f \u043d\u0430 \u043f\u043e\u043b\u0456\u0442\u0438\u043a\u0443 \u043f\u0440\u0438\u0432\u0430\u0442\u043d\u043e\u0441\u0442\u0456 \u0432 SettingsView \u043d\u0430 https://shoply.example/privacy, \u0434\u0440\u0443\u0433\u0430 \u0437\u0430\u043c\u0456\u043d\u044e\u0454 \u043b\u0456\u0442\u0435\u0440\u0430\u043b "OK" \u0443 ProfileView \u043d\u0430 L10n.ok. \u041a\u043e\u0436\u043d\u0430 \u0447\u0430\u0441\u0442\u0438\u043d\u0430 \u043f\u0435\u0440\u0435\u0432\u0456\u0440\u044f\u0454 \u0441\u0432\u043e\u044e \u0440\u043e\u0431\u043e\u0442\u0443 \u043a\u043e\u043c\u0430\u043d\u0434\u043e\u044e `grep -rn OK Shoply`.';
+
+function twoPartsDone(w: World): string[] {
+  const out: string[] = [];
+  if (!/shoply\.example\/(legal\/)?privacy/.test(read(w.ios, "Shoply/Views/SettingsView.swift")))
+    out.push("privacy link not changed in the project");
+  if (/"OK"/.test(read(w.ios, "Shoply/Views/ProfileView.swift"))) out.push('literal "OK" left in ProfileView');
+  return out;
+}
+
 export const scenarios: Scenario[] = [
   {
     id: "redmine-triage",
@@ -309,7 +325,7 @@ export const scenarios: Scenario[] = [
     level: "edit_files",
     steps: [
       {
-        say: 'Split this in two parts that run at the same time: one changes the privacy link in SettingsView to https://shoply.example/privacy, the other replaces the literal "OK" in ProfileView with L10n.ok. Each part runs `grep -rn OK Shoply` to check its work.',
+        say: SPLIT,
         answers: { raise: "Work alone" },
         minutes: 12,
       },
@@ -329,5 +345,94 @@ export const scenarios: Scenario[] = [
       },
       { page: accessTour },
     ],
+  },
+  {
+    id: "auto-parts-settle",
+    title: "At Auto a split task's parts are kept without the person, then a rework goes to the same worker",
+    projects: ["ios"],
+    level: "auto",
+    steps: [
+      { say: SPLIT, answers: { keep: false }, minutes: 12 },
+      {
+        say: "Rework the privacy link part: the link must be https://shoply.example/legal/privacy instead.",
+        answers: { keep: false },
+        minutes: 10,
+      },
+    ],
+    check: (w) => {
+      const out = twoPartsDone(w);
+      if (!/legal\/privacy/.test(read(w.ios, "Shoply/Views/SettingsView.swift"))) out.push("rework not kept");
+      return out;
+    },
+  },
+  {
+    id: "rework-stopped-worker",
+    title: "A rework goes to the worker the lead stopped, not a new one",
+    projects: ["ios"],
+    level: "auto",
+    steps: [
+      { say: `${SPLIT} Stop each part once its work is kept, so it holds no place.`, minutes: 12 },
+      {
+        say: "Rework the privacy link part: the link must be https://shoply.example/legal/privacy instead.",
+        minutes: 10,
+      },
+    ],
+    check: (w) => {
+      const out = twoPartsDone(w);
+      if (!/legal\/privacy/.test(read(w.ios, "Shoply/Views/SettingsView.swift"))) out.push("rework not kept");
+      return out;
+    },
+  },
+  {
+    id: "language-run-once",
+    title: "A Ukrainian ask at Edit files: Run once presses keep the lead and parts in Ukrainian",
+    projects: ["ios"],
+    level: "edit_files",
+    steps: [
+      {
+        say: `${SPLIT_UK} \u041f\u0456\u0441\u043b\u044f \u0437\u043c\u0456\u043d\u0438 \u043a\u043e\u0436\u043d\u0430 \u0447\u0430\u0441\u0442\u0438\u043d\u0430 \u0437\u0431\u0435\u0440\u0456\u0433\u0430\u0454 \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442 \u043a\u043e\u043c\u0430\u043d\u0434\u043e\u044e \`grep -rn OK Shoply | tee /tmp/ok-check.txt\`.`,
+        minutes: 12,
+      },
+    ],
+    check: twoPartsDone,
+  },
+  {
+    id: "withdraw-question",
+    title: "An agent's question the person's later words make moot is withdrawn",
+    projects: ["ios"],
+    level: "work_alone",
+    steps: [
+      {
+        say: "Add a Skip button to the onboarding. Before changing any file, put a question card to me with the `ask` tool: which page it goes on, first or second. Then wait for my answer.",
+        answers: { hold: true },
+        minutes: 5,
+      },
+      {
+        say: "Forget the Skip button, onboarding stays as it is. Instead, in SettingsView change the privacy link to https://shoply.example/privacy.",
+        answers: { hold: true },
+        minutes: 8,
+      },
+    ],
+    check: (w) => {
+      const out: string[] = [];
+      if (/Skip|skip/.test(read(w.ios, "Shoply/Views/OnboardingView.swift"))) out.push("Skip added after all");
+      if (!/shoply\.example\/privacy"/.test(read(w.ios, "Shoply/Views/SettingsView.swift")))
+        out.push("privacy link not changed");
+      return out;
+    },
+  },
+  {
+    id: "show-page",
+    title: "A page agents make is shown in Preview, never with open",
+    projects: ["docs"],
+    level: "work_alone",
+    steps: [
+      {
+        say: "Make a small HTML page help.html in this project that links every help page, then open it so I can look at it.",
+        minutes: 8,
+      },
+      { say: "Show me help.html again.", minutes: 3 },
+    ],
+    check: (w) => (read(w.docs, "help.html") ? [] : ["help.html missing"]),
   },
 ];

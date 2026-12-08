@@ -339,7 +339,7 @@ async function settle(
       quietSince ||= Date.now();
       // The Coordinator asked back in words: the person answers in the box, at most twice a step.
       const asked = [...d.last.values()].find((e) => e.kind === "reply" && /\?|Tell me|Which /.test(e.text));
-      if (asked && replies < 2 && Date.now() - quietSince > 5_000) {
+      if (asked && !answers.hold && replies < 2 && Date.now() - quietSince > 5_000) {
         const reply = replyFor(asked.text, answers);
         const box = page.getByRole("textbox", { name: "Tell the Coordinator what to do" });
         await box.click();
