@@ -3,9 +3,11 @@
 // the agent's name with a chevron (how many others work is on "All agents", 2026-12-08). It opens one menu of the
 // task's agents, each with its state in words and how many files it changed; "All agents" comes first where
 // the tab can show them all. It replaced "‹ name ▾ 2 of 8 ›" under the header; on Agents, "‹ All agents" before it goes back to the list (2026-12-08).
+
 import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
+import { scrollEnd } from "../kit/scroll-end";
 import { WORD, WORD_GLYPH, type Word } from "../kit/status";
 import type { SessionId } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
@@ -65,7 +67,7 @@ function stateLine(id: SessionId): string {
   {#if open}
     <div class="place" {@attach inside}>
       <Popover {label} onclose={() => (open = false)}>
-        <div role="menu" aria-label={label}>
+        <div role="menu" aria-label={label} {@attach scrollEnd}>
           {#if all}
             <button type="button" role="menuitemradio" aria-checked={shown === null} onclick={() => choose(null)}
               ><span class="tick">{#if shown === null}<Icon name="check" small />{/if}</span><span class="name">{all}</span
@@ -134,6 +136,7 @@ function stateLine(id: SessionId): string {
     display: flex;
     flex-direction: column;
     max-height: 60vh;
+    padding-bottom: var(--end-room, 0px);
     overflow: auto;
   }
   [role="menuitemradio"] {

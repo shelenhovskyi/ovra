@@ -117,6 +117,35 @@ same width: 768 px (48rem), about 110 characters of 15 px text a line.
   buttons plus `--sp-2` round them. Owner, 2026-12-06: as close to the edge
   as in the Claude app.
 
+## End of a scroll
+
+```css
+--scroll-end: var(--sp-8);       /* after the last item of a list, panel or page that scrolls */
+--scroll-end-chat: var(--sp-12); /* after a conversation's last line */
+--scroll-end-pop: var(--sp-4);   /* after a menu's or popover's last item, only while it scrolls */
+```
+
+Owner, 2026-12-08: whatever scrolls (the task list, the conversations, the
+side panels, Files and Git, Settings, menus, the phone app) keeps a clear gap
+after its last item, so the end of a scroll reads as the end, not as a view
+that froze.
+
+- The room is the scroller's own padding-bottom, inside the box that
+  scrolls: while scrolling, content still passes right up to its edge (the
+  reply box, owner 2026-12-07); only the scrolled-to-end state shows the gap.
+- A menu or popover sized to its content takes `{@attach scrollEnd}`
+  (`ui/src/kit/scroll-end.ts`) and adds `var(--end-room, 0px)` to its
+  padding-bottom: the room shows only once it is long enough to scroll, so a
+  short one keeps its even inset. A `Popover` card inside a scrolling `.place`
+  picks it up by itself.
+- Code, command output, fields, the terminal and the editor scroll as they
+  are; a box like them that is not a `pre` takes `data-scroll-end="none"`.
+- Checked by `tests/e2e/scroll-end.ts`: `expectScrollEnds` in e2e (the
+  Coordinator and a task), and `just ux tests/e2e/ux/scroll-ends.ts
+  --fixtures harsh`, which opens every side panel, menu and Settings group
+  with long content (also reported by the `overflow.ts` and `harsh-list.ts`
+  walks).
+
 ## Radii (concentric)
 
 ```css

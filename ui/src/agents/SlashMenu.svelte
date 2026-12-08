@@ -5,8 +5,10 @@
 // lists the command's words. Like ContextInput, the textarea stays the
 // parent's: it calls `keydown` first from its own handler and `refresh` on
 // input.
+
 import { untrack } from "svelte";
 import { listCommands } from "../keys/commands";
+import { scrollEnd } from "../kit/scroll-end";
 import type { ProjectId } from "../lib/protocol";
 import { openSettings } from "../settings/commands";
 import { useOvra } from "../shell/context";
@@ -284,6 +286,7 @@ function choose(row: Row): void {
   >
   <div
     class="list"
+    {@attach scrollEnd}
     id="{id}-menu"
     role="listbox"
     aria-label={command === null ? "Templates and commands" : `Choices for /${command}`}
@@ -357,7 +360,7 @@ function choose(row: Row): void {
   .list {
     min-height: 0;
     overflow-y: auto;
-    padding: var(--sp-1);
+    padding: var(--sp-1) var(--sp-1) calc(var(--sp-1) + var(--end-room, 0px));
   }
   .group {
     display: flex;

@@ -1079,7 +1079,7 @@ const PICK_CHARS = 60;
     margin: 0;
     /* Room under the last line as the Coordinator's (Centre.svelte), inside the box that
        scrolls: the text passes through it right up to the reply box. */
-    padding: var(--sp-1) var(--sp-4) var(--sp-6);
+    padding: var(--sp-1) var(--sp-4) var(--scroll-end-chat);
     /* A pinned burst line never covers what focus or a find moves to. */
     scroll-padding-top: var(--ctl);
     display: flex;

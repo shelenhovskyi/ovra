@@ -516,7 +516,7 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
-    padding: var(--sp-2) var(--sp-3) var(--sp-4);
+    padding: var(--sp-2) var(--sp-3) var(--scroll-end);
     overflow: auto;
     height: 100%;
     box-sizing: border-box;

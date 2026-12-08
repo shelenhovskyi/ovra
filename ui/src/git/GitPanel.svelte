@@ -458,7 +458,7 @@ async function dismissGot(): Promise<void> {
     height: 100%;
     min-height: 0;
     /* Text on the panel's --pad-panel line, under the header's title. */
-    padding: var(--sp-1) var(--pad-panel) var(--pad-panel);
+    padding: var(--sp-1) var(--pad-panel) var(--scroll-end);
     background: var(--s1);
     box-sizing: border-box;
     overflow-x: hidden;

@@ -528,7 +528,7 @@ function onListKeydown(event: KeyboardEvent): void {
     height: 100%;
   }
   nav {
-    padding: var(--sp-2) var(--sp-2) var(--sp-4) var(--sp-3);
+    padding: var(--sp-2) var(--sp-2) var(--scroll-end) var(--sp-3);
     overflow-y: auto;
     border-right: 1px solid var(--separator);
   }
@@ -597,7 +597,7 @@ function onListKeydown(event: KeyboardEvent): void {
   }
   .detail {
     max-width: 720px;
-    padding: var(--sp-3) var(--sp-5) var(--sp-6);
+    padding: var(--sp-3) var(--sp-5) var(--scroll-end);
     overflow-y: auto;
   }
   .detail > p {

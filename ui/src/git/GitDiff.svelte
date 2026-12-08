@@ -617,7 +617,7 @@ const range = (hunk: Hunk) =>
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: 0 0 var(--sp-3);
+    padding: 0 0 var(--scroll-end);
     container-type: inline-size;
     /* Lines drawn as it scrolls lay out the diff only, not the window around it. */
     contain: strict;

@@ -3,6 +3,7 @@
 // above the reply box. The session never sees them; Close forgets one.
 
 import Pulse from "../kit/Pulse.svelte";
+import { scrollEnd } from "../kit/scroll-end";
 import type { SessionId } from "../lib/protocol";
 import AgentText from "./AgentText.svelte";
 import type { Asides } from "./asides.svelte";
@@ -13,7 +14,7 @@ const list = $derived(asides.of(session));
 </script>
 
 {#if list.length > 0}
-  <section class="asides" aria-label="Side questions" data-testid="side-answers">
+  <section class="asides" aria-label="Side questions" data-testid="side-answers" {@attach scrollEnd}>
     {#each list as aside (aside.id)}
       <article class="aside" data-testid="side-answer" aria-busy={aside.answer === null && aside.error === null}>
         <div class="head">
@@ -40,7 +41,7 @@ const list = $derived(asides.of(session));
     flex-direction: column;
     gap: var(--sp-2);
     max-height: 40vh;
-    padding: var(--sp-2) var(--sp-3);
+    padding: var(--sp-2) var(--sp-3) calc(var(--sp-2) + var(--end-room, 0px));
     overflow-y: auto;
     border-top: 1px solid var(--border);
   }

@@ -131,7 +131,7 @@ async function set(on: boolean): Promise<void> {
 <style>
   .detail {
     max-width: 720px;
-    padding: var(--sp-3) var(--sp-5) var(--sp-6);
+    padding: var(--sp-3) var(--sp-5) var(--scroll-end);
     overflow-y: auto;
   }
   p {

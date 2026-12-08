@@ -8,6 +8,7 @@ import { agentPrefs } from "../agents/prefs.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
+import { scrollEnd } from "../kit/scroll-end";
 import type { ContextBreakdown, SessionInfo } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
@@ -81,7 +82,7 @@ async function compact(): Promise<void> {
       >{#if warn}<span>{percent}%</span>{/if}</button
     >
     {#if open}
-      <div class="place" class:up {@attach inside}>
+      <div class="place" class:up {@attach inside} {@attach scrollEnd}>
         <Popover label="Context" onclose={() => (open = false)}>
           <div class="menu" data-testid="context-menu">
             <p class="total">{contextLine(session.usage) ?? ""}</p>

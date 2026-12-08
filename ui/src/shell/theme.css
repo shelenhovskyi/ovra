@@ -241,6 +241,13 @@
   --pad-dialog: var(--sp-5);
   --gap-ctl: var(--sp-2);
   --gap-group: var(--sp-4);
+  /* Room after the last item of whatever scrolls (docs/design/tokens.md, "End of a
+     scroll"): at the end a clear gap says this is the end, not a view that froze
+     (owner, 2026-12-08). Inside the scroller, so content still scrolls up to its edge.
+     A conversation takes more; a menu or popover only gets its own when it is long. */
+  --scroll-end: var(--sp-8);
+  --scroll-end-chat: var(--sp-12);
+  --scroll-end-pop: var(--sp-4);
   /* Reading widths (docs/design/tokens.md, "Reading width"): a conversation's
      text, its header and its dock keep to --read-w in the middle of a wide
      window; code blocks, tables and tool output too, and scroll inside. */

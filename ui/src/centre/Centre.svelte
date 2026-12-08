@@ -184,9 +184,10 @@ const headingId = `centre-title-${++centres}`;
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    /* Room under the last line: the conversation's end reads as its end, not cut off by the reply box (owner, 2026-12-07).
-       Inside the box that scrolls, so scrolled text passes through it right up to the dock. */
-    padding-bottom: var(--sp-6);
+    /* Room under the last line: the conversation's end reads as its end, not cut off by the reply box or frozen
+       (owner, 2026-12-07 and 2026-12-08). Inside the box that scrolls, so scrolled text passes through it right
+       up to the dock. */
+    padding-bottom: var(--scroll-end-chat);
     overflow-x: hidden;
     overflow-y: auto;
   }

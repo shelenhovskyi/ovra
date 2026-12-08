@@ -211,7 +211,7 @@ $effect(() => {
   .page {
     flex: 1;
     overflow-y: auto;
-    padding: max(var(--sp-4), env(safe-area-inset-top)) var(--sp-4) max(var(--sp-6), env(safe-area-inset-bottom));
+    padding: max(var(--sp-4), env(safe-area-inset-top)) var(--sp-4) max(var(--scroll-end), env(safe-area-inset-bottom));
   }
   .center {
     text-align: center;

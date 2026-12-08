@@ -2,10 +2,12 @@
 // The palette: fuzzy search over commands, the project's files or the known
 // projects (see `mode.svelte.ts`). The shell mounts it while
 // `workspace.paletteOpen` is true; it closes by setting it to false.
+
 import { tick } from "svelte";
 import { focusMain } from "../editor/open-files.svelte";
 import { runCommand } from "../keys/keybindings";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
+import { scrollEnd } from "../kit/scroll-end";
 import { useOvra } from "../shell/context";
 import FileIcon from "../shell/file-icons/FileIcon.svelte";
 import type { TextSpot } from "../shell/workspace.svelte";
@@ -249,7 +251,7 @@ function onfocusout(event: FocusEvent): void {
       spellcheck="false" autocorrect="off"
       autocomplete="off"
     />
-    <ul id="palette-list" role="listbox" aria-label={from.name} bind:this={list}>
+    <ul id="palette-list" role="listbox" aria-label={from.name} bind:this={list} {@attach scrollEnd}>
       {#each items as item, index (item.item.id)}
         {#if item.item.group && item.item.group !== items[index - 1]?.item.group}
           <li class="group" role="presentation">{item.item.group}</li>
@@ -341,7 +343,7 @@ function onfocusout(event: FocusEvent): void {
   ul {
     max-height: 50vh;
     margin: 0;
-    padding: var(--sp-2) 0 0;
+    padding: var(--sp-2) 0 var(--end-room, 0px);
     overflow-y: auto;
     list-style: none;
   }

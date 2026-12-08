@@ -6,10 +6,12 @@
 // the choices for the whole task, above the box, under the plan's use (as in
 // the new-task box's run settings). Beside it, when turned on
 // in Settings: how full the context is, and a word near the plan's limit.
+
 import { agentSessions } from "../agents/sessions.svelte";
 import { announce } from "../kit/announce.svelte";
 import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
+import { scrollEnd } from "../kit/scroll-end";
 import type { Level, SessionInfo } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
@@ -73,7 +75,7 @@ async function choose(level: Level): Promise<void> {
       >{words.model}{#if words.effort}<span class="dim">{words.effort}</span>{/if}</button
     >
     {#if open}
-      <div class="place" class:up {@attach inside}>
+      <div class="place" class:up {@attach inside} {@attach scrollEnd}>
         <Popover label="Model and effort" onclose={() => (open = false)}>
           <div class="meters"><PlanMeters session={session.id} /></div>
           <LevelMenu

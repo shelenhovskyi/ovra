@@ -7,6 +7,7 @@
 import { untrack } from "svelte";
 import { flip } from "svelte/animate";
 import { duration } from "../kit/motion";
+import { scrollEnd } from "../kit/scroll-end";
 import { filesOut } from "../lib/files-out.svelte";
 import type { ContextWhat, ProjectId } from "../lib/protocol";
 import { CoreError, type WindowDrop } from "../lib/transport";
@@ -958,6 +959,7 @@ function choose(option: Row): void {
 {#if open}
   <ul
     class="at-menu"
+    {@attach scrollEnd}
     id="{id}-menu"
     role="listbox"
     aria-label="Add context"
@@ -1093,7 +1095,7 @@ function choose(option: Row): void {
     max-height: 320px;
     overflow-y: auto;
     margin: 0;
-    padding: var(--sp-2);
+    padding: var(--sp-2) var(--sp-2) calc(var(--sp-2) + var(--end-room, 0px));
     list-style: none;
     background: var(--s4);
     border-radius: var(--radius-lg);

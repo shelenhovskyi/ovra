@@ -1056,6 +1056,7 @@ function onkeydown(e: KeyboardEvent): void {
     position: relative;
     flex: 1;
     min-height: 0;
+    padding-bottom: var(--scroll-end);
     overflow: auto;
     outline: none;
     contain: strict;

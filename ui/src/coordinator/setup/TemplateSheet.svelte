@@ -244,7 +244,7 @@ function focusFirst(node: HTMLElement): void {
     bottom: 0;
     z-index: 4;
     width: min(380px, 90%);
-    padding: var(--pad-dialog);
+    padding: var(--pad-dialog) var(--pad-dialog) var(--scroll-end);
     overflow-y: auto;
     background: var(--s2);
     border-left: 1px solid var(--separator);

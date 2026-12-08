@@ -5,7 +5,9 @@
 // Enter or Space runs one; holding Alt (Option) shows and runs an item's
 // `alt` variant. Escape, Tab or a press outside closes it and gives
 // focus back to where it was.
+
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
+import { scrollEnd } from "../kit/scroll-end";
 import { menuTarget } from "../shell/menu";
 import { clampToViewport, closeContextMenu, contextMenu, keepsNativeMenu, type MenuItem } from "./context-menu.svelte";
 
@@ -117,6 +119,7 @@ function shown(keys: string): string {
 {#if open}
   <div
     class="menu"
+    {@attach scrollEnd}
     role="menu"
     tabindex="-1"
     data-testid="context-menu"
@@ -161,7 +164,7 @@ function shown(keys: string): string {
     max-width: min(360px, calc(100vw - 8px));
     max-height: calc(100vh - 8px);
     overflow-y: auto;
-    padding: var(--sp-2);
+    padding: var(--sp-2) var(--sp-2) calc(var(--sp-2) + var(--end-room, 0px));
     /* The surface and ring of popovers and the palette: one menu look. */
     background: var(--menu);
     backdrop-filter: var(--menu-blur);

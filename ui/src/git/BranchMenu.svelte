@@ -5,7 +5,9 @@
 // wait folded at the bottom; a search looks in them too.
 // Up, Down, Home and End move between rows; typing on one goes to the
 // filter field above them, where Enter switches to the first match.
+
 import { onMount, tick } from "svelte";
+import { scrollEnd } from "../kit/scroll-end";
 import Icon from "../shell/Icon.svelte";
 import type { BranchSource } from "./chooser.svelte";
 import { branchNameProblem } from "./model.svelte";
@@ -189,7 +191,7 @@ function onfilterkeydown(event: KeyboardEvent): void {
           : `${shown.length} of ${source.branches.length} branches. Enter switches to ${shown[0]?.name}.`}
       {/if}
     </p>
-    <ul>
+    <ul {@attach scrollEnd}>
       {#each mine as branch (branch.name)}{@render row(branch)}{/each}
       {#if allCopies > 0 && !filter.trim()}
         <li class="group">
@@ -314,7 +316,7 @@ function onfilterkeydown(event: KeyboardEvent): void {
     flex: 1 1 auto;
     min-height: 3em;
     margin: 0;
-    padding: 0;
+    padding: 0 0 var(--end-room, 0px);
     overflow-y: auto;
     list-style: none;
   }

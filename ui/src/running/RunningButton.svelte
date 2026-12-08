@@ -3,12 +3,14 @@
 // what runs now in groups (tasks, servers, terminal commands, agent
 // browsers) with Stop on each row, and the next scheduled run. A row opens
 // where that thing lives when it is in the open project.
+
 import { agentSessions } from "../agents/sessions.svelte";
 import { sinceText } from "../home/cards";
 import { announce } from "../kit/announce.svelte";
 import Cut from "../kit/Cut.svelte";
 import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
+import { scrollEnd } from "../kit/scroll-end";
 import { aheadText, span } from "../kit/time";
 import type { ProjectId, SessionId } from "../lib/protocol";
 import { useOvra } from "../shell/context";
@@ -84,7 +86,7 @@ let anchor = $state<HTMLDivElement>();
   {#if opened}
     <div class="place" {@attach inside}>
       <Popover label="Running now" modal={false} around={anchor} onclose={close}>
-        <div class="list" data-testid="running-list">
+        <div class="list" data-testid="running-list" {@attach scrollEnd}>
           {#if running.count === 0}
             <p class="empty">Nothing runs now.</p>
           {/if}
@@ -259,6 +261,7 @@ let anchor = $state<HTMLDivElement>();
     flex-direction: column;
     gap: var(--sp-2);
     max-height: 70vh;
+    padding-bottom: var(--end-room, 0px);
     overflow: auto;
   }
   h2 {

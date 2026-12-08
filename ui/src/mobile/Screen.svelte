@@ -65,7 +65,7 @@ $effect(() => {
     flex-direction: column;
     gap: var(--sp-3);
     /* The last block ends well clear of the tab bar or reply box under it. */
-    padding: var(--sp-4) var(--pad-panel) var(--sp-6);
+    padding: var(--sp-4) var(--pad-panel) var(--scroll-end);
   }
   .foot {
     flex: none;
@@ -78,6 +78,6 @@ $effect(() => {
     padding-bottom: max(var(--sp-3), env(safe-area-inset-bottom));
   }
   .screen:last-child:not(:has(.foot)) .inner {
-    padding-bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(var(--scroll-end) + env(safe-area-inset-bottom, 0px));
   }
 </style>

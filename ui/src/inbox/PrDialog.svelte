@@ -4,7 +4,9 @@
 // the title and body; the person edits them, the base and the branch.
 // Without a usable `gh` it only says how to get one; with conflicts it
 // offers to ask the worker to update instead.
+
 import { onMount, tick } from "svelte";
+import { scrollEnd } from "../kit/scroll-end";
 import type { PrPrepared, ReviewItem } from "../lib/protocol";
 import { openTerminalIn } from "../terminal/open-in";
 import { fileSummary } from "./describe";
@@ -177,7 +179,7 @@ function onkeydown(event: KeyboardEvent): void {
       </label>
     </div>
 
-    <ul class="files" aria-label="Files in the pull request">
+    <ul class="files" aria-label="Files in the pull request" {@attach scrollEnd}>
       {#each prepared.files as file (file.path)}
         <li>
           <span class="mono">{file.path}</span> <span class="hint">{fileSummary(file)}</span>{#if file.protected}
@@ -324,7 +326,7 @@ function onkeydown(event: KeyboardEvent): void {
     max-height: 140px;
     overflow: auto;
     margin: var(--sp-3) 0 0;
-    padding: 0;
+    padding: 0 0 var(--end-room, 0px);
     list-style: none;
     font-size: var(--fs-ui);
   }

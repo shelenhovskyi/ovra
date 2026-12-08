@@ -195,7 +195,7 @@ function onkeydown(event: KeyboardEvent): void {
   .first {
     box-sizing: border-box;
     height: 100%;
-    padding: var(--sp-16) var(--sp-8) var(--sp-8);
+    padding: var(--sp-16) var(--sp-8) var(--scroll-end);
     overflow-y: auto;
     background: var(--s1);
   }

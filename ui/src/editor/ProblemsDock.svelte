@@ -198,7 +198,7 @@ const starts = $derived(files.map((_, i) => files.slice(0, i).reduce((n, f) => n
   .body {
     flex: 1;
     min-height: 0;
-    padding: 0 var(--sp-2) var(--sp-3);
+    padding: 0 var(--sp-2) var(--scroll-end);
     overflow: auto;
   }
   .empty {

@@ -230,7 +230,7 @@ $effect(() => {
     gap: var(--sp-1);
     min-width: 0;
     overflow: auto;
-    padding: var(--sp-2);
+    padding: var(--sp-2) var(--sp-2) var(--scroll-end);
     border-right: 1px solid var(--separator);
   }
   ul {

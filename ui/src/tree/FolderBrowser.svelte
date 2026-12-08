@@ -267,7 +267,7 @@ function reveal(): void {
     flex: 1;
     min-height: 0;
     margin: 0;
-    padding: var(--sp-1);
+    padding: var(--sp-1) var(--sp-1) var(--scroll-end);
     overflow-y: auto;
     list-style: none;
     background: var(--s2);

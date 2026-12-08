@@ -9,12 +9,14 @@
 // menu opens it (`open`) and names the level (`label`), so the header stays the
 // title and its state. Under a reply box ("word") it is the level's name in
 // quiet text, as Claude's own box says "Auto" (owner, 2026-12-08).
+
 import { untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { announce } from "../kit/announce.svelte";
 import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
+import { scrollEnd } from "../kit/scroll-end";
 import type { AccessLevel, SessionInfo } from "../lib/protocol";
 import { foldersOf } from "../policy/folders";
 import { ProjectPolicy, reason } from "../policy/policy.svelte";
@@ -130,7 +132,7 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
       >{/if}
     {#if open}
       <!-- It scrolls inside, never past the window. -->
-      <div class="place" class:up={look === "word"} {@attach inside}>
+      <div class="place" class:up={look === "word"} {@attach inside} {@attach scrollEnd}>
         <Popover label="Access" onclose={() => (open = false)}>
           <AccessMenu
             heading="What this task may do without asking"

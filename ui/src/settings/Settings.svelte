@@ -565,6 +565,7 @@ function onListKeydown(event: KeyboardEvent): void {
     min-height: 0;
     margin-right: calc(-1 * var(--sp-2));
     padding-right: var(--sp-2);
+    padding-bottom: var(--scroll-end);
     overflow-y: auto;
   }
   .none {
@@ -658,7 +659,7 @@ function onListKeydown(event: KeyboardEvent): void {
   .body {
     flex: 1;
     min-height: 0;
-    padding: var(--sp-1) var(--sp-6) var(--sp-6);
+    padding: var(--sp-1) var(--sp-6) var(--scroll-end);
     overflow-y: auto;
     /* One text size for every pane: 14 px, titles and captions apart. */
     font: var(--t-small);
@@ -861,7 +862,7 @@ function onListKeydown(event: KeyboardEvent): void {
     letter-spacing: 0;
   }
   .window .body {
-    padding: 0 var(--pad-dialog) var(--pad-dialog);
+    padding: 0 var(--pad-dialog) var(--scroll-end);
     font: var(--t-body);
   }
   .window .body > :global(*) {

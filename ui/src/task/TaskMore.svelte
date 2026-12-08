@@ -26,6 +26,7 @@ import { canOpenKeptPr } from "../inbox/pull-request";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
+import { scrollEnd } from "../kit/scroll-end";
 import type { AgentMessage, SessionInfo } from "../lib/protocol";
 import type { ReviewItem } from "../lib/protocol/review";
 import { type MenuEntry, openContextMenu } from "../menu/context-menu.svelte";
@@ -265,7 +266,7 @@ function menu(): void {
   {:else if open === "did"}
     <div class="place" {@attach inside}>
       <Popover label="What it did without asking" onclose={() => (open = null)}>
-        <div class="did-scroll"><DidAlone {session} onlog={log} /></div>
+        <div class="did-scroll" {@attach scrollEnd}><DidAlone {session} onlog={log} /></div>
       </Popover>
     </div>
   {:else if open === "rename"}
@@ -395,6 +396,7 @@ function menu(): void {
   /* In the popover the list scrolls; in the side its body does. */
   .did-scroll {
     max-height: min(60vh, 480px);
+    padding-bottom: var(--end-room, 0px);
     overflow-y: auto;
   }
 </style>

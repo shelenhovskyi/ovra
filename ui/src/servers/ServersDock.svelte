@@ -332,7 +332,7 @@ function onkeydown(event: KeyboardEvent): void {
   .body {
     flex: 1;
     min-height: 0;
-    padding: 0 var(--sp-3) var(--sp-3);
+    padding: 0 var(--sp-3) var(--scroll-end);
     overflow: auto;
   }
   ul {

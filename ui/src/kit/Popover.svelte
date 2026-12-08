@@ -116,7 +116,8 @@ $effect(() => {
 
 <style>
   .popover {
-    padding: var(--sp-2);
+    /* A long one's room at its end (--end-room, set by scrollEnd on the place that scrolls it). */
+    padding: var(--sp-2) var(--sp-2) calc(var(--sp-2) + var(--end-room, 0px));
     border-radius: var(--r-md);
     background: var(--menu);
     backdrop-filter: var(--menu-blur);

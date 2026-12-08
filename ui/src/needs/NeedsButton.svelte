@@ -10,6 +10,7 @@
 // there always (owner, 2026-12-06: any task or the Coordinator must be one
 // press away) and opens the tasks themselves (`TasksPanel`) instead of the
 // list of what waits; with no dots and nothing waiting it reads "Tasks".
+
 import { untrack } from "svelte";
 import { taskMark } from "../access/levels";
 import { agentSessions } from "../agents/sessions.svelte";
@@ -23,6 +24,7 @@ import { announce } from "../kit/announce.svelte";
 import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
+import { scrollEnd } from "../kit/scroll-end";
 import type { PermissionRequest, Project, SessionId } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import { openProjects } from "../shell/open-projects.svelte";
@@ -233,7 +235,7 @@ let anchor = $state<HTMLDivElement>();
   {#if opened}
     <div class="place" {@attach inside}>
       <Popover label="Needs you" modal={false} around={anchor} onclose={close}>
-        <div class="list" data-testid="needs-list">
+        <div class="list" data-testid="needs-list" {@attach scrollEnd}>
           <NeedsList rows={frozen(opened, live.list)} {now} {title} {openTask} {mark} {away} project={projectOf} {proposed} onproposed={(p) => void openProposed(p)} onopen={open} onreply={(need) => void reply(need)} />
         </div>
       </Popover>
@@ -344,6 +346,7 @@ let anchor = $state<HTMLDivElement>();
   }
   .list {
     max-height: 70vh;
+    padding-bottom: var(--end-room, 0px);
     overflow: auto;
   }
 </style>

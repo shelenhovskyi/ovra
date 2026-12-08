@@ -627,7 +627,7 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
     min-height: 0;
     overflow: auto;
     margin: 0;
-    padding: 0;
+    padding: 0 0 var(--scroll-end);
     list-style: none;
   }
   .results ul {

@@ -458,7 +458,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     flex-direction: column;
     gap: 2px;
     min-height: 0;
-    padding: var(--sp-2);
+    padding: var(--sp-2) var(--sp-2) var(--scroll-end);
     overflow: auto;
   }
 

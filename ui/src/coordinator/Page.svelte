@@ -45,6 +45,7 @@ import { type FollowEnd, followEnd } from "../kit/follow-end";
 import { rise } from "../kit/motion";
 import NewLine from "../kit/NewLine.svelte";
 import Pulse from "../kit/Pulse.svelte";
+import { scrollEnd } from "../kit/scroll-end";
 import { type Word, word, wordStatus } from "../kit/status";
 import UndoLine from "../kit/UndoLine.svelte";
 import type { CoordinatorEntry, Note, Project, ReportItem, ReviewItem, SessionId } from "../lib/protocol";
@@ -1150,7 +1151,7 @@ export function focus(): void {
      conversation's room (owner, 2026-12-08, variant B); nothing when nothing waits. -->
 {#snippet tray()}
   {#if item && project}
-    <section class="tray" aria-label="Waits for you" data-testid="coordinator-waits">
+    <section class="tray" aria-label="Waits for you" data-testid="coordinator-waits" {@attach scrollEnd}>
       {#if items.length > 1}
         {@const n = Math.min(trayAt, items.length - 1)}
         <p class="pager" data-testid="coordinator-waits-pager">
@@ -1208,7 +1209,7 @@ export function focus(): void {
     gap: var(--sp-1);
     max-height: 40vh;
     margin-inline: var(--sp-3);
-    padding: var(--sp-2) var(--sp-3);
+    padding: var(--sp-2) var(--sp-3) calc(var(--sp-2) + var(--end-room, 0px));
     overflow-y: auto;
     background: var(--warn-soft);
     border-radius: var(--r-lg) var(--r-lg) 0 0;

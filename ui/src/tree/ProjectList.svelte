@@ -407,7 +407,7 @@ function move(e: KeyboardEvent): void {
     min-height: 0;
     /* Room for focus rings and the list's -8 px edge. */
     margin: 0 calc(-1 * var(--sp-2));
-    padding: 0 var(--sp-2) var(--sp-8);
+    padding: 0 var(--sp-2) var(--scroll-end);
     overflow-y: auto;
   }
   h2 {

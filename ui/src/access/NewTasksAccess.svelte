@@ -4,12 +4,14 @@
 // access" line out of the top bar, 2026-12-03). It sets that level for the
 // project (running tasks keep theirs), leads to Settings > Access and stops
 // every agent of the project at once.
+
 import { untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { isBusy } from "../agents/status";
 import { announce } from "../kit/announce.svelte";
 import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
+import { scrollEnd } from "../kit/scroll-end";
 import type { AccessLevel, Project } from "../lib/protocol";
 import { foldersOf } from "../policy/folders";
 import { ProjectPolicy, reason } from "../policy/policy.svelte";
@@ -75,7 +77,7 @@ function folders(): void {
 </script>
 
 {#if open && policy.rules !== null}
-  <div class="place" {@attach inside}>
+  <div class="place" {@attach inside} {@attach scrollEnd}>
     <Popover label="Access" onclose={() => (open = false)}>
       <AccessMenu
         heading="New tasks in {project.name} start with"
