@@ -301,7 +301,7 @@ describe("LanguageServers", () => {
       languageServers(core).needServer("swift");
       flushSync();
       const offer = () => $("[data-testid=lsp-offer]");
-      expect(offer()?.textContent?.replace(/\s+/g, " ").trim()).toBe("Turn on code navigation Not now");
+      expect(offer()?.textContent?.replace(/\s+/g, " ").trim()).toBe("Turn on code navigation Don't offer again");
       offer()?.querySelector<HTMLButtonElement>("button")?.click();
       await settle();
       expect(opened).toEqual([["", { run: "xcode-select --install" }]]);
@@ -317,6 +317,29 @@ describe("LanguageServers", () => {
       languageServers(core).declined.clear();
       localStorage.removeItem("ovra.lsp.declined");
     }
+  });
+
+  it("keeps a failed server's warning in sight next to the offer", async () => {
+    const core = new FakeLspCore();
+    core.servers = [server("a", { state: "failed", reason: "crashed" })];
+    core.known = [
+      {
+        language: "swift",
+        name: "sourcekit-lsp",
+        path: null,
+        install: "xcode-select --install",
+        builtin: true,
+        files: [],
+      },
+    ];
+    const workspace = await mountWith(core);
+    workspace.openPath = "A.swift";
+    languageServers(core).needServer("swift");
+    flushSync();
+    expect([$("[data-testid=lsp-offer]") !== null, item()?.getAttribute("aria-label")]).toEqual([
+      true,
+      "rust-analyzer, failed",
+    ]);
   });
 
   it("offers Install only for one of Ovra's own servers with one package manager command, nothing chained", () => {

@@ -54,12 +54,17 @@ pub(crate) fn table() -> Vec<ServerDef> {
 
 /// How to get `program` on this computer: the manifest's command, except
 /// where it holds only on macOS. sourcekit-lsp comes with Xcode's command
-/// line tools there and with the Swift toolchain elsewhere; words, not a
+/// line tools there and with the Swift toolchain elsewhere, and Homebrew's
+/// kotlin-language-server is for macOS; words, not a
 /// command, so the person is never offered a press that cannot work.
 fn install_of(program: &str, install: &str) -> String {
     match program {
         "sourcekit-lsp" if !cfg!(target_os = "macos") => {
             "install the Swift toolchain from swift.org".to_owned()
+        }
+        // Homebrew is a Mac thing; elsewhere the person picks their own way.
+        "kotlin-language-server" if !cfg!(target_os = "macos") => {
+            "install kotlin-language-server with your system's package manager".to_owned()
         }
         _ => install.to_owned(),
     }
@@ -469,6 +474,14 @@ mod tests {
             } else {
                 "install the Swift toolchain from swift.org"
             }
+        );
+        let kotlin = known
+            .iter()
+            .find(|k| k.language == "kotlin")
+            .expect("kotlin");
+        assert_eq!(
+            kotlin.install.starts_with("brew install"),
+            cfg!(target_os = "macos")
         );
         let python = known
             .iter()

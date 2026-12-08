@@ -175,9 +175,6 @@ function onscroll() {
   .whole .row {
     height: auto;
     min-height: var(--row);
-    /* Rows far off screen skip layout and paint until scrolled near. */
-    content-visibility: auto;
-    contain-intrinsic-size: auto var(--row);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }

@@ -48,7 +48,8 @@ const attention = $derived.by(() => {
 const visible = $derived(servers.length > 0 || lsp.hints.length > 0 || (untrusted && lsp.needed.size > 0));
 const label = $derived.by(() => {
   if (untrusted) return "Code hints off";
-  if (shownHint) return `${shownHint.name} not installed`;
+  // Beside the offer, the item speaks only of the servers that need attention.
+  if (shownHint && !offer) return `${shownHint.name} not installed`;
   if (shownServer) return servers.length > 1 ? `${shownServer.name} +${servers.length - 1}` : shownServer.name;
   if (servers.length === 1) return servers[0]?.name ?? "";
   if (servers.length > 1) return `${servers.length} language servers`;
@@ -156,8 +157,10 @@ function onKeydown(event: KeyboardEvent): void {
 }
 </script>
 
+{#if offer || visible}
+<div class="lsp">
 {#if offer}
-  <div class="lsp offer" data-testid="lsp-offer">
+  <div class="offer" data-testid="lsp-offer">
     {#if lsp.installing.has(offer.language)}
       <span class="item" role="status">Installing {offer.name}…</span>
     {:else}
@@ -170,14 +173,15 @@ function onKeydown(event: KeyboardEvent): void {
       <button
         type="button"
         class="item"
-        aria-label={`Not now: don't offer ${offer.name} again`}
+        aria-label={`Don't offer ${offer.name} again`}
         data-testid="lsp-offer-dismiss"
-        onclick={() => lsp.decline(offer.language)}>Not now</button
+        onclick={() => lsp.decline(offer.language)}>Don't offer again</button
       >
     {/if}
   </div>
-{:else if visible}
-  <div class="lsp">
+{/if}
+<!-- A failed or unsandboxed server is never hidden behind the offer. -->
+{#if visible && (!offer || attention)}
     <button
       type="button"
       class="item"
@@ -279,12 +283,16 @@ function onKeydown(event: KeyboardEvent): void {
         </div>
       </div>
     {/if}
-  </div>
+{/if}
+</div>
 {/if}
 
 <style>
   .lsp {
     position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
     margin-left: auto;
   }
   .offer {
