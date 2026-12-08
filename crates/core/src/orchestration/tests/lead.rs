@@ -1614,3 +1614,30 @@ async fn a_task_asked_with_a_quote_in_another_language_keeps_the_person_s() {
         "{prompt}"
     );
 }
+
+// Owner 2026-12-08: a one-line Ukrainian ask whose task got only English
+// from Ovra after it (the Coordinator's brief, notes) ran in English.
+#[tokio::test(start_paused = true)]
+async fn a_one_line_ask_keeps_the_person_s_language_over_ovra_s_english() {
+    let (core, agent) = core_with(vec![(
+        vec!["\u{437}\u{433}\u{43b}"],
+        vec![vec![Step::Say("Done.")]],
+    )])
+    .await;
+    let mut rx = core.subscribe();
+    let own = "\u{43f}\u{435}\u{440}\u{435}\u{43d}\u{435}\u{441}\u{438} \u{437}\u{433}\u{43b}\u{430}\u{434}\u{436}\u{443}\u{432}\u{430}\u{43d}\u{43d}\u{44f} \u{437} \u{43f}\u{440}\u{43e}\u{442}\u{43e}\u{442}\u{438}\u{43f}\u{443}";
+    // Ovra's English notes go with the ask, as the Coordinator's brief did.
+    ok(
+        &core,
+        json!({"method": "team.set_pace", "params": {"project": "p1", "pace": "lite"}}),
+    )
+    .await;
+    tell(&core, own).await;
+    next_report(&mut rx).await;
+    let started = agent.scripts[0].1.started.lock().map(|s| s.clone());
+    let prompt = started.unwrap_or_default()[0].prompt.clone();
+    assert!(
+        prompt.contains(&format!("<ovra-note>\nThe person wrote \"{own}\"")),
+        "{prompt}"
+    );
+}

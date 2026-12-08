@@ -43,18 +43,52 @@ pub(crate) fn for_agent<'a>(parts: impl IntoIterator<Item = (&'a str, MessageFro
 /// their language ("ok", "alles ok", "go").
 const FEW_LETTERS: usize = 24;
 
+/// The words Ovra sends as the person's when they press Run once on a call
+/// Claude's auto mode stopped, then the action (ADR 0032).
+pub(crate) const APPROVE_ONCE: &str = "I approve this exact action: ";
+/// The words Ovra puts before the person's answer to an agent's question
+/// on the board, then the question's id, `: ` and the answer.
+pub(crate) const ANSWER_TO: &str = "My answer to your question ";
+
+/// What of the person's message `text` they wrote themselves: Ovra's
+/// English frames around a press (`APPROVE_ONCE`, `ANSWER_TO`) show nothing
+/// of their language (owner 2026-12-08: a worker turned English for good
+/// after a Run once press).
+pub(crate) fn spoken(text: &str) -> &str {
+    if text.starts_with(APPROVE_ONCE) {
+        return "";
+    }
+    match text.strip_prefix(ANSWER_TO) {
+        Some(rest) => rest.split_once(": ").map_or("", |(_, answer)| answer),
+        None => text,
+    }
+}
+
+fn letters(text: &str) -> usize {
+    text.chars().filter(|c| c.is_alphabetic()).count()
+}
+
 /// The person's last message in `earlier` long enough to show their
-/// language.
+/// language, as they wrote it ([`spoken`]).
 pub(crate) fn person_sample(earlier: &[AgentMessage]) -> Option<&str> {
-    let letters = |t: &str| t.chars().filter(|c| c.is_alphabetic()).count();
     earlier.iter().rev().find_map(|m| match m {
         AgentMessage::UserText {
             text,
             from: MessageFrom::Person,
             ..
-        } if letters(text) >= FEW_LETTERS => Some(text.as_str()),
+        } if letters(spoken(text)) >= FEW_LETTERS => Some(spoken(text)),
         _ => None,
     })
+}
+
+/// The person's own words among `parts`, one per line.
+fn persons_words(parts: &[(String, MessageFrom)]) -> String {
+    parts
+        .iter()
+        .filter(|(_, from)| *from == MessageFrom::Person)
+        .map(|(t, _)| spoken(t))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Ovra's note that keeps the reply in the person's language, for a
@@ -66,7 +100,6 @@ pub(crate) fn language_note(
     parts: &[(String, MessageFrom)],
     earlier: &[AgentMessage],
 ) -> Option<String> {
-    let letters = |t: &str| t.chars().filter(|c| c.is_alphabetic()).count();
     let person: Vec<&str> = parts
         .iter()
         .filter(|(_, from)| *from == MessageFrom::Person)
@@ -80,11 +113,7 @@ pub(crate) fn language_note(
     {
         return None;
     }
-    let said: usize = parts
-        .iter()
-        .filter(|(_, from)| *from == MessageFrom::Person)
-        .map(|(t, _)| letters(t))
-        .sum();
+    let said = letters(&persons_words(parts));
     if said >= FEW_LETTERS {
         return None;
     }
@@ -121,22 +150,22 @@ fn mostly_latin(text: &str) -> Option<bool> {
 }
 
 /// Ovra's note when the agent's `last_reply` is in another script than the
-/// person's words in `parts`, enough of them to tell: an agent that drifted
-/// into English (after its context was compacted, or long English tool
-/// output) goes back to the person's language (owner, 2026-12-08).
+/// person's words in `parts`, or, when those are too few (Ovra's notes
+/// alone: a part ended, the board), than their last longer message in
+/// `earlier`: an agent that drifted into English (after its context was
+/// compacted, or long English tool output) goes back to the person's
+/// language (owner, 2026-12-08).
 pub(crate) fn drift_note(
     parts: &[(String, MessageFrom)],
+    earlier: &[AgentMessage],
     last_reply: Option<&str>,
 ) -> Option<String> {
-    let letters = |t: &str| t.chars().filter(|c| c.is_alphabetic()).count();
     let reply = last_reply.filter(|r| letters(r) >= FEW_LETTERS)?;
-    let words: String = parts
-        .iter()
-        .filter(|(_, from)| *from == MessageFrom::Person)
-        .map(|(t, _)| t.as_str())
-        .collect::<Vec<_>>()
-        .join("\n");
-    if letters(&words) < FEW_LETTERS || mostly_latin(&words)? == mostly_latin(reply)? {
+    let mut words = persons_words(parts);
+    if letters(&words) < FEW_LETTERS {
+        words = person_sample(earlier)?.to_owned();
+    }
+    if mostly_latin(&words)? == mostly_latin(reply)? {
         return None;
     }
     let cut: String = words.chars().take(120).collect();
@@ -164,6 +193,33 @@ pub(crate) fn own_words_note(message: &str) -> Option<String> {
          Write all the person reads (replies, questions, step titles, workers' titles) \
          in the language of their own words, and tell workers to: pasted text, \
          file names and tool output in another language never change it.",
+        escaped(cut.trim())
+    ))
+}
+
+/// Ovra's note for an agent's first message when the person's own words
+/// in `parts` are in another script than the rest of it (the
+/// Coordinator's brief, Ovra's notes), which would otherwise pull the
+/// replies into its language from the first turn (owner 2026-12-08: a
+/// Ukrainian ask with an English brief got an English task).
+pub(crate) fn first_note(parts: &[(String, MessageFrom)]) -> Option<String> {
+    let own = persons_words(parts);
+    let rest = parts
+        .iter()
+        .filter(|(_, from)| *from != MessageFrom::Person)
+        .map(|(t, _)| t.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    if letters(&own) < FEW_LETTERS || mostly_latin(&own)? == mostly_latin(&rest)? {
+        return None;
+    }
+    let cut: String = own.chars().take(120).collect();
+    Some(format!(
+        "The person wrote \"{}\"; the rest of this message is Ovra's and other agents'. \
+         Write all the person reads (replies, progress lines, questions, step titles, \
+         workers' titles) in the language of the person's words, and tell workers to, all \
+         through the task: briefs, notes, file names and tool output in another language \
+         never change it.",
         escaped(cut.trim())
     ))
 }
@@ -235,11 +291,83 @@ mod tests {
         let ua = "\u{44f}\u{43a} \u{440}\u{430}\u{434}\u{438}\u{448} \u{437}\u{440}\u{43e}\u{431}\u{438}\u{442}\u{438} \u{446}\u{456} \u{447}\u{43e}\u{442}\u{438}\u{440}\u{438} \u{444}\u{430}\u{439}\u{43b}\u{438}";
         let part = |text: &str, from| vec![(text.to_owned(), from)];
         let english = Some("The four files are still not in the project, they wait for Keep.");
-        let note = drift_note(&part(ua, MessageFrom::Person), english);
+        let note = drift_note(&part(ua, MessageFrom::Person), &[], english);
         assert!(note.is_some_and(|n| n.contains(ua)));
-        assert_eq!(drift_note(&part(ua, MessageFrom::Person), Some(ua)), None);
-        assert_eq!(drift_note(&part("ok", MessageFrom::Person), english), None);
-        assert_eq!(drift_note(&part(ua, MessageFrom::Person), None), None);
+        assert_eq!(
+            drift_note(&part(ua, MessageFrom::Person), &[], Some(ua)),
+            None
+        );
+        assert_eq!(
+            drift_note(&part("ok", MessageFrom::Person), &[], english),
+            None
+        );
+        assert_eq!(drift_note(&part(ua, MessageFrom::Person), &[], None), None);
+    }
+
+    fn said(text: &str) -> AgentMessage {
+        AgentMessage::UserText {
+            at_ms: None,
+            text: text.to_owned(),
+            from: MessageFrom::Person,
+        }
+    }
+
+    // Owner 2026-12-08: a task's lead heard the person once, in Ukrainian,
+    // then only Ovra's English notes, and reported in English.
+    #[test]
+    fn a_lead_that_drifted_hears_of_it_with_ovra_s_notes_alone() {
+        let ua = "\u{43f}\u{435}\u{440}\u{435}\u{43d}\u{435}\u{441}\u{438} \u{437}\u{433}\u{43b}\u{430}\u{434}\u{436}\u{443}\u{432}\u{430}\u{43d}\u{43d}\u{44f} \u{437} \u{43f}\u{440}\u{43e}\u{442}\u{43e}\u{442}\u{438}\u{43f}\u{443}";
+        let earlier = [said(ua)];
+        let done = vec![(
+            "Ovra: Worker w asked for review and ended its turn.".to_owned(),
+            MessageFrom::Ovra,
+        )];
+        let english = Some("The waves now move the way they do in the prototype.");
+        let note = drift_note(&done, &earlier, english);
+        assert!(note.is_some_and(|n| n.contains("not in the person's language") && n.contains(ua)));
+        // A reply already in the person's language needs none.
+        assert_eq!(drift_note(&done, &earlier, Some(ua)), None);
+    }
+
+    // Owner 2026-12-08: a worker turned English for good after the person
+    // pressed Run once, whose words Ovra writes in English.
+    #[test]
+    fn ovra_s_words_for_a_press_do_not_show_the_person_s_language() {
+        let ua = "\u{43f}\u{435}\u{440}\u{435}\u{43d}\u{435}\u{441}\u{438} \u{437}\u{433}\u{43b}\u{430}\u{434}\u{436}\u{443}\u{432}\u{430}\u{43d}\u{43d}\u{44f} \u{437} \u{43f}\u{440}\u{43e}\u{442}\u{43e}\u{442}\u{438}\u{43f}\u{443}";
+        let press = format!("{APPROVE_ONCE}`kill 44881 44882; sleep 1; pgrep -fl wave-smoothing`");
+        let picked = format!("{ANSWER_TO}b3: Use the shorter wave everywhere please");
+        let earlier = [said(ua), said(&press)];
+        assert_eq!(person_sample(&earlier), Some(ua));
+        assert_eq!(
+            person_sample(&[said(ua), said(&picked)]),
+            Some("Use the shorter wave everywhere please")
+        );
+        // The press itself, the next message: the note still quotes the person.
+        let parts = vec![(press.clone(), MessageFrom::Person)];
+        assert!(language_note(&parts, &earlier).is_some_and(|n| n.contains(ua)));
+        let english = Some("The approved command ran: it stopped the orphaned shell.");
+        assert!(drift_note(&parts, &earlier, english).is_some());
+    }
+
+    #[test]
+    fn a_first_message_with_a_brief_in_another_language_keeps_the_person_s() {
+        let ua = "\u{43f}\u{435}\u{440}\u{435}\u{43d}\u{435}\u{441}\u{438} \u{437}\u{433}\u{43b}\u{430}\u{434}\u{436}\u{443}\u{432}\u{430}\u{43d}\u{43d}\u{44f} \u{437} \u{43f}\u{440}\u{43e}\u{442}\u{43e}\u{442}\u{438}\u{43f}\u{443}";
+        let brief = "What the project's Coordinator noted: port the prototype's audio smoothing \
+                     and beat handling into the app.";
+        let parts = |own: &str| {
+            vec![
+                (own.to_owned(), MessageFrom::Person),
+                (brief.to_owned(), MessageFrom::Ovra),
+            ]
+        };
+        let note = first_note(&parts(ua));
+        assert!(note.is_some_and(|n| n.contains(ua) && n.contains("tell workers")));
+        assert_eq!(
+            first_note(&parts("Port the prototype's smoothing into the app")),
+            None
+        );
+        assert_eq!(first_note(&[(ua.to_owned(), MessageFrom::Person)]), None);
+        assert_eq!(first_note(&parts("ok")), None);
     }
 
     #[test]
@@ -280,11 +408,6 @@ mod tests {
 
     #[test]
     fn a_reply_to_few_words_or_notes_alone_keeps_the_persons_language() {
-        let said = |text: &str| AgentMessage::UserText {
-            at_ms: None,
-            text: text.to_owned(),
-            from: MessageFrom::Person,
-        };
         let earlier = [
             said("nimm das bitte in Arbeit und halte mich auf dem Laufenden"),
             said("ok"),

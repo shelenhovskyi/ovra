@@ -1704,14 +1704,16 @@ async fn run(
         let part_first = resume.is_none()
             && leading_part(ctx, id).is_some()
             && crate::provenance::person_sample(&earlier).is_some();
-        let note = (resume.is_some() || part_first)
-            .then(|| crate::provenance::language_note(&parts, &earlier))
-            .flatten()
-            .or_else(|| {
-                resume.as_ref().and_then(|_| {
-                    crate::provenance::drift_note(&parts, last_reply(ctx, id).as_deref())
-                })
-            });
+        // A drift back from English first: its note is the stronger one.
+        // A lead's first message: its English brief must not set the language.
+        let note = if resume.is_some() {
+            crate::provenance::drift_note(&parts, &earlier, last_reply(ctx, id).as_deref())
+                .or_else(|| crate::provenance::language_note(&parts, &earlier))
+        } else if part_first {
+            crate::provenance::language_note(&parts, &earlier)
+        } else {
+            crate::provenance::first_note(&parts)
+        };
         if let Some(note) = note {
             prompt.push_str(&format!("\n\n<ovra-note>\n{note}\n</ovra-note>"));
             check_text(&prompt)?;
@@ -2327,8 +2329,9 @@ pub(super) fn send_parts(
     let note = if info.terminal {
         None
     } else {
-        crate::provenance::language_note(&parts, &said_before(ctx, &session))
-            .or_else(|| crate::provenance::drift_note(&parts, last_reply(ctx, &session).as_deref()))
+        let earlier = said_before(ctx, &session);
+        crate::provenance::drift_note(&parts, &earlier, last_reply(ctx, &session).as_deref())
+            .or_else(|| crate::provenance::language_note(&parts, &earlier))
     };
     if let Some(note) = note {
         text.push_str("\n\n<ovra-note>\n");

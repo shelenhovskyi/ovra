@@ -620,7 +620,7 @@ fn answer_once(
 ) -> Result<BoardEntry> {
     let words = text
         .starts_with("Applied:")
-        .then(|| format!("I approve this exact action: `{action}`"));
+        .then(|| format!("{}`{action}`", crate::provenance::APPROVE_ONCE));
     answer_said(core, seat, question, text, words)
 }
 
@@ -653,7 +653,8 @@ fn answer_said(
         // An option's words may be an agent's: never a mark of their own.
         let words = words.unwrap_or_else(|| {
             format!(
-                "My answer to your question {}: {}",
+                "{}{}: {}",
+                crate::provenance::ANSWER_TO,
                 question.0,
                 crate::provenance::escaped(text)
             )
