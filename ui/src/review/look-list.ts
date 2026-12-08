@@ -17,6 +17,8 @@ export type LookEntry = {
   item: ReviewItem;
   /** Since when it waits or was kept, ms since the Unix epoch; null when nobody knows. */
   since: number | null;
+  /** The rounds Ovra kept on its own that this entry stands for (each part's, in a split task). */
+  rounds: string[];
 };
 
 /** A task kept on its own longer ago than this counts as seen: nobody looks back at last week's work here. */
@@ -48,9 +50,9 @@ export function lookList(source: LookSource): LookEntry[] {
   for (const need of source.needs) {
     if (need.what !== "review" || leads.has(need.lead)) continue;
     leads.add(need.lead);
-    out.push({ lead: need.lead, kind: "waits", item: need.review, since: need.since });
+    out.push({ lead: need.lead, kind: "waits", item: need.review, since: need.since, rounds: [] });
   }
-  const kept: LookEntry[] = [];
+  const kept = new Map<SessionId, LookEntry>();
   for (const item of source.reviews) {
     if (!item.auto_kept || item.state !== "approved") continue;
     const lead = source.leadOf(item.session);
@@ -58,11 +60,15 @@ export function lookList(source: LookSource): LookEntry[] {
     if (source.seen.has(seenKey(item))) continue;
     const since = item.ready_ms ?? null;
     if (since === null || source.now - since > KEPT_FOR_MS) continue;
-    leads.add(lead);
-    kept.push({ lead, kind: "kept", item, since });
+    // A split task's parts are one entry: one look sees them all.
+    const entry = kept.get(lead);
+    if (!entry) kept.set(lead, { lead, kind: "kept", item, since, rounds: [seenKey(item)] });
+    else {
+      entry.rounds.push(seenKey(item));
+      if (since > (entry.since ?? 0)) Object.assign(entry, { item, since });
+    }
   }
-  kept.sort((a, b) => (b.since ?? 0) - (a.since ?? 0));
-  return [...out, ...kept];
+  return [...out, ...[...kept.values()].sort((a, b) => (b.since ?? 0) - (a.since ?? 0))];
 }
 
 const LIST = /^([-*•]|\d+[.)])\s+/;

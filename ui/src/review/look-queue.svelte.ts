@@ -10,7 +10,7 @@ import { unowned } from "../kit/unowned.svelte";
 import type { SessionId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import { type LiveNeeds, liveNeeds } from "../needs/live.svelte";
-import { type LookEntry, type LookKind, lookList, seenKey } from "./look-list";
+import { type LookEntry, type LookKind, lookList } from "./look-list";
 
 const KEY = "ovra.looked";
 /** Rounds remembered at most; the oldest go first. */
@@ -29,10 +29,7 @@ export class LookQueue {
     lookList({
       needs: this.#needs.list,
       reviews: this.#sessions.reviews.values(),
-      leadOf: (session) => {
-        const role = this.#sessions.roles.get(session);
-        return role?.kind === "worker" && role.coordinator ? role.coordinator : session;
-      },
+      leadOf: (session) => this.leadOf(session),
       hidden: this.#sessions.closed,
       seen: this.#seen,
       // Read when anything else changes: an old kept task leaves then, no clock needed.
@@ -58,6 +55,12 @@ export class LookQueue {
       });
   }
 
+  /** The task a part belongs to: its lead; any other session is its own. */
+  leadOf(session: SessionId): SessionId {
+    const role = this.#sessions.roles.get(session);
+    return role?.kind === "worker" && role.coordinator ? role.coordinator : session;
+  }
+
   /** What of `lead`'s task waits to be looked at; null when nothing does. */
   kindOf(lead: SessionId): LookKind | null {
     return this.list.find((e) => e.lead === lead)?.kind ?? null;
@@ -68,12 +71,16 @@ export class LookQueue {
     return this.looking?.order[this.looking.at] ?? null;
   }
 
-  /** Opens the Look window on `lead`'s task; ‹ › then go through the rest of the list. */
-  look(lead: SessionId): void {
-    const order = this.list.map((e) => e.lead);
-    if (!order.includes(lead)) order.unshift(lead);
-    this.looking = { order, at: order.indexOf(lead) };
-    this.saw(lead);
+  /**
+   * Opens the Look window on `session`'s task; ‹ › then go through the rest of
+   * the list. A part (from its own conversation) is looked at alone, so its
+   * whole task is not counted twice.
+   */
+  look(session: SessionId): void {
+    const order = this.leadOf(session) === session ? this.list.map((e) => e.lead) : [session];
+    if (!order.includes(session)) order.unshift(session);
+    this.looking = { order, at: order.indexOf(session) };
+    this.saw(this.leadOf(session));
   }
 
   /** Opens it on the first task of the list ("Look at all"); false when nothing waits. */
@@ -117,7 +124,7 @@ export class LookQueue {
   saw(lead: SessionId): void {
     const entry = this.list.find((e) => e.lead === lead);
     if (entry?.kind !== "kept") return;
-    this.#seen.add(seenKey(entry.item));
+    for (const round of entry.rounds) this.#seen.add(round);
     this.#save();
   }
 

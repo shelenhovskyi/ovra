@@ -75,6 +75,12 @@ function taskReplies(): Drafts {
   return kept;
 }
 
+/** Puts `words` in `session`'s reply box, unless the person already wrote something there. */
+export function draftReply(session: SessionId, words: string): void {
+  const replies = taskReplies();
+  if (words && !(replies.get(session) ?? "").trim()) replies.set(session, words);
+}
+
 /**
  * A part's copy while it is prepared (docs/specs/worktree-setup.md): the
  * setup's progress and the copied files that look like secrets; null when

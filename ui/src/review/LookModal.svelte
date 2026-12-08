@@ -18,6 +18,7 @@ import { intoProjectOf } from "../needs/project";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { sidePick } from "../side/pick.svelte";
+import { draftReply } from "../task/open-task.svelte";
 import DecisionBar from "./DecisionBar.svelte";
 import LookSummary from "./LookSummary.svelte";
 import { lookQueue } from "./look-queue.svelte";
@@ -48,6 +49,7 @@ $effect(() => {
 $effect(() => {
   void lead;
   tab = "summary";
+  picked = null;
 });
 // Changes open on a file: the summary is the other tab.
 $effect(() => {
@@ -68,7 +70,9 @@ $effect(() => {
  * shows them): the part Show changes picked, else the first.
  */
 const parts = $derived(review?.split ? (review.parts?.() ?? []) : []);
-const part = $derived(parts.find((p) => p.session === sidePick.part)?.session ?? parts[0]?.session ?? null);
+/** The part picked in this window; the side keeps its own pick. */
+let picked = $state<SessionId | null>(null);
+const part = $derived(parts.find((p) => p.session === picked)?.session ?? parts[0]?.session ?? null);
 const partReview = $derived(part === null ? null : openReview(inbox, part, (s) => sessions.transcriptOf(s)));
 $effect(() => {
   const open = partReview;
@@ -99,7 +103,9 @@ function onclose(): void {
   queue.close();
   const back = before;
   before = null;
+  // The Look button went with the work it showed: the task's reply box takes the focus.
   if (back?.isConnected) back.focus();
+  else if (back) composer("centre")()?.focus();
 }
 
 function onclick(event: MouseEvent): void {
@@ -137,18 +143,19 @@ async function askForChanges(words = ""): Promise<void> {
     sidePick.part = task;
     workspace.setSide({ open: true, tab: "parts", scope: "task" });
   } else workspace.openTask(task);
+  // Words from the Summary (a second opinion's problem) wait in the reply box, for the person to send.
+  draftReply(task, words);
   await tick();
-  const where = whole ? "[data-testid=part-chat]" : "[data-testid=centre]";
-  const field = () => document.querySelector<HTMLTextAreaElement>(`${where} [data-testid=task-composer] textarea`);
-  focusWhenDrawn(field, document.querySelector<HTMLElement>(where));
-  // Words put in the box from the Summary (a second opinion's problem) wait in the reply box, for the person to send.
-  for (let frame = 0; words && frame < 30 && !field(); frame++)
-    await new Promise((done) => requestAnimationFrame(done));
-  const box = field();
-  if (words && box && !box.value.trim()) {
-    box.value = words;
-    box.dispatchEvent(new Event("input", { bubbles: true }));
-  }
+  focusWhenDrawn(
+    composer(whole ? "part-chat" : "centre"),
+    document.querySelector<HTMLElement>(whole ? "[data-testid=part-chat]" : "[data-testid=centre]"),
+  );
+}
+
+/** The reply box of the task in the centre, or of the part in the side. */
+function composer(where: "centre" | "part-chat"): () => HTMLTextAreaElement | null {
+  return () =>
+    document.querySelector<HTMLTextAreaElement>(`[data-testid=${where}] [data-testid=task-composer] textarea`);
 }
 
 function next(): void {
@@ -221,7 +228,7 @@ function next(): void {
                     type="button"
                     class="btn sm quiet"
                     aria-pressed={each.session === part}
-                    onclick={() => (sidePick.part = each.session)}>{each.name}</button
+                    onclick={() => (picked = each.session)}>{each.name}</button
                   >{/each}
               </div>
             {/if}
@@ -243,7 +250,10 @@ function next(): void {
           {#key lead}<DecisionBar
               {review}
               {sessions}
-              onshow={() => (tab = "changes")}
+              onshow={() => {
+                tab = "changes";
+                if (review?.split) picked = review.unseenPart;
+              }}
               onask={(words) => void askForChanges(words)}
               ondecided={decided}
             />{/key}
