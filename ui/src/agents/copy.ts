@@ -76,6 +76,11 @@ export function copyable(node: Node): DocumentFragment {
   if (node instanceof Element && node.localName === "li") out.append(...node.cloneNode(true).childNodes);
   else out.append(node.cloneNode(true));
   for (const el of out.querySelectorAll(SKIP)) el.remove();
+  // A closed fold gives its line, not what it hides (a step's output, the steps of a burst).
+  for (const fold of out.querySelectorAll("details:not([open])")) {
+    for (const child of [...fold.childNodes])
+      if (!(child instanceof Element && child.localName === "summary")) child.remove();
+  }
   // A file chip is the path the agent wrote, not its short name.
   for (const chip of out.querySelectorAll("a.file, span.file")) {
     const code = doc.createElement("code");

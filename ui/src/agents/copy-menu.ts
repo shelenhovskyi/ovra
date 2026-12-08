@@ -4,6 +4,7 @@
 // Copy button opens the same two items. The page marks each message with
 // `data-copy-message` (its key for `sourceOf`, the Markdown it was written in).
 
+import { isApple } from "../keys/shortcut";
 import { announce } from "../kit/announce.svelte";
 import { type MenuAnchor, type MenuEntry, openContextMenu } from "../menu/context-menu.svelte";
 import { type Copied, cleanCopies, copyable, formatted, markdownOf, selectedIn, writeClipboard } from "./copy";
@@ -68,13 +69,62 @@ export function openCopyMenu(at: MenuAnchor, button: HTMLElement, sourceOf: Sour
   openContextMenu(at, items(bodyOf(message), sourceOf(message.dataset.copyMessage ?? ""), "", done));
 }
 
-/** A conversation's copying, attached to its log: Mod+C copies cleaned, a right-click offers the copy items. */
+/**
+ * Mod+A with the focus in the conversation: all of the conversation, not the whole window (the browser's
+ * own Select all takes the list, the title bar and the box too). On a Mac the log's `data-page-keys`
+ * brings the key here instead of the Edit menu.
+ */
+export function selectAllIn(root: HTMLElement, event: KeyboardEvent, apple = isApple()): boolean {
+  if (event.defaultPrevented || event.code !== "KeyA" || event.altKey || event.shiftKey) return false;
+  if (!(apple ? event.metaKey : event.ctrlKey)) return false;
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target || !root.contains(target)) return false;
+  if (target.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])")) return false;
+  const selection = root.ownerDocument.getSelection();
+  if (!selection) return false;
+  event.preventDefault();
+  selection.selectAllChildren(root);
+  return true;
+}
+
+/** Where a press began, to tell a drag from a click. */
+export type PressAt = { x: number; y: number } | null;
+
+/**
+ * A drag that ends on a fold's line (a step, a burst): its words stay selected and the fold stays as it
+ * was. A click without a drag still opens or closes it, also inside a selection made before (Mod+A),
+ * and a double click on a word selects it and leaves the fold as it was.
+ */
+export function keepFoldUnderSelection(root: HTMLElement, event: MouseEvent, from: PressAt): boolean {
+  if (!from || Math.hypot(event.clientX - from.x, event.clientY - from.y) <= 4) return false;
+  const summary = event.target instanceof Element ? event.target.closest("summary") : null;
+  if (!summary || !root.contains(summary)) return false;
+  const selection = root.ownerDocument.getSelection();
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return false;
+  if (!selection.getRangeAt(0).intersectsNode(summary)) return false;
+  event.preventDefault();
+  return true;
+}
+
+/** A conversation's copying, attached to its log: Mod+C copies cleaned, a right-click offers the copy items, Mod+A selects it all. */
 export function conversationCopy(root: HTMLElement, sourceOf: SourceOf): () => void {
   const onmenu = (event: MouseEvent) => onConversationMenu(event, root, sourceOf);
+  const onkey = (event: KeyboardEvent) => void selectAllIn(root, event);
+  let from: PressAt = null;
+  const onpress = (event: PointerEvent) => {
+    from = { x: event.clientX, y: event.clientY };
+  };
+  const onclick = (event: MouseEvent) => void keepFoldUnderSelection(root, event, from);
   const stop = cleanCopies(root);
   root.addEventListener("contextmenu", onmenu);
+  root.addEventListener("keydown", onkey);
+  root.addEventListener("pointerdown", onpress);
+  root.addEventListener("click", onclick);
   return () => {
     stop();
     root.removeEventListener("contextmenu", onmenu);
+    root.removeEventListener("keydown", onkey);
+    root.removeEventListener("pointerdown", onpress);
+    root.removeEventListener("click", onclick);
   };
 }

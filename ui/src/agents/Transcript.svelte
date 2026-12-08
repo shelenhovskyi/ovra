@@ -617,6 +617,7 @@ const LITERAL: ReadonlySet<string> = new Set([
   bind:this={box}
   {onscroll}
   data-testid="transcript"
+  data-page-keys="a"
   data-reply-items={onreply ? "" : undefined}
   {@attach (el) => conversationCopy(el, sourceOf)}
 >

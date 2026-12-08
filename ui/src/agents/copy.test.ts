@@ -106,3 +106,13 @@ it("copies the selection cleaned on Mod+C, and leaves text fields to themselves"
   root.remove();
   selection.removeAllRanges();
 });
+
+it("copies the steps' lines in their order; a closed fold gives its line, not what it hides", () => {
+  const root = document.createElement("div");
+  root.innerHTML =
+    "<p>Code is in place.</p>" +
+    "<details open><summary>Ran 2 commands</summary><details><summary>Ran <code>ls</code></summary><pre>a.txt</pre></details>" +
+    "<details open><summary>Ran <code>pwd</code></summary><pre>/work</pre></details></details>" +
+    "<p>Done.</p>";
+  expect(textOf(copyable(root))).toBe("Code is in place.\n\nRan 2 commands\n\nRan ls\n\nRan pwd\n\n/work\n\nDone.");
+});

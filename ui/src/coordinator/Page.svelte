@@ -756,8 +756,17 @@ export function focus(): void {
         <div class="trust"><TurnOnAll {transport} {project} /></div>
         <SetupNote />
       </div>
-      <!-- A log holds the list: a list itself cannot be a log (its items would lose their list). -->
-      <div role="log" aria-label="Conversation with the Coordinator" bind:this={talk} data-reply-items {@attach (el) => conversationCopy(el, sourceOf)}>
+      <!-- A log holds the list: a list itself cannot be a log (its items would lose their list).
+           A click in it takes the focus (no tab stop), so Mod+A there selects the conversation (data-page-keys). -->
+      <div
+        role="log"
+        aria-label="Conversation with the Coordinator"
+        tabindex="-1"
+        data-page-keys="a"
+        bind:this={talk}
+        data-reply-items
+        {@attach (el) => conversationCopy(el, sourceOf)}
+      >
         <ol class="talk">
           <li class="said">
             <!-- The page is the Coordinator's: its greeting needs no name above it, but a screen reader hears who speaks. -->

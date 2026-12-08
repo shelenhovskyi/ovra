@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { callDaemon } from "../daemon";
+import { expectSelectsAll } from "../select";
 import { clickWhenArmed, expect, loadProject, openSide, pastResult, stopAgents, test } from "../test";
 
 // Reviews in the new window (docs/specs/redesign-list.md, R2 and SD): a task
@@ -172,6 +173,8 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   // to them.
   let dock = await openPart(page, "docs");
   await expect(dock).toContainText("Write the docs notes.");
+  // The part's conversation in the side selects whole too, its step lines with its words.
+  await expectSelectsAll(page, dock.getByTestId("transcript"));
   await showChanges(page, dock);
   await expect(page.getByTestId("side-tab-changes")).toHaveAttribute("aria-selected", "true");
   const review = side.getByTestId("review-tab");

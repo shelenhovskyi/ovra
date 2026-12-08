@@ -4,7 +4,7 @@
 // paste, work only through the Edit menu, though: every editing key goes
 // there unless the focused place handles it on the page. Such a place says
 // which letters it handles with `data-page-keys` (the file tree all of them,
-// a Changes row ⌘C, a file view and the simulator ⌘A).
+// a Changes row ⌘C, a file view, the simulator and a conversation's log ⌘A).
 
 const ALL = "acvxz";
 

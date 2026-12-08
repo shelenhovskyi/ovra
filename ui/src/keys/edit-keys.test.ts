@@ -35,6 +35,12 @@ describe("editKeysFor", () => {
     expect(editKeysFor(box.querySelector("button"))).toBe("avxz");
   });
 
+  it("keeps select all in a conversation's log on the page, and a field in it the system's", () => {
+    const box = add('<div role="log" tabindex="-1" data-page-keys="a"><p>Ran ls</p><textarea></textarea></div>');
+    expect(editKeysFor(box.querySelector("[role=log]"))).toBe("cvxz");
+    expect(editKeysFor(box.querySelector("textarea"))).toBe("acvxz");
+  });
+
   it("keeps the terminal's copy and the code editor's select all and undo on the page", () => {
     const box = add(
       '<div class="xterm"><textarea></textarea></div>' +

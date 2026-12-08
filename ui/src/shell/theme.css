@@ -591,6 +591,12 @@ textarea:focus-visible {
   -webkit-user-select: none;
   user-select: none;
 }
+/* A conversation is text end to end: its fold lines (a burst of steps, a step, "4 steps before")
+   select and copy with the words around them in one drag; a click still opens them. */
+:where([role="log"]) :where(summary) {
+  -webkit-user-select: text;
+  user-select: text;
+}
 /* Thin scrollbars in the theme's tones (WebKit without scrollbar-width too). */
 * {
   scrollbar-width: thin;

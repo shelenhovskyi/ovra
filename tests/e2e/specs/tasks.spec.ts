@@ -6,6 +6,7 @@ import type { Locator, Page } from "@playwright/test";
 import { coveredWords } from "../covered";
 import { crampedPills } from "../insets";
 import { expectOneScroll, gapAboveDock } from "../scroll";
+import { expectSelectsAll } from "../select";
 import { clickWhenArmed, expect, expectAccessible, loadProject, openSide, pastResult, stopAgents, test } from "../test";
 
 // Tasks in the new window (docs/specs/redesign-list.md): started from the
@@ -76,6 +77,11 @@ function approval(page: Page, head: string): Locator {
 
 test("a task in your folder is answered from the keyboard, and its steps fold once the turn ends", async ({ page }) => {
   const dir = await openProject(page, "ovra-tasks-keys-");
+  // A click on the Coordinator's words gives its conversation the focus, so select all takes the conversation.
+  const talk = page.getByRole("log", { name: "Conversation with the Coordinator" });
+  await talk.getByText("Ask a question or give me a task.").click();
+  await expect(talk).toBeFocused();
+  await expectSelectsAll(page, talk, { steps: false });
   await startInFolder(page, "Fix the typo");
   const task = page.getByRole("main", { name: "Task" });
   const run = approval(page, "Wants to run a command");
@@ -117,6 +123,12 @@ test("a task in your folder is answered from the keyboard, and its steps fold on
   await expect(burst.getByTestId("tool-detail").first()).toBeHidden();
   await ran.click();
   await expect(burst.getByTestId("tool-detail").first()).toBeVisible();
+  await expectSelectsAll(page, transcript);
+  // A click on a step's line inside a selection still folds it.
+  await transcript.focus();
+  await page.keyboard.press("ControlOrMeta+KeyA");
+  await ran.click();
+  await expect(burst.getByTestId("tool-detail").first()).toBeHidden();
   await expectAccessible(page, "with the transcript open", "[data-testid=centre]");
 });
 
