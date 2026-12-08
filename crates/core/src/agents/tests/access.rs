@@ -1232,11 +1232,25 @@ async fn in_auto_mode_claudes_check_decides_commands_and_ovra_keeps_its_rules() 
     }
     let answer = answer.await.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(answer.decision, Decision::Deny);
-    // File tools never go to the classifier: Ovra decides them, keeping
-    // the path checks (a key asks the person, an edit here runs).
-    let key = crate::fakes::tool("Read", json!({"file_path": "/home/me/.ssh/id_rsa"}));
+    // A key file, the agent's own settings and instructions are Claude's
+    // to decide, as in Claude Code alone (ADR 0032, amendment 2026-12-08).
+    for (tool, path) in [
+        ("Read", "/home/me/.ssh/id_rsa"),
+        ("Read", ".env"),
+        ("Edit", "CLAUDE.md"),
+        ("Edit", ".claude/settings.json"),
+        ("Edit", "/home/me/.zshrc"),
+    ] {
+        assert_eq!(
+            before(tool, json!({"file_path": path})).await,
+            crate::agents::BeforeTool::Proceed,
+            "{tool} {path}"
+        );
+    }
+    // Ovra's own rules in the folder stay Ovra's: the person decides.
+    let key = crate::fakes::tool("Edit", json!({"file_path": ".ovra/servers.json"}));
     assert!(matches!(
-        before("Read", json!({"file_path": "/home/me/.ssh/id_rsa"})).await,
+        before("Edit", json!({"file_path": ".ovra/servers.json"})).await,
         crate::agents::BeforeTool::Ask(_)
     ));
     let asking = host.clone();
@@ -1364,8 +1378,8 @@ async fn in_auto_mode_reads_and_own_tools_never_ask_at_edit_files_or_full_access
                 "{level}: {command}"
             );
         }
-        // Ovra keeps its exact path checks: a key asks.
-        let key = crate::fakes::tool("Read", json!({"file_path": "/home/me/.ssh/id_rsa"}));
+        // Ovra keeps its exact path checks for its own rules.
+        let key = crate::fakes::tool("Edit", json!({"file_path": ".ovra/servers.json"}));
         assert!(matches!(
             host.before_tool(None, &key).await,
             crate::agents::BeforeTool::Ask(_)

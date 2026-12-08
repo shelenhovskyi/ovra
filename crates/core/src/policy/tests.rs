@@ -1852,3 +1852,28 @@ fn a_server_rule_covers_that_servers_tools_only() {
     assert!(check(&rule("mcp__ovra", None, PolicyAction::Auto)).is_err());
     assert!(check(&rule("mcp__xcode", None, PolicyAction::Auto)).is_ok());
 }
+
+#[test]
+fn deploy_branches_are_named_as_deploy_targets() {
+    for branch in [
+        "production",
+        "Prod",
+        "gh-pages",
+        "release/1.2",
+        "hotfix/x",
+        "deploy-eu",
+        "staging",
+    ] {
+        assert!(super::deploy_branch(branch), "{branch}");
+    }
+    for branch in [
+        "main",
+        "master",
+        "development",
+        "develop",
+        "fix-login",
+        "ovra/t1/w",
+    ] {
+        assert!(!super::deploy_branch(branch), "{branch}");
+    }
+}

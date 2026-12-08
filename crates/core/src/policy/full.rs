@@ -233,6 +233,63 @@ pub(crate) fn asks(
     }
 }
 
+/// Ovra's own protected names in a task's folder: its settings, the other
+/// tasks' copies, and the list of ignored files each new copy gets.
+const OVRAS_IN_WORK_DIR: [&str; 3] = [".ovra", crate::protected::COPIES_DIR, ".worktreeinclude"];
+
+/// Whether `why`, what [`asks`] found for a file tool's `call`, is still
+/// Ovra's to ask about where the session runs in Claude's auto mode (ADR
+/// 0032, amendment 2026-12-08): Ovra's own data and rules, another task's
+/// copy, and the person's folder rules. A key file, the agent's own
+/// settings and instructions, git's folder and a shell's startup files
+/// are Claude's to decide there, as in Claude Code alone: it reads `.env`
+/// unasked and sends a write to its protected paths to its classifier.
+pub(crate) fn ovras_to_ask(
+    guard: &Guard<'_>,
+    call: &ToolCall,
+    work_dir: &Path,
+    why: &Asks,
+) -> bool {
+    match why {
+        Asks::Key | Asks::ShellStartup => return false,
+        Asks::Settings => {}
+        _ => return true,
+    }
+    let changes = matches!(
+        call.kind,
+        ToolKind::Edit | ToolKind::Delete | ToolKind::Move
+    );
+    let removes = matches!(call.kind, ToolKind::Delete | ToolKind::Move);
+    let data = [guard.data_dir, guard.project_copies];
+    call.paths.iter().any(|p| {
+        let path = Named {
+            text: p,
+            shell: false,
+            quoted: false,
+        };
+        let unix = p.replace('\\', "/");
+        let bare = unix.strip_prefix("./").unwrap_or(&unix);
+        // A path Ovra cannot place may be its own.
+        if bare.starts_with(['~', '$', '%']) {
+            return true;
+        }
+        let inside = in_folder(work_dir, Path::new(bare));
+        let own = changes
+            && inside.as_deref().is_some_and(|rel| {
+                let first = super::fold(rel.split('/').next().unwrap_or_default());
+                OVRAS_IN_WORK_DIR
+                    .iter()
+                    .any(|name| super::fold(name) == first)
+                    && !(guard.drafts && crate::protected::in_drafts(rel))
+            });
+        own || data.into_iter().flatten().any(|data| {
+            (path.reaches(data, work_dir)
+                && (inside.is_none() || super::inside(data, work_dir).is_none()))
+                || (removes && path.holds(data, work_dir))
+        })
+    })
+}
+
 /// Words that start the name of an MCP tool that only reads (`list_issues`,
 /// `XcodeListWindows`): the first of these or [`CHANGE_WORDS`] in the name
 /// must be one of them.

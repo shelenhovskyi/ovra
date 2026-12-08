@@ -281,7 +281,7 @@ fn agents_branch(name: &str) -> bool {
 
 /// What the merge commit `heads.1` changes on `into` (at `heads.0`): its
 /// file names must be safe for a card; a protected file among them, or
-/// files the agent `resolved`, ask the person at every level but Bypass.
+/// files the agent `resolved`, ask the person below Auto.
 async fn checked(
     core: &Core,
     caller: &ToolCaller,
@@ -305,7 +305,9 @@ async fn checked(
     let mut files = resolved.to_vec();
     files.extend(protected.iter().filter(|p| !resolved.contains(p)).cloned());
     // Files the agent wrote, or a protected one, reach the person's branch
-    // without review: those ask at every level but Bypass.
+    // without review: those ask below Auto. At Auto and Bypass the agent
+    // could run the same `git merge` itself, as in Claude Code alone
+    // (ADR 0032, amendment 2026-12-08).
     let ask = Ask {
         protected: !protected.is_empty(),
         always: !protected.is_empty() || !resolved.is_empty(),
@@ -318,7 +320,7 @@ async fn checked(
 struct Ask {
     /// It changes a protected file.
     protected: bool,
-    /// Asks at every level but Bypass.
+    /// Asks at every level below Auto.
     always: bool,
 }
 
@@ -337,7 +339,7 @@ async fn allowed(
         .map_err(|_| conflict("the session ended"))?;
     // On a remote machine the person is not at the folder: every merge asks.
     let asks = core.on_remote_machine()
-        || (ask.always && access != Some(AccessLevel::Bypass))
+        || (ask.always && !matches!(access, Some(AccessLevel::Auto | AccessLevel::Bypass)))
         || matches!(
             access,
             None | Some(AccessLevel::AskFirst | AccessLevel::EditFiles)

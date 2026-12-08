@@ -338,13 +338,15 @@ async fn from_auto_up_the_task_s_own_branch_goes_out_unasked() {
         AuditEvent::ToolDecided { tool, allowed: true, by: crate::protocol::audit::DecidedBy::Policy { rule }, .. }
             if tool == "Push" && rule == super::OWN_BRANCH_RULE
     )));
-    // main, another branch and a pull request's still ask.
-    let (request, shared) = answered(&f, Some("main"), "deny").await;
+    // At Auto main, another branch of the repository, goes out unasked
+    // too, as Claude Code's auto mode pushes them.
+    let up = json!({"method": "agents.set_access",
+        "params": {"session": "s2", "level": "auto"}});
+    ok(&f.core, up).await;
+    // A branch named as a deploy target still asks.
+    let (request, deploy) = answered(&f, Some("production"), "deny").await;
     assert!(plan(&request).protected_branch);
-    assert!(shared.is_err());
-    let (request, other) = answered(&f, Some("fix-login"), "deny").await;
-    assert!(!plan(&request).own_branch);
-    assert!(other.is_err());
+    assert!(deploy.is_err());
     // And a project's ask rule wins over the level.
     let ask = json!({"method": "policy.set", "params": {"project": "p1",
         "policy": {"rules": [{"tool": "Push", "match": "origin ovra/*", "action": "ask"}]}}});
@@ -355,6 +357,18 @@ async fn from_auto_up_the_task_s_own_branch_goes_out_unasked() {
     f.wt.put(dir(), "d.rs", "four\n");
     let (request, _) = answered(&f, None, "deny").await;
     assert_eq!(request.title.as_deref(), Some("Push to origin/ovra/t1/w"));
+    // main, which no rule names, goes out at Auto.
+    f.wt.put(dir(), "c.rs", "m\n");
+    let worker = caller(ToolRole::Worker);
+    let pushed = f.core.push_work(&worker, args(Some("main"))).await;
+    assert!(pushed.is_ok(), "{pushed:?}");
+    let range = crate::protocol::audit::AuditRange::default();
+    let events = f.audit.list(&ProjectId("p1".into()), range, 100);
+    assert!(events.unwrap_or_default().iter().any(|e| matches!(
+        &e.event,
+        AuditEvent::ToolDecided { tool, allowed: true, by: crate::protocol::audit::DecidedBy::Policy { rule }, .. }
+            if tool == "Push" && rule == super::AUTO_BRANCH_RULE
+    )));
 }
 
 #[tokio::test]
