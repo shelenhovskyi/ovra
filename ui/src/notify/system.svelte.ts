@@ -1,13 +1,12 @@
 // System notifications: the app's own where it has them (macOS: the system
 // asks the person once, a task's newer notification replaces its older one,
-// a single request offers Allow once and Deny), else the page's standard
+// a single request or question carries its buttons and a Reply field), else the page's standard
 // `Notification` (the desktop app provides one through its notification
 // plugin elsewhere). Settings > General turns them off; they are on by
 // default.
 
 import { ARM_MS } from "../approvals/queue.svelte";
-import type { Decision } from "../lib/protocol";
-import type { AppNotices, NoticePermission, NoticePressed, Transport } from "../lib/transport";
+import type { AppNotices, NoticeButton, NoticePermission, NoticePressed, Transport } from "../lib/transport";
 
 export type Permission = NoticePermission;
 
@@ -15,8 +14,18 @@ export type Permission = NoticePermission;
 export type More = {
   /** Notifications of one thread are grouped: the task's lead session. */
   thread?: string;
-  /** The one request it is about: Allow once and Deny answer it with `answer`. */
-  ask?: { id: string; answer: (decision: Decision) => void };
+  /** The one request or question it is about: a press on a button or a reply answers it with `answer`. */
+  ask?: NoticeAsk;
+};
+
+/** A press on the button at a place, or words typed in the Reply field. */
+export type NoticeAnswer = { button: number } | { text: string };
+
+export type NoticeAsk = {
+  id: string;
+  buttons: NoticeButton[];
+  reply?: boolean;
+  answer: (answer: NoticeAnswer) => void;
 };
 
 export interface SystemNotifications {
@@ -189,7 +198,9 @@ export class AppSystemNotifications implements SystemNotifications {
       body,
       ...(more?.thread ? { thread: more.thread } : {}),
     };
-    void this.notices.show(more?.ask ? { ...notice, ask: more.ask.id } : notice).catch(() => {
+    const ask = more?.ask;
+    const answers = ask ? { ask: ask.id, buttons: ask.buttons, ...(ask.reply ? { reply: true } : {}) } : {};
+    void this.notices.show({ ...notice, ...answers }).catch(() => {
       // Read again: a refusal usually means the person turned them off.
       void this.refresh();
     });
@@ -216,18 +227,24 @@ export class AppSystemNotifications implements SystemNotifications {
     );
   }
 
-  private pressed({ tag, ask, action }: NoticePressed): void {
-    const shown = this.shown.get(tag);
+  private pressed(pressed: NoticePressed): void {
+    const shown = this.shown.get(pressed.tag);
     if (!shown) return;
-    if (action === "open") {
+    if (pressed.action === "open") {
       shown.onClick();
       return;
     }
     // Only the request this notification offered to answer, never another.
-    if (ask === null || shown.ask?.id !== ask) return;
+    const ask = shown.ask;
+    if (pressed.ask === null || ask?.id !== pressed.ask) return;
     // A press meant for what this notification said a moment ago lands on nothing.
     if (Date.now() - shown.at < ARM_MS) return;
-    shown.ask.answer(action);
+    if (pressed.action === "reply") {
+      if (ask.reply && pressed.text.trim() !== "") ask.answer({ text: pressed.text.trim() });
+      return;
+    }
+    if (Number.isInteger(pressed.button) && pressed.button >= 0 && pressed.button < ask.buttons.length)
+      ask.answer({ button: pressed.button });
   }
 }
 

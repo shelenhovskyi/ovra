@@ -9,28 +9,32 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 
 use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2::runtime::{Bool, NSObject, NSObjectProtocol, ProtocolObject};
+use objc2::runtime::{AnyObject, Bool, NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{AnyThread, define_class, msg_send};
 use objc2_foundation::{NSArray, NSBundle, NSError, NSSet, NSString};
 use objc2_user_notifications::{
     UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent, UNNotification,
     UNNotificationAction, UNNotificationActionOptions, UNNotificationCategory,
     UNNotificationCategoryOptions, UNNotificationPresentationOptions, UNNotificationRequest,
-    UNNotificationResponse, UNNotificationSettings, UNNotificationSound, UNUserNotificationCenter,
+    UNNotificationResponse, UNNotificationSettings, UNNotificationSound,
+    UNTextInputNotificationAction, UNTextInputNotificationResponse, UNUserNotificationCenter,
     UNUserNotificationCenterDelegate,
 };
 use tauri::{AppHandle, Runtime};
 use tokio::sync::oneshot;
 
-use super::{ALLOW_ID, DENY_ID, Notice, NoticeCall, Pressed};
-
-/// The category of a notification about one request: it carries the two buttons.
-const ASK_CATEGORY: &str = "ovra.ask";
+use super::{BUTTON_ID, Button, Notice, NoticeCall, Pressed, REPLY_ID};
 
 /// Who hears a press: set once, at launch.
 static PRESSED: OnceLock<Box<dyn Fn(Pressed) + Send + Sync>> = OnceLock::new();
 /// The system identifier each tag is shown under now, so a newer one takes its place.
 static SHOWN: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+/// A registered category: its identifier, its buttons and whether it offers Reply.
+type Category = (String, Vec<Button>, bool);
+/// The categories registered so far: one per set of buttons.
+static CATEGORIES: OnceLock<Mutex<Vec<Category>>> = OnceLock::new();
+/// A run of the app registers only a few sets of buttons; past this many the oldest go.
+const MAX_CATEGORIES: usize = 32;
 
 fn shown() -> std::sync::MutexGuard<'static, HashMap<String, String>> {
     SHOWN
@@ -82,8 +86,12 @@ define_class!(
         ) {
             let identifier = response.notification().request().identifier().to_string();
             let action = response.actionIdentifier().to_string();
+            let any: &AnyObject = response;
+            let text = any
+                .downcast_ref::<UNTextInputNotificationResponse>()
+                .map(|r| r.userText().to_string());
             if let (Some(pressed), Some(hear)) =
-                (super::pressed(&identifier, &action), PRESSED.get())
+                (super::pressed(&identifier, &action, text), PRESSED.get())
             {
                 hear(pressed);
             }
@@ -100,8 +108,8 @@ impl Delegate {
     }
 }
 
-/// Registers the buttons and who hears presses; takes back what an earlier
-/// run left in Notification Center, since its requests are gone.
+/// Registers who hears presses; takes back what an earlier run left in
+/// Notification Center, since its requests are gone.
 pub(super) fn setup<R: Runtime>(app: AppHandle<R>) {
     let Some(center) = center() else {
         return;
@@ -111,26 +119,78 @@ pub(super) fn setup<R: Runtime>(app: AppHandle<R>) {
     center.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
     // The center holds its delegate weakly: this one lives as long as the app.
     std::mem::forget(delegate);
+    center.setNotificationCategories(&NSSet::new());
+    center.removeAllDeliveredNotifications();
+}
 
-    let allow = UNNotificationAction::actionWithIdentifier_title_options(
-        &NSString::from_str(ALLOW_ID),
-        &NSString::from_str("Allow once"),
-        // Not from a locked screen.
-        UNNotificationActionOptions::AuthenticationRequired,
-    );
-    let deny = UNNotificationAction::actionWithIdentifier_title_options(
-        &NSString::from_str(DENY_ID),
-        &NSString::from_str("Deny"),
-        UNNotificationActionOptions::Destructive,
-    );
-    let category = UNNotificationCategory::categoryWithIdentifier_actions_intentIdentifiers_options(
-        &NSString::from_str(ASK_CATEGORY),
-        &NSArray::from_retained_slice(&[allow, deny]),
+/// Registers the category of `notice`'s buttons if it is new; the answer
+/// comes once the system has it, so the notification shows them.
+/// `None` when it has no buttons.
+fn register(center: &UNUserNotificationCenter, notice: &Notice) -> Option<oneshot::Receiver<()>> {
+    let id = notice.category()?;
+    {
+        let mut all = CATEGORIES
+            .get_or_init(Mutex::default)
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if !all.iter().any(|(known, _, _)| *known == id) {
+            if all.len() >= MAX_CATEGORIES {
+                all.remove(0);
+            }
+            all.push((id, notice.buttons.clone(), notice.reply));
+            // Set under the lock: an older, smaller set never lands after a newer one.
+            let set: Vec<_> = all
+                .iter()
+                .map(|(id, buttons, reply)| category(id, buttons, *reply))
+                .collect();
+            center.setNotificationCategories(&NSSet::from_retained_slice(&set));
+        }
+    }
+    // Setting them is not waited for by itself: reading them back is. Read
+    // back for a known one too, in case its setting is still on its way.
+    let (send, got) = oneshot::channel();
+    let send = once(send);
+    let done = RcBlock::new(move |_: std::ptr::NonNull<NSSet<UNNotificationCategory>>| send(()));
+    center.getNotificationCategoriesWithCompletionHandler(&done);
+    Some(got)
+}
+
+/// The system's category for these buttons: `ovra.button.<n>` each, then Reply.
+fn category(id: &str, buttons: &[Button], reply: bool) -> Retained<UNNotificationCategory> {
+    let mut actions: Vec<Retained<UNNotificationAction>> = buttons
+        .iter()
+        .enumerate()
+        .map(|(n, button)| {
+            let options = if button.destructive {
+                UNNotificationActionOptions::Destructive
+            } else {
+                // Not from a locked screen.
+                UNNotificationActionOptions::AuthenticationRequired
+            };
+            UNNotificationAction::actionWithIdentifier_title_options(
+                &NSString::from_str(&format!("{BUTTON_ID}{n}")),
+                &NSString::from_str(&button.label),
+                options,
+            )
+        })
+        .collect();
+    if reply {
+        let field =
+            UNTextInputNotificationAction::actionWithIdentifier_title_options_textInputButtonTitle_textInputPlaceholder(
+                &NSString::from_str(REPLY_ID),
+                &NSString::from_str("Reply"),
+                UNNotificationActionOptions::AuthenticationRequired,
+                &NSString::from_str("Send"),
+                &NSString::from_str("Your answer"),
+            );
+        actions.push(Retained::into_super(field));
+    }
+    UNNotificationCategory::categoryWithIdentifier_actions_intentIdentifiers_options(
+        &NSString::from_str(id),
+        &NSArray::from_retained_slice(&actions),
         &NSArray::new(),
         UNNotificationCategoryOptions::empty(),
-    );
-    center.setNotificationCategories(&NSSet::from_retained_slice(&[category]));
-    center.removeAllDeliveredNotifications();
+    )
 }
 
 // The framework's objects never cross an `await`: each step starts the call
@@ -156,6 +216,9 @@ pub(super) async fn run(call: NoticeCall) -> Result<Option<&'static str>, String
             let notice = notice
                 .checked()
                 .ok_or_else(|| "Ovra could not show that notification.".to_owned())?;
+            if let Some(registered) = center().and_then(|c| register(&c, &notice)) {
+                let _ = registered.await;
+            }
             let Some(got) = show(&notice) else {
                 return Ok(None);
             };
@@ -245,8 +308,8 @@ fn show(notice: &Notice) -> Option<oneshot::Receiver<Option<String>>> {
     if let Some(thread) = &notice.thread {
         content.setThreadIdentifier(&NSString::from_str(thread));
     }
-    if notice.ask.is_some() {
-        content.setCategoryIdentifier(&NSString::from_str(ASK_CATEGORY));
+    if let Some(category) = notice.category() {
+        content.setCategoryIdentifier(&NSString::from_str(&category));
     }
     let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
         &NSString::from_str(&identifier),

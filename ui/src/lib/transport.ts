@@ -197,12 +197,23 @@ export type AppNotice = {
   body: string;
   /** Notifications of one thread are grouped: one per task. */
   thread?: string;
-  /** The one request for approval it is about: it then offers Allow once and Deny. */
+  /** The one request or question it is about: `buttons` and `reply` answer it. */
   ask?: string;
+  /** In order; a press names its place. At most four. */
+  buttons?: NoticeButton[];
+  /** Offers a Reply field. */
+  reply?: boolean;
 };
 
+/** A notification's button; `destructive` says no (Deny). */
+export type NoticeButton = { label: string; destructive?: boolean };
+
 /** What the person pressed on a notification: the notification itself, or one of its buttons. */
-export type NoticePressed = { tag: string; ask: string | null; action: "open" | "allow" | "deny" };
+export type NoticePressed = { tag: string; ask: string | null } & (
+  | { action: "open" }
+  | { action: "button"; button: number }
+  | { action: "reply"; text: string }
+);
 
 export interface AppNotices {
   permission(): Promise<NoticePermission>;

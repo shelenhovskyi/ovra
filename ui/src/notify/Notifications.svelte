@@ -14,9 +14,11 @@
 import { tick, untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
+import { taskBoards } from "../board/boards.svelte";
+import { sessionBrowsers } from "../browser/browser.svelte";
 import { registerCommand } from "../keys/commands";
 import { announce, spoke } from "../kit/announce.svelte";
-import type { Decision, PermissionId, SessionId } from "../lib/protocol";
+import type { PermissionId, SessionId } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
 import { intoProjectOf } from "../needs/project";
 import { toolKey, waitingTasks } from "../needs/queue";
@@ -24,9 +26,15 @@ import { showNeed } from "../needs/walk.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { APPROVALS_KEY, watchAgents } from "./agent-events";
-import { type NeedNotice, needNotices } from "./need-notices";
+import { type NeedNotice, type NoticeAnswers, needNotices } from "./need-notices";
 import { Notifier, overlaps, type Toast } from "./notifier.svelte";
-import { notifyPrefs, refreshPermission, type SystemNotifications, systemNotifications } from "./system.svelte";
+import {
+  type NoticeAnswer,
+  notifyPrefs,
+  refreshPermission,
+  type SystemNotifications,
+  systemNotifications,
+} from "./system.svelte";
 
 /** What a task's row says too: requests, done tasks and sessions, changes to review. Not errors. */
 function rowSays(toast: Toast): boolean {
@@ -96,11 +104,34 @@ function sayBlocked(system: SystemNotifications): void {
   );
 }
 
-/** As a card would: never within `ARM_MS` of the request's arrival. */
-function answerFromNotice(id: PermissionId, decision: Decision): void {
-  const arrived = approvals.arrived.get(id);
+// svelte-ignore state_referenced_locally
+const boards = taskBoards(transport);
+// svelte-ignore state_referenced_locally
+const browsers = sessionBrowsers(transport);
+
+/**
+ * A press on a notification's button or its Reply, as on the card: a
+ * request is never answered within `ARM_MS` of its arrival; a failed answer
+ * opens what it was about.
+ */
+function answerFromNotice(notice: NeedNotice, ask: NoticeAnswers, answer: NoticeAnswer): void {
+  const show = () => void showNeed(transport, workspace, notice.first);
+  if (ask.what === "question") {
+    const text = "text" in answer ? answer.text : ask.options[answer.button];
+    if (text) void boards.answer(ask.task, ask.entry.id, text).catch(show);
+    return;
+  }
+  if (!("button" in answer)) return;
+  const button = ask.buttons[answer.button];
+  if (button === undefined) return;
+  const allow = button.destructive !== true;
+  if (ask.what === "site") {
+    void browsers.answer(ask.site, allow).catch(show);
+    return;
+  }
+  const arrived = approvals.arrived.get(ask.request.id);
   if (arrived === undefined || Date.now() - arrived < ARM_MS) return;
-  void approvals.answer(id, decision);
+  void approvals.answer(ask.request.id, allow ? "allow" : "deny");
 }
 
 function send(notice: NeedNotice): void {
@@ -114,7 +145,16 @@ function send(notice: NeedNotice): void {
     () => void showNeed(transport, workspace, notice.first),
     {
       thread: notice.lead,
-      ...(ask ? { ask: { id: ask.id, answer: (decision) => answerFromNotice(ask.id, decision) } } : {}),
+      ...(ask
+        ? {
+            ask: {
+              id: ask.id,
+              buttons: ask.buttons,
+              reply: ask.reply,
+              answer: (answer: NoticeAnswer) => answerFromNotice(notice, ask, answer),
+            },
+          }
+        : {}),
     },
   );
 }

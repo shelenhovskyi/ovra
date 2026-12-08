@@ -52,7 +52,7 @@ describe("the app's notifications", () => {
     const answer = vi.fn();
     system.show("Fix login", "Wants to run a command:\nls", "needs:s1", open, {
       thread: "s1",
-      ask: { id: "p1", answer },
+      ask: { id: "p1", buttons: [{ label: "Allow once" }, { label: "Deny", destructive: true }], answer },
     });
     expect(fake.shown).toEqual([
       {
@@ -61,24 +61,28 @@ describe("the app's notifications", () => {
         body: "Wants to run a command:\nls",
         thread: "s1",
         ask: "p1",
+        buttons: [{ label: "Allow once" }, { label: "Deny", destructive: true }],
       },
     ]);
     // Within a moment of showing, a press was meant for what it said before.
-    fake.press({ tag: "needs:s1", ask: "p1", action: "allow" });
+    fake.press({ tag: "needs:s1", ask: "p1", action: "button", button: 0 });
     expect(answer).not.toHaveBeenCalled();
     vi.setSystemTime(Date.now() + 1000);
-    // A press on an older notification never answers a newer request.
-    fake.press({ tag: "needs:s1", ask: "p0", action: "allow" });
-    fake.press({ tag: "needs:s1", ask: null, action: "deny" });
+    // A press on an older notification never answers a newer request; nor a
+    // button it never had, nor a reply it never offered.
+    fake.press({ tag: "needs:s1", ask: "p0", action: "button", button: 0 });
+    fake.press({ tag: "needs:s1", ask: null, action: "button", button: 1 });
+    fake.press({ tag: "needs:s1", ask: "p1", action: "button", button: 2 });
+    fake.press({ tag: "needs:s1", ask: "p1", action: "reply", text: "yes" });
     expect(answer).not.toHaveBeenCalled();
-    fake.press({ tag: "needs:s1", ask: "p1", action: "deny" });
-    expect(answer).toHaveBeenCalledExactlyOnceWith("deny");
+    fake.press({ tag: "needs:s1", ask: "p1", action: "button", button: 1 });
+    expect(answer).toHaveBeenCalledExactlyOnceWith({ button: 1 });
     fake.press({ tag: "needs:s1", ask: "p1", action: "open" });
     expect(open).toHaveBeenCalledOnce();
     system.close("needs:s1");
     expect(fake.closed).toEqual(["needs:s1"]);
     // Taken back: a late press does nothing.
-    fake.press({ tag: "needs:s1", ask: "p1", action: "allow" });
+    fake.press({ tag: "needs:s1", ask: "p1", action: "button", button: 0 });
     expect(answer).toHaveBeenCalledOnce();
     vi.useRealTimers();
   });
