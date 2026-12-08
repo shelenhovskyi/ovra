@@ -54,15 +54,23 @@ const change = $derived(target.staged ? file?.staged : file?.unstaged);
 /** Without staging in the panel, the diff is the changes since the last commit: no staging words. */
 const staging = $derived(model?.state.kind === "ready" && showsStaging(model.state.status, model.choosing));
 const hunks = $derived(shown?.data?.hunks ?? []);
-/** Why hunks cannot be staged one by one, or null when they can. */
-const noHunks = $derived.by(() => {
+/** Hunks cannot be staged one by one: the whole file goes at once. */
+const wholeFile = $derived.by(() => {
   const data = shown?.data;
-  if (!data || data.binary || hunks.length === 0) return null;
-  if (data.truncated) return "This diff is too long to stage by hunk: stage the whole file from the Git panel.";
-  if (change === "untracked") return "This file is new: stage the whole file from the Git panel.";
-  if (change !== "modified") return "Hunks of an added, deleted or renamed file go with the whole file.";
-  return null;
+  if (!data || data.binary || hunks.length === 0) return false;
+  return data.truncated || change !== "modified";
 });
+/**
+ * Why, said only where it is not plain: a new file's row already stages it whole, and without
+ * staging in the panel there is nothing to stage by hunk.
+ */
+const noHunks = $derived(
+  wholeFile && staging && shown?.data?.truncated
+    ? "This diff is too long to stage by hunk: stage the whole file from the Git panel."
+    : wholeFile && staging && change !== "untracked"
+      ? "Hunks of an added, deleted or renamed file go with the whole file."
+      : null,
+);
 /** Hunks rendered: all whose first line is within `shownLines`. */
 const visible = $derived.by(() => {
   const out: Hunk[] = [];
@@ -480,7 +488,7 @@ const range = (hunk: Hunk) =>
             <h3 title={`@@ -${hunk.old_start},${hunk.old_lines} +${hunk.new_start},${hunk.new_lines} @@`}>
               {sentence(range(hunk))}{#if hunk.header}{" "}<code>{hunk.header}</code>{/if}
             </h3>
-            {#if !noHunks}
+            {#if !wholeFile}
               <button
                 class="btn sm"
                 type="button"

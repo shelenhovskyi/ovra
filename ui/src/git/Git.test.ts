@@ -634,7 +634,8 @@ it("shows a diff with hunk staging and reloads it on fs.git_changed", async () =
   click("[data-testid=git-changes] [data-path='new.md']");
   await settle();
   expect($("[data-hunk-action]")).toBeNull();
-  expect(text("[data-testid=git-diff-no-hunks]")).toMatch(/is new/);
+  // A new file's row stages it whole: the diff sends the person nowhere.
+  expect($("[data-testid=git-diff-no-hunks]")).toBeNull();
   // The diff is the selected tab, and its row says it is shown.
   expect(text("[role=tab][aria-selected=true]")).toBe("new.md diff");
   expect($("[data-path='new.md']")?.getAttribute("aria-current")).toBe("true");
