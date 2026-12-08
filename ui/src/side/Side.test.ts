@@ -472,6 +472,8 @@ it("lists a task's parts on the Parts tab, the one that waits first, and opens o
   fold?.click();
   flushSync();
   expect(names()).toEqual(["tests", "lexer", "reader"]);
+  // The finished one sits in the quiet list under the fold, the working ones do not.
+  expect([...target.querySelectorAll("ul.done .part-name")].map((n) => n.textContent)).toEqual(["reader"]);
   // The header says All agents over the list; with one open, its name and how many others work now.
   const pick = () => target.querySelector<HTMLButtonElement>("[data-testid=agent-switch] [data-testid=part-pick]");
   expect(pick()?.textContent).toBe("All agents");

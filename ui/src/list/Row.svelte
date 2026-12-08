@@ -24,6 +24,7 @@ let {
   now,
   stop,
   under = false,
+  quiet = false,
   replies = 0,
   onopen,
   onmenu,
@@ -35,6 +36,8 @@ let {
   stop: SessionId | null;
   /** It follows the task drawn right above it: a step in. */
   under?: boolean;
+  /** It stands under an open "N done" fold: smaller, fainter, a little in. */
+  quiet?: boolean;
   /** Replies the person has not seen yet: a dot on the glyph's corner (`agents/unread.svelte.ts`). */
   replies?: number;
   onopen: (id: SessionId) => void;
@@ -73,6 +76,7 @@ $effect.pre(() => {
   class:warm
   class:ready={card.word === "ready-for-review"}
   class:under
+  class:quiet
   data-row={card.id}
   data-need-lead={card.needs ? card.id : undefined}
   aria-current={selected === card.id ? "page" : undefined}
@@ -193,6 +197,31 @@ $effect.pre(() => {
   .task.under {
     --lead: calc(var(--sp-3) + var(--glyph) + var(--sp-3));
     padding-left: var(--lead);
+  }
+  /* Under an open "N done" fold (owner, 2026-12-08): finished tasks read as
+     secondary, a little in from the fold's chevron, 13 px text, a smaller
+     glyph, a lower row (still a 28 px target) and the muted colour. */
+  .task.quiet {
+    --lead: calc(var(--sp-3) + var(--sp-2));
+    min-height: var(--ctl-sm);
+    padding-block: 2px;
+    padding-left: var(--lead);
+    color: var(--text-2);
+    font-size: var(--fs-ui-sm);
+    contain-intrinsic-block-size: auto var(--ctl-sm);
+  }
+  .quiet .title {
+    font: inherit;
+  }
+  .quiet > :global([data-status]) {
+    scale: 0.86;
+  }
+  .quiet[aria-current="page"] {
+    color: var(--text);
+  }
+  /* Folded to glyphs (List.svelte), every glyph keeps one column. */
+  :global(nav.rail) .task.quiet {
+    --lead: var(--sp-3);
   }
   /* Replies not seen yet: an accent dot on the glyph's top right corner, cut out of the row's ground, so the rail shows it too. */
   .new {

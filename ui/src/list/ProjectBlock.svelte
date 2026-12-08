@@ -323,7 +323,16 @@ $effect(() => {
           ></button
         >
         {#if doneOpen}
-          {#each done as card (card.id)}<Row {card} {selected} {now} {stop} replies={unread.replies(card.id)} {onopen} {onmenu} />{/each}
+          {#each done as card (card.id)}<Row
+              {card}
+              {selected}
+              {now}
+              {stop}
+              quiet
+              replies={unread.replies(card.id)}
+              {onopen}
+              {onmenu}
+            />{/each}
         {/if}
       {/if}
       <!-- No tasks: nothing under the Coordinator row says so; the empty list does. -->

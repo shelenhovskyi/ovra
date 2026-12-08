@@ -773,7 +773,7 @@ $effect(() => {
       <button type="button" class="btn quiet sm fold" aria-expanded={doneOpen} onclick={() => (doneOpen = !doneOpen)}
         ><Icon name={doneOpen ? "chevron" : "chevron-right"} small />{folded.done.length} done</button
       >
-      {#if doneOpen}<ul class="part-list" aria-label="Done agents">
+      {#if doneOpen}<ul class="part-list done" aria-label="Done agents">
           {#each folded.done as each (each)}{@render partRow(each)}{/each}
         </ul>{/if}
     {/if}
@@ -1236,6 +1236,25 @@ $effect(() => {
     flex: none;
     color: var(--text-2);
     font: var(--t-caption);
+  }
+  /* Under the open "N done" fold (owner, 2026-12-08): finished agents read as
+     secondary, a little in, smaller text and glyph, a lower row (still a 28 px
+     target), the muted colour. */
+  .part-list.done {
+    padding-left: var(--sp-3);
+  }
+  .done .part-row {
+    min-height: var(--ctl-sm);
+    padding-block: 2px;
+    color: var(--text-2);
+    font-size: var(--fs-ui-sm);
+  }
+  /* --text-2 holds 4.5:1 only off the hover fill. */
+  .done .part-row:hover {
+    color: var(--text);
+  }
+  .done .part-row > :global([data-status]) {
+    scale: 0.86;
   }
   .fold {
     align-self: flex-start;

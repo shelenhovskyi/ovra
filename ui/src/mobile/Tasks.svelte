@@ -47,9 +47,10 @@ const byProject = $derived(
 );
 </script>
 
-{#snippet row(task: PhoneTask)}
+{#snippet row(task: PhoneTask, quiet = false)}
   <a
     class="row"
+    class:quiet
     href={href({ screen: "task", session: task.lead })}
     data-needs={task.needs ?? undefined}
     aria-label="{task.title}, {WORD[task.word]}"
@@ -124,7 +125,7 @@ const byProject = $derived(
             >
           </li>
           {#if open}
-            {#each done as task (task.lead)}<li>{@render row(task)}</li>{/each}
+            {#each done as task (task.lead)}<li>{@render row(task, true)}</li>{/each}
           {/if}
         {/if}
       </ul>
@@ -208,6 +209,21 @@ const byProject = $derived(
   }
   .done[aria-expanded="false"] .mark {
     transform: rotate(-90deg);
+  }
+  /* Under an open "N done" fold (owner, 2026-12-08): secondary, as in the
+     window's list: a little in, smaller text and glyph, a lower row that is
+     still a 44 px touch target, the muted colour. */
+  .row.quiet {
+    min-height: 44px;
+    padding-block: var(--sp-1);
+    padding-left: var(--sp-6);
+    color: var(--text-2);
+  }
+  .row.quiet .title {
+    font: var(--t-small);
+  }
+  .quiet > :global([data-status]) {
+    scale: 0.86;
   }
   .row:active {
     background: var(--s3);

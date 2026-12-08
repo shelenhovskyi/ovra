@@ -305,6 +305,8 @@ it("folds finished tasks into one N done row that opens in place and is remember
     "Write the notes",
     "Rename the loader",
   ]);
+  // The rows under the fold are the quiet ones: secondary, the live task is not.
+  expect(text(".row.quiet .title")).toEqual(["Write the notes", "Rename the loader"]);
   expect(localStorage.getItem("ovra.list.done_open")).toBe('["p1"]');
 
   // The open task stays a row of its own while it is open; one finished task alone folds too.
