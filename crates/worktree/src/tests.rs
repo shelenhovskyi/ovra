@@ -1446,6 +1446,10 @@ async fn git_files_read_config_without_branch_tracking() {
     let root = &repo.root;
     let w = GitWorktrees::new();
     let config = || config_of(&w, root.clone());
+    git(
+        root,
+        &["config", "remote.origin.url", "https://example.com/r.git"],
+    );
     let before = config().await;
     git(root, &["config", "branch.ovra/t1/agent.remote", "origin"]);
     git(
@@ -1472,6 +1476,9 @@ async fn git_files_read_config_without_branch_tracking() {
     assert!(GitFiles::same(&before, &config().await));
     // A remote that is a path or URL runs that repository's hooks on a push.
     git(root, &["config", "branch.main.remote", "/tmp/evil.git"]);
+    assert!(!GitFiles::same(&before, &config().await));
+    // A bare name no remote has is a relative path (`target/`, ignored).
+    git(root, &["config", "branch.main.remote", "target"]);
     assert!(!GitFiles::same(&before, &config().await));
     git(root, &["config", "branch.main.remote", "origin"]);
     // Read as git reads it: a key on a branch's header line, or a line

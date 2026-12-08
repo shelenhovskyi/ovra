@@ -439,13 +439,22 @@ async fn list(core: &Core, project: &ProjectId) -> Result<Vec<ReviewItem>> {
     Ok(items)
 }
 
-/// Whether `entry`'s agent works as the person, at Auto or above: changed
+/// Whether `entry`'s agent works as the person, at Auto or above and never
+/// held by a sandbox (as its runs reported): changed
 /// git config or hooks alone are then nothing to review, as no sandbox
 /// kept that agent from them, and the repository's config is the
 /// person's and every task's. A task of nothing but those would wait in
 /// Needs you for no one.
 fn as_the_person(core: &Core, entry: &Entry) -> bool {
-    crate::agents::decides_at(core, &entry.session) >= Some(AccessLevel::Auto)
+    // Its runs as reported: one a sandbox held (before the person raised
+    // its level) keeps what it planted on show.
+    let unsandboxed = core
+        .sessions()
+        .find(&entry.session, |s| {
+            s.info().sandbox_reported && !s.sandboxed_once()
+        })
+        .unwrap_or(false);
+    unsandboxed && crate::agents::decides_at(core, &entry.session) >= Some(AccessLevel::Auto)
 }
 
 /// A changed file larger than this is answered with [`FileBody::TooLarge`],

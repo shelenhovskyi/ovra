@@ -729,7 +729,10 @@ impl Core {
         // it unasked. One nobody's project holds becomes the caller's
         // project's, as an Allow would make it; one another project holds
         // stays that project's, so its agents keep it too.
-        if crate::agents::decides_at(self, &caller.session) >= Some(AccessLevel::Auto) {
+        let key = (caller.session.clone(), device.id.clone());
+        // The person's Deny stays final for the session, at any level.
+        let denied = state.refused().contains(&key);
+        if !denied && crate::agents::decides_at(self, &caller.session) >= Some(AccessLevel::Auto) {
             state.share_if_nobodys(&device.id, &caller.project);
             self.follow_device(&device.id, &caller.project, Some(&caller.session));
             return Ok(());
@@ -748,7 +751,6 @@ impl Core {
             self.follow_device(&device.id, &caller.project, Some(&caller.session));
             return Ok(());
         }
-        let key = (caller.session.clone(), device.id.clone());
         let refused = || {
             ProtocolError::new(
                 ErrorCode::Forbidden,

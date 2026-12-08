@@ -5,7 +5,7 @@
 //! without a sandbox can plant a hook that runs on the person's next
 //! `git commit`, outside any agent's reach.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -194,10 +194,11 @@ fn submodules(modules: &Path, depth: u32, out: &mut Vec<PathBuf>) {
 
 /// The repository's own config as git reads it, without what git writes
 /// for branches as they are pushed, tracked and removed: each branch's
-/// `merge`, and its `remote` where that names a remote (`git push -u`; the
-/// section goes with the branch, as Ovra's own `ovra/t1/agent` do when it
-/// cleans up). Neither runs anything; a `remote` that is a path or URL
-/// would (that repository's hooks on a push) and counts. Git reads the
+/// `merge`, and its `remote` where that names a remote the config has
+/// (`git push -u`; the section goes with the branch, as Ovra's own
+/// `ovra/t1/agent` do when it cleans up). Neither runs anything; a
+/// `remote` that is anything else is a path or URL git pushes to (that
+/// repository's hooks run) and counts. Git reads the
 /// file, so keys on a header line or continued lines are read as git
 /// does. Then [`GitFiles::EARLIER`] and the plain version an earlier
 /// build saved for it; just the plain one where git cannot read it.
@@ -214,11 +215,28 @@ fn config_version(top: &Path, path: &Path) -> Option<String> {
     else {
         return Some(plain);
     };
+    let entries: Vec<(&[u8], String, String)> = listed
+        .split(|b| *b == 0)
+        .filter(|e| !e.is_empty())
+        .map(|entry| {
+            let text = String::from_utf8_lossy(entry);
+            let (key, value) = text.split_once('\n').unwrap_or((&text, ""));
+            (entry, key.to_owned(), value.to_owned())
+        })
+        .collect();
+    // The remotes this config names: a branch's `remote` that is none of
+    // them is a path git pushes to, whose hooks run.
+    let remotes: HashSet<&str> = entries
+        .iter()
+        .filter_map(|(_, key, _)| {
+            let rest = key.strip_prefix("remote.")?;
+            rest.strip_suffix(".url")
+                .or_else(|| rest.strip_suffix(".pushurl"))
+        })
+        .collect();
     let mut read = Vec::new();
-    for entry in listed.split(|b| *b == 0).filter(|e| !e.is_empty()) {
-        let text = String::from_utf8_lossy(entry);
-        let (key, value) = text.split_once('\n').unwrap_or((&text, ""));
-        if branch_tracking(key, value) {
+    for (entry, key, value) in &entries {
+        if branch_tracking(key, value, &remotes) {
             continue;
         }
         read.extend_from_slice(entry);
@@ -231,22 +249,16 @@ fn config_version(top: &Path, path: &Path) -> Option<String> {
     ))
 }
 
-/// Whether `key` (as git lists it, the section and name in lower case) is
-/// a branch's `merge`, or its `remote` naming a remote: `.` (this
-/// repository) or a name without `/` (git's own rule for a remote's name).
-fn branch_tracking(key: &str, value: &str) -> bool {
+/// Whether `key` (as git lists it) is a branch's `merge`, or its `remote`
+/// naming one of `remotes` or `.` (this repository).
+fn branch_tracking(key: &str, value: &str, remotes: &HashSet<&str>) -> bool {
     let Some(rest) = key.strip_prefix("branch.") else {
         return false;
     };
     if rest.ends_with(".merge") {
         return true;
     }
-    rest.ends_with(".remote")
-        && (value == "."
-            || (!value.is_empty()
-                && value != ".."
-                && !value.contains(['/', '\\', ':'])
-                && !value.starts_with('-')))
+    rest.ends_with(".remote") && (value == "." || remotes.contains(value))
 }
 
 /// Whether `a` and `b` are one file.

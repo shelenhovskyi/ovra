@@ -2806,6 +2806,41 @@ async fn at_auto_changed_git_files_alone_wait_for_nobody() {
     assert_eq!(items[0].git_changes.len(), 1);
 }
 
+/// A worker a sandbox held plants a hook; raised to Auto later, its item
+/// still shows what it planted.
+#[tokio::test]
+async fn a_sandboxed_agents_git_changes_show_after_a_raise_to_auto() {
+    let f = fx(say()).await;
+    *f.agent
+        .sandbox
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) =
+        Some(crate::protocol::agents::SandboxReport {
+            name: "fake".into(),
+            network: crate::protocol::agents::SandboxNetwork::Open,
+            gaps: Vec::new(),
+        });
+    let mut rx = f.core.subscribe();
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = f.core.spawn_agent(&boss, "w", "x", false).await;
+    assert!(worker.is_ok(), "{worker:?}");
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    f.wt.git_files
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(
+            PathBuf::from(ROOT),
+            git_files(None, &[(".git/hooks/pre-commit", "exec 1")]),
+        );
+    ok(
+        &f.core,
+        json!({"method": "agents.set_access", "params": {"session": "s1", "level": "auto"}}),
+    )
+    .await;
+    assert_eq!(reviews(&f.core).await.len(), 1);
+}
+
 #[test]
 fn a_git_file_read_in_part_matches_its_plain_version_saved_earlier() {
     use crate::services::GitFiles;

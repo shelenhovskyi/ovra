@@ -221,6 +221,9 @@ struct Session {
     /// The runtime said Claude's auto mode decides this run's calls
     /// (ADR 0032); until it does, Auto decides as Full access.
     auto_mode: bool,
+    /// A sandbox held one of its runs since Ovra started: what it changed
+    /// then counts as a sandboxed agent's (`review`), at any level since.
+    sandboxed_once: bool,
     /// Its new access level needs another launch (`relaunch`).
     relaunch: relaunch::Relaunch,
     /// The person's reactions it has not heard of yet (`reactions`).
@@ -345,6 +348,7 @@ impl Sessions {
                 cut: background::Cut::default(),
                 long_runs: Vec::new(),
                 auto_mode: false,
+                sandboxed_once: false,
                 relaunch: relaunch::Relaunch::default(),
                 reacted: reactions::Waiting::default(),
                 spec: None,
@@ -473,6 +477,7 @@ impl Sessions {
             cut: background::Cut::default(),
             long_runs: Vec::new(),
             auto_mode: false,
+            sandboxed_once: false,
             relaunch: relaunch::Relaunch::default(),
             reacted: reactions::Waiting::default(),
             spec: None,
@@ -929,6 +934,11 @@ impl SessionView<'_> {
     pub(crate) fn auto_mode(&self) -> bool {
         self.session.auto_mode
     }
+    /// Whether a sandbox held any of its runs (since Ovra started), or the
+    /// current one when it was restored with that report.
+    pub(crate) fn sandboxed_once(&self) -> bool {
+        self.session.sandboxed_once || self.session.info.sandbox.is_some()
+    }
     pub(crate) fn set_auto_mode(&mut self, on: bool) {
         self.session.auto_mode = on;
     }
@@ -965,6 +975,7 @@ impl SessionView<'_> {
     }
     /// Records how the current process runs; true if that changed.
     fn set_sandbox(&mut self, report: Option<SandboxReport>) -> bool {
+        self.session.sandboxed_once |= report.is_some();
         let info = &mut self.session.info;
         if info.sandbox_reported && info.sandbox == report {
             return false;
