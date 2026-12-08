@@ -212,8 +212,13 @@ pub(crate) fn checked_container(printed: &[u8], device: &DeviceId) -> Result<Pat
         "/Devices/{}/data/Containers/Data/Application/",
         device.as_str()
     );
+    // One app's own folder, never the folder of all apps' data.
+    let own = text
+        .split_once(&marker)
+        .map(|(_, rest)| rest.trim_end_matches('/'))
+        .is_some_and(|rest| !rest.is_empty() && !rest.contains('/') && rest != "." && rest != "..");
     if !path.is_absolute()
-        || !text.contains(&marker)
+        || !own
         || path
             .components()
             .any(|c| matches!(c, std::path::Component::ParentDir))
@@ -306,7 +311,7 @@ mod tests {
             .join("Devices")
             .join(device().as_str())
             .join("data/Containers/Data/Application/0F1E");
-        std::fs::create_dir_all(&ours).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::create_dir_all(ours.join("Documents")).unwrap_or_else(|e| panic!("{e}"));
         let printed = format!("{}\n", ours.display());
         assert_eq!(
             checked_container(printed.as_bytes(), &device()).ok(),
@@ -321,6 +326,10 @@ mod tests {
             format!("{}/../../x", ours.display()),
             "relative/data/Containers/Data/Application/x".to_owned(),
             ours.join("missing").display().to_string(),
+            ours.join("Documents").display().to_string(),
+            ours.parent()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default(),
         ] {
             assert!(
                 checked_container(printed.as_bytes(), &device()).is_err(),

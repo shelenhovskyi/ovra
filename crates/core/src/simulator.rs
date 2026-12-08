@@ -543,17 +543,15 @@ impl Core {
     ) -> Result<(), ProtocolError> {
         let found = agent_may(self, caller, true).await?;
         self.may_use(caller, &found, device).await?;
+        // A tap's `expect`, checked against what is under it.
+        let mut press = None;
         let input = match input {
             AgentInput::Text(text) => SimInput::Text { text },
             AgentInput::Key { key, times } => SimInput::Key { key, times },
             AgentInput::Home => SimInput::Home,
             AgentInput::Tap { x, y, expect } => {
                 let (x, y) = self.on_screen(caller, device, (x, y))?;
-                // What is under the point decides; where it cannot be read,
-                // the tap goes on as before.
-                if let Ok(label) = self.simulators().label_at(device, (x, y)).await {
-                    crate::destructive::check_press(&label, expect.as_deref())?;
-                }
+                press = Some(expect);
                 SimInput::Tap { x, y }
             }
             AgentInput::Swipe { from, to } => {
@@ -570,6 +568,13 @@ impl Core {
         input.check()?;
         let acting = self.simulator_state().acting(device);
         let _acting = acting.lock().await;
+        // Read right before the tap, under the device's lock; where the
+        // label cannot be read, the tap goes on as before.
+        if let (Some(expect), SimInput::Tap { x, y }) = (press, &input)
+            && let Ok(label) = self.simulators().label_at(device, (*x, *y)).await
+        {
+            crate::destructive::check_press(&label, expect.as_deref())?;
+        }
         self.simulators().input(device, &input).await
     }
 

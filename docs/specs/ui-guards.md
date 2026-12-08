@@ -39,7 +39,8 @@ as before, with or without `expect`.
 
 Where the label cannot be read (AXe fails, a stale ref), the press goes
 on as before: the step itself fails in most such cases. The check reads
-the screen right before the press, so a screen that changes in between
+the screen right before the press (on the simulator under the device's
+lock), so a screen that changes in between
 (an animation) can still slip through.
 
 ## 3. An app's data is copied before an agent's run
@@ -61,6 +62,11 @@ way. Requests: `simulator.saved {device}`, `simulator.restore {device,
 bundle, id}`.
 
 ## Not now
+
+- Other ways to press a control that deletes: `desktop_click`, Enter
+  through `browser_press_key` or `browser_type` with `submit`, Return
+  through `simulator_key` on an alert, `browser_eval`. A script's first
+  failed step still stops them (guard 1).
 
 - An agent tool to restore the copy: the person presses Restore.
 - Copies before taps in an app the agent did not launch (one the person

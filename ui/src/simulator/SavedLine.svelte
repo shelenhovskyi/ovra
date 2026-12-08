@@ -49,11 +49,12 @@ $effect(() => {
 const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 async function restore(copy: SavedAppData): Promise<void> {
+  const id = device;
   restoring = true;
   error = null;
   try {
-    await transport.call({ method: "simulator.restore", params: { device, bundle: copy.bundle, id: copy.id } });
-    read(device, () => true);
+    await transport.call({ method: "simulator.restore", params: { device: id, bundle: copy.bundle, id: copy.id } });
+    read(id, () => device === id);
   } catch (err) {
     error = err instanceof CoreError ? err.error.message : String(err);
   } finally {
