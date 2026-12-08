@@ -873,17 +873,20 @@ function onListKeydown(event: KeyboardEvent): void {
      hairlines between them (ArchiveField). */
   .window .body :global(.box) {
     gap: 0;
-    padding: 0 var(--sp-4);
+    padding: 0 var(--box-pad);
     font: var(--t-body);
     background: var(--s2);
-    border-radius: var(--r-md);
+    border-radius: var(--r-box);
     box-shadow: none;
   }
   .window .body :global(.box > *) {
     box-sizing: border-box;
-    min-height: 44px;
+    min-height: var(--box-row);
     margin: 0;
     padding: var(--sp-2) 0;
+  }
+  .window .body :global(.box .btn:not(.icon, .quiet)) {
+    min-width: var(--btn-min);
   }
   .window .body :global(.box > * + *) {
     border-top: 1px solid var(--separator);

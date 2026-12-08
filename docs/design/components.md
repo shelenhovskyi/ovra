@@ -75,12 +75,12 @@ Four styles, from `ui/src/kit/buttons.css`; no area styles a button of its
 own. Every clickable word is one of them: plain text is never a button, and a
 link is only for leaving Ovra (a web page, a file in another app).
 
-| Class         | Look                                                   | Use                                                |
-| ------------- | ------------------------------------------------------ | -------------------------------------------------- |
-| `btn primary` | `--accent` fill, `--accent-ink`, 600                   | the one next step of an area (Keep changes, Allow) |
-| `btn`         | `--s3` capsule with a `--separator` hairline, `--text` | other actions that must be found without hover     |
-| `btn quiet`   | transparent, `--text-2`; `--s3` on hover               | Cancel, Close, toolbar words, actions in rows      |
-| `btn danger`  | transparent, `--danger` words on the hairline          | Discard…, Delete…; filled only in a confirm sheet  |
+| Class         | Look                                           | Use                                                |
+| ------------- | ---------------------------------------------- | -------------------------------------------------- |
+| `btn primary` | `--accent` fill, `--accent-ink`, 500           | the one next step of an area (Keep changes, Allow) |
+| `btn`         | flat `--s3` fill (`--btn-edge`), `--text`, 400 | other actions that must be found without hover     |
+| `btn quiet`   | transparent, `--text-2`; `--s3` on hover       | Cancel, Close, toolbar words, actions in rows      |
+| `btn danger`  | transparent, `--danger` words on the hairline  | Discard…, Delete…; filled only in a confirm sheet  |
 
 - Height `--ctl` (34 px); `sm` is `--ctl-sm` (28 px) for rows and dense bars,
   `lg` is `--ctl-lg` (38 px) for sheets and the composer. `icon` makes an
@@ -311,7 +311,9 @@ Works in this folder, without a sandbox. Asks before risky steps.
   per section. Security warnings at the top of their pane, never folded.
 - Settings B (owner's pick, 2026-12-02): pages are islands of rows (`--s2`,
   `--r-md`, 44 px rows, a hairline between them): a short name, one short
-  line in `--text-2`, the switch or value at the end. A page that reports
+  line in `--text-2`, the switch or value at the end. Since 2026-12-08
+  (Obsidian proportions) the island is `--r-box`, its rows `--box-row` tall
+  and `--box-pad` in, and a button at a row's end at least `--btn-min` wide. A page that reports
   state (Setup check) opens with the answer ("Ovra is ready to work"), then
   one card for each thing to fix with its command and Copy, then notes, and
   every check that passed folded into one line. Red only for what stops

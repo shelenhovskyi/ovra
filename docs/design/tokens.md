@@ -21,6 +21,7 @@ names so every area uses the same pairs. A rule that sets only a size uses
 | `--t-title3`   | 17 / 24     | 600    | card titles ("Run npm test")                         |
 | `--t-title2`   | 20 / 28     | 600    | sheet and settings pane titles                       |
 | `--t-title1`   | 28 / 34     | 650    | start screen heading only                            |
+| `--t-side`     | 14 / 22     | 400    | an agent's conversation in the side (`--fs-side` 13) |
 
 - `body` line height is an exact `20px`, so rows land on the 4 px grid.
 - `letter-spacing: -0.01em` from 14 px, `-0.02em` from 17 px (WebKit's
@@ -125,8 +126,24 @@ same width: 768 px (48rem), about 110 characters of 15 px text a line.
 --r-lg: 12px;   /* islands, cards: approval, composer, toasts, menus */
 --r-xl: 16px;   /* palette, sheets */
 --r-pill: 999px; /* dots, meters, switches, count badges */
---r-control: 8px; /* buttons, fields, selects, tabs, segments, icon buttons */
+--r-control: 6px; /* buttons, fields, selects, tabs, segments, icon buttons */
 ```
+
+```css
+--btn-edge: transparent; /* a secondary button's hairline: none, the fill says button */
+--btn-weight: 400;       /* every button's label; a primary one is +100 */
+--r-box: var(--r-lg);    /* a group of Settings rows */
+--box-pad: var(--sp-5);  /* that group's inset */
+--box-row: 56px;         /* its rows' least height */
+--btn-min: 96px;         /* a button at a Settings row's end, so a column lines up */
+```
+
+Owner, 2026-12-08 ("Obsidian proportions", B; study and variants in
+/mnt/project-files/ovra/obsidian-proportions/): the calm of a quiet notes
+app's settings comes from flat buttons with small corners, rows with room
+round them and a column of equal buttons, not from bigger controls; heights
+and type stay. Fields and selects keep `--ctl-edge`: a field needs an edge
+to be found (3:1).
 
 Rule: inner radius = outer radius minus inset, never below 4. A card of 12
 with 4 px padding gets 8 px rows. Controls, icon-only buttons included, take

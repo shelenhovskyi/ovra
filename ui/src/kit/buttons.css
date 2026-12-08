@@ -1,7 +1,7 @@
 /* The four button styles (docs/design/components.md, "Buttons"). Every
    clickable word is one of these buttons; plain text is never a button.
 
-   class="btn"          secondary: grey button with a hairline
+   class="btn"          secondary: flat grey button (--btn-edge)
    class="btn primary"  one per area: accent fill
    class="btn quiet"    no fill until hover (Cancel, Close, toolbar words)
    class="btn danger"   red words on a hairline (Discard…, Delete…)
@@ -29,13 +29,13 @@
   padding: 0 var(--btn-pad);
   font: inherit;
   font-size: var(--fs-ui);
-  font-weight: 500;
+  font-weight: var(--btn-weight);
   line-height: 1;
   white-space: nowrap;
   text-decoration: none;
   color: var(--text);
   background: var(--s3);
-  border: 1px solid var(--separator);
+  border: 1px solid var(--btn-edge);
   border-radius: var(--r-control);
 }
 /* Hover fades the colour, only where motion is welcome: a theme or contrast
@@ -52,7 +52,7 @@
   background: var(--s4);
 }
 :is(.btn, #kit).primary {
-  font-weight: 600;
+  font-weight: calc(var(--btn-weight) + 100);
   color: var(--accent-ink);
   background: var(--accent);
   border-color: transparent;
@@ -72,6 +72,8 @@
 :is(.btn, #kit).danger {
   color: var(--danger);
   background: transparent;
+  /* With no fill, the hairline is what makes red words a button. */
+  border-color: var(--separator);
 }
 :is(.btn, #kit).danger:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--danger-soft);

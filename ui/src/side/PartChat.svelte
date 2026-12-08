@@ -89,12 +89,16 @@ $effect(() => {
     flex-direction: column;
     min-height: 0;
   }
+  /* A step smaller than the centre's conversation (--t-side): the interface
+     size inside it follows, so step rows stay a step under the text. */
   .log {
+    --fs-ui: var(--fs-side);
     display: flex;
     flex: 1;
     flex-direction: column;
     min-height: 0;
     overflow: auto;
+    font: var(--t-side);
   }
   .dock {
     display: flex;

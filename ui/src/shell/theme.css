@@ -201,6 +201,11 @@
   --t-title3: 600 1.0625rem / 1.5rem var(--font);
   --t-title2: 600 1.25rem / 1.75rem var(--font);
   --t-title1: 650 1.75rem / 2.125rem var(--font);
+  /* An agent's conversation in the side: a step under the centre's, as the
+     second thing on screen beside it (owner, 2026-12-08); its step rows and
+     labels take --fs-side. */
+  --t-side: 400 0.875rem / 1.375rem var(--font);
+  --fs-side: var(--fs-ui-sm);
   /* Font sizes for rules that set only a size: the interface text and the
      smaller secondary text. */
   --fs-ui: 0.875rem;
@@ -250,8 +255,20 @@
   --r-pill: 999px;
   /* Buttons, fields, selects, tabs and segments take --r-control; dots,
      meters, switches and count badges stay round (--r-pill). Cards, menus
-     and panels take --r-lg / --r-xl. */
-  --r-control: 8px;
+     and panels take --r-lg / --r-xl. Six, flat buttons with small corners,
+     as in calm notes apps (owner, 2026-12-08, "Obsidian proportions"). */
+  --r-control: 6px;
+  /* A secondary button's hairline (none: its fill says button) and every
+     button's label weight (a primary one is a step heavier). */
+  --btn-edge: transparent;
+  --btn-weight: 400;
+  /* Settings: a group of rows is an island (--r-box), its rows start
+     --box-pad in and are at least --box-row tall; a button at a row's end is
+     at least --btn-min wide, so a column of them lines up. */
+  --r-box: var(--r-lg);
+  --box-pad: var(--sp-5);
+  --box-row: 56px;
+  --btn-min: 96px;
   /* The older names, until every area uses the ones above. */
   --radius-xs: var(--r-xs);
   --radius-sm: var(--r-sm);
