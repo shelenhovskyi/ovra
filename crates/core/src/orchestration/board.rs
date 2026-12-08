@@ -89,6 +89,9 @@ pub(super) struct Board {
 struct FromReport {
     at: usize,
     questions: Vec<EntryId>,
+    /// The person's answers on the cards that went to the lead as their
+    /// words since the report: those messages settle nothing else.
+    by_card: usize,
 }
 
 /// What a caller is on the board.
@@ -642,14 +645,43 @@ fn answer_said(
                 crate::provenance::escaped(text)
             )
         });
+        // An answer on one card is not a reply to the lead's whole report:
+        // the report's other questions still wait ([`settle_from_report`]).
+        // Counted before the send, which may start the lead's turn at once.
+        let lead = asker == seat.task.coordinator;
+        if lead {
+            by_card(core, &seat.task.id, question, true);
+        }
         // The board's answer, held above, goes with these words.
-        let _ = agents::send(
+        let sent = agents::send(
             &core.agents_ctx(),
             asker,
             vec![(words, MessageFrom::Person)],
         );
+        if lead && sent.is_err() {
+            by_card(core, &seat.task.id, question, false);
+        }
     }
     Ok(entry)
+}
+
+/// Counts (`sent`) or takes back the person's answer to `question` on a
+/// card of the lead's report on `task`, sent to the lead as their words.
+fn by_card(core: &Core, task: &TaskId, question: &EntryId, sent: bool) {
+    let state = core.orchestration_state();
+    if let Some(r) = state
+        .lock()
+        .boards
+        .get_mut(task)
+        .and_then(|b| b.from_report.as_mut())
+    {
+        if sent {
+            r.questions.retain(|q| q != question);
+            r.by_card += 1;
+        } else {
+            r.by_card = r.by_card.saturating_sub(1);
+        }
+    }
 }
 
 /// Answers the person's open `question` on `task` with its option
@@ -2482,7 +2514,11 @@ pub(super) fn ask_from_report(core: &Core, lead: &SessionId) {
     }
     let state = core.orchestration_state();
     if let Some(board) = state.lock().boards.get_mut(&seat.task.id) {
-        board.from_report = Some(FromReport { at, questions });
+        board.from_report = Some(FromReport {
+            at,
+            questions,
+            by_card: 0,
+        });
     }
 }
 
@@ -2493,7 +2529,7 @@ pub(super) fn settle_from_report(core: &Core, lead: &SessionId) {
     let Ok(task) = tasks::of_coordinator(core, lead) else {
         return;
     };
-    let (at, questions) = {
+    let (at, questions, by_card) = {
         let state = core.orchestration_state();
         let state = state.lock();
         match state
@@ -2501,22 +2537,32 @@ pub(super) fn settle_from_report(core: &Core, lead: &SessionId) {
             .get(&task.id)
             .and_then(|b| b.from_report.clone())
         {
-            Some(FromReport { at, questions }) if !questions.is_empty() => (at, questions),
+            Some(FromReport {
+                at,
+                questions,
+                by_card,
+            }) if !questions.is_empty() => (at, questions, by_card),
             _ => return,
         }
     };
     let Ok(transcript) = core.sessions().find(lead, |s| s.transcript()) else {
         return;
     };
-    let replied = transcript.iter().skip(at).any(|m| {
-        matches!(
-            m,
-            AgentMessage::UserText {
-                from: MessageFrom::Person,
-                ..
-            }
-        )
-    });
+    // The person's own messages, past the words their answers on the cards sent.
+    let replied = transcript
+        .iter()
+        .skip(at)
+        .filter(|m| {
+            matches!(
+                m,
+                AgentMessage::UserText {
+                    from: MessageFrom::Person,
+                    ..
+                }
+            )
+        })
+        .count()
+        > by_card;
     if !replied {
         return;
     }

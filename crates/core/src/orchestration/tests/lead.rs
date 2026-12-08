@@ -1165,6 +1165,46 @@ async fn a_lead_s_report_that_needs_the_person_asks_on_the_board_until_they_repl
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_answer_on_one_card_leaves_the_report_s_other_questions_waiting() {
+    let (core, _) = core_with(vec![(
+        vec!["paywall"],
+        vec![
+            vec![Step::Say(
+                "Fixed.\n\n## Needs you\n- todo: Hand it to QA.\n- Commit it?\n\n## Status\ndone: fixed it",
+            )],
+            vec![Step::Say("Handed to QA.")],
+        ],
+    )])
+    .await;
+    let mut rx = core.subscribe();
+    let lead = start(&core, "Fix the paywall").await;
+    next_report(&mut rx).await;
+    let asked = crate::orchestration::board::open_questions(&core, &ProjectId("p1".into()));
+    assert_eq!(asked.len(), 2);
+    let first = asked.first().unwrap_or_else(|| panic!("no question"));
+    ok(
+        &core,
+        json!({"method": "board.answer", "params": {
+            "task": first.task.0, "question": first.id.0, "text": "Done"}}),
+    )
+    .await;
+    // The lead takes Done and ends its turn.
+    loop {
+        match Core::next_event(&mut rx).await {
+            Some(Event::Agents(AgentsEvent::Status {
+                session,
+                status: AgentStatus::Idle,
+                ..
+            })) if session == lead => break,
+            Some(_) => {}
+            None => panic!("core closed"),
+        }
+    }
+    // Done went to the lead as the person's words, yet the commit question was not answered.
+    assert_eq!(open_asks(&core), ["Commit it?"]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_task_still_working_after_the_check_in_hours_is_asked_about_once() {
     let (core, _) = core_with(vec![(
         vec!["Slow"],
