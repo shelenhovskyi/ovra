@@ -105,15 +105,20 @@ const others = $derived(nested.other.flatMap((id) => byId.get(id) ?? []));
  * 2026-12-06, variant A); the person opens it in place. While held, only the
  * ones folded before stay folded, so no row leaves under the pointer.
  */
+const doneOpen = $derived(doneRows.isOpen(project.id));
 let wasFolded: Set<SessionId> = new Set();
 const inDone = $derived.by(() => {
-  const ids = new Set(foldDone(others, openTask, held ? wasFolded : null, (id) => unread.replies(id) > 0));
+  // A done task opened from under the open fold stays there, highlighted
+  // (owner, 2026-12-08); opened from elsewhere while the fold is shut, it
+  // stands out as a row so the open task is always in sight.
+  const stays = openTask !== null && doneOpen && wasFolded.has(openTask);
+  const open = stays ? null : openTask;
+  const ids = new Set(foldDone(others, open, held ? wasFolded : null, (id) => unread.replies(id) > 0));
   wasFolded = ids;
   return ids;
 });
 const other = $derived(others.filter((c) => !inDone.has(c.id)));
 const done = $derived(others.filter((c) => inDone.has(c.id)));
-const doneOpen = $derived(doneRows.isOpen(project.id));
 /** The folded block's one glyph: its most urgent task's. */
 const top = $derived(urgent(all));
 

@@ -309,7 +309,17 @@ it("folds finished tasks into one N done row that opens in place and is remember
   expect(text(".row.quiet .title")).toEqual(["Write the notes", "Rename the loader"]);
   expect(localStorage.getItem("ovra.list.done_open")).toBe('["p1"]');
 
-  // The open task stays a row of its own while it is open; one finished task alone folds too.
+  // Opened from under the open fold, a done task stays there, highlighted.
+  target.querySelector<HTMLElement>('[data-row="s3"]')?.click();
+  await settle();
+  expect(workspace.selected).toBe("s3");
+  expect(line?.textContent?.trim()).toBe("2 done");
+  expect(text(".row.quiet .title")).toEqual(["Write the notes", "Rename the loader"]);
+  expect(target.querySelector('[data-row="s3"]')?.getAttribute("aria-current")).toBe("page");
+  workspace.selected = "coordinator";
+  await settle();
+
+  // Opened while the fold is shut, it is a row of its own while open; one finished task alone folds too.
   line?.click();
   workspace.selected = "s2";
   await settle();
