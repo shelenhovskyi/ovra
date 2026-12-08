@@ -191,6 +191,11 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<Opti
             warning: Some(w.clone()),
         }));
     }
+    // Lines its agent was told to combine still hold conflict markers.
+    let marked = behind::still_combining(core, entry).await?;
+    if !marked.is_empty() {
+        return Ok(Some(Held::Clash { files: marked }));
+    }
     let mut fingerprint = fingerprint;
     if let Some(behind) = item.behind.as_ref().filter(|b| !b.clashes.is_empty()) {
         // A file the project changed too: only a part whose Keep merges
@@ -202,8 +207,14 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<Opti
             return Ok(clash);
         }
         // A protected file never lands in a merged version (`behind`).
-        let merged =
-            behind::merge_for_keep(core, &entry.id, fingerprint.clone(), include_protected).await?;
+        let merged = behind::merge_for_keep(
+            core,
+            &entry.id,
+            fingerprint.clone(),
+            include_protected,
+            true,
+        )
+        .await?;
         if merged == fingerprint {
             return Ok(clash);
         }

@@ -54,6 +54,17 @@ task only says "3 parts wait for review" with a button to the first one.
      names the cause: "Not copied ... because you kept docs's different
      version first: NOTES.md", with "Use the copy's version" and "Keep
      mine". This is the only point where the person is asked.
+   - Amended 2026-12-08 (transcript review, item 2: "Use the copy's
+     version" replaced the person's own edit): when Ovra's own Keep
+     (`auto-keep.md`) or the lead's (`settle_review`) meets lines both
+     sides changed, nothing is left out. Ovra brings the project's
+     changes into the part's copy with git's conflict markers and tells
+     the part's agent (resumed if stopped) to combine both sides and ask
+     for review again. Keep is refused meanwhile, and any Keep waits
+     until those files hold no conflict markers. When the agent cannot be
+     resumed (no room for another agent), the item shows the clash and
+     the note goes with the person's next comment. A person's own Keep
+     still leaves those files out as above.
    - Not merged either: work already pushed (what came in would reach its
      pull request unseen), and protected files the person ticked (they
      land only as the person saw them).

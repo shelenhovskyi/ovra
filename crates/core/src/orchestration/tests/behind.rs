@@ -324,6 +324,46 @@ async fn parts_that_do_not_merge_leave_those_files_for_the_person_and_write_noth
     );
 }
 
+/// Ovra's or the lead's own Keep of a part whose lines clash with the
+/// project: no side is dropped for the person to pick later; the part's
+/// agent combines both (transcript review 2026-12-08, item 2).
+#[tokio::test]
+async fn an_agents_keep_of_clashing_lines_hands_them_to_the_parts_agent() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    worker(&f, &mut rx).await;
+    let dir = second_part(&f, &mut rx, "other b\n").await;
+    let first = item_of(&f, "s2").await;
+    ok(&f.core, approval(&f.core, &first.id.0, json!(null)).await).await;
+
+    let second = item_of(&f, "s3").await;
+    let refused = crate::orchestration::behind::merge_for_keep(
+        &f.core,
+        &second.id,
+        second.fingerprint.clone(),
+        false,
+        true,
+    )
+    .await;
+    let Err(e) = refused else {
+        panic!("kept {refused:?}")
+    };
+    insta::assert_snapshot!(e.message, @"b.rs changed on the same lines here and in the project; its agent combines both now and asks for review again");
+    let copy = f.wt.files(&dir);
+    assert!(
+        copy.get("b.rs").is_some_and(|b| b.contains("<<<<<<<")),
+        "{copy:?}"
+    );
+    assert_eq!(
+        f.wt.files(ROOT).get("b.rs").map(String::as_str),
+        Some("worker b\n")
+    );
+    let told = transcript(&f.core, "s3").await.into_iter().any(|m| {
+        matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra, .. } if text.contains("Combine both sides"))
+    });
+    assert!(told, "the part's agent hears to combine them");
+}
+
 #[tokio::test]
 async fn a_keep_refused_for_its_own_reasons_brings_nothing_in() {
     let f = fx(say()).await;
@@ -406,6 +446,7 @@ async fn a_write_to_the_part_after_its_merge_makes_keep_refuse() {
         &f.core,
         &second.id,
         second.fingerprint.clone(),
+        false,
         false,
     )
     .await

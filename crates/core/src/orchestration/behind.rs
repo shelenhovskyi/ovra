@@ -9,8 +9,8 @@ use super::review::{self, Entry};
 use super::{Result, conflict};
 use crate::Core;
 use crate::path::RelPath;
-use crate::protocol::agents::SessionMode;
-use crate::protocol::review::{Behind, ReviewId, ReviewItem, ReviewState};
+use crate::protocol::agents::{MessageFrom, SessionMode};
+use crate::protocol::review::{Behind, Held, ReviewId, ReviewItem, ReviewState};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::Delta;
 
@@ -29,12 +29,17 @@ impl Updates {
 
     /// Ovra's note to the agent; file names are anyone's words.
     pub(super) fn note(&self) -> String {
+        self.note_by("the person")
+    }
+
+    /// As [`Self::note`], naming who brought the changes in.
+    fn note_by(&self, who: &str) -> String {
         let count = match self.files.len() {
             1 => "1 file".to_owned(),
             n => format!("{n} files"),
         };
         let mut note = format!(
-            "Ovra: the person brought the project's latest changes into your worktree ({count}), so files may differ from what you last read; read them again before you change them."
+            "Ovra: {who} brought the project's latest changes into your worktree ({count}), so files may differ from what you last read; read them again before you change them."
         );
         if !self.conflicts.is_empty() {
             let list: Vec<&str> = self.conflicts.iter().map(String::as_str).collect();
@@ -126,12 +131,16 @@ fn pushed(entry: &Entry) -> bool {
 /// copy after the merge makes Keep refuse. When the parts do not merge
 /// (the same lines changed on both sides, a binary file, the direct
 /// agent's undecided files) nothing is written and Keep goes on as before:
-/// it leaves those files out for the person to choose.
+/// it leaves those files out for the person to choose. With
+/// `combine_by_agent` (Ovra's or the lead's own Keep) clashing lines go to
+/// the part's agent to combine instead ([`combine`]), and Keep is refused
+/// until it asks for review again.
 pub(super) async fn merge_for_keep(
     core: &Core,
     id: &ReviewId,
     reviewed: Option<String>,
     include_protected: bool,
+    combine_by_agent: bool,
 ) -> Result<Option<String>> {
     let entry = review::find(core, id)?;
     // Whatever Keep itself refuses, it refuses with its own words.
@@ -179,6 +188,18 @@ pub(super) async fn merge_for_keep(
             let entry = review::find(core, id)?;
             Ok(review::listed(core, &entry, Some(&merged)).await?.1)
         }
+        // The same lines changed on both sides, and no person is at Keep:
+        // the part's agent combines them, rather than the person later
+        // picking one side and losing the other (transcript review
+        // 2026-12-08, item 2).
+        Ok(Outcome {
+            written: false,
+            ref conflicts,
+            ..
+        }) if combine_by_agent && !conflicts.is_empty() => {
+            combine(core, id, &expected, conflicts).await?;
+            Ok(reviewed)
+        }
         // Nothing was written: Keep checks and copies as it always did.
         Ok(_) => Ok(reviewed),
         Err(e) => {
@@ -187,6 +208,82 @@ pub(super) async fn merge_for_keep(
         }
     }
 }
+
+/// What a part's agent hears when its files and the project's met.
+const COMBINE: &str = "Combine both sides in each of these files, keeping the project's changes and yours, remove the markers, check the result, then call `request_review` again; Ovra keeps it after that.";
+
+/// Brings the project's changes into the part's copy with git's conflict
+/// markers where both sides changed the same lines, and has its agent
+/// (resumed if it stopped: it is a part of the person's task) combine
+/// them. Answers the refusal Keep gives meanwhile; the item waits for the
+/// agent's next `request_review`, and Keep for files free of markers
+/// ([`still_combining`]). When the copy cannot be updated, answers `Ok`
+/// and Keep leaves those files out as before; when the agent cannot be
+/// told (no room for another agent), the item says so and the note goes
+/// with the person's next comment.
+async fn combine(core: &Core, id: &ReviewId, expected: &str, conflicts: &[String]) -> Result<()> {
+    let Ok(outcome) = update_checked(core, id, true, Some(&expected.to_owned())).await else {
+        return Ok(());
+    };
+    if !outcome.written {
+        return Ok(());
+    }
+    let entry = review::update(core, id, |e| {
+        e.requested = false;
+        e.combining = conflicts.to_vec();
+    })?;
+    let note = format!("{} {COMBINE}", entry.updates.note_by("Ovra"));
+    let told =
+        review::continue_session(core, &entry.session, vec![(note, MessageFrom::Ovra)]).await;
+    if let Err(e) = told {
+        let files = conflicts.to_vec();
+        review::update(core, id, |e| e.held = Some(Held::Clash { files }))?;
+        return Err(e);
+    }
+    review::update(core, id, |e| {
+        e.updates = Updates::default();
+        e.held = None;
+    })?;
+    Err(conflict(format!(
+        "{} changed on the same lines here and in the project; its agent combines both now and asks for review again",
+        conflicts.join(", ")
+    )))
+}
+
+/// Of the files `entry`'s agent was told to combine, those that still hold
+/// a conflict marker line in its copy; the list forgets the rest. A file
+/// too large to read counts as still marked.
+pub(super) async fn still_combining(core: &Core, entry: &Entry) -> Result<Vec<String>> {
+    if entry.combining.is_empty() {
+        return Ok(Vec::new());
+    }
+    let worktrees = core.worktrees();
+    let dir = entry.workspace.dir.clone();
+    let now = worktrees.look(dir.clone()).await?;
+    let mut marked = Vec::new();
+    for path in &entry.combining {
+        let file = worktrees
+            .read(dir.clone(), now.clone(), RelPath::parse(path)?, MARKER_READ)
+            .await?;
+        let held = file.is_some_and(|f| {
+            f.bytes.is_none_or(|b| {
+                b.split(|c| *c == b'\n')
+                    .any(|l| l.starts_with(b"<<<<<<<") || l.starts_with(b">>>>>>>"))
+            })
+        });
+        if held {
+            marked.push(path.clone());
+        }
+    }
+    if marked.len() != entry.combining.len() {
+        let left = marked.clone();
+        review::update(core, &entry.id, |e| e.combining = left)?;
+    }
+    Ok(marked)
+}
+
+/// The most of a combined file read for markers.
+const MARKER_READ: u64 = 4 << 20;
 
 /// Looks at the project's checkout once for all of `entries` that can be
 /// behind, and fills their items.

@@ -250,14 +250,14 @@ async fn words_from_the_phone_settle_nothing() {
 }
 
 #[tokio::test]
-async fn what_the_person_must_settle_stays_theirs() {
+async fn clashing_lines_go_to_the_parts_agent_not_the_person() {
     // Kept, a file the project changed too, in the same lines.
     let f = fx(say()).await;
     let copy = ready(&f).await;
     f.wt.put(&copy, "a.rs", "two\n");
     f.wt.put(ROOT, "a.rs", "mine\n");
     lead_hears(&f, "settle w", MessageFrom::Person).await;
-    insta::assert_snapshot!(refused(settle(&f, "s2", Settle::Keep).await), @"Forbidden: w: files it changed changed in the project too; the person settles that in Review");
+    insta::assert_snapshot!(refused(settle(&f, "s2", Settle::Keep).await), @"Conflict: a.rs changed on the same lines here and in the project; its agent combines both now and asks for review again");
     assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
 }
 

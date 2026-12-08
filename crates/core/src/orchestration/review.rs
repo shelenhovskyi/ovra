@@ -130,6 +130,11 @@ pub(super) struct Entry {
     /// `ReviewItem::held`: what Ovra's last look found (`auto_keep`).
     #[serde(default)]
     pub(super) held: Option<Held>,
+    /// Files its agent was told to combine with the project's version
+    /// (`behind::combine`): no Keep while one still holds a conflict
+    /// marker.
+    #[serde(default)]
+    pub(super) combining: Vec<String>,
     /// A worker's discarded work, for `review.undo_reject` within
     /// [`UNDO_DISCARD_MS`]: its copy is kept that long.
     #[serde(default)]
@@ -341,6 +346,7 @@ fn workspace_in(core: &Core, session: &SessionId, linked: Option<ProjectId>, wor
         manual: false,
         asked_to_check: false,
         held: None,
+        combining: Vec::new(),
         unreject: None,
     });
     orchestration.save(&state);
@@ -1482,6 +1488,13 @@ pub(super) async fn keep(
     // now, only once Keep's own checks that write nothing passed.
     check_open(&entry)?;
     no_merge_waits(&entry)?;
+    let marked = super::behind::still_combining(core, &entry).await?;
+    if !marked.is_empty() {
+        return Err(conflict(format!(
+            "these files still hold conflict markers; its agent combines them first: {}",
+            marked.join(", ")
+        )));
+    }
     super::after::may_keep(core, &entry.session)?;
     // The check before Keep reads these changes (ADR 0033).
     if super::checker::running(&core.orchestration_state().lock(), id) {
@@ -1502,7 +1515,8 @@ pub(super) async fn keep(
         .or_else(|| wants.as_ref().map(|w| w.commit.clone()))
         .or_else(|| after_keep_commit(core, &entry));
     let push_after = commit.is_some() && wants.is_some_and(|w| w.push);
-    let reviewed = super::behind::merge_for_keep(core, id, fingerprint, include_protected).await?;
+    let reviewed =
+        super::behind::merge_for_keep(core, id, fingerprint, include_protected, false).await?;
     let choice = Approval {
         commit,
         reviewed,
@@ -2825,6 +2839,7 @@ fn open_after(core: &Core, decided: &Entry) -> Entry {
         manual: decided.manual || decided.state == ReviewState::Rejected,
         asked_to_check: false,
         held: None,
+        combining: Vec::new(),
         unreject: None,
         ..decided.clone()
     };

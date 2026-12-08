@@ -431,7 +431,8 @@ async fn merged(
         return Ok(Ok(look.fingerprint));
     }
     // A protected file never lands in a merged version (`behind`).
-    let merged = behind::merge_for_keep(core, id, look.fingerprint.clone(), look.protected).await?;
+    let merged =
+        behind::merge_for_keep(core, id, look.fingerprint.clone(), look.protected, true).await?;
     if merged == look.fingerprint {
         return Ok(Err(CLASH));
     }

@@ -139,18 +139,11 @@ async fn how_much_the_coordinator_decides_goes_over_the_setting() {
 
 #[tokio::test]
 async fn what_needs_the_persons_eyes_waits_for_them() {
-    // A protected file; a file the person changed too; a weakened test.
-    // The bar names what held it.
-    let cases: [(&[(&str, &str)], Held); 3] = [
+    // A protected file; a weakened test. The bar names what held it.
+    let cases: [(&[(&str, &str)], Held); 2] = [
         (
             &[("b.rs", "new\n"), (".claude/settings.json", "{}\n")],
             Held::Protected,
-        ),
-        (
-            &[("a.rs", "two\n")],
-            Held::Clash {
-                files: vec!["a.rs".into()],
-            },
         ),
         (
             &[("tests/a_test.rs", "#[ignore]\n#[test]\nfn a() {}\n")],
@@ -186,6 +179,92 @@ async fn what_needs_the_persons_eyes_waits_for_them() {
         set_auto_keep(&f.core, false).await;
         assert!(auto_keep_entries_hold_nothing(&f.core));
     }
+}
+
+/// A part whose lines clash with the person's own edit: its agent combines
+/// both, nothing is left for the person to pick (transcript review
+/// 2026-12-08, item 2). Kept only once the files hold no markers.
+#[tokio::test]
+async fn a_parts_clashing_lines_go_to_its_agent_not_the_person() {
+    let f = fx(say()).await;
+    set_auto_keep(&f.core, true).await;
+    let copy = worker(&f, &[("a.rs", "two\n")]).await;
+    f.wt.put(ROOT, "a.rs", "mine\n");
+    let mut rx = f.core.subscribe();
+    ask_for_review(&f).await;
+    auto_keep::run(&f.core, &sid("s2")).await;
+    let item = first(&f.core).await;
+    assert_eq!(item.state, ReviewState::Open);
+    assert_eq!(item.held, None);
+    assert!(
+        f.wt.files(&copy)
+            .get("a.rs")
+            .is_some_and(|a| a.contains("<<<<<<<"))
+    );
+    let told = transcript(&f.core, "s2").await.into_iter().any(|m| {
+        matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra, .. } if text.contains("Combine both sides"))
+    });
+    assert!(told);
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+
+    // Asked again with the markers still in: nothing lands, the bar says why.
+    ask_for_review(&f).await;
+    auto_keep::run(&f.core, &sid("s2")).await;
+    let item = first(&f.core).await;
+    assert_eq!(item.state, ReviewState::Open);
+    let clash = Held::Clash {
+        files: vec!["a.rs".into()],
+    };
+    assert_eq!(item.held, Some(clash));
+    assert_eq!(
+        f.wt.files(ROOT).get("a.rs").map(String::as_str),
+        Some("mine\n")
+    );
+    // Nor does the person's own Keep take the markers in.
+    let keep = json!({"method": "review.approve", "params": {
+        "id": item.id.0, "commit": null, "fingerprint": item.fingerprint}});
+    let Err(refused) = call(&f.core, keep).await else {
+        panic!("kept with markers")
+    };
+    insta::assert_snapshot!(refused.message, @"these files still hold conflict markers; its agent combines them first: a.rs");
+
+    // Combined: kept.
+    f.wt.put(&copy, "a.rs", "mine\ntwo\n");
+    ask_for_review(&f).await;
+    assert_eq!(decided(&f.core, &mut rx).await.state, ReviewState::Approved);
+    assert_eq!(
+        f.wt.files(ROOT).get("a.rs").map(String::as_str),
+        Some("mine\ntwo\n")
+    );
+}
+
+/// A task of one agent whose file the person changed too waits for them:
+/// "Bring in project changes" there is about their own edits.
+#[tokio::test]
+async fn a_solo_tasks_clash_waits_for_the_person() {
+    let f = fx(say()).await;
+    set_auto_keep(&f.core, true).await;
+    let mut rx = f.core.subscribe();
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "fix it", "agent": "claude", "solo": true}});
+    let Response::Orchestration(OrchestrationResponse::Task(task)) = ok(&f.core, start).await
+    else {
+        panic!("no task");
+    };
+    let worker = task.workers[0].clone();
+    until(&mut rx, &worker.session.0, AgentStatus::Idle).await;
+    f.wt.put(&worker.worktree, "a.rs", "two\n");
+    f.wt.put(ROOT, "a.rs", "mine\n");
+    let me = caller(&worker.session.0, ToolRole::Worker);
+    let asked = f.core.request_review(&me, None, "done").await;
+    assert!(asked.is_ok(), "{asked:?}");
+    auto_keep::run(&f.core, &worker.session).await;
+    let item = first(&f.core).await;
+    assert_eq!(item.state, ReviewState::Open);
+    let clash = Held::Clash {
+        files: vec!["a.rs".into()],
+    };
+    assert_eq!(item.held, Some(clash));
 }
 
 #[tokio::test]
