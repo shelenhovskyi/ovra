@@ -409,11 +409,6 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest, by: &DecidedBy) -
             });
             Ok(Response::Ok(OkResponse::Ok))
         }
-        CoordinatorRequest::KeepLesson { project, line } => {
-            core.project_store().get(&project)?;
-            keep_lesson(core, &project, line)?;
-            Ok(Response::Ok(OkResponse::Ok))
-        }
         CoordinatorRequest::Unforget { project, note } => {
             core.project_store().get(&project)?;
             crate::agents::check_text(&note.text)?;
@@ -949,36 +944,6 @@ pub(super) fn remember(
     });
 }
 
-/// The person keeps the lesson proposed on line `line` (ADR 0037): it
-/// becomes a note, once.
-fn keep_lesson(core: &Core, project: &ProjectId, line: u64) -> Result<()> {
-    let (reply_to, text) = {
-        let orchestration = core.orchestration_state();
-        let state = orchestration.lock();
-        let log = state.coordinator.get(project);
-        let proposed = log.and_then(|l| {
-            l.entries.iter().find_map(|e| match &e.said {
-                Said::Lesson { reply_to, text } if e.id == line => Some((*reply_to, text.clone())),
-                _ => None,
-            })
-        });
-        let Some((reply_to, text)) = proposed else {
-            return Err(super::not_found(format!("lesson {line}")));
-        };
-        let kept = log.is_some_and(|l| {
-            l.notes
-                .iter()
-                .any(|n| n.kind == MemoryKind::Lesson && n.from == Some(reply_to) && n.text == text)
-        });
-        if kept {
-            return Err(super::conflict("this lesson is kept already"));
-        }
-        (reply_to, text)
-    };
-    remember(core, project, MemoryKind::Lesson, None, &text, reply_to);
-    Ok(())
-}
-
 /// The most characters of a note's subject.
 const SUBJECT_CHARS: usize = 40;
 
@@ -993,7 +958,7 @@ fn cut_subject(subject: &str) -> Option<String> {
 }
 
 /// `text` cut to [`NOTE_CHARS`] characters, on one line.
-pub(super) fn cut_note(text: &str) -> String {
+fn cut_note(text: &str) -> String {
     let one: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     match one.char_indices().nth(NOTE_CHARS) {
         Some((at, _)) => format!("{}…", &one[..at]),

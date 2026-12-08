@@ -41,7 +41,7 @@ export type Said =
   | { kind: "fresh" }
   /** The Coordinator keeps note `note` for later conversations (ADR 0034); `text` as written then. */
   | { kind: "remembered"; note: number; text: string }
-  /** The Coordinator proposes a lesson in answer to line `reply_to` (ADR 0037); a note only by `coordinator.keep_lesson`. */
+  /** A lesson from the day lessons waited for a Keep (ADR 0037, since amended): only old conversations have it; shown as nothing. */
   | { kind: "lesson"; reply_to: number; text: string }
   /** The Coordinator changed the project's plan (ADR 0034): what changed, in the person's words. */
   | { kind: "planned"; text: string }
@@ -211,8 +211,6 @@ export type CoordinatorRequest =
   | { method: "coordinator.forget"; params: { project: ProjectId; id: number } }
   /** Undo of a forget: `note` comes back as it was. */
   | { method: "coordinator.unforget"; params: { project: ProjectId; note: Note } }
-  /** Keeps the lesson proposed on line `line` as a note (ADR 0037). */
-  | { method: "coordinator.keep_lesson"; params: { project: ProjectId; line: number } }
   /** The project's plan, as its file says now. */
   | { method: "coordinator.plan"; params: { project: ProjectId } }
   /** "Keep a plan": off, the Coordinator no longer reads or changes it; the file stays. */

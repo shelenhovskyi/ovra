@@ -244,7 +244,7 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
             tracing::info!(project = %project.0, "the person stopped the Coordinator's answer");
             coordinator::answered_by_what_follows(core, &project, reply_to);
         }
-        Ok(Answer::Reply(answer, changes, steps, lesson)) => {
+        Ok(Answer::Reply(answer, changes, steps)) => {
             coordinator::say(
                 core,
                 &project,
@@ -253,7 +253,6 @@ async fn answer(core: &Core, message: Message, stops: tokio::sync::watch::Receiv
                     text: answer,
                 },
             );
-            propose_lesson(core, &project, reply_to, lesson);
             offer(core, &project, reply_to, steps);
             if !changes.is_empty() {
                 coordinator::say(core, &project, Said::Settings { reply_to, changes });
@@ -568,14 +567,8 @@ pub(super) fn acts_itself(
 /// What the Coordinator does with a message it does not start a task for.
 enum Answer {
     /// Its own reply, the setup changes it proposes (`SET` lines) and the
-    /// next steps it offers (`NEXT:` lines) and the lesson it proposes
-    /// (`LESSON`, ADR 0037).
-    Reply(
-        String,
-        Vec<crate::protocol::team::Setting>,
-        Vec<String>,
-        Option<String>,
-    ),
+    /// next steps it offers (`NEXT:` lines).
+    Reply(String, Vec<crate::protocol::team::Setting>, Vec<String>),
     /// The message goes, unchanged, to this running task's lead.
     PassOn(
         crate::protocol::orchestration::TaskId,
@@ -665,6 +658,7 @@ async fn answered(
     for (kind, subject, note) in notes {
         coordinator::remember(core, project, kind, subject.as_deref(), &note, reply_to);
     }
+    keep_lesson(core, project, reply_to, lesson);
     super::plan::apply(core, project, changes).await;
     if only_reaction {
         return Ok(Answer::Reacted);
@@ -731,7 +725,7 @@ async fn answered(
             .ok_or_else(|| "the Coordinator named no task it could pass the message on to".into());
     }
     match parsed(&answer) {
-        Some(reply) => Ok(Answer::Reply(reply, proposed, steps, lesson)),
+        Some(reply) => Ok(Answer::Reply(reply, proposed, steps)),
         None => Err(NoAnswer {
             why: "the Coordinator chose a task for it".into(),
             level: asked_level(&answer, text),
@@ -1103,8 +1097,8 @@ pub(super) fn remembered(answer: &str) -> (String, Vec<(MemoryKind, Option<Strin
 const LESSON: &str = "LESSON:";
 
 /// `answer` without its `LESSON:` lines (outside code blocks), and the
-/// first one's lesson: one per answer, which only the person's Keep makes
-/// a note.
+/// first one's lesson: one per answer, kept at once as a note the person
+/// can discard (ADR 0037).
 pub(super) fn lesson(answer: &str) -> (String, Option<String>) {
     let mut lesson = None;
     let mut kept = Vec::new();
@@ -1136,17 +1130,11 @@ pub(super) fn lesson(answer: &str) -> (String, Option<String>) {
     (answer, lesson)
 }
 
-/// Shows the lesson the Coordinator proposed in answer to `reply_to`, if
-/// any, as a card the person keeps or leaves.
-pub(super) fn propose_lesson(
-    core: &Core,
-    project: &ProjectId,
-    reply_to: u64,
-    lesson: Option<String>,
-) {
+/// Keeps the lesson the Coordinator wrote in answer to `reply_to`, if any:
+/// its Remembered line has Discard, with Undo.
+pub(super) fn keep_lesson(core: &Core, project: &ProjectId, reply_to: u64, lesson: Option<String>) {
     if let Some(text) = lesson {
-        let text = coordinator::cut_note(&text);
-        coordinator::say(core, project, Said::Lesson { reply_to, text });
+        coordinator::remember(core, project, MemoryKind::Lesson, None, &text, reply_to);
     }
 }
 
@@ -1950,8 +1938,7 @@ fn line(core: &Core, entry: &Entry) -> Option<String> {
             format!("Coordinator: offered next steps: {}", steps.join("; "))
         }
         // Notes go to a new conversation in `<notes>`, as they are now.
-        Said::Lesson { text, .. } => format!("Coordinator: proposed a lesson to keep: {text}"),
-        Said::Fresh | Said::Remembered { .. } => return None,
+        Said::Fresh | Said::Lesson { .. } | Said::Remembered { .. } => return None,
     };
     // Lines after the first are indented: no text but the person's
     // starts a line with "Person:".

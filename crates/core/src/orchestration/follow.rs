@@ -120,7 +120,7 @@ async fn follow(core: &Core, project: &ProjectId, stops: tokio::sync::watch::Rec
             text,
         },
     );
-    answer::propose_lesson(core, project, asked, lesson);
+    answer::keep_lesson(core, project, asked, lesson);
     answer::offer(core, project, asked, steps);
 }
 

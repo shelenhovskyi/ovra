@@ -2582,7 +2582,7 @@ async fn a_task_started_on_the_recommended_reading_offers_the_others() {
 }
 
 #[tokio::test]
-async fn a_proposed_lesson_is_kept_only_by_the_persons_keep_and_notes_have_subjects() {
+async fn a_lesson_is_kept_at_once_and_notes_have_subjects() {
     let agent = Arc::new(ScriptedAgent::new(say()));
     let core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
@@ -2610,41 +2610,24 @@ async fn a_proposed_lesson_is_kept_only_by_the_persons_keep_and_notes_have_subje
     )
     .await;
     next_line(&mut events).await;
+    // Kept at once: its Remembered line (with Discard on the page), then
+    // the reply without the label.
+    let (kept, _) = next_line(&mut events).await;
+    assert!(
+        matches!(&kept, Said::Remembered { text, .. } if text == "slides mean a deck"),
+        "{kept:?}"
+    );
     let (reply, _) = next_line(&mut events).await;
     assert!(
         matches!(&reply, Said::Reply { text, .. } if text == "Sorry, I will make a deck."),
         "{reply:?}"
     );
-    let (lesson, _) = next_line(&mut events).await;
+    let all = notes(&core).await;
+    let lesson = all.iter().find(|n| n.text == "slides mean a deck");
     assert_eq!(
-        lesson,
-        Said::Lesson {
-            reply_to: 4,
-            text: "slides mean a deck".into()
-        }
+        lesson.map(|n| (n.kind, n.from)),
+        Some((crate::protocol::coordinator::MemoryKind::Lesson, Some(4)))
     );
-    // Nothing is kept until the person's Keep.
-    assert_eq!(notes(&core).await.len(), 1);
-    let line = crate::orchestration::coordinator::entries(&core, &ProjectId("p1".into()))
-        .iter()
-        .find(|e| matches!(e.said, Said::Lesson { .. }))
-        .map_or(0, |e| e.id);
-    let keep =
-        json!({"method": "coordinator.keep_lesson", "params": {"project": "p1", "line": line}});
-    ok(&core, keep.clone()).await;
-    let kept = notes(&core).await;
-    assert_eq!(
-        (kept.len(), kept[0].kind, kept[0].text.as_str()),
-        (
-            2,
-            crate::protocol::coordinator::MemoryKind::Lesson,
-            "slides mean a deck"
-        )
-    );
-    assert_eq!(code(call(&core, keep).await), ErrorCode::Conflict);
-    let missing =
-        json!({"method": "coordinator.keep_lesson", "params": {"project": "p1", "line": 1}});
-    assert_eq!(code(call(&core, missing).await), ErrorCode::NotFound);
 }
 
 #[tokio::test]

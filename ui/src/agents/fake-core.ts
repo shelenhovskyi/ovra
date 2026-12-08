@@ -217,13 +217,13 @@ export class FakeAgentCore implements Transport {
   }
 
   /** The Coordinator keeps `text` as a note while answering line `from`, as the core does on `REMEMBER`. */
-  remember(project: ProjectId, text: string, from?: number): Note {
+  remember(project: ProjectId, text: string, from?: number, kind: Note["kind"] = "preference"): Note {
     const notes = this.notes.get(project) ?? [];
     const id = ++this.notesMade;
     const line = this.say(project, { kind: "remembered", note: id, text });
     const note: Note = {
       id,
-      kind: "preference",
+      kind,
       text,
       at_ms: 0,
       line: line.id,
@@ -412,17 +412,6 @@ export class FakeAgentCore implements Transport {
           project,
           (this.notes.get(project) ?? []).filter((n) => n.id !== id),
         );
-        this.emitNotes(project);
-        return { type: "ok" };
-      }
-      case "coordinator.keep_lesson": {
-        const { project, line } = request.params;
-        const entry = this.coordinator.get(project)?.entries.find((e) => e.id === line);
-        if (entry?.kind !== "lesson") throw new CoreError({ code: "not_found", message: "no such lesson" });
-        const id = ++this.notesMade;
-        const said = this.say(project, { kind: "remembered", note: id, text: entry.text });
-        const kept: Note = { id, kind: "lesson", text: entry.text, at_ms: 0, line: said.id, from: entry.reply_to };
-        this.notes.set(project, [...(this.notes.get(project) ?? []), kept]);
         this.emitNotes(project);
         return { type: "ok" };
       }

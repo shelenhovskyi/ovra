@@ -119,9 +119,10 @@ pub enum Said {
     /// The Coordinator wrote a note it keeps for later conversations
     /// (`REMEMBER`, ADR 0034): note `note` with its `text` as written then.
     Remembered { note: u64, text: String },
-    /// The Coordinator proposes a lesson in answer to line `reply_to`
-    /// (`LESSON`, ADR 0037); it becomes a note only by the person's
-    /// `coordinator.keep_lesson`.
+    /// A lesson proposed in answer to line `reply_to`, from the day lessons
+    /// waited for the person's Keep (ADR 0037, since amended): kept only so
+    /// such conversations still load; nothing writes it now and the page
+    /// shows nothing for it.
     Lesson { reply_to: u64, text: String },
     /// The Coordinator changed the project's plan (`PLAN`, `DROP`, ADR
     /// 0034): what changed, in the person's words.
@@ -255,7 +256,7 @@ pub enum MemoryKind {
     /// A fact about the project.
     Fact,
     /// What to do differently, from a task that failed or a result the
-    /// person corrected; kept only by the person's Keep (ADR 0037).
+    /// person corrected; kept at once, the person discards it (ADR 0037).
     Lesson,
 }
 
@@ -511,11 +512,6 @@ pub enum CoordinatorRequest {
     /// Undo of `forget`: `note` comes back as it was. Answers `ok`.
     #[serde(rename = "coordinator.unforget")]
     Unforget { project: ProjectId, note: Note },
-    /// The person keeps the lesson the Coordinator proposed on line
-    /// `line` (ADR 0037): it becomes a note. Answers `ok`; `conflict` when
-    /// it is kept already, `not_found` for no such line.
-    #[serde(rename = "coordinator.keep_lesson")]
-    KeepLesson { project: ProjectId, line: u64 },
     /// The person reacts with `emoji` to line `id`, one the Coordinator
     /// wrote, or takes it back (`on` false). 👍 or ✅ on its latest answer
     /// also answers it: a [`Said::Reacted`] line. Answers `ok`, also when
@@ -894,7 +890,6 @@ mod tests {
                 Request::Coordinator(CoordinatorRequest::NoteEdit { project: project.clone(), id: 3, text: "Pick from variants".into() }),
                 Request::Coordinator(CoordinatorRequest::Forget { project: project.clone(), id: 3 }),
                 Request::Coordinator(CoordinatorRequest::Unforget { project: project.clone(), note: note.clone() }),
-                Request::Coordinator(CoordinatorRequest::KeepLesson { project: project.clone(), line: 14 }),
             ],
             "responses": [
                 Response::Coordinator(CoordinatorResponse::Notes { notes: vec![note.clone()] }),

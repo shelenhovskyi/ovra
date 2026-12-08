@@ -1,6 +1,6 @@
-# 0037. Notes by subject, and lessons the person keeps
+# 0037. Notes by subject, and lessons the person can discard
 
-- Status: accepted (owner, 2026-12-07)
+- Status: accepted (owner, 2026-12-07; lessons amended by the owner 2026-12-08)
 - Date: 2026-12-07
 - Amends: ADR 0034
 
@@ -26,9 +26,12 @@ the agent proposes to learn. The owner chose to build this (spec
   reading a subject on demand comes only when they no longer fit.
 - A **lesson** is a fourth kind of note: what to do differently, learned
   from a task that failed or a result the person corrected. The
-  Coordinator never keeps one itself: it proposes it with a `LESSON` line
-  (at most one per answer), Ovra shows it as a card with Keep, and only
-  the person's Keep makes it a note. A card left alone keeps nothing.
+  Coordinator writes it with a `LESSON` line (at most one per answer) and
+  Ovra keeps it at once, as with every reversible step (act, then offer
+  Undo): its line in the conversation says "Lesson" and has Discard, and
+  Discard has Undo. The first version (2026-12-07) waited for the
+  person's Keep; the owner changed that on 2026-12-08. A `lesson` line
+  from that day stays readable and shows nothing.
 - Lessons, like all notes, grant nothing: they are data in the
   Coordinator's prompt, and the person edits or forgets them on the
   Memory page as any note.
@@ -36,8 +39,9 @@ the agent proposes to learn. The owner chose to build this (spec
 ## Consequences
 
 - Notes stay readable as they grow, and the person sees what the
-  Coordinator learned and decides what it keeps.
-- New protocol surface: a note's `subject`, the `lesson` kind, a
-  `Said::Lesson` card and `coordinator.keep_lesson`.
+  Coordinator learned and drops what is wrong with one press.
+- New protocol surface: a note's `subject` and the `lesson` kind
+  (`Said::Lesson` stays only so conversations from the first version
+  load).
 - One more label for the Coordinator to learn (`LESSON`), within its
   prompt budget.

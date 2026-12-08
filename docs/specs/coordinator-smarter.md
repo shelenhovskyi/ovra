@@ -136,9 +136,9 @@ person keeps or drops. Needs ADR (amends ADR 0034).
 As built (ADR 0037, owner 2026-12-07): `REMEMBER fact (deploys): ...` gives
 a note a subject (at most 40 characters); `<notes>` and the Memory page
 group by it. A `LESSON: ...` line (one per answer, in a reply or the
-follow-up after a task) shows as a "Lesson" line with Keep
-(`Said::Lesson`); `coordinator.keep_lesson` makes it a note of kind
-`lesson`, whose Remembered line then takes the card's place. Reading a
+follow-up after a task) is kept at once as a note of kind `lesson`
+(owner 2026-12-08: act, then offer Undo); its line reads "Lesson" with
+Discard, and Discard has Undo. Reading a
 subject on demand waits until the notes outgrow their budget.
 
 ### S10 Evals from real conversations
