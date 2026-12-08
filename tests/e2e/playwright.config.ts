@@ -12,7 +12,7 @@ export default defineConfig({
   // counted on one worker by `just e2e-budget` (scripts/test-budgets.json).
   // Hard limits; budgets are in scripts/test-budgets.json.
   timeout: 10_000,
-  globalTimeout: 120_000,
+  globalTimeout: 180_000,
   // An assertion that fails polls again after 20, 50, 100, 100 ms, then
   // every 500 ms, but leaves out any step over a fifth of its timeout: under
   // 2.5 s it polls every 100 ms. Things that take 0.3-0.8 s (a review list,

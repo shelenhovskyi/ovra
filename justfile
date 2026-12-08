@@ -61,7 +61,7 @@ ui-budget:
     python3 scripts/check_test_budgets.py ui-budget
 
 # The e2e time budget, on one worker so tests do not slow each other down
-# (~65 s). Run it in test-speed work and when adding many e2e tests.
+# (~110 s). Run it in test-speed work and when adding many e2e tests.
 e2e-budget: build-headless
     pnpm --filter @ovra/e2e test --workers 1 --grep-invert @extra
     python3 scripts/check_test_budgets.py e2e
