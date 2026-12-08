@@ -37,12 +37,13 @@ class Peeking {
     return this.list[this.at] ?? null;
   }
 
-  /** Shows `peek`; with `list`, ← and → page through it from `at`. */
+  /** Shows `peek` alone. */
   show(peek: Peek): void {
     this.list = [peek];
     this.at = 0;
   }
 
+  /** Shows `list` from `at`: ← and → page through it. */
   showAll(list: Peek[], at: number): void {
     this.list = list;
     this.at = Math.max(0, Math.min(at, list.length - 1));

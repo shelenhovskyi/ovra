@@ -94,7 +94,9 @@ suggested. Agents react too: 👀 under your message means it took it on.
 A file named in the conversation opens when you click it. With the side
 panel open it shows there; with the side panel closed it shows over the
 conversation, read-only: Space or Esc closes it, **Open beside** moves it
-into the side panel.
+into the side panel. Pictures and videos the agent looked at open there
+too, whichever panel is open; a video plays in place, and ← and → go
+through all of them in the conversation's order.
 
 ## 5. Keep the result
 

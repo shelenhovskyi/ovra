@@ -35,23 +35,24 @@ function expanded(pattern: string, output: string): string[] {
   const slash = pattern.lastIndexOf("/");
   const dir = pattern.slice(0, slash + 1);
   const base = pattern.slice(slash + 1);
+  const RUN = `[^\\s'"/=]*`;
   const literal = (text: string) => text.replace(/[.+^$()|[\]{}\\]/g, "\\$&");
-  let source = "";
-  let at = 0;
-  for (const m of base.matchAll(EXPANDS)) {
-    source += `${literal(base.slice(at, m.index))}[^\\s'"/=]*`;
-    at = m.index + m[0].length;
-  }
-  source += literal(base.slice(at));
-  const found = new RegExp(`(?<![^\\s'"=:(])((?:[^\\s'"=:]*/)?)(${source})(?=$|[\\s'",;:)])`, "g");
+  // Expansions side by side are one run of name characters, so a long word cannot make it backtrack.
+  const source = base
+    .split(EXPANDS)
+    .map(literal)
+    .reduce((all, part, n) => (n === 0 || all.endsWith(RUN) ? `${all}${part}` : `${all}${RUN}${part}`), "");
+  const name = new RegExp(`^(${source})$`);
   const out: string[] = [];
-  for (const m of output.matchAll(found)) {
-    const [, folder = "", name = ""] = m;
-    if (expands(name)) continue;
+  // The output's last words, each a path or a name; a long one (a base64 line) is no file's name.
+  for (const word of output.slice(-65536).split(/[\s'"=,;:()]+/)) {
+    if (word.length > 512) continue;
+    const cut = word.lastIndexOf("/");
+    const found = name.exec(word.slice(cut + 1))?.[1];
+    if (!found || expands(found)) continue;
     // A bare name lives where the command wrote it, when that folder is plain text.
-    const path = folder || (expands(dir) ? null : dir);
-    if (path === null) continue;
-    out.push(`${path}${name}`);
+    const folder = cut >= 0 ? word.slice(0, cut + 1) : expands(dir) ? null : dir;
+    if (folder !== null) out.push(`${folder}${found}`);
   }
   return out;
 }
