@@ -772,7 +772,13 @@ fn auto_keep_answer(on: bool) -> Response {
 /// The person took item `id` in hand: Ovra no longer keeps it for them
 /// (`docs/specs/auto-keep.md`). Answers the item as it is now.
 async fn in_hand(core: &Core, id: &ReviewId) -> Result<ReviewItem> {
-    let entry = update(core, id, |e| e.manual = true)?;
+    // Taken in hand: only the person's words after this let the lead
+    // settle it (`super::settle`).
+    let entry = update(core, id, |e| {
+        e.manual = true;
+        e.ready_tick = super::settle::tick();
+        e.ready_tick = super::settle::tick();
+    })?;
     item(core, &entry).await
 }
 
@@ -2216,6 +2222,7 @@ async fn undo_keep(core: &Core, id: &ReviewId) -> Result<(ReviewItem, Vec<String
         e.state = ReviewState::Open;
         // Undone, it waits for the person's own decision (`auto_keep`).
         e.manual = true;
+        e.ready_tick = super::settle::tick();
         e.kept_from = None;
         e.workspace.base = base;
         e.decided = Vec::new();
@@ -2497,6 +2504,7 @@ async fn undo_reject(core: &Core, id: &ReviewId) -> Result<(ReviewItem, Vec<Stri
         e.state = ReviewState::Open;
         // Undone, it waits for the person's own decision (`auto_keep`).
         e.manual = true;
+        e.ready_tick = super::settle::tick();
         e.decided_git = None;
         e.rejected = None;
         e.decided = Vec::new();
@@ -2554,6 +2562,7 @@ async fn undo_reject_worker(
         e.state = ReviewState::Open;
         // Undone, it waits for the person's own decision (`auto_keep`).
         e.manual = true;
+        e.ready_tick = super::settle::tick();
         e.decided_git = None;
         e.rejected = None;
         e.decided = Vec::new();

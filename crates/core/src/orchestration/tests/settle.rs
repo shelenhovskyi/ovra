@@ -127,7 +127,7 @@ async fn an_item_kept_and_undone_is_not_discarded_on_the_same_words() {
         json!({"method": "review.undo_keep", "params": {"id": "r1"}}),
     )
     .await;
-    insta::assert_snapshot!(refused(settle(&f, "s2", Settle::Discard).await), @"Forbidden: the person's latest words settled that work already; ask the person");
+    insta::assert_snapshot!(refused(settle(&f, "s2", Settle::Discard).await), @"Forbidden: w: its work was ready only after the person's latest words; ask them about it");
     assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
 }
 
@@ -143,7 +143,7 @@ async fn an_item_discarded_and_undone_is_not_kept_on_the_same_words() {
     )
     .await;
     assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
-    insta::assert_snapshot!(refused(settle(&f, "s2", Settle::Keep).await), @"Forbidden: the person's latest words settled that work already; ask the person");
+    insta::assert_snapshot!(refused(settle(&f, "s2", Settle::Keep).await), @"Forbidden: w: its work was ready only after the person's latest words; ask them about it");
     assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
 }
 
@@ -285,6 +285,8 @@ async fn at_auto_the_lead_keeps_its_parts_work_without_the_persons_words() {
     let f = fx(say()).await;
     let copy = ready(&f).await;
     f.wt.put(&copy, "AGENTS.md", "rules\n");
+    // Words of the person's that settle nothing: they do not outlast an Undo.
+    lead_hears(&f, "how is it going?", MessageFrom::Person).await;
     ok(
         &f.core,
         json!({"method": "agents.set_access", "params": {"session": "s1", "level": "auto"}}),
