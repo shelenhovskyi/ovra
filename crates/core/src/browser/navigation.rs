@@ -109,6 +109,39 @@ pub(crate) fn list_changed(
     }
 }
 
+/// Refuses at once, without a card, a page on this computer (`localhost`
+/// or `127.0.0.1`) at a port that is not one of the session's servers: the
+/// netproxy lets the browser reach only those, so the person's Allow could
+/// not open it (owner 2026-12-08: a task asked about its own
+/// `python3 -m http.server` page, then could not show it).
+pub(super) fn unserved_local(core: &Core, session: &SessionId, url: &str) -> Result<()> {
+    let origin = super::origin(url);
+    let host = origin
+        .strip_prefix("http://")
+        .or_else(|| origin.strip_prefix("https://"))
+        .and_then(|rest| rest.rsplit_once(':').map(|(host, _)| host).or(Some(rest)));
+    let local = host.is_some_and(|h| h.eq_ignore_ascii_case("localhost") || h == "127.0.0.1");
+    // A session that ended hears that from the browser instead.
+    let ended = core.sessions().find(session, |s| {
+        matches!(
+            s.status(),
+            crate::protocol::agents::AgentStatus::Stopped
+                | crate::protocol::agents::AgentStatus::Failed { .. }
+        )
+    });
+    if !local || granted(core, session, &origin) || ended.unwrap_or(true) {
+        return Ok(());
+    }
+    Err(ProtocolError::new(
+        ErrorCode::Forbidden,
+        format!(
+            "{origin} is no server of yours: your browser reaches only the servers you start \
+             with server_start. For an .html file you need no server: open_in_ui with its path \
+             shows it to the person in Preview."
+        ),
+    ))
+}
+
 /// For a call of `session`'s script that would load `url` from an origin
 /// the person has not answered for: the refusal it hears instead of a card
 /// (the navigation itself is decided outside the call's task).

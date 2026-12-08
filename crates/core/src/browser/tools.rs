@@ -280,6 +280,7 @@ impl Core {
         };
         if matches!(action, PageAction::Navigate { .. }) {
             super::navigation::refused_for_script(self, &caller.session, &url)?;
+            super::navigation::unserved_local(self, &caller.session, &url)?;
         }
         self.refused_where_keyed(caller, page, &shown_origin, &action)
             .await?;
