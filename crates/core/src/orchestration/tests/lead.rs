@@ -1522,3 +1522,22 @@ async fn a_plan_that_fits_the_ask_brings_the_lead_no_note() {
     );
     assert!(!told);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_task_asked_with_a_quote_in_another_language_keeps_the_person_s() {
+    let (core, agent) = core_with(vec![(vec!["Record"], vec![vec![Step::Say("Done.")]])]).await;
+    let mut rx = core.subscribe();
+    let own = "\u{43e}\u{43f}\u{440}\u{430}\u{446}\u{44e}\u{439} \u{432}\u{456}\u{434}\u{433}\u{443}\u{43a}";
+    tell(
+        &core,
+        &format!("{own}\n\nRecord is cut in half on the iPad."),
+    )
+    .await;
+    next_report(&mut rx).await;
+    let started = agent.scripts[0].1.started.lock().map(|s| s.clone());
+    let prompt = started.unwrap_or_default()[0].prompt.clone();
+    assert!(
+        prompt.contains(&format!("The person's own words are \"{own}\"")),
+        "{prompt}"
+    );
+}

@@ -107,6 +107,37 @@ pub(crate) fn language_note(
     Some(note)
 }
 
+/// Ovra's note for a task's lead when the person's own words (the
+/// message's first line) are in another script than what they pasted
+/// or quoted below them: the pasted text, file names and tool output would
+/// otherwise pull the replies into its language (owner, 2026-12-08: a
+/// Ukrainian ask with an English quote got English replies).
+pub(crate) fn own_words_note(message: &str) -> Option<String> {
+    let message = message.trim();
+    let (own, rest) = message.split_once('\n')?;
+    let latin = |t: &str| {
+        let (mut l, mut all) = (0usize, 0usize);
+        for c in t.chars().filter(|c| c.is_alphabetic()) {
+            all += 1;
+            if c < '\u{0250}' {
+                l += 1;
+            }
+        }
+        (all > 0).then(|| l * 2 > all)
+    };
+    if latin(own)? == latin(rest)? {
+        return None;
+    }
+    let cut: String = own.chars().take(120).collect();
+    Some(format!(
+        "The person's own words are \"{}\"; what follows them is pasted or quoted. \
+         Write all the person reads (replies, questions, step titles, workers' titles) \
+         in the language of their own words, and tell workers to: pasted text, \
+         file names and tool output in another language never change it.",
+        escaped(cut.trim())
+    ))
+}
+
 /// Agent-written `text` that cannot open or close any tag: every `<`, and
 /// every character a model may read as one, that could start a tag is
 /// written as `&lt;` (`Vec&lt;String>`). One that cannot, before a digit,
@@ -168,6 +199,18 @@ fn starts_tag(after: &[char]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_quote_in_another_language_brings_a_note_on_the_person_s_own() {
+        let ua = "\u{43e}\u{43f}\u{440}\u{430}\u{446}\u{44e}\u{439} \u{432}\u{456}\u{434}\u{433}\u{443}\u{43a}";
+        let note = own_words_note(&format!(
+            "{ua}\n\nThe record button is cut in half on the iPad."
+        ));
+        assert!(note.is_some_and(|n| n.contains(ua) && n.contains("step titles")));
+        assert_eq!(own_words_note(&format!("{ua}\n\n{ua}")), None);
+        assert_eq!(own_words_note("Fix it\n\nThe button is cut."), None);
+        assert_eq!(own_words_note(ua), None);
+    }
 
     #[test]
     fn each_author_is_marked_and_a_coordinator_cannot_close_its_mark() {

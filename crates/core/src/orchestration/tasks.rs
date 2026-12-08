@@ -390,6 +390,7 @@ pub(super) async fn start_split(
         )
     });
     let context = with_note(earlier, context);
+    let context = with_note(crate::provenance::own_words_note(&prompt), context);
     let with = Coordinator {
         agent,
         levels,
