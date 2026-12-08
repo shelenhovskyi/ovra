@@ -159,9 +159,13 @@ export default defineConfig({
   optimizeDeps: { exclude: ["@xterm/xterm"], rolldownOptions: { plugins: [mermaidUnderFrozenPrototype()] } },
   clearScreen: false,
   server: { port: 5173, strictPort: true },
-  // Two pages: the desktop app and the phone app (`mobile.html`, served by
-  // the phone listener, ADR 0014). They share chunks only where both import.
-  build: { target: "es2022", rollupOptions: { input: { main: "index.html", mobile: "mobile.html" } } },
+  // Three pages: the desktop app, its menu-bar panel (`tray.html`,
+  // app/src/tray_panel.rs) and the phone app (`mobile.html`, served by the
+  // phone listener, ADR 0014). They share chunks only where they import alike.
+  build: {
+    target: "es2022",
+    rollupOptions: { input: { main: "index.html", mobile: "mobile.html", tray: "tray.html" } },
+  },
   // Vitest runs in Node; without the browser condition Svelte resolves to its
   // server build and component tests cannot call mount().
   resolve: process.env.VITEST ? { conditions: ["browser"] } : undefined,
