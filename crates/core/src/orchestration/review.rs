@@ -1502,6 +1502,10 @@ pub(super) async fn keep(
         (false, false) => ReviewAction::Approved,
     };
     let by = match &words {
+        Some(words) if words == LEAD_ALONE => {
+            audit(core, &item, ReviewAction::CoordinatorKept);
+            "kept by you, as the task's level lets you decide (the person can undo it)"
+        }
         Some(words) => {
             on_words(core, &item, ReviewAction::CoordinatorKept, words).await;
             "kept by you on the person's words (the person can undo it)"
@@ -2373,6 +2377,10 @@ pub(super) async fn discard(
     }
     let outcome = reject(core, id).await?;
     let what = match &words {
+        Some(words) if words == LEAD_ALONE => {
+            audit(core, &outcome.0, ReviewAction::CoordinatorDiscarded);
+            "had its work discarded by you, as the task's level lets you decide"
+        }
         Some(words) => {
             on_words(core, &outcome.0, ReviewAction::CoordinatorDiscarded, words).await;
             "had its work discarded by you on the person's words"
@@ -2388,6 +2396,11 @@ pub(super) async fn discard(
     super::tasks::tell_coordinator(core, &outcome.0.session, what);
     Ok(outcome)
 }
+
+/// The `words` of a keep or discard the task's lead decided on its own,
+/// at Auto and above (`super::settle`): recorded as the lead's, with none
+/// of the person's words.
+pub(super) const LEAD_ALONE: &str = "";
 
 /// Records that the task's coordinator decided `item` on the person's
 /// `words`, kept with the entry as they are redacted.

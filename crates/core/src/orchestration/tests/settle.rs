@@ -298,6 +298,26 @@ async fn at_auto_the_lead_keeps_its_parts_work_without_the_persons_words() {
         f.wt.files(ROOT).get("AGENTS.md").map(String::as_str),
         Some("rules\n")
     );
+    // Recorded as the lead's own decision, with none of the person's words.
+    let last = audited(&f).last().map(|(_, e)| e.clone());
+    assert!(
+        matches!(
+            last,
+            Some(AuditEvent::ReviewDecided {
+                action: ReviewAction::CoordinatorKept,
+                note: None,
+                ..
+            })
+        ),
+        "{last:?}"
+    );
+    // The person's Undo holds: the lead needs their words from then on.
+    ok(
+        &f.core,
+        json!({"method": "review.undo_keep", "params": {"id": "r1"}}),
+    )
+    .await;
+    assert!(refused(settle(&f, "s2", Settle::Keep).await).starts_with("Forbidden"));
 }
 
 #[tokio::test]

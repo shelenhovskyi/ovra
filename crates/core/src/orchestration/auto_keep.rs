@@ -201,7 +201,9 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<Opti
         if !behind.merges {
             return Ok(clash);
         }
-        let merged = behind::merge_for_keep(core, &entry.id, fingerprint.clone(), false).await?;
+        // A protected file never lands in a merged version (`behind`).
+        let merged =
+            behind::merge_for_keep(core, &entry.id, fingerprint.clone(), include_protected).await?;
         if merged == fingerprint {
             return Ok(clash);
         }

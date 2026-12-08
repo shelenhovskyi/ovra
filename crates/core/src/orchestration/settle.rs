@@ -6,7 +6,9 @@
 //! have not settled that way yet. One message settles the items one keep
 //! call and one discard call name ("keep A, drop B"), each item once.
 //! Keep and Discard then take the person's own paths, with their checks
-//! and Undo; anything the person must look at stays theirs.
+//! and Undo; anything the person must look at stays theirs. The words are
+//! their yes to protected files too; at Auto and above the lead settles
+//! parts at Auto on its own (ADR 0030, amended 2026-12-08).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -134,13 +136,21 @@ impl Core {
             ));
         }
         // At Auto and above the lead reviews its parts' work itself, as
-        // the person asked (2026-12-08): no words of theirs are needed.
-        let alone = crate::agents::decides_at(self, &caller.session)
-            >= Some(crate::protocol::policy::AccessLevel::Auto);
-        let heard = match words(self, &caller.session, settle) {
-            Ok(heard) => Some(heard),
-            Err(_) if alone => None,
-            Err(e) => return Err(e),
+        // the person asked (2026-12-08): no words of theirs are needed, for
+        // parts at Auto too (one capped lower needs the person's words),
+        // and never past the person's own hand (an Undo, a comment).
+        let at_auto = |session: &SessionId| {
+            crate::agents::decides_at(self, session)
+                >= Some(crate::protocol::policy::AccessLevel::Auto)
+        };
+        let alone = at_auto(&caller.session)
+            && agents.iter().all(|agent| {
+                at_auto(agent) && review::of_session(self, agent).is_some_and(|e| !e.manual)
+            });
+        let heard = if alone {
+            None
+        } else {
+            Some(words(self, &caller.session, settle)?)
         };
         // Every check first, with nothing changed: a refused call, or one
         // that lost the words to another, leaves each part's copy as it was.
@@ -165,7 +175,7 @@ impl Core {
                         && e.requested
                 })
                 .ok_or_else(|| refuse("it has no work waiting for review"))?;
-            if !alone && heard.as_ref().is_some_and(|h| entry.ready_tick >= h.tick) {
+            if heard.as_ref().is_some_and(|h| entry.ready_tick >= h.tick) {
                 return Err(refuse(
                     "its work was ready only after the person's latest words; ask them about it",
                 ));
@@ -183,7 +193,7 @@ impl Core {
         }
         let ids: Vec<_> = ready.iter().map(|(_, id, _)| id.clone()).collect();
         // The words settle these items once; on its own the lead uses none.
-        let taken = heard.as_ref().filter(|_| !alone).map(|h| h.tick);
+        let taken = heard.as_ref().map(|h| h.tick);
         if let Some(tick) = taken {
             take_words(self, &caller.session, tick, settle, &ids)?;
         }
@@ -220,7 +230,11 @@ impl Core {
             protected,
         } in kept
         {
-            let words = heard.as_ref().map(|h| h.text.clone());
+            let words = Some(
+                heard
+                    .as_ref()
+                    .map_or_else(|| review::LEAD_ALONE.to_owned(), |h| h.text.clone()),
+            );
             let done = match settle {
                 // The person's words, or the level they gave the task, are
                 // their yes to its protected files too (2026-12-08).
@@ -334,7 +348,7 @@ struct Look {
 
 /// Whether the lead may settle `entry` as `settle` says, changing nothing:
 /// `Ok(Ok(_))` when it may, `Ok(Err(why))` when it stays the person's:
-/// protected files, git hooks or config, or, for a Keep, what holds Ovra's
+/// blocked files, git hooks or config, or, for a Keep, what holds Ovra's
 /// own keep too (`auto_keep`): a check that has not passed on these very
 /// files, warnings about weakened tests, files the project changed too
 /// that do not merge.
@@ -416,7 +430,8 @@ async fn merged(
     if !look.merge {
         return Ok(Ok(look.fingerprint));
     }
-    let merged = behind::merge_for_keep(core, id, look.fingerprint.clone(), false).await?;
+    // A protected file never lands in a merged version (`behind`).
+    let merged = behind::merge_for_keep(core, id, look.fingerprint.clone(), look.protected).await?;
     if merged == look.fingerprint {
         return Ok(Err(CLASH));
     }
