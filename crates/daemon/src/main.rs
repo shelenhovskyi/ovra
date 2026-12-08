@@ -1164,6 +1164,35 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
             }))
             .collect(),
     ]);
+    // Tasks that start with "Reflow" say twelve long lines, read twice
+    // (steps that fold once the answer comes), then stream two answers:
+    // the view stays at the end through the fold and each answer that
+    // replaces its streamed text; a reply brings thirty lines more after
+    // a moment, for the person to come back to (tasks.spec, "a
+    // conversation keeps its end in view").
+    let reflow = ScriptedAgent::new(vec![
+        (0..12)
+            .map(|i| Step::Say(LONG_LINES[i % LONG_LINES.len()]))
+            .chain([
+                Step::Use {
+                    tool: "Read",
+                    input: serde_json::json!({ "file_path": "README.md" }),
+                },
+                Step::Use {
+                    tool: "Read",
+                    input: serde_json::json!({ "file_path": "NOTES.md" }),
+                },
+                Step::Wait(500),
+                Step::Stream(LONG_LINES[0]),
+                Step::Wait(500),
+                Step::Stream(LONG_LINES[1]),
+            ])
+            .collect(),
+        // A reply: a moment to leave the task, then more lines than a screen holds.
+        std::iter::once(Step::Wait(600))
+            .chain((0..30).map(|i| Step::Say(LONG_LINES[i % LONG_LINES.len()])))
+            .collect(),
+    ]);
     // Tasks that start with "Scroll" have a very long conversation of rich
     // Markdown (code, tables, lists) to measure scrolling
     // (tests/e2e/ux/smooth.ts); a reply makes it answer every 100 ms for
@@ -1419,6 +1448,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
         split,
         long,
         follow,
+        reflow,
         scroll,
         huge,
         git_actions,
@@ -1547,6 +1577,8 @@ struct FakeAgent {
     long: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Follow".
     follow: ovra_core::fakes::ScriptedAgent,
+    /// For tasks that start with "Reflow".
+    reflow: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Scroll".
     scroll: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Huge".
@@ -1613,6 +1645,9 @@ impl AgentRuntime for FakeAgent {
         }
         if spec.prompt.starts_with("Follow") {
             return self.follow.start(spec, host);
+        }
+        if spec.prompt.starts_with("Reflow") {
+            return self.reflow.start(spec, host);
         }
         if spec.prompt.starts_with("Scroll") {
             return self.scroll.start(spec, host);

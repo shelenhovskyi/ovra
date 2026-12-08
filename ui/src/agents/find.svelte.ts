@@ -6,6 +6,7 @@
 // the current match is inside them.
 
 import { matchesShortcut, parseShortcut } from "../keys/shortcut";
+import { readHere } from "../kit/follow-end";
 
 /** Elements whose text is not part of the conversation: controls, words for screen readers only. */
 const SKIP = "[data-find-skip], .visually-hidden, script, style, input, textarea";
@@ -157,7 +158,10 @@ export class ConversationFind {
     const root = this.#root();
     if (!move || !current || !root) return;
     reveal(root, current.startContainer);
-    current.startContainer.parentElement?.scrollIntoView?.({ block: "center" });
+    const at = current.startContainer.parentElement;
+    if (!at) return;
+    readHere(at);
+    at.scrollIntoView?.({ block: "center" });
   }
 
   /** New lines and drawn steps change the text: the matches are counted again. */

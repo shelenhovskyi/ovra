@@ -415,11 +415,25 @@ $effect(() => {
       follower?.stop();
       line.scrollIntoView?.({ block: "center" });
       line.focus();
-    } else {
+    } else if (!(first && openAtNew())) {
       follower?.toEnd();
     }
   });
 });
+
+/** Room left above the "New" line when the conversation opens at it. */
+const NEW_ROOM_PX = 16;
+/** Opens the conversation at its "New" line, near the top, when what came since does not fit under it. */
+function openAtNew(): boolean {
+  const body = scroller;
+  const line = untrack(() => newAt) === null ? null : body?.querySelector<HTMLElement>("[data-testid=new-divider]");
+  if (!body || !line) return false;
+  const top = line.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - NEW_ROOM_PX;
+  if (top + body.clientHeight >= body.scrollHeight - 1) return false;
+  follower?.stop();
+  body.scrollTop = Math.max(0, top);
+  return true;
+}
 
 /** "While you were away": how long the window was left, once the person is back after a break. */
 let leftAt = $state<number | null>(null);

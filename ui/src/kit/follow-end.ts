@@ -2,11 +2,25 @@
 // the person moves up (wheel, trackpad, keys, a finger or the scroll bar),
 // before the scroll itself lands, so text that streams in never pulls the
 // view back under their hand. It follows again once they are back at the end.
+// What moves the view up without them (the content shrinking under the end, then
+// growing again before the scroll event came: a step group folding, a streamed
+// answer replaced by its final text) is not them: the view stays at the end. A
+// script that moves the log to a place in it says so first (`stop`, `readHere`).
 
 /** This close to the end, moving down (or letting go there) follows the end again. */
 const BACK_PX = 16;
 /** A finger travels this far down before it counts as a move up, not a tap. */
 const TOUCH_PX = 8;
+
+/** A press or a key in the log (a link to a heading, a round's Jump, Tab) may move it up this long after. */
+const PRESS_MS = 1000;
+/** The event a script sends from where it is about to scroll the log to (find): the place stays. */
+const READ_HERE = "ovra-read-here";
+
+/** Says to the log around `el` that a script is about to bring `el` into view: it stops following. */
+export function readHere(el: Element): void {
+  el.dispatchEvent(new Event(READ_HERE, { bubbles: true }));
+}
 
 /** Keys that move a scroller up. */
 const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
@@ -55,6 +69,9 @@ export function followEnd(box: HTMLElement, changed: (following: boolean) => voi
   /** A press on the scroll bar: it follows again only once let go at the end. */
   let held = false;
   let touchY: number | null = null;
+  /** When the person last pressed or typed in the log, and whether the press is still down. */
+  let pressedAt = Number.NEGATIVE_INFINITY;
+  let pressing = false;
 
   const gap = () => box.scrollHeight - box.scrollTop - box.clientHeight;
   const set = (next: boolean) => {
@@ -70,6 +87,12 @@ export function followEnd(box: HTMLElement, changed: (following: boolean) => voi
   const down = () => {
     downAt = box.scrollHeight;
   };
+  /** A move up the person made with a press or a key in the log, not one a reflow made. */
+  const meant = () => held || pressing || performance.now() - pressedAt < PRESS_MS;
+  const pin = () => {
+    box.scrollTop = box.scrollHeight;
+    last = box.scrollTop;
+  };
   /** The person moves up: stop following, if there is anywhere up to go. */
   const up = () => {
     downAt = null;
@@ -83,6 +106,7 @@ export function followEnd(box: HTMLElement, changed: (following: boolean) => voi
   };
   const onkeydown = (event: KeyboardEvent) => {
     held = false;
+    pressedAt = performance.now();
     if (typing(event.target) || event.altKey || event.ctrlKey || event.metaKey) return;
     if (UP_KEYS.has(event.key) || (event.key === " " && event.shiftKey)) up();
     else if (DOWN_KEYS.has(event.key) || event.key === " ") down();
@@ -97,11 +121,15 @@ export function followEnd(box: HTMLElement, changed: (following: boolean) => voi
     if (!innerScrollsUp(event.target, box)) up();
   };
   const onpointerdown = (event: PointerEvent) => {
+    pressing = true;
+    pressedAt = performance.now();
     // Only the scroll bar: a press on the log's own background between its lines moves nothing.
     // Overlay scroll bars (macOS) take no width; there the scroll that follows tells.
     if (event.target === box && event.offsetX >= box.clientWidth) held = true;
   };
   const onpointerup = () => {
+    if (pressing) pressedAt = performance.now();
+    pressing = false;
     if (!held) return;
     held = false;
     if (gap() <= BACK_PX) set(true);
@@ -111,13 +139,18 @@ export function followEnd(box: HTMLElement, changed: (following: boolean) => voi
     const left = gap();
     const short = !held && left > BACK_PX && downToEnd(top);
     if (!held && (left <= 1 || (top >= last && left <= BACK_PX) || short)) set(true);
-    else if (top < last - 1) set(false);
+    else if (top < last - 1 && following && !meant()) {
+      // The content shrank under the end and grew again: the end stays in view.
+      pin();
+      return;
+    } else if (top < last - 1) set(false);
     last = top;
     // What came after the end it reached comes into view too.
-    if (short) {
-      box.scrollTop = box.scrollHeight;
-      last = box.scrollTop;
-    }
+    if (short) pin();
+  };
+  const onreadhere = () => {
+    downAt = null;
+    set(false);
   };
 
   box.addEventListener("wheel", onwheel, { passive: true });
@@ -128,24 +161,23 @@ export function followEnd(box: HTMLElement, changed: (following: boolean) => voi
   window.addEventListener("pointerup", onpointerup);
   window.addEventListener("pointercancel", onpointerup);
   box.addEventListener("scroll", onscroll, { passive: true });
+  box.addEventListener(READ_HERE, onreadhere);
 
   return {
     get following() {
       return following;
     },
     toEnd() {
-      box.scrollTop = box.scrollHeight;
-      last = box.scrollTop;
+      pin();
       set(true);
     },
     keep() {
       const top = box.scrollTop;
       if (!following && !held && downToEnd(top)) set(true);
-      // Moved up by a script (find, a quote) before its scroll event came: that place stays.
-      else if (top < last - 1 && gap() > 1) set(false);
+      // Moved up by the person or a script before its scroll event came: that place stays.
+      else if (top < last - 1 && gap() > 1 && meant()) set(false);
       if (!following || held) return;
-      box.scrollTop = box.scrollHeight;
-      last = box.scrollTop;
+      pin();
     },
     stop() {
       set(false);
@@ -159,6 +191,7 @@ export function followEnd(box: HTMLElement, changed: (following: boolean) => voi
       window.removeEventListener("pointerup", onpointerup);
       window.removeEventListener("pointercancel", onpointerup);
       box.removeEventListener("scroll", onscroll);
+      box.removeEventListener(READ_HERE, onreadhere);
     },
   };
 }

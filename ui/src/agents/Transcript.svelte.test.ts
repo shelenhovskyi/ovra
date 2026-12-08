@@ -45,6 +45,7 @@ it("stops following once scrolled up, offers Jump to latest, and Retry on a turn
   expect(jump()).toBeNull();
   // Scrolled: its top line fades out instead of being cut through its letters (a band over the log's frame).
   expect(log.parentElement?.classList.contains("faded")).toBe(true);
+  log.dispatchEvent(new WheelEvent("wheel", { deltaY: -160 }));
   log.scrollTop = 600;
   log.dispatchEvent(new Event("scroll"));
   flushSync();

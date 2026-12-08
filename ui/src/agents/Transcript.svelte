@@ -410,6 +410,8 @@ let faded = $state(false);
 let seen = $state(0);
 const fresh = $derived(detached ? Math.max(0, shown.length - seen) : 0);
 
+/** Room left above the "New" line when a conversation opens at it. */
+const NEW_ROOM_PX = 16;
 /** Closer than this to the top, the older entries are drawn. */
 const EARLIER_PX = 400;
 
@@ -469,18 +471,55 @@ $effect(() => {
   else follower?.keep();
 });
 
-// A card opening under the log makes it shorter without a scroll, and what follows the
-// last answer (a question that waits) can grow at the end: keep the end in view.
-let tailEl = $state<HTMLLIElement>();
+// A card opening under the log makes it shorter without a scroll, and the log's lines can grow
+// with no new message (a picture loading, steps folding, a question that waits at the end):
+// keep the end in view.
+// The list lays out as its lines (`display: contents`): each line is watched.
+let entriesEl = $state<HTMLOListElement>();
 $effect(() => {
-  if (!box || typeof ResizeObserver === "undefined") return;
-  const log = box;
-  const observer = new ResizeObserver(() => {
-    if (follower?.following) log.scrollTop = log.scrollHeight;
+  const list = entriesEl;
+  if (!box || !list || typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(() => follower?.keep());
+  observer.observe(box);
+  const watched = new WeakSet<Element>();
+  const watch = () => {
+    for (const line of list.children) {
+      if (watched.has(line)) continue;
+      watched.add(line);
+      observer.observe(line);
+    }
+  };
+  watch();
+  const added = new MutationObserver(watch);
+  added.observe(list, { childList: true });
+  return () => {
+    added.disconnect();
+    observer.disconnect();
+  };
+});
+
+/**
+ * The conversation this transcript last opened at its "New" line: it opens there, near the top,
+ * once, and at its end when nothing is new.
+ */
+let placedFor: AgentMessage | undefined | null = null;
+$effect(() => {
+  const at = newAt;
+  const conversation = head;
+  if (!box || at < 0 || placedFor === conversation) return;
+  placedFor = conversation;
+  untrack(() => {
+    if (at < from) older = { head: conversation, count: shown.length };
   });
-  observer.observe(log);
-  if (tailEl) observer.observe(tailEl);
-  return () => observer.disconnect();
+  void tick().then(() => {
+    const log = box;
+    const line = log?.querySelector<HTMLElement>("[data-testid=new-divider]");
+    if (!log || !line) return;
+    const top = line.getBoundingClientRect().top - log.getBoundingClientRect().top + log.scrollTop - NEW_ROOM_PX;
+    if (top + log.clientHeight >= log.scrollHeight - 1) return;
+    follower?.stop();
+    log.scrollTop = Math.max(0, top);
+  });
 });
 
 /** The agent's last answer, after the person's last message: its report sections offer what to do next. */
@@ -712,7 +751,7 @@ const PICK_CHARS = 60;
   data-reply-items={onreply ? "" : undefined}
   {@attach (el) => conversationCopy(el, sourceOf)}
 >
-<ol class="entries">
+<ol class="entries" bind:this={entriesEl}>
   {#if from > 0}
     <li class="earlier">
       <button type="button" class="btn quiet sm" data-testid="show-earlier" data-find-skip onclick={showEarlier}
@@ -922,7 +961,7 @@ const PICK_CHARS = 60;
     </li>
   {/if}
   {#if status}<LiveActivity {agent} {status} {messages} {partial} {root} {stuck} {onlink} line={live} />{/if}
-  {#if tail}<li class="tail" bind:this={tailEl}>{@render tail()}</li>{/if}
+  {#if tail}<li class="tail">{@render tail()}</li>{/if}
 </ol>
 </div>
 {#if onreply}<ReplyPoint root={box} onreply={replyTo} />{/if}

@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vitest";
-import { followEnd } from "./follow-end";
+import { followEnd, readHere } from "./follow-end";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -160,6 +160,7 @@ it("keeps a place a script scrolled to before its scroll event, and follows agai
   const f = followEnd(box);
   f.toEnd();
   // Find put a match in view: the next bit of text does not pull it away.
+  readHere(box.appendChild(document.createElement("p")));
   box.scrollTop = 400;
   content.height = 1100;
   f.keep();
@@ -171,5 +172,44 @@ it("keeps a place a script scrolled to before its scroll event, and follows agai
   content.height = 1050;
   scrollTo(950);
   expect(f.following).toBe(true);
+  f.destroy();
+});
+
+it("keeps the end in view when the content shrinks under it and grows again before the scroll event", () => {
+  const { box, content } = scroller(1000);
+  const changes: boolean[] = [];
+  const f = followEnd(box, (on) => changes.push(on));
+  f.toEnd();
+  // Steps fold, then the final answer is drawn: the view was pulled up by the fold, not by the person.
+  content.height = 600;
+  box.scrollTop = 900;
+  content.height = 1100;
+  box.dispatchEvent(new Event("scroll"));
+  expect(f.following).toBe(true);
+  expect(box.scrollTop).toBe(1000);
+  // The same with the next line kept before the scroll event came.
+  content.height = 700;
+  box.scrollTop = 1000;
+  content.height = 1200;
+  f.keep();
+  expect(box.scrollTop).toBe(1100);
+  // A move up just after a key in the log (Tab to a link above) is the person's: that place stays.
+  box.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+  box.scrollTop = 500;
+  box.dispatchEvent(new Event("scroll"));
+  expect(f.following).toBe(false);
+  expect(changes).toEqual([false]);
+  f.destroy();
+});
+
+it("a press in the log, then a move up while text comes in, stays where it went (a link to a heading)", () => {
+  const { box, content, scrollTo } = scroller(1000);
+  const f = followEnd(box);
+  f.toEnd();
+  box.dispatchEvent(press(40));
+  window.dispatchEvent(new Event("pointerup"));
+  content.height = 1100;
+  scrollTo(300);
+  expect(f.following).toBe(false);
   f.destroy();
 });

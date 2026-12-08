@@ -310,6 +310,85 @@ test("scrolling up while text streams in stays where the person put it, and foll
   await expect.poll(async () => (await measure()).gap).toBeLessThanOrEqual(2);
 });
 
+test("a conversation keeps its end in view through folds, answers that replace their streamed text and lines that grow, unless the person scrolled up, and opens at its New line", async ({
+  page,
+}) => {
+  await openProject(page, "ovra-tasks-reflow-");
+  // The fake agent reads twice, then streams two answers, for prompts that start with "Reflow".
+  await startInFolder(page, "Reflow the answer");
+  const task = page.getByRole("main", { name: "Task" });
+  const log = task.getByTestId("transcript");
+  const jump = page.getByTestId("jump-to-latest");
+  const gap = () => log.evaluate((b) => b.scrollHeight - b.scrollTop - b.clientHeight);
+  for (const file of ["README.md", "NOTES.md"])
+    await clickWhenArmed(
+      page,
+      approval(page, "Wants to read a file")
+        .filter({ hasText: file })
+        .getByRole("button", { name: /^Allow once/ }),
+      { goOn: true },
+    );
+  // The steps fold as the answer comes, and each answer replaces its streamed text: the end stays.
+  await expect(log.getByTestId("burst").locator("details[open]")).toHaveCount(0);
+  await expect(task.getByTestId("task-state")).not.toHaveAttribute("title", /^Working/);
+  await expect.poll(gap).toBeLessThanOrEqual(2);
+  await expect(jump).toBeHidden();
+
+  // As WebKit lays it out (it keeps no scroll anchor): the log shrinks under the end, then grows
+  // again before the scroll event.
+  const reflow = () =>
+    log.evaluate((b) => {
+      b.style.overflowAnchor = "none";
+      const lines = [...b.querySelectorAll<HTMLElement>(".entries > li")].slice(-4);
+      for (const line of lines) line.style.display = "none";
+      void b.scrollTop;
+      for (const line of lines) line.style.display = "";
+    });
+  await reflow();
+  await expect.poll(gap).toBeLessThanOrEqual(2);
+  await expect(jump).toBeHidden();
+  // A line grows with no new message (a picture loading): the end stays in view.
+  const grow = () =>
+    log.evaluate((b) => {
+      const room = document.createElement("div");
+      room.style.height = "300px";
+      const lines = [...b.querySelectorAll<HTMLElement>(".entries > li")].filter((line) => line.offsetHeight > 0);
+      lines.at(-1)?.append(room);
+    });
+  await grow();
+  await expect.poll(gap).toBeLessThanOrEqual(2);
+  await expect(jump).toBeHidden();
+
+  // Scrolled up a little: a line that grows leaves the place the person reads.
+  await log.hover();
+  await page.mouse.wheel(0, -30);
+  await expect(jump).toBeVisible();
+  const top = await log.evaluate((b) => b.scrollTop);
+  await grow();
+  expect(await gap()).toBeGreaterThan(300);
+  expect(await log.evaluate((b) => b.scrollTop)).toBe(top);
+
+  // Away in the Coordinator while the answer to a reply comes, then back: the task opens at its New
+  // line, near the top, with what came after it under it.
+  await task.getByRole("textbox", { name: "Message to Claude" }).fill("More");
+  await task.getByRole("button", { name: "Send", exact: true }).click();
+  const tasks = page.getByRole("navigation", { name: "Tasks" });
+  await tasks.getByRole("button", { name: /^Coordinator/ }).click();
+  const row = tasks.getByRole("button", { name: /^Reflow the answer/ });
+  await expect(row).toContainText("1 new reply", { timeout: 5000 });
+  await row.click();
+  const line = log.getByTestId("new-divider");
+  await expect(line).toBeVisible();
+  const at = await line.evaluate((l) => {
+    const scroller = l.closest("[data-testid=transcript]");
+    if (!scroller) throw new Error("no transcript");
+    return l.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  });
+  expect(at).toBeGreaterThanOrEqual(0);
+  expect(at).toBeLessThan(40);
+  await expect(jump).toBeVisible();
+});
+
 test("a command the agent left in the background shows above the box until the person stops it", async ({ page }) => {
   await openProject(page, "ovra-tasks-background-");
   // The fake agent ends its turn with the tests running in the background for prompts that start with "Background".
