@@ -89,7 +89,8 @@ impl Core {
         command: &str,
         description: &str,
     ) -> Result<String> {
-        self.start_run(caller, command, description, None).await
+        self.start_run(caller, command, command, description, None)
+            .await
     }
 
     /// `profile_run`: runs `command` as [`Core::run_long`] does, under the
@@ -108,14 +109,17 @@ impl Core {
         }
         let profiler = Profiler::of(command.trim()).map_err(|why| bad(&why))?;
         let wrapped = profiler.wrap(command.trim());
-        self.start_run(caller, &wrapped, description, Some(profiler))
+        self.start_run(caller, &wrapped, command, description, Some(profiler))
             .await
     }
 
+    /// Runs `command`, the agent's `own` command or its wrapping; `own`
+    /// says which places it needs.
     async fn start_run(
         &self,
         caller: &ToolCaller,
         command: &str,
+        own: &str,
         description: &str,
         profiler: Option<Profiler>,
     ) -> Result<String> {
@@ -135,7 +139,7 @@ impl Core {
         // A build or a boot takes its place for as long as the run lasts
         // (`docs/specs/computer-limits.md`), or waits for one as a shell
         // call would.
-        crate::places::take_long(self, session, &caller.project, &id, command)
+        crate::places::take_long(self, session, &caller.project, &id, own.trim())
             .await
             .map_err(|words| unavailable(&words))?;
         let started = self

@@ -56,6 +56,10 @@ about it.
   person's line, with the same note an agent gets. While it answers, the
   note waits for the person's next message, as reactions wait; a later
   edit of the same line replaces it.
+- A line before the person last started over takes no edit: it is no
+  longer the Coordinator's conversation. The phone edits no line with
+  attachments: they are attached only at the computer, and a task
+  started from the line would run the phone's words with them.
 
 ## Not done
 

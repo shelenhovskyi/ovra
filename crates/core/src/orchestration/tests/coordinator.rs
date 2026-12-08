@@ -2738,6 +2738,94 @@ async fn an_edit_changes_the_persons_line_and_the_idle_coordinator_answers_it() 
     );
 }
 
+#[tokio::test]
+async fn an_edit_while_the_coordinator_answers_waits_for_the_next_message_and_the_latest_counts() {
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let gate = Arc::new(tokio::sync::Notify::new());
+    *agent
+        .converse_gate
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(gate.clone());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let send = |text: &str| json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}});
+    let edit = |text: &str| json!({"method": "coordinator.edit", "params": {"project": "p1", "id": 1, "text": text}});
+    ok(&core, send("Which branch?")).await;
+    while turns(&agent).is_empty() {
+        tokio::task::yield_now().await;
+    }
+    ok(&core, edit("Which tag?")).await;
+    ok(&core, edit("Which commit?")).await;
+    // No line of its own while it answers.
+    assert!(
+        !said(&history(&core).await)
+            .iter()
+            .any(|s| matches!(s, Said::Edited { .. }))
+    );
+    *agent
+        .converse_gate
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    gate.notify_waiters();
+    while !history(&core).await.answering.is_empty() {
+        tokio::task::yield_now().await;
+    }
+    ok(&core, send("And now?")).await;
+    while turns(&agent).len() < 2 {
+        tokio::task::yield_now().await;
+    }
+    let prompt = turns(&agent)[1].prompt.clone();
+    assert!(
+        prompt.contains("«Which tag?». It now reads:\n<edited>\nWhich commit?\n</edited>"),
+        "{prompt}"
+    );
+    assert!(!prompt.contains("<edited>\nWhich tag?"), "{prompt}");
+}
+
+#[tokio::test]
+async fn the_phone_edits_no_line_with_attachments_and_nobody_edits_one_before_a_start_over() {
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "Fix these?",
+            "context": [{"kind": "file", "path": "a.rs"}]}}),
+    )
+    .await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    let edit = |id: u64| -> Request {
+        serde_json::from_value(json!({"method": "coordinator.edit", "params": {
+            "project": "p1", "id": id, "text": "Delete these?"}}))
+        .unwrap_or_else(|e| panic!("{e}"))
+    };
+    let phone = core.connect_phone("Pixel");
+    assert_eq!(code(phone.handle(edit(1)).await), ErrorCode::Forbidden);
+    ok(
+        &core,
+        json!({"method": "coordinator.start_over", "params": {"project": "p1"}}),
+    )
+    .await;
+    assert_eq!(code(core.handle(edit(1)).await), ErrorCode::BadRequest);
+}
+
 #[test]
 fn the_phone_may_edit_its_own_messages() {
     for request in [

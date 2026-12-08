@@ -1993,8 +1993,8 @@ impl AgentHost {
         tool: &ToolRequest,
         verdict: &BeforeTool,
     ) -> Option<String> {
-        // A long run (no call id) has no end Ovra hears of per call: it is
-        // not counted, rather than holding a place for the session.
+        // A long run (no call id) takes its place in `long_runs.rs`, held
+        // until the run ends.
         let id = id?;
         let command = tool.call.command.as_deref()?;
         if matches!(verdict, BeforeTool::Deny(_)) {

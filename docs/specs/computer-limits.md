@@ -73,8 +73,9 @@ one cap for the whole app, and its queue is oldest first.
   `build`, `test`, `bundle`, `install`), `swift build`/`swift test`,
   `cargo build`/`cargo test`/`cargo nextest`, `flutter build`/`flutter
   test`, or `pod install` takes one. So does such a command run with
-  `run_long` or `profile_run`: it waits as a shell call would, and holds
-  its place until the run ends, past its turn and its agent's process.
+  `run_long`: it waits as a shell call would (after it was asked about,
+  as its own call is), and holds its place until the run ends, past its
+  turn and its agent's process.
 - **Devices.** A booted simulator or emulator takes one, whoever booted it
   (`simctl list` counts ones booted outside Ovra too). A Bash call that
   boots one (`simctl boot`, `xcodebuild test` with a simulator

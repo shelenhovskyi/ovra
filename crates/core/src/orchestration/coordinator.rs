@@ -638,8 +638,8 @@ fn react(
 fn edit_note(old: &str, new: &str) -> String {
     format!(
         "The person edited their message «{}». It now reads:\n<edited>\n{new}\n</edited>\n\
-         Take the new words as what they meant. If your answer, or a task you started for it, \
-         no longer fits them, say what changes and go on from there.",
+         Take the new words as what they meant. If your answer, or a task you started or \
+         proposed for it, no longer fits them, say what changes and go on from there.",
         crate::agents::reactions::quoted(old)
     )
 }
@@ -657,11 +657,33 @@ fn edit(core: &Core, project: &ProjectId, id: u64, text: &str, by: &DecidedBy) -
         .coordinator
         .get_mut(project)
         .ok_or_else(|| super::not_found(format!("line {id}")))?;
+    // A line before the person last started over is no longer the
+    // Coordinator's conversation.
+    if log
+        .entries
+        .iter()
+        .any(|e| e.id > id && matches!(e.said, Said::Fresh))
+    {
+        return Err(crate::protocol::ProtocolError::new(
+            ErrorCode::BadRequest,
+            "that message is from an earlier conversation",
+        ));
+    }
     let entry = log
         .entries
         .iter_mut()
         .find(|e| e.id == id)
         .ok_or_else(|| super::not_found(format!("line {id}")))?;
+    // What was attached is attached only at the computer: the phone may not
+    // put new words to it (as `send` from the phone takes none).
+    if matches!(by, DecidedBy::Phone { .. })
+        && matches!(&entry.said, Said::You { context, .. } if !context.is_empty())
+    {
+        return Err(crate::protocol::ProtocolError::new(
+            ErrorCode::Forbidden,
+            "a message with attachments is edited on the computer",
+        ));
+    }
     let Said::You {
         text: words,
         edited,
