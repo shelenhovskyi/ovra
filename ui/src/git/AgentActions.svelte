@@ -103,7 +103,7 @@ function onfocusout(event: FocusEvent): void {
   <div class="actions" {onfocusout}>
     <button
       type="button"
-      class="btn sm toggle"
+      class="btn toggle"
       data-testid="git-assist"
       title={assist.busy ? "An agent is working on it" : "Ask an agent about these changes"}
       aria-haspopup="menu"

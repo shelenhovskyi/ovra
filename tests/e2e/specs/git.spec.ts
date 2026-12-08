@@ -187,6 +187,14 @@ test("an agent suggests commits that the person makes, and sums up a pull", asyn
   await page.keyboard.press("Alt+Shift+G");
   const panel = page.getByTestId("git");
 
+  // The top row's buttons are one height (owner 2026-12-08: Ask agent was shorter than More).
+  const heights = await Promise.all(
+    [panel.getByRole("button", { name: "Ask agent" }), panel.getByTestId("git-more")].map(
+      async (b) => (await b.boundingBox())?.height,
+    ),
+  );
+  expect(heights[0]).toBe(heights[1]);
+
   // One quiet button; its menu has only what applies (no conflicts here).
   await panel.getByRole("button", { name: "Ask agent" }).click();
   const menu = panel.getByRole("menu", { name: "Ask agent" });

@@ -192,7 +192,7 @@ async function dismissGot(): Promise<void> {
       <AgentActions {assist} {status} />
       <button
         type="button"
-        class="icon"
+        class="btn quiet icon"
         aria-label="More"
         title="More"
         aria-haspopup="menu"
@@ -412,14 +412,6 @@ async function dismissGot(): Promise<void> {
   }
   .top > :global(:first-child) {
     flex: 1;
-  }
-  .icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--control-h-sm);
-    height: var(--control-h-sm);
-    padding: 0;
   }
   .sync {
     display: flex;
