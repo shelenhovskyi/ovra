@@ -142,8 +142,8 @@ it("edits the editor preferences, keeping numbers within their limits", async ()
   field<HTMLInputElement>("editor-spaces").click();
   flushSync();
   const prefs = [editorPrefs.tabSize, editorPrefs.autoSave, editorPrefs.wordWrap, editorPrefs.insertSpaces];
-  expect([tab.value, ...prefs]).toEqual(["16", 16, "after_delay", true, false]);
-  Object.assign(editorPrefs, { tabSize: 4, autoSave: "off", wordWrap: false, insertSpaces: true });
+  expect([tab.value, ...prefs]).toEqual(["16", 16, "after_delay", false, false]);
+  Object.assign(editorPrefs, { tabSize: 4, autoSave: "off", wordWrap: true, insertSpaces: true });
 });
 
 it("finds panes by every word of a search, titles that start with it first", () => {
