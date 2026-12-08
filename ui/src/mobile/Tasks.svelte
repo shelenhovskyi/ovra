@@ -5,6 +5,7 @@
 // label), only a short line when there is something to add, and finished
 // tasks fold into the project's "N done". Chips narrow the list; New task
 // goes to the Coordinator.
+import { parseSteps, stepsWords } from "../kit/progress";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH } from "../kit/status";
 import { doneRows } from "../list/done-rows.svelte";
@@ -48,23 +49,20 @@ const byProject = $derived(
 </script>
 
 {#snippet row(task: PhoneTask, quiet = false)}
+  {@const progress = parseSteps(task.steps)}
   <a
     class="row"
     class:quiet
     href={href({ screen: "task", session: task.lead })}
     data-needs={task.needs ?? undefined}
-    aria-label="{task.title}, {WORD[task.word]}"
+    aria-label="{task.title}, {WORD[task.word]}{progress ? `, ${stepsWords(progress)}` : ''}"
   >
-    <StatusGlyph {...WORD_GLYPH[task.word]} />
+    <!-- How far its plan is shows in the turning ring, as on the computer: no "2/5" beside the title. -->
+    <StatusGlyph {...WORD_GLYPH[task.word]} {progress} />
     <span class="text">
       <span class="title">{task.title}</span>
       {#if task.note}<span class="note"><TaskNote {task} /></span>{/if}
     </span>
-    {#if task.steps}<span class="steps"
-        ><span aria-hidden="true">{task.steps}</span><span class="visually-hidden"
-          >, {task.steps.replace("/", " of ")} steps done</span
-        ></span
-      >{/if}
   </a>
 {/snippet}
 
@@ -232,12 +230,6 @@ const byProject = $derived(
     display: grid;
     flex: 1;
     min-width: 0;
-  }
-  .steps {
-    flex: none;
-    font: var(--t-small);
-    color: var(--text-2);
-    font-variant-numeric: tabular-nums;
   }
   .title,
   .note {

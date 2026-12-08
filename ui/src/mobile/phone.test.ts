@@ -202,6 +202,27 @@ it("lists what the computer's window shows, finished tasks folded into N done", 
   expect(lists()).toBe(before + 1);
 });
 
+it("draws a working task's plan in its ring, as the computer does, with no 2/5 beside the title", async () => {
+  const steps = [
+    { text: "a", state: "done" },
+    { text: "b", state: "now" },
+    { text: "c", state: "next" },
+  ];
+  const tasks = [{ id: "t1", project: "p1", coordinator: "c", workers: [], steps } as unknown as Task];
+  const { transport } = fake([session("c", "working")], [], tasks);
+  const phone = new Phone(transport);
+  await vi.waitFor(() => expect(phone.loaded).toBe(true));
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TasksScreen, { target, props: { phone } });
+  flushSync();
+  const row = target.querySelector("a.row");
+  expect(row?.textContent?.trim()).toBe("Task c");
+  expect(row?.getAttribute("aria-label")).toBe("Task c, Working, 1 of 3 steps done");
+  expect(row?.querySelector("[data-progress]")?.getAttribute("data-progress")).toBe("1/3");
+  target.remove();
+});
+
 it("a project that cannot load hides only itself", async () => {
   const projects = [
     { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true },
