@@ -78,6 +78,7 @@ pub(crate) fn replace(
     core.sessions()
         .set_allowlist(core.project_store(), project, &allowlist)?;
     crate::servers::allowlist_changed(core, project, &allowlist);
+    crate::browser::navigation::list_changed(core, project, &allowlist);
     core.emit(NetproxyEvent::Changed {
         project: project.clone(),
     });

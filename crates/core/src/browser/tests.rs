@@ -491,6 +491,35 @@ async fn a_site_allowed_for_the_browser_loads_without_another_ask() {
     "#);
 }
 
+/// A site the person put on the project's network list loads without a
+/// card, and a card that waits on it when they do opens at once
+/// (transcript review 2026-12-08: "Applied: Network: allow example.com:443",
+/// and the browser still asked).
+#[tokio::test]
+async fn a_site_on_the_projects_network_list_loads_without_a_card() {
+    let f = fx(true).await;
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let opening = tokio::spawn(async move { open(&core, "https://example.com/a").await });
+    next(&mut rx, asked).await;
+    let list = json!({"method": "netproxy.set_allowlist", "params": {
+        "project": "p1", "allowlist": {"hosts": [{"host": "example.com", "port": 443}]}}});
+    ok(&f.core, list).await;
+    assert!(opening.await.ok().and_then(Result::ok).is_some());
+    // Listed: no card, on another port of the same name neither when the
+    // list names no port; another name still asks.
+    assert!(open(&f.core, "https://example.com/b").await.is_ok());
+    let list = json!({"method": "netproxy.set_allowlist", "params": {
+        "project": "p1", "allowlist": {"hosts": [{"host": "docs.example.org"}]}}});
+    ok(&f.core, list).await;
+    assert!(open(&f.core, "http://docs.example.org/").await.is_ok());
+    let core = f.core.clone();
+    let other = tokio::spawn(async move { open(&core, "https://docs.example.org:8443/").await });
+    let (_, origin) = next(&mut rx, asked).await;
+    assert_eq!(origin, "https://docs.example.org:8443");
+    other.abort();
+}
+
 /// A page the netproxy kept out says why, so the agent does not blame the
 /// person's internet.
 #[test]

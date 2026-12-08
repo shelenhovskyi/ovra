@@ -8,7 +8,7 @@
 //! it may report through the sink at once.
 
 mod acting;
-mod navigation;
+pub(crate) mod navigation;
 mod picks;
 mod recordings;
 mod shots;

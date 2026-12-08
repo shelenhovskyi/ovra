@@ -5,7 +5,10 @@
 //! then the navigation is refused but the ask stays on the person's card:
 //! the agent hears that the person has not answered yet, not a denial, and
 //! opens the page again once they answer. Every answer is kept for the
-//! session and audited.
+//! session and audited. A site on the project's network list loads
+//! without a card: the person allowed it already, as when they allow it
+//! while a card waits (transcript review 2026-12-08: a site applied for the
+//! whole project still asked, and the page stayed blocked).
 
 use std::time::Duration;
 
@@ -32,10 +35,77 @@ pub(super) async fn decide(
     page: &PageId,
     origin: String,
 ) -> bool {
-    if origin == "about:blank" || granted(core, session, &origin) {
+    if origin == "about:blank" || granted(core, session, &origin) || listed(core, session, &origin)
+    {
         return true;
     }
     ask(core, session, page, origin, false).await
+}
+
+/// Whether the site of `origin` is on the network list of `session`'s
+/// project, which the browser's door of the netproxy reaches too.
+fn listed(core: &Core, session: &SessionId, origin: &str) -> bool {
+    let Some(site) = super::site_of(origin) else {
+        return false;
+    };
+    let Ok(project) = core.sessions().find(session, |s| s.info().project) else {
+        return false;
+    };
+    core.project_store()
+        .allowlist(&project)
+        .is_ok_and(|list| list.hosts.iter().any(|h| covers(h, &site)))
+}
+
+/// Whether the list's `host` lets a connection to `site` (one port) through,
+/// as the netproxy matches it: the same name, and the port, or 80 and 443
+/// when it names none.
+fn covers(host: &AllowedHost, site: &AllowedHost) -> bool {
+    let port = site.port.unwrap_or(443);
+    host.host == site.host
+        && match host.port {
+            Some(p) => p == port,
+            None => port == 443 || port == 80,
+        }
+}
+
+/// The project's network list is now `list`: navigations of its sessions'
+/// browsers that wait for a card on a site it lists load at once.
+pub(crate) fn list_changed(
+    core: &Core,
+    project: &crate::protocol::projects::ProjectId,
+    list: &crate::protocol::netproxy::Allowlist,
+) {
+    let sessions = core.sessions().running(project);
+    let waiting: Vec<(SessionId, String, watch::Sender<Option<bool>>)> = {
+        let mut st = core.browser_state().lock();
+        let mut waiting = Vec::new();
+        for session in sessions {
+            let Some(pages) = st.sessions.get_mut(&session) else {
+                continue;
+            };
+            let listed: Vec<Asked> = pages
+                .asks
+                .keys()
+                .filter(|(script, origin)| {
+                    !script
+                        && super::site_of(origin)
+                            .is_some_and(|site| list.hosts.iter().any(|h| covers(h, &site)))
+                })
+                .cloned()
+                .collect();
+            for asked in listed {
+                if let Some(tx) = pages.asks.remove(&asked) {
+                    pages.answers.insert(asked.clone(), true);
+                    waiting.push((session.clone(), asked.1, tx));
+                }
+            }
+        }
+        waiting
+    };
+    for (session, origin, tx) in waiting {
+        tx.send_replace(Some(true));
+        audit(core, &session, (false, origin), true, NavigationBy::Person);
+    }
 }
 
 /// For a call of `session`'s script that would load `url` from an origin
