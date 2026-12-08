@@ -48,7 +48,7 @@ it("puts every agent state into one of the five kinds the person sees", () => {
 it("gives a task one of the fifteen words, what waits for the person first", () => {
   expect(Object.values(WORD)).toEqual([
     "Working",
-    "Working in background",
+    "Working",
     "Asks you",
     "Wants approval",
     "Ready for review",
@@ -131,7 +131,7 @@ it("keeps a task Working in background, never Kept or Ready, while work it left 
   expect(inBackground(lead)).toBe(true);
   expect(word(wordStatus(lead), "approved", null, false, false, inBackground(lead))).toBe("background");
   expect(word(wordStatus(lead), "open", null, false, false, true)).toBe("background");
-  expect(WORD.background).toBe("Working in background");
+  expect(WORD.background).toBe("Working");
   // A part still at work on a turn is plain Working.
   const part = { status: { state: "working" } as AgentStatus };
   expect(taskStatus([lead, part])).toEqual({ state: "working" });

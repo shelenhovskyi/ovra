@@ -145,9 +145,15 @@ const stateInfo = $derived({
 const stateWord = $derived(headerState({ ...stateInfo, now: Date.now() }).word);
 /** The lead's plan (ADR 0028), read as all done once the work is kept or discarded. */
 const plan = $derived(role?.kind === "coordinator" && role.steps?.length ? role.steps : null);
-/** The step being worked on: while the task works, the header names it in place of "Working". */
+/**
+ * The step being worked on (else the next one): while the task works, also on what it left running,
+ * the header names it in place of "Working", one line, not a state line over a step line (owner, 2026-12-08).
+ */
 const onStep = $derived.by(() => {
-  const now = !over && stateWord === "working" ? plan?.find((step) => step.state === "now") : undefined;
+  const working = !over && (stateWord === "working" || stateWord === "background");
+  const now = working
+    ? (plan?.find((step) => step.state === "now") ?? plan?.find((step) => step.state === "next"))
+    : undefined;
   if (!plan || !now) return null;
   return { text: now.text, done: plan.filter((step) => step.state === "done").length, total: plan.length };
 });

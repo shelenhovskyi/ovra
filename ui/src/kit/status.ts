@@ -65,7 +65,8 @@ export type Word =
 
 export const WORD: Record<Word, string> = {
   working: "Working",
-  background: "Working in background",
+  // Work the agent left running (a test run): still Working to the person, who need not know where it runs (owner, 2026-12-08).
+  background: "Working",
   "asks-you": "Asks you",
   "wants-approval": "Wants approval",
   "ready-for-review": "Ready for review",

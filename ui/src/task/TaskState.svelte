@@ -37,7 +37,7 @@ const glyph = $derived(WORD_GLYPH[shown.word]);
 const word = $derived(shown.line.split(" · ")[0] ?? shown.line);
 const time = $derived(shown.line.slice(word.length));
 /** The step stands for the word only while the task works on it. */
-const onStep = $derived(step !== null && shown.word === "working" ? step : null);
+const onStep = $derived(step !== null && (shown.word === "working" || shown.word === "background") ? step : null);
 /**
  * The open task turning Ready for review or Failed is news the person waits
  * for: said once, as it happens (a toast steps aside for the open task).

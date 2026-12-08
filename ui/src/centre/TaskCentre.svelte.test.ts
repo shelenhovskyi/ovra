@@ -423,7 +423,7 @@ it("names the step at hand in the header while the task works: one line, one tur
   expect(document.querySelector("[data-testid=task-steps] [data-testid=task-steps-fold]")).not.toBeNull();
 });
 
-it("names a plan of one step in the header with nothing to open, and stills the plan's ring while no step is at hand", async () => {
+it("names a plan of one step in the header with nothing to open, and the next step between steps", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Fix the export", { state: "working" });
   const workspace = new Workspace();
@@ -451,7 +451,34 @@ it("names a plan of one step in the header with nothing to open, and stills the 
     ],
   });
   await settle();
-  expect(state()?.textContent).toContain("Working");
-  expect(document.querySelector("[data-testid=task-steps] [data-testid=task-steps-fold]")).not.toBeNull();
+  // Between steps the header names the next one: one line, not "Working" over the plan's own line (owner, 2026-12-08).
+  expect(state()?.textContent).toContain("Fix it");
+  expect(state()?.textContent).toContain("1 of 2");
+  expect(document.querySelector("[data-testid=task-steps] [data-testid=task-steps-fold]")).toBeNull();
   expect(rings()).toHaveLength(1);
+});
+
+it("names the step while the task works on what it left running: no Working line over the plan", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Measure the build", { state: "idle" });
+  lead.background = [{ id: "b1", description: "Run the build", kind: "command", started_ms: 0 }];
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  const sessions = agentSessions(core);
+  await sessions.show("p1");
+  sessions.roles.set("s1", {
+    kind: "coordinator",
+    task: "t1",
+    steps: [
+      { text: "Measure one build", state: "next" },
+      { text: "Clean up", state: "next" },
+    ],
+  });
+  workspace.openTask("s1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+  const state = document.querySelector("[data-testid=task-state]");
+  expect(state?.textContent).toContain("Measure one build");
+  expect(state?.textContent).toContain("0 of 2");
+  expect(document.querySelector("[data-testid=task-steps] [data-testid=task-steps-fold]")).toBeNull();
 });

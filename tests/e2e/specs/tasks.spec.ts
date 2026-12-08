@@ -317,13 +317,13 @@ test("a command the agent left in the background shows above the box until the p
   const task = page.getByRole("main", { name: "Task" });
   const job = task.getByTestId("task-background");
   await expect(job).toContainText("Run both test targets");
-  await expect(task.getByTestId("task-state")).toHaveAttribute("title", /^Working in background/);
+  await expect(task.getByTestId("task-state")).toHaveAttribute("title", /^Working/);
 
   await job.getByRole("button", { name: "Run both test targets" }).click();
   await expect(task.getByTestId("task-background-output")).toHaveText("output of Run both test targets");
   await job.getByRole("button", { name: "Stop" }).click();
   await expect(job).toHaveCount(0);
-  await expect(task.getByTestId("task-state")).not.toHaveAttribute("title", /^Working in background/);
+  await expect(task.getByTestId("task-state")).not.toHaveAttribute("title", /^Working/);
 });
 
 test("reply to an agent, allow with the mouse, read who decided in the activity log, stop it while it waits and archive it", async ({
