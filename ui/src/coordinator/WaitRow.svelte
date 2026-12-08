@@ -60,10 +60,23 @@ if (open) onopen(true);
  * What the row draws: what waits, or, in an open row, what waited until its
  * answer is told, so the box that took the press keeps its place and focus.
  */
-let last: Wait | null = null;
-const shown = $derived.by(() => {
+let last = $state<Wait | null>(null);
+$effect.pre(() => {
   if (wait) last = wait;
-  return wait ?? (open && !said ? last : null);
+});
+/** Ovra kept the changes that waited here itself: nothing is left to answer, and its report says so. */
+const keptByOvra = $derived.by(() => {
+  const need = last?.need;
+  if (wait || need?.what !== "review") return false;
+  const now = inbox.items.find((i) => i.id === need.review.id);
+  return now?.state === "approved" && now.auto_kept;
+});
+const shown = $derived(wait ?? (open && !said && !keptByOvra ? last : null));
+$effect(() => {
+  if (keptByOvra && open) {
+    open = false;
+    onopen(false);
+  }
 });
 const how = $derived(shown ? inline(shown.need) : null);
 const decides = $derived(how === "review" || (shown === null && said?.review === true));

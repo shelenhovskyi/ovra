@@ -138,3 +138,30 @@ it("brings an opened row into view whole, so its Allow and Deny are not cut off 
     Element.prototype.scrollIntoView = original;
   }
 });
+
+it("lets go of open changes Ovra kept itself: no Ready for review row is left over them", async () => {
+  const core = new FakeAgentCore();
+  const done = core.addSession("p1", "Research for the talk", { state: "idle" });
+  core.reviews = [review("r1", { session: done.id, files: [change("notes.md")] })];
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  await reviewInbox(core).show("p1");
+  vi.useFakeTimers();
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace } });
+  await settle();
+  expect(rows()[0]).toMatch(/^Research for the talk Ready for review/);
+  // The person folds the row and opens it again, to read it.
+  button(row("Research for the talk"), "Research for the talk")?.click();
+  await settle();
+  button(row("Research for the talk"), "Research for the talk")?.click();
+  await settle();
+  expect(row("Research for the talk")?.querySelector("[data-testid=review-decision]")).not.toBeNull();
+
+  const [item] = core.reviews;
+  if (!item) throw new Error("no item");
+  Object.assign(item, { state: "approved", auto_kept: true });
+  core.emit({ type: "review.changed", data: { project: "p1", id: "r1" } });
+  await settle();
+  expect(rows().join(" ")).not.toMatch(/Ready for review/);
+});
