@@ -25,7 +25,7 @@ function open(event: MouseEvent): void {
 
 <button
   type="button"
-  class="btn quiet sm"
+  class="btn quiet sm icon"
   data-find-skip
   data-testid="copy-message"
   title={copied ? "Copied" : "Copy this message"}

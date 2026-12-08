@@ -16,18 +16,18 @@
 import { tick, untrack } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import AgentText from "../agents/AgentText.svelte";
-import CopyMessage from "../agents/CopyMessage.svelte";
 import { conversationCopy } from "../agents/copy-menu";
 import { markdownFileName, markdownOf } from "../agents/export";
 import FindBar from "../agents/FindBar.svelte";
 import { ConversationFind, findHere, listenForFind } from "../agents/find.svelte";
 import { chatLink } from "../agents/links";
+import MessageBar from "../agents/MessageBar.svelte";
 import { plainChat } from "../agents/markdown";
 import { findQuoted, outOfContext, showQuoted } from "../agents/quote";
-import ReactButton from "../agents/ReactButton.svelte";
 import Reactions from "../agents/Reactions.svelte";
 import ReplyPoint from "../agents/ReplyPoint.svelte";
 import SaveMarkdown from "../agents/SaveMarkdown.svelte";
+import SentAt from "../agents/SentAt.svelte";
 import SentText from "../agents/SentText.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import ProjectTrust from "../agents/setup/ProjectTrust.svelte";
@@ -919,7 +919,7 @@ export function focus(): void {
               <!-- The person's yes by a reaction: the chip on the line it answers says it. -->
             {:else if entry.kind === "you"}
               <li class="you" data-entry={entry.id} data-copy-message={entry.id} tabindex="-1" in:rise>
-                <span class="visually-hidden">{"You: "}</span><SentText text={entry.text} onquote={showQuote} />
+                <span class="visually-hidden">{"You: "}</span><SentText text={entry.text} onquote={showQuote} /><SentAt at={entry.at_ms} end />
               </li>
               {#if entry.reactions?.length}<li class="reacted">
                   <Reactions reactions={entry.reactions} agent="Coordinator" mine />
@@ -934,18 +934,12 @@ export function focus(): void {
                   onreact={(emoji, on) => void react(entry.id, emoji, on)}
                 />
                 <!-- After the answer, so it reads in order; drawn over its top right corner, shown on hover or focus. -->
-                <span class="acts" data-copy-skip>
-                  <CopyMessage {sourceOf} />
-                  <ReactButton onpick={(emoji) => void react(entry.id, emoji, true)} />
-                  <button
-                    type="button"
-                    class="btn quiet sm"
-                    data-find-skip
-                    data-testid="reply-message"
-                    title="Reply to this message"
-                    onclick={() => replyTo(plainChat(entry.text), entry.text)}><Icon name="reply" small />Reply</button
-                  >
-                </span>
+                <MessageBar
+                  {sourceOf}
+                  onreact={(emoji) => void react(entry.id, emoji, true)}
+                  onreply={() => replyTo(plainChat(entry.text), entry.text)}
+                />
+                <SentAt at={entry.at_ms} />
               </li>
             {:else if entry.kind === "started"}
               {@const session = entry.session}
@@ -1329,11 +1323,13 @@ export function focus(): void {
   .offer-at {
     padding: 0 var(--centre-inset) var(--sp-5);
   }
+  /* Lines stand a line's room apart, as in Claude's own app; that room holds an answer's toolbar
+     half above it and its time under it (owner, 2026-12-08). */
   .talk {
     padding-inline: var(--centre-inset);
     display: flex;
     flex-direction: column;
-    gap: var(--sp-5);
+    gap: var(--sp-6);
     margin-block: 0;
     padding-block: var(--sp-5);
     list-style: none;
@@ -1345,30 +1341,9 @@ export function focus(): void {
     margin: 0;
     font: var(--t-body);
   }
-  /* Reply to an answer: over its top right corner, shown while the answer is hovered, in
-     room of its own (the gap between lines and a little more), so it covers no words. */
-  li:has(> .acts) {
+  /* The answer's toolbar (MessageBar) is drawn over it. */
+  li:has(> :global(.bar)) {
     position: relative;
-    padding-top: calc(var(--ctl-sm) - var(--sp-5));
-  }
-  .acts {
-    position: absolute;
-    top: calc(-1 * var(--sp-5));
-    right: 0;
-    z-index: 1;
-    display: flex;
-    gap: var(--sp-1);
-    opacity: 0;
-  }
-  .acts > :global(.btn),
-  .acts > :global(.anchor) > :global(.btn) {
-    gap: var(--sp-1);
-    background: var(--s2);
-    box-shadow: 0 0 0 1px var(--separator);
-  }
-  li:hover > .acts,
-  .acts:focus-within {
-    opacity: 1;
   }
   /* An answer right after another line of the Coordinator's: a hairline in the gap between them, so
      two answers never read as one (owner, 2026-12-08). The person's line or "New" between them already
@@ -1393,6 +1368,7 @@ export function focus(): void {
     user-select: none;
   }
   .you {
+    position: relative;
     align-self: flex-end;
     max-width: 85%;
     padding: var(--sp-3) var(--sp-4);

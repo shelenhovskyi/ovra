@@ -1193,3 +1193,28 @@ it("hangs each agent a spawn started under the steps that started it, when asked
   // The failed spawn started nothing: only the agent that started hangs there.
   expect(block?.textContent?.trim()).toBe("s2");
 });
+
+it("says when each message came or was sent, under it, and gives each answer its toolbar", () => {
+  const at = new Date(2026, 11, 8, 16, 48).getTime();
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [
+        { kind: "user_text", text: "Fix it", from: "person", at_ms: at - 60_000 },
+        { kind: "assistant_text", text: "Fixed.", at_ms: at },
+        // Kept before Ovra noted times: no time, the toolbar still there.
+        { kind: "assistant_text", text: "Older." },
+      ],
+      onreply: vi.fn(),
+    },
+  });
+  flushSync();
+  const times = [...document.querySelectorAll<HTMLTimeElement>("[data-testid=sent-at]")];
+  expect(times.map((t) => t.dateTime)).toEqual([new Date(at - 60_000).toISOString(), new Date(at).toISOString()]);
+  expect(times[0]?.closest("li")?.classList.contains("mine")).toBe(true);
+  expect(times[1]?.closest("li")?.classList.contains("assistant_text")).toBe(true);
+  expect(times[1]?.title).toMatch(/8 Dec 2026, 16:48$/);
+  expect(times[1]?.textContent).toBe("");
+  expect(document.querySelectorAll("[data-testid=message-bar]")).toHaveLength(2);
+  expect(document.querySelectorAll("[data-testid=reply-message]")).toHaveLength(2);
+});

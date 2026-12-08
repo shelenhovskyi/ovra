@@ -19,7 +19,7 @@ function pick(emoji: string): void {
 <span class="anchor">
   <button
     type="button"
-    class="btn quiet sm"
+    class="btn quiet sm icon"
     data-find-skip
     data-testid="react-message"
     title="React"

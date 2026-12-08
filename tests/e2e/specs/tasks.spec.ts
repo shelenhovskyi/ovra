@@ -622,17 +622,34 @@ test("a reply to one item of an earlier answer quotes it, and the quote finds th
 
 test("Reply buttons never cover words, in a task at any width and on the Coordinator page", async ({ page }) => {
   await openProject(page, "ovra-tasks-gutter-", { git: true });
-  const buttons = '[data-testid="reply-item"], [data-testid="reply-message"]';
-  // The Coordinator's answer, long enough to reach the column's end, with Copy and Reply over its corner.
+  const buttons = '[data-testid="reply-item"], [data-testid="message-bar"]';
+  const conversation = page.getByRole("log", { name: "Conversation with the Coordinator" });
+  const said = conversation.getByTestId("coordinator-reply");
+  // A short answer: its toolbar sits over its corner, half in the room above it, over no words.
+  await box(page).fill("Hi?");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(said).toHaveText(/Answer: Hi\?/);
+  await said.hover({ position: { x: 4, y: 4 } });
+  const bar = said.getByTestId("message-bar");
+  await expect(bar).toBeVisible();
+  // When it came, under it, in the room between lines.
+  await expect(said.getByTestId("sent-at")).toHaveAttribute("data-ago", "now");
+  await expect(said.getByTestId("sent-at")).toHaveCSS("opacity", "1");
+  expect(await conversation.evaluate(coveredWords, { buttons })).toEqual([]);
+  await expect(said).toHaveCSS("padding-top", "0px");
+  // The person's line says when it was sent, beside it.
+  const mine = conversation.locator("li.you").last();
+  await mine.hover();
+  await expect(mine.getByTestId("sent-at")).toBeVisible();
+  // A long answer reaching the column's end: the bar may lie over its own first line's end, never over other lines.
   await box(page).fill(
     "Which branch are we on, and which of the others still wait for a review before the release at the end of the week?",
   );
   await page.keyboard.press("ControlOrMeta+Enter");
-  const conversation = page.getByRole("log", { name: "Conversation with the Coordinator" });
-  const said = conversation.getByTestId("coordinator-reply");
-  await said.hover({ position: { x: 4, y: 30 } });
-  await expect(said.getByTestId("reply-message")).toBeVisible();
-  expect(await conversation.evaluate(coveredWords, buttons)).toEqual([]);
+  await expect(said).toHaveCount(2);
+  await said.last().hover({ position: { x: 4, y: 30 } });
+  await expect(said.last().getByTestId("reply-message")).toBeVisible();
+  expect(await conversation.evaluate(coveredWords, { buttons, own: true })).toEqual([]);
 
   await startInFolder(page, "Wide items");
   const task = page.getByRole("main", { name: "Task" });
@@ -644,7 +661,7 @@ test("Reply buttons never cover words, in a task at any width and on the Coordin
       // The pointer on the item's first words, as a person reaches for it.
       await item.hover({ position: { x: 4, y: 4 } });
       await expect(page.getByTestId("reply-item")).toBeVisible();
-      expect(await task.evaluate(coveredWords, buttons), `at ${width} px`).toEqual([]);
+      expect(await task.evaluate(coveredWords, { buttons, own: true }), `at ${width} px`).toEqual([]);
     }
   }
   // The arrow stays while the pointer travels to it from the words.

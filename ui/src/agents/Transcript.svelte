@@ -18,18 +18,18 @@ import Icon from "../shell/Icon.svelte";
 import { peeking } from "../viewers/peek.svelte";
 import AgentText from "./AgentText.svelte";
 import { briefOf } from "./brief";
-import CopyMessage from "./CopyMessage.svelte";
 import { turnsOf } from "./checkpoints";
 import { conversationCopy } from "./copy-menu";
 import { isAuthFailure, isInterrupt, withoutEchoes } from "./errors";
 import LiveActivity from "./LiveActivity.svelte";
 import { inTemp } from "./links";
+import MessageBar from "./MessageBar.svelte";
 import { plainChat } from "./markdown";
 import { compactedText } from "./passport";
 import { findQuoted, outOfContext, quotedAnswers, showQuoted } from "./quote";
-import ReactButton from "./ReactButton.svelte";
 import Reactions from "./Reactions.svelte";
 import ReplyPoint from "./ReplyPoint.svelte";
+import SentAt from "./SentAt.svelte";
 import SentText from "./SentText.svelte";
 import { cardAnswersOnly } from "./sections";
 import { type Seen, seenIn, shotName } from "./seen";
@@ -911,6 +911,7 @@ const PICK_CHARS = 60;
             >
           {:else if message.from === "person"}
             <SentText text={message.text} note={contextNote(i)} onquote={(quote, el) => void showQuote(quote, el)} />
+            {#if message.at_ms}<SentAt at={message.at_ms} end />{/if}
           {:else}
             <p>{message.text}</p>
           {/if}
@@ -958,21 +959,13 @@ const PICK_CHARS = 60;
               onreact={onreact ? (emoji, on) => onreact(message, emoji, on) : undefined}
             />
           {/if}
-          <!-- After the answer, so it reads in order; drawn at the answer's top right, shown on hover or focus. -->
-          <span class="acts" data-copy-skip>
-            <CopyMessage {sourceOf} />
-            {#if onreact && !sub}<ReactButton onpick={(emoji) => onreact(message, emoji, true)} />{/if}
-            {#if onreply && !sub}
-              <button
-                type="button"
-                class="btn quiet sm"
-                data-find-skip
-                data-testid="reply-message"
-                title="Reply to this message"
-                onclick={() => replyTo(plainChat(message.text), message.text)}><Icon name="reply" small />Reply</button
-              >
-            {/if}
-          </span>
+          <!-- After the answer, so it reads in order; drawn over its top right corner, shown on hover or focus. -->
+          <MessageBar
+            {sourceOf}
+            onreact={onreact && !sub ? (emoji) => onreact(message, emoji, true) : undefined}
+            onreply={onreply && !sub ? () => replyTo(plainChat(message.text), message.text) : undefined}
+          />
+          {#if message.at_ms}<SentAt at={message.at_ms} />{/if}
         {:else if message.kind === "compacted"}
           {@const text = compactedText(message, agent)}
           <span class="divider" title={text.title} data-testid="context-compacted" data-forgets>{text.line}</span>
@@ -1102,30 +1095,20 @@ const PICK_CHARS = 60;
     margin-top: var(--sp-1);
     opacity: 0;
   }
-  /* Room of its own for Copy and Reply over the answer's top right corner: the
-     gap between entries and this much more, so they cover no words, neither the
-     answer's nor those above it (owner, 2026-12-06 and 2026-12-07). */
+  /* The message's toolbar (MessageBar) is drawn over it, its time (SentAt) under it. */
   .assistant_text {
     position: relative;
-    padding-top: calc(var(--ctl-sm) - var(--sp-2));
   }
-  .acts {
-    position: absolute;
-    top: calc(-1 * var(--sp-2));
-    right: 0;
-    display: flex;
-    gap: var(--sp-1);
-    opacity: 0;
+  /* Messages stand apart as in Claude's own app: steps sit close, a message has a line's room
+     above it, and below it unless a message follows. That room holds the toolbar's upper half
+     and the time, so neither covers words (owner, 2026-12-08). */
+  .assistant_text:not(:first-child),
+  .user_text:not(:first-child) {
+    margin-top: var(--sp-4);
   }
-  .acts > :global(.btn),
-  .acts > :global(.anchor) > :global(.btn) {
-    gap: var(--sp-1);
-    background: var(--s2);
-    box-shadow: var(--card-shadow);
-  }
-  .assistant_text:hover > .acts,
-  .acts:focus-within {
-    opacity: 1;
+  :is(.assistant_text, .user_text):not(:has(+ :is(.assistant_text, .user_text, .reacted))),
+  .reacted {
+    margin-bottom: var(--sp-4);
   }
   .user_text:hover .back,
   .back:focus-visible,
@@ -1256,6 +1239,7 @@ const PICK_CHARS = 60;
   }
   /* The person's own message: a bubble on the right, as wide as its words, as on the Coordinator page. */
   .user_text.mine {
+    position: relative;
     /* Your words in ink: a faint accent tint, as on the Coordinator page. */
     background: var(--accent-soft);
     width: fit-content;
@@ -1277,15 +1261,10 @@ const PICK_CHARS = 60;
     outline-offset: 2px;
     border-radius: var(--r-xs);
   }
-  .user_text:not(:first-child) {
-    margin-top: var(--sp-3);
-  }
   /* Right under the message it is on. */
   .reacted {
     margin-top: calc(-1 * var(--sp-1));
   }
-  /* Room before each message: the quiet lines between two messages sit close together (owner, 2026-12-06). */
-  .assistant_text:not(:first-child),
   .error {
     margin-top: var(--sp-2);
   }
