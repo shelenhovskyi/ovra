@@ -1,7 +1,7 @@
 /* The four button styles (docs/design/components.md, "Buttons"). Every
    clickable word is one of these buttons; plain text is never a button.
 
-   class="btn"          secondary: flat grey button (--btn-edge)
+   class="btn"          secondary: flat --btn fill, no edge (--btn-edge)
    class="btn primary"  one per area: accent fill
    class="btn quiet"    no fill until hover (Cancel, Close, toolbar words)
    class="btn danger"   red words on a hairline (Discard…, Delete…)
@@ -34,7 +34,9 @@
   white-space: nowrap;
   text-decoration: none;
   color: var(--text);
-  background: var(--s3);
+  /* --btn, not --s3: with no hairline the fill alone says button, and --s3
+     barely shows on the light theme's white islands. */
+  background: var(--btn);
   border: 1px solid var(--btn-edge);
   border-radius: var(--r-control);
 }
@@ -49,7 +51,7 @@
   }
 }
 :is(.btn, #kit):hover:not(:disabled, [aria-disabled="true"]) {
-  background: var(--s4);
+  background: var(--btn-h);
 }
 :is(.btn, #kit).primary {
   font-weight: calc(var(--btn-weight) + 100);
@@ -87,15 +89,14 @@
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 /* Disabled never fades a primary into "a lighter primary": every style turns
-   into the same flat grey, so it cannot be mistaken for the next step. The
-   grey is --s3, the fill of a field, so the button shows on cards and the
-   composer: --s2 vanished there (both --s2), leaving the label floating in
-   its padding. No hairline and the faint label keep it apart from a
-   secondary button. */
+   into the same empty outline, so it cannot be mistaken for the next step.
+   A secondary button is a fill with no edge; disabled is the reverse, an
+   edge with no fill, and its label is faint: apart on cards and the
+   composer too, where a fill of --s2 used to vanish. */
 :is(.btn, #kit):is(:disabled, [aria-disabled="true"]) {
   color: var(--text-3);
-  background: var(--s3);
-  border-color: transparent;
+  background: transparent;
+  border-color: var(--separator);
 }
 :is(.btn, #kit).quiet:is(:disabled, [aria-disabled="true"]) {
   background: transparent;

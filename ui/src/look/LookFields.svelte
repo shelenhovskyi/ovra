@@ -16,7 +16,7 @@ const APPEARANCES: [Appearance, string][] = [
 /** A swatch's colours, as custom properties of its own. */
 function swatch(theme: Theme): string {
   const c = resolve(theme, look.scheme);
-  return `--w-page:${c.page};--w-s1:${c.s1};--w-text:${c.text};--w-text-2:${c["text-2"]};--w-accent:${c.accent};--w-r:${Math.min(theme.radius ?? 8, 10)}px`;
+  return `--w-page:${c.page};--w-s1:${c.s1};--w-text:${c.text};--w-text-2:${c["text-2"]};--w-accent:${c.accent};--w-r:${Math.min(theme.radius ?? 6, 10)}px`;
 }
 </script>
 

@@ -26,7 +26,7 @@ Answer with exactly one \`\`\`json block holding the whole theme, then at most t
   "name": "Short name, 1-3 words",
   "dark": { token: "#rrggbb", ... },
   "light": { token: "#rrggbb", ... },
-  "radius": 0-20 (corner radius of buttons in px; Paper 8),
+  "radius": 0-20 (corner radius of buttons in px; Paper 6),
   "density": "compact" | "regular" | "roomy",
   "font": "system" | "serif" | "rounded" | "mono",
   "text_size": 85-125 (percent; Paper 100)

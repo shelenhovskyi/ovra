@@ -170,11 +170,11 @@ const DENSITIES: [Density, string][] = [
         type="range"
         min={RADIUS_RANGE[0]}
         max={RADIUS_RANGE[1]}
-        value={theme.radius ?? 8}
+        value={theme.radius ?? 6}
         oninput={(e) => change({ radius: Number(e.currentTarget.value) })}
         data-testid="theme-radius"
       />
-      <output>{theme.radius ?? 8} px</output>
+      <output>{theme.radius ?? 6} px</output>
     </label>
     <div class="field">
       <span id="theme-density">Spacing</span>

@@ -85,8 +85,8 @@ link is only for leaving Ovra (a web page, a file in another app).
 - Height `--ctl` (34 px); `sm` is `--ctl-sm` (28 px) for rows and dense bars,
   `lg` is `--ctl-lg` (38 px) for sheets and the composer. `icon` makes an
   icon-only button a circle of that height.
-- Disabled is the same flat `--s2` grey with `--text-3` for every style, never
-  a faded primary, so it cannot read as the next step.
+- Disabled is the same empty outline (`--separator`, no fill) with `--text-3`
+  for every style, never a faded primary, so it cannot read as the next step.
 - A key cap in a button (`Allow Y`) is `--t-caption` in `--text-2` (the label's colour on a primary).
 - Buttons side by side in one row sit `--btn-gap` (8 px) apart, whatever their
   size or style: the row's `gap` is `var(--btn-gap)`. A narrow row wraps
@@ -310,10 +310,10 @@ Works in this folder, without a sandbox. Asks before risky steps.
   capsules, never bare words. Explanations behind one disclosure
   per section. Security warnings at the top of their pane, never folded.
 - Settings B (owner's pick, 2026-12-02): pages are islands of rows (`--s2`,
-  `--r-md`, 44 px rows, a hairline between them): a short name, one short
-  line in `--text-2`, the switch or value at the end. Since 2026-12-08
-  (Obsidian proportions) the island is `--r-box`, its rows `--box-row` tall
-  and `--box-pad` in, and a button at a row's end at least `--btn-min` wide. A page that reports
+  `--r-box`, rows at least `--box-row` tall and `--box-pad` in, a hairline
+  between them; Obsidian proportions, 2026-12-08): a short name, one short
+  line in `--text-2`, the switch or value at the end, a button there at
+  least `--btn-min` wide. A page that reports
   state (Setup check) opens with the answer ("Ovra is ready to work"), then
   one card for each thing to fix with its command and Copy, then notes, and
   every check that passed folded into one line. Red only for what stops
