@@ -170,3 +170,20 @@ it("shows a Needs you card a later message quoted as answered", () => {
   expect(document.querySelector("[data-testid=needs-card] input")).toBeNull();
   unmount(app);
 });
+
+it("lifts the opening result the same while it streams and once it is a report", () => {
+  const text = "Found it.\n\n## Needs you\n- Pick one.";
+  const props = $state({ text, streaming: true });
+  const app = mount(AgentText, { target: document.body, props });
+  flushSync();
+  const box = () => document.querySelector("[data-testid=agent-text]");
+  expect(box()?.classList.contains("lead")).toBe(true);
+  props.streaming = false;
+  flushSync();
+  expect(document.querySelector("[data-testid=report-sections], .sections")).not.toBeNull();
+  expect(box()?.classList.contains("lead")).toBe(true);
+  props.text = "Done.";
+  flushSync();
+  expect(box()?.classList.contains("lead")).toBe(false);
+  unmount(app);
+});

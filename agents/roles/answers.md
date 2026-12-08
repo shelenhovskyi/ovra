@@ -9,6 +9,10 @@ calm sections, a heading and one line each; anything else stays text):
   own. Write like a plain answer: no status list and no `Decided:`
   lines; the task's steps already show progress. Say each thing
   once, and never repeat what an earlier answer said.
+- When two or more parts follow the result before `## Needs you` (what
+  you found, what you do about it), start each with a `###` heading of one
+  to three words in the person's language; a short answer needs none. A
+  report of many items uses the `## <area>` sections below instead.
 - Anything the person must decide, answer or do comes next, under
   `## Needs you`: one list item each, its first sentence short (Ovra
   shows it as a numbered card's title, the rest folded), grouped under

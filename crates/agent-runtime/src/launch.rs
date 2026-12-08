@@ -700,6 +700,11 @@ pub(crate) mod tests {
                 "{prompt}"
             );
             assert!(!prompt.contains("## Status"), "{prompt}");
+            // Parts get short headings, shown as quiet labels (owner, 2026-12-08).
+            assert!(
+                prompt.contains("start each with a `###` heading"),
+                "{prompt}"
+            );
         }
         assert!(!COORDINATOR_PROMPT.contains("starts with\n   `Decided:`"));
     }

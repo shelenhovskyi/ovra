@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { answerScaffold, introParts, needsItems, readyItems, reportSections } from "./sections";
+import { answerScaffold, introParts, leadsWithResult, needsItems, readyItems, reportSections } from "./sections";
 
 const report = `All 33 archives are new; nothing from build 20 is fixed on dev.
 
@@ -209,4 +209,18 @@ it("keeps a Needs you item that names a card's host but asks something else", ()
   // A full origin shares no words through its scheme.
   const other = "Done.\n\n## Needs you\n\n1. Pick the https certificate the server should use.";
   expect(reportSections(other, ["https://example.com"])?.sections).toHaveLength(1);
+});
+
+it("an answer leads with its result only when more follows it", () => {
+  // Plain text of three blocks, and a result with a Needs you report: the same either way it is drawn.
+  expect(leadsWithResult("Found it.\n\nWhy.\n\n- a\n- b")).toBe(true);
+  expect(leadsWithResult("Found it.\n\n## Needs you\n- Pick one.")).toBe(true);
+  expect(leadsWithResult("3 tests fail on main.\n\nWhy.\n\nMore.")).toBe(true);
+  expect(leadsWithResult("```\nx\n```\n\nWhy.\n\nMore.")).toBe(false);
+  // One paragraph, or one more block, stays as it is.
+  expect(leadsWithResult("Done.")).toBe(false);
+  expect(leadsWithResult("Here is the fix:\n\n```rust\nfn a() {}\n\nfn b() {}\n```")).toBe(false);
+  // An answer that opens with a heading or a list has no result line to lift.
+  expect(leadsWithResult("## Plan\n\nOne.\n\nTwo.")).toBe(false);
+  expect(leadsWithResult("- one\n\n- two\n\n- three")).toBe(false);
 });

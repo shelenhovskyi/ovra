@@ -316,3 +316,19 @@ function withoutAsked(body: string, asks: readonly string[]): string {
   }
   return kept.join("\n").trim();
 }
+
+/**
+ * Whether an answer opens with its result as a paragraph and goes on past
+ * it (at least two more blocks, or a heading), so the result stands a step
+ * above the rest (owner picked "quiet accent", 2026-12-08). Read from the
+ * text, not the rendered blocks, so a report looks the same while it
+ * streams as plain text and once it is drawn as sections.
+ */
+export function leadsWithResult(text: string): boolean {
+  const blocks = text
+    .replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\n]*$|(?![\s\S]))/gm, "```")
+    .trim()
+    .split(/\n[ \t]*\n/);
+  if (blocks.length < 2 || /^\s*(?:[#>|]|```|~~~|[-*+][ \t]|\d{1,3}[.)][ \t])/.test(blocks[0] ?? "")) return false;
+  return blocks.length >= 3 || /^ {0,3}#{1,6}\s/m.test(blocks.slice(1).join("\n"));
+}

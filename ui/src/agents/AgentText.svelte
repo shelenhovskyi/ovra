@@ -9,7 +9,7 @@ import { paintCodeBlocks } from "../viewers/paint-code";
 import { renderChat, renderChatKept } from "./markdown";
 import type { QuotedAnswer } from "./quote";
 import ReportSections from "./ReportSections.svelte";
-import { reportSections } from "./sections";
+import { leadsWithResult, reportSections } from "./sections";
 
 /**
  * While the text streams in, it is rendered again at most this often (ms)…
@@ -72,6 +72,7 @@ $effect.pre(() => {
 });
 /** A finished answer in the report shape shows as sections; while it streams it is text. */
 const report = $derived(streaming ? null : reportSections(text, asks));
+const lead = $derived(leadsWithResult(text));
 const html = $derived(streaming ? streamed : report ? "" : renderChatKept(text));
 let root = $state<HTMLElement>();
 
@@ -97,6 +98,7 @@ function onclick(event: MouseEvent): void {
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
   class="md"
+  class:lead
   data-testid="agent-text"
   data-copy-body
   bind:this={root}
@@ -165,8 +167,19 @@ function onclick(event: MouseEvent): void {
   .md :global(ol > li::marker) {
     font-variant-numeric: tabular-nums;
   }
+  /* Items of one list read as one thought (owner picked "quiet accent", 2026-12-08). */
   .md :global(li + li) {
-    margin-top: var(--sp-2);
+    margin-top: var(--sp-1);
+  }
+  /* The result an answer opens with stands a step above the rest when more
+     follows (`leadsWithResult`): 1rem against the 0.9375rem of the text. In
+     a report with status chips it is the paragraph in `.first`. */
+  .lead > :global(p:first-child),
+  .lead > :global(.first > p:first-child) {
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 1.55;
+    margin-bottom: var(--sp-4);
   }
   /* A loose list (items apart by blank lines) keeps the same rhythm as a tight one. */
   .md :global(li > p) {
@@ -194,8 +207,11 @@ function onclick(event: MouseEvent): void {
   .md :global(.md-h1) {
     font-size: 16px;
   }
-  .md :global(.md-h2) {
-    font-size: 15px;
+  /* Section headings are small grey labels that sort the text, not titles over it. */
+  .md :global(:is(.md-h2, .md-h3, .md-h4, .md-h5, .md-h6)) {
+    margin-bottom: var(--sp-1);
+    font-size: var(--fs-ui-sm);
+    color: var(--text-2);
   }
   .md :global(a) {
     color: var(--accent);
