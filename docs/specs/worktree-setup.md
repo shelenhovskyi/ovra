@@ -124,7 +124,7 @@ The same file Claude Code and Codex read, so one file serves all three.
   - `OVRA_PORT`: the first of the worktree's ports (below).
 - **When.** After the worktree is created and before the worker's first
   turn. The worker shows `preparing` with the current step and its log.
-  A preparing worker counts toward the 3 agents that may work at once: it
+  A preparing worker counts toward the project's agents-at-once limit: it
   uses the machine like one.
 - **Failure or timeout.** The worker does not start. The coordinator's
   `spawn_agent` result (or the worker's status, if it was queued) says
