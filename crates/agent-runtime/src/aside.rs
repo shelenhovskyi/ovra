@@ -132,7 +132,8 @@ pub(crate) async fn run(
     args: Vec<OsString>,
 ) -> Result<String> {
     let run = async {
-        let (mut child, stdout, stderr) = spawn(executable, sandbox, spec, args).await?;
+        let (mut child, stdout, stderr) =
+            spawn(executable, sandbox, spec, args, Vec::new()).await?;
         let (mut out, mut err) = (Vec::new(), String::new());
         let (mut stdout, mut stderr) = (stdout.take(MAX_OUTPUT), stderr.take(MAX_OUTPUT));
         let (read, _) = tokio::join!(
@@ -165,21 +166,23 @@ pub(crate) async fn run_streaming(
     args: Vec<OsString>,
     partial: Partial,
 ) -> Result<String> {
-    let (result, success, err) = stream(executable, sandbox, spec, args, partial).await?;
+    let (result, success, err) =
+        stream(executable, sandbox, spec, (args, Vec::new()), partial).await?;
     parse(result.unwrap_or_default().as_bytes(), success, &err)
 }
 
 /// [`run_streaming`] in a conversation that is kept (ADR 0028): answers
 /// with the conversation's id and the context the turn read, from the
 /// result line.
+/// `env` adds to the session's variables.
 pub(crate) async fn run_kept(
     executable: Option<PathBuf>,
     sandbox: Arc<dyn Sandbox>,
     spec: AgentSpec,
-    args: Vec<OsString>,
+    (args, env): (Vec<OsString>, Env),
     partial: Partial,
 ) -> Result<Conversed> {
-    let (result, success, err) = stream(executable, sandbox, spec, args, partial).await?;
+    let (result, success, err) = stream(executable, sandbox, spec, (args, env), partial).await?;
     let result = result.unwrap_or_default();
     let text = parse(result.as_bytes(), success, &err)?;
     Ok(kept(&result, text))
@@ -213,12 +216,12 @@ async fn stream(
     executable: Option<PathBuf>,
     sandbox: Arc<dyn Sandbox>,
     spec: AgentSpec,
-    args: Vec<OsString>,
+    (args, env): (Vec<OsString>, Env),
     partial: Partial,
 ) -> Result<(Option<String>, bool, String)> {
     let limit = if acts(&spec) { ACTING_TIMEOUT } else { TIMEOUT };
     let run = async {
-        let (mut child, stdout, stderr) = spawn(executable, sandbox, spec, args).await?;
+        let (mut child, stdout, stderr) = spawn(executable, sandbox, spec, args, env).await?;
         let mut err = String::new();
         let mut stderr = stderr.take(MAX_OUTPUT);
         let read = async {
@@ -258,31 +261,25 @@ async fn stream(
         .map_err(|_| failed("the agent took too long to answer"))?
 }
 
-/// Starts `claude` with `args` in `spec`'s sandbox and gives it the
-/// prompt on stdin, so no shell sees it.
+/// Variables a turn adds to its session's (`crate::claude_ai`).
+pub(crate) type Env = Vec<(OsString, Option<OsString>)>;
+
+/// Starts `claude` with `args` and `env` in `spec`'s sandbox and gives it
+/// the prompt on stdin, so no shell sees it.
 async fn spawn(
     executable: Option<PathBuf>,
     sandbox: Arc<dyn Sandbox>,
     spec: AgentSpec,
     args: Vec<OsString>,
+    env: Env,
 ) -> Result<(Child, ChildStdout, ChildStderr)> {
     let executable = detect::find(executable.as_deref(), &detect::Env::current())
         .map_err(|problem| ProtocolError::new(ErrorCode::Unavailable, problem.to_string()))?;
     detect::check_version(&executable)
         .await
         .map_err(|problem| ProtocolError::new(ErrorCode::Unavailable, problem.to_string()))?;
-    // Only a turn that acts goes without `--strict-mcp-config`
-    // (`crate::converse`): it gets Artifacts too.
-    let opened = !args.iter().any(|a| a == "--strict-mcp-config");
-    let line = launch::line(&executable, args, &spec.cwd, spec.config_dir.as_deref());
-    let line = if opened {
-        crate::claude_ai::with_artifacts(
-            line,
-            std::env::var_os(crate::claude_ai::ARTIFACT_VAR).as_deref(),
-        )
-    } else {
-        line
-    };
+    let mut line = launch::line(&executable, args, &spec.cwd, spec.config_dir.as_deref());
+    line.env.extend(env);
     let (line, _) = crate::contained(&*sandbox, &spec, line).map_err(failed)?;
     let mut child = launch::spawnable(&line)
         .stdin(Stdio::piped())

@@ -13,8 +13,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
 use ovra_core::protocol::agents::SessionMode;
-use ovra_core::protocol::catalog::Plugin;
-use ovra_core::services::{AgentSpec, CommandLine};
+use ovra_core::services::AgentSpec;
 use serde_json::Value;
 
 /// Claude's switch for its Artifacts server in `-p`.
@@ -26,7 +25,9 @@ const STRICT: &str = "--strict-mcp-config";
 /// Artifacts, as their own Claude Code session in the folder would: it runs
 /// as the person (outside the sandbox, its commands not held in one) and
 /// is no research session (which only reads, some of it written by others)
-/// or terminal one. Claude's own rules (its auto mode, the person's
+/// or terminal one. A task's lead gets them as it gets the person's own
+/// servers (owner 2026-12-07); Ovra's approval decides each of its calls,
+/// as it runs outside Claude's auto mode. Claude's own rules (its auto mode, the person's
 /// connector and Artifacts settings) then decide each call.
 pub(crate) fn reaches(spec: &AgentSpec) -> bool {
     spec.outside_sandbox
@@ -84,60 +85,43 @@ fn passed(args: &[OsString]) -> Vec<String> {
 /// The names of every MCP server Claude could load from the person's
 /// files for a session in `cwd`: in the account's state file at
 /// `state_file` its user servers and every project's local ones, and each
-/// `.mcp.json` from `cwd` up. A file that cannot be read names none (Claude
-/// cannot load from it either).
-pub(crate) fn local_names(state_file: Option<&Path>, cwd: &Path) -> Vec<String> {
+/// `.mcp.json` from `cwd` up. `None` when one of those files is there but
+/// cannot be read (Claude may be rewriting it): the session then keeps
+/// `--strict-mcp-config`, as nothing could be denied.
+pub(crate) fn local_names(state_file: Option<&Path>, cwd: &Path) -> Option<Vec<String>> {
     let mut names = Vec::new();
-    let read = |path: &Path| -> Option<Value> {
-        serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
-    };
-    let mut add = |servers: Option<&Value>| {
-        if let Some(Value::Object(servers)) = servers {
-            names.extend(servers.keys().cloned());
+    let mut add = |path: &Path, state: bool| -> Option<()> {
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(()),
+            Err(_) => return None,
+        };
+        let file: Value = serde_json::from_str(&text).ok()?;
+        let mut maps = vec![file.get("mcpServers")];
+        if state && let Some(Value::Object(projects)) = file.get("projects") {
+            maps.extend(projects.values().map(|p| p.get("mcpServers")));
         }
-    };
-    if let Some(state) = state_file.and_then(read) {
-        add(state.get("mcpServers"));
-        if let Some(Value::Object(projects)) = state.get("projects") {
-            for project in projects.values() {
-                add(project.get("mcpServers"));
-            }
+        for servers in maps.into_iter().flatten() {
+            names.extend(servers.as_object()?.keys().cloned());
         }
+        Some(())
+    };
+    if let Some(state) = state_file {
+        add(state, true)?;
     }
     for dir in cwd.ancestors() {
-        if let Some(file) = read(&dir.join(".mcp.json")) {
-            add(file.get("mcpServers"));
-        }
+        add(&dir.join(".mcp.json"), false)?;
     }
     names.sort();
     names.dedup();
-    names
+    Some(names)
 }
 
-/// The names Claude gives the MCP servers of `plugins`
-/// (`plugin:<plugin>:<server>`), by the plugin's name and by its id's.
-pub(crate) fn plugin_names(plugins: &[Plugin]) -> Vec<String> {
-    let mut names = Vec::new();
-    for plugin in plugins {
-        let id = plugin.id.split('@').next().unwrap_or_default();
-        for server in &plugin.brings.servers {
-            for owner in [plugin.name.as_str(), id] {
-                let name = format!("plugin:{owner}:{}", server.name);
-                if !owner.is_empty() && !names.contains(&name) {
-                    names.push(name);
-                }
-            }
-        }
-    }
-    names
-}
-
-/// `line` with [`ARTIFACT_VAR`]: the person's own value when Ovra was
-/// started with one, even `0`, else `1`.
-pub(crate) fn with_artifacts(mut line: CommandLine, own: Option<&OsStr>) -> CommandLine {
+/// [`ARTIFACT_VAR`] for the session: `own`, the value Ovra itself was
+/// started with, even `0`, else `1`.
+pub(crate) fn artifacts(own: Option<&OsStr>) -> (OsString, Option<OsString>) {
     let value = own.map_or_else(|| OsString::from("1"), OsStr::to_owned);
-    line.env.push((OsString::from(ARTIFACT_VAR), Some(value)));
-    line
+    (OsString::from(ARTIFACT_VAR), Some(value))
 }
 
 #[cfg(test)]
@@ -227,50 +211,32 @@ mod tests {
         mcp(&copy, "copy");
         assert_eq!(
             local_names(Some(&state), &copy),
-            ["copy", "local-a", "project", "user"]
+            Some(
+                ["copy", "local-a", "project", "user"]
+                    .map(String::from)
+                    .to_vec()
+            )
         );
-        std::fs::write(&state, "not json").unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(local_names(Some(&state), &root), ["project"]);
-        assert_eq!(local_names(None, dir.path()), Vec::<String>::new());
-    }
-
-    #[test]
-    fn plugin_servers_are_named_as_claude_names_them() {
-        let mut plugin = Plugin {
-            id: "chrome-devtools-mcp@official".into(),
-            name: "devtools".into(),
-            ..Plugin::default()
-        };
-        plugin
-            .brings
-            .servers
-            .push(ovra_core::protocol::catalog::PluginServer {
-                name: "chrome-devtools".into(),
-                description: String::new(),
-                host: None,
-            });
         assert_eq!(
-            plugin_names(&[plugin]),
-            [
-                "plugin:devtools:chrome-devtools",
-                "plugin:chrome-devtools-mcp:chrome-devtools"
-            ]
+            local_names(Some(&dir.path().join("none.json")), &root),
+            Some(vec!["project".to_owned()])
         );
+        // A file that is there but cannot be read denies nothing: no
+        // session goes without the strict flag on it.
+        std::fs::write(&state, "{\"mcpServers\": ").unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(local_names(Some(&state), &root), None);
+        std::fs::write(&state, "{}").unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(root.join(".mcp.json"), "{\"mcpServers\": []}")
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(local_names(Some(&state), &root), None);
     }
 
     #[test]
     fn the_persons_own_artifact_switch_wins() {
-        let line = || CommandLine {
-            program: "claude".into(),
-            args: Vec::new(),
-            env: Vec::new(),
-            cwd: "/w".into(),
-        };
-        let value = |line: CommandLine| line.env.last().and_then(|(_, v)| v.clone());
-        assert_eq!(value(with_artifacts(line(), None)), Some("1".into()));
+        assert_eq!(artifacts(None), (ARTIFACT_VAR.into(), Some("1".into())));
         assert_eq!(
-            value(with_artifacts(line(), Some(OsStr::new("0")))),
-            Some("0".into())
+            artifacts(Some(OsStr::new("0"))),
+            (ARTIFACT_VAR.into(), Some("0".into()))
         );
     }
 }

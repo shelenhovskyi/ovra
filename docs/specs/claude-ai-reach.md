@@ -32,24 +32,33 @@ with claude.ai, in a clean environment like Ovra's:
   sandbox, its commands not held in one (`contain_commands`), and not a
   research session (it reads text others wrote) or a terminal one
   (`crates/agent-runtime/src/claude_ai.rs`, `reaches`). That is a task's
-  agents at Auto, Full access or Bypass where no sandbox works, and the
-  Coordinator's turns that act. Research, Second opinion, side questions,
-  answers and every sandboxed session keep `--strict-mcp-config`.
+  agents at Auto, Full access or Bypass where no sandbox works, its lead
+  too (it gets the person's own servers since 2026-12-07; Ovra's approval
+  decides each of its calls, as it runs outside Claude's auto mode), and
+  the Coordinator's turns that act. Research, Second opinion, side
+  questions, answers, lookups and every sandboxed session keep
+  `--strict-mcp-config`.
 - **What they get.** No `--strict-mcp-config`, and `CLAUDE_CODE_ARTIFACT=1`
   unless Ovra itself was started with that variable, whatever its value
   (`0` keeps Artifacts off). Claude's own rules then decide: its auto mode
   or Ovra's approval for each call, the person's connector settings on
   claude.ai and their Artifacts switch in `/config`.
-- **Nothing else loads.** Without the flag Claude would also load the
-  person's own servers from the account's state file, a `.mcp.json` the
-  person approved and plugins' servers. `--settings` names each of them
-  that Ovra did not pass in `deniedMcpServers` (by name, which Claude
-  honours from `--settings`; checked live): every user and local server of
-  the state file (all projects' entries), every `.mcp.json` from the
-  session's folder up, and every server of the account's installed
-  plugins. Servers Ovra passes (`ovra`, the project's ones turned on, the
-  person's own ones on here) are never denied. So "Use in Ovra" and the
-  person's own-server switches keep working as before.
+- **The person's own servers stay as Ovra decides.** Without the flag
+  Claude would also load the person's servers from the account's state
+  file and a `.mcp.json` the person approved. `--settings` names each of
+  them that Ovra did not pass in `deniedMcpServers` (by name, which Claude
+  honours from `--settings`; checked live; name patterns do not work):
+  every user and local server of the state file (all projects' entries)
+  and every `.mcp.json` from the session's folder up. Servers Ovra passes
+  (`ovra`, the project's ones turned on, the person's own ones on here)
+  are never denied; a same-named server of the person's files loses to
+  them (`--mcp-config` wins, checked live). So "Use in Ovra" and the
+  person's own-server switches keep working. Where one of those files is
+  there but cannot be read (Claude may be rewriting it), nothing could be
+  denied, so that run keeps `--strict-mcp-config`.
+- **Plugins' servers load** for the plugins that are on, as in the
+  person's own Claude Code: a plugin turned off here is off for the session
+  (`docs/specs/plugins.md`).
 - **No switch.** As in the person's own Claude Code; they turn connectors
   and Artifacts off in Claude's settings.
 
@@ -60,5 +69,3 @@ with claude.ai, in a clean environment like Ovra's:
   this, so such a server adds nothing they could not run with a command.
 - A task's agents whose commands a working sandbox holds get no
   connectors or Artifacts: they do not run as the person.
-- A plugin installed for one project only (not in the account's list) is
-  not denied in a trusted project.

@@ -394,25 +394,16 @@ impl AgentRuntime for ClaudeCli {
         partial: ovra_core::services::Partial,
     ) -> BoxFuture<'_, Result<ovra_core::services::Conversed>> {
         let executable = spec.executable.clone().or_else(|| self.executable.clone());
-        let acting = aside::acts(&spec);
-        let args = aside::kept_args(spec.level, spec.resume.as_deref(), acting);
-        // One that acts gets the servers the core passed: the project's that
-        // are on and the person's own (`docs/specs/coordinator-acts.md`),
-        // and, where it runs as the person, their claude.ai connectors and
-        // Artifacts (`docs/specs/claude-ai-reach.md`).
-        let args = match acting {
-            true if claude_ai::reaches(&spec) => claude_ai::opened(
-                launch::with_servers(args, &spec),
-                &claude_ai_local(&spec, detect::Env::current().home.as_deref()),
-            ),
-            true => launch::with_servers(args, &spec),
-            false => args,
-        };
+        let line = converse_args(
+            &spec,
+            detect::Env::current().home.as_deref(),
+            std::env::var_os(claude_ai::ARTIFACT_VAR).as_deref(),
+        );
         Box::pin(aside::run_kept(
             executable,
             self.sandbox.clone(),
             spec,
-            args,
+            line,
             partial,
         ))
     }
@@ -534,11 +525,13 @@ async fn session(
         Ok(executable) => executable,
         Err(message) => return failed(message),
     };
+    let home = detect::Env::current().home;
+    let own = std::env::var_os(claude_ai::ARTIFACT_VAR);
     let line = session_line(
         &executable,
         &spec,
         &conversation,
-        detect::Env::current().home.as_deref(),
+        (home.as_deref(), own.as_deref()),
     );
     // A session no sandbox contains gets a temporary folder of its own
     // (`TMPDIR`), removed when it exits; full access lets it work there
@@ -637,12 +630,12 @@ async fn session(
 }
 
 /// The command line of `spec`'s session in `conversation`, before a
-/// sandbox wraps it; `home` is the person's home folder.
+/// sandbox wraps it; `home` and `own` as for [`claude_ai_args`].
 fn session_line(
     executable: &std::path::Path,
     spec: &AgentSpec,
     conversation: &launch::Conversation,
-    home: Option<&std::path::Path>,
+    (home, own): (Option<&std::path::Path>, Option<&std::ffi::OsStr>),
 ) -> CommandLine {
     let args: Vec<std::ffi::OsString> = launch::with_servers(
         launch::with_mode(
@@ -663,35 +656,52 @@ fn session_line(
     .chain(launch::helper_args(spec.helpers))
     .chain(plugin_settings(spec))
     .collect();
-    let reaches = claude_ai::reaches(spec);
-    let args = if reaches {
-        claude_ai::opened(args, &claude_ai_local(spec, home))
-    } else {
-        args
-    };
-    let line = launch::line(executable, args, &spec.cwd, spec.config_dir.as_deref());
-    let line = launch::with_helper_env(line, spec.helpers);
-    if reaches {
-        claude_ai::with_artifacts(line, std::env::var_os(claude_ai::ARTIFACT_VAR).as_deref())
-    } else {
-        line
-    }
+    let (args, env) = claude_ai_args(args, spec, home, own);
+    let mut line = launch::line(executable, args, &spec.cwd, spec.config_dir.as_deref());
+    line.env.extend(env);
+    launch::with_helper_env(line, spec.helpers)
 }
 
-/// The servers of the person's own files Claude could load for `spec`'s
-/// session: [`claude_ai::local_names`] and the servers of the account's
-/// plugins, which Ovra does not turn on yet (`docs/specs/plugins.md`).
-fn claude_ai_local(spec: &AgentSpec, home: Option<&std::path::Path>) -> Vec<String> {
-    let state = own_servers::state_file(spec.config_dir.as_deref(), home);
-    let mut names = claude_ai::local_names(state.as_deref(), &spec.cwd);
-    let account = spec
-        .config_dir
-        .clone()
-        .or_else(|| home.map(|h| h.join(claude_lists::CLAUDE_LISTS.home_dir)));
-    if let Some(account) = account {
-        names.extend(claude_ai::plugin_names(&plugins::installed(&account)));
+/// The arguments and variables of a kept Coordinator turn. One that acts
+/// gets the servers the core passed: the project's that are on and the
+/// person's own (`docs/specs/coordinator-acts.md`), and, where it runs as
+/// the person, their claude.ai connectors and Artifacts
+/// (`docs/specs/claude-ai-reach.md`); `home` and `own` as for
+/// [`claude_ai_args`].
+fn converse_args(
+    spec: &AgentSpec,
+    home: Option<&std::path::Path>,
+    own: Option<&std::ffi::OsStr>,
+) -> (Vec<std::ffi::OsString>, aside::Env) {
+    let acting = aside::acts(spec);
+    let args = aside::kept_args(spec.level, spec.resume.as_deref(), acting);
+    if !acting {
+        return (args, Vec::new());
     }
-    names
+    claude_ai_args(launch::with_servers(args, spec), spec, home, own)
+}
+
+/// `args` for `spec`'s session opened to the person's claude.ai
+/// connectors and Artifacts where it [`claude_ai::reaches`] them, with the
+/// variables that go with that; else as they are. `home` is the person's
+/// home folder, `own` the Artifacts switch Ovra was started with.
+fn claude_ai_args(
+    args: Vec<std::ffi::OsString>,
+    spec: &AgentSpec,
+    home: Option<&std::path::Path>,
+    own: Option<&std::ffi::OsStr>,
+) -> (Vec<std::ffi::OsString>, aside::Env) {
+    if !claude_ai::reaches(spec) {
+        return (args, Vec::new());
+    }
+    let state = own_servers::state_file(spec.config_dir.as_deref(), home);
+    match claude_ai::local_names(state.as_deref(), &spec.cwd) {
+        Some(local) => (
+            claude_ai::opened(args, &local),
+            vec![claude_ai::artifacts(own)],
+        ),
+        None => (args, Vec::new()),
+    }
 }
 
 /// `--settings` with the plugins turned off or on here

@@ -65,8 +65,8 @@ MCP servers: other people's code that runs as the agent.
 - **MCP servers by a separate press.** `--strict-mcp-config` keeps every
   plugin server out (checked with claude 2.1.335), so a plugin's servers
   stay off when the plugin is on; the detail lists them and says so. A
-  session without the flag denies them by name
-  (`docs/specs/claude-ai-reach.md`). Next
+  session that runs as the person goes without the flag and loads them, as
+  Claude Code does (`docs/specs/claude-ai-reach.md`). Next
   step: each server gets its own "Use in Ovra" switch, with the same pin,
   name rules and netproxy allowlist entry as a server of `.mcp.json`
   (`docs/specs/project-mcp.md`), `${CLAUDE_PLUGIN_ROOT}` and

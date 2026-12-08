@@ -40,9 +40,9 @@ keep one server or one tool off (claude-code#6915).
   apply to the call's input. In a trusted project, a `permissions.allow`
   entry in `.claude/settings.json` skips the question for MCP tools as it
   does for built-in ones.
-- **Who gets it.** Direct sessions and workers. Coordinators keep only
-  `ovra` (owner decision 2026-11-24); research sessions get none (they are
-  read-only, ADR 0013).
+- **Who gets it.** Direct sessions and workers, and since 2026-12-07 a
+  task's lead too (owner; `launch::with_servers`); research sessions get
+  none (they are read-only, ADR 0013).
 
 ## Security
 

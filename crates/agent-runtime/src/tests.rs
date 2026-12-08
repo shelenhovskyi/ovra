@@ -1606,48 +1606,82 @@ fn a_plugin_that_runs_code_is_on_without_a_sandbox_too() {
 /// A session that runs as the person gets their claude.ai connectors and
 /// Artifacts, with every server of their own files Ovra did not pass
 /// denied by name (`docs/specs/claude-ai-reach.md`); one in the sandbox
-/// keeps `--strict-mcp-config`.
+/// keeps `--strict-mcp-config`, and so does one whose state file cannot be
+/// read.
 #[test]
 fn only_a_session_that_runs_as_the_person_reaches_claude_ai() {
     let home = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let state = home.path().join(".claude.json");
     std::fs::write(
-        home.path().join(".claude.json"),
+        &state,
         json!({"mcpServers": {"mine": {"command": "m"}}}).to_string(),
     )
     .unwrap_or_else(|e| panic!("{e}"));
     let mut spec = crate::launch::tests::spec();
+    spec.cwd = home.path().to_path_buf();
     let line = |spec: &AgentSpec| {
         crate::session_line(
             std::path::Path::new("claude"),
             spec,
             &launch::Conversation::New("id".into()),
-            Some(home.path()),
+            (Some(home.path()), Some(std::ffi::OsStr::new("0"))),
         )
     };
-    let text = |line: &ovra_core::services::CommandLine| {
-        line.args
-            .iter()
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    let artifact = |line: &ovra_core::services::CommandLine| {
-        line.env
-            .iter()
-            .find(|(name, _)| name == crate::claude_ai::ARTIFACT_VAR)
-            .map(|(_, value)| value.clone())
-    };
     let boxed = line(&spec);
-    assert!(text(&boxed).contains("--strict-mcp-config"));
-    assert_eq!(artifact(&boxed), None);
+    assert!(text(&boxed.args).contains("--strict-mcp-config"));
+    assert_eq!(artifact(&boxed.env), None);
     spec.outside_sandbox = true;
     let open = line(&spec);
-    let args = text(&open);
+    let args = text(&open.args);
     assert!(!args.contains("--strict-mcp-config"), "{args}");
     assert!(
-        args.contains(r#""deniedMcpServers":[{"serverName":"mine"}]"#),
+        args.contains(
+            r#"{"crossSessionInbound":"refuse","deniedMcpServers":[{"serverName":"mine"}]}"#
+        ),
         "{args}"
     );
-    let own = std::env::var_os(crate::claude_ai::ARTIFACT_VAR).unwrap_or_else(|| "1".into());
-    assert_eq!(artifact(&open), Some(Some(own)));
+    assert_eq!(artifact(&open.env), Some(Some("0".into())));
+    std::fs::write(&state, "{").unwrap_or_else(|e| panic!("{e}"));
+    let torn = line(&spec);
+    assert!(text(&torn.args).contains("--strict-mcp-config"));
+    assert_eq!(artifact(&torn.env), None);
+}
+
+/// The Coordinator's turn reaches claude.ai only when it acts as the
+/// person; a lookup keeps the strict flag.
+#[test]
+fn only_an_acting_coordinator_turn_reaches_claude_ai() {
+    let home = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let mut spec = crate::launch::tests::spec();
+    spec.cwd = home.path().to_path_buf();
+    let turn = |spec: &AgentSpec| crate::converse_args(spec, Some(home.path()), None);
+    let (args, env) = turn(&spec);
+    assert!(text(&args).contains("--strict-mcp-config"));
+    assert!(env.is_empty());
+    spec.outside_sandbox = true;
+    spec.auto_mode = true;
+    let (args, env) = turn(&spec);
+    assert!(
+        !text(&args).contains("--strict-mcp-config"),
+        "{}",
+        text(&args)
+    );
+    assert_eq!(artifact(&env), Some(Some("1".into())));
+    spec.contain_commands = true;
+    assert!(text(&turn(&spec).0).contains("--strict-mcp-config"));
+}
+
+fn text(args: &[std::ffi::OsString]) -> String {
+    args.iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn artifact(
+    env: &[(std::ffi::OsString, Option<std::ffi::OsString>)],
+) -> Option<Option<std::ffi::OsString>> {
+    env.iter()
+        .find(|(name, _)| name == crate::claude_ai::ARTIFACT_VAR)
+        .map(|(_, value)| value.clone())
 }
