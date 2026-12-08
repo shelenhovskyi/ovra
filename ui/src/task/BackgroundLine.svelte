@@ -2,7 +2,9 @@
 // What the agent left running in the background (a test run it started with
 // run_in_background, a subagent): one line each above the composer, with how
 // long it has run, its output's end one press away, and Stop. The agent goes
-// on by itself once the work ends, so the task stays Working until then.
+// on by itself once the work ends, so the task stays Working until then. A
+// watch (its Monitor) only waits to wake it: an eye, not a clock, and the task
+// does not count as working for it.
 import { elapsed } from "../kit/time";
 import type { BackgroundJob, SessionInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
@@ -73,14 +75,14 @@ async function stop(job: BackgroundJob): Promise<void> {
 
 {#each jobs as job (job.id)}
   <div class="job" data-testid="task-background">
-    <Icon name="clock" small />
-    {#if job.kind === "command"}
+    <Icon name={job.kind === "watch" ? "eye" : "clock"} small />
+    {#if job.kind !== "agent"}
       <button
         type="button"
         class="what"
         aria-expanded={open === job.id}
         title="Show its output"
-        onclick={() => toggle(job)}>{job.description || "Background command"}</button
+        onclick={() => toggle(job)}>{job.description || (job.kind === "watch" ? "Watch" : "Background command")}</button
       >
     {:else}
       <span class="what">{job.description || "Background agent"}</span>

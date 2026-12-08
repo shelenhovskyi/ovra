@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { expect, it } from "vitest";
+import { stillWorks } from "../agents/status";
 import type { AgentStatus } from "../lib/protocol";
 import StatusGlyph from "./StatusGlyph.svelte";
 import {
@@ -139,4 +140,14 @@ it("keeps a task Working in background, never Kept or Ready, while work it left 
   expect(taskInBackground([lead])).toBe(true);
   // What waits for the person still comes first.
   expect(word(wordStatus(lead), null, "approval", false, false, true)).toBe("wants-approval");
+});
+
+it("does not count a watch the agent set as work: its turn reads as done", () => {
+  const watch = { id: "w1", description: "Builds finished", kind: "watch" as const, started_ms: 0 };
+  const lead = { status: { state: "idle" } as AgentStatus, background: [watch] };
+  expect(inBackground(lead)).toBe(false);
+  expect(taskStatus([lead])).toEqual({ state: "idle" });
+  expect(stillWorks(lead)).toBe(false);
+  const job = { ...watch, id: "b1", kind: "command" as const };
+  expect(stillWorks({ ...lead, background: [watch, job] })).toBe(true);
 });

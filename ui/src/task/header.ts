@@ -2,9 +2,10 @@
 // T3): its state word, the same one its card says, with how long it waits for
 // the person or has worked, and which repositories it changes.
 
+import { isBusy, stillWorks } from "../agents/status";
 import { type Needs, WORD, type Word, word } from "../kit/status";
 import { aheadText, span } from "../kit/time";
-import type { AgentStatus } from "../lib/protocol";
+import type { AgentStatus, SessionInfo } from "../lib/protocol";
 import type { BoardEntry } from "../lib/protocol/board";
 import type { PermissionRequest } from "../lib/protocol/permissions";
 import type { ReviewItem } from "../lib/protocol/review";
@@ -30,6 +31,8 @@ export type HeaderInput = {
   needs?: Needs | null;
   /** Nothing works on a turn but work left in the background runs (`taskInBackground`). */
   background?: boolean;
+  /** While the lead is not at work itself: what the task waits for (`waitingFor`). */
+  waitingFor?: string | null;
   now: number;
 };
 
@@ -75,7 +78,28 @@ export function headerState(input: HeaderInput): { word: Word; line: string } {
   // Ovra kept it for the person (docs/specs/auto-keep.md): the word says who did.
   const plain = shown === "kept" && input.review?.auto_kept ? "Kept automatically" : WORD[shown];
   const line = time ? `${plain} · ${needs ? `waiting ${time}` : time}` : plain;
+  // A working task whose lead's turn ended says what still runs (owner, 2026-12-08: "what is it doing?").
+  const waits = (shown === "working" || shown === "background") && input.waitingFor;
+  if (waits) return { word: shown, line: `${plain} · waiting for ${waits}${time ? ` · ${time}` : ""}` };
   return { word: shown, line };
+}
+
+/**
+ * What a task waits for while its lead (`all[0]`) is not at work on a turn: the parts still at
+ * work, by name, else what the lead left running in the background. Null while the lead works,
+ * or when nothing runs. A watch (the agent's Monitor) is no work and is not named.
+ */
+export function waitingFor(all: readonly Pick<SessionInfo, "status" | "background" | "title">[]): string | null {
+  const [lead, ...parts] = all;
+  if (!lead || isBusy(lead.status) || lead.status.state === "queued") return null;
+  const names = parts.filter(stillWorks).map((s) => s.title.trim() || "an agent");
+  const jobs =
+    names.length > 0
+      ? names
+      : (lead.background ?? []).filter((j) => j.kind !== "watch").map((j) => j.description.trim() || "background work");
+  const [first] = jobs;
+  if (first === undefined) return null;
+  return jobs.length === 1 ? first : `${first} and ${jobs.length - 1} more`;
 }
 
 const HOUR = 60 * 60 * 1000;

@@ -602,8 +602,9 @@ fn rfc3339_ms(t: &str) -> Option<u64> {
 }
 
 /// The live background tasks of `system/background_tasks_changed` (Claude
-/// Code 2.1.336) that the person should see: shell commands and subagents,
-/// without the CLI's own housekeeping (`ambient`).
+/// Code 2.1.336) that the person should see: shell commands, subagents and
+/// watches, without the CLI's own housekeeping (`ambient`). A command watch
+/// comes as `local_bash`: the driver marks it by the agent's `Monitor` call.
 fn background(v: &Value) -> Vec<BackgroundTask> {
     v.get("tasks")
         .and_then(Value::as_array)
@@ -614,6 +615,7 @@ fn background(v: &Value) -> Vec<BackgroundTask> {
             let kind = match t.get("task_type").and_then(Value::as_str)? {
                 "local_bash" => BackgroundKind::Command,
                 "local_agent" | "remote_agent" | "in_process_teammate" => BackgroundKind::Agent,
+                "monitor_mcp" | "monitor_ws" => BackgroundKind::Watch,
                 _ => return None,
             };
             Some(BackgroundTask {
@@ -930,6 +932,7 @@ mod tests {
             "tasks":[{"task_id":"b1","task_type":"local_bash","description":"Run both test targets"},
             {"task_id":"a1","task_type":"local_agent","description":"Check the docs"},
             {"task_id":"m1","task_type":"post_turn_memory","description":"memory"},
+            {"task_id":"w1","task_type":"monitor_ws","description":"Deploy feed"},
             {"task_id":"d1","task_type":"local_bash","description":"x","ambient":true}]}"#;
         let line = line.replace('\n', "");
         let Incoming::Background(tasks) = parse(&line) else {
@@ -944,6 +947,7 @@ mod tests {
             [
                 ("b1", "Run both test targets", BackgroundKind::Command),
                 ("a1", "Check the docs", BackgroundKind::Agent),
+                ("w1", "Deploy feed", BackgroundKind::Watch),
             ]
         );
         let empty = r#"{"type":"system","subtype":"background_tasks_changed","tasks":[]}"#;

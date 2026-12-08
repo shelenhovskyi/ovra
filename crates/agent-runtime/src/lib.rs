@@ -25,6 +25,7 @@ mod rules;
 mod sign_in;
 mod terminal;
 mod tools;
+mod watches;
 mod wire;
 
 pub use terminal::claude_hook_if_asked;

@@ -265,8 +265,11 @@ export interface BackgroundJob {
   id: string;
   /** What it runs, in the agent's words. */
   description: string;
-  /** `command`: `agents.background_output` reads its output. */
-  kind: "command" | "agent";
+  /**
+   * `command` and `watch`: `agents.background_output` reads its output. A `watch` (the agent's
+   * Monitor) only waits to wake the agent: it does no work, so the session is not busy for it.
+   */
+  kind: "command" | "agent" | "watch";
   /** When Ovra first saw it, in ms since the Unix epoch. */
   started_ms: number;
 }

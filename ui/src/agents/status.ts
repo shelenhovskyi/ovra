@@ -1,6 +1,7 @@
 // Words for agent states. Every state has a text label, so state is never
 // shown by colour alone.
 
+import { worksInBackground } from "../kit/status";
 import type { AgentStatus, SessionInfo } from "../lib/protocol";
 
 export function statusLabel(status: AgentStatus): string {
@@ -40,7 +41,7 @@ export function isEnded(status: AgentStatus): boolean {
  */
 export function stillWorks(info: Pick<SessionInfo, "status" | "background"> | null | undefined): boolean {
   if (!info) return false;
-  return atWork(info.status) || (!isEnded(info.status) && (info.background?.length ?? 0) > 0);
+  return atWork(info.status) || (!isEnded(info.status) && worksInBackground(info));
 }
 
 /** [`stillWorks`] by its state alone: a turn runs or waits to. */

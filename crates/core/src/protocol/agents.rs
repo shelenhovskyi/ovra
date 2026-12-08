@@ -451,6 +451,17 @@ pub enum BackgroundKind {
     Command,
     /// A subagent working on its own.
     Agent,
+    /// A watch the agent set to wake it on an event (its `Monitor` tool):
+    /// it waits, it does no work, so its session is not busy while it runs.
+    /// `agents.background_output` reads what it saw.
+    Watch,
+}
+
+impl BackgroundKind {
+    /// It does work the task waits for: anything but a watch.
+    pub fn works(self) -> bool {
+        self != Self::Watch
+    }
 }
 
 /// The end of a background command's output (`agents.background_output`).

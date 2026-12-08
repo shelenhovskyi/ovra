@@ -123,6 +123,8 @@ struct Driver {
     contained: crate::crossing::Contained,
     /// The subagents it started: the only sessions `SendMessage` reaches.
     peers: crate::peers::Peers,
+    /// Its `Monitor` calls: which background tasks only wait.
+    watches: crate::watches::Watches,
 }
 
 /// Who the conversation is for: the session's folder, its host, its IDE
@@ -245,14 +247,17 @@ impl Driver {
                 let results = messages
                     .iter()
                     .any(|m| matches!(m, AgentMessage::ToolResult { .. }));
-                messages.into_iter().for_each(|m| self.host.message(m));
+                for message in messages {
+                    self.watches.note(&message);
+                    self.host.message(message);
+                }
                 if results {
                     // A direct session snapshots the tree as the tool ends.
                     self.host.tools_settled().await;
                 }
             }
             Incoming::TextDelta(text) => self.host.text_delta(text),
-            Incoming::Background(tasks) => self.host.background(tasks),
+            Incoming::Background(tasks) => self.host.background(self.watches.mark(tasks)),
             Incoming::RateLimit {
                 rejected,
                 resets_at_ms,
@@ -530,6 +535,7 @@ pub(crate) async fn run(
         contain,
         contained: Default::default(),
         peers: Default::default(),
+        watches: Default::default(),
         passport: None,
         cleared: false,
         limit_resets_ms: None,

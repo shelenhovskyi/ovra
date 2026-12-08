@@ -40,7 +40,7 @@ import AfterLine from "../task/AfterLine.svelte";
 import BackgroundLine from "../task/BackgroundLine.svelte";
 import Conversation from "../task/Conversation.svelte";
 import Footer from "../task/Footer.svelte";
-import { headerState } from "../task/header";
+import { headerState, waitingFor } from "../task/header";
 import LiveLine from "../task/LiveLine.svelte";
 import { openTask } from "../task/open-task.svelte";
 import PreviewLine from "../task/PreviewLine.svelte";
@@ -124,6 +124,7 @@ $effect(() => {
 const stateInfo = $derived({
   status: taskStatus(all),
   background: taskInBackground(all),
+  waitingFor: waitingFor(all),
   statusSince: info?.status_since_ms,
   review: review.items[0] ?? null,
   approval: waits.box.kind === "approval" ? waits.box.request : null,

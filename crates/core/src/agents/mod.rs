@@ -216,6 +216,8 @@ struct Session {
     turn_error: bool,
     /// Background work its last process took with it, for the next run.
     cut: background::Cut,
+    /// Background work its agent may have forgotten (`background`).
+    lingering: background::Lingering,
     /// Ovra's long runs for it that have not ended (`long_runs`).
     long_runs: Vec<BackgroundJob>,
     /// The runtime said Claude's auto mode decides this run's calls
@@ -346,6 +348,7 @@ impl Sessions {
                 error_retries: 0,
                 turn_error: false,
                 cut: background::Cut::default(),
+                lingering: background::Lingering::default(),
                 long_runs: Vec::new(),
                 auto_mode: false,
                 sandboxed_once: false,
@@ -475,6 +478,7 @@ impl Sessions {
             error_retries: 0,
             turn_error: false,
             cut: background::Cut::default(),
+            lingering: background::Lingering::default(),
             long_runs: Vec::new(),
             auto_mode: false,
             sandboxed_once: false,
@@ -657,7 +661,7 @@ impl Sessions {
             .filter(|s| s.info.status != AgentStatus::Idle)
             .count();
         let background = live()
-            .filter(|s| s.info.status == AgentStatus::Idle && !s.info.background.is_empty())
+            .filter(|s| s.info.status == AgentStatus::Idle && s.works_in_background())
             .count();
         (working, background)
     }
@@ -794,9 +798,14 @@ impl Sessions {
 
 impl Session {
     /// Not idle: a turn runs or waits to, or work it left in the
-    /// background runs.
+    /// background runs (a watch is no work: it only waits).
     fn busy(&self) -> bool {
-        self.info.status != AgentStatus::Idle || !self.info.background.is_empty()
+        self.info.status != AgentStatus::Idle || self.works_in_background()
+    }
+
+    /// Work it left in the background runs, besides watches.
+    fn works_in_background(&self) -> bool {
+        self.info.background.iter().any(|j| j.kind.works())
     }
 
     fn info(&self) -> SessionInfo {
@@ -2154,7 +2163,9 @@ impl AgentHost {
                     stuck::wake(&core);
                 }
                 crate::resources::wake(&core);
-                if !deferred {
+                if deferred {
+                    self.ask_about_lingering_later();
+                } else {
                     crate::orchestration::on_status(&core, &self.session, &status);
                 }
                 crate::power::sessions_changed(&core);

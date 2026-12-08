@@ -1,7 +1,8 @@
 //! Work an agent leaves in the background, and what quitting Ovra would stop.
 
 use super::*;
-use crate::agents::background::SETTLE;
+use crate::agents::background::{LINGER, SETTLE};
+use crate::protocol::agents::BackgroundKind;
 
 #[tokio::test]
 async fn quitting_asks_while_an_agent_works_or_its_command_runs_in_the_background() {
@@ -210,4 +211,51 @@ async fn a_process_that_keeps_dying_while_its_work_runs_goes_on_once_until_the_p
     until(&mut rx, failed).await;
     tokio::time::sleep(SETTLE * 2).await;
     assert_eq!(started(&agent).len(), 2, "resumed once only");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_watch_left_running_does_not_keep_the_session_at_work() {
+    let core = core_with(ScriptedAgent::new(vec![vec![
+        Step::Background(&["watch:Device builds finished"]),
+        Step::Say("Done; a watch tells me when the builds end."),
+    ]]));
+    project(&core).await;
+    let mut rx = core.subscribe();
+    ok(&core, start("go")).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    let info = &sessions(&core).await[0];
+    assert_eq!(info.background.len(), 1);
+    assert_eq!(info.background[0].kind, BackgroundKind::Watch);
+    // Nothing works: no quit warning, nothing waits for it.
+    assert_eq!(core.quit_warning(), None);
+    assert!(!core.sessions().any_working());
+}
+
+#[tokio::test(start_paused = true)]
+async fn work_left_running_long_after_the_turn_is_asked_about_once() {
+    let core = core_with(ScriptedAgent::new(vec![
+        vec![
+            Step::Background(&["Wait for the builds", "watch:Builds finished"]),
+            Step::Say("The builds run."),
+        ],
+        vec![Step::Say("Still needed.")],
+        vec![Step::Say("Still.")],
+    ]));
+    project(&core).await;
+    let mut rx = core.subscribe();
+    ok(&core, start("go")).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    tokio::time::sleep(LINGER / 2).await;
+    assert_eq!(ovra_notes(transcript(&core).await), Vec::<String>::new());
+
+    tokio::time::sleep(LINGER).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    insta::assert_snapshot!(ovra_notes(transcript(&core).await).join("\n---\n"), @r"
+    Your turn ended 15 min ago, and this still runs in the background, so your task counts as working:
+    - Wait for the builds
+    Check it is still needed and can end: a wait loop on `pgrep -f` finds its own shell and never ends. Stop what you no longer need; otherwise end your turn with one short line.
+    ");
+    // The same work is not asked about again.
+    tokio::time::sleep(LINGER * 3).await;
+    assert_eq!(ovra_notes(transcript(&core).await).len(), 1);
 }

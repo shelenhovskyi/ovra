@@ -3,7 +3,8 @@
 //! done while any of it runs: a turn that ends meanwhile sets nothing off
 //! (no report to the coordinator, no review), and the agent goes on by
 //! itself once the work ends. If it does not within [`SETTLE`], Ovra lets
-//! the ended turn count after all.
+//! the ended turn count after all. A watch (the agent's `Monitor`) is no
+//! such work: it only waits to wake the agent, so a turn ends as usual.
 //!
 //! That work dies with the agent's process. When the process ends or Ovra
 //! quits while some runs, and the person did not stop the session, the
@@ -25,6 +26,38 @@ type Result<T> = std::result::Result<T, ProtocolError>;
 /// How long Ovra waits, once the last background work ended, for the agent
 /// to go on by itself before the turn that ended counts as finished.
 pub(crate) const SETTLE: Duration = Duration::from_secs(5);
+
+/// How long a turn that ended waits for background work before Ovra asks
+/// the agent whether that work is still needed: a wait loop that cannot end
+/// (a `pgrep -f` that finds its own shell) would keep the task Working for
+/// good, with nobody at work on it.
+pub(crate) const LINGER: Duration = Duration::from_secs(15 * 60);
+
+/// Background work the agent was asked about once ([`LINGER`]).
+#[derive(Debug, Default)]
+pub(super) struct Lingering {
+    /// Each turn that ended waiting for background work, counted: a later
+    /// one starts its own wait.
+    deferrals: u64,
+    /// The work the agent was asked about: never asked about again.
+    asked: Vec<String>,
+}
+
+/// What the agent hears about work it left running long after its turn
+/// ended; the first line is the one the person reads.
+pub(crate) fn lingering_note(jobs: &[String], minutes: u64) -> String {
+    let mut note = format!(
+        "Your turn ended {minutes} min ago, and this still runs in the background, so your task counts as working:\n"
+    );
+    for job in jobs {
+        note.push_str(&format!("- {job}\n"));
+    }
+    note.push_str(
+        "Check it is still needed and can end: a wait loop on `pgrep -f` finds its own shell and never ends. \
+         Stop what you no longer need; otherwise end your turn with one short line.",
+    );
+    note
+}
 
 /// Background work a session's last process took with it.
 #[derive(Debug, Default)]
@@ -86,10 +119,42 @@ impl SessionView<'_> {
     /// Whether the turn that just ended waits for background work: called
     /// as the session moves to a new status.
     pub(super) fn defer_idle(&mut self) -> bool {
-        let defer = self.session.info.status == AgentStatus::Idle
-            && !self.session.info.background.is_empty();
+        let defer =
+            self.session.info.status == AgentStatus::Idle && self.session.works_in_background();
         self.session.idle_deferred = defer;
+        if defer {
+            self.session.lingering.deferrals += 1;
+        }
         defer
+    }
+
+    /// The background work the agent was not asked about yet, if the turn
+    /// that ended `deferral` still waits for it: work Ovra runs for it
+    /// (`run_long`) is left out, as its end always reaches the agent.
+    fn lingering(&mut self, deferral: u64) -> Option<Vec<String>> {
+        let session = &mut *self.session;
+        let waits = session.idle_deferred
+            && session.lingering.deferrals == deferral
+            && session.info.status == AgentStatus::Idle
+            && !session.stopping;
+        if !waits {
+            return None;
+        }
+        let jobs: Vec<_> = session
+            .info
+            .background
+            .iter()
+            .filter(|j| j.kind.works())
+            .filter(|j| !session.long_runs.iter().any(|l| l.id == j.id))
+            .filter(|j| !session.lingering.asked.contains(&j.id))
+            .map(|j| (j.id.clone(), j.description.clone()))
+            .collect();
+        if jobs.is_empty() {
+            return None;
+        }
+        let (ids, descriptions): (Vec<_>, Vec<_>) = jobs.into_iter().unzip();
+        session.lingering.asked.extend(ids);
+        Some(descriptions)
     }
 
     /// Replaces the runtime's part of the list with `tasks`, each keeping
@@ -126,7 +191,7 @@ impl SessionView<'_> {
             return None;
         }
         info.background.clone_from(&jobs);
-        let settle = jobs.is_empty() && self.session.idle_deferred;
+        let settle = self.session.idle_deferred && !self.session.works_in_background();
         // Kept, so the next run of Ovra knows what its quit cut.
         self.save();
         Some((jobs, settle))
@@ -194,7 +259,7 @@ impl SessionView<'_> {
     fn take_deferred(&mut self) -> bool {
         let take = self.session.idle_deferred
             && self.session.info.status == AgentStatus::Idle
-            && self.session.info.background.is_empty();
+            && !self.session.works_in_background();
         if take {
             self.session.idle_deferred = false;
         }
@@ -227,6 +292,37 @@ impl AgentHost {
         if settle {
             self.settle_later();
         }
+    }
+
+    /// After [`LINGER`], asks the agent once about background work the
+    /// turn that just ended still waits for.
+    pub(super) fn ask_about_lingering_later(&self) {
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let Ok(deferral) = self
+            .sessions
+            .find(&self.session, |s| s.session.lingering.deferrals)
+        else {
+            return;
+        };
+        let host = self.clone();
+        runtime.spawn(async move {
+            tokio::time::sleep(LINGER).await;
+            let jobs = host
+                .sessions
+                .find(&host.session, |s| s.lingering(deferral))
+                .ok()
+                .flatten();
+            let (Some(jobs), Some(core)) = (jobs, host.sessions.core()) else {
+                return;
+            };
+            let note = lingering_note(&jobs, LINGER.as_secs() / 60);
+            let ctx = core.agents_ctx();
+            // Best effort: a session that cannot take it now goes on as it was.
+            let _ =
+                super::requests::send(&ctx, host.session.clone(), vec![(note, MessageFrom::Ovra)]);
+        });
     }
 
     /// After [`SETTLE`], lets the turn that waited for background work

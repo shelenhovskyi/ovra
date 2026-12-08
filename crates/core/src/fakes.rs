@@ -1434,6 +1434,7 @@ pub enum Step {
     /// Reports what runs in the background from now on: one command per
     /// entry, its text both id and description; empty when nothing does.
     /// `stop_background` takes one out; its output is `output of <id>`.
+    /// An entry starting `watch:` is a watch, not a command.
     Background(&'static [&'static str]),
 }
 
@@ -2137,7 +2138,12 @@ impl Background {
             .map(|id| crate::services::BackgroundTask {
                 id: (*id).to_owned(),
                 description: (*id).to_owned(),
-                kind: crate::protocol::agents::BackgroundKind::Command,
+                // A `watch:` id stands for a watch (the agent's `Monitor`).
+                kind: if id.starts_with("watch:") {
+                    crate::protocol::agents::BackgroundKind::Watch
+                } else {
+                    crate::protocol::agents::BackgroundKind::Command
+                },
             })
             .collect();
         *lock(&self.0) = ids;

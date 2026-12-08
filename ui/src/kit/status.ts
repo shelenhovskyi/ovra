@@ -123,7 +123,12 @@ export function wordStatus(
  * task is not done, and the agent goes on by itself once that work ends.
  */
 export function inBackground(info: Pick<SessionInfo, "status" | "background">): boolean {
-  return info.status.state === "idle" && (info.background?.length ?? 0) > 0;
+  return info.status.state === "idle" && worksInBackground(info);
+}
+
+/** Work it left in the background runs: a watch (the agent's Monitor) only waits, so it does not count. */
+export function worksInBackground(info: Pick<SessionInfo, "background">): boolean {
+  return (info.background ?? []).some((job) => job.kind !== "watch");
 }
 
 /**
