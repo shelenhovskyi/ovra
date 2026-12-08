@@ -9,7 +9,6 @@ publish = false
 
 [dependencies]
 base64 = "=0.22.1"
-jpeg-encoder = { version = "=0.7.1", default-features = false, features = ["std", "simd"] }
 ovra-core.workspace = true
 quick-xml = "=0.42.0"
 serde_json.workspace = true
@@ -21,8 +20,10 @@ libc = "=0.2.191"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "=0.6.2"
+jpeg-encoder = { version = "=0.7.1", default-features = false, features = ["std", "simd"] }
 
 [dev-dependencies]
+jpeg-encoder = { version = "=0.7.1", default-features = false, features = ["std", "simd"] }
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 
 # As the workspace, but unsafe code is denied rather than forbidden: the

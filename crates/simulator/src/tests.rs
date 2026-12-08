@@ -1595,3 +1595,62 @@ async fn frames_come_straight_from_simulatorkit_before_axe() {
         "the grab after forget, and the one that sent nothing"
     );
 }
+
+fn small_jpeg() -> Vec<u8> {
+    super::fb::jpeg(&[128u8; 4 * 8 * 3], 4, 8).unwrap_or_else(|| panic!("no jpeg"))
+}
+
+/// A grab that sent frames and ended (the device went down) is started
+/// again at the next ask; one that ended without a frame is tried again
+/// after a while, or at once after the device was forgotten.
+#[tokio::test(start_paused = true)]
+async fn a_grab_that_ended_is_tried_again() {
+    let streams = super::stream::Streams::default();
+    let fake = streams.grabber().fake();
+    fake.then(Some(small_jpeg()));
+    assert!(streams.frame(None, &id(), 0).await.is_some());
+    fake.end();
+    tokio::task::yield_now().await;
+    fake.then(Some(small_jpeg()));
+    let again = streams.frame(None, &id(), 0).await.map(|f| f.seq);
+    assert_eq!(again, Some(1), "a new grab, from its first frame");
+
+    fake.end();
+    tokio::task::yield_now().await;
+    fake.then(None);
+    fake.then(Some(small_jpeg()));
+    assert!(streams.frame(None, &id(), 0).await.is_none());
+    assert!(streams.frame(None, &id(), 0).await.is_none(), "AXe's turn");
+    tokio::time::advance(std::time::Duration::from_secs(31)).await;
+    assert!(streams.frame(None, &id(), 0).await.is_some(), "tried again");
+
+    fake.end();
+    tokio::task::yield_now().await;
+    fake.then(None);
+    fake.then(Some(small_jpeg()));
+    assert!(streams.frame(None, &id(), 0).await.is_none());
+    streams.forget(&id());
+    assert!(
+        streams.frame(None, &id(), 0).await.is_some(),
+        "forgotten: tried at once"
+    );
+    streams.forget(&id());
+}
+
+/// A grab nobody asks frames of for 3 s is stopped.
+#[tokio::test(start_paused = true)]
+async fn a_grab_no_frame_is_asked_of_stops() {
+    use std::sync::atomic::Ordering;
+
+    let streams = super::stream::Streams::default();
+    let fake = streams.grabber().fake();
+    fake.then(Some(small_jpeg()));
+    assert!(streams.frame(None, &id(), 0).await.is_some());
+    let stop = fake.stops.lock().ok().and_then(|s| s.first().cloned());
+    let stop = stop.unwrap_or_else(|| panic!("no grab"));
+    tokio::time::advance(std::time::Duration::from_secs(2)).await;
+    assert!(!stop.load(Ordering::Relaxed));
+    tokio::time::advance(std::time::Duration::from_secs(2)).await;
+    tokio::task::yield_now().await;
+    assert!(stop.load(Ordering::Relaxed));
+}

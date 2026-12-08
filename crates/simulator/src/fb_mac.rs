@@ -38,6 +38,7 @@ unsafe extern "C" {
     fn IOSurfaceLock(surface: Surface, options: u32, seed: *mut u32) -> i32;
     fn IOSurfaceUnlock(surface: Surface, options: u32, seed: *mut u32) -> i32;
     fn IOSurfaceGetBaseAddress(surface: Surface) -> *mut c_void;
+    fn IOSurfaceGetAllocSize(surface: Surface) -> usize;
     fn IOSurfaceGetBytesPerRow(surface: Surface) -> usize;
     fn IOSurfaceGetWidth(surface: Surface) -> usize;
     fn IOSurfaceGetHeight(surface: Surface) -> usize;
@@ -85,31 +86,35 @@ fn surface(dev: &str, udid: &str) -> Option<Surface> {
     found
 }
 
-/// The surface as a half-size JPEG; `None` for a format not read here.
-fn encode(surface: Surface) -> Option<Vec<u8>> {
+/// The surface as a half-size JPEG, with the seed it was read at; `None`
+/// for a format not read here.
+fn encode(surface: Surface) -> Option<(u32, Vec<u8>)> {
     // SAFETY: a retained IOSurfaceRef.
     if unsafe { IOSurfaceGetPixelFormat(surface) } != BGRA {
         return None;
     }
-    // SAFETY: a read-only lock, paired with the unlock below; the base
-    // address, row length and size describe the locked memory, read only
-    // while it is locked.
+    let mut seed = 0;
+    // SAFETY: a read-only lock, paired with the unlock below; the slice
+    // covers no more than the surface's allocation from its base address
+    // and is read only while it is locked.
     let half = unsafe {
-        if IOSurfaceLock(surface, READ_ONLY, std::ptr::null_mut()) != 0 {
+        if IOSurfaceLock(surface, READ_ONLY, &mut seed) != 0 {
             return None;
         }
         let base = IOSurfaceGetBaseAddress(surface);
         let row = IOSurfaceGetBytesPerRow(surface);
         let (width, height) = (IOSurfaceGetWidth(surface), IOSurfaceGetHeight(surface));
+        let size = IOSurfaceGetAllocSize(surface);
         let half = (!base.is_null()).then(|| {
-            let pixels = std::slice::from_raw_parts(base.cast::<u8>(), row * height);
+            let len = row.checked_mul(height)?.min(size);
+            let pixels = std::slice::from_raw_parts(base.cast::<u8>(), len);
             half_rgb(pixels, width, height, row)
         });
         IOSurfaceUnlock(surface, READ_ONLY, std::ptr::null_mut());
         half.flatten()
     };
     let (rgb, width, height) = half?;
-    jpeg(&rgb, width, height)
+    Some((seed, jpeg(&rgb, width, height)?))
 }
 
 fn run(udid: &str, stop: &AtomicBool, sender: &Latest) {
@@ -140,8 +145,10 @@ fn run(udid: &str, stop: &AtomicBool, sender: &Latest) {
         // SAFETY: a retained IOSurfaceRef.
         let seed = unsafe { IOSurfaceGetSeed(surface) };
         if seen != Some(seed) {
-            let Some(jpeg) = encode(surface) else { break };
-            seen = Some(seed);
+            let Some((read_at, jpeg)) = encode(surface) else {
+                break;
+            };
+            seen = Some(read_at);
             sender.send_replace(Some(Arc::new(jpeg)));
         }
         std::thread::sleep(POLL);

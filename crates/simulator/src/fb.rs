@@ -69,7 +69,11 @@ pub(crate) fn half_rgb(
     row: usize,
 ) -> Option<(Vec<u8>, u16, u16)> {
     let (w, h) = (width / 2, height / 2);
-    let fits = w > 0 && h > 0 && row >= width * 4 && bgra.len() >= row * (height - 1) + width * 4;
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let line = width.checked_mul(4)?;
+    let fits = row >= line && bgra.len() >= row.checked_mul(height - 1)?.checked_add(line)?;
     if !fits {
         return None;
     }
@@ -125,6 +129,8 @@ pub(crate) mod fake {
         /// The running grabs' senders, to send more.
         running: Arc<Mutex<Vec<Latest>>>,
         pub(crate) started: Arc<Mutex<Vec<DeviceId>>>,
+        /// Each grab's stop flag, in the order they started.
+        pub(crate) stops: Arc<Mutex<Vec<Arc<AtomicBool>>>>,
     }
 
     impl Fake {
@@ -141,6 +147,11 @@ pub(crate) mod fake {
             }
         }
 
+        /// The running grabs end, as a device that went down.
+        pub(crate) fn end(&self) {
+            lock(&self.running).clear();
+        }
+
         pub(super) fn start(&self, device: &DeviceId) -> Option<Grab> {
             let next = lock(&self.next).pop_front()?;
             lock(&self.started).push(device.clone());
@@ -149,10 +160,9 @@ pub(crate) mod fake {
                 sender.send_replace(Some(Arc::new(jpeg)));
                 lock(&self.running).push(sender);
             }
-            Some(Grab {
-                jpegs,
-                stop: Arc::new(AtomicBool::new(false)),
-            })
+            let stop = Arc::new(AtomicBool::new(false));
+            lock(&self.stops).push(stop.clone());
+            Some(Grab { jpegs, stop })
         }
     }
 

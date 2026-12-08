@@ -15,13 +15,14 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use base64::Engine as _;
 use ovra_core::protocol::simulator::{DeviceId, SimFrame, SimImage};
 use tokio::io::AsyncReadExt as _;
 use tokio::process::{Child, ChildStdout, Command};
 use tokio::sync::watch;
+use tokio::time::Instant;
 
 use crate::fb;
 
@@ -74,9 +75,10 @@ struct Slot {
     stream: Option<Arc<Stream>>,
     /// When a stream last ended without sending a frame.
     failed: Option<Instant>,
-    /// A grab straight from SimulatorKit ended without a frame: AXe
-    /// streams this device until it is forgotten.
-    axe_only: bool,
+    /// When a grab straight from SimulatorKit last ended without a frame:
+    /// AXe streams the device for [`RETRY_AFTER`] (or until it is
+    /// forgotten).
+    direct_failed: Option<Instant>,
 }
 
 /// One stream per device, started by the first frame asked for.
@@ -124,9 +126,9 @@ impl Streams {
         // Before the first frame, only until FIRST after the start: a call
         // after that answers at once and the caller takes a screenshot.
         let deadline = if latest.borrow().is_none() {
-            tokio::time::Instant::from_std(stream.started + FIRST)
+            stream.started + FIRST
         } else {
-            tokio::time::Instant::now() + WAIT
+            Instant::now() + WAIT
         };
         loop {
             let newer = latest
@@ -184,16 +186,17 @@ impl Streams {
             }
             if stream.latest.borrow().is_none() {
                 if stream.direct {
-                    slot.axe_only = true;
+                    slot.direct_failed = Some(Instant::now());
                 } else {
                     slot.failed = Some(Instant::now());
                 }
             }
             slot.stream = None;
         }
-        if !slot.axe_only
-            && let Some(grab) = self.grabber.start(device)
-        {
+        let direct_failed = slot
+            .direct_failed
+            .is_some_and(|at| at.elapsed() < RETRY_AFTER);
+        if !direct_failed && let Some(grab) = self.grabber.start(device) {
             let stream = start_direct(grab);
             slot.stream = Some(stream.clone());
             return Some(stream);

@@ -363,6 +363,8 @@ impl Simulators for XcodeSimulators {
     fn boot<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             self.lock().remove(device);
+            // A grab of its screen that failed while it was down may work now.
+            self.streams.forget(device);
             // `bootstatus -b` boots when needed and waits until it is up; a
             // running simulator answers at once.
             run(Path::new(XCRUN), args::boot(device), BOOT_TIMEOUT)
