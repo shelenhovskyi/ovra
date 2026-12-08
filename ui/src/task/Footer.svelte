@@ -78,9 +78,12 @@ let gone = false;
 $effect(() => () => {
   gone = true;
 });
-function resultLine(text: string): void {
+/** The result line tells of an answer on a card in the conversation: the focus stays there. */
+let fromCard = $state(false);
+function resultLine(text: string, card = false): void {
   // An Allow once or a Deny says nothing: the next box or the reply box takes the place at once, with the focus.
   if (gone) return;
+  fromCard = card;
   if (text) footer.answer(text);
   else void tick().then(land);
 }
@@ -169,6 +172,16 @@ function again(account: string): void {
   });
 }
 
+/** A question at the end of the conversation was answered: what that did shows here, unless the task closed. */
+export function answered(text: string): void {
+  resultLine(text, true);
+}
+
+/** The last question at the end of the conversation was answered: the focus lands here, never on the page (SR-2). */
+export function landAfterAsks(): void {
+  void tick().then(land);
+}
+
 export async function focus(): Promise<void> {
   // A message put back into the reply under a decision: the composer comes up first.
   await tick();
@@ -179,7 +192,7 @@ export async function focus(): Promise<void> {
 <div class="footer" data-testid="task-footer" data-box={box.kind}>
   <div class="box" tabindex="-1" bind:this={boxEl}>
     {#if box.kind === "result"}
-      <div class="result" style:min-height={decided ? `${decided}px` : null}><ResultLine text={box.text} /></div>
+      <div class="result" style:min-height={decided ? `${decided}px` : null}><ResultLine text={box.text} focus={!fromCard} /></div>
     {:else if box.kind === "approval"}
       {@const asked = { kind: "tool" as const, request: box.request }}
       <ApprovalBox {asked} page runs={runsIn(box.request, sessions.byId.get(box.request.session)?.mode, workspace.project)} onanswer={(_, __, said) => resultLine(said)} />
@@ -194,7 +207,7 @@ export async function focus(): Promise<void> {
           sidePick.part = part;
           workspace.setSide({ open: true, tab: "parts", scope: "task" });
         }}
-        onanswer={resultLine}
+        onanswer={(text) => resultLine(text)}
       />
     {:else if box.kind === "signed-out"}
       <div class="card" role="alert" data-testid="task-signed-out">
@@ -228,14 +241,14 @@ export async function focus(): Promise<void> {
     {:else if box.kind === "setup-failed" && failedSetup}
       <WorkerSetup session={failedSetup.id} setup={failedSetup.setup} />
     {:else if box.kind === "decision" && review}
-      <DecisionBar {review} {sessions} ondecided={resultLine} />
+      <DecisionBar {review} {sessions} ondecided={(text) => resultLine(text)} />
     {:else if box.kind === "parts-review" && review?.split}
       <!-- One bar for every part (docs/specs/keep-all-parts.md); Ask for changes writes to the Coordinator below. -->
       <DecisionBar
         {review}
         {sessions}
         onask={() => composer?.focus()}
-        ondecided={resultLine}
+        ondecided={(text) => resultLine(text)}
       />
     {:else if box.kind === "parts-review"}
       {@const first = box.reviews[0]?.session ?? ""}

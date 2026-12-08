@@ -28,8 +28,6 @@ export type FooterState = {
   partsAsk: string[];
   /** The first question on the task's board that waits for the person. */
   question: BoardEntry | null;
-  /** Every question on the task's board that waits for the person, the first one first. */
-  questions?: BoardEntry[];
   /** Why the task cannot go on: its account is signed out. */
   signedOut: string | null;
   /** A part's copy could not be prepared. */
@@ -60,8 +58,8 @@ export type FooterBox =
   | { kind: "approval"; request: PermissionRequest }
   | { kind: "site"; ask: NavigationAsk }
   // The questions themselves are cards at the end of the conversation (AskCards): this box only keeps the
-  // composer and tells the header that something waits below.
-  | { kind: "question"; entry: BoardEntry; entries: BoardEntry[] }
+  // composer and tells the header what waits.
+  | { kind: "question"; entry: BoardEntry }
   | { kind: "parts-ask"; parts: string[] }
   | { kind: "signed-out"; message: string }
   | { kind: "setup-failed" }
@@ -129,7 +127,7 @@ export function footerBox(state: FooterState): FooterBox {
     return { kind: "result", text: answered.text };
   if (state.approval) return { kind: "approval", request: state.approval };
   if (state.site) return { kind: "site", ask: state.site };
-  if (state.question) return { kind: "question", entry: state.question, entries: state.questions ?? [state.question] };
+  if (state.question) return { kind: "question", entry: state.question };
   if (state.partsAsk.length > 0) return { kind: "parts-ask", parts: state.partsAsk };
   if (state.signedOut) return { kind: "signed-out", message: state.signedOut };
   if (state.setupFailed) return { kind: "setup-failed" };

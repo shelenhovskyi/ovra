@@ -36,6 +36,7 @@ let {
   root,
   onlink,
   waits,
+  onanswered,
   onlast,
 }: {
   task: OpenTask;
@@ -47,6 +48,8 @@ let {
   onlink?: (href: string) => void;
   /** What the task waits on: its board's questions are drawn here, at the end. */
   waits?: SheetFooter;
+  /** What an answer to a question did, for the footer's result line. */
+  onanswered?: (text: string) => void;
   /** The last question was answered: the focus goes to the reply box. */
   onlast?: () => void;
 } = $props();
@@ -164,7 +167,7 @@ const questions = $derived(waits?.questions ?? []);
       </div>
     {/if}
     {#if waits && questions.length > 0}
-      <AskCards {task} {session} entries={questions} onanswered={(text) => waits.answer(text)} {onlast} />
+      <AskCards {task} {session} entries={questions} onanswered={(text) => onanswered?.(text)} {onlast} />
     {/if}
   {/snippet}
   {#snippet items()}

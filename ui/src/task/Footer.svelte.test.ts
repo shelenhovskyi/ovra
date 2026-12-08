@@ -360,12 +360,16 @@ it("numbers each question for the person at the end of the conversation, answers
   // The answer's line shows above the reply box, and the card that still waits stays in place under it.
   expect(document.querySelector("[data-testid=task-footer]")?.getAttribute("data-box")).toBe("result");
   expect(document.querySelectorAll("[data-testid=task-ask]")).toHaveLength(1);
+  // The focus stays in the card that still waits (its field was open), never the page (SR-2).
+  expect(document.activeElement?.closest("[data-testid=task-ask]")).not.toBeNull();
   vi.advanceTimersByTime(RESULT_MS);
   await settle();
   [...document.querySelectorAll<HTMLButtonElement>("[data-testid=task-ask] .options button")]
     .find((b) => b.textContent === "Command line")
     ?.click();
   await settle();
+  // The last one answered: the focus lands in the footer (its result line, then the reply box), never the page.
+  expect(document.activeElement?.closest("[data-testid=task-footer]")).not.toBeNull();
   expect(core.sent("board.answer").map((c) => [c.params.question, c.params.text])).toEqual([
     ["b1", "Signed in"],
     ["b2", "Command line"],

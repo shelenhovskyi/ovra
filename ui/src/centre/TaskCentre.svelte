@@ -109,14 +109,7 @@ $effect(() => task.watchCheckpoints());
 // svelte-ignore state_referenced_locally
 const waits = new SheetFooter(task, { sessions, approvals, boards, inbox, browsers });
 /** What waits that the footer itself shows and answers: the header does not say it again. */
-const SAID_BELOW: ReadonlySet<string> = new Set([
-  "approval",
-  "site",
-  "question",
-  "parts-ask",
-  "decision",
-  "parts-review",
-]);
+const SAID_BELOW: ReadonlySet<string> = new Set(["approval", "site", "parts-ask", "decision", "parts-review"]);
 
 /** One review per task shown, closed when the page or the task goes away. */
 const review = $derived(
@@ -417,10 +410,10 @@ function show(tab: SideTab): void {
             bind:open={stepsOpen}
             listId={`${stepsId}-steps`}
           />
-          <Conversation {task} session={info} {agent} root={folder()} {onlink} {waits} onlast={() => void footerBox?.focus()} />
+          <Conversation {task} session={info} {agent} root={folder()} {onlink} {waits} onanswered={(text) => footerBox?.answered(text)} onlast={() => footerBox?.landAfterAsks()} />
         </div>
       {:else}
-        <Conversation {task} session={info} {agent} root={folder()} {onlink} {waits} onlast={() => void footerBox?.focus()} />
+        <Conversation {task} session={info} {agent} root={folder()} {onlink} {waits} onanswered={(text) => footerBox?.answered(text)} onlast={() => footerBox?.landAfterAsks()} />
       {/if}
     {/snippet}
     {#snippet dock()}
