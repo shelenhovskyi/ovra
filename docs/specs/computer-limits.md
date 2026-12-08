@@ -129,7 +129,7 @@ person's sign-ins. Now:
   themselves" in Settings > Computer (off) erases grown ones that don't
   run and that an agent made: one an agent only started may be the
   person's own and is only offered. Settings > Computer lists them all with Clean.
-- The worker role says: reuse, shut down, never delete or erase.
+- No role line for it (the worker prompt budget is full): the refusal words teach it at the moment it matters.
 
 ## Protocol
 
