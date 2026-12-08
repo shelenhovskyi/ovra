@@ -116,10 +116,19 @@ pub(crate) fn reached(work_dir: &Path, call: &ToolCall) -> Option<Vec<String>> {
     (!paths.iter().any(|p| p.contains(['*', '?', '[']))).then_some(paths)
 }
 
+/// Whether the shell or the runtime may expand `path` to another one, the
+/// home folder among them. `%NAME%` is a variable only to Windows' shells:
+/// elsewhere it is text (git's `--format='%h %s'`, a folder `a%20b`), and
+/// the person's file rules must still find such a path. (A Linux core that
+/// starts `cmd.exe` through WSL is the sandbox's to contain.)
+fn expands(path: &str) -> bool {
+    path.starts_with('~') || path.contains('$') || (cfg!(windows) && path.contains('%'))
+}
+
 /// `path` relative to `work_dir` as written (not folded: the disk check
 /// must find the name the call uses), if it stays inside.
 fn as_written_in(work_dir: &Path, path: &str) -> Option<String> {
-    if path.starts_with('~') || path.contains(['$', '%']) {
+    if expands(path) {
         return None;
     }
     let below = super::as_written(work_dir, &Path::new(path).join("x"))?;
@@ -313,7 +322,7 @@ fn kept_in(work_dir: &Path, path: &str) -> bool {
 fn relative(work_dir: &Path, path: &str) -> Option<String> {
     // The runtime or the shell may expand these to the home folder, where
     // the agent's own login lives.
-    if path.starts_with('~') || path.contains(['$', '%']) {
+    if expands(path) {
         return None;
     }
     let below = super::inside(work_dir, &Path::new(path).join("x"))?;
@@ -376,9 +385,8 @@ fn command(work_dir: &Path, command: &str) -> bool {
             let named = |path: &str| crate::protected::changes(path, None) || in_git(path);
             // `~`, variables and globs from `/` reach the home folder and
             // the agent's login under names this check never sees.
-            let home = bare.starts_with('~')
-                || bare.contains(['$', '%'])
-                || (bare.starts_with('/') && bare.contains(['*', '?', '[', '{']));
+            let home =
+                expands(bare) || (bare.starts_with('/') && bare.contains(['*', '?', '[', '{']));
             let login = bare.split('/').any(|seg| {
                 let seg = seg.to_ascii_lowercase();
                 // `.claude-work` too: the sandbox keeps every account

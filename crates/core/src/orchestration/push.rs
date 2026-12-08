@@ -389,6 +389,7 @@ async fn folder_push(core: &Core, entry: &review::Entry) -> Result<String> {
             "{branch} moved on since the Keep's commit, so nothing was pushed"
         )));
     }
+    let tracked_before = status.upstream.is_some();
     let (remote, target) = match status.upstream.as_deref().and_then(|u| u.split_once('/')) {
         Some((remote, target)) => (remote.to_owned(), target.to_owned()),
         None => {
@@ -411,7 +412,10 @@ async fn folder_push(core: &Core, entry: &review::Entry) -> Result<String> {
         Err(e) => return Err(e),
     };
     if expect.as_deref() == Some(head.as_str()) {
-        return Ok(format!("{remote}/{target} already has the kept commit."));
+        let tracks = track(core, root, tracked_before, &branch, &remote, &head).await;
+        return Ok(format!(
+            "{remote}/{target} already has the kept commit.{tracks}"
+        ));
     }
     let deltas = match expect {
         Some(_) => {
@@ -470,7 +474,13 @@ async fn folder_push(core: &Core, entry: &review::Entry) -> Result<String> {
         )));
     }
     forge
-        .push(root, remote.clone(), head.clone(), target.clone(), expect)
+        .push(
+            root.clone(),
+            remote.clone(),
+            head.clone(),
+            target.clone(),
+            expect,
+        )
         .await
         .map_err(|e| match e.code {
             ErrorCode::Conflict => conflict(format!(
@@ -487,9 +497,34 @@ async fn folder_push(core: &Core, entry: &review::Entry) -> Result<String> {
     };
     crate::audit::record(core, &entry.project, Some(&entry.session), pushed);
     let short: String = head.chars().take(12).collect();
+    let tracks = track(core, root, tracked_before, &branch, &remote, &head).await;
     Ok(format!(
-        "Ovra pushed the kept commit {short} of {branch} to {remote}/{target}."
+        "Ovra pushed the kept commit {short} of {branch} to {remote}/{target}.{tracks}"
     ))
+}
+
+/// Makes `branch`, unless it is `tracked` already, track the branch of its name on
+/// `remote` that holds `head`, as `git push -u` would, so nobody is left to
+/// connect the two by hand; what to say of it, nothing when it did not.
+async fn track(
+    core: &Core,
+    root: std::path::PathBuf,
+    tracked: bool,
+    branch: &str,
+    remote: &str,
+    head: &str,
+) -> String {
+    if tracked {
+        return String::new();
+    }
+    let set = core
+        .git_service()
+        .set_upstream(root, branch.to_owned(), remote.to_owned(), head.to_owned())
+        .await;
+    match set {
+        Ok(()) => format!(" {branch} now tracks {remote}/{branch}."),
+        Err(_) => String::new(),
+    }
 }
 
 /// The card lists the paths one a line: none may fake or turn a row.

@@ -735,6 +735,28 @@ async fn a_kept_commit_the_person_asked_for_goes_out_on_the_folders_branch() {
         matches!(&none, Err(m) if m.contains("committed nothing")),
         "{none:?}"
     );
+    // A branch without an upstream tracks where it went: nobody connects
+    // the two by hand.
+    *lock(&git.status) = Some(RepoStatus {
+        upstream: None,
+        publish_to: Some("origin".into()),
+        ..status(&head)
+    });
+    let rule = json!({"method": "policy.set", "params": {"project": "p1",
+        "policy": {"rules": [{"tool": "Push", "match": "origin main", "action": "auto"}]}}});
+    ok(&f.core, rule).await;
+    let said = super::folder_push(&f.core, &entry).await;
+    assert!(
+        matches!(&said, Ok(m) if m.ends_with("main now tracks origin/main.")),
+        "{said:?}"
+    );
+    let now = lock(&git.status).clone().and_then(|s| s.upstream);
+    assert_eq!(now.as_deref(), Some("origin/main"));
+    ok(
+        &f.core,
+        json!({"method": "policy.set", "params": {"project": "p1", "policy": {"rules": []}}}),
+    )
+    .await;
     // The branch moved while the card waited (the Keep was undone): the
     // allowed push sends nothing.
     let root = std::path::PathBuf::from(super::super::publish::tests::ROOT);

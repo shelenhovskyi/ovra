@@ -666,3 +666,32 @@ fn work_alone_without_a_sandbox_runs_commands_only_after_the_second_press() {
         assert!(!run(&pressed, command, SessionMode::Isolated), "{command}");
     }
 }
+
+/// git's format placeholders are text outside Windows, not variables.
+#[cfg(not(windows))]
+#[test]
+fn a_git_format_string_is_no_variable() {
+    for command in [
+        "git show 927b210 --format='=== %h %s%n%b'",
+        "git log --oneline --graph -5 dev; git show dev --stat --format='%P%n%B'",
+    ] {
+        assert!(allows("Bash", json!({ "command": command })), "{command}");
+    }
+    assert!(!allows("Bash", json!({"command": "cat $HOME/x"})));
+    // The person's rule on a folder with `%` in its name still holds.
+    let policy = quiet(vec![PolicyRule {
+        tool: "Read".into(),
+        pattern: Some("docs/a%20b/**".into()),
+        action: PolicyAction::Deny,
+        exact: false,
+        from_approval: false,
+        added_ms: None,
+    }]);
+    for command in ["cp docs/a%20b/k out", "cat docs/a%20b/k"] {
+        let input = json!({ "command": command });
+        assert!(
+            !allows_under(&policy, "Bash", input, SessionMode::Isolated),
+            "{command}"
+        );
+    }
+}
