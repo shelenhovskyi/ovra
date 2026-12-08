@@ -8,6 +8,8 @@ mod args;
 mod data;
 mod hid;
 mod look;
+#[cfg(all(not(test), target_os = "macos"))]
+mod mac;
 mod parse;
 mod profile;
 mod reap;

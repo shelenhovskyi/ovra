@@ -1,13 +1,12 @@
 //! The SimulatorKit side of [`super`], on its own thread: every Objective-C
 //! object here is made, used and dropped on that thread. Private classes
 //! and functions are looked up by name at run time (nothing links against
-//! them), and every private message is sent only to an object that says
-//! it answers it: an Xcode that renamed one finds nothing (and touches go
-//! through AXe) instead of raising an exception that would end Ovra.
+//! them), through `crate::mac`: an Xcode that renamed one finds nothing and
+//! touches go through AXe.
 #![allow(unsafe_code)]
 
 use std::collections::HashMap;
-use std::ffi::{CStr, CString, c_char, c_void};
+use std::ffi::{CStr, c_char, c_void};
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -16,6 +15,10 @@ use ovra_core::protocol::simulator::DeviceId;
 use tokio::sync::oneshot;
 
 use super::{Step, Touched};
+use crate::mac::{
+    Id, developer_dir, device, load_frameworks, objc_autoreleasePoolPop, objc_autoreleasePoolPush,
+    objc_getClass, objc_msgSend, release, responds, sel, send_error, send0,
+};
 
 /// The guest answers a sent touch in well under 1 ms; one that takes this
 /// long went nowhere.
@@ -27,8 +30,6 @@ const TARGET: u32 = 0x32;
 /// `NSEventType` values the message builder takes.
 const DOWN: i32 = 1;
 const UP: i32 = 2;
-
-type Id = *mut c_void;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -42,137 +43,14 @@ struct CgPoint {
 type MouseFn =
     unsafe extern "C" fn(*const CgPoint, *const CgPoint, u32, i32, f64, f64, u32) -> *mut c_void;
 
-#[link(name = "objc")]
-unsafe extern "C" {
-    fn objc_getClass(name: *const c_char) -> Id;
-    fn sel_registerName(name: *const c_char) -> Id;
-    fn objc_msgSend();
-    fn objc_autoreleasePoolPush() -> *mut c_void;
-    fn objc_autoreleasePoolPop(pool: *mut c_void);
-}
-
 unsafe extern "C" {
     fn dispatch_queue_create(label: *const c_char, attr: *const c_void) -> Id;
 }
 
-fn sel(name: &CStr) -> Id {
-    // SAFETY: a NUL-terminated selector name; the runtime keeps selectors
-    // for the life of the process.
-    unsafe { sel_registerName(name.as_ptr()) }
-}
-
-/// Whether `receiver` (an object, or a class for its class methods)
-/// answers `name`; false for nil.
-fn responds(receiver: Id, name: &CStr) -> bool {
-    if receiver.is_null() {
-        return false;
-    }
-    // SAFETY: `respondsToSelector:` is NSObject's, which every object and
-    // class here descends from; it takes a selector and answers a BOOL.
-    unsafe {
-        let call: unsafe extern "C" fn(Id, Id, Id) -> i8 =
-            std::mem::transmute(objc_msgSend as *const ());
-        call(receiver, sel(c"respondsToSelector:"), sel(name)) != 0
-    }
-}
-
-/// `[receiver selector]` answering an object (or nil).
-fn send0(receiver: Id, name: &CStr) -> Id {
-    if !responds(receiver, name) {
-        return std::ptr::null_mut();
-    }
-    // SAFETY: `objc_msgSend` called with the prototype of a method that
-    // takes no arguments and answers an object, which every selector
-    // passed here is.
-    unsafe {
-        let call: unsafe extern "C" fn(Id, Id) -> Id =
-            std::mem::transmute(objc_msgSend as *const ());
-        call(receiver, sel(name))
-    }
-}
-
-/// `[receiver selector:argument]` answering an object (or nil).
-fn send1(receiver: Id, name: &CStr, argument: Id) -> Id {
-    if !responds(receiver, name) {
-        return std::ptr::null_mut();
-    }
-    // SAFETY: as in `send0`, for one object (or pointer) argument.
-    unsafe {
-        let call: unsafe extern "C" fn(Id, Id, Id) -> Id =
-            std::mem::transmute(objc_msgSend as *const ());
-        call(receiver, sel(name), argument)
-    }
-}
-
-/// `[receiver selector:a error:&error]` answering an object (or nil).
-fn send_error(receiver: Id, name: &CStr, argument: Id) -> Id {
-    if !responds(receiver, name) {
-        return std::ptr::null_mut();
-    }
-    let mut error: Id = std::ptr::null_mut();
-    // SAFETY: as in `send0`, for an object argument and an `NSError **`.
-    unsafe {
-        let call: unsafe extern "C" fn(Id, Id, Id, *mut Id) -> Id =
-            std::mem::transmute(objc_msgSend as *const ());
-        call(receiver, sel(name), argument, &mut error)
-    }
-}
-
-fn ns_string(text: &str) -> Id {
-    let Ok(text) = CString::new(text) else {
-        return std::ptr::null_mut();
-    };
-    // SAFETY: NSString exists in every process that has Foundation, which
-    // CoreSimulator brings; the C string outlives the call (the string is
-    // copied).
-    let class = unsafe { objc_getClass(c"NSString".as_ptr()) };
-    send1(
-        class,
-        c"stringWithUTF8String:",
-        text.as_ptr().cast_mut().cast(),
-    )
-}
-
-fn rust_string(ns: Id) -> Option<String> {
-    let utf8 = send0(ns, c"UTF8String");
-    if utf8.is_null() {
-        return None;
-    }
-    // SAFETY: `UTF8String` answers a NUL-terminated string that lives as
-    // long as the autorelease pool around this call.
-    Some(
-        unsafe { CStr::from_ptr(utf8.cast()) }
-            .to_string_lossy()
-            .into_owned(),
-    )
-}
-
-fn developer_dir() -> String {
-    std::process::Command::new("/usr/bin/xcode-select")
-        .arg("-p")
-        .output()
-        .ok()
-        .filter(|out| out.status.success())
-        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
-        .filter(|dir| !dir.is_empty())
-        .unwrap_or_else(|| "/Applications/Xcode.app/Contents/Developer".to_owned())
-}
-
-/// Loads CoreSimulator and SimulatorKit (which moved in Xcode 27) and finds
-/// the message builder; `None` when either is missing.
+/// Loads SimulatorKit and finds the message builder; `None` when it is
+/// missing.
 fn load(dev: &str) -> Option<MouseFn> {
-    for path in [
-        "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/CoreSimulator".to_owned(),
-        format!("{dev}/Library/PrivateFrameworks/CoreSimulator.framework/CoreSimulator"),
-        format!("{dev}/../SharedFrameworks/SimulatorKit.framework/SimulatorKit"),
-        format!("{dev}/Library/PrivateFrameworks/SimulatorKit.framework/SimulatorKit"),
-    ] {
-        if let Ok(path) = CString::new(path) {
-            // SAFETY: loading a system framework by path; a missing one
-            // answers null, which is fine.
-            unsafe { libc::dlopen(path.as_ptr(), libc::RTLD_NOW) };
-        }
-    }
+    load_frameworks(dev);
     // SAFETY: looking a symbol up by its NUL-terminated name.
     let found = unsafe {
         libc::dlsym(
@@ -186,52 +64,6 @@ fn load(dev: &str) -> Option<MouseFn> {
     // SAFETY: the symbol is SimulatorKit's message builder, whose C
     // prototype `MouseFn` spells out (as Simulator.app and serve-sim call it).
     Some(unsafe { std::mem::transmute::<*mut c_void, MouseFn>(found) })
-}
-
-/// The `SimDevice` with `udid` in Xcode's default device set.
-fn device(dev: &str, udid: &str) -> Id {
-    // SAFETY: looking a class up by name; null when CoreSimulator is missing.
-    let context_class = unsafe { objc_getClass(c"SimServiceContext".as_ptr()) };
-    let context = send_error(
-        context_class,
-        c"sharedServiceContextForDeveloperDir:error:",
-        ns_string(dev),
-    );
-    let set = {
-        if !responds(context, c"defaultDeviceSetWithError:") {
-            return std::ptr::null_mut();
-        }
-        let mut error: Id = std::ptr::null_mut();
-        // SAFETY: as in `send0`, for an `NSError **` argument.
-        unsafe {
-            let call: unsafe extern "C" fn(Id, Id, *mut Id) -> Id =
-                std::mem::transmute(objc_msgSend as *const ());
-            call(context, sel(c"defaultDeviceSetWithError:"), &mut error)
-        }
-    };
-    let devices = send0(set, c"devices");
-    if !responds(devices, c"count") || !responds(devices, c"objectAtIndex:") {
-        return std::ptr::null_mut();
-    }
-    // SAFETY: `count` on an NSArray answers an NSUInteger.
-    let count = unsafe {
-        let call: unsafe extern "C" fn(Id, Id) -> usize =
-            std::mem::transmute(objc_msgSend as *const ());
-        call(devices, sel(c"count"))
-    };
-    for i in 0..count {
-        // SAFETY: `objectAtIndex:` with an index below `count`.
-        let one = unsafe {
-            let call: unsafe extern "C" fn(Id, Id, usize) -> Id =
-                std::mem::transmute(objc_msgSend as *const ());
-            call(devices, sel(c"objectAtIndex:"), i)
-        };
-        let id = rust_string(send0(send0(one, c"UDID"), c"UUIDString"));
-        if id.is_some_and(|id| id.eq_ignore_ascii_case(udid)) {
-            return one;
-        }
-    }
-    std::ptr::null_mut()
 }
 
 /// A new `SimDeviceLegacyHIDClient` for the device's current boot, owned
@@ -260,10 +92,6 @@ fn client(dev: &str, udid: &str) -> Option<Id> {
     let made = send0(class, c"alloc");
     let client = send_error(made, c"initWithDevice:error:", device);
     (!client.is_null()).then_some(client)
-}
-
-fn release(object: Id) {
-    send0(object, c"release");
 }
 
 /// What the guest said to a touch.
