@@ -124,8 +124,9 @@ export function reveal(element: Element, from: Box, to: Box, radius = "0px"): bo
  * `--dur-3` (0 under reduced motion). Svelte plays it only for what comes
  * after the first draw, so a page that opens shows its lines at once.
  */
-export function rise(_node: Element, { y = RISE, delay = 0 }: { y?: number; delay?: number } = {}) {
-  const ms = duration("--dur-3");
+export function rise(node: Element, { y = RISE, delay = 0 }: { y?: number; delay?: number } = {}) {
+  // Where Web Animations are missing (jsdom), Svelte could not play it: none, as the other motions here.
+  const ms = typeof node.animate === "function" ? duration("--dur-3") : 0;
   return {
     // A delay with no duration would only hold the element hidden.
     delay: ms === 0 ? 0 : delay,

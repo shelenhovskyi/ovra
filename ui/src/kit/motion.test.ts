@@ -102,11 +102,13 @@ describe("motion", () => {
 
   it("rises in as a transition over --dur-3, at once under reduced motion", () => {
     tokens({ "--dur-3": "240ms" });
-    const shown = rise(document.createElement("li"), { y: 8 });
+    const shown = rise(node(rect(0, 0)), { y: 8 });
     expect(shown.duration).toBe(240);
+    // Without Web Animations (jsdom), there is none to play.
+    expect(rise(document.createElement("li")).duration).toBe(0);
     expect(shown.css(0, 1)).toBe("opacity: 0; transform: translateY(8px)");
     expect(shown.css(1, 0)).toBe("opacity: 1; transform: translateY(0px)");
     tokens({ "--dur-3": "0ms" });
-    expect(rise(document.createElement("li")).duration).toBe(0);
+    expect(rise(node(rect(0, 0))).duration).toBe(0);
   });
 });
