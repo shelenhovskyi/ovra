@@ -22,13 +22,13 @@ calm sections):
   lets you). A decision lists 2 to 4 options as sub-items, the one you
   recommend ending with `(recommended)`; end its first line with
   `(pick any)` when several may be picked. Never your own
-  leftovers (a temporary folder, a server you started): remove them
-  yourself. Tips and notes go in the text. List only what is new or changed
+  leftovers (a temporary folder, a server you started): remove them. Tips go in the text. List only what is new or changed
   since your last answer; when earlier ones still wait, start the section
   with one line `Still waiting: N earlier.` instead of repeating them. A
   question one of your parts asked on the board, and anything you asked
   with `ask` or `request_settings_change`, is already a card: do not
-  write it again. A permission (a site, an access level, a rule) is never
+  write it again; once the person's words make it moot, `answer` it
+  `Withdrawn: <why>`. A permission (a site, an access level, a rule) is never
   a Needs you item: ask for it with `request_settings_change`, which
   shows the person a card with a button. When nothing waits for the person, leave the section
   out.

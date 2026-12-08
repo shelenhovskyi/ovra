@@ -777,6 +777,10 @@ pub(super) fn record(core: &Core, task: &TaskId, text: String) {
     let _ = push(core, &seat, EntryBody::Ovra { text }, |_| Ok(()));
 }
 
+/// How an agent's answer to its own question for the person starts: it
+/// takes that question back.
+const WITHDRAWN: &str = "Withdrawn:";
+
 fn answer(core: &Core, seat: &Seat, question: &EntryId, text: &str) -> Result<BoardEntry> {
     answer_holding(core, seat, question, text, None)
 }
@@ -914,7 +918,11 @@ fn answer_holding(
         let EntryBody::Question { to, .. } = &asked.body else {
             return Err(bad("that entry is not a question"));
         };
-        if author_of(to) != seat.author {
+        // The asker may take back its own question to the person once it no longer matters, as
+        // "Withdrawn: why" (owner, 2026-12-08): a stale card never hangs.
+        let withdrawn =
+            *to == Recipient::Person && asked.author == seat.author && text.starts_with(WITHDRAWN);
+        if author_of(to) != seat.author && !withdrawn {
             return Err(forbidden("that question was asked of someone else"));
         }
         // The person's answer stands once; an agent may answer again, as

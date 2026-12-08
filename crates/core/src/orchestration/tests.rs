@@ -3952,6 +3952,41 @@ async fn a_worker_cannot_claim_the_whole_project_or_without_end() {
 }
 
 #[tokio::test]
+async fn an_agent_takes_back_only_its_own_question_to_the_person() {
+    let (f, _rx) = board_fx().await;
+    let lead = caller("s1", ToolRole::Coordinator);
+    let (asked, _) = f
+        .core
+        .board_ask(&lead, "person", "Sign in again on the simulator?")
+        .unwrap_or_else(|e| panic!("{e}"));
+    // Another agent cannot, nor the asker without saying it takes it back.
+    let docs = caller("s3", ToolRole::Worker);
+    assert_eq!(
+        code(
+            f.core
+                .board_answer(&docs, &asked.id, "Withdrawn: not needed")
+        ),
+        ErrorCode::Forbidden
+    );
+    assert_eq!(
+        code(f.core.board_answer(&lead, &asked.id, "yes")),
+        ErrorCode::Forbidden
+    );
+    assert!(
+        f.core
+            .board_answer(
+                &lead,
+                &asked.id,
+                "Withdrawn: the person chose the loader fix"
+            )
+            .is_ok()
+    );
+    // It no longer waits, and the person's late answer finds it answered.
+    let answer = json!({"method": "board.answer", "params": {"task": "t1", "question": asked.id, "text": "Done"}});
+    assert_eq!(code(call(&f.core, answer).await), ErrorCode::Conflict);
+}
+
+#[tokio::test]
 async fn the_person_answers_questions_on_the_board_and_only_they_do() {
     let (f, _rx) = board_fx().await;
     let lint = caller("s2", ToolRole::Worker);
