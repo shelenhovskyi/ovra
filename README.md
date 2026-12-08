@@ -46,9 +46,15 @@ think.
   agents' commands inside the task's copy.
 - **Speed and your agents.** Per project, **Speed** (Lightest, Saver,
   Standard, Fast, Fastest) sets the models, effort and how widely the
-  Coordinator splits, and **Agents at once** (2, 3, 6 or your own number)
-  sets how much of the machine agents use. Templates say who does what, for example "Claude plans,
+  Coordinator splits. Templates say who does what, for example "Claude plans,
   Codex writes the code, Gemini checks it".
+- **One set of limits for the computer.** Settings > Computer sets how
+  many agents, builds and simulators run at once across all projects;
+  more wait their turn, and new work waits while memory is short. The
+  title bar says "Memory short" only after a minute of it. Simulators
+  agents started turn off when idle, and agents reuse the project's own
+  simulator instead of making and deleting one per check; one that grew
+  past 10 GB shows with Clean.
 - **Agent tools.** Agents get their own sandboxed browser (console with
   source-mapped stacks, network, storage), terminals whose screen they
   read and you can take over, hot reload for Flutter and React Native

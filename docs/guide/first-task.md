@@ -141,9 +141,13 @@ goes forward again. Over an open file they walk the places in your files.
 - **No sandbox** in a task's header means its commands run as you, without
   Ovra's sandbox. [Access levels and the sandbox](safety.md) says where the
   sandbox works and how to turn it on.
-- **Queued**: as many agents run at once as your computer fits; the rest
-  start by themselves as places free. The Coordinator's setup page
-  (More > Set up the Coordinator…) sets how much of the computer they use.
+- **Queued**: as many agents run at once as your computer fits, all
+  projects together; the rest start by themselves as places free.
+  Settings > Computer sets how many agents, builds and simulators run at
+  once. A build or a simulator boot past them waits its turn the same way.
+- **Memory short** in the title bar: memory has been short for a minute.
+  New agents, builds and simulators wait until it is back; the word opens
+  what takes the memory and Turn off idle simulators.
 - **Waits for your plan**: your Claude plan's usage limit was reached. The
   task goes on by itself when it resets.
 - **Tries again soon**: the service was busy; Ovra tries the step again by
