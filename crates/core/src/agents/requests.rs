@@ -2366,6 +2366,18 @@ pub(super) fn send_parts(
 /// reports `stopped`. Stopping an ended session only stops its long runs,
 /// so their end does not start it again.
 pub(crate) fn stop(ctx: &Ctx<'_>, session: SessionId) -> Result<()> {
+    stop_as(ctx, session, false)
+}
+
+/// [`stop`] made by the session's task lead (`stop_agent`): the lead may
+/// go on with it later. Marked with the stop, under the sessions' lock, and
+/// only when no stop is under way or done: another stop is never the
+/// lead's, and any stop after this one clears it.
+pub(crate) fn stop_by_lead(ctx: &Ctx<'_>, session: SessionId) -> Result<()> {
+    stop_as(ctx, session, true)
+}
+
+fn stop_as(ctx: &Ctx<'_>, session: SessionId, by_lead: bool) -> Result<()> {
     let sessions = ctx.sessions;
     if let Some(core) = sessions.core() {
         super::long_runs::session_stopped(&core, &session);
@@ -2373,6 +2385,11 @@ pub(crate) fn stop(ctx: &Ctx<'_>, session: SessionId) -> Result<()> {
         super::debug::session_stopped(&core, &session);
     }
     let (process, project, denied) = sessions.find(&session, |s| {
+        if !by_lead {
+            s.session.stopped_by_lead = false;
+        } else if !s.status().is_ended() && !s.stopping() {
+            s.session.stopped_by_lead = true;
+        }
         let denied = if s.status().is_ended() {
             Vec::new()
         } else {

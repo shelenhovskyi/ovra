@@ -1000,3 +1000,20 @@ fn a_cut_answer_keeps_others_text_inside_its_wrapper_and_ovras_note_outside() {
     assert_eq!(cut.matches("</untrusted>").count(), 2);
     assert_eq!(cut_middle("short"), None);
 }
+
+#[tokio::test]
+async fn a_new_worker_for_files_a_worker_holds_is_refused_before_it_is_set_up() {
+    let core = task().await;
+    let boss = caller(ToolRole::Coordinator);
+    let first = json!({"task": "x", "name": "site", "skip_setup": true, "files": ["index.html"]});
+    let (text, error) = tool(&core, boss.clone(), "spawn_agent", first).await;
+    assert!(!error, "{text}");
+    let again = json!({"task": "redo", "name": "site-v2", "skip_setup": true, "files": ["*.html"]});
+    let (text, error) = tool(&core, boss.clone(), "spawn_agent", again).await;
+    assert!(
+        error && text.contains("worker site already holds index.html"),
+        "{text}"
+    );
+    let (listed, _) = tool(&core, boss, "list_agents", json!({})).await;
+    assert!(!listed.contains("site-v2"), "nothing was set up: {listed}");
+}

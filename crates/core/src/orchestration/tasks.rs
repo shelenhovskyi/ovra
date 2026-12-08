@@ -86,11 +86,6 @@ pub(super) struct Entry {
     /// task ended.
     #[serde(default)]
     pub(super) cleaned: Vec<SessionId>,
-    /// Workers the lead itself stopped (`stop_agent`): the lead may go on
-    /// with them, as with its other parts; one the person stopped stays
-    /// stopped.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(super) lead_stopped: Vec<SessionId>,
     /// Someone stopped the coordinator; only then are worktrees removed.
     #[serde(default)]
     pub(super) ended: bool,
@@ -522,7 +517,6 @@ async fn start(
             starting: Vec::new(),
             stop_asked: false,
             cleaned: Vec::new(),
-            lead_stopped: Vec::new(),
             ended: false,
             prep: Vec::new(),
             solo: false,
@@ -805,7 +799,6 @@ pub(crate) async fn start_solo(
             }],
             stop_asked: false,
             cleaned: Vec::new(),
-            lead_stopped: Vec::new(),
             ended: false,
             prep: Vec::new(),
             solo: true,
@@ -1185,6 +1178,43 @@ pub(super) fn settled(
         .collect()
 }
 
+/// Why `entry` may not run one more worker now, if its pace holds it to
+/// `places` and that many run or start: a new one, or an ended one its
+/// lead goes on with.
+fn at_pace_limit(
+    core: &Core,
+    entry: &Entry,
+    asked: &[SessionId],
+    places: super::pace::Places,
+) -> Option<String> {
+    let max = places.at_once;
+    // A worker that asked for review and waits idle for the person does no
+    // work, so it does not hold a place; a message wakes it again.
+    let holds = |id: &SessionId| {
+        core.sessions()
+            .find(id, |s| {
+                let status = s.status();
+                !status.is_ended() && !(*status == AgentStatus::Idle && asked.contains(id))
+            })
+            .unwrap_or(false)
+    };
+    let running = entry.workers.iter().filter(|w| holds(&w.session)).count() + entry.starting.len();
+    (places.held && running >= usize::try_from(max).unwrap_or(usize::MAX)).then(|| {
+        format!(
+            "the task already runs {max} workers, the most its pace allows; wait for one \
+             to finish or stop one; one you stop goes on later with send_message"
+        )
+    })
+}
+
+/// [`at_pace_limit`] for the task `lead` leads, as the state is now.
+pub(super) fn full(core: &Core, lead: &SessionId) -> Option<String> {
+    let entry = of_coordinator(core, lead).ok()?;
+    let places = super::pace::task_parts(core, &entry);
+    let asked = asked_for_review(&core.orchestration_state().lock().reviews);
+    at_pace_limit(core, &entry, &asked, places)
+}
+
 /// Why `entry` may not start another worker now, if it may not. `asked` is
 /// [`asked_for_review`] of the current state; `places` how many of its
 /// parts may work at once ([`super::pace::task_parts`]). Past them a
@@ -1229,26 +1259,8 @@ pub(super) fn spawn_blocked(
              give the rest to a worker it has with send_message and go on"
         ));
     }
-    // A worker that asked for review and waits idle for the person does no
-    // work, so it does not hold a place; a message wakes it again.
-    let waiting = |id: &SessionId| {
-        let idle = core
-            .sessions()
-            .find(id, |s| *s.status() == AgentStatus::Idle)
-            .unwrap_or(false);
-        idle && asked.contains(id)
-    };
-    let running = entry
-        .workers
-        .iter()
-        .filter(|w| !ended(&w.session) && !waiting(&w.session))
-        .count()
-        + entry.starting.len();
-    if places.held && running >= usize::try_from(max).unwrap_or(usize::MAX) {
-        return Some(format!(
-            "the task already runs {max} workers, the most its pace allows; wait for one \
-             to finish or stop one; one you stop goes on later with send_message"
-        ));
+    if let Some(full) = at_pace_limit(core, entry, asked, places) {
+        return Some(full);
     }
     if let Some(budget) = entry.limits.budget_micro_usd {
         let spent = spent(core, entry);

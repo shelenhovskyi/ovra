@@ -61,8 +61,6 @@ struct Inner {
     went_on: BTreeSet<SessionId>,
     /// Sessions the Coordinator went on with by itself after a report.
     followed: BTreeSet<SessionId>,
-    /// Parts their lead stopped itself: their stop is not news to it.
-    stopped: BTreeSet<SessionId>,
     /// Parts whose lead heard they ended a turn with changes but without
     /// asking for review ([`review_what_parts_left`]).
     unasked: BTreeSet<SessionId>,
@@ -1089,51 +1087,32 @@ fn again(core: &Core, session: &SessionId, access: AccessLevel) -> Option<Again>
     })
 }
 
-/// The lead stops its part `worker` with `stop_agent`: no news to the lead,
-/// and its to go on with later (`send_message`), as a stop is no end.
-pub(super) fn stopped_by_lead(core: &Core, worker: &SessionId) {
-    let lead = &core.orchestration_state().lead;
-    lead.with(|i| i.stopped.insert(worker.clone()));
-    set_lead_stopped(core, worker, true);
+/// Whether its lead stopped the part `worker` itself and nobody stopped it
+/// since (`agents::stop_by_lead`): the stop is no news to the lead.
+pub(super) fn stopped_by_lead(core: &Core, worker: &SessionId) -> bool {
+    core.sessions()
+        .find(worker, |s| s.stopped_by_lead())
+        .unwrap_or(false)
 }
 
-/// Whether the part `worker` that stopped was stopped by its lead; asks
-/// once. A stop anyone else made is the person's: only they go on with it.
-pub(super) fn take_stopped_by_lead(core: &Core, worker: &SessionId) -> bool {
-    let lead = &core.orchestration_state().lead;
-    let by_lead = lead.with(|i| i.stopped.remove(worker));
-    if !by_lead {
-        set_lead_stopped(core, worker, false);
-    }
-    by_lead
-}
-
-/// Whether the lead stopped its part `worker` itself, and nobody stopped
-/// it since: the lead may go on with it.
-pub(super) fn lead_stopped(core: &Core, worker: &SessionId) -> bool {
-    core.orchestration_state()
-        .lock()
-        .tasks
-        .iter()
-        .any(|t| t.lead_stopped.contains(worker))
-}
-
-fn set_lead_stopped(core: &Core, worker: &SessionId, stopped: bool) {
-    let state = core.orchestration_state();
-    let mut guard = state.lock();
-    let Some(task) = guard.tasks.iter_mut().find(|t| t.has_session(worker)) else {
-        return;
-    };
-    let had = task.lead_stopped.contains(worker);
-    if stopped == had {
-        return;
-    }
-    if stopped {
-        task.lead_stopped.push(worker.clone());
-    } else {
-        task.lead_stopped.retain(|s| s != worker);
-    }
-    state.save(&guard);
+/// Whether the lead's `send_message` can go on with its part `worker`
+/// that ended: it failed, or its lead stopped it and nobody else since;
+/// its agent told how to resume it, Ovra is not starting it again at a new
+/// level, and its copy is not removed. One the person stopped stays
+/// stopped. Read in one look, with the stop it was made by.
+pub(super) fn resumable(core: &Core, worker: &SessionId) -> bool {
+    let can = core
+        .sessions()
+        .find(worker, |s| {
+            let by = match s.status() {
+                AgentStatus::Failed { .. } => true,
+                AgentStatus::Stopped => s.stopped_by_lead(),
+                _ => false,
+            };
+            by && s.agent_session().is_some() && !s.relaunching()
+        })
+        .unwrap_or(false);
+    can && !super::tasks::cleaned(core, worker)
 }
 
 /// The part `worker` ended a turn without asking for review, and its lead

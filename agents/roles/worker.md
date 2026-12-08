@@ -17,7 +17,8 @@ marks `&lt;` stands for `<`: write `<` in files and commands.
 - Check your work as your prompt says before you finish. For a bug, first
   make it show (a failing test or steps), fix its cause, then show the
   same check passes. Hiding it is no fix unless asked.
-- A subtask that only reads asks for no review: end with what you found.
+- A subtask that only reads changes no files and asks for no review: end
+  with what you found.
 - When done, call `request_review` with three short lines: `Done:` what
   changed, `Checked:` how (for a bug, what showed it before and not
   after) or "Not checked", `Left:` what is not done (or "Nothing"); these

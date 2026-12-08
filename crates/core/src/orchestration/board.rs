@@ -2120,7 +2120,7 @@ pub(super) fn holder(
     let mut budget = MATCH_BUDGET;
     for other in task.workers.iter().filter(|w| w.name != worker) {
         let session = &other.session;
-        if task.cleaned.contains(session) || !goes_on(core, task, session) {
+        if task.cleaned.contains(session) || !goes_on(core, session) {
             continue;
         }
         let mut theirs = claims(&entries, &other.name);
@@ -2141,21 +2141,17 @@ pub(super) fn holder(
     None
 }
 
-/// Whether `session`, a worker of `task`, can take its lead's next message:
-/// it has not ended, or it failed, or its lead stopped it; and its work
-/// was not discarded.
-fn goes_on(core: &Core, task: &tasks::Entry, session: &SessionId) -> bool {
-    let Ok(status) = core.sessions().find(session, |s| s.status().clone()) else {
-        return false;
-    };
-    let can = match status {
-        AgentStatus::Failed { .. } => true,
-        AgentStatus::Stopped => task.lead_stopped.contains(session),
-        status => !status.is_ended(),
-    };
+/// Whether `session`, a worker of `task`, can take its lead's next message
+/// (`send_message`): it has not ended, or the lead can go on with it
+/// ([`super::lead::resumable`]); and its work was not discarded.
+fn goes_on(core: &Core, session: &SessionId) -> bool {
+    let ended = core
+        .sessions()
+        .find(session, |s| s.status().is_ended())
+        .unwrap_or(true);
     let discarded =
         super::review::of_session(core, session).is_some_and(|e| e.state == ReviewState::Rejected);
-    can && !discarded
+    (!ended || super::lead::resumable(core, session)) && !discarded
 }
 
 /// Other active workers' claims that `changed` (files `worker` changed)

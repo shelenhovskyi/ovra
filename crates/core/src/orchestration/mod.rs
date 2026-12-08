@@ -482,7 +482,7 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
         // A stop its lead made itself is no news to the lead.
         // Nor is one Ovra made to start it again at a new access level.
         AgentStatus::Stopped
-            if !relaunching(core, session) && !lead::take_stopped_by_lead(core, session) =>
+            if !relaunching(core, session) && !lead::stopped_by_lead(core, session) =>
         {
             tasks::tell_coordinator(core, session, "stopped");
         }

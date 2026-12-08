@@ -75,7 +75,8 @@ pub(crate) use permissions::Permissions;
 pub(crate) use requests::{
     AGENTS_IN_FOLDER, Ctx, INTERRUPTED_NOTE, NewSession, Parts, agents as handle_agents,
     can_plan_first, check_model, check_text, no_working_sandbox, permissions as handle_permissions,
-    profile, resume, sees_images, send, start, start_queued, stop, stop_project, trust,
+    profile, resume, sees_images, send, start, start_queued, stop, stop_by_lead, stop_project,
+    trust,
 };
 pub(crate) use transcript::MAX_TEXT_BYTES;
 pub(crate) use usage::plan as plan_usage;
@@ -172,6 +173,11 @@ struct Session {
     /// Set by `agents.stop`: the session takes no more messages and its
     /// agent may no longer ask for permissions.
     stopping: bool,
+    /// The task's lead made this stop (`stop_agent`) and nobody else
+    /// stopped it since: the lead may go on with it. Any other stop, and a
+    /// restart, clears it; in this run of Ovra only, so after a restart
+    /// a stop counts as the person's.
+    stopped_by_lead: bool,
     /// The agent's own id for the conversation, which `agents.resume` needs.
     agent_session: Option<String>,
     /// How this run started it; `None` for a session loaded from the store.
@@ -354,6 +360,7 @@ impl Sessions {
                 info: stored.info,
                 process: None,
                 stopping: false,
+                stopped_by_lead: false,
                 agent_session: stored.agent_session,
                 launch: None,
                 trusted: false,
@@ -484,6 +491,7 @@ impl Sessions {
             transcript: Transcript::default(),
             process: None,
             stopping: false,
+            stopped_by_lead: false,
             agent_session: None,
             launch: Some(launch),
             trusted: false,
@@ -1163,6 +1171,7 @@ impl SessionView<'_> {
         self.session.watch.status(&AgentStatus::Starting);
         self.session.doing.status(&AgentStatus::Starting);
         self.session.stopping = false;
+        self.session.stopped_by_lead = false;
         // A relaunch's new run: what comes now is the run's own.
         self.session.relaunch.started();
         // The new process reports its own sandbox; until it does, none.
@@ -1242,6 +1251,10 @@ impl SessionView<'_> {
     }
     pub(crate) fn stopping(&self) -> bool {
         self.session.stopping
+    }
+    /// Whether its lead stopped it and nobody stopped it since.
+    pub(crate) fn stopped_by_lead(&self) -> bool {
+        self.session.stopped_by_lead
     }
     /// Stops a finished session only to give its folder to the next task:
     /// its turn had finished, so it reads as finished (`idle_at_quit`), not

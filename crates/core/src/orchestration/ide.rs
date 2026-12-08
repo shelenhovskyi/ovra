@@ -242,8 +242,11 @@ impl Core {
             Ok(()) => return Ok(()),
             Err(err) => err,
         };
-        let status = self.sessions().find(&session, |s| s.status().clone()).ok();
-        if err.code != ErrorCode::Conflict || !status.as_ref().is_none_or(|s| s.is_ended()) {
+        let ended = self
+            .sessions()
+            .find(&session, |s| s.status().is_ended())
+            .unwrap_or(true);
+        if err.code != ErrorCode::Conflict || !ended {
             return Err(err);
         }
         // A worker that failed goes on with the message, as the person's
@@ -251,12 +254,11 @@ impl Core {
         // So does one the lead stopped itself: its stop is no end, and a new
         // worker would read everything again (owner, 2026-12-08). One the
         // person stopped stays stopped.
-        let goes_on = match status {
-            Some(AgentStatus::Failed { .. }) => true,
-            Some(AgentStatus::Stopped) => super::lead::lead_stopped(self, &session),
-            _ => false,
-        };
-        if goes_on && !super::tasks::stopped(self, &caller.session) {
+        if super::lead::resumable(self, &session) && !super::tasks::stopped(self, &caller.session) {
+            // Within the task's own limit, as a new worker would be.
+            if let Some(full) = tasks::full(self, &caller.session) {
+                return Err(ProtocolError::new(ErrorCode::Conflict, full));
+            }
             return agents::resume(&self.agents_ctx(), session, parts)
                 .await
                 .map(drop);
@@ -368,19 +370,7 @@ impl Core {
     /// `stop_agent`: stops a worker; its worktree and review stay.
     pub fn stop_agent(&self, caller: &ToolCaller, agent: &SessionId) -> Result<()> {
         let worker = self.worker_of(caller, agent)?;
-        // Only a stop of its own is the lead's to go on with: one that
-        // ended already stays as it ended.
-        let ended = self
-            .sessions()
-            .find(&worker.session, |s| s.status().is_ended())?;
-        if !ended {
-            super::lead::stopped_by_lead(self, &worker.session);
-        }
-        let stopped = agents::stop(&self.agents_ctx(), worker.session.clone());
-        if stopped.is_err() && !ended {
-            super::lead::take_stopped_by_lead(self, &worker.session);
-        }
-        stopped
+        agents::stop_by_lead(&self.agents_ctx(), worker.session)
     }
 
     /// `request_review`: puts a worker's work in the inbox with `summary`.
