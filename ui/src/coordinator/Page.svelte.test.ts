@@ -419,7 +419,7 @@ it("lists the tasks' questions one row each with the answer to send; a row opens
   expect(target.querySelectorAll('[data-testid="coordinator-answered-row"]')).toHaveLength(2);
 });
 
-it("shows what Ovra decided after 30 minutes; Change tells the agent with a note, Got it puts it away", async () => {
+it("says what Ovra decided after 30 minutes in one quiet line; Change tells the agent, the line goes by itself", async () => {
   const core = new FakeAgentCore();
   const lead = core.addSession("p1", "Screenshots", { state: "working" });
   core.tasks.push({
@@ -455,7 +455,9 @@ it("shows what Ovra decided after 30 minutes; Change tells the agent with a note
   const block = () => target.querySelector<HTMLElement>('[data-testid="coordinator-decided"]');
   const rows = () =>
     [...(block()?.querySelectorAll("li .row") ?? [])].map((r) => r.textContent?.replace(/\s+/g, " ").trim());
-  expect(rows()).toEqual(["Dark too? b1 Light Change", "Dark too? b3 Light Change"]);
+  expect(rows()).toEqual(["Decided for you: Light Change", "Decided for you: Light Change"]);
+  expect(block()?.querySelector(".row span")?.getAttribute("title")).toBe("Dark too? b1");
+  expect(block()?.textContent).not.toContain("Got it");
 
   block()?.querySelector<HTMLButtonElement>("li .row button")?.click();
   await settle();
@@ -466,11 +468,27 @@ it("shows what Ovra decided after 30 minutes; Change tells the agent with a note
   expect(core.sent("board.post").map((c) => c.params)).toEqual([
     { task: "t1", text: 'Changed my answer to b1 ("Dark too? b1"): Both' },
   ]);
-  expect(rows()).toEqual(["Dark too? b3 Light Change"]);
+  expect(rows()).toEqual(["Decided for you: Light Change"]);
 
-  [...(block()?.querySelectorAll<HTMLButtonElement>(".end button") ?? [])][0]?.click();
-  await settle();
-  expect(block()).toBeNull();
+  vi.useFakeTimers();
+  try {
+    (document.activeElement as HTMLElement | null)?.blur();
+    const focused = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    window.dispatchEvent(new Event("blur"));
+    vi.advanceTimersByTime(60_000);
+    flushSync();
+    expect(rows()).toHaveLength(1);
+    focused.mockReturnValue(true);
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    window.dispatchEvent(new Event("focus"));
+    flushSync();
+    vi.advanceTimersByTime(31_000);
+    flushSync();
+    expect(block()).toBeNull();
+  } finally {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  }
 });
 
 it("finds words in the Coordinator conversation with Mod+F and copies it as Markdown from More", async () => {
@@ -1115,7 +1133,7 @@ it("says each finished step with the task's name, and the digest of what settled
   );
 });
 
-it("offers next steps as buttons that send the step as the person's message, gone once they write", async () => {
+it("offers only the latest next steps as buttons that send the step as the person's message, gone once they write", async () => {
   const core = new FakeAgentCore();
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
@@ -1127,7 +1145,13 @@ it("offers next steps as buttons that send the step as the person's message, gon
   const next = () => target.querySelector("[data-testid=coordinator-next]");
   const buttons = [...(next()?.querySelectorAll("button") ?? [])];
   expect(buttons.map((b) => b.textContent)).toEqual(["Open the slides", "Make a real deck"]);
-  buttons[1]?.click();
+  core.say("p1", { kind: "next", reply_to: 1, steps: ["Push it", "Make a real deck"] });
+  await settle();
+  const all = target.querySelectorAll("[data-testid=coordinator-next]");
+  expect([...all].map((n) => [...n.querySelectorAll("button")].map((b) => b.textContent))).toEqual([
+    ["Push it", "Make a real deck"],
+  ]);
+  [...(next()?.querySelectorAll("button") ?? [])][1]?.click();
   await settle();
   expect(core.sent("coordinator.send")[0]?.params).toMatchObject({ project: "p1", text: "Make a real deck" });
   core.say("p1", { kind: "you", text: "Make a real deck" });

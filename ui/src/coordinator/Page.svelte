@@ -830,8 +830,9 @@ export function focus(): void {
                 {/if}
               </li>
             {:else if entry.kind === "next"}
-              {@const answered = entries.some((e) => e.kind === "you" && e.id > entry.id)}
-              {#if !answered}
+              <!-- Only the latest steps stay: a later message or later steps make them stale (owner, 2026-12-08). -->
+              {@const stale = entries.some((e) => (e.kind === "you" || e.kind === "next") && e.id > entry.id)}
+              {#if !stale}
                 <li class="said next" data-entry={entry.id} tabindex="-1" data-testid="coordinator-next" in:rise>
                   {#each entry.steps as step (step)}
                     <button type="button" class="btn sm" disabled={nextSent} onclick={() => void sendNext(step)}

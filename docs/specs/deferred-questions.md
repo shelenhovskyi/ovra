@@ -64,11 +64,12 @@ Settings > Extras > **Take the recommended answer after 30 minutes**
 settings). When on, the schedules clock (every 30 s) answers, as Ovra, each
 question for the person that has a recommendation, is not `must_answer` and
 waited 30 minutes; the answer names the option and says the person may still
-change it. Never applies to approvals. The Coordinator page lists these for a
-day under "Decided for you after 30 minutes", one row each with the option
-taken and **Change** (other options; picking one posts the person's note
-"Changed my answer to b3 (…): …" on the task's board), and **Got it**, which
-puts the list away for this window.
+change it. Never applies to approvals. The Coordinator page shows each for up
+to a day as one quiet line, "Decided for you: <option>" (the question on
+hover), with **Change** (the question and other options; picking one posts the
+person's note "Changed my answer to b3 (…): …" on the task's board). No
+label and no Got it (owner, 2026-12-08): a line goes by itself 30 s after the
+person could see it (window in front, pointer and focus elsewhere).
 
 ### Settled by the project's rules
 
