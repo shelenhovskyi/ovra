@@ -21,12 +21,12 @@
 // review's decision bar), so the person can decide without stepping back.
 
 import { type Snippet, tick, untrack } from "svelte";
-import { MediaQuery } from "svelte/reactivity";
+import { MediaQuery, SvelteMap } from "svelte/reactivity";
 import DidAlone from "../access/DidAlone.svelte";
 import { agentPrefs } from "../agents/prefs.svelte";
 import { providers } from "../agents/providers.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
-import { isEnded } from "../agents/status";
+import { isBusy, isEnded } from "../agents/status";
 import AuditLog from "../audit/AuditLog.svelte";
 import { codeHost, codeSlot } from "../code/host.svelte";
 import TaskCode from "../code/TaskCode.svelte";
@@ -37,7 +37,7 @@ import { focusWhenDrawn } from "../kit/drawn";
 import { appear, type Box, reveal } from "../kit/motion";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { inBackground, WORD, WORD_GLYPH, type Word, waitingFor, word, wordStatus } from "../kit/status";
-import type { SessionId, SessionInfo } from "../lib/protocol";
+import type { GitOperation, SessionId, SessionInfo } from "../lib/protocol";
 import type { SimulatorStatus } from "../lib/protocol/simulator";
 import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { handleOpenInPreview } from "../menu/file-items";
@@ -45,6 +45,7 @@ import { liveNeeds } from "../needs/live.svelte";
 import { needsOf } from "../needs/queue";
 import { openReview } from "../review/open-review.svelte";
 import ReviewTab from "../review/ReviewTab.svelte";
+import { runningNow } from "../running/running.svelte";
 import ServersPanel from "../servers/ServersPanel.svelte";
 import { ProjectServers } from "../servers/servers.svelte";
 import { useOvra } from "../shell/context";
@@ -59,6 +60,7 @@ import { openInPreview, shownPage, shownServer } from "../task/preview-wish.svel
 import { ownServers } from "../task/tabs";
 import AgentTerminalPane from "../terminal/AgentTerminalPane.svelte";
 import { agentTerminals } from "../terminal/agent-terminals.svelte";
+import { terminalProjects } from "../terminal/sessions.svelte";
 import AgentCommands from "./AgentCommands.svelte";
 import AgentSwitch from "./AgentSwitch.svelte";
 import { changesSide, keepChangesWidth } from "./changes-width";
@@ -66,6 +68,7 @@ import Data from "./Data.svelte";
 import { hiddenTabs } from "./hidden-tabs.svelte";
 import Logs from "./Logs.svelte";
 import Monitor from "./Monitor.svelte";
+import { changesKey, commandRuns, railMarks, type TabMark, tabMarkText } from "./marks";
 import {
   changeCount,
   changedSessions,
@@ -277,6 +280,70 @@ const scope = $derived<"task" | "project">(opened ? asked : (current?.scope ?? "
 const task = $derived(info ? [info.id, ...sessions.workers(info.id)] : []);
 const count = $derived(changeCount(task, inbox.items));
 const changed = $derived(changedSessions(task, inbox.items));
+
+/** The task's changes as the person last saw them on Changes, per task, for this sitting; first sight counts as seen. */
+const seenChanges = new SvelteMap<SessionId, string>();
+const changesNow = $derived(info ? changesKey(task, inbox.items) : "");
+/** The review list read for the task's project: before that, no changes are known to be seen or new. */
+const changesKnown = $derived(!!info && inbox.project === info.project && !inbox.loading);
+$effect(() => {
+  const id = info?.id;
+  const key = changesNow;
+  const looking = side.open && current?.id === "changes";
+  if (!id || !changesKnown) return;
+  untrack(() => {
+    if (looking || !seenChanges.has(id)) seenChanges.set(id, key);
+  });
+});
+/** A merge, rebase or the like stopped half-way in the project: Git marks it until it is finished. */
+let gitStopped = $state<GitOperation | null>(null);
+$effect(() => {
+  const of = project;
+  gitStopped = null;
+  if (!of) return;
+  let latest = 0;
+  const load = (): void => {
+    const mine = ++latest;
+    transport
+      .call({ method: "git.status", params: { project: of } })
+      .then((reply) => {
+        if (mine === latest) gitStopped = reply.type === "git.status" ? reply.data.operation : null;
+      })
+      .catch(() => {
+        // Not a repository, or the core is gone: nothing to finish.
+      });
+  };
+  load();
+  const off = transport.onEvent((event) => {
+    if (event.type === "fs.git_changed" && event.data.project === of) load();
+  });
+  return () => {
+    latest = -1;
+    off();
+  };
+});
+const running = runningNow(transport);
+const terminalsHeld = agentTerminals(transport);
+/** The rail's quiet marks besides Agents (owner picked B, 2026-12-08): what runs, what is new, what waits. */
+const marks = $derived.by((): Partial<Record<RailId, TabMark>> => {
+  const servers = running.servers.filter((s) => s.project === project);
+  return railMarks({
+    newChanges: changesKnown && !!info && changesNow !== "" && (seenChanges.get(info.id) ?? changesNow) !== changesNow,
+    commands:
+      terminalsHeld.of(task).length > 0 ||
+      task.some((id) => commandRuns(sessions.transcriptOf(id), isBusy(sessions.byId.get(id)?.status ?? null))),
+    preview: info
+      ? servers.some(
+          (s) =>
+            (s.work_dir !== null && task.includes(s.work_dir)) ||
+            (s.started_by.kind === "agent" && task.includes(s.started_by.session)),
+        )
+      : servers.length > 0,
+    terminal: running.commands.some((c) => terminalProjects.get(c.id) === project),
+    simulator: (simulator?.uses.length ?? 0) > 0,
+    git: gitStopped,
+  });
+});
 /** Whose changes show: the part the person (or the task's Show changes) picked, else the first that has any. */
 const picked = $derived(sidePick.part);
 const shown = $derived(picked && changed.includes(picked) ? picked : (changed[0] ?? info?.id ?? null));
@@ -650,7 +717,13 @@ $effect(() => {
     title={iconsOnly?.current ? (on ? `${each.label}: hide` : each.label) : undefined}
     onclick={() => pick(each)}
     ><Icon name={each.icon} /><span class="word">{each.label}</span
-    >{#if each.id === "parts" && mark}{#if mark.kind === "working"}<span class="count" aria-hidden="true" data-testid="agents-working"
+    >{#if !on && marks[each.id]}{@const m = marks[each.id] as TabMark}<span
+        class={m === "live" ? "live-dot" : "warm-dot"}
+        class:new={m === "new"}
+        aria-hidden="true"
+        data-testid="side-mark-{each.id}"
+        data-mark={m}
+      ></span><span class="visually-hidden">, {tabMarkText(each.id, m, gitStopped)}</span>{/if}{#if each.id === "parts" && mark}{#if mark.kind === "working"}<span class="count" aria-hidden="true" data-testid="agents-working"
           >{mark.count}</span
         >{:else}<span class="warm-dot" class:failed={mark.kind === "failed"} aria-hidden="true"></span>{/if}<span class="visually-hidden"
         >, {railMarkText(mark)}</span
@@ -1020,6 +1093,10 @@ $effect(() => {
       top: -2px;
       right: -3px;
     }
+    .rail > [role="tab"] > .live-dot {
+      top: 14px;
+      right: -4px;
+    }
     .word {
       position: absolute;
       width: 1px;
@@ -1044,6 +1121,19 @@ $effect(() => {
   }
   .warm-dot.failed {
     background: var(--danger);
+  }
+  .warm-dot.new {
+    background: var(--accent);
+  }
+  /* Something runs there now: a small quiet dot at the window's edge, as the Dock marks a running app. */
+  .rail > [role="tab"] > .live-dot {
+    position: absolute;
+    top: 13px;
+    right: -3px;
+    width: 4px;
+    height: 4px;
+    background: var(--text-2);
+    border-radius: var(--r-pill);
   }
   /* How many agents work now: a small quiet count at the icon's corner, gone once none works. */
   .rail > [role="tab"] > .count {

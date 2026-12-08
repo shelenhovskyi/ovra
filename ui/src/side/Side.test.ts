@@ -11,6 +11,7 @@ import type { Transport } from "../lib/transport";
 import { closeContextMenu, contextMenu } from "../menu/context-menu.svelte";
 import { openReview } from "../review/open-review.svelte";
 import { Workspace } from "../shell/workspace.svelte";
+import { terminalProjects } from "../terminal/sessions.svelte";
 import { changesWidth } from "./changes-width";
 import { HiddenTabs, hiddenTabs } from "./hidden-tabs.svelte";
 import {
@@ -1140,4 +1141,87 @@ it("chooses its buttons from a right-click on the rail", () => {
   expect(strip()).not.toContain("preview");
   hiddenTabs.toggle("preview");
   target.remove();
+});
+
+it("marks the rail quietly: what runs at the edge, new changes and a stopped merge at the corner, none on the open tab", async () => {
+  terminalProjects.set("term1", "p1");
+  terminalProjects.set("term2", "p2");
+  const listeners: ((event: CoreEvent) => void)[] = [];
+  const answers: Record<string, unknown> = {
+    "git.status": { type: "git.status", data: { operation: "merge" } },
+    "projects.list": { data: [{ id: "p1", name: "site" }] },
+    "servers.overview": {
+      data: {
+        servers: [
+          {
+            id: "s1",
+            project: "p1",
+            name: "web",
+            work_dir: "t1",
+            status: { state: "ready" },
+            generation: 1,
+            port: 5173,
+            started_by: { kind: "person" },
+          },
+        ],
+      },
+    },
+    "terminals.commands": { data: { commands: [{ id: "term2", line: "npm run dev", since_ms: 1 }] } },
+    "simulator.status": { data: { uses: [{ device: "d1" }], devices: [], available: true, mobile: true } },
+  };
+  const transport: Transport = {
+    call: ((request: { method: string }) =>
+      request.method in answers
+        ? Promise.resolve(answers[request.method])
+        : new Promise(() => {})) as unknown as Transport["call"],
+    onEvent: (listener) => {
+      listeners.push(listener);
+      return () => listeners.splice(listeners.indexOf(listener), 1);
+    },
+  };
+  const inbox = reviewInbox(transport);
+  inbox.project = "p1";
+  inbox.items = [review("r1", { session: "t1", project: "p1", files: [change("src/a.ts")] })];
+  agentSessions(transport).byId.set("t1", {
+    id: "t1",
+    project: "p1",
+    title: "Landing page",
+    status: { state: "working" },
+  } as unknown as SessionInfo);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "site", root: "/p1" } as unknown as Workspace["project"];
+  workspace.openTask("t1");
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  const marks = () =>
+    Object.fromEntries(
+      [...target.querySelectorAll<HTMLElement>("[data-mark]")].map((m) => [
+        m.dataset.testid?.replace("side-mark-", ""),
+        m.dataset.mark,
+      ]),
+    );
+  await vi.waitFor(() => expect(marks()).toEqual({ git: "waits", preview: "live", simulator: "live" }), {
+    timeout: 300,
+    interval: 5,
+  });
+  // Read out after the name; the terminal of another project marks nothing here.
+  expect(target.querySelector("[data-testid=side-tab-git]")?.textContent).toBe("Git, a merge waits to be finished");
+
+  // Changes that came while the person did not look are new; the command of this project's terminal runs.
+  inbox.items = [review("r1", { session: "t1", project: "p1", files: [change("src/a.ts"), change("src/b.ts")] })];
+  for (const l of listeners)
+    l({ type: "terminals.command", data: { id: "term1", command: { line: "just e2e", since_ms: 2 } } });
+  flushSync();
+  expect(marks()).toMatchObject({ changes: "new", terminal: "live" });
+
+  // Opening Changes shows them: its mark goes, and stays gone once the side closes again.
+  (target.querySelector("[data-testid=side-tab-changes]") as HTMLElement).click();
+  flushSync();
+  expect(marks().changes).toBeUndefined();
+  (target.querySelector("[data-testid=side-tab-changes]") as HTMLElement).click();
+  flushSync();
+  expect(target.querySelector("[data-testid=side]")).toBeNull();
+  expect(marks().changes).toBeUndefined();
+  expect(marks().preview).toBe("live");
 });
