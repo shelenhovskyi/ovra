@@ -147,18 +147,21 @@ function key(event: KeyboardEvent): void {
         ><Icon name="chevron-left" small />Coordinator</button
       >
     {/snippet}
+    {#snippet actions()}
+      <!-- Plan and Memory on the title's row, the size of every switch there. -->
+      {#if plan?.on}
+        <Chips
+          label="Show"
+          testid="memory-views"
+          choices={VIEWS}
+          value={memoryPage.view}
+          line={false}
+          onpick={(v) => (memoryPage.view = v)}
+        />
+      {/if}
+    {/snippet}
     {#snippet body()}
       <div class="page" data-testid="memory-page">
-        {#if plan?.on}
-          <Chips
-            label="Show"
-            testid="memory-views"
-            choices={VIEWS}
-            value={memoryPage.view}
-            line={false}
-            onpick={(v) => (memoryPage.view = v)}
-          />
-        {/if}
         {#if showsPlan && plan}
           <PlanLine {project} {plan} />
         {:else}

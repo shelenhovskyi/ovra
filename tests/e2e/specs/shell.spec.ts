@@ -132,7 +132,7 @@ test("the project name switches projects, each open one is a block, closing one 
   const blocks = list.getByRole("region");
   await expect(blocks).toHaveCount(2);
   // Each head's name and Coordinator line run to the chevron: no hidden button or inset keeps room between them.
-  // Measured to what shows (the ring, the chevron), not to its button's edge.
+  // Measured to what shows (the chevron), not to its button's edge.
   // A quiet project (no tasks here) is one line with no chevron: its name runs to the line's end.
   const gaps = () =>
     list.locator(".head").evaluateAll((heads) =>
@@ -141,7 +141,7 @@ test("the project name switches projects, each open one is a block, closing one 
         const quiet = head.closest(".quiet") !== null;
         const next = quiet
           ? { left: head.getBoundingClientRect().right }
-          : head.querySelector('[data-testid="plan-ring"] svg, .fold .chevron')?.getBoundingClientRect();
+          : head.querySelector(".fold .chevron")?.getBoundingClientRect();
         return text && next ? Math.round(next.left - text.right) : -1;
       }),
     );

@@ -55,8 +55,8 @@ per project, in four groups:
 
 - **Plan**: **Keep a plan** has the Coordinator write down the goal and
   the steps on the way (`.ovra/plan.md`); **Plan it together** asks it to
-  draft one. While a plan is kept, **Plan** (or its ring and "1/3") shows
-  beside the Coordinator's row and in its header. If you never set it, the
+  draft one. While a plan is kept, **Plan** shows in the
+  Coordinator's header. If you never set it, the
   Coordinator offers it once, when it starts its second task.
 - **Working with you**: **How much it decides alone** (**Asks me**,
   **Balanced**, **On its own**), **Access for new tasks**, **Tell me**

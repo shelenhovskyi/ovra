@@ -9,7 +9,6 @@ import { autoArchive } from "../agents/archive.svelte";
 import { agentPrefs } from "../agents/prefs.svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
 import { repliesWords, unreadReplies } from "../agents/unread.svelte";
-import PlanRing from "../coordinator/memory/PlanRing.svelte";
 import { coordinatorThread, type RowStatus, startedAgain } from "../coordinator/thread.svelte";
 import { finishedAt, known } from "../home/archive";
 import type { Card } from "../home/cards";
@@ -356,7 +355,6 @@ $effect(() => {
             title="Show {done.length} done"
             onclick={() => doneRows.toggle(project.id)}>{done.length} done</button
           >{/if}
-        {#if !folded}<PlanRing project={project.id} onopen={() => oncoordinator?.()} />{/if}
         <button
           type="button"
           class="fold"

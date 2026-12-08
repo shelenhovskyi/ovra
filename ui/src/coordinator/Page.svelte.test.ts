@@ -1235,7 +1235,7 @@ it("offers to keep a plan once, from the second task it starts, and shows Plan i
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
   const offer = () => target.querySelector("[data-testid=plan-offer]");
-  const ring = () => target.querySelector("[data-testid=centre] [data-testid=plan-ring]");
+  const ring = () => target.querySelector<HTMLButtonElement>("[data-testid=centre] [data-testid=plan-open]");
   core.say("p1", { kind: "started", reply_to: 1, task: "t1", session: "s1" });
   await settle();
   expect(offer()).toBeNull();
@@ -1251,6 +1251,22 @@ it("offers to keep a plan once, from the second task it starts, and shows Plan i
   await settle();
   expect(offer()).toBeNull();
   expect(ring()?.textContent?.trim()).toBe("Plan");
+  // With stops it stays the word: the stop it is at shows in its tooltip, no count.
+  core.plans.set("p1", {
+    on: true,
+    stops: [
+      { title: "Sign in", state: "done" },
+      { title: "Billing", state: "now" },
+    ],
+  });
+  await core.call({ method: "coordinator.set_plan", params: { project: "p1", on: true } });
+  await settle();
+  expect(ring()?.textContent?.trim()).toBe("Plan");
+  expect(ring()?.title).toBe("Plan, now: Billing");
+  ring()?.click();
+  expect(memoryPage.open).toBe(true);
+  memoryPage.open = false;
+  await settle();
   // Turned off again, it is not offered a second time.
   await core.call({ method: "coordinator.set_plan", params: { project: "p1", on: false } });
   await settle();

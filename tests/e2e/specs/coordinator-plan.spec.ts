@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { expect, loadProject, test } from "../test";
 
 // A plan the Coordinator keeps (ADR 0034): its lines in the conversation,
-// the file in the project, the ring on the row and the line on the Plan page.
-test("the Coordinator's plan shows as lines, a file, a ring and a metro line", async ({ page }) => {
+// the file in the project, the Plan word in the header and the line on the Plan page.
+test("the Coordinator's plan shows as lines, a file, a Plan word and a metro line", async ({ page }) => {
   const dir = mkdtempSync(join(tmpdir(), "ovra-plan-"));
   writeFileSync(join(dir, "README.md"), "notes\n");
   await loadProject(page, dir);
@@ -26,9 +26,9 @@ test("the Coordinator's plan shows as lines, a file, a ring and a metro line", a
     .poll(() => readFileSync(join(dir, ".ovra/plan.md"), "utf8"), { intervals: [25] })
     .toContain("## Billing (now)");
 
-  // The ring in the Coordinator's header; the list's row has the same one.
-  const ring = centre.getByTestId("plan-ring");
-  await expect(ring).toHaveText("1/2");
+  // The quiet Plan word in the Coordinator's header; the stop it is at in its tooltip.
+  const ring = centre.getByTestId("plan-open");
+  await expect(ring).toHaveAttribute("title", "Plan, now: Billing");
   await ring.click();
   const view = centre.getByTestId("plan-view");
   await expect(view).toContainText("Ship the beta");

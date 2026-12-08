@@ -57,8 +57,10 @@ function draft(): void {
   {#if plan.goal}
     <section class="goal" aria-label="Goal">
       <p class="goal-text">{plan.goal}</p>
+      <button type="button" class="btn quiet sm edit" title="Open {FILE}" onclick={() => workspace.openFile(FILE)}
+        >Edit</button
+      >
       {#if plan.done_means}<p class="done-means">Done means: {plan.done_means}</p>{/if}
-      <button type="button" class="btn quiet sm" onclick={() => workspace.openFile(FILE)}>Edit</button>
     </section>
   {/if}
   {#if hands > 0}
@@ -96,7 +98,7 @@ function draft(): void {
               onclick={() => (picked = i)}
             >
               <span class="dot" aria-hidden="true"></span>
-              <span class="title">{stop.title}</span>
+              <span class="title" title={stop.title}>{stop.title}</span>
               {#if dropped > 0}<span class="branch" title="Not taken here">{dropped} not taken</span>{/if}
             </button>
           </li>
@@ -139,14 +141,16 @@ function draft(): void {
   .plan {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-4);
+    gap: var(--sp-5);
     container-type: inline-size;
   }
+  /* The goal, with Edit on its first line's end, and Done means under it. */
   .goal {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--sp-1);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--gap-ctl);
+    row-gap: var(--sp-1);
+    align-items: start;
   }
   p {
     margin: 0;
@@ -154,7 +158,14 @@ function draft(): void {
   .goal-text {
     font: var(--t-headline);
   }
-  .done-means,
+  .edit {
+    margin-block-start: -3px;
+  }
+  .done-means {
+    grid-column: 1 / -1;
+    font: var(--t-small);
+    color: var(--text-2);
+  }
   .empty[data-testid="plan-empty"] {
     display: flex;
     flex-wrap: wrap;
@@ -165,9 +176,6 @@ function draft(): void {
   .not-taken {
     font: var(--t-small);
     color: var(--text-2);
-  }
-  .goal button {
-    margin-inline-start: calc(-1 * var(--sp-2));
   }
   .hands {
     display: flex;
@@ -185,58 +193,58 @@ function draft(): void {
     background: var(--waits-fill);
     border-radius: 50%;
   }
+  /* Every stop, the goal too, is one equal column: the dots sit on one
+     rail at even steps and the names line up under them. */
   .line {
-    --dot: 14px;
-    --rail: 3px;
-    display: flex;
+    --dot: 10px;
+    --rail: 2px;
+    --dot-top: var(--sp-2);
+    display: grid;
+    grid-auto-columns: minmax(96px, 1fr);
+    grid-auto-flow: column;
     margin: 0;
-    padding: var(--sp-2) 0 var(--sp-4);
+    padding: 0;
     overflow-x: auto;
     list-style: none;
   }
   .stop {
     position: relative;
-    flex: 1 0 96px;
-    min-width: 96px;
+    min-width: 0;
   }
-  /* The rail to the next stop: solid where the work went, dashed ahead. */
+  /* The rail to the next stop, from dot to dot with a hair of room at each:
+     solid where the work went, dashed ahead. */
   .stop:not(.end)::after {
     content: "";
     position: absolute;
-    top: calc(var(--sp-2) + var(--dot) / 2 - var(--rail) / 2);
-    left: calc(50% + var(--dot) / 2);
-    right: calc(-50% + var(--dot) / 2);
+    top: calc(var(--dot-top) + var(--dot) / 2 - var(--rail) / 2);
+    left: calc(50% + var(--dot) / 2 + 3px);
+    right: calc(-50% + var(--dot) / 2 + 3px);
     border-top: var(--rail) solid var(--accent);
   }
   .stop.ahead:not(.end)::after,
   .stop.now:not(.end)::after {
     border-top-style: dashed;
-    border-top-color: var(--text-3, var(--text-2));
+    border-top-color: var(--text-3);
   }
   .station {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: var(--sp-1);
+    gap: var(--sp-2);
     width: 100%;
-    padding: var(--sp-2) var(--sp-1);
+    padding: var(--dot-top) var(--sp-2) 0;
     font: inherit;
-    color: var(--text);
+    color: var(--text-2);
     text-align: center;
     background: none;
     border: 0;
-    border-radius: var(--r-control);
   }
   button.station {
     cursor: pointer;
   }
-  button.station:hover,
-  button.station[aria-pressed="true"] {
-    background: var(--sel);
-  }
   .dot {
-    position: relative;
-    z-index: 1;
+    flex: none;
+    box-sizing: border-box;
     width: var(--dot);
     height: var(--dot);
     background: var(--accent);
@@ -245,25 +253,43 @@ function draft(): void {
   }
   .ahead .dot {
     background: var(--s1);
-    border-color: var(--text-2);
+    border-color: var(--text-3);
   }
   .now .dot {
     background: var(--s1);
     border-color: var(--accent);
-    box-shadow: 0 0 0 4px var(--accent-soft);
+    box-shadow: 0 0 0 3px var(--accent-soft);
   }
   .end .dot {
-    border-radius: 3px;
+    border-radius: 2px;
   }
+  /* The name: two lines at most (the whole name in its tooltip); the
+     picked one gets a quiet pill behind its words, never a box over the rail. */
   .title {
+    display: -webkit-box;
+    max-width: 100%;
+    padding: 1px var(--sp-2);
+    overflow: hidden;
     font: var(--t-small);
     overflow-wrap: anywhere;
+    border-radius: var(--r-control);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .stop.done .title,
+  .now .title {
+    color: var(--text);
   }
   .now .title {
     font-weight: 600;
   }
-  .ahead .title {
-    color: var(--text-2);
+  button.station:hover .title {
+    background: var(--sel);
+  }
+  button.station[aria-pressed="true"] .title {
+    color: var(--text);
+    background: var(--sel);
   }
   /* An idea not taken: a short dead end off the stop. */
   .branch {
@@ -308,21 +334,24 @@ function draft(): void {
   /* A narrow window draws the same line top to bottom. */
   @container (width < 520px) {
     .line {
-      flex-direction: column;
+      grid-auto-flow: row;
+      grid-auto-columns: auto;
+      row-gap: var(--sp-2);
       overflow-x: visible;
-    }
-    .stop {
-      flex: none;
-      min-width: 0;
     }
     .station {
       flex-direction: row;
+      align-items: flex-start;
+      padding: 0;
       text-align: start;
     }
+    .dot {
+      margin-block-start: calc((1.25rem - var(--dot)) / 2 + 1px);
+    }
     .stop:not(.end)::after {
-      top: calc(var(--sp-2) + var(--dot));
-      bottom: calc(-1 * var(--sp-2));
-      left: calc(var(--sp-1) + var(--dot) / 2 - var(--rail) / 2);
+      top: calc((1.25rem + var(--dot)) / 2 + 1px + 3px);
+      bottom: calc(-1 * var(--sp-2) - (1.25rem - var(--dot)) / 2 + 2px);
+      left: calc(var(--dot) / 2 - var(--rail) / 2);
       right: auto;
       border-top: 0;
       border-left: var(--rail) solid var(--accent);
@@ -330,7 +359,7 @@ function draft(): void {
     .stop.ahead:not(.end)::after,
     .stop.now:not(.end)::after {
       border-left-style: dashed;
-      border-left-color: var(--text-2);
+      border-left-color: var(--text-3);
     }
   }
 </style>

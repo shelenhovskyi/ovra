@@ -64,8 +64,8 @@ import { coordinatorBox } from "./dock.svelte";
 import { coordinatorBlocks } from "./export";
 import MemoryPage from "./memory/MemoryPage.svelte";
 import { coordinatorNotes, memoryPage } from "./memory/notes.svelte";
+import PlanButton from "./memory/PlanButton.svelte";
 import PlanOffer from "./memory/PlanOffer.svelte";
-import PlanRing from "./memory/PlanRing.svelte";
 import { coordinatorPlans } from "./memory/plan.svelte";
 import { ofProject } from "./of-project";
 import Proposal from "./Proposal.svelte";
@@ -753,8 +753,8 @@ export function focus(): void {
   <!-- Its title shows again (owner, 2026-12-07); the top bar names the project. -->
   <Centre label="Coordinator" place="coordinator:{project?.id ?? ''}">
     {#snippet actions()}
-      <!-- The way into the plan while it is kept: "Plan", or its ring and "1/3" once it has stops. -->
-      <PlanRing project={project.id} onopen={() => {}} />
+      <!-- The way into the plan while it is kept. -->
+      <PlanButton project={project.id} />
       <!-- How much it decides alone (ADR 0028), only when it is not Balanced: it opens the setup page. -->
       {#if decides !== "balanced"}
         <button

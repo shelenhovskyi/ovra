@@ -113,13 +113,12 @@ something to show.
 - Built first (2026-12-06): goal and Done means with Edit (opens the
   file), Needs your hands, the line with done stops folded past three,
   ideas not taken as a count on their stop, the picked stop's tasks and
-  ideas, and the ring as a button of its own beside the row (a button
-  cannot sit inside the row's). Changed decisions as lanes wait for a
-  label that records them.
-- The Coordinator row in the list shows a small ring and "2/5" while a
-  plan exists, and "Plan" while the plan is on but has no stops yet;
-  pressing it opens Plan. The Coordinator page's header shows the same
-  button. An empty Plan page and Set up offer "Plan it together", which
+  ideas. Changed decisions as lanes wait for a label that records them.
+- While the plan is on, the Coordinator page's header shows a quiet
+  **Plan** button (the stop it is at in its tooltip) that opens Plan. The
+  list shows no plan mark: a ring and "2/5" there read as a task's
+  progress (owner, 2026-12-08). Plan and Memory switch on the page's
+  title row; every stop, the goal too, is one equal column on the line. An empty Plan page and Set up offer "Plan it together", which
   tells the Coordinator to draft one. When the person never set "Keep a
   plan" and the Coordinator starts its second task, the conversation
   offers once: Keep a plan (on, opens Plan) or Not now (off).
