@@ -175,19 +175,23 @@ async fn agent(core: &Core, research: bool) -> ToolCaller {
 
 async fn agent_in(core: &Core, research: bool, project: &str) -> ToolCaller {
     let mode = if research { "research" } else { "direct" };
-    let started = call(
+    started(
         core,
-        json!({"method": "agents.start", "params": {
-        "project": project, "agent": "claude", "mode": mode, "prompt": "look"}}),
+        json!({"project": project, "agent": "claude", "mode": mode, "prompt": "look"}),
     )
-    .await;
+    .await
+}
+
+async fn started(core: &Core, params: serde_json::Value) -> ToolCaller {
+    let project = params["project"].as_str().unwrap_or_default().to_owned();
+    let started = call(core, json!({"method": "agents.start", "params": params})).await;
     let Ok(Response::Agents(crate::protocol::agents::AgentsResponse::Session(info))) = started
     else {
         panic!("{started:?}");
     };
     ToolCaller {
         session: SessionId(info.id.0),
-        project: ProjectId(project.into()),
+        project: ProjectId(project),
         role: ToolRole::Worker,
     }
 }
@@ -399,6 +403,72 @@ async fn two_calls_wanting_one_running_simulator_ask_once() {
         code(core.simulator_shutdown(&a, &iphone()).await),
         Err(ErrorCode::Forbidden)
     );
+}
+
+#[tokio::test]
+async fn at_auto_an_agent_uses_a_running_simulator_without_asking() {
+    let (core, _, sims) = fixture(&["App.xcodeproj/x"], FakeSimulators::mac()).await;
+    let ipad =
+        DeviceId::parse("A1B2C3D4-0000-4000-8000-000000000002").unwrap_or_else(|e| panic!("{e}"));
+    if let Ok(mut found) = sims.found.lock() {
+        let mut second = found.devices[0].clone();
+        second.id = ipad.clone();
+        second.name = "iPad".into();
+        // Started outside Ovra: nobody's.
+        second.booted = true;
+        found.devices.push(second);
+    }
+    // The person started the iPhone in p1's tab.
+    let boot = json!({"method": "simulator.boot", "params": {"device": IPHONE, "project": "p1"}});
+    assert_eq!(call(&core, boot).await, Ok(Response::Ok(OkResponse::Ok)));
+    let auto = started(
+        &core,
+        json!({"project": "p2", "agent": "claude", "mode": "direct", "prompt": "look",
+            "access": "auto"}),
+    )
+    .await;
+    let mut rx = core.subscribe();
+    assert_eq!(
+        code(core.simulator_screenshot(&auto, &iphone()).await),
+        Ok(())
+    );
+    assert_eq!(code(core.simulator_screenshot(&auto, &ipad).await), Ok(()));
+    let asked = std::iter::from_fn(|| rx.try_recv().ok())
+        .filter(|e| matches!(e, Event::Permissions(PermissionsEvent::Requested(_))))
+        .count();
+    assert_eq!(asked, 0);
+    // The iPhone stays p1's: its agents use it unasked as before. The
+    // iPad, nobody's, became p2's.
+    let mine = agent(&core, false).await;
+    assert_eq!(
+        code(core.simulator_screenshot(&mine, &iphone()).await),
+        Ok(())
+    );
+    let owners = core
+        .simulator_list(&auto)
+        .await
+        .map(|l| {
+            l.devices
+                .iter()
+                .map(|(_, o)| o.as_str())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(owners, ["someone_else", "this_project"]);
+    // Below Auto it still asks (a research session: p2's folder session
+    // may still run).
+    let edits = started(
+        &core,
+        json!({"project": "p2", "agent": "claude", "mode": "research", "prompt": "look",
+            "access": "edit_files"}),
+    )
+    .await;
+    let phone = iphone();
+    let (shot, asked) = tokio::join!(
+        core.simulator_screenshot(&edits, &phone),
+        answer(&core, &mut rx, "UseSimulator", "deny", 1),
+    );
+    assert_eq!((code(shot), asked), (Err(ErrorCode::Forbidden), 1));
 }
 
 fn code<T>(result: Result<T, crate::protocol::ProtocolError>) -> Result<(), ErrorCode> {

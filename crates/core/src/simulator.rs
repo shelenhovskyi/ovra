@@ -15,6 +15,7 @@ use crate::path::RelPath;
 use crate::protocol::agents::{Agreed, AgreedTool, SessionId, SessionMode, ToolCall};
 use crate::protocol::fs::{DirEntry, EntryKind};
 use crate::protocol::permissions::Decision;
+use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::secrets::SecretInfo;
 use crate::protocol::simulator::{
@@ -721,6 +722,18 @@ impl Core {
             return Err(crate::code::needs_the_person());
         };
         if ours(state) {
+            self.follow_device(&device.id, &caller.project, Some(&caller.session));
+            return Ok(());
+        }
+        // At Auto and above the agent works as the person, as Claude's own
+        // auto mode would let it run `simctl` on this simulator: it uses
+        // it unasked. One nobody's project holds becomes the caller's
+        // project's, as an Allow would make it; one another project holds
+        // stays that project's, so its agents keep it too.
+        if crate::agents::decides_at(self, &caller.session) >= Some(AccessLevel::Auto) {
+            if !state.shared().contains_key(&device.id) {
+                state.share(&device.id, Some(&caller.project));
+            }
             self.follow_device(&device.id, &caller.project, Some(&caller.session));
             return Ok(());
         }

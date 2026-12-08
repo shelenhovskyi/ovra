@@ -2663,6 +2663,24 @@ impl Drop for Waiting<'_> {
 #[cfg(test)]
 mod tests;
 
+/// The level `session`'s calls are decided at now: its task's level, or
+/// its project's without one, read as [`decided_level`] reads it. `None`
+/// for a session that is gone.
+pub(crate) fn decides_at(core: &crate::Core, session: &SessionId) -> Option<AccessLevel> {
+    let (access, project, auto_mode) = core
+        .sessions()
+        .find(session, |s| {
+            let info = s.info();
+            (info.access, info.project, s.auto_mode())
+        })
+        .ok()?;
+    let access = access.or_else(|| {
+        let policy = core.project_store().policy(&project).ok()?;
+        Some(crate::policy::access::level(&policy))
+    });
+    decided_level(access, auto_mode, requests::no_working_sandbox(core))
+}
+
 /// The level a session's calls are decided at: `access`, but Auto for a
 /// level that reads as it (`policy::access::reads_as_auto`) while the
 /// agent runs in Claude's auto mode (`auto_mode`, as its first line said),

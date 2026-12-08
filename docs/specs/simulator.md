@@ -126,7 +126,10 @@ already, and an agent's own `simulator_boot` starts one while others run.
 For a running simulator that is not the project's (the person's, started
 outside Ovra, or another project's), the agent's first use asks the
 person ("Wants to use your simulator", Allow / Deny); Allow shares it
-with the project, Deny is final for that session. `simulator_list` says
+with the project, Deny is final for that session. At Auto and above
+(owner, 2026-12-08) the agent works as the person and uses it without
+asking: one started outside Ovra becomes the project's, another
+project's stays that project's. `simulator_list` says
 whose each is (`free`, `this_project`, `this_projects_agents`,
 `someone_else`); `simulator_shutdown` stops only one the project's agents
 booted. The tab asks every 3 s what runs, so a simulator an agent starts
