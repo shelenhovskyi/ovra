@@ -20,6 +20,7 @@ const shown = (answer: string) => /^Ovra: the person pressed (.+)\.$/.exec(answe
 // message when the last card has one (or on "Send N answers"), each under a
 // quote of its card, so the agent reads what answers what. A card that a
 // sent message quotes shows as a chip with that answer.
+import PickSeveral from "../kit/PickSeveral.svelte";
 import Icon from "../shell/Icon.svelte";
 import { renderChatKept } from "./markdown";
 import { type QuotedAnswer, quotes, withQuotes } from "./quote";
@@ -147,6 +148,16 @@ const next = $derived(open.find((item) => draftOf(item) === null && editing !== 
               <button type="button" class="btn quiet" data-testid="needs-hand-back" onclick={() => save(item, pressed(HAND_BACK))}
                 >{HAND_BACK}</button
               >
+            </div>
+          {:else if onsend && item.several}
+            <!-- Several may be picked: ticks and one Answer (owner, 2026-12-08). -->
+            <div data-find-skip>
+              <PickSeveral
+                options={item.options.map((o) => o.label)}
+                recommended={item.options.findIndex((o) => o.recommended)}
+                label={item.title}
+                onanswer={(text) => save(item, text)}
+              />
             </div>
           {:else if onsend && item.options.length > 0}
             <div class="buttons" role="group" aria-label={item.title} data-find-skip>

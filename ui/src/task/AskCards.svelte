@@ -10,6 +10,7 @@ import { tick } from "svelte";
 import ContextInput from "../agents/ContextInput.svelte";
 import { ANSWER_IN_MESSAGE } from "../agents/context.svelte";
 import { taskBoards } from "../board/boards.svelte";
+import PickSeveral from "../kit/PickSeveral.svelte";
 import type { SessionInfo } from "../lib/protocol";
 import type { BoardEntry } from "../lib/protocol/board";
 import { askLines, whyAndRest } from "../needs/ask";
@@ -137,7 +138,19 @@ async function reply(entry: BoardEntry, text: string, words = false): Promise<vo
               onanswer={(text) => reply(entry, text)}
             />
           {/if}
-          {#if !body?.settings?.length || body?.options?.length || body?.done}
+          {#if body?.multiple && body.options?.length}
+            <!-- Several may be picked: ticks and one Answer (owner, 2026-12-08). -->
+            <PickSeveral
+              options={body.options}
+              recommended={body.recommended}
+              reason={body.reason}
+              label={lines.title}
+              small
+              disabled={task.busy}
+              more={other}
+              onanswer={(text) => void reply(entry, text)}
+            />
+          {:else if !body?.settings?.length || body?.options?.length || body?.done}
           <!-- Right-aligned as on macOS: "Other" first, the main button rightmost. -->
           <span class="buttons options">
             {#if !body?.settings?.length}{@render other()}{/if}

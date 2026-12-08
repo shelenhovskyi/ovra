@@ -10,6 +10,7 @@
 // make each of them (`phoneApplies`); otherwise it waits for the computer.
 import { onDestroy, type Snippet } from "svelte";
 import { ARM_MS } from "../approvals/queue.svelte";
+import PickSeveral from "../kit/PickSeveral.svelte";
 import type { BoardEntry, TaskId } from "../lib/protocol";
 import { askLines } from "../needs/ask";
 import { AppliedSome, appliedAnswer, apply, describe, NOT_APPLIED, phoneApplies } from "../requests/changes";
@@ -136,6 +137,18 @@ async function send(event: SubmitEvent): Promise<void> {
         {/each}
         {@render otherChoice()}
       </div>
+      {#if other}{@render wordsForm()}{/if}
+    {:else if options.length > 0 && body.multiple}
+      <!-- Several may be picked: ticks and one Answer (owner, 2026-12-08). -->
+      <PickSeveral
+        {options}
+        recommended={body.recommended}
+        reason={body.reason}
+        label={body.text}
+        disabled={!armed || sending}
+        more={otherChoice}
+        onanswer={(text) => void pick(text)}
+      />
       {#if other}{@render wordsForm()}{/if}
     {:else if options.length > 0}
       <div class="options">

@@ -64,6 +64,16 @@ it("groups questions by task, keeps the list's order and starts each answer at t
   ]);
 });
 
+it("sends the ticked options of a question that takes several, the suggestion ticked at first", () => {
+  const several = question("s1", "t1", "b1", { options: ["Apple", "Google", "Email"], recommended: 1, multiple: true });
+  expect(groups([several], new Map())[0]?.rows[0]?.ticks).toEqual([1]);
+  expect(toSend(groups([several], new Map(), new Map(), new Map([["question:t1:b1", [2, 0]]])))[0]?.text).toBe(
+    "Apple; Email",
+  );
+  // All unticked: nothing to send.
+  expect(toSend(groups([several], new Map(), new Map(), new Map([["question:t1:b1", []]])))).toEqual([]);
+});
+
 it("offers a step for the person as its two buttons' words, none picked", () => {
   const step = question("s1", "t1", "b1", { done: "Done", fallback: "Do it for me" });
   const [group] = groups([step], new Map([["question:t1:b1", 1]]));

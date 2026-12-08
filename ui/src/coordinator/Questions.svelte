@@ -4,6 +4,7 @@ import { SvelteMap } from "svelte/reactivity";
 /** Picks and words by question key, kept while the window lives: a row typed in and left keeps them (ADHD-2). */
 const keptPicks = new SvelteMap<string, number>();
 const keptWords = new SvelteMap<string, string>();
+const keptTicks = new SvelteMap<string, number[]>();
 </script>
 
 <script lang="ts">
@@ -24,7 +25,7 @@ import { requestTitle } from "../requests/changes";
 import SettingsRequest from "../requests/SettingsRequest.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
-import { groups, type Row, toSend } from "./questions";
+import { groups, picks, type Row, toSend } from "./questions";
 
 let {
   list,
@@ -57,6 +58,7 @@ function rowText(row: Row, lead: string): string {
 
 const picked = keptPicks;
 const words = keptWords;
+const ticked = keptTicks;
 let open = $state<string | null>(null);
 
 let busy = $state(false);
@@ -71,7 +73,7 @@ $effect(() => {
   if (open !== null) words.set(open, openWords);
 });
 
-const drawn = $derived(groups(list, picked, words));
+const drawn = $derived(groups(list, picked, words, ticked));
 const sending = $derived(toSend(drawn));
 
 function toggle(row: Row): void {
@@ -83,13 +85,19 @@ function toggle(row: Row): void {
 }
 
 function pick(row: Row, option: number): void {
-  picked.set(row.key, option);
+  if (row.ticks) {
+    // A question that takes several: a press ticks or unticks the option.
+    const now = row.ticks.includes(option) ? row.ticks.filter((i) => i !== option) : [...row.ticks, option];
+    ticked.set(row.key, now);
+  } else picked.set(row.key, option);
   words.delete(row.key);
 }
 
 /** Sends the answers; `touched`: only rows the person picked an option on or typed in (Enter in a field, MOT-2). */
 async function send(touched = false): Promise<void> {
-  const out = touched ? sending.filter((a) => picked.has(a.key) || words.get(a.key)?.trim()) : sending;
+  const out = touched
+    ? sending.filter((a) => picked.has(a.key) || ticked.has(a.key) || words.get(a.key)?.trim())
+    : sending;
   if (busy || out.length === 0) return;
   busy = true;
   failed = false;
@@ -109,6 +117,7 @@ async function send(touched = false): Promise<void> {
       await boards.answer(answer.task, answer.question, withFiles ? ANSWER_IN_MESSAGE : answer.text);
       words.delete(answer.key);
       picked.delete(answer.key);
+      ticked.delete(answer.key);
     }
     open = null;
     openWords = "";
@@ -165,6 +174,7 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
         {#each group.rows as row (row.key)}
           {@const options = row.choices.options ?? []}
           {@const typed = row.words.trim()}
+          {@const sends = picks(row)}
           <li>
             <button
               type="button"
@@ -176,8 +186,8 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
               onclick={() => toggle(row)}
             >
               <span class="q">{rowText(row, group.lead)}</span>
-              <span class="a" class:still={!typed && row.answer === null}
-                >{typed || (row.answer === null ? (row.choices.settings?.length ? "Change asked" : "Reply") : options[row.answer])}</span
+              <span class="a" class:still={!typed && sends === undefined}
+                >{typed || (sends ?? (row.choices.settings?.length ? "Change asked" : "Reply"))}</span
               >
               <span class="chev" class:down={open === row.key}><Icon name="chevron-right" small /></span>
             </button>
@@ -201,16 +211,20 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
                   />
                 {/if}
                 {#if options.length > 0}
-                  <div class="opts" role="radiogroup" aria-label={row.text}>
+                  <!-- Several may be picked: ticks, one Send (owner, 2026-12-08). -->
+                  <div class="opts" role={row.ticks ? "group" : "radiogroup"} aria-label={row.text}>
                     {#each options as option, i (i)}
                       <button
                         type="button"
-                        role="radio"
+                        role={row.ticks ? "checkbox" : "radio"}
                         class="opt"
-                        aria-checked={!typed && row.answer === i}
+                        class:several={row.ticks}
+                        aria-checked={!typed && (row.ticks ? row.ticks.includes(i) : row.answer === i)}
                         onclick={() => pick(row, i)}
                       >
-                        <span class="dot"></span>
+                        <span class="dot"
+                          >{#if row.ticks && !typed && row.ticks.includes(i)}<Icon name="check" small />{/if}</span
+                        >
                         <span class="l">{option}{#if row.choices.recommended === i}<span class="c"> Suggested</span>{/if}</span>
                         {#if row.choices.consequences?.[i]}<span class="c">{row.choices.consequences[i]}</span>{/if}
                       </button>
@@ -389,6 +403,17 @@ function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
   }
   .opt[aria-checked="true"] .dot {
     border: 4.5px solid var(--accent);
+  }
+  /* Several may be picked: a square box, ticked as a checkbox is. */
+  .opt.several .dot {
+    display: grid;
+    place-items: center;
+    border-radius: var(--r-xs);
+  }
+  .opt.several[aria-checked="true"] .dot {
+    border: 0;
+    color: var(--accent-ink);
+    background: var(--accent);
   }
   .l {
     font: var(--t-small);

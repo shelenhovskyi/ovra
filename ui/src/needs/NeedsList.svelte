@@ -18,6 +18,7 @@ import { taskBoards } from "../board/boards.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
 import { announce } from "../kit/announce.svelte";
 import Cut from "../kit/Cut.svelte";
+import PickSeveral from "../kit/PickSeveral.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH, type Word } from "../kit/status";
 import type { BoardEntry, PermissionRequest, Project, SessionId } from "../lib/protocol";
@@ -168,6 +169,24 @@ function name(need: Need): string {
 
 <!-- Under what it asks, from its first letter, so a long option wraps under the others: Reply in words last. -->
 {#snippet picks(need: Need, body: Question, about: string)}
+  {#snippet replyButton()}
+    <button type="button" class="btn quiet sm" aria-describedby={about} onclick={() => onreply(need)}
+      ><Icon name="reply" small />Reply</button
+    >
+  {/snippet}
+  {#if body.multiple && body.options?.length}
+    <!-- Several may be picked: ticks and one Answer (owner, 2026-12-08). -->
+    <PickSeveral
+      options={body.options}
+      recommended={body.recommended}
+      reason={body.reason}
+      label={body.text}
+      small
+      disabled={!armed || sending.has(need.key)}
+      more={replyButton}
+      onanswer={(text) => void pick(need, text)}
+    />
+  {:else}
   <span class="answers picks" data-testid="needs-picks">
     {#each body.options ?? [] as option, o (o)}
       <button
@@ -191,10 +210,9 @@ function name(need: Need): string {
         ><Icon name="check" small />{body.done}</button
       >
     {/if}
-    <button type="button" class="btn quiet sm" aria-describedby={about} onclick={() => onreply(need)}
-      ><Icon name="reply" small />Reply</button
-    >
+    {@render replyButton()}
   </span>
+  {/if}
 {/snippet}
 
 {#snippet badge(need: Need, word: Word)}

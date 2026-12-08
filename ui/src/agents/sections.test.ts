@@ -144,6 +144,19 @@ it("reads Needs you items as cards: first sentence as the title, the rest as det
   ]);
 });
 
+it("reads a decision marked (pick any) as one that takes several of its options", () => {
+  const [item, plainList] = needsItems(
+    "- Which sign-ins? (pick any)\n  - Apple\n  - Google\n- Which name? (pick any)\n",
+  );
+  expect([item?.title, item?.several, item?.options.map((o) => o.label)]).toEqual([
+    "Which sign-ins?",
+    true,
+    ["Apple", "Google"],
+  ]);
+  // No options under it: an open question, the mark taken off.
+  expect([plainList?.title, plainList?.several]).toEqual(["Which name?", false]);
+});
+
 it("reads a step for the person and a decision's options from a Needs you list", () => {
   const items = needsItems(
     "- todo: Update #63890 in Redmine. Both are in development.\n- What to do with #63484?\n  - Close it after a device check (recommended)\n  - Leave it open\n- Which name?\n  - One\n  - Two\n",

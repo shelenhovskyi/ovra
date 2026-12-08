@@ -31,7 +31,11 @@ screens.
    with Change until the agent takes it. The board's questions are cards
    in place too: the conversation's last message, scrolling with it and
    pushed to its end by new lines until answered, never pinned above the
-   reply box (owner, 2026-12-08).
+   reply box (owner, 2026-12-08). A question whose options combine
+   (`ask` with `multiple`, or a report item ending in `(pick any)`) shows
+   them as checkboxes with one Answer, the suggested one ticked; its
+   answer lists the picked options joined by "; ", and the answered card
+   ticks each of them (owner, 2026-12-08).
 3. **Requests with a type.** The board's `ask` takes a kind, a title and,
    for an action, the Done label and a fallback; a lead that passes on a
    part's question links it instead of writing it again, so one answer

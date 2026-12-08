@@ -206,6 +206,8 @@ export interface NeedsItem {
   todo: boolean;
   /** A decision's options (sub-items, one ending in `(recommended)`), as buttons; none for an open question. */
   options: NeedsOption[];
+  /** The person may pick several of the options (the item's first line ends in `(pick any)`). */
+  several: boolean;
 }
 
 /** One option of a Needs you decision. */
@@ -218,20 +220,24 @@ interface NeedsOption {
 const TODO = /^todo:[ \t]*/i;
 /** The mark that ends the option the agent recommends. */
 const RECOMMENDED = /[ \t]*\(recommended\)[.]?$/i;
+/** The mark that ends a decision's first line when several options may be picked (core board.rs `PICK_ANY`). */
+const PICK_ANY = /[ \t]*\(pick any\)[.]?$/i;
 /** A list item's words, without its bullet or number. */
 const LIST_ITEM = /^(?:[-*+]|\d{1,3}[.)])[ \t]+(\S.*)$/;
 
 /**
  * The options under an item: its sub-items, when there are 2 to 4 of them
- * and one ends in `(recommended)`; otherwise they are details. `more` is
- * what the item holds under its first line, its indent taken off.
+ * and one ends in `(recommended)` or several may be picked; otherwise they
+ * are details. `more` is what the item holds under its first line, its
+ * indent taken off.
  */
-function optionsOf(more: string[]): { options: NeedsOption[]; rest: string[] } {
+function optionsOf(more: string[], several: boolean): { options: NeedsOption[]; rest: string[] } {
   const subs = more.flatMap((line) => {
     const words = LIST_ITEM.exec(line)?.[1];
     return words ? [plain(words)] : [];
   });
-  if (subs.length < 2 || subs.length > 4 || !subs.some((s) => RECOMMENDED.test(s))) return { options: [], rest: more };
+  if (subs.length < 2 || subs.length > 4 || !(several || subs.some((s) => RECOMMENDED.test(s))))
+    return { options: [], rest: more };
   const options = subs.map((s) => ({ label: s.replace(RECOMMENDED, ""), recommended: RECOMMENDED.test(s) }));
   return { options, rest: more.filter((line) => !LIST_ITEM.test(line)) };
 }
@@ -258,9 +264,11 @@ export function needsItems(body: string): NeedsItem[] {
   }
   return items.map((item, i) => {
     const todo = TODO.test(item.head);
-    const { options, rest } = todo ? { options: [], rest: item.more } : optionsOf(item.more);
+    const marked = !todo && PICK_ANY.test(plain(item.head));
+    const { options, rest } = todo ? { options: [], rest: item.more } : optionsOf(item.more, marked);
+    const several = marked && options.length > 0;
     item.more = rest;
-    const head = plain(item.head.replace(TODO, ""));
+    const head = plain(item.head.replace(TODO, "")).replace(PICK_ANY, "");
     const split = SENTENCE.exec(head);
     // A lead-in that ends in a colon ("Still waiting:") says nothing alone: the card's title is the whole line then.
     const cut = split?.[1] ?? "";
@@ -268,9 +276,9 @@ export function needsItems(body: string): NeedsItem[] {
     const after = split && title !== head ? (split[2] ?? "") : "";
     const text = [head, plain(item.more.join(" "))].filter(Boolean).join(" ");
     // A line that is only a lead-in ("Still waiting:") takes the words under it into its title.
-    if (head.endsWith(":")) return { n: i + 1, title: text, details: "", text, todo, options };
+    if (head.endsWith(":")) return { n: i + 1, title: text, details: "", text, todo, options, several };
     const details = [after, item.more.join("\n").trim()].filter(Boolean).join("\n\n");
-    return { n: i + 1, title, details, text, todo, options };
+    return { n: i + 1, title, details, text, todo, options, several };
   });
 }
 
